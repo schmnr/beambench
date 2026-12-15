@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Buttons, messages and help pages for galvo lasers now say "laser" or
+  "galvo laser" where they used to say "G3", because they apply to every
+  laser with a BSL board. "Gweike G3" stays where it names that one machine.
+  On the command line, `machine g3-work-light` and `camera
+  inspect-g3-height` are now `machine bsl-work-light` and `camera
+  inspect-bsl-height`. The old names still work.
 - Galvo lasers have a Cylinder correction switch in the Laser panel, for
   marking flat artwork on a round object that stays still under the lens,
   such as a tumbler, a pipe or a ring, without a rotary. Enter the object
@@ -81,7 +87,7 @@
   Gweike G3. Saved settings are read by Beam Bench itself when the software
   that came with the laser is another version than the one it knows, and on
   Linux a settings folder can now be chosen. Opened from the **ACMER PM**
-  preset or for a board that is not a G3's, setup reads the plugged-in laser
+  preset or for a board that is not a Gweike G3's, setup reads the plugged-in laser
   rather than saved settings that may be another laser's. A fiber laser whose
   lowest frequency is above 30 kHz, or whose pulse width cannot be changed,
   now sets up and runs jobs, and a laser that names its lens file
@@ -105,13 +111,13 @@
   not call itself SEA-LASER. **Set up Gweike G3** is now **Set up galvo
   laser** and asks no questions. It reads the laser's own settings as soon as
   it opens, from the laser over USB when this computer has no saved settings
-  for it, and works out from them whether the laser is a G3. A laser with one
+  for it, and works out from them whether the laser is a Gweike G3. A laser with one
   laser source, without a door input or a switch between two sources, or
   whose board does not call itself SEA-LASER, is saved as Experimental, with
   the door check off when there is no door input. A galvo laser found on the
   Discovery tab offers **Set up this laser**, and **ACMER PM** in the machine
   presets of the Devices dialog opens the same setup with its name filled in.
-  None of this has been run on a laser other than a G3. To tell us what
+  None of this has been run on a laser other than a Gweike G3. To tell us what
   happens on yours, use **Help > Report a Bug...**.
 - On galvo lasers with a JCZ controller, the Timing group of a sub-layer has
   an End delay box, from 0 to 10000 µs. The laser waits that long with the
@@ -229,7 +235,7 @@
   the grid spacing menu, the zoom buttons in the status bar, the machine
   profile chip, the connection button in the top bar, the remote host fields,
   the console command field, the saved position name, the font picker and the
-  G3 setup and focus cards. The status bar zoom buttons and a few small
+  galvo setup and focus cards. The status bar zoom buttons and a few small
   buttons (the selection path, notification buttons and the machine profile
   chip) are slightly larger. The Library drawer's Manage button is no longer
   full width. A notification's close button is now an icon. Screen readers

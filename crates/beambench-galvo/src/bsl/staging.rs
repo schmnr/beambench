@@ -1,4 +1,4 @@
-//! Prepare one G3 marking group with the grid and scanner settings used by its planner.
+//! Prepare one marking group with the grid and scanner settings used by its planner.
 use super::{
     calibration::{CorrectionSetup, GridCorrection},
     mark_list::ListCall,
@@ -34,7 +34,7 @@ pub fn validate_marking_job(
     fiber_start_us: Option<u16>,
 ) -> Result<(), String> {
     if groups.is_empty() {
-        return Err("The G3 job has no marking groups.".into());
+        return Err("The galvo job has no marking groups.".into());
     }
     if fiber_start_us.is_some() {
         // More than one list only where the focus lift moves between them.
@@ -43,12 +43,12 @@ pub fn validate_marking_job(
             .windows(2)
             .any(|pair| pair[0].lift_pulses == pair[1].lift_pulses)
         {
-            return Err("G3 fiber marking requires one calibrated fiber group.".into());
+            return Err("Fiber marking requires one calibrated fiber group.".into());
         }
         let first = groups[0].source;
         return groups.iter().try_for_each(|group| {
             if group.source.mode() != 3 || group.source.output() != first.output() {
-                return Err("The G3 fiber job requires the saved MOPA mode.".into());
+                return Err("The fiber job requires the saved MOPA mode.".into());
             }
             group.validate_parameters(true)
         });
@@ -61,7 +61,7 @@ pub fn validate_marking_job(
 impl<'a> CalibratedList<'a> {
     pub fn validate_diode_marking(&self) -> Result<(), String> {
         if self.source.mode() != 0 {
-            return Err("The G3 diode marking backend requires a PWM diode group.".into());
+            return Err("The diode marking backend requires a PWM diode group.".into());
         }
         self.validate_parameters(false)
     }
@@ -80,23 +80,23 @@ impl<'a> CalibratedList<'a> {
                         || !(super::pulses::MIN_PULSE_US..=period_us).contains(&pulse_length_us)
                         || (fiber && mopa_width_ns == 0)
                     {
-                        return Err("Invalid G3 source pulse timing.".into());
+                        return Err("Invalid source pulse timing.".into());
                     }
                     pulses = true;
                 }
                 ListCall::NSetMarkSpeed { mm_per_second } => {
                     if !mm_per_second.is_finite() || mm_per_second <= 0. {
-                        return Err("Invalid G3 marking speed.".into());
+                        return Err("Invalid marking speed.".into());
                     }
                     speed = true;
                 }
                 ListCall::NSetLaserPower { percent } if fiber && percent <= 100 => power = true,
                 ListCall::NSetLaserPower { .. } => {
-                    return Err("Invalid power command for the selected G3 source.".into());
+                    return Err("Invalid power command for the selected source.".into());
                 }
                 ListCall::NMarkAbs { .. } if !(speed && pulses && (!fiber || power)) => {
                     return Err(
-                        "The G3 mark is missing explicit source settings or marking speed.".into(),
+                        "The mark is missing explicit source settings or marking speed.".into(),
                     );
                 }
                 _ => {}
@@ -113,13 +113,16 @@ impl<'a> CalibratedList<'a> {
         calls: &'a [ListCall],
     ) -> Result<Self, String> {
         if *expected != grid.setup() {
-            return Err("The selected G3 correction grid or scanner settings differ from the prepared group.".into());
+            return Err(
+                "The selected correction grid or scanner settings differ from the prepared group."
+                    .into(),
+            );
         }
         if !delay.jump_length_limit_mm.is_finite()
             || delay.jump_length_limit_mm < 0.
             || delay.min_jump_delay_us > delay.max_jump_delay_us
         {
-            return Err("Invalid G3 controller jump delay settings.".into());
+            return Err("Invalid controller jump delay settings.".into());
         }
         let [
             ListCall::NSetStartList { slot: MIRROR_SLOT },
@@ -127,7 +130,7 @@ impl<'a> CalibratedList<'a> {
             ListCall::NSetEndOfList,
         ] = calls
         else {
-            return Err("The G3 group requires a complete marking list in slot 1.".into());
+            return Err("The group requires a complete marking list in slot 1.".into());
         };
         let limit = grid.work_area_mm() / 2.;
         let mut has_mark = false;
@@ -136,19 +139,19 @@ impl<'a> CalibratedList<'a> {
                 ListCall::NMarkAbs { x_mm, y_mm } | ListCall::NJumpAbs { x_mm, y_mm } => {
                     if !(-limit..=limit).contains(&x_mm) || !(-limit..=limit).contains(&y_mm) {
                         return Err(
-                            "A G3 marking list destination is outside the calibrated field.".into(),
+                            "A marking list destination is outside the calibrated field.".into(),
                         );
                     }
                     has_mark |= matches!(call, ListCall::NMarkAbs { .. });
                 }
                 ListCall::NSetStartList { .. } | ListCall::NSetEndOfList => {
-                    return Err("Unexpected G3 marking list boundary.".into());
+                    return Err("Unexpected marking list boundary.".into());
                 }
                 _ => {}
             }
         }
         if !has_mark {
-            return Err("The selected G3 group contains no marking segments.".into());
+            return Err("The selected group contains no marking segments.".into());
         }
         Ok(Self {
             source,

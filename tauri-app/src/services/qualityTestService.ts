@@ -63,9 +63,9 @@ export const qualityTestService = {
     return invoke<JobProgress>('quality_test_frame', { request });
   },
 
-  /** Frame a test on the G3 with its positioning light. Resolves when framing is stopped. */
-  async g3Frame(request: QualityTestRequest): Promise<void> {
-    return invoke<void>('quality_test_g3_frame', { request });
+  /** Frame a test on the laser with its positioning light. Resolves when framing is stopped. */
+  async bslFrame(request: QualityTestRequest): Promise<void> {
+    return invoke<void>('quality_test_bsl_frame', { request });
   },
 
   async start(request: QualityTestRequest): Promise<JobProgress> {

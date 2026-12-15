@@ -77,9 +77,9 @@ pub struct PendingCameraCaptureRequest {
     pub tx: tokio::sync::oneshot::Sender<ServiceResult<CameraFrameHandle>>,
 }
 
-/// The focus image the G3 autofocus is waiting for from the window. Where the
+/// The focus image the autofocus is waiting for from the window. Where the
 /// window owns the camera, it takes the image and hands over the encoded bytes.
-pub struct PendingG3FocusFrame {
+pub struct PendingBslFocusFrame {
     pub request_id: String,
     pub tx: std::sync::mpsc::SyncSender<Result<Vec<u8>, String>>,
 }
@@ -214,7 +214,7 @@ pub struct ServiceContext {
     /// Single-flight reverse-RPC requests for browser capture and canvas render.
     pub pending_camera_capture_request: Mutex<Option<PendingCameraCaptureRequest>>,
     pub pending_camera_overlay_render_request: Mutex<Option<PendingCameraOverlayRenderRequest>>,
-    pub pending_g3_focus_frame: Mutex<Option<PendingG3FocusFrame>>,
+    pub pending_bsl_focus_frame: Mutex<Option<PendingBslFocusFrame>>,
     /// Last emitted job progress snapshot to avoid noisy websocket churn.
     pub last_job_progress: Mutex<Option<JobProgress>>,
     /// Last terminal job evidence retained for feedback after live job/session
@@ -342,7 +342,7 @@ impl ServiceContext {
             camera_agent_bridge_connected: AtomicBool::new(false),
             pending_camera_capture_request: Mutex::new(None),
             pending_camera_overlay_render_request: Mutex::new(None),
-            pending_g3_focus_frame: Mutex::new(None),
+            pending_bsl_focus_frame: Mutex::new(None),
             last_job_progress: Mutex::new(None),
             last_terminal_job: Mutex::new(None),
             frame_diagnostics: Mutex::new(VecDeque::new()),
@@ -418,7 +418,7 @@ impl ServiceContext {
             camera_agent_bridge_connected: AtomicBool::new(false),
             pending_camera_capture_request: Mutex::new(None),
             pending_camera_overlay_render_request: Mutex::new(None),
-            pending_g3_focus_frame: Mutex::new(None),
+            pending_bsl_focus_frame: Mutex::new(None),
             last_job_progress: Mutex::new(None),
             last_terminal_job: Mutex::new(None),
             frame_diagnostics: Mutex::new(VecDeque::new()),

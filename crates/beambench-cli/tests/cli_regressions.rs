@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 struct Sandbox(tempfile::TempDir);
 
 #[test]
-fn g3_height_lookup_reads_the_local_calibration_without_an_api_host() {
+fn bsl_height_lookup_reads_the_local_calibration_without_an_api_host() {
     let sandbox = Sandbox::new();
     let path = sandbox.0.path().join("hcalib.cfg");
     std::fs::write(
@@ -27,7 +27,7 @@ fn g3_height_lookup_reads_the_local_calibration_without_an_api_host() {
         "[HCALIB]\nPoint2=23,10,6\nPoint0=19,40,0\nPointCount=3\nPoint1=20,30,2\n",
     )
     .unwrap();
-    let args = ["camera", "inspect-g3-height", "hcalib.cfg", "--json"];
+    let args = ["camera", "inspect-bsl-height", "hcalib.cfg", "--json"];
     let summary = json_output(&sandbox.run(&args), 0);
     assert_eq!(summary["point_count"], 3);
     assert_eq!(summary["image_row_range_px"], json!([10.0, 40.0]));
@@ -1050,7 +1050,7 @@ fn bsl_artwork_fixture() -> (Sandbox, Project, MachineProfile) {
 }
 
 #[test]
-fn g3_focus_groups_preserve_offsets_passes_and_return_to_the_project_reference() {
+fn bsl_focus_groups_preserve_offsets_passes_and_return_to_the_project_reference() {
     let (sandbox, mut project, _) = bsl_artwork_fixture();
     let groups = |command| {
         json_output(
@@ -1313,7 +1313,7 @@ fn bsl_job_prepares_oriented_marking_strokes_and_preserves_parameter_changes() {
 }
 
 #[test]
-fn g3_frame_uses_the_same_oriented_machine_field_as_the_artwork() {
+fn bsl_frame_uses_the_same_oriented_machine_field_as_the_artwork() {
     let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
     project.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
     sandbox.save_project(&project);
@@ -1400,8 +1400,8 @@ fn bsl_job_and_mirror_rehearsal_resolve_the_active_profile_without_a_portable_fi
 }
 
 #[test]
-fn g3_native_job_trace_uses_each_saved_pen_and_rejects_unrepresentable_groups() {
-    use beambench_core::galvo::{G3MasterOscillatorTiming, G3PenPulseDefaults};
+fn bsl_native_job_trace_uses_each_saved_pen_and_rejects_unrepresentable_groups() {
+    use beambench_core::galvo::{BslMasterOscillatorTiming, BslPenPulseDefaults};
     let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
     let standard = [
         "machine",
@@ -1434,7 +1434,7 @@ fn g3_native_job_trace_uses_each_saved_pen_and_rejects_unrepresentable_groups() 
     );
     reject("saved factory pen");
     profile.galvo.as_mut().unwrap().g3_source_selector =
-        Some(beambench_core::galvo::G3SourceSelector {
+        Some(beambench_core::galvo::BslSourceSelector {
             output_bit: 4,
             active_high: true,
         });
@@ -1443,7 +1443,7 @@ fn g3_native_job_trace_uses_each_saved_pen_and_rejects_unrepresentable_groups() 
     sources[1].g3_laser_mode = Some(3);
     // the factory software's diode configuration also stores inactive MOPA defaults.
     for source in sources.iter_mut() {
-        source.g3_mo_timing = Some(G3MasterOscillatorTiming {
+        source.g3_mo_timing = Some(BslMasterOscillatorTiming {
             open_us: 8000,
             close_us: 0,
             leak_type: None,
@@ -1451,12 +1451,12 @@ fn g3_native_job_trace_uses_each_saved_pen_and_rejects_unrepresentable_groups() 
     }
     let map = Some(std::array::from_fn(|i| (i * 10) as f64));
     sources[0].pwm_duty_map_percent = map;
-    sources[0].g3_pen_pulses = Some(G3PenPulseDefaults {
+    sources[0].g3_pen_pulses = Some(BslPenPulseDefaults {
         pulse_width_us: 2.5,
         mopa_width_ns: 19,
     });
     sources[1].fiber_power_map_percent = map;
-    sources[1].g3_pen_pulses = Some(G3PenPulseDefaults {
+    sources[1].g3_pen_pulses = Some(BslPenPulseDefaults {
         pulse_width_us: 1.25,
         mopa_width_ns: 10,
     });
@@ -1567,8 +1567,8 @@ fn g3_native_job_trace_uses_each_saved_pen_and_rejects_unrepresentable_groups() 
 }
 
 #[test]
-fn g3_fiber_oscillator_reference_requires_a_single_group_and_verified_mode() {
-    use beambench_core::galvo::G3MasterOscillatorTiming;
+fn bsl_fiber_oscillator_reference_requires_a_single_group_and_verified_mode() {
+    use beambench_core::galvo::BslMasterOscillatorTiming;
     let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
     let plan = |profile: &MachineProfile| {
         export_test_galvo_profile(&sandbox, profile);
@@ -1587,7 +1587,7 @@ fn g3_fiber_oscillator_reference_requires_a_single_group_and_verified_mode() {
         )
     };
     profile.galvo.as_mut().unwrap().sources[1].g3_laser_mode = Some(3);
-    let timing = G3MasterOscillatorTiming {
+    let timing = BslMasterOscillatorTiming {
         open_us: 8000,
         close_us: 123,
         leak_type: Some(0),
@@ -1606,13 +1606,13 @@ fn g3_fiber_oscillator_reference_requires_a_single_group_and_verified_mode() {
     assert_eq!(single["fiber_oscillator"]["job_exit"], off);
     assert_eq!(single["fiber_oscillator"]["stopped_job_cleanup"], off);
     for mode in [None, Some(1), Some(2)] {
-        profile.galvo.as_mut().unwrap().sources[1].g3_mo_timing = Some(G3MasterOscillatorTiming {
+        profile.galvo.as_mut().unwrap().sources[1].g3_mo_timing = Some(BslMasterOscillatorTiming {
             leak_type: mode,
             ..timing
         });
         assert!(plan(&profile).get("fiber_oscillator").is_none());
     }
-    profile.galvo.as_mut().unwrap().sources[1].g3_mo_timing = Some(G3MasterOscillatorTiming {
+    profile.galvo.as_mut().unwrap().sources[1].g3_mo_timing = Some(BslMasterOscillatorTiming {
         open_us: 65536,
         ..timing
     });
@@ -1625,7 +1625,7 @@ fn g3_fiber_oscillator_reference_requires_a_single_group_and_verified_mode() {
 fn bsl_job_translates_source_units_and_warns_once_per_fractional_fiber() {
     let (sandbox, mut project, mut profile) = bsl_artwork_fixture();
     profile.galvo.as_mut().unwrap().g3_source_selector =
-        Some(beambench_core::galvo::G3SourceSelector {
+        Some(beambench_core::galvo::BslSourceSelector {
             output_bit: 4,
             active_high: true,
         });

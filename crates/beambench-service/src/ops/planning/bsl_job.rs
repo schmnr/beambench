@@ -1,4 +1,4 @@
-//! File-only G3 job preparation. Geometric list instructions use LCS2 units.
+//! File-only galvo job preparation. Geometric list instructions use LCS2 units.
 //! Source-output levels describe the factory software's ordinary marking mode. This planner
 //! has no hardware transport.
 mod native;
@@ -18,7 +18,7 @@ use crate::ops::bsl_calibration::read_source_grids;
 use beambench_common::geometry::Point2D;
 use beambench_core::{
     MachineProfile, Project,
-    galvo::{G3MasterOscillatorTiming, G3PenPulseDefaults, GalvoSourceKind, GalvoTiming},
+    galvo::{BslMasterOscillatorTiming, BslPenPulseDefaults, GalvoSourceKind, GalvoTiming},
 };
 use beambench_galvo::{
     GalvoCompileConfig,
@@ -171,7 +171,7 @@ fn fiber_oscillator_plan(
     let Ok(delay_us) = u16::try_from(timing.open_us) else {
         warnings.push(PlanWarning {
             message: format!(
-                "Fiber oscillator startup for {} requires {} µs, which exceeds the G3 command limit of 65535 µs.",
+                "Fiber oscillator startup for {} requires {} µs, which exceeds the command limit of 65535 µs.",
                 group.source_id, timing.open_us
             ),
         });
@@ -234,7 +234,7 @@ pub struct BslJobGroup<Op = BslJobStep> {
     pub g3_laser_mode: Option<u32>,
     /// Saved source timing for a future marking run. Output-disabled staging uses no oscillator commands.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub g3_mo_timing: Option<G3MasterOscillatorTiming>,
+    pub g3_mo_timing: Option<BslMasterOscillatorTiming>,
     pub calibration: CorrectionSetup,
     /// Expected selector level for this marking group. Frame and pointer modes differ.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -243,7 +243,7 @@ pub struct BslJobGroup<Op = BslJobStep> {
     pub delay_mode: BslDelayMode,
     pub operations: Vec<Op>,
     #[serde(skip)]
-    pen_pulses: Option<G3PenPulseDefaults>,
+    pen_pulses: Option<BslPenPulseDefaults>,
 }
 
 fn is_zero_lift(pulses: &i32) -> bool {
@@ -253,7 +253,7 @@ fn is_zero_lift(pulses: &i32) -> bool {
 impl<Op> BslJobGroup<Op> {
     pub fn source_setup(&self) -> ServiceResult<SourceSetup> {
         SourceSetup::new(self.source_kind, self.g3_laser_mode, self.source_output).map_err(
-            |error| ServiceError::invalid_input(format!("G3 source '{}': {error}", self.source_id)),
+            |error| ServiceError::invalid_input(format!("Source '{}': {error}", self.source_id)),
         )
     }
 }
@@ -334,7 +334,7 @@ pub enum BslJobStep {
 }
 
 /// Preview the same command list that Start will build. Only a configured
-/// G3 has the local calibration needed for this additional check.
+/// galvo laser has the local calibration needed for this additional check.
 pub(super) fn depth_preview_seconds(
     plan: &beambench_planner::ExecutionPlan,
     project: &Project,
@@ -361,7 +361,7 @@ pub(super) fn depth_preview_seconds(
 
 fn charge_commands(remaining: &mut usize, count: usize) -> ServiceResult<()> {
     *remaining = remaining.checked_sub(count).ok_or_else(|| {
-        ServiceError::invalid_input("The prepared G3 job exceeds the galvo command limit. Use fewer passes, a wider line interval or a smaller image.")
+        ServiceError::invalid_input("The prepared galvo job exceeds the galvo command limit. Use fewer passes, a wider line interval or a smaller image.")
     })?;
     Ok(())
 }
@@ -486,12 +486,12 @@ fn planned_sources<Op>(groups: &[BslJobGroup<Op>]) -> ServiceResult<String> {
 /// This check describes programmed Z travel; physical focus is set independently.
 fn check_focus_offsets(mut offsets: impl Iterator<Item = f64>) -> ServiceResult<String> {
     let first = offsets.next().ok_or_else(|| {
-        ServiceError::invalid_input("The enabled artwork contains no G3 marking paths.")
+        ServiceError::invalid_input("The enabled artwork contains no marking paths.")
     })?;
     if let Some((index, next)) = offsets.enumerate().find(|(_, offset)| *offset != first) {
         let group = index + 2;
         return Err(ServiceError::invalid_input(format!(
-            "G3 group {group} changes the requested Z offset from {first} mm to {next} mm. Beam Bench cannot move Z during a G3 job. Run artwork at each focus height separately."
+            "Group {group} changes the requested Z offset from {first} mm to {next} mm. Beam Bench cannot move Z during a galvo job. Run artwork at each focus height separately."
         )));
     }
     Ok(format!(
@@ -512,7 +512,7 @@ pub(in crate::ops) fn check_bsl_job_instructions(
     let instructions: usize = job.groups.iter().map(|g| g.operations.len()).sum();
     let noun = if groups == 1 { "group" } else { "groups" };
     let mut message =
-        format!("Prepared {instructions} list instructions offline for {groups} G3 job {noun}.");
+        format!("Prepared {instructions} list instructions offline for {groups} galvo job {noun}.");
     if job.fiber_oscillator.is_some() {
         message.push_str(" The fiber plan includes oscillator startup and a separate shutdown command after completion or cancellation.");
     }
@@ -527,7 +527,7 @@ pub(in crate::ops) fn check_bsl_job_instructions(
         if groups > 8 {
             order.push_str(&format!(" → … ({} more groups)", groups - 8));
         }
-        Ok(format!("Checked the scanner correction, delay mode and list bounds for {groups} G3 job {noun} offline. Planned source order is {order}."))
+        Ok(format!("Checked the scanner correction, delay mode and list bounds for {groups} galvo job {noun} offline. Planned source order is {order}."))
     });
     let marking_sources = prepared.sequence().and_then(|groups| {
         let startup = prepared.fiber_start_us();
@@ -663,7 +663,7 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
                     && short_pwm_sources.insert(p.source_index)
                 {
                     warnings.push(PlanWarning { message: format!(
-                        "Source {} requests a PWM high time below the G3 SDK minimum of 0.021 µs under the saved power map. The simulation retains the requested power.",
+                        "Source {} requests a PWM high time below the BSL SDK minimum of 0.021 µs under the saved power map. The simulation retains the requested power.",
                         g.source_id
                     ) });
                 }
@@ -768,8 +768,8 @@ mod tests {
     use super::*;
     use beambench_galvo::bsl::mark_list::ListCall;
 
-    /// A G3 with one fiber source and lens settings for it, written to `dir`.
-    fn fiber_g3(dir: &std::path::Path) -> (MachineProfile, PathBuf) {
+    /// A galvo laser with one fiber source and lens settings for it, written to `dir`.
+    fn fiber_bsl(dir: &std::path::Path) -> (MachineProfile, PathBuf) {
         use beambench_core::galvo::{GalvoProfileSettings, GalvoSource};
         use serde_json::json;
         let mut grid = [0u8; 256];
@@ -788,7 +788,7 @@ mod tests {
                 sources: vec![GalvoSource {
                     pulse_widths_ns: vec![100],
                     fiber_power_map_percent: Some(std::array::from_fn(|i| (i * 10) as f64)),
-                    g3_pen_pulses: Some(G3PenPulseDefaults {
+                    g3_pen_pulses: Some(BslPenPulseDefaults {
                         pulse_width_us: 1.,
                         mopa_width_ns: 10,
                     }),
@@ -806,9 +806,9 @@ mod tests {
     fn a_fiber_with_a_fixed_pulse_width_marks_with_its_saved_width() {
         use beambench_core::{MaterialTestSettings, QualityTestRequest};
         let temp = tempfile::tempdir().unwrap();
-        let (mut profile, area) = fiber_g3(temp.path());
+        let (mut profile, area) = fiber_bsl(temp.path());
         let fiber = &mut profile.galvo.as_mut().unwrap().sources[0];
-        fiber.g3_mo_timing = Some(G3MasterOscillatorTiming {
+        fiber.g3_mo_timing = Some(BslMasterOscillatorTiming {
             open_us: 8000,
             close_us: 0,
             leak_type: Some(0),
@@ -841,8 +841,8 @@ mod tests {
             MaterialTestAxis, MaterialTestAxisParam, MaterialTestSettings, QualityTestRequest,
         };
         let temp = tempfile::tempdir().unwrap();
-        let (mut profile, area) = fiber_g3(temp.path());
-        profile.galvo.as_mut().unwrap().sources[0].g3_mo_timing = Some(G3MasterOscillatorTiming {
+        let (mut profile, area) = fiber_bsl(temp.path());
+        profile.galvo.as_mut().unwrap().sources[0].g3_mo_timing = Some(BslMasterOscillatorTiming {
             open_us: 8000,
             close_us: 0,
             leak_type: Some(0),
@@ -870,9 +870,9 @@ mod tests {
 
         let (checks, prepared) =
             check_bsl_job_instructions(&plan, &project, &profile, Some(area)).unwrap();
-        // Squares, labels and border share the source: the G3 runs one fiber group.
+        // Squares, labels and border share the source: the laser runs one fiber group.
         assert!(
-            checks.instructions.contains("1 G3 job group."),
+            checks.instructions.contains("1 galvo job group."),
             "{}",
             checks.instructions
         );
@@ -957,7 +957,7 @@ mod tests {
         let plan = beambench_planner::ExecutionPlan {
             id: uuid::Uuid::nil(),
             project_id: uuid::Uuid::nil(),
-            revision_hash: "g3-depth".to_owned(),
+            revision_hash: "bsl-depth".to_owned(),
             created_at: chrono::DateTime::UNIX_EPOCH,
             bounds: Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(100.0, 100.0)),
             total_distance_mm: 0.0,
@@ -975,15 +975,15 @@ mod tests {
         segments: Vec<beambench_planner::PlanSegment>,
     ) -> PreparedBslRun {
         let temp = tempfile::tempdir().unwrap();
-        let (profile, area) = fiber_g3(temp.path());
+        let (profile, area) = fiber_bsl(temp.path());
         let (project, plan) = depth_plan(layer, segments);
         PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap()
     }
 
     #[test]
-    fn depth_preview_checks_the_same_commands_as_start_with_a_configured_g3() {
+    fn depth_preview_checks_the_same_commands_as_start_with_a_configured_bsl() {
         let temp = tempfile::tempdir().unwrap();
-        let (mut profile, area) = fiber_g3(temp.path());
+        let (mut profile, area) = fiber_bsl(temp.path());
         profile.firmware_type = "grbl".into();
         let layer = depth_layer();
         let (project, plan) = depth_plan(&layer, vec![hatch(&layer, Some((1, 2, false)))]);
@@ -1322,17 +1322,17 @@ mod tests {
         assert!(thrice.pass_markers().is_empty());
     }
 
-    /// Three rounds of `layer` on a fiber G3, with or without a lift that
+    /// Three rounds of `layer` on a fiber galvo laser, with or without a lift that
     /// can move during a job.
     fn try_three_rounds(
         layer: &beambench_core::Layer,
         lift: bool,
     ) -> ServiceResult<(PreparedBslRun, MachineProfile)> {
         let temp = tempfile::tempdir().unwrap();
-        let (mut profile, area) = fiber_g3(temp.path());
+        let (mut profile, area) = fiber_bsl(temp.path());
         profile.firmware_type = "bsl".into();
         let galvo = profile.galvo.as_mut().unwrap();
-        galvo.sources[0].g3_mo_timing = Some(G3MasterOscillatorTiming {
+        galvo.sources[0].g3_mo_timing = Some(BslMasterOscillatorTiming {
             open_us: 8000,
             close_us: 0,
             leak_type: Some(0),
@@ -1425,12 +1425,12 @@ mod tests {
     #[test]
     fn waits_stay_with_their_round_when_a_focus_step_splits_the_job() {
         let temp = tempfile::tempdir().unwrap();
-        let (mut profile, area) = fiber_g3(temp.path());
+        let (mut profile, area) = fiber_bsl(temp.path());
         profile.firmware_type = "bsl".into();
         let galvo = profile.galvo.as_mut().unwrap();
         galvo.g3_z_axis_index = Some(1);
         galvo.g3_lift_half_mm_pulses = Some(-3200);
-        galvo.sources[0].g3_mo_timing = Some(G3MasterOscillatorTiming {
+        galvo.sources[0].g3_mo_timing = Some(BslMasterOscillatorTiming {
             open_us: 8000,
             close_us: 0,
             leak_type: Some(0),
@@ -1495,7 +1495,7 @@ mod tests {
     #[test]
     fn the_preview_time_of_a_focus_stepping_job_includes_its_lift_moves() {
         let temp = tempfile::tempdir().unwrap();
-        let (mut profile, area) = fiber_g3(temp.path());
+        let (mut profile, area) = fiber_bsl(temp.path());
         profile.firmware_type = "bsl".into();
         let galvo = profile.galvo.as_mut().unwrap();
         galvo.g3_area_profile = Some(area.to_string_lossy().into_owned());
@@ -1559,7 +1559,7 @@ mod tests {
                 sources: vec![GalvoSource {
                     pulse_widths_ns: vec![100],
                     fiber_power_map_percent: Some(std::array::from_fn(|i| (i * 10) as f64)),
-                    g3_pen_pulses: Some(G3PenPulseDefaults {
+                    g3_pen_pulses: Some(BslPenPulseDefaults {
                         pulse_width_us: 1.,
                         mopa_width_ns: 10,
                     }),
@@ -1603,7 +1603,7 @@ mod tests {
         })
         .unwrap();
         assert!(single.power_notice.is_none());
-        assert!(single.instructions.contains("1 G3 job group."));
+        assert!(single.instructions.contains("1 galvo job group."));
         assert!(
             single
                 .source_selection
@@ -1649,7 +1649,7 @@ mod tests {
         project.objects.clear();
         assert_eq!(
             empty_message(&project),
-            "The enabled artwork contains no G3 marking paths."
+            "The enabled artwork contains no marking paths."
         );
     }
 
@@ -1661,22 +1661,22 @@ mod tests {
         let err = check_focus_offsets([0., 0., -1.25, 0.].into_iter()).unwrap_err();
         assert!(
             err.message
-                .contains("group 3 changes the requested Z offset from 0 mm to -1.25 mm")
+                .contains("Group 3 changes the requested Z offset from 0 mm to -1.25 mm")
         );
         let back_to_zero = check_focus_offsets([-1.25, 0.].into_iter()).unwrap_err();
         assert!(
             back_to_zero
                 .message
-                .contains("group 2 changes the requested Z offset from -1.25 mm to 0 mm")
+                .contains("Group 2 changes the requested Z offset from -1.25 mm to 0 mm")
         );
     }
 
     #[test]
     fn marking_selection_changes_only_the_configured_bit() {
-        use beambench_core::galvo::G3SourceSelector;
+        use beambench_core::galvo::BslSourceSelector;
         for bit in [0, 4, 31] {
             for active_high in [false, true] {
-                let selector = G3SourceSelector {
+                let selector = BslSourceSelector {
                     output_bit: bit,
                     active_high,
                 };

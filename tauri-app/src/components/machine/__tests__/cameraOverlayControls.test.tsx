@@ -60,13 +60,13 @@ afterEach(() => {
 });
 
 describe('CameraOverlayControls', () => {
-  it('shows manual focus instructions only with the G3 camera and BSL profile selected', () => {
+  it("shows manual focus instructions only with the laser's own camera and BSL profile selected", () => {
     const initial = useMachineStore.getState();
     const profile = makeMachineProfile({ firmware_type: 'bsl' });
     try {
       useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
-      useCameraStore.setState({ selectedCameraId: 'g3', devices: [{
-        camera_id: 'g3', display_name: 'LP-OCM-G160U2C-J', backend_kind: 'native',
+      useCameraStore.setState({ selectedCameraId: 'bsl', devices: [{
+        camera_id: 'bsl', display_name: 'LP-OCM-G160U2C-J', backend_kind: 'native',
         available: true, width_px: 3264, height_px: 2448, status_text: 'Ready',
       }] });
       render(<CameraCaptureActions controlsEnabled onRescan={vi.fn()} onCapture={vi.fn()} />);
@@ -76,7 +76,7 @@ describe('CameraOverlayControls', () => {
       expect(screen.queryByText(hint)).toBeNull();
       act(() => {
         useMachineStore.setState({ activeProfileId: null });
-        useCameraStore.setState({ selectedCameraId: 'g3' });
+        useCameraStore.setState({ selectedCameraId: 'bsl' });
       });
       expect(screen.queryByText(hint)).toBeNull();
     } finally {

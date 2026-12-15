@@ -2010,10 +2010,10 @@ mod tests {
     }
 
     #[test]
-    fn saved_g3_fiber_timing_limits_main_and_cleanup_frequencies() {
+    fn saved_bsl_fiber_timing_limits_main_and_cleanup_frequencies() {
         let mut settings = settings();
         settings.sources[0].frequency_khz_max = 4000.0;
-        let pen = beambench_core::galvo::G3PenPulseDefaults {
+        let pen = beambench_core::galvo::BslPenPulseDefaults {
             pulse_width_us: 1.0,
             mopa_width_ns: 10,
         };

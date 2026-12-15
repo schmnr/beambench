@@ -1,6 +1,6 @@
 //! Turn a prepared marking list into the controller's own list records.
 //!
-//! Based on Windows controller library recordings from one G3 Ultra. The
+//! Based on Windows controller library recordings from one Gweike G3 Ultra. The
 //! fiber repetition rate and ordering across setting changes were checked
 //! offline. The recorded Windows lists omitted the repetition rate.
 //!
@@ -51,14 +51,14 @@ fn completion_mark() -> Vec<u8> {
 /// Mode 3 carries the repetition period separately from the empty PWM record.
 fn fiber_repetition_rate(period_us: f64) -> Result<Vec<u8>, String> {
     if !(MIN_PULSE_US..=MAX_PULSE_US).contains(&period_us) {
-        return Err("Invalid G3 source pulse timing.".into());
+        return Err("Invalid source pulse timing.".into());
     }
     // The controller software rounds the frequency to single precision
     // before converting to 48 MHz ticks. This matters near half ticks.
     let frequency_khz = (1000.0 / period_us) as f32;
     let ticks = (48_000.0 / f64::from(frequency_khz)).round() as u32;
     // Both the 16-bit and 24-bit fields fit throughout the supported range.
-    let short = u16::try_from(ticks).map_err(|_| "Invalid G3 fiber repetition period.")?;
+    let short = u16::try_from(ticks).map_err(|_| "Invalid fiber repetition period.")?;
     let mut record = vec![0x02, 0x13, 12, 0];
     record.extend(short.to_be_bytes());
     record.extend(&ticks.to_be_bytes()[1..]);
@@ -69,7 +69,7 @@ fn fiber_repetition_rate(period_us: f64) -> Result<Vec<u8>, String> {
 fn two_bytes(value: i64, what: &str) -> Result<[u8; 2], String> {
     u16::try_from(value)
         .map(u16::to_be_bytes)
-        .map_err(|_| format!("The G3 cannot take this {what}."))
+        .map_err(|_| format!("The laser cannot take this {what}."))
 }
 
 struct Move {
@@ -100,7 +100,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
             .setup
             .map
             .at(step.x_mm, step.y_mm)
-            .ok_or("A G3 list position is outside the machine's lens map.")?;
+            .ok_or("A list position is outside the machine's lens map.")?;
         let mut record = vec![step.kind[0], step.kind[1], 18, 0];
         record.extend(step.microseconds.to_be_bytes());
         record.extend(delay);
@@ -130,7 +130,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
     fn call(&mut self, call: &ListCall) -> Result<(), String> {
         match *call {
             ListCall::NSetStartList { .. } | ListCall::NSetEndOfList => {
-                return Err("Unexpected G3 marking list boundary.".into());
+                return Err("Unexpected marking list boundary.".into());
             }
             ListCall::NSetLaserPulses {
                 period_us,
@@ -150,7 +150,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 } else {
                     let counts = |us: f64| {
                         if !us.is_finite() || us < 0.0 {
-                            return Err("Invalid G3 source pulse timing.".to_owned());
+                            return Err("Invalid source pulse timing.".to_owned());
                         }
                         two_bytes((us * PULSE_COUNTS_PER_US) as i64, "pulse timing")
                     };
@@ -165,7 +165,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
             ListCall::NSetLaserPower { percent } => {
                 self.release_mark(true)?;
                 if percent > 100 {
-                    return Err("Invalid G3 laser power.".into());
+                    return Err("Invalid laser power.".into());
                 }
                 let mut power = vec![0x02, 0x14, 10, 0];
                 power.extend((u32::from(percent) * 65_535 / 100).to_be_bytes()[2..].iter());
@@ -198,7 +198,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 self.release_mark(true)?;
                 let ticks = microseconds
                     .checked_mul(2)
-                    .ok_or("The G3 cannot take this wait.")?;
+                    .ok_or("The laser cannot take this wait.")?;
                 let mut wait = vec![0x0a, 0, 8, 0];
                 wait.extend(ticks.to_be_bytes());
                 (self.emit)(wait);
@@ -206,7 +206,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
             ListCall::NJumpAbs { x_mm, y_mm } => {
                 self.release_mark(true)?;
                 self.release_jump()?;
-                let speed = self.jump_speed.ok_or("The G3 jump has no jump speed.")?;
+                let speed = self.jump_speed.ok_or("The jump has no jump speed.")?;
                 let distance = self.distance_to(x_mm, y_mm)?;
                 // A jump to where the mirrors already are sends nothing.
                 if distance > 0.0 {
@@ -223,7 +223,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
             ListCall::NMarkAbs { x_mm, y_mm } => {
                 self.release_jump()?;
                 self.release_mark(false)?;
-                let speed = self.mark_speed.ok_or("The G3 mark has no marking speed.")?;
+                let speed = self.mark_speed.ok_or("The mark has no marking speed.")?;
                 let distance = self.distance_to(x_mm, y_mm)?;
                 let pieces = mark_pieces(distance, speed)?;
                 let microseconds = (distance / f64::from(pieces) / speed * 1e6) as u16;
@@ -257,7 +257,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
         if distance.is_finite() {
             Ok(distance)
         } else {
-            Err("Invalid G3 list position.".into())
+            Err("Invalid list position.".into())
         }
     }
 }
@@ -270,7 +270,7 @@ pub fn mark_pieces(distance: f64, speed: f64) -> Result<u32, String> {
         .ceil()
         .max(1.0);
     if pieces > 100_000.0 {
-        return Err("A G3 mark is too slow for its length.".into());
+        return Err("A mark is too slow for its length.".into());
     }
     Ok(pieces as u32)
 }
@@ -279,7 +279,7 @@ fn speed(mm_per_second: f64) -> Result<f64, String> {
     if mm_per_second.is_finite() && mm_per_second > 0.0 {
         Ok(mm_per_second)
     } else {
-        Err("Invalid G3 speed.".into())
+        Err("Invalid speed.".into())
     }
 }
 
@@ -296,7 +296,7 @@ pub(super) fn encode_into(
         ListCall::NSetEndOfList,
     ] = calls
     else {
-        return Err("A G3 marking list requires an opening slot and a final seal.".into());
+        return Err("A marking list requires an opening slot and a final seal.".into());
     };
     let delay = setup.delay;
     if delay.variable_polygon_delay
@@ -304,10 +304,10 @@ pub(super) fn encode_into(
         || delay.max_jump_delay_us != 0
         || delay.jump_length_limit_mm != 0.0
     {
-        return Err("Beam Bench cannot send this G3 delay mode from this computer yet.".into());
+        return Err("Beam Bench cannot send this delay mode from this computer yet.".into());
     }
     if !matches!(setup.mode, 0 | 3) {
-        return Err("Unsupported G3 source mode.".into());
+        return Err("Unsupported source mode.".into());
     }
     let mut encoder = Encoder {
         setup,
@@ -713,14 +713,14 @@ mod tests {
                 x_mm: 1.0,
                 y_mm: 0.0
             }]),
-            "The G3 jump has no jump speed."
+            "The jump has no jump speed."
         );
         assert_eq!(
             error(&[ListCall::NMarkAbs {
                 x_mm: 1.0,
                 y_mm: 0.0
             }]),
-            "The G3 mark has no marking speed."
+            "The mark has no marking speed."
         );
         assert_eq!(
             error(&[
@@ -732,18 +732,18 @@ mod tests {
                     y_mm: 0.0
                 }
             ]),
-            "A G3 list position is outside the machine's lens map."
+            "A list position is outside the machine's lens map."
         );
         assert_eq!(
             error(&[ListCall::NSetLaserDelays {
                 on_us: -1,
                 off_us: 0
             }]),
-            "The G3 cannot take this laser-on delay."
+            "The laser cannot take this laser-on delay."
         );
         assert_eq!(
             error(&[ListCall::NSetStartList { slot: 1 }]),
-            "Unexpected G3 marking list boundary."
+            "Unexpected marking list boundary."
         );
         assert!(encode(&[], &plain).is_err());
         let variable = BslDelayMode {
@@ -752,11 +752,11 @@ mod tests {
         };
         assert_eq!(
             encode(&list(&[]), &setup(0, variable)).unwrap_err(),
-            "Beam Bench cannot send this G3 delay mode from this computer yet."
+            "Beam Bench cannot send this delay mode from this computer yet."
         );
         assert_eq!(
             encode(&list(&[]), &setup(1, BslDelayMode::default())).unwrap_err(),
-            "Unsupported G3 source mode."
+            "Unsupported source mode."
         );
     }
 }

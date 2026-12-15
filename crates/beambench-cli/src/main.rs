@@ -556,21 +556,22 @@ enum MachineCmd {
     InspectBslUsb,
     /// Read the physical SEA-LASER controller status directly over USB
     ReadBslBoardStatus,
-    /// Sample the G3 controller's raw digital inputs and outputs without changing them
+    /// Sample the controller's raw digital inputs and outputs without changing them
     ReadBslPorts,
     /// Read the cover input and compare it with this controller's observed cover positions
     ReadBslCover {
         #[arg(long)]
         galvo_profile: Option<PathBuf>,
     },
-    /// Read both extension-axis pulse counters on the idle G3
+    /// Read both extension-axis pulse counters on the idle laser
     ReadBslAxes {
-        /// Optional G3 profile identifying which extension axis is Z
+        /// Optional galvo profile identifying which extension axis is Z
         #[arg(long)]
         galvo_profile: Option<PathBuf>,
     },
-    /// Switch the idle G3's camera work light to its verified on or off preset
-    G3WorkLight {
+    /// Switch the idle laser's camera work light to its verified on or off preset
+    #[command(alias = "g3-work-light")]
+    BslWorkLight {
         #[arg(value_parser = ["on", "off"])]
         level: String,
     },
@@ -580,7 +581,7 @@ enum MachineCmd {
         #[arg(long)]
         galvo_profile: Option<PathBuf>,
     },
-    /// Trace planned artwork in memory with marking disabled and each source's saved G3 grid
+    /// Trace planned artwork in memory with marking disabled and each source's saved correction grid
     RehearseBslArtwork {
         input: String,
         #[arg(long)]
@@ -588,7 +589,7 @@ enum MachineCmd {
         #[arg(long)]
         area_profile: Option<PathBuf>,
     },
-    /// Prepare G3 marking paths and parameters entirely offline, without a controller
+    /// Prepare marking paths and parameters entirely offline, without a controller
     PrepareBslJob {
         input: String,
         /// Check one group's source, calibrated scanner, delay mode and marking list offline
@@ -602,9 +603,9 @@ enum MachineCmd {
         #[arg(long)]
         area_profile: Option<PathBuf>,
     },
-    /// Run a 650 ms wait in temporary list 1 of an idle G3 (no movement or laser commands)
+    /// Run a 650 ms wait in temporary list 1 of an idle laser (no movement or laser commands)
     TestBslJobQueue,
-    /// Check Pause, Stop during a pause and Resume on an idle G3, with two 3 s waits (no movement or laser commands)
+    /// Check Pause, Stop during a pause and Resume on an idle laser, with two 3 s waits (no movement or laser commands)
     TestBslPause,
     /// Connect to a JCZ LMC galvo board over USB (Experimental)
     ConnectJcz {
@@ -684,16 +685,17 @@ enum MachineCmd {
 
 #[derive(Subcommand)]
 enum CameraCmd {
-    /// Inspect a saved G3 hcalib.cfg offline. Values describe the calibration table.
-    InspectG3Height {
+    /// Inspect a saved hcalib.cfg offline. Values describe the calibration table.
+    #[command(alias = "inspect-g3-height")]
+    InspectBslHeight {
         calibration: PathBuf,
         /// Interpolate the reference X and table height at this native camera row
         #[arg(long, allow_negative_numbers = true, value_parser = parse_finite_number)]
         row_px: Option<f64>,
-        /// Locate the blue focus spot in a native G3 camera image
+        /// Locate the blue focus spot in a native camera image
         #[arg(long, conflicts_with = "row_px")]
         frame: Option<PathBuf>,
-        /// Read the focus spot from the selected G3 camera without moving the lift
+        /// Read the focus spot from the selected camera without moving the lift
         #[arg(long, conflicts_with_all = ["row_px", "frame"])]
         live_camera: Option<String>,
     },
@@ -1412,7 +1414,7 @@ enum ImportCmd {
 
 fn main() {
     #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
-    beambench_service::ops::g3_setup::handle_reader_invocation();
+    beambench_service::ops::bsl_setup::handle_reader_invocation();
     let cli = Cli::parse();
     let json = cli.json;
 
@@ -2265,7 +2267,7 @@ fn handle_machine(
                     println!("{}", serde_json::to_string_pretty(&checked)?);
                 } else {
                     println!(
-                        "Prepared G3 group {} for {} with its scanner correction and {} list instructions offline.",
+                        "Prepared group {} for {} with its scanner correction and {} list instructions offline.",
                         group,
                         checked.plan.source_id,
                         checked.plan.operations.len()
@@ -2369,18 +2371,18 @@ fn handle_machine(
                 );
             }
         }
-        MachineCmd::G3WorkLight { level } => {
-            use beambench_service::ops::discovery::{G3WorkLight, set_g3_work_light};
+        MachineCmd::BslWorkLight { level } => {
+            use beambench_service::ops::discovery::{BslWorkLight, set_bsl_work_light};
             let light = if level == "on" {
-                G3WorkLight::On
+                BslWorkLight::On
             } else {
-                G3WorkLight::Off
+                BslWorkLight::Off
             };
-            set_g3_work_light(light)?;
+            set_bsl_work_light(light)?;
             if json {
                 println!("{}", serde_json::json!({"work_light":light}));
             } else {
-                println!("G3 acknowledged work light {level}.");
+                println!("Laser acknowledged work light {level}.");
             }
         }
         MachineCmd::ReadBslAxes { galvo_profile } => {
@@ -2407,7 +2409,7 @@ fn handle_machine(
         }
         MachineCmd::ReadBslCover { galvo_profile } => {
             let profile = bsl_machine_profile(galvo_profile)?
-                .ok_or("Choose a G3 machine profile to check its cover input.")?;
+                .ok_or("Choose a galvo machine profile to check its cover input.")?;
             let status = beambench_service::ops::discovery::inspect_cover(&profile, None)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&status)?);
@@ -2971,16 +2973,16 @@ fn print_camera_doctor_summary(report: &Value) {
 
 fn handle_camera(cmd: CameraCmd, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
-        CameraCmd::InspectG3Height {
+        CameraCmd::InspectBslHeight {
             calibration,
             row_px,
             frame,
             live_camera,
         } => {
-            use beambench_service::ops::camera::g3_height;
+            use beambench_service::ops::camera::bsl_height;
             let spot = match (frame, live_camera) {
-                (Some(frame), _) => Some(g3_height::inspect_spot(&calibration, &frame)?),
-                (_, Some(camera)) => Some(g3_height::measure_spot(&calibration, &camera)?),
+                (Some(frame), _) => Some(bsl_height::inspect_spot(&calibration, &frame)?),
+                (_, Some(camera)) => Some(bsl_height::measure_spot(&calibration, &camera)?),
                 _ => None,
             };
             if let Some(spot) = spot {
@@ -2994,7 +2996,7 @@ fn handle_camera(cmd: CameraCmd, json: bool) -> Result<(), Box<dyn std::error::E
                 }
                 return Ok(());
             }
-            let table = beambench_service::ops::camera::g3_height::inspect(&calibration, row_px)?;
+            let table = beambench_service::ops::camera::bsl_height::inspect(&calibration, row_px)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&table)?);
             } else {

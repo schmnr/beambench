@@ -998,17 +998,17 @@ describe('machineStore frame-selected toggle', () => {
     }
   });
 
-  it('adoptG3Machine sizes the open project to the new machine', async () => {
-    const profile = makeProfile({ id: 'prof-g3', name: 'Gweike G3' });
+  it('adoptBslMachine sizes the open project to the new machine', async () => {
+    const profile = makeProfile({ id: 'prof-bsl', name: 'Gweike G3' });
     mockedMachine.getMachineProfiles.mockResolvedValue([profile]);
     const bindMachineProfile = vi.fn().mockResolvedValue(undefined);
     const originalBindMachineProfile = useProjectStore.getState().bindMachineProfile;
     useProjectStore.setState({ project: makeProject(), bindMachineProfile });
 
     try {
-      await useMachineStore.getState().adoptG3Machine(profile);
+      await useMachineStore.getState().adoptBslMachine(profile);
 
-      expect(useMachineStore.getState().activeProfileId).toBe('prof-g3');
+      expect(useMachineStore.getState().activeProfileId).toBe('prof-bsl');
       expect(bindMachineProfile).toHaveBeenCalledTimes(1);
     } finally {
       useProjectStore.setState({

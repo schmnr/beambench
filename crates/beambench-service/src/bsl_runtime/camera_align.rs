@@ -1,13 +1,13 @@
-//! Place the G3 camera picture on the bed by itself: frame one outline with
+//! Place the laser's own camera picture on the bed by itself: frame one outline with
 //! the positioning light, find it in the camera's pictures, and save where
 //! the bed lies. Only the mirrors move. No laser output is switched.
 use super::{Ordering, SessionState, WaitOwner, autofocus, sdk};
 use crate::context::ServiceContext;
 use crate::error::{ServiceError, ServiceResult};
-use crate::ops::camera::g3_auto_align::{
+use crate::ops::camera::bsl_auto_align::{
     CameraPose, OUTLINE_MM, alignment_points, keep_brightest, outline_pixels, place_outline,
 };
-use crate::ops::camera::g3_lens::{self, FACTORY_CAMERA};
+use crate::ops::camera::bsl_lens::{self, FACTORY_CAMERA};
 use crate::ops::machine::active_profile;
 use crate::ops::planning::{bed_field_point, outline_preview};
 use crate::runtime::MachineSessionHandle;
@@ -21,7 +21,7 @@ use image::RgbImage;
 use std::sync::{Arc, atomic::AtomicBool, mpsc};
 use std::time::{Duration, Instant};
 
-const NO_CALIBRATION: &str = "Beam Bench has no camera calibration for this G3 yet. Run Set up Gweike G3 again to import it.";
+const NO_CALIBRATION: &str = "Beam Bench has no camera calibration for this laser yet. Run Set up galvo laser again to import it.";
 const STOPPED: &str = "The camera alignment was stopped.";
 /// Pictures before the outline is framed, and while it is.
 const PICTURES_WITHOUT: usize = 2;
@@ -42,7 +42,7 @@ impl Drop for StopOnDrop<'_> {
     }
 }
 
-/// Frame `list` on the idle G3 and photograph the bed before and during.
+/// Frame `list` on the idle laser and photograph the bed before and during.
 /// Stop, Emergency Stop and disconnect end it and park the mirrors.
 fn frame_and_photograph(
     ctx: &ServiceContext,
@@ -58,10 +58,10 @@ fn frame_and_photograph(
         let mut session = ctx
             .session
             .try_lock()
-            .map_err(|_| ServiceError::busy("The G3 is busy."))?;
+            .map_err(|_| ServiceError::busy("The laser is busy."))?;
         let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
             return Err(ServiceError::invalid_state(
-                "Connect the G3 before aligning its camera.",
+                "Connect the laser before aligning its camera.",
             ));
         };
         board.reap_wait();
@@ -71,7 +71,7 @@ fn frame_and_photograph(
         }
         if board.state().0 != SessionState::Ready || board.marking_started || board.wait.is_some() {
             return Err(ServiceError::invalid_state(
-                "The G3 must be idle to align its camera.",
+                "The laser must be idle to align its camera.",
             ));
         }
         board.wait = Some(WaitOwner {
@@ -139,7 +139,7 @@ fn frame_and_photograph(
             return Err(STOPPED.into());
         }
         if ended_early {
-            return Err("The G3 stopped framing the outline.".into());
+            return Err("The laser stopped framing the outline.".into());
         }
         Ok(Pictures {
             without,
@@ -188,26 +188,26 @@ fn solve(
     Ok(alignment)
 }
 
-/// Align the active G3's camera by itself and save the result.
-pub fn align_g3_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<CameraAlignment> {
+/// Align the active laser's camera by itself and save the result.
+pub fn align_bsl_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<CameraAlignment> {
     let profile = active_profile(ctx)?;
     let settings = profile
         .galvo
         .as_ref()
         .filter(|_| profile.firmware_type == "bsl" && !profile.rotary_enabled)
         .ok_or_else(|| {
-            ServiceError::invalid_state("Select a flat G3 profile to align its camera.")
+            ServiceError::invalid_state("Select a flat galvo profile to align its camera.")
         })?;
     let camera = profile
         .selected_camera_id
         .clone()
-        .ok_or_else(|| ServiceError::invalid_state("Select the G3 camera first."))?;
+        .ok_or_else(|| ServiceError::invalid_state("Select the laser's own camera first."))?;
     if crate::ops::camera::ensure_device(ctx, &camera)?.display_name != FACTORY_CAMERA {
         return Err(ServiceError::invalid_state(
-            "Select the G3's own camera to align it automatically.",
+            "Select the laser's own camera to align it automatically.",
         ));
     }
-    let factory = g3_lens::factory_camera(&profile, &camera, true)?
+    let factory = bsl_lens::factory_camera(&profile, &camera, true)?
         .ok_or_else(|| ServiceError::invalid_state(NO_CALIBRATION))?;
     let pose = factory
         .surface
@@ -229,7 +229,7 @@ pub fn align_g3_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<C
         || current.rotary_enabled
     {
         return Err(ServiceError::invalid_state(
-            "The G3 profile changed during the camera alignment.",
+            "The galvo profile changed during the camera alignment.",
         ));
     }
     crate::ops::camera::save_measured_alignment(ctx, camera, alignment)
@@ -238,7 +238,7 @@ pub fn align_g3_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<C
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ops::camera::g3_lens::{made_up_calibration, parse_factory};
+    use crate::ops::camera::bsl_lens::{made_up_calibration, parse_factory};
     use image::Rgb;
 
     fn made_up() -> (MachineProfile, GalvoProfileSettings, CameraPose) {
@@ -329,7 +329,7 @@ mod tests {
         };
         assert_eq!(
             solve(&profile, &settings, &pose, &pictures).unwrap_err(),
-            crate::ops::camera::g3_auto_align::NO_OUTLINE
+            crate::ops::camera::bsl_auto_align::NO_OUTLINE
         );
     }
 }

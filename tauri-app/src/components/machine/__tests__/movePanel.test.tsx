@@ -628,7 +628,7 @@ describe('MovePanel', () => {
     });
   });
 
-  it('shows the G3 run state without treating default numbers as measurements', async () => {
+  it('shows the laser run state without treating default numbers as measurements', async () => {
     connectMachine();
     useMachineStore.setState({
       runtimeControllerModel: 'bsl',

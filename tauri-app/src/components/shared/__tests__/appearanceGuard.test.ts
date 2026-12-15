@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import g3UiSource from '../../machine/g3Ui.ts?raw';
+import bslUiSource from '../../machine/bslUi.ts?raw';
 
 const shared = import.meta.glob('../*.{ts,tsx}', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 
@@ -26,8 +26,8 @@ describe('shared parts appearance', () => {
     expect(a.INSPECTOR_TITLE_BAR_CLASS).not.toContain('gradient');
   });
 
-  it('G3 card styles follow the same rules', () => {
-    const constants = g3UiSource.split('export const G3ResultsSlot')[0];
+  it('Galvo card styles follow the same rules', () => {
+    const constants = bslUiSource.split('export const BslResultsSlot')[0];
     expect(constants).not.toMatch(/\buppercase\b|tracking-wider|focus(-visible)?:ring-/);
     expect(constants).not.toMatch(/\brounded(-(sm|md|lg|xl))?(?![-\w[])/);
   });

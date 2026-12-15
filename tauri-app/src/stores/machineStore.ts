@@ -377,8 +377,8 @@ interface MachineStoreState {
   cancelDiscovery: () => Promise<void>;
   connectCandidate: (candidateId: string) => Promise<void>;
   bootstrapProfileFromCandidate: (candidateId: string, profileName?: string) => Promise<void>;
-  /** Show a machine G3 setup just saved and made active. */
-  adoptG3Machine: (profile: MachineProfile) => Promise<void>;
+  /** Show a machine galvo setup just saved and made active. */
+  adoptBslMachine: (profile: MachineProfile) => Promise<void>;
   /** `sentMessage` replaces the routine notice, for a stop that ends framing. */
   emergencyStop: (sentMessage?: string) => Promise<void>;
   setWorkOrigin: () => Promise<void>;
@@ -1244,7 +1244,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       },
     });
     try {
-      await machineService.previewG3Frame(projectId, mode, frame.id, selection ?? undefined);
+      await machineService.previewBslFrame(projectId, mode, frame.id, selection ?? undefined);
     } catch (e) {
       // Kept here, not in the panel: the frame may end while the panel is closed.
       set({ bslFrameError: localizeBackendMessage(backendErrorMessage(e)) });
@@ -1489,7 +1489,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     }
   },
 
-  adoptG3Machine: async (profile) => {
+  adoptBslMachine: async (profile) => {
     const profiles = await machineService.getMachineProfiles();
     set({ profiles, activeProfileId: profile.id, error: null });
     // Size the open drawing to the new machine, as switching machines does.
@@ -1497,7 +1497,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       await useProjectStore.getState().bindMachineProfile();
     }
     invalidateMachinePreview();
-    notifySuccess(i18n.t('dialog.device_settings.g3_setup_added', { name: profile.name }));
+    notifySuccess(i18n.t('dialog.device_settings.bsl_setup_added', { name: profile.name }));
   },
 
   emergencyStop: async (sentMessage) => {

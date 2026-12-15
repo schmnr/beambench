@@ -19,7 +19,7 @@ pub fn inspect_spot(table: &Path, frame: &Path) -> Result<FocusSpot, String> {
             .map_err(|e| e.to_string())
     };
     if reader()?.into_dimensions().map_err(|e| e.to_string())? != (3264, 2448) {
-        return Err("G3 autofocus requires a native 3264 × 2448 camera frame.".into());
+        return Err("Autofocus requires a native 3264 × 2448 camera frame.".into());
     }
     let img = reader()?.decode().map_err(|e| e.to_string())?.into_rgb8();
     locate_spot(&read_table(table)?, &img)
@@ -27,14 +27,14 @@ pub fn inspect_spot(table: &Path, frame: &Path) -> Result<FocusSpot, String> {
 
 pub fn locate_spot(table: &str, img: &RgbImage) -> Result<FocusSpot, String> {
     if img.dimensions() != (3264, 2448) {
-        return Err("Wrong native G3 focus frame dimensions.".into());
+        return Err("Wrong native focus frame dimensions.".into());
     }
     let bounds = inspect_text(table, None)?;
     let points = parse_points(table)?;
     let [lo, hi] = bounds.image_row_range_px;
     if lo < 0. || hi >= img.height() as f64 || points.iter().any(|p| !(0.0..3264.0).contains(&p[0]))
     {
-        return Err("G3 height table is outside the camera frame.".into());
+        return Err("Height table is outside the camera frame.".into());
     }
     let min_x = points.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min);
     let max_x = points
@@ -46,7 +46,7 @@ pub fn locate_spot(table: &str, img: &RgbImage) -> Result<FocusSpot, String> {
     let top = lo.ceil() as u32;
     let bottom = hi.floor() as u32;
     if top >= bottom {
-        return Err("G3 height table has no usable camera rows.".into());
+        return Err("Height table has no usable camera rows.".into());
     }
     let width = (right - left) as usize;
     let rows = (bottom - top + 1) as usize;

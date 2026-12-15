@@ -102,7 +102,7 @@ const ALLOWED: Record<string, string[]> = {
   // From the Run mode guard: Frame is disabled until User Origin is set; the disabled control keeps its native title.
   'LaserPanel.tsx': ["title={ positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title') }"],
   // From the Run mode guard: only set while the button is disabled (no saved focus position); it explains itself through it.
-  'G3Autofocus.tsx': ["title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}"],
+  'BslAutofocus.tsx': ["title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}"],
   'SubLayerStack.tsx': [
     // Add sub-layer is disabled at 11 entries; a disabled button gets no mouse events, so
     // the shared Tooltip cannot show and the native title says why (both layouts).
@@ -163,11 +163,11 @@ const ALLOWED: Record<string, string[]> = {
     // and let Connect send it.
     '<input type="number"',
   ],
-  'G3BoardPanel.tsx': [
+  'BslBoardPanel.tsx': [
     // The collapsible service tools header (title, hint, caret, aria-expanded); no shared disclosure part.
     '<button type="button" aria-expanded={open} onClick={toggle}',
   ],
-  'G3WorkLight.tsx': [
+  'BslWorkLight.tsx': [
     // On and Off drawn as segments where neither may be pressed (the machine does not report the light);
     // SegmentedControl always has one value.
     '{levels.map(level => <button key={level} type="button" aria-pressed={light === level}',
@@ -253,7 +253,7 @@ const ALLOWED: Record<string, string[]> = {
 /** Components whose `title` prop is a heading, not a native tooltip. */
 const HEADING_TITLE_TAGS = new Set([
   'Section', 'SectionCard', 'PlainSection', 'MovableResizableDialogFrame', 'DialogSection', 'DialogSectionHeader',
-  'DeviceSection', 'EmptyState', 'GalvoCard', 'G3Result', 'MachineStateBanner',
+  'DeviceSection', 'EmptyState', 'GalvoCard', 'BslResult', 'MachineStateBanner',
   // The quality-test shell passes its title on to the dialog frame's heading.
   'QualityTestShell',
   // Panel's title is its h3 heading; PreviewWindow passes its title on to the dialog frame's heading.

@@ -79,7 +79,7 @@ impl AxisReply {
     fn lift_stopped(self) -> Result<bool, String> {
         if (self.flags.0 & !LIFT_MOVING, self.flags.1) != KNOWN_FLAGS {
             return Err(format!(
-                "The G3 lift reported a state Beam Bench does not know yet ({:#04x}, {:#04x}).",
+                "The focus lift reported a state Beam Bench does not know yet ({:#04x}, {:#04x}).",
                 self.flags.0, self.flags.1
             ));
         }
@@ -117,7 +117,9 @@ pub(super) trait LiftController: Controller {
 fn idle(controller: &mut impl Controller) -> Result<crate::bsl::sdk::BoardStatus, String> {
     let reply = controller.status()?;
     if !reply.ready || reply.list_state() != Ok(ListState::Idle) {
-        return Err("The G3 must be connected, ready and idle to read its extension axes.".into());
+        return Err(
+            "The laser must be connected, ready and idle to read its extension axes.".into(),
+        );
     }
     reply.board()
 }
@@ -161,7 +163,7 @@ pub(super) fn step(
     }
     let size = pulses.unsigned_abs();
     if size > LARGEST_STEP {
-        return Err("Invalid G3 lift axis or step size.".into());
+        return Err("Invalid focus lift axis or step size.".into());
     }
     if size < 2 * u32::from(RAMP_PULSES) {
         return Err("A lift step this small cannot be sent from this computer yet.".into());
@@ -174,10 +176,10 @@ pub(super) fn step(
     let lift = usize::from(index);
     let target = before.positions[lift]
         .checked_add_signed(pulses)
-        .ok_or("G3 lift position would overflow its counter.")?;
+        .ok_or("Focus lift position would overflow its counter.")?;
     let interrupted = || -> Result<(), String> {
         if cancelled() {
-            Err("G3 lift step interrupted.".into())
+            Err("Focus lift step interrupted.".into())
         } else {
             Ok(())
         }
@@ -198,13 +200,13 @@ pub(super) fn step(
             interrupted()?;
             let now = controller.axes()?;
             if now.positions[1 - lift] != before.positions[1 - lift] {
-                return Err("The other G3 axis changed during the lift step.".into());
+                return Err("The other axis changed during the lift step.".into());
             }
             if now.lift_stopped()? && now.positions[lift] == target {
                 return Ok(now);
             }
             if controller.elapsed() - started >= timeout {
-                return Err("G3 lift counter did not confirm the requested step.".into());
+                return Err("Focus lift counter did not confirm the requested step.".into());
             }
             controller.pause(Duration::from_millis(10));
         }
@@ -244,7 +246,7 @@ pub(super) fn move_to(
     loop {
         let now = position(controller)?;
         let left = i32::try_from(i64::from(target) - i64::from(now))
-            .map_err(|_| "G3 lift target is out of reach.".to_owned())?;
+            .map_err(|_| "Focus lift target is out of reach.".to_owned())?;
         let size = left.unsigned_abs();
         if size < SMALLEST_STEP {
             return Ok(left);
@@ -263,7 +265,7 @@ pub(super) fn move_by(
 ) -> Result<i32, String> {
     let target = position(controller)?
         .checked_add_signed(pulses)
-        .ok_or("G3 lift position would overflow its counter.")?;
+        .ok_or("Focus lift position would overflow its counter.")?;
     move_to(controller, target, cancelled)
 }
 
@@ -409,7 +411,10 @@ mod tests {
         let mut board = Board::new();
         board.stuck = true;
         let error = step(&mut board, 1, 3200, &|| false).unwrap_err();
-        assert_eq!(error, "G3 lift counter did not confirm the requested step.");
+        assert_eq!(
+            error,
+            "Focus lift counter did not confirm the requested step."
+        );
         assert_eq!(board.log.last().unwrap(), "stop");
     }
 
@@ -422,7 +427,7 @@ mod tests {
             reads.get() > 3
         };
         let error = step(&mut board, 1, 6400, &cancelled).unwrap_err();
-        assert_eq!(error, "G3 lift step interrupted.");
+        assert_eq!(error, "Focus lift step interrupted.");
         assert_eq!(board.log.last().unwrap(), "stop");
         // The lift stayed where Stop found it.
         assert_ne!(board.positions[1], 0x4000_0000 + 6400);

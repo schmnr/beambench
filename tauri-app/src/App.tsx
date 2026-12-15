@@ -47,7 +47,7 @@ import { useMachineStore } from './stores/machineStore';
 import { useJobRecoveryStore } from './stores/jobRecoveryStore';
 import { reportedPosition } from './utils/workspaceCoordinates';
 import { consumeSuppressedProfileEvent } from './stores/machineStore';
-import { captureG3FocusFrame, captureProfileCameraFrame, useCameraStore } from './stores/cameraStore';
+import { captureBslFocusFrame, captureProfileCameraFrame, useCameraStore } from './stores/cameraStore';
 import { useUpdateStore } from './stores/updateStore';
 import { useWelcomeStore, shouldShowWelcome, hasActivePaidConnection } from './stores/welcomeStore';
 import { useMacroStore } from './stores/macroStore';
@@ -1111,9 +1111,9 @@ function App() {
     }
   }, [resolveCameraDevice]);
 
-  // On macOS the window owns the camera, so G3 autofocus asks it for each
+  // On macOS the window owns the camera, so autofocus asks it for each
   // focus image. The image goes straight to the waiting run.
-  const handleG3FocusFrameRequest = useCallback(async (
+  const handleBslFocusFrameRequest = useCallback(async (
     payload: CameraCaptureRequestedPayload,
   ) => {
     const requestId = payload.request_id;
@@ -1121,12 +1121,12 @@ function App() {
     if (!requestId || !cameraId) return;
     try {
       const device = await resolveCameraDevice(cameraId);
-      const capture = await captureG3FocusFrame(device, useCameraStore.getState().devices);
-      await machineService.completeG3FocusFrame(requestId, capture.imageData);
+      const capture = await captureBslFocusFrame(device, useCameraStore.getState().devices);
+      await machineService.completeBslFocusFrame(requestId, capture.imageData);
     } catch (error) {
       // The run may have ended already. Then there is nobody to tell.
       await machineService
-        .failG3FocusFrame(requestId, error instanceof Error ? error.message : String(error))
+        .failBslFocusFrame(requestId, error instanceof Error ? error.message : String(error))
         .catch(() => {});
     }
   }, [resolveCameraDevice]);
@@ -1463,8 +1463,8 @@ function App() {
     if (event.type === 'camera.capture.requested') {
       void handleCameraCaptureBridgeRequest(event.payload as CameraCaptureRequestedPayload);
     }
-    if (event.type === 'g3.focus_frame.requested') {
-      void handleG3FocusFrameRequest(event.payload as CameraCaptureRequestedPayload);
+    if (event.type === 'bsl.focus_frame.requested') {
+      void handleBslFocusFrameRequest(event.payload as CameraCaptureRequestedPayload);
     }
     if (event.type === 'camera.overlay.render.requested') {
       void handleCameraOverlayRenderBridgeRequest(
@@ -1484,7 +1484,7 @@ function App() {
     if (import.meta.env.DEV) {
       console.log('[Beam Bench] Event received:', event.type, event.payload);
     }
-  }, [handleCameraCaptureBridgeRequest, handleCameraOverlayRenderBridgeRequest, handleG3FocusFrameRequest]);
+  }, [handleCameraCaptureBridgeRequest, handleCameraOverlayRenderBridgeRequest, handleBslFocusFrameRequest]);
   const handleAppEventSubscriptionError = useCallback((error: unknown) => {
     console.error('[Beam Bench] Failed to subscribe to app-event bridge', error);
     useNotificationStore

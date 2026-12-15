@@ -2,15 +2,15 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
-import { G3Result } from './G3Result';
+import { BslResult } from './BslResult';
 import { ChevronRight } from '../../icons';
 import { Button } from '../shared/Button';
-import { G3_SUMMARY, G3_SUMMARY_CARET } from './g3Ui';
+import { BSL_SUMMARY, BSL_SUMMARY_CARET } from './bslUi';
 
 const coverSteps = [
-  'dialog.device_settings.g3_read_cover_closed',
-  'dialog.device_settings.g3_read_cover_open',
-  'dialog.device_settings.g3_read_cover_reclosed',
+  'dialog.device_settings.bsl_read_cover_closed',
+  'dialog.device_settings.bsl_read_cover_open',
+  'dialog.device_settings.bsl_read_cover_reclosed',
 ] as const;
 const positions = ['closed', 'open', 'reclosed'] as const;
 
@@ -25,7 +25,7 @@ function changedInputBits(previous: number, current: number): number[] {
   return changes;
 }
 
-export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null }) {
+export function BslInputCheck({ coverInputBit }: { coverInputBit?: number | null }) {
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -53,14 +53,14 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
         const repeat = observed ? null : await machineService.readBslInputs();
         if ((last !== undefined && previous_mask !== last) ||
             (repeat && (repeat.previous_mask !== input_mask || repeat.input_mask !== input_mask))) {
-          throw new Error(t('dialog.device_settings.g3_cover_retry'));
+          throw new Error(t('dialog.device_settings.bsl_cover_retry'));
         }
         setCoverMasks([...coverMasks, input_mask]);
       } else if (coverMasks.length > 0 && coverMasks.length < coverSteps.length &&
                  (previous_mask !== last || input_mask !== previous_mask)) {
         // An intervening manual read observed a transition outside the recorded steps.
         setCoverMasks([]);
-        setError(t('dialog.device_settings.g3_cover_retry'));
+        setError(t('dialog.device_settings.bsl_cover_retry'));
       }
       const changedBits = previous_mask === null ? null : changedInputBits(previous_mask, input_mask)
         .map(bit => `${bit} (${level(previous_mask, bit)} → ${level(input_mask, bit)})`);
@@ -79,26 +79,26 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
   const configured = coverInputBit != null && Number.isInteger(coverInputBit) && coverInputBit >= 0 && coverInputBit < 32;
   return <>
     <Button wrap disabled={pending} onClick={() => void read(false)}>
-      {t('dialog.device_settings.g3_read_inputs')}
+      {t('dialog.device_settings.bsl_read_inputs')}
     </Button>
-    {(reading || error) && <G3Result title={t('dialog.device_settings.g3_read_inputs')}>
+    {(reading || error) && <BslResult title={t('dialog.device_settings.bsl_read_inputs')}>
       {reading && <div role="status">
       <p className="font-mono">{hex(reading.mask)}</p>
       {reading.changedBits && <p>{reading.changedBits.length
-        ? t('dialog.device_settings.g3_changed_inputs', { bits: reading.changedBits.join(', ') })
-        : t('dialog.device_settings.g3_inputs_unchanged')}</p>}
+        ? t('dialog.device_settings.bsl_changed_inputs', { bits: reading.changedBits.join(', ') })
+        : t('dialog.device_settings.bsl_inputs_unchanged')}</p>}
       <time dateTime={reading.time.toISOString()} className="text-bb-text-muted">
-        {t('dialog.device_settings.g3_last_read', { time: reading.time.toLocaleTimeString(i18n.language) })}
+        {t('dialog.device_settings.bsl_last_read', { time: reading.time.toLocaleTimeString(i18n.language) })}
       </time>
       </div>}
       {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-    </G3Result>}
+    </BslResult>}
     <details className="group basis-full space-y-1.5">
-      <summary className={G3_SUMMARY}>
-        <ChevronRight size={12} aria-hidden className={G3_SUMMARY_CARET} />
-        {t('dialog.device_settings.g3_compare_cover')}
+      <summary className={BSL_SUMMARY}>
+        <ChevronRight size={12} aria-hidden className={BSL_SUMMARY_CARET} />
+        {t('dialog.device_settings.bsl_compare_cover')}
       </summary>
-      {configured && <p>{t('dialog.device_settings.g3_profile_cover_input', { port: coverInputBit + 1, bit: coverInputBit })}
+      {configured && <p>{t('dialog.device_settings.bsl_profile_cover_input', { port: coverInputBit + 1, bit: coverInputBit })}
         {coverMasks.length > 0 && <span className="ml-2 font-mono">{coverMasks.map(mask => level(mask, coverInputBit)).join(' → ')}</span>}
       </p>}
       <ol className="space-y-1">
@@ -109,8 +109,8 @@ export function G3InputCheck({ coverInputBit }: { coverInputBit?: number | null 
         </li>)}
       </ol>
       {complete && <p role="status">{bits.length === 1 && (!configured || bits[0] === coverInputBit)
-        ? t('dialog.device_settings.g3_cover_bit', { bit: bits[0], closed: level(closed, bits[0]), open: level(open, bits[0]) })
-        : t(configured ? 'dialog.device_settings.g3_cover_input_inconclusive' : 'dialog.device_settings.g3_cover_inconclusive')}</p>}
+        ? t('dialog.device_settings.bsl_cover_bit', { bit: bits[0], closed: level(closed, bits[0]), open: level(open, bits[0]) })
+        : t(configured ? 'dialog.device_settings.bsl_cover_input_inconclusive' : 'dialog.device_settings.bsl_cover_inconclusive')}</p>}
       {coverMasks.length > 0 && <Button wrap disabled={pending}
         onClick={() => { setCoverMasks([]); setError(''); }}>{t('dialog.device_settings.clear')}</Button>}
     </details>

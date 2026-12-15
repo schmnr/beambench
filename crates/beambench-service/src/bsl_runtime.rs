@@ -3,11 +3,11 @@ pub(crate) mod camera_align;
 pub(crate) mod cover;
 mod job;
 pub use job::BslRuntimeJob;
-pub(crate) use job::PreparedG3Job;
+pub(crate) use job::PreparedBslJob;
 
 use beambench_common::machine::{MachineRunState, SessionState};
 use beambench_galvo::bsl::sdk::{self, BoardStatus, ListState};
-use beambench_galvo::bsl::work_light::{self, G3WorkLight};
+use beambench_galvo::bsl::work_light::{self, BslWorkLight};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -37,12 +37,12 @@ struct WaitOwner {
     leave_lift: Arc<AtomicBool>,
 }
 
-/// Whether a G3 job can be paused. The controller's pause has only been
+/// Whether a galvo job can be paused. The controller's pause has only been
 /// recorded on a list that waits, so it stays off until it has been seen
-/// holding a list that marks. `BEAMBENCH_G3_PAUSE=1` switches it on for that
+/// holding a list that marks. `BEAMBENCH_BSL_PAUSE=1` switches it on for that
 /// test.
 pub(crate) fn pause_enabled() -> bool {
-    std::env::var_os("BEAMBENCH_G3_PAUSE").is_some_and(|value| value == "1")
+    std::env::var_os("BEAMBENCH_BSL_PAUSE").is_some_and(|value| value == "1")
 }
 
 #[derive(serde::Serialize)]
@@ -58,18 +58,18 @@ fn centering_grids(
         .galvo
         .as_ref()
         .and_then(|g| g.g3_area_profile.as_deref())
-        .ok_or_else(|| ServiceError::invalid_state("The G3 needs its lens settings."))?;
+        .ok_or_else(|| ServiceError::invalid_state("The laser needs its lens settings."))?;
     crate::ops::bsl_calibration::read_source_grids(std::path::Path::new(area))
 }
 
 /// Recovery is a separate operator request. Stop itself must never start a
 /// new list after interrupting a marking job.
-pub fn center_g3_mirrors(ctx: &ServiceContext, generation: u64) -> ServiceResult<()> {
+pub fn center_bsl_mirrors(ctx: &ServiceContext, generation: u64) -> ServiceResult<()> {
     let cancelled = || {
         ctx.shutting_down.load(Ordering::Acquire)
             || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
     };
-    let busy = || ServiceError::busy("The G3 must be idle to center the mirrors.");
+    let busy = || ServiceError::busy("The laser must be idle to center the mirrors.");
     let job = ctx.job.try_lock().map_err(|_| busy())?;
     if job.is_some() || cancelled() {
         return Err(busy());
@@ -80,7 +80,7 @@ pub fn center_g3_mirrors(ctx: &ServiceContext, generation: u64) -> ServiceResult
         || profile.galvo.as_ref().is_none_or(|g| g.other_bsl_machine)
     {
         return Err(ServiceError::invalid_state(
-            "Select a flat G3 profile to center the mirrors.",
+            "Select a flat galvo profile to center the mirrors.",
         ));
     }
     let grids = centering_grids(&profile)?;
@@ -88,7 +88,7 @@ pub fn center_g3_mirrors(ctx: &ServiceContext, generation: u64) -> ServiceResult
     let mut session = ctx.session.try_lock().map_err(|_| busy())?;
     let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
         return Err(ServiceError::invalid_state(
-            "Connect the G3 before centering its mirrors.",
+            "Connect the laser before centering its mirrors.",
         ));
     };
     board.reap_wait();
@@ -128,16 +128,16 @@ pub(crate) fn preview_frame(
         let mut session = ctx
             .session
             .try_lock()
-            .map_err(|_| ServiceError::busy("The G3 is busy."))?;
+            .map_err(|_| ServiceError::busy("The laser is busy."))?;
         let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
             return Err(ServiceError::invalid_state(
-                "Connect the G3 before framing.",
+                "Connect the laser before framing.",
             ));
         };
         board.reap_wait();
         if board.state().0 != SessionState::Ready || board.marking_started || board.wait.is_some() {
             return Err(ServiceError::invalid_state(
-                "The G3 must be idle to frame artwork.",
+                "The laser must be idle to frame artwork.",
             ));
         }
         if let Some(test) = test {
@@ -205,7 +205,7 @@ pub fn read_axes(ctx: &ServiceContext) -> ServiceResult<sdk::AxisReadback> {
         .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
     let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
         return Err(ServiceError::invalid_state(
-            "Connect to the G3 to read its extension axes.",
+            "Connect to the laser to read its extension axes.",
         ));
     };
     session.reap_wait();
@@ -215,7 +215,7 @@ pub fn read_axes(ctx: &ServiceContext) -> ServiceResult<sdk::AxisReadback> {
     }
     if session.state().0 != SessionState::Ready {
         return Err(ServiceError::invalid_state(
-            "The G3 must be ready and idle to read its extension axes.",
+            "The laser must be ready and idle to read its extension axes.",
         ));
     }
     sdk::read_axis_counters(Some(&session.port_path), z_axis).map_err(ServiceError::machine)
@@ -227,18 +227,18 @@ pub fn step_lift(
     generation: u64,
 ) -> ServiceResult<sdk::AxisReadback> {
     let mut handle = ctx.session.try_lock().map_err(|_| {
-        ServiceError::busy("The G3 is busy. Wait for the current operation to finish.")
+        ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
     })?;
     let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
         return Err(ServiceError::invalid_state(
-            "Connect to the G3 to move its lift.",
+            "Connect to the laser to move its lift.",
         ));
     };
     session.reap_wait();
     if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
     {
         return Err(ServiceError::invalid_state(
-            "The G3 must be idle to move its lift.",
+            "The laser must be idle to move its lift.",
         ));
     }
     let profile = crate::ops::machine::active_profile(ctx)?;
@@ -253,7 +253,7 @@ pub fn step_lift(
         })
         .filter(|(_, p)| (1..=6400).contains(&p.unsigned_abs()))
         .ok_or_else(|| {
-            ServiceError::invalid_state("The active G3 profile needs a calibrated focus lift.")
+            ServiceError::invalid_state("The active galvo profile needs a calibrated focus lift.")
         })?;
     let cancelled = || {
         ctx.shutting_down.load(Ordering::Acquire)
@@ -268,28 +268,28 @@ pub fn step_lift(
     .map_err(ServiceError::machine)
 }
 
-/// Switch the G3's camera work light on the desktop's connection, which must
+/// Switch the laser's camera work light on the desktop's connection, which must
 /// be idle.
-pub fn set_work_light(ctx: &ServiceContext, level: G3WorkLight) -> ServiceResult<()> {
+pub fn set_work_light(ctx: &ServiceContext, level: BslWorkLight) -> ServiceResult<()> {
     let mut handle = ctx.session.try_lock().map_err(|_| {
-        ServiceError::busy("The G3 is busy. Wait for the current operation to finish.")
+        ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
     })?;
     let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
         return Err(ServiceError::invalid_state(
-            "Connect to the G3 to switch its work light.",
+            "Connect to the laser to switch its work light.",
         ));
     };
     session.reap_wait();
     if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
     {
         return Err(ServiceError::invalid_state(
-            "The G3 must be idle to switch its work light.",
+            "The laser must be idle to switch its work light.",
         ));
     }
-    work_light::set_g3_work_light_at(&session.port_path, level).map_err(ServiceError::machine)
+    work_light::set_bsl_work_light_at(&session.port_path, level).map_err(ServiceError::machine)
 }
 
-/// The files a G3 keeps on its board. Read on the desktop's connection when
+/// The files a galvo laser keeps on its board. Read on the desktop's connection when
 /// it is to a galvo board, which must then be idle, otherwise from the only
 /// galvo board plugged in, without holding up the desktop's connection.
 pub fn read_board_files(
@@ -305,7 +305,7 @@ fn read_board_files_with(
     read: impl FnOnce(Option<&str>) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>>,
 ) -> ServiceResult<Vec<beambench_galvo::bsl::board_files::BoardFile>> {
     let mut handle = ctx.session.try_lock().map_err(|_| {
-        ServiceError::busy("The G3 is busy. Wait for the current operation to finish.")
+        ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
     })?;
     let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
         // The connection is not to a galvo board, so the read does not touch
@@ -318,7 +318,7 @@ fn read_board_files_with(
     if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
     {
         return Err(ServiceError::invalid_state(
-            "The G3 must be idle to read its settings.",
+            "The laser must be idle to read its settings.",
         ));
     }
     let port = session.port_path.clone();
@@ -333,7 +333,7 @@ pub fn read_inputs(ctx: &ServiceContext) -> ServiceResult<InputReading> {
         .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
     let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
         return Err(ServiceError::invalid_state(
-            "Connect to the G3 to read its inputs.",
+            "Connect to the laser to read its inputs.",
         ));
     };
     session
@@ -352,20 +352,20 @@ pub fn check_stop(ctx: &ServiceContext, generation: u64) -> ServiceResult<sdk::W
             .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
         let Some(MachineSessionHandle::Bsl(session)) = session.as_mut() else {
             return Err(ServiceError::invalid_state(
-                "Connect to the G3 before testing Stop.",
+                "Connect to the laser before testing Stop.",
             ));
         };
         if ctx.shutting_down.load(Ordering::Acquire)
             || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
         {
             return Err(ServiceError::invalid_state(
-                "G3 Stop check cancelled before staging.",
+                "Stop check cancelled before staging.",
             ));
         }
         session.reap_wait();
         if session.state().0 != SessionState::Ready || session.wait.is_some() {
             return Err(ServiceError::invalid_state(
-                "The G3 must be ready and idle to test Stop.",
+                "The laser must be ready and idle to test Stop.",
             ));
         }
         session.previous_inputs = None;
@@ -445,8 +445,7 @@ impl WaitOwner {
             }
             if asked.elapsed() >= patience {
                 return Err(
-                    "The running G3 check has not released the controller. Stop unconfirmed."
-                        .into(),
+                    "The running check has not released the controller. Stop unconfirmed.".into(),
                 );
             }
         }
@@ -462,7 +461,7 @@ impl BslStatusSession {
         Ok(session)
     }
 
-    /// A G3 connection can run a job with the lens maps of the machine's profile.
+    /// A connection can run a job with the lens maps of the machine's profile.
     pub(crate) fn can_run_job(&self) -> bool {
         self.lens_maps
     }
@@ -481,9 +480,7 @@ impl BslStatusSession {
 
     fn from_board(port_path: String, board: BoardStatus) -> Result<Self, String> {
         if !board.connected || board.list_state.is_none() {
-            return Err(
-                "The selected G3 controller did not report a connected list manager.".into(),
-            );
+            return Err("The selected controller did not report a connected list manager.".into());
         }
         Ok(Self {
             port_path,
@@ -520,7 +517,7 @@ impl BslStatusSession {
         self.reap_wait();
         if self.state().0 != SessionState::Ready {
             self.cover_trial = None;
-            return Err("The G3 must be ready and idle to compare its inputs.".into());
+            return Err("The laser must be ready and idle to compare its inputs.".into());
         }
         self.board = None;
         let levels = read(&self.port_path).inspect_err(|_| self.cover_trial = None)?;
@@ -560,7 +557,7 @@ impl BslStatusSession {
             .as_ref()
             .is_some_and(|board| !board.connected || board.list_state.is_none())
         {
-            return Err("The selected G3 controller disconnected.".into());
+            return Err("The selected controller disconnected.".into());
         }
         self.board = board;
         self.last_read = Instant::now();
@@ -660,7 +657,7 @@ mod tests {
         let ctx = crate::ServiceContext::new();
         let refused = || {
             assert!(
-                center_g3_mirrors(&ctx, 0)
+                center_bsl_mirrors(&ctx, 0)
                     .unwrap_err()
                     .message
                     .contains("idle")
@@ -673,7 +670,7 @@ mod tests {
         refused();
         ctx.shutting_down.store(true, Ordering::Release);
         assert!(
-            center_g3_mirrors(&ctx, 1)
+            center_bsl_mirrors(&ctx, 1)
                 .unwrap_err()
                 .message
                 .contains("idle")
@@ -939,13 +936,13 @@ mod tests {
                 .can_run_job
         );
         // Run on a Gweike G3 only: another laser with the board is Experimental.
-        let g3 =
+        let bsl =
             MachineSessionHandle::Bsl(BslStatusSession::from_board("test".into(), idle()).unwrap());
         assert_eq!(
-            g3.controller_product_tier(),
+            bsl.controller_product_tier(),
             Some(ControllerProductTier::Supported)
         );
-        assert!(!g3.experimental_mode());
+        assert!(!bsl.experimental_mode());
         let mut other = BslStatusSession::from_board("test".into(), idle()).unwrap();
         other.other_machine = true;
         let other = MachineSessionHandle::Bsl(other);

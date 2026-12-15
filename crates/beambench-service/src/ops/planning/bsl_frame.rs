@@ -38,7 +38,7 @@ impl FrameShape {
 }
 
 /// The most corners a traced outline keeps. A circle the width of the
-/// largest G3 field stays within 0.2 mm of its true edge.
+/// largest field stays within 0.2 mm of its true edge.
 const OUTLINE_CORNERS: usize = 48;
 
 /// Drop the corners of a convex outline that change it least, until no more
@@ -104,7 +104,7 @@ impl BslFramePlanner {
         };
         if profile.rotary_enabled {
             return Err(ServiceError::invalid_input(
-                "The G3 frame supports flat jobs only.",
+                "The frame supports flat jobs only.",
             ));
         }
         let galvo = profile.galvo.ok_or_else(|| {
@@ -154,10 +154,10 @@ pub(crate) struct LiveFrame {
     pub(crate) outline: beambench_galvo::bsl::sdk::LiveOutline,
 }
 
-/// Frame the active project with the G3 guide used by factory Preview:
+/// Frame the active project with the guide used by factory Preview:
 /// around its outer bounds, or around the outline of its shapes. A frame
 /// given an id follows the artwork through `update_bsl_frame`.
-pub fn preview_g3_frame(
+pub fn preview_bsl_frame(
     ctx: &crate::ServiceContext,
     project_id: uuid::Uuid,
     shape: FrameShape,
@@ -171,7 +171,7 @@ pub fn preview_g3_frame(
             "The open project changed before framing.",
         ));
     }
-    preview_g3_frame_of(ctx, project, shape, generation, None, frame_id, selection)
+    preview_bsl_frame_of(ctx, project, shape, generation, None, frame_id, selection)
 }
 
 /// The laps that trace a project's frame with the positioning light.
@@ -186,14 +186,14 @@ fn outline_laps(
     let (_, outline) = frame
         .jumps_from_center_mm
         .split_last()
-        .ok_or_else(|| ServiceError::invalid_input("Empty G3 frame."))?;
+        .ok_or_else(|| ServiceError::invalid_input("Empty frame."))?;
     MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, outline)
         .map_err(ServiceError::invalid_input)
 }
 
-/// Frame any project with the G3 guide, such as a generated material test.
+/// Frame any project with the guide, such as a generated material test.
 /// Returns when framing is stopped.
-pub(crate) fn preview_g3_frame_of(
+pub(crate) fn preview_bsl_frame_of(
     ctx: &crate::ServiceContext,
     project: Project,
     shape: FrameShape,
@@ -209,18 +209,18 @@ pub(crate) fn preview_g3_frame_of(
         Some(test) => test
             .profile
             .clone()
-            .ok_or_else(|| ServiceError::invalid_state("Select a G3 profile before framing."))?,
+            .ok_or_else(|| ServiceError::invalid_state("Select a galvo profile before framing."))?,
         None => machine::active_profile(ctx)?,
     };
     if profile.firmware_type != "bsl" || profile.rotary_enabled {
         return Err(ServiceError::invalid_state(
-            "Select a flat G3 profile for framing.",
+            "Select a flat galvo profile for framing.",
         ));
     }
     let settings = profile
         .galvo
         .as_ref()
-        .ok_or_else(|| ServiceError::invalid_state("Missing G3 scanner settings."))?;
+        .ok_or_else(|| ServiceError::invalid_state("Missing scanner settings."))?;
     let area = super::bsl_artwork::artwork_area(None, &profile)?;
     let grids = read_source_grids(&area)?;
     let project_id = *project.metadata.project_id.as_uuid();
@@ -314,7 +314,7 @@ pub fn update_bsl_frame(
         .profile
         .galvo
         .as_ref()
-        .ok_or_else(|| ServiceError::invalid_state("Missing G3 scanner settings."))?;
+        .ok_or_else(|| ServiceError::invalid_state("Missing scanner settings."))?;
     let laps = outline_laps(project, &live.grids, settings, shape, selection)?;
     let map = live
         .grids
@@ -326,7 +326,7 @@ pub fn update_bsl_frame(
         .map_err(ServiceError::invalid_input)
 }
 
-/// Where a position on a G3 profile's bed lands in the scanner's field, in
+/// Where a position on a galvo profile's bed lands in the scanner's field, in
 /// millimeters from the field center, the way a job places it.
 pub(crate) fn bed_field_point(
     profile: &beambench_core::MachineProfile,
@@ -344,7 +344,7 @@ pub(crate) fn bed_field_point(
 }
 
 /// The mirror moves that draw a closed four-sided outline with the
-/// positioning light, and this G3's lens tables. The corners are in field
+/// positioning light, and this laser's lens tables. The corners are in field
 /// millimeters from the field center.
 pub(crate) fn outline_preview(
     profile: &beambench_core::MachineProfile,

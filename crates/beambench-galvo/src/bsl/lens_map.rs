@@ -1,4 +1,4 @@
-//! A G3's lens correction as a table of controller coordinates.
+//! A galvo laser's lens correction as a table of controller coordinates.
 //!
 //! The controller library turns a position in millimetres into the two
 //! numbers the controller steers its mirrors by, using the machine's
@@ -40,7 +40,7 @@ pub struct LensMap {
     pub y: Vec<u32>,
 }
 
-/// Cells per axis of a sampled map. Over a G3's field, 64 cells put a lattice
+/// Cells per axis of a sampled map. Over a galvo laser's field, 64 cells put a lattice
 /// line on every line of its 9 x 9 correction table, where the correction
 /// bends.
 pub const CELLS: usize = 64;
@@ -85,7 +85,7 @@ impl LensMap {
 
     pub fn parse(json: &[u8]) -> Result<Self, String> {
         let map: Self =
-            serde_json::from_slice(json).map_err(|e| format!("Invalid G3 lens map: {e}"))?;
+            serde_json::from_slice(json).map_err(|e| format!("Invalid lens map: {e}"))?;
         map.validate()?;
         Ok(map)
     }
@@ -93,7 +93,7 @@ impl LensMap {
     fn validate(&self) -> Result<(), String> {
         let n = self.points_per_axis;
         if self.format != FORMAT || self.version != 1 {
-            return Err("Unrecognized G3 lens map.".into());
+            return Err("Unrecognized lens map.".into());
         }
         if !(2..=MAX_POINTS_PER_AXIS).contains(&n)
             || !self.origin_mm.is_finite()
@@ -103,7 +103,7 @@ impl LensMap {
             || self.y.len() != n * n
             || self.x.iter().chain(&self.y).any(|v| *v >= COORDINATE_LIMIT)
         {
-            return Err("The G3 lens map is incomplete or out of range.".into());
+            return Err("The lens map is incomplete or out of range.".into());
         }
         Ok(())
     }
@@ -233,10 +233,10 @@ pub(crate) mod tests {
             change(&mut copy);
             LensMap::parse(&serde_json::to_vec(&copy).unwrap()).unwrap_err()
         };
-        assert_eq!(damaged(&|m| m.version = 2), "Unrecognized G3 lens map.");
+        assert_eq!(damaged(&|m| m.version = 2), "Unrecognized lens map.");
         assert_eq!(
             damaged(&|m| m.format = "other".into()),
-            "Unrecognized G3 lens map."
+            "Unrecognized lens map."
         );
         for change in [
             (&|m: &mut LensMap| m.x.truncate(8)) as &dyn Fn(&mut LensMap),
@@ -247,13 +247,13 @@ pub(crate) mod tests {
         ] {
             assert_eq!(
                 damaged(change),
-                "The G3 lens map is incomplete or out of range."
+                "The lens map is incomplete or out of range."
             );
         }
         assert!(
             LensMap::parse(b"{}")
                 .unwrap_err()
-                .starts_with("Invalid G3 lens map")
+                .starts_with("Invalid lens map")
         );
     }
 }

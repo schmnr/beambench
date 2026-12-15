@@ -243,7 +243,7 @@ describe('Z offset', () => {
 
   it('BSL galvo labels it the simulated Z offset', async () => {
     await show(() => {
-      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'g3' });
+      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'bsl' });
       useProjectStore.setState({ project: makeProject({ layers: [lineLayerData()], objects: [rect()] }), selectedLayerId: LINE_LAYER_ID });
     });
     expect(screen.getByRole('spinbutton', { name: 'Z offset for simulation (mm)' })).toBeInTheDocument();

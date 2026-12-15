@@ -16,7 +16,7 @@ import { useAppStore } from '../../../stores/appStore';
 import type { AppSettings } from '../../../types/commands';
 
 vi.mock('../../../services/machineService', () => ({
-  machineService: { alignG3Camera: vi.fn() },
+  machineService: { alignBslCamera: vi.fn() },
 }));
 vi.mock('../../../services/browserCameraCapture', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../services/browserCameraCapture')>()),
@@ -300,8 +300,8 @@ describe('CameraAlignmentDialog', () => {
     });
   });
 
-  it('fits the flat G3 bed when the open drawing has different dimensions and origin', async () => {
-    const profile = makeMachineProfile({ id: 'g3', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170, origin: 'bottom_left' });
+  it('fits the flat bed when the open drawing has different dimensions and origin', async () => {
+    const profile = makeMachineProfile({ id: 'bsl', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170, origin: 'bottom_left' });
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     useProjectStore.setState({ project: makeProject({ workspace: { bed_width_mm: 400, bed_height_mm: 300, origin: 'top_left' } }) });
     const solve = vi.fn().mockResolvedValue(solvedAlignment);
@@ -317,15 +317,15 @@ describe('CameraAlignmentDialog', () => {
     expect(input.points[8]).toMatchObject({ workspace_x_mm: 153, workspace_y_mm: 153 });
   });
 
-  it('aligns a flat G3 by itself, takes the result over and shows a new picture', async () => {
+  it('aligns a flat galvo laser by itself, takes the result over and shows a new picture', async () => {
     const adoptSavedAlignment = vi.fn().mockResolvedValue(undefined);
     const captureFrame = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
-    vi.mocked(machineService.alignG3Camera).mockResolvedValue(solvedAlignment as CameraAlignment);
+    vi.mocked(machineService.alignBslCamera).mockResolvedValue(solvedAlignment as CameraAlignment);
     useCameraStore.setState({ adoptSavedAlignment, captureFrame });
     useMachineStore.setState({
-      profiles: [makeMachineProfile({ id: 'g3', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170 })],
-      activeProfileId: 'g3',
+      profiles: [makeMachineProfile({ id: 'bsl', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170 })],
+      activeProfileId: 'bsl',
     });
     render(<CameraAlignmentDialog onClose={onClose} />);
     showMode('Align automatically');
@@ -338,15 +338,15 @@ describe('CameraAlignmentDialog', () => {
     expect(useCameraStore.getState().autofocusing).toBe(false);
   });
 
-  it('offers Stop and stays open while a G3 aligns itself', async () => {
+  it('offers Stop and stays open while a galvo laser aligns itself', async () => {
     let finish: (alignment: CameraAlignment) => void = () => {};
-    vi.mocked(machineService.alignG3Camera).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(machineService.alignBslCamera).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     const emergencyStop = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
     useCameraStore.setState({ adoptSavedAlignment: vi.fn().mockResolvedValue(undefined), captureFrame: vi.fn() });
     useMachineStore.setState({
-      profiles: [makeMachineProfile({ id: 'g3', firmware_type: 'bsl' })],
-      activeProfileId: 'g3',
+      profiles: [makeMachineProfile({ id: 'bsl', firmware_type: 'bsl' })],
+      activeProfileId: 'bsl',
       emergencyStop,
     });
     render(<CameraAlignmentDialog onClose={onClose} />);
@@ -364,14 +364,14 @@ describe('CameraAlignmentDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
-  it('says why a G3 could not align itself and stays open', async () => {
+  it('says why a galvo laser could not align itself and stays open', async () => {
     const adoptSavedAlignment = vi.fn();
     const onClose = vi.fn();
-    vi.mocked(machineService.alignG3Camera).mockRejectedValue('The camera did not see the framed outline.');
+    vi.mocked(machineService.alignBslCamera).mockRejectedValue('The camera did not see the framed outline.');
     useCameraStore.setState({ adoptSavedAlignment });
     useMachineStore.setState({
-      profiles: [makeMachineProfile({ id: 'g3', firmware_type: 'bsl' })],
-      activeProfileId: 'g3',
+      profiles: [makeMachineProfile({ id: 'bsl', firmware_type: 'bsl' })],
+      activeProfileId: 'bsl',
     });
     render(<CameraAlignmentDialog onClose={onClose} />);
     showMode('Align automatically');
@@ -384,7 +384,7 @@ describe('CameraAlignmentDialog', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Align automatically' }).disabled).toBe(false);
   });
 
-  it('offers automatic alignment for a flat G3 only', () => {
+  it('offers automatic alignment for a flat galvo laser only', () => {
     useMachineStore.setState({
       profiles: [makeMachineProfile({ id: 'gantry', firmware_type: 'grbl' })],
       activeProfileId: 'gantry',
@@ -724,8 +724,8 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
   it('sizes the pattern to the field on a galvo and converts inches to mm', async () => {
     const { placePattern } = setUpCamera();
     useAppStore.setState({ settings: { display_unit: 'inches' } as AppSettings });
-    const g3 = makeMachineProfile({ id: 'g3', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170, galvo: {} as never });
-    useMachineStore.setState({ profiles: [g3], activeProfileId: 'g3' });
+    const bsl = makeMachineProfile({ id: 'bsl', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170, galvo: {} as never });
+    useMachineStore.setState({ profiles: [bsl], activeProfileId: 'bsl' });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
 
     expect(modeNames())
@@ -754,10 +754,10 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(useCameraStore.getState().measuredAreaField).toBeNull();
   });
 
-  it('guides recovery on the same G3 photo and previews measured points before saving', async () => {
+  it('guides recovery on the same photo and previews measured points before saving', async () => {
     const { solvePattern, saveAlignment, captureFrame } = setUpCamera();
-    const g3 = makeMachineProfile({ id: 'g3', firmware_type: 'bsl' });
-    useMachineStore.setState({ profiles: [g3], activeProfileId: 'g3' });
+    const bsl = makeMachineProfile({ id: 'bsl', firmware_type: 'bsl' });
+    useMachineStore.setState({ profiles: [bsl], activeProfileId: 'bsl' });
     const missing = { found: 60, total: 63, centre: [640, 480] as [number, number] };
     solvePattern.mockResolvedValueOnce(missing).mockResolvedValueOnce(missing);
     const first = render(<CameraAlignmentDialog onClose={vi.fn()} />);

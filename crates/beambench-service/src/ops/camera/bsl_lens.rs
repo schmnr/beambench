@@ -7,7 +7,7 @@ use std::path::Path;
 
 use crate::error::{ServiceError, ServiceResult};
 
-/// The name the G3's own camera reports.
+/// The name the laser's own camera reports.
 pub(crate) const FACTORY_CAMERA: &str = "LP-OCM-G160U2C-J";
 
 fn matrix<const N: usize>(node: &Value, rows: usize, cols: usize) -> Option<[f64; N]> {
@@ -46,14 +46,14 @@ pub(crate) fn parse_factory(bytes: &[u8]) -> Result<FactoryCamera, String> {
     let v: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let calibrated = v["IsCalibrated"] == "true" || v["IsCalibrated"] == true;
     if !calibrated || v["CalibCameraModel"] != "PinHole" || v["DistortionModel"] != 0 {
-        return Err("Expected a calibrated G3 pinhole model.".into());
+        return Err("Expected a calibrated pinhole model.".into());
     }
     let dims: [u32; 2] = serde_json::from_value(v["imgSize"].clone()).map_err(|e| e.to_string())?;
     if dims.contains(&0) {
         return Err("Invalid calibration frame dimensions.".into());
     }
     let [fx, skew, cx, lower, fy, cy, zx, zy, zz] =
-        matrix(&v["CameraMatrix"], 3, 3).ok_or("Invalid G3 camera matrix.")?;
+        matrix(&v["CameraMatrix"], 3, 3).ok_or("Invalid camera matrix.")?;
     if [skew, lower, zx, zy] != [0.0; 4]
         || zz != 1.0
         || fx <= 0.
@@ -61,7 +61,7 @@ pub(crate) fn parse_factory(bytes: &[u8]) -> Result<FactoryCamera, String> {
         || !(0.0..f64::from(dims[0])).contains(&cx)
         || !(0.0..f64::from(dims[1])).contains(&cy)
     {
-        return Err("Unsupported G3 camera intrinsics.".into());
+        return Err("Unsupported camera intrinsics.".into());
     }
     let vector = |key: &str| matrix::<3>(&v[key], 3, 1).or_else(|| matrix::<3>(&v[key], 1, 3));
     Ok(FactoryCamera {
@@ -69,8 +69,7 @@ pub(crate) fn parse_factory(bytes: &[u8]) -> Result<FactoryCamera, String> {
         lens: PinholeLens {
             focal_px: [fx, fy],
             center_px: [cx, cy],
-            distortion: matrix(&v["DistCoeffs"], 1, 5)
-                .ok_or("Invalid G3 distortion coefficients.")?,
+            distortion: matrix(&v["DistCoeffs"], 1, 5).ok_or("Invalid distortion coefficients.")?,
         },
         surface: vector("RVec").zip(vector("TVec")),
     })
@@ -88,7 +87,7 @@ const MAX_BYTES: usize = 8 * 1024 * 1024;
 fn read(path: &Path) -> ServiceResult<Option<Vec<u8>>> {
     let error = |message: String| {
         ServiceError::invalid_input(format!(
-            "G3 camera calibration at {}: {message}",
+            "Camera calibration at {}: {message}",
             path.display()
         ))
     };
@@ -107,7 +106,7 @@ fn read(path: &Path) -> ServiceResult<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-/// The calibration file of one profile's G3 camera: the one copied by hand
+/// The calibration file of one profile's camera: the one copied by hand
 /// for a numbered camera, else the one setup saved. With `fetch`, a profile
 /// that has neither takes it from this computer's installation.
 pub(crate) fn factory_camera(
@@ -125,12 +124,12 @@ pub(crate) fn factory_camera(
                 .join(profile.id.to_string())
                 .join(format!("g3-{index}.calib"))
         });
-    let saved = crate::ops::g3_setup::camera_calibration_path(profile.id).ok();
+    let saved = crate::ops::bsl_setup::camera_calibration_path(profile.id).ok();
     for path in by_hand.into_iter().chain(saved) {
         if let Some(bytes) = read(&path)? {
             return parse_factory(&bytes).map(Some).map_err(|message| {
                 ServiceError::invalid_input(format!(
-                    "G3 camera calibration at {}: {message}",
+                    "Camera calibration at {}: {message}",
                     path.display()
                 ))
             });
@@ -139,10 +138,10 @@ pub(crate) fn factory_camera(
     if !fetch {
         return Ok(None);
     }
-    crate::ops::g3_setup::fetch_camera_calibration(profile.id)?
+    crate::ops::bsl_setup::fetch_camera_calibration(profile.id)?
         .map(|bytes| {
             parse_factory(&bytes).map_err(|message| {
-                ServiceError::invalid_input(format!("G3 camera calibration: {message}"))
+                ServiceError::invalid_input(format!("Camera calibration: {message}"))
             })
         })
         .transpose()

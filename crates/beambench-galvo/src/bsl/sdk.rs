@@ -1,8 +1,8 @@
-//! The G3 operations the desktop, the service and the command line use. All
+//! The laser operations the desktop, the service and the command line use. All
 //! of them go directly over USB through `native`.
 use serde::Serialize;
 
-/// Durations for consecutive long-delay list instructions. On the G3 a
+/// Durations for consecutive long-delay list instructions. On a Gweike G3 a
 /// single 650,000 us instruction finished immediately, while 65 instructions
 /// of 10,000 us produced the expected dwell. Preserve any fractional chunk.
 pub fn list_delay_chunks(total_us: u32) -> impl ExactSizeIterator<Item = u32> {
@@ -94,7 +94,7 @@ pub enum WaitOutcome {
     },
 }
 
-/// True where a status read can reach a G3: everywhere, directly over USB.
+/// True where a status read can reach a galvo laser: everywhere, directly over USB.
 pub fn status_available() -> bool {
     super::native::supported()
 }
@@ -116,7 +116,7 @@ pub struct CoverReading {
 }
 
 pub fn read_cover_at(port_path: Option<&str>) -> Result<CoverReading, String> {
-    let port = port_path.ok_or("Connect to the G3 before reading its door input.")?;
+    let port = port_path.ok_or("Connect to the laser before reading its door input.")?;
     super::native::read_session_cover(port)
 }
 
@@ -156,7 +156,7 @@ pub fn read_axis_counters(
     configured_z_axis: Option<u8>,
 ) -> Result<AxisReadback, String> {
     if configured_z_axis.is_some_and(|index| index > 1) {
-        return Err("The G3 Z axis index must be 0 or 1.".into());
+        return Err("The Z axis index must be 0 or 1.".into());
     }
     super::native::read_axes(port_path, configured_z_axis)
 }
@@ -169,7 +169,7 @@ pub fn step_lift_at(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<AxisReadback, String> {
     if index > 1 || !(1..=6400).contains(&pulses.unsigned_abs()) {
-        return Err("Invalid G3 lift axis or step size.".into());
+        return Err("Invalid focus lift axis or step size.".into());
     }
     super::native::step_lift_session(port, index, pulses, cancelled)
 }
@@ -219,7 +219,7 @@ pub fn preview_live_outline_at(
 /// One user-requested return to field center, with no outline or marking moves.
 pub use super::native::center_mirrors_session as center_mirrors_at;
 
-/// Trace a jump-only preview on the selected G3 until Stop.
+/// Trace a jump-only preview on the selected laser until Stop.
 pub fn preview_outline_at(
     port: &str,
     list: &super::mirror::MirrorList,
@@ -234,7 +234,7 @@ pub fn preview_outline_at(
 pub fn run_wait_job() -> Result<WaitJobResult, String> {
     match native_wait(650, super::native::run_wait_once(650)?) {
         WaitOutcome::Finished { job } => Ok(job),
-        WaitOutcome::Stopped { .. } => Err("The G3 wait job was interrupted.".into()),
+        WaitOutcome::Stopped { .. } => Err("The wait job was interrupted.".into()),
     }
 }
 

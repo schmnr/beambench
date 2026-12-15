@@ -1665,7 +1665,7 @@ impl QualityTestLaunch {
 /// The galvo boards whose tests run through the normal job path.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GalvoBoard {
-    G3,
+    Bsl,
     Jcz,
 }
 
@@ -1687,7 +1687,7 @@ fn refuse_galvo_profile_on_other_machine(ctx: &ServiceContext) -> Result<(), Qua
 
 fn connected_galvo_board(ctx: &ServiceContext) -> Option<GalvoBoard> {
     match ctx.session.lock().ok()?.as_ref()? {
-        MachineSessionHandle::Bsl(_) => Some(GalvoBoard::G3),
+        MachineSessionHandle::Bsl(_) => Some(GalvoBoard::Bsl),
         MachineSessionHandle::Jcz(_) => Some(GalvoBoard::Jcz),
         _ => None,
     }
@@ -1720,7 +1720,7 @@ fn build_galvo_test(
         });
     }
     let matches = match (board, profile.galvo.as_ref()) {
-        (GalvoBoard::G3, Some(_)) => profile.firmware_type.eq_ignore_ascii_case("bsl"),
+        (GalvoBoard::Bsl, Some(_)) => profile.firmware_type.eq_ignore_ascii_case("bsl"),
         (GalvoBoard::Jcz, Some(settings)) => {
             // A first JCZ connection attaches settings to the existing profile.
             !profile.firmware_type.eq_ignore_ascii_case("bsl")
@@ -1777,16 +1777,16 @@ pub(crate) fn offline_galvo_test(
     (plan, synthetic)
 }
 
-/// Frame a generated test on the G3 with its positioning light. Returns when
+/// Frame a generated test on the laser with its positioning light. Returns when
 /// framing is stopped.
-pub fn quality_test_g3_frame(
+pub fn quality_test_bsl_frame(
     ctx: &ServiceContext,
     request: &QualityTestRequest,
     launch: QualityTestLaunch,
 ) -> Result<(), QualityTestError> {
     launch.check(ctx).map_err(refused)?;
-    let (_, synthetic, _) = build_galvo_test(ctx, request, GalvoBoard::G3, &launch)?;
-    planning::preview_g3_frame_of(
+    let (_, synthetic, _) = build_galvo_test(ctx, request, GalvoBoard::Bsl, &launch)?;
+    planning::preview_bsl_frame_of(
         ctx,
         synthetic,
         planning::FrameShape::Box,
@@ -1816,9 +1816,9 @@ pub fn quality_test_frame(
             )
             .map_err(refused);
         }
-        Some(GalvoBoard::G3) => {
+        Some(GalvoBoard::Bsl) => {
             return Err(QualityTestError::Refused {
-                message: "The G3 frames a test with its positioning light.".to_string(),
+                message: "The laser frames a test with its positioning light.".to_string(),
             });
         }
         None => refuse_galvo_profile_on_other_machine(ctx)?,

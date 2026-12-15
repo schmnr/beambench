@@ -1,5 +1,5 @@
-//! Interpret the source mode and selector saved for a G3.
-use beambench_core::galvo::{G3SourceSelector, GalvoSourceKind};
+//! Interpret the source mode and selector saved for a galvo laser.
+use beambench_core::galvo::{BslSourceSelector, GalvoSourceKind};
 use serde::Serialize;
 
 /// Value and Mask in the LCS2 masked-port convention.
@@ -11,7 +11,7 @@ pub struct BslSourceOutput {
 }
 
 impl BslSourceOutput {
-    pub fn for_marking(selector: G3SourceSelector, source: GalvoSourceKind) -> Option<Self> {
+    pub fn for_marking(selector: BslSourceSelector, source: GalvoSourceKind) -> Option<Self> {
         let high = match source {
             GalvoSourceKind::Diode => selector.active_high,
             GalvoSourceKind::Fiber => !selector.active_high,
@@ -54,7 +54,7 @@ impl SourceSetup {
         output: Option<BslSourceOutput>,
     ) -> Result<Self, String> {
         let mode = saved_mode.ok_or("The machine profile is missing the saved controller mode.")?;
-        // factory stores MOPA (3) for the G3 fiber source and PWM (0) for its diode.
+        // factory stores MOPA (3) for the fiber source and PWM (0) for its diode.
         if !matches!(
             (kind, mode),
             (GalvoSourceKind::Fiber, 3) | (GalvoSourceKind::Diode, 0)
@@ -72,7 +72,7 @@ impl SourceSetup {
             || (!output.is_switched() && output != BslSourceOutput::unswitched())
         {
             return Err(
-                "The G3 selector requires a single output bit and matching masked value.".into(),
+                "The selector requires a single output bit and matching masked value.".into(),
             );
         }
         Ok(Self { mode, output })

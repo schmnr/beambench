@@ -325,27 +325,27 @@ pub fn complete_camera_capture_request(
     camera::complete_camera_capture_request(&svc, request_id, frame, error).map_err(Into::into)
 }
 
-/// The window's focus image for a waiting G3 autofocus: the PNG as the
+/// The window's focus image for a waiting autofocus: the PNG as the
 /// request body, named by the `request-id` header.
 #[tauri::command]
-pub fn complete_g3_focus_frame(
+pub fn complete_bsl_focus_frame(
     request: tauri::ipc::Request<'_>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
     let request_id = request_header(&request, "request-id")?;
     let image = request_frame_bytes(&request)?;
-    beambench_service::ops::discovery::complete_g3_focus_frame(&svc, &request_id, Ok(image))
+    beambench_service::ops::discovery::complete_bsl_focus_frame(&svc, &request_id, Ok(image))
         .map_err(Into::into)
 }
 
-/// The window could not take the focus image a G3 autofocus is waiting for.
+/// The window could not take the focus image an autofocus is waiting for.
 #[tauri::command]
-pub fn fail_g3_focus_frame(
+pub fn fail_bsl_focus_frame(
     request_id: String,
     error: String,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
-    beambench_service::ops::discovery::complete_g3_focus_frame(&svc, &request_id, Err(error))
+    beambench_service::ops::discovery::complete_bsl_focus_frame(&svc, &request_id, Err(error))
         .map_err(Into::into)
 }
 

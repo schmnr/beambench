@@ -6,10 +6,10 @@ import { machineService } from '../../services/machineService';
 const levels = ['on', 'off'] as const;
 
 /**
- * On and off for the G3 camera work light. The machine does not report its state.
- * It is switched on the G3's connection, so it shows once a G3 is connected.
+ * On and off for the laser's own camera work light. The machine does not report its state.
+ * It is switched on the laser's connection, so it shows once a galvo laser is connected.
  */
-export function G3WorkLight({ connected, ready }: { connected: boolean; ready: boolean }) {
+export function BslWorkLight({ connected, ready }: { connected: boolean; ready: boolean }) {
   const { t } = useTranslation();
   const [usb, setUsb] = useState(false);
   const [light, setLight] = useState<'on' | 'off' | null>(null);
@@ -18,7 +18,7 @@ export function G3WorkLight({ connected, ready }: { connected: boolean; ready: b
   useEffect(() => {
     let current = true;
     // Both checks read this computer only. Nothing is sent to the board.
-    void Promise.all([machineService.bslStatusAvailable(), machineService.g3WorkLightConfigured()]).then(
+    void Promise.all([machineService.bslStatusAvailable(), machineService.bslWorkLightConfigured()]).then(
       ([status, configured]) => { if (current && configured && status) setUsb(true); },
       () => {},
     );
@@ -31,7 +31,7 @@ export function G3WorkLight({ connected, ready }: { connected: boolean; ready: b
     setError('');
     setLight(null);
     try {
-      await machineService.setG3WorkLight(level);
+      await machineService.setBslWorkLight(level);
       setLight(level);
     } catch (e) {
       setError(localizeBackendMessage(backendErrorMessage(e)));
@@ -44,7 +44,7 @@ export function G3WorkLight({ connected, ready }: { connected: boolean; ready: b
   return <div className="space-y-1">
     <fieldset disabled={pending || !ready} className="flow-root">
       {/* Floats, because a fieldset does not lay its legend out as a flex item in every webview. */}
-      <legend className="float-left py-1 font-medium text-bb-text">{t('dialog.device_settings.g3_work_light')}</legend>
+      <legend className="float-left py-1 font-medium text-bb-text">{t('dialog.device_settings.bsl_work_light')}</legend>
       {/* Drawn like a segmented control; either button can be unpressed, as the machine does not report the light. */}
       <span className="float-right inline-flex h-bb-control rounded-bb-control bg-bb-track p-0.5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
         {levels.map(level => <button key={level} type="button" aria-pressed={light === level}

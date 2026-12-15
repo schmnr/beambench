@@ -8,19 +8,19 @@ import remoteHostPanel from '../RemoteHostPanel.tsx?raw';
 import laserConnectionMode from '../LaserConnectionMode.tsx?raw';
 import jogDial from '../JogDial.tsx?raw';
 import jobOriginPicker from '../JobOriginPicker.tsx?raw';
-import g3BoardPanel from '../G3BoardPanel.tsx?raw';
-import g3FocusCard from '../G3FocusCard.tsx?raw';
-import g3Autofocus from '../G3Autofocus.tsx?raw';
-import g3LensField from '../G3LensField.tsx?raw';
+import bslBoardPanel from '../BslBoardPanel.tsx?raw';
+import bslFocusCard from '../BslFocusCard.tsx?raw';
+import bslAutofocus from '../BslAutofocus.tsx?raw';
+import bslLensField from '../BslLensField.tsx?raw';
 import cylinderCorrectionCard from '../CylinderCorrectionCard.tsx?raw';
-import g3FramePreview from '../G3FramePreview.tsx?raw';
-import g3InputCheck from '../G3InputCheck.tsx?raw';
-import g3WorkLight from '../G3WorkLight.tsx?raw';
-import g3DoorCheck from '../G3DoorCheck.tsx?raw';
-import g3Result from '../G3Result.tsx?raw';
+import bslFramePreview from '../BslFramePreview.tsx?raw';
+import bslInputCheck from '../BslInputCheck.tsx?raw';
+import bslWorkLight from '../BslWorkLight.tsx?raw';
+import bslDoorCheck from '../BslDoorCheck.tsx?raw';
+import bslResult from '../BslResult.tsx?raw';
 import bslUsbInspection from '../BslUsbInspection.tsx?raw';
 import markingSummary from '../MarkingSummary.tsx?raw';
-import g3Ui from '../g3Ui.ts?raw';
+import bslUi from '../bslUi.ts?raw';
 import cameraContent from '../CameraContent.tsx?raw';
 import cameraOverlayControls from '../CameraOverlayControls.tsx?raw';
 import cameraLiveView from '../CameraLiveView.tsx?raw';
@@ -36,7 +36,7 @@ import galvoSourceLimits from '../GalvoSourceLimits.tsx?raw';
 import machinePresetPanel from '../MachinePresetPanel.tsx?raw';
 import machineSpeedUnit from '../MachineSpeedUnit.tsx?raw';
 import homeOnConnectSetting from '../HomeOnConnectSetting.tsx?raw';
-import g3Setup from '../G3Setup.tsx?raw';
+import bslSetup from '../BslSetup.tsx?raw';
 import machineStateBanner from '../MachineStateBanner.tsx?raw';
 import { collapseWhitespace, findAppearanceViolations } from '../../../test-utils/appearanceRules';
 
@@ -56,20 +56,20 @@ const FILES: Record<string, string> = {
   'LaserConnectionMode.tsx': laserConnectionMode,
   'JogDial.tsx': jogDial,
   'JobOriginPicker.tsx': jobOriginPicker,
-  'G3BoardPanel.tsx': g3BoardPanel,
-  'G3FocusCard.tsx': g3FocusCard,
-  'G3Autofocus.tsx': g3Autofocus,
-  'G3LensField.tsx': g3LensField,
+  'BslBoardPanel.tsx': bslBoardPanel,
+  'BslFocusCard.tsx': bslFocusCard,
+  'BslAutofocus.tsx': bslAutofocus,
+  'BslLensField.tsx': bslLensField,
   'CylinderCorrectionCard.tsx': cylinderCorrectionCard,
-  'G3FramePreview.tsx': g3FramePreview,
-  'G3InputCheck.tsx': g3InputCheck,
-  'G3WorkLight.tsx': g3WorkLight,
-  'G3DoorCheck.tsx': g3DoorCheck,
-  'G3Result.tsx': g3Result,
+  'BslFramePreview.tsx': bslFramePreview,
+  'BslInputCheck.tsx': bslInputCheck,
+  'BslWorkLight.tsx': bslWorkLight,
+  'BslDoorCheck.tsx': bslDoorCheck,
+  'BslResult.tsx': bslResult,
   'BslUsbInspection.tsx': bslUsbInspection,
   'MarkingSummary.tsx': markingSummary,
   // Only the card styles; the hooks below them carry no classes.
-  'g3Ui.ts': g3Ui.split('export const G3ResultsSlot')[0],
+  'bslUi.ts': bslUi.split('export const BslResultsSlot')[0],
   'CameraContent.tsx': cameraContent,
   'CameraOverlayControls.tsx': cameraOverlayControls,
   'CameraLiveView.tsx': cameraLiveView,
@@ -86,7 +86,7 @@ const FILES: Record<string, string> = {
   'MachinePresetPanel.tsx': machinePresetPanel,
   'MachineSpeedUnit.tsx': machineSpeedUnit,
   'HomeOnConnectSetting.tsx': homeOnConnectSetting,
-  'G3Setup.tsx': g3Setup,
+  'BslSetup.tsx': bslSetup,
   'MachineStateBanner.tsx': machineStateBanner,
 };
 
@@ -97,12 +97,12 @@ const ALLOWED: Record<string, string[]> = {
   // Frame is disabled until User Origin is set; the disabled control keeps its native title.
   'LaserPanel.tsx': ["title={ positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title') }"],
   // Only set while the button is disabled (no saved focus position); it explains itself through it.
-  'G3Autofocus.tsx': ["title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}"],
+  'BslAutofocus.tsx': ["title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}"],
 };
 
 /** Components whose `title` prop is a heading, not a native tooltip. */
 const HEADING_TITLE_TAGS = new Set([
-  'Section', 'SectionCard', 'PlainSection', 'GalvoCard', 'G3Result', 'MachineStateBanner',
+  'Section', 'SectionCard', 'PlainSection', 'GalvoCard', 'BslResult', 'MachineStateBanner',
   'MovableResizableDialogFrame', 'PreviewWindow', 'DialogSectionHeader', 'EmptyState',
   'DeviceSection',
 ]);

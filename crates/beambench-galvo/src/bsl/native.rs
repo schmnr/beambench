@@ -1,4 +1,4 @@
-//! Talk to the G3 over USB with the controller's own frames, with no vendor
+//! Talk to the laser over USB with the controller's own frames, with no vendor
 //! library. Every system uses this.
 //!
 //! Reads are implemented as one-off reads and as the status poll of a desktop
@@ -14,7 +14,7 @@
 //! told that lists may run.
 
 use super::sdk::{BoardStatus, ListState, PortLevels, list_delay_chunks};
-use super::work_light::{self, G3WorkLight};
+use super::work_light::{self, BslWorkLight};
 use std::{io, time::Duration};
 
 mod frame;
@@ -119,7 +119,7 @@ trait ControlPipe {
 
 /// The last byte of every frame: the sum of bytes 6 and 7 and of the two
 /// bytes in front of the two-byte trailer. It held for every frame recorded
-/// on one G3, on both pipes and in both directions.
+/// on one Gweike G3, on both pipes and in both directions.
 pub(super) fn check_byte(frame: &[u8]) -> u8 {
     let end = frame.len() - LIST_TRAILER;
     [frame[6], frame[7], frame[end - 2], frame[end - 1]]
@@ -230,7 +230,7 @@ impl StatusReply {
             (false, 3 | 4) => Ok(ListState::Running),
             (false, 6) => Ok(ListState::Paused),
             (ready, activity) => Err(format!(
-                "The G3 reported a state Beam Bench does not know yet (ready {}, activity {activity}).",
+                "The laser reported a state Beam Bench does not know yet (ready {}, activity {activity}).",
                 u8::from(ready)
             )),
         }
@@ -253,7 +253,7 @@ fn discard_old_replies(pipe: &mut impl ControlPipe) -> Result<(), String> {
         match pipe.receive() {
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::TimedOut => return Ok(()),
-            Err(error) => return Err(format!("Reading the G3 over USB failed: {error}")),
+            Err(error) => return Err(format!("Reading the laser over USB failed: {error}")),
         }
     }
 }
@@ -261,12 +261,12 @@ fn discard_old_replies(pipe: &mut impl ControlPipe) -> Result<(), String> {
 fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
     discard_old_replies(pipe)?;
     pipe.send(&STATUS_REQUEST)
-        .map_err(|error| format!("Sending the G3 status request failed: {error}"))?;
+        .map_err(|error| format!("Sending the status request failed: {error}"))?;
     let mut last = Vec::new();
     for _ in 0..REPLY_ATTEMPTS {
         let frame = pipe
             .receive()
-            .map_err(|error| format!("The G3 did not answer the status request: {error}"))?;
+            .map_err(|error| format!("The laser did not answer the status request: {error}"))?;
         if let Some(reply) = StatusReply::parse(&frame) {
             return Ok(reply);
         }
@@ -275,7 +275,7 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
     // What came back instead tells a board that speaks differently from one
     // that is faulty, and nobody has to be asked.
     Err(format!(
-        "The G3 answered, but not with a status reply (it sent {}).",
+        "The laser answered, but not with a status reply (it sent {}).",
         bytes_shown(&last)
     ))
 }
@@ -314,16 +314,18 @@ fn acknowledged_with(
     // A fault while clearing old replies must not keep a stop from going out.
     let _ = discard_old_replies(pipe);
     pipe.send(request)
-        .map_err(|error| format!("Sending {name} to the G3 failed: {error}"))?;
+        .map_err(|error| format!("Sending {name} to the laser failed: {error}"))?;
     for _ in 0..REPLY_ATTEMPTS {
         let frame = pipe
             .receive()
-            .map_err(|error| format!("The G3 did not acknowledge {name}: {error}"))?;
+            .map_err(|error| format!("The laser did not acknowledge {name}: {error}"))?;
         if frame == ack {
             return Ok(());
         }
     }
-    Err(format!("The G3 answered, but did not acknowledge {name}."))
+    Err(format!(
+        "The laser answered, but did not acknowledge {name}."
+    ))
 }
 
 fn output_request(value: u32, mask: u32) -> [u8; FRAME] {
@@ -367,16 +369,16 @@ fn hold_with(pipe: &mut impl ControlPipe, on: bool) -> Result<(), String> {
 fn send_list_with(pipe: &mut impl ControlPipe, transfer: &[u8]) -> Result<(), String> {
     let ack = list_ack(transfer[4]);
     pipe.send_list(transfer)
-        .map_err(|error| format!("Sending the list to the G3 failed: {error}"))?;
+        .map_err(|error| format!("Sending the list to the laser failed: {error}"))?;
     for _ in 0..REPLY_ATTEMPTS {
         let frame = pipe
             .receive_list()
-            .map_err(|error| format!("The G3 did not acknowledge the list: {error}"))?;
+            .map_err(|error| format!("The laser did not acknowledge the list: {error}"))?;
         if frame == ack {
             return Ok(());
         }
     }
-    Err("The G3 answered, but did not acknowledge the list.".into())
+    Err("The laser answered, but did not acknowledge the list.".into())
 }
 
 /// One controller, one request at a time, and the clock that times it.
@@ -409,7 +411,7 @@ fn confirm_idle(controller: &mut impl Controller) -> Result<BoardStatus, String>
             return reply.board();
         }
     }
-    Err("The G3 did not confirm idle after stop.".into())
+    Err("The laser did not confirm idle after stop.".into())
 }
 
 /// How a wait-only list ended.
@@ -480,7 +482,7 @@ fn held_wait(
                 }
                 if waited >= limit {
                     return Err(format!(
-                        "The G3 did not {what} within {} ms.",
+                        "The laser did not {what} within {} ms.",
                         limit.as_millis()
                     ));
                 }
@@ -504,7 +506,7 @@ fn held_wait(
         while controller.elapsed() - paused < held {
             controller.pause(Duration::from_millis(50));
             if controller.status()?.list_state()? != ListState::Paused {
-                return Err("The G3 left the pause on its own.".into());
+                return Err("The laser left the pause on its own.".into());
             }
         }
         if !resume {
@@ -580,13 +582,13 @@ fn run_wait(
         return Err("A list is running or paused. Wait for the controller to be idle.".into());
     }
     if !(1..=60_000).contains(&wait_ms) {
-        return Err("Invalid G3 wait time.".into());
+        return Err("Invalid wait time.".into());
     }
     let waits = list_delay_chunks(wait_ms * 1000);
     let records = waits.len() as u32;
     let transfers = list_transfers(waits.map(wait_record));
     if cancelled() {
-        return Err("G3 wait cancelled before staging.".into());
+        return Err("Wait cancelled before staging.".into());
     }
     controller.stop()?;
     let started = controller.elapsed();
@@ -619,7 +621,7 @@ fn run_wait(
                     if first_busy.is_some() {
                         if at < minimum {
                             return Err(format!(
-                                "Unconfirmed G3 execution: the list finished in {} ms, below the {} ms minimum.",
+                                "Unconfirmed execution: the list finished in {} ms, below the {} ms minimum.",
                                 at.as_millis(),
                                 minimum.as_millis()
                             ));
@@ -627,11 +629,11 @@ fn run_wait(
                         return Ok(Some(at.as_millis()));
                     }
                 }
-                _ => return Err("The G3 paused during the wait.".into()),
+                _ => return Err("The laser paused during the wait.".into()),
             }
             if at >= timeout {
                 return Err(format!(
-                    "G3 busy-to-idle completion was unconfirmed (first busy in ms: {first_busy:?})."
+                    "Busy-to-idle completion was unconfirmed (first busy in ms: {first_busy:?})."
                 ));
             }
             controller.pause(Duration::from_millis(if first_busy.is_none() {
@@ -659,9 +661,9 @@ fn run_wait(
             elapsed_ms: (controller.elapsed() - started).as_millis(),
             stop_to_idle_ms,
         }),
-        (Ok(_), Err(stop)) => Err(format!("G3 stop unconfirmed: {stop}")),
+        (Ok(_), Err(stop)) => Err(format!("Stop unconfirmed: {stop}")),
         (Err(error), Ok(())) => Err(format!(
-            "{error} The stop request was accepted and the G3 reported idle."
+            "{error} The stop request was accepted and the laser reported idle."
         )),
         (Err(error), Err(stop)) => Err(format!("{error} Stop unconfirmed: {stop}")),
     }
@@ -670,16 +672,16 @@ fn run_wait(
 fn axes_with(pipe: &mut impl ControlPipe) -> Result<lift::AxisReply, String> {
     discard_old_replies(pipe)?;
     pipe.send(&lift::AXIS_REQUEST)
-        .map_err(|error| format!("Sending the G3 axis request failed: {error}"))?;
+        .map_err(|error| format!("Sending the axis request failed: {error}"))?;
     for _ in 0..REPLY_ATTEMPTS {
         let frame = pipe
             .receive()
-            .map_err(|error| format!("The G3 did not answer the axis request: {error}"))?;
+            .map_err(|error| format!("The laser did not answer the axis request: {error}"))?;
         if let Some(reply) = lift::AxisReply::parse(&frame) {
             return Ok(reply);
         }
     }
-    Err("The G3 answered, but not with its axis counters.".into())
+    Err("The laser answered, but not with its axis counters.".into())
 }
 
 fn status_with(pipe: &mut impl ControlPipe) -> Result<BoardStatus, String> {
@@ -700,7 +702,7 @@ fn idle_ports_with(pipe: &mut impl ControlPipe) -> Result<PortLevels, String> {
     let levels = ports_with(pipe)?;
     let board = &levels.board_after_read;
     if !board.cache_ready || board.list_state != Some(ListState::Idle) {
-        return Err("The G3 must be idle to compare its inputs.".into());
+        return Err("The laser must be idle to compare its inputs.".into());
     }
     Ok(levels)
 }
@@ -710,24 +712,24 @@ fn idle_ports_with(pipe: &mut impl ControlPipe) -> Result<PortLevels, String> {
 /// runs one request: the pipe expects one reply for each exchange, so the
 /// status read and the two commands each get their own.
 fn switch_work_light<P: ControlPipe>(
-    level: G3WorkLight,
+    level: BslWorkLight,
     mut exchange: impl FnMut(&mut dyn FnMut(&mut P) -> Result<(), String>) -> Result<(), String>,
 ) -> Result<(), String> {
     exchange(&mut |pipe| {
         let reply = query_status(pipe)?;
         if !reply.ready || reply.list_state() != Ok(ListState::Idle) {
-            return Err("The G3 must be idle before changing the camera work light.".into());
+            return Err("The laser must be idle before changing the camera work light.".into());
         }
         Ok(())
     })?;
     for (request, ack) in work_light::protocol::steps(level) {
         exchange(&mut |pipe| acknowledged_with(pipe, &request, &ack, "the work light command"))
-            .map_err(|error| format!("G3 work-light state is unconfirmed: {error}"))?;
+            .map_err(|error| format!("Work-light state is unconfirmed: {error}"))?;
     }
     Ok(())
 }
 
-/// True where this build can reach the G3: everywhere, through WinUSB or the
+/// True where this build can reach the laser: everywhere, through WinUSB or the
 /// maker's Cypress driver on Windows.
 pub const fn supported() -> bool {
     true
@@ -753,14 +755,16 @@ mod windows_driver {
             Some(ACCESS_DENIED | SHARING_VIOLATION)
         ) {
             return format!(
-                "The G3 is in use by another program, or USB access was refused: {error}"
+                "The laser is in use by another program, or USB access was refused: {error}"
             );
         }
         let driver = driver.filter(|name| !name.is_empty());
         if error.kind() != io::ErrorKind::NotFound {
             return match driver {
-                Some(name) => format!("Opening the G3 through the {name} driver failed: {error}"),
-                None => format!("Opening the G3 over USB failed: {error}"),
+                Some(name) => {
+                    format!("Opening the laser through the {name} driver failed: {error}")
+                }
+                None => format!("Opening the laser over USB failed: {error}"),
             };
         }
         let found = match driver {
@@ -768,7 +772,7 @@ mod windows_driver {
             None => "Windows has no driver for it".to_owned(),
         };
         format!(
-            "Beam Bench cannot reach the G3 over USB: {found}. Install the USB driver that \
+            "Beam Bench cannot reach the laser over USB: {found}. Install the USB driver that \
              came with the laser, or set up WinUSB as the Beam Bench docs describe under \
              Gweike G3, then connect again."
         )
@@ -829,7 +833,7 @@ mod usb {
         ports_with, query_status, run_wait, send_list_with, status_with, stop_with,
         switch_work_light, write_outputs_with,
     };
-    use crate::bsl::work_light::G3WorkLight;
+    use crate::bsl::work_light::BslWorkLight;
     use crate::bsl::{
         cover::DoorInput,
         sdk::{AxisReadback, BoardStatus, CoverReading, PortLevels},
@@ -859,7 +863,7 @@ mod usb {
     /// Long enough for a reply that is already on its way, short enough that a
     /// status read stays quick.
     const DRAIN_TIMEOUT: Duration = Duration::from_millis(30);
-    const BUSY: &str = "Another G3 read is in progress.";
+    const BUSY: &str = "Another read is in progress.";
 
     /// The connection the desktop holds, or none between one-off reads.
     struct Session {
@@ -1032,7 +1036,7 @@ mod usb {
         match error {
             TransferError::Cancelled => io::Error::new(io::ErrorKind::TimedOut, "timed out"),
             TransferError::Disconnected => {
-                io::Error::new(io::ErrorKind::NotConnected, "the G3 was unplugged")
+                io::Error::new(io::ErrorKind::NotConnected, "the laser was unplugged")
             }
             other => io::Error::other(other.to_string()),
         }
@@ -1128,11 +1132,14 @@ mod usb {
             return open_cypress(&info, fingerprint);
         }
         let device = info.open().wait().map_err(|error| {
-            format!("{}Opening the G3 over USB failed: {error}", refused(&error))
+            format!(
+                "{}Opening the laser over USB failed: {error}",
+                refused(&error)
+            )
         })?;
         let config = device
             .active_configuration()
-            .map_err(|error| format!("Reading the G3 USB layout failed: {error}"))?;
+            .map_err(|error| format!("Reading the USB layout failed: {error}"))?;
         let expected = config.interface_alt_settings().any(|i| {
             i.interface_number() == 0
                 && i.alternate_setting() == 0
@@ -1178,11 +1185,11 @@ mod usb {
         }
         let interface = device.claim_interface(0).wait().map_err(|error| {
             format!(
-                "{}The G3 is in use by another program, or USB access was refused: {error}",
+                "{}The laser is in use by another program, or USB access was refused: {error}",
                 refused(&error)
             )
         })?;
-        let endpoint = |error: nusb::Error| format!("Opening the G3 control pipe failed: {error}");
+        let endpoint = |error: nusb::Error| format!("Opening the control pipe failed: {error}");
         Ok(UsbPipe::new(
             Transport::Usb {
                 out: interface
@@ -1267,7 +1274,7 @@ mod usb {
         };
         match controller.as_mut().filter(|session| session.port == port) {
             Some(session) => session.exchange(read).map(Some),
-            None => Err("The G3 connection is closed.".into()),
+            None => Err("The connection is closed.".into()),
         }
     }
 
@@ -1283,7 +1290,7 @@ mod usb {
     pub fn begin_session(port: &str) -> Result<BoardStatus, String> {
         let mut controller = lock().ok_or(BUSY)?;
         if controller.is_some() {
-            return Err("Another G3 session owns the controller.".into());
+            return Err("Another session owns the controller.".into());
         }
         let mut pipe = open(Some(port))?;
         let board = exchange(&mut pipe, status_with)?;
@@ -1372,7 +1379,7 @@ mod usb {
             .as_mut()
             .filter(|session| session.port == port)
             .map(Link::new)
-            .ok_or_else(|| "The G3 connection is closed.".into())
+            .ok_or_else(|| "The connection is closed.".into())
     }
 
     /// Stop the controller of the desktop's connection and wait for it to
@@ -1397,10 +1404,10 @@ mod usb {
         let mut controller = wait_lock()?;
         match (controller.as_mut(), port) {
             (Some(session), Some(port)) if session.port != port => {
-                Err("The G3 connection is closed.".into())
+                Err("The connection is closed.".into())
             }
             (Some(session), _) => lift::read(&mut Link::new(session), z_axis),
-            (None, Some(_)) => Err("The G3 connection is closed.".into()),
+            (None, Some(_)) => Err("The connection is closed.".into()),
             (None, None) => {
                 let mut session = Session {
                     port: String::new(),
@@ -1447,27 +1454,27 @@ mod usb {
         let mut controller = wait_lock()?;
         match (controller.as_mut(), port) {
             (Some(session), Some(port)) if session.port != port => {
-                Err("The G3 connection is closed.".into())
+                Err("The connection is closed.".into())
             }
             (Some(session), _) => session.exchange(read),
-            (None, Some(_)) => Err("The G3 connection is closed.".into()),
+            (None, Some(_)) => Err("The connection is closed.".into()),
             (None, None) => exchange(&mut open(None)?, read),
         }
     }
 
     /// Switch the camera work light: on the desktop's connection when `port`
     /// names it, otherwise on the only connected controller.
-    pub fn set_work_light(port: Option<&str>, level: G3WorkLight) -> Result<(), String> {
+    pub fn set_work_light(port: Option<&str>, level: BslWorkLight) -> Result<(), String> {
         let on = |session: &mut Session, level| {
             switch_work_light(level, |request| session.exchange(|pipe| request(pipe)))
         };
         let mut controller = wait_lock()?;
         match (controller.as_mut(), port) {
             (Some(session), Some(port)) if session.port != port => {
-                Err("The G3 connection is closed.".into())
+                Err("The connection is closed.".into())
             }
             (Some(session), _) => on(session, level),
-            (None, Some(_)) => Err("The G3 connection is closed.".into()),
+            (None, Some(_)) => Err("The connection is closed.".into()),
             (None, None) => {
                 let mut session = Session {
                     port: String::new(),
@@ -1526,7 +1533,7 @@ mod usb {
     ) -> Result<BoardStatus, String> {
         let map = grid
             .lens_map()
-            .ok_or("The G3 needs its lens map to center the mirrors.")?;
+            .ok_or("The laser needs its lens map to center the mirrors.")?;
         let mut controller = wait_lock()?;
         crate::bsl::sdk::check_fiber_shutdown(cover.controller_fingerprint())?;
         frame::center(&mut held(&mut controller, port)?, map, cover, cancelled)
@@ -1578,7 +1585,7 @@ mod usb {
         let second = link.session.exchange(idle_ports_with)?;
         if link.fingerprint()? != controller_sha256 || first.input_mask != second.input_mask {
             return Err(
-                "The controller or its input levels changed during the G3 cover reading.".into(),
+                "The controller or its input levels changed during the cover reading.".into(),
             );
         }
         Ok(CoverReading {
@@ -1662,7 +1669,7 @@ mod usb {
     pub fn run_pause_check_once() -> Result<PauseCheck, String> {
         let held = lock().ok_or(BUSY)?;
         if held.is_some() {
-            return Err("Another G3 session owns the controller.".into());
+            return Err("Another session owns the controller.".into());
         }
         let mut session = Session {
             port: String::new(),
@@ -1675,7 +1682,7 @@ mod usb {
     pub fn run_wait_once(wait_ms: u32) -> Result<WaitRun, String> {
         let held = lock().ok_or(BUSY)?;
         if held.is_some() {
-            return Err("Another G3 session owns the controller.".into());
+            return Err("Another session owns the controller.".into());
         }
         // A lost connection is not found again here: with no port there is no
         // telling which controller it was.
@@ -1692,7 +1699,7 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
 
-    /// The idle reply of one G3, with all inputs high and output 1 set.
+    /// The idle reply of one Gweike G3, with all inputs high and output 1 set.
     const IDLE: [u8; STATUS_REPLY] = [
         0xfe, 0xff, 0, 40, 0x80, 1, 0xaa, 0x05, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 3, 0xff, 0xff,
         0xff, 0xff, 0xff, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xaf,
@@ -1810,7 +1817,7 @@ mod tests {
         for (ready, activity) in [(0, 3), (0, 6)] {
             let error =
                 idle_ports_with(&mut FakePipe::answering([reply(ready, activity)])).unwrap_err();
-            assert_eq!(error, "The G3 must be idle to compare its inputs.");
+            assert_eq!(error, "The laser must be idle to compare its inputs.");
         }
     }
 
@@ -1867,7 +1874,7 @@ mod tests {
         assert_eq!(
             error,
             format!(
-                "The G3 answered, but not with a status reply (it sent {} bytes: {}).",
+                "The laser answered, but not with a status reply (it sent {} bytes: {}).",
                 junk().len(),
                 shown.join(" ")
             )
@@ -1902,11 +1909,11 @@ mod tests {
                 answer,
             ]))
             .unwrap_err();
-            assert_eq!(error, "The G3 answered, but did not acknowledge Stop.");
+            assert_eq!(error, "The laser answered, but did not acknowledge Stop.");
         }
         let error = stop_with(&mut FakePipe::default()).unwrap_err();
         assert!(
-            error.starts_with("The G3 did not acknowledge Stop"),
+            error.starts_with("The laser did not acknowledge Stop"),
             "{error}"
         );
         let mut unplugged = FakePipe {
@@ -1915,7 +1922,7 @@ mod tests {
         };
         let error = stop_with(&mut unplugged).unwrap_err();
         assert!(
-            error.starts_with("Sending Stop to the G3 failed"),
+            error.starts_with("Sending Stop to the laser failed"),
             "{error}"
         );
     }
@@ -1994,7 +2001,7 @@ mod tests {
         fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
             self.log.push("list");
             if self.refuse_lists {
-                return Err("The G3 did not acknowledge the list: timed out".into());
+                return Err("The laser did not acknowledge the list: timed out".into());
             }
             assert_eq!(transfer[transfer.len() - 1], check_byte(transfer));
             let waits = &transfer[LIST_HEADER..transfer.len() - LIST_TRAILER];
@@ -2048,7 +2055,7 @@ mod tests {
             ..Board::default()
         };
         let error = confirm_idle(&mut paused).unwrap_err();
-        assert_eq!(error, "The G3 did not confirm idle after stop.");
+        assert_eq!(error, "The laser did not confirm idle after stop.");
         assert_eq!(paused.scripted.len(), 5);
 
         // A read that fails is not waited out.
@@ -2160,7 +2167,7 @@ mod tests {
         let error = write_outputs_with(&mut FakePipe::answering([COMMAND_ACK.to_vec()]), 0, 0x10)
             .unwrap_err();
         assert!(
-            error.starts_with("The G3 did not acknowledge the output change"),
+            error.starts_with("The laser did not acknowledge the output change"),
             "{error}"
         );
     }
@@ -2198,8 +2205,8 @@ mod tests {
 
     #[test]
     fn the_work_light_is_two_acknowledged_commands_to_an_idle_controller() {
-        let [(select, select_ack), (on, level_ack)] = work_light::protocol::steps(G3WorkLight::On);
-        let [(_, _), (off, _)] = work_light::protocol::steps(G3WorkLight::Off);
+        let [(select, select_ack), (on, level_ack)] = work_light::protocol::steps(BslWorkLight::On);
+        let [(_, _), (off, _)] = work_light::protocol::steps(BslWorkLight::Off);
         // The first command is an ordinary output change: output 4 high.
         assert_eq!(select, output_request(8, 8));
         assert_eq!(select_ack, OUTPUT_ACK);
@@ -2218,7 +2225,7 @@ mod tests {
             (result, pipe.sent)
         };
         let idle = || Some(IDLE.to_vec());
-        for (level, command) in [(G3WorkLight::On, on), (G3WorkLight::Off, off)] {
+        for (level, command) in [(BslWorkLight::On, on), (BslWorkLight::Off, off)] {
             let (result, sent) = run(
                 level,
                 vec![idle(), Some(select_ack.to_vec()), Some(level_ack.to_vec())],
@@ -2228,31 +2235,31 @@ mod tests {
         }
         // A controller that runs a list, or is paused, is only asked for its status.
         for busy in [reply(0, 4), reply(0, 6)] {
-            let (result, sent) = run(G3WorkLight::On, vec![Some(busy)]);
+            let (result, sent) = run(BslWorkLight::On, vec![Some(busy)]);
             assert_eq!(
                 result.unwrap_err(),
-                "The G3 must be idle before changing the camera work light."
+                "The laser must be idle before changing the camera work light."
             );
             assert_eq!(sent, [STATUS_REQUEST]);
         }
         // Without the first acknowledgement the level is never sent.
-        let (result, sent) = run(G3WorkLight::On, vec![idle(), Some(level_ack.to_vec())]);
+        let (result, sent) = run(BslWorkLight::On, vec![idle(), Some(level_ack.to_vec())]);
         assert!(
             result
                 .unwrap_err()
-                .starts_with("G3 work-light state is unconfirmed"),
+                .starts_with("Work-light state is unconfirmed"),
         );
         assert_eq!(sent, [STATUS_REQUEST, select]);
         // The level needs its own acknowledgement, not the one of the output change.
         for last in [Some(select_ack.to_vec()), None] {
             let (result, sent) = run(
-                G3WorkLight::Off,
+                BslWorkLight::Off,
                 vec![idle(), Some(select_ack.to_vec()), last],
             );
             assert!(
                 result
                     .unwrap_err()
-                    .starts_with("G3 work-light state is unconfirmed"),
+                    .starts_with("Work-light state is unconfirmed"),
             );
             assert_eq!(sent, [STATUS_REQUEST, select, off]);
         }
@@ -2282,10 +2289,13 @@ mod tests {
             ..FakePipe::default()
         };
         let error = send_list_with(&mut wrong, transfer).unwrap_err();
-        assert_eq!(error, "The G3 answered, but did not acknowledge the list.");
+        assert_eq!(
+            error,
+            "The laser answered, but did not acknowledge the list."
+        );
         let error = send_list_with(&mut FakePipe::default(), transfer).unwrap_err();
         assert!(
-            error.starts_with("The G3 did not acknowledge the list"),
+            error.starts_with("The laser did not acknowledge the list"),
             "{error}"
         );
     }
@@ -2297,7 +2307,7 @@ mod tests {
         assert_eq!(pipe.sent, [RUN_REQUEST]);
         let error = allow_run_with(&mut FakePipe::default()).unwrap_err();
         assert!(
-            error.starts_with("The G3 did not acknowledge the run command"),
+            error.starts_with("The laser did not acknowledge the run command"),
             "{error}"
         );
     }
@@ -2395,7 +2405,7 @@ mod tests {
         // Cancelled before anything was queued: nothing is sent at all.
         let mut untouched = Board::default();
         let error = run_wait(&mut untouched, 650, &|| true, &|| {}).unwrap_err();
-        assert_eq!(error, "G3 wait cancelled before staging.");
+        assert_eq!(error, "Wait cancelled before staging.");
         assert!(untouched.log.is_empty());
     }
 
@@ -2414,7 +2424,7 @@ mod tests {
             assert!(board.log.is_empty());
         }
         let error = run_wait(&mut Board::default(), 0, &|| false, &|| {}).unwrap_err();
-        assert_eq!(error, "Invalid G3 wait time.");
+        assert_eq!(error, "Invalid wait time.");
     }
 
     #[test]
@@ -2426,7 +2436,7 @@ mod tests {
         let error = run_wait(&mut refusing, 650, &|| false, &|| {}).unwrap_err();
         assert_eq!(
             error,
-            "The G3 did not acknowledge the list: timed out The stop request was accepted and the G3 reported idle."
+            "The laser did not acknowledge the list: timed out The stop request was accepted and the laser reported idle."
         );
         assert_eq!(refusing.log, ["stop", "run", "list", "stop"]);
 
@@ -2437,7 +2447,7 @@ mod tests {
         };
         let error = run_wait(&mut skipping, 650, &|| false, &|| {}).unwrap_err();
         assert!(
-            error.starts_with("Unconfirmed G3 execution: the list finished in"),
+            error.starts_with("Unconfirmed execution: the list finished in"),
             "{error}"
         );
         assert_eq!(skipping.log.last(), Some(&"stop"));
@@ -2454,7 +2464,7 @@ mod tests {
     fn a_silent_or_unplugged_controller_is_an_error() {
         let error = status_with(&mut FakePipe::default()).unwrap_err();
         assert!(
-            error.starts_with("The G3 did not answer the status request"),
+            error.starts_with("The laser did not answer the status request"),
             "{error}"
         );
         let mut unplugged = FakePipe {
@@ -2463,7 +2473,7 @@ mod tests {
         };
         let error = status_with(&mut unplugged).unwrap_err();
         assert!(
-            error.starts_with("Sending the G3 status request failed"),
+            error.starts_with("Sending the status request failed"),
             "{error}"
         );
         // A failure while clearing old replies is reported before anything is sent.
@@ -2473,7 +2483,7 @@ mod tests {
             .push_back(Err(io::Error::other("pipe stalled")));
         let error = status_with(&mut broken).unwrap_err();
         assert!(
-            error.starts_with("Reading the G3 over USB failed"),
+            error.starts_with("Reading the laser over USB failed"),
             "{error}"
         );
         assert!(broken.sent.is_empty());

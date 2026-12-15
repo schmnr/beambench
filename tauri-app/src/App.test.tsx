@@ -991,7 +991,7 @@ describe('App bootstrap', () => {
     await waitFor(() => {
       expect(mockListen).toHaveBeenCalled();
     });
-    // A G3 connected for status only.
+    // A galvo laser connected for status only.
     useMachineStore.setState({ capabilities: { can_run_job: false } as never });
     loadRuntimeCapabilities.mockClear();
 

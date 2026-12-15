@@ -13,7 +13,7 @@ describe('Linux USB access', () => {
 
   it('offers to allow USB access when Linux refused the laser', async () => {
     const allow = vi.spyOn(machineService, 'allowUsbAccess').mockResolvedValue();
-    notifyMachineError('[usb_access_refused] Opening the G3 over USB failed: permission denied');
+    notifyMachineError('[usb_access_refused] Opening the laser over USB failed: permission denied');
     const [toast] = toasts();
     expect(toast.message).toContain('Allow USB access, then connect again');
     expect(toast.message).not.toContain('usb_access_refused');

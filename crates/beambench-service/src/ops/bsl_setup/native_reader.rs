@@ -1,4 +1,4 @@
-//! Reads a G3's settings files without the software that wrote them.
+//! Reads a galvo laser's settings files without the software that wrote them.
 use super::factory_values::{SettingsReader, fail};
 use super::*;
 use beambench_galvo::bsl::calibration::CorrectionSetup;
@@ -53,7 +53,7 @@ fn native_lens_map(galvo: &Value, grid: &Path, table: &CorrectionSetup) -> Resul
         .eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(&bytes)))
     {
         return Err(
-            "The lens correction table changed while it was read. Run G3 setup again.".into(),
+            "The lens correction table changed while it was read. Run galvo setup again.".into(),
         );
     }
     let model = LensModel::new(&CorrectionTable::parse(&bytes)?, &settings)?;

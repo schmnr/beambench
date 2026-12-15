@@ -1042,12 +1042,12 @@ describe('Tests on a galvo laser', () => {
     expect(valueByTestId('qt-material-y_axis-param')).toBe('speed');
   });
 
-  it('frames on the G3 with its positioning light until told to finish', async () => {
+  it('frames on the laser with its positioning light until told to finish', async () => {
     seedActiveProfile(galvoProfile('bsl'));
     let finishFraming: () => void = () => {};
     mockInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === 'get_material_presets') return [];
-      if (cmd === 'quality_test_g3_frame') {
+      if (cmd === 'quality_test_bsl_frame') {
         return new Promise<void>((resolve) => {
           finishFraming = resolve;
         });

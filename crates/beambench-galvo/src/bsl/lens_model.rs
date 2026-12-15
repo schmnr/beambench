@@ -1,4 +1,4 @@
-//! A G3's lens correction, worked out from its correction table and the
+//! A galvo laser's lens correction, worked out from its correction table and the
 //! scanner settings of one laser source, without the controller library.
 //!
 //! A requested position in millimetres becomes the two numbers the controller
@@ -24,9 +24,9 @@ const REFUSED_VERSION: u8 = b'3';
 const EQUAL_SCALE_FLAG: usize = 4096;
 const TABLE_COUNT: usize = 60000;
 const TABLES: usize = 64000;
-/// Larger lattices than this are not a G3's.
+/// Larger lattices than this are not a lens table's.
 const MAX_LATTICE: usize = 129;
-/// A G3's table has one lattice. More than this many is not a lens table.
+/// A Gweike G3's table has one lattice. More than this many is not a lens table.
 const MAX_LATTICES: usize = 16;
 /// Controller coordinates are sent as three bytes.
 const MAX_RESOLUTION: u32 = (1 << 24) - 1;
@@ -513,7 +513,7 @@ mod tests {
     use super::*;
 
     /// A made-up correction table: Beam Bench's own numbers, in the layout a
-    /// G3's tables use.
+    /// Gweike G3's tables use.
     pub(crate) fn made_up(flags: [u8; 3], version: u8, residual: bool) -> Vec<u8> {
         let mut b = vec![0u8; 65304];
         b[..7].copy_from_slice(MAGIC);

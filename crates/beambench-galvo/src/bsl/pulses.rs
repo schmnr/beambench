@@ -1,4 +1,4 @@
-//! File-only conversion for the G3's two sources. The LCS2 contracts for
+//! File-only conversion for a fiber and a diode source. The LCS2 contracts for
 //! n_set_laser_pulses and n_set_laser_power are in the vendor library's
 //! published header, lcsApi.h.
 use beambench_core::galvo::{GalvoSource, GalvoSourceKind};
@@ -153,7 +153,7 @@ impl Lcs2PwmTiming {
 }
 
 /// Known arguments only. The controller's PWM pulse length is separate from
-/// the MOPA width. Its source-specific mapping is still unverified on the G3.
+/// the MOPA width. Its source-specific mapping is still unverified on a Gweike G3.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "source", rename_all = "snake_case")]
 pub enum SourceSignal {
@@ -178,17 +178,17 @@ impl SourceSignal {
         let period_us = 1000.0 / frequency_khz;
         if !(MIN_PULSE_US..=MAX_PULSE_US).contains(&period_us) {
             return Err(format!(
-                "The requested {frequency_khz} kHz is outside the G3 SDK pulse-period range (0.021 to 1365 µs)."
+                "The requested {frequency_khz} kHz is outside the BSL SDK pulse-period range (0.021 to 1365 µs)."
             ));
         }
         if !(0.0..=100.0).contains(&power_percent) {
-            return Err("The requested G3 power must be between 0 and 100 percent.".into());
+            return Err("The requested power must be between 0 and 100 percent.".into());
         }
         match source {
             GalvoSourceKind::Fiber => {
                 let mopa_width_ns = pulse_width_ns.map(|width| {
                     u16::try_from(width).ok().filter(|value| *value != 0)
-                        .ok_or_else(|| format!("The requested MOPA pulse width of {width} ns is outside the G3 SDK range (1 to 65535 ns)."))
+                        .ok_or_else(|| format!("The requested MOPA pulse width of {width} ns is outside the BSL SDK range (1 to 65535 ns)."))
                 }).transpose()?;
                 Ok(Self::Fiber {
                     period_us,
@@ -197,7 +197,7 @@ impl SourceSignal {
                 })
             }
             GalvoSourceKind::Diode => Ok(Self::DiodePwm { period_us }),
-            _ => Err("The G3 pulse settings require a fiber or diode source.".into()),
+            _ => Err("The pulse settings require a fiber or diode source.".into()),
         }
     }
 
@@ -225,7 +225,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn g3_pulse_units_preserve_fractional_frequency_and_distinct_source_fields() {
+    fn bsl_pulse_units_preserve_fractional_frequency_and_distinct_source_fields() {
         for (khz, period) in [(1.0, 1000.0), (30.1, 1000.0 / 30.1), (4000.0, 0.25)] {
             assert_eq!(
                 SourceSignal::from_request(GalvoSourceKind::Fiber, khz, Some(200), 1.0),

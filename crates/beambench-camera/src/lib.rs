@@ -465,11 +465,11 @@ pub fn capture_frame(camera_id: &str) -> Result<CameraFrameHandle, String> {
     capture_frame_for_device(&camera)
 }
 
-/// The G3's own camera, and the sensor mode its height table was made in.
+/// The laser's own camera, and the sensor mode its height table was made in.
 #[cfg(any(windows, target_os = "linux"))]
-const G3_FOCUS_CAMERA: &str = "LP-OCM-G160U2C-J";
+const BSL_FOCUS_CAMERA: &str = "LP-OCM-G160U2C-J";
 #[cfg(any(windows, target_os = "linux"))]
-const G3_FOCUS_SIZE: (u32, u32) = (3264, 2448);
+const BSL_FOCUS_SIZE: (u32, u32) = (3264, 2448);
 
 /// The name a camera is listed under. Linux reports many USB cameras as
 /// "Name: Name", with the second copy cut short. Show the name once, so a
@@ -485,13 +485,13 @@ pub fn camera_display_name(reported: &str) -> String {
     reported.to_owned()
 }
 
-/// Acquire a fresh image in the G3 height table's native sensor mode.
+/// Acquire a fresh image in the height table's native sensor mode.
 /// Opening a new stream keeps a buffered pre-movement frame out of autofocus.
-pub fn capture_g3_focus_image(camera_id: &str) -> Result<image::RgbImage, String> {
+pub fn capture_bsl_focus_image(camera_id: &str) -> Result<image::RgbImage, String> {
     #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = camera_id;
-        Err("G3 focus capture is taken by the app window on this system.".into())
+        Err("Focus capture is taken by the app window on this system.".into())
     }
     #[cfg(target_os = "linux")]
     {
@@ -499,27 +499,27 @@ pub fn capture_g3_focus_image(camera_id: &str) -> Result<image::RgbImage, String
         use v4l::io::traits::CaptureStream;
         use v4l::video::Capture;
         let info = native_camera_info_for_id(camera_id)?;
-        if camera_display_name(&info.human_name()) != G3_FOCUS_CAMERA {
-            return Err("Select the G3 factory camera to autofocus.".into());
+        if camera_display_name(&info.human_name()) != BSL_FOCUS_CAMERA {
+            return Err("Select the laser's factory camera to autofocus.".into());
         }
         let device = match info.index().clone() {
             CameraIndex::Index(index) => v4l::Device::new(index as usize),
             CameraIndex::String(path) => v4l::Device::with_path(path),
         }
-        .map_err(|error| format!("Cannot open the G3 focus camera: {error}"))?;
-        let (width, height) = G3_FOCUS_SIZE;
+        .map_err(|error| format!("Cannot open the focus camera: {error}"))?;
+        let (width, height) = BSL_FOCUS_SIZE;
         let fourcc = v4l::FourCC::new(b"MJPG");
         let configured = device
             .set_format(&v4l::Format::new(width, height, fourcc))
-            .map_err(|error| format!("Cannot set up the G3 focus camera: {error}"))?;
+            .map_err(|error| format!("Cannot set up the focus camera: {error}"))?;
         if (configured.width, configured.height, configured.fourcc) != (width, height, fourcc) {
-            return Err("The camera did not provide the G3 calibration mode.".into());
+            return Err("The camera did not provide the calibration mode.".into());
         }
         // A new stream each time keeps a picture from before the lift moved
         // out, and the time limit keeps a silent camera from hanging autofocus.
         let mut stream =
             v4l::io::mmap::Stream::with_buffers(&device, v4l::buffer::Type::VideoCapture, 4)
-                .map_err(|error| format!("Cannot start the G3 focus camera: {error}"))?;
+                .map_err(|error| format!("Cannot start the focus camera: {error}"))?;
         stream.set_timeout(std::time::Duration::from_secs(8));
         for _ in 0..7 {
             stream.next().map_err(|e| e.to_string())?;
@@ -527,24 +527,24 @@ pub fn capture_g3_focus_image(camera_id: &str) -> Result<image::RgbImage, String
         let (bytes, _) = stream.next().map_err(|e| e.to_string())?;
         image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
             .map(|im| im.into_rgb8())
-            .map_err(|e| format!("Invalid G3 camera frame: {e}"))
+            .map_err(|e| format!("Invalid camera frame: {e}"))
     }
     #[cfg(windows)]
     {
         use nokhwa::utils::{ApiBackend, CameraFormat, FrameFormat, Resolution};
         let info = native_camera_info_for_id(camera_id)?;
-        if info.human_name() != G3_FOCUS_CAMERA {
-            return Err("Select the G3 factory camera to autofocus.".into());
+        if info.human_name() != BSL_FOCUS_CAMERA {
+            return Err("Select the laser's factory camera to autofocus.".into());
         }
         let mode = CameraFormat::new(
-            Resolution::new(G3_FOCUS_SIZE.0, G3_FOCUS_SIZE.1),
+            Resolution::new(BSL_FOCUS_SIZE.0, BSL_FOCUS_SIZE.1),
             FrameFormat::MJPEG,
             15,
         );
         let requested = RequestedFormat::new::<RgbFormat>(RequestedFormatType::Exact(mode));
         let mut camera =
             Camera::with_backend(info.index().clone(), requested, ApiBackend::MediaFoundation)
-                .map_err(|error| format!("Cannot open the G3 focus camera: {error}"))?;
+                .map_err(|error| format!("Cannot open the focus camera: {error}"))?;
         camera.open_stream().map_err(|e| e.to_string())?;
         for _ in 0..7 {
             camera.frame_raw().map_err(|e| e.to_string())?;
@@ -553,11 +553,11 @@ pub fn capture_g3_focus_image(camera_id: &str) -> Result<image::RgbImage, String
         if frame.resolution() != mode.resolution()
             || frame.source_frame_format() != FrameFormat::MJPEG
         {
-            return Err("The camera did not provide the G3 calibration mode.".into());
+            return Err("The camera did not provide the calibration mode.".into());
         }
         image::load_from_memory_with_format(frame.buffer(), image::ImageFormat::Jpeg)
             .map(|im| im.into_rgb8())
-            .map_err(|e| format!("Invalid G3 camera frame: {e}"))
+            .map_err(|e| format!("Invalid camera frame: {e}"))
     }
 }
 
@@ -1408,7 +1408,7 @@ mod tests {
     }
 
     #[test]
-    fn existing_g3_alignment_solves_the_same_as_before() {
+    fn existing_bsl_alignment_solves_the_same_as_before() {
         use beambench_common::camera::{CameraPose, PinholeLens, project_bed_point};
         // Results recorded from the solver before it took a `LensModel`.
         let lens = PinholeLens {

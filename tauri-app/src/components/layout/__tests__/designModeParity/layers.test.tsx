@@ -655,7 +655,7 @@ describe('Design parity: 3D Sliced settings (10.12)', () => {
   it('10.12 galvo: cleanup frequency and cleanup pulse width with "Same as layer"', async () => {
     await renderDesign(() => {
       depthMapLayer();
-      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'g3' });
+      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'bsl' });
     });
     expect(inCard().getByLabelText('Cleanup frequency (kHz)')).toBeInTheDocument();
     const width = inCard().getByLabelText('Cleanup pulse width (ns)');

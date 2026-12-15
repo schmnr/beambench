@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
-import { G3Result } from './G3Result';
+import { BslResult } from './BslResult';
 import { Button } from '../shared/Button';
-import { useG3ResultsSlot } from './g3Ui';
+import { useBslResultsSlot } from './bslUi';
 
 /** An explicit descriptor read after the regular scan identified a BSL USB ID. */
 export function BslUsbInspection({ hasSdk, showDescriptors = true }: { hasSdk: boolean; showDescriptors?: boolean }) {
@@ -13,7 +13,7 @@ export function BslUsbInspection({ hasSdk, showDescriptors = true }: { hasSdk: b
   const [report, setReport] = useState('');
   const [error, setError] = useState('');
   const [readAt, setReadAt] = useState<Date | null>(null);
-  const inTools = useG3ResultsSlot() !== null;
+  const inTools = useBslResultsSlot() !== null;
 
   async function readBoardStatus() {
     setReadAt(null);
@@ -69,15 +69,15 @@ export function BslUsbInspection({ hasSdk, showDescriptors = true }: { hasSdk: b
           {t('dialog.device_settings.read_bsl_board_status')}
         </Button>
       )}
-      {(report || error) && <G3Result title={t('dialog.device_settings.read_bsl_board_status')}>
+      {(report || error) && <BslResult title={t('dialog.device_settings.read_bsl_board_status')}>
         {report && <div role="status">
           <pre className="whitespace-pre-wrap break-all">{report}</pre>
           {readAt && <time dateTime={readAt.toISOString()} className="text-bb-text-muted">
-            {t('dialog.device_settings.g3_last_read', { time: readAt.toLocaleTimeString(i18n.language) })}
+            {t('dialog.device_settings.bsl_last_read', { time: readAt.toLocaleTimeString(i18n.language) })}
           </time>}
         </div>}
         {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-      </G3Result>}
+      </BslResult>}
     </div>
   );
 }

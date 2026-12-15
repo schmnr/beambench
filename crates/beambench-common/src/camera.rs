@@ -748,7 +748,7 @@ mod tests {
 
     #[test]
     fn alignments_saved_before_pattern_fits_load_unchanged() {
-        let g3 = serde_json::json!({
+        let bsl = serde_json::json!({
             "centered_bed_mm": [170.0, 170.0],
             "transform": {"scale": 0.1, "rotation_deg": 0.5, "translation_x": 3.0, "translation_y": 4.0},
             "image_warp": {
@@ -784,7 +784,7 @@ mod tests {
             "solved_at": "2026-06-01T00:00:00Z",
             "source": "manual_adjust"
         });
-        for json in [g3, radial] {
+        for json in [bsl, radial] {
             let alignment: CameraAlignment = serde_json::from_value(json.clone()).unwrap();
             assert!(alignment.pattern_fit.is_none());
             assert_eq!(serde_json::to_value(&alignment).unwrap(), json);

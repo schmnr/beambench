@@ -358,7 +358,7 @@ export interface GalvoSourceLimitsInput {
 export interface GalvoProfileSettings {
   cover_input_bit?: number | null;
   cover_alarm_high?: boolean | null;
-  /** The owner turned the G3 door check off. Absent means the check is on. */
+  /** The owner turned the door check off. Absent means the check is on. */
   cover_check_disabled?: boolean;
   g3_z_axis_index?: number | null;
   g3_lift_half_mm_pulses?: number | null;
@@ -372,9 +372,9 @@ export interface GalvoProfileSettings {
   /** The machine's mirror and laser timing. */
   timing?: Partial<GalvoTiming>;
   correction_file?: string | null;
-  /** This G3's lens settings file on this computer, written by G3 setup. */
+  /** This laser's lens settings file on this computer, written by galvo setup. */
   g3_area_profile?: string | null;
-  g3_import?: G3ImportRecord | null;
+  g3_import?: BslImportRecord | null;
   /** The owner said this laser is not a Gweike G3: Experimental. */
   other_bsl_machine?: boolean;
   /** Mirrors to the surface in focus, for cylinder correction. Absent uses an estimate. */
@@ -390,8 +390,8 @@ export function estimatedMirrorDistanceMm(galvo: Pick<GalvoProfileSettings, 'fie
   return Math.min(MIRROR_DISTANCE_MAX_MM, Math.max(MIRROR_DISTANCE_MIN_MM, estimate));
 }
 
-/** Where one value of a G3 profile came from during setup. */
-export interface G3FieldProvenance {
+/** Where one value of a galvo profile came from during setup. */
+export interface BslFieldProvenance {
   field: string;
   file: string;
   key: string;
@@ -399,55 +399,55 @@ export interface G3FieldProvenance {
   kind: 'copied' | 'derived';
 }
 
-export interface G3ImportRecord {
+export interface BslImportRecord {
   schema_version: number;
   imported_at: string;
-  provenance: G3FieldProvenance[];
+  provenance: BslFieldProvenance[];
   /** Profile fields setup looked for and did not find. */
   unresolved: string[];
 }
 
-/** A folder on this computer that holds one G3's saved settings. */
-export interface G3ParameterRoot {
+/** A folder on this computer that holds one laser's saved settings. */
+export interface BslParameterRoot {
   dir: string;
   modified?: string | null;
   sources: string[];
 }
 
-/** What G3 setup found on this computer. */
-export interface G3SetupCandidates {
-  /** A reader for a G3's saved settings exists on this computer. */
+/** What galvo setup found on this computer. */
+export interface BslSetupCandidates {
+  /** A reader for a galvo laser's saved settings exists on this computer. */
   import_supported: boolean;
-  /** This computer can read a G3's own settings from the laser over USB. */
+  /** This computer can read a galvo laser's own settings from the laser over USB. */
   board_read_supported: boolean;
-  parameter_roots: G3ParameterRoot[];
-  /** The galvo board plugged in does not call itself SEA-LASER, as every G3 board does. */
+  parameter_roots: BslParameterRoot[];
+  /** The galvo board plugged in does not call itself SEA-LASER, as every Gweike G3 board does. */
   other_board?: boolean;
 }
 
-/** Which sources of the active G3 have a saved focus position. */
-export interface G3FocusReference {
-  /** Beam Bench has this G3's height table. */
+/** Which sources of the active laser have a saved focus position. */
+export interface BslFocusReference {
+  /** Beam Bench has this laser's height table. */
   height_table: boolean;
   sources: string[];
 }
 
 /** One source's lens settings in a draft. Only whether it has a lens map is read here. */
-export interface G3AreaSourceDraft {
+export interface BslAreaSourceDraft {
   lens_map?: unknown;
 }
 
-/** Everything setup read for one G3, before it is saved. */
-export interface G3SetupDraft {
+/** Everything setup read for one laser, before it is saved. */
+export interface BslSetupDraft {
   schema_version: number;
   galvo: GalvoProfileSettings;
   /** Lens settings per source. Passed back unchanged when saving. */
-  area?: { red?: G3AreaSourceDraft | null; blue?: G3AreaSourceDraft | null } | null;
+  area?: { red?: BslAreaSourceDraft | null; blue?: BslAreaSourceDraft | null } | null;
   /** The autofocus height table setup found. Passed back unchanged when saving. */
   height_table?: unknown;
   /** The camera calibration setup found. Passed back unchanged when saving. */
   camera_calibration?: unknown;
-  provenance: G3FieldProvenance[];
+  provenance: BslFieldProvenance[];
   unresolved: string[];
   warnings: string[];
   /** What the settings folder held, for a bug report. Passed back unchanged. */

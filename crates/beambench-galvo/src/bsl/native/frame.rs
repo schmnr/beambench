@@ -91,7 +91,7 @@ fn batch_closing_at(
     points: &[(f64, f64)],
 ) -> Result<Batch, String> {
     if !speed_mm_s.is_finite() || speed_mm_s <= 0.0 || points.is_empty() {
-        return Err("Invalid G3 frame.".into());
+        return Err("Invalid frame.".into());
     }
     let opening = || OPENING.iter().map(|record| record.to_vec());
     let mut records: Vec<Vec<u8>> = Vec::new();
@@ -114,7 +114,7 @@ fn batch_closing_at(
         }
         let distance = (x_mm - at.0).hypot(y_mm - at.1);
         if !distance.is_finite() {
-            return Err("Invalid G3 frame position.".into());
+            return Err("Invalid frame position.".into());
         }
         let pieces = (distance / PIECE_MM).ceil().max(1.0);
         let travel_us = (distance / pieces / speed_mm_s * 1e6).clamp(1.0, 65_535.0) as u16;
@@ -161,7 +161,7 @@ fn idle(controller: &mut impl Controller) -> Result<StatusReply, String> {
     if reply.ready && reply.list_state()? == ListState::Idle {
         Ok(reply)
     } else {
-        Err("The G3 must be ready and idle to move the mirrors.".into())
+        Err("The laser must be ready and idle to move the mirrors.".into())
     }
 }
 
@@ -174,7 +174,7 @@ fn run_batch(
 ) -> Result<bool, String> {
     let check = |reply: StatusReply| {
         if cover.is_some_and(|input| !input.matches_input(reply.inputs)) {
-            return Err("G3 cover input blocked mirror centering.".to_owned());
+            return Err("Cover input blocked mirror centering.".to_owned());
         }
         Ok(reply)
     };
@@ -185,9 +185,9 @@ fn run_batch(
     let late = |now: Duration| {
         (now - started >= timeout).then(|| {
             if cover.is_some() {
-                "The G3 did not finish centering the mirrors.".to_owned()
+                "The laser did not finish centering the mirrors.".to_owned()
             } else {
-                "The G3 frame batch did not finish.".to_owned()
+                "The frame batch did not finish.".to_owned()
             }
         })
     };
@@ -222,9 +222,9 @@ fn run_batch(
         let reply = check(controller.status()?)?;
         if reply.list_state()? == ListState::Paused {
             return Err(if cover.is_some() {
-                "The G3 paused while centering the mirrors."
+                "The laser paused while centering the mirrors."
             } else {
-                "The G3 paused during framing."
+                "The laser paused during framing."
             }
             .into());
         }
@@ -255,9 +255,9 @@ fn park_mirrors(
     let off = controller
         .stop()
         .and_then(|()| confirm_idle(controller))
-        .map_err(|error| format!("G3 stop unconfirmed after mirror centering: {error}"))?;
+        .map_err(|error| format!("Stop unconfirmed after mirror centering: {error}"))?;
     if !result? || cancelled() {
-        return Err("G3 mirror centering interrupted.".into());
+        return Err("Mirror centering interrupted.".into());
     }
     Ok(off)
 }
@@ -272,13 +272,13 @@ pub(super) fn center(
 ) -> Result<BoardStatus, String> {
     let park = center_batch(map)?;
     if controller.fingerprint()? != cover.controller_fingerprint() {
-        return Err("The G3 controller changed before mirror centering.".into());
+        return Err("The controller changed before mirror centering.".into());
     }
     if !cover.matches_input(idle(controller)?.inputs) {
-        return Err("G3 cover input blocked mirror centering.".into());
+        return Err("Cover input blocked mirror centering.".into());
     }
     if cancelled() {
-        return Err("G3 mirror centering interrupted.".into());
+        return Err("Mirror centering interrupted.".into());
     }
     park_mirrors(controller, &park, cancelled, Some(cover))
 }
@@ -295,9 +295,9 @@ fn staged(list: &MirrorList) -> Result<(f64, Vec<(f64, f64)>), String> {
         }
         Ok(())
     })?;
-    let speed = speed.ok_or("The G3 frame has no speed.")?;
+    let speed = speed.ok_or("The frame has no speed.")?;
     if points.len() < 2 {
-        return Err("The G3 frame needs an outline.".into());
+        return Err("The frame needs an outline.".into());
     }
     Ok((speed, points))
 }
@@ -443,11 +443,11 @@ pub(super) fn preview_live(
     let parked = stopped.and_then(|()| park_mirrors(controller, &park, &|| false, None));
     match (run, parked) {
         (Ok(()), Ok(board)) => Ok(board),
-        (Ok(()), Err(cleanup)) => Err(format!("G3 frame cleanup failed: {cleanup}")),
+        (Ok(()), Err(cleanup)) => Err(format!("Frame cleanup failed: {cleanup}")),
         (Err(error), Ok(_)) => Err(format!(
-            "{error} The stop request was accepted and the G3 reported idle."
+            "{error} The stop request was accepted and the laser reported idle."
         )),
-        (Err(error), Err(cleanup)) => Err(format!("{error} G3 frame cleanup failed: {cleanup}")),
+        (Err(error), Err(cleanup)) => Err(format!("{error} Frame cleanup failed: {cleanup}")),
     }
 }
 
@@ -692,7 +692,7 @@ mod tests {
         board.lose_marks = true;
         let error = preview(&mut board, &square(), &map, &|| false).unwrap_err();
         assert!(
-            error.starts_with("The G3 frame batch did not finish."),
+            error.starts_with("The frame batch did not finish."),
             "{error}"
         );
         assert_eq!(board.log.last().unwrap(), "stop");

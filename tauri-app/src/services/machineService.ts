@@ -22,9 +22,9 @@ import type {
   JczUsbDeviceInfo,
   GalvoConnectionOptions,
   GalvoSourceLimitsInput,
-  G3SetupCandidates,
-  G3FocusReference,
-  G3SetupDraft,
+  BslSetupCandidates,
+  BslFocusReference,
+  BslSetupDraft,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
 import type { ConsoleEntry } from '../types/console';
@@ -151,36 +151,36 @@ export const machineService = {
     return invoke<MachineProfile>('set_galvo_source_limits', { profileId, sources });
   },
 
-  async setG3DoorCheck(profileId: string, enabled: boolean): Promise<MachineProfile> {
-    return invoke<MachineProfile>('set_g3_door_check', { profileId, enabled });
+  async setBslDoorCheck(profileId: string, enabled: boolean): Promise<MachineProfile> {
+    return invoke<MachineProfile>('set_bsl_door_check', { profileId, enabled });
   },
 
-  /** Look for a G3's saved settings on this computer. */
-  async discoverG3Setup(): Promise<G3SetupCandidates> {
-    return invoke<G3SetupCandidates>('discover_g3_setup');
+  /** Look for a galvo laser's saved settings on this computer. */
+  async discoverBslSetup(): Promise<BslSetupCandidates> {
+    return invoke<BslSetupCandidates>('discover_bsl_setup');
   },
 
-  /** Read one G3's saved settings into a draft. Nothing is saved. */
-  async inspectG3Import(parameterRoot: string): Promise<G3SetupDraft> {
-    return invoke<G3SetupDraft>('inspect_g3_import', { selection: { parameter_root: parameterRoot } });
+  /** Read one laser's saved settings into a draft. Nothing is saved. */
+  async inspectBslImport(parameterRoot: string): Promise<BslSetupDraft> {
+    return invoke<BslSetupDraft>('inspect_bsl_import', { selection: { parameter_root: parameterRoot } });
   },
 
-  /** Read the connected G3's own settings from the laser into a draft. Nothing is saved. */
-  async readG3FromBoard(): Promise<G3SetupDraft> {
-    return invoke<G3SetupDraft>('read_g3_from_board');
+  /** Read the connected laser's own settings from the laser into a draft. Nothing is saved. */
+  async readBslFromBoard(): Promise<BslSetupDraft> {
+    return invoke<BslSetupDraft>('read_bsl_from_board');
   },
 
   /**
-   * Save a reviewed draft as a new, active G3 machine. `otherMachine` says the
+   * Save a reviewed draft as a new, active galvo machine. `otherMachine` says the
    * laser is not a Gweike G3 but another laser with the same board.
    */
-  async applyG3Import(draft: G3SetupDraft, name: string, otherMachine = false): Promise<MachineProfile> {
-    return invoke<MachineProfile>('apply_g3_import', { draft, name, otherMachine });
+  async applyBslImport(draft: BslSetupDraft, name: string, otherMachine = false): Promise<MachineProfile> {
+    return invoke<MachineProfile>('apply_bsl_import', { draft, name, otherMachine });
   },
 
-  /** Add a named G3 with standard values and make it the active machine. */
-  async addBasicG3(name: string, otherMachine = false): Promise<MachineProfile> {
-    return invoke<MachineProfile>('add_basic_g3', { name, otherMachine });
+  /** Add a named galvo laser with standard values and make it the active machine. */
+  async addBasicBsl(name: string, otherMachine = false): Promise<MachineProfile> {
+    return invoke<MachineProfile>('add_basic_bsl', { name, otherMachine });
   },
 
   async pickFolder(title: string): Promise<string | null> {
@@ -192,17 +192,17 @@ export const machineService = {
     return invoke<string[]>('inspect_bsl_usb');
   },
 
-  /** True where a G3 status read can work: everywhere, directly over USB. */
+  /** True where a status read can work: everywhere, directly over USB. */
   async bslStatusAvailable(): Promise<boolean> {
     return invoke<boolean>('bsl_status_available');
   },
 
-  async g3WorkLightConfigured(): Promise<boolean> {
-    return invoke<boolean>('g3_work_light_configured');
+  async bslWorkLightConfigured(): Promise<boolean> {
+    return invoke<boolean>('bsl_work_light_configured');
   },
 
-  async setG3WorkLight(level: 'on' | 'off'): Promise<void> {
-    return invoke<void>('set_g3_work_light', { level });
+  async setBslWorkLight(level: 'on' | 'off'): Promise<void> {
+    return invoke<void>('set_bsl_work_light', { level });
   },
 
   /** Linux: let this user open laser controllers over USB. Asks for the password. */
@@ -244,54 +244,54 @@ export const machineService = {
     return invoke<BslAxisReading>('step_bsl_lift', { up });
   },
 
-  async autofocusG3(source: string) {
+  async autofocusBsl(source: string) {
     return invoke<{
       moves: number;
       travel_mm: number;
       residual_mm: number;
       pilot_check?: 'together' | 'separated' | 'unconfirmed';
-    }>('autofocus_g3', { source });
+    }>('autofocus_bsl', { source });
   },
 
   /** Save where the focus spot is now as one source's focus position. */
-  async saveG3Focus(source: string) {
-    return invoke<G3FocusReference>('save_g3_focus', { source });
+  async saveBslFocus(source: string) {
+    return invoke<BslFocusReference>('save_bsl_focus', { source });
   },
 
-  /** Which sources of the active G3 have a saved focus position. */
-  async g3FocusReference() {
-    return invoke<G3FocusReference>('g3_focus_reference');
+  /** Which sources of the active laser have a saved focus position. */
+  async bslFocusReference() {
+    return invoke<BslFocusReference>('bsl_focus_reference');
   },
 
   /**
-   * Place the G3 camera picture on the bed: frame one outline with the
+   * Place the laser's own camera picture on the bed: frame one outline with the
    * positioning light, find it in the camera and save the alignment.
    */
-  async alignG3Camera() {
-    return invoke<CameraAlignment>('align_g3_camera');
+  async alignBslCamera() {
+    return invoke<CameraAlignment>('align_bsl_camera');
   },
 
   /** Hand the window's focus image to the autofocus run that asked for it. */
-  async completeG3FocusFrame(requestId: string, image: Uint8Array) {
-    return invoke<void>('complete_g3_focus_frame', image, { headers: { 'request-id': requestId } });
+  async completeBslFocusFrame(requestId: string, image: Uint8Array) {
+    return invoke<void>('complete_bsl_focus_frame', image, { headers: { 'request-id': requestId } });
   },
 
-  async failG3FocusFrame(requestId: string, error: string) {
-    return invoke<void>('fail_g3_focus_frame', { requestId, error });
+  async failBslFocusFrame(requestId: string, error: string) {
+    return invoke<void>('fail_bsl_focus_frame', { requestId, error });
   },
 
-  async centerG3Mirrors(): Promise<void> {
-    return invoke<void>('center_g3_mirrors');
+  async centerBslMirrors(): Promise<void> {
+    return invoke<void>('center_bsl_mirrors');
   },
 
   /** A frame given an id follows the artwork through `updateBslFrame`. */
-  async previewG3Frame(
+  async previewBslFrame(
     projectId: string,
     frameMode: FrameMode = 'rectangular',
     frameId?: string,
     selectedObjectIds?: string[],
   ) {
-    return invoke<void>('preview_g3_frame', { projectId, frameMode, frameId, selectedObjectIds });
+    return invoke<void>('preview_bsl_frame', { projectId, frameMode, frameId, selectedObjectIds });
   },
 
   /**

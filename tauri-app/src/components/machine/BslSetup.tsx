@@ -5,15 +5,15 @@ import { machineService } from '../../services/machineService';
 import { useAppStore } from '../../stores/appStore';
 import { useMachineStore } from '../../stores/machineStore';
 import type {
-  G3ImportRecord, G3SetupCandidates, G3SetupDraft,
+  BslImportRecord, BslSetupCandidates, BslSetupDraft,
 } from '../../types/machine';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
-import { G3_CARD, G3_CARD_TITLE } from './g3Ui';
+import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
 import { Button } from '../shared/Button';
 import { TextInput } from '../shared/TextInput';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
-const G3_NAME = 'Gweike G3';
+const GWEIKE_G3_NAME = 'Gweike G3';
 const OTHER_LASER_NAME = 'Galvo laser';
 
 /**
@@ -24,12 +24,12 @@ const OTHER_LASER_NAME = 'Galvo laser';
  * `onAdded` runs after the machine is saved, so the caller can show where it went.
  *
  * The board cannot say which laser it is in, and the owner is not asked: every
- * G3 has two laser sources, so settings with one are another laser's, and
- * every G3 board calls itself SEA-LASER over USB, so a board with another name
+ * Gweike G3 has two laser sources, so settings with one are another laser's, and
+ * every Gweike G3 board calls itself SEA-LASER over USB, so a board with another name
  * is too. A laser picked from the machine presets (`presetName`) is another
  * laser as well. Another laser is saved as Experimental.
  */
-export function G3Setup({ onClose, onAdded, presetName }: {
+export function BslSetup({ onClose, onAdded, presetName }: {
   onClose: () => void;
   onAdded?: () => void;
   /** The name of the laser chosen from the machine presets, when it was. */
@@ -37,9 +37,9 @@ export function G3Setup({ onClose, onAdded, presetName }: {
 }) {
   const { t, i18n } = useTranslation();
   const displayUnit = useAppStore((state) => state.settings?.display_unit) ?? 'mm';
-  const adoptG3Machine = useMachineStore((state) => state.adoptG3Machine);
-  const [found, setFound] = useState<G3SetupCandidates | null>(null);
-  const [draft, setDraft] = useState<G3SetupDraft | null>(null);
+  const adoptBslMachine = useMachineStore((state) => state.adoptBslMachine);
+  const [found, setFound] = useState<BslSetupCandidates | null>(null);
+  const [draft, setDraft] = useState<BslSetupDraft | null>(null);
   // A name the owner typed. Until then the name follows what was read.
   const [typedName, setTypedName] = useState<string | null>(null);
   const [busy, setBusy] = useState<'look' | 'read' | 'save' | null>('look');
@@ -57,7 +57,7 @@ export function G3Setup({ onClose, onAdded, presetName }: {
     setError('');
     setReadFailed(false);
     try {
-      setDraft(await machineService.inspectG3Import(dir));
+      setDraft(await machineService.inspectBslImport(dir));
     } catch (e) {
       setError(failure(e));
       setReadFailed(true);
@@ -71,7 +71,7 @@ export function G3Setup({ onClose, onAdded, presetName }: {
     setError('');
     setReadFailed(false);
     try {
-      setDraft(await machineService.readG3FromBoard());
+      setDraft(await machineService.readBslFromBoard());
     } catch (e) {
       setError(failure(e));
       setReadFailed(true);
@@ -84,21 +84,21 @@ export function G3Setup({ onClose, onAdded, presetName }: {
     let current = true;
     void (async () => {
       try {
-        const candidates = await machineService.discoverG3Setup();
+        const candidates = await machineService.discoverBslSetup();
         if (!current) return;
         setFound(candidates);
         // Saved settings on this computer may be another laser's, such as a
-        // G3's: a laser known not to be a G3 is read itself.
-        const notG3 = !!presetName || !!candidates.other_board;
+        // Gweike G3's: a laser known not to be a Gweike G3 is read itself.
+        const notBsl = !!presetName || !!candidates.other_board;
         // One set of saved settings needs no choice: read it straight away.
-        if (!notG3 && candidates.import_supported && candidates.parameter_roots.length === 1) {
+        if (!notBsl && candidates.import_supported && candidates.parameter_roots.length === 1) {
           setBusy('read');
-          const read = await machineService.inspectG3Import(candidates.parameter_roots[0].dir);
+          const read = await machineService.inspectBslImport(candidates.parameter_roots[0].dir);
           if (current) setDraft(read);
-        } else if ((notG3 || candidates.parameter_roots.length === 0) && candidates.board_read_supported) {
+        } else if ((notBsl || candidates.parameter_roots.length === 0) && candidates.board_read_supported) {
           // No saved settings to choose from: read the laser itself.
           setBusy('read');
-          const read = await machineService.readG3FromBoard();
+          const read = await machineService.readBslFromBoard();
           if (current) setDraft(read);
         }
       } catch (e) {
@@ -114,7 +114,7 @@ export function G3Setup({ onClose, onAdded, presetName }: {
   async function chooseSettings() {
     setError('');
     try {
-      const dir = await machineService.pickFolder(t('dialog.device_settings.g3_setup'));
+      const dir = await machineService.pickFolder(t('dialog.device_settings.bsl_setup'));
       if (dir) await read(dir);
     } catch (e) {
       setError(failure(e));
@@ -127,9 +127,9 @@ export function G3Setup({ onClose, onAdded, presetName }: {
     setError('');
     try {
       const profile = draft
-        ? await machineService.applyG3Import(draft, name, isOtherLaser)
-        : await machineService.addBasicG3(name, isOtherLaser);
-      await adoptG3Machine(profile);
+        ? await machineService.applyBslImport(draft, name, isOtherLaser)
+        : await machineService.addBasicBsl(name, isOtherLaser);
+      await adoptBslMachine(profile);
       onClose();
       onAdded?.();
     } catch (e) {
@@ -138,7 +138,7 @@ export function G3Setup({ onClose, onAdded, presetName }: {
     }
   }
 
-  const k = (key: string) => `dialog.device_settings.g3_setup_${key}`;
+  const k = (key: string) => `dialog.device_settings.bsl_setup_${key}`;
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
   const length = (mm: number) => number.format(roundDisplayLength(mmToDisplay(mm, displayUnit), displayUnit));
   const foundValue = t(k('found_value'));
@@ -170,18 +170,18 @@ export function G3Setup({ onClose, onAdded, presetName }: {
   // table is of a kind Beam Bench cannot follow yet, and then says why.
   const areaSources = [draft?.area?.red, draft?.area?.blue].filter((source) => source != null);
   const jobsLater = areaSources.some((source) => source.lens_map == null);
-  // Every G3 has two laser sources, a door input and a switch between the
+  // Every Gweike G3 has two laser sources, a door input and a switch between the
   // sources, so settings without one of them are another laser's. So is a
-  // laser whose board does not give the G3 board's name.
-  const g3Settings = !!draft && draft.galvo.sources.length > 1 &&
+  // laser whose board does not give the Gweike G3 board's name.
+  const bslSettings = !!draft && draft.galvo.sources.length > 1 &&
     draft.galvo.cover_input_bit != null && draft.galvo.g3_source_selector != null;
-  const isOtherLaser = !!presetName || (!!draft && !g3Settings) || !!found?.other_board;
-  const name = typedName ?? presetName ?? (g3Settings && !isOtherLaser ? G3_NAME : OTHER_LASER_NAME);
+  const isOtherLaser = !!presetName || (!!draft && !bslSettings) || !!found?.other_board;
+  const name = typedName ?? presetName ?? (bslSettings && !isOtherLaser ? GWEIKE_G3_NAME : OTHER_LASER_NAME);
   const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);
   const addLabel = draft ? t('common.save') : t(k('add_status_only'));
 
-  return <section ref={card} role="group" aria-labelledby={titleId} className={G3_CARD} data-testid="g3-setup">
-    <h3 id={titleId} className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_setup')}</h3>
+  return <section ref={card} role="group" aria-labelledby={titleId} className={BSL_CARD} data-testid="bsl-setup">
+    <h3 id={titleId} className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_setup')}</h3>
     {busy === 'look' && <p role="status">{t(k('looking'))}</p>}
     {busy === 'read' && <p role="status">{t(k('reading'))}</p>}
 
@@ -216,7 +216,7 @@ export function G3Setup({ onClose, onAdded, presetName }: {
 
     {draft && <>
       <p className="font-medium">{t(k('found'))}</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5" data-testid="g3-setup-values">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5" data-testid="bsl-setup-values">
         {rows.map(([label, value]) => <div key={label} className="contents">
           <dt className="text-bb-text-muted">{label}</dt>
           <dd>{value}</dd>
@@ -249,11 +249,11 @@ export function G3Setup({ onClose, onAdded, presetName }: {
   </section>;
 }
 
-/** Where each value of an imported G3 profile came from. Closed until asked for. */
-export function G3ImportedValues({ record }: { record: G3ImportRecord }) {
+/** Where each value of an imported galvo profile came from. Closed until asked for. */
+export function BslImportedValues({ record }: { record: BslImportRecord }) {
   const { t } = useTranslation();
-  const k = (key: string) => `dialog.device_settings.g3_setup_${key}`;
-  return <details className="text-label" data-testid="g3-imported-values">
+  const k = (key: string) => `dialog.device_settings.bsl_setup_${key}`;
+  return <details className="text-label" data-testid="bsl-imported-values">
     <summary className="cursor-pointer text-bb-text-muted">{t(k('imported_values'))}</summary>
     <ul className="mt-1 space-y-1">
       {record.provenance.map((entry) => <li key={`${entry.field}/${entry.key}`}>

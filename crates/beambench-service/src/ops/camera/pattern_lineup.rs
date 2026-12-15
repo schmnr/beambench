@@ -68,7 +68,7 @@ pub struct CameraPatternPlaced {
 
 /// Put a ring pattern of `width_mm` x `height_mm` in the middle of the work
 /// area, on its own line layer, sized so the camera can see its rings. On a
-/// G3 it must also fit the field the laser reaches. A pattern placed before
+/// galvo laser it must also fit the field the laser reaches. A pattern placed before
 /// is replaced, keeping its layer's power and speed.
 pub fn place_camera_pattern(
     ctx: &ServiceContext,
@@ -86,7 +86,7 @@ pub fn place_camera_pattern(
     let workspace =
         open_workspace.unwrap_or_else(|| new_project_workspace_from_machine_profile(&profile));
     let (bed_w, bed_h) = (workspace.bed_width_mm, workspace.bed_height_mm);
-    // The G3's field is centred on the work area, as the pattern is.
+    // The laser's field is centred on the work area, as the pattern is.
     let (max_w, max_h) = if profile.firmware_type == "bsl" {
         (
             bed_w.min(profile.bed_width_mm),
@@ -323,7 +323,7 @@ pub fn solve_pattern_alignment(
         }
     });
     // The fit works in the coordinates the manual line-up uses: the work
-    // area on a gantry; on a G3 the field, centred on the work area, as the
+    // area on a gantry; on a galvo laser the field, centred on the work area, as the
     // outline line-up places it.
     let workspace = (
         project.workspace.bed_width_mm,
@@ -342,7 +342,7 @@ pub fn solve_pattern_alignment(
     let size = after.dimensions();
     let start_lens = if bsl {
         let device = super::ensure_device(ctx, &camera_id)?;
-        super::g3_lens::for_capture(&profile, &camera_id, &device.display_name, size)?
+        super::bsl_lens::for_capture(&profile, &camera_id, &device.display_name, size)?
     } else {
         None
     };
@@ -604,7 +604,7 @@ fn plain_validation_error(error: ServiceError) -> ServiceError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ops::camera::g3_lens::{FACTORY_CAMERA, made_up_calibration, parse_factory};
+    use crate::ops::camera::bsl_lens::{FACTORY_CAMERA, made_up_calibration, parse_factory};
     use crate::ops::camera::{
         SaveCameraFrameBytesInput, get_camera_alignment, save_camera_alignment,
         save_camera_frame_bytes,
@@ -622,12 +622,12 @@ mod tests {
     use image::GrayImage;
 
     const CAMERA: &str = "cam-pattern";
-    const G3_CAMERA: &str = "cam-g3";
+    const BSL_CAMERA: &str = "cam-bsl";
     const SIZE: (u32, u32) = (1280, 960);
 
     /// A machine, its open project and the true camera that sees its bed.
     /// `shift` takes a canvas position to the bed the camera sees: zero on a
-    /// gantry, the field centring on a G3.
+    /// gantry, the field centring on a galvo laser.
     struct Bench {
         ctx: ServiceContext,
         lens: LensModel,
@@ -655,7 +655,7 @@ mod tests {
         let ctx = ServiceContext::with_settings(settings);
         *ctx.camera_devices_override.lock().unwrap() = Some(vec![
             device(CAMERA, "Pattern Camera"),
-            device(G3_CAMERA, FACTORY_CAMERA),
+            device(BSL_CAMERA, FACTORY_CAMERA),
         ]);
         let mut project = Project::new("Line-up");
         project.workspace = Workspace {
@@ -744,11 +744,11 @@ mod tests {
         }
     }
 
-    /// A G3 whose project is wider than its 170 mm field, so the field sits
+    /// A galvo laser whose project is wider than its 170 mm field, so the field sits
     /// in the middle of the canvas, with the factory calibration saved.
-    fn g3() -> Bench {
+    fn bsl() -> Bench {
         let profile = MachineProfile {
-            name: "G3".into(),
+            name: "Galvo laser".into(),
             firmware_type: "bsl".into(),
             bed_width_mm: 170.0,
             bed_height_mm: 170.0,
@@ -757,10 +757,10 @@ mod tests {
                 field_height_mm: 170.0,
                 ..Default::default()
             }),
-            selected_camera_id: Some(G3_CAMERA.into()),
+            selected_camera_id: Some(BSL_CAMERA.into()),
             ..MachineProfile::default()
         };
-        let path = crate::ops::g3_setup::camera_calibration_path(profile.id).unwrap();
+        let path = crate::ops::bsl_setup::camera_calibration_path(profile.id).unwrap();
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, made_up_calibration(false)).unwrap();
         let factory = parse_factory(&made_up_calibration(false)).unwrap();
@@ -925,7 +925,7 @@ mod tests {
 
     /// The canvas mapping: lens correction, radial division, homography,
     /// output pixels, the similarity transform, then the shift that centres
-    /// a G3 field on the work area.
+    /// a field on the work area.
     fn on_canvas(
         alignment: &CameraAlignment,
         workspace: (f64, f64),
@@ -1202,15 +1202,15 @@ mod tests {
     }
 
     #[test]
-    fn lines_up_from_a_burned_pattern_on_a_g3_profile() {
+    fn lines_up_from_a_burned_pattern_on_a_bsl_profile() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        let bench = g3();
+        let bench = bsl();
         place_camera_pattern(&bench.ctx, None, 150.0, 150.0).unwrap();
-        let alignment = line_up(&bench, G3_CAMERA).unwrap();
+        let alignment = line_up(&bench, BSL_CAMERA).unwrap();
         let worst = worst_overlay_error(&bench, &alignment);
         let fit = alignment.pattern_fit.clone().unwrap();
         println!(
-            "g3: worst overlay error {worst:.4} mm, fit typical {:.4} worst {:.4}, {} rings, area {:?}",
+            "bsl: worst overlay error {worst:.4} mm, fit typical {:.4} worst {:.4}, {} rings, area {:?}",
             fit.typical_error_mm, fit.worst_error_mm, fit.point_count, fit.measured_area_mm
         );
         assert!(worst < 0.25, "{worst}");
@@ -1352,7 +1352,7 @@ mod tests {
     #[test]
     fn placing_on_a_galvo_ignores_start_from() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        let bench = g3();
+        let bench = bsl();
         bench
             .ctx
             .project
@@ -1366,10 +1366,10 @@ mod tests {
     }
 
     #[test]
-    fn a_g3_pattern_must_fit_its_field() {
+    fn a_bsl_pattern_must_fit_its_field() {
         let _guard = crate::test_support::PersistTestGuard::new();
         // The 190 mm work area is wider than the 170 mm field the laser reaches.
-        let bench = g3();
+        let bench = bsl();
         let before = project(&bench.ctx);
         for (w, h) in [(180.0, 150.0), (150.0, 180.0)] {
             let error = place_camera_pattern(&bench.ctx, None, w, h).unwrap_err();
@@ -1580,7 +1580,7 @@ mod tests {
 
         let error = solve_pattern_alignment(
             &bench.ctx,
-            Some(G3_CAMERA.into()),
+            Some(BSL_CAMERA.into()),
             after.handle_id.clone(),
             Some(before.handle_id.clone()),
         )
@@ -1614,7 +1614,7 @@ mod tests {
     #[test]
     fn a_galvo_profile_is_not_held_to_start_from() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        let bench = g3();
+        let bench = bsl();
         place_camera_pattern(&bench.ctx, None, 150.0, 150.0).unwrap();
         bench
             .ctx

@@ -1,21 +1,21 @@
-//! G3 setup: add a Gweike G3 as a machine profile.
+//! Galvo setup: add a laser with a BSL board as a machine profile.
 //!
-//! Each G3 carries its own factory values: lens field and correction, power
+//! Each laser carries its own factory values: lens field and correction, power
 //! curves, lift step, door input and the output that selects the source. A
-//! [`G3FactorySource`] reads them from where they are saved on this computer
-//! into a [`G3SetupDraft`]. Saving a draft copies the two lens tables, and the
+//! [`BslFactorySource`] reads them from where they are saved on this computer
+//! into a [`BslSetupDraft`]. Saving a draft copies the two lens tables, and the
 //! autofocus height table and the camera calibration when the draft has
 //! them, into the app's data folder and creates the profile. Setup only reads: it sends
 //! nothing to the laser and changes no file it did not create.
 //!
-//! Where no reader is available, [`add_basic_g3`] still adds a named G3 with
+//! Where no reader is available, [`add_basic_bsl`] still adds a named galvo laser with
 //! standard values, enough to connect and read status.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use beambench_core::galvo::{
-    G3FieldProvenance, G3ImportRecord, GalvoProfileSettings, GalvoSource, GalvoSourceKind,
+    BslFieldProvenance, BslImportRecord, GalvoProfileSettings, GalvoSource, GalvoSourceKind,
 };
 use beambench_core::{MachineProfile, MachineProfileId};
 use beambench_galvo::bsl::calibration::AreaProfile;
@@ -31,7 +31,7 @@ use crate::events;
 
 /// Version of the draft format a reader and the setup screens agree on.
 pub const SCHEMA_VERSION: u32 = 1;
-/// Name offered for a new G3 machine.
+/// Name offered for a new Gweike G3.
 pub const DEFAULT_NAME: &str = "Gweike G3";
 
 const AREA_FILE: &str = "area.json";
@@ -43,7 +43,7 @@ const BLUE_LENS_MAP: &str = "blue.lens.json";
 const HEIGHT_TABLE: &str = "focus-height.cfg";
 const CAMERA_CALIBRATION: &str = "camera.calib";
 /// What setup notes for a bug report goes under this name.
-const SETUP_LOG: &str = "beambench::g3_setup";
+const SETUP_LOG: &str = "beambench::bsl_setup";
 /// The camera calibration as the laser's software names it, in one folder
 /// for each camera.
 const CAMERA_FOLDERS: &str = "ccd";
@@ -61,7 +61,7 @@ mod native_reader;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows_source;
 
-pub use board_read::read_g3_from_board;
+pub use board_read::read_bsl_from_board;
 #[cfg(target_os = "macos")]
 pub use mac_source::handle_reader_invocation;
 #[cfg(all(windows, target_arch = "x86_64"))]
@@ -71,9 +71,9 @@ fn lock_err(name: &str, e: impl std::fmt::Display) -> ServiceError {
     ServiceError::internal(format!("Failed to lock {name}: {e}"))
 }
 
-/// A folder on this computer that holds one G3's saved settings.
+/// A folder on this computer that holds one laser's saved settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3ParameterRoot {
+pub struct BslParameterRoot {
     pub dir: String,
     /// RFC 3339 time the settings were last written, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -85,27 +85,27 @@ pub struct G3ParameterRoot {
 
 /// What setup found on this computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3SetupCandidates {
-    /// A reader for a G3's saved settings exists on this computer.
+pub struct BslSetupCandidates {
+    /// A reader for a galvo laser's saved settings exists on this computer.
     pub import_supported: bool,
-    /// This computer can read a G3's own settings from the laser over USB.
+    /// This computer can read a galvo laser's own settings from the laser over USB.
     pub board_read_supported: bool,
-    pub parameter_roots: Vec<G3ParameterRoot>,
-    /// The galvo board plugged in is not a G3's: it does not call itself
-    /// SEA-LASER, as every G3 board has. Such a laser is saved as Experimental.
+    pub parameter_roots: Vec<BslParameterRoot>,
+    /// The galvo board plugged in is not a Gweike G3's: it does not call itself
+    /// SEA-LASER, as every Gweike G3 board has. Such a laser is saved as Experimental.
     #[serde(default)]
     pub other_board: bool,
 }
 
 /// The owner's choice among the candidates.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3SetupSelection {
+pub struct BslSetupSelection {
     pub parameter_root: String,
 }
 
 /// Lens settings of one source and where its correction table is now.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct G3AreaDraft {
+pub struct BslAreaDraft {
     pub profile: AreaProfile,
     /// Absolute path of the correction table. The draft never carries the
     /// table itself.
@@ -115,38 +115,38 @@ pub struct G3AreaDraft {
     pub lens_map: Option<LensMap>,
 }
 
-/// Where the G3's autofocus height table is now. The draft never carries the
+/// Where the laser's autofocus height table is now. The draft never carries the
 /// table itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3HeightTableDraft {
+pub struct BslHeightTableDraft {
     /// Absolute path of the table.
     pub path: String,
     /// SHA-256 of the table, so a later change is seen before it is saved.
     pub sha256: String,
 }
 
-/// Where the G3's camera calibration is now. The draft never carries the
+/// Where the laser's camera calibration is now. The draft never carries the
 /// calibration itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3CameraCalibrationDraft {
+pub struct BslCameraCalibrationDraft {
     /// Absolute path of the calibration.
     pub path: String,
     /// SHA-256 of the calibration, so a later change is seen before it is saved.
     pub sha256: String,
 }
 
-/// The lens settings of each source. A G3 has both. A laser with one source
+/// The lens settings of each source. A Gweike G3 has both. A laser with one source
 /// has the one that matches its kind: `red` for a fiber, `blue` for a diode.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct G3AreaDrafts {
+pub struct BslAreaDrafts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub red: Option<G3AreaDraft>,
+    pub red: Option<BslAreaDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub blue: Option<G3AreaDraft>,
+    pub blue: Option<BslAreaDraft>,
 }
 
-impl G3AreaDrafts {
-    fn sources(&self) -> impl Iterator<Item = &G3AreaDraft> {
+impl BslAreaDrafts {
+    fn sources(&self) -> impl Iterator<Item = &BslAreaDraft> {
         self.red.iter().chain(&self.blue)
     }
 
@@ -157,28 +157,28 @@ impl G3AreaDrafts {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// One source only, which no G3 has.
+    /// One source only, which no Gweike G3 has.
     fn is_single(&self) -> bool {
         self.sources().count() == 1
     }
 }
 
-/// Everything a reader found for one G3, before it is saved. A value that was
+/// Everything a reader found for one laser, before it is saved. A value that was
 /// not found is left out and named in `unresolved`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct G3SetupDraft {
+pub struct BslSetupDraft {
     pub schema_version: u32,
     pub galvo: GalvoProfileSettings,
     #[serde(default)]
-    pub area: Option<G3AreaDrafts>,
+    pub area: Option<BslAreaDrafts>,
     /// The table autofocus reads heights from, when the reader found it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub height_table: Option<G3HeightTableDraft>,
+    pub height_table: Option<BslHeightTableDraft>,
     /// The calibration that places the camera picture, when the reader found it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub camera_calibration: Option<G3CameraCalibrationDraft>,
+    pub camera_calibration: Option<BslCameraCalibrationDraft>,
     #[serde(default)]
-    pub provenance: Vec<G3FieldProvenance>,
+    pub provenance: Vec<BslFieldProvenance>,
     #[serde(default)]
     pub unresolved: Vec<String>,
     #[serde(default)]
@@ -189,14 +189,14 @@ pub struct G3SetupDraft {
     pub findings: Vec<String>,
 }
 
-/// Reads a G3's saved factory values on this computer.
-pub trait G3FactorySource {
-    fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>>;
+/// Reads a galvo laser's saved factory values on this computer.
+pub trait BslFactorySource {
+    fn discover(&self) -> ServiceResult<Vec<BslParameterRoot>>;
     /// The folder that holds the data of the installation at `root`.
     fn data_dir(&self, root: &Path) -> PathBuf {
         root.to_owned()
     }
-    fn inspect(&self, selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft>;
+    fn inspect(&self, selection: &BslSetupSelection) -> ServiceResult<BslSetupDraft>;
 }
 
 /// A made-up draft in a JSON file, for tests and for building the setup
@@ -215,11 +215,12 @@ impl FixtureSource {
             .unwrap_or_default()
     }
 
-    fn draft(&self) -> ServiceResult<G3SetupDraft> {
-        let text = fs::read_to_string(&self.path)
-            .map_err(|e| ServiceError::invalid_input(format!("Reading the G3 setup draft: {e}")))?;
-        let mut draft: G3SetupDraft = serde_json::from_str(&text)
-            .map_err(|e| ServiceError::invalid_input(format!("Invalid G3 setup draft: {e}")))?;
+    fn draft(&self) -> ServiceResult<BslSetupDraft> {
+        let text = fs::read_to_string(&self.path).map_err(|e| {
+            ServiceError::invalid_input(format!("Reading the galvo setup draft: {e}"))
+        })?;
+        let mut draft: BslSetupDraft = serde_json::from_str(&text)
+            .map_err(|e| ServiceError::invalid_input(format!("Invalid galvo setup draft: {e}")))?;
         if let Some(area) = draft.area.as_mut() {
             for source in [&mut area.red, &mut area.blue].into_iter().flatten() {
                 source.grid_path = self
@@ -234,26 +235,26 @@ impl FixtureSource {
 }
 
 #[cfg(any(test, debug_assertions))]
-impl G3FactorySource for FixtureSource {
-    fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>> {
+impl BslFactorySource for FixtureSource {
+    fn discover(&self) -> ServiceResult<Vec<BslParameterRoot>> {
         let draft = self.draft()?;
-        Ok(vec![G3ParameterRoot {
+        Ok(vec![BslParameterRoot {
             dir: self.dir().to_string_lossy().into_owned(),
             modified: None,
             sources: draft.galvo.sources.into_iter().map(|s| s.id).collect(),
         }])
     }
 
-    fn inspect(&self, _selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+    fn inspect(&self, _selection: &BslSetupSelection) -> ServiceResult<BslSetupDraft> {
         self.draft()
     }
 }
 
 /// The reader for this computer, when there is one. Debug builds can point at
-/// a made-up draft with `BEAMBENCH_G3_SETUP_FIXTURE`.
-fn reader() -> Option<Box<dyn G3FactorySource>> {
+/// a made-up draft with `BEAMBENCH_BSL_SETUP_FIXTURE`.
+fn reader() -> Option<Box<dyn BslFactorySource>> {
     #[cfg(any(test, debug_assertions))]
-    if let Some(path) = std::env::var_os("BEAMBENCH_G3_SETUP_FIXTURE") {
+    if let Some(path) = std::env::var_os("BEAMBENCH_BSL_SETUP_FIXTURE") {
         return Some(Box::new(FixtureSource { path: path.into() }));
     }
     #[cfg(all(windows, target_arch = "x86_64"))]
@@ -277,8 +278,8 @@ fn file_sha256(path: &Path) -> std::io::Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-/// Look for a G3's saved settings on this computer.
-pub fn discover_g3_setup(_ctx: &ServiceContext) -> ServiceResult<G3SetupCandidates> {
+/// Look for a galvo laser's saved settings on this computer.
+pub fn discover_bsl_setup(_ctx: &ServiceContext) -> ServiceResult<BslSetupCandidates> {
     let reader = reader();
     let parameter_roots = match &reader {
         Some(reader) => reader.discover()?,
@@ -286,7 +287,7 @@ pub fn discover_g3_setup(_ctx: &ServiceContext) -> ServiceResult<G3SetupCandidat
     };
     // A laser that cannot be listed is not known to be another laser.
     let boards = beambench_galvo::usb_identity::list_galvo_usb_identities().unwrap_or_default();
-    Ok(G3SetupCandidates {
+    Ok(BslSetupCandidates {
         // Beam Bench reads a chosen settings folder itself where the
         // laser's software cannot.
         import_supported: true,
@@ -296,24 +297,24 @@ pub fn discover_g3_setup(_ctx: &ServiceContext) -> ServiceResult<G3SetupCandidat
     })
 }
 
-/// The name every G3 board gives itself over USB.
-const G3_BOARD_NAME: &str = "SEA-LASER";
+/// The name every Gweike G3 board gives itself over USB.
+const GWEIKE_G3_BOARD_NAME: &str = "SEA-LASER";
 
 /// Every galvo board with the BSL USB identifier that is plugged in has a
-/// name other than the G3's. With a G3 board among them, or none, nothing
-/// shows that the laser is not a G3.
+/// name other than the Gweike G3's. With a Gweike G3 board among them, or none, nothing
+/// shows that the laser is not a Gweike G3.
 fn other_board_plugged_in(boards: &[beambench_galvo::usb_identity::GalvoUsbIdentity]) -> bool {
     let mut bsl = boards
         .iter()
         .filter(|board| board.is_bsl_board())
         .peekable();
-    bsl.peek().is_some() && bsl.all(|board| board.product.as_deref() != Some(G3_BOARD_NAME))
+    bsl.peek().is_some() && bsl.all(|board| board.product.as_deref() != Some(GWEIKE_G3_BOARD_NAME))
 }
 
-fn check_draft(draft: &G3SetupDraft) -> ServiceResult<()> {
+fn check_draft(draft: &BslSetupDraft) -> ServiceResult<()> {
     if draft.schema_version != SCHEMA_VERSION {
         return Err(ServiceError::invalid_input(format!(
-            "This G3 setup draft is version {}. Beam Bench reads version {SCHEMA_VERSION}.",
+            "This galvo setup draft is version {}. Beam Bench reads version {SCHEMA_VERSION}.",
             draft.schema_version
         )));
     }
@@ -323,24 +324,23 @@ fn check_draft(draft: &G3SetupDraft) -> ServiceResult<()> {
         .is_some_and(|area| area.sources().next().is_none())
     {
         return Err(ServiceError::invalid_input(
-            "The G3 settings are not usable: the lens settings name no source.",
+            "The laser settings are not usable: the lens settings name no source.",
         ));
     }
-    draft
-        .galvo
-        .validate()
-        .map_err(|e| ServiceError::invalid_input(format!("The G3 settings are not usable: {e}.")))
+    draft.galvo.validate().map_err(|e| {
+        ServiceError::invalid_input(format!("The laser settings are not usable: {e}."))
+    })
 }
 
-/// Read one G3's saved settings into a draft. Nothing is saved.
+/// Read one laser's saved settings into a draft. Nothing is saved.
 ///
 /// What the folder held is kept for a later bug report, whether or not it
 /// could be read: on a laser Beam Bench has not met, that is how we learn
 /// what it is.
-pub fn inspect_g3_import(
+pub fn inspect_bsl_import(
     ctx: &ServiceContext,
-    selection: G3SetupSelection,
-) -> ServiceResult<G3SetupDraft> {
+    selection: BslSetupSelection,
+) -> ServiceResult<BslSetupDraft> {
     inspect_with(ctx, reader().as_deref(), &selection)
 }
 
@@ -349,9 +349,9 @@ pub fn inspect_g3_import(
 /// build than the one Beam Bench knows, or not run on this computer at all.
 fn inspect_with(
     ctx: &ServiceContext,
-    reader: Option<&dyn G3FactorySource>,
-    selection: &G3SetupSelection,
-) -> ServiceResult<G3SetupDraft> {
+    reader: Option<&dyn BslFactorySource>,
+    selection: &BslSetupSelection,
+) -> ServiceResult<BslSetupDraft> {
     let root = Path::new(&selection.parameter_root);
     let read = match reader {
         Some(reader) => reader.inspect(selection).or_else(|error| {
@@ -363,7 +363,7 @@ fn inspect_with(
 }
 
 /// The first of `dirs` that holds a settings file, read by Beam Bench.
-fn read_natively(dirs: &[PathBuf]) -> ServiceResult<G3SetupDraft> {
+fn read_natively(dirs: &[PathBuf]) -> ServiceResult<BslSetupDraft> {
     let dir = dirs
         .iter()
         .find(|dir| {
@@ -383,8 +383,8 @@ fn read_natively(dirs: &[PathBuf]) -> ServiceResult<G3SetupDraft> {
 /// not it could be read.
 fn record_read(
     ctx: &ServiceContext,
-    read: ServiceResult<G3SetupDraft>,
-) -> ServiceResult<G3SetupDraft> {
+    read: ServiceResult<BslSetupDraft>,
+) -> ServiceResult<BslSetupDraft> {
     let read = read.and_then(|draft| {
         check_draft(&draft).map_err(|mut error| {
             error.message = findings::attach(&error.message, &draft.findings);
@@ -425,7 +425,7 @@ fn record_read(
     }
 }
 
-fn g3_dir(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
+fn bsl_dir(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
     Ok(crate::persist::data_dir()
         .ok_or_else(|| ServiceError::persistence("Could not determine the app data folder"))?
         .join("g3")
@@ -434,18 +434,18 @@ fn g3_dir(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
 
 /// Where setup keeps a profile's autofocus height table.
 pub(crate) fn height_table_path(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
-    Ok(g3_dir(profile_id)?.join(HEIGHT_TABLE))
+    Ok(bsl_dir(profile_id)?.join(HEIGHT_TABLE))
 }
 
 /// Where setup keeps a profile's camera calibration.
 pub(crate) fn camera_calibration_path(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
-    Ok(g3_dir(profile_id)?.join(CAMERA_CALIBRATION))
+    Ok(bsl_dir(profile_id)?.join(CAMERA_CALIBRATION))
 }
 
 /// The camera calibration saved with an installation's data, with the name
 /// of the camera folder it is in. Left out unless there is exactly one and it
 /// reads as one that says where the camera is.
-fn camera_calibration_in(data: &Path) -> Option<(String, G3CameraCalibrationDraft)> {
+fn camera_calibration_in(data: &Path) -> Option<(String, BslCameraCalibrationDraft)> {
     const MAX_BYTES: u64 = 8 * 1024 * 1024;
     let mut found = fs::read_dir(data.join(CAMERA_FOLDERS))
         .ok()?
@@ -456,13 +456,13 @@ fn camera_calibration_in(data: &Path) -> Option<(String, G3CameraCalibrationDraf
         return None;
     }
     let bytes = fs::read(&path).ok()?;
-    super::camera::g3_lens::parse_factory(&bytes)
+    super::camera::bsl_lens::parse_factory(&bytes)
         .ok()?
         .surface?;
     let folder = path.parent()?.file_name()?.to_string_lossy().into_owned();
     Some((
         folder,
-        G3CameraCalibrationDraft {
+        BslCameraCalibrationDraft {
             path: path.to_string_lossy().into_owned(),
             sha256: format!("{:x}", Sha256::digest(&bytes)),
         },
@@ -502,7 +502,7 @@ pub(crate) fn fetch_camera_calibration(
     };
     let path = camera_calibration_path(profile_id)?;
     let persistence = |e: std::io::Error| {
-        ServiceError::persistence(format!("Saving the G3 camera calibration failed: {e}"))
+        ServiceError::persistence(format!("Saving the camera calibration failed: {e}"))
     };
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(persistence)?;
@@ -518,9 +518,9 @@ pub(crate) fn fetch_camera_calibration(
 /// own folder.
 #[derive(Clone, Copy)]
 struct FactoryFiles<'a> {
-    area: &'a G3AreaDrafts,
-    height_table: Option<&'a G3HeightTableDraft>,
-    camera_calibration: Option<&'a G3CameraCalibrationDraft>,
+    area: &'a BslAreaDrafts,
+    height_table: Option<&'a BslHeightTableDraft>,
+    camera_calibration: Option<&'a BslCameraCalibrationDraft>,
 }
 
 /// Copy both correction tables beside a new Area file in `staging`, and the
@@ -533,7 +533,7 @@ fn write_area(staging: &Path, files: &FactoryFiles) -> ServiceResult<()> {
         camera_calibration,
     } = *files;
     let persistence = |what: &str, e: std::io::Error| {
-        ServiceError::persistence(format!("Saving the G3 {what} failed: {e}"))
+        ServiceError::persistence(format!("Saving the {what} failed: {e}"))
     };
     fs::create_dir_all(staging).map_err(|e| persistence("lens settings", e))?;
     let mut profiles = serde_json::Map::new();
@@ -552,7 +552,7 @@ fn write_area(staging: &Path, files: &FactoryFiles) -> ServiceResult<()> {
         let digest = format!("{:x}", Sha256::digest(&bytes));
         if !source.profile.grid_sha256.eq_ignore_ascii_case(&digest) {
             return Err(ServiceError::invalid_input(format!(
-                "The {key} lens correction table changed since it was read. Run G3 setup again."
+                "The {key} lens correction table changed since it was read. Run galvo setup again."
             )));
         }
         fs::write(staging.join(name), &bytes).map_err(|e| persistence("lens correction", e))?;
@@ -584,12 +584,12 @@ fn write_area(staging: &Path, files: &FactoryFiles) -> ServiceResult<()> {
             .eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(&bytes)))
         {
             return Err(ServiceError::invalid_input(
-                "The autofocus height table changed since it was read. Run G3 setup again.",
+                "The autofocus height table changed since it was read. Run galvo setup again.",
             ));
         }
         std::str::from_utf8(&bytes)
             .map_err(|e| e.to_string())
-            .and_then(super::camera::g3_height::check_table)
+            .and_then(super::camera::bsl_height::check_table)
             .map_err(|e| unusable(&e))?;
         fs::write(staging.join(HEIGHT_TABLE), bytes)
             .map_err(|e| persistence("autofocus height table", e))?;
@@ -604,10 +604,10 @@ fn write_area(staging: &Path, files: &FactoryFiles) -> ServiceResult<()> {
             .eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(&bytes)))
         {
             return Err(ServiceError::invalid_input(
-                "The camera calibration changed since it was read. Run G3 setup again.",
+                "The camera calibration changed since it was read. Run galvo setup again.",
             ));
         }
-        super::camera::g3_lens::parse_factory(&bytes).map_err(|e| unusable(&e))?;
+        super::camera::bsl_lens::parse_factory(&bytes).map_err(|e| unusable(&e))?;
         fs::write(staging.join(CAMERA_CALIBRATION), bytes)
             .map_err(|e| persistence("camera calibration", e))?;
     }
@@ -641,7 +641,7 @@ fn install(
     notes: &str,
 ) -> ServiceResult<MachineProfile> {
     galvo.validate().map_err(|e| {
-        ServiceError::invalid_input(format!("The G3 settings are not usable: {e}."))
+        ServiceError::invalid_input(format!("The laser settings are not usable: {e}."))
     })?;
 
     let settings_edit = ctx.lock_settings_edits();
@@ -652,7 +652,7 @@ fn install(
             unique_name(name, &settings.machine_profiles),
         )
     };
-    let dir = g3_dir(id)?;
+    let dir = bsl_dir(id)?;
     let field = match files {
         Some(files) => {
             let area = files.area;
@@ -660,7 +660,7 @@ fn install(
             let _ = fs::remove_dir_all(&staging);
             let staged = write_area(&staging, &files).and_then(|()| {
                 fs::rename(&staging, &dir).map_err(|e| {
-                    ServiceError::persistence(format!("Saving the G3 lens settings failed: {e}"))
+                    ServiceError::persistence(format!("Saving the lens settings failed: {e}"))
                 })
             });
             if let Err(error) = staged {
@@ -693,7 +693,7 @@ fn install(
         // Persist before publishing in memory, so a disk failure leaves the
         // profile list and the active machine as they were.
         crate::persist::save_settings(&candidate).map_err(|e| {
-            ServiceError::persistence(format!("Failed to persist the G3 machine profile: {e}"))
+            ServiceError::persistence(format!("Failed to persist the galvo machine profile: {e}"))
         })?;
         *settings = candidate;
         Ok(())
@@ -719,21 +719,21 @@ fn install(
 /// Save a reviewed draft as a new machine profile and make it active.
 ///
 /// `other_machine` records that the owner said the laser is not a Gweike G3.
-pub fn apply_g3_import(
+pub fn apply_bsl_import(
     ctx: &ServiceContext,
-    draft: G3SetupDraft,
+    draft: BslSetupDraft,
     name: String,
     other_machine: bool,
 ) -> ServiceResult<MachineProfile> {
     check_draft(&draft)?;
     let mut galvo = draft.galvo;
-    // Every G3 has two sources, a door input and a switch between the
+    // Every Gweike G3 has two sources, a door input and a switch between the
     // sources, so a laser without one of them is another laser.
     galvo.other_bsl_machine = other_machine
-        || draft.area.as_ref().is_some_and(G3AreaDrafts::is_single)
+        || draft.area.as_ref().is_some_and(BslAreaDrafts::is_single)
         || galvo.cover_input_bit.is_none()
         || galvo.g3_source_selector.is_none();
-    galvo.g3_import = Some(G3ImportRecord {
+    galvo.g3_import = Some(BslImportRecord {
         schema_version: draft.schema_version,
         imported_at: Utc::now().to_rfc3339(),
         provenance: draft.provenance,
@@ -748,11 +748,11 @@ pub fn apply_g3_import(
             height_table: draft.height_table.as_ref(),
             camera_calibration: draft.camera_calibration.as_ref(),
         }),
-        "Added by G3 setup from this laser's own saved settings.",
+        "Added by galvo setup from this laser's own saved settings.",
     )
 }
 
-/// The standard two-source G3 with none of the machine's own values.
+/// The standard two-source galvo laser with none of the machine's own values.
 fn basic_galvo() -> GalvoProfileSettings {
     let source = |id: &str, name: &str, kind| GalvoSource {
         id: id.to_owned(),
@@ -769,11 +769,11 @@ fn basic_galvo() -> GalvoProfileSettings {
     }
 }
 
-/// Add a named G3 with standard values and make it active. It can connect and
+/// Add a named galvo laser with standard values and make it active. It can connect and
 /// read status. Framing, the lift and jobs need the machine's own values.
 ///
 /// `other_machine` records that the owner said the laser is not a Gweike G3.
-pub fn add_basic_g3(
+pub fn add_basic_bsl(
     ctx: &ServiceContext,
     name: String,
     other_machine: bool,
@@ -786,7 +786,7 @@ pub fn add_basic_g3(
             ..basic_galvo()
         },
         None,
-        "Added by G3 setup with standard values. Jobs need this laser's own settings.",
+        "Added by galvo setup with standard values. Jobs need this laser's own settings.",
     )
 }
 
@@ -796,7 +796,7 @@ pub(crate) fn remove_profile_files(profile_id: MachineProfileId) {
     if !crate::test_support::persistence_enabled_for_current_test() {
         return;
     }
-    if let Ok(dir) = g3_dir(profile_id) {
+    if let Ok(dir) = bsl_dir(profile_id) {
         let _ = fs::remove_dir_all(dir);
     }
 }
@@ -817,11 +817,11 @@ mod tests {
         grid
     }
 
-    fn area_draft(dir: &Path, file: &str, work_area_mm: f64) -> G3AreaDraft {
+    fn area_draft(dir: &Path, file: &str, work_area_mm: f64) -> BslAreaDraft {
         let bytes = grid(185.0, 170.0);
         let path = dir.join(file);
         fs::write(&path, &bytes).unwrap();
-        G3AreaDraft {
+        BslAreaDraft {
             profile: AreaProfile {
                 work_area_mm,
                 galvo_size_mm: 185.0,
@@ -840,8 +840,8 @@ mod tests {
         }
     }
 
-    fn draft(dir: &Path) -> G3SetupDraft {
-        G3SetupDraft {
+    fn draft(dir: &Path) -> BslSetupDraft {
+        BslSetupDraft {
             schema_version: SCHEMA_VERSION,
             galvo: GalvoProfileSettings {
                 field_width_mm: 110.0,
@@ -852,18 +852,18 @@ mod tests {
                 g3_lift_half_mm_pulses: Some(-3200),
                 ..basic_galvo()
             },
-            area: Some(G3AreaDrafts {
+            area: Some(BslAreaDrafts {
                 red: Some(area_draft(dir, "one.cor", 110.0)),
                 blue: Some(area_draft(dir, "two.cor", 100.0)),
             }),
             height_table: None,
             camera_calibration: None,
-            provenance: vec![G3FieldProvenance {
+            provenance: vec![BslFieldProvenance {
                 field: "g3_z_axis_index".to_owned(),
                 file: "made-up.cfg".to_owned(),
                 key: "lift.axis".to_owned(),
                 units: None,
-                kind: beambench_core::galvo::G3ProvenanceKind::Copied,
+                kind: beambench_core::galvo::BslProvenanceKind::Copied,
             }],
             unresolved: vec!["sources.diode.frequency_khz_max".to_owned()],
             warnings: Vec::new(),
@@ -871,7 +871,7 @@ mod tests {
         }
     }
 
-    fn g3_folders() -> Vec<String> {
+    fn bsl_folders() -> Vec<String> {
         let root = crate::persist::data_dir().unwrap().join("g3");
         let mut names: Vec<String> = fs::read_dir(root)
             .map(|entries| {
@@ -886,7 +886,7 @@ mod tests {
 
     /// A made-up lens map for the table of `source`: a lattice of four points
     /// at the corners of its field.
-    fn lens_map(source: &G3AreaDraft) -> LensMap {
+    fn lens_map(source: &BslAreaDraft) -> LensMap {
         let half = source.profile.work_area_mm / 2.0;
         LensMap {
             format: beambench_galvo::bsl::lens_map::FORMAT.to_owned(),
@@ -902,7 +902,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plugged_in_board_that_does_not_call_itself_sea_laser_is_not_a_g3() {
+    fn a_plugged_in_board_that_does_not_call_itself_sea_laser_is_not_a_bsl() {
         use beambench_galvo::usb_identity::{GalvoUsbBoardHint, GalvoUsbIdentity};
         let board = |vendor_id, product_id, hint, product: Option<&str>| GalvoUsbIdentity {
             vendor_id,
@@ -920,18 +920,18 @@ mod tests {
             port_numbers: vec![1],
             driver: None,
         };
-        let g3 = board(0x04b4, 0x1004, GalvoUsbBoardHint::Bsl, Some("SEA-LASER"));
+        let bsl = board(0x04b4, 0x1004, GalvoUsbBoardHint::Bsl, Some("SEA-LASER"));
         let other = board(0x04b4, 0x1004, GalvoUsbBoardHint::Bsl, Some("OTHER-BSL"));
         let unnamed = board(0x04b4, 0x1004, GalvoUsbBoardHint::Bsl, None);
         let jcz = board(0x9588, 0x9899, GalvoUsbBoardHint::JczLmc, Some("USBLMCV4"));
         assert!(other_board_plugged_in(std::slice::from_ref(&other)));
         assert!(other_board_plugged_in(std::slice::from_ref(&unnamed)));
         assert!(other_board_plugged_in(&[jcz.clone(), other.clone()]));
-        // A G3 board, no board, or a G3 beside another: nothing proves it is not a G3.
-        assert!(!other_board_plugged_in(std::slice::from_ref(&g3)));
+        // A Gweike G3 board, no board, or a Gweike G3 beside another: nothing proves it is not a Gweike G3.
+        assert!(!other_board_plugged_in(std::slice::from_ref(&bsl)));
         assert!(!other_board_plugged_in(&[]));
         assert!(!other_board_plugged_in(&[jcz]));
-        assert!(!other_board_plugged_in(&[g3, other]));
+        assert!(!other_board_plugged_in(&[bsl, other]));
     }
 
     #[test]
@@ -945,10 +945,10 @@ mod tests {
             source.profile.grid_file = PathBuf::from(&source.grid_path);
             source.lens_map = Some(lens_map(source));
         }
-        let map = |source: &Option<G3AreaDraft>| source.as_ref().unwrap().lens_map.clone();
+        let map = |source: &Option<BslAreaDraft>| source.as_ref().unwrap().lens_map.clone();
         let (red, blue) = (map(&area.red), map(&area.blue));
 
-        let profile = apply_g3_import(&ctx, draft, "With lens maps".to_owned(), false).unwrap();
+        let profile = apply_bsl_import(&ctx, draft, "With lens maps".to_owned(), false).unwrap();
 
         let area = PathBuf::from(profile.galvo.unwrap().g3_area_profile.unwrap());
         assert!(crate::ops::bsl_calibration::has_lens_maps(&area));
@@ -971,10 +971,10 @@ mod tests {
         map.grid_sha256 = "0".repeat(64);
         red.lens_map = Some(map);
 
-        let error = apply_g3_import(&ctx, draft, "Refused".to_owned(), false).unwrap_err();
+        let error = apply_bsl_import(&ctx, draft, "Refused".to_owned(), false).unwrap_err();
 
         assert!(error.to_string().contains("another grid"), "{error}");
-        assert!(g3_folders().is_empty());
+        assert!(bsl_folders().is_empty());
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
     }
 
@@ -985,7 +985,7 @@ mod tests {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let draft = draft(source.path());
 
-        let profile = apply_g3_import(&ctx, draft.clone(), "  ".to_owned(), false).unwrap();
+        let profile = apply_bsl_import(&ctx, draft.clone(), "  ".to_owned(), false).unwrap();
 
         assert_eq!(profile.name, DEFAULT_NAME);
         assert_eq!(profile.firmware_type, "bsl");
@@ -1002,11 +1002,11 @@ mod tests {
         assert_eq!(record.unresolved, draft.unresolved);
 
         let area = PathBuf::from(galvo.g3_area_profile.unwrap());
-        assert_eq!(area, g3_dir(profile.id).unwrap().join(AREA_FILE));
+        assert_eq!(area, bsl_dir(profile.id).unwrap().join(AREA_FILE));
         let grids = crate::ops::bsl_calibration::read_source_grids(&area).unwrap();
         assert_eq!(grids.red.unwrap().work_area_mm(), 110.0);
         assert_eq!(grids.blue.unwrap().work_area_mm(), 100.0);
-        assert_eq!(g3_folders(), vec![profile.id.to_string()]);
+        assert_eq!(bsl_folders(), vec![profile.id.to_string()]);
 
         let settings = ctx.settings.lock().unwrap();
         assert_eq!(settings.active_profile_id, Some(profile.id));
@@ -1018,11 +1018,11 @@ mod tests {
     }
 
     /// A made-up height table file and the draft entry for it.
-    fn height_table(dir: &Path) -> G3HeightTableDraft {
+    fn height_table(dir: &Path) -> BslHeightTableDraft {
         let path = dir.join("made-up-heights.cfg");
         let text = "[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,0\n";
         fs::write(&path, text).unwrap();
-        G3HeightTableDraft {
+        BslHeightTableDraft {
             path: path.to_string_lossy().into_owned(),
             sha256: format!("{:x}", Sha256::digest(text.as_bytes())),
         }
@@ -1037,7 +1037,7 @@ mod tests {
         let table = height_table(source.path());
         draft.height_table = Some(table.clone());
 
-        let profile = apply_g3_import(&ctx, draft, "With heights".to_owned(), false).unwrap();
+        let profile = apply_bsl_import(&ctx, draft, "With heights".to_owned(), false).unwrap();
 
         let saved = fs::read(height_table_path(profile.id).unwrap()).unwrap();
         assert_eq!(saved, fs::read(&table.path).unwrap());
@@ -1053,22 +1053,22 @@ mod tests {
         fs::write(&table.path, "[HCALIB]\nPointCount=0\n").unwrap();
         draft.height_table = Some(table);
 
-        let error = apply_g3_import(&ctx, draft, "Changed".to_owned(), false).unwrap_err();
+        let error = apply_bsl_import(&ctx, draft, "Changed".to_owned(), false).unwrap_err();
 
         assert!(
             error.to_string().contains("height table changed"),
             "{error}"
         );
-        assert!(g3_folders().is_empty());
+        assert!(bsl_folders().is_empty());
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
     }
 
     /// A made-up camera calibration file and the draft entry for it.
-    fn camera_calibration(dir: &Path) -> G3CameraCalibrationDraft {
+    fn camera_calibration(dir: &Path) -> BslCameraCalibrationDraft {
         let path = dir.join("made-up-camera.calib");
-        let bytes = crate::ops::camera::g3_lens::made_up_calibration(true);
+        let bytes = crate::ops::camera::bsl_lens::made_up_calibration(true);
         fs::write(&path, &bytes).unwrap();
-        G3CameraCalibrationDraft {
+        BslCameraCalibrationDraft {
             path: path.to_string_lossy().into_owned(),
             sha256: format!("{:x}", Sha256::digest(&bytes)),
         }
@@ -1083,7 +1083,7 @@ mod tests {
         let calibration = camera_calibration(source.path());
         draft.camera_calibration = Some(calibration.clone());
 
-        let profile = apply_g3_import(&ctx, draft, "With camera".to_owned(), false).unwrap();
+        let profile = apply_bsl_import(&ctx, draft, "With camera".to_owned(), false).unwrap();
 
         let saved = fs::read(camera_calibration_path(profile.id).unwrap()).unwrap();
         assert_eq!(saved, fs::read(&calibration.path).unwrap());
@@ -1099,13 +1099,13 @@ mod tests {
         fs::write(&calibration.path, b"{}").unwrap();
         draft.camera_calibration = Some(calibration);
 
-        let error = apply_g3_import(&ctx, draft, "Changed".to_owned(), false).unwrap_err();
+        let error = apply_bsl_import(&ctx, draft, "Changed".to_owned(), false).unwrap_err();
 
         assert!(
             error.to_string().contains("camera calibration changed"),
             "{error}"
         );
-        assert!(g3_folders().is_empty());
+        assert!(bsl_folders().is_empty());
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
     }
 
@@ -1118,7 +1118,7 @@ mod tests {
             fs::create_dir_all(&dir).unwrap();
             dir.join(CAMERA_CALIBRATION_FILE)
         };
-        let made_up = crate::ops::camera::g3_lens::made_up_calibration;
+        let made_up = crate::ops::camera::bsl_lens::made_up_calibration;
         // A calibration of the lens alone cannot place the picture.
         fs::write(folder("one"), made_up(false)).unwrap();
         assert!(camera_calibration_in(data.path()).is_none());
@@ -1136,7 +1136,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let camera = data.path().join(CAMERA_FOLDERS).join("one");
         fs::create_dir_all(&camera).unwrap();
-        let made_up = crate::ops::camera::g3_lens::made_up_calibration(true);
+        let made_up = crate::ops::camera::bsl_lens::made_up_calibration(true);
         fs::write(camera.join(CAMERA_CALIBRATION_FILE), &made_up).unwrap();
         fs::write(camera.join(HEIGHT_TABLE_FILE), "made-up table").unwrap();
         let saved = data.path().join("saved.cfg");
@@ -1161,21 +1161,22 @@ mod tests {
         let draft = draft(source.path());
         fs::write(source.path().join("two.cor"), grid(185.0, 171.0)).unwrap();
 
-        let error = apply_g3_import(&ctx, draft.clone(), "G3".to_owned(), false).unwrap_err();
+        let error =
+            apply_bsl_import(&ctx, draft.clone(), "Galvo laser".to_owned(), false).unwrap_err();
 
         assert!(error.to_string().contains("changed since it was read"));
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
-        assert!(g3_folders().is_empty());
+        assert!(bsl_folders().is_empty());
 
         // A table that is gone is the same refusal.
         fs::remove_file(source.path().join("one.cor")).unwrap();
-        assert!(apply_g3_import(&ctx, draft, "G3".to_owned(), false).is_err());
-        assert!(g3_folders().is_empty());
+        assert!(apply_bsl_import(&ctx, draft, "Galvo laser".to_owned(), false).is_err());
+        assert!(bsl_folders().is_empty());
     }
 
     /// A made-up laser with a fiber source only: no diode, nothing to switch
     /// and no door input.
-    fn one_source_draft(dir: &Path) -> G3SetupDraft {
+    fn one_source_draft(dir: &Path) -> BslSetupDraft {
         let mut draft = draft(dir);
         draft.galvo.sources.truncate(1);
         draft.galvo.cover_input_bit = None;
@@ -1192,7 +1193,7 @@ mod tests {
 
     #[test]
     fn a_laser_with_two_sources_but_no_door_input_or_switch_is_another_laser() {
-        // Every G3 has a door input and a switch between its two sources.
+        // Every Gweike G3 has a door input and a switch between its two sources.
         for (door, switch) in [(false, true), (true, false)] {
             let _guard = PersistTestGuard::new();
             let source = tempfile::tempdir().unwrap();
@@ -1207,7 +1208,7 @@ mod tests {
                 draft.galvo.g3_source_selector = None;
             }
 
-            let profile = apply_g3_import(&ctx, draft, "Two sources".to_owned(), false).unwrap();
+            let profile = apply_bsl_import(&ctx, draft, "Two sources".to_owned(), false).unwrap();
 
             assert!(profile.galvo.unwrap().other_bsl_machine);
         }
@@ -1221,7 +1222,7 @@ mod tests {
         let draft = one_source_draft(source.path());
 
         // The owner did not say it is another laser. One source says so.
-        let profile = apply_g3_import(&ctx, draft, "Fiber only".to_owned(), false).unwrap();
+        let profile = apply_bsl_import(&ctx, draft, "Fiber only".to_owned(), false).unwrap();
 
         assert_eq!(
             (profile.bed_width_mm, profile.bed_height_mm),
@@ -1244,18 +1245,18 @@ mod tests {
     }
 
     /// A reader that gives one made-up answer.
-    struct Answers(ServiceResult<G3SetupDraft>);
+    struct Answers(ServiceResult<BslSetupDraft>);
 
-    impl G3FactorySource for Answers {
-        fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>> {
+    impl BslFactorySource for Answers {
+        fn discover(&self) -> ServiceResult<Vec<BslParameterRoot>> {
             Ok(Vec::new())
         }
-        fn inspect(&self, _selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+        fn inspect(&self, _selection: &BslSetupSelection) -> ServiceResult<BslSetupDraft> {
             self.0.clone()
         }
     }
 
-    pub(in crate::ops::g3_setup) fn setup_notes(
+    pub(in crate::ops::bsl_setup) fn setup_notes(
         ctx: &ServiceContext,
     ) -> Vec<(String, serde_json::Value)> {
         ctx.frame_diagnostics
@@ -1276,20 +1277,20 @@ mod tests {
     fn what_setup_found_is_kept_for_a_bug_report_whether_or_not_it_could_be_read() {
         let source = tempfile::tempdir().unwrap();
         let ctx = ServiceContext::with_settings(AppSettings::default());
-        let selection = G3SetupSelection {
+        let selection = BslSetupSelection {
             parameter_root: "/made-up".to_owned(),
         };
         let found = vec!["lcsparam.cfg: 1 source record(s), laser type 1".to_owned()];
 
         // A folder that could not be read: the owner sees the message alone.
         let failed = Answers(Err(ServiceError::invalid_input(findings::attach(
-            "Reading the saved G3 setup: Unsupported laser mode 1.",
+            "Reading the saved galvo setup: Unsupported laser mode 1.",
             &found,
         ))));
         let error = inspect_with(&ctx, Some(&failed), &selection).unwrap_err();
         assert_eq!(
             error.message,
-            "Reading the saved G3 setup: Unsupported laser mode 1."
+            "Reading the saved galvo setup: Unsupported laser mode 1."
         );
 
         // A folder that was read: the notes come with the draft.
@@ -1310,7 +1311,7 @@ mod tests {
         assert_eq!(failed["context"]["found"][0], found[0]);
         assert_eq!(
             failed["context"]["error"],
-            "Reading the saved G3 setup: Unsupported laser mode 1."
+            "Reading the saved galvo setup: Unsupported laser mode 1."
         );
         assert_eq!(read["stage"], "read");
         assert_eq!(read["context"]["found"][0], found[0]);
@@ -1328,11 +1329,11 @@ mod tests {
         let mut draft = one_source_draft(source.path());
         draft.area.as_mut().unwrap().red = None;
 
-        let error = apply_g3_import(&ctx, draft, "Nothing".to_owned(), true).unwrap_err();
+        let error = apply_bsl_import(&ctx, draft, "Nothing".to_owned(), true).unwrap_err();
 
         assert!(error.message.contains("name no source"), "{error}");
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
-        assert!(g3_folders().is_empty());
+        assert!(bsl_folders().is_empty());
     }
 
     #[test]
@@ -1344,9 +1345,9 @@ mod tests {
         let red = draft.area.as_mut().unwrap().red.as_mut().unwrap();
         red.profile.work_area_mm = 175.0;
 
-        assert!(apply_g3_import(&ctx, draft, "G3".to_owned(), false).is_err());
+        assert!(apply_bsl_import(&ctx, draft, "Galvo laser".to_owned(), false).is_err());
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
-        assert!(g3_folders().is_empty());
+        assert!(bsl_folders().is_empty());
     }
 
     #[test]
@@ -1365,10 +1366,10 @@ mod tests {
         let mut version = good;
         version.schema_version = 2;
         for bad in [lift_axis, door, field, version] {
-            assert!(apply_g3_import(&ctx, bad, "G3".to_owned(), false).is_err());
+            assert!(apply_bsl_import(&ctx, bad, "Galvo laser".to_owned(), false).is_err());
         }
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
-        assert!(g3_folders().is_empty());
+        assert!(bsl_folders().is_empty());
     }
 
     #[test]
@@ -1376,9 +1377,9 @@ mod tests {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
 
-        let first = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), false).unwrap();
-        let second = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), false).unwrap();
-        let third = add_basic_g3(&ctx, DEFAULT_NAME.to_owned(), false).unwrap();
+        let first = add_basic_bsl(&ctx, DEFAULT_NAME.to_owned(), false).unwrap();
+        let second = add_basic_bsl(&ctx, DEFAULT_NAME.to_owned(), false).unwrap();
+        let third = add_basic_bsl(&ctx, DEFAULT_NAME.to_owned(), false).unwrap();
 
         assert_eq!(first.name, "Gweike G3");
         assert_eq!(second.name, "Gweike G3 2");
@@ -1389,11 +1390,11 @@ mod tests {
     }
 
     #[test]
-    fn a_basic_g3_has_two_sources_and_none_of_the_machines_own_values() {
+    fn a_basic_bsl_has_two_sources_and_none_of_the_machines_own_values() {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
 
-        let profile = add_basic_g3(&ctx, "Bench".to_owned(), false).unwrap();
+        let profile = add_basic_bsl(&ctx, "Bench".to_owned(), false).unwrap();
 
         assert_eq!(profile.firmware_type, "bsl");
         assert_eq!(
@@ -1408,7 +1409,7 @@ mod tests {
         assert_eq!(galvo.g3_z_axis_index, None);
         assert_eq!(galvo.cover_input_bit, None);
         assert!(!galvo.other_bsl_machine);
-        assert!(g3_folders().is_empty());
+        assert!(bsl_folders().is_empty());
     }
 
     #[test]
@@ -1416,26 +1417,26 @@ mod tests {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
 
-        let profile = add_basic_g3(&ctx, "Made-up laser".to_owned(), true).unwrap();
+        let profile = add_basic_bsl(&ctx, "Made-up laser".to_owned(), true).unwrap();
 
         assert_eq!(profile.firmware_type, "bsl");
         assert!(profile.galvo.as_ref().unwrap().other_bsl_machine);
-        // A G3 keeps a profile with no such entry, as saved before this choice existed.
+        // A galvo laser keeps a profile with no such entry, as saved before this choice existed.
         let saved = serde_json::to_value(profile.galvo.unwrap()).unwrap();
         assert_eq!(saved["other_bsl_machine"], true);
-        let g3 = add_basic_g3(&ctx, "G3".to_owned(), false).unwrap();
-        let saved = serde_json::to_value(g3.galvo.unwrap()).unwrap();
+        let bsl = add_basic_bsl(&ctx, "Galvo laser".to_owned(), false).unwrap();
+        let saved = serde_json::to_value(bsl.galvo.unwrap()).unwrap();
         assert!(saved.get("other_bsl_machine").is_none());
     }
 
     #[test]
-    fn a_new_g3_runs_at_the_speeds_its_galvo_is_rated_for() {
+    fn a_new_bsl_runs_at_the_speeds_its_galvo_is_rated_for() {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
 
-        let profile = add_basic_g3(&ctx, "G3".to_owned(), false).unwrap();
+        let profile = add_basic_bsl(&ctx, "Galvo laser".to_owned(), false).unwrap();
 
-        // 15000 mm/s, the G3 Ultra's rated top speed.
+        // 15000 mm/s, the Gweike G3 Ultra's rated top speed.
         assert_eq!(profile.max_speed_mm_min, 900_000.0);
     }
 
@@ -1444,14 +1445,14 @@ mod tests {
         let _guard = PersistTestGuard::new();
         let source = tempfile::tempdir().unwrap();
         let ctx = ServiceContext::with_settings(AppSettings::default());
-        let kept = apply_g3_import(&ctx, draft(source.path()), "Kept".to_owned(), false).unwrap();
+        let kept = apply_bsl_import(&ctx, draft(source.path()), "Kept".to_owned(), false).unwrap();
         let removed =
-            apply_g3_import(&ctx, draft(source.path()), "Removed".to_owned(), false).unwrap();
-        assert_eq!(g3_folders().len(), 2);
+            apply_bsl_import(&ctx, draft(source.path()), "Removed".to_owned(), false).unwrap();
+        assert_eq!(bsl_folders().len(), 2);
 
         crate::ops::profiles::delete_profile(&ctx, removed.id).unwrap();
 
-        assert_eq!(g3_folders(), vec![kept.id.to_string()]);
+        assert_eq!(bsl_folders(), vec![kept.id.to_string()]);
     }
 
     #[test]
@@ -1468,7 +1469,7 @@ mod tests {
         let roots = reader.discover().unwrap();
         assert_eq!(roots[0].sources, ["fiber", "diode"]);
         let read = reader
-            .inspect(&G3SetupSelection {
+            .inspect(&BslSetupSelection {
                 parameter_root: roots[0].dir.clone(),
             })
             .unwrap();

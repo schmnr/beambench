@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { MachineProfile } from '../../../types/machine';
 import { focusCapabilities, focusCalibration } from '../focusCapabilities';
 
-it('reserves camera focus for a calibrated flat G3', () => {
+it('reserves camera focus for a calibrated flat galvo laser', () => {
   const profile = {
     firmware_type: 'bsl',
     galvo: { g3_z_axis_index: 1, g3_lift_half_mm_pulses: -3200 },

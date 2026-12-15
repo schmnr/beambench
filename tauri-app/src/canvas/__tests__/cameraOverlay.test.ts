@@ -19,7 +19,7 @@ import {
 import { canvasToMachinePoint } from '../../utils/workspaceCoordinates';
 
 describe('cameraOverlay geometry', () => {
-  it('places the G3 field at drawing center while retaining the editable bed transform', () => {
+  it('places the field at drawing center while retaining the editable bed transform', () => {
     const alignment = { scale: 0.1, rotation_deg: 0, translation_x: 5, translation_y: 8 };
     for (const [width, height] of [[170, 170], [400, 300], [90, 120]]) {
       const offset = cameraBedOffset([170, 170], { bed_width_mm: width, bed_height_mm: height });
@@ -274,7 +274,7 @@ describe('camera work area', () => {
     expect(placement).toEqual({
       sourceWidthPx: 3264, sourceHeightPx: 2448, pictureWidthPx: 2000, pictureHeightPx: 1500,
       warp, bedWidthMm: 150, bedHeightMm: 130,
-      // The G3 field is centered on the drawing, as on the canvas.
+      // The field is centered on the drawing, as on the canvas.
       transform: { scale: 0.1, rotation_deg: 0, translation_x: 0, translation_y: 0 },
     });
     expect(cameraWorkAreaPlacement({

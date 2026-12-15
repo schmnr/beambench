@@ -2929,7 +2929,7 @@ fn connect_from_candidate(
 /// What a BSL connection notes for a bug report goes under this name.
 pub(crate) const BSL_LOG: &str = "beambench::bsl";
 
-/// What the active profile tells a G3 connection: whether it has lens maps
+/// What the active profile tells a connection: whether it has lens maps
 /// for jobs, and whether its owner said it is another laser.
 fn apply_active_profile(ctx: &ServiceContext, session: &mut crate::bsl_runtime::BslStatusSession) {
     (session.lens_maps, session.other_machine) = active_profile_facts(ctx);
@@ -2943,7 +2943,7 @@ fn active_profile_facts(ctx: &ServiceContext) -> (bool, bool) {
     (lens_maps, active_profile_is_another_bsl_laser(ctx))
 }
 
-/// Bring an open G3 connection up to date after the active profile changed,
+/// Bring an open connection up to date after the active profile changed,
 /// so a laser set up while connected can run jobs without reconnecting.
 pub(crate) fn refresh_bsl_session(ctx: &ServiceContext) {
     // Read the profile before taking the connection, never while holding it.
@@ -5480,7 +5480,7 @@ type PreflightPlan = (
     ExecutionPlan,
     Project,
     MachineProfile,
-    Option<crate::bsl_runtime::PreparedG3Job>,
+    Option<crate::bsl_runtime::PreparedBslJob>,
 );
 
 fn run_preflight_check_with_plan(
@@ -5644,7 +5644,7 @@ fn run_preflight_for_snapshot(
                 description: "Controller supports job start".to_string(),
                 passed: can_run_job,
                 message: if !can_run_job && matches!(session, MachineSessionHandle::Bsl(_)) {
-                    "Jobs need this laser's own settings. Run Set up Gweike G3.".into()
+                    "Jobs need this laser's own settings. Run Set up galvo laser.".into()
                 } else {
                     format!("{:?}", session.controller_family())
                 },
@@ -5790,7 +5790,7 @@ fn run_preflight_for_snapshot(
             });
         };
         add_check(
-            "G3 job uses absolute coordinates",
+            "Galvo job uses absolute coordinates",
             require_absolute_coordinates_for_galvo(&project_for_controller)
                 .map(|()| "Absolute coordinates.".to_owned()),
         );
@@ -5801,7 +5801,7 @@ fn run_preflight_for_snapshot(
                         .map_err(ServiceError::invalid_state)
                 });
                 add_check(
-                    "G3 job can be sent from this computer",
+                    "Galvo job can be sent from this computer",
                     encoded
                         .as_ref()
                         .map(|_| "Lens maps found for the sources this job uses.".to_owned())
@@ -5813,13 +5813,13 @@ fn run_preflight_for_snapshot(
                         board.cover_preflight(&profile)
                     }
                     _ => Err(ServiceError::invalid_state(
-                        "G3 connection changed during preflight.",
+                        "Connection changed during preflight.",
                     )),
                 };
                 drop(session);
                 if let Ok((_, input)) = &cover {
                     add_check(
-                        "G3 previous fiber job shutdown",
+                        "Previous fiber job shutdown",
                         beambench_galvo::bsl::sdk::check_fiber_shutdown(
                             input.controller_fingerprint(),
                         )
@@ -5828,13 +5828,13 @@ fn run_preflight_for_snapshot(
                     );
                 }
                 add_check(
-                    "G3 door input before engraving",
+                    "Door input before engraving",
                     cover.map(|(message, cover)| {
                         if let Ok(encoded) = encoded {
                             let lift_pulses_per_mm = profile
                                 .focus_step_pulses_per_mm()
                                 .filter(|_| snapshot.moves_lift());
-                            bsl_job = Some(crate::bsl_runtime::PreparedG3Job {
+                            bsl_job = Some(crate::bsl_runtime::PreparedBslJob {
                                 plan: snapshot,
                                 encoded,
                                 cover,
@@ -5853,15 +5853,15 @@ fn run_preflight_for_snapshot(
                         recommended_speed_mm_min: None,
                     });
                 }
-                add_check("G3 Run supports the selected sources", job.marking_sources);
-                add_check("G3 marking list instructions", Ok(job.instructions));
-                add_check("G3 job uses a single focus height", job.fixed_focus);
-                add_check("G3 source selection", job.source_selection);
+                add_check("Run supports the selected sources", job.marking_sources);
+                add_check("Marking list instructions", Ok(job.instructions));
+                add_check("Galvo job uses a single focus height", job.fixed_focus);
+                add_check("Source selection", job.source_selection);
                 if let Some(staging) = job.calibrated_staging {
-                    add_check("G3 calibrated list staging", staging);
+                    add_check("Calibrated list staging", staging);
                 }
             }
-            Err(error) => add_check("G3 marking list instructions", Err(error)),
+            Err(error) => add_check("Marking list instructions", Err(error)),
         }
         // Which check stopped the job, kept for a bug report.
         let stopped: Vec<_> = report
@@ -5989,7 +5989,7 @@ enum JobSessionInputs {
     Ruida,
     Lihuiyu,
     Jcz(Box<JczJobInputs>),
-    Bsl(Box<crate::bsl_runtime::PreparedG3Job>),
+    Bsl(Box<crate::bsl_runtime::PreparedBslJob>),
     XToolM1,
     XToolD1,
     Dsp,
@@ -6004,7 +6004,7 @@ enum BuiltJob {
     Ruida(RuidaCompiledJob),
     Lihuiyu(LihuiyuCompiledJob),
     Jcz(Box<JczBuiltJob>),
-    Bsl(Box<crate::bsl_runtime::PreparedG3Job>),
+    Bsl(Box<crate::bsl_runtime::PreparedBslJob>),
     XToolM1(M1CompiledJob),
     XToolD1(D1CompiledJob),
     Dsp,
@@ -6242,7 +6242,7 @@ fn launch_preflighted_job(
             MachineSessionHandle::Dsp(_) => JobSessionInputs::Dsp,
             MachineSessionHandle::Bsl(_) => {
                 JobSessionInputs::Bsl(Box::new(bsl_job.ok_or_else(|| {
-                    ServiceError::invalid_state("G3 job was not prepared for this connection.")
+                    ServiceError::invalid_state("Galvo job was not prepared for this connection.")
                 })?))
             }
             MachineSessionHandle::Galvo(_) => JobSessionInputs::Galvo,
@@ -7201,7 +7201,7 @@ pub fn pause_job(ctx: &ServiceContext) -> ServiceResult<()> {
     drop(session_lock);
     drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
-    // A G3 reports the pause once its controller shows it, as job progress.
+    // A galvo laser reports the pause once its controller shows it, as job progress.
     if progress.state == beambench_common::machine::JobState::Paused {
         ctx.emit_event("job.paused", events::job_summary(&progress));
     }
@@ -7899,7 +7899,7 @@ fn record_frame_attempt(
 }
 
 /// The positioning light of a galvo can follow artwork edges quickly enough
-/// to show them. A moving head cannot. A G3 frames from its own card, and
+/// to show them. A moving head cannot. A galvo laser frames from its own card, and
 /// says so where every frame mode reaches it.
 fn require_galvo_for_traced_frame(session: &MachineSessionHandle) -> ServiceResult<()> {
     if matches!(

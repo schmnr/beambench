@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { LaserPanel } from '../LaserPanel';
-import { G3BoardPanel, G3_TOOLS_OPEN_KEY } from '../G3BoardPanel';
-import { G3FocusCard } from '../G3FocusCard';
+import { BslBoardPanel, BSL_TOOLS_OPEN_KEY } from '../BslBoardPanel';
+import { BslFocusCard } from '../BslFocusCard';
 import { useMachineStore } from '../../../stores/machineStore';
 import { usePreviewStore } from '../../../stores/previewStore';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -29,15 +29,15 @@ vi.mock('../../../hooks/useMachinePolling', () => ({
 vi.mock('../../../services/machineService', () => ({
   machineService: {
     bslStatusAvailable: vi.fn().mockResolvedValue(false),
-    g3WorkLightConfigured: vi.fn().mockResolvedValue(false),
-    setG3WorkLight: vi.fn(),
+    bslWorkLightConfigured: vi.fn().mockResolvedValue(false),
+    setBslWorkLight: vi.fn(),
     checkBslStop: vi.fn(),
     readBslBoardStatus: vi.fn(),
     readBslInputs: vi.fn(),
     readBslAxes: vi.fn(),
     stepBslLift: vi.fn(),
-    centerG3Mirrors: vi.fn(),
-    g3FocusReference: vi.fn().mockResolvedValue({ height_table: true, sources: ['fiber'] }),
+    centerBslMirrors: vi.fn(),
+    bslFocusReference: vi.fn().mockResolvedValue({ height_table: true, sources: ['fiber'] }),
     rehearseBslFrame: vi.fn(),
     rehearseBslArtwork: vi.fn(),
     home: vi.fn().mockResolvedValue(undefined),
@@ -116,15 +116,15 @@ const initialAutoStartState = useAutoStartStore.getState();
 
 beforeEach(() => {
   useMachineStore.setState({ capabilities: grblCapabilities });
-  // The G3 tool tests work with the Service tools section already open.
-  localStorage.setItem(G3_TOOLS_OPEN_KEY, '1');
+  // The tool tests work with the Service tools section already open.
+  localStorage.setItem(BSL_TOOLS_OPEN_KEY, '1');
 });
 
-// A G3 machine profile, for the cards that need one.
-const useG3Profile = () => useMachineStore.setState({
-  activeProfileId: 'g3',
+// A galvo machine profile, for the cards that need one.
+const useBslProfile = () => useMachineStore.setState({
+  activeProfileId: 'bsl',
   profiles: [makeMachineProfile({
-    id: 'g3', firmware_type: 'bsl',
+    id: 'bsl', firmware_type: 'bsl',
     galvo: { field_width_mm: 110, field_height_mm: 110, sources: [] } as never,
   })],
 });
@@ -165,7 +165,7 @@ describe('LaserPanel', () => {
   it('groups a connected galvo panel into titled sections and hides gantry-only controls', () => {
     setConnectedWithProject();
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false } });
-    useG3Profile();
+    useBslProfile();
     render(<LaserPanel />);
     for (const name of ['Machine', 'Job', 'Frame', 'Light and door', 'Options']) {
       const region = screen.getByRole('region', { name });
@@ -183,7 +183,7 @@ describe('LaserPanel', () => {
     setConnectedWithProject();
     useProjectStore.setState({ project: makeProject({ start_from: 'current_position' }) });
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null });
-    useG3Profile();
+    useBslProfile();
     render(<LaserPanel />);
     expect(screen.getByTestId('start-from-status')).toBeTruthy();
     expect(screen.queryByText('Job Origin')).toBeNull();
@@ -231,10 +231,10 @@ describe('LaserPanel', () => {
     expect(screen.getByText('Job Origin')).toBeTruthy();
   });
 
-  it('opens the G3 preflight report without starting a job even when the check passes', async () => {
+  it('opens the laser preflight report without starting a job even when the check passes', async () => {
     setConnectedWithProject();
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: null });
-    useG3Profile();
+    useBslProfile();
     vi.mocked(machineService.runPreflightCheck).mockResolvedValueOnce({ outcome: 'pass', checks: [] });
     render(<LaserPanel />);
     // Without lens maps there is no Start, but the job can still be checked.
@@ -245,18 +245,18 @@ describe('LaserPanel', () => {
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
 
-  it('compares requested G3 input readings only while the selected controller is ready', async () => {
+  it('compares requested input readings only while the selected controller is ready', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     const read = vi.mocked(machineService.readBslInputs)
       .mockResolvedValueOnce({ input_mask: 0x80000000, previous_mask: null })
       .mockResolvedValueOnce({ input_mask: 1, previous_mask: 0x80000000 })
       .mockResolvedValueOnce({ input_mask: 1, previous_mask: 1 })
-      .mockRejectedValueOnce(new Error('G3 unavailable'));
+      .mockRejectedValueOnce(new Error('Laser unavailable'));
     useMachineStore.setState({ runtimeControllerModel: 'bsl', sessionState: 'disconnected' });
     render(<LaserPanel />);
-    expect(screen.queryByRole('button', { name: 'Read G3 inputs' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read inputs' })).toBeNull();
     act(() => useMachineStore.setState({ sessionState: 'ready' }));
-    const button = await screen.findByRole('button', { name: 'Read G3 inputs' });
+    const button = await screen.findByRole('button', { name: 'Read inputs' });
     expect(read).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect(await screen.findByText('0x80000000')).toBeTruthy();
@@ -266,10 +266,10 @@ describe('LaserPanel', () => {
     fireEvent.click(button);
     expect(await screen.findByText('Inputs unchanged')).toBeTruthy();
     fireEvent.click(button);
-    expect(await screen.findByText('G3 unavailable', { exact: false })).toBeTruthy();
+    expect(await screen.findByText('Laser unavailable', { exact: false })).toBeTruthy();
     expect(screen.queryByText('0x00000001')).toBeNull();
     act(() => useMachineStore.setState({ sessionState: 'running' }));
-    expect(screen.queryByRole('button', { name: 'Read G3 inputs' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read inputs' })).toBeNull();
   });
   it('rehearses artwork source groups in order and replaces them when no paths are active', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
@@ -301,14 +301,14 @@ describe('LaserPanel', () => {
       zero_signal: false, negative_limit_signal: false, positive_limit_signal: false };
     vi.mocked(machineService.readBslAxes).mockResolvedValueOnce({ status_word: 0x30d, configured_z_axis: 1,
       axes: [axis, { ...axis, position_word: 0x3fff5af9, pulses_from_sdk_default: -42247, zero_signal: true }] })
-      .mockRejectedValueOnce('G3 disconnected');
-    render(<G3BoardPanel hasBslProfile connected />);
+      .mockRejectedValueOnce('Laser disconnected');
+    render(<BslBoardPanel hasBslProfile connected />);
     const button = await screen.findByRole('button', { name: 'Read axis counters' });
     expect(machineService.readBslAxes).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect(await screen.findByText('Axis 1 (Z) · -42,247 pulses from SDK default')).toBeTruthy();
     fireEvent.click(button);
-    expect((await screen.findByRole('alert')).textContent).toContain('G3 disconnected');
+    expect((await screen.findByRole('alert')).textContent).toContain('Laser disconnected');
     expect(screen.queryByText(/42,247/)).toBeNull();
   });
 
@@ -317,35 +317,35 @@ describe('LaserPanel', () => {
       zero_signal: false, negative_limit_signal: false, positive_limit_signal: false };
     vi.mocked(machineService.stepBslLift)
       .mockResolvedValueOnce({ status_word: 257, configured_z_axis: 1, axes: [axis, { ...axis, pulses_from_sdk_default: -6400 }] })
-      .mockRejectedValueOnce(new Error('G3 disconnected'));
-    const card = render(<G3FocusCard sources={[]} ready zAxisIndex={1} />);
+      .mockRejectedValueOnce(new Error('Laser disconnected'));
+    const card = render(<BslFocusCard sources={[]} ready zAxisIndex={1} />);
     expect(screen.queryByRole('button', { name: 'Raise the lift' })).toBeNull();
-    card.rerender(<G3FocusCard sources={[]} ready zAxisIndex={1} liftHalfMmPulses={-3200} />);
+    card.rerender(<BslFocusCard sources={[]} ready zAxisIndex={1} liftHalfMmPulses={-3200} />);
     expect(screen.getByText('Not read yet')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Raise the lift' }));
     await waitFor(() => expect(machineService.stepBslLift).toHaveBeenLastCalledWith(true));
     expect(await screen.findByText('Z +1.00 mm')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Lower the lift' }));
     await waitFor(() => expect(machineService.stepBslLift).toHaveBeenLastCalledWith(false));
-    expect((await screen.findByRole('alert')).textContent).toBe('G3 disconnected');
+    expect((await screen.findByRole('alert')).textContent).toBe('Laser disconnected');
     expect(screen.queryByText('Z +1.00 mm')).toBeNull();
-    card.rerender(<G3FocusCard sources={[]} ready={false} zAxisIndex={1} liftHalfMmPulses={-3200} />);
+    card.rerender(<BslFocusCard sources={[]} ready={false} zAxisIndex={1} liftHalfMmPulses={-3200} />);
     expect((screen.getByRole('button', { name: 'Raise the lift' }) as HTMLButtonElement).disabled).toBe(true);
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
 
-  it('simulates artwork with a G3 profile on a computer that cannot reach a G3', async () => {
+  it('simulates artwork with a galvo profile on a computer that cannot reach a galvo laser', async () => {
     vi.mocked(machineService.rehearseBslArtwork).mockResolvedValueOnce({
       groups: [{ source_id: 'fiber', strokes: 8, segments: 8 }], warnings: [],
     });
     useProjectStore.setState({ project: makeProject() });
-    render(<G3BoardPanel hasBslProfile connected={false} />);
+    render(<BslBoardPanel hasBslProfile connected={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Simulate artwork paths' }));
     expect(await screen.findByText(/Simulated fiber with output off/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Read G3 board status' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read board status' })).toBeNull();
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
-  it('rehearses a local G3 project with the job session disconnected and clears stale artwork results', async () => {
+  it('rehearses a local galvo project with the job session disconnected and clears stale artwork results', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     vi.mocked(machineService.rehearseBslFrame).mockResolvedValueOnce({
       width_mm: 20, height_mm: 10,
@@ -369,19 +369,19 @@ describe('LaserPanel', () => {
     act(() => useProjectStore.setState({ project: makeProject() }));
     expect(screen.queryByText(/Simulated 20 × 10 mm/)).toBeNull();
   });
-  it('switches the camera light over USB once a G3 is connected, and only while it is ready', async () => {
-    // This computer reads the G3 directly over USB.
-    const access = [machineService.bslStatusAvailable, machineService.g3WorkLightConfigured];
+  it('switches the camera light over USB once a galvo laser is connected, and only while it is ready', async () => {
+    // This computer reads the laser directly over USB.
+    const access = [machineService.bslStatusAvailable, machineService.bslWorkLightConfigured];
     const [status, configured] = access.map((check) => vi.mocked(check).mockReset());
     status.mockResolvedValue(true);
     configured.mockResolvedValue(true);
     try {
-      vi.mocked(machineService.setG3WorkLight).mockResolvedValueOnce(undefined);
-      useG3Profile();
+      vi.mocked(machineService.setBslWorkLight).mockResolvedValueOnce(undefined);
+      useBslProfile();
       useMachineStore.setState({ runtimeControllerModel: 'bsl', sessionState: 'disconnected', capabilities: null });
       render(<LaserPanel />);
       // The door check shares the card and is there from the start. The light needs the connection.
-      await screen.findByTestId('g3-console');
+      await screen.findByTestId('bsl-console');
       await waitFor(() => expect(configured).toHaveBeenCalled());
       expect(screen.queryByRole('group', { name: 'Camera work light' })).toBeNull();
       act(() => useMachineStore.setState({ sessionState: 'running' }));
@@ -392,13 +392,13 @@ describe('LaserPanel', () => {
       const on = within(group).getByRole('button', { name: 'On' });
       fireEvent.click(on);
       await waitFor(() => expect(on.getAttribute('aria-pressed')).toBe('true'));
-      expect(machineService.setG3WorkLight).toHaveBeenCalledWith('on');
+      expect(machineService.setBslWorkLight).toHaveBeenCalledWith('on');
       expect(machineService.startJob).not.toHaveBeenCalled();
     } finally {
       for (const check of access) vi.mocked(check).mockReset().mockResolvedValue(false);
     }
   });
-  it('starts a G3 job from the panel only after its preflight passes', async () => {
+  it('starts a galvo job from the panel only after its preflight passes', async () => {
     setConnectedWithProject();
     const startJob = vi.fn().mockResolvedValue(undefined);
     const runPreflight = vi.fn()
@@ -418,7 +418,7 @@ describe('LaserPanel', () => {
     await waitFor(() => expect(startJob).toHaveBeenCalledOnce());
   });
 
-  it('shows G3 diagnostics on a connected BSL session and honors its reported job capabilities', async () => {
+  it('shows board diagnostics on a connected BSL session and honors its reported job capabilities', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     setConnectedWithProject();
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false } });
@@ -433,7 +433,7 @@ describe('LaserPanel', () => {
     // A connection that cannot run jobs offers status and Stop only.
     act(() => useMachineStore.setState({ capabilities: { ...grblCapabilities, can_run_job: false, can_frame: false } }));
     expect(screen.queryByTestId('start-button')).toBeNull();
-    expect(screen.getByTestId('g3-status-only')).toBeTruthy();
+    expect(screen.getByTestId('bsl-status-only')).toBeTruthy();
     expect(screen.queryByTestId('show-last-position-button')).toBeNull();
     act(() => useMachineStore.setState({ runtimeControllerModel: 'grbl', capabilities: { ...grblCapabilities, reports_absolute_position: false } }));
     const lastPosition = screen.getByTestId('show-last-position-button') as HTMLButtonElement;
@@ -445,7 +445,7 @@ describe('LaserPanel', () => {
     expect((screen.getByTestId('frame-button') as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByTestId('laser-frame-toggle')).toBeTruthy();
   });
-  it('keeps Stop available during G3 staging, validation, and execution without a marking job', async () => {
+  it('keeps Stop available during staging, validation, and execution without a marking job', async () => {
     setConnectedWithProject();
     useMachineStore.setState({
       runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false }, jobProgress: null,
@@ -457,21 +457,21 @@ describe('LaserPanel', () => {
     for (const state of ['ready', 'validating', 'running', 'paused', 'alarm'] as const) {
       act(() => useMachineStore.setState({ sessionState: state }));
       expect((screen.getByTestId('stop-button') as HTMLButtonElement).disabled).toBe(false);
-      // Start waits for an idle G3.
+      // Start waits for an idle laser.
       expect((screen.getByTestId('start-button') as HTMLButtonElement).disabled).toBe(state !== 'ready');
     }
     fireEvent.click(screen.getByTestId('stop-button'));
     await waitFor(() => expect(machineService.emergencyStop).toHaveBeenCalled());
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
-  it('shows a G3 connection without lens maps with Stop and points to setup for the rest', async () => {
+  it('shows a connection without lens maps with Stop and points to setup for the rest', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     setConnectedWithProject();
     useMachineStore.setState({
       runtimeControllerModel: 'bsl',
       capabilities: { ...grblCapabilities, can_run_job: false, can_frame: false },
     });
-    useG3Profile();
+    useBslProfile();
     useMachineStore.setState((state) => ({
       profiles: state.profiles.map((profile) => ({
         ...profile,
@@ -479,7 +479,7 @@ describe('LaserPanel', () => {
       })),
     }));
     render(<LaserPanel />);
-    expect((await screen.findByTestId('g3-status-only')).textContent).toBe(
+    expect((await screen.findByTestId('bsl-status-only')).textContent).toBe(
       "Status and Stop only. Framing, focus and jobs need this laser's own settings. Read them with Set up galvo laser.",
     );
     expect(screen.queryByTestId('job-buttons')).toBeNull();
@@ -489,9 +489,9 @@ describe('LaserPanel', () => {
     // What does work: board status, the axis counters, the inputs, the offline job check and the Stop test.
     expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /12-second wait/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Read G3 board status' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Read board status' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check job' })).toBeTruthy();
-    // Stop is the one command that reaches the G3 from this computer, whatever the G3 reports.
+    // Stop is the one command that reaches the laser from this computer, whatever the laser reports.
     for (const state of ['validating', 'running', 'paused', 'ready'] as const) {
       act(() => useMachineStore.setState({ sessionState: state }));
       expect((screen.getByTestId('stop-button') as HTMLButtonElement).disabled).toBe(false);
@@ -500,7 +500,7 @@ describe('LaserPanel', () => {
     expect(machineService.emergencyStop).toHaveBeenCalled();
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
   });
-  it('offers Start, framing, the lift and autofocus on a USB-only G3 connection on Linux', async () => {
+  it('offers Start, framing, the lift and autofocus on a USB-only connection on Linux', async () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64');
     try {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
@@ -509,7 +509,7 @@ describe('LaserPanel', () => {
         runtimeControllerModel: 'bsl',
         capabilities: { ...grblCapabilities, can_run_job: true, can_frame: false },
       });
-      useG3Profile();
+      useBslProfile();
       useMachineStore.setState((state) => ({
         profiles: state.profiles.map((profile) => ({
           ...profile,
@@ -519,11 +519,11 @@ describe('LaserPanel', () => {
           } as never,
         })),
       }));
-      // The card is drawn before this computer's G3 access is known, so let
+      // The card is drawn before this computer's USB access is known, so let
       // that settle inside act before looking at it.
       await act(async () => { render(<LaserPanel />); });
       const focus = screen.getByRole('region', { name: 'Focus' });
-      expect(screen.queryByTestId('g3-status-only')).toBeNull();
+      expect(screen.queryByTestId('bsl-status-only')).toBeNull();
       expect(screen.getByTestId('job-buttons')).toBeTruthy();
       expect(screen.getByTestId('start-button')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Frame' })).toBeTruthy();
@@ -533,7 +533,7 @@ describe('LaserPanel', () => {
       await act(async () => useMachineStore.setState({ sessionState: 'running' }));
       expect(center.disabled).toBe(true);
       await act(async () => useMachineStore.setState({ sessionState: 'ready' }));
-      expect(machineService.centerG3Mirrors).not.toHaveBeenCalled();
+      expect(machineService.centerBslMirrors).not.toHaveBeenCalled();
       expect(within(focus).queryByRole('note')).toBeNull();
       expect(within(focus).getAllByRole('button', { name: /Autofocus/ }).length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
@@ -542,7 +542,7 @@ describe('LaserPanel', () => {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);
     }
   });
-  it.each(['MacIntel', 'Win32'])('offers autofocus on a USB-only G3 connection on %s', async (name) => {
+  it.each(['MacIntel', 'Win32'])('offers autofocus on a USB-only connection on %s', async (name) => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(name);
     try {
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
@@ -551,7 +551,7 @@ describe('LaserPanel', () => {
         runtimeControllerModel: 'bsl',
         capabilities: { ...grblCapabilities, can_run_job: true, can_frame: false },
       });
-      useG3Profile();
+      useBslProfile();
       useMachineStore.setState((state) => ({
         profiles: state.profiles.map((profile) => ({
           ...profile,
@@ -663,9 +663,9 @@ describe('LaserPanel', () => {
     expect(screen.getByTestId('devices-dialog')).toBeDefined();
   });
 
-  it('keeps Stop while hiding unsupported Pause and Resume during G3 jobs', () => {
+  it('keeps Stop while hiding unsupported Pause and Resume during galvo jobs', () => {
     setConnectedWithProject();
-    useG3Profile();
+    useBslProfile();
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_pause_resume: false } });
     render(<LaserPanel />);
     for (const state of ['running', 'paused']) {
@@ -743,9 +743,9 @@ describe('LaserPanel', () => {
     expect(screen.queryByTestId('override-controls')).toBeNull();
   });
 
-  it('shows the planned source during a G3 job and clears it when the job ends', async () => {
+  it('shows the planned source during a galvo job and clears it when the job ends', async () => {
     setConnectedWithProject();
-    useG3Profile();
+    useBslProfile();
     const job = makeJobProgress({ state: 'running', planned_laser_source: 'fiber' });
     useMachineStore.setState({ runtimeControllerModel: 'bsl', jobProgress: job });
     await act(async () => { render(<LaserPanel />); });

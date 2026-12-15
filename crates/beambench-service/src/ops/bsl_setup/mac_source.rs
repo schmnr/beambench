@@ -1,4 +1,4 @@
-//! Reads a G3's saved settings on a Mac, with the software that came with the
+//! Reads a galvo laser's saved settings on a Mac, with the software that came with the
 //! laser. That software is built for Intel processors, so the reading runs in
 //! a second copy of this program that is started for Intel.
 use super::*;
@@ -7,7 +7,7 @@ use super::*;
 mod library;
 
 pub(super) struct MacSource;
-const READER_ARG: &str = "--read-g3-parameter-folder";
+const READER_ARG: &str = "--read-bsl-parameter-folder";
 const FILES: [&str; 2] = ["lcsparam.cfg", "lcsparam_red.cfg"];
 /// Where an application keeps its data folder and its libraries.
 const DATA: &str = "Contents/Resources/Data";
@@ -15,15 +15,15 @@ const DATA: &str = "Contents/Resources/Data";
 const LIBRARIES: &str = "Contents/Frameworks";
 
 fn fail(message: impl std::fmt::Display) -> ServiceError {
-    ServiceError::invalid_input(format!("Reading the saved G3 setup: {message}"))
+    ServiceError::invalid_input(format!("Reading the saved galvo setup: {message}"))
 }
 
-/// A G3 has both settings files. A laser with one source has one of them.
+/// A Gweike G3 has both settings files. A laser with one source has one of them.
 fn has_settings(data: &Path) -> bool {
     FILES.iter().any(|f| data.join("config").join(f).is_file())
 }
 
-/// The applications that hold G3 settings in `dir`: the folder itself when it
+/// The applications that hold laser settings in `dir`: the folder itself when it
 /// is one, otherwise the applications directly inside it.
 fn applications(dir: &Path) -> Vec<PathBuf> {
     if has_settings(&dir.join(DATA)) {
@@ -40,12 +40,12 @@ fn applications(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
-impl G3FactorySource for MacSource {
+impl BslFactorySource for MacSource {
     fn data_dir(&self, root: &Path) -> PathBuf {
         root.join(DATA)
     }
 
-    fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>> {
+    fn discover(&self) -> ServiceResult<Vec<BslParameterRoot>> {
         let mut folders = vec![PathBuf::from("/Applications")];
         if let Some(home) = std::env::var_os("HOME") {
             folders.push(Path::new(&home).join("Applications"));
@@ -58,7 +58,7 @@ impl G3FactorySource for MacSource {
                 .filter_map(|f| fs::metadata(config.join(f)).ok()?.modified().ok())
                 .max()
                 .map(|time| chrono::DateTime::<Utc>::from(time).to_rfc3339());
-            result.push(G3ParameterRoot {
+            result.push(BslParameterRoot {
                 dir: application.to_string_lossy().into_owned(),
                 modified,
                 sources: vec!["fiber".into(), "diode".into()],
@@ -68,7 +68,7 @@ impl G3FactorySource for MacSource {
         Ok(result)
     }
 
-    fn inspect(&self, selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+    fn inspect(&self, selection: &BslSetupSelection) -> ServiceResult<BslSetupDraft> {
         let child = std::process::Command::new("/usr/bin/arch")
             .arg("-x86_64")
             .arg(std::env::current_exe().map_err(fail)?)
@@ -89,7 +89,7 @@ impl G3FactorySource for MacSource {
             let (said, found) = super::findings::detach(said.trim());
             return Err(ServiceError::invalid_input(super::findings::attach(
                 &format!(
-                    "{} If these are not your laser's settings yet: open the software that came with your laser, connect to the G3 and use Read Parameters. Then close it and try again.",
+                    "{} If these are not your laser's settings yet: open the software that came with your laser, connect to the laser and use Read Parameters. Then close it and try again.",
                     said.trim()
                 ),
                 &found,
@@ -128,13 +128,13 @@ pub fn handle_reader_invocation() {
 }
 
 #[cfg(target_arch = "x86_64")]
-fn read(application: &Path) -> ServiceResult<G3SetupDraft> {
+fn read(application: &Path) -> ServiceResult<BslSetupDraft> {
     let reader = library::Installed::open(&application.join(LIBRARIES))?;
     super::factory_values::read_folder(&application.join(DATA), &reader)
 }
 
 #[cfg(not(target_arch = "x86_64"))]
-fn read(_application: &Path) -> ServiceResult<G3SetupDraft> {
+fn read(_application: &Path) -> ServiceResult<BslSetupDraft> {
     Err(fail("The settings reader must be started for Intel."))
 }
 

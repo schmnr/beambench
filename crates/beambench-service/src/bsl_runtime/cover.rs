@@ -1,4 +1,4 @@
-//! Record operator-labelled input readings on the connected, idle G3.
+//! Record operator-labelled input readings on the connected, idle laser.
 use super::{BslStatusSession, InputReading};
 use crate::{ServiceContext, ServiceError, ServiceResult, runtime::MachineSessionHandle};
 use beambench_common::machine::SessionState;
@@ -54,18 +54,18 @@ fn configured_bit(profile: &MachineProfile) -> ServiceResult<u8> {
         .and_then(|g| g.cover_input_bit)
         .filter(|bit| *bit < 32)
         .ok_or_else(|| {
-            ServiceError::invalid_input("The selected G3 profile has no configured cover input.")
+            ServiceError::invalid_input("The selected galvo profile has no configured cover input.")
         })
 }
 
 fn record_path(profile: MachineProfileId, fingerprint: &str) -> ServiceResult<PathBuf> {
     if fingerprint.len() != 64 || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(ServiceError::machine(
-            "The G3 controller identity is unavailable.",
+            "The controller identity is unavailable.",
         ));
     }
     let dir = crate::persist::config_dir()
-        .ok_or_else(|| ServiceError::persistence("The G3 observation folder is unavailable."))?;
+        .ok_or_else(|| ServiceError::persistence("The observation folder is unavailable."))?;
     Ok(dir
         .join("g3-cover")
         .join(format!("{profile}-{fingerprint}.json")))
@@ -88,7 +88,7 @@ pub fn observe_cover(
     let bit = configured_bit(&profile)?;
     if bit != input_bit {
         return Err(ServiceError::invalid_state(
-            "The G3 profile cover input changed. Restart the comparison.",
+            "The galvo profile cover input changed. Restart the comparison.",
         ));
     }
     let mut handle = ctx
@@ -97,7 +97,7 @@ pub fn observe_cover(
         .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
     let Some(MachineSessionHandle::Bsl(board)) = handle.as_mut() else {
         return Err(ServiceError::invalid_state(
-            "Connect to the G3 before comparing cover positions.",
+            "Connect to the laser before comparing cover positions.",
         ));
     };
     board.observe_cover_with(profile.id, bit, position, comparison_id, |port| {
@@ -122,7 +122,7 @@ impl BslStatusSession {
                     .as_ref()
                     .ok_or_else(|| {
                         ServiceError::invalid_state(
-                            "The G3 comparison lost continuity. Start with the cover closed.",
+                            "The comparison lost continuity. Start with the cover closed.",
                         )
                     })?
                     .id,
@@ -130,7 +130,7 @@ impl BslStatusSession {
         };
         if expected_id != comparison_id {
             return Err(ServiceError::invalid_state(
-                "The G3 comparison lost continuity. Use the current comparison.",
+                "The comparison lost continuity. Use the current comparison.",
             ));
         }
         let previous_mask = self.previous_inputs.take();
@@ -138,7 +138,7 @@ impl BslStatusSession {
         self.reap_wait();
         if self.state().0 != SessionState::Ready {
             return Err(ServiceError::invalid_state(
-                "The G3 must be idle to compare cover positions.",
+                "The laser must be idle to compare cover positions.",
             ));
         }
         self.board = None;
@@ -168,7 +168,7 @@ impl BslStatusSession {
                     })
                     .ok_or_else(|| {
                         ServiceError::invalid_state(
-                            "The G3 comparison lost continuity. Start with the cover closed.",
+                            "The comparison lost continuity. Start with the cover closed.",
                         )
                     })?
             }
@@ -195,7 +195,7 @@ impl BslStatusSession {
     ) -> ServiceResult<(String, DoorInput)> {
         if self.state().0 != SessionState::Ready {
             return Err(ServiceError::invalid_state(
-                "The G3 must be idle to check its cover input.",
+                "The laser must be idle to check its cover input.",
             ));
         }
         if profile
@@ -225,7 +225,7 @@ fn unchecked_door(sample: &sdk::CoverReading) -> ServiceResult<(String, DoorInpu
                 input,
             )
         })
-        .ok_or_else(|| ServiceError::invalid_state("Invalid G3 controller identity."))
+        .ok_or_else(|| ServiceError::invalid_state("Invalid controller identity."))
 }
 
 fn door_preflight(
@@ -236,7 +236,7 @@ fn door_preflight(
 ) -> ServiceResult<(String, DoorInput)> {
     if let Some(active_high) = alarm_high {
         let input = DoorInput::from_alarm(&sample.controller_sha256, bit, active_high).ok_or_else(
-            || ServiceError::invalid_state("Invalid G3 door input or controller identity."),
+            || ServiceError::invalid_state("Invalid door input or controller identity."),
         )?;
         let port = bit + 1;
         let level = if active_high { "high" } else { "low" };
@@ -344,13 +344,13 @@ fn compare_saved(
             return result(
                 None,
                 format!(
-                    "{raw} Compare the closed, open and closed-again positions on this G3 to identify its closed level."
+                    "{raw} Compare the closed, open and closed-again positions on this laser to identify its closed level."
                 ),
             );
         }
         Err(e) => {
             return Err(ServiceError::persistence(format!(
-                "Reading the G3 cover observation failed: {e}"
+                "Reading the cover observation failed: {e}"
             )));
         }
     };
@@ -361,11 +361,11 @@ fn compare_saved(
         > 4096
     {
         return Err(ServiceError::persistence(
-            "The G3 cover observation is too large.",
+            "The cover observation is too large.",
         ));
     }
     let record: Comparison = serde_json::from_reader(file)
-        .map_err(|e| ServiceError::persistence(format!("Invalid G3 cover observation: {e}")))?;
+        .map_err(|e| ServiceError::persistence(format!("Invalid cover observation: {e}")))?;
     let same_input = record.matches(profile, &sample.controller_sha256, bit);
     if same_input && record.masks.len() < 3 {
         return result(
@@ -389,7 +389,7 @@ fn compare_saved(
         return result(
             None,
             format!(
-                "{raw} The saved comparison did not isolate this G3 cover input. Repeat all three positions."
+                "{raw} The saved comparison did not isolate this cover input. Repeat all three positions."
             ),
         );
     };
@@ -422,10 +422,10 @@ mod tests {
         }
     }
     #[test]
-    fn g3_cover_preflight_matches_only_the_same_board_profile_input_and_complete_comparison() {
+    fn bsl_cover_preflight_matches_only_the_same_board_profile_input_and_complete_comparison() {
         for (bit, closed) in [(7, 0xffff_ffff_u32), (31, 0)] {
             let profile = MachineProfileId::new();
-            let mut session = BslStatusSession::from_board("g3".into(), idle()).unwrap();
+            let mut session = BslStatusSession::from_board("bsl".into(), idle()).unwrap();
             let open = closed ^ (1u32 << bit);
             let assess = |p, b, mask, other| {
                 let result = compare_saved(p, b, &sample(mask, other)).unwrap();
@@ -457,7 +457,7 @@ mod tests {
                 }
                 let reply = session
                     .observe_cover_with(profile, bit, position, id, |port| {
-                        assert_eq!(port, "g3");
+                        assert_eq!(port, "bsl");
                         Ok(sample(mask, false))
                     })
                     .unwrap();
@@ -505,7 +505,7 @@ mod tests {
     }
 
     #[test]
-    fn g3_cover_preflight_reports_identical_observations_independently_of_the_live_level() {
+    fn bsl_cover_preflight_reports_identical_observations_independently_of_the_live_level() {
         let profile = MachineProfileId::new();
         let bit = 7;
         let sample = sample(0, false);
@@ -531,7 +531,7 @@ mod tests {
     }
 
     #[test]
-    fn g3_cover_preflight_distinguishes_the_configured_alarm_from_the_observed_position() {
+    fn bsl_cover_preflight_distinguishes_the_configured_alarm_from_the_observed_position() {
         let profile = MachineProfileId::new();
         let bit = 7;
         let controller = sample(u32::MAX, false);
@@ -567,7 +567,7 @@ mod tests {
     }
 
     #[test]
-    fn g3_cover_preflight_with_the_door_check_off_accepts_every_input_level() {
+    fn bsl_cover_preflight_with_the_door_check_off_accepts_every_input_level() {
         for word in [0, u32::MAX, u32::MAX ^ (1 << 7)] {
             let (message, binding) = unchecked_door(&sample(word, false)).unwrap();
             assert!(message.contains("door check is off"), "{message}");
@@ -580,7 +580,7 @@ mod tests {
     }
 
     #[test]
-    fn g3_cover_preflight_uses_configured_alarm_without_loading_position_history() {
+    fn bsl_cover_preflight_uses_configured_alarm_without_loading_position_history() {
         let profile = MachineProfileId::new();
         let bit = 7;
         let path = record_path(profile, &sample(0, false).controller_sha256).unwrap();
@@ -611,7 +611,7 @@ mod tests {
     }
 
     #[test]
-    fn g3_cover_preflight_rejects_no_change_extra_changes_and_an_unstable_return() {
+    fn bsl_cover_preflight_rejects_no_change_extra_changes_and_an_unstable_return() {
         let mut record = Comparison {
             id: Uuid::new_v4(),
             profile_id: MachineProfileId::new(),

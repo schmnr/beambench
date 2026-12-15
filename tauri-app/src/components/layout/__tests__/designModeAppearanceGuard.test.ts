@@ -172,7 +172,7 @@ const ALLOWED: Record<string, string[]> = {
 
 /** Components whose `title` prop is a heading, not a native tooltip. */
 const HEADING_TITLE_TAGS = new Set([
-  'Section', 'SectionCard', 'PlainSection', 'GalvoCard', 'G3Result', 'MachineStateBanner',
+  'Section', 'SectionCard', 'PlainSection', 'GalvoCard', 'BslResult', 'MachineStateBanner',
   'MovableResizableDialogFrame', 'PreviewWindow', 'DialogSectionHeader', 'EmptyState',
   'DeviceSection',
   // The floating panel's title bar heading (Task 2).

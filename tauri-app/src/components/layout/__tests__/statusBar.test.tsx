@@ -68,8 +68,8 @@ describe('StatusBar', () => {
 
   it('shows galvo cursor coordinates from the middle of the field', () => {
     useMachineStore.setState({
-      activeProfileId: 'g3',
-      profiles: [makeMachineProfile({ id: 'g3', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
+      activeProfileId: 'bsl',
+      profiles: [makeMachineProfile({ id: 'bsl', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
     });
     useProjectStore.setState({
       project: makeProject({

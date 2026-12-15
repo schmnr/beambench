@@ -5,7 +5,7 @@ import { machineService } from '../../services/machineService';
 import { useAppStore } from '../../stores/appStore';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import type { Project } from '../../types/project';
-import { G3_CARD, G3_CARD_TITLE, G3_READOUT } from './g3Ui';
+import { BSL_CARD, BSL_CARD_TITLE, BSL_READOUT } from './bslUi';
 
 const VIEW = 220;
 const PAD = 10;
@@ -18,7 +18,7 @@ type Outline = { width_mm: number; height_mm: number; outline_center_mm: { x: nu
  * outline comes from the same calculation Frame uses, on this computer only:
  * nothing is read from or sent to the machine.
  */
-export function G3LensField({ project, fieldWidthMm, fieldHeightMm, mirrorDistanceMm, children }: {
+export function BslLensField({ project, fieldWidthMm, fieldHeightMm, mirrorDistanceMm, children }: {
   project: Project; fieldWidthMm: number; fieldHeightMm: number;
   // Saved on the laser, not the project: cylinder correction bends the outline by it.
   mirrorDistanceMm?: number | null;
@@ -64,16 +64,16 @@ export function G3LensField({ project, fieldWidthMm, fieldHeightMm, mirrorDistan
     w: Math.max(outline.width_mm * scale, 1.5),
     h: Math.max(outline.height_mm * scale, 1.5),
   };
-  return <section className={G3_CARD} aria-label={t('panels.machine.laser.frame')}>
+  return <section className={BSL_CARD} aria-label={t('panels.machine.laser.frame')}>
     <div className="flex items-baseline justify-between gap-2">
-      <h3 className={G3_CARD_TITLE}>{t('panels.machine.laser.frame')}</h3>
+      <h3 className={BSL_CARD_TITLE}>{t('panels.machine.laser.frame')}</h3>
       <span className="text-bb-text-muted">
-        {t('dialog.device_settings.g3_lens_field')}{' '}
+        {t('dialog.device_settings.bsl_lens_field')}{' '}
         <span className="font-mono tabular-nums">{`${length(fieldWidthMm)} × ${length(fieldHeightMm)} ${unit}`}</span>
       </span>
     </div>
-    <svg viewBox={`0 0 ${VIEW} ${VIEW}`} role="img" aria-label={t('dialog.device_settings.g3_lens_field')}
-      className="mx-auto block aspect-square w-full max-w-[240px]" data-testid="g3-lens-field-map">
+    <svg viewBox={`0 0 ${VIEW} ${VIEW}`} role="img" aria-label={t('dialog.device_settings.bsl_lens_field')}
+      className="mx-auto block aspect-square w-full max-w-[240px]" data-testid="bsl-lens-field-map">
       <rect x={cx - fieldW / 2} y={cy - fieldH / 2} width={fieldW} height={fieldH} rx={3}
         className="fill-bb-panel stroke-bb-control-border" strokeWidth={1} />
       <g className="stroke-bb-border" strokeWidth={0.5}>
@@ -87,16 +87,16 @@ export function G3LensField({ project, fieldWidthMm, fieldHeightMm, mirrorDistan
         <line y1={cy} y2={cy} x1={cx - fieldW / 2} x2={cx + fieldW / 2} strokeDasharray="2 3" />
         <circle cx={cx} cy={cy} r={3} fill="none" />
       </g>
-      {job && <g data-testid="g3-lens-field-job">
+      {job && <g data-testid="bsl-lens-field-job">
         <rect x={job.x} y={job.y} width={job.w} height={job.h} className="fill-bb-accent/15 stroke-bb-accent" strokeWidth={1.25} />
         <circle cx={job.x + job.w / 2} cy={job.y + job.h / 2} r={1.5} className="fill-bb-accent" />
       </g>}
     </svg>
     {outline && <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-0.5">
-      <dt className="text-bb-text-muted">{t('dialog.device_settings.g3_job_size')}</dt>
-      <dd className={`${G3_READOUT} text-right`}>{`${length(outline.width_mm)} × ${length(outline.height_mm)} ${unit}`}</dd>
-      <dt className="text-bb-text-muted">{t('dialog.device_settings.g3_job_center')}</dt>
-      <dd className={`${G3_READOUT} text-right`}>{`X ${length(outline.outline_center_mm.x)}  Y ${length(outline.outline_center_mm.y)} ${unit}`}</dd>
+      <dt className="text-bb-text-muted">{t('dialog.device_settings.bsl_job_size')}</dt>
+      <dd className={`${BSL_READOUT} text-right`}>{`${length(outline.width_mm)} × ${length(outline.height_mm)} ${unit}`}</dd>
+      <dt className="text-bb-text-muted">{t('dialog.device_settings.bsl_job_center')}</dt>
+      <dd className={`${BSL_READOUT} text-right`}>{`X ${length(outline.outline_center_mm.x)}  Y ${length(outline.outline_center_mm.y)} ${unit}`}</dd>
     </dl>}
     {message && <p role="status" className="text-bb-text-muted">{message}</p>}
     {children && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}

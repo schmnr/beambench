@@ -69,13 +69,13 @@ it('a press on the canvas puts away the outline left by a saved pattern line-up'
   expect(useCameraStore.getState().measuredArea).toBeNull();
 });
 
-it('drags and cancels a bed-aligned G3 camera image in a larger drawing', () => {
+it('drags and cancels a bed-aligned camera image in a larger drawing', () => {
   const transform = { scale: 1, rotation_deg: 0, translation_x: 0, translation_y: 0 };
   const frame = { handle_id: 'frame', file_path: '/camera.png', width_px: 170, height_px: 170, media_type: 'image/png', captured_at: '' };
   const alignment = { centered_bed_mm: [170, 170] as [number, number], transform, quality_score: 1, rmse_mm: 0, solved_at: '' };
   useProjectStore.setState({ project: makeProject({ workspace: { bed_width_mm: 400, bed_height_mm: 300, origin: 'bottom_left' } }) });
   useCameraStore.setState({
-    alignment, overlayState: { selected_camera_id: 'g3', frame, alignment, calibration: null, overlay_ready: true },
+    alignment, overlayState: { selected_camera_id: 'bsl', frame, alignment, calibration: null, overlay_ready: true },
     overlayVisible: true, overlayAdjustMode: true, refreshOverlayState: vi.fn(),
   });
   const { container } = render(<Canvas />);

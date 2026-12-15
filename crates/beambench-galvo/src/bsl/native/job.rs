@@ -105,7 +105,7 @@ pub(super) fn encode(
         .enumerate()
         .map(|(index, group)| {
             let map = group.grid.lens_map().ok_or(
-                "This machine's profile has no lens map yet. Beam Bench needs one to run a G3 job from this computer.",
+                "This machine's profile has no lens map yet. Beam Bench needs one to run a galvo job from this computer.",
             )?;
             let setup = ListSetup {
                 map,
@@ -115,7 +115,7 @@ pub(super) fn encode(
             };
             let mut transfers = super::ListTransfers::default();
             records::encode_into(group.calls, &setup, |record| transfers.push(&record))
-                .map_err(|error| format!("G3 group {}: {error}", index + 1))?;
+                .map_err(|error| format!("Group {}: {error}", index + 1))?;
             Ok(EncodedGroup {
                 lift_pulses: group.lift_pulses,
                 source: group.source,
@@ -136,7 +136,7 @@ fn idle(controller: &mut impl Controller) -> Result<StatusReply, String> {
     if reply.ready && reply.list_state()? == ListState::Idle {
         Ok(reply)
     } else {
-        Err("The G3 must be ready and idle.".into())
+        Err("The laser must be ready and idle.".into())
     }
 }
 
@@ -144,7 +144,7 @@ fn same_board(controller: &mut impl Controller, cover: &DoorInput) -> Result<(),
     if controller.fingerprint()? == cover.controller_fingerprint() {
         Ok(())
     } else {
-        Err("The G3 controller differs from preflight.".into())
+        Err("The controller differs from preflight.".into())
     }
 }
 
@@ -153,7 +153,7 @@ fn door(cover: &DoorInput, inputs: u32) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "G3 cover input IN{} is at its blocking level.",
+            "Cover input IN{} is at its blocking level.",
             cover.input_bit + 1
         ))
     }
@@ -250,7 +250,7 @@ fn hold(
                     // idle since: there is nothing for it to hold.
                     break;
                 }
-                return Err("The G3 did not confirm the pause.".into());
+                return Err("The laser did not confirm the pause.".into());
             }
             controller.pause(Duration::from_millis(5));
         }
@@ -267,10 +267,10 @@ fn hold(
         // The cover and the source line come first.
         let finished = observe(reply)?;
         if by_controller && reply.list_state()? != ListState::Paused {
-            return Err("The G3 left the pause on its own.".into());
+            return Err("The laser left the pause on its own.".into());
         }
         if finished || !reply.ready && !by_controller {
-            return Err("The G3 ran a list during a pause.".into());
+            return Err("The laser ran a list during a pause.".into());
         }
         controller.pause(HOLD_POLL);
     }
@@ -293,7 +293,7 @@ fn hold(
                 return Ok(Held::Cancelled);
             }
             if controller.elapsed() - asked >= HOLD_CONFIRM {
-                return Err("The G3 did not confirm the resume.".into());
+                return Err("The laser did not confirm the resume.".into());
             }
             controller.pause(Duration::from_millis(5));
         }
@@ -325,7 +325,7 @@ fn run_group(
     let selected = idle(controller)?;
     if selected.outputs != outputs {
         return Err(format!(
-            "G3 selector readback was {:#010x}, expected {outputs:#010x}.",
+            "Selector readback was {:#010x}, expected {outputs:#010x}.",
             selected.outputs
         ));
     }
@@ -354,7 +354,7 @@ fn run_group(
             door(job.cover, reply.inputs)?;
             if reply.outputs & port.mask != port.value {
                 return Err(format!(
-                    "G3 source selector OUT{} changed while the list ran.",
+                    "Source selector OUT{} changed while the list ran.",
                     port.output_bit + 1
                 ));
             }
@@ -364,7 +364,7 @@ fn run_group(
                     (job.on_busy)();
                 }
                 ListState::Paused if !held.get() => {
-                    return Err("The G3 paused during the job.".into());
+                    return Err("The laser paused during the job.".into());
                 }
                 _ => {}
             }
@@ -381,7 +381,7 @@ fn run_group(
         let mut paused = Duration::ZERO;
         let timed_out = |now: Duration, paused: Duration| {
             (now.saturating_sub(started + paused) >= job.group_timeout)
-                .then(|| "G3 list completion was unconfirmed within its time limit.".to_owned())
+                .then(|| "List completion was unconfirmed within its time limit.".to_owned())
         };
         // Pause here if the job wants it. `$finished` is what a list that
         // counted its last mark meanwhile means at this point.
@@ -399,7 +399,8 @@ fn run_group(
                 }
             };
         }
-        let early = || Err("The G3 reported the list finished before all of it was sent.".into());
+        let early =
+            || Err("The laser reported the list finished before all of it was sent.".into());
         // A pause asked for before the list starts holds it back unsent.
         pause_point!(false, early());
         controller.allow_run()?;
@@ -447,7 +448,7 @@ fn run_group(
                 // Ran dry without counting its last mark.
                 if now - *idle_since.get_or_insert(now) >= MARK_GRACE {
                     return Err(format!(
-                        "G3 end-of-list acknowledgement missing (mark count {}, expected {expected}).",
+                        "End-of-list acknowledgement missing (mark count {}, expected {expected}).",
                         reply.mark_count
                     ));
                 }
@@ -472,12 +473,12 @@ fn run_group(
     };
     let finished = match (run, stopped, fiber_off) {
         (Ok(finished), Ok(()), Ok(())) => finished,
-        (Ok(_), Err(stop), Ok(())) => return Err(format!("G3 stop unconfirmed: {stop}")),
+        (Ok(_), Err(stop), Ok(())) => return Err(format!("Stop unconfirmed: {stop}")),
         (Ok(_), Ok(()), Err(off)) => return Err(off),
-        (Ok(_), Err(stop), Err(off)) => return Err(format!("G3 stop unconfirmed: {stop} {off}")),
+        (Ok(_), Err(stop), Err(off)) => return Err(format!("Stop unconfirmed: {stop} {off}")),
         (Err(error), stop, off) => {
             let stop = match stop {
-                Ok(()) => "The stop request was accepted and the G3 reported idle.".to_owned(),
+                Ok(()) => "The stop request was accepted and the laser reported idle.".to_owned(),
                 Err(stop) => format!("Stop unconfirmed: {stop}"),
             };
             let off = off.err().map(|off| format!(" {off}")).unwrap_or_default();
@@ -496,7 +497,7 @@ fn run_group(
     door(job.cover, after.inputs)?;
     if after.outputs != outputs {
         return Err(format!(
-            "Outputs changed during G3 list execution: expected {outputs:#010x}, read {:#010x}.",
+            "Outputs changed during list execution: expected {outputs:#010x}, read {:#010x}.",
             after.outputs
         ));
     }
@@ -534,7 +535,7 @@ fn lift_to(
     let moved = (|| {
         let target = start
             .checked_add_signed(offset)
-            .ok_or("G3 lift position would overflow its counter.")?;
+            .ok_or("Focus lift position would overflow its counter.")?;
         lift::move_to(controller, target, job.cancelled)
     })();
     // Where the lift is now, whatever became of the move.
@@ -558,11 +559,11 @@ pub(super) fn run_job(
     job: &Job<'_>,
 ) -> Result<JobRun, String> {
     if job.group_timeout.is_zero() {
-        return Err("A G3 job requires a positive time limit.".into());
+        return Err("A galvo job requires a positive time limit.".into());
     }
     if (job.cancelled)() {
         return Ok(JobRun::Stopped(
-            "G3 job cancelled before anything was sent.".into(),
+            "Galvo job cancelled before anything was sent.".into(),
         ));
     }
     // A job that never moves the lift never asks about it.
@@ -592,7 +593,7 @@ pub(super) fn run_job(
                     && group.lift_pulses != lift_at
                 {
                     if !lift_to(controller, job, start, group.lift_pulses)
-                        .map_err(|error| format!("G3 group {}: {error}", index + 1))?
+                        .map_err(|error| format!("Group {}: {error}", index + 1))?
                     {
                         stopped = Some(
                             "Execution stopped during a focus lift move. The controller confirmed idle.",
@@ -602,21 +603,21 @@ pub(super) fn run_job(
                     lift_at = group.lift_pulses;
                 }
                 match run_group(controller, group, job, passes_before)
-                    .map_err(|error| format!("G3 group {}: {error}", index + 1))?
+                    .map_err(|error| format!("Group {}: {error}", index + 1))?
                 {
                     Some(()) => {
                         (job.on_group)(group.instructions);
                         passes_before += group.passes;
                         completed += 1;
                         if (job.cancelled)() && completed < total {
-                            stopped = Some("G3 job cancelled after list completion.");
+                            stopped = Some("Galvo job cancelled after list completion.");
                         }
                     }
                     None => stopped = Some("Execution stopped. The controller confirmed idle."),
                 }
                 Ok(())
             });
-    let confirmed = format!("Completion confirmed for {completed} of {total} G3 groups.");
+    let confirmed = format!("Completion confirmed for {completed} of {total} groups.");
     match (result, stopped) {
         (Ok(()), None) => Ok(JobRun::Completed),
         (Ok(()), Some(reason)) => Ok(JobRun::Stopped(format!("{reason} {confirmed}"))),
@@ -1254,7 +1255,7 @@ mod tests {
         );
         let error = done.result.unwrap_err();
         assert!(
-            error.contains("The G3 did not confirm the pause."),
+            error.contains("The laser did not confirm the pause."),
             "{error}"
         );
         assert!(error.contains("reported idle"), "{error}");
@@ -1276,7 +1277,7 @@ mod tests {
         board.door_opens_at = Some(Duration::from_secs(2));
         let (done, told) = paused_run(&mut board, 60, 100);
         let error = done.result.unwrap_err();
-        assert!(error.contains("cover input IN8"), "{error}");
+        assert!(error.contains("Cover input IN8"), "{error}");
         assert_eq!(told, [true]);
         assert!(!board.log().contains(&"resume"));
     }
@@ -1539,7 +1540,7 @@ mod tests {
         let refused = lifted(&mut board, true, &[0, 0], &|| false);
         assert_eq!(
             refused.result.unwrap_err(),
-            "G3 fiber marking requires one calibrated fiber group."
+            "Fiber marking requires one calibrated fiber group."
         );
         assert!(board.log.is_empty());
     }
@@ -1552,16 +1553,13 @@ mod tests {
             board.lift_stuck = true;
             let failed = lifted(&mut board, fiber, &[0, 640, 1280], &|| false);
             let error = failed.result.unwrap_err();
-            assert!(
-                error.starts_with("G3 group 2: [focus_lift_failed]"),
-                "{error}"
-            );
+            assert!(error.starts_with("Group 2: [focus_lift_failed]"), "{error}");
             assert!(
                 error.contains("did not confirm the requested step"),
                 "{error}"
             );
             assert!(
-                error.ends_with("Completion confirmed for 1 of 3 G3 groups."),
+                error.ends_with("Completion confirmed for 1 of 3 groups."),
                 "{error}"
             );
             assert!(failed.lift_fault);
@@ -1628,7 +1626,7 @@ mod tests {
         assert_eq!(
             result,
             Ok(JobRun::Stopped(
-                "Execution stopped during a focus lift move. The controller confirmed idle. Completion confirmed for 1 of 2 G3 groups."
+                "Execution stopped during a focus lift move. The controller confirmed idle. Completion confirmed for 1 of 2 groups."
                     .into()
             ))
         );
@@ -1652,7 +1650,7 @@ mod tests {
         let error = failed.result.unwrap_err();
         // The cover is named, not the lift, and nothing is owed to the
         // laser source.
-        assert!(error.contains("cover input IN8"), "{error}");
+        assert!(error.contains("Cover input IN8"), "{error}");
         assert!(!error.contains("[focus_lift_failed]"), "{error}");
         assert!(failed.lift_fault);
         assert_eq!(board.lift, LIFT_START);
@@ -1672,7 +1670,7 @@ mod tests {
         assert_eq!(
             stopped.result,
             Ok(JobRun::Stopped(
-                "Execution stopped. The controller confirmed idle. Completion confirmed for 0 of 1 G3 groups."
+                "Execution stopped. The controller confirmed idle. Completion confirmed for 0 of 1 groups."
                     .into()
             ))
         );
@@ -1691,7 +1689,7 @@ mod tests {
         assert_eq!(
             early.result,
             Ok(JobRun::Stopped(
-                "G3 job cancelled before anything was sent.".into()
+                "Galvo job cancelled before anything was sent.".into()
             ))
         );
         assert!(untouched.log.is_empty());
@@ -1706,7 +1704,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             error,
-            "G3 group 1: G3 cover input IN8 is at its blocking level. The stop request was accepted and the G3 reported idle. Completion confirmed for 0 of 1 G3 groups."
+            "Group 1: Cover input IN8 is at its blocking level. The stop request was accepted and the laser reported idle. Completion confirmed for 0 of 1 groups."
         );
         assert_eq!(board.log().last(), Some(&"stop"));
         assert!(board.now < Duration::from_millis(200), "{:?}", board.now);
@@ -1738,7 +1736,7 @@ mod tests {
             .result
             .unwrap_err();
         assert!(
-            error.starts_with("G3 group 1: The G3 controller differs from preflight."),
+            error.starts_with("Group 1: The controller differs from preflight."),
             "{error}"
         );
         assert!(other.log.is_empty());
@@ -1765,7 +1763,7 @@ mod tests {
             .unwrap_err();
         assert!(
             error.starts_with(
-                "G3 group 1: G3 end-of-list acknowledgement missing (mark count 7, expected 8)."
+                "Group 1: End-of-list acknowledgement missing (mark count 7, expected 8)."
             ),
             "{error}"
         );
@@ -1782,9 +1780,7 @@ mod tests {
             .result
             .unwrap_err();
         assert!(
-            error.starts_with(
-                "G3 group 1: G3 selector readback was 0x00000001, expected 0x00000011."
-            ),
+            error.starts_with("Group 1: Selector readback was 0x00000001, expected 0x00000011."),
             "{error}"
         );
         assert_eq!(board.log(), ["stop", "outputs 0x10/0x10"]);
@@ -1819,9 +1815,7 @@ mod tests {
             .result
             .unwrap_err();
         assert!(
-            error.starts_with(
-                "G3 group 1: G3 list completion was unconfirmed within its time limit."
-            ),
+            error.starts_with("Group 1: List completion was unconfirmed within its time limit."),
             "{error}"
         );
         // Lists were allowed, and none was sent.

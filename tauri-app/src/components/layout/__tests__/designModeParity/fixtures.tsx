@@ -110,7 +110,7 @@ function seedProfile(profile: MachineProfile) {
 export const grblProfile = () => makeMachineProfile({ id: 'grbl', name: 'Diode', firmware_type: 'grbl' });
 
 export const bslProfile = () => makeMachineProfile({
-  id: 'g3',
+  id: 'bsl',
   name: 'Gweike G3',
   firmware_type: 'bsl',
   galvo: {

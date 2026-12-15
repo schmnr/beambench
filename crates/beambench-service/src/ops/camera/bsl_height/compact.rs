@@ -91,7 +91,7 @@ fn separate_red_core(img: &RgbImage, x: f64, y: f64) -> bool {
 /// dark surround.
 fn pilots_near(table: &str, img: &RgbImage, x: i32, y: i32) -> Result<Option<Pilots>, String> {
     if img.dimensions() != (3264, 2448) || !(64..3200).contains(&x) || !(96..2352).contains(&y) {
-        return Err("Compact-pilot reference is outside the native G3 frame.".into());
+        return Err("Compact-pilot reference is outside the native frame.".into());
     }
     let mut count = 0;
     let (mut sum_x, mut sum_y) = (0, 0);
@@ -210,7 +210,7 @@ impl CompactReference {
     /// pair of overlapping pilots on the calibrated track.
     pub(crate) fn measure(table: &str, img: &RgbImage) -> Result<Option<Self>, String> {
         if img.dimensions() != (3264, 2448) {
-            return Err("Wrong native G3 focus frame dimensions.".into());
+            return Err("Wrong native focus frame dimensions.".into());
         }
         let [lo, hi] = inspect_text(table, None)?.image_row_range_px;
         let mut found: Option<Self> = None;

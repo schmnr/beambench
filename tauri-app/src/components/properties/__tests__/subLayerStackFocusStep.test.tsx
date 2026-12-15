@@ -37,8 +37,8 @@ afterEach(() => {
 
 type Galvo = NonNullable<MachineProfile['galvo']>;
 
-/** A G3 whose lift has been calibrated, or one changed by `galvo`. */
-function g3(galvo: Partial<Galvo> = {}, profile: Partial<MachineProfile> = {}) {
+/** A galvo laser whose lift has been calibrated, or one changed by `galvo`. */
+function bsl(galvo: Partial<Galvo> = {}, profile: Partial<MachineProfile> = {}) {
   return makeMachineProfile({
     id: 'p1',
     firmware_type: 'bsl',
@@ -75,15 +75,15 @@ const field = () => screen.queryByTestId('sub-layer-focus-step') as HTMLInputEle
 const hint = () => screen.queryByTestId('sub-layer-focus-step-hint');
 
 describe('Which lasers can step the focus', () => {
-  it('is only a G3 with a calibrated lift on its second axis', () => {
-    expect(machineCapabilities(g3()).focusStep).toBe(true);
-    expect(machineCapabilities(g3({ g3_lift_half_mm_pulses: 3200 })).focusStep).toBe(true);
-    expect(machineCapabilities(g3({ g3_lift_half_mm_pulses: null })).focusStep).toBe(false);
-    expect(machineCapabilities(g3({ g3_lift_half_mm_pulses: 100 })).focusStep).toBe(false);
-    expect(machineCapabilities(g3({ g3_lift_half_mm_pulses: 9000 })).focusStep).toBe(false);
-    expect(machineCapabilities(g3({ g3_z_axis_index: 0 })).focusStep).toBe(false);
-    expect(machineCapabilities(g3({ other_bsl_machine: true })).focusStep).toBe(false);
-    expect(machineCapabilities(g3({}, { rotary_enabled: true })).focusStep).toBe(false);
+  it('is only a galvo laser with a calibrated lift on its second axis', () => {
+    expect(machineCapabilities(bsl()).focusStep).toBe(true);
+    expect(machineCapabilities(bsl({ g3_lift_half_mm_pulses: 3200 })).focusStep).toBe(true);
+    expect(machineCapabilities(bsl({ g3_lift_half_mm_pulses: null })).focusStep).toBe(false);
+    expect(machineCapabilities(bsl({ g3_lift_half_mm_pulses: 100 })).focusStep).toBe(false);
+    expect(machineCapabilities(bsl({ g3_lift_half_mm_pulses: 9000 })).focusStep).toBe(false);
+    expect(machineCapabilities(bsl({ g3_z_axis_index: 0 })).focusStep).toBe(false);
+    expect(machineCapabilities(bsl({ other_bsl_machine: true })).focusStep).toBe(false);
+    expect(machineCapabilities(bsl({}, { rotary_enabled: true })).focusStep).toBe(false);
     expect(machineCapabilities(otherGalvo()).focusStep).toBe(false);
     expect(machineCapabilities(makeMachineProfile({ id: 'p1' })).focusStep).toBe(false);
   });
@@ -91,7 +91,7 @@ describe('Which lasers can step the focus', () => {
 
 describe('Focus step in the sub-layer stack', () => {
   it('is offered with Global passes even for one sub-layer, and saves millimetres', () => {
-    const updateLayer = show(g3(), { entries: [entry('a')] });
+    const updateLayer = show(bsl(), { entries: [entry('a')] });
     expect(screen.getByLabelText('Global passes')).not.toBeNull();
     const input = screen.getByLabelText('Focus step per round (mm)');
     expect(input).toHaveProperty('value', '0');
@@ -100,38 +100,38 @@ describe('Focus step in the sub-layer stack', () => {
     fireEvent.blur(input);
     expect(updateLayer).toHaveBeenCalledWith('l1', { focus_step_mm: 0.05 });
     cleanup();
-    const clear = show(g3(), { entries: [entry('a')], focus_step_mm: 0.05 });
+    const clear = show(bsl(), { entries: [entry('a')], focus_step_mm: 0.05 });
     fireEvent.change(field()!, { target: { value: '0' } });
     fireEvent.blur(field()!);
     expect(clear).toHaveBeenCalledWith('l1', { focus_step_mm: 0 });
   });
 
   it('says how far the focus moves and that the lift comes back', () => {
-    show(g3(), { entries: [entry('a')], global_passes: 21, focus_step_mm: 0.1 });
+    show(bsl(), { entries: [entry('a')], global_passes: 21, focus_step_mm: 0.1 });
     expect(hint()?.textContent).toBe(
       'Lowers the focus toward the material by 0.1 mm after each round, 2 mm in total. '
       + 'The lift returns to its starting height after the job.');
   });
 
   it('asks for more than one round before a step can do anything', () => {
-    show(g3(), { entries: [entry('a')], focus_step_mm: 0.1 });
+    show(bsl(), { entries: [entry('a')], focus_step_mm: 0.1 });
     expect(hint()?.textContent).toBe('Set Global passes above 1 to step the focus.');
   });
 
   it('warns before the job would be refused for moving too far', () => {
-    show(g3(), { entries: [entry('a')], global_passes: 102, focus_step_mm: 0.1 });
+    show(bsl(), { entries: [entry('a')], global_passes: 102, focus_step_mm: 0.1 });
     expect(hint()?.textContent).toBe(
       'The focus would move 10.1 mm in total. The most allowed is 10 mm. '
       + 'Use a smaller step or fewer global passes.');
     cleanup();
     // Exactly at the limit is allowed.
-    show(g3(), { entries: [entry('a')], global_passes: 101, focus_step_mm: 0.1 });
+    show(bsl(), { entries: [entry('a')], global_passes: 101, focus_step_mm: 0.1 });
     expect(hint()?.textContent).toContain('10 mm in total');
   });
 
   it('works in inches', () => {
     useAppStore.setState({ settings: { ...useAppStore.getState().settings!, display_unit: 'inches' } });
-    const updateLayer = show(g3(), { entries: [entry('a')], global_passes: 11, focus_step_mm: 0.254 });
+    const updateLayer = show(bsl(), { entries: [entry('a')], global_passes: 11, focus_step_mm: 0.254 });
     const input = screen.getByLabelText('Focus step per round (in)');
     expect(input).toHaveProperty('value', '0.01');
     expect(hint()?.textContent).toContain('by 0.01 in after each round, 0.1 in in total');
@@ -164,17 +164,17 @@ describe('Focus step in the sub-layer stack', () => {
       raster_settings: makeRasterSettings({ mode: 'depth_map' }),
     });
     const depthHint = '3D Sliced sets its own depth for every pass, so the focus step cannot be used on this layer.';
-    show(g3(), { entries: [entry('a'), sliced], global_passes: 20 });
+    show(bsl(), { entries: [entry('a'), sliced], global_passes: 20 });
     expect(field()?.disabled).toBe(true);
     expect(hint()?.textContent).toBe(depthHint);
     cleanup();
     // A step that is already there can be cleared.
-    show(g3(), { entries: [entry('a'), sliced], global_passes: 20, focus_step_mm: 0.1 });
+    show(bsl(), { entries: [entry('a'), sliced], global_passes: 20, focus_step_mm: 0.1 });
     expect(field()?.disabled).toBe(false);
     expect(hint()?.textContent).toBe(depthHint);
     cleanup();
     // A sliced sub-layer with its output off is not part of the job.
-    show(g3(), { entries: [entry('a'), { ...sliced, output_enabled: false }], global_passes: 20, focus_step_mm: 0.1 });
+    show(bsl(), { entries: [entry('a'), { ...sliced, output_enabled: false }], global_passes: 20, focus_step_mm: 0.1 });
     expect(hint()?.textContent).toContain('Lowers the focus');
   });
 });
@@ -203,10 +203,10 @@ describe('Focus step outside the stack', () => {
 
   it('shows in the marking summary only where it will happen', () => {
     const layer = makeLayer({ id: 'l1', entries: [entry('a')], global_passes: 20, focus_step_mm: 0.05 });
-    render(<MarkingSummary layers={[layer]} profile={g3()} />);
+    render(<MarkingSummary layers={[layer]} profile={bsl()} />);
     expect(screen.getAllByTestId('marking-focus-step')[0].textContent).toContain('Focus step per round 0.05 mm');
     cleanup();
-    render(<MarkingSummary layers={[{ ...layer, global_passes: 1 }]} profile={g3()} />);
+    render(<MarkingSummary layers={[{ ...layer, global_passes: 1 }]} profile={bsl()} />);
     expect(screen.queryByTestId('marking-focus-step')).toBeNull();
     cleanup();
     render(<MarkingSummary layers={[layer]} profile={otherGalvo()} />);

@@ -173,7 +173,7 @@ export function MachinePresetPanel({
         {selectedGalvo && onGalvoSetup && <>
           <div className="flex flex-wrap justify-end gap-1.5">
             <DialogButton tone={DIALOG_TONE.primary} onClick={() => onGalvoSetup(selectedGalvo.name)}>
-              {t('dialog.device_settings.g3_setup_this_laser')}
+              {t('dialog.device_settings.bsl_setup_this_laser')}
             </DialogButton>
           </div>
           <div className="text-hint text-bb-text-muted">

@@ -2027,7 +2027,7 @@ describe('DeviceSettingsDialog', () => {
     const connectButton = (await screen.findByRole('button', {
       name: 'Connect',
     })) as HTMLButtonElement;
-    // A G3 row offers its own setup in place of a bare profile.
+    // A galvo laser row offers its own setup in place of a bare profile.
     const bootstrapButton = screen.getByRole('button', {
       name: isBsl ? 'Set up this laser' : 'Bootstrap Profile',
     }) as HTMLButtonElement;
@@ -2053,10 +2053,10 @@ describe('DeviceSettingsDialog', () => {
 
     if (isBsl) {
       mockInvoke.mockImplementation(async (cmd) => {
-        if (cmd === 'discover_g3_setup') {
+        if (cmd === 'discover_bsl_setup') {
           return { import_supported: false, board_read_supported: false, parameter_roots: [] };
         }
-        if (cmd === 'add_basic_g3') return { id: 'new-g3', name: 'Gweike G3', firmware_type: 'bsl' };
+        if (cmd === 'add_basic_bsl') return { id: 'new-bsl', name: 'Gweike G3', firmware_type: 'bsl' };
         return cmd === 'get_machine_profiles' ? [] : null;
       });
       // A busy app must not turn the button into one that silently does nothing.
@@ -2074,10 +2074,10 @@ describe('DeviceSettingsDialog', () => {
       expect(bootstrapProfileFromCandidate).not.toHaveBeenCalled();
       // It opens on the laser's own row, where the click was.
       const row = screen.getByText('BSL-family USB device (04b4:1004)').closest('[data-testid="discovery-candidate"]');
-      expect(row?.contains(screen.getByTestId('g3-setup'))).toBe(true);
+      expect(row?.contains(screen.getByTestId('bsl-setup'))).toBe(true);
       expect(bootstrapButton.disabled).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(screen.queryByTestId('g3-setup')).toBeNull();
+      expect(screen.queryByTestId('bsl-setup')).toBeNull();
       expect(add.isConnected).toBe(false);
     } else {
       await waitFor(() => {
@@ -2098,12 +2098,12 @@ describe('DeviceSettingsDialog', () => {
       expect(inspect).toBeNull();
     }
   });
-  it('shows the Connection tab once G3 setup has added the machine', async () => {
+  it('shows the Connection tab once galvo setup has added the machine', async () => {
     mockInvoke.mockImplementation(async (cmd) => {
-      if (cmd === 'discover_g3_setup') {
+      if (cmd === 'discover_bsl_setup') {
         return { import_supported: false, board_read_supported: false, parameter_roots: [] };
       }
-      if (cmd === 'add_basic_g3') return { id: 'new-g3', name: 'Gweike G3', firmware_type: 'bsl' };
+      if (cmd === 'add_basic_bsl') return { id: 'new-bsl', name: 'Gweike G3', firmware_type: 'bsl' };
       return cmd === 'get_machine_profiles' ? [] : null;
     });
     useMachineStore.setState({
@@ -2131,11 +2131,11 @@ describe('DeviceSettingsDialog', () => {
     // The Discovery tab looks the same before and after, so setup moves on to
     // the tab that shows the new machine.
     await waitFor(() => expect(screen.getByTestId('tab-connection').getAttribute('aria-selected')).toBe('true'));
-    expect(mockInvoke).toHaveBeenCalledWith('add_basic_g3', { name: 'Galvo laser', otherMachine: false });
-    expect(screen.queryByTestId('g3-setup')).toBeNull();
+    expect(mockInvoke).toHaveBeenCalledWith('add_basic_bsl', { name: 'Galvo laser', otherMachine: false });
+    expect(screen.queryByTestId('bsl-setup')).toBeNull();
   });
 
-  it('offers a G3 status read where the computer can read status but cannot run jobs', async () => {
+  it('offers a status read where the computer can read status but cannot run jobs', async () => {
     mockInvoke.mockImplementation(async (cmd) => {
       if (cmd === 'bsl_status_available') return true;
       if (cmd === 'read_bsl_board_status') {
@@ -2166,17 +2166,17 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByTestId('tab-discovery'));
     expect(await screen.findByText(
-      'Live G3 board status is available on this computer. Jobs cannot be run from it yet.',
+      'Live board status is available on this computer. Jobs cannot be run from it yet.',
     )).toBeTruthy();
     expect(screen.queryByText(/Job control is Experimental/)).toBeNull();
     expect((screen.getByRole('button', { name: 'Connect' }) as HTMLButtonElement).disabled).toBe(true);
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'read_bsl_board_status')).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Read G3 board status' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Read board status' }));
     expect((await screen.findByRole('status')).textContent).toContain('255 free 4 KiB blocks');
     expect(connectCandidate).not.toHaveBeenCalled();
   });
 
-  it.each(['discovery', 'saved profile'])('connects the G3 only on request from %s', async (entry) => {
+  it.each(['discovery', 'saved profile'])('connects the laser only on request from %s', async (entry) => {
     const startDiscovery = vi.fn().mockResolvedValue(undefined);
     const profile = makeProfile({ firmware_type: 'bsl' });
     const connectCandidate = vi.fn().mockResolvedValue(undefined);
@@ -2209,7 +2209,7 @@ describe('DeviceSettingsDialog', () => {
       expect(screen.queryByRole('button', { name: 'Bootstrap Profile' })).toBeNull();
     }
     expect(await screen.findByText('BSL galvo laser (USB)')).toBeTruthy();
-    expect(screen.getByText(/Live G3 board status is available/)).toBeTruthy();
+    expect(screen.getByText(/Live board status is available/)).toBeTruthy();
     expect(connectCandidate).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Connect' })); });
     expect(connectCandidate).toHaveBeenCalledExactlyOnceWith('selected-port');

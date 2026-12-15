@@ -277,7 +277,7 @@ describe('cameraStore overlay display state', () => {
     expect(useCameraStore.getState().captureStage).toBe('success');
   });
 
-  it('chooses the G3 factory mode and preserves previous camera alignments', async () => {
+  it('chooses the factory mode and preserves previous camera alignments', async () => {
     const profile = makeMachineProfile({ id: 'profile-1', firmware_type: 'bsl' });
     useMachineStore.setState({ profiles: [profile] });
     const device = {

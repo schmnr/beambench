@@ -9,7 +9,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { LaserPanel } from '../LaserPanel';
-import { G3_TOOLS_OPEN_KEY } from '../G3BoardPanel';
+import { BSL_TOOLS_OPEN_KEY } from '../BslBoardPanel';
 import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS } from '../stateColors';
 import { useMachineStore } from '../../../stores/machineStore';
 import { usePreviewStore } from '../../../stores/previewStore';
@@ -33,15 +33,15 @@ vi.mock('../../../hooks/useMachinePolling', () => ({ useMachinePolling: vi.fn() 
 vi.mock('../../../services/machineService', () => ({
   machineService: {
     bslStatusAvailable: vi.fn().mockResolvedValue(false),
-    g3WorkLightConfigured: vi.fn().mockResolvedValue(false),
-    setG3WorkLight: vi.fn(),
+    bslWorkLightConfigured: vi.fn().mockResolvedValue(false),
+    setBslWorkLight: vi.fn(),
     checkBslStop: vi.fn(),
     readBslBoardStatus: vi.fn(),
     readBslInputs: vi.fn(),
     readBslAxes: vi.fn(),
     stepBslLift: vi.fn(),
-    centerG3Mirrors: vi.fn(),
-    g3FocusReference: vi.fn().mockResolvedValue({ height_table: true, sources: ['fiber'] }),
+    centerBslMirrors: vi.fn(),
+    bslFocusReference: vi.fn().mockResolvedValue({ height_table: true, sources: ['fiber'] }),
     rehearseBslFrame: vi.fn(),
     rehearseBslArtwork: vi.fn(),
     home: vi.fn().mockResolvedValue(undefined),
@@ -172,16 +172,16 @@ export const alarm: Fixture = () => {
 };
 
 /** A connected Gweike G3 with lens maps, a lift and a saved focus source. */
-export const galvoG3: Fixture = () => {
+export const galvoBsl: Fixture = () => {
   connectedIdle();
   vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
   useProjectStore.setState({ project: makeProject({ start_from: 'absolute_coords' }) });
   useMachineStore.setState({
     runtimeControllerModel: 'bsl',
     capabilities: { ...GRBL_CAPABILITIES, can_run_job: true, can_frame: false },
-    activeProfileId: 'g3',
+    activeProfileId: 'bsl',
     profiles: [makeMachineProfile({
-      id: 'g3',
+      id: 'bsl',
       firmware_type: 'bsl',
       galvo: {
         field_width_mm: 110, field_height_mm: 110,
@@ -192,9 +192,9 @@ export const galvoG3: Fixture = () => {
   });
 };
 
-/** A G3 whose profile has no lens maps yet: status and Stop only. */
-export const g3StatusOnly: Fixture = () => {
-  galvoG3();
+/** A galvo laser whose profile has no lens maps yet: status and Stop only. */
+export const bslStatusOnly: Fixture = () => {
+  galvoBsl();
   useMachineStore.setState({
     capabilities: { ...GRBL_CAPABILITIES, can_run_job: false, can_frame: false },
   });
@@ -231,7 +231,7 @@ export const lastJobFailed: Fixture = () => {
 export async function renderLaser(fixture: Fixture) {
   fixture();
   let result!: ReturnType<typeof render>;
-  // G3 cards look up this computer's access on mount; let that settle.
+  // Galvo cards look up this computer's access on mount; let that settle.
   await act(async () => {
     result = render(<LaserPanel />);
   });
@@ -243,7 +243,7 @@ function button(name: string | RegExp) {
 }
 
 beforeEach(() => {
-  localStorage.setItem(G3_TOOLS_OPEN_KEY, '1');
+  localStorage.setItem(BSL_TOOLS_OPEN_KEY, '1');
 });
 
 afterEach(() => {
@@ -455,8 +455,8 @@ describe('Laser panel parity: machine states', () => {
 });
 
 describe('Laser panel parity: machine variants', () => {
-  it('galvoG3: Job heading, Focus, Frame, Light and door, Service tools; gantry-only controls absent', async () => {
-    await renderLaser(galvoG3);
+  it('galvoBsl: Job heading, Focus, Frame, Light and door, Service tools; gantry-only controls absent', async () => {
+    await renderLaser(galvoBsl);
     const job = screen.getByRole('region', { name: 'Job' });
     expect(within(job).getByRole('heading', { name: 'Job' })).toBeInTheDocument();
     expect(within(job).getByTestId('start-button')).toBeInTheDocument();
@@ -466,7 +466,7 @@ describe('Laser panel parity: machine variants', () => {
     expect(screen.getByRole('region', { name: 'Service tools' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Options' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Machine' })).toBeInTheDocument();
-    expect(screen.getByTestId('g3-console')).toBeInTheDocument();
+    expect(screen.getByTestId('bsl-console')).toBeInTheDocument();
     expect(button('Check job')).toBeInTheDocument();
     expect(screen.queryByTestId('show-last-position-button')).toBeNull();
     expect(screen.queryByTestId('save-gcode-button')).toBeNull();
@@ -474,18 +474,18 @@ describe('Laser panel parity: machine variants', () => {
     expect(screen.queryByTestId('start-from-status')).toBeNull();
   });
 
-  it('galvoG3 in alarm: the state row is the alarm indication, in the alarm colour', async () => {
+  it('galvoBsl in alarm: the state row is the alarm indication, in the alarm colour', async () => {
     await renderLaser(() => {
-      galvoG3();
+      galvoBsl();
       useMachineStore.setState({ sessionState: 'alarm', machineStatus: makeMachineStatus({ run_state: 'alarm' }) });
     });
     const label = within(screen.getByTestId('connection-bar')).getByText('Alarm');
     expect(label.className).toContain(STATE_TONE_TEXT_CLASS.alarm);
   });
 
-  it('g3StatusOnly: the note and a lone Stop, no job buttons', async () => {
-    await renderLaser(g3StatusOnly);
-    expect(screen.getByTestId('g3-status-only')).toHaveAttribute('role', 'note');
+  it('bslStatusOnly: the note and a lone Stop, no job buttons', async () => {
+    await renderLaser(bslStatusOnly);
+    expect(screen.getByTestId('bsl-status-only')).toHaveAttribute('role', 'note');
     expect(screen.queryByTestId('job-buttons')).toBeNull();
     expect(screen.queryByTestId('start-button')).toBeNull();
     expect(screen.queryByTestId('pause-button')).toBeNull();
@@ -852,7 +852,7 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     await renderLaser(connectedIdle);
     expect(screen.getByTestId('laser-connection-block').className).toMatch(/(^|\s)px-3\.5(\s|$)/);
     cleanup();
-    await renderLaser(galvoG3);
+    await renderLaser(galvoBsl);
     const galvoBlock = screen.getByTestId('laser-connection-block').className;
     expect(galvoBlock).toMatch(/(^|\s)px-3(\s|$)/);
     expect(galvoBlock).not.toMatch(/(^|\s)px-3\.5(\s|$)/);
@@ -923,20 +923,20 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('galvoG3: lift buttons keep their names, Frame has the default tone like the gantry Frame, no native titles', async () => {
-    await renderLaser(galvoG3);
+  it('galvoBsl: lift buttons keep their names, Frame has the default tone like the gantry Frame, no native titles', async () => {
+    await renderLaser(galvoBsl);
     const focus = screen.getByRole('region', { name: 'Focus' });
     for (const name of ['Read lift position', 'Raise the lift', 'Lower the lift']) {
       expect(within(focus).getByRole('button', { name })).not.toHaveAttribute('title');
     }
     const frameCard = screen.getByRole('region', { name: 'Frame' });
-    const g3Frame = within(frameCard).getByRole('button', { name: 'Frame' });
-    expect(g3Frame.className).toContain('bg-bb-surface-2');
-    expect(g3Frame.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
-    const g3Shape = within(within(frameCard).getByTestId('g3-frame-mode-toggle')).getByRole('radiogroup', { name: 'Frame shape' });
-    expect(within(g3Shape).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['Box', 'Outline', 'Trace']);
-    expect(within(g3Shape).getByRole('radio', { name: 'Box' })).toHaveAttribute('aria-checked', 'true');
-    for (const radio of within(g3Shape).getAllByRole('radio')) expect(radio).not.toHaveAttribute('title');
+    const bslFrame = within(frameCard).getByRole('button', { name: 'Frame' });
+    expect(bslFrame.className).toContain('bg-bb-surface-2');
+    expect(bslFrame.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
+    const bslShape = within(within(frameCard).getByTestId('bsl-frame-mode-toggle')).getByRole('radiogroup', { name: 'Frame shape' });
+    expect(within(bslShape).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['Box', 'Outline', 'Trace']);
+    expect(within(bslShape).getByRole('radio', { name: 'Box' })).toHaveAttribute('aria-checked', 'true');
+    for (const radio of within(bslShape).getAllByRole('radio')) expect(radio).not.toHaveAttribute('title');
     const autofocus = within(focus).getByRole('button', { name: 'Autofocus · Fiber' });
     expect(autofocus.className).toContain('bg-bb-accent/[0.14]');
     expect(autofocus.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);

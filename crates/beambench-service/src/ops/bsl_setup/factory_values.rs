@@ -1,8 +1,8 @@
-//! A G3's factory values, read from the settings files its own software
+//! A galvo laser's factory values, read from the settings files its own software
 //! saved on this computer.
 use super::*;
 use beambench_core::galvo::{
-    G3MasterOscillatorTiming, G3PenPulseDefaults, G3ProvenanceKind, G3SourceSelector,
+    BslMasterOscillatorTiming, BslPenPulseDefaults, BslProvenanceKind, BslSourceSelector,
     GalvoSourceKind,
 };
 use beambench_galvo::bsl::calibration::CorrectionSetup;
@@ -10,7 +10,7 @@ use beambench_galvo::bsl::lens_map::LensMap;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-/// The two settings files, one for each laser source. A G3 has both. A laser
+/// The two settings files, one for each laser source. A Gweike G3 has both. A laser
 /// with one source has one of them.
 pub(super) const FILES: [&str; 2] = ["lcsparam.cfg", "lcsparam_red.cfg"];
 
@@ -44,7 +44,7 @@ use super::HEIGHT_TABLE_FILE;
 
 /// The height table saved beside the settings, with the name of the camera
 /// folder it is in. Left out unless there is exactly one and it reads as one.
-fn height_table(root: &Path) -> Option<(String, G3HeightTableDraft)> {
+fn height_table(root: &Path) -> Option<(String, BslHeightTableDraft)> {
     const MAX_BYTES: u64 = 1024 * 1024;
     let mut found = fs::read_dir(root.join("ccd"))
         .ok()?
@@ -55,11 +55,11 @@ fn height_table(root: &Path) -> Option<(String, G3HeightTableDraft)> {
         return None;
     }
     let bytes = fs::read(&path).ok()?;
-    crate::ops::camera::g3_height::check_table(std::str::from_utf8(&bytes).ok()?).ok()?;
+    crate::ops::camera::bsl_height::check_table(std::str::from_utf8(&bytes).ok()?).ok()?;
     let folder = path.parent()?.file_name()?.to_string_lossy().into_owned();
     Some((
         folder,
-        G3HeightTableDraft {
+        BslHeightTableDraft {
             path: path.to_string_lossy().into_owned(),
             sha256: format!("{:x}", Sha256::digest(&bytes)),
         },
@@ -67,7 +67,7 @@ fn height_table(root: &Path) -> Option<(String, G3HeightTableDraft)> {
 }
 
 pub(super) fn fail(message: impl std::fmt::Display) -> ServiceError {
-    ServiceError::invalid_input(format!("Reading the saved G3 setup: {message}"))
+    ServiceError::invalid_input(format!("Reading the saved galvo setup: {message}"))
 }
 
 fn value<T: DeserializeOwned>(v: &Value, key: &str) -> ServiceResult<T> {
@@ -84,7 +84,10 @@ fn value<T: DeserializeOwned>(v: &Value, key: &str) -> ServiceResult<T> {
 /// What the folder holds is noted on the way, in the draft or behind the
 /// message of a failure, so that a bug report can say what kind of laser this
 /// was without anyone being asked.
-pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3SetupDraft> {
+pub(super) fn read_folder(
+    root: &Path,
+    reader: &dyn SettingsReader,
+) -> ServiceResult<BslSetupDraft> {
     let findings = super::findings::survey(root, &|file| reader.has(file), &|file| {
         reader.read(file).map_err(|error| error.message)
     });
@@ -100,11 +103,11 @@ pub(super) fn read_folder(root: &Path, reader: &dyn SettingsReader) -> ServiceRe
     }
 }
 
-fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3SetupDraft> {
+fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSetupDraft> {
     if !root.is_absolute() {
         return Err(fail("Select an absolute installation folder."));
     }
-    let mut draft = G3SetupDraft {
+    let mut draft = BslSetupDraft {
         schema_version: SCHEMA_VERSION,
         galvo: basic_galvo(),
         area: None,
@@ -146,7 +149,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
         }
         let s = &mut draft.galvo.sources[idx];
         let mut trace = |field: &str, key: &str, units: Option<&str>, kind| {
-            draft.provenance.push(G3FieldProvenance {
+            draft.provenance.push(BslFieldProvenance {
                 field: field.into(),
                 file: file.into(),
                 key: key.into(),
@@ -154,7 +157,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
                 kind,
             })
         };
-        use G3ProvenanceKind::{Copied, Derived};
+        use BslProvenanceKind::{Copied, Derived};
         let sid = s.id.clone();
         let mut source_trace = |field: &str, key: &str, units| {
             trace(&format!("sources.{sid}.{field}"), key, units, Copied)
@@ -167,7 +170,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
             .ok_or_else(|| fail("Missing saved pens."))?;
         let mut common = None;
         for pen in pens {
-            let defaults = G3PenPulseDefaults {
+            let defaults = BslPenPulseDefaults {
                 pulse_width_us: value(pen, "/pulseWidth")?,
                 mopa_width_ns: value(pen, "/mopaPulse")?,
             };
@@ -195,7 +198,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
             let m = &p["laserParam"]["mopaPar"];
             let limits = &p["lmcExtParam"]["laserExtPara"]["laserExtParaMOPA"];
             s.fiber_power_map_percent = Some(value(m, "/powerMap")?);
-            s.g3_mo_timing = Some(G3MasterOscillatorTiming {
+            s.g3_mo_timing = Some(BslMasterOscillatorTiming {
                 open_us: value(m, "/moOnTime")?,
                 close_us: value(m, "/moOffTime")?,
                 leak_type: Some(value(m, "/leakType")?),
@@ -264,7 +267,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
         } else {
             let pwm = &p["laserParam"]["co2Par"];
             s.name = "Blue diode".into();
-            // Editor bounds from the G3 preset. The saved diode settings
+            // Editor bounds from the laser preset. The saved diode settings
             // supply a duty map but do not specify hardware frequency limits.
             s.frequency_khz_min = 30.0;
             s.frequency_khz_max = 200.0;
@@ -369,7 +372,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
                 trace("cover_input_bit", &format!("{base}.index"), None, Copied);
                 trace("cover_alarm_high", &format!("{base}.bLevel"), None, Copied);
             } else {
-                let selector = G3SourceSelector {
+                let selector = BslSourceSelector {
                     output_bit: bit,
                     active_high: high,
                 };
@@ -432,20 +435,20 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
                 draft.galvo.g3_lift_half_mm_pulses = Some(-(step as i32));
                 trace(
                     "g3_lift_half_mm_pulses",
-                    "axisZParExt.setting.pitchPulse / screwPitch × 0.5; measured Up sign for non-reversed G3 Z",
+                    "axisZParExt.setting.pitchPulse / screwPitch × 0.5; measured Up sign for non-reversed Z",
                     Some("pulses"),
                     Derived,
                 );
             }
         }
-        draft.provenance.push(G3FieldProvenance {
+        draft.provenance.push(BslFieldProvenance {
             field: format!("area.{color}.grid_sha256"),
             file: profile.grid_file.to_string_lossy().into_owned(),
             key: "SHA-256 of file bytes".into(),
             units: None,
             kind: Derived,
         });
-        areas[idx] = Some(G3AreaDraft {
+        areas[idx] = Some(BslAreaDraft {
             profile,
             grid_path: grid_path.to_string_lossy().into_owned(),
             lens_map,
@@ -469,7 +472,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
             let prefix = format!("sources.{gone}.");
             draft.unresolved.retain(|field| !field.starts_with(&prefix));
         }
-        // Two sources. Every G3 has a door input and a switch between them.
+        // Two sources. Every Gweike G3 has a door input and a switch between them.
         // Another laser may have neither: its jobs say so if they cannot
         // choose a source.
         None => {}
@@ -488,19 +491,19 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
         .map(|source| source.profile.work_area_mm)
         .fold(f64::INFINITY, f64::min);
     draft.galvo.field_height_mm = draft.galvo.field_width_mm;
-    draft.area = Some(G3AreaDrafts { red, blue });
+    draft.area = Some(BslAreaDrafts { red, blue });
     if let Some((folder, table)) = height_table(root) {
-        draft.provenance.push(G3FieldProvenance {
+        draft.provenance.push(BslFieldProvenance {
             field: "focus.height_table".into(),
             file: format!("ccd/{folder}/{HEIGHT_TABLE_FILE}"),
             key: "SHA-256 of file bytes".into(),
             units: None,
-            kind: G3ProvenanceKind::Derived,
+            kind: BslProvenanceKind::Derived,
         });
         draft.height_table = Some(table);
     }
     if let Some((folder, calibration)) = super::camera_calibration_in(root) {
-        draft.provenance.push(G3FieldProvenance {
+        draft.provenance.push(BslFieldProvenance {
             field: "camera.calibration".into(),
             file: format!(
                 "{}/{folder}/{}",
@@ -509,7 +512,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
             ),
             key: "SHA-256 of file bytes".into(),
             units: None,
-            kind: G3ProvenanceKind::Derived,
+            kind: BslProvenanceKind::Derived,
         });
         draft.camera_calibration = Some(calibration);
     }
@@ -519,12 +522,12 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
         .iter()
         .any(|source| source.kind == GalvoSourceKind::Fiber && !source.pulse_widths_ns.is_empty())
     {
-        draft.provenance.push(G3FieldProvenance {
+        draft.provenance.push(BslFieldProvenance {
             field: "sources.fiber.pulse_widths_ns".into(),
             file: "G3 User Manual".into(),
             key: "Printed page 25, G3 Pro/Ultra red-source material examples".into(),
             units: Some("ns".into()),
-            kind: G3ProvenanceKind::Copied,
+            kind: BslProvenanceKind::Copied,
         });
     }
     // The values this reader could not find are listed in `unresolved`, which
@@ -562,7 +565,7 @@ pub(super) mod tests {
     }
 
     /// A folder with a made-up correction table: its header and nothing else.
-    pub(in crate::ops::g3_setup) fn folder() -> tempfile::TempDir {
+    pub(in crate::ops::bsl_setup) fn folder() -> tempfile::TempDir {
         let root = tempfile::tempdir().unwrap();
         let mut grid = vec![0u8; 256];
         grid[..7].copy_from_slice(b"BSLCLDT");
@@ -577,7 +580,7 @@ pub(super) mod tests {
     }
 
     /// One source's settings: MOPA fiber for type 3, PWM diode for type 0.
-    pub(in crate::ops::g3_setup) fn settings(
+    pub(in crate::ops::bsl_setup) fn settings(
         laser_type: u32,
         field_mm: f64,
         door: bool,
@@ -615,7 +618,7 @@ pub(super) mod tests {
         })
     }
 
-    fn read(files: &[(&'static str, Value)]) -> ServiceResult<G3SetupDraft> {
+    fn read(files: &[(&'static str, Value)]) -> ServiceResult<BslSetupDraft> {
         let root = folder();
         read_folder(root.path(), &MadeUp(files.iter().cloned().collect()))
     }
@@ -774,7 +777,7 @@ pub(super) mod tests {
         let (message, found) = notes(read(&[("lcsparam.cfg", one(3, true, true))]).unwrap_err());
         assert_eq!(
             message,
-            "Reading the saved G3 setup: Both source records are required."
+            "Reading the saved galvo setup: Both source records are required."
         );
         assert_eq!(found.len(), 3);
         assert!(found[2].ends_with("not there"), "{found:?}");
@@ -782,13 +785,13 @@ pub(super) mod tests {
         let (message, found) = notes(read(&[("lcsparam.cfg", one(1, false, false))]).unwrap_err());
         assert_eq!(
             message,
-            "Reading the saved G3 setup: Unsupported laser mode 1."
+            "Reading the saved galvo setup: Unsupported laser mode 1."
         );
         assert!(found[1].contains("laser type 1"), "{found:?}");
         let (message, found) = notes(read(&[]).unwrap_err());
         assert_eq!(
             message,
-            "Reading the saved G3 setup: No settings file was found in this folder."
+            "Reading the saved galvo setup: No settings file was found in this folder."
         );
         assert_eq!(found[1], "lcsparam.cfg: not there");
     }
@@ -812,7 +815,7 @@ pub(super) mod tests {
             table.sha256,
             format!("{:x}", Sha256::digest(text.as_bytes()))
         );
-        // A second table leaves it open which camera is the G3's.
+        // A second table leaves it open which camera is the laser's.
         let other = cameras.join("other-camera");
         fs::create_dir_all(&other).unwrap();
         fs::write(other.join(HEIGHT_TABLE_FILE), text).unwrap();

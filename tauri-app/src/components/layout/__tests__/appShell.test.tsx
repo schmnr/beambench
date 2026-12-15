@@ -293,8 +293,8 @@ describe('AppShell workspace modes', () => {
 
   it('folds the Run left dock away for a galvo, which has no Move panel', () => {
     useMachineStore.setState({
-      activeProfileId: 'g3',
-      profiles: [makeMachineProfile({ id: 'g3', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
+      activeProfileId: 'bsl',
+      profiles: [makeMachineProfile({ id: 'bsl', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
     });
     useUiStore.setState({ workspaceMode: 'run' });
 

@@ -5,7 +5,7 @@ use beambench_common::machine::{JobProgress, JobState};
 use beambench_galvo::bsl::cover::DoorInput;
 use std::sync::atomic::{AtomicI32, AtomicUsize};
 
-pub(crate) struct PreparedG3Job {
+pub(crate) struct PreparedBslJob {
     pub(crate) plan: PreparedBslRun,
     pub(crate) encoded: beambench_galvo::bsl::native::EncodedJob,
     pub(crate) cover: DoorInput,
@@ -97,7 +97,7 @@ pub struct BslRuntimeJob {
 impl BslStatusSession {
     pub(crate) fn start_marking_job(
         &mut self,
-        job: PreparedG3Job,
+        job: PreparedBslJob,
         estimated: f64,
         ctx: &ServiceContext,
         generation: u64,
@@ -105,10 +105,10 @@ impl BslStatusSession {
         self.reap_wait();
         if self.state().0 != SessionState::Ready || self.wait.is_some() {
             return Err(ServiceError::invalid_state(
-                "The G3 must be idle before starting a job.",
+                "The laser must be idle before starting a job.",
             ));
         }
-        let PreparedG3Job {
+        let PreparedBslJob {
             plan: prepared,
             encoded,
             cover,
@@ -124,7 +124,7 @@ impl BslStatusSession {
         // lists themselves take.
         let estimated = estimated.max(prepared.estimated_secs());
         let timeout = Duration::try_from_secs_f64(estimated * 2.0 + 10.0)
-            .map_err(|_| ServiceError::invalid_input("Invalid G3 job time estimate."))?;
+            .map_err(|_| ServiceError::invalid_input("Invalid galvo job time estimate."))?;
         let port = self.port_path.clone();
         let estop = Arc::clone(&ctx.emergency_stop_generation);
         let shutdown = Arc::clone(&ctx.shutting_down);
@@ -147,7 +147,7 @@ impl BslStatusSession {
         // Only the validated packets and progress metadata are needed while running.
         drop(prepared);
         std::thread::Builder::new()
-            .name("g3-marking-job".into())
+            .name("bsl-marking-job".into())
             .spawn(move || {
                 let interrupted = std::cell::Cell::new(false);
                 let cancelled = || {
@@ -205,7 +205,9 @@ impl BslStatusSession {
                 }
                 drop(release);
             })
-            .map_err(|error| ServiceError::machine(format!("Starting G3 job worker: {error}")))?;
+            .map_err(|error| {
+                ServiceError::machine(format!("Starting galvo job worker: {error}"))
+            })?;
         self.marking_started = true;
         self.previous_inputs = None;
         self.cover_trial = None;
@@ -265,10 +267,10 @@ impl BslRuntimeJob {
 
     fn ask_pause(&mut self, on: bool) -> Result<JobProgress, String> {
         if !self.pause.allowed {
-            return Err("Pause is not available for the G3 yet.".into());
+            return Err("Pause is not available for the laser yet.".into());
         }
         if !matches!(self.progress.state, JobState::Running | JobState::Paused) {
-            return Err("No G3 job is running.".into());
+            return Err("No galvo job is running.".into());
         }
         self.pause.wanted.store(on, Ordering::Release);
         Ok(self.tick())
@@ -300,7 +302,7 @@ impl BslRuntimeJob {
                     self.progress.state = JobState::Failed;
                     self.progress.error_message = Some(match failure {
                         Ok(Err(message)) => message,
-                        _ => "G3 worker exited without confirming completion.".into(),
+                        _ => "Worker exited without confirming completion.".into(),
                     });
                 }
             }
@@ -325,8 +327,8 @@ impl BslRuntimeJob {
         self.progress()
     }
 
-    /// Tick on the connection the job runs on. A job the G3 has finished is
-    /// no longer marking, so lift, focus and frame can use the G3 again
+    /// Tick on the connection the job runs on. A job the laser has finished is
+    /// no longer marking, so lift, focus and frame can use the laser again
     /// without a Stop first.
     pub(crate) fn tick_on(&mut self, session: &mut BslStatusSession) -> JobProgress {
         let progress = self.tick();
@@ -343,7 +345,7 @@ impl BslRuntimeJob {
             JobState::Cancelled | JobState::Completed => Ok(progress),
             _ => Err(progress
                 .error_message
-                .unwrap_or_else(|| "G3 job shutdown is unconfirmed.".into())),
+                .unwrap_or_else(|| "Galvo job shutdown is unconfirmed.".into())),
         }
     }
 }
@@ -424,7 +426,7 @@ mod tests {
         assert_eq!((left, moves.len(), told.len()), (200, 0, 0));
         // A return that Stop or a fault ended part way reports where it got to.
         let (left, _, told, _) = settle(6400, true, false, |_| LiftMove {
-            left: Err("G3 lift step interrupted.".into()),
+            left: Err("Focus lift step interrupted.".into()),
             moved: Some(-1600),
         });
         assert_eq!(left, 4800);
@@ -448,7 +450,7 @@ mod tests {
     }
 
     #[test]
-    fn acknowledged_lines_cannot_complete_a_g3_job_without_a_worker_result() {
+    fn acknowledged_lines_cannot_complete_a_bsl_job_without_a_worker_result() {
         for disconnected_worker in [false, true] {
             let (worker, result) = mpsc::channel();
             let (cancel, _requests) = mpsc::channel();
@@ -471,9 +473,9 @@ mod tests {
             assert_eq!(progress.acknowledged_lines, progress.total_lines);
             assert_eq!(progress.state, JobState::Running);
             let message = if disconnected_worker {
-                "G3 worker exited without confirming completion."
+                "Worker exited without confirming completion."
             } else {
-                let error = "G3 disconnected during list execution. Stop unconfirmed.";
+                let error = "Laser disconnected during list execution. Stop unconfirmed.";
                 worker.send(Err(error.into())).unwrap();
                 error
             };
@@ -634,7 +636,7 @@ mod tests {
     fn a_paused_job_that_ends_is_no_longer_paused() {
         for (outcome, state) in [
             (
-                Err("G3 cover input IN8 is at its blocking level.".to_owned()),
+                Err("Cover input IN8 is at its blocking level.".to_owned()),
                 JobState::Failed,
             ),
             (Ok(JobState::Cancelled), JobState::Cancelled),
@@ -662,15 +664,15 @@ mod tests {
         assert!(!job.can_pause());
         assert_eq!(
             job.pause().unwrap_err(),
-            "Pause is not available for the G3 yet."
+            "Pause is not available for the laser yet."
         );
         assert!(!job.pause.wanted.load(Ordering::Acquire));
         assert_eq!(job.tick().state, JobState::Running);
     }
 
     #[test]
-    fn a_finished_g3_job_leaves_the_connection_idle() {
-        for outcome in [Ok(JobState::Completed), Err("G3 timed out.".to_owned())] {
+    fn a_finished_bsl_job_leaves_the_connection_idle() {
+        for outcome in [Ok(JobState::Completed), Err("Laser timed out.".to_owned())] {
             let idle = BoardStatus {
                 connected: true,
                 cache_ready: true,

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { machineService } from '../../../services/machineService';
-import { G3InputCheck } from '../G3InputCheck';
+import { BslInputCheck } from '../BslInputCheck';
 
 vi.mock('../../../services/machineService', () => ({ machineService: { readBslInputs: vi.fn(), observeBslCover: vi.fn() } }));
 const read = vi.mocked(machineService.readBslInputs);
@@ -19,12 +19,12 @@ function pair(mask: number, previous: number | null) {
   sample(mask, mask);
 }
 function show(coverInputBit?: number) {
-  render(<G3InputCheck coverInputBit={coverInputBit} />);
+  render(<BslInputCheck coverInputBit={coverInputBit} />);
   fireEvent.click(screen.getByText('Compare cover positions'));
 }
 afterEach(() => { cleanup(); read.mockReset(); observe.mockReset(); });
 
-describe('observed G3 cover positions', () => {
+describe('observed cover positions', () => {
   it.each([
     [7, 0xff, 0x7f, 0xff, '1 → 0 → 1', true],
     [7, 0xff, 0xef, 0xff, '1 → 1 → 1', false],
@@ -99,7 +99,7 @@ describe('observed G3 cover positions', () => {
     show();
     record(closed);
     await waitFor(() => expect(button(open).disabled).toBe(false));
-    record('Read G3 inputs');
+    record('Read inputs');
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByText('0x0000007f')).toBeTruthy();
     expect(button(open).disabled).toBe(true);

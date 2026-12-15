@@ -5,15 +5,15 @@ import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import { Button } from '../shared/Button';
 import { Tooltip } from '../shared/Tooltip';
-import { G3Autofocus } from './G3Autofocus';
-import { G3_CARD, G3_CARD_TITLE, G3_READOUT } from './g3Ui';
+import { BslAutofocus } from './BslAutofocus';
+import { BSL_CARD, BSL_CARD_TITLE, BSL_READOUT } from './bslUi';
 
 /**
- * Lift and autofocus for the G3. The lift position is the controller's own
+ * Lift and autofocus for the laser. The lift position is the controller's own
  * counter turned into millimetres with the profile's measured lift step, and
  * it is only read when asked: on a click, after a lift step or after autofocus.
  */
-export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses, canCenter }: {
+export function BslFocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses, canCenter }: {
   sources: { id: string; name?: string }[]; ready: boolean;
   canCenter?: boolean;
   zAxisIndex: number; liftHalfMmPulses?: number | null;
@@ -44,37 +44,37 @@ export function G3FocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses, canC
   // The profile's step is signed for an upward move, so a raised lift reads positive.
   const raisedMm = pulses !== null && liftHalfMmPulses ? pulses / (2 * liftHalfMmPulses) : null;
   const position = raisedMm === null
-    ? t('dialog.device_settings.g3_lift_not_read')
+    ? t('dialog.device_settings.bsl_lift_not_read')
     : `Z ${raisedMm.toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })} mm`;
   const liftUp = () => void read('up');
   const liftDown = () => void read('down');
-  return <section className={G3_CARD} aria-label={t('dialog.device_settings.g3_focus')}>
-    <h3 className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_focus')}</h3>
+  return <section className={BSL_CARD} aria-label={t('dialog.device_settings.bsl_focus')}>
+    <h3 className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_focus')}</h3>
     {liftHalfMmPulses != null && liftHalfMmPulses !== 0 && <div className="flex items-center justify-between gap-2">
       <div className="min-w-0">
-        <p className="text-bb-text-muted">{t('dialog.device_settings.g3_lift_position')}</p>
-        <p role="status" className={raisedMm === null ? 'text-bb-text-muted' : G3_READOUT}>{position}</p>
+        <p className="text-bb-text-muted">{t('dialog.device_settings.bsl_lift_position')}</p>
+        <p role="status" className={raisedMm === null ? 'text-bb-text-muted' : BSL_READOUT}>{position}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <Tooltip label={t('dialog.device_settings.g3_read_lift')}>
+        <Tooltip label={t('dialog.device_settings.bsl_read_lift')}>
           <Button className="w-bb-control !px-0" disabled={!ready || pending || measuring} onClick={() => void read()}
-            aria-label={t('dialog.device_settings.g3_read_lift')} icon={<RefreshCw size={14} aria-hidden />} />
+            aria-label={t('dialog.device_settings.bsl_read_lift')} icon={<RefreshCw size={14} aria-hidden />} />
         </Tooltip>
-        <Tooltip label={t('dialog.device_settings.g3_lift_up')}>
+        <Tooltip label={t('dialog.device_settings.bsl_lift_up')}>
           <Button className="w-bb-control !px-0" disabled={!ready || pending || measuring} onClick={liftUp}
-            aria-label={t('dialog.device_settings.g3_lift_up')} icon={<ChevronUp size={16} aria-hidden />} />
+            aria-label={t('dialog.device_settings.bsl_lift_up')} icon={<ChevronUp size={16} aria-hidden />} />
         </Tooltip>
-        <Tooltip label={t('dialog.device_settings.g3_lift_down')}>
+        <Tooltip label={t('dialog.device_settings.bsl_lift_down')}>
           <Button className="w-bb-control !px-0" disabled={!ready || pending || measuring} onClick={liftDown}
-            aria-label={t('dialog.device_settings.g3_lift_down')} icon={<ChevronDown size={16} aria-hidden />} />
+            aria-label={t('dialog.device_settings.bsl_lift_down')} icon={<ChevronDown size={16} aria-hidden />} />
         </Tooltip>
       </div>
     </div>}
     {liftHalfMmPulses != null && liftHalfMmPulses !== 0 && <p className="text-bb-text-muted">
-      {t('dialog.device_settings.g3_lift_step', { step: (0.5).toLocaleString(i18n.language) })}
+      {t('dialog.device_settings.bsl_lift_step', { step: (0.5).toLocaleString(i18n.language) })}
     </p>}
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-    <G3Autofocus onBusy={setMeasuring} canCenter={canCenter} sources={sources} ready={ready && !pending}
+    <BslAutofocus onBusy={setMeasuring} canCenter={canCenter} sources={sources} ready={ready && !pending}
       onMoved={liftHalfMmPulses ? () => void read() : undefined} />
   </section>;
 }

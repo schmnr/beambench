@@ -19,7 +19,7 @@ use beambench_service::ops::job_recovery::continue_job::{
     self, JobContinuePlan, JobRecoverySummary,
 };
 use beambench_service::ops::planning::SessionJobOptions;
-use beambench_service::ops::{discovery, g3_setup, machine, profiles};
+use beambench_service::ops::{bsl_setup, discovery, machine, profiles};
 use beambench_service::persist;
 use beambench_service::{ServiceContext, ServiceError};
 use tauri::State;
@@ -238,15 +238,15 @@ pub async fn list_lihuiyu_usb_devices() -> Result<serde_json::Value, String> {
     .map_err(|error| format!("USB controller enumeration task failed: {error}"))?
 }
 
-/// True where a G3 status read can work: everywhere, directly over USB.
+/// True where a status read can work: everywhere, directly over USB.
 #[tauri::command]
 pub fn bsl_status_available() -> bool {
     discovery::bsl_status_available()
 }
 
 #[tauri::command]
-pub fn g3_work_light_configured() -> bool {
-    discovery::g3_work_light_configured()
+pub fn bsl_work_light_configured() -> bool {
+    discovery::bsl_work_light_configured()
 }
 
 /// Linux: install the rule that lets this user open laser controllers over
@@ -260,14 +260,14 @@ pub async fn allow_usb_access() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn set_g3_work_light(
+pub async fn set_bsl_work_light(
     svc: State<'_, Arc<ServiceContext>>,
-    level: discovery::G3WorkLight,
+    level: discovery::BslWorkLight,
 ) -> Result<(), String> {
     let svc = Arc::clone(svc.inner());
-    tauri::async_runtime::spawn_blocking(move || discovery::set_session_g3_work_light(&svc, level))
+    tauri::async_runtime::spawn_blocking(move || discovery::set_session_bsl_work_light(&svc, level))
         .await
-        .map_err(|e| format!("G3 work-light task failed: {e}"))?
+        .map_err(|e| format!("Work-light task failed: {e}"))?
         .map_err(String::from)
 }
 
@@ -302,19 +302,19 @@ pub async fn rehearse_bsl_frame(
 }
 
 #[tauri::command]
-pub async fn center_g3_mirrors(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
+pub async fn center_bsl_mirrors(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
     let svc = Arc::clone(svc.inner());
     let generation = svc
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || discovery::center_g3_mirrors(&svc, generation))
+    tauri::async_runtime::spawn_blocking(move || discovery::center_bsl_mirrors(&svc, generation))
         .await
         .map_err(|error| error.to_string())?
         .map_err(String::from)
 }
 
 #[tauri::command]
-pub async fn preview_g3_frame(
+pub async fn preview_bsl_frame(
     project_id: Uuid,
     frame_mode: Option<String>,
     frame_id: Option<Uuid>,
@@ -330,7 +330,7 @@ pub async fn preview_g3_frame(
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::planning::preview_g3_frame(
+        beambench_service::ops::planning::preview_bsl_frame(
             &svc, project_id, shape, generation, frame_id, &selection,
         )
     })
@@ -365,19 +365,19 @@ pub async fn update_bsl_frame(
     .map_err(String::from)
 }
 
-/// Frame a generated material or interval test on the G3 with its
+/// Frame a generated material or interval test on the laser with its
 /// positioning light. Returns when framing is stopped. It lives here, next
-/// to `preview_g3_frame`, because it holds the laser until then and is not
+/// to `preview_bsl_frame`, because it holds the laser until then and is not
 /// one of the short test workflows.
 #[tauri::command]
-pub async fn quality_test_g3_frame(
+pub async fn quality_test_bsl_frame(
     request: beambench_core::QualityTestRequest,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), beambench_core::QualityTestError> {
     let svc = Arc::clone(svc.inner());
     let launch = beambench_service::ops::quality_test::QualityTestLaunch::capture(&svc);
     tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::workflows::quality_test::quality_test_g3_frame(
+        beambench_service::ops::workflows::quality_test::quality_test_bsl_frame(
             &svc, request, launch,
         )
     })
@@ -397,7 +397,7 @@ pub async fn check_bsl_stop(
         .load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || discovery::check_bsl_stop(&svc, generation))
         .await
-        .map_err(|e| format!("G3 Stop check failed: {e}"))?
+        .map_err(|e| format!("Stop check failed: {e}"))?
         .map_err(String::from)
 }
 
@@ -408,59 +408,59 @@ pub async fn read_bsl_axes(
     let svc = Arc::clone(svc.inner());
     tauri::async_runtime::spawn_blocking(move || discovery::read_session_bsl_axes(&svc))
         .await
-        .map_err(|error| format!("G3 axis read failed: {error}"))?
+        .map_err(|error| format!("Axis read failed: {error}"))?
         .map_err(String::from)
 }
 
 #[tauri::command]
-pub async fn autofocus_g3(
+pub async fn autofocus_bsl(
     svc: State<'_, Arc<ServiceContext>>,
     source: String,
 ) -> Result<discovery::FocusResult, String> {
     let svc = Arc::clone(svc.inner());
     let request = discovery::FocusRequest::capture(&svc).map_err(String::from)?;
-    tauri::async_runtime::spawn_blocking(move || discovery::autofocus_g3(&svc, &source, request))
+    tauri::async_runtime::spawn_blocking(move || discovery::autofocus_bsl(&svc, &source, request))
         .await
-        .map_err(|e| format!("G3 autofocus failed: {e}"))?
+        .map_err(|e| format!("Autofocus failed: {e}"))?
         .map_err(String::from)
 }
 
 /// Save where the focus spot is now as one source's focus position.
 #[tauri::command]
-pub async fn save_g3_focus(
+pub async fn save_bsl_focus(
     svc: State<'_, Arc<ServiceContext>>,
     source: String,
 ) -> Result<discovery::FocusReferenceStatus, String> {
     let svc = Arc::clone(svc.inner());
     let request = discovery::FocusRequest::capture(&svc).map_err(String::from)?;
-    tauri::async_runtime::spawn_blocking(move || discovery::save_g3_focus(&svc, &source, request))
+    tauri::async_runtime::spawn_blocking(move || discovery::save_bsl_focus(&svc, &source, request))
         .await
-        .map_err(|e| format!("Saving the G3 focus position failed: {e}"))?
+        .map_err(|e| format!("Saving the focus position failed: {e}"))?
         .map_err(String::from)
 }
 
-/// Place the G3 camera picture on the bed by framing one outline and
+/// Place the laser's own camera picture on the bed by framing one outline and
 /// finding it in the camera.
 #[tauri::command]
-pub async fn align_g3_camera(
+pub async fn align_bsl_camera(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<beambench_common::CameraAlignment, String> {
     let svc = Arc::clone(svc.inner());
     let generation = svc
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || discovery::align_g3_camera(&svc, generation))
+    tauri::async_runtime::spawn_blocking(move || discovery::align_bsl_camera(&svc, generation))
         .await
-        .map_err(|e| format!("Aligning the G3 camera failed: {e}"))?
+        .map_err(|e| format!("Aligning the laser's own camera failed: {e}"))?
         .map_err(String::from)
 }
 
-/// Which sources of the active G3 have a saved focus position.
+/// Which sources of the active laser have a saved focus position.
 #[tauri::command]
-pub async fn g3_focus_reference(
+pub async fn bsl_focus_reference(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<discovery::FocusReferenceStatus, String> {
-    discovery::g3_focus_reference(&svc).map_err(String::from)
+    discovery::bsl_focus_reference(&svc).map_err(String::from)
 }
 
 #[tauri::command]
@@ -474,7 +474,7 @@ pub async fn step_bsl_lift(
         .load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || discovery::step_bsl_lift(&svc, up, generation))
         .await
-        .map_err(|e| format!("G3 lift step failed: {e}"))?
+        .map_err(|e| format!("Focus lift step failed: {e}"))?
         .map_err(String::from)
 }
 
@@ -490,7 +490,7 @@ pub async fn observe_bsl_cover(
         discovery::observe_cover(&svc, position, input_bit, comparison_id)
     })
     .await
-    .map_err(|e| format!("G3 cover reading failed: {e}"))?
+    .map_err(|e| format!("Cover reading failed: {e}"))?
     .map_err(String::from)
 }
 
@@ -501,7 +501,7 @@ pub async fn read_bsl_inputs(
     let svc = Arc::clone(svc.inner());
     tauri::async_runtime::spawn_blocking(move || discovery::read_bsl_inputs(&svc))
         .await
-        .map_err(|e| format!("G3 input read failed: {e}"))?
+        .map_err(|e| format!("Input read failed: {e}"))?
         .map_err(String::from)
 }
 
@@ -900,108 +900,111 @@ pub fn delete_machine_profile(
     profiles::delete_profile(&svc, profile_id).map_err(Into::into)
 }
 
-/// Runs a G3 setup step off the main thread: the steps read files and wait
+/// Runs a galvo setup step off the main thread: the steps read files and wait
 /// for the settings lock.
-async fn g3_setup_task<T: Send + 'static>(
+async fn bsl_setup_task<T: Send + 'static>(
     svc: &State<'_, Arc<ServiceContext>>,
     step: impl FnOnce(&ServiceContext) -> Result<T, ServiceError> + Send + 'static,
 ) -> Result<T, String> {
     let svc = svc.inner().clone();
     tauri::async_runtime::spawn_blocking(move || step(&svc).map_err(Into::into))
         .await
-        .map_err(|error| format!("G3 setup failed: {error}"))?
+        .map_err(|error| format!("Galvo setup failed: {error}"))?
 }
 
-fn log_g3_added(saved: &Result<MachineProfile, String>, kind: &str) {
+fn log_bsl_added(saved: &Result<MachineProfile, String>, kind: &str) {
     match saved {
-        Ok(profile) => tracing::info!(profile = %profile.id, kind, "G3 setup added a machine"),
-        Err(error) => tracing::warn!(%error, kind, "G3 setup could not add a machine"),
+        Ok(profile) => tracing::info!(profile = %profile.id, kind, "Galvo setup added a machine"),
+        Err(error) => tracing::warn!(%error, kind, "Galvo setup could not add a machine"),
     }
 }
 
-/// Look for a G3's saved settings on this computer.
+/// Look for a galvo laser's saved settings on this computer.
 #[tauri::command]
-pub async fn discover_g3_setup(
+pub async fn discover_bsl_setup(
     svc: State<'_, Arc<ServiceContext>>,
-) -> Result<g3_setup::G3SetupCandidates, String> {
-    let found = g3_setup_task(&svc, g3_setup::discover_g3_setup).await;
+) -> Result<bsl_setup::BslSetupCandidates, String> {
+    let found = bsl_setup_task(&svc, bsl_setup::discover_bsl_setup).await;
     match &found {
         Ok(found) => tracing::info!(
             import_supported = found.import_supported,
             saved_settings = found.parameter_roots.len(),
-            "G3 setup opened"
+            "Galvo setup opened"
         ),
-        Err(error) => tracing::warn!(%error, "G3 setup could not start"),
+        Err(error) => tracing::warn!(%error, "Galvo setup could not start"),
     }
     found
 }
 
-/// Read one G3's saved settings into a draft. Nothing is saved.
+/// Read one laser's saved settings into a draft. Nothing is saved.
 #[tauri::command]
-pub async fn inspect_g3_import(
-    selection: g3_setup::G3SetupSelection,
+pub async fn inspect_bsl_import(
+    selection: bsl_setup::BslSetupSelection,
     svc: State<'_, Arc<ServiceContext>>,
-) -> Result<g3_setup::G3SetupDraft, String> {
-    g3_setup_task(&svc, move |ctx| g3_setup::inspect_g3_import(ctx, selection)).await
+) -> Result<bsl_setup::BslSetupDraft, String> {
+    bsl_setup_task(&svc, move |ctx| {
+        bsl_setup::inspect_bsl_import(ctx, selection)
+    })
+    .await
 }
 
-/// Read the connected G3's own settings from the laser into a draft. Nothing
+/// Read the connected laser's own settings from the laser into a draft. Nothing
 /// is saved.
 #[tauri::command]
-pub async fn read_g3_from_board(
+pub async fn read_bsl_from_board(
     svc: State<'_, Arc<ServiceContext>>,
-) -> Result<g3_setup::G3SetupDraft, String> {
-    let read = g3_setup_task(&svc, g3_setup::read_g3_from_board).await;
+) -> Result<bsl_setup::BslSetupDraft, String> {
+    let read = bsl_setup_task(&svc, bsl_setup::read_bsl_from_board).await;
     match &read {
         Ok(draft) => tracing::info!(
             sources = draft.galvo.sources.len(),
-            "G3 setup read the laser's own settings"
+            "Galvo setup read the laser's own settings"
         ),
-        Err(error) => tracing::warn!(%error, "G3 setup could not read the laser's own settings"),
+        Err(error) => tracing::warn!(%error, "Galvo setup could not read the laser's own settings"),
     }
     read
 }
 
-/// Save a reviewed draft as a new, active G3 machine.
+/// Save a reviewed draft as a new, active galvo machine.
 #[tauri::command]
-pub async fn apply_g3_import(
-    draft: g3_setup::G3SetupDraft,
+pub async fn apply_bsl_import(
+    draft: bsl_setup::BslSetupDraft,
     name: String,
     other_machine: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
     let other = other_machine.unwrap_or(false);
-    let saved = g3_setup_task(&svc, move |svc| {
-        g3_setup::apply_g3_import(svc, draft, name, other)
+    let saved = bsl_setup_task(&svc, move |svc| {
+        bsl_setup::apply_bsl_import(svc, draft, name, other)
     })
     .await;
-    log_g3_added(&saved, "imported");
+    log_bsl_added(&saved, "imported");
     saved
 }
 
-/// Add a named G3 with standard values and make it the active machine.
+/// Add a named galvo laser with standard values and make it the active machine.
 #[tauri::command]
-pub async fn add_basic_g3(
+pub async fn add_basic_bsl(
     name: String,
     other_machine: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
     let other = other_machine.unwrap_or(false);
-    let saved = g3_setup_task(&svc, move |svc| g3_setup::add_basic_g3(svc, name, other)).await;
-    log_g3_added(&saved, "standard values");
+    let saved = bsl_setup_task(&svc, move |svc| bsl_setup::add_basic_bsl(svc, name, other)).await;
+    log_bsl_added(&saved, "standard values");
     saved
 }
 
 /// Runs off the main thread: it waits for the settings lock.
 #[tauri::command]
-pub async fn set_g3_door_check(
+pub async fn set_bsl_door_check(
     profile_id: MachineProfileId,
     enabled: bool,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<MachineProfile, String> {
     let svc = svc.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        profiles::set_g3_door_check(&svc, profile_id, enabled).map_err(Into::into)
+        profiles::set_bsl_door_check(&svc, profile_id, enabled).map_err(Into::into)
     })
     .await
     .map_err(|error| format!("Saving the door check setting failed: {error}"))?

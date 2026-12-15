@@ -25,7 +25,7 @@ import { NumberInput } from '../shared/NumberInput';
 import { Select } from '../shared/Select';
 import { Toggle } from '../shared/Toggle';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
-import { G3_CARD, G3_CARD_TITLE } from './g3Ui';
+import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
 
 const FIELD_WIDTH = 'w-24';
 const AXES: CylinderCorrection['axis'][] = ['x', 'y'];
@@ -68,9 +68,9 @@ export function CylinderCorrectionCard({ project, profile, displayUnit, disabled
   const title = t('panels.machine.laser.cylinder_title');
 
   return (
-    <section className={G3_CARD} aria-label={title} data-testid="cylinder-correction">
+    <section className={BSL_CARD} aria-label={title} data-testid="cylinder-correction">
       <div className="flex items-center justify-between gap-2">
-        <h3 className={G3_CARD_TITLE}>{title}</h3>
+        <h3 className={BSL_CARD_TITLE}>{title}</h3>
         <ToggleSwitch role="switch" active={enabled} disabled={disabled} aria-label={title}
           describedBy={noteId} testId="cylinder-correction-switch"
           onClick={() => update({ enabled: !enabled })} />

@@ -107,7 +107,7 @@ describe('Design parity: right column (section 1)', () => {
   it('1 the picker follows the machine: galvo panels list differs from a gantry', async () => {
     await renderDesign(() => {
       lineLayer();
-      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'g3' });
+      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'bsl' });
       useUiStore.setState((s) => ({
         panelLayout: { ...s.panelLayout, columnRatios: { ...s.panelLayout.columnRatios, right: [0.5, 0.5, 0] } },
       }));

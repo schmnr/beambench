@@ -4,7 +4,7 @@ use beambench_galvo::bsl::calibration::{AreaProfile, GridCorrection};
 use serde::Deserialize;
 use std::path::Path;
 
-/// The lens settings of each source. A G3 has both. A laser with one source
+/// The lens settings of each source. A Gweike G3 has both. A laser with one source
 /// has the one that matches its kind: `red` for a fiber, `blue` for a diode.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,7 +57,7 @@ impl SourceGrids {
         self.red.iter().chain(&self.blue)
     }
 
-    /// The lens settings an outline is traced with: the diode's on a G3, and
+    /// The lens settings an outline is traced with: the diode's on a Gweike G3, and
     /// the only source's on a laser that has one.
     pub(crate) fn framing(&self) -> ServiceResult<&GridCorrection> {
         self.blue
@@ -168,7 +168,7 @@ mod tests {
             grids.framing().unwrap(),
             grids.red.as_ref().unwrap()
         ));
-        // On a G3 the outline is traced with the diode's settings.
+        // On a Gweike G3 the outline is traced with the diode's settings.
         let both = read_source_grids(&area(folder.path(), &["red", "blue"])).unwrap();
         assert!(std::ptr::eq(
             both.framing().unwrap(),
@@ -207,7 +207,7 @@ mod tests {
         let Err(error) = read_source_grids(&path) else {
             panic!("a damaged lens map was accepted");
         };
-        assert!(error.message.contains("Blue source: Invalid G3 lens map"));
+        assert!(error.message.contains("Blue source: Invalid lens map"));
         assert!(!has_lens_maps(&folder.path().join("missing.json")));
     }
 }

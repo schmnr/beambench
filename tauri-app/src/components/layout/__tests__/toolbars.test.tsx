@@ -315,8 +315,8 @@ describe('MainToolbar', () => {
 
   it('leaves Laser Position and macro buttons off the toolbar for a galvo', () => {
     useMachineStore.setState({
-      activeProfileId: 'g3',
-      profiles: [makeMachineProfile({ id: 'g3', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
+      activeProfileId: 'bsl',
+      profiles: [makeMachineProfile({ id: 'bsl', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
     });
     useMacroStore.setState({
       macros: [{ id: 'macro-1', name: 'Home All', description: '', commands: ['G28'], show_in_toolbar: true }],

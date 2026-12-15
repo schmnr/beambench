@@ -1,14 +1,14 @@
 pub use crate::bsl_runtime::autofocus::{
-    FocusReferenceStatus, FocusRequest, FocusResult, autofocus_g3,
-    complete_focus_frame as complete_g3_focus_frame, g3_focus_reference, save_g3_focus,
+    FocusReferenceStatus, FocusRequest, FocusResult, autofocus_bsl, bsl_focus_reference,
+    complete_focus_frame as complete_bsl_focus_frame, save_bsl_focus,
 };
-pub use crate::bsl_runtime::camera_align::align_g3_camera;
+pub use crate::bsl_runtime::camera_align::align_bsl_camera;
 pub use crate::bsl_runtime::cover::{
     CoverInputStatus, CoverObservation, CoverPosition, inspect_cover, observe_cover,
 };
 pub use crate::bsl_runtime::{
-    InputReading, center_g3_mirrors, read_axes as read_session_bsl_axes,
-    read_inputs as read_bsl_inputs, set_work_light as set_session_g3_work_light,
+    InputReading, center_bsl_mirrors, read_axes as read_session_bsl_axes,
+    read_inputs as read_bsl_inputs, set_work_light as set_session_bsl_work_light,
     step_lift as step_bsl_lift,
 };
 pub use crate::bsl_runtime::{
@@ -29,7 +29,7 @@ pub use beambench_galvo::bsl::sdk::{
     status_available as bsl_status_available,
 };
 pub use beambench_galvo::bsl::work_light::{
-    G3WorkLight, configured as g3_work_light_configured, set_g3_work_light,
+    BslWorkLight, configured as bsl_work_light_configured, set_bsl_work_light,
 };
 use beambench_galvo::usb_identity::{GalvoUsbBoardHint, GalvoUsbIdentity};
 use beambench_serial::list_available_ports;
@@ -72,7 +72,7 @@ fn bsl_candidate_with_sdk(board: GalvoUsbIdentity, can_read: bool) -> Option<Dis
     candidate.identity.display_name = "BSL-family USB device (04b4:1004)".into();
     candidate.identity.vendor_id = Some(board.vendor_id);
     candidate.identity.product_id = Some(board.product_id);
-    // The USB identifier is shared. It cannot identify a G3 model or
+    // The USB identifier is shared. It cannot identify a galvo laser model or
     // supply machine settings for a physical profile.
     candidate.status_text = status;
     if can_monitor {

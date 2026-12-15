@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight, Crosshair, Focus, Save } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
-import type { G3FocusReference } from '../../types/machine';
+import type { BslFocusReference } from '../../types/machine';
 import { focusCalibration } from './focusCapabilities';
 import { Button } from '../shared/Button';
-import { G3_SUMMARY, G3_SUMMARY_CARET, withFocusCamera } from './g3Ui';
+import { BSL_SUMMARY, BSL_SUMMARY_CARET, withFocusCamera } from './bslUi';
 
 type Result = { text: string; failed: boolean } | null;
 
@@ -14,7 +14,7 @@ type Result = { text: string; failed: boolean } | null;
  * Autofocus, and saving the position it returns to. Autofocus brings the lift
  * back to where the focus spot was when the source's position was saved.
  */
-export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false }: {
+export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = false }: {
   sources: { id: string; name?: string }[]; ready: boolean;
   // Called after a run that may have moved the lift, whether it succeeded or not.
   onMoved?(): void;
@@ -27,7 +27,7 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
   const [saveResult, setSaveResult] = useState<Result>(null);
   const [referenceError, setReferenceError] = useState('');
   // Keep automatic movement unavailable until the selected source is known.
-  const [reference, setReference] = useState<G3FocusReference | null>(null);
+  const [reference, setReference] = useState<BslFocusReference | null>(null);
   const [open, setOpen] = useState(false);
   // Counts saves, so an older answer never replaces what a save just reported.
   const saves = useRef(0);
@@ -40,7 +40,7 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
     const asked = saves.current;
     void (async () => {
       try {
-        const found = await machineService.g3FocusReference();
+        const found = await machineService.bslFocusReference();
         if (current && saves.current === asked) {
           setReference(found);
           setReferenceError('');
@@ -65,7 +65,7 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
     setResult(null);
     setSaveResult(null);
     try {
-      await machineService.centerG3Mirrors();
+      await machineService.centerBslMirrors();
       setResult({ text: t('panels.machine.camera.center_ack'), failed: false });
     } catch (e) {
       setResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
@@ -82,7 +82,7 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
     setSaveResult(null);
     setResult(null);
     try {
-      const report = await withFocusCamera(() => machineService.autofocusG3(source.id));
+      const report = await withFocusCamera(() => machineService.autofocusBsl(source.id));
       const error = Math.abs(report.residual_mm).toLocaleString(i18n.language, { maximumFractionDigits: 2 });
       const check = report.pilot_check ?? 'unconfirmed';
       const reference = t('panels.machine.camera.focus_reference_result', { source: name(source), error });
@@ -106,7 +106,7 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
     setResult(null);
     setSaveResult(null);
     try {
-      const now = await withFocusCamera(() => machineService.saveG3Focus(source.id));
+      const now = await withFocusCamera(() => machineService.saveBslFocus(source.id));
       saves.current += 1;
       setReference(now);
       setSaveResult({ text: t('panels.machine.camera.focus_saved', { source: name(source) }), failed: false });
@@ -152,8 +152,8 @@ export function G3Autofocus({ sources, ready, onMoved, onBusy, canCenter = false
     </p>
     <details className="group space-y-1.5" open={open || noneSaved}
       onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className={G3_SUMMARY}>
-        <ChevronRight size={12} aria-hidden className={G3_SUMMARY_CARET} />
+      <summary className={BSL_SUMMARY}>
+        <ChevronRight size={12} aria-hidden className={BSL_SUMMARY_CARET} />
         {t('panels.machine.camera.focus_position')}
       </summary>
       <p className="text-bb-text-muted">{t('panels.machine.camera.focus_position_help')}</p>

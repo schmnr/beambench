@@ -10,9 +10,9 @@ it('reads the live board only on request and replaces a previous success with th
     .mockResolvedValueOnce({ connected: true, cache_ready: true, free_4k_blocks: 255, list_state: 'paused' })
     .mockRejectedValueOnce(new Error('USB board disconnected'));
   const view = render(<BslUsbInspection hasSdk={false} />);
-  expect(screen.queryByRole('button', { name: 'Read G3 board status' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Read board status' })).toBeNull();
   view.rerender(<BslUsbInspection hasSdk />);
-  const button = screen.getByRole('button', { name: 'Read G3 board status' });
+  const button = screen.getByRole('button', { name: 'Read board status' });
   expect(read).not.toHaveBeenCalled();
   fireEvent.click(button);
   const status = await screen.findByRole('status');
@@ -28,7 +28,7 @@ it('does not report idle lists when the controller is disconnected', async () =>
     connected: false, cache_ready: true, free_4k_blocks: 255, list_state: null,
   });
   render(<BslUsbInspection hasSdk />);
-  fireEvent.click(screen.getByRole('button', { name: 'Read G3 board status' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read board status' }));
   const status = await screen.findByRole('status');
   expect(status.textContent).toContain('disconnected');
   expect(status.textContent).not.toContain('idle');

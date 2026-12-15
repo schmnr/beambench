@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 describe('CutSettingsEditor', () => {
-  it('displays fractional G3 power and commits the complete value once', () => {
+  it('displays fractional power and commits the complete value once', () => {
     const layer = makeLayer();
     const first = layer.entries[0];
     first.power_percent = 0.09;
@@ -596,7 +596,7 @@ describe('CutSettingsEditor', () => {
     expect(screen.queryByText('Z Offset (mm)')).toBeNull();
   });
 
-  it('saves a G3 simulation offset with machine Z movement disabled', () => {
+  it('saves a simulation offset with machine Z movement disabled', () => {
     const layer = makeLayer();
     const updateCutEntry = vi.fn().mockResolvedValue(true);
     const profile = makeMachineProfile({

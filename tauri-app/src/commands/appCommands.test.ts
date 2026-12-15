@@ -197,8 +197,8 @@ describe('app command bridge', () => {
     useMachineStore.setState({
       sessionState: 'ready',
       machineStatus: { ...initialMachineState.machineStatus, run_state: 'idle' } as never,
-      activeProfileId: 'g3',
-      profiles: [makeMachineProfile({ id: 'g3', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
+      activeProfileId: 'bsl',
+      profiles: [makeMachineProfile({ id: 'bsl', galvo: { field_width_mm: 110, field_height_mm: 110 } as never })],
     });
     const enabled = (id: string) => [...getAppCommandState().items].reverse().find((item) => item.id === id)?.enabled;
 

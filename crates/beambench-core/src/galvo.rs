@@ -24,14 +24,14 @@ pub enum GalvoSourceKind {
 /// The paired pulse fields in this source's saved factory pens. A layer
 /// replaces the field that controls its selected source.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct G3PenPulseDefaults {
+pub struct BslPenPulseDefaults {
     pub pulse_width_us: f64,
     pub mopa_width_ns: u16,
 }
 
 /// the factory software's saved MOPA master oscillator opening and closing delays, in microseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3MasterOscillatorTiming {
+pub struct BslMasterOscillatorTiming {
     pub open_us: u32,
     pub close_us: u32,
     /// the factory software's saved MOPA leakType. Earlier profiles contain only the delays.
@@ -62,16 +62,16 @@ pub struct GalvoSource {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fiber_power_map_percent: Option<[f64; 11]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub g3_pen_pulses: Option<G3PenPulseDefaults>,
+    pub g3_pen_pulses: Option<BslPenPulseDefaults>,
     /// LCS2 laserType saved by factory for this physical source.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_laser_mode: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub g3_mo_timing: Option<G3MasterOscillatorTiming>,
+    pub g3_mo_timing: Option<BslMasterOscillatorTiming>,
 }
 
 impl GalvoSource {
-    /// Keep the imported range intact. Native G3 lists also require the
+    /// Keep the imported range intact. Native lists also require the
     /// saved fiber pen duration to fit in one repetition period.
     pub fn max_job_frequency_khz(&self) -> f64 {
         if self.kind == GalvoSourceKind::Fiber
@@ -181,28 +181,28 @@ impl GalvoTiming {
     }
 }
 
-/// the factory software's enabled source-output assignment for this G3.
+/// the factory software's enabled source-output assignment for this laser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3SourceSelector {
+pub struct BslSourceSelector {
     /// Zero-based output index in the controller's 32-bit port word.
     pub output_bit: u8,
     /// The configured active level (the factory GPO's bLevel flag).
     pub active_high: bool,
 }
 
-/// How a value reached a G3 profile during setup.
+/// How a value reached a galvo profile during setup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum G3ProvenanceKind {
+pub enum BslProvenanceKind {
     /// Taken unchanged from the machine's saved settings.
     Copied,
     /// Calculated from saved settings.
     Derived,
 }
 
-/// Where one value of a G3 profile came from.
+/// Where one value of a galvo profile came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3FieldProvenance {
+pub struct BslFieldProvenance {
     /// The profile field, such as `g3_lift_half_mm_pulses`.
     pub field: String,
     /// File name the value was read from, without its folder.
@@ -211,18 +211,18 @@ pub struct G3FieldProvenance {
     pub key: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<String>,
-    pub kind: G3ProvenanceKind,
+    pub kind: BslProvenanceKind,
 }
 
-/// What G3 setup recorded when it filled a profile from the machine's own
+/// What galvo setup recorded when it filled a profile from the machine's own
 /// saved settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct G3ImportRecord {
+pub struct BslImportRecord {
     pub schema_version: u32,
     /// RFC 3339 time of the import.
     pub imported_at: String,
     #[serde(default)]
-    pub provenance: Vec<G3FieldProvenance>,
+    pub provenance: Vec<BslFieldProvenance>,
     /// Profile fields setup looked for and did not find.
     #[serde(default)]
     pub unresolved: Vec<String>,
@@ -251,14 +251,14 @@ pub struct GalvoProfileSettings {
     /// the cover. Jobs then start and run whatever the door input reads.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cover_check_disabled: bool,
-    /// Zero-based extension axis assigned to Z by this G3's saved configuration.
+    /// Zero-based extension axis assigned to Z by this laser's saved configuration.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_z_axis_index: Option<u8>,
     /// Signed SDK pulse count for a verified 0.5 mm upward lift step on this profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_lift_half_mm_pulses: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub g3_source_selector: Option<G3SourceSelector>,
+    pub g3_source_selector: Option<BslSourceSelector>,
     pub sources: Vec<GalvoSource>,
     pub timing: GalvoTiming,
     /// Offset of the framing pointer from the marking beam.
@@ -268,13 +268,13 @@ pub struct GalvoProfileSettings {
     /// chose one. The file itself is never copied into a profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub correction_file: Option<String>,
-    /// This G3's lens settings file on this computer, written by G3 setup.
+    /// This laser's lens settings file on this computer, written by galvo setup.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_area_profile: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub g3_import: Option<G3ImportRecord>,
+    pub g3_import: Option<BslImportRecord>,
     /// The owner said this laser is not a Gweike G3. It has the same board,
-    /// and Beam Bench has been run on a G3 only, so it counts as Experimental.
+    /// and Beam Bench has been run on a Gweike G3 only, so it counts as Experimental.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub other_bsl_machine: bool,
     /// Distance from the scan head's mirrors down to the surface in focus,
@@ -469,7 +469,7 @@ impl GalvoProfileSettings {
                 && (!(0.021..=1365.0).contains(&pen.pulse_width_us) || pen.mopa_width_ns == 0)
             {
                 return Err(invalid(
-                    "the saved G3 pen pulse widths are outside the SDK ranges",
+                    "the saved pen pulse widths are outside the SDK ranges",
                 ));
             }
             if let Some(map) = &source.pwm_duty_map_percent
@@ -594,11 +594,11 @@ pub enum GalvoSettingsError {
     InvalidMirrorDistance,
     #[error("the galvo cover input bit must be between 0 and 31")]
     InvalidCoverInput,
-    #[error("the G3 Z axis index must be 0 or 1")]
+    #[error("the Z axis index must be 0 or 1")]
     InvalidZAxisIndex,
-    #[error("a calibrated G3 lift step requires a Z axis and 1 to 6400 signed pulses")]
+    #[error("a calibrated focus lift step requires a Z axis and 1 to 6400 signed pulses")]
     InvalidLiftStep,
-    #[error("the G3 source output bit must be between 0 and 31")]
+    #[error("the source output bit must be between 0 and 31")]
     InvalidSourceOutput,
     #[error("galvo timing value `{field}` is not valid")]
     InvalidTiming { field: &'static str },
@@ -697,7 +697,7 @@ mod tests {
     fn fiber_frequency_limit_fits_the_saved_pulse_after_round_trip() {
         let mut source = GalvoSource {
             frequency_khz_max: 1000.,
-            g3_pen_pulses: Some(G3PenPulseDefaults {
+            g3_pen_pulses: Some(BslPenPulseDefaults {
                 pulse_width_us: 1.9,
                 mopa_width_ns: 100,
             }),
@@ -711,7 +711,7 @@ mod tests {
     }
 
     #[test]
-    fn g3_master_oscillator_timing_preserves_explicit_zero_and_requires_both_delays() {
+    fn bsl_master_oscillator_timing_preserves_explicit_zero_and_requires_both_delays() {
         let legacy: GalvoSource = serde_json::from_str("{}").unwrap();
         assert_eq!(legacy.g3_mo_timing, None);
         assert!(
@@ -787,22 +787,22 @@ mod tests {
     }
 
     #[test]
-    fn g3_setup_fields_round_trip_and_are_absent_by_default() {
+    fn bsl_setup_fields_round_trip_and_are_absent_by_default() {
         let json = serde_json::to_string(&GalvoProfileSettings::default()).unwrap();
         for key in ["g3_area_profile", "g3_import"] {
             assert!(!json.contains(key), "{key} is written only when set");
         }
         let profile = GalvoProfileSettings {
             g3_area_profile: Some("/data/g3/one/area.json".to_owned()),
-            g3_import: Some(G3ImportRecord {
+            g3_import: Some(BslImportRecord {
                 schema_version: 1,
                 imported_at: "2026-12-09T10:00:00Z".to_owned(),
-                provenance: vec![G3FieldProvenance {
+                provenance: vec![BslFieldProvenance {
                     field: "g3_lift_half_mm_pulses".to_owned(),
                     file: "made-up.cfg".to_owned(),
                     key: "lift.step".to_owned(),
                     units: Some("pulses".to_owned()),
-                    kind: G3ProvenanceKind::Derived,
+                    kind: BslProvenanceKind::Derived,
                 }],
                 unresolved: vec!["sources.diode.frequency_khz_max".to_owned()],
             }),
@@ -1012,7 +1012,7 @@ mod tests {
         );
 
         let mut profile = two_source_profile();
-        profile.g3_source_selector = Some(G3SourceSelector {
+        profile.g3_source_selector = Some(BslSourceSelector {
             output_bit: 32,
             active_high: false,
         });

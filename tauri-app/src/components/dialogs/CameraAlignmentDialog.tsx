@@ -21,7 +21,7 @@ import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLab
 import { machineService } from '../../services/machineService';
 import { cameraService } from '../../services/cameraService';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
-import { withFocusCamera } from '../machine/g3Ui';
+import { withFocusCamera } from '../machine/bslUi';
 
 /** About the size of the old dialog (up to 920 wide, 88% of the screen tall); the body scrolls. */
 const INITIAL_WIDTH = 920;
@@ -54,10 +54,10 @@ interface PatternProgress {
 
 const patternProgress = new Map<string, PatternProgress>();
 
-/** How the camera is lined up: from a lasered pattern, by clicking points, or on the G3 by itself. */
+/** How the camera is lined up: from a lasered pattern, by clicking points, or on the laser by itself. */
 type LineUpMode = 'pattern' | 'points' | 'auto';
 
-/** The modes offered, with their label keys: the pattern first, automatic only on a G3. */
+/** The modes offered, with their label keys: the pattern first, automatic only on a galvo laser. */
 function lineUpModes(canAutoAlign: boolean): [LineUpMode, string][] {
   const modes: [LineUpMode, string][] = [
     ['pattern', 'dialog.camera_alignment.mode_pattern'],
@@ -67,7 +67,7 @@ function lineUpModes(canAutoAlign: boolean): [LineUpMode, string][] {
   return modes;
 }
 
-/** The lens a result corrects: measured from a pattern, or the G3 factory lens. */
+/** The lens a result corrects: measured from a pattern, or the factory lens. */
 function lensDescriptionKey(alignment: CameraAlignment) {
   const kind = alignment.pattern_fit?.lens.kind;
   if (kind === 'fisheye') return 'dialog.camera_alignment.lens_pattern_fisheye';
@@ -366,7 +366,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     setSolvedAlignment(next);
   };
 
-  // The G3 frames an outline and finds it in its own camera, so no points
+  // The laser frames an outline and finds it in its own camera, so no points
   // are clicked. The result is saved, and a new picture shows it.
   const canAutoAlign = physicalBed;
   // The mirrors are moving while it runs, so the dialog stays until it ends.
@@ -380,7 +380,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     setAutoAligning(true);
     setAutoError(null);
     try {
-      const measured = await withFocusCamera(() => machineService.alignG3Camera());
+      const measured = await withFocusCamera(() => machineService.alignBslCamera());
       const camera = useCameraStore.getState();
       await camera.adoptSavedAlignment(measured);
       if (draftKey) alignmentDrafts.delete(draftKey);
@@ -571,7 +571,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   </>;
 
   // Escape never closed this dialog, so the frame keeps it that way; the
-  // backdrop and Close go through close(), which waits while a G3 aligns
+  // backdrop and Close go through close(), which waits while a galvo laser aligns
   // itself or a pattern result saves.
   return createPortal(
     <MovableResizableDialogFrame
@@ -671,7 +671,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                     {t('dialog.camera_alignment.mark_missing', { found: recovery.found, total: recovery.total })}
                   </DialogNotice>
                 )}
-                {canAutoAlign && !justPlaced && <p className="text-bb-text">{t('dialog.camera_alignment.pattern_g3')}</p>}
+                {canAutoAlign && !justPlaced && <p className="text-bb-text">{t('dialog.camera_alignment.pattern_bsl')}</p>}
                 <div className="flex flex-wrap gap-2">
                   {justPlaced && (
                     <Button tone="primary" disabled={patternBusy} onClick={close}>

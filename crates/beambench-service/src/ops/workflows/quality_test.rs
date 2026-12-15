@@ -119,13 +119,13 @@ pub fn quality_test_frame_with_launch(
     quality_test::quality_test_frame(svc, &request, launch)
 }
 
-/// Frame a test on the G3 with its positioning light, until framing is stopped.
-pub fn quality_test_g3_frame(
+/// Frame a test on the laser with its positioning light, until framing is stopped.
+pub fn quality_test_bsl_frame(
     svc: &Arc<ServiceContext>,
     request: QualityTestRequest,
     launch: QualityTestLaunch,
 ) -> Result<(), QualityTestError> {
-    quality_test::quality_test_g3_frame(svc, &request, launch)
+    quality_test::quality_test_bsl_frame(svc, &request, launch)
 }
 
 pub fn quality_test_start(

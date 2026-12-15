@@ -19,9 +19,9 @@ use crate::context::{
 use crate::error::{ServiceError, ServiceResult};
 use crate::ops::profiles::{self, ProfileLookup};
 use crate::persist::persist_settings_to_disk;
-pub(crate) mod g3_auto_align;
-pub mod g3_height;
-pub(crate) mod g3_lens;
+pub(crate) mod bsl_auto_align;
+pub mod bsl_height;
+pub(crate) mod bsl_lens;
 pub mod pattern_lineup;
 
 /// Replaced pictures kept for a line-up that compares a picture from before
@@ -1151,7 +1151,7 @@ pub fn solve_camera_alignment(
     let dims = if input.physical_bed {
         if profile.firmware_type != "bsl" || profile.rotary_enabled {
             return Err(ServiceError::invalid_input(
-                "This camera alignment requires a flat G3 bed",
+                "This camera alignment requires a flat bed",
             ));
         }
         (profile.bed_width_mm, profile.bed_height_mm)
@@ -1166,7 +1166,7 @@ pub fn solve_camera_alignment(
     {
         let lens = if profile.firmware_type == "bsl" {
             let device = ensure_device(ctx, &camera_id)?;
-            g3_lens::for_capture(
+            bsl_lens::for_capture(
                 &profile,
                 &camera_id,
                 &device.display_name,
@@ -2468,7 +2468,7 @@ mod tests {
     }
 
     #[test]
-    fn g3_manual_overlay_keeps_its_physical_bed_in_a_different_drawing() {
+    fn bsl_manual_overlay_keeps_its_physical_bed_in_a_different_drawing() {
         let ctx = ctx_with_active_profile();
         update_active_profile(&ctx, |profile| {
             profile.firmware_type = "bsl".into();

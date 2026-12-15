@@ -319,7 +319,7 @@ describe.each(HOSTS)('Material library in the %s', (_host, host) => {
   it('Add on a galvo machine is disabled until a layer can seed it, and explains why', () => {
     seed();
     useMachineStore.setState({
-      profiles: [makeMachineProfile({ id: 'g', name: 'G3', firmware_type: 'bsl' })],
+      profiles: [makeMachineProfile({ id: 'g', name: 'Galvo laser', firmware_type: 'bsl' })],
       activeProfileId: 'g',
     });
     mount();

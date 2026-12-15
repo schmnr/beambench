@@ -259,7 +259,7 @@ describe('Raster Mode on an image layer', () => {
 
   it('choosing 3D Sliced on a galvo seeds nothing', async () => {
     const update = await show(withEntry(imageLayer, () => {
-      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'g3' });
+      useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'bsl' });
     }));
     pick(raster(), 'Mode', 'depth_map');
     expect(update).toHaveBeenCalledWith(layer().id, ENTRY, { raster_settings: { ...makeRasterSettings(), mode: 'depth_map' } });
@@ -458,7 +458,7 @@ describe('3D Sliced fields (gantry)', () => {
 describe('3D Sliced cleanup on a galvo', () => {
   const galvoDepth: Fixture = () => {
     depthMapLayer();
-    useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'g3' });
+    useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'bsl' });
   };
 
   it('Cleanup frequency: empty means the layer frequency, clamped to the source, 0 rejected', async () => {

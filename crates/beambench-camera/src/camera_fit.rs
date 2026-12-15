@@ -1164,7 +1164,7 @@ mod tests {
     }
 
     #[test]
-    fn starts_from_the_g3_factory_lens() {
+    fn starts_from_the_bsl_factory_lens() {
         let factory = PinholeLens {
             focal_px: [1700.0, 1620.0],
             center_px: [1684.0, 1222.0],
@@ -1189,7 +1189,7 @@ mod tests {
         };
         let pairs = detected_pairs(&scene, &opts);
         let fit = fit(&scene, &pairs, Some(factory));
-        let truth_error = describe("g3", &scene, &fit, &pairs);
+        let truth_error = describe("bsl", &scene, &fit, &pairs);
         let LensModel::Pinhole(lens) = fit.lens else {
             panic!("expected a pinhole fit: {fit:?}");
         };

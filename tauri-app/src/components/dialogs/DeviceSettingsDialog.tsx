@@ -5,7 +5,7 @@ import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { activeCapabilities, machineCapabilities } from '../../utils/machineCapabilities';
 import { airAssistMode } from '../../utils/airAssist';
 import { HomeOnConnectSetting } from '../machine/HomeOnConnectSetting';
-import { G3ImportedValues, G3Setup } from '../machine/G3Setup';
+import { BslImportedValues, BslSetup } from '../machine/BslSetup';
 import { LaserConnectionMode } from '../machine/LaserConnectionMode';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -297,7 +297,7 @@ export function DeviceSettingsDialog({
               />
               {activeTab === 'grbl' && <GrblTab />}
               {activeTab === 'controller' && <ControllerTab />}
-              {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onG3Added={connect} />}
+              {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onBslAdded={connect} />}
               {activeTab === 'profiles' && <ProfilesTab onConnect={connect} onOnboard={onboarding.open} />}
             </div>
           </div>
@@ -727,7 +727,7 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
       <div className="space-y-2 px-3" data-testid="connection-tab">
         <LaserConnectionMode />
         {profileControl}
-        {activeProfile.galvo?.g3_import && <G3ImportedValues record={activeProfile.galvo.g3_import} />}
+        {activeProfile.galvo?.g3_import && <BslImportedValues record={activeProfile.galvo.g3_import} />}
         {isConnected ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-label text-bb-text-muted">{stateLabels[sessionState]}</p>
@@ -1741,8 +1741,8 @@ function isBslUsbCandidate({ identity, transport_kind }: Pick<DiscoveryCandidate
   return transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004;
 }
 
-function DiscoveryTab({ bslProfile = false, onG3Added, onOnboard }: {
-  bslProfile?: boolean; onG3Added?: () => void; onOnboard: () => void;
+function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
+  bslProfile?: boolean; onBslAdded?: () => void; onOnboard: () => void;
 }) {
   const { t } = useTranslation();
   const discoveryState = useMachineStore((s) => s.discoveryState) ?? {
@@ -1787,7 +1787,7 @@ function DiscoveryTab({ bslProfile = false, onG3Added, onOnboard }: {
     ? 'dialog.device_settings.bsl_status_read_only'
     : 'dialog.device_settings.bsl_identification_only';
   const [pendingCandidateId, setPendingCandidateId] = useState<string | null>(null);
-  const [g3SetupOpen, setG3SetupOpen] = useState(false);
+  const [bslSetupOpen, setBslSetupOpen] = useState(false);
 
   const runCandidateAction = async (candidateId: string, action: () => CandidateAction) => {
     if (candidateActionInFlightRef.current || loading) return;
@@ -1901,10 +1901,10 @@ function DiscoveryTab({ bslProfile = false, onG3Added, onOnboard }: {
               <div className="flex flex-wrap gap-1.5">
                 {/* A galvo laser needs more than a bare profile, so it gets its own setup. */}
                 {!bslProfile && isBsl && <DialogButton
-                  disabled={g3SetupOpen}
-                  onClick={() => setG3SetupOpen(true)}
+                  disabled={bslSetupOpen}
+                  onClick={() => setBslSetupOpen(true)}
                 >
-                  {t('dialog.device_settings.g3_setup_this_laser')}
+                  {t('dialog.device_settings.bsl_setup_this_laser')}
                 </DialogButton>}
                 {!bslProfile && !isBsl && <DialogButton
                   disabled={loading || pendingCandidateId === candidate.id}
@@ -1947,8 +1947,8 @@ function DiscoveryTab({ bslProfile = false, onG3Added, onOnboard }: {
                 </div>
               )}
               {/* Opens on the row that was clicked, so it cannot land out of view. */}
-              {isBsl && g3SetupOpen && <div className="pt-1">
-                <G3Setup onClose={() => setG3SetupOpen(false)} onAdded={onG3Added} />
+              {isBsl && bslSetupOpen && <div className="pt-1">
+                <BslSetup onClose={() => setBslSetupOpen(false)} onAdded={onBslAdded} />
               </div>}
             </div>
             );
@@ -1989,7 +1989,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
   const speedTimeUnit = useSpeedTimeUnit(editingProfile);
   const profileFeatures = machineCapabilities(editingProfile);
   const [isDirty, setIsDirty] = useState(false);
-  const [g3SetupOpen, setG3SetupOpen] = useState(false);
+  const [bslSetupOpen, setBslSetupOpen] = useState(false);
   // The machine chosen from the presets that setup was opened for, if any.
   const [galvoPresetName, setGalvoPresetName] = useState<string | undefined>();
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(
@@ -2234,8 +2234,8 @@ function ProfilesTab({ onConnect, onOnboard }: {
 
   return (
     <div className="px-3" data-testid="profiles-tab">
-      {g3SetupOpen && <div className="pb-3">
-        <G3Setup key={galvoPresetName ?? ''} presetName={galvoPresetName} onClose={() => setG3SetupOpen(false)} />
+      {bslSetupOpen && <div className="pb-3">
+        <BslSetup key={galvoPresetName ?? ''} presetName={galvoPresetName} onClose={() => setBslSetupOpen(false)} />
       </div>}
       {pendingDiscardAction && (
         <div className="pb-3">
@@ -2285,8 +2285,8 @@ function ProfilesTab({ onConnect, onOnboard }: {
           <DialogButton tone={DIALOG_TONE.primary} onClick={handleNewProfile}>
             {t('dialog.device_settings.new')}
           </DialogButton>
-          <DialogButton onClick={() => { setGalvoPresetName(undefined); setG3SetupOpen(true); }} disabled={g3SetupOpen}>
-            {t('dialog.device_settings.g3_setup')}
+          <DialogButton onClick={() => { setGalvoPresetName(undefined); setBslSetupOpen(true); }} disabled={bslSetupOpen}>
+            {t('dialog.device_settings.bsl_setup')}
           </DialogButton>
           <div className="flex gap-1">
             <DialogButton onClick={() => void handleImport()} className="min-w-0 flex-1">
@@ -2405,7 +2405,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
                   dirty={isDirty}
                   onApplied={handlePresetApplied}
-                  onGalvoSetup={(name) => { setGalvoPresetName(name); setG3SetupOpen(true); }}
+                  onGalvoSetup={(name) => { setGalvoPresetName(name); setBslSetupOpen(true); }}
                 />
               </DeviceSection>
               <DeviceSection title={t('dialog.device_settings.camera_metadata')}>

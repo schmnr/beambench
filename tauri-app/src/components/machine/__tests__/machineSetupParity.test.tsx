@@ -492,7 +492,7 @@ describe('Preflight check parity', () => {
     expect(h.onClose).not.toHaveBeenCalled();
   });
 
-  it('the check-only variant (no onContinue, as for a G3 check) never offers Continue anyway', () => {
+  it('the check-only variant (no onContinue, as for a galvo check) never offers Continue anyway', () => {
     renderPreflight(report('pass_with_warnings'), { onContinue: undefined });
     expect(screen.queryByRole('button', { name: 'Continue anyway' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Use 16.7 mm overscan and recheck' })).toBeInTheDocument();

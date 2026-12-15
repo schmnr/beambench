@@ -122,7 +122,7 @@ beforeEach(() => {
     }
     if (cmd === 'get_grbl_settings') return { $30: '1000', $110: '6000' };
     if (cmd === 'get_controller_info') return { Firmware: 'GRBL 1.1h' };
-    if (cmd === 'discover_g3_setup') return { import_supported: false, board_read_supported: false, parameter_roots: [] };
+    if (cmd === 'discover_bsl_setup') return { import_supported: false, board_read_supported: false, parameter_roots: [] };
     return null;
   });
   useRemoteHostStore.setState({ enabled: false, busy: false });
@@ -300,7 +300,7 @@ describe('Devices dialog parity: Connection tab', () => {
   });
 
   it('keeps the BSL profile variant: profile, discovery and Disconnect', async () => {
-    const bsl = makeProfile({ id: 'bsl-1', name: 'G3', firmware_type: 'bsl' });
+    const bsl = makeProfile({ id: 'bsl-1', name: 'Galvo laser', firmware_type: 'bsl' });
     setStore(bsl, { error: 'BSL failed' });
     await renderDialog();
     expect(combobox('Laser connection')).toBeInTheDocument();
@@ -329,7 +329,7 @@ describe('Devices dialog: review fixes', () => {
   });
 
   it('puts the BSL Disconnect on one row with the state, state left, and not full width', async () => {
-    const bsl = makeProfile({ id: 'bsl-1', name: 'G3', firmware_type: 'bsl' });
+    const bsl = makeProfile({ id: 'bsl-1', name: 'Galvo laser', firmware_type: 'bsl' });
     setStore(bsl, { sessionState: 'ready' });
     await renderDialog();
     const disconnect = button('Disconnect');
@@ -665,20 +665,20 @@ describe('Devices dialog parity: Profiles tab', () => {
     fireEvent.click(picker);
     fireEvent.click(screen.getByRole('option', { name: 'ACMER PM' }));
     await act(async () => { fireEvent.click(within(screen.getByTestId('machine-preset-panel')).getByRole('button', { name: 'Set up this laser' })); });
-    const setup = await screen.findByTestId('g3-setup');
+    const setup = await screen.findByTestId('bsl-setup');
     expect(await within(setup).findByRole('textbox', { name: 'Name' })).toHaveValue('ACMER PM');
     expect(within(setup).getByText(/has been run on a Gweike G3 only/)).toBeInTheDocument();
     // Opened again from the profile list, it is a plain setup with no preset name.
     fireEvent.click(within(setup).getByRole('button', { name: 'Cancel' }));
     await act(async () => { fireEvent.click(button('Set up galvo laser')); });
-    expect(await within(await screen.findByTestId('g3-setup')).findByRole('textbox', { name: 'Name' })).toHaveValue('Galvo laser');
+    expect(await within(await screen.findByTestId('bsl-setup')).findByRole('textbox', { name: 'Name' })).toHaveValue('Galvo laser');
   });
 
-  it('keeps the G3 setup card', async () => {
+  it('keeps the galvo setup card', async () => {
     setStore(makeProfile());
     await renderDialog('profiles');
     await act(async () => { fireEvent.click(button('Set up galvo laser')); });
-    const setup = await screen.findByTestId('g3-setup');
+    const setup = await screen.findByTestId('bsl-setup');
     expect(within(setup).getByRole('heading', { name: 'Set up galvo laser' })).toBeInTheDocument();
     expect(await within(setup).findByRole('button', { name: 'Add laser (status only)' })).toBeInTheDocument();
     expect(within(setup).getByRole('textbox', { name: 'Name' })).toHaveValue('Galvo laser');

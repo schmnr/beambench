@@ -107,7 +107,7 @@ impl GalvoUsbIdentity {
         format!("{} / {}", self.bus_id, ports.join("."))
     }
 
-    /// A BSL galvo board, by its USB identifier alone. The G3 names its board
+    /// A BSL galvo board, by its USB identifier alone. The Gweike G3 names its board
     /// "SEA-LASER", but other lasers with the same board may name it
     /// otherwise, so the name is reported, never required.
     pub fn is_bsl_board(&self) -> bool {
@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn any_board_with_the_bsl_usb_id_is_a_bsl_board_whatever_its_name() {
-        // A laser maker may name its BSL board something other than the G3's
+        // A laser maker may name its BSL board something other than the Gweike G3's
         // "SEA-LASER", or give it no name at all.
         for product in [Some("SEA-LASER"), Some("OTHER-BSL"), None] {
             let mut board = bsl_identity();

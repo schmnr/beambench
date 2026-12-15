@@ -1,4 +1,4 @@
-//! Place the G3 camera picture on the bed from one framed outline.
+//! Place the laser's own camera picture on the bed from one framed outline.
 //!
 //! The factory camera calibration describes the lens and where the camera
 //! sits over the flat surface at focus, in millimeters. It does not say where
@@ -9,7 +9,7 @@
 use beambench_common::{AlignmentPoint, AlignmentPointSet, PinholeLens};
 use image::RgbImage;
 
-pub(crate) const NO_OUTLINE: &str = "The camera did not see the framed outline. Switch on the laser-power button on the front of the G3, put something flat and plain under the lens, then try again.";
+pub(crate) const NO_OUTLINE: &str = "The camera did not see the framed outline. Switch on the laser-power button on the front of the laser, put something flat and plain under the lens, then try again.";
 const PARTIAL_OUTLINE: &str = "The camera saw only part of the framed outline. Put something flat and plain, at least 60 mm across, under the middle of the lens, then try again.";
 const SCENE_CHANGED: &str = "The camera picture changed while the outline was framed. Keep the lid and the light as they are, then try again.";
 

@@ -88,7 +88,7 @@ pub(super) fn saved_area(
     galvo?.g3_area_profile.as_deref().map(PathBuf::from)
 }
 
-/// The lens settings file of the active G3 profile, when one is known.
+/// The lens settings file of the active galvo profile, when one is known.
 pub fn active_bsl_area(ctx: &crate::ServiceContext) -> ServiceResult<Option<PathBuf>> {
     let profile = crate::ops::machine::active_profile(ctx)?;
     Ok(saved_area(profile.galvo.as_ref())
@@ -104,7 +104,7 @@ pub(super) fn active_artwork_profile(ctx: &crate::ServiceContext) -> ServiceResu
     }
 }
 
-/// This G3's lens settings file: the one named by the caller, else the one G3
+/// This laser's lens settings file: the one named by the caller, else the one galvo
 /// setup saved on the profile, else the development environment variable.
 pub(super) fn artwork_area(
     area_path: Option<PathBuf>,
@@ -115,7 +115,7 @@ pub(super) fn artwork_area(
         .or_else(|| std::env::var_os("BEAMBENCH_BSL_AREA_PROFILE").map(PathBuf::from))
         .ok_or_else(|| {
             ServiceError::invalid_input(
-                "Choose this G3's local Area profile for the artwork rehearsal.",
+                "Choose this laser's local Area profile for the artwork rehearsal.",
             )
         })
 }
@@ -177,7 +177,7 @@ pub(super) fn source_grid<'a>(
     id: &str,
 ) -> ServiceResult<&'a GridCorrection> {
     grids.of_kind(kind).ok_or_else(|| {
-        ServiceError::invalid_input(format!("Source {id} has no matching G3 Area profile."))
+        ServiceError::invalid_input(format!("Source {id} has no matching Area profile."))
     })
 }
 
@@ -529,7 +529,7 @@ pub(super) fn paths_from_plan(
             group.focus.get_or_insert_with(BslFocusSetting::default);
         }
         warnings.push(PlanWarning { message:
-            "The G3 plan records the requested focus for each group. Automatic Z movement is unavailable in Beam Bench.".into()
+            "The plan records the requested focus for each group. Automatic Z movement is unavailable in Beam Bench.".into()
         });
     }
     Ok(ArtworkPaths {

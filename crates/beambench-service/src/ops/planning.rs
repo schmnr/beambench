@@ -8,10 +8,10 @@ pub use bsl_artwork::{
     rehearse_configured_bsl_artwork,
 };
 pub use bsl_frame::{
-    BslFramePlanner, BslFrameRehearsal, FrameShape, preview_g3_frame, rehearse_bsl_frame,
+    BslFramePlanner, BslFrameRehearsal, FrameShape, preview_bsl_frame, rehearse_bsl_frame,
     update_bsl_frame,
 };
-pub(crate) use bsl_frame::{LiveFrame, bed_field_point, outline_preview, preview_g3_frame_of};
+pub(crate) use bsl_frame::{LiveFrame, bed_field_point, outline_preview, preview_bsl_frame_of};
 pub(super) use bsl_job::check_bsl_job_instructions;
 pub use bsl_job::{
     PreparedBslGroup, PreparedBslRun, prepare_active_bsl_job, prepare_bsl_job,
@@ -697,9 +697,9 @@ pub fn generate_preview_with_options(
             .check_plan(&plan)
             .map_err(|err| ServiceError::invalid_input(err.to_string()))?;
     }
-    let g3_seconds = bsl_job::depth_preview_seconds(&plan, &project, &profile)?;
+    let bsl_seconds = bsl_job::depth_preview_seconds(&plan, &project, &profile)?;
     let mut preview = distill_preview(&display_plan);
-    if let Some(seconds) = g3_seconds {
+    if let Some(seconds) = bsl_seconds {
         preview.stats.estimated_duration_secs = preview.stats.estimated_duration_secs.max(seconds);
     }
     ctx.emit_event(
@@ -1137,7 +1137,7 @@ fn translated_plan(plan: &ExecutionPlan, dx: f64, dy: f64) -> ExecutionPlan {
     translated
 }
 
-/// The G3 maps the drawing's center onto the center of its physical field.
+/// The laser maps the drawing's center onto the center of its physical field.
 pub(super) fn bsl_plan_for_bed_checks<'a>(
     plan: &'a ExecutionPlan,
     project: &Project,
@@ -1150,7 +1150,7 @@ pub(super) fn bsl_plan_for_bed_checks<'a>(
         return Cow::Borrowed(plan);
     }
     let mut bed = plan.clone();
-    // G3 lists generate their own jumps between strokes and return to field center.
+    // Lists generate their own jumps between strokes and return to field center.
     // Cartesian travel endpoints in the drawing are never sent to the scanner.
     bed.segments
         .retain(|segment| !matches!(segment, beambench_planner::PlanSegment::Travel { .. }));

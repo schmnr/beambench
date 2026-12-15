@@ -17,7 +17,7 @@ const SHAPES: ReadonlyArray<{ value: FrameMode; word: string; title: string }> =
   { value: 'contour', word: 'panels.machine.laser.frame_mode_trace', title: 'panels.machine.laser.trace_frame' },
 ];
 
-interface G3FramePreviewProps {
+interface BslFramePreviewProps {
   projectId: string;
   ready: boolean;
   // A method signature: an arrow type before the return type reads as
@@ -25,7 +25,7 @@ interface G3FramePreviewProps {
   stop(sentMessage?: string): Promise<void>;
 }
 
-export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) {
+export function BslFramePreview({ projectId, ready, stop }: BslFramePreviewProps) {
   const { t } = useTranslation();
   // The frame and its shape live in the store: the frame keeps running, and
   // keeps following the artwork, while this panel is closed.
@@ -50,7 +50,7 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
       onClick={() => { if (framing) void stop(t('panels.machine.laser.framing_stopped')).catch(fail); else preview(); }}>
       {framing ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}
     </Button>
-    <div data-testid="g3-frame-mode-toggle" className="shrink-0">
+    <div data-testid="bsl-frame-mode-toggle" className="shrink-0">
       <SegmentedControl label={t('panels.machine.laser.frame_mode')} value={mode} onChange={setMode}
         options={SHAPES.map(({ value, word, title }) => ({
           value,
@@ -60,7 +60,7 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
     <div className="basis-full">
       <Tooltip label={t('panels.machine.laser.frame_selection_only_hint')}>
         <div>
-          <Toggle label={t('panels.machine.laser.frame_selection_only')} testId="g3-frame-selection-toggle"
+          <Toggle label={t('panels.machine.laser.frame_selection_only')} testId="bsl-frame-selection-toggle"
             checked={selectedOnly} onChange={setSelectedOnly} />
         </div>
       </Tooltip>

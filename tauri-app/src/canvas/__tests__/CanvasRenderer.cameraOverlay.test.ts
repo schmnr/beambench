@@ -291,7 +291,7 @@ describe('CanvasRenderer camera overlay', () => {
     });
 
     it('centres a field-sized measured area on the work area like the camera overlay', () => {
-      // A G3 measures in its 170 mm field; the canvas centres the field on the work area.
+      // A galvo laser measures in its 170 mm field; the canvas centres the field on the work area.
       const workspace = { bed_width_mm: 400, bed_height_mm: 300, origin: 'top_left' as const };
       const recorded = recordingContext();
       new CanvasRenderer(recorded.ctx).renderBaseScene({

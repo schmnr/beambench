@@ -73,7 +73,7 @@ describe('useMachinePolling', () => {
     expect(hydrateSession).toHaveBeenCalledTimes(2);
   });
 
-  it('recovers a validating G3 through session polling and resumes the idle cadence', () => {
+  it('recovers a validating galvo laser through session polling and resumes the idle cadence', () => {
     const refreshStatus = vi.fn();
     const hydrateSession = vi.fn();
     const refreshSessionState = vi.fn()

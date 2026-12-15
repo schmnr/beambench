@@ -39,7 +39,9 @@ pub fn router() -> Router<Arc<ServiceContext>> {
         .route("/connect/usb", post(connect_usb))
         .route("/usb/lihuiyu", get(list_lihuiyu_usb_devices))
         .route("/usb/jcz", get(list_jcz_usb_devices))
-        .route("/g3/cover-observation", post(observe_g3_cover))
+        .route("/bsl/cover-observation", post(observe_bsl_cover))
+        // The earlier name of the same route.
+        .route("/g3/cover-observation", post(observe_bsl_cover))
         .route("/disconnect", post(disconnect))
         .route("/home", post(home))
         .route("/unlock", post(unlock))
@@ -63,7 +65,7 @@ struct CoverBody {
     comparison_id: Option<uuid::Uuid>,
 }
 
-async fn observe_g3_cover(
+async fn observe_bsl_cover(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<CoverBody>,
 ) -> Result<Json<discovery::CoverObservation>, ApiError> {

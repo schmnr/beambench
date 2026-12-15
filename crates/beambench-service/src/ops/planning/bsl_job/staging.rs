@@ -70,11 +70,11 @@ impl PreparedBslRun {
                 && entries.all(|entry| !entry.output_enabled)
             {
                 return Err(ServiceError::invalid_input(
-                    "Output is off for every artwork operation in this project. The G3 has no marking paths to run.",
+                    "Output is off for every artwork operation in this project. The laser has no marking paths to run.",
                 ));
             }
             return Err(ServiceError::invalid_input(
-                "The enabled artwork contains no G3 marking paths.",
+                "The enabled artwork contains no marking paths.",
             ));
         }
         Ok(Self {
@@ -212,12 +212,12 @@ pub fn prepare_bsl_staging_group(
         .nth(group.get() - 1)
         .ok_or_else(|| {
             ServiceError::invalid_input(format!(
-                "G3 job group {group} is unavailable. The plan contains {count} groups."
+                "Galvo job group {group} is unavailable. The plan contains {count} groups."
             ))
         })?;
     let grid = grids
         .into_kind(selected.source_kind)
-        .ok_or_else(|| ServiceError::invalid_input("The selected source has no G3 calibration."))?;
+        .ok_or_else(|| ServiceError::invalid_input("The selected source has no calibration."))?;
     artwork.groups = vec![selected];
     let job = job_from_paths(artwork, profile)?.into_sdk_calls()?;
     let prepared = PreparedBslGroup {

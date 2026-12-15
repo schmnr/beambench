@@ -299,7 +299,7 @@ export function cameraOverlayCanvasTransform(
   };
 }
 
-/** The G3 planner places the drawing center at the physical field center. */
+/** The galvo planner places the drawing center at the physical field center. */
 export function cameraBedOffset(
   field: [number, number] | null | undefined,
   workspace: { bed_width_mm: number; bed_height_mm: number } | undefined,

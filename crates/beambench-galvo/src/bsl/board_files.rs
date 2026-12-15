@@ -1,4 +1,4 @@
-//! The files a G3's board keeps for its laser: settings, lens correction
+//! The files a BSL board keeps for its laser: settings, lens correction
 //! tables, the autofocus height table and the camera calibration. The
 //! laser's own software reads them over the control pipe; so can Beam Bench.
 //! Nothing is ever written to the board.
@@ -31,7 +31,7 @@ pub const NAMES: [&str; 8] = [
 ];
 
 /// The largest file Beam Bench accepts, before and after unpacking. The
-/// largest seen on a G3 was 64 KiB unpacked. The cap bounds how long a read
+/// largest seen on a Gweike G3 was 64 KiB unpacked. The cap bounds how long a read
 /// can hold the connection.
 pub const MAX_FILE_BYTES: usize = 256 * 1024;
 
@@ -48,7 +48,7 @@ const FILE_HEADER: usize = 32;
 const CHUNK: u16 = 240;
 /// A request is answered in a later reply. The laser's software polls a
 /// tenth of a second after each request, and then always got the whole
-/// answer. A G3 polled sooner can send an answer short of its last byte and
+/// answer. A BSL board polled sooner can send an answer short of its last byte and
 /// keep that byte until it has something new to send.
 const FIRST_POLL_PAUSE: Duration = Duration::from_millis(100);
 /// Further polls, while an answer is still on its way.
@@ -346,7 +346,7 @@ mod tests {
         crc
     }
 
-    /// A made-up board that keeps `files` the way a G3 keeps its own.
+    /// A made-up board that keeps `files` the way a BSL board keeps its own.
     struct FakeBoard {
         streams: Vec<Vec<u8>>,
         /// Answers the board has ready. Every reply carries what is queued,
@@ -396,7 +396,7 @@ mod tests {
             }
         }
 
-        /// A reply as a G3 sends it: header, what it has queued, eight zeros
+        /// A reply as a BSL board sends it: header, what it has queued, eight zeros
         /// and the two-byte trailer.
         fn frame(payload: &[u8]) -> Vec<u8> {
             let mut frame = vec![
@@ -562,7 +562,7 @@ mod tests {
 
     #[test]
     fn answers_left_from_an_earlier_read_are_cleared_first() {
-        // As seen on a G3 after an interrupted read: the tail of an answer,
+        // As seen on a Gweike G3 after an interrupted read: the tail of an answer,
         // then a whole one, both still queued.
         let mut board = FakeBoard::new(&CONTENTS);
         board.queue = [0, 0, 0, 0, 0, 0, 0x47, 0xf0, 0xe0, 0x3c].to_vec();
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn the_board_has_a_tenth_of_a_second_before_the_first_poll() {
-        // A G3 polled sooner can send an answer short of its last byte and
+        // A BSL board polled sooner can send an answer short of its last byte and
         // keep that byte until it has something new to send.
         let mut board = FakeBoard::new(&CONTENTS);
         read_all(&mut board).unwrap();
@@ -658,7 +658,7 @@ mod tests {
 
     #[test]
     fn requests_are_laid_out_as_the_board_expects() {
-        // Frames as a G3 accepted them, with their sequence numbers.
+        // Frames as a BSL board accepted them, with their sequence numbers.
         let mut board = FakeBoard::new(&CONTENTS[..1]);
         read_all(&mut board).unwrap();
         let close = hex("feff00168000aac10e0baa55000000150000cdde0016");

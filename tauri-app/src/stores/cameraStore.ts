@@ -25,9 +25,9 @@ import { useMachineStore } from './machineStore';
 import { wrapBackendError } from '../i18n/errors';
 import { isLinuxPlatform } from '../utils/platform';
 
-const G3_FACTORY_CAMERA_SIZE = { width: 3264, height: 2448, native: true };
+const BSL_FACTORY_CAMERA_SIZE = { width: 3264, height: 2448, native: true };
 
-export const G3_FACTORY_CAMERA_NAME = 'LP-OCM-G160U2C-J';
+export const BSL_FACTORY_CAMERA_NAME = 'LP-OCM-G160U2C-J';
 
 export async function captureProfileCameraFrame(
   device: CameraDeviceInfo,
@@ -37,8 +37,8 @@ export async function captureProfileCameraFrame(
   const { profiles, activeProfileId } = useMachineStore.getState();
   const profile = profiles.find((candidate) => candidate.id === activeProfileId);
   let size: CameraCaptureSize | undefined;
-  if (profile?.firmware_type === 'bsl' && device.display_name === G3_FACTORY_CAMERA_NAME) {
-    // The G3's factory lens calibration uses this native 4:3 sensor mode.
+  if (profile?.firmware_type === 'bsl' && device.display_name === BSL_FACTORY_CAMERA_NAME) {
+    // The laser's factory lens calibration uses this native 4:3 sensor mode.
     // Preserve a user's existing alignment, including older un-sized overlays.
     const overlay = await cameraService.getOverlayState();
     const saved = overlay.selected_camera_id === device.camera_id
@@ -46,20 +46,20 @@ export async function captureProfileCameraFrame(
     const width = saved?.image_width_px;
     const height = saved?.image_height_px;
     if (width && height) {
-      size = { width, height, native: width === G3_FACTORY_CAMERA_SIZE.width && height === G3_FACTORY_CAMERA_SIZE.height };
+      size = { width, height, native: width === BSL_FACTORY_CAMERA_SIZE.width && height === BSL_FACTORY_CAMERA_SIZE.height };
     } else if (!saved) {
-      size = G3_FACTORY_CAMERA_SIZE;
+      size = BSL_FACTORY_CAMERA_SIZE;
     }
   }
   return captureBrowserCameraFrame(device, devices, { size, onStage });
 }
 
 /**
- * One fresh image for G3 autofocus, in the sensor mode the machine's height
+ * One fresh image for autofocus, in the sensor mode the machine's height
  * table was made in. It is not kept and does not change the camera overlay.
  */
-export function captureG3FocusFrame(device: CameraDeviceInfo, devices: CameraDeviceInfo[]) {
-  return captureBrowserCameraFrame(device, devices, { size: G3_FACTORY_CAMERA_SIZE, settleFrames: 6 });
+export function captureBslFocusFrame(device: CameraDeviceInfo, devices: CameraDeviceInfo[]) {
+  return captureBrowserCameraFrame(device, devices, { size: BSL_FACTORY_CAMERA_SIZE, settleFrames: 6 });
 }
 
 const notifyError = (msg: string) => useNotificationStore.getState().push(wrapBackendError(msg), 'error');

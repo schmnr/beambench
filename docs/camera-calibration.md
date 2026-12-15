@@ -17,7 +17,7 @@ and where the camera sits, and tells you how accurate the result is.
    start at the whole work area (on a galvo, the field). Make them smaller if
    your board is smaller. The board must be at least that size. Focus the
    laser on the board's surface before placing the pattern. Keep that focus
-   until you have photographed the rings. On a G3, adjusting the focus
+   until you have photographed the rings. On a galvo laser, adjusting the focus
    also moves the camera.
 4. Select **Place pattern**. The pattern appears on the canvas as the
    **Camera pattern** layer, and Beam Bench takes a picture of the clean board.
@@ -29,7 +29,7 @@ and where the camera sits, and tells you how accurate the result is.
    the sheet can remove the centers of the rings. Frame the pattern and
    start it from **Laser Control**. Leave the board where it is.
 6. After the burn, reopen **Align Camera**. The placed pattern takes you
-   straight to **Capture**. On a G3, switch off the front laser-power button
+   straight to **Capture**. On a galvo laser, switch off the front laser-power button
    to clear the positioning dots and leave the work light on. Select **Line up**
    to take a new picture. This takes a few seconds.
 7. In **Verify**, check that the dots sit inside the burned rings. The result
@@ -121,18 +121,18 @@ fields; it does not close the alignment dialog.
 
 A Gweike G3 can place its camera picture by itself, with no marks to click.
 
-Each G3 has its own factory camera calibration. It describes the lens and
+Each Gweike G3 has its own factory camera calibration. It describes the lens and
 where the camera sits over the work surface. **Set up galvo laser** copies it
 from the settings the software that came with your laser saved on the same
-computer. For a G3 that was added earlier, Beam Bench looks for it the first
+computer. For a galvo laser that was added earlier, Beam Bench looks for it the first
 time you align, and takes it only when it finds exactly one and it belongs to
 the same machine. Otherwise it asks you to run setup again.
 
 1. Put something flat and plain under the middle of the lens, at least the
    size of a postcard, and focus on it.
-2. Close the lid and switch on the laser-power button on the front of the G3.
+2. Close the lid and switch on the laser-power button on the front of the laser.
    The positioning light draws nothing while that button is off.
-3. Connect to the G3. Open the **Camera** panel and select the G3's own
+3. Connect to the laser. Open the **Camera** panel and select the laser's own
    camera.
 4. Select **Capture New Image**.
 5. Select **Align Camera**, choose **Align automatically** at the top, then
@@ -142,7 +142,7 @@ Beam Bench takes a few pictures, draws an outline about 40 mm across with the
 positioning light for a few seconds, and takes a few more. Only the mirrors
 move. It finds the outline in the pictures, saves the alignment and captures a
 new image. The dialog stays open while this runs, and **Stop** in it ends the
-run. On Linux it has not been run with a G3 yet.
+run. On Linux it has not been run with a galvo laser yet.
 
 If the camera does not see the whole outline, Beam Bench says so and changes
 nothing. The usual causes are the laser-power button being off, and a
@@ -150,13 +150,13 @@ workpiece that is too small, uneven or patterned.
 
 The alignment is measured on the surface that was in focus. Check it against
 a framed job before relying on it, and align again after focusing on material
-of a different height. The point-by-point steps above still work for a G3 and
+of a different height. The point-by-point steps above still work for a galvo laser and
 replace the automatic result.
 
 ### Using a calibration file by hand
 
 The **Read Parameters** operation of the software that came with your laser
-retrieves the connected G3's `ccd/calib1/calib.calib`. Beam Bench can use this
+retrieves the connected Gweike G3's `ccd/calib1/calib.calib`. Beam Bench can use this
 file with the `LP-OCM-G160U2C-J` camera and a BSL machine profile.
 
 In the Beam Bench configuration directory, copy the file to

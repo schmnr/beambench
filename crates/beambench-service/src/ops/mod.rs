@@ -1,13 +1,13 @@
 pub mod app;
 pub mod assets;
 pub mod bsl_calibration;
+pub mod bsl_setup;
 pub mod camera;
 pub mod controller_choice;
 pub mod design;
 pub mod discovery;
 pub mod export;
 pub mod feedback;
-pub mod g3_setup;
 pub mod galvo_first_use;
 pub mod imports;
 pub mod job_recovery;

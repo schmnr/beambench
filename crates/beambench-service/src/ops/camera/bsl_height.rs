@@ -1,4 +1,4 @@
-//! Inspect the factory G3 image-coordinate table independently of camera or machine control.
+//! Inspect the factory image-coordinate table independently of camera or machine control.
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Read;
@@ -35,7 +35,7 @@ fn read_table(path: &Path) -> Result<String, String> {
         .read_to_string(&mut text)
         .map_err(file_error)?;
     if text.len() as u64 > MAX_BYTES {
-        return Err("G3 height table exceeds 1 MiB.".into());
+        return Err("Height table exceeds 1 MiB.".into());
     }
     Ok(text)
 }
@@ -51,7 +51,7 @@ pub(crate) fn lookup_height(table: &str, row: f64) -> Result<f64, String> {
         .ok_or_else(|| "Missing focus row.".into())
 }
 
-/// Whether `table` reads as a G3 height table.
+/// Whether `table` reads as a height table.
 pub(crate) fn check_table(table: &str) -> Result<(), String> {
     inspect_text(table, None).map(|_| ())
 }
@@ -60,7 +60,7 @@ pub fn measure_spot(table: &Path, camera_id: &str) -> Result<spot::FocusSpot, St
     let table = read_table(table)?;
     spot::locate_spot(
         &table,
-        &beambench_camera::capture_g3_focus_image(camera_id)?,
+        &beambench_camera::capture_bsl_focus_image(camera_id)?,
     )
 }
 
@@ -76,22 +76,18 @@ fn parse_points(text: &str) -> Result<Vec<[f64; 3]>, String> {
         if !in_table || line.is_empty() || line.starts_with([';', '#']) {
             continue;
         }
-        let (key, value) = line
-            .split_once('=')
-            .ok_or("Invalid G3 height table entry.")?;
+        let (key, value) = line.split_once('=').ok_or("Invalid height table entry.")?;
         let key = key.trim();
         if key == "PointCount" {
             let n = value
                 .trim()
                 .parse::<usize>()
-                .map_err(|_| "Invalid G3 PointCount.")?;
+                .map_err(|_| "Invalid PointCount.")?;
             if count.replace(n).is_some() {
-                return Err("Duplicate G3 PointCount.".into());
+                return Err("Duplicate PointCount.".into());
             }
         } else if let Some(index) = key.strip_prefix("Point") {
-            let i = index
-                .parse::<usize>()
-                .map_err(|_| "Invalid G3 point index.")?;
+            let i = index.parse::<usize>().map_err(|_| "Invalid point index.")?;
             let mut fields = value.split(',').map(|v| v.trim().parse::<f64>());
             let mut point = [0.0; 3];
             for v in &mut point {
@@ -105,13 +101,13 @@ fn parse_points(text: &str) -> Result<Vec<[f64; 3]>, String> {
                 return Err(format!("Invalid coordinates at {key}."));
             }
             if points.insert(i, point).is_some() {
-                return Err(format!("Duplicate G3 point at index {i}."));
+                return Err(format!("Duplicate point at index {i}."));
             }
         }
     }
-    let n = count.ok_or("Missing G3 height table PointCount.")?;
+    let n = count.ok_or("Missing height table PointCount.")?;
     if n < 2 || points.len() != n || points.keys().copied().ne(0..n) {
-        return Err("G3 height table needs consecutive points matching PointCount.".into());
+        return Err("Height table needs consecutive points matching PointCount.".into());
     }
     Ok(points.into_values().collect())
 }
@@ -128,7 +124,7 @@ fn inspect_text(text: &str, row_px: Option<f64>) -> Result<HeightTableInspection
             let a = pair[0][axis];
             let b = pair[1][axis];
             if a == b || (a < b) != increasing {
-                return Err("G3 image rows and heights must each be strictly monotonic.".into());
+                return Err("Image rows and heights must each be strictly monotonic.".into());
             }
         }
     }
@@ -137,7 +133,7 @@ fn inspect_text(text: &str, row_px: Option<f64>) -> Result<HeightTableInspection
         let [lo, hi] = range(1);
         if !(lo..=hi).contains(&y) {
             return Err(format!(
-                "Pixel row is outside the G3 calibration range {lo} to {hi}."
+                "Pixel row is outside the calibration range {lo} to {hi}."
             ));
         }
         // Always bracket the lookup with measured points, including at either endpoint.

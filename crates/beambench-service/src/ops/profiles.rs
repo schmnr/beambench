@@ -3557,10 +3557,10 @@ pub fn set_galvo_source_limits(
     Ok(result)
 }
 
-/// Turn the G3 door check on or off for a profile. The job check reads the
+/// Turn the door check on or off for a profile. The job check reads the
 /// profile each time it runs, so this is allowed while connected and applies
 /// from the next job.
-pub fn set_g3_door_check(
+pub fn set_bsl_door_check(
     ctx: &ServiceContext,
     profile_id: MachineProfileId,
     enabled: bool,
@@ -3610,7 +3610,7 @@ pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> Ser
         super::machine::refresh_bsl_session(ctx);
     }
     persist_settings_to_disk(ctx);
-    super::g3_setup::remove_profile_files(profile_id);
+    super::bsl_setup::remove_profile_files(profile_id);
     ctx.emit_event(
         "profile.deleted",
         json!({
@@ -4242,10 +4242,10 @@ mod tests {
     }
 
     #[test]
-    fn exported_profile_leaves_out_g3_paths() {
+    fn exported_profile_leaves_out_bsl_paths() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("g3.bbprofile");
-        let record = beambench_core::galvo::G3ImportRecord {
+        let path = dir.path().join("bsl.bbprofile");
+        let record = beambench_core::galvo::BslImportRecord {
             schema_version: 1,
             imported_at: "2026-12-09T10:00:00Z".to_string(),
             provenance: Vec::new(),
@@ -4621,14 +4621,14 @@ mod tests {
     }
 
     #[test]
-    fn the_g3_door_check_switch_is_saved_and_works_while_connected() {
+    fn the_bsl_door_check_switch_is_saved_and_works_while_connected() {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let created = galvo_profile(&ctx, vec![fiber_source()]);
         set_active_profile(&ctx, Some(created.id)).unwrap();
         install_grbl_session_with_info(&ctx, &["Grbl 1.1h ['$' for help]", "ok"]);
 
-        let off = set_g3_door_check(&ctx, created.id, false).unwrap();
+        let off = set_bsl_door_check(&ctx, created.id, false).unwrap();
         assert!(off.galvo.as_ref().unwrap().cover_check_disabled);
         let stored = |id| {
             crate::persist::load_settings()
@@ -4641,13 +4641,13 @@ mod tests {
         assert!(stored(created.id).cover_check_disabled);
         assert_eq!(stored(created.id).sources, off.galvo.unwrap().sources);
 
-        let on = set_g3_door_check(&ctx, created.id, true).unwrap();
+        let on = set_bsl_door_check(&ctx, created.id, true).unwrap();
         assert!(!on.galvo.unwrap().cover_check_disabled);
         assert!(!stored(created.id).cover_check_disabled);
     }
 
     #[test]
-    fn the_g3_door_check_switch_needs_a_galvo_profile() {
+    fn the_bsl_door_check_switch_needs_a_galvo_profile() {
         let _guard = PersistTestGuard::new();
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let created = galvo_profile(&ctx, vec![fiber_source()]);
@@ -4655,8 +4655,8 @@ mod tests {
             let mut settings = ctx.settings.lock().unwrap();
             settings.machine_profiles[0].galvo = None;
         }
-        assert!(set_g3_door_check(&ctx, created.id, false).is_err());
-        assert!(set_g3_door_check(&ctx, MachineProfileId::new(), false).is_err());
+        assert!(set_bsl_door_check(&ctx, created.id, false).is_err());
+        assert!(set_bsl_door_check(&ctx, MachineProfileId::new(), false).is_err());
     }
 
     #[test]

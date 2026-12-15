@@ -190,17 +190,17 @@ export function QualityTestShell({
     null | 'preview' | 'frame' | 'start' | 'save' | 'canvas' | 'pause' | 'resume' | 'stop'
   >(null);
   const [errorText, setErrorText] = useState<string | null>(null);
-  // A galvo takes no G-code. The G3 frames with its positioning light until
+  // A galvo takes no G-code. The laser frames with its positioning light until
   // told to finish, as in the Laser panel.
   const isGalvo = useMachineStore(s => activeCapabilities(s).galvo);
-  const isG3 = isGalvo && activeProfile?.firmware_type?.toLowerCase() === 'bsl';
-  const [g3Framing, setG3Framing] = useState(false);
-  // Closing the window must not leave the G3 framing with no button to end it.
-  const g3FramingRef = useRef(false);
+  const isBsl = isGalvo && activeProfile?.firmware_type?.toLowerCase() === 'bsl';
+  const [bslFraming, setBslFraming] = useState(false);
+  // Closing the window must not leave the laser framing with no button to end it.
+  const bslFramingRef = useRef(false);
   const stoppingFrame = useRef(false);
   useEffect(
     () => () => {
-      if (g3FramingRef.current && !stoppingFrame.current) void emergencyStop().catch(() => {});
+      if (bslFramingRef.current && !stoppingFrame.current) void emergencyStop().catch(() => {});
     },
     [emergencyStop],
   );
@@ -247,9 +247,9 @@ export function QualityTestShell({
   // already be executing) but not yet pausable.
   const isPreparing = jobProgress?.state === 'preparing';
   const isJobActive = isRunning || isPaused || isPreparing;
-  const outputDisabled = outputGate !== null || busy !== null || g3Framing;
+  const outputDisabled = outputGate !== null || busy !== null || bslFraming;
   const liveDisabled =
-    liveGate !== null || boundsBlock !== undefined || busy !== null || isJobActive || g3Framing;
+    liveGate !== null || boundsBlock !== undefined || busy !== null || isJobActive || bslFraming;
   const frameSize =
     toolKind === 'material'
       ? { initialWidth: 780, initialHeight: 640, minWidth: 620, minHeight: 460 }
@@ -282,23 +282,23 @@ export function QualityTestShell({
     }
   };
 
-  const runG3Frame = async () => {
-    if (g3FramingRef.current) return;
-    g3FramingRef.current = true;
+  const runBslFrame = async () => {
+    if (bslFramingRef.current) return;
+    bslFramingRef.current = true;
     setErrorText(null);
-    setG3Framing(true);
+    setBslFraming(true);
     try {
-      await qualityTestService.g3Frame(buildRequest());
+      await qualityTestService.bslFrame(buildRequest());
     } catch (e) {
       setErrorText(formatQualityTestError(e));
     } finally {
-      g3FramingRef.current = false;
-      setG3Framing(false);
+      bslFramingRef.current = false;
+      setBslFraming(false);
     }
   };
 
-  const finishG3Frame = async () => {
-    if (!g3FramingRef.current || stoppingFrame.current) return;
+  const finishBslFrame = async () => {
+    if (!bslFramingRef.current || stoppingFrame.current) return;
     stoppingFrame.current = true;
     try {
       await emergencyStop(t('panels.machine.laser.framing_stopped'));
@@ -439,16 +439,16 @@ export function QualityTestShell({
                 icon={<Layers3 size={13} />}
                 data-testid={`qt-${toolKind}-create-canvas`}
                 onClick={() => void runCreateOnCanvas()}
-                disabled={busy !== null || g3Framing}
+                disabled={busy !== null || bslFraming}
               >
                 {busy === 'canvas' ? t('dialog.quality_test.creating') : t('dialog.quality_test.create_on_canvas')}
               </DialogButton>
             )}
-            {g3Framing ? (
+            {bslFraming ? (
               <DialogButton
                 icon={<Square size={12} />}
                 data-testid={`qt-${toolKind}-finish-frame`}
-                onClick={finishG3Frame}
+                onClick={finishBslFrame}
               >
                 {t('panels.machine.laser.finish_framing')}
               </DialogButton>
@@ -456,7 +456,7 @@ export function QualityTestShell({
               <DialogButton
                 icon={<Frame size={13} />}
                 data-testid={`qt-${toolKind}-frame`}
-                onClick={() => void (isG3 ? runG3Frame() : runFrame())}
+                onClick={() => void (isBsl ? runBslFrame() : runFrame())}
                 disabled={liveDisabled}
               >
                 {t('dialog.quality_test.frame')}

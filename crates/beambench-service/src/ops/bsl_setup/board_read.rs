@@ -1,15 +1,15 @@
-//! Setup from the files a G3 keeps on its own board, with no other software.
+//! Setup from the files a galvo laser keeps on its own board, with no other software.
 use super::factory_values::read_folder;
 use super::native_reader::NativeReader;
 use super::*;
 use beambench_galvo::bsl::board_files::BoardFile;
 
 /// Where the files last read from a laser are kept, inside the app's data.
-const STAGING: &str = "g3-board-read";
+const STAGING: &str = "bsl-board-read";
 
-/// Read the connected G3's own settings into a draft. Nothing is saved to a
+/// Read the connected laser's own settings into a draft. Nothing is saved to a
 /// machine until the owner applies the draft.
-pub fn read_g3_from_board(ctx: &ServiceContext) -> ServiceResult<G3SetupDraft> {
+pub fn read_bsl_from_board(ctx: &ServiceContext) -> ServiceResult<BslSetupDraft> {
     let data = crate::persist::data_dir()
         .ok_or_else(|| ServiceError::persistence("Could not determine the app data folder"))?;
     read_with(ctx, &data, || crate::bsl_runtime::read_board_files(ctx))
@@ -19,7 +19,7 @@ pub(super) fn read_with(
     ctx: &ServiceContext,
     data: &Path,
     read: impl FnOnce() -> ServiceResult<Vec<BoardFile>>,
-) -> ServiceResult<G3SetupDraft> {
+) -> ServiceResult<BslSetupDraft> {
     let draft = match read() {
         Err(error) => Err(with_findings(
             error,
@@ -167,12 +167,12 @@ mod tests {
         encode_settings(&doc)
     }
 
-    /// The files a G3 keeps, made up, under the names the board gives them.
+    /// The files a galvo laser keeps, made up, under the names the board gives them.
     fn board() -> Vec<BoardFile> {
         vec![
             file(
                 "ccd/calib1/calib.calib",
-                crate::ops::camera::g3_lens::made_up_calibration(true),
+                crate::ops::camera::bsl_lens::made_up_calibration(true),
             ),
             file(
                 "ccd/calib1/hcalib.cfg",
@@ -215,19 +215,19 @@ mod tests {
     /// the laser is another build than the one Beam Bench knows.
     struct Unverified;
 
-    impl super::super::G3FactorySource for Unverified {
-        fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>> {
+    impl super::super::BslFactorySource for Unverified {
+        fn discover(&self) -> ServiceResult<Vec<BslParameterRoot>> {
             Ok(Vec::new())
         }
-        fn inspect(&self, _: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+        fn inspect(&self, _: &BslSetupSelection) -> ServiceResult<BslSetupDraft> {
             Err(ServiceError::invalid_input(
                 "This version of the installed parameter reader has not been verified.",
             ))
         }
     }
 
-    fn selection(root: &Path) -> G3SetupSelection {
-        G3SetupSelection {
+    fn selection(root: &Path) -> BslSetupSelection {
+        BslSetupSelection {
             parameter_root: root.to_string_lossy().into_owned(),
         }
     }
@@ -238,7 +238,7 @@ mod tests {
         write_files(folder.path(), &board()).unwrap();
 
         for reader in [
-            Some(&Unverified as &dyn super::super::G3FactorySource),
+            Some(&Unverified as &dyn super::super::BslFactorySource),
             None,
         ] {
             let draft =

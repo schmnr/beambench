@@ -6,7 +6,7 @@ use beambench_core::object::{ObjectData, ProjectObject};
 use crate::error::{ServiceError, ServiceResult};
 
 /// The most positions one loop holds, its return to the start included. One
-/// loop then fits the batch a G3 frame is sent in.
+/// loop then fits the batch a frame is sent in.
 pub(crate) const LOOP_POINTS: usize = 500;
 /// Edges are flattened and first simplified to this, in millimeters.
 const FINE_MM: f64 = 0.1;

@@ -21,7 +21,7 @@ pub struct MirrorList {
 }
 
 /// Divide a jump into straight sections of at most 50 ms of nominal travel.
-/// The Windows G3 SDK can clip longer moves at its 16-bit microsecond timer.
+/// The Windows BSL SDK can clip longer moves at its 16-bit microsecond timer.
 /// Keep the exact destination, including when two strokes meet at a point.
 pub fn timed_jump_points(
     from: Point2D,
@@ -32,11 +32,11 @@ pub fn timed_jump_points(
     let max_distance_mm = speed_mm_s * 0.050;
     let distance = from.distance_to(&to);
     if !max_distance_mm.is_finite() || max_distance_mm <= 0.0 || !distance.is_finite() {
-        return Err("G3 travel requires finite coordinates and a positive finite jump speed.");
+        return Err("Travel requires finite coordinates and a positive finite jump speed.");
     }
     let count = (distance / max_distance_mm).ceil().max(1.0);
     if count > max_points as f64 {
-        return Err("The timed G3 travel exceeds the galvo command limit.");
+        return Err("The timed travel exceeds the galvo command limit.");
     }
     let count = count as usize;
     Ok((0..count).map(move |index| {
@@ -108,11 +108,11 @@ impl MirrorList {
         // The most jumps in one batch: what the smallest rectangle already sends.
         const BATCH_JUMPS: usize = 512;
         if outline.len() < 4 || outline.first() != outline.last() {
-            return Err("The G3 preview needs a closed perimeter.".into());
+            return Err("The preview needs a closed perimeter.".into());
         }
         let length: f64 = outline.windows(2).map(|p| p[0].distance_to(&p[1])).sum();
         if !length.is_finite() || length <= 0. {
-            return Err("The G3 preview has an empty or invalid perimeter.".into());
+            return Err("The preview has an empty or invalid perimeter.".into());
         }
         let laps = ((SPEED_MM_S / length).ceil().clamp(1., 128.) as usize)
             .min(BATCH_JUMPS / (outline.len() - 1))
@@ -126,7 +126,7 @@ impl MirrorList {
     }
 
     /// Divide the planned center-to-outline, perimeter and return legs before
-    /// handing them to LCS2. On the G3, long SDK jumps finished early at slow
+    /// handing them to LCS2. On a Gweike G3, long SDK jumps finished early at slow
     /// speeds. A 50 ms section was verified to stage as one short move; the
     /// executor independently checks elapsed time because the initial physical
     /// position and actual mirror speed are not observable through list status.

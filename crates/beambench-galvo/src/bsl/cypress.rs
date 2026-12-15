@@ -1,4 +1,4 @@
-//! Exclusive Windows transport shared by the G3 light and UNO status checks.
+//! Exclusive Windows transport shared by the work light and UNO status checks.
 use nusb::{MaybeFuture, descriptors::TransferType};
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};

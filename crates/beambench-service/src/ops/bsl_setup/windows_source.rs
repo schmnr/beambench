@@ -6,7 +6,7 @@ use winreg::{RegKey, enums::*};
 
 mod serializer;
 pub(super) struct WindowsSource;
-const READER_ARG: &str = "--read-g3-parameter-folder";
+const READER_ARG: &str = "--read-bsl-parameter-folder";
 
 /// The reader that is installed with the settings in a folder.
 struct Installed<'a>(&'a Path);
@@ -67,12 +67,12 @@ fn candidates() -> BTreeSet<PathBuf> {
     roots
 }
 
-impl G3FactorySource for WindowsSource {
-    fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>> {
+impl BslFactorySource for WindowsSource {
+    fn discover(&self) -> ServiceResult<Vec<BslParameterRoot>> {
         let mut result = Vec::new();
         for root in candidates() {
             let config = root.join("config");
-            // A G3 has both settings files. A laser with one source has one.
+            // A Gweike G3 has both settings files. A laser with one source has one.
             if !root.is_absolute() || !FILES.iter().any(|f| config.join(f).is_file()) {
                 continue;
             }
@@ -81,7 +81,7 @@ impl G3FactorySource for WindowsSource {
                 .filter_map(|f| fs::metadata(config.join(f)).ok()?.modified().ok())
                 .max()
                 .map(|time| chrono::DateTime::<Utc>::from(time).to_rfc3339());
-            result.push(G3ParameterRoot {
+            result.push(BslParameterRoot {
                 dir: root.to_string_lossy().into_owned(),
                 modified,
                 sources: vec!["fiber".into(), "diode".into()],
@@ -91,7 +91,7 @@ impl G3FactorySource for WindowsSource {
         Ok(result)
     }
 
-    fn inspect(&self, selection: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+    fn inspect(&self, selection: &BslSetupSelection) -> ServiceResult<BslSetupDraft> {
         use std::os::windows::process::CommandExt;
         // The reader loads the maker's own libraries. Keep them out of the
         // desktop's process.

@@ -22,17 +22,17 @@ import { JobOriginPicker } from './JobOriginPicker';
 import { MachineStateBanner, MACHINE_STATE_BANNER_TONE_CLASS } from './MachineStateBanner';
 import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, movingRunState, useMachineTone } from './stateColors';
 import { CONNECTION_LABEL_KEYS } from './connectionLabels';
-import { G3BoardPanel } from './G3BoardPanel';
-import { G3DoorCheck } from './G3DoorCheck';
+import { BslBoardPanel } from './BslBoardPanel';
+import { BslDoorCheck } from './BslDoorCheck';
 import { supportsPause } from '../../utils/machineCapabilities';
 import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { focusCapabilities } from './focusCapabilities';
-import { G3FocusCard } from './G3FocusCard';
-import { G3LensField } from './G3LensField';
+import { BslFocusCard } from './BslFocusCard';
+import { BslLensField } from './BslLensField';
 import { CylinderCorrectionCard } from './CylinderCorrectionCard';
-import { G3WorkLight } from './G3WorkLight';
-import { G3_CARD, G3_CARD_TITLE } from './g3Ui';
-import { G3FramePreview } from './G3FramePreview';
+import { BslWorkLight } from './BslWorkLight';
+import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
+import { BslFramePreview } from './BslFramePreview';
 import { RemoteHostPanel } from './RemoteHostPanel';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { LaserConnectionMode } from './LaserConnectionMode';
@@ -170,12 +170,12 @@ const OPTIMIZATION_LEGEND = 'mb-1 text-label font-medium text-bb-text-muted';
 /** A number field inside the optimization dialog. */
 const OPTIMIZATION_NUMBER = `${dialogControlClassName} w-24`;
 
-/** A galvo/G3 card with a heading, or nothing around the children when off. */
+/** A galvo card with a heading, or nothing around the children when off. */
 function GalvoCard({ on, title, children }: { on: boolean; title: string; children: ReactNode }) {
   if (!on) return <>{children}</>;
   return (
-    <section className={G3_CARD} aria-label={title}>
-      <h3 className={G3_CARD_TITLE}>{title}</h3>
+    <section className={BSL_CARD} aria-label={title}>
+      <h3 className={BSL_CARD_TITLE}>{title}</h3>
       {children}
     </section>
   );
@@ -183,7 +183,7 @@ function GalvoCard({ on, title, children }: { on: boolean; title: string; childr
 
 /**
  * A headed section of the panel: a card on a galvo, so each section can be
- * told apart among the G3 cards, and a hairline-separated section otherwise.
+ * told apart among the galvo cards, and a hairline-separated section otherwise.
  */
 function SectionCard({ galvo, title, children }: { galvo: boolean; title: string; children: ReactNode }) {
   if (galvo) return <GalvoCard on title={title}>{children}</GalvoCard>;
@@ -339,7 +339,7 @@ function LocalLaserPanel() {
   const machineTone = useMachineTone();
 
   const focus = focusCapabilities(activeProfile);
-  const g3Profile = activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile : null;
+  const bslProfile = activeProfile?.firmware_type.toLowerCase() === 'bsl' ? activeProfile : null;
   // A galvo has no head to move or home: its panel leaves out the controls
   // for that and shows each section as a headed card.
   const isGalvo = useActiveMachineIsGalvo();
@@ -387,11 +387,11 @@ function LocalLaserPanel() {
   const canFrame = canConfigureFrame && positioningReady && !loading;
   const canPause = jobProgress?.state === 'running';
   const canResume = pauseAvailable && jobProgress?.state === 'paused';
-  // A G3 can still report idle while the desktop writes a list.
-  // A G3 frames, focuses and runs jobs once the machine's profile has its
+  // A galvo laser can still report idle while the desktop writes a list.
+  // A galvo laser frames, focuses and runs jobs once the machine's profile has its
   // lens maps. Without them it can only be read, and Stop still works.
-  const g3Controls = bslSession && capabilities?.can_run_job === true;
-  const g3StatusOnly = bslSession && !g3Controls;
+  const bslControls = bslSession && capabilities?.can_run_job === true;
+  const bslStatusOnly = bslSession && !bslControls;
   const bslCanStop = bslSession && (isConnected || sessionState === 'validating');
   const canStop = isJobActive || bslCanStop;
   // Red text and edge, not a solid fill: the top bar's emergency Stop is the one solid red control.
@@ -490,7 +490,7 @@ function LocalLaserPanel() {
   const autoStartSeconds = useAutoStart(canStart, () => handleStartRef.current());
   const autoStartPart = useAutoStartStore((s) => s.countdown);
 
-  const checkG3Job = async () => {
+  const checkBslJob = async () => {
     setPreflightOnly(true);
     const generation = useMachineStore.getState().emergencyStopGeneration;
     const report = await runPreflight();
@@ -607,8 +607,8 @@ function LocalLaserPanel() {
     </div>
   );
   const boardPanel = (effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
-    <G3BoardPanel key={activeProfileId} hasBslProfile={!!g3Profile?.galvo}
-      coverInputBit={g3Profile?.galvo?.cover_input_bit}
+    <BslBoardPanel key={activeProfileId} hasBslProfile={!!bslProfile?.galvo}
+      coverInputBit={bslProfile?.galvo?.cover_input_bit}
       connected={bslSession && effectiveSessionState === 'ready'}
       stopCheck={bslSession && effectiveSessionState === 'ready'} />
   );
@@ -685,12 +685,12 @@ function LocalLaserPanel() {
 
         {/* 3. Progress, then Start or Resume, then Pause and Stop (when connected) */}
         <GalvoCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
-        {g3StatusOnly && isConnected && (
-          <p role="note" className="rounded-bb-control bg-bb-track px-2.5 py-2 text-label text-bb-text-soft" data-testid="g3-status-only">
-            {t('dialog.device_settings.g3_needs_own_settings', { setup: t('dialog.device_settings.g3_setup') })}
+        {bslStatusOnly && isConnected && (
+          <p role="note" className="rounded-bb-control bg-bb-track px-2.5 py-2 text-label text-bb-text-soft" data-testid="bsl-status-only">
+            {t('dialog.device_settings.bsl_needs_own_settings', { setup: t('dialog.device_settings.bsl_setup') })}
           </p>
         )}
-        {g3StatusOnly && bslCanStop && stopButton}
+        {bslStatusOnly && bslCanStop && stopButton}
         {!isJobActive && activeProfile?.galvo && project && (
           <MarkingSummary profile={activeProfile} layers={project.layers} objects={project.objects} />
         )}
@@ -701,7 +701,7 @@ function LocalLaserPanel() {
           </div>
         )}
         {hasJob && <JobProgressBar />}
-        {(isConnected || bslCanStop) && !g3StatusOnly && (
+        {(isConnected || bslCanStop) && !bslStatusOnly && (
           <div className="flex flex-col gap-1.5">
             {autoStartSeconds !== null && autoStartPart ? (
               <>
@@ -772,7 +772,7 @@ function LocalLaserPanel() {
             </div>
           </div>
         )}
-        {!g3StatusOnly && <ProductionRunBox disabled={isJobActive || startInFlight} />}
+        {!bslStatusOnly && <ProductionRunBox disabled={isJobActive || startInFlight} />}
         </GalvoCard>
 
         {/* Marking on a round object that stays still: any galvo laser, no rotary. */}
@@ -781,35 +781,35 @@ function LocalLaserPanel() {
             disabled={isJobActive || startInFlight} />
         )}
 
-        {/* The G3 controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}
-        {g3Profile?.galvo && (
-          <div className="flex flex-col gap-2" data-testid="g3-console">
-            {g3Controls && focus.method === 'saved_camera_height' && (
-              <G3FocusCard key={`focus-${g3Profile.id}-${g3Profile.selected_camera_id ?? ''}-${stopCount}`}
+        {/* The galvo controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}
+        {bslProfile?.galvo && (
+          <div className="flex flex-col gap-2" data-testid="bsl-console">
+            {bslControls && focus.method === 'saved_camera_height' && (
+              <BslFocusCard key={`focus-${bslProfile.id}-${bslProfile.selected_camera_id ?? ''}-${stopCount}`}
                 canCenter={focus.preparation === 'center_mirrors'}
-                sources={g3Profile.galvo.sources}
+                sources={bslProfile.galvo.sources}
                 ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
                 zAxisIndex={focus.lift.axis}
                 liftHalfMmPulses={focus.lift.halfMmPulses} />
             )}
-            {project && !g3Profile.rotary_enabled && (
-              <G3LensField project={project} fieldWidthMm={g3Profile.galvo.field_width_mm}
-                fieldHeightMm={g3Profile.galvo.field_height_mm}
-                mirrorDistanceMm={g3Profile.galvo.mirror_distance_mm}>
-                {g3Controls && <G3FramePreview projectId={project.metadata.project_id}
+            {project && !bslProfile.rotary_enabled && (
+              <BslLensField project={project} fieldWidthMm={bslProfile.galvo.field_width_mm}
+                fieldHeightMm={bslProfile.galvo.field_height_mm}
+                mirrorDistanceMm={bslProfile.galvo.mirror_distance_mm}>
+                {bslControls && <BslFramePreview projectId={project.metadata.project_id}
                   ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
                 {bslSession && effectiveSessionState === 'ready' && (
                   <Button fill wrap disabled={loading || !isIdleState || isJobActive}
-                    icon={<ShieldCheck size={14} aria-hidden />} onClick={() => void checkG3Job()}>
-                    {t('dialog.device_settings.g3_check_job')}
+                    icon={<ShieldCheck size={14} aria-hidden />} onClick={() => void checkBslJob()}>
+                    {t('dialog.device_settings.bsl_check_job')}
                   </Button>
                 )}
-              </G3LensField>
+              </BslLensField>
             )}
             <GalvoCard on title={t('panels.machine.laser.section_light_door')}>
-              <G3WorkLight connected={bslSession && isConnected}
+              <BslWorkLight connected={bslSession && isConnected}
                 ready={bslSession && effectiveSessionState === 'ready'} />
-              <G3DoorCheck profileId={g3Profile.id} enabled={!g3Profile.galvo.cover_check_disabled}
+              <BslDoorCheck profileId={bslProfile.id} enabled={!bslProfile.galvo.cover_check_disabled}
                 disabled={isJobActive} />
             </GalvoCard>
           </div>

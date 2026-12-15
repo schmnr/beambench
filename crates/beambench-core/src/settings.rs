@@ -860,8 +860,8 @@ mod tests {
         let mut settings = AppSettings {
             settings_schema_version: 1,
             machine_profiles: vec![
-                profile("G3", "bsl", 12_000.0),
-                profile("G3 set by hand", "bsl", 30_000.0),
+                profile("Galvo laser", "bsl", 12_000.0),
+                profile("Galvo set by hand", "bsl", 30_000.0),
                 profile("Diode", "grbl", 12_000.0),
             ],
             ..AppSettings::default()

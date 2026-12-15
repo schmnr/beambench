@@ -2881,7 +2881,7 @@ mod tests {
         ctx.record_support_diagnostic(
             "beambench::bsl",
             "failed",
-            json!({ "connect": "The G3 did not answer the status request: timed out" }),
+            json!({ "connect": "The laser did not answer the status request: timed out" }),
         );
 
         let bundle = preview_feedback_report(&ctx, bug_input()).unwrap();

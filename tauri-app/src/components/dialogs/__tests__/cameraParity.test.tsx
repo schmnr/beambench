@@ -1,6 +1,6 @@
 /**
  * Camera parity: every control, message and gate of the camera window, the
- * camera alignment dialog (both flows, galvo and gantry, the G3 automatic
+ * camera alignment dialog (both flows, galvo and gantry, the automatic
  * path) and the camera mapping (calibration) dialog must survive the stage 4
  * restyle with its name, handler and enabled state, and every machine or
  * camera call keeps its arguments. Queries use role, accessible name, label,
@@ -10,7 +10,7 @@
  * Dismissal, as recorded before the restyle:
  *   Camera window      Escape does nothing, backdrop closes, the X and Close close
  *   Camera alignment   Escape does nothing, backdrop closes, Close closes; none
- *                      of them while a G3 aligns itself or a pattern result saves
+ *                      of them while a galvo laser aligns itself or a pattern result saves
  *   Camera mapping     Escape does nothing, backdrop closes, Close closes
  */
 import '@testing-library/jest-dom/vitest';
@@ -34,7 +34,7 @@ import type { CameraAlignment, CameraDeviceInfo, CameraFrameHandle } from '../..
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
 vi.mock('../../../services/machineService', () => ({
-  machineService: { alignG3Camera: vi.fn() },
+  machineService: { alignBslCamera: vi.fn() },
 }));
 vi.mock('../../../services/browserCameraCapture', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../services/browserCameraCapture')>()),
@@ -425,7 +425,7 @@ const patternAlignment: CameraAlignment = {
 } as CameraAlignment;
 const placedText = /The pattern is on the canvas as the Camera pattern layer/;
 const gantry = makeMachineProfile({ id: 'gantry', firmware_type: 'grbl', bed_width_mm: 400, bed_height_mm: 300 });
-const g3 = makeMachineProfile({ id: 'g3', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170, galvo: {} as never });
+const bsl = makeMachineProfile({ id: 'bsl', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170, galvo: {} as never });
 
 /** A camera whose pictures come out as the before, then the after picture. */
 function setUpPattern(profile = gantry, overrides: Partial<ReturnType<typeof useCameraStore.getState>> = {}) {
@@ -488,14 +488,14 @@ describe('Camera alignment parity: shell and modes', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('a gantry gets two ways to line up, a flat G3 three; the pattern is first and chosen', () => {
+  it('a gantry gets two ways to line up, a flat galvo laser three; the pattern is first and chosen', () => {
     setUpPattern(gantry);
     renderDialog(<CameraAlignmentDialog onClose={vi.fn()} />);
     expect(modeNames()).toEqual(['Laser a pattern', 'Click points']);
     expect(radio('Laser a pattern')).toHaveAttribute('aria-checked', 'true');
     expect(radio('Click points')).toHaveAttribute('aria-checked', 'false');
     cleanup();
-    setUpPattern(g3);
+    setUpPattern(bsl);
     renderDialog(<CameraAlignmentDialog onClose={vi.fn()} />);
     expect(modeNames()).toEqual(['Laser a pattern', 'Click points', 'Align automatically']);
     fireEvent.click(radio('Click points'));
@@ -507,7 +507,7 @@ describe('Camera alignment parity: shell and modes', () => {
     expect(screen.getByRole('button', { name: 'Place pattern' })).toBeInTheDocument();
   });
 
-  it('a rotary G3 gets no automatic mode', () => {
+  it('a rotary galvo laser gets no automatic mode', () => {
     setUpPattern(makeMachineProfile({ id: 'rot', firmware_type: 'bsl', rotary_enabled: true }));
     renderDialog(<CameraAlignmentDialog onClose={vi.fn()} />);
     expect(modeNames()).toEqual(['Laser a pattern', 'Click points']);
@@ -531,7 +531,7 @@ describe('Camera alignment parity: Laser a pattern', () => {
   });
 
   it('step 1 Prepare on a galvo: sizes to the field and converts inches', () => {
-    setUpPattern(g3);
+    setUpPattern(bsl);
     useAppStore.setState({ settings: { display_unit: 'inches' } as never });
     renderDialog(<CameraAlignmentDialog onClose={vi.fn()} />);
     expect(screen.getByLabelText('Width (in)')).toHaveValue(6.6929);
@@ -590,8 +590,8 @@ describe('Camera alignment parity: Laser a pattern', () => {
     expect(button('Place pattern')).toBeEnabled();
   });
 
-  it('step 3 Capture after reopening: Line up teal, G3 reminder only on a G3', async () => {
-    setUpPattern(g3);
+  it('step 3 Capture after reopening: Line up teal, laser-power reminder only on a galvo laser', async () => {
+    setUpPattern(bsl);
     const first = renderDialog(<CameraAlignmentDialog onClose={vi.fn()} />);
     await place();
     expect(screen.queryByText(/clear the positioning dots/)).toBeNull();
@@ -778,20 +778,20 @@ describe('Camera alignment parity: Laser a pattern', () => {
   });
 });
 
-describe('Camera alignment parity: Align automatically (G3)', () => {
-  function setUpG3() {
+describe('Camera alignment parity: Align automatically (galvo)', () => {
+  function setUpBsl() {
     const adoptSavedAlignment = vi.fn().mockResolvedValue(undefined);
     const captureFrame = vi.fn().mockResolvedValue(undefined);
     const emergencyStop = vi.fn().mockResolvedValue(undefined);
     useCameraStore.setState({ adoptSavedAlignment, captureFrame });
-    useMachineStore.setState({ profiles: [g3], activeProfileId: g3.id, emergencyStop });
+    useMachineStore.setState({ profiles: [bsl], activeProfileId: bsl.id, emergencyStop });
     useProjectStore.setState({ project: makeProject() });
     return { adoptSavedAlignment, captureFrame, emergencyStop };
   }
 
-  it('explains itself and runs the G3 alignment, takes the result over and a new picture', async () => {
-    const { adoptSavedAlignment, captureFrame } = setUpG3();
-    vi.mocked(machineService.alignG3Camera).mockResolvedValue(solvedAlignment);
+  it('explains itself and runs the automatic alignment, takes the result over and a new picture', async () => {
+    const { adoptSavedAlignment, captureFrame } = setUpBsl();
+    vi.mocked(machineService.alignBslCamera).mockResolvedValue(solvedAlignment);
     const onClose = vi.fn();
     renderDialog(<CameraAlignmentDialog onClose={onClose} />);
     fireEvent.click(radio('Align automatically'));
@@ -800,15 +800,15 @@ describe('Camera alignment parity: Align automatically (G3)', () => {
     expect(isPrimary(run)).toBe(true);
     fireEvent.click(run);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(machineService.alignG3Camera).toHaveBeenCalledWith();
+    expect(machineService.alignBslCamera).toHaveBeenCalledWith();
     expect(adoptSavedAlignment).toHaveBeenCalledWith(solvedAlignment);
     expect(captureFrame).toHaveBeenCalledWith(useProjectStore.getState().project?.workspace);
   });
 
   it('while running: Stop (not teal) stops the machine; nothing closes or switches mode', async () => {
-    const { emergencyStop } = setUpG3();
+    const { emergencyStop } = setUpBsl();
     let finish!: (a: CameraAlignment) => void;
-    vi.mocked(machineService.alignG3Camera).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(machineService.alignBslCamera).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     const onClose = vi.fn();
     renderDialog(<CameraAlignmentDialog onClose={onClose} />);
     fireEvent.click(radio('Align automatically'));
@@ -829,8 +829,8 @@ describe('Camera alignment parity: Align automatically (G3)', () => {
   });
 
   it('a failure says why and offers the button again', async () => {
-    const { adoptSavedAlignment } = setUpG3();
-    vi.mocked(machineService.alignG3Camera).mockRejectedValue('The camera did not see the framed outline.');
+    const { adoptSavedAlignment } = setUpBsl();
+    vi.mocked(machineService.alignBslCamera).mockRejectedValue('The camera did not see the framed outline.');
     const onClose = vi.fn();
     renderDialog(<CameraAlignmentDialog onClose={onClose} />);
     fireEvent.click(radio('Align automatically'));
@@ -965,9 +965,9 @@ describe('Camera alignment parity: Click points', () => {
     expect(actions.saveAlignment).toHaveBeenCalledWith(solvedAlignment);
   });
 
-  it('a flat G3 solves on its physical bed', async () => {
+  it('a flat galvo laser solves on its physical bed', async () => {
     const actions = setUpPoints(false);
-    useMachineStore.setState({ profiles: [g3], activeProfileId: g3.id });
+    useMachineStore.setState({ profiles: [bsl], activeProfileId: bsl.id });
     openPoints();
     click('Solve');
     await waitFor(() => expect(actions.solveAlignment).toHaveBeenCalled());

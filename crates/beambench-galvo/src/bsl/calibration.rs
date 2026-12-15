@@ -1,5 +1,5 @@
 //! A machine's local factory Area settings and fingerprinted grid correction.
-//! Beam Bench checks the file identity and field dimensions. The G3's
+//! Beam Bench checks the file identity and field dimensions. The laser's
 //! BSLCLDT calibration data and the LCS2 type-2 BSLGRID table are distinct
 //! formats. The pinned SDK opens BSLCLDT through its type-1 static reader.
 use crate::bsl::{lens_map::LensMap, mirror::MirrorList};
@@ -86,7 +86,7 @@ impl AreaProfile {
         if !self.grid_sha256.eq_ignore_ascii_case(&digest) {
             return Err("The BSL grid correction file differs from its recorded SHA-256.".into());
         }
-        // Packed little-endian doubles in the G3 BSLCLDT header. Both values
+        // Packed little-endian doubles in the BSLCLDT header. Both values
         // were cross-checked against the SDK's file-only base parameter reader.
         let table_galvo_size_mm = f64::from_le_bytes(bytes[10..18].try_into().unwrap());
         let table_work_area_mm = f64::from_le_bytes(bytes[18..26].try_into().unwrap());
@@ -114,21 +114,20 @@ impl AreaProfile {
                 let mut json = Vec::new();
                 std::fs::File::open(&path)
                     .and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut json))
-                    .map_err(|e| format!("Reading G3 lens map {}: {e}", path.display()))?;
+                    .map_err(|e| format!("Reading lens map {}: {e}", path.display()))?;
                 if json.len() as u64 > MAX_BYTES {
-                    return Err("The G3 lens map is too large.".to_owned());
+                    return Err("The lens map is too large.".to_owned());
                 }
                 let map = LensMap::parse(&json)?;
                 // A map sampled with another grid or other scanner settings
                 // would steer the mirrors to the wrong place.
                 if !map.grid_sha256.eq_ignore_ascii_case(&digest) || map.scanner != scanner {
                     return Err(
-                        "The G3 lens map was made for another grid or other scanner settings."
-                            .into(),
+                        "The lens map was made for another grid or other scanner settings.".into(),
                     );
                 }
                 if !map.covers(self.work_area_mm) {
-                    return Err("The G3 lens map does not cover the configured work area.".into());
+                    return Err("The lens map does not cover the configured work area.".into());
                 }
                 Ok(map)
             })
@@ -266,7 +265,7 @@ mod tests {
             change(&mut area);
             area.load(folder.path()).map(drop).unwrap_err()
         };
-        const OTHER: &str = "The G3 lens map was made for another grid or other scanner settings.";
+        const OTHER: &str = "The lens map was made for another grid or other scanner settings.";
         assert_eq!(load(&made_up(9, 5.0), &|_| {}), OTHER);
         assert_eq!(load(&map_for_grid(), &|area| area.offset_y_mm = 0.1), OTHER);
         assert_eq!(load(&map_for_grid(), &|area| area.reverse_y = false), OTHER);
@@ -277,11 +276,11 @@ mod tests {
         };
         assert_eq!(
             load(&small, &|_| {}),
-            "The G3 lens map does not cover the configured work area."
+            "The lens map does not cover the configured work area."
         );
         let error = load(&map_for_grid(), &|area| {
             area.lens_map_file = Some("missing.json".into())
         });
-        assert!(error.starts_with("Reading G3 lens map"), "{error}");
+        assert!(error.starts_with("Reading lens map"), "{error}");
     }
 }
