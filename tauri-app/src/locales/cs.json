@@ -3445,7 +3445,13 @@
         "next_value": "Další: {text}",
         "last_number_reached": "Dosaženo posledního čísla",
         "laser_time": "Čas laseru {elapsed}",
-        "laser_time_left": "Čas laseru {elapsed}, zbývá asi {remaining}"
+        "laser_time_left": "Čas laseru {elapsed}, zbývá asi {remaining}",
+        "auto_start": "Spustit další díl samočinně",
+        "auto_start_wait": "Čekání před dalším dílem (s)",
+        "auto_start_needs_target": "Pro použití nastavte „{field}“.",
+        "auto_start_warning": "Laser vystřelí bez stisknutí tlačítka. Během odpočtu se držte mimo pracovní prostor.",
+        "auto_start_countdown": "Díl {number} z {wanted} začne za {seconds} s",
+        "auto_start_cancel": "Zrušit automatický start"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "Změny rozložení panelů se nepodařilo uložit. Po restartu se mohou ztratit.",
     "part_done": "Kus {number} je hotový",
     "part_done_of": "Kus {number} z {wanted} je hotový",
-    "all_parts_done": "Všech {wanted} kusů je hotových"
+    "all_parts_done": "Všech {wanted} kusů je hotových",
+    "auto_start_stopped": "Automatický start je vypnutý. Pro další díl stiskněte „{start}“."
   },
   "status": {
     "busy_opening": "Otevírání souboru {name}…",

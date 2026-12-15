@@ -3445,7 +3445,13 @@
         "next_value": "Neste: {text}",
         "last_number_reached": "Siste nummer nådd",
         "laser_time": "Lasertid {elapsed}",
-        "laser_time_left": "Lasertid {elapsed}, omtrent {remaining} igjen"
+        "laser_time_left": "Lasertid {elapsed}, omtrent {remaining} igjen",
+        "auto_start": "Start neste del av seg selv",
+        "auto_start_wait": "Ventetid før neste del (s)",
+        "auto_start_needs_target": "Angi «{field}» for å bruke dette.",
+        "auto_start_warning": "Laseren avfyres uten at en knapp trykkes. Hold avstand til arbeidsområdet under nedtellingen.",
+        "auto_start_countdown": "Del {number} av {wanted} starter om {seconds} s",
+        "auto_start_cancel": "Avbryt automatisk start"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "Endringer i panelordningen kunne ikke lagres. De kan gå tapt ved omstart.",
     "part_done": "Del {number} er ferdig",
     "part_done_of": "Del {number} av {wanted} er ferdig",
-    "all_parts_done": "Alle {wanted} deler er ferdige"
+    "all_parts_done": "Alle {wanted} deler er ferdige",
+    "auto_start_stopped": "Automatisk start er slått av. Trykk «{start}» for neste del."
   },
   "status": {
     "busy_opening": "Åpner {name}…",

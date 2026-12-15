@@ -5,6 +5,7 @@ import { ProductionRunBox } from '../ProductionRunBox';
 import { JobProgressBar } from '../JobProgressBar';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
+import { useAutoStartStore } from '../../../stores/autoStartStore';
 import { projectService } from '../../../services/projectService';
 import { makeProject, makeProjectObject, makeTextObjectData } from '../../../test-utils/projectFixtures';
 import * as appCommands from '../../../commands/appCommands';
@@ -20,12 +21,14 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Pr
 
 const initialProject = useProjectStore.getState();
 const initialMachine = useMachineStore.getState();
+const initialAutoStart = useAutoStartStore.getState();
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   useProjectStore.setState(initialProject, true);
   useMachineStore.setState(initialMachine, true);
+  useAutoStartStore.setState(initialAutoStart, true);
 });
 
 function show(production?: ProductionRun) {
@@ -228,6 +231,48 @@ describe('batch time in the Laser panel', () => {
     });
     show({ parts_done: 4, parts_wanted: 20, laser_ms: 240_000 });
     expect(screen.getByTestId('batch-time').textContent).toBe('Laser time 4:15, about 15:45 left');
+  });
+});
+
+describe('the auto-start switch in the Laser panel', () => {
+  it('is off, and needs a target before it can be switched on', () => {
+    show({ parts_done: 0, parts_wanted: 0 });
+    const toggle = screen.getByTestId('auto-start-switch') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(toggle.disabled).toBe(true);
+    expect(screen.getByText('Set "Parts wanted" to use this.')).toBeTruthy();
+    expect(screen.queryByTestId('auto-start-wait')).toBeNull();
+  });
+
+  it('is not offered while Count parts is off', () => {
+    show();
+    expect(screen.queryByTestId('auto-start-switch')).toBeNull();
+  });
+
+  it('switched on, shows the wait and a plain warning, and can always be switched off', () => {
+    useProjectStore.setState({
+      project: { ...makeProject({ layers: [], objects: [], assets: [] }), production: { parts_done: 0, parts_wanted: 5 } },
+    });
+    // As during a job: the rest of the box is locked.
+    render(<ProductionRunBox disabled />);
+    fireEvent.click(screen.getByTestId('auto-start-switch'));
+    expect(useAutoStartStore.getState().enabled).toBe(true);
+    expect((screen.getByTestId('auto-start-wait') as HTMLInputElement).value).toBe('5');
+    expect(screen.getByTestId('auto-start-warning').textContent)
+      .toBe('The laser fires without a button press. Stay clear of the work area during the countdown.');
+
+    fireEvent.change(screen.getByTestId('auto-start-wait'), { target: { value: '12' } });
+    fireEvent.blur(screen.getByTestId('auto-start-wait'));
+    expect(useAutoStartStore.getState().delaySecs).toBe(12);
+
+    fireEvent.click(screen.getByTestId('auto-start-switch'));
+    expect(useAutoStartStore.getState().enabled).toBe(false);
+  });
+
+  it('adds the wait to the time left', () => {
+    useAutoStartStore.setState({ enabled: true, delaySecs: 10 });
+    show({ parts_done: 4, parts_wanted: 20, laser_ms: 240_000 });
+    expect(screen.getByTestId('batch-time').textContent).toBe('Laser time 4:00, about 18:40 left');
   });
 });
 

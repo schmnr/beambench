@@ -21,6 +21,18 @@
   saved in the project and is off by default, and with it off jobs are sent
   exactly as before. The preview shows the artwork as drawn. Not yet
   confirmed on a physical laser.
+- Count parts can start the next part by itself. With Parts wanted set,
+  switch on "Start the next part by itself" in the Laser panel and choose
+  the wait in seconds. You press Start for the first part. After each part
+  that runs to the end, a countdown with a Cancel button replaces the Start
+  button, with a beep on the last three seconds, and the next part then
+  starts through the same checks as the Start button. It switches itself off
+  on Cancel, Stop, Emergency Stop, a failed or stopped job, a check that
+  does not pass cleanly, a lost connection, and when the target or a last
+  serial number is reached. It is off by default and is never saved: it is
+  off again after a restart or when another project opens. The laser fires
+  without a button press, so stay clear of the work area during the
+  countdown. Not yet confirmed on a physical laser.
 - A serial number can stop at a last number. In Tools > Personalize Text,
   with "Advance after each completed job" on, tick "Stop at a last number"
   and enter it. After that number has been engraved, Start is refused with a

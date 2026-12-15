@@ -72,6 +72,7 @@ import {
 } from './utils/transformLocks';
 import { matchesHotkey } from './utils/hotkeyMatch';
 import { partDoneText } from './utils/partText';
+import { useAutoStartStore } from './stores/autoStartStore';
 import { shouldCanvasHandleTab } from './utils/canvasTabKey';
 import { createSelectionContext, isBooleanCompatible } from './commands/selectionContext';
 import {
@@ -1262,6 +1263,11 @@ function App() {
           'success',
         );
       }
+      // Only a part started with this window's Start button can lead to the
+      // next one starting by itself.
+      if (part && machineState.activeJobPurpose === 'job') {
+        useAutoStartStore.getState().partCompleted(part);
+      }
       if (machineState.activeJobPurpose === 'frame') {
         useNotificationStore.getState().push(
           i18n.t('notifications.framing_completed'),
@@ -1316,6 +1322,15 @@ function App() {
           autoDismissMs: null,
         });
       }
+    }
+    if (
+      event.type === 'job.failed'
+      || event.type === 'job.cancelled'
+      || event.type === 'machine.emergency_stop'
+      || event.type === 'machine.disconnected'
+    ) {
+      // Anything but a clean finish hands the next part back to the operator.
+      useAutoStartStore.getState().stop(true);
     }
     if (
       event.type === 'job.completed'

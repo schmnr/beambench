@@ -3445,7 +3445,13 @@
         "next_value": "Następny: {text}",
         "last_number_reached": "Osiągnięto ostatni numer",
         "laser_time": "Czas lasera {elapsed}",
-        "laser_time_left": "Czas lasera {elapsed}, pozostało około {remaining}"
+        "laser_time_left": "Czas lasera {elapsed}, pozostało około {remaining}",
+        "auto_start": "Uruchamiaj następną część samoczynnie",
+        "auto_start_wait": "Czas oczekiwania przed następną częścią (s)",
+        "auto_start_needs_target": "Ustaw „{field}”, aby z tego korzystać.",
+        "auto_start_warning": "Laser strzela bez naciśnięcia przycisku. Podczas odliczania trzymaj się z dala od obszaru roboczego.",
+        "auto_start_countdown": "Część {number} z {wanted} rozpocznie się za {seconds} s",
+        "auto_start_cancel": "Anuluj automatyczny start"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "Nie udało się zapisać zmian układu paneli. Mogą zostać utracone po ponownym uruchomieniu.",
     "part_done": "Sztuka {number} gotowa",
     "part_done_of": "Sztuka {number} z {wanted} gotowa",
-    "all_parts_done": "Wszystkie sztuki gotowe: {wanted}"
+    "all_parts_done": "Wszystkie sztuki gotowe: {wanted}",
+    "auto_start_stopped": "Automatyczny start jest wyłączony. Naciśnij „{start}”, aby wykonać następną część."
   },
   "status": {
     "busy_opening": "Otwieranie pliku {name}…",

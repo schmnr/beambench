@@ -3445,7 +3445,13 @@
         "next_value": "Далее: {text}",
         "last_number_reached": "Последний номер достигнут",
         "laser_time": "Время лазера {elapsed}",
-        "laser_time_left": "Время лазера {elapsed}, осталось около {remaining}"
+        "laser_time_left": "Время лазера {elapsed}, осталось около {remaining}",
+        "auto_start": "Запускать следующую деталь автоматически",
+        "auto_start_wait": "Ожидание перед следующей деталью (с)",
+        "auto_start_needs_target": "Чтобы использовать, задайте «{field}».",
+        "auto_start_warning": "Лазер сработает без нажатия кнопки. Во время обратного отсчёта держитесь подальше от рабочей зоны.",
+        "auto_start_countdown": "Деталь {number} из {wanted} начнётся через {seconds} с",
+        "auto_start_cancel": "Отменить автозапуск"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "Не удалось сохранить изменения расположения панелей. Они могут потеряться после перезапуска.",
     "part_done": "Деталь {number} готова",
     "part_done_of": "Деталь {number} из {wanted} готова",
-    "all_parts_done": "Все детали готовы: {wanted}"
+    "all_parts_done": "Все детали готовы: {wanted}",
+    "auto_start_stopped": "Автозапуск выключен. Нажмите «{start}» для следующей детали."
   },
   "status": {
     "busy_opening": "Открытие файла {name}…",

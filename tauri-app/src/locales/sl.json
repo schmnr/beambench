@@ -3445,7 +3445,13 @@
         "next_value": "Naslednje: {text}",
         "last_number_reached": "Zadnja številka dosežena",
         "laser_time": "Čas laserja {elapsed}",
-        "laser_time_left": "Čas laserja {elapsed}, še približno {remaining}"
+        "laser_time_left": "Čas laserja {elapsed}, še približno {remaining}",
+        "auto_start": "Naslednji kos zaženi samodejno",
+        "auto_start_wait": "Čakanje pred naslednjim kosom (s)",
+        "auto_start_needs_target": "Za uporabo nastavite »{field}«.",
+        "auto_start_warning": "Laser se sproži brez pritiska na gumb. Med odštevanjem se ne zadržujte v delovnem območju.",
+        "auto_start_countdown": "Kos {number} od {wanted} se začne čez {seconds} s",
+        "auto_start_cancel": "Prekliči samodejni zagon"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "Sprememb razporeditve plošč ni bilo mogoče shraniti. Ob ponovnem zagonu se lahko izgubijo.",
     "part_done": "Kos {number} je končan",
     "part_done_of": "Kos {number} od {wanted} je končan",
-    "all_parts_done": "Vsi kosi so končani: {wanted}"
+    "all_parts_done": "Vsi kosi so končani: {wanted}",
+    "auto_start_stopped": "Samodejni zagon je izklopljen. Za naslednji kos pritisnite »{start}«."
   },
   "status": {
     "busy_opening": "Odpiranje datoteke {name}…",

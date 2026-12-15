@@ -3445,7 +3445,13 @@
         "next_value": "次: {text}",
         "last_number_reached": "最後の番号に達しました",
         "laser_time": "レーザー時間 {elapsed}",
-        "laser_time_left": "レーザー時間 {elapsed}、残り約 {remaining}"
+        "laser_time_left": "レーザー時間 {elapsed}、残り約 {remaining}",
+        "auto_start": "次の部品を自動で開始する",
+        "auto_start_wait": "次の部品までの待ち時間 (秒)",
+        "auto_start_needs_target": "使用するには「{field}」を設定してください。",
+        "auto_start_warning": "ボタンを押さなくてもレーザーが照射されます。カウントダウン中は作業エリアに近づかないでください。",
+        "auto_start_countdown": "{wanted} 個中 {number} 個目を {seconds} 秒後に開始します",
+        "auto_start_cancel": "自動開始をキャンセル"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "パネルレイアウトの変更を保存できませんでした。再起動すると失われる可能性があります。",
     "part_done": "{number} 個目が完了しました",
     "part_done_of": "{wanted} 個中 {number} 個目が完了しました",
-    "all_parts_done": "{wanted} 個すべて完了しました"
+    "all_parts_done": "{wanted} 個すべて完了しました",
+    "auto_start_stopped": "自動開始はオフになりました。次の部品は「{start}」を押してください。"
   },
   "status": {
     "busy_opening": "{name} を開いています…",

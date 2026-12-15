@@ -1971,6 +1971,36 @@ describe('Keyboard shortcuts', () => {
     expect(useNotificationStore.getState().notifications.map((entry) => entry.message)).not.toContain('Part 12 of 50 done');
   });
 
+  it('counts down to the next part only after a part started with Start, and any other ending switches it off', async () => {
+    const { useAutoStartStore } = await import('./stores/autoStartStore');
+    const initialAutoStart = useAutoStartStore.getState();
+    try {
+      await renderApp();
+      const listener = getAppEventListener();
+      const done = makeJobProgress({ state: 'completed', part: { number: 2, wanted: 5 } });
+
+      // A job this window did not start with Start (the local API, a frame).
+      useAutoStartStore.setState({ enabled: true });
+      useMachineStore.setState({ activeJobPurpose: null });
+      await act(async () => { await listener({ payload: makeAppEvent('job.completed', done) }); });
+      expect(useAutoStartStore.getState().countdown).toBeNull();
+
+      useMachineStore.setState({ activeJobPurpose: 'job' });
+      await act(async () => { await listener({ payload: makeAppEvent('job.completed', done) }); });
+      expect(useAutoStartStore.getState().countdown).toMatchObject({ number: 3, wanted: 5 });
+
+      for (const type of ['job.failed', 'job.cancelled', 'machine.emergency_stop', 'machine.disconnected']) {
+        useAutoStartStore.setState({ enabled: true, countdown: { endsAt: Date.now() + 60_000, number: 3, wanted: 5 } });
+        await act(async () => {
+          await listener({ payload: makeAppEvent(type, makeJobProgress({ state: 'failed' })) });
+        });
+        expect(useAutoStartStore.getState(), type).toMatchObject({ enabled: false, countdown: null });
+      }
+    } finally {
+      useAutoStartStore.setState(initialAutoStart, true);
+    }
+  });
+
   it.each(['project.design.transaction_applied', 'project.workflow.applied'])('reloads project state after %s events', async (type) => {
     const loadProject = vi.fn().mockResolvedValue(undefined);
     useProjectStore.setState({ loadProject });

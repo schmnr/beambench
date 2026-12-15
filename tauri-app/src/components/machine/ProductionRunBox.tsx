@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { executeAppCommand } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
 import { variableTextService } from '../../services/variableTextService';
+import { AUTO_START_MAX_SECS, AUTO_START_MIN_SECS, useAutoStartStore } from '../../stores/autoStartStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
 import type { ObjectData } from '../../types/project';
@@ -78,7 +79,9 @@ function BatchTimeLine() {
   const { t } = useTranslation();
   const production = useProjectStore((s) => s.project?.production ?? null);
   const jobProgress = useMachineStore((s) => s.jobProgress);
-  const time = production ? batchTime(production, jobProgress) : null;
+  // The wait before each part that starts by itself is part of the time left.
+  const waitSecs = useAutoStartStore((s) => (s.enabled ? s.delaySecs : 0));
+  const time = production ? batchTime(production, jobProgress, waitSecs) : null;
   if (!time) return null;
   return (
     <p className="text-hint text-bb-text-muted tabular-nums" role="status" data-testid="batch-time">
@@ -89,6 +92,60 @@ function BatchTimeLine() {
           remaining: formatClock(time.remainingSecs),
         })}
     </p>
+  );
+}
+
+/**
+ * The switch that lets the next part start by itself after a wait. It is not
+ * saved: it is off after every app start and for every other project.
+ */
+function AutoStartControls({ wanted }: { wanted: number }) {
+  const { t } = useTranslation();
+  const enabled = useAutoStartStore((s) => s.enabled);
+  const delaySecs = useAutoStartStore((s) => s.delaySecs);
+  const setEnabled = useAutoStartStore((s) => s.setEnabled);
+  const setDelaySecs = useAutoStartStore((s) => s.setDelaySecs);
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-label text-bb-text">
+          {t('panels.machine.production.auto_start')}
+        </span>
+        <ToggleSwitch
+          role="switch"
+          testId="auto-start-switch"
+          aria-label={t('panels.machine.production.auto_start')}
+          active={enabled}
+          // Switching it off is always possible, also while a job runs.
+          disabled={!enabled && wanted === 0}
+          onClick={() => setEnabled(!enabled)}
+        />
+      </div>
+      {!enabled && wanted === 0 && (
+        <p className="text-hint text-bb-text-muted">
+          {t('panels.machine.production.auto_start_needs_target', {
+            field: t('panels.machine.production.parts_wanted'),
+          })}
+        </p>
+      )}
+      {enabled && (
+        <>
+          <NumberInput
+            label={t('panels.machine.production.auto_start_wait')}
+            testId="auto-start-wait"
+            value={delaySecs}
+            min={AUTO_START_MIN_SECS}
+            max={AUTO_START_MAX_SECS}
+            step={1}
+            commit="blur"
+            onChange={setDelaySecs}
+          />
+          <p className="text-hint text-bb-warning-fg" role="note" data-testid="auto-start-warning">
+            {t('panels.machine.production.auto_start_warning')}
+          </p>
+        </>
+      )}
+    </>
   );
 }
 
@@ -160,6 +217,7 @@ export function ProductionRunBox({ disabled = false }: { disabled?: boolean }) {
             </p>
           )}
           <BatchTimeLine />
+          <AutoStartControls wanted={wanted} />
         </>
       )}
       {nextSerial && (

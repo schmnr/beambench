@@ -3445,7 +3445,13 @@
         "next_value": "Következő: {text}",
         "last_number_reached": "Utolsó szám elérve",
         "laser_time": "Lézeridő {elapsed}",
-        "laser_time_left": "Lézeridő {elapsed}, még körülbelül {remaining}"
+        "laser_time_left": "Lézeridő {elapsed}, még körülbelül {remaining}",
+        "auto_start": "A következő darab magától induljon",
+        "auto_start_wait": "Várakozás a következő darab előtt (s)",
+        "auto_start_needs_target": "Ehhez állítsa be ezt: „{field}”.",
+        "auto_start_warning": "A lézer gombnyomás nélkül tüzel. A visszaszámlálás alatt maradjon távol a munkaterülettől.",
+        "auto_start_countdown": "A(z) {number}. darab ({wanted} darabból) {seconds} s múlva indul",
+        "auto_start_cancel": "Automatikus indítás megszakítása"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "A panelelrendezés módosításait nem sikerült menteni. Újraindításkor elveszhetnek.",
     "part_done": "A(z) {number}. darab kész",
     "part_done_of": "A(z) {number}. darab kész a(z) {wanted} darabból",
-    "all_parts_done": "Mind a(z) {wanted} darab kész"
+    "all_parts_done": "Mind a(z) {wanted} darab kész",
+    "auto_start_stopped": "Az automatikus indítás ki van kapcsolva. A következő darabhoz nyomja meg ezt: „{start}”."
   },
   "status": {
     "busy_opening": "{name} megnyitása…",

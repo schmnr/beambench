@@ -3445,7 +3445,13 @@
         "next_value": "Suivant : {text}",
         "last_number_reached": "Dernier numéro atteint",
         "laser_time": "Temps laser {elapsed}",
-        "laser_time_left": "Temps laser {elapsed}, environ {remaining} restant"
+        "laser_time_left": "Temps laser {elapsed}, environ {remaining} restant",
+        "auto_start": "Démarrer la pièce suivante automatiquement",
+        "auto_start_wait": "Attente avant la pièce suivante (s)",
+        "auto_start_needs_target": "Définissez « {field} » pour l’utiliser.",
+        "auto_start_warning": "Le laser tire sans appui sur un bouton. Restez à l’écart de la zone de travail pendant le compte à rebours.",
+        "auto_start_countdown": "La pièce {number} sur {wanted} démarre dans {seconds} s",
+        "auto_start_cancel": "Annuler le démarrage automatique"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "Les modifications de disposition des panneaux n'ont pas pu être enregistrées. Elles pourraient être perdues au redémarrage.",
     "part_done": "Pièce {number} terminée",
     "part_done_of": "Pièce {number} sur {wanted} terminée",
-    "all_parts_done": "Les {wanted} pièces sont terminées"
+    "all_parts_done": "Les {wanted} pièces sont terminées",
+    "auto_start_stopped": "Le démarrage automatique est désactivé. Appuyez sur « {start} » pour la pièce suivante."
   },
   "status": {
     "busy_opening": "Ouverture de {name}…",

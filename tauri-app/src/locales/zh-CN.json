@@ -3445,7 +3445,13 @@
         "next_value": "下一个：{text}",
         "last_number_reached": "已到达最后编号",
         "laser_time": "激光时间 {elapsed}",
-        "laser_time_left": "激光时间 {elapsed}，大约还剩 {remaining}"
+        "laser_time_left": "激光时间 {elapsed}，大约还剩 {remaining}",
+        "auto_start": "自动开始下一件",
+        "auto_start_wait": "下一件开始前的等待时间（秒）",
+        "auto_start_needs_target": "请先设置“{field}”。",
+        "auto_start_warning": "激光会在没有按下按钮的情况下出光。倒计时期间请远离工作区域。",
+        "auto_start_countdown": "第 {number} 件（共 {wanted} 件）将在 {seconds} 秒后开始",
+        "auto_start_cancel": "取消自动开始"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "无法保存面板布局更改。重启后可能会丢失。",
     "part_done": "第 {number} 件已完成",
     "part_done_of": "第 {number} 件已完成，共 {wanted} 件",
-    "all_parts_done": "{wanted} 件已全部完成"
+    "all_parts_done": "{wanted} 件已全部完成",
+    "auto_start_stopped": "自动开始已关闭。请按“{start}”加工下一件。"
   },
   "status": {
     "busy_opening": "正在打开 {name}…",

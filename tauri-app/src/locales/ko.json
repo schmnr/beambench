@@ -3445,7 +3445,13 @@
         "next_value": "다음: {text}",
         "last_number_reached": "마지막 번호에 도달함",
         "laser_time": "레이저 시간 {elapsed}",
-        "laser_time_left": "레이저 시간 {elapsed}, 약 {remaining} 남음"
+        "laser_time_left": "레이저 시간 {elapsed}, 약 {remaining} 남음",
+        "auto_start": "다음 부품 자동 시작",
+        "auto_start_wait": "다음 부품 전 대기 시간(초)",
+        "auto_start_needs_target": "사용하려면 “{field}”을(를) 설정하세요.",
+        "auto_start_warning": "버튼을 누르지 않아도 레이저가 발사됩니다. 카운트다운 중에는 작업 영역에서 떨어져 있으세요.",
+        "auto_start_countdown": "{wanted}개 중 {number}번째 부품이 {seconds}초 후 시작됩니다",
+        "auto_start_cancel": "자동 시작 취소"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "패널 레이아웃 변경 내용을 저장할 수 없습니다. 다시 시작하면 사라질 수 있습니다.",
     "part_done": "부품 {number} 완료",
     "part_done_of": "부품 {number}/{wanted} 완료",
-    "all_parts_done": "부품 {wanted}개 모두 완료"
+    "all_parts_done": "부품 {wanted}개 모두 완료",
+    "auto_start_stopped": "자동 시작이 꺼졌습니다. 다음 부품은 “{start}”을(를) 누르세요."
   },
   "status": {
     "busy_opening": "{name} 여는 중…",

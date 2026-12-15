@@ -3445,7 +3445,13 @@
         "next_value": "Επόμενο: {text}",
         "last_number_reached": "Ο τελευταίος αριθμός συμπληρώθηκε",
         "laser_time": "Χρόνος λέιζερ {elapsed}",
-        "laser_time_left": "Χρόνος λέιζερ {elapsed}, απομένουν περίπου {remaining}"
+        "laser_time_left": "Χρόνος λέιζερ {elapsed}, απομένουν περίπου {remaining}",
+        "auto_start": "Αυτόματη έναρξη του επόμενου τεμαχίου",
+        "auto_start_wait": "Αναμονή πριν από το επόμενο τεμάχιο (s)",
+        "auto_start_needs_target": "Ορίστε «{field}» για να το χρησιμοποιήσετε.",
+        "auto_start_warning": "Το λέιζερ πυροδοτείται χωρίς πάτημα κουμπιού. Μείνετε μακριά από την περιοχή εργασίας κατά την αντίστροφη μέτρηση.",
+        "auto_start_countdown": "Το τεμάχιο {number} από {wanted} ξεκινά σε {seconds} s",
+        "auto_start_cancel": "Ακύρωση αυτόματης έναρξης"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "Δεν ήταν δυνατή η αποθήκευση των αλλαγών στη διάταξη των πλαισίων. Μπορεί να χαθούν κατά την επανεκκίνηση.",
     "part_done": "Το τεμάχιο {number} ολοκληρώθηκε",
     "part_done_of": "Το τεμάχιο {number} από {wanted} ολοκληρώθηκε",
-    "all_parts_done": "Ολοκληρώθηκαν και τα {wanted} τεμάχια"
+    "all_parts_done": "Ολοκληρώθηκαν και τα {wanted} τεμάχια",
+    "auto_start_stopped": "Η αυτόματη έναρξη είναι απενεργοποιημένη. Πατήστε «{start}» για το επόμενο τεμάχιο."
   },
   "status": {
     "busy_opening": "Άνοιγμα {name}…",

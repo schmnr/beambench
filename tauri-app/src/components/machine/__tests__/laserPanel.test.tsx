@@ -10,6 +10,7 @@ import { useUiStore } from '../../../stores/uiStore';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { useAppStore } from '../../../stores/appStore';
 import { useJobRecoveryStore } from '../../../stores/jobRecoveryStore';
+import { useAutoStartStore } from '../../../stores/autoStartStore';
 import { machineService } from '../../../services/machineService';
 import { previewService } from '../../../services/previewService';
 import { chooseOptionByValue, selectedOptionLabel } from '../../../test-utils/selectHelpers';
@@ -111,6 +112,8 @@ const grblCapabilities = {
   reports_absolute_position: true, can_manual_fire: true, can_adjust_overrides: true,
   supports_rotary: false, supports_cylinder: false, supports_camera_alignment: false,
 };
+const initialAutoStartState = useAutoStartStore.getState();
+
 beforeEach(() => {
   useMachineStore.setState({ capabilities: grblCapabilities });
   // The G3 tool tests work with the Service tools section already open.
@@ -138,6 +141,7 @@ afterEach(() => {
   useNotificationStore.setState(initialNotificationState, true);
   useAppStore.setState(initialAppState, true);
   useJobRecoveryStore.setState(initialRecoveryState, true);
+  useAutoStartStore.setState(initialAutoStartState, true);
 });
 
 const setConnectedWithProject = () => {
@@ -1478,5 +1482,163 @@ describe('LaserPanel continue a stopped job', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByTestId('continue-job-card')).toBeNull());
     expect(useMachineStore.getState().lastJobFailure).toBeNull();
+  });
+});
+
+describe('starting the next part by itself', () => {
+  /** A connected laser with a counted project, auto-start on, and a countdown due in `secs`. */
+  const countingDown = (secs: number, preflightOutcome: 'pass' | 'pass_with_warnings' = 'pass') => {
+    setConnectedWithProject();
+    const project = useProjectStore.getState().project!;
+    useProjectStore.setState({ project: { ...project, production: { parts_done: 1, parts_wanted: 5 } } });
+    const startJob = vi.fn().mockResolvedValue(undefined);
+    const runPreflight = vi.fn().mockResolvedValue({ outcome: preflightOutcome, checks: [] });
+    const openPreflightDialog = vi.fn();
+    useMachineStore.setState({ startJob, runPreflight, openPreflightDialog });
+    usePreviewStore.setState({ state: 'current' });
+    useAutoStartStore.setState({ enabled: true });
+    /** A part completed: call once the panel is on screen. */
+    const partDone = () => act(() => {
+      useAutoStartStore.setState({ countdown: { endsAt: Date.now() + secs * 1000, number: 2, wanted: 5 } });
+    });
+    return { startJob, runPreflight, openPreflightDialog, partDone };
+  };
+
+  it('shows the countdown with a Cancel button in place of Start, and Cancel ends the run', async () => {
+    const { startJob, partDone } = countingDown(60);
+    render(<LaserPanel />);
+    partDone();
+    expect(screen.getByTestId('auto-start-countdown').textContent).toBe('Part 2 of 5 starts in 60 s');
+    expect(screen.queryByTestId('start-button')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('auto-start-cancel'));
+
+    expect(screen.queryByTestId('auto-start-countdown')).toBeNull();
+    expect(screen.getByTestId('start-button')).toBeTruthy();
+    expect(useAutoStartStore.getState()).toMatchObject({ enabled: false, countdown: null });
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
+  it('starts the next part at zero through the same checks as the Start button', async () => {
+    const { startJob, runPreflight, partDone } = countingDown(0);
+    render(<LaserPanel />);
+    partDone();
+    await waitFor(() => expect(startJob).toHaveBeenCalledOnce());
+    expect(runPreflight).toHaveBeenCalledOnce();
+    // Still on for the part after this one.
+    expect(useAutoStartStore.getState()).toMatchObject({ enabled: true, countdown: null });
+  });
+
+  it('does not accept a warning by itself: it stops and tells the user', async () => {
+    const { startJob, openPreflightDialog, partDone } = countingDown(0, 'pass_with_warnings');
+    render(<LaserPanel />);
+    partDone();
+    await waitFor(() => expect(openPreflightDialog).toHaveBeenCalledOnce());
+    await waitFor(() => expect(useAutoStartStore.getState().enabled).toBe(false));
+    expect(startJob).not.toHaveBeenCalled();
+    expect(useNotificationStore.getState().notifications.map((n) => n.message))
+      .toContain('Auto-start is off. Press "Start" for the next part.');
+  });
+
+  it('stops when the job could not be started', async () => {
+    const { startJob, partDone } = countingDown(0);
+    startJob.mockImplementation(async () => { useMachineStore.setState({ error: 'refused' }); });
+    render(<LaserPanel />);
+    partDone();
+    await waitFor(() => expect(startJob).toHaveBeenCalledOnce());
+    await waitFor(() => expect(useAutoStartStore.getState().enabled).toBe(false));
+  });
+
+  it('waits for a laser that is not ready yet instead of starting', async () => {
+    const { startJob, partDone } = countingDown(0);
+    useMachineStore.setState({ machineStatus: makeMachineStatus({ run_state: 'alarm' }) });
+    render(<LaserPanel />);
+    partDone();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+    expect(startJob).not.toHaveBeenCalled();
+    expect(screen.getByTestId('auto-start-countdown').textContent).toBe('Part 2 of 5 starts in 0 s');
+    // Given up after the grace time.
+    act(() => {
+      useAutoStartStore.setState({ countdown: { endsAt: Date.now() - 20_000, number: 2, wanted: 5 } });
+    });
+    await waitFor(() => expect(useAutoStartStore.getState().enabled).toBe(false));
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
+  it('an Emergency Stop, another project or a cleared target ends the run', () => {
+    const { startJob, partDone } = countingDown(60);
+    render(<LaserPanel />);
+    partDone();
+    act(() => useMachineStore.setState({ emergencyStopGeneration: useMachineStore.getState().emergencyStopGeneration + 1 }));
+    expect(useAutoStartStore.getState()).toMatchObject({ enabled: false, countdown: null });
+
+    act(() => useAutoStartStore.setState({ enabled: true, countdown: { endsAt: Date.now() + 60_000, number: 2, wanted: 5 } }));
+    const project = useProjectStore.getState().project!;
+    act(() => useProjectStore.setState({
+      project: { ...project, metadata: { ...project.metadata, project_id: 'another-project' } },
+    }));
+    expect(useAutoStartStore.getState()).toMatchObject({ enabled: false, countdown: null });
+
+    act(() => useAutoStartStore.setState({ enabled: true }));
+    act(() => useProjectStore.setState({
+      project: { ...useProjectStore.getState().project!, production: { parts_done: 1, parts_wanted: 0 } },
+    }));
+    expect(useAutoStartStore.getState().enabled).toBe(false);
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
+  it('cannot fire once the Laser panel is gone', () => {
+    const { startJob, partDone } = countingDown(60);
+    const view = render(<LaserPanel />);
+    partDone();
+    view.unmount();
+    expect(useAutoStartStore.getState()).toMatchObject({ enabled: false, countdown: null });
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
+  it('a serial that has passed its last number ends the run before any start', async () => {
+    const { startJob, runPreflight, partDone } = countingDown(0);
+    const project = useProjectStore.getState().project!;
+    useProjectStore.setState({
+      project: {
+        ...project,
+        objects: [{
+          id: 'code', name: 'Barcode', layer_id: 'l', visible: true, locked: false,
+          bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } },
+          data: {
+            type: 'barcode', barcode_type: 'code128', data: 'SN-3', width: 10, height: 10,
+            variable_text: {
+              template: 'SN-{Serial}', mode: 'serial_number',
+              source: { csvPath: null, csvData: [], fieldDefaults: {}, current: 3, advanceBy: 1, autoAdvance: true, totalCopies: 1, last: 2 },
+            },
+          },
+        }] as never,
+      },
+    });
+    render(<LaserPanel />);
+    partDone();
+    await waitFor(() => expect(useAutoStartStore.getState().enabled).toBe(false));
+    expect(runPreflight).not.toHaveBeenCalled();
+    expect(startJob).not.toHaveBeenCalled();
+  });
+});
+
+describe('a countdown that began with no Laser panel on screen', () => {
+  it('is dropped when the panel appears instead of starting a job', async () => {
+    setConnectedWithProject();
+    const project = useProjectStore.getState().project!;
+    useProjectStore.setState({ project: { ...project, production: { parts_done: 1, parts_wanted: 5 } } });
+    const startJob = vi.fn().mockResolvedValue(undefined);
+    const runPreflight = vi.fn().mockResolvedValue({ outcome: 'pass', checks: [] });
+    useMachineStore.setState({ startJob, runPreflight });
+    usePreviewStore.setState({ state: 'current' });
+    useAutoStartStore.setState({ enabled: true, countdown: { endsAt: Date.now() - 1000, number: 2, wanted: 5 } });
+
+    render(<LaserPanel />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+
+    expect(useAutoStartStore.getState()).toMatchObject({ enabled: false, countdown: null });
+    expect(runPreflight).not.toHaveBeenCalled();
+    expect(startJob).not.toHaveBeenCalled();
   });
 });

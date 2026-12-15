@@ -3601,7 +3601,13 @@
         "next_value": "Next: {text}",
         "last_number_reached": "Last number reached",
         "laser_time": "Laser time {elapsed}",
-        "laser_time_left": "Laser time {elapsed}, about {remaining} left"
+        "laser_time_left": "Laser time {elapsed}, about {remaining} left",
+        "auto_start": "Start the next part by itself",
+        "auto_start_wait": "Wait before the next part (s)",
+        "auto_start_needs_target": "Set \"{field}\" to use this.",
+        "auto_start_warning": "The laser fires without a button press. Stay clear of the work area during the countdown.",
+        "auto_start_countdown": "Part {number} of {wanted} starts in {seconds} s",
+        "auto_start_cancel": "Cancel auto-start"
       }
     },
     "camera": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "Panel layout changes could not be saved. They may be lost when you restart.",
     "part_done": "Part {number} done",
     "part_done_of": "Part {number} of {wanted} done",
-    "all_parts_done": "All {wanted} parts done"
+    "all_parts_done": "All {wanted} parts done",
+    "auto_start_stopped": "Auto-start is off. Press \"{start}\" for the next part."
   },
   "status": {
     "busy_opening": "Opening {name}…",

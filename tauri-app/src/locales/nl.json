@@ -3445,7 +3445,13 @@
         "next_value": "Volgende: {text}",
         "last_number_reached": "Laatste nummer bereikt",
         "laser_time": "Lasertijd {elapsed}",
-        "laser_time_left": "Lasertijd {elapsed}, nog ongeveer {remaining}"
+        "laser_time_left": "Lasertijd {elapsed}, nog ongeveer {remaining}",
+        "auto_start": "Volgende onderdeel vanzelf starten",
+        "auto_start_wait": "Wachttijd voor het volgende onderdeel (s)",
+        "auto_start_needs_target": "Stel hiervoor ‘{field}’ in.",
+        "auto_start_warning": "De laser vuurt zonder dat er op een knop wordt gedrukt. Blijf tijdens het aftellen uit de buurt van het werkgebied.",
+        "auto_start_countdown": "Onderdeel {number} van {wanted} start over {seconds} s",
+        "auto_start_cancel": "Automatisch starten annuleren"
       }
     },
     "diagnostics": {
@@ -3764,7 +3770,8 @@
     "panel_layout_save_failed": "Wijzigingen in de paneelindeling konden niet worden opgeslagen. Ze kunnen bij opnieuw starten verloren gaan.",
     "part_done": "Stuk {number} klaar",
     "part_done_of": "Stuk {number} van {wanted} klaar",
-    "all_parts_done": "Alle {wanted} stuks klaar"
+    "all_parts_done": "Alle {wanted} stuks klaar",
+    "auto_start_stopped": "Automatisch starten staat uit. Druk op ‘{start}’ voor het volgende onderdeel."
   },
   "status": {
     "busy_opening": "{name} openen…",

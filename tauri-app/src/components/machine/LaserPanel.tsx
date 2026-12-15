@@ -41,6 +41,8 @@ import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import { startPartText } from '../../utils/partText';
 import { ProductionRunBox } from './ProductionRunBox';
+import { useAutoStart } from './useAutoStart';
+import { useAutoStartStore } from '../../stores/autoStartStore';
 import { frameSelection, isJczSession, useMachineStore } from '../../stores/machineStore';
 import { useJobRecoveryStore } from '../../stores/jobRecoveryStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -447,8 +449,9 @@ function LocalLaserPanel() {
     }
   };
 
-  const handleStart = async () => {
-    if (startInFlightRef.current) return;
+  /** Resolves true when the job was started. */
+  const handleStart = async (): Promise<boolean> => {
+    if (startInFlightRef.current) return false;
 
     setPreflightOnly(false);
     startInFlightRef.current = true;
@@ -461,21 +464,31 @@ function LocalLaserPanel() {
         previewReady = await generatePreview();
       }
       if (!previewReady || useMachineStore.getState().emergencyStopGeneration !== stopGeneration) {
-        return;
+        return false;
       }
 
       const report = await runPreflight();
-      if (!report || useMachineStore.getState().emergencyStopGeneration !== stopGeneration) return;
+      if (!report || useMachineStore.getState().emergencyStopGeneration !== stopGeneration) return false;
       if (report.outcome === 'pass') {
         await startJob();
-      } else {
-        openPreflightDialog();
+        return useMachineStore.getState().error === null;
       }
+      openPreflightDialog();
+      return false;
     } finally {
       startInFlightRef.current = false;
       setStartInFlight(false);
     }
   };
+
+  // The next part of a counted run can start by itself after a countdown.
+  // The hook lives here so that it goes through this same Start.
+  const handleStartRef = useRef(handleStart);
+  useEffect(() => {
+    handleStartRef.current = handleStart;
+  });
+  const autoStartSeconds = useAutoStart(canStart, () => handleStartRef.current());
+  const autoStartPart = useAutoStartStore((s) => s.countdown);
 
   const checkG3Job = async () => {
     setPreflightOnly(true);
@@ -690,7 +703,31 @@ function LocalLaserPanel() {
         {hasJob && <JobProgressBar />}
         {(isConnected || bslCanStop) && !g3StatusOnly && (
           <div className="flex flex-col gap-1.5">
-            {canResume ? (
+            {autoStartSeconds !== null && autoStartPart ? (
+              <>
+                <p
+                  role="status"
+                  aria-live="polite"
+                  data-testid="auto-start-countdown"
+                  className="text-label font-medium text-bb-text tabular-nums"
+                >
+                  {t('panels.machine.production.auto_start_countdown', {
+                    number: autoStartPart.number,
+                    wanted: autoStartPart.wanted,
+                    seconds: autoStartSeconds,
+                  })}
+                </p>
+                <Button
+                  data-testid="auto-start-cancel"
+                  tone="cautionSolid"
+                  size="hero"
+                  className="w-full"
+                  onClick={() => useAutoStartStore.getState().stop()}
+                >
+                  {t('panels.machine.production.auto_start_cancel')}
+                </Button>
+              </>
+            ) : canResume ? (
               <Button
                 data-testid="resume-button"
                 tone="cautionSolid"
