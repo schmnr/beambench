@@ -21,11 +21,17 @@ pub async fn onboarding_capture_baseline(
 
 #[tauri::command]
 pub async fn onboarding_capture_attached(
+    blind: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<OnboardingTriageResult, String> {
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || {
-        onboarding::capture_attached_and_triage(&svc).map_err(Into::into)
+        onboarding::capture_attached_for_discovery(
+            &svc,
+            &onboarding::SystemEnumerator,
+            blind.unwrap_or(false),
+        )
+        .map_err(Into::into)
     })
     .await
     .map_err(|error| error.to_string())?

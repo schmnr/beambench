@@ -12,6 +12,8 @@ export function ScanStep({ resuming = false }: { resuming?: boolean }) {
   const remoteMode = useRemoteHostStore((s) => s.enabled);
   const goToStep = useOnboardingStore((s) => s.goToStep);
   const scanPhase = useOnboardingStore((s) => s.scanPhase);
+  const blind = useOnboardingStore((s) => !!s.evidence.unknown);
+  const update = useOnboardingStore((s) => s.updateEvidence);
   const manual = useOnboardingStore((s) => s.manualReport);
   const busy = useOnboardingStore((s) => s.busy);
   const captureBaseline = useOnboardingStore((s) => s.captureBaseline);
@@ -41,6 +43,13 @@ export function ScanStep({ resuming = false }: { resuming?: boolean }) {
 
       {!resuming && scanPhase === 'before' && (
         <p className="text-label text-bb-text-muted">{t('dialog.onboarding.evidence.start')}</p>
+      )}
+      {!remoteMode && !resuming && (
+        <label className="block text-label">
+          <input type="checkbox" checked={blind} disabled={busy}
+            onChange={event => update({ unknown: event.target.checked })} />
+          {t('dialog.onboarding.evidence.neutralMode')}
+        </label>
       )}
       {scanPhase === 'before' ? (
         <div className="space-y-3">
@@ -101,7 +110,7 @@ export function ScanStep({ resuming = false }: { resuming?: boolean }) {
           </Button>
         </div>
       )}
-      {canRecord && (
+      {canRecord && !blind && (
         <div className="space-y-2 border-t border-bb-border pt-3">
           <p className="text-label text-bb-text">{t('dialog.onboarding.g3.choice')}</p>
           <Button disabled={busy} onClick={() => setRecording(true)}>{t('dialog.onboarding.g3.open')}</Button>

@@ -1648,7 +1648,7 @@
         "logFormat": "Izberite posvečeni dnevnik z vrsticami, kot so 12 TX 01 02 ali 32 RX FF. CSV deluje tudi z ms, usmerjenostjo, hex in izbranim kanalom. Obstoječe datoteke so lahko tudi JSON Lines ali klasična enotna naprava USBPcap .pcap. Samo uvoz posvečene laserske snemanja.",
         "tail": "Zapišite nove log linije",
         "badBytes": "Uporabljajte veljavno datoteko z nepravilnostjo, ki je manjša od 2 MiB z največ 8.192 zapisov.",
-        "fullReady": "Vsi bajti so zapisani. Nadaljujte z pregledom in shranite voznik paket.",
+        "fullReady": "Snemanje je končano. Nič ni bilo poslano. Preverite povzetek in ga pošljite v Beam Bench. Celotni posnetki ostanejo na tem računalniku, če zasebnega paketa ne shranite in delite posebej.",
         "moreDetails": "Dodajanje opcionalnega upravljavca in podrobnosti programske opreme",
         "counts_lanData": "{count} plačilnih omrežij · {incoming} prihaja · {bytes} točk",
         "counts_hexLog": "{count} sporočil · {incoming} prihaja · {bytes} točk",

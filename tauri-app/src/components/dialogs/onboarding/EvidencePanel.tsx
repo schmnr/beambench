@@ -139,7 +139,7 @@ export function EvidencePanel() {
       <Select label={t('dialog.onboarding.evidence.transport')} options={transports.map(k=>({value:k,label:text(k)}))} disabled={busy}  value={transport}
           onChange={(event) => { select(''); setAction(undefined); setFileError(false); update({ transport: event as Transport, sessions:undefined,projects:undefined,idle: undefined, connect: undefined, settings: '', observed: undefined, outcomes: undefined, trials: undefined, supplements: undefined, configuration: undefined, validation: undefined }); }} />
       {!remote && <label className="block">
-        <input type="checkbox" disabled={busy || !!data.sessions?.length || !!data.projects?.length || !!data.configuration?.length || !!data.connect || !!data.idle || !!data.trials?.length || !!data.supplements?.length}
+        <input type="checkbox" disabled={busy || triage?.summary_code === 'onboarding.triage.blind_scan' || !!data.sessions?.length || !!data.projects?.length || !!data.configuration?.length || !!data.connect || !!data.idle || !!data.trials?.length || !!data.supplements?.length}
           checked={!!data.unknown} onChange={(ev) => update({ unknown: ev.target.checked })} />
         {t('dialog.onboarding.evidence.neutralMode')}
       </label>}

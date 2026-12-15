@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep hubs and video devices out of automatic single-controller selection. Allow blind discovery before the scan and omit catalogue hints from blind reports and offline replay.
+- Clarify which laser data is sent to support and isolate the Windows signature check from incompatible PowerShell modules.
+
 - Add guided laser discovery on Windows with optional USB recording, a device-specific capture service, local evidence review and offline driver development reports.
 - Let owners opt in to reviewed experimental driver diagnostics and compare labeled settings across recordings.
 

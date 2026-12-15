@@ -1648,7 +1648,7 @@
         "logFormat": "12 TX 01 02 veya 32 RX FF gibi çizgilerle özel bir log seçin. CSV ayrıca ms, yönlendirme, hex ve seçmeli bir kanal ile çalışır. Mevcut dosyalar da JSON Lines veya klasik tek cihaz USBPcap .pcap olabilir. Sadece özel lazer kayıtları ithal edilmektedir.",
         "tail": "Yeni log çizgilerini kaydedin",
         "badBytes": "2 MiB'nin altındaki geçerli olmayan bir dosyayı, en fazla 8.192 kayıt ile kullanın.",
-        "fullReady": "Tüm bitler kaydedildi. Sürücünün paketini incelemeye ve kaydetmeye devam edin.",
+        "fullReady": "Kayıt tamamlandı. Henüz hiçbir şey gönderilmedi. Özeti inceleyip Beam Bench’e gönderin. Özel paketi ayrıca kaydedip paylaşmadığınız sürece tam kayıtlar bu bilgisayarda kalır.",
         "moreDetails": "Seçmeli kontrolör ve yazılım ayrıntıları ekleyin",
         "counts_lanData": "{count} Ağ Ücretleri · {incoming} Giriş · {bytes} baht",
         "counts_hexLog": "{count} mesaj · {incoming} Giriş · {bytes} baht",

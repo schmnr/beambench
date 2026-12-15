@@ -24,6 +24,29 @@ static class Driver {
                 Math.Abs(then-Boot())<TimeSpan.TicksPerSecond*5;
         }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
     }
+    // Preserve the enrollment checks on every path, including retries after a reboot.
+    internal static int Enable(Func<int> probe,Func<bool> prior,Action checkFiles,
+        Func<int> install,Action remember,Func<int> enroll){
+        int status=probe();
+        bool restart=false;
+        if(status==10){
+            if(prior())return 13;
+            checkFiles();
+            int result=install();
+            if(result!=0)return result;
+            status=probe();
+            // A successful package-manager exit alone does not prove installation.
+            if(status==10)return 18;
+            if(status!=12)return status;
+            remember();
+            restart=true;
+        }
+        if(status!=12)return status;
+        int code=enroll();
+        if(code!=0)return code;
+        code=probe();
+        return code==0&&restart?15:code;
+    }
     internal static int Install(){
         string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string manager=Path.Combine(local,@"Microsoft\WindowsApps\winget.exe");

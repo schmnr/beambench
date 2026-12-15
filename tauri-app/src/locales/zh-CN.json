@@ -1648,7 +1648,7 @@
         "logFormat": "选择一个专门的日志,如 12 TX 01 02 或 32 RX FF 等线条。 CSV 还使用 ms、direction、hex 和可选频道。 现有文件也可以是 JSON Lines 或经典单设备 USBPcap .pcap。 仅进口专门的激光录制。",
         "tail": "记录新日志线",
         "badBytes": "使用有效的非空白文件为 2 MiB 以下,最多可存储 8,192 个记录。",
-        "fullReady": "记录完整的比特。 继续审查并保存您的司机包。",
+        "fullReady": "录制完成。尚未发送任何内容。请检查摘要并发送给 Beam Bench。除非您另行保存并分享私密数据包，否则完整记录只保留在此电脑上。",
         "moreDetails": "添加可选控制器和软件详细信息",
         "counts_lanData": "{count} 网络支付 · 第{incoming}章 来了 · {bytes} 位元",
         "counts_hexLog": "第{count}章 留言 · 第{incoming}章 来了 · {bytes} 位元",

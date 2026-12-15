@@ -1648,7 +1648,7 @@
         "logFormat": "Wybierz dedykowany dziennik o liniach takich jak 12 TX 01 02 lub 32 RX FF. CSV działa również z ms, kierunku, hex i opcjonalnym kanałem. Istniejące pliki mogą być również JSON Lines lub klasyczne urządzenie pojedyncze USBPcap .pcap. Wprowadzamy tylko dedykowane nagrania laserowe.",
         "tail": "Nowe linie logowe",
         "badBytes": "Użyj ważnego pliku niepowtarzalnego poniżej 2 MiB z maksymalnie 8,192 rekordami.",
-        "fullReady": "Zarejestrowane są pełne bajty. Przejdź do przeglądu i zaoszczędzaj paczkę kierowcy.",
+        "fullReady": "Zakończono rejestrowanie. Nic nie wysłano. Sprawdź i wyślij podsumowanie do Beam Bench. Pełne nagrania pozostaną na komputerze, chyba że osobno zapiszesz i udostępnisz prywatny pakiet.",
         "moreDetails": "Dodaj opcjonalny sterownik i szczegóły oprogramowania",
         "counts_lanData": "{count} płatności sieciowych · {incoming} przybywa · {bytes} bajtów",
         "counts_hexLog": "{count} wiadomości · {incoming} przybywa · {bytes} bajtów",

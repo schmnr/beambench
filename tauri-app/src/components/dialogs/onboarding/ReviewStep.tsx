@@ -155,6 +155,9 @@ export function ReviewStep() {
         <pre className="max-h-48 overflow-auto text-hint">{JSON.stringify(findings, null, 2)}</pre>
       </details>
       {!completed && <p>{t('dialog.onboarding.evidence.candidateMissing')}</p>}
+      {(evidence.idle?.trace.frames?.length || evidence.connect?.trace.frames?.length) ? (
+        <p className="text-label font-semibold">{t('dialog.onboarding.evidence.fullReady')}</p>
+      ) : null}
       <DriverBundle disabled={busyAction !== null} />
       <div className="space-y-2 rounded-bb-control border border-bb-border p-3 text-label text-bb-text">
         <strong>{t('dialog.onboarding.evidence.reportName')}</strong>

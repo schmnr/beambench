@@ -109,24 +109,12 @@ class Setup {
     }
     static int Enable(string pair,string sid){
         Instance(pair);
-        int status=Probe(pair,sid);
-        bool restart=false;
-        if(status==10){
-            if(Registered()||Directory.Exists(Root))return 13;
-            VerifyFiles();
-            int result=Driver.Install();
-            if(result!=0)return result;
-            Driver.RememberInstall();
-            restart=true;
-            status=Probe(pair,sid);
-        }
-        if(status!=12)return status;
-        Verify();
-        Instance(pair);
-        int code=Elevate("install "+pair+" "+sid);
-        if(code!=0)return code;
-        code=Probe(pair,sid);
-        return code==0&&restart?15:code;
+        return Driver.Enable(
+            ()=>Probe(pair,sid),
+            ()=>Registered()||Directory.Exists(Root),
+            VerifyFiles, Driver.Install, Driver.RememberInstall,
+            ()=>{Verify(); Instance(pair); return Elevate("install "+pair+" "+sid);}
+        );
     }
     static void Verify(){
         Check(File.Exists(Tool)&&Digest(Tool)==ToolHash,"Install the tested USBPcap distribution in Program Files before enabling USB capture. Other wizard features work without it.");

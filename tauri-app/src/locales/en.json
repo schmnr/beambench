@@ -1630,7 +1630,7 @@
         "logFormat": "Choose a dedicated log with lines like 12 TX 01 02 or 32 RX FF. CSV also works with ms,direction,hex and an optional channel. Existing files can also be JSON Lines or classic single-device USBPcap .pcap. Only import dedicated laser recordings.",
         "tail": "Record new log lines",
         "badBytes": "Use a valid nonempty file under 2 MiB with at most 8,192 records.",
-        "fullReady": "Full bytes recorded. Continue to review and save your driver bundle.",
+        "fullReady": "Recording complete. Nothing was sent. Review and send the summary to Beam Bench. Full recordings stay on this PC unless you save and share the private bundle separately.",
         "moreDetails": "Add optional controller and software details",
         "counts_lanData": "{count} network payloads · {incoming} incoming · {bytes} bytes",
         "counts_hexLog": "{count} messages · {incoming} incoming · {bytes} bytes",

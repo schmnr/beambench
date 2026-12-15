@@ -1648,7 +1648,7 @@
         "logFormat": "12 TX 01 02 또는 32 RX FF와 같은 라인을 가진 전용 로그를 선택합니다. CSV는 또한 ms,direction,hex 및 선택 채널과 함께 작동합니다. 기존 파일은 또한 JSON 라인 또는 고전적인 단일 장치 USBPcap .pcap이 될 수 있습니다. 단지 특수 레이저 레코드를 수입합니다.",
         "tail": "새로운 레코드 라인을 기록",
         "badBytes": "최대 8,192 레코드를 가진 2 MiB 미만의 유효한 비공개 파일을 사용하십시오.",
-        "fullReady": "완전한 바이트가 기록되어 있습니다. 계속 검토하고 드라이버 팩을 저장하십시오.",
+        "fullReady": "기록을 완료했습니다. 전송된 내용은 없습니다. 요약을 검토한 후 Beam Bench에 보내세요. 비공개 패키지를 별도로 저장하고 공유하지 않으면 전체 기록은 이 PC에만 남습니다.",
         "moreDetails": "선택 컨트롤러 및 소프트웨어 세부 사항 추가",
         "counts_lanData": "{count} 네트워크 지불 · {incoming} 도착 · {bytes} 바이트",
         "counts_hexLog": "{count} 메시지 · {incoming} 도착 · {bytes} 바이트",

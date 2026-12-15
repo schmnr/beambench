@@ -148,7 +148,7 @@ export function driverBundle(e: Evidence, d: OnboardingDossierInput, triage: Onb
   const risks=scanPrivacy([...captures.flatMap(c=>c.frames),...(e.trials??[]).flatMap(t=>t.frames),...(e.supplements??[]).flatMap(s=>s.frames)]);
   const findings={emission:emissionStudy(inputs,e.configuration,e.projects?.filter(p=>projectConsent.includes(p.sha256))),...offlineStudy(captures),stateStudy:stateStudy(captures),risks,privateFiles:binaryConsent.length+projectConsent.length,
     sequence:captures.map(c=>c.action),method:'adjacent-250ms-most-frequent-v1'};
-  const development={...findings,discovery:discovery(inputs,findings,e.configuration,transport,device?{vendor:device.vendor_id,product:device.product_id}:undefined)};
+  const development={...findings,discovery:discovery(inputs,findings,e.configuration,transport,device?{vendor:device.vendor_id,product:device.product_id}:undefined,e.unknown)};
   return {
     development,
     schema: 'beam-bench-transfers-v1', transport,

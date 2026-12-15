@@ -1119,3 +1119,30 @@ describe('Windows discovery enrollment',()=>{
     expect(vi.mocked(invoke).mock.calls.every(([cmd])=>cmd==='onboarding_enable_discovery')).toBe(true);
   });
 });
+
+it('filters only accessories for a single laser, with reversible camera keys and blind scan enabled', async () => {
+  const { accessoryKeys } = await import('../../../stores/onboardingStore');
+  const controller = unknownUsbTriage.diff.usb_devices[0];
+  const hub = { ...controller, device_class: 9, port_numbers: [2] };
+  const camera = { ...controller, device_class: 239, port_numbers: [4],
+    interfaces: [{ number: 0, class: 14, subclass: 1, protocol: 0 }] };
+  const accessory = { display_name: 'Video', backend_kind: 'uvc' };
+  const diff = { ...unknownUsbTriage.diff, usb_devices: [hub, camera, controller],
+    cameras: [accessory, accessory], network_interfaces: [], serial_ports: [] };
+  const exclusions = accessoryKeys(diff);
+  expect(exclusions).toEqual(['usb:1:2:1234:5678', 'usb:1:4:1234:5678', 'camera:uvc:Video:0', 'camera:uvc:Video:1']);
+  expect(accessoryKeys({ ...diff, usb_devices: [...diff.usb_devices, controller] })).toEqual([]);
+  expect(accessoryKeys({ ...diff, usb_devices: [hub, camera] })).toEqual([]);
+  const store = useOnboardingStore;
+  store.getState().reset();
+  store.getState().updateEvidence({ unknown: true });
+  vi.mocked(onboardingService.captureAttached).mockResolvedValueOnce({ ...unknownUsbTriage, diff });
+  vi.mocked(onboardingService.setExcludedDevices).mockResolvedValueOnce({ ...unknownUsbTriage,
+    diff: { ...diff, usb_devices: [controller], cameras: [] } });
+  await store.getState().captureAttached();
+  expect(onboardingService.captureAttached).toHaveBeenLastCalledWith(true);
+  expect(onboardingService.setExcludedDevices).toHaveBeenLastCalledWith(exclusions);
+  expect(store.getState().rawDiff?.usb_devices).toHaveLength(3);
+  expect(store.getState().triage?.diff.usb_devices).toEqual([controller]);
+  store.getState().reset();
+});

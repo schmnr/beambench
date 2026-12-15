@@ -17,7 +17,7 @@ $test=Join-Path $PSScriptRoot 'CaptureTests.cs'
 $temp=New-Item -Path (Join-Path $env:TEMP ('BeamBench-'+[Guid]::NewGuid().ToString('N'))) -ItemType Directory
 try {
   $checks=Join-Path $temp.FullName 'Tests.exe'
-  & $csc @common /main:Test "/out:$checks" $source $test (Join-Path $PSScriptRoot 'EnrollmentFiles.cs')
+  & $csc @common /main:Test "/out:$checks" $source $test (Join-Path $PSScriptRoot 'Driver.cs') (Join-Path $PSScriptRoot 'EnrollmentFiles.cs')
   if($LASTEXITCODE){throw 'Test build failed'}
   & $checks
   if($LASTEXITCODE){throw 'Packet tests failed'}

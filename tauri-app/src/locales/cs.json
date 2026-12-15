@@ -1648,7 +1648,7 @@
         "logFormat": "Vyberte si speciální záznam s řádky, jako je 12 TX 01 02 nebo 32 RX FF. CSV také pracuje s ms, směr, hex a volitelným kanálem. Existující soubory mohou být také JSON Lines nebo klasické jednotkové zařízení USBPcap .pcap. Pouze importované laserové záznamy.",
         "tail": "Nová logová linka",
         "badBytes": "Použijte platný bezplatný soubor pod 2 MiB s maximálně 8192 záznamů.",
-        "fullReady": "Celé byty jsou zaznamenány. Pokračujte v přezkumu a ušetřete řidičský balíček.",
+        "fullReady": "Záznam je hotový. Nic se neodeslalo. Zkontrolujte a odešlete souhrn do Beam Bench. Úplné záznamy zůstanou v počítači, pokud soukromý balíček neuložíte a nesdílíte zvlášť.",
         "moreDetails": "Přidejte volitelný ovladač a software podrobnosti",
         "counts_lanData": "{count} síťových plateb · {incoming} příchozí · {bytes} bajtů",
         "counts_hexLog": "{count} zpráv · {incoming} příchozí · {bytes} bajtů",

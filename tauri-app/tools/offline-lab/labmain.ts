@@ -25,7 +25,7 @@ export function read(bundle:any){
   }
   if(!captures.length)captures.push(...inputs);
   const findings={emission:emissionStudy(inputs,Array.isArray(bundle.configuration)?bundle.configuration:[],Array.isArray(bundle.projects)?bundle.projects:[]),...offlineStudy(captures),stateStudy:stateStudy(captures)};
-  const study={...findings,discovery:discovery(inputs,findings,Array.isArray(bundle.configuration)?bundle.configuration:[],bundle.transport,bundle.usb)};
+  const study={...findings,discovery:discovery(inputs,findings,Array.isArray(bundle.configuration)?bundle.configuration:[],bundle.transport,bundle.usb,bundle.analysis?.genericDiscovery===true)};
   if(!captures.length)throw Error('No recordings to inspect');
   const base=captures[study.training]?.frames??[];
   const model=train(base);

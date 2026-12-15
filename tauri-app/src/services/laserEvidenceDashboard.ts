@@ -56,7 +56,7 @@ function compareLevels(inputs:Capture[],study:Study){
       limited:limited||varying-unstable>64,conversions:matches.length,needed:Math.max(0,4-levels)};
   });
 }
-export function discovery(inputs:Capture[],study:Study,config:{fields:Record<string,unknown>}[]=[],transport?:string,usb?:{vendor:number;product:number}){
+export function discovery(inputs:Capture[],study:Study,config:{fields:Record<string,unknown>}[]=[],transport?:string,usb?:{vendor:number;product:number},blind=false){
   const software=inventory(config);
   const comparisons=compareLevels(inputs,study);
   const protocols=protocolStudy(inputs);
@@ -91,10 +91,10 @@ export function discovery(inputs:Capture[],study:Study,config:{fields:Record<str
     else if(c.conversions>1)add(c.parameter,'Compare another independently labeled '+c.parameter+' value to distinguish '+c.conversions+' candidate encodings.');
   }
   if(!next.length)add('sessions','Review the evidence and compare an independent recording before drawing conclusions.');
-  const controllers=compareControllers(inputs,usb);
+  const controllers=blind?[]:compareControllers(inputs,usb);
   const containers=binaryLayouts(inputs);
   const cards=[
-    {name:'Controller catalogue',value:controllers.filter(c=>c.device||c.recordings.length).length+' possible matches across '+controllers.length+' models',state:'candidate'},
+    ...blind ? [] : [{name:'Controller catalogue',value:controllers.filter(c=>c.device||c.recordings.length).length+' possible matches across '+controllers.length+' models',state:'candidate'}],
     {name:'Recordings',value:quality.length+' distinct · '+(study.quality.length-quality.length)+' duplicate',state:quality.length?'observed':'missing'},
     {name:'Software',value:(software.recognized?'Recognized application · ':'')+software.records+' configuration source(s)',state:software.records?'observed':'missing'},
     {name:'Protocol',value:layouts.length+' routes with structural clues · '+paired+' request/reply pairs',state:layouts.length?'candidate':paired?'partial':'missing'},

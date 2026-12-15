@@ -1648,7 +1648,7 @@
         "logFormat": "Válasszon egy dedikált naplót olyan vonalakkal, mint a 12 TX 01 02 vagy a 32 RX FF. CSV is működik ms, irány, hex és egy opcionális csatorna. A meglévő fájlok is lehetnek JSON Lines vagy klasszikus egyedi eszköz USBPcap .pcap. Csak speciális lézerfelvételeket importálunk.",
         "tail": "Új log vonalak rögzítése",
         "badBytes": "Használjon 2 MiB-nál kisebb érvényes nem szabad fájlt, legfeljebb 8,192 rekordmal.",
-        "fullReady": "Teljes bajt rögzítve. Folytassa a felülvizsgálatot és mentse a járművezető csomagot.",
+        "fullReady": "A rögzítés befejeződött. Semmit sem küldtünk el. Ellenőrizze és küldje el az összefoglalót a Beam Benchnek. A teljes felvételek a gépen maradnak, ha a privát csomagot nem menti és osztja meg külön.",
         "moreDetails": "Add hozzá az opcionális vezérlő és a szoftver részleteit",
         "counts_lanData": "{count} hálózati fizetések · {incoming} érkezés · {bytes} db",
         "counts_hexLog": "{count} üzenet · {incoming} érkezés · {bytes} db",

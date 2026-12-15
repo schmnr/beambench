@@ -1648,7 +1648,7 @@
         "logFormat": "Scegli un log dedicato con linee come 12 TX 01 02 o 32 RX FF. CSV funziona anche con ms, direzione, hex e un canale opzionale. I file esistenti possono essere anche JSON Lines o classico singolo dispositivo USBPcap .pcap. Importare solo registrazioni laser dedicate.",
         "tail": "Nuove linee di registrazione",
         "badBytes": "Utilizzare un file non vacante valido sotto 2 MiB con un massimo di 8.192 registri.",
-        "fullReady": "Tutti i bit registrati. Continua a rivedere e salvare il tuo pacchetto di guida.",
+        "fullReady": "Registrazione completata. Non è stato inviato nulla. Controlla e invia il riepilogo a Beam Bench. Le registrazioni complete restano sul PC a meno che tu non salvi e condivida separatamente il pacchetto privato.",
         "moreDetails": "Aggiungi i dettagli del controller opzionale e del software",
         "counts_lanData": "{count} pagamenti di rete · {incoming} arrivati · {bytes} Battes",
         "counts_hexLog": "{count} messaggi · {incoming} arrivati · {bytes} Battes",

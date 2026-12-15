@@ -1648,7 +1648,7 @@
         "logFormat": "Choisissez un journal dédié avec des lignes comme 12 TX 01 02 ou 32 RX FF. CSV fonctionne également avec ms, direction, hex et un canal facultatif. Les fichiers existants peuvent également être JSON Lines ou un ordinateur unique classique USBPcap .pcap. Seuls les enregistrements laser dédiés.",
         "tail": "Enregistre de nouvelles lignes log",
         "badBytes": "Utilisez un fichier non vacant valide inférieur à 2 MiB avec un maximum de 8.192 enregistrements.",
-        "fullReady": "Tous les bytes enregistrés. Continuez à réviser et à sauver votre boîte de chauffeur.",
+        "fullReady": "Enregistrement terminé. Rien n’a été envoyé. Vérifiez et envoyez le résumé à Beam Bench. Les enregistrements complets restent sur ce PC sauf si vous enregistrez et partagez le fichier privé séparément.",
         "moreDetails": "Ajouter des détails sur le contrôleur et le logiciel facultatif",
         "counts_lanData": "{count} Réseaux de paiement · {incoming} entrées · {bytes} bits",
         "counts_hexLog": "{count} messages · {incoming} entrées · {bytes} bits",

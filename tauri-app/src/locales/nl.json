@@ -1648,7 +1648,7 @@
         "logFormat": "Kies een gewijd log met lijnen zoals 12 TX 01 02 of 32 RX FF. CSV werkt ook met ms, richting, hex en een optionele kanaal. De bestaande bestanden kunnen ook JSON Lines of klassieke single-device USBPcap .pcap zijn. Alleen geïmporteerde laseropnamen.",
         "tail": "Record nieuwe loglijnen",
         "badBytes": "Gebruik een geldig niet-vrije bestand onder 2 MiB met maximaal 8.192 records.",
-        "fullReady": "Volledige bytes opgenomen. Ga verder met het beoordelen en besparen van je chauffeur bundel.",
+        "fullReady": "Opname voltooid. Er is niets verzonden. Controleer de samenvatting en stuur deze naar Beam Bench. Volledige opnamen blijven op deze pc tenzij u het privépakket apart opslaat en deelt.",
         "moreDetails": "Voeg optionele controller en software details toe",
         "counts_lanData": "{count} netwerk payloads · {incoming} aankomt · {bytes} bytes",
         "counts_hexLog": "{count} berichten · {incoming} aankomt · {bytes} bytes",

@@ -90,7 +90,7 @@ export function plan(e: Evidence, d: OnboardingDossierInput, triage: OnboardingT
   const fields = [...new Set(settings.flatMap((s) => Object.keys(s.fields).filter((k) => s.fields[k] != null)))];
   const hints = new Set(traces.flatMap((s) => s.candidates));
   const detected = e.unknown ? undefined : triage?.matched_adapter;
-  const protocols = settings.flatMap((s) => typeof s.fields.protocol === 'string' ? [s.fields.protocol] : []);
+  const protocols = e.unknown ? [] : settings.flatMap((s) => typeof s.fields.protocol === 'string' ? [s.fields.protocol] : []);
   const ask: string[] = [];
   const connect = traces.find((s) => s.action === 'connect');
   if (transport === 'file') {

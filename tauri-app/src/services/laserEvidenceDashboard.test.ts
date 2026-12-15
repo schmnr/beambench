@@ -78,3 +78,12 @@ it('reorders the next step as evidence arrives',()=>{
   expect(livePlan(counts,undefined,true,true,true)).toBe('review');
   expect(livePlan([5000,4000,0],undefined,true,true,true)).toBe('limit');
 });
+
+it('omits catalogue matches from both USB identity and banners in blind discovery', () => {
+  const samples: Capture[] = [{ action: 'idle', frames: [{ direction: 'in', hex: '4772626c20312e31', us: 0 }] }];
+  const d = discovery(samples, { ...offlineStudy(samples), emission: emissionStudy(samples) },
+    [], 'usb', { vendor: 0x04b4, product: 0x1004 }, true);
+  expect(d.controllers).toEqual([]);
+  expect(d.cards.some(c => c.name === 'Controller catalogue')).toBe(false);
+  expect(d.protocols).toHaveLength(1);
+});

@@ -1648,7 +1648,7 @@
         "logFormat": "Velg en dedikert logg med linjer som 12 TX 01 02 eller 32 RX FF. CSV fungerer også med ms, retning, hex og en valgfri kanal. Eksisterende filer kan også være JSON Lines eller klassisk enkeltverktøy USBPcap .pcap. Bare import av dedikerte laseropptak.",
         "tail": "Registrer nye logglinjer",
         "badBytes": "Bruk en gyldig nonempty fil under 2 MiB med opptil 8,192 arkiver.",
-        "fullReady": "Fulle byter registrert. Fortsett å sjekke og lagre driverpakken din.",
+        "fullReady": "Opptaket er ferdig. Ingenting er sendt. Se gjennom og send sammendraget til Beam Bench. Fullstendige opptak blir på denne PC-en med mindre du lagrer og deler den private pakken separat.",
         "moreDetails": "Legg til valgfrie kontroller og programvareinformasjon",
         "counts_lanData": "{count} nettverksbetalinger · {incoming} innkommende · {bytes} byter",
         "counts_hexLog": "{count} meldinger · {incoming} innkommende · {bytes} byter",

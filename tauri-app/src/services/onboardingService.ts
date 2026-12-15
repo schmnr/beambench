@@ -11,7 +11,9 @@ import type {
 export const onboardingService = {
   captureBaseline: () => invoke<number>('onboarding_capture_baseline'),
 
-  captureAttached: () => invoke<OnboardingTriageResult>('onboarding_capture_attached'),
+  captureAttached: (blind = false) => blind
+    ? invoke<OnboardingTriageResult>('onboarding_capture_attached', { blind: true })
+    : invoke<OnboardingTriageResult>('onboarding_capture_attached'),
 
   setExcludedDevices: (excludedItemKeys: string[]) =>
     invoke<OnboardingTriageResult>('onboarding_set_excluded_devices', {

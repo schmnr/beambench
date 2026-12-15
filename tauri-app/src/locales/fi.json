@@ -1648,7 +1648,7 @@
         "logFormat": "Valitse omistettu arkisto, jossa on rivit, kuten 12 TX 01 02 tai 32 RX FF. CSV toimii myös ms, ohjaus, hex ja valinnainen kanava. Nykyiset tiedostot voivat olla myös JSON Lines tai klassinen yksittäinen laite USBPcap .pcap. Vain maahantuotettuja laserrekisteröintejä.",
         "tail": "Rekisteröi uusia log-linjoja",
         "badBytes": "Käytä alle 2 MiB:n voimassa olevaa tiedostoa, jossa on enintään 8,192 arkistoa.",
-        "fullReady": "Täydelliset bytejä tallennetaan. Jatka tarkistamista ja säästä kuljettajan pakettia.",
+        "fullReady": "Tallennus valmis. Mitään ei lähetetty. Tarkista yhteenveto ja lähetä se Beam Benchille. Täydelliset tallenteet pysyvät tällä tietokoneella, ellet tallenna ja jaa yksityistä pakettia erikseen.",
         "moreDetails": "Lisää valinnainen ohjain ja ohjelmiston tiedot",
         "counts_lanData": "{count} verkko-maksut · {incoming} tulossa · {bytes} bittiä",
         "counts_hexLog": "{count} viestiä · {incoming} tulossa · {bytes} bittiä",

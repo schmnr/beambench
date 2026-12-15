@@ -7,6 +7,7 @@ import { fromFrames, hexLog, type Frame } from '../services/laserEvidenceFrames'
 import { invoke } from '../services/invoke';
 import type { Action, Evidence, Mode, Trace } from '../services/laserEvidence';
 import { create } from 'zustand';
+import { usbDeviceItemKey, cameraDeviceItemKey } from '../types/onboarding';
 import { onboardingService } from '../services/onboardingService';
 import type {
   HardwareDiff,
@@ -87,6 +88,31 @@ interface OnboardingStoreState {
   setError: (error: string | null) => void;
 }
 
+// Exclude accessories only if a single distinct USB control device remains.
+// Composite, ambiguous and serial-only setups still require owner selection.
+export function accessoryKeys(diff: HardwareDiff): string[] {
+  const extras = diff.usb_devices.filter(d =>
+    d.device_class === 9 || d.device_class === 14 ||
+    ([0, 239].includes(d.device_class) && d.interfaces.some(i => i.class === 14) &&
+      d.interfaces.every(i => [1, 14].includes(i.class))));
+  const remaining = diff.usb_devices.filter(d => !extras.includes(d));
+  if (remaining.length !== 1 || diff.serial_ports.length || diff.network_interfaces.length) return [];
+  const device = remaining[0];
+  const allowed = [2, 7, 10, 255];
+  if (![0, 239, ...allowed].includes(device.device_class) ||
+      device.interfaces.some(i => !allowed.includes(i.class)) ||
+      (!device.interfaces.length && ![0, ...allowed].includes(device.device_class))) return [];
+  const keys = extras.map(usbDeviceItemKey);
+  const seen = new Map<string, number>();
+  for (const camera of diff.cameras) {
+    const id = cameraDeviceItemKey(camera, 0);
+    const occurrence = seen.get(id) ?? 0;
+    keys.push(cameraDeviceItemKey(camera, occurrence));
+    seen.set(id, occurrence + 1);
+  }
+  return keys;
+}
+
 function initialScan() {
   return {
     evidence: {} as Evidence,
@@ -164,6 +190,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     captureBaseline: async () => {
       await run(async () => ({
         ...initialScan(),
+        evidence: get().evidence.unknown ? { unknown: true } : {},
         baselineCount: await onboardingService.captureBaseline(),
         scanPhase: 'after',
       }));
@@ -171,8 +198,14 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
 
     captureAttached: async () => {
       await run(async () => {
-        const triage = await onboardingService.captureAttached();
-        return { evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { unknown:true } : {}, rawDiff: triage.diff, triage, probedPort: null, excludedItemKeys: [], networkOnly: false, step: 'found' };
+        const session = get().session;
+        const scanned = await onboardingService.captureAttached(get().evidence.unknown === true);
+        if (session !== get().session) return {};
+        const rawDiff = scanned.diff;
+        const excludedItemKeys = accessoryKeys(rawDiff);
+        const triage = excludedItemKeys.length ? await onboardingService.setExcludedDevices(excludedItemKeys) : scanned;
+        return { evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { unknown:true } : {},
+          rawDiff, triage, probedPort: null, excludedItemKeys, networkOnly: false, step: 'found' };
       });
     },
 

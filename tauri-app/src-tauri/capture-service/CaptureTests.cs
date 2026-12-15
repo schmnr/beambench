@@ -3,6 +3,28 @@ using System.Reflection;
 using System.IO;
 class Test {
     static void Check(bool b){if(!b)throw new Exception("Test failure");}
+    static void DriverChecks(){
+        var never=new Func<int>(()=>{throw new Exception("Unexpected install or enrollment");});
+        Action skip=()=>{};
+        foreach(var status in new[]{0,11,13,14,15,19})
+            Check(Driver.Enable(()=>status,()=>false,skip,never,skip,never)==status);
+        Check(Driver.Enable(()=>10,()=>true,skip,never,skip,never)==13);
+        foreach(var result in new[]{16,17,18})
+            Check(Driver.Enable(()=>10,()=>false,skip,()=>result,skip,never)==result);
+        Check(Driver.Enable(()=>10,()=>false,skip,()=>0,skip,never)==18);
+        int state=10;
+        Check(Driver.Enable(()=>state,()=>false,skip,()=>{state=11;return 0;},skip,never)==11);
+        state=10;
+        string steps="";
+        int code=Driver.Enable(()=>state,()=>false,()=>steps+="V",
+            ()=>{steps+="I";state=12;return 0;},()=>steps+="R",
+            ()=>{steps+="E";state=0;return 0;});
+        Check(code==15&&steps=="VIRE");
+        state=12;
+        Check(Driver.Enable(()=>state,()=>false,skip,never,skip,()=>16)==16);
+        Check(Driver.Enable(()=>state,()=>false,skip,never,skip,()=>{state=0;return 0;})==0);
+        Console.WriteLine("Discovery install, retry, restart, cancellation and version checks passed");
+    }
     static void UpdateTests(){
         string root=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"))).FullName;
         string a=Path.Combine(root,"a"),b=Path.Combine(root,"b");
@@ -25,6 +47,7 @@ class Test {
     }
     static void Main(string[] args){
         UpdateTests();
+        DriverChecks();
         byte[] buf=new byte[24+16+28];
         buf[0]=212;buf[1]=195;buf[2]=178;buf[3]=161;buf[20]=249;
         buf[32]=28;buf[36]=28;buf[40]=27;buf[57]=1;buf[59]=7;buf[61]=2;buf[62]=3;buf[63]=1;

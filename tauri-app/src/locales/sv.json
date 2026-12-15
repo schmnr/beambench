@@ -1648,7 +1648,7 @@
         "logFormat": "Välj en dedikerad logg med linjer som 12 TX 01 02 eller 32 RX FF. CSV fungerar också med ms, riktning, hex och en valfri kanal. De befintliga filerna kan också vara JSON Lines eller klassiska enhet USBPcap .pcap. Endast import av dedikerade laserinspelningar.",
         "tail": "Registrera nya logglinjer",
         "badBytes": "Använd en giltig icke-avgiftsfil under 2 MiB med högst 8,192 register.",
-        "fullReady": "Full byte registrerad. Fortsätt att granska och spara din förarpaket.",
+        "fullReady": "Inspelningen är klar. Inget har skickats. Granska och skicka sammanfattningen till Beam Bench. Fullständiga inspelningar finns kvar på datorn om du inte sparar och delar det privata paketet separat.",
         "moreDetails": "Lägg till valfria kontroller och programvara detaljer",
         "counts_lanData": "{count} nätverksbetalningar · {incoming} inkommande · {bytes} bytes",
         "counts_hexLog": "{count} inlägg · {incoming} inkommande · {bytes} bytes",
