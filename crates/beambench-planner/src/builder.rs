@@ -3068,6 +3068,7 @@ fn build_plan_inner(
         };
         let layer_segment_start = all_segments.len();
         let layer_boundary_start = order_boundaries.len();
+        let layer_wait_start = entry_waits.len();
         let layer_wobble_start = wobble_points_used;
         // Collect visible objects for this layer. Locking is an editing
         // constraint and must not remove an object from the generated job.
@@ -4349,11 +4350,7 @@ fn build_plan_inner(
 
         if rounds > 1 {
             let round_len = all_segments.len() - layer_segment_start;
-            let layer_waits: Vec<EntryWait> = entry_waits
-                .iter()
-                .copied()
-                .filter(|entry| entry.start >= layer_segment_start)
-                .collect();
+            let layer_waits = entry_waits[layer_wait_start..].to_vec();
             repeat_layer_rounds(
                 &mut all_segments,
                 &mut order_boundaries,
@@ -12048,6 +12045,64 @@ mod tests {
                 (2.0, 3.0),
             ]
         );
+    }
+
+    #[test]
+    fn a_sub_layer_at_zero_power_marks_nothing_and_so_does_not_wait() {
+        let mut project = waits_project(1);
+        project.layers.last_mut().unwrap().entries[1].power_percent = 0.0;
+        let plan = depth_plan(&project).unwrap();
+        // Only the line sub-layer's waits are left.
+        let total: f64 = plan
+            .segments
+            .iter()
+            .map(|segment| segment.wait().total_secs())
+            .sum();
+        assert_eq!(total, 5.0);
+    }
+
+    #[test]
+    fn waits_follow_the_shapes_through_travel_reordering() {
+        // Two more squares, added far-to-near so reordering has work to do.
+        let build = |reduce_travel: bool| {
+            let mut project = wobble_project(None, |_| {});
+            let layer_id = project.layers.last().unwrap().id;
+            for x in [300.0, 150.0] {
+                project.objects.push(ProjectObject::new(
+                    "Square",
+                    layer_id,
+                    Bounds::new(Point2D::new(x, 10.0), Point2D::new(x + 40.0, 50.0)),
+                    ObjectData::Shape {
+                        kind: ShapeKind::Rectangle,
+                        width: 40.0,
+                        height: 40.0,
+                        corner_radius: 0.0,
+                    },
+                ));
+            }
+            set_waits(&mut project, 0, 2.0, 3.0);
+            let input = plan_input_with(ProjectOptimization {
+                reduce_travel,
+                ..ProjectOptimization::default()
+            })
+            .with_depth_map_output(crate::DepthMapOutput::Galvo);
+            build_plan_with_input(&project, &input).unwrap()
+        };
+        for reduce_travel in [false, true] {
+            let plan = build(reduce_travel);
+            assert_eq!(
+                marking_waits(&plan),
+                [(2.0, 0.0), (0.0, 0.0), (0.0, 3.0)],
+                "reduce travel {reduce_travel}"
+            );
+        }
+        // The squares were added at x = 10, 300, 150 and are marked nearest
+        // first, so the wait after sits on a shape that was not added last.
+        let starts: Vec<f64> = vector_paths(&build(true))
+            .iter()
+            .map(|(path, _)| path[0].x)
+            .collect();
+        assert_eq!(starts, [10.0, 150.0, 300.0]);
     }
 
     #[test]

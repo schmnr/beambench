@@ -279,7 +279,11 @@ impl PlanSegment {
                 power_percent,
                 ..
             } => polyline.len() >= 2 && *power_percent > 0.0,
-            Self::Raster { scanlines, .. } => scanlines.iter().any(|line| !line.runs.is_empty()),
+            Self::Raster {
+                scanlines,
+                power_max_percent,
+                ..
+            } => *power_max_percent != 0.0 && scanlines.iter().any(|line| !line.runs.is_empty()),
             Self::Travel { .. } | Self::Frame { .. } | Self::OffsetFill { .. } => false,
         }
     }

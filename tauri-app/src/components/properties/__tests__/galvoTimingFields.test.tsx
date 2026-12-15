@@ -178,4 +178,10 @@ describe('galvo timing controls', () => {
       timing: { ...DEFAULT_GALVO_TIMING, polygon_delay_us: 250 },
     });
   });
+  it('a wait saved in the project stays visible where waits are not offered', () => {
+    show({ wait_after_s: 4 });
+    screen.getByRole('button', { name: 'Timing (changed)' });
+    expect(screen.getByLabelText('Wait after (s)')).toHaveValue(4);
+    expect(screen.getByLabelText('Wait before (s)')).toHaveValue(0);
+  });
 });

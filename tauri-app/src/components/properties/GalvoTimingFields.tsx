@@ -64,8 +64,6 @@ export function GalvoTimingFields({
   const shown: GalvoTiming = settings?.timing ? { ...DEFAULT_GALVO_TIMING, ...settings.timing } : machine;
   const waitBefore = settings?.wait_before_s ?? 0;
   const waitAfter = settings?.wait_after_s ?? 0;
-  // A wait is the sub-layer's own, so it marks the group as changed even on
-  // a machine where the boxes are not offered.
   const changed = TIMING_KEYS.some(key => shown[key] !== machine[key]) || waitBefore > 0 || waitAfter > 0;
 
   const set = (change: Partial<GalvoTiming>) => {
@@ -88,7 +86,7 @@ export function GalvoTimingFields({
     <NumberInput commit="blur" wrapLabel
       label={labelWithUnit(label, SECONDS)}
       value={value}
-      min={0} max={GALVO_WAIT_MAX_S} step={0.5}
+      min={0} max={GALVO_WAIT_MAX_S} step={0.1}
       inputWidthClassName={fieldWidthClassName}
       // No wait is stored as nothing, so an untouched sub-layer stays as it was.
       onChange={seconds => {
@@ -156,7 +154,8 @@ export function GalvoTimingFields({
       {laserOffDelay}
       {cornerDelay}
       <span className="text-hint text-bb-text-muted">{t('panels.sub_layer_stack.galvo_timing_hint')}</span>
-      {waits && (
+      {/* A wait saved in the project stays visible on any machine. */}
+      {(waits || waitBefore > 0 || waitAfter > 0) && (
         <>
           {waitBeforeInput}
           {waitAfterInput}

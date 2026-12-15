@@ -413,6 +413,7 @@ pub(super) fn paths_from_plan(
     let mut pass = None;
     // A wait whose stroke is not sent is kept for the next stroke that is.
     let mut wait_s = 0.0;
+    let mut waits = program.waits.iter().peekable();
     let mut stroke_index = 0;
     // Lowering resolves and validates every params index and source reference.
     let source_index = |kind: GalvoStrokeKind| match kind {
@@ -440,7 +441,9 @@ pub(super) fn paths_from_plan(
         let mut points = Vec::new();
         let mut spans = Vec::new();
         for stroke in strokes {
-            wait_s += program.wait_before(stroke_index);
+            while let Some(wait) = waits.next_if(|wait| wait.before_stroke <= stroke_index) {
+                wait_s += wait.seconds;
+            }
             while let Some(marker) = markers.next_if(|marker| marker.first_stroke <= stroke_index) {
                 pass = Some(beambench_common::DepthPassProgress {
                     pass: marker.pass,
@@ -515,7 +518,7 @@ pub(super) fn paths_from_plan(
         });
     }
     // What is still owed once every stroke is placed ends the job.
-    wait_s += program.wait_before(program.strokes.len());
+    wait_s += waits.map(|wait| wait.seconds).sum::<f64>();
     if let Some(last) = groups.last_mut() {
         last.wait_after_s = wait_s;
     }

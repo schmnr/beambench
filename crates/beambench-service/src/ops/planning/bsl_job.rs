@@ -600,12 +600,15 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
         for stroke in &g.strokes {
             let p = &paths.params[stroke.params_index];
             let t = p.timing;
-            if let Some(start) = stroke.pass {
-                operations.push(PassStart {
-                    pass: start.pass,
-                    total: start.total,
-                    round: start.round,
-                });
+            // A pass that waits first is reported once the wait is over.
+            let mut pass_start = stroke.pass.map(|start| PassStart {
+                pass: start.pass,
+                total: start.total,
+                round: start.round,
+            });
+            let waits_first = stroke.wait_before_s > 0.0;
+            if !waits_first {
+                operations.extend(pass_start.take());
             }
             if active != Some(stroke.params_index) {
                 let lcs2 = SourceSignal::from_request(
@@ -710,6 +713,7 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             // A sub-layer's wait follows the jump to its next stroke, where
             // the beam is off and the mirrors have arrived.
             append_wait(&mut operations, stroke.wait_before_s, &mut remaining)?;
+            operations.extend(pass_start);
             previous = stroke_points.last().copied();
             operations.extend(stroke_points[1..].iter().map(|p| MarkAbsolute {
                 x_mm: p.x,
@@ -1027,6 +1031,43 @@ mod tests {
         assert_eq!(calls.last(), Some(&ListCall::NSetEndOfList));
         let extra = waited.estimated_secs() - plain.estimated_secs();
         assert!((extra - 3.75).abs() < 1e-6, "{extra}");
+    }
+
+    #[test]
+    fn a_pass_that_waits_first_is_reported_once_its_wait_is_over() {
+        let layer = depth_layer();
+        let pass = |before_s: f64| {
+            let mut segment = hatch(&layer, Some((1, 1, false)));
+            segment.wait_mut().unwrap().before_s = before_s;
+            segment
+        };
+        let position = |calls: &[ListCall], wanted: fn(&ListCall) -> bool| {
+            calls.iter().position(wanted).unwrap()
+        };
+        let is_pass: fn(&ListCall) -> bool = |call| matches!(call, ListCall::PassStart { .. });
+        let waited = prepared(&layer, vec![pass(0.5)]);
+        let calls = &waited.job.groups[0].operations;
+        let last_wait = calls
+            .iter()
+            .rposition(|call| {
+                matches!(
+                    call,
+                    ListCall::NLongDelay {
+                        microseconds: 10_000
+                    }
+                )
+            })
+            .unwrap();
+        let first_mark = position(calls, |call| matches!(call, ListCall::NMarkAbs { .. }));
+        let reported = position(calls, is_pass);
+        assert!(last_wait < reported && reported < first_mark);
+        // Without a wait the pass is reported where it always was.
+        let plain = prepared(&layer, vec![pass(0.0)]);
+        let plain_calls = &plain.job.groups[0].operations;
+        let first_jump = position(plain_calls, |call| {
+            matches!(call, ListCall::NJumpAbs { .. })
+        });
+        assert!(position(plain_calls, is_pass) < first_jump);
     }
 
     #[test]
