@@ -1,3 +1,4 @@
+import { Select } from '../../shared/Select';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { addTrial, suggestTrial, reuseControls, contrast, geometry, isControl, limit, phases, tasks, type Task, type Phase } from '../../../services/laserEvidenceTrials';
@@ -65,11 +66,7 @@ export function ActionExamples({ usb }: { usb: boolean }) {
           fail(false);
         }}>{t('dialog.onboarding.evidence.skipSuggestion')}</Button>
       </div> : <p>{t('dialog.onboarding.evidence.reviewNow')}</p>}
-      <select aria-label={t('dialog.onboarding.evidence.studyType')} className="w-full rounded-bb-control bg-bb-bg p-2"
-        disabled={locked} value={task} onChange={(ev) => { choose(ev.target.value as Task); fail(false); }}>
-        {tasks.map((k) => <option value={k} key={k}>{t('dialog.onboarding.evidence.task_' + k)}
-          {saved.includes(k) && t('dialog.onboarding.evidence.attached')}</option>)}
-      </select>
+      <Select hideLabel label={t('dialog.onboarding.evidence.studyType')} options={tasks.map(k=>({value:k,label:t('dialog.onboarding.evidence.task_'+k)+(saved.includes(k)?t('dialog.onboarding.evidence.attached'):'')}))} disabled={locked} value={task} onChange={(ev) => { choose(ev as Task); fail(false); }} />
       <p className="my-2 text-bb-warning-fg">{t('dialog.onboarding.evidence.' +
         (geometry(task) ? 'offlineOnly' : task === 'refresh' ? 'refreshOnly' : 'existingOnly'))}</p>
       <p>{t('dialog.onboarding.evidence.guideTask_' + task)}</p>

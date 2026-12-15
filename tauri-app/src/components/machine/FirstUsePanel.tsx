@@ -1,3 +1,5 @@
+import { TextInput } from '../shared/TextInput';
+import { Select } from '../shared/Select';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { feedbackService } from '../../services/feedbackService';
@@ -19,6 +21,7 @@ import type { FeedbackReportInput } from '../../types/feedback';
 
 const field = 'w-full min-w-0 rounded-bb-control bg-bb-bg px-2 py-1 text-label';
 const box = 'space-y-2 rounded-bb-control border border-bb-border p-2 text-label text-bb-text';
+const physicalOptions = ['unobserved', 'matched', 'different'] as const;
 const outcomes: Observation[] = ['unobserved', 'matched', 'different', 'noOutput'];
 
 export function FirstUsePanel() {
@@ -188,8 +191,7 @@ function Review({ onSent }: { onSent: (id: string) => void }) {
               {JSON.stringify(traffic.sample, null, 2)}
             </pre>
             <label>
-              <input
-                type="checkbox"
+              <input type="checkbox"
                 disabled={busy}
                 checked={raw}
                 onChange={(e) => {
@@ -202,37 +204,19 @@ function Review({ onSent }: { onSent: (id: string) => void }) {
           </details>
         </>
       )}
-      <label className="block">
-        {t('firstUse.result')}
-        <select
-          className={field}
-          value={observed}
+      <Select label={t('firstUse.result')} options={outcomes.map(k=>({value:k,label:t('firstUse.'+k)}))} value={observed}
           disabled={busy}
           onChange={(e) => {
-            choose(e.target.value as Observation);
+            choose(e as Observation);
             reset();
-          }}
-        >
-          {outcomes.map((k) => (
-            <option key={k} value={k}>
-              {t('firstUse.' + k)}
-            </option>
-          ))}
-        </select>
-      </label>
+          }} />
       <p>{t('firstUse.'+assessFirstUse(r,observed,physical).status)}</p>
       <details>
         <summary>{t('firstUse.physical')}</summary>
         <p>{t('firstUse.onlyObserved')}</p>
-        {checks.map(k=><label className="block" key={k}>{t('firstUse.check_'+k)}
-          <select className={field} disabled={busy} value={physical[k]??'unobserved'} onChange={ev=>{
-            setPhysical({...physical,[k]:ev.target.value as PhysicalChecks[typeof k]});reset();
-          }}>
-            <option value="unobserved">{t('firstUse.unobserved')}</option>
-            <option value="matched">{t('firstUse.matched')}</option>
-            <option value="different">{t('firstUse.different')}</option>
-          </select>
-        </label>)}
+        {checks.map(k=><Select key={k} label={t('firstUse.check_'+k)} options={physicalOptions.map(v=>({value:v,label:t('firstUse.'+v)}))} disabled={busy} value={physical[k]??'unobserved'} onChange={ev=>{
+            setPhysical({...physical,[k]:ev as PhysicalChecks[typeof k]});reset();
+          }} />)}
       </details>
       <label className="block">
         {t('firstUse.notes')}
@@ -247,19 +231,8 @@ function Review({ onSent }: { onSent: (id: string) => void }) {
           }}
         />
       </label>
-      <label className="block">
-        {t('firstUse.link')}
-        <input
-          className={field}
-          value={link}
-          disabled={busy}
-          maxLength={100}
-          onChange={(e) => {
-            change(e.target.value);
-            reset();
-          }}
-        />
-      </label>
+      <TextInput stacked label={t('firstUse.link')} value={link} disabled={busy} maxLength={100}
+        onChange={value=>{change(value);reset();}}/>
       {prior && !link && (
         <Button
           disabled={busy}
@@ -300,8 +273,7 @@ function Review({ onSent }: { onSent: (id: string) => void }) {
             {JSON.stringify(prepared.body, null, 2)}
           </pre>
           <label className="block">
-            <input
-              type="checkbox"
+            <input type="checkbox"
               checked={approved}
               disabled={busy}
               onChange={(e) => approve(e.target.checked)}

@@ -137,7 +137,7 @@ export function DriverBundle({ disabled }: { disabled: boolean }) {
         {study.quality.map((q,i)=><p key={i}>{t('dialog.onboarding.evidence.qualityRow',{n:i+1,out:q.out,incoming:q.incoming,pairs:q.pairs,left:q.unpaired})}
           {q.duplicateOf>=0 && t('dialog.onboarding.evidence.duplicateCapture')}
           {(!q.incoming || !q.out) && t('dialog.onboarding.evidence.noDuplex')}</p>)}
-        {study.stateStudy.map(x=>x.duplicateOf<0 && (x.streams.length>0 || x.layouts.length>0 || x.series.some(s=>s.transitions>0)) &&
+        {study.stateStudy.map(x=>(x.duplicateOf < 0) && (x.streams.length>0 || x.layouts.length>0 || x.series.some(s=>s.transitions>0)) &&
           <p key={x.capture}>{t('dialog.onboarding.evidence.recordAnalysis',{n:x.capture+1,
             transitions:x.series.reduce((n,s)=>n+s.transitions,0),records:(x.streams.length?x.streams:x.layouts).reduce((n,l)=>n+l.total,0)})}</p>)}
         {study.fixtures && <p>{t('dialog.onboarding.evidence.fixtureCount',{n:study.fixtures.length,i:study.training+1})}</p>}

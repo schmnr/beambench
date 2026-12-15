@@ -1,3 +1,5 @@
+import { TextInput } from '../../shared/TextInput';
+import { Select } from '../../shared/Select';
 import { LocalDraft } from './LocalDraft';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +33,7 @@ export function EvidenceGuide({transport,choose}:{transport:Transport;choose:(a:
   };
   const pending=report.rows.filter(r=>(!requested||requested.includes(r.area))&&!skip.includes(r.area)&&r.state!=='collected'&&r.state!=='unavailable');
   const next=(pending.find(r=>r.state==='review')??pending[0])?.area;
-  const title=(k:string)=>t('dialog.onboarding.evidence.area_'+k);
+  const areaLabel=(k:string)=>t('dialog.onboarding.evidence.area_'+k);
   const path=(k:string)=>['idle','connect','settings','firmware','validation','projects'].includes(k)?k:
     ['camera','focus','rotary','sources','interlock'].includes(k)?'accessory':
     ['power','geometry','frequency','pulse','speed'].includes(k)?'parameter':'sessions';
@@ -50,7 +52,7 @@ export function EvidenceGuide({transport,choose}:{transport:Transport;choose:(a:
       <Button onClick={()=>request(undefined)}>{t('dialog.onboarding.evidence.followupClear')}</Button></p>}
     <strong>{t('dialog.onboarding.evidence.guideProgress',{n:report.collected,total:report.rows.filter(x=>x.state!=='unavailable').length})}</strong>
     {next && <>
-      <p>{t('dialog.onboarding.evidence.guideNext',{name:title(next)})}</p>
+      <p>{t('dialog.onboarding.evidence.guideNext',{name:areaLabel(next)})}</p>
       <p>{t('dialog.onboarding.evidence.route_'+path(next))}</p>
       <Button disabled={busy} onClick={()=>go(next)}>{t('dialog.onboarding.evidence.goEvidence')}</Button>
       <Button disabled={busy} onClick={()=>setSkip([...skip,next])}>{t('dialog.onboarding.evidence.deferEvidence')}</Button>
@@ -62,13 +64,12 @@ export function EvidenceGuide({transport,choose}:{transport:Transport;choose:(a:
           const file=ev.target.files?.[0];ev.target.value='';if(file)void follow(file);
         }}/></label>
       {error && <p role="alert">{t('dialog.onboarding.evidence.followupError')}</p>}
-      {report.rows.map(r=><p key={r.area}>{title(r.area)} · {t('dialog.onboarding.evidence.stage_'+r.state)}</p>)}
+      {report.rows.map(r=><p key={r.area}>{areaLabel(r.area)} · {t('dialog.onboarding.evidence.stage_'+r.state)}</p>)}
       <p>{t('dialog.onboarding.evidence.coverageLimit')}</p>
     </details>
   </div>;
 }
 
-const input='min-w-0 max-w-full rounded-bb-control bg-bb-bg px-2 py-1';
 export function LinkProject({session:s,projects,disabled,change}:{session:Session;projects:ProjectSample[];disabled:boolean;change:(patch:Partial<Session>)=>void}){
   const {t}=useTranslation();
   const setting=s.setting;
@@ -80,27 +81,18 @@ export function LinkProject({session:s,projects,disabled,change}:{session:Sessio
       {t('dialog.onboarding.evidence.matchProject',{n:projects.indexOf(hint)+1})}</Button>}
     {fields.map(f=><Button key={f.parameter} disabled={disabled} onClick={()=>change({setting:f})}>
       {t('dialog.onboarding.evidence.useField',{name:t('dialog.onboarding.evidence.param_'+f.parameter),value:f.value,unit:f.unit})}</Button>)}
-    <label className="block">{t('dialog.onboarding.evidence.linkProject')}
-      <select className={input} disabled={disabled} value={project?.sha256??''}
-        onChange={ev=>change({project:ev.target.value||undefined,setting:undefined})}>
-        <option value="">{t('dialog.onboarding.evidence.noLink')}</option>
-        {projects.map((p,i)=><option key={p.sha256} value={p.sha256}>{t('dialog.onboarding.evidence.projectItem',{n:i+1,bytes:p.bytes,id:p.sha256.slice(0,10)})}</option>)}
-      </select></label>
-    {project && <label>{t('dialog.onboarding.evidence.settingLabel')}
-      <select className={input} disabled={disabled} value={setting?.parameter??''} onChange={ev=>{
-        const parameter=ev.target.value as Parameter;
+    <Select label={t('dialog.onboarding.evidence.linkProject')} options={[{value:'',label:t('dialog.onboarding.evidence.noLink')},...projects.map((p,i)=>({value:p.sha256,label:t('dialog.onboarding.evidence.projectItem',{n:i+1,bytes:p.bytes,id:p.sha256.slice(0,10)})}))]} disabled={disabled} value={project?.sha256??''}
+        onChange={ev=>change({project:ev||undefined,setting:undefined})} />
+    {project && <Select label={t('dialog.onboarding.evidence.settingLabel')} options={[{value:'',label:t('dialog.onboarding.evidence.noLink')},...parameters.map(k=>({value:k,label:t('dialog.onboarding.evidence.param_'+k)}))]} disabled={disabled} value={setting?.parameter??''} onChange={ev=>{
+        const parameter=ev as Parameter;
         change({setting:parameter?{parameter,unit:units[parameter][0],value:NaN}:undefined});
-      }}>
-        <option value="">{t('dialog.onboarding.evidence.noLink')}</option>
-        {parameters.map(k=><option value={k} key={k}>{t('dialog.onboarding.evidence.param_'+k)}</option>)}
-      </select></label>}
+      }} />}
     {project && setting && <>
-      <input className={input} disabled={disabled} type="number" step="any" aria-label={t('dialog.onboarding.evidence.settingValue')}
-        value={Number.isFinite(setting.value)?setting.value:''} onChange={ev=>change({setting:{...setting,value:ev.target.valueAsNumber}})}/>
-      <select className={input} disabled={disabled} value={setting.unit} aria-label={t('dialog.onboarding.evidence.settingUnit')}
-        onChange={ev=>change({setting:{...setting,unit:ev.target.value}})}>
-        {units[setting.parameter].map(u=><option key={u}>{u}</option>)}
-      </select>
+      <TextInput stacked commitOnBlur label={t('dialog.onboarding.evidence.settingValue')} disabled={disabled}
+        value={Number.isFinite(setting.value)?String(setting.value):''}
+        onChange={v=>change({setting:{...setting,value:v.trim()?Number(v):NaN}})}/>
+      <Select hideLabel label={t('dialog.onboarding.evidence.settingUnit')} options={units[setting.parameter].map(u=>({value:u,label:u}))} disabled={disabled} value={setting.unit}
+        onChange={ev=>change({setting:{...setting,unit:ev}})} />
     </>}
   </div>;
 }

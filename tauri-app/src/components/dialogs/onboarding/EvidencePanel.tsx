@@ -1,3 +1,5 @@
+import { TextInput } from '../../shared/TextInput';
+import { Select } from '../../shared/Select';
 import { DiscoverySetup } from './DiscoverySetup';
 import { EvidenceGuide } from './EvidenceGuide';
 import { SessionPanel } from './SessionPanel';
@@ -19,7 +21,6 @@ const fields = ['controller', 'firmware', 'software', 'settings', 'previous', 'b
 const actions: Action[] = ['idle', 'connect'];
 const checks = ['unknown', 'linked', 'failed', 'unavailable'];
 const results = ['untested', 'recognized', 'statusMatches', 'statusDiffers', 'regression'];
-const input = 'w-full min-w-0 rounded-bb-control border border-bb-border bg-bb-bg px-2 py-1 text-label text-bb-text';
 
 export function EvidencePanel() {
   const { t } = useTranslation();
@@ -135,12 +136,8 @@ export function EvidencePanel() {
       <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.privacy')}</p>
       {!remote && <EvidenceGuide transport={transport} choose={setAction} />}
       {data.request && <p>{t('dialog.onboarding.evidence.request', { id: data.request })}</p>}
-      <label className="block">{t('dialog.onboarding.evidence.transport')}
-        <select disabled={busy} className={input} value={transport}
-          onChange={(event) => { select(''); setAction(undefined); setFileError(false); update({ transport: event.target.value as Transport, sessions:undefined,projects:undefined,idle: undefined, connect: undefined, settings: '', observed: undefined, outcomes: undefined, trials: undefined, supplements: undefined, configuration: undefined, validation: undefined }); }}>
-          {transports.map((item) => <option key={item} value={item}>{text(item)}</option>)}
-        </select>
-      </label>
+      <Select label={t('dialog.onboarding.evidence.transport')} options={transports.map(k=>({value:k,label:text(k)}))} disabled={busy}  value={transport}
+          onChange={(event) => { select(''); setAction(undefined); setFileError(false); update({ transport: event as Transport, sessions:undefined,projects:undefined,idle: undefined, connect: undefined, settings: '', observed: undefined, outcomes: undefined, trials: undefined, supplements: undefined, configuration: undefined, validation: undefined }); }} />
       {!remote && <label className="block">
         <input type="checkbox" disabled={busy || !!data.sessions?.length || !!data.projects?.length || !!data.configuration?.length || !!data.connect || !!data.idle || !!data.trials?.length || !!data.supplements?.length}
           checked={!!data.unknown} onChange={(ev) => update({ unknown: ev.target.checked })} />
@@ -192,16 +189,10 @@ export function EvidencePanel() {
       </label>}
       {mode && (
         <div className="space-y-2">
-          <label className="block">{t('dialog.onboarding.evidence.local_' + mode)}
-            <input className={input} autoComplete="off" spellCheck={false} value={selector} disabled={busy || watching}
-              onChange={(ev) => select(ev.target.value)} />
-          </label>
+          <TextInput stacked label={t('dialog.onboarding.evidence.local_' + mode)} autoComplete="off" value={selector} disabled={busy || watching} onChange={select} />
           {mode === 'network' && <>
-            {adapters.length > 1 && <select className={input} value={adapter} disabled={busy}
-              aria-label={t('dialog.onboarding.evidence.adapter')} onChange={(ev) => setAdapter(ev.target.value)}>
-              <option value="">{t('dialog.onboarding.evidence.adapter')}</option>
-              {adapters.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>}
+            {adapters.length > 1 && <Select hideLabel label={t('dialog.onboarding.evidence.adapter')} options={[{value:'',label:t('dialog.onboarding.evidence.adapter')},...adapters.map(([value,label])=>({value,label}))]} value={adapter} disabled={busy}
+               onChange={(ev) => setAdapter(ev)} />}
             <p>{t('dialog.onboarding.evidence.lanInfo')}</p>
             <Button tone="primary" disabled={busy || watching || !selector.trim() || (adapters.length > 1 && !adapter)}
               onClick={startLive}>{t('dialog.onboarding.evidence.recordBytes')}</Button>
@@ -296,23 +287,13 @@ export function EvidencePanel() {
         <summary className="cursor-pointer">{t('dialog.onboarding.evidence.moreDetails')}</summary>
       <div className="grid grid-cols-2 gap-2">
         {fields.map((field) => (
-          <label key={field}>{text(field)}
-            <input className={input} value={data[field] ?? ''} maxLength={field === 'previous' ? 72 : 100} disabled={busy}
-              onChange={(event) => update({ [field]: event.target.value } as Partial<Evidence>)} />
-          </label>
+          <TextInput stacked key={field} label={text(field)} value={data[field] ?? ''} maxLength={field === 'previous' ? 72 : 100} disabled={busy}
+              onChange={value => update({ [field]: value } as Partial<Evidence>)} />
         ))}
-        <label>{t('dialog.onboarding.evidence.status')}
-          <select disabled={busy} className={input} value={data.observed ?? checks[0]}
-            onChange={(event) => update({ observed: event.target.value === checks[0] ? undefined : event.target.value })}>
-            {checks.map((key) => <option key={key} value={key}>{text(key)}</option>)}
-          </select>
-        </label>
-        <label>{t('dialog.onboarding.evidence.validation')}
-          <select disabled={busy} className={input} value={data.validation ?? results[0]}
-            onChange={(event) => update({ validation: event.target.value === results[0] ? undefined : event.target.value })}>
-            {results.map((key) => <option key={key} value={key}>{text(key)}</option>)}
-          </select>
-        </label>
+        <Select label={t('dialog.onboarding.evidence.status')} options={checks.map(k=>({value:k,label:text(k)}))} disabled={busy}  value={data.observed ?? checks[0]}
+            onChange={(event) => update({ observed: event === checks[0] ? undefined : event })} />
+        <Select label={t('dialog.onboarding.evidence.validation')} options={results.map(k=>({value:k,label:text(k)}))} disabled={busy}  value={data.validation ?? results[0]}
+            onChange={(event) => update({ validation: event === results[0] ? undefined : event })} />
       </div>
       <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.validationHelp')}</p>
       {triage && <details>

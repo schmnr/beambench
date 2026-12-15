@@ -129,9 +129,11 @@ describe('first-use driver check', () => {
     expect(submit).not.toHaveBeenCalled();
     fireEvent.click(approve);
     fireEvent.click(screen.getByText('Review what you observed'));
-    fireEvent.change(screen.getByLabelText(/Placement/), { target: { value: 'different' } });
+    fireEvent.click(screen.getByRole('combobox',{name:/Placement/}));
+    fireEvent.click(document.querySelector('[role="option"][data-value="different"]')!);
     expect(screen.queryByText(/Send to Beam Bench/)).toBeNull();
-    fireEvent.change(screen.getByRole('combobox',{name:/How did the physical result look/}), { target: { value: 'different' } });
+    fireEvent.click(screen.getByRole('combobox',{name:/How did the physical result look/}));
+    fireEvent.click(document.querySelector('[role="option"][data-value="different"]')!);
     expect(screen.queryByText(/Send to Beam Bench/)).toBeNull();
     click(/Preview report/);
     fireEvent.click(await screen.findByRole('checkbox', { name: /I reviewed/ }));

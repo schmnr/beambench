@@ -1,3 +1,4 @@
+import { Select } from '../../shared/Select';
 import { addSamples, privateSettings, sampleFeature } from '../../../services/laserEvidenceDiscovery';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +9,6 @@ import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import { Button } from '../../shared/Button';
 
-const input = 'w-full min-w-0 rounded-bb-control border border-bb-border bg-bb-bg px-2 py-1 text-label text-bb-text';
 const options = ['unknown', 'documented', 'unavailable', 'missing', 'matches', 'different'] as const;
 
 export function DriverChecks({ transport }: { transport: Transport }) {
@@ -124,10 +124,8 @@ export function DriverChecks({ transport }: { transport: Transport }) {
         <p className="text-hint">{t('dialog.onboarding.evidence.batchHelp')}</p>
         {supplements.map((s,i) => <div key={i} className="flex flex-wrap items-center gap-2">
           <span>{t('dialog.onboarding.evidence.batchRow',{ index:i+1, count:s.frames.length, bytes:s.frames.reduce((n,f) => n+f.hex.length/2,0) })}</span>
-          <select aria-label={t('dialog.onboarding.evidence.attachFor')} value={s.feature} disabled={busy || reading} onChange={(ev) =>
-            update({ supplements: supplements.map((v,j) => j === i ? { ...v, feature: ev.target.value as Feature } : v) })}>
-            {features.map((k) => <option key={k} value={k}>{t('dialog.onboarding.evidence.feature_' + k)}</option>)}
-          </select>
+          <Select hideLabel label={t('dialog.onboarding.evidence.attachFor')} options={features.map(k=>({value:k,label:t('dialog.onboarding.evidence.feature_'+k)}))} value={s.feature} disabled={busy || reading} onChange={(ev) =>
+            update({ supplements: supplements.map((v,j) => j === i ? { ...v, feature: ev as Feature } : v) })} />
           <Button disabled={busy || reading} onClick={() => update({ supplements: supplements.filter((_,j) => j !== i) })}>{t('dialog.onboarding.evidence.remove')}</Button>
         </div>)}
       </div>}
@@ -153,23 +151,17 @@ export function DriverChecks({ transport }: { transport: Transport }) {
         <summary className="cursor-pointer">{t('dialog.onboarding.evidence.features')}</summary>
         <p className="my-2">{t('dialog.onboarding.evidence.featureInfo')}</p>
         {report.featureReview.map((r) => (
-          <label className="my-2 block" key={r.feature}>{t('dialog.onboarding.evidence.need_' + r.feature)}
+          <div className="my-2 block" key={r.feature}>
             {r.evidence && t('dialog.onboarding.evidence.evidenceFound')}
-            <select className={input} disabled={busy} value={r.owner ?? options[0]} onChange={(ev) => {
-              const result = ev.target.value;
+            <Select label={t('dialog.onboarding.evidence.need_'+r.feature)} options={options.map(k=>({value:k,label:t('dialog.onboarding.evidence.outcome_'+k)}))} disabled={busy} value={r.owner ?? options[0]} onChange={(ev) => {
+              const result = ev;
               update({ outcomes: { ...data.outcomes, [r.feature]: result === options[0] ? undefined : result as Outcome } });
-            }}>
-              {options.map((k) => <option key={k} value={k}>{t('dialog.onboarding.evidence.outcome_' + k)}</option>)}
-            </select>
-          </label>
+            }} />
+          </div>
         ))}
         {!remote && !data.unknown && <>
-          <label className="block">{t('dialog.onboarding.evidence.attachFor')}
-            <select className={input} value={active} disabled={busy || reading}
-              onChange={(ev) => choose(ev.target.value as Feature)}>
-              {report.featureReview.map((r) => <option key={r.feature} value={r.feature}>{t('dialog.onboarding.evidence.feature_' + r.feature)}</option>)}
-            </select>
-          </label>
+          <Select label={t('dialog.onboarding.evidence.attachFor')} options={report.featureReview.map(r=>r.feature).map(k=>({value:k,label:t('dialog.onboarding.evidence.feature_'+k)}))} value={active} disabled={busy || reading}
+              onChange={(ev) => choose(ev as Feature)} />
           <p className="text-hint">{t('dialog.onboarding.evidence.attachInfo')}</p>
           {logInput}
           {exportInput}

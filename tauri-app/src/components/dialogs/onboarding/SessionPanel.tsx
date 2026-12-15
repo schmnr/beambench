@@ -1,3 +1,5 @@
+import { TextInput } from '../../shared/TextInput';
+import { Select } from '../../shared/Select';
 import {livePlan} from '../../../services/laserEvidenceReview';
 import { uploadWindows, type Reading } from '../../../services/laserEvidenceSweep';
 import { listen } from '@tauri-apps/api/event';
@@ -123,12 +125,9 @@ export function SessionPanel({usb}:{usb:boolean}) {
             <legend>{t('dialog.onboarding.evidence.seriesWindow',{ms:Math.round(w.us/1000),count:w.end-w.start})}</legend>
             {w.visible.map((v,k)=><p key={k}>{t('dialog.onboarding.evidence.seriesVisible',{name:v.parameter,value:v.value,unit:v.unit})}</p>)}
             {w.settings.map((v,k)=><p key={k}>{t('dialog.onboarding.evidence.seriesLog',{name:v.parameter,value:v.value,unit:v.unit})}</p>)}
-            {seriesFields.map(key=><label key={key} className="inline-block mr-2">
-              {t('dialog.onboarding.evidence.series_'+key)}
-              <input className="block w-24 rounded-bb-control border border-bb-border bg-transparent" type="number"
-                min={0} max={key==='power'?100:1e9} step="any" value={s.readings?.find(r=>r.start===w.start)?.[key]??''}
-                onChange={ev=>labelWindow(i,w.start,key,ev.target.valueAsNumber)} />
-            </label>)}
+            {seriesFields.map(key=><TextInput key={key} stacked commitOnBlur disabled={locked} label={t('dialog.onboarding.evidence.series_'+key)}
+              value={String(s.readings?.find(r=>r.start===w.start)?.[key]??'')}
+              onChange={v=>labelWindow(i,w.start,key,v.trim()?Number(v):NaN)}/>)}
           </fieldset>)}
         </details>}
         {s.trace.markers && !a.timeline.rows.length && <p>{t('dialog.onboarding.evidence.noActions')}</p>}
@@ -137,10 +136,8 @@ export function SessionPanel({usb}:{usb:boolean}) {
           name:t('dialog.onboarding.evidence.log_'+m.label),ms:m.us/1000,index:m.index??'–',status:t('dialog.onboarding.evidence.match_'+m.status)})}</p>)}
         {!!data.projects?.length && <LinkProject session={s} projects={data.projects} disabled={locked}
           change={patch=>update({sessions:sessions.map((x,j)=>i===j?{...x,...patch}:x)})} />}
-        <label>{t('dialog.onboarding.evidence.sessionObserved')}<select value={s.observed} disabled={locked}
-          onChange={ev=>update({sessions:sessions.map((x,j)=>i===j?{...x,observed:ev.target.value}:x)})}>
-          {observations.map(k=><option value={k} key={k}>{t('dialog.onboarding.evidence.log_'+k)}</option>)}
-        </select></label>
+        <Select label={t('dialog.onboarding.evidence.sessionObserved')} options={observations.map(k=>({value:k,label:t('dialog.onboarding.evidence.log_'+k)}))} value={s.observed} disabled={locked}
+          onChange={ev=>update({sessions:sessions.map((x,j)=>i===j?{...x,observed:ev}:x)})} />
         <Button disabled={locked} onClick={()=>update({sessions:sessions.filter((_,j)=>i!==j)})}>{t('dialog.onboarding.evidence.dropSession')}</Button>
       </div>;
     })}

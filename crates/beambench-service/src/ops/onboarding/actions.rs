@@ -45,7 +45,14 @@ pub(super) fn classify(line: &str) -> Option<&'static str> {
         _ if action.starts_with("usbtransfer::opendev::") => "open",
         _ if action.starts_with("usbtransfer::closedev::") => "close",
         _ if action.starts_with("dev init,") => "initialize",
-        _ if action.starts_with("read ") && lower.contains("[executor]") => "otherRead",
+        _ if action.starts_with("read ")
+            && lower
+                .split('[')
+                .skip(1)
+                .any(|tail| tail.starts_with("executor]")) =>
+        {
+            "otherRead"
+        }
         _ => return None,
     };
     Some(key)
