@@ -396,8 +396,8 @@ export const machineService = {
     return invoke<PreflightReport>('run_preflight_check', { jobOptions });
   },
 
-  async startJob(jobOptions?: SessionJobOptions, allowAdvisories = false): Promise<JobProgress> {
-    return invoke<JobProgress>('start_job', { jobOptions, allowAdvisories });
+  async startJob(jobOptions?: SessionJobOptions, allowAdvisories = false, diagnosticMs?: number): Promise<JobProgress> {
+    return invoke<JobProgress>('start_job', { jobOptions, allowAdvisories, ...(diagnosticMs ? { diagnosticMs } : {}) });
   },
 
   async getJobProgress(): Promise<JobProgress | null> {

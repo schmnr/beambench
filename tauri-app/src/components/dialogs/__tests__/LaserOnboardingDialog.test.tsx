@@ -1,3 +1,10 @@
+import { DiscoverySetup } from '../onboarding/DiscoverySetup';
+import { invoke } from '../../../services/invoke';
+vi.mock('../../../services/invoke', async (original) => ({
+  ...await original<typeof import('../../../services/invoke')>(), invoke: vi.fn(),
+}));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMachineStore } from '../../../stores/machineStore';
@@ -700,14 +707,17 @@ describe('LaserOnboardingDialog', () => {
     expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
   });
 
-  it('labels a recording request as unavailable without sending users to another report', () => {
+  it('offers a recording follow-up after a fresh fingerprint match', () => {
     useOnboardingStore.setState({ step: 'found', triage: unknownUsbTriage, rawDiff: unknownUsbTriage.diff });
     render(<LaserOnboardingDialog onClose={vi.fn()} resumeLaser={remembered} news={{
       ...notice, new_steps: [], new_recording_requests: [{
         id: 'request', title_key: 'dialog.onboarding.read_status', instruction_key: 'instructions', max_seconds: 10,
       }],
     }} />);
-    expect(screen.getByTestId('onboarding-next').textContent).toContain('Recording is not available');
+    fireEvent.click(screen.getByRole('button', { name: 'Respond to request' }));
+    expect(useOnboardingStore.getState().evidence.request).toBe('request');
+    expect(useOnboardingStore.getState().evidence.limit).toBe(10);
+    screen.getByTestId('laser-evidence');
     expect(screen.queryByTestId('onboarding-continue-dossier-btn')).toBeNull();
     expect(screen.queryByText('instructions')).toBeNull();
   });
@@ -788,5 +798,324 @@ describe('LaserOnboardingDialog', () => {
     expect(screen.queryByTestId('onboarding-next')).toBeNull();
     expect(screen.getByRole('alert').textContent).toContain('does not match');
     expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+  });
+
+  it('separates the connected recorder from the unplug instructions', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(true);
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'G3 recorder' }));
+    expect(screen.queryByTestId('onboarding-scan-before-btn')).toBeNull();
+    screen.getByRole('button', { name: 'Record G3 idle' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to scan' }));
+    screen.getByTestId('onboarding-scan-before-btn');
+  });
+  it('keeps manual reports available when a laser has no USB identity', async () => {
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Report a laser without a scan' }));
+    fireEvent.change(screen.getByTestId('onboarding-model-input'), { target: { value: 'Laser D' } });
+    fireEvent.change(screen.getByLabelText('Firmware version'), { target: { value: 'V2' } });
+    fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+    await screen.findByTestId('onboarding-review-step');
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    await waitFor(() => expect(feedbackService.submitReport).toHaveBeenCalledTimes(1));
+    const input = vi.mocked(feedbackService.submitReport).mock.calls[0][0];
+    expect(JSON.parse(input.description!)).toMatchObject({ firmware: 'V2', scan: 'manual', verifiedSupport: false });
+  });
+
+  it('sends a candidate result with decoder counts and keeps the raw evidence local', async () => {
+    const request = 'bsl-passive-status-v1';
+    const message = 'feff00148000aa05' + '00'.repeat(11) + 'af';
+    const response = 'feff00288001aa05' + '00'.repeat(31) + 'af';
+    const frames = [message, response, message, response].map((hex, index) => ({
+      us: index * 1000, direction: index % 2 ? 'in' as const : 'out' as const, hex,
+    }));
+    const idle = { source: 'usbpcap' as const, share: [], trace: { count: 4, inbound: 2, bytes: 120, elapsed: 3, frames,
+      samples: [], offlineCheck: { reader: 'bsl' as const, accepted: 2, states: { idle: 2 }, version: 'test' } } };
+    useOnboardingStore.setState({ step: 'review', triage: unknownUsbTriage,
+      evidence: { request, recordingId: request, build: '0.2.52', validation: 'statusMatches', idle,
+        configuration: [{ kind: 'settings', fields: { widthMm: 192 }, unresolved: [] }] } });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /reviewed the recording/ }));
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(
+      unknownUsbTriage.fingerprint, expect.anything(), true, request));
+    const report = vi.mocked(feedbackService.submitReport).mock.calls[0][0].description!;
+    expect(report).toContain('statusMatches');
+    expect(report).toContain('offlineCheck');
+    expect(report).not.toContain('widthMm');
+    expect(report).not.toContain(message);
+  });
+
+  it('uses generic settings and requires a second choice to include opaque bytes', async () => {
+    useOnboardingStore.setState({ step: 'dossier', manual: true, evidence: { transport: 'file' } });
+    vi.mocked(invoke).mockResolvedValueOnce([{ kind: 'settings', fields: { binaryCandidates: [
+      { format:'cfg', sha256:'1234567890', bytes:4, privateBase64:'AQIDBA==' },
+    ] }, unresolved: [] }]);
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Treat as an unknown/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder and find settings' }));
+    await screen.findByText(/settings records/);
+    expect(invoke).toHaveBeenCalledWith('onboarding_settings', { suggest:false, unknown:true });
+    act(() => useOnboardingStore.setState({ step:'review' }));
+    const choice = screen.getByRole('checkbox', { name: /Include cfg file/ }) as HTMLInputElement;
+    expect(choice.checked).toBe(false);
+    const approve = screen.getByRole('checkbox', { name: /Save this private evidence/ }) as HTMLInputElement;
+    fireEvent.click(approve);
+    fireEvent.click(choice);
+    expect(approve.checked).toBe(false);
+  });
+
+  it('includes settings only in an approved private bundle and revokes consent on removal', async () => {
+    useOnboardingStore.setState({ step: 'dossier', manual: true, evidence: { transport: 'file' } });
+    vi.mocked(invoke).mockResolvedValueOnce([{ kind: 'settings', fields: { widthMm: 275 }, unresolved: [] }]);
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder and find settings' }));
+    await screen.findByText(/settings records/);
+    expect(invoke).toHaveBeenCalledWith('onboarding_settings', { suggest: false });
+    act(() => useOnboardingStore.setState({ step: 'review' }));
+    const approve = screen.getByRole('checkbox', { name: /Save this private evidence/ });
+    fireEvent.click(approve);
+    const settings = screen.getByRole('checkbox', { name: /Include extracted settings/ });
+    fireEvent.click(settings);
+    expect((approve as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(settings);
+    fireEvent.click(approve);
+    vi.mocked(invoke).mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole('button', { name: /Save driver bundle/ }));
+    await screen.findByText(/Saved locally/);
+    expect(JSON.stringify(vi.mocked(invoke).mock.calls[1])).toContain('widthMm');
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  it('keeps configuration discovery local to the current wizard session', async () => {
+    useOnboardingStore.setState({ step: 'dossier', manual: true, evidence: {} });
+    let finish!: (records: unknown[]) => void;
+    vi.mocked(invoke).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const pending = useOnboardingStore.getState().readSettings(false);
+    await waitFor(() => expect(invoke).toHaveBeenCalled());
+    useOnboardingStore.getState().reset();
+    finish([{ kind: 'settings', fields: { widthMm: 275 }, unresolved: [] }]);
+    expect(await pending).toBe(false);
+    expect(useOnboardingStore.getState().evidence).toEqual({});
+  });
+
+  it('collects four separate passive observations without replacing idle or connection captures', async () => {
+    const triage = { ...unknownUsbTriage, diff: { ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1) } };
+    useOnboardingStore.setState({ step: 'dossier', triage, evidence: {} });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText(/Compare a known action/));
+    for (let i = 0; i < 4; i++) {
+      vi.mocked(invoke).mockResolvedValueOnce({ count: 1, inbound: 0, bytes: 1, elapsed: 0, samples: [],
+        frames: [{ us: 0, direction: 'out', hex: i < 2 ? '00' : '01' }] });
+      fireEvent.click(screen.getByRole('button', { name: 'Record this USB example' }));
+      await waitFor(() => expect(useOnboardingStore.getState().evidence.trials).toHaveLength(i + 1));
+    }
+    expect(useOnboardingStore.getState().evidence.idle).toBeUndefined();
+    expect(useOnboardingStore.getState().evidence.connect).toBeUndefined();
+    screen.getByText(/1 of 1 new patterns/);
+    expect(vi.mocked(invoke).mock.calls.every(([cmd]) => cmd === 'onboarding_passive_usb')).toBe(true);
+    act(() => useOnboardingStore.setState({ step: 'review' }));
+    screen.getByRole('checkbox', { name: /Include labeled comparison recordings/ });
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  it('compares two manufacturer log captures and can detach the comparison', async () => {
+    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+      ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
+    } }, evidence: {} });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    for (const delay of [210, 370]) {
+      vi.mocked(invoke).mockResolvedValueOnce({ count: 2, inbound: 1, elapsed: 1, bytes: 2, samples: [],
+        markers: [{ label: 'version', us: -100, precisionUs: 1 }],
+        frames: [{ direction: 'out', us: 0, hex: '00' }, { direction: 'in', us: delay, hex: '11' }] });
+      fireEvent.click(await screen.findByRole('button', { name: delay === 210 ?
+        'Record with app action matching' : 'Record a second connection for comparison' }));
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith('onboarding_passive_usb',
+        expect.objectContaining({ full: true, correlate: true })));
+    }
+    await screen.findByText(/1 repeated matches/);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove second recording' }));
+    expect(useOnboardingStore.getState().evidence.connect?.trace.repeat).toBeUndefined();
+    expect(useOnboardingStore.getState().evidence.connect?.trace.frames?.[1].us).toBe(210);
+  });
+
+  it('scopes follow-up requests to this device and never initiates recording',async()=>{
+    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+      ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
+    } }, evidence: {} });
+    act(()=>useOnboardingStore.getState().updateDossier({brand_and_model:'Unit test'}));
+    render(<LaserOnboardingDialog onClose={vi.fn()}/>);
+    const input=screen.getByLabelText(/Load an offline follow-up/);
+    const attach=(model:string)=>fireEvent.change(input,{target:{files:[{size:100,text:async()=>JSON.stringify({
+      schema:'beam-bench-followup-v1',transport:'usb',model,areas:['speed','invalid']
+    })}]}});
+    attach('Other');
+    await screen.findByText(/Check the model, connection type/);
+    attach('Unit test');
+    await screen.findByText(/Next suggested area · Speed/);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('guides collection and finishes only the two-minute passive reader',async()=>{
+    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+      ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
+    } }, evidence: {} });
+    let done!:()=>void;
+    vi.mocked(invoke).mockImplementationOnce(()=>new Promise(resolve=>{
+      done=()=>resolve({count:1,inbound:0,bytes:1,elapsed:0,samples:[],frames:[{us:0,direction:'out',hex:'00'}]});
+    })).mockResolvedValueOnce(true);
+    render(<LaserOnboardingDialog onClose={vi.fn()}/>);
+    screen.getByText(/Next suggested area · Idle traffic/);
+    fireEvent.click(screen.getByText('Skip for now'));
+    screen.getByText(/Next suggested area · Connection/);
+    fireEvent.click(screen.getByText('Capture a session or compare saved projects'));
+    fireEvent.click(screen.getByText('Record normal use for up to 2 minutes'));
+    await waitFor(()=>expect(invoke).toHaveBeenCalledWith('onboarding_passive_usb',expect.objectContaining({seconds:120,full:true})));
+    fireEvent.click(await screen.findByText('Stop recording and keep captured data'));
+    expect(vi.mocked(invoke).mock.calls[1][0]).toBe('onboarding_finish_recording');
+    done();
+    await screen.findByText(/Session 1 · 1 requests/);
+    expect(useOnboardingStore.getState().evidence.idle).toBeUndefined();
+  });
+
+  it('adds an independent passive session with optional app matching', async () => {
+    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+      ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
+    } }, evidence: {} });
+    vi.mocked(invoke).mockResolvedValueOnce({count:2,inbound:1,bytes:2,elapsed:1,samples:[],markers:[],
+      frames:[{us:0,direction:'out',hex:'00'},{us:1000,direction:'in',hex:'01'}]});
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Capture a session or compare saved projects'));
+    fireEvent.click(screen.getByLabelText(/Match timestamped events/));
+    fireEvent.click(screen.getByRole('button',{name:'Listen to USB for 30 seconds'}));
+    await screen.findByText(/Session 1 · 1 requests/);
+    expect(invoke).toHaveBeenCalledWith('onboarding_passive_usb',expect.objectContaining({seconds:30,full:true,correlate:true}));
+    expect(useOnboardingStore.getState().evidence.idle).toBeUndefined();
+    act(()=>useOnboardingStore.setState({step:'review'}));
+    expect((screen.getByRole('checkbox',{name:/Include all 1 sessions/}) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('records an unknown USB device and saves full data only to a separate approved bundle', async () => {
+    useOnboardingStore.setState({ step: 'dossier', triage: { ...unknownUsbTriage, diff: {
+      ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
+    } }, evidence: {} });
+    const hex = '00ff'.repeat(32);
+    vi.mocked(invoke).mockResolvedValueOnce({ count: 2, inbound: 1, elapsed: 2, bytes: 66, samples: [],
+      frames: [{ direction: 'out', us: 0, hex: '0011' }, { direction: 'in', us: 2000, hex }] });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Record driver data' }));
+    await waitFor(() => expect(useOnboardingStore.getState().evidence.connect?.trace.frames).toHaveLength(2));
+    expect(invoke).toHaveBeenCalledWith('onboarding_passive_usb', expect.objectContaining({ full: true }));
+    act(() => useOnboardingStore.setState({ step: 'review' }));
+    const save = screen.getByRole('button', { name: 'Save driver bundle' });
+    fireEvent.click(save);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    vi.mocked(invoke).mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Save these complete/ }));
+    fireEvent.click(save);
+    await screen.findByText(/Saved locally/);
+    expect(invoke).toHaveBeenCalledWith('onboarding_save_payload', expect.objectContaining({
+      trace: expect.objectContaining({ recordings: [expect.objectContaining({ bytes: 66, inbound: 1 })] }),
+    }));
+    expect(JSON.stringify(vi.mocked(invoke).mock.calls[1])).toContain(hex);
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  it.each(['file', 'serial', 'network', 'bluetooth'] as const)('records local %s metadata without retaining the selector', async (mode) => {
+    useOnboardingStore.setState({ step: 'dossier', manual: true, evidence: { transport: mode } });
+    vi.mocked(invoke).mockResolvedValueOnce({ count: 1, bytes: 0, elapsed: 12000, inbound: 0,
+      samples: [{ ms: 12, length: 0, endpoint: 1 }] });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/Local only/), { target: { value: 'private-selector' } });
+    fireEvent.click(screen.getByRole('button', { name: /Record locally/ }));
+    await waitFor(() => expect(useOnboardingStore.getState().evidence[mode === 'file' ? 'connect' : 'idle']?.source).toBe(mode));
+    expect(invoke).toHaveBeenCalledWith('onboarding_observe', { mode, target: 'private-selector', seconds: 12 });
+    expect(JSON.stringify(useOnboardingStore.getState().evidence)).not.toContain('private-selector');
+  });
+
+  it('requires explicit recording approval and drops the attachment on reset', async () => {
+    const idle = { source: 'usbpcap' as const, share: [], trace: { count: 1, inbound: 1, elapsed: 0, bytes: 3,
+      samples: [{ endpoint: 130, length: 3, ms: 0, preview: 'aabbcc' }] } };
+    useOnboardingStore.setState({ step: 'review', triage: unknownUsbTriage, evidence: { idle } });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /reviewed the recording/ }));
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    await waitFor(() => expect(feedbackService.submitReport).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(feedbackService.submitReport).mock.calls[0][0].description).not.toContain('aabbcc');
+    act(() => useOnboardingStore.getState().reset());
+    expect(useOnboardingStore.getState().evidence).toEqual({});
+  });
+
+  it('clears device evidence after a change of hardware selection', async () => {
+    useOnboardingStore.setState({ step: 'found', triage: unknownUsbTriage, rawDiff: unknownUsbTriage.diff,
+      evidence: { previous: 'old-report', controller: 'old-controller' } });
+    vi.mocked(onboardingService.setExcludedDevices).mockResolvedValueOnce(emptyTriage);
+    await useOnboardingStore.getState().toggleItemIncluded('usb:1:3:1234:5678');
+    expect(useOnboardingStore.getState().evidence).toEqual({});
+  });
+
+  it('preserves selected sample bytes only after review in a saved recording', async () => {
+    const connect = { source: 'usbpcap' as const, share: [0], trace: { count: 2, inbound: 1, elapsed: 1, bytes: 4,
+      samples: [{ endpoint: 6, length: 2, ms: 0, preview: '1234' }, { endpoint: 130, length: 2, ms: 1, preview: 'abcd' }] } };
+    useOnboardingStore.setState({ step: 'review', triage: unknownUsbTriage, evidence: { connect } });
+    vi.mocked(feedbackService.saveReport).mockResolvedValueOnce({ path: 'local.json', size_bytes: 12 });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-save-file-btn'));
+    expect(feedbackService.saveReport).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /reviewed the recording/ }));
+    fireEvent.click(screen.getByTestId('onboarding-save-file-btn'));
+    await waitFor(() => expect(feedbackService.saveReport).toHaveBeenCalledTimes(1));
+    const saved = vi.mocked(feedbackService.saveReport).mock.calls[0][0].description!;
+    expect(saved).toContain('1234');
+    expect(saved).not.toContain('abcd');
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+});
+
+describe('Windows discovery enrollment',()=>{
+  afterEach(()=>{cleanup();vi.mocked(invoke).mockReset();});
+  const view=async(initial:string)=>{
+    useOnboardingStore.setState({busy:false});
+    vi.mocked(invoke).mockReset().mockResolvedValueOnce(initial);
+    await act(async()=>{render(<DiscoverySetup vid={1204} pid={4100}/>);});
+  };
+  it.each(['driver','service'])('checks %s first and requires an explicit click',async state=>{
+    await view(state);
+    const button=await screen.findByRole('button',{name:'Enable Laser Discovery'});
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith('onboarding_enable_discovery',{vid:1204,pid:4100,enable:false});
+    let resolve!:(v:string)=>void;
+    vi.mocked(invoke).mockImplementationOnce(()=>new Promise<string>(r=>{resolve=r;}));
+    fireEvent.click(button);
+    expect(useOnboardingStore.getState().busy).toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith('onboarding_enable_discovery',{vid:1204,pid:4100,enable:true});
+    await act(async()=>resolve(state==='driver'?'restart':'ready'));
+    expect(useOnboardingStore.getState().busy).toBe(false);
+    expect(screen.getByRole('status').textContent).toMatch(state==='driver'?/restart Windows/:/enabled for this device/);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+  it.each(['unsigned','different','previous','version','missing'])('does not overwrite %s',async state=>{
+    await view(state);
+    await screen.findByRole('button',{name:'Check again'});
+    expect(screen.queryByText('Enable Laser Discovery')).toBeNull();
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+  it('updates a matching prior enrollment only on explicit request',async()=>{
+    await view('update');
+    expect(invoke).toHaveBeenCalledTimes(1);
+    vi.mocked(invoke).mockResolvedValueOnce('ready');
+    await act(async()=>{fireEvent.click(screen.getByText('Update Laser Discovery'));});
+    expect(invoke).toHaveBeenLastCalledWith('onboarding_enable_discovery',{vid:1204,pid:4100,enable:true,update:true});
+    expect(screen.getByRole('status').textContent).toMatch(/enabled for this device/);
+  });
+  it('allows retry after cancellation without capturing',async()=>{
+    await view('service');
+    vi.mocked(invoke).mockResolvedValueOnce('cancelled').mockResolvedValueOnce('ready');
+    await act(async()=>{fireEvent.click(screen.getByText('Enable Laser Discovery'));});
+    await act(async()=>{fireEvent.click(screen.getByText('Retry setup'));});
+    await screen.findByText(/enabled for this device/);
+    expect(vi.mocked(invoke).mock.calls.every(([cmd])=>cmd==='onboarding_enable_discovery')).toBe(true);
   });
 });

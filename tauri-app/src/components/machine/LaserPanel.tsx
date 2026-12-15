@@ -61,6 +61,7 @@ import { NumberInput } from '../shared/NumberInput';
 import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel } from '../../utils/speedUnits';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DialogButton, DialogFooter, dialogControlClassName } from '../shared/DialogPrimitives';
+import { FirstUsePanel } from './FirstUsePanel';
 import { JobProgressBar } from './JobProgressBar';
 import { OverrideControls } from './OverrideControls';
 import { PreflightDialog } from './PreflightDialog';
@@ -769,6 +770,7 @@ function LocalLaserPanel() {
             </GalvoCard>
           </div>
         )}
+        <FirstUsePanel />
         {!isGalvo && boardPanel}
 
         {(recoverySummary || recoveryError === 'nothing_left') && !hasJob && (() => {

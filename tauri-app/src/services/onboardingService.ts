@@ -40,11 +40,13 @@ export const onboardingService = {
     fingerprint: LaserFingerprint,
     dossier: OnboardingDossierInput,
     markReportSent: boolean,
+    recordingId?: string,
   ) =>
     invoke<RememberedLaser>('onboarding_remember_laser', {
       fingerprint,
       dossier,
       markReportSent,
+      ...(recordingId ? { recordingId } : {}),
     }),
 
   dismissNotice: (id: string, appVersion: string) =>

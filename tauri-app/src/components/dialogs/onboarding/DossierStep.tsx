@@ -1,3 +1,4 @@
+import { EvidencePanel } from './EvidencePanel';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
@@ -21,8 +22,11 @@ const PERIPHERAL_KEYS: ReadonlyArray<keyof OnboardingPeripherals> = [
 export function DossierStep() {
   const { t } = useTranslation();
   const dossier = useOnboardingStore((s) => s.dossier);
+  const hasEvidence = useOnboardingStore((s) => !!(s.evidence.configuration?.length || s.evidence.connect?.trace.frames ||
+    s.evidence.idle?.trace.frames || s.evidence.supplements?.length || s.evidence.trials?.length));
   const replyToEmail = useOnboardingStore((s) => s.replyToEmail);
   const networkOnly = useOnboardingStore((s) => s.networkOnly);
+  const manual = useOnboardingStore((s) => s.manual);
   const busy = useOnboardingStore((s) => s.busy);
   const updateDossier = useOnboardingStore((s) => s.updateDossier);
   const setReplyToEmail = useOnboardingStore((s) => s.setReplyToEmail);
@@ -81,6 +85,14 @@ export function DossierStep() {
           data-testid="onboarding-model-input"
         />
       </Field>
+
+      <EvidencePanel />
+      {hasEvidence && <div className="flex items-center justify-between gap-2">
+        <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.shortPath')}</p>
+        <Button tone="primary" disabled={busy} onClick={() => void handleReview()}>
+          {t('dialog.onboarding.evidence.quickReview')}
+        </Button>
+      </div>}
 
       <Field label={t('dialog.onboarding.field_laser_sources')}>
         <TextInput
@@ -157,6 +169,8 @@ export function DossierStep() {
         />
       </Field>
 
+
+
       <Field label={t('dialog.onboarding.field_optional_email')}>
         <TextInput
           label={t('dialog.onboarding.field_optional_email')}
@@ -191,7 +205,7 @@ export function DossierStep() {
           disabled={busy}
           onClick={() => {
             saveDimensions();
-            goToStep(networkOnly ? 'scan' : 'found');
+            goToStep(networkOnly || manual ? 'scan' : 'found');
           }}
         >
           {t('dialog.onboarding.back_button')}

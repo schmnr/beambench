@@ -86,13 +86,19 @@ fn onboarding_bundle(
     input: &FeedbackReportInput,
 ) -> ServiceResult<DiagnosticBundleV1> {
     let created_at = Utc::now().to_rfc3339();
-    let guard = ctx
-        .onboarding_session
-        .lock()
-        .map_err(|_| ServiceError::internal("Onboarding session unavailable"))?;
-    let session = guard.as_ref().ok_or_else(|| {
-        ServiceError::invalid_state("[onboarding_no_baseline] Onboarding session closed.")
-    })?;
+    let first = is_first_use(input);
+    let recent_logs = if first {
+        vec![]
+    } else {
+        let guard = ctx
+            .onboarding_session
+            .lock()
+            .map_err(|_| ServiceError::internal("Onboarding session unavailable"))?;
+        let session = guard.as_ref().ok_or_else(|| {
+            ServiceError::invalid_state("[onboarding_no_baseline] Onboarding session closed.")
+        })?;
+        super::onboarding::format_log_entries(session, &created_at)
+    };
     Ok(DiagnosticBundleV1 {
         schema_version: FEEDBACK_SCHEMA_VERSION,
         kind: input.kind,
@@ -102,7 +108,7 @@ fn onboarding_bundle(
             arch: std::env::consts::ARCH.into(),
             ..Default::default()
         },
-        recent_logs: super::onboarding::format_log_entries(session, &created_at),
+        recent_logs,
         created_at,
         machine: Default::default(),
         ports_detected: vec![],
@@ -114,8 +120,20 @@ fn onboarding_bundle(
         known_issues: vec![],
         project_file_attached: false,
         source_context: Some(beambench_common::feedback::FeedbackSourceContext {
-            source: "laser_onboarding".into(),
-            feature: Some("machine_onboarding".into()),
+            source: if first {
+                "driver_validation"
+            } else {
+                "laser_onboarding"
+            }
+            .into(),
+            feature: Some(
+                if first {
+                    "first_use"
+                } else {
+                    "machine_onboarding"
+                }
+                .into(),
+            ),
             ..Default::default()
         }),
     })
@@ -127,7 +145,7 @@ pub fn build_bundle(
 ) -> ServiceResult<DiagnosticBundleV1> {
     validate_feedback_input(input)?;
     // Avoid even collecting unrelated hardware, projects and connection history.
-    if is_machine_onboarding_report(input) {
+    if is_machine_onboarding_report(input) || is_first_use(input) {
         return onboarding_bundle(ctx, input);
     }
 
@@ -224,6 +242,14 @@ pub fn build_bundle(
         }
     }
     Ok(bundle)
+}
+
+fn is_first_use(input: &FeedbackReportInput) -> bool {
+    input
+        .source_context
+        .as_ref()
+        .and_then(|c| c.feature.as_deref())
+        == Some("first_use")
 }
 
 fn is_machine_onboarding_report(input: &FeedbackReportInput) -> bool {
@@ -445,12 +471,20 @@ fn submit_request(
     project_file_blob: Option<String>,
 ) -> SubmitFeedbackRequest {
     let mut input = input;
-    if is_machine_onboarding_report(&input) {
-        for field in [&mut input.notes, &mut input.title, &mut input.description]
-            .into_iter()
-            .flatten()
-        {
+    if is_machine_onboarding_report(&input) || is_first_use(&input) {
+        for field in [&mut input.notes, &mut input.title].into_iter().flatten() {
             *field = super::onboarding::scrub_text(field);
+        }
+        if let Some(description) = &mut input.description {
+            // Redact individual values, so a URL or email cannot eat the JSON delimiters.
+            if let Ok(mut value) = serde_json::from_str::<serde_json::Value>(description)
+                && (value["schema"] == "laser-evidence-v1" || value["schema"] == "first-use-v1")
+            {
+                super::onboarding::scrub_fields(&mut value);
+                *description = value.to_string();
+            } else {
+                *description = super::onboarding::scrub_text(description);
+            }
         }
     }
     SubmitFeedbackRequest {
@@ -467,6 +501,15 @@ fn submit_request(
 }
 
 fn validate_feedback_input(input: &FeedbackReportInput) -> ServiceResult<()> {
+    if is_first_use(input)
+        && (input.include_project_file
+            || input.kind != FeedbackKind::Connectivity
+            || input.reply_to_email.is_some())
+    {
+        return Err(ServiceError::invalid_input(
+            "First-use reports require a minimal connectivity report.",
+        ));
+    }
     if machine_catalog_feature(input).is_some() && input.include_project_file {
         return Err(ServiceError::invalid_input(
             "Project files cannot be attached to machine catalog reports",
@@ -3576,6 +3619,45 @@ mod tests {
         let body = String::from_utf8(transport.body).unwrap();
         assert!(!body.contains("alice"));
         assert!(!body.contains("bob"));
+    }
+
+    #[test]
+    fn onboarding_evidence_survives_transport_and_redaction() {
+        let ctx = grbl_diagnostic_context();
+        seed_onboarding_session(&ctx);
+        let mut input = onboarding_input("New laser");
+        input.description = Some(
+            serde_json::json!({
+                "schema":"laser-evidence-v1", "controller":"private@example.org",
+                "idle":{"samples":[{"ms":4,"length":42}]}, "verifiedSupport":false
+            })
+            .to_string(),
+        );
+        let transport = build_submit_request_for_transport(&ctx, input).unwrap();
+        let parsed: SubmitFeedbackRequest = serde_json::from_slice(&transport.body).unwrap();
+        let description = parsed.description.unwrap();
+        assert!(!description.contains("private@example.org"));
+        let data: serde_json::Value = serde_json::from_str(&description).unwrap();
+        assert_eq!(data["idle"]["samples"][0]["length"], 42);
+        assert_eq!(data["verifiedSupport"], false);
+        assert!(!parsed.project_file_attached);
+    }
+
+    #[test]
+    fn first_use_is_independent_of_onboarding_and_excludes_unrelated_data() {
+        let ctx = grbl_diagnostic_context();
+        let mut input = onboarding_input("Owner observed a difference");
+        input.source_context.as_mut().unwrap().feature = Some("first_use".into());
+        input.description = Some(r#"{"schema":"first-use-v1","sent":12}"#.into());
+        let transport = build_submit_request_for_transport(&ctx, input.clone()).unwrap();
+        let r: SubmitFeedbackRequest = serde_json::from_slice(&transport.body).unwrap();
+        assert!(r.bundle.ports_detected.is_empty() && r.bundle.connection_events.is_empty());
+        assert!(r.bundle.recent_logs.is_empty() && r.bundle.recent_panics.is_empty());
+        assert!(r.bundle.project_metadata.is_none() && r.bundle.terminal_job.is_none());
+        assert!(r.project_file_blob.is_none());
+        assert!(r.description.unwrap().contains("first-use-v1"));
+        input.include_project_file = true;
+        assert!(build_submit_request_for_transport(&ctx, input).is_err());
     }
 
     #[test]

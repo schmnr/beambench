@@ -35,7 +35,7 @@ const MAX_RESOLUTION: u32 = (1 << 24) - 1;
 const HALF: f32 = 0.49999997;
 
 /// The parts of a correction table the correction uses.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct CorrectionTable {
     old_version: bool,
     swap: bool,
@@ -62,7 +62,7 @@ pub struct CorrectionTable {
 
 /// Measured positions on a square lattice: for every point the ideal x and y
 /// and the measured x and y, row by row from the top left.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 struct Lattice {
     n: usize,
     points: Vec<[f32; 4]>,

@@ -14,6 +14,7 @@ mod job_lifecycle;
 mod lihuiyu_runtime;
 pub mod material_apply;
 pub mod ops;
+pub use beambench_galvo::bsl::native::diagnostics as job_diagnostics;
 pub mod persist;
 mod power;
 mod ruida_runtime;

@@ -1,6 +1,11 @@
 //! Unsupported laser onboarding: read-only hardware snapshots, safe serial
 //! probing, remembered lasers, and compact onboarding report entries.
 
+pub mod actions;
+pub mod configuration;
+pub mod passive;
+pub mod software;
+
 use std::collections::HashSet;
 use std::net::Ipv4Addr;
 use std::sync::LazyLock;
@@ -228,7 +233,7 @@ fn lock_err(name: &str, err: impl std::fmt::Display) -> ServiceError {
     ServiceError::internal(format!("Failed to lock {name}: {err}"))
 }
 
-fn ensure_no_active_job(ctx: &ServiceContext) -> ServiceResult<()> {
+pub fn ensure_no_active_job(ctx: &ServiceContext) -> ServiceResult<()> {
     let has_job = ctx.job.lock().map_err(|e| lock_err("job", e))?.is_some();
     if has_job || ctx.job_tick_loop_running.load(Ordering::Relaxed) {
         return Err(ServiceError::machine(
@@ -900,7 +905,7 @@ pub(super) fn scrub_text(raw: &str) -> String {
         .into_owned()
 }
 
-fn scrub_fields(value: &mut serde_json::Value) {
+pub(super) fn scrub_fields(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::String(s) => *s = scrub_text(s),
         serde_json::Value::Array(items) => items.iter_mut().for_each(scrub_fields),

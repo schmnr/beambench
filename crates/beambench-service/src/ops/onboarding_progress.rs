@@ -108,6 +108,35 @@ pub fn onboarding_news(ctx: &ServiceContext) -> ServiceResult<Vec<LaserNews>> {
     ))
 }
 
+/// Only a submitted recording for a current release request closes that request.
+/// This never updates steps_passed or the support level.
+pub fn record_sent_sample(laser_id: &str, request_id: &str) -> ServiceResult<RememberedLaser> {
+    let mut lasers = crate::persist::load_onboarding_lasers();
+    let laser = lasers
+        .iter_mut()
+        .find(|item| item.id == laser_id)
+        .ok_or_else(|| crate::error::ServiceError::not_found("Unknown laser"))?;
+    let requested = news_for(
+        laser,
+        &load_progress_table(),
+        beambench_buildinfo::APP_VERSION,
+    )
+    .is_some_and(|news| {
+        news.new_recording_requests
+            .iter()
+            .any(|r| r.id == request_id)
+    });
+    if requested {
+        laser.recordings_sent.push(request_id.to_owned());
+    }
+    let saved = laser.clone();
+    if requested {
+        crate::persist::save_onboarding_lasers(&lasers)
+            .map_err(crate::error::ServiceError::persistence)?;
+    }
+    Ok(saved)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,6 +175,39 @@ mod tests {
             steps: vec![ReadStatus],
             recording_requests: vec![],
         }
+    }
+
+    #[test]
+    fn release_invite_matches_only_expected_fingerprint_and_deduplicates() {
+        let table = load_progress_table();
+        let mut sample = RememberedLaser {
+            id: "case".into(),
+            brand_and_model: "test".into(),
+            first_seen: String::new(),
+            fingerprint: LaserFingerprint {
+                key: "usb:04b4:1004".into(),
+                transport: FingerprintTransport::RawUsb,
+                vendor_id: Some(0x04b4),
+                product_id: Some(0x1004),
+                generic_bridge: false,
+                reply_signature: None,
+            },
+            last_report_sent: None,
+            dismissed_notice_version: None,
+            wave_done: 0,
+            recordings_sent: vec![],
+            steps_passed: vec![],
+        };
+        let news = news_for(&sample, &table, "dev").unwrap();
+        assert!(news.new_steps.is_empty());
+        assert_eq!(news.new_recording_requests[0].id, "bsl-passive-status-v1");
+        sample.fingerprint.generic_bridge = true;
+        assert!(news_for(&sample, &table, "dev").is_none());
+        sample.fingerprint.generic_bridge = false;
+        sample
+            .recordings_sent
+            .push(news.new_recording_requests[0].id.clone());
+        assert!(news_for(&sample, &table, "dev").is_none());
     }
 
     #[test]

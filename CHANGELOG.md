@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add guided laser discovery on Windows with optional USB recording, a device-specific capture service, local evidence review and offline driver development reports.
+- Let owners opt in to reviewed experimental driver diagnostics and compare labeled settings across recordings.
+
 - Serial numbers can now step by themselves. Tools > Personalize Text has an
   "Advance after each completed job" tick box for Serial number and CSV
   text. The canvas and preview always show the value the next Start

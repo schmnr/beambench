@@ -1,3 +1,6 @@
+import { plan } from '../../../services/laserEvidenceAnalysis';
+import { DriverBundle } from './DriverBundle';
+import { supportReport } from '../../../services/laserEvidence';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff, Save, Send } from '../../../icons';
@@ -19,6 +22,14 @@ export function ReviewStep() {
   const markSent = useOnboardingStore((s) => s.markSent);
   const setError = useOnboardingStore((s) => s.setError);
 
+  const evidence = useOnboardingStore((s) => s.evidence);
+  const manual = useOnboardingStore((s) => s.manual);
+  const packet = useMemo(() => supportReport(evidence, triage, networkOnly), [evidence, triage, networkOnly]);
+  const findings = useMemo(() => plan(evidence, dossier, triage, packet.transport), [evidence, dossier, triage, packet.transport]);
+  const completed = evidence.recordingId !== 'bsl-passive-status-v1' ||
+    (evidence.build?.trim() && evidence.validation && findings.traces.some((r) => r.offlineCheck && r.statusRequests >= 2));
+  const hasTrace = Boolean(packet.idle || packet.connect);
+  const [approved, setApproved] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [preview, setPreview] = useState<unknown>(null);
   const [busyAction, setBusyAction] = useState<'preview' | 'save' | 'submit' | null>(null);
@@ -41,7 +52,7 @@ export function ReviewStep() {
     () => ({
       kind: 'connectivity',
       title: dossier.brand_and_model.trim(),
-      description: null,
+      description: manual || Object.values(evidence).some(Boolean) ? JSON.stringify(packet) : null,
       notes: notesSummary,
       reply_to_email: replyToEmail.trim() || null,
       include_project_file: false,
@@ -50,7 +61,7 @@ export function ReviewStep() {
         feature: 'machine_onboarding',
       },
     }),
-    [dossier.brand_and_model, notesSummary, replyToEmail],
+    [dossier.brand_and_model, notesSummary, replyToEmail, packet, manual, evidence],
   );
 
   const session = useOnboardingStore((s) => s.session);
@@ -76,6 +87,7 @@ export function ReviewStep() {
   };
 
   const deliver = async (action: 'save' | 'submit') => {
+    if (hasTrace && !approved) return;
     setBusyAction(action);
     useOnboardingStore.setState({ delivering: true, error: null });
     try {
@@ -87,7 +99,11 @@ export function ReviewStep() {
       markSent({ ...receipt, remembered: false });
       if (triage?.fingerprint) {
         try {
-          await onboardingService.rememberLaser(triage.fingerprint, dossier, action === 'submit');
+          if (action === 'submit' && hasTrace && completed && evidence.recordingId) {
+            await onboardingService.rememberLaser(triage.fingerprint, dossier, true, evidence.recordingId);
+          } else {
+            await onboardingService.rememberLaser(triage.fingerprint, dossier, action === 'submit');
+          }
           if (isCurrent()) useOnboardingStore.setState({ remembered: true });
         } catch {
           if (isCurrent()) setError(t('dialog.onboarding.remember_failed'));
@@ -116,7 +132,7 @@ export function ReviewStep() {
       <div className="space-y-1.5 rounded-bb-control border border-bb-border bg-bb-bg p-3 text-label text-bb-text">
         <div className="font-semibold">{dossier.brand_and_model}</div>
         <div className="text-bb-text-muted">
-          {networkOnly
+          {manual ? t('dialog.onboarding.evidence.manualSummary') : networkOnly
             ? t('dialog.onboarding.review_network_only')
             : t('dialog.onboarding.review_devices_count', { count: deviceCount })}
         </div>
@@ -130,6 +146,35 @@ export function ReviewStep() {
         <div className="text-bb-text-muted">
           {t('dialog.onboarding.review_diff_only_note')}
         </div>
+      </div>
+
+      <details className="space-y-2 text-label text-bb-text">
+        <summary className="cursor-pointer">{t('dialog.onboarding.evidence.developer')}</summary>
+        <ul>{findings.next.map((k) => <li key={k}>{t('dialog.onboarding.evidence.need_' + k)}</li>)}</ul>
+        {!findings.next.length && <p>{t('dialog.onboarding.evidence.allCollected')}</p>}
+        <pre className="max-h-48 overflow-auto text-hint">{JSON.stringify(findings, null, 2)}</pre>
+      </details>
+      {!completed && <p>{t('dialog.onboarding.evidence.candidateMissing')}</p>}
+      <DriverBundle disabled={busyAction !== null} />
+      <div className="space-y-2 rounded-bb-control border border-bb-border p-3 text-label text-bb-text">
+        <strong>{t('dialog.onboarding.evidence.reportName')}</strong>
+        <p>{t('dialog.onboarding.evidence.validationNote')}</p>
+        <strong>{t('dialog.onboarding.evidence.coverage')}</strong>
+        <p>{packet.missing.length ? t('dialog.onboarding.evidence.gaps', { gaps: packet.missing.join(', ') })
+          : t('dialog.onboarding.evidence.unverified')}</p>
+        {hasTrace && (
+          <>
+            <p>{t('dialog.onboarding.evidence.reviewHint')}</p>
+            <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-all bg-bb-bg p-2 font-mono text-hint">
+              {JSON.stringify({ idle: packet.idle, connect: packet.connect }, null, 2)}
+            </pre>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" checked={approved} disabled={busyAction !== null}
+                onChange={(e) => setApproved(e.target.checked)} />
+              {t('dialog.onboarding.evidence.approve')}
+            </label>
+          </>
+        )}
       </div>
 
       <section className="overflow-hidden rounded-bb-panel border border-bb-border">
@@ -168,7 +213,7 @@ export function ReviewStep() {
             tone="default"
             icon={<Save size={14} />}
             busy={busyAction === 'save'}
-            disabled={busyAction !== null && busyAction !== 'save'}
+            disabled={(hasTrace && !approved) || (busyAction !== null && busyAction !== 'save')}
             onClick={handleSave}
             data-testid="onboarding-save-file-btn"
           >
@@ -178,7 +223,7 @@ export function ReviewStep() {
             tone="primary"
             icon={<Send size={14} />}
             busy={busyAction === 'submit'}
-            disabled={busyAction !== null && busyAction !== 'submit'}
+            disabled={(hasTrace && !approved) || (busyAction !== null && busyAction !== 'submit')}
             onClick={handleSubmit}
             data-testid="onboarding-submit-btn"
           >

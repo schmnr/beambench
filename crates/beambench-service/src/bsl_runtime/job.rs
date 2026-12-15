@@ -146,9 +146,11 @@ impl BslStatusSession {
         let planned_laser_source = prepared.planned_source();
         // Only the validated packets and progress metadata are needed while running.
         drop(prepared);
+        let observer = crate::job_diagnostics::current();
         std::thread::Builder::new()
             .name("g3-marking-job".into())
             .spawn(move || {
+                let _scope = crate::job_diagnostics::scope(observer);
                 let interrupted = std::cell::Cell::new(false);
                 let cancelled = || {
                     if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {

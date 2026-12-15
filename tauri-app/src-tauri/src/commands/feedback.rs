@@ -37,7 +37,7 @@ pub fn preview_onboarding_report(
             .source_context
             .as_ref()
             .and_then(|c| c.feature.as_deref())
-            != Some("machine_onboarding")
+            .is_none_or(|v| !matches!(v, "machine_onboarding" | "first_use"))
     {
         return Err("Expected a laser onboarding report".into());
     }
@@ -127,4 +127,72 @@ fn feedback_error_message(status: reqwest::StatusCode, text: &str) -> String {
         return format!("Report was rejected ({status}).");
     }
     "Beam Bench could not receive the report right now. Save the report to a file and try again later.".to_owned()
+}
+
+use beambench_service::job_diagnostics::{self, Observer};
+static OBSERVER: std::sync::Mutex<Option<(i64, Observer)>> = std::sync::Mutex::new(None);
+
+pub(super) fn start_job_diagnostics(start: Option<i64>) -> job_diagnostics::Guard {
+    let observation = start.map(|ms| (ms, Observer::default()));
+    let active = observation.as_ref().map(|(_, s)| s.clone());
+    if let Ok(mut slot) = OBSERVER.lock() {
+        *slot = observation;
+    }
+    job_diagnostics::scope(active)
+}
+
+// A session-wide log can include unrelated projects. Only return the selected job.
+#[tauri::command]
+pub fn first_use_console(
+    svc: State<'_, Arc<ServiceContext>>,
+    start_ms: i64,
+    end_ms: i64,
+) -> Result<serde_json::Value, String> {
+    let observer = OBSERVER.lock().ok().and_then(|mut s| {
+        if s.as_ref()?.0 != start_ms {
+            return None;
+        }
+        s.take().map(|(_, o)| o)
+    });
+    let Some(observer) = observer else {
+        return Ok(serde_json::Value::Null);
+    };
+    let mut entries = Vec::new();
+    for sample in observer.samples() {
+        let at = chrono::DateTime::<chrono::Utc>::from(sample.at);
+        if !(start_ms..=end_ms).contains(&at.timestamp_millis()) {
+            continue;
+        }
+        let bytes = sample.prefix[..sample.size.min(sample.prefix.len())]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        entries.push(
+            serde_json::json!({"timestamp":at,"direction":if sample.sent{"sent"}else{"received"},
+            "content":bytes,"size":sample.size,"channel":if sample.list{"list"}else{"control"}}),
+        );
+    }
+    let mut result = serde_json::json!({});
+    let guard = svc
+        .last_terminal_job
+        .lock()
+        .map_err(|_| "Job evidence unavailable")?;
+    if let Some(job) = guard.as_ref()
+        && let Ok(stamp) = chrono::DateTime::parse_from_rfc3339(&job.captured_at)
+        && (start_ms..=end_ms).contains(&stamp.timestamp_millis())
+    {
+        let captured = stamp.timestamp_millis();
+        if entries.is_empty() {
+            entries=job.job_console.iter().rev()
+                .filter(|e| (start_ms..=captured).contains(&e.timestamp.timestamp_millis()))
+                .take(200)
+                .map(|e|serde_json::json!({"timestamp":e.timestamp,"direction":e.direction,"content":e.content.chars().take(256).collect::<String>()}))
+                .collect();
+            entries.reverse();
+        }
+        result["runState"] = serde_json::json!(job.machine_run_state);
+        result["sessionState"] = serde_json::json!(job.session_state);
+    }
+    result["entries"] = serde_json::Value::Array(entries);
+    Ok(result)
 }

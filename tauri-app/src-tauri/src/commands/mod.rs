@@ -9,6 +9,7 @@ pub mod feedback;
 pub mod import;
 pub mod machine;
 pub mod onboarding;
+pub mod payload;
 pub mod persistence;
 pub mod planner;
 pub mod preview;

@@ -41,7 +41,11 @@ impl SettingsReader for NativeReader {
     }
 }
 
-fn native_lens_map(galvo: &Value, grid: &Path, table: &CorrectionSetup) -> Result<LensMap, String> {
+pub(super) fn native_lens_map(
+    galvo: &Value,
+    grid: &Path,
+    table: &CorrectionSetup,
+) -> Result<LensMap, String> {
     let settings: GalvoSettings = serde_json::from_value(galvo.clone()).map_err(|e| {
         format!("Beam Bench cannot work out this laser's lens correction yet: its settings are incomplete ({e}).")
     })?;

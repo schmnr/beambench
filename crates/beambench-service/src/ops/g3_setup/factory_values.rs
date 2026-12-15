@@ -44,7 +44,7 @@ use super::HEIGHT_TABLE_FILE;
 
 /// The height table saved beside the settings, with the name of the camera
 /// folder it is in. Left out unless there is exactly one and it reads as one.
-fn height_table(root: &Path) -> Option<(String, G3HeightTableDraft)> {
+pub(super) fn height_table(root: &Path) -> Option<(String, G3HeightTableDraft)> {
     const MAX_BYTES: u64 = 1024 * 1024;
     let mut found = fs::read_dir(root.join("ccd"))
         .ok()?

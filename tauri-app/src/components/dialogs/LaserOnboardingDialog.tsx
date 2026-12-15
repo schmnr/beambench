@@ -1,3 +1,4 @@
+import { Button } from '../shared/Button';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -84,6 +85,8 @@ export function LaserOnboardingDialog({
   const delivering = useOnboardingStore((s) => s.delivering);
   const error = useOnboardingStore((s) => s.error);
   const reset = useOnboardingStore((s) => s.reset);
+  const manual = useOnboardingStore((s) => s.manual);
+  const busy = useOnboardingStore((s) => s.busy);
   const networkOnly = useOnboardingStore((s) => s.networkOnly);
 
   // While a report is being delivered Escape does nothing, and, as before,
@@ -130,13 +133,13 @@ export function LaserOnboardingDialog({
   // A remembered device may have moved. Reconfirm it before offering any action.
   const next = news?.new_steps[0];
   const request = news?.new_recording_requests[0];
-  const nextTitle = next === 'stop' ? t('dialog.quality_test.stop')
+  const nextTitle = request ? t(request.title_key) : next === 'stop' ? t('dialog.quality_test.stop')
     : next ? t(`dialog.onboarding.${next}`)
-    : request ? t(request.title_key) : null;
+    : null;
   const match = resumeLaser && triage ? resumeMatch(resumeLaser, news, triage, probedPort) : undefined;
   const showNext = step === 'scan' || (step === 'found' && match === 'matched');
 
-  const steps = resumeLaser ? STEPS.slice(0, 2) : networkOnly ? NETWORK_STEPS : STEPS;
+  const steps = resumeLaser && !request && (step === 'scan' || step === 'found' || step === 'simulate') ? STEPS.slice(0, 2) : networkOnly || manual ? NETWORK_STEPS : STEPS;
   // Draft and Try branch off What was found, so that step stays marked.
   const current = steps.indexOf(step === 'draft' || step === 'simulate' ? 'found' : step);
 
@@ -199,9 +202,21 @@ export function LaserOnboardingDialog({
               <div className="border-b border-bb-border pb-3 text-label text-bb-text" data-testid="onboarding-next">
                 {resumeLaser.brand_and_model} · {nextTitle}
                 <p className="mt-1 text-hint text-bb-text-muted">
-                  {next ? t('dialog.onboarding.check_unavailable') : t('dialog.onboarding.recording_unavailable')}
+                  {!request && next ? t('dialog.onboarding.check_unavailable') : t('dialog.onboarding.evidence.follow')}
+                  {match === 'matched' && request && t(request.instruction_key, { defaultValue: '' })}
                 </p>
               </div>
+            )}
+            {step === 'found' && match === 'matched' && resumeLaser && (request || next) && (
+              <Button disabled={busy} onClick={() => {
+                const store = useOnboardingStore.getState();
+                store.updateEvidence({
+                  request: request?.id ?? next, recordingId: request?.id,
+                  limit: Math.max(1, Math.min(12, request?.max_seconds ?? 12)),
+                });
+                store.updateDossier({ brand_and_model: resumeLaser.brand_and_model });
+                store.goToStep('dossier');
+              }}>{t('dialog.onboarding.evidence.respond')}</Button>
             )}
             {step === 'scan' && <ScanStep resuming={!!resumeLaser} />}
             {step === 'draft' && <DraftStep onClose={handleClose} />}

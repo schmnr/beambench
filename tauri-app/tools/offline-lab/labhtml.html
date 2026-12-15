@@ -1,0 +1,43 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Beam Bench · Offline lab</title>
+<style>
+*{box-sizing:border-box}body{background:#eff3f1;color:#153333;font:16px/1.55 system-ui;margin:0 auto;max-width:970px;padding:4vw}small{color:#096562;font:600 12px monospace;letter-spacing:.13em}h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.04em;line-height:1.08;margin:12px 0}h2{font-size:22px;margin:0 0 10px}p{max-width:76ch}section{background:white;border:1px solid #cfddda;padding:22px;border-radius:14px;margin:16px 0}article{background:#163c3e;color:#e3fff9;flex:1;min-width:160px;padding:16px;border-radius:10px}aside{display:flex;flex-wrap:wrap;gap:12px}b{display:block;font-size:32px}input,select,textarea,button{font:inherit;padding:9px 12px;max-width:100%;border:1px solid #acc8c2;border-radius:8px;color:inherit;background:white}textarea,select{width:100%;display:block;margin:8px 0}button{background:#136a61;color:white;cursor:pointer}button:disabled{opacity:.45}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{font-size:14px;border-bottom:1px solid #dce6e5;padding:8px;text-align:right}td:first-child,th:first-child{text-align:left}pre,textarea{font:14px/1.55 monospace;overflow-wrap:anywhere;white-space:pre-wrap;background:#f3f6f6;padding:13px;max-height:245px;overflow:auto}summary{cursor:pointer;font-weight:600}details{margin:16px 0}#error{color:#952f24}.scroll{overflow:auto}label{font-weight:600}#model{overflow-wrap:anywhere}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px}
+#cards div{border:1px solid #c9dbd6;padding:14px;border-radius:10px;background:#f7fbfa}
+#cards span{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:#75510a}
+#cards span.observed,#cards span.matched{color:#14624b}#cards p{margin:6px 0 0}
+#nextPlan li{padding:.25rem 0}#nextPlan li:first-child{font-weight:650}
+</style>
+<small>BEAM BENCH &nbsp; / &nbsp; DEVELOPER TOOLS</small><h1>Offline driver lab</h1>
+<p>Load a private wizard bundle to learn replies and test other recordings. Files stay in this page. The simulator has no hardware connection.</p>
+<section><label for=baseline>Training bundle &nbsp;</label><input type=file id=baseline accept=.json><p>Or inspect up to eight job exports locally, with a combined limit of 2 MiB. Each file is a separate sample. Files are read as data and never sent to a device.</p><label for=exportsInput>Job exports &nbsp;</label><input type=file id=exportsInput multiple><p id=error role=alert></p></section>
+<main id=content hidden><h2 id=model></h2><p id=issues></p>
+<section><h2>Discovery dashboard</h2><div id=cards></div>
+<h3>Next useful evidence</h3><ol id=nextPlan></ol>
+<div id=structural></div>
+<p>Byte offsets start at zero. Correlations, counters and checksum matches are candidates. Timing and repeated polling may inflate the replay score.</p>
+<button id=spec>Save driver specification</button>
+<button id=planExport>Save discovery report</button>
+<h3>Offline driver and virtual controller</h3>
+<p>The generated Node.js file contains private request and reply bytes. It includes a decoder, a replay adapter and tests on separate recordings. Unknown or ambiguous replies stay unresolved. No hardware transport is included.</p>
+<button id=driver>Generate offline driver (.cjs)</button>
+<p>Run locally with <code>node offline-driver.cjs</code>. Add <code>--strict</code> to require complete agreement and at least one separate test.</p></section><aside><article><b id=pairs></b>Training pairs</article><article><b id=distinct></b>Distinct requests</article><article><b id=variable></b>Variable replies</article></aside>
+<section><h2>Controller changes and job records</h2>
+<label>Recording<select id=recording></select></label>
+<p>Choose a recording to inspect repeated requests and possible job packets. Values are grouped by request, route and reply length. A preceding block shows timing only. Changes do not establish the physical state.</p>
+<div id=stateView></div></section>
+<p id=pairWarning hidden>There are no paired exchanges to simulate. You can still inspect the outbound data above.</p><section id=exchanges><h2>Recorded exchanges</h2><p>Trained on <strong id=name></strong>. Choose a request, then edit its hex to test the same route. Unknown requests get no reply.</p>
+<label>Example<select id=examples></select></label><label>Previous request<select id=previous></select></label><label>Request bytes<textarea rows=2 id=requestHex spellcheck=false></textarea></label><pre id=reply></pre><p id=changing></p>
+<details><summary>Possible framing and trailer rules</summary><p>Offsets start at zero. Echoes are repeated two-byte fields. A trailer candidate adds bytes a and b and the indicated bytes immediately before the last byte, modulo 256. These hypotheses may fail on longer or unseen messages.</p><pre id=inference></pre></details></section>
+<section><h2>Power, frequency and pulse estimates</h2><p>The analyzer checks text, project settings, length-coded records and groups of packets. Raw numbers have no confirmed units. A file export is not proof of device activity. Saved presets can differ from the job. Possible values come from testing common integer level scales and paired timer fields. These hypotheses cannot verify physical output. Review the exported results for candidate fields and competing explanations.</p><div id=emission></div></section>
+<section><h2>Compare with a project plan</h2>
+<p>Load a beam-bench-plan-v1 JSON file for this first bundle. Fit the coordinate conversion on a reference recording, then check a separate job. Timing matches compare unsigned two-byte fields with planned travel time rounded down to whole microseconds. Results describe software instructions only. Physical travel, speed and power remain unverified.</p>
+<input aria-label="Project plan" id=plan type=file accept=.json><div id=planResults aria-live=polite></div></section>
+<section><h2>Prediction checks</h2><p>Each outgoing transfer is paired with the next compatible incoming transfer within 250 ms. Exact means the most frequent training reply matched byte for byte. Context uses the previous request if training gave a consistent response for that sequence. A single example can change a prediction. Variable counts requests with several possible replies. Unpaired counts individual transfers.</p>
+<div class=scroll><table><thead><tr><th>Recording</th><th>Pairs</th><th>Known</th><th>Exact</th><th>Context</th><th>Variable</th><th>Unpaired</th></tr></thead><tbody id=scores></tbody></table></div>
+<h2>Remaining byte differences</h2><p>Counts cover all matched pairs on the same route and of the same size. Offsets start at zero. The bit mask combines differing bits across replies. No differences are ignored when scoring.</p><div id=drift></div>
+<details><summary>First 64 exceptions per recording</summary><pre id=findings></pre></details>
+<h2>Compare another bundle</h2><p>Use a separate device or firmware sample with the same model, transport and USB identifiers. Only use recordings that owners agreed to share. Duplicate recordings are excluded.</p>
+<input aria-label="Comparison bundle" type=file id=comparison accept=.json><p id=identity></p><div id=crossDrift></div><div class=scroll><table><thead><tr><th>Recording</th><th>Pairs</th><th>Known</th><th>Exact</th><th>Context</th><th>Variable</th><th>Unpaired</th></tr></thead><tbody id=secondary></tbody></table></div>
+<p><button id=report>Export regression results</button></p></section>
+<section><h2>Outstanding evidence</h2><p id=follow></p><button id=request>Save follow-up request</button><p>Load this file under Review evidence by capability in the wizard. It includes the model, transport and outstanding area names.</p></section>
+<p>Results describe the supplied recordings only. Frequent polling can dominate the scores. Confirm command meanings, physical outcomes and safety independently.</p></main>
+<script>APP_JS</script></html>

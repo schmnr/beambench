@@ -1,3 +1,11 @@
+import { addSession } from '../services/laserEvidenceSessions';
+import { rememberDiscovery } from '../services/firstUse';
+import { enrichSettings } from '../services/laserEvidenceDiscovery';
+import { addTrial, type Phase } from '../services/laserEvidenceTrials';
+import type { Settings } from '../services/laserEvidenceAnalysis';
+import { fromFrames, hexLog, type Frame } from '../services/laserEvidenceFrames';
+import { invoke } from '../services/invoke';
+import type { Action, Evidence, Mode, Trace } from '../services/laserEvidence';
 import { create } from 'zustand';
 import { onboardingService } from '../services/onboardingService';
 import type {
@@ -28,6 +36,12 @@ const INITIAL_DOSSIER: OnboardingDossierInput = {
 };
 
 interface OnboardingStoreState {
+  evidence: Evidence;
+  updateEvidence: (patch: Partial<Evidence>) => void;
+  readSettings: (suggest: boolean) => Promise<boolean>;
+  captureEvidence: (action: Action, local?: { mode: Mode; target: string } | { mode: 'rawUsb'; session?: boolean | 'normal'; trial?: Phase; visible?:boolean; correlate?: 'first'|'repeat' } | { mode: 'hexLog' } | { mode: "lanData"; target: string; adapter: string }) => Promise<boolean>;
+  manualReport: () => void;
+  manual: boolean;
   step: OnboardingWizardStep;
   scanPhase: OnboardingScanPhase;
   baselineCount: number | null;
@@ -75,6 +89,8 @@ interface OnboardingStoreState {
 
 function initialScan() {
   return {
+    evidence: {} as Evidence,
+    manual: false,
     step: 'scan' as const,
     scanPhase: 'before' as const,
     baselineCount: null,
@@ -156,7 +172,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     captureAttached: async () => {
       await run(async () => {
         const triage = await onboardingService.captureAttached();
-        return { rawDiff: triage.diff, triage, probedPort: null, excludedItemKeys: [], networkOnly: false, step: 'found' };
+        return { evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { unknown:true } : {}, rawDiff: triage.diff, triage, probedPort: null, excludedItemKeys: [], networkOnly: false, step: 'found' };
       });
     },
 
@@ -168,7 +184,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
       await run(
         async () => {
           const triage = await onboardingService.setExcludedDevices(next);
-          return { triage, probedPort: triage.probe_transcript.length ? get().probedPort : null };
+          return { evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { unknown:true } : {}, triage, probedPort: triage.probe_transcript.length ? get().probedPort : null };
         },
         { excludedItemKeys: next }, { excludedItemKeys: current },
       );
@@ -177,6 +193,61 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     runSafeProbe: async (portName) => {
       await run(async () => ({ triage: await onboardingService.runSafeProbe(portName), probedPort: portName }), { probing: true });
     },
+
+    manualReport: () => {
+      if (!get().busy) set({ ...initialScan(), manual: true, step: 'dossier', error: null });
+    },
+
+    updateEvidence: (patch) => {
+      if (!get().busy) set((s) => ({ evidence: { ...s.evidence, ...(("idle" in patch || "connect" in patch) ? { baseline: undefined } : {}), ...patch }, error: null }));
+    },
+
+    readSettings: (suggest) => run(async () => {
+      const records = await invoke<Settings[] | null>('onboarding_settings', get().evidence.unknown ? { suggest:false, unknown:true } : { suggest });
+      if (!records) return {};
+      return { evidence: { ...get().evidence, configuration: get().evidence.unknown ? enrichSettings(records) : records } };
+    }),
+
+    captureEvidence: (action, local) => run(async () => {
+      const { triage, evidence } = get();
+      if (local?.mode === 'lanData' || local?.mode === 'hexLog') {
+        const params = local.mode === 'lanData' ? { endpoint: local.target, adapter: local.adapter } : {};
+        const result = await invoke<Frame[] | string | null>('onboarding_payload', { ...params, seconds: evidence.limit ?? 12 });
+        if (result === null) return {};
+        try {
+          const trace = typeof result === 'string' ? hexLog(result) : fromFrames(result);
+          return { evidence: { ...evidence, baseline: undefined, [action]: { trace, source: local.mode, share: [] } } };
+        } catch { throw new Error('No usable transfers. Check log format, order and size.'); }
+      }
+      if (local && local.mode !== 'rawUsb' && 'target' in local) {
+        const trace = await invoke<Trace>('onboarding_observe', { ...local, seconds: evidence.limit ?? 12 });
+        return { evidence: { ...evidence, baseline: undefined, [action]: { trace, source: local.mode, share: [] } } };
+      }
+      const devices = triage?.diff.usb_devices ?? [];
+      if (devices.length !== 1) throw new Error('Select just one USB controller.');
+      const trace = await invoke<Trace>('onboarding_passive_usb', {
+        ...(local?.mode==='rawUsb' && local.visible ? {visible:true} : {}),
+        ...(local?.mode==='rawUsb' && local.correlate ? {correlate:true} : {}),
+        ...(evidence.unknown ? { unknown:true } : {}), vid: devices[0].vendor_id, pid: devices[0].product_id, full: local?.mode === 'rawUsb', seconds: local?.mode==='rawUsb' && local.session ? (local.session === 'normal' ? 120 : 30) : evidence.limit ?? 12,
+      });
+      if (local?.mode==='rawUsb' && local.session) {
+        try {
+          return { evidence: { ...evidence, sessions:addSession(evidence.sessions??[],{trace,source:'usb',observed:'unspecified'}) } };
+        } catch { throw new Error('Session limit reached or no transfers recorded.'); }
+      }
+      if (local?.mode==='rawUsb' && local.correlate==='repeat') {
+        if (!evidence.connect?.trace.frames?.length || !trace.frames?.length) throw new Error('Missing capture');
+        return { evidence: { ...evidence, baseline:undefined, connect:{...evidence.connect,trace:{...evidence.connect.trace,repeat:trace}} } };
+      }
+      if (local?.mode === 'rawUsb' && local.trial) {
+        if (!trace.frames?.length) throw new Error('No USB payloads in this recording.');
+        try {
+          const trials = addTrial(evidence.trials ?? [], { task: 'refresh', phase: local.trial, source: 'usb', markers:trace.markers, markersLimited:trace.markersLimited, frames: trace.frames });
+          return { evidence: { ...evidence, trials } };
+        } catch { throw new Error('Comparison limit exceeded. Remove an example and retry.'); }
+      }
+      return { evidence: { ...evidence, baseline: undefined, [action]: { trace, source: 'usbpcap', share: [] } } };
+    }),
 
     skipToNetworkDossier: () => {
       if (get().busy) return;
@@ -191,6 +262,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     updateDossier: (patch) => {
       set((state) => ({
         dossier: { ...state.dossier, ...patch },
+        ...("brand_and_model" in patch ? { evidence: { ...state.evidence, baseline: undefined } } : {}),
         error: null,
       }));
     },
@@ -203,12 +275,13 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
 
     stageAndReview: () => run(async () => {
       const { dossier, networkOnly } = get();
-      if (networkOnly) await onboardingService.clearSession();
+      if (networkOnly || get().manual) await onboardingService.clearSession();
       await onboardingService.stageDossier(dossier);
       return { step: 'review' };
     }),
 
     markSent: ({ reportId = null, savedPath = null, remembered }) => {
+      if (reportId) rememberDiscovery(reportId);
       set({
         submittedReportId: reportId,
         savedReportPath: savedPath,

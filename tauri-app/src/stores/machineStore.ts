@@ -1,3 +1,5 @@
+import * as firstUse from '../services/firstUse';
+import type { MachineRuntimeState } from '../types/machine';
 import { create } from 'zustand';
 import { useRemoteHostStore } from './remoteHostStore';
 import type {
@@ -283,6 +285,7 @@ interface MachineStoreState {
   /** Capabilities of the connected controller; null while unknown (UI gates fail closed). */
   capabilities: DeviceCapabilities | null;
   runtimeControllerModel: ControllerModel | null;
+  firstUseRuntime?: MachineRuntimeState;
 
   // Job
   jobProgress: JobProgress | null;
@@ -884,6 +887,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       if (isCurrentConnection(generation)) set({
         capabilities: runtime.capabilities ?? null,
         runtimeControllerModel: runtime.controller_model ?? null,
+          firstUseRuntime: runtime,
       });
     } catch {
       // Fail closed: unknown capabilities keep capability-gated controls off.
@@ -1076,6 +1080,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   },
 
   startJob: async (allowAdvisories = false) => {
+    firstUse.begin(get().activeProfileId,get().connectionPreview || get().sessionState!=='ready');
     set({ loading: true, error: null, activeJobPurpose: 'job', lastJobFailure: null });
     try {
       // A serial number steps in the backend when the job completes, never
@@ -1086,10 +1091,12 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
           useProjectStore.getState().selectedObjectIds,
         ),
         allowAdvisories,
+        ...firstUse.captureArgs(),
       );
       set({ jobProgress: progress, loading: false });
     } catch (e) {
       const msg = String(e);
+      firstUse.finish('startFailed',msg);
       set({ error: msg, loading: false, activeJobPurpose: null });
       notifyError(msg);
     }
@@ -1634,4 +1641,23 @@ useMachineStore.subscribe((state, previous) => {
   if ((state.sessionState === 'disconnected') !== (previous.sessionState === 'disconnected')
     || state.connectionPreview !== previous.connectionPreview
     || state.connectedPort !== previous.connectedPort) beginConnectionChange();
+});
+
+// Diagnostic observation never issues a machine command.
+useMachineStore.subscribe((s,previous)=>{
+  if (s.activeProfileId!==previous.activeProfileId || s.connectionPreview!==previous.connectionPreview
+    || s.connectedPort!==previous.connectedPort || (s.sessionState==='disconnected' && previous.sessionState!=='disconnected')) {
+    firstUse.connectionChanged();
+    if (s.sessionState==='disconnected' || s.connectionPreview) useMachineStore.setState({firstUseRuntime:undefined});
+    return;
+  }
+  if (s.sessionState !== previous.sessionState || s.machineStatus?.run_state !== previous.machineStatus?.run_state)
+    firstUse.machineEvent(s.sessionState, s.machineStatus?.run_state ?? 'unknown');
+  if (s.activeJobPurpose==='job' && s.jobProgress && previous.jobProgress!==s.jobProgress)
+    firstUse.progress(s.jobProgress);
+});
+
+firstUse.useFirstUse.subscribe((session,previous)=>{
+  if (session.review && previous.current && !session.current)
+    useNotificationStore.getState().push(i18n.t('firstUse.ready'),'info');
 });

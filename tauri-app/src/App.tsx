@@ -1,3 +1,4 @@
+import { finish as finishDriverCheck, useFirstUse } from './services/firstUse';
 import { isUserCancel } from './utils/userCancel';
 import { useArtLibraryStore } from './stores/artLibraryStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1226,6 +1227,8 @@ function App() {
         usePreviewStore.getState().invalidate();
       }
     }
+    const checkingDriver = !!useFirstUse.getState().current;
+    if (event.type === 'job.tick_failed') finishDriverCheck('tickFailed');
     if (JOB_PROGRESS_EVENT_TYPES.has(event.type) && isJobProgressPayload(event.payload)) {
       useMachineStore.setState({ jobProgress: event.payload, error: null });
     }
@@ -1267,7 +1270,7 @@ function App() {
           i18n.t('notifications.framing_completed'),
           'success',
         );
-      } else if (machineState.activeJobPurpose === 'job' && !machineState.connectionPreview) {
+      } else if (!checkingDriver && !useFirstUse.getState().review && machineState.activeJobPurpose === 'job' && !machineState.connectionPreview) {
         void machineService.getMachineRuntimeState().then((runtime) => {
           if (!shouldOfferPostJobCompatibility(runtime)) return;
           const controllerKey = runtime.controller_driver ?? runtime.controller_model ?? 'unknown';
@@ -1322,6 +1325,7 @@ function App() {
       || event.type === 'job.failed'
       || event.type === 'job.cancelled'
     ) {
+      if (checkingDriver) finishDriverCheck(event.type==='job.completed' ? 'completed' : event.type==='job.failed' ? 'failed' : 'cancelled');
       useMachineStore.setState({ activeJobPurpose: null });
     }
     if (event.type === 'job.sleep_protection_failed') {

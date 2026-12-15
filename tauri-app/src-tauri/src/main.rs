@@ -91,6 +91,39 @@ fn linux_session_is_wayland() -> bool {
 }
 
 fn main() {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--discovery-session")) {
+        std::process::exit(
+            if beambench_service::ops::onboarding::passive::discovery_session() {
+                0
+            } else {
+                1
+            },
+        );
+    }
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref()
+        == Some(std::ffi::OsStr::new("--check-capture-service"))
+    {
+        let parse = |i| {
+            std::env::args()
+                .nth(i)
+                .and_then(|s| u16::from_str_radix(&s, 16).ok())
+        };
+        let (Some(v), Some(p)) = (parse(2), parse(3)) else {
+            std::process::exit(2);
+        };
+        match beambench_service::ops::onboarding::passive::verify_capture_service(v, p) {
+            Ok((out, incoming)) => {
+                println!("Passive check: {out} outgoing, {incoming} incoming");
+                std::process::exit(if out > 0 && incoming > 0 { 0 } else { 3 });
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+    }
     #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
     beambench_service::ops::g3_setup::handle_reader_invocation();
     // WebKitGTK can fail before the frontend boots on several Linux graphics
@@ -337,9 +370,20 @@ fn main() {
             commands::feedback::get_connection_diagnostics,
             commands::feedback::preview_feedback_report,
             commands::feedback::preview_onboarding_report,
+            commands::feedback::first_use_console,
             commands::feedback::save_feedback_report,
             commands::feedback::submit_feedback_report,
             commands::feedback::reveal_feedback_report,
+            commands::onboarding::onboarding_finish_recording,
+            commands::onboarding::onboarding_enable_discovery,
+            commands::onboarding::onboarding_passive_usb,
+            commands::onboarding::onboarding_observe,
+            commands::payload::onboarding_adapters,
+            commands::payload::onboarding_payload,
+            commands::payload::onboarding_settings,
+            commands::payload::onboarding_save_payload,
+            commands::onboarding::g3_capture,
+            commands::onboarding::onboarding_has_pilot,
             commands::onboarding::onboarding_capture_baseline,
             commands::onboarding::onboarding_capture_attached,
             commands::onboarding::onboarding_set_excluded_devices,
