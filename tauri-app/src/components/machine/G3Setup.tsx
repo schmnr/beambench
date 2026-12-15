@@ -166,12 +166,13 @@ export function G3Setup({ onClose, onAdded, presetName }: {
   // table is of a kind Beam Bench cannot follow yet, and then says why.
   const areaSources = [draft?.area?.red, draft?.area?.blue].filter((source) => source != null);
   const jobsLater = areaSources.some((source) => source.lens_map == null);
-  // Every G3 has two laser sources, so settings with one are another laser's.
-  // So is a laser whose board does not give the G3 board's name.
-  const oneSource = draft?.galvo.sources.length === 1;
-  const isOtherLaser = !!presetName || oneSource || !!found?.other_board;
-  const twoSources = (draft?.galvo.sources.length ?? 0) > 1;
-  const name = typedName ?? presetName ?? (twoSources && !isOtherLaser ? G3_NAME : OTHER_LASER_NAME);
+  // Every G3 has two laser sources, a door input and a switch between the
+  // sources, so settings without one of them are another laser's. So is a
+  // laser whose board does not give the G3 board's name.
+  const g3Settings = !!draft && draft.galvo.sources.length > 1 &&
+    draft.galvo.cover_input_bit != null && draft.galvo.g3_source_selector != null;
+  const isOtherLaser = !!presetName || (!!draft && !g3Settings) || !!found?.other_board;
+  const name = typedName ?? presetName ?? (g3Settings && !isOtherLaser ? G3_NAME : OTHER_LASER_NAME);
   const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);
   const addLabel = draft ? t('common.save') : t(k('add_status_only'));
 

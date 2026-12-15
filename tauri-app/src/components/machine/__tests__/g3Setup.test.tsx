@@ -183,6 +183,30 @@ it('treats settings with one laser source as another laser and saves them as one
     single, 'Galvo laser', true);
 });
 
+it('treats two laser sources without a door input or switch as another laser', async () => {
+  // Made-up: two sources, but every G3 also has a door input and a source switch.
+  for (const galvo of [
+    { ...draft.galvo, cover_input_bit: undefined, cover_alarm_high: undefined, cover_check_disabled: true },
+    { ...draft.galvo, g3_source_selector: undefined },
+  ]) {
+    const other: G3SetupDraft = { ...draft, galvo };
+    vi.mocked(machineService.inspectG3Import).mockResolvedValue(other);
+    vi.mocked(machineService.applyG3Import).mockResolvedValue(saved);
+    onClose.mockClear();
+    show({
+      import_supported: true, board_read_supported: false,
+      parameter_roots: [{ dir: 'C:\\settings', modified: null, sources: ['fiber', 'diode'] }],
+    });
+    await screen.findByTestId('g3-setup-values');
+    expect(screen.getByText(/has been run on a Gweike G3 only/)).toBeTruthy();
+    expect(nameValue()).toBe('Galvo laser');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(machineService.applyG3Import).toHaveBeenLastCalledWith(other, 'Galvo laser', true);
+    cleanup();
+  }
+});
+
 it('asks which settings to read when it finds more than one set', async () => {
   vi.mocked(machineService.inspectG3Import).mockResolvedValue(draft);
   show({

@@ -8,12 +8,13 @@
   laser** and asks no questions. It reads the laser's own settings as soon as
   it opens, from the laser over USB when this computer has no saved settings
   for it, and works out from them whether the laser is a G3. A laser with one
-  laser source, or whose board does not call itself SEA-LASER, is saved as
-  Experimental. A galvo laser found on the Discovery
-  tab offers **Set up this laser**, and **ACMER PM** in the machine presets of
-  the Devices dialog opens the same setup with its name filled in. None of
-  this has been run on a laser other than a G3. To tell us what happens on
-  yours, use **Help > Report a Bug...**.
+  laser source, without a door input or a switch between two sources, or
+  whose board does not call itself SEA-LASER, is saved as Experimental, with
+  the door check off when there is no door input. A galvo laser found on the
+  Discovery tab offers **Set up this laser**, and **ACMER PM** in the machine
+  presets of the Devices dialog opens the same setup with its name filled in.
+  None of this has been run on a laser other than a G3. To tell us what
+  happens on yours, use **Help > Report a Bug...**.
 - On galvo lasers with a JCZ controller, the Timing group of a sub-layer has
   an End delay box, from 0 to 10000 µs. The laser waits that long with the
   beam off after the last mark of each line, before it jumps to the next

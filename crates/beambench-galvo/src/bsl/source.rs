@@ -63,7 +63,9 @@ impl SourceSetup {
                 "Unsupported saved controller mode {mode} for the {kind:?} source."
             ));
         }
-        let output = output.ok_or("The machine profile is missing the G3 source selector.")?;
+        let output = output.ok_or(
+            "This laser's settings do not say how it switches between its two laser sources, so Beam Bench cannot choose one.",
+        )?;
         if output.is_switched()
             && (1_u32.checked_shl(u32::from(output.output_bit)) != Some(output.mask)
                 || (output.value != 0 && output.value != output.mask))
@@ -87,6 +89,15 @@ impl SourceSetup {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_laser_that_cannot_switch_between_its_sources_says_so() {
+        let message = SourceSetup::new(GalvoSourceKind::Fiber, Some(3), None).unwrap_err();
+        assert_eq!(
+            message,
+            "This laser's settings do not say how it switches between its two laser sources, so Beam Bench cannot choose one."
+        );
+    }
     use super::*;
 
     #[test]
@@ -107,6 +118,6 @@ mod tests {
         assert!(SourceSetup::new(GalvoSourceKind::Fiber, Some(3), Some(stray)).is_err());
         // A profile that names no output at all is still refused.
         let error = SourceSetup::new(GalvoSourceKind::Fiber, Some(3), None).unwrap_err();
-        assert!(error.contains("source selector"), "{error}");
+        assert!(error.contains("cannot choose one"), "{error}");
     }
 }

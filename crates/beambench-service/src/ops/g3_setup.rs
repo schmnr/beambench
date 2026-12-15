@@ -703,9 +703,12 @@ pub fn apply_g3_import(
 ) -> ServiceResult<MachineProfile> {
     check_draft(&draft)?;
     let mut galvo = draft.galvo;
-    // Every G3 has two sources, so a laser with one is another laser.
-    galvo.other_bsl_machine =
-        other_machine || draft.area.as_ref().is_some_and(G3AreaDrafts::is_single);
+    // Every G3 has two sources, a door input and a switch between the
+    // sources, so a laser without one of them is another laser.
+    galvo.other_bsl_machine = other_machine
+        || draft.area.as_ref().is_some_and(G3AreaDrafts::is_single)
+        || galvo.cover_input_bit.is_none()
+        || galvo.g3_source_selector.is_none();
     galvo.g3_import = Some(G3ImportRecord {
         schema_version: draft.schema_version,
         imported_at: Utc::now().to_rfc3339(),
@@ -1161,6 +1164,29 @@ mod tests {
         red.profile.grid_file = PathBuf::from(&red.grid_path);
         red.lens_map = Some(lens_map(red));
         draft
+    }
+
+    #[test]
+    fn a_laser_with_two_sources_but_no_door_input_or_switch_is_another_laser() {
+        // Every G3 has a door input and a switch between its two sources.
+        for (door, switch) in [(false, true), (true, false)] {
+            let _guard = PersistTestGuard::new();
+            let source = tempfile::tempdir().unwrap();
+            let ctx = ServiceContext::with_settings(AppSettings::default());
+            let mut draft = draft(source.path());
+            if !door {
+                draft.galvo.cover_input_bit = None;
+                draft.galvo.cover_alarm_high = None;
+                draft.galvo.cover_check_disabled = true;
+            }
+            if !switch {
+                draft.galvo.g3_source_selector = None;
+            }
+
+            let profile = apply_g3_import(&ctx, draft, "Two sources".to_owned(), false).unwrap();
+
+            assert!(profile.galvo.unwrap().other_bsl_machine);
+        }
     }
 
     #[test]

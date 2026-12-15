@@ -685,6 +685,9 @@ What to expect:
 - A laser with one source, fiber or diode, can be read too. Setup sees that
   there is one source and saves the laser as Experimental. Framing and jobs
   then use that source, and no output is switched to select it.
+- A laser with two sources but no door input or no switch between its
+  sources is saved as Experimental too. Without a switch, Beam Bench cannot
+  choose a source, so its jobs stop with a message saying so.
 - Setup reads MOPA fiber and PWM diode sources. A laser with another kind of
   source stops in setup with a message, and can still be added to connect for
   status and Stop.

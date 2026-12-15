@@ -454,21 +454,19 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
         Some(_) if draft.galvo.g3_source_selector.is_some() => {
             return Err(fail("Both source records are required."));
         }
-        // One source: nothing to switch, and no door input unless one is set.
+        // One source: nothing to switch.
         Some(kept) => {
             let gone = draft.galvo.sources.remove(1 - kept).id;
             let prefix = format!("sources.{gone}.");
             draft.unresolved.retain(|field| !field.starts_with(&prefix));
-            draft.galvo.cover_check_disabled = draft.galvo.cover_input_bit.is_none();
         }
-        None if draft.galvo.cover_input_bit.is_none() => {
-            return Err(fail("Missing enabled door input or source selector."));
-        }
-        None if draft.galvo.g3_source_selector.is_none() => {
-            return Err(fail("Missing enabled door input or source selector."));
-        }
+        // Two sources. Every G3 has a door input and a switch between them.
+        // Another laser may have neither: its jobs say so if they cannot
+        // choose a source.
         None => {}
     }
+    // No door input to watch: the door check is off.
+    draft.galvo.cover_check_disabled = draft.galvo.cover_input_bit.is_none();
     if draft.galvo.g3_z_axis_index.is_none() {
         draft.unresolved.push("g3_z_axis_index".into());
     }
@@ -707,6 +705,24 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn a_laser_with_two_sources_but_no_door_input_or_switch_is_still_read() {
+        for (door, selector) in [(false, true), (true, false), (false, false)] {
+            let draft = read(&[
+                ("lcsparam.cfg", one(0, door, selector)),
+                ("lcsparam_red.cfg", one(3, door, selector)),
+            ])
+            .unwrap();
+
+            assert_eq!(draft.galvo.sources.len(), 2);
+            // No door input to watch: the door check is off.
+            assert_eq!(draft.galvo.cover_input_bit.is_some(), door);
+            assert_eq!(draft.galvo.cover_check_disabled, !door);
+            assert_eq!(draft.galvo.g3_source_selector.is_some(), selector);
+            draft.galvo.validate().unwrap();
+        }
+    }
+
+    #[test]
     fn a_laser_without_port_or_lift_settings_is_still_read() {
         let mut doc = one(3, false, false);
         doc["lmcPars"]["params"][0]["lmcExtParam"]["IOExtPara"] = json!({});
@@ -741,17 +757,6 @@ pub(super) mod tests {
             "Reading the saved G3 setup: Unsupported laser mode 1."
         );
         assert!(found[1].contains("laser type 1"), "{found:?}");
-        // A G3 with two sources still needs its door input and its switch.
-        let two = |door, selector| {
-            read(&[
-                ("lcsparam.cfg", one(0, door, selector)),
-                ("lcsparam_red.cfg", one(3, door, selector)),
-            ])
-        };
-        for (door, selector) in [(false, true), (true, false)] {
-            let (message, _) = notes(two(door, selector).unwrap_err());
-            assert!(message.ends_with("Missing enabled door input or source selector."));
-        }
         let (message, found) = notes(read(&[]).unwrap_err());
         assert_eq!(
             message,
