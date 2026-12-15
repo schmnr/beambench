@@ -3,7 +3,7 @@ const {buildSync}=require('esbuild');
 process.chdir(__dirname);
 fs.mkdirSync('dist',{recursive:true});
 for(const [src,target] of [['labapp','labapp.js'],['labcli','regression.cjs'],['labmain','simulator.cjs']]){
-  buildSync({entryPoints:[src+'.ts'],outfile:'dist/'+target,bundle:true,
+  buildSync({absWorkingDir:__dirname,entryPoints:[src+'.ts'],outfile:'dist/'+target,bundle:true,
     platform:src==='labapp'?'browser':'node',minify:src==='labapp'});
 }
 const template=fs.readFileSync('labhtml.html','utf8');
