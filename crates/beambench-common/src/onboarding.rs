@@ -325,6 +325,67 @@ pub struct RememberedLaser {
     pub recordings_sent: Vec<String>,
     #[serde(default)]
     pub steps_passed: Vec<String>,
+    /// What galvo setup read from this laser, for a laser whose USB identity
+    /// many lasers share.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub galvo_shape: Option<BslSetupShape>,
+}
+
+/// One settings file of a galvo laser with a BSL board, by its names only.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BslShapeFile {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laser_type: Option<u32>,
+    /// The settings groups the laser's software wrote for the source, sorted.
+    #[serde(default)]
+    pub groups: Vec<String>,
+    /// What the laser's software says about the version that wrote the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serializer_info: Option<String>,
+}
+
+/// What kind of galvo laser a BSL board is in, from the settings files that
+/// were read: names, laser types and groups. Never a value.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BslSetupShape {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board_name: Option<String>,
+    #[serde(default)]
+    pub files: Vec<BslShapeFile>,
+}
+
+impl BslSetupShape {
+    /// Tells lasers with the same board apart. The software version is left
+    /// out, so updating the laser's software does not make a new laser.
+    pub fn signature(&self) -> String {
+        let board = self.board_name.as_deref().map_or_else(
+            || "-".to_owned(),
+            |name| {
+                name.chars()
+                    .map(|c| {
+                        if c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.') {
+                            c
+                        } else {
+                            '_'
+                        }
+                    })
+                    .collect()
+            },
+        );
+        let mut files: Vec<&BslShapeFile> = self.files.iter().collect();
+        files.sort_by(|left, right| left.name.cmp(&right.name));
+        let mut signature = format!("bsl1;board={board};");
+        for file in files {
+            let mut groups = file.groups.clone();
+            groups.sort();
+            let laser_type = file
+                .laser_type
+                .map_or_else(|| "-".to_owned(), |kind| kind.to_string());
+            signature.push_str(&format!("{}={laser_type}:{};", file.name, groups.join(",")));
+        }
+        signature
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

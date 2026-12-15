@@ -15,16 +15,16 @@ use std::time::{Duration, Instant};
 use beambench_common::feedback::{DiagnosticLogEntry, scrub_string};
 use beambench_common::machine::ControllerModel;
 use beambench_common::onboarding::{
-    HardwareDiff, HardwareSnapshot, LaserFingerprint, LaserRecordingSummary,
-    MAX_ONBOARDING_PROBE_REPLY_BYTES, ObservedCameraDevice, ObservedNetworkInterface,
-    ObservedSerialPort, ObservedUsbDevice, ObservedUsbInterface, OnboardingDossierInput,
-    OnboardingProbeStep, OnboardingTier, OnboardingTriageResult, ParsedGrblSettings, ProbeOutcome,
-    RememberedLaser,
+    BslSetupShape, FingerprintTransport, HardwareDiff, HardwareSnapshot, LaserFingerprint,
+    LaserRecordingSummary, MAX_ONBOARDING_PROBE_REPLY_BYTES, ObservedCameraDevice,
+    ObservedNetworkInterface, ObservedSerialPort, ObservedUsbDevice, ObservedUsbInterface,
+    OnboardingDossierInput, OnboardingProbeStep, OnboardingTier, OnboardingTriageResult,
+    ParsedGrblSettings, ProbeOutcome, RememberedLaser,
 };
 use beambench_core::MachineProfile;
 use beambench_discovery::hardware_snapshot::{
     classify_hardware_diff, diff_snapshots, filter_diff_excluding, is_generic_usb_serial_bridge,
-    sanitize_device_string,
+    is_shared_board_vid_pid, sanitize_device_string,
 };
 use beambench_serial::{
     RealSerialTransport, SerialError, SerialTransport, port_list::port_metadata,
@@ -831,23 +831,100 @@ pub fn remember_laser(
     dossier: &OnboardingDossierInput,
     mark_report_sent: bool,
 ) -> ServiceResult<RememberedLaser> {
+    remember(
+        fingerprint,
+        dossier.brand_and_model.trim(),
+        mark_report_sent,
+        None,
+    )
+}
+
+/// The USB identity of every galvo laser with a BSL board.
+const BSL_BOARD_KEY: &str = "usb:04b4:1004";
+
+/// Remember a galvo laser with a BSL board by what setup read from it.
+pub fn remember_galvo_laser(
+    _ctx: &ServiceContext,
+    shape: &BslSetupShape,
+) -> ServiceResult<RememberedLaser> {
+    let fingerprint = LaserFingerprint {
+        key: BSL_BOARD_KEY.to_owned(),
+        transport: FingerprintTransport::RawUsb,
+        vendor_id: Some(0x04b4),
+        product_id: Some(0x1004),
+        generic_bridge: false,
+        reply_signature: Some(shape.signature()),
+    };
+    remember(fingerprint, "", false, Some(shape.clone()))
+}
+
+/// Give the remembered galvo laser with `signature` the name it was saved
+/// with. An empty name, or no such laser, changes nothing.
+pub fn name_galvo_laser(_ctx: &ServiceContext, signature: &str, name: &str) -> ServiceResult<()> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Ok(());
+    }
+    let mut lasers = persist::load_onboarding_lasers();
+    let Some(laser) = lasers.iter_mut().find(|laser| {
+        laser.fingerprint.key == BSL_BOARD_KEY
+            && laser.fingerprint.reply_signature.as_deref() == Some(signature)
+    }) else {
+        return Ok(());
+    };
+    name.clone_into(&mut laser.brand_and_model);
+    persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence)
+}
+
+/// Whether `old` and `new` are the same laser. A USB identity many lasers
+/// share needs the same signature from both. A shared serial chip needs the
+/// same model and signatures that do not disagree.
+fn same_laser(
+    old: &LaserFingerprint,
+    old_model: &str,
+    new: &LaserFingerprint,
+    new_model: &str,
+) -> bool {
+    if old.key != new.key {
+        return false;
+    }
+    let shared = [old, new].iter().any(|fp| {
+        fp.vendor_id
+            .zip(fp.product_id)
+            .is_some_and(|(vid, pid)| is_shared_board_vid_pid(vid, pid))
+    });
+    if shared {
+        return match (&old.reply_signature, &new.reply_signature) {
+            (Some(a), Some(b)) => !a.trim().is_empty() && a == b,
+            _ => false,
+        };
+    }
+    !(old.generic_bridge || new.generic_bridge)
+        || (old_model.trim().eq_ignore_ascii_case(new_model)
+            && !new_model.is_empty()
+            && match (&old.reply_signature, &new.reply_signature) {
+                (Some(a), Some(b)) => a == b,
+                _ => true,
+            })
+}
+
+fn remember(
+    fingerprint: LaserFingerprint,
+    brand_and_model: &str,
+    mark_report_sent: bool,
+    galvo_shape: Option<BslSetupShape>,
+) -> ServiceResult<RememberedLaser> {
     let mut lasers = persist::load_onboarding_lasers();
     let now = Utc::now().to_rfc3339();
-    let brand_and_model = dossier.brand_and_model.trim().to_owned();
+    let brand_and_model = brand_and_model.to_owned();
 
     let updated = if let Some(existing) = lasers.iter_mut().find(|item| {
-        let old = &item.fingerprint;
-        old.key == fingerprint.key
-            && (!(old.generic_bridge || fingerprint.generic_bridge)
-                || (item
-                    .brand_and_model
-                    .trim()
-                    .eq_ignore_ascii_case(&brand_and_model)
-                    && !brand_and_model.is_empty()
-                    && match (&old.reply_signature, &fingerprint.reply_signature) {
-                        (Some(a), Some(b)) => a == b,
-                        _ => true,
-                    }))
+        same_laser(
+            &item.fingerprint,
+            &item.brand_and_model,
+            &fingerprint,
+            &brand_and_model,
+        )
     }) {
         let mut fingerprint = fingerprint;
         if fingerprint.reply_signature.is_none() {
@@ -862,6 +939,9 @@ pub fn remember_laser(
         if mark_report_sent {
             existing.last_report_sent = Some(now);
         }
+        if galvo_shape.is_some() {
+            existing.galvo_shape = galvo_shape;
+        }
         existing.clone()
     } else {
         let entry = RememberedLaser {
@@ -874,6 +954,7 @@ pub fn remember_laser(
             wave_done: 0,
             recordings_sent: Vec::new(),
             steps_passed: Vec::new(),
+            galvo_shape,
         };
         lasers.push(entry.clone());
         entry
@@ -3073,5 +3154,86 @@ mod tests {
         assert_eq!(moved.id, third.id);
         assert_eq!(moved.last_report_sent, third.last_report_sent);
         assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 3);
+    }
+
+    fn galvo_shape(board: Option<&str>) -> beambench_common::onboarding::BslSetupShape {
+        beambench_common::onboarding::BslSetupShape {
+            board_name: board.map(str::to_owned),
+            files: vec![beambench_common::onboarding::BslShapeFile {
+                name: "lcsparam.cfg".into(),
+                laser_type: Some(3),
+                groups: vec!["mopaPar".into()],
+                serializer_info: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn a_g3_and_another_bsl_laser_are_remembered_apart() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let g3 = remember_galvo_laser(&ctx, &galvo_shape(Some("SEA-LASER"))).unwrap();
+        let other = remember_galvo_laser(&ctx, &galvo_shape(Some("ACMER"))).unwrap();
+        assert_ne!(g3.id, other.id);
+        assert_eq!(g3.fingerprint.key, "usb:04b4:1004");
+        assert!(!g3.fingerprint.generic_bridge);
+        // A scan alone cannot tell lasers with this board apart.
+        let mut scanned = g3.fingerprint.clone();
+        scanned.reply_signature = None;
+        let unknown = remember_laser(&ctx, scanned, &sample_dossier("Galvo"), false).unwrap();
+        assert_ne!(unknown.id, g3.id);
+        assert_ne!(unknown.id, other.id);
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn the_same_bsl_laser_read_twice_is_remembered_once() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let first = remember_galvo_laser(&ctx, &galvo_shape(Some("ACMER"))).unwrap();
+        let again = remember_galvo_laser(&ctx, &galvo_shape(Some("ACMER"))).unwrap();
+        assert_eq!(first.id, again.id);
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn sending_details_updates_the_remembered_galvo_laser_in_place() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let shape = galvo_shape(Some("ACMER"));
+        let first = remember_galvo_laser(&ctx, &shape).unwrap();
+        assert_eq!(first.brand_and_model, "");
+        let sent = remember_laser(
+            &ctx,
+            first.fingerprint.clone(),
+            &sample_dossier("ACMER PM"),
+            true,
+        )
+        .unwrap();
+        assert_eq!(sent.id, first.id);
+        assert_eq!(sent.brand_and_model, "ACMER PM");
+        assert_eq!(sent.galvo_shape, Some(shape.clone()));
+        // Reading it again keeps the name it was sent with.
+        let read = remember_galvo_laser(&ctx, &shape).unwrap();
+        assert_eq!(read.brand_and_model, "ACMER PM");
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn naming_a_galvo_laser_needs_a_name_and_a_remembered_laser() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let shape = galvo_shape(Some("ACMER"));
+        name_galvo_laser(&ctx, &shape.signature(), "Nobody").unwrap();
+        assert!(list_remembered_lasers(&ctx).unwrap().is_empty());
+        remember_galvo_laser(&ctx, &shape).unwrap();
+        name_galvo_laser(&ctx, &shape.signature(), "  ").unwrap();
+        name_galvo_laser(&ctx, "bsl1;board=other;", "Other").unwrap();
+        assert_eq!(list_remembered_lasers(&ctx).unwrap()[0].brand_and_model, "");
+        name_galvo_laser(&ctx, &shape.signature(), " ACMER PM ").unwrap();
+        assert_eq!(
+            list_remembered_lasers(&ctx).unwrap()[0].brand_and_model,
+            "ACMER PM"
+        );
     }
 }

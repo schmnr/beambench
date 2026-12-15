@@ -58,6 +58,12 @@ pub fn is_generic_bridge_vid_pid(vid: u16, pid: u16) -> bool {
     GENERIC_BRIDGE_USB_IDS.contains(&(vid, pid))
 }
 
+/// USB identities many different lasers share: the BSL and JCZ galvo boards.
+/// A scan alone cannot tell which laser such a board is in.
+pub fn is_shared_board_vid_pid(vid: u16, pid: u16) -> bool {
+    matches!((vid, pid), (0x04b4, 0x1004) | (0x9588, 0x9899))
+}
+
 pub fn is_generic_usb_serial_bridge(device: &ObservedUsbDevice) -> bool {
     if is_generic_bridge_vid_pid(device.vendor_id, device.product_id) {
         return true;

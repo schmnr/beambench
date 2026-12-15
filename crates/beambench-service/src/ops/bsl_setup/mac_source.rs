@@ -86,13 +86,13 @@ impl BslFactorySource for MacSource {
             }
             // The reader's own message, and what most often is missing. What
             // the reader noted about the folder stays behind the message.
-            let (said, found) = super::findings::detach(said.trim());
+            let (said, notes) = super::findings::detach(said.trim());
             return Err(ServiceError::invalid_input(super::findings::attach(
                 &format!(
                     "{} If these are not your laser's settings yet: open the software that came with your laser, connect to the laser and use Read Parameters. Then close it and try again.",
                     said.trim()
                 ),
-                &found,
+                &notes,
             )));
         }
         serde_json::from_slice(&child.stdout).map_err(fail)

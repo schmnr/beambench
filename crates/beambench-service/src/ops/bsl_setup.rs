@@ -14,6 +14,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use beambench_common::onboarding::BslSetupShape;
 use beambench_core::galvo::{
     BslFieldProvenance, BslImportRecord, GalvoProfileSettings, GalvoSource, GalvoSourceKind,
 };
@@ -210,6 +211,10 @@ pub struct BslSetupDraft {
     /// Names and settings only, never a file's contents.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub findings: Vec<String>,
+    /// What kind of laser the files that were read describe, which tells
+    /// lasers with the same board apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<BslSetupShape>,
 }
 
 /// Reads a galvo laser's saved factory values on this computer.
@@ -402,15 +407,62 @@ fn read_natively(dirs: &[PathBuf]) -> ServiceResult<BslSetupDraft> {
     Ok(draft)
 }
 
+/// The name of the one galvo board with the BSL USB identifier that is
+/// plugged in, or none when there is not exactly one.
+fn plugged_in_board_name() -> Option<String> {
+    if cfg!(test) {
+        return None;
+    }
+    let boards = beambench_galvo::usb_identity::list_galvo_usb_identities().ok()?;
+    let mut bsl = boards.iter().filter(|board| board.is_bsl_board());
+    let (Some(board), None) = (bsl.next(), bsl.next()) else {
+        return None;
+    };
+    board
+        .product
+        .as_deref()
+        .map(beambench_discovery::hardware_snapshot::sanitize_device_string)
+        .filter(|name| !name.is_empty())
+}
+
+/// Remember the laser the files that were read came from. Setup goes on
+/// whether or not that works.
+fn remember_shape(ctx: &ServiceContext, shape: Option<&BslSetupShape>) {
+    let Some(shape) = shape.filter(|shape| !shape.files.is_empty()) else {
+        return;
+    };
+    if let Err(error) = crate::ops::onboarding::remember_galvo_laser(ctx, shape) {
+        tracing::warn!(%error, "Could not remember the galvo laser setup read");
+    }
+}
+
 /// Check a read draft and keep what was found for a bug report, whether or
 /// not it could be read.
 fn record_read(
     ctx: &ServiceContext,
     read: ServiceResult<BslSetupDraft>,
 ) -> ServiceResult<BslSetupDraft> {
-    let read = read.and_then(|draft| {
+    record_read_with(ctx, read, plugged_in_board_name())
+}
+
+fn record_read_with(
+    ctx: &ServiceContext,
+    read: ServiceResult<BslSetupDraft>,
+    board_name: Option<String>,
+) -> ServiceResult<BslSetupDraft> {
+    let read = read.and_then(|mut draft| {
+        if let Some(shape) = &mut draft.shape {
+            shape.board_name.clone_from(&board_name);
+        }
+        remember_shape(ctx, draft.shape.as_ref());
         check_draft(&draft).map_err(|mut error| {
-            error.message = findings::attach(&error.message, &draft.findings);
+            error.message = findings::attach(
+                &error.message,
+                &findings::Notes {
+                    findings: draft.findings.clone(),
+                    shape: None,
+                },
+            );
             error
         })?;
         Ok(draft)
@@ -436,12 +488,16 @@ fn record_read(
             Ok(draft)
         }
         Err(mut error) => {
-            let (message, found) = findings::detach(&error.message);
+            let (message, mut notes) = findings::detach(&error.message);
+            if let Some(shape) = &mut notes.shape {
+                shape.board_name.clone_from(&board_name);
+            }
+            remember_shape(ctx, notes.shape.as_ref());
             error.message = message;
             ctx.record_support_diagnostic(
                 SETUP_LOG,
                 "failed",
-                json!({ "found": found, "error": error.message }),
+                json!({ "found": notes.findings, "error": error.message }),
             );
             Err(error)
         }
@@ -749,6 +805,7 @@ pub fn apply_bsl_import(
     other_machine: bool,
 ) -> ServiceResult<MachineProfile> {
     check_draft(&draft)?;
+    let shape = draft.shape.clone();
     let mut galvo = draft.galvo;
     // Every Gweike G3 has two sources, a door input and a switch between the
     // sources, so a laser without one of them is another laser.
@@ -773,6 +830,14 @@ pub fn apply_bsl_import(
         }),
         "Added by galvo setup from this laser's own saved settings.",
     )
+    .inspect(|profile| {
+        if let Some(shape) = &shape
+            && let Err(error) =
+                crate::ops::onboarding::name_galvo_laser(ctx, &shape.signature(), &profile.name)
+        {
+            tracing::warn!(%error, "Could not name the remembered galvo laser");
+        }
+    })
 }
 
 /// The standard two-source galvo laser with none of the machine's own values.
@@ -891,6 +956,7 @@ mod tests {
             unresolved: vec!["sources.diode.frequency_khz_max".to_owned()],
             warnings: Vec::new(),
             findings: Vec::new(),
+            shape: None,
         }
     }
 
@@ -1308,7 +1374,10 @@ mod tests {
         // A folder that could not be read: the owner sees the message alone.
         let failed = Answers(Err(ServiceError::invalid_input(findings::attach(
             "Reading the saved galvo setup: Unsupported laser mode 1.",
-            &found,
+            &findings::Notes {
+                findings: found.clone(),
+                shape: None,
+            },
         ))));
         let error = inspect_with(&ctx, Some(&failed), &selection).unwrap_err();
         assert_eq!(
@@ -1499,5 +1568,74 @@ mod tests {
 
         assert_eq!(read, draft(folder.path()));
         check_draft(&read).unwrap();
+    }
+
+    fn acmer_shape() -> beambench_common::onboarding::BslSetupShape {
+        beambench_common::onboarding::BslSetupShape {
+            board_name: None,
+            files: vec![beambench_common::onboarding::BslShapeFile {
+                name: "lcsparam.cfg".into(),
+                laser_type: Some(3),
+                groups: vec!["mopaPar".into()],
+                serializer_info: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn saving_setup_names_the_remembered_laser() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut read = draft(source.path());
+        read.shape = Some(acmer_shape());
+        let read = record_read_with(&ctx, Ok(read), Some("ACMER".into())).unwrap();
+        assert_eq!(
+            read.shape.as_ref().unwrap().board_name.as_deref(),
+            Some("ACMER")
+        );
+        let remembered = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(remembered.len(), 1);
+        assert_eq!(remembered[0].brand_and_model, "");
+
+        let profile = apply_bsl_import(&ctx, read, "My ACMER".to_owned(), true).unwrap();
+
+        let remembered = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(remembered.len(), 1);
+        assert_eq!(remembered[0].brand_and_model, profile.name);
+        assert_eq!(profile.name, "My ACMER");
+    }
+
+    #[test]
+    fn a_failed_read_still_carries_its_shape() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let notes = findings::Notes {
+            findings: vec!["lcsparam.cfg: laser type 5".into()],
+            shape: Some(acmer_shape()),
+        };
+        let sent = findings::attach("Unsupported laser mode 5.", &notes);
+        assert_eq!(
+            findings::detach(&sent),
+            ("Unsupported laser mode 5.".to_owned(), notes.clone())
+        );
+
+        let error = record_read_with(
+            &ctx,
+            Err(ServiceError::invalid_input(sent)),
+            Some("ACMER".into()),
+        )
+        .unwrap_err();
+
+        assert_eq!(error.message, "Unsupported laser mode 5.");
+        let remembered = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(remembered.len(), 1);
+        let mut shape = acmer_shape();
+        shape.board_name = Some("ACMER".into());
+        assert_eq!(remembered[0].galvo_shape, Some(shape.clone()));
+        assert_eq!(
+            remembered[0].fingerprint.reply_signature,
+            Some(shape.signature())
+        );
     }
 }

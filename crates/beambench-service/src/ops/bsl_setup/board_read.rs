@@ -89,8 +89,9 @@ fn named_as_settings_say(mut files: Vec<BoardFile>) -> Vec<BoardFile> {
 
 /// `error` with `first` in front of what it already noted.
 fn with_findings(mut error: ServiceError, first: &[String]) -> ServiceError {
-    let (message, found) = findings::detach(&error.message);
-    error.message = findings::attach(&message, &[first, found.as_slice()].concat());
+    let (message, mut notes) = findings::detach(&error.message);
+    notes.findings.splice(0..0, first.iter().cloned());
+    error.message = findings::attach(&message, &notes);
     error
 }
 
@@ -372,5 +373,31 @@ mod tests {
         }
         assert!(!data.path().join("outside.cfg").exists());
         assert!(!Path::new("/outside.cfg").exists());
+    }
+
+    #[test]
+    fn a_usb_read_that_failed_before_any_file_remembers_nothing() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let data = tempfile::tempdir().unwrap();
+        let ctx = ctx();
+        read_with(&ctx, data.path(), || {
+            Err(ServiceError::machine("timed out"))
+        })
+        .unwrap_err();
+        assert!(
+            crate::ops::onboarding::list_remembered_lasers(&ctx)
+                .unwrap()
+                .is_empty()
+        );
+
+        // Files that were read are remembered, even when setup then fails.
+        let mut files = board();
+        files[4] = file("config/lcsparam.cfg", "private words, not settings");
+        read_with(&ctx, data.path(), || Ok(files)).unwrap_err();
+        let remembered = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(remembered.len(), 1);
+        let shape = remembered[0].galvo_shape.clone().unwrap();
+        assert_eq!(shape.files.len(), 1);
+        assert_eq!(shape.files[0].name, "lcsparam_red.cfg");
     }
 }

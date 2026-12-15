@@ -1,7 +1,7 @@
 //! Release-specific news for remembered lasers. This never scans for devices.
 
 use beambench_common::onboarding::{LaserNews, ProgressEntry, RememberedLaser};
-use beambench_discovery::hardware_snapshot::is_generic_bridge_vid_pid;
+use beambench_discovery::hardware_snapshot::{is_generic_bridge_vid_pid, is_shared_board_vid_pid};
 
 use super::onboarding::list_remembered_lasers;
 use crate::context::ServiceContext;
@@ -39,11 +39,11 @@ pub fn news_for(
 
     let fp = &laser.fingerprint;
     // Also check the current list of shared chips for older saved fingerprints.
+    // A board many lasers share needs the laser's own signature too.
     let bridge = fp.generic_bridge
-        || fp
-            .vendor_id
-            .zip(fp.product_id)
-            .is_some_and(|(vid, pid)| is_generic_bridge_vid_pid(vid, pid));
+        || fp.vendor_id.zip(fp.product_id).is_some_and(|(vid, pid)| {
+            is_generic_bridge_vid_pid(vid, pid) || is_shared_board_vid_pid(vid, pid)
+        });
     let entry = table
         .iter()
         .filter(|row| row.fingerprint_key == fp.key)
@@ -163,6 +163,7 @@ mod tests {
             wave_done: 1,
             recordings_sent: vec![],
             steps_passed: vec![],
+            galvo_shape: None,
         }
     }
 
@@ -363,5 +364,20 @@ mod tests {
             assert!(!row.fingerprint_key.trim().is_empty());
             assert!(keys.insert((row.fingerprint_key, row.reply_signature)));
         }
+    }
+
+    #[test]
+    fn news_for_a_shared_board_needs_its_setup_shape() {
+        let mut galvo = laser();
+        galvo.fingerprint.key = "usb:04b4:1004".into();
+        galvo.fingerprint.vendor_id = Some(0x04b4);
+        galvo.fingerprint.product_id = Some(0x1004);
+        galvo.fingerprint.reply_signature = Some("bsl1;board=ACMER;".into());
+        let mut row = entry();
+        row.fingerprint_key = "usb:04b4:1004".into();
+        row.reply_signature = None;
+        assert!(news_for(&galvo, &[row.clone()], "0.3.0").is_none());
+        row.reply_signature = Some("bsl1;board=ACMER;".into());
+        assert!(news_for(&galvo, &[row], "0.3.0").is_some());
     }
 }

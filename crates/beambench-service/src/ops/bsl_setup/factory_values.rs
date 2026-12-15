@@ -88,18 +88,80 @@ pub(super) fn read_folder(
     root: &Path,
     reader: &dyn SettingsReader,
 ) -> ServiceResult<BslSetupDraft> {
-    let findings = super::findings::survey(root, &|file| reader.has(file), &|file| {
-        reader.read(file).map_err(|error| error.message)
-    });
-    match read_values(root, reader) {
+    // Each settings file is read once, and for everything setup notes.
+    let config = root.join("config");
+    let docs: Vec<super::findings::Doc> = FILES
+        .iter()
+        .map(|file| {
+            let path = config.join(file);
+            (*file, reader.has(&path).then(|| reader.read(&path)))
+        })
+        .collect();
+    let findings = super::findings::survey(root, &docs);
+    let shape = super::findings::shape(&docs);
+    match read_values(
+        root,
+        &ReadOnce {
+            reader,
+            config: &config,
+            docs: &docs,
+        },
+    ) {
         Ok(mut draft) => {
             draft.findings = findings;
+            draft.shape = shape;
             Ok(draft)
         }
         Err(mut error) => {
-            error.message = super::findings::attach(&error.message, &findings);
+            error.message = super::findings::attach(
+                &error.message,
+                &super::findings::Notes { findings, shape },
+            );
             Err(error)
         }
+    }
+}
+
+/// The settings files as they were already read, and the reader for the rest.
+struct ReadOnce<'a> {
+    reader: &'a dyn SettingsReader,
+    config: &'a Path,
+    docs: &'a [super::findings::Doc<'a>],
+}
+
+impl ReadOnce<'_> {
+    fn doc(&self, file: &Path) -> Option<&Option<ServiceResult<Value>>> {
+        self.docs
+            .iter()
+            .find(|(name, _)| self.config.join(name) == file)
+            .map(|(_, doc)| doc)
+    }
+}
+
+impl SettingsReader for ReadOnce<'_> {
+    fn read(&self, file: &Path) -> ServiceResult<Value> {
+        match self.doc(file) {
+            Some(Some(doc)) => doc.clone(),
+            _ => self.reader.read(file),
+        }
+    }
+
+    fn has(&self, file: &Path) -> bool {
+        match self.doc(file) {
+            Some(doc) => doc.is_some(),
+            None => self.reader.has(file),
+        }
+    }
+
+    fn lens_map(
+        &self,
+        doc: &Value,
+        galvo: &Value,
+        grid: &Path,
+        table: &CorrectionSetup,
+        warnings: &mut Vec<String>,
+    ) -> ServiceResult<Option<LensMap>> {
+        self.reader.lens_map(doc, galvo, grid, table, warnings)
     }
 }
 
@@ -116,6 +178,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         provenance: Vec::new(),
         warnings: Vec::new(),
         findings: Vec::new(),
+        shape: None,
         unresolved: vec![
             "sources.fiber.pulse_widths_ns (hardware range)".into(),
             "sources.diode.frequency_khz_min".into(),
@@ -772,7 +835,10 @@ pub(super) mod tests {
 
     #[test]
     fn a_failure_carries_what_the_folder_held() {
-        let notes = |error: ServiceError| super::super::findings::detach(&error.message);
+        let notes = |error: ServiceError| {
+            let (message, notes) = super::super::findings::detach(&error.message);
+            (message, notes.findings)
+        };
         // A laser that switches sources but has one file is missing a file.
         let (message, found) = notes(read(&[("lcsparam.cfg", one(3, true, true))]).unwrap_err());
         assert_eq!(
@@ -824,5 +890,57 @@ pub(super) mod tests {
         // A file that does not read as a height table is left out.
         fs::write(camera.join(HEIGHT_TABLE_FILE), "[HCALIB]\nPointCount=0\n").unwrap();
         assert!(height_table(root.path()).is_none());
+    }
+
+    #[test]
+    fn the_setup_shape_names_types_and_groups_but_no_values() {
+        let mut red = settings(3, 110.0, true, true);
+        red["__SERIALIZE__INFORMATION__"] = json!({"version": "2.4.1"});
+        let draft = read(&[
+            ("lcsparam.cfg", settings(0, 110.0, true, true)),
+            ("lcsparam_red.cfg", red),
+        ])
+        .unwrap();
+        let shape = draft.shape.unwrap();
+        assert_eq!(shape.board_name, None);
+        let files: Vec<_> = shape
+            .files
+            .iter()
+            .map(|file| (file.name.as_str(), file.laser_type, file.groups.clone()))
+            .collect();
+        assert_eq!(
+            files,
+            [
+                (
+                    "lcsparam.cfg",
+                    Some(0),
+                    vec!["co2Par".to_owned(), "mopaPar".to_owned()]
+                ),
+                (
+                    "lcsparam_red.cfg",
+                    Some(3),
+                    vec!["co2Par".to_owned(), "mopaPar".to_owned()]
+                ),
+            ]
+        );
+        assert_eq!(shape.files[0].serializer_info, None);
+        assert_eq!(
+            shape.files[1].serializer_info.as_deref(),
+            Some(r#"{"version":"2.4.1"}"#)
+        );
+        // Names and types only: no power curve, no field size, no version.
+        assert_eq!(
+            shape.signature(),
+            "bsl1;board=-;lcsparam.cfg=0:co2Par,mopaPar;lcsparam_red.cfg=3:co2Par,mopaPar;"
+        );
+    }
+
+    #[test]
+    fn a_board_name_cannot_break_the_signature() {
+        let shape = beambench_common::onboarding::BslSetupShape {
+            board_name: Some("A;b=c:d\u{7}é".into()),
+            files: Vec::new(),
+        };
+        assert_eq!(shape.signature(), "bsl1;board=A_b_c_d__;");
     }
 }

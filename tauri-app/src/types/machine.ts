@@ -452,6 +452,22 @@ export interface BslSetupDraft {
   warnings: string[];
   /** What the settings folder held, for a bug report. Passed back unchanged. */
   findings?: string[];
+  /** What kind of laser the files that were read describe. Passed back unchanged. */
+  shape?: BslSetupShape | null;
+}
+
+/** One settings file of a galvo laser with a BSL board, by its names only. */
+export interface BslShapeFile {
+  name: string;
+  laser_type?: number | null;
+  groups: string[];
+  serializer_info?: string | null;
+}
+
+/** What kind of galvo laser a BSL board is in, from the settings files read. */
+export interface BslSetupShape {
+  board_name?: string | null;
+  files: BslShapeFile[];
 }
 
 export type ControllerConnectionResult =

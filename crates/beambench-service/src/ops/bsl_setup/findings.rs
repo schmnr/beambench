@@ -6,11 +6,27 @@
 //! one describes, and which inputs and outputs the laser's own software has
 //! switched on. Names and settings only. Nothing here copies a file, a
 //! correction table or a power curve.
+use crate::error::ServiceResult;
+use beambench_common::onboarding::{BslSetupShape, BslShapeFile};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
 
-/// The settings files setup reads, one for each laser source.
-const FILES: [&str; 2] = ["lcsparam.cfg", "lcsparam_red.cfg"];
+/// What a read noted, carried with a draft or behind a failure's message.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Notes {
+    #[serde(default)]
+    pub findings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<BslSetupShape>,
+}
+
+/// One settings file as setup met it: `None` when it is not there.
+pub(super) type Doc<'a> = (&'a str, Option<ServiceResult<Value>>);
+
+/// The longest software version kept from a settings file.
+const MAX_SERIALIZER_INFO: usize = 200;
+
 /// Starts the line that carries the notes behind the message of a failure.
 /// The reader runs in a program of its own, and that program's error text is
 /// all that comes back from it.
@@ -129,14 +145,54 @@ fn describe(doc: &Value) -> String {
     parts.join(", ")
 }
 
+/// The settings groups of a source, by the software's own names, sorted.
+fn groups(doc: &Value) -> Vec<String> {
+    let mut groups: Vec<String> = doc
+        .pointer("/lmcPars/params/0/laserParam")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, value)| value.is_object())
+        .take(MAX_NAMES)
+        .map(|(name, _)| plain(name))
+        .collect();
+    groups.sort();
+    groups
+}
+
+/// What kind of laser the files that were read describe: names, laser types
+/// and groups, never a value. No file read gives no shape.
+pub(super) fn shape(docs: &[Doc]) -> Option<BslSetupShape> {
+    let files: Vec<BslShapeFile> = docs
+        .iter()
+        .filter_map(|(name, doc)| match doc {
+            Some(Ok(doc)) => Some(BslShapeFile {
+                name: plain(name),
+                laser_type: doc
+                    .pointer("/lmcPars/params/0/laserParam/laserType")
+                    .and_then(Value::as_u64)
+                    .and_then(|kind| u32::try_from(kind).ok()),
+                groups: groups(doc),
+                serializer_info: doc.get("__SERIALIZE__INFORMATION__").map(|info| {
+                    info.to_string()
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(MAX_SERIALIZER_INFO)
+                        .collect()
+                }),
+            }),
+            _ => None,
+        })
+        .collect();
+    (!files.is_empty()).then_some(BslSetupShape {
+        board_name: None,
+        files,
+    })
+}
+
 /// Note what the settings folder holds. Never fails: what cannot be read is
-/// itself a note. `has` says whether a settings file is there and `read`
-/// gives it as JSON, or says why it could not.
-pub(super) fn survey(
-    root: &Path,
-    has: &dyn Fn(&Path) -> bool,
-    read: &dyn Fn(&Path) -> Result<Value, String>,
-) -> Vec<String> {
+/// itself a note. `docs` are the settings files as setup met them.
+pub(super) fn survey(root: &Path, docs: &[Doc]) -> Vec<String> {
     let config = root.join("config");
     let mut names: Vec<String> = std::fs::read_dir(&config)
         .into_iter()
@@ -163,15 +219,11 @@ pub(super) fn survey(
             String::new()
         }
     ))];
-    for file in FILES {
-        let path = config.join(file);
-        let note = if !has(&path) {
-            "not there".to_owned()
-        } else {
-            match read(&path) {
-                Ok(doc) => describe(&doc),
-                Err(error) => format!("could not be read: {error}"),
-            }
+    for (file, doc) in docs {
+        let note = match doc {
+            None => "not there".to_owned(),
+            Some(Ok(doc)) => describe(doc),
+            Some(Err(error)) => format!("could not be read: {}", error.message),
         };
         found.push(clip(&format!("{file}: {note}")));
     }
@@ -179,11 +231,11 @@ pub(super) fn survey(
 }
 
 /// Put the notes behind the message of a failure.
-pub(super) fn attach(message: &str, findings: &[String]) -> String {
-    if findings.is_empty() {
+pub(crate) fn attach(message: &str, notes: &Notes) -> String {
+    if notes.findings.is_empty() && notes.shape.is_none() {
         return message.to_owned();
     }
-    match serde_json::to_string(findings) {
+    match serde_json::to_string(notes) {
         Ok(line) => format!("{message}{MARK}{line}"),
         Err(_) => message.to_owned(),
     }
@@ -191,13 +243,13 @@ pub(super) fn attach(message: &str, findings: &[String]) -> String {
 
 /// Take the notes out of a message again: the message as its reader should
 /// see it, and the notes.
-pub(super) fn detach(message: &str) -> (String, Vec<String>) {
+pub(crate) fn detach(message: &str) -> (String, Notes) {
     let Some(at) = message.rfind(MARK) else {
-        return (message.to_owned(), Vec::new());
+        return (message.to_owned(), Notes::default());
     };
     let line = &message[at + MARK.len()..];
     let (line, rest) = line.split_once('\n').unwrap_or((line, ""));
-    match serde_json::from_str::<Vec<String>>(line.trim()) {
+    match serde_json::from_str::<Notes>(line.trim()) {
         Ok(findings) => {
             let rest = rest.trim();
             let mut text = message[..at].trim_end().to_owned();
@@ -207,7 +259,7 @@ pub(super) fn detach(message: &str) -> (String, Vec<String>) {
             }
             (text, findings)
         }
-        Err(_) => (message.to_owned(), Vec::new()),
+        Err(_) => (message.to_owned(), Notes::default()),
     }
 }
 
@@ -251,13 +303,18 @@ mod tests {
             "extMarkerPar": {"axisZParExt": {"setting": {"axisEnable": false, "axisId": 0}}},
         });
 
-        let found = survey(root.path(), &|_| true, &|file| {
-            if file.ends_with("lcsparam.cfg") {
-                Ok(doc.clone())
-            } else {
-                Err("made-up failure\nsecond line".to_owned())
-            }
-        });
+        let found = survey(
+            root.path(),
+            &[
+                ("lcsparam.cfg", Some(Ok(doc.clone()))),
+                (
+                    "lcsparam_red.cfg",
+                    Some(Err(crate::error::ServiceError::invalid_input(
+                        "made-up failure\nsecond line",
+                    ))),
+                ),
+            ],
+        );
 
         assert_eq!(
             found,
@@ -283,8 +340,7 @@ mod tests {
     fn a_folder_that_is_not_there_is_a_note_too() {
         let found = survey(
             Path::new("/made-up/missing"),
-            &|file| file.is_file(),
-            &|_| unreachable!("a file that is not there is not read"),
+            &[("lcsparam.cfg", None), ("lcsparam_red.cfg", None)],
         );
         assert_eq!(
             found,
@@ -298,7 +354,10 @@ mod tests {
 
     #[test]
     fn notes_travel_behind_a_message_and_come_off_again() {
-        let notes = vec!["one \"quoted\" note".to_owned(), "two".to_owned()];
+        let notes = Notes {
+            findings: vec!["one \"quoted\" note".to_owned(), "two".to_owned()],
+            shape: None,
+        };
         let sent = attach("Unsupported laser mode 1.", &notes);
         assert_eq!(
             detach(&sent),
@@ -313,10 +372,10 @@ mod tests {
                 notes
             )
         );
-        assert_eq!(attach("Plain.", &[]), "Plain.");
-        assert_eq!(detach("Plain."), ("Plain.".to_owned(), Vec::new()));
+        assert_eq!(attach("Plain.", &Notes::default()), "Plain.");
+        assert_eq!(detach("Plain."), ("Plain.".to_owned(), Notes::default()));
         // A line that only looks like notes is left where it is.
         let odd = "Message\n#found not json";
-        assert_eq!(detach(odd), (odd.to_owned(), Vec::new()));
+        assert_eq!(detach(odd), (odd.to_owned(), Notes::default()));
     }
 }

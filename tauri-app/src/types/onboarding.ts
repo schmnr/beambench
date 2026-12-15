@@ -1,4 +1,4 @@
-import type { ControllerModel } from './machine';
+import type { BslSetupShape, ControllerModel } from './machine';
 
 export interface ObservedUsbInterface {
   number: number;
@@ -133,6 +133,7 @@ export interface RememberedLaser {
   wave_done: number;
   recordings_sent: string[];
   steps_passed: string[];
+  galvo_shape?: BslSetupShape | null;
 }
 
 export function usbDeviceItemKey(dev: ObservedUsbDevice): string {
