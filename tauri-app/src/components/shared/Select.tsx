@@ -31,6 +31,8 @@ interface SelectProps {
   hideLabel?: boolean;
   /** Let a long visible label (an object name) shrink and truncate; the trigger keeps its width. */
   truncateLabel?: boolean;
+  /** Let a long label wrap onto a second line instead of pushing the control out of a narrow column. */
+  wrapLabel?: boolean;
   /** Id of the element that describes the select (aria-describedby on the trigger). */
   describedBy?: string;
 }
@@ -70,7 +72,7 @@ function computePosition(trigger: HTMLElement, optionCount: number): CSSProperti
     : { ...base, top: rect.bottom + GAP };
 }
 
-export function Select({ label, value, options, onChange, disabled, selectClassName, testId, hideLabel, truncateLabel, describedBy }: SelectProps) {
+export function Select({ label, value, options, onChange, disabled, selectClassName, testId, hideLabel, truncateLabel, wrapLabel, describedBy }: SelectProps) {
   const baseId = useId();
   const labelId = `${baseId}-label`;
   const listId = `${baseId}-list`;
@@ -292,7 +294,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
     <div className={`flex min-h-8 items-center justify-between gap-3 text-xs${truncateLabel ? ' min-w-0 flex-1' : ''}`}>
       <span
         id={labelId}
-        className={hideLabel ? 'sr-only' : truncateLabel ? 'min-w-0 truncate text-bb-text-muted' : 'shrink-0 text-bb-text-muted'}
+        className={hideLabel ? 'sr-only' : truncateLabel ? 'min-w-0 truncate text-bb-text-muted' : wrapLabel ? 'min-w-0 [overflow-wrap:anywhere] text-bb-text-muted' : 'shrink-0 text-bb-text-muted'}
         onClick={() => triggerRef.current?.focus()}
       >
         {label}
@@ -315,7 +317,7 @@ export function Select({ label, value, options, onChange, disabled, selectClassN
           onMouseEnter={() => setTriggerCutOff(overflows(shownRef.current))}
           onFocus={() => setTriggerCutOff(overflows(shownRef.current))}
           style={selectClassName ? undefined : { minWidth: '6rem' }}
-          className={`${selectClassName ?? ''} ${truncateLabel ? 'shrink-0 ' : ''}inline-flex h-bb-control items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50`}
+          className={`${selectClassName ?? ''} ${truncateLabel || wrapLabel ? 'shrink-0 ' : ''}inline-flex h-bb-control items-center justify-between gap-1.5 rounded-bb-control bg-bb-surface-2 pl-2.5 pr-2 text-left text-label text-bb-text shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))] transition-colors hover:bg-bb-surface-3 disabled:cursor-not-allowed disabled:opacity-50`}
         >
           {/* Every label is stacked in one cell so the trigger is as wide as the longest and never clips. */}
           <span className="grid min-w-0 flex-1">

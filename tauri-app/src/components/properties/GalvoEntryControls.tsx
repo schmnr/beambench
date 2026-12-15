@@ -97,7 +97,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
 
   const fields = (
     <>
-      <Select
+      <Select wrapLabel
         label={t('dialog.preview.galvo_source')}
         value={sourceValue}
         options={sourceOptions}
@@ -110,7 +110,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
       {bsl && source?.default_frequency_khz != null && (
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
-            <NumberInput label={t('dialog.preview.galvo_frequency')}
+            <NumberInput wrapLabel label={t('dialog.preview.galvo_frequency')}
               value={frequency ?? source.default_frequency_khz}
               min={source.frequency_khz_min} max={source.frequency_khz_max} step={0.1} commit="blur"
               inputWidthClassName={fieldWidthClassName}
@@ -127,7 +127,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
         </div>
       )}
       {bsl && (Boolean(widths?.length) || width != null) && (
-        <Select
+        <Select wrapLabel
           label={t('dialog.preview.galvo_pulse_width')}
           value={widthValue}
           options={widthOptions}
