@@ -1,10 +1,15 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { G3FramePreview } from '../G3FramePreview';
 import { machineService } from '../../../services/machineService';
+import { useMachineStore } from '../../../stores/machineStore';
 
 vi.mock('../../../services/machineService', () => ({ machineService: { previewG3Frame: vi.fn() } }));
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+  useMachineStore.setState({ frameMode: 'rectangular', bslFrame: null, framed: null, frameNotice: null });
+});
 
 it('frames the open project and keeps Finish available while the controller is busy', async () => {
   let finish!: () => void;
@@ -15,7 +20,7 @@ it('frames the open project and keeps Finish available while the controller is b
   ui.rerender(<G3FramePreview ready={false} projectId="paper" stop={stop} />);
   fireEvent.click(screen.getByRole('button', { name: 'Finish Framing' }));
   expect(stop).toHaveBeenCalledExactlyOnceWith('Framing stopped');
-  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rectangular');
+  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rectangular', expect.any(String));
   expect((await screen.findByRole('button', { name: 'Frame' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
@@ -32,7 +37,7 @@ it('frames around the outline of the design when Outline is chosen', async () =>
   render(<G3FramePreview ready projectId="paper" stop={vi.fn()} />);
   fireEvent.click(screen.getByRole('radio', { name: 'Outline' }));
   fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
-  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rubber_band');
+  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rubber_band', expect.any(String));
   expect((await screen.findByRole('radio', { name: 'Outline' })).getAttribute('aria-checked')).toBe('true');
 });
 
@@ -42,7 +47,7 @@ it('traces the real edges of the design when Trace is chosen', async () => {
   expect(screen.getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Box', 'Outline', 'Trace']);
   fireEvent.click(screen.getByRole('radio', { name: 'Trace' }));
   fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
-  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'contour');
+  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'contour', expect.any(String));
   expect((await screen.findByRole('radio', { name: 'Trace' })).getAttribute('aria-checked')).toBe('true');
 });
 
@@ -57,4 +62,22 @@ it('draws Frame and Finish Framing in the default button tone, like the gantry F
   expect(isDefaultTone(screen.getByRole('button', { name: 'Finish Framing' }))).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Finish Framing' }));
   await screen.findByRole('button', { name: 'Frame' });
+});
+
+it('keeps the shape choice open while framing, and shows why the frame could not follow', async () => {
+  let finish!: () => void;
+  vi.mocked(machineService.previewG3Frame).mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+  const ui = render(<G3FramePreview ready projectId="paper" stop={vi.fn(async () => { finish(); })} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
+  await screen.findByRole('button', { name: 'Finish Framing' });
+  fireEvent.click(screen.getByRole('radio', { name: 'Trace' }));
+  expect(useMachineStore.getState().frameMode).toBe('contour');
+  act(() => useMachineStore.getState().setFrameNotice('Outside the field'));
+  expect(screen.getByRole('alert').textContent).toBe('Outside the field');
+  // The panel can close and open again without losing the frame.
+  ui.unmount();
+  render(<G3FramePreview ready={false} projectId="paper" stop={vi.fn(async () => { finish(); })} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Finish Framing' }));
+  await screen.findByRole('button', { name: 'Frame' });
+  expect(useMachineStore.getState().frameNotice).toBeNull();
 });

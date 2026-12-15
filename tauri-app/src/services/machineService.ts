@@ -284,8 +284,17 @@ export const machineService = {
     return invoke<void>('center_g3_mirrors');
   },
 
-  async previewG3Frame(projectId: string, frameMode: FrameMode = 'rectangular') {
-    return invoke<void>('preview_g3_frame', { projectId, frameMode });
+  /** A frame given an id follows the artwork through `updateBslFrame`. */
+  async previewG3Frame(projectId: string, frameMode: FrameMode = 'rectangular', frameId?: string) {
+    return invoke<void>('preview_g3_frame', { projectId, frameMode, frameId });
+  },
+
+  /**
+   * Have a running BSL frame trace the open project as it is now. False when
+   * its outline has not changed; a refused outline leaves the frame as it is.
+   */
+  async updateBslFrame(frameId: string, projectId: string, frameMode: FrameMode) {
+    return invoke<boolean>('update_bsl_frame', { frameId, projectId, frameMode });
   },
 
   async rehearseBslFrame() {
@@ -493,6 +502,20 @@ export const machineService = {
       laserOnOverride,
       feedRate,
     });
+  },
+
+  /**
+   * Have a continuous galvo frame trace the open project as it is now, from
+   * its next lap. False when its outline has not changed; a refused outline
+   * leaves the frame as it is.
+   */
+  async updateFrame(
+    frameId: string,
+    frameMode: FrameMode,
+    selectedObjectIds?: string[],
+    feedRate?: number,
+  ): Promise<boolean> {
+    return invoke<boolean>('update_frame', { frameId, frameMode, selectedObjectIds, feedRate });
   },
 
   async setFeedOverride(action: OverrideAction): Promise<void> {

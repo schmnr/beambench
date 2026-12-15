@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A galvo frame now follows the artwork while it runs. Nudge, move, resize
+  or rotate the design, or pick another frame shape, and the positioning
+  light traces the new outline without stopping the frame. Arrow keys update
+  as you tap, and a drag updates when you let go. If the new outline would
+  leave the field, the frame keeps tracing the last one and says why under
+  the button. Opening another project stops the frame. On JCZ controllers
+  this needs Frame continuously switched on in the machine profile. A frame
+  that is not touched is sent exactly as before. Not yet confirmed on a
+  physical laser.
 - Lasers with the same BSL galvo board as the Gweike G3, such as the ACMER PM
   fiber lasers, can now be set up and connected even when their board does
   not call itself SEA-LASER. **Set up Gweike G3** is now **Set up galvo

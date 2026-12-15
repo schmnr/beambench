@@ -273,7 +273,11 @@ function LocalLaserPanel() {
   const optimizationSnapshotRef = useRef<ProjectOptimization>(
     cloneOptimization(projectOptimization),
   );
-  const [chosenFrameMode, setFrameMode] = useState<FrameMode>('rectangular');
+  // The shape lives in the store: a running galvo frame follows a change to
+  // it, whichever panels are open.
+  const chosenFrameMode = useMachineStore((s) => s.frameMode);
+  const setFrameMode = useMachineStore((s) => s.setFrameMode);
+  const frameNotice = useMachineStore((s) => s.frameNotice);
   const [startInFlight, setStartInFlight] = useState(false);
   const [preflightActionBusy, setPreflightActionBusy] = useState(false);
   const [preflightOnly, setPreflightOnly] = useState(false);
@@ -359,6 +363,8 @@ function LocalLaserPanel() {
     jobProgress?.state === 'running' ||
     jobProgress?.state === 'paused';
   const continuousFrame = isJobActive ? jobProgress?.continuous_frame : undefined;
+  // A frame the JCZ driver repeats follows the artwork while it runs.
+  const liveFrame = laserOffFrameOnly && isGalvo && continuousFrame !== undefined;
   const canStart =
     capabilities?.can_run_job === true &&
     sessionState === 'ready' &&
@@ -595,6 +601,46 @@ function LocalLaserPanel() {
     : wide
       ? 'flex flex-col'
       : 'flex flex-col [&+&]:shadow-[inset_0_1px_0_rgb(var(--bb-border))]';
+  const frameModeControl = (disabled: boolean) => (
+    <div data-testid="frame-mode-toggle" className="min-w-[124px] shrink-0">
+      <SegmentedControl
+        label={t('panels.machine.laser.frame_mode')}
+        value={frameMode}
+        onChange={setFrameMode}
+        disabled={disabled}
+        options={[
+          {
+            value: FRAME_MODE_RECTANGULAR,
+            label: (
+              <Tooltip label={t('panels.machine.laser.rectangular_frame')}>
+                <span>{t('panels.machine.laser.frame_mode_rect')}</span>
+              </Tooltip>
+            ),
+          },
+          {
+            value: FRAME_MODE_RUBBER_BAND,
+            label: (
+              <Tooltip label={t('panels.machine.laser.rubber_band_frame')}>
+                <span>{t('panels.machine.laser.frame_mode_hull')}</span>
+              </Tooltip>
+            ),
+          },
+          ...(isGalvo
+            ? [
+                {
+                  value: FRAME_MODE_CONTOUR,
+                  label: (
+                    <Tooltip label={t('panels.machine.laser.trace_frame')}>
+                      <span>{t('panels.machine.laser.frame_mode_trace')}</span>
+                    </Tooltip>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+    </div>
+  );
   const frameButtonTone: ButtonTone = laserOnFramingArmed ? 'danger' : frameConfirm ? 'caution' : 'default';
   const anchorLabels = Object.fromEntries(
     Object.entries(ANCHOR_TITLE_KEYS).map(([anchor, key]) => [anchor, t(key)]),
@@ -786,15 +832,23 @@ function LocalLaserPanel() {
         {((isConnected && continuousFrame) || showFrameControls) && (
           <PlainSection galvo={isGalvo} title={t('panels.machine.laser.frame')}>
         {isConnected && continuousFrame && (
-          <Button
-            data-testid="frame-button"
-            disabled={continuousFrame.finishing || jobProgress?.state === 'paused'}
-            onClick={() => void finishFraming(continuousFrame.id)}
-          >
-            {continuousFrame.finishing
-              ? t('panels.machine.laser.finishing_frame')
-              : t('panels.machine.laser.finish_framing')}
-          </Button>
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              data-testid="frame-button"
+              fill={liveFrame}
+              disabled={continuousFrame.finishing || jobProgress?.state === 'paused'}
+              onClick={() => void finishFraming(continuousFrame.id)}
+            >
+              {continuousFrame.finishing
+                ? t('panels.machine.laser.finishing_frame')
+                : t('panels.machine.laser.finish_framing')}
+            </Button>
+            {/* A galvo frame follows the artwork and the shape chosen here. */}
+            {liveFrame && frameModeControl(continuousFrame.finishing)}
+            {liveFrame && frameNotice && (
+              <p role="alert" className="basis-full text-bb-warning-fg">{frameNotice}</p>
+            )}
+          </div>
         )}
 
         {showFrameControls && (
@@ -822,44 +876,7 @@ function LocalLaserPanel() {
                     ? t('panels.machine.laser.frame_laser_on')
                     : t('panels.machine.laser.frame')}
               </Button>
-              <div data-testid="frame-mode-toggle" className="min-w-[124px] shrink-0">
-                <SegmentedControl
-                  label={t('panels.machine.laser.frame_mode')}
-                  value={frameMode}
-                  onChange={setFrameMode}
-                  disabled={!canFrame}
-                  options={[
-                    {
-                      value: FRAME_MODE_RECTANGULAR,
-                      label: (
-                        <Tooltip label={t('panels.machine.laser.rectangular_frame')}>
-                          <span>{t('panels.machine.laser.frame_mode_rect')}</span>
-                        </Tooltip>
-                      ),
-                    },
-                    {
-                      value: FRAME_MODE_RUBBER_BAND,
-                      label: (
-                        <Tooltip label={t('panels.machine.laser.rubber_band_frame')}>
-                          <span>{t('panels.machine.laser.frame_mode_hull')}</span>
-                        </Tooltip>
-                      ),
-                    },
-                    ...(isGalvo
-                      ? [
-                          {
-                            value: FRAME_MODE_CONTOUR,
-                            label: (
-                              <Tooltip label={t('panels.machine.laser.trace_frame')}>
-                                <span>{t('panels.machine.laser.frame_mode_trace')}</span>
-                              </Tooltip>
-                            ),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-              </div>
+              {frameModeControl(!canFrame)}
             </div>
             <NumberInput
               label={labelWithUnit(t('panels.machine.laser.frame_speed'), speedUnitLabel(displayUnit, speedTimeUnit))}

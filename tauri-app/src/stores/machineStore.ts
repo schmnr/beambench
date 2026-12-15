@@ -231,6 +231,19 @@ export function resetSuppressedProfileEvents() {
   suppressedProfileEvents.clear();
 }
 
+/** What a running frame goes around, as the laser panel last asked for it. */
+export interface FramedInputs {
+  /** The frame these belong to, once it runs. No other frame is ever asked to follow them. */
+  frameId: string | null;
+  /** The project the frame was started on. It never changes while the frame runs. */
+  projectId: string | null;
+  project: Project | null;
+  mode: FrameMode;
+  /** The objects framed, or null for the whole job. */
+  selection: string[] | null;
+  speed: number;
+}
+
 interface MachineStoreState {
   // Connection
   sessionState: SessionState;
@@ -267,6 +280,14 @@ interface MachineStoreState {
 
   // Job options
   frameSelectedOnly: boolean;
+  /** The frame shape chosen in the laser panel. */
+  frameMode: FrameMode;
+  /** The frame the BSL driver is tracing for the laser panel, until it stops. */
+  bslFrame: { id: string; projectId: string } | null;
+  /** What the running frame was last asked to trace. */
+  framed: FramedInputs | null;
+  /** Why the running frame could not follow the last change to the artwork. */
+  frameNotice: string | null;
 
   // UI state
   loading: boolean;
@@ -318,6 +339,11 @@ interface MachineStoreState {
   resumeJob: () => Promise<void>;
   cancelJob: () => Promise<void>;
   finishFraming: (frameId: string) => Promise<void>;
+  setFrameMode: (mode: FrameMode) => void;
+  /** Trace the open project with the BSL driver until Stop. Rejects when it cannot start. */
+  startBslFrame: (projectId: string) => Promise<void>;
+  setFramed: (framed: FramedInputs | null) => void;
+  setFrameNotice: (notice: string | null) => void;
   loadProfiles: () => Promise<void>;
   saveProfile: (profile: MachineProfile) => Promise<void>;
   deleteProfile: (profileId: string) => Promise<void>;
@@ -371,6 +397,10 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     completed_at: null,
   },
   frameSelectedOnly: false,
+  frameMode: 'rectangular',
+  bslFrame: null,
+  framed: null,
+  frameNotice: null,
   loading: false,
   error: null,
   showPreflightDialog: false,
@@ -1047,20 +1077,40 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     const frameProject = useProjectStore.getState().project;
     const generation = connectionGeneration;
     const stopGeneration = get().emergencyStopGeneration;
-    set({ loading: true, error: null, activeJobPurpose: 'frame', lastJobFailure: null });
+    const speed = useUiStore.getState().moveWindowJogFeedRateMmMin;
+    set({
+      loading: true,
+      error: null,
+      activeJobPurpose: 'frame',
+      lastJobFailure: null,
+      frameNotice: null,
+      framed: {
+        frameId: null,
+        projectId: frameProject?.metadata.project_id ?? null,
+        project: frameProject,
+        mode: frameMode ?? 'rectangular',
+        selection: selectedObjectIds ?? null,
+        speed,
+      },
+    });
     try {
       const progress = await machineService.frameJob(
         frameMode,
         selectedObjectIds,
         laserOnOverride,
-        useUiStore.getState().moveWindowJogFeedRateMmMin,
+        speed,
       );
       if (!isCurrentConnection(generation)) return null;
       if (get().emergencyStopGeneration !== stopGeneration) {
         set({ loading: false });
         return null;
       }
-      set({ jobProgress: progress, loading: false });
+      const framed = get().framed;
+      set({
+        jobProgress: progress,
+        loading: false,
+        framed: framed && { ...framed, frameId: progress.continuous_frame?.id ?? null },
+      });
       useNotificationStore
         .getState()
         .push(
@@ -1072,7 +1122,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       return progress;
     } catch (e) {
       const msg = backendErrorMessage(e);
-      set({ error: msg, loading: false, activeJobPurpose: null });
+      set({ error: msg, loading: false, activeJobPurpose: null, framed: null });
       const projectStore = useProjectStore.getState();
       const { profiles, activeProfileId } = get();
       const activeProfile = profiles.find((profile) => profile.id === activeProfileId);
@@ -1146,6 +1196,33 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       await machineService.finishFraming(frameId);
     } catch (e) {
       notifyError(backendErrorMessage(e));
+    }
+  },
+
+  setFrameMode: (frameMode) => set({ frameMode }),
+  setFramed: (framed) => set({ framed }),
+  setFrameNotice: (frameNotice) => set({ frameNotice }),
+
+  startBslFrame: async (projectId) => {
+    if (get().bslFrame) return;
+    const frame = { id: crypto.randomUUID(), projectId };
+    const mode = get().frameMode;
+    set({
+      bslFrame: frame,
+      frameNotice: null,
+      framed: {
+        frameId: frame.id,
+        projectId,
+        project: useProjectStore.getState().project,
+        mode,
+        selection: null,
+        speed: 0,
+      },
+    });
+    try {
+      await machineService.previewG3Frame(projectId, mode, frame.id);
+    } finally {
+      if (get().bslFrame === frame) set({ bslFrame: null, framed: null, frameNotice: null });
     }
   },
 

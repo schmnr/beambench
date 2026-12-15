@@ -890,6 +890,39 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(within(mode()).getByRole('radio', { name: 'Box' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  it('a continuous galvo frame keeps its shape choice and shows why it could not follow the artwork', async () => {
+    const framing = (driver: 'jcz_galvo' | 'grbl'): Fixture => () => {
+      connectedIdle();
+      useProjectStore.setState({ project: makeProject({ start_from: 'absolute_coords' }) });
+      useMachineStore.setState({
+        controllerSelection: { mode: 'known_driver', driver },
+        activeProfileId: 'laser',
+        profiles: [makeMachineProfile({
+          id: 'laser',
+          ...(driver === 'jcz_galvo' ? {
+            firmware_type: 'jcz',
+            galvo: { field_width_mm: 110, field_height_mm: 110, sources: [{ id: 'fiber', name: 'Fiber' }] } as never,
+          } : {}),
+        })],
+        jobProgress: makeJobProgress({ state: 'running', continuous_frame: { id: 'f1', finishing: false } }),
+        frameNotice: 'Outside the field',
+      });
+    };
+    await renderLaser(framing('jcz_galvo'));
+    expect(screen.getByRole('button', { name: 'Finish Framing' })).toBeTruthy();
+    const mode = within(screen.getByTestId('frame-mode-toggle')).getByRole('radiogroup', { name: 'Frame shape' });
+    fireEvent.click(within(mode).getByRole('radio', { name: 'Outline' }));
+    expect(useMachineStore.getState().frameMode).toBe('rubber_band');
+    expect(screen.getByRole('alert').textContent).toBe('Outside the field');
+    cleanup();
+
+    // A moving head finishes the lap it is on: nothing to choose meanwhile.
+    await renderLaser(framing('grbl'));
+    expect(screen.getByRole('button', { name: 'Finish Framing' })).toBeTruthy();
+    expect(screen.queryByTestId('frame-mode-toggle')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('galvoG3: lift buttons keep their names, Frame has the default tone like the gantry Frame, no native titles', async () => {
     await renderLaser(galvoG3);
     const focus = screen.getByRole('region', { name: 'Focus' });

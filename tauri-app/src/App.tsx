@@ -56,6 +56,7 @@ import { localizeBackendMessage, localizeImportWarning, wrapBackendError } from 
 import { useEventListener } from './hooks/useEventListener';
 import { useAutosave } from './hooks/useAutosave';
 import { useMachinePolling } from './hooks/useMachinePolling';
+import { useLiveFraming } from './hooks/useLiveFraming';
 import { useRemoteHostPolling } from './hooks/useRemoteHostPolling';
 import { persistenceService } from './services/persistenceService';
 import { showAdditionalLaserWindowNoticeOnce } from './services/laserWindowNotice';
@@ -596,6 +597,7 @@ function App() {
 
   useAutosave();
   useMachinePolling();
+  useLiveFraming();
   useRemoteHostPolling();
 
   useEffect(() => {

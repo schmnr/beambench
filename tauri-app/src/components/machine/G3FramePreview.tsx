@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Scan, Square } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
-import { machineService } from '../../services/machineService';
+import { useMachineStore } from '../../stores/machineStore';
 import type { FrameMode } from '../../types/machine';
 import { Button } from '../shared/Button';
 import { SegmentedControl } from '../shared/SegmentedControl';
@@ -26,38 +26,35 @@ interface G3FramePreviewProps {
 
 export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) {
   const { t } = useTranslation();
-  const inFlight = useRef(false);
-  const [framing, setFraming] = useState(false);
-  const [mode, setMode] = useState<FrameMode>('rectangular');
+  // The frame and its shape live in the store: the frame keeps running, and
+  // keeps following the artwork, while this panel is closed.
+  const framing = useMachineStore((s) => s.bslFrame !== null);
+  const mode = useMachineStore((s) => s.frameMode);
+  const setMode = useMachineStore((s) => s.setFrameMode);
+  const startFrame = useMachineStore((s) => s.startBslFrame);
+  const notice = useMachineStore((s) => s.frameNotice);
   const [error, setError] = useState('');
   const fail = (e: unknown) => setError(localizeBackendMessage(backendErrorMessage(e)));
-  async function preview() {
-    if (inFlight.current || !ready) return;
-    inFlight.current = true;
+  function preview() {
+    if (framing || !ready) return;
     setError('');
-    setFraming(true);
-    try {
-      await machineService.previewG3Frame(projectId, mode);
-    } catch (e) {
-      fail(e);
-    } finally {
-      inFlight.current = false;
-      setFraming(false);
-    }
+    startFrame(projectId).catch(fail);
   }
   return <>
     <Button fill wrap disabled={!ready && !framing}
       icon={framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
-      onClick={() => { if (framing) void stop(t('panels.machine.laser.framing_stopped')).catch(fail); else void preview(); }}>
+      onClick={() => { if (framing) void stop(t('panels.machine.laser.framing_stopped')).catch(fail); else preview(); }}>
       {framing ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}
     </Button>
     <div data-testid="g3-frame-mode-toggle" className="shrink-0">
-      <SegmentedControl label={t('panels.machine.laser.frame_mode')} value={mode} onChange={setMode} disabled={framing}
+      <SegmentedControl label={t('panels.machine.laser.frame_mode')} value={mode} onChange={setMode}
         options={SHAPES.map(({ value, word, title }) => ({
           value,
           label: <Tooltip label={t(title)}><span>{t(word)}</span></Tooltip>,
         }))} />
     </div>
-    {error && <p role="alert" className="order-last basis-full text-bb-warning-fg">{error}</p>}
+    {(error || notice) && (
+      <p role="alert" className="order-last basis-full text-bb-warning-fg">{error || notice}</p>
+    )}
   </>;
 }
