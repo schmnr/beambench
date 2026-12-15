@@ -8,8 +8,12 @@ checkout on `main`, committed and pushed to `origin/main`.
   then land tested work on `main` without waiting for GitHub's checks: push a
   fast-forward, or open a pull request and squash-merge it. Keep history
   linear. Never force-push `main`.
-- GitHub's checks run on `main` after each push. Look at the result
-  afterwards. A red run on `main` is a defect to fix before other work.
+- GitHub's checks run on `main` after each push, and a newer push cancels
+  the run for an older one. Only the session whose push is newest on `main`
+  looks at the result; a session whose push was followed by another's has
+  nothing to wait for. A red run on `main` blocks the next release. Fix it
+  soon, because a second failure can hide behind the first, but other work
+  may go on meanwhile.
 - All checks must be green on the release commit before a release is
   published. See `docs/releasing.md`.
 - Temporary branches are useful while work is underway. Remove them before
