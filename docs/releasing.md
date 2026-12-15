@@ -151,11 +151,13 @@ Check, sign and publish a catalog with:
 
 ```sh
 cd tauri-app
-npm run catalog:publish -- <catalog.json> --host <ssh host> --remote-dir <folder>
+BEAMBENCH_CATALOG_KEY_PATH=<private key file> \
+  npm run catalog:publish -- <catalog.json> --host <ssh host> --remote-dir <folder>
 ```
 
 The script refuses a catalog the app would read only in part, or whose serial
 is not above the live one. It asks before anything goes live, keeps the
 previous catalog on the server, and checks what the public address serves
 afterwards. The catalog that ships inside the app is
-`crates/beambench-service/assets/laser-catalog.json`.
+`crates/beambench-service/assets/laser-catalog.json`. Copy each published
+catalog into it, so the next release ships what is live.

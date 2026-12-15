@@ -31,7 +31,7 @@ Options:
 
 Environment:
   BEAMBENCH_CATALOG_KEY_PATH          The laser catalog private key file.
-  TAURI_SIGNING_PRIVATE_KEY_PASSWORD  Its password, if it has one.`);
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD  Its password, if it has one (empty when unset).`);
 }
 
 function fail(message) {
@@ -126,7 +126,11 @@ async function main() {
   try {
     const staged = join(work, 'catalog.json');
     copyFileSync(args.file, staged);
-    execFileSync('npx', ['tauri', 'signer', 'sign', '-f', key, staged], { cwd: APP_DIR, stdio: 'inherit' });
+    // Only the catalog key signs: never the app update key from this shell.
+    const signerEnv = { ...process.env, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? '' };
+    delete signerEnv.TAURI_SIGNING_PRIVATE_KEY;
+    delete signerEnv.TAURI_SIGNING_PRIVATE_KEY_PATH;
+    execFileSync('npx', ['tauri', 'signer', 'sign', '-f', key, staged], { cwd: APP_DIR, stdio: 'inherit', env: signerEnv });
     // The key in this release must accept the signature, or no app will.
     cli(['laser-catalog', 'verify', staged, `${staged}.sig`]);
 

@@ -19,9 +19,9 @@ use crate::context::ServiceContext;
 use crate::error::ServiceResult;
 use crate::persist::{laser_catalog_cache_path, write_json_atomic};
 
-/// The project's laser catalog public key. Empty until the key exists, and
-/// an empty key refuses every catalog.
-pub const CATALOG_PUBLIC_KEY: &str = "";
+/// The project's laser catalog public key. It is not the app update key.
+/// An empty key refuses every catalog.
+pub const CATALOG_PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVEQzREQkI3NEIyNzFBNDgKUldSSUdpZEx0OXZFWFM3Q2RsUlFwQjllVVFrdGVsRU1SV2NlVGZLTHpneE93UnMwWGdGMzdsc0sK";
 
 /// Where the catalog is published. Its signature is at the same address
 /// with `.sig` added.
