@@ -7201,6 +7201,77 @@ pub fn finish_framing(ctx: &ServiceContext, frame_id: uuid::Uuid) -> ServiceResu
     Ok(())
 }
 
+/// Have the continuous galvo frame `frame_id` trace the open project as it
+/// is now, from its next lap on. `false` when its outline has not changed.
+///
+/// The new outline goes through the planning and every check a frame start
+/// runs. One that is refused leaves the frame tracing the outline it has. A
+/// frame that is finishing, or that an emergency stop ended, is never
+/// started again from here.
+pub fn update_frame(
+    ctx: &ServiceContext,
+    frame_id: uuid::Uuid,
+    frame_mode: &str,
+    selected_object_ids: &[String],
+    feed_rate: Option<f64>,
+) -> ServiceResult<bool> {
+    let stopped = || ServiceError::invalid_state("Framing has stopped.");
+    let follows = |resources: &crate::job_lifecycle::JobResources| {
+        resources.continuous_frame_id == Some(frame_id)
+            && matches!(resources.repeat, Some(PreparedFrame::Jcz(_)))
+            && !ctx.shutting_down.load(Ordering::Acquire)
+            && ctx.emergency_stop_generation.load(Ordering::Acquire) == resources.estop_generation
+    };
+    if !follows(
+        &*ctx
+            .job_resources
+            .lock()
+            .map_err(|e| lock_err("job_resources", e))?,
+    ) {
+        return Err(stopped());
+    }
+    let frame_feed_rate = feed_rate.unwrap_or(DEFAULT_MOVE_FEED_RATE_MM_MIN);
+    require_positive_finite(frame_feed_rate, "feed_rate")?;
+    let project = planning::current_project(ctx)?;
+    let profile = active_profile(ctx)?;
+    require_absolute_coordinates_for_galvo(&project)?;
+    let subject = frame_subject(&project, selected_object_ids)?;
+    // A galvo frame is traced by the pointer with the source closed, always.
+    let (frame_plan, _) = plan_frame_motion(
+        ctx,
+        &project,
+        &profile,
+        frame_mode,
+        &subject,
+        0.0,
+        frame_feed_rate,
+    )?;
+    // The session lock is let go before the job's resources are taken: a
+    // tick takes them in that order while it holds the job.
+    let built = {
+        let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        let Some(session @ MachineSessionHandle::Jcz(jcz)) = session_lock.as_ref() else {
+            return Err(stopped());
+        };
+        let output_plan = controller_output_plan(ctx, &frame_plan, &project, session);
+        build_jcz_frame_job(&jcz.job_inputs(), &output_plan).map_err(ServiceError::invalid_state)?
+    };
+    let mut resources = ctx
+        .job_resources
+        .lock()
+        .map_err(|e| lock_err("job_resources", e))?;
+    if !follows(&resources) {
+        return Err(stopped());
+    }
+    if let Some(PreparedFrame::Jcz(traced)) = resources.repeat.as_ref()
+        && traced.job == built.job
+    {
+        return Ok(false);
+    }
+    resources.repeat = Some(PreparedFrame::Jcz(Box::new(built)));
+    Ok(true)
+}
+
 /// Which objects to include in frame job bounds and physical frame motion.
 fn frame_objects(
     project: &Project,
@@ -7698,87 +7769,46 @@ fn require_galvo_for_traced_frame(session: &MachineSessionHandle) -> ServiceResu
     .with_details(json!({ "kind": "frame_trace_galvo_only" })))
 }
 
-fn start_frame_with_policy(
-    ctx: &ServiceContext,
-    frame_mode: &str,
-    selected_object_ids: &[String],
-    laser_on_override: bool,
-    feed_rate: Option<f64>,
-    laser_off_once: bool,
-    expected_generation: Option<u64>,
-) -> ServiceResult<JobProgress> {
-    let estop_generation = expected_generation
-        .unwrap_or_else(|| ctx.emergency_stop_generation.load(Ordering::Acquire));
-    ensure_no_emergency_stop_since(ctx, estop_generation)?;
-    force_laser_fire_stop(ctx, "frame_start")?;
-    let frame_feed_rate = feed_rate.unwrap_or(DEFAULT_MOVE_FEED_RATE_MM_MIN);
-    require_positive_finite(frame_feed_rate, "feed_rate")?;
-    let sleep = crate::power::SleepGuard::acquire();
-    let job_lock = lock_job_unless_macro(ctx)?;
-    if ctx.shutting_down.load(Ordering::Acquire) {
-        return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
-    }
-    if job_lock.is_some() {
-        return Err(ServiceError::conflict(
-            "A job is already active. Cancel or wait for it to finish.",
-        ));
-    }
+/// What a frame goes around: the objects and the area they cover.
+struct FrameSubject {
+    physical_objects: Vec<beambench_core::ProjectObject>,
+    raw_bounds: Bounds,
+    physical_bounds: Bounds,
+}
 
-    // Rotary jobs start at the head, so a controller that cannot run them
-    // must say so before any placement or position message.
-    if active_profile(ctx)?.rotary_enabled {
-        let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-        if session_lock
-            .as_ref()
-            .is_some_and(|session| !matches!(session, MachineSessionHandle::Grbl(_)))
-        {
-            return Err(ServiceError::invalid_state(
-                "Rotary mode is currently supported only for GRBL-family G-code sessions",
-            ));
-        }
-    }
-
-    // Sync live machine position so CurrentPosition mode uses fresh data
-    planning::sync_current_position(ctx)?;
-
-    let project = planning::current_project(ctx)?;
-    let (bounds_objects, physical_objects) = frame_objects(&project, selected_object_ids)?;
+fn frame_subject(project: &Project, selected_object_ids: &[String]) -> ServiceResult<FrameSubject> {
+    let (bounds_objects, physical_objects) = frame_objects(project, selected_object_ids)?;
     let raw_bounds = if selected_object_ids.is_empty() {
-        calculate_job_origin_bounds(&project).unwrap_or_else(|| bounds_of(&physical_objects))
+        calculate_job_origin_bounds(project).unwrap_or_else(|| bounds_of(&physical_objects))
     } else {
         bounds_of(&bounds_objects)
     };
     let physical_bounds = world_bounds_of(&physical_objects)
         .ok_or_else(|| ServiceError::invalid_state("No geometry to frame"))?;
+    Ok(FrameSubject {
+        physical_objects,
+        raw_bounds,
+        physical_bounds,
+    })
+}
 
-    let profile = active_profile(ctx)?;
-    let ruida_frame = {
-        let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-        matches!(
-            session_lock.as_ref(),
-            Some(
-                MachineSessionHandle::Ruida(_)
-                    | MachineSessionHandle::Lihuiyu(_)
-                    | MachineSessionHandle::Jcz(_)
-                    | MachineSessionHandle::XToolD1(_)
-            )
-        )
-    };
-    if frame_mode == "contour"
-        && let Some(session) = ctx
-            .session
-            .lock()
-            .map_err(|e| lock_err("session", e))?
-            .as_ref()
-    {
-        require_galvo_for_traced_frame(session)?;
-    }
-    let frame_power = if ruida_frame || laser_off_once {
-        0.0
-    } else {
-        frame_power_percent(laser_on_override, &profile)
-    };
-
+/// The frame's path where the job will run, checked against the project
+/// workspace and the machine, and the area it covers. Nothing is sent.
+fn plan_frame_motion(
+    ctx: &ServiceContext,
+    project: &Project,
+    profile: &MachineProfile,
+    frame_mode: &str,
+    subject: &FrameSubject,
+    frame_power: f64,
+    frame_feed_rate: f64,
+) -> ServiceResult<(ExecutionPlan, Bounds)> {
+    let FrameSubject {
+        physical_objects,
+        raw_bounds,
+        physical_bounds,
+    } = subject;
+    let raw_bounds = *raw_bounds;
     let mut frame_plan = match frame_mode {
         "rubber_band" => {
             let hull_points = rubber_band_points(&physical_objects);
@@ -7950,6 +7980,93 @@ fn start_frame_with_policy(
             )),
         })?;
     }
+
+    Ok((frame_plan, bounds))
+}
+
+fn start_frame_with_policy(
+    ctx: &ServiceContext,
+    frame_mode: &str,
+    selected_object_ids: &[String],
+    laser_on_override: bool,
+    feed_rate: Option<f64>,
+    laser_off_once: bool,
+    expected_generation: Option<u64>,
+) -> ServiceResult<JobProgress> {
+    let estop_generation = expected_generation
+        .unwrap_or_else(|| ctx.emergency_stop_generation.load(Ordering::Acquire));
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    force_laser_fire_stop(ctx, "frame_start")?;
+    let frame_feed_rate = feed_rate.unwrap_or(DEFAULT_MOVE_FEED_RATE_MM_MIN);
+    require_positive_finite(frame_feed_rate, "feed_rate")?;
+    let sleep = crate::power::SleepGuard::acquire();
+    let job_lock = lock_job_unless_macro(ctx)?;
+    if ctx.shutting_down.load(Ordering::Acquire) {
+        return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
+    }
+    if job_lock.is_some() {
+        return Err(ServiceError::conflict(
+            "A job is already active. Cancel or wait for it to finish.",
+        ));
+    }
+
+    // Rotary jobs start at the head, so a controller that cannot run them
+    // must say so before any placement or position message.
+    if active_profile(ctx)?.rotary_enabled {
+        let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        if session_lock
+            .as_ref()
+            .is_some_and(|session| !matches!(session, MachineSessionHandle::Grbl(_)))
+        {
+            return Err(ServiceError::invalid_state(
+                "Rotary mode is currently supported only for GRBL-family G-code sessions",
+            ));
+        }
+    }
+
+    // Sync live machine position so CurrentPosition mode uses fresh data
+    planning::sync_current_position(ctx)?;
+
+    let project = planning::current_project(ctx)?;
+    let subject = frame_subject(&project, selected_object_ids)?;
+
+    let profile = active_profile(ctx)?;
+    let ruida_frame = {
+        let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        matches!(
+            session_lock.as_ref(),
+            Some(
+                MachineSessionHandle::Ruida(_)
+                    | MachineSessionHandle::Lihuiyu(_)
+                    | MachineSessionHandle::Jcz(_)
+                    | MachineSessionHandle::XToolD1(_)
+            )
+        )
+    };
+    if frame_mode == "contour"
+        && let Some(session) = ctx
+            .session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .as_ref()
+    {
+        require_galvo_for_traced_frame(session)?;
+    }
+    let frame_power = if ruida_frame || laser_off_once {
+        0.0
+    } else {
+        frame_power_percent(laser_on_override, &profile)
+    };
+
+    let (frame_plan, bounds) = plan_frame_motion(
+        ctx,
+        &project,
+        &profile,
+        frame_mode,
+        &subject,
+        frame_power,
+        frame_feed_rate,
+    )?;
 
     // Frame G-code must honor the active profile: constant-power machines
     // need M3 (M4 dims toward zero at framing speeds) and the profile's

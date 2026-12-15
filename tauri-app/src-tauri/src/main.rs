@@ -663,6 +663,7 @@ fn main() {
             commands::machine::cancel_machine_discovery,
             commands::machine::bootstrap_machine_profile,
             commands::machine::frame_job,
+            commands::machine::update_frame,
             commands::machine::set_feed_override,
             commands::machine::set_spindle_override,
             commands::machine::reset_all_overrides,

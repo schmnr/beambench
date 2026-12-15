@@ -764,6 +764,27 @@ pub async fn frame_job_continue_remainder(
     Ok(progress)
 }
 
+/// Have the continuous galvo frame `frame_id` follow the artwork as it is
+/// now. `false` when its outline has not changed. A refused outline leaves
+/// the frame as it is.
+#[tauri::command]
+pub async fn update_frame(
+    svc: State<'_, Arc<ServiceContext>>,
+    frame_id: Uuid,
+    frame_mode: Option<String>,
+    selected_object_ids: Option<Vec<String>>,
+    feed_rate: Option<f64>,
+) -> Result<bool, ServiceError> {
+    let svc = svc.inner().clone();
+    let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
+    let ids = selected_object_ids.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::update_frame(&svc, frame_id, &mode, &ids, feed_rate)
+    })
+    .await
+    .map_err(|error| ServiceError::internal(format!("Frame update task failed: {error}")))?
+}
+
 #[tauri::command(async)]
 pub fn finish_framing(svc: State<'_, Arc<ServiceContext>>, frame_id: Uuid) -> Result<(), String> {
     machine::finish_framing(&svc, frame_id).map_err(Into::into)
