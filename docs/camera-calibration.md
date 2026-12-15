@@ -122,7 +122,7 @@ fields; it does not close the alignment dialog.
 A Gweike G3 can place its camera picture by itself, with no marks to click.
 
 Each G3 has its own factory camera calibration. It describes the lens and
-where the camera sits over the work surface. **Set up Gweike G3** copies it
+where the camera sits over the work surface. **Set up galvo laser** copies it
 from the settings the software that came with your laser saved on the same
 computer. For a G3 that was added earlier, Beam Bench looks for it the first
 time you align, and takes it only when it finds exactly one and it belongs to

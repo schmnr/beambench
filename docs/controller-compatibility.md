@@ -66,7 +66,7 @@ support; these entries do not establish brand-wide compatibility.
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 | Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on Windows, macOS and Linux (not yet run from Linux) | Supported | Run on one G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a G3's own factory values on 64-bit Windows and on macOS, through the software that came with the laser, and on macOS and Linux from the laser itself. On Windows it goes directly over USB, which needs a USB driver for the board (see [Windows USB driver for the G3](#windows-usb-driver-for-the-g3)). On macOS and Linux jobs, framing, the lift and the work light go directly over USB, and so does autofocus on macOS.** See [Gweike G3 Notes](#gweike-g3-notes). |
-| Other lasers with a BSL galvo board | USB (`04b4:1004`, shown as `SEA-LASER`) | Experimental | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the G3 driver: tick **This is a different laser with the same board** in **Set up Gweike G3**. Connecting, status and Stop may work. Framing and jobs need the laser's own settings, which setup reads for a laser with one or two sources (fiber or diode). A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
+| Other lasers with a BSL galvo board, such as the ACMER PM | USB (`04b4:1004`, under any board name) | Experimental | **Never run on a physical machine by the project.** The board cannot say which laser it is in, so these lasers use the G3 driver: **Set up galvo laser** reads the laser and saves one that is not a G3 as Experimental. Connecting, status and Stop may work. Framing and jobs need the laser's own settings, which setup reads for a laser with one or two sources (fiber or diode). A bug report from one of these lasers carries what setup found and how the board answered. See [Other lasers with a BSL board](#other-lasers-with-a-bsl-board). |
 
 Auto-detect is also available for Serial and Network connections. Serial
 detection first uses non-resetting, read-only probes. It preserves each attempt
@@ -439,7 +439,8 @@ works with either of these:
   plug the laser in and connect.
 - WinUSB, the driver that is part of Windows. A free tool called Zadig can
   assign it: plug the laser in and turn it on, open Zadig, choose
-  **Options > List All Devices**, pick **SEA-LASER** (USB ID `04B4 1004`),
+  **Options > List All Devices**, pick the laser's board (USB ID `04B4 1004`,
+  named **SEA-LASER** on a G3),
   choose **WinUSB** and press **Replace Driver**. The laser's own software
   then no longer finds the board. Going back needs the laser's own USB
   driver installed again, and Device Manager's list of drivers may not offer
@@ -451,7 +452,7 @@ and points here.
 A G3 that was set up in an earlier version of Beam Bench with a separate
 controller library has no lens correction of its own. Beam Bench no longer
 uses that library, so the Laser panel offers status and Stop only for it. Run
-**Set up Gweike G3** again to read the laser's own settings.
+**Set up galvo laser** again to read the laser's own settings.
 
 On every system, Beam Bench reads the board's status directly over USB:
 whether the board is ready, whether a job list is running or paused, and its
@@ -487,7 +488,7 @@ measure which wavelength the machine emits. The positioning lights alone
 cannot tell you which source is marking. Jobs that switch sources omit the
 label. The label was checked with simulated jobs.
 
-On macOS, a G3 can also run jobs, directly over USB. This needs the machine's own values, which **Set up Gweike G3** reads
+On macOS, a G3 can also run jobs, directly over USB. This needs the machine's own values, which **Set up galvo laser** reads
 through the software that came with the laser. That software has to be
 installed on the same Mac and must have read the laser once: connect to the G3
 in it and use Read Parameters. It is built for Intel processors, so a Mac with
@@ -497,7 +498,7 @@ part of that software. From a Mac, one G3 marked with both sources in prepared
 test jobs. A long job, and a job on a machine set up on the Mac itself, have
 not been run.
 
-On Windows, macOS and Linux, **Set up Gweike G3** can also read the laser's settings
+On Windows, macOS and Linux, **Set up galvo laser** can also read the laser's settings
 from the laser itself: connect it with its USB cable, turn it on and use
 **Read from the laser**. No other software is needed. A G3 that is already
 connected must be idle. Setup reads the same files the laser's own software
@@ -556,7 +557,7 @@ where it is, without moving the lift. The three readings must agree, and
 the red and blue dots must appear together in every picture. A failed dot
 check leaves the previous position intact. Each source has its own position, and
 autofocus is offered for a source once it has one. Saving needs the machine's
-height table, which **Set up Gweike G3** copies from the laser's saved
+height table, which **Set up galvo laser** copies from the laser's saved
 settings. A G3 added before that has none: run setup again to add it anew.
 With the earlier save procedure, one G3 on a Mac with a dark card under the
 lens saved positions for both sources that agreed within 0.12 mm with positions measured on it before, and
@@ -591,7 +592,7 @@ The camera can be aligned without clicking marks. **Align automatically**, in
 the camera alignment dialog, draws a small outline with the positioning light,
 finds it in pictures from the G3's own camera and saves where the bed lies in
 the picture. It needs the G3's factory camera calibration, which **Set up
-Gweike G3** copies from the laser's saved settings, and the laser-power button
+galvo laser** copies from the laser's saved settings, and the laser-power button
 on the front of the G3 switched on. See
 [Camera calibration](camera-calibration.md) for the steps. From a Mac, one G3
 with a flat card under the lens aligned its camera this way with the camera
@@ -601,8 +602,10 @@ within 0.25 mm across the bed. Stop ended a run at once and left the saved
 alignment as it was. Automatic alignment is available on Windows and Linux
 but has not been tested on a physical G3 on either platform.
 
-**Set up Gweike G3** adds the G3 as a named machine. It is in Device Settings,
-on the G3's row under Discovery and on the Profiles tab. The machine it adds
+**Set up galvo laser** adds the G3 as a named machine. It is in Device Settings,
+on the Profiles tab and, as **Set up this laser**, on the G3's row under
+Discovery. It asks no questions: it reads the laser's settings as soon as it
+opens. The machine it adds
 has a standard 110 mm field and the fiber and diode sources, which is enough to
 connect and read status.
 
@@ -613,7 +616,7 @@ jobs need them. Setup reads them from the settings the software that came with
 your laser saved on the same PC:
 
 1. In that software, connect to the G3 and use Read Parameters. Then close it.
-2. In Beam Bench, open **Set up Gweike G3**. It lists what it found. If it
+2. In Beam Bench, open **Set up galvo laser**. It lists what it found. If it
    finds nothing, choose the folder that software is installed in.
 3. Check the values and save.
 
@@ -658,15 +661,18 @@ sources you have and what each step did.
 
 ### Other lasers with a BSL board
 
-Some other galvo lasers use the same board as the Gweike G3. It shows in
-**Device Settings → Discovery → Scan** as `SEA-LASER` (`04b4:1004`). The board
-cannot say which laser it is in, and Beam Bench has been run on a Gweike G3
-only. These lasers can be tried, as Experimental:
+Some other galvo lasers use the same board as the Gweike G3. Retail listings
+name the ACMER PM fiber lasers among them. The board shows in
+**Device Settings → Discovery → Scan** as a BSL galvo laser with the USB ID
+`04b4:1004`, whatever name it gives itself. The board cannot say which laser
+it is in, and Beam Bench has been run on a Gweike G3 only. These lasers can be
+tried, as Experimental:
 
-1. On the board's row under Discovery, choose **Set up Gweike G3**.
-2. Tick **This is a different laser with the same board (Experimental)** and
-   give the machine a name.
-3. Save, then connect.
+1. On the board's row under Discovery, choose **Set up this laser**. For an
+   ACMER PM you can also choose **ACMER PM** under Machine preset on the
+   Profiles tab, then **Set up this laser**.
+2. Setup reads the laser's own settings by itself. Check the name and save.
+3. Connect.
 
 What to expect:
 
@@ -674,9 +680,10 @@ What to expect:
   its status and take **Stop**. A board that takes different commands does not
   answer, and connecting fails.
 - Jobs, framing and the lift need the laser's own settings. Setup reads them
-  from what the software that came with the laser saved on this computer.
+  from what the software that came with the laser saved on this computer, or
+  from the laser itself over USB when there is none.
 - A laser with one source, fiber or diode, can be read too. Setup sees that
-  there is one source and ticks the Experimental box itself. Framing and jobs
+  there is one source and saves the laser as Experimental. Framing and jobs
   then use that source, and no output is switched to select it.
 - Setup reads MOPA fiber and PWM diode sources. A laser with another kind of
   source stops in setup with a message, and can still be added to connect for
