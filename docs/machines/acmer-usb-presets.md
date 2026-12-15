@@ -91,6 +91,23 @@ each job. The infrared beam is invisible. This entry is the one exception to
 the IR exclusion in the scope above, because the source is switched on the
 machine and the controller settings are the same for both.
 
+### PM fiber galvo lasers
+
+Added December 14, 2026. Retail listings of the
+[ACMER PM](https://acmerlaser.com/products/acmer-pm-20-60w-fiber-mopa-laser-marking-machine),
+for example this [published review](https://www.laserbuying.com/blogs/articles/acmer-pm-review-the-entry-to-professional-fiber-mopa-laser-marking-machine-that-scales-with-you),
+describe 1064 nm fiber galvo lasers (standard fiber 20W, 30W and 50W, MOPA 30W
+and 60W) connected over USB and driven by BSL software, the board family of the
+Gweike G3. The manufacturer's own pages could not be read when this entry was
+added.
+
+The PM is not a GRBL preset. `acmer_pm` in the machine preset list opens
+galvo laser setup, which reads the lens field, lens correction, laser source
+and pulse settings from the laser itself, so no values are copied from these
+listings. The machine is saved as Experimental. Setup accepts the BSL USB
+identifier `04b4:1004` whatever name the board gives itself, and that name is
+included in bug reports.
+
 ## Shared defaults and deliberate limits
 
 All seven presets use 115200 baud, front-left/bottom-left coordinates,
@@ -133,7 +150,7 @@ pump, network, focus or accessory compatibility.
   describes a 130 x 130 mm mini engraver with 2.5W/3.5W modules. That does not
   establish defaults for the separately reported S1 6W configuration.
 - K1, the single-source P3 models and X1 need their own control, module and
-  geometry review. GE1 and
+  geometry review. GE1 and other
   fiber/galvo models must not be represented by a generic GRBL diode preset.
 - The older ACMER S2 entry is retained unchanged. Its existing defaults do not
   establish new-model compatibility.
