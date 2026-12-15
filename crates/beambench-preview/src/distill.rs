@@ -1296,7 +1296,11 @@ mod tests {
             if let PlanSegment::Raster { depth_pass, .. } = &mut segment {
                 *depth_pass = None;
             }
-            *segment.wait_mut().unwrap() = beambench_planner::PlanWait { before_s, after_s };
+            *segment.wait_mut().unwrap() = beambench_planner::PlanWait {
+                before_s,
+                after_s,
+                round: 0,
+            };
             segment
         };
         let plain = distill_preview(&make_plan(vec![pass(0.0, 0.0); 3]));

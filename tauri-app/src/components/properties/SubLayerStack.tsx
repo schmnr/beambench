@@ -34,7 +34,9 @@ import { CUT_BLOCK_SECTION_CLASS } from '../shared/panelAppearance';
 import { Button } from '../shared/Button';
 import { EmptyState } from '../shared/EmptyState';
 import { Tooltip } from '../shared/Tooltip';
-import { effectiveLineIntervalMm } from '../../types/rasterSettings';
+import {
+  depthFocusTravelMm, effectiveLineIntervalMm, MAX_FOCUS_STEP_MM, MAX_FOCUS_TRAVEL_MM,
+} from '../../types/rasterSettings';
 // M4: defaults moved to a dedicated module with a SYNC-WITH-RUST contract; the user-facing
 // Reset to Defaults action routes through the backend (projectStore.resetCutEntryToDefaults).
 import { defaultRasterSettings, defaultVectorSettings } from '../../types/cutEntryDefaults';
@@ -74,8 +76,6 @@ const RASTER_MODE_DEPTH_MAP = 'depth_map' as const;
 const MAX_PASSES = 50;
 /** Matches the planner's limit. */
 const MAX_GLOBAL_PASSES = 500;
-const MAX_FOCUS_STEP_MM = 1;
-const MAX_FOCUS_TRAVEL_MM = 10;
 const MAX_SUB_LAYERS = 11;
 /** Mockup 5.2: the number box beside each core field label is 118 px wide. */
 const CORE_FIELD_WIDTH = 'w-[118px]';
@@ -449,13 +449,12 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const focusStep = layer.focus_step_mm ?? 0;
   const showFocusStep = features.galvo && (features.focusStep || focusStep > 0);
   const showGlobalPasses = features.galvo && (entries.length > 1 || globalPasses > 1 || showFocusStep);
-  const focusTravel = focusStep * (globalPasses - 1);
+  const roundFocusTravel = focusStep * (globalPasses - 1);
+  // A sliced depth sub-layer may lower the focus further, pass by pass.
+  const focusTravel = roundFocusTravel + Math.max(0, ...entries
+    .filter((entry) => entry.output_enabled !== false && entry.raster_settings?.mode === RASTER_MODE_DEPTH_MAP)
+    .map((entry) => depthFocusTravelMm(entry.raster_settings)));
   const focusLength = (mm: number) => `${displayLineInterval(mm, displayUnit)} ${lengthUnitLabel(displayUnit)}`;
-  // The planner refuses to step the focus of a sliced depth engraving it would output.
-  const focusStepBlocked = entries.some((entry) =>
-    entry.output_enabled !== false &&
-    (entry.operation === OPERATION_IMAGE || entry.operation === OPERATION_FILL) &&
-    entry.raster_settings?.mode === RASTER_MODE_DEPTH_MAP);
   return (
     <div className="flex flex-col gap-2">
       {entries.length > 1 && (
@@ -484,26 +483,24 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 value={displayLineInterval(focusStep, displayUnit)}
                 min={0} max={displayLineInterval(MAX_FOCUS_STEP_MM, displayUnit)}
                 step={lengthStep(displayUnit, 0.01, 0.0005)}
-                disabled={focusStepBlocked && focusStep === 0}
                 inputWidthClassName={CORE_FIELD_WIDTH}
                 testId="sub-layer-focus-step"
                 onChange={(value) => void updateLayer(layer.id, {
                   focus_step_mm: value <= 0 ? 0 : lineIntervalToMm(value, displayUnit, 0.001, MAX_FOCUS_STEP_MM),
                 })} />
-              {(focusStep > 0 || focusStepBlocked) && (
+              {focusStep > 0 && (
                 <span
                   className={`text-hint ${features.focusStep && focusTravel > MAX_FOCUS_TRAVEL_MM + 1e-9
                     ? 'text-bb-warning-fg' : 'text-bb-text-muted'}`}
                   data-testid="sub-layer-focus-step-hint">
                   {!features.focusStep ? t('panels.sub_layer_stack.focus_step_unavailable_hint')
-                    : focusStepBlocked ? t('panels.sub_layer_stack.focus_step_depth_hint')
                     : globalPasses < 2 ? t('panels.sub_layer_stack.focus_step_rounds_hint')
                       : focusTravel > MAX_FOCUS_TRAVEL_MM + 1e-9
                         ? t('panels.sub_layer_stack.focus_step_too_far_hint', {
                           total: focusLength(focusTravel), limit: focusLength(MAX_FOCUS_TRAVEL_MM),
                         })
                         : t('panels.sub_layer_stack.focus_step_hint', {
-                          step: focusLength(focusStep), total: focusLength(focusTravel),
+                          step: focusLength(focusStep), total: focusLength(roundFocusTravel),
                         })}
                 </span>
               )}
@@ -839,6 +836,9 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                             displayUnit={displayUnit}
                             speedTimeUnit={speedTimeUnit}
                             fieldWidthClassName={CORE_FIELD_WIDTH}
+                            focus={features.galvo
+                              ? { available: features.focusStep, roundTravelMm: roundFocusTravel }
+                              : undefined}
                             onChange={(raster_settings) =>
                               void updateCutEntry(layer.id, entry.id, { raster_settings })
                             }
@@ -887,6 +887,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     {entry.operation === OPERATION_FILL && (
                       <FillAngles raster={entry.raster_settings ?? defaultRasterSettings()}
                         fieldWidthClassName={CORE_FIELD_WIDTH}
+                        rounds={features.galvo && !isDepthMap ? globalPasses : undefined}
                         onChange={raster_settings => void updateCutEntry(layer.id, entry.id, { raster_settings })} />
                     )}
                     {features.overscan && (!isDepthMap || features.depthMap) && (

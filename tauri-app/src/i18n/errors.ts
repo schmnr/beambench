@@ -26,10 +26,9 @@ const GLOBAL_PASSES_INVALID = '[global_passes_invalid]';
 const PARTS_WANTED_INVALID = '[parts_wanted_invalid]';
 const SERIAL_RANGE_DONE = /\[serial_range_done\][^(]*\((-?\d+)\)/u;
 const GLOBAL_PASSES_TOO_LARGE = '[global_passes_too_large]';
-const FOCUS_STEP_DEPTH = '[focus_step_depth]';
+const HATCH_STEP_INVALID = '[hatch_step_invalid]';
 const FOCUS_STEP_INVALID = '[focus_step_invalid]';
 const FOCUS_STEP_TOO_FAR = '[focus_step_too_far]';
-const FOCUS_STEP_ROUNDS = '[focus_step_rounds]';
 const FOCUS_LIFT_FAILED = '[focus_lift_failed]';
 const CYLINDER_DIAMETER_INVALID = '[cylinder_diameter_invalid]';
 const CYLINDER_OUT_OF_REACH =
@@ -277,17 +276,14 @@ export function wrapBackendError(detail: string): string {
       limit: length(cylinderOutOfReach[2]),
     }));
   }
-  if (normalized.includes(FOCUS_STEP_DEPTH)) {
-    return asInstruction(i18n.t('errors.focus_step_depth'));
+  if (normalized.includes(HATCH_STEP_INVALID)) {
+    return asInstruction(i18n.t('errors.hatch_step_invalid'));
   }
   if (normalized.includes(FOCUS_STEP_INVALID)) {
     return asInstruction(i18n.t('errors.focus_step_invalid'));
   }
   if (normalized.includes(FOCUS_STEP_TOO_FAR)) {
     return asInstruction(i18n.t('errors.focus_step_too_far'));
-  }
-  if (normalized.includes(FOCUS_STEP_ROUNDS)) {
-    return asInstruction(i18n.t('errors.focus_step_rounds'));
   }
   if (normalized.includes(FOCUS_LIFT_FAILED)) {
     return asInstruction(i18n.t('errors.focus_lift_failed'));

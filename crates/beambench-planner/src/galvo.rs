@@ -239,83 +239,120 @@ pub fn lower_plan_to_galvo_with_grayscale(
     lower_plan(plan, layers, settings, Some(max_strokes))
 }
 
-/// The round of global passes each plan segment of a focus-stepping layer
-/// belongs to. Rounds are exact copies that follow one another, so a layer's
-/// segments divide evenly into them.
-struct FocusRounds {
-    /// By layer id: focus step, rounds, segments in one round, segments seen.
-    layers: std::collections::HashMap<String, (f64, u32, usize, usize)>,
+/// How far below its starting focus each plan segment is marked: a layer may
+/// step the focus after every round of its global passes, and a sliced depth
+/// sub-layer after every pass.
+struct FocusSteps {
+    /// By layer id: the layer's focus step per round.
+    rounds: std::collections::HashMap<String, f64>,
+    /// By layer id and cut entry id: the focus step per sliced pass.
+    passes: std::collections::HashMap<(String, String), f64>,
 }
 
-impl FocusRounds {
-    /// The rounds of every layer whose focus step can be followed, and the
-    /// reason the first one that cannot be was left without a step.
+impl FocusSteps {
+    /// The steps of every layer whose focus can be followed, and the reason
+    /// the first one that cannot be was left without any.
     fn new(plan: &ExecutionPlan, layers: &[Layer]) -> (Self, Option<String>) {
-        let mut found = std::collections::HashMap::new();
+        let mut steps = Self {
+            rounds: std::collections::HashMap::new(),
+            passes: std::collections::HashMap::new(),
+        };
         let mut problem = None;
         for layer in layers {
-            if layer.focus_step_mm == 0.0 || layer.global_passes <= 1 {
-                continue;
-            }
             let id = layer.id.to_string();
-            let mine = || {
-                plan.segments
-                    .iter()
-                    .filter(|segment| segment_layer(segment) == Some(id.as_str()))
+            let layer_marked = plan
+                .segments
+                .iter()
+                .any(|segment| segment_layer(segment) == Some(id.as_str()));
+            let entry_sliced = |entry: &str| {
+                plan.segments.iter().any(|segment| {
+                    matches!(
+                        segment,
+                        PlanSegment::Raster {
+                            layer_id,
+                            cut_entry_id,
+                            depth_pass: Some(_),
+                            ..
+                        } if *layer_id == id && cut_entry_id == entry
+                    )
+                })
             };
-            let segments = mine().count();
-            if segments == 0 {
+            let round_step = if layer.global_passes > 1 {
+                layer.focus_step_mm
+            } else {
+                0.0
+            };
+            // Sliced sub-layers the plan engraves, with a step of their own.
+            let sliced: Vec<_> = layer
+                .entries
+                .iter()
+                .filter_map(|entry| {
+                    let settings = entry.raster_settings.as_ref()?;
+                    (settings.depth_focus_step_mm != 0.0 && entry_sliced(&entry.id.to_string()))
+                        .then_some((entry.id.to_string(), settings))
+                })
+                .collect();
+            if (round_step == 0.0 || !layer_marked) && sliced.is_empty() {
                 continue;
             }
-            let rounds = layer.global_passes as usize;
-            let sliced = mine().any(|segment| {
-                matches!(
-                    segment,
-                    PlanSegment::Raster {
-                        depth_pass: Some(_),
-                        ..
-                    }
-                )
-            });
-            let refused = beambench_core::validate_focus_step(layer.focus_step_mm)
+            let furthest_pass = sliced
+                .iter()
+                .map(|(_, settings)| settings.depth_focus_drop_mm(settings.depth_pass_total()))
+                .fold(0.0, f64::max);
+            let refused = beambench_core::validate_focus_step(round_step)
                 .and_then(|()| {
-                    beambench_core::validate_focus_travel(layer.focus_step_mm, layer.global_passes)
+                    sliced.iter().try_for_each(|(_, settings)| {
+                        beambench_core::validate_focus_step(settings.depth_focus_step_mm)
+                    })
                 })
-                .err()
-                .or_else(|| sliced.then(|| FOCUS_STEP_DEPTH.to_string()))
-                .or_else(|| (segments % rounds != 0).then(|| FOCUS_STEP_ROUNDS.to_string()));
-            if let Some(reason) = refused {
+                .and_then(|()| {
+                    beambench_core::validate_focus_total(
+                        beambench_core::focus_drop_mm(
+                            round_step,
+                            layer.global_passes.saturating_sub(1),
+                        ) + furthest_pass,
+                    )
+                });
+            if let Err(reason) = refused {
                 problem.get_or_insert(reason);
                 continue;
             }
-            found.insert(
-                id,
-                (
-                    layer.focus_step_mm,
-                    layer.global_passes,
-                    segments / rounds,
-                    0,
-                ),
-            );
+            if round_step != 0.0 {
+                steps.rounds.insert(id.clone(), round_step);
+            }
+            for (entry, settings) in sliced {
+                steps
+                    .passes
+                    .insert((id.clone(), entry), settings.depth_focus_step_mm);
+            }
         }
-        (Self { layers: found }, problem)
+        (steps, problem)
     }
 
-    /// The focus drop of `segment`, which must be offered once and in order.
-    fn next_drop(&mut self, segment: &PlanSegment) -> f64 {
-        let Some((step, rounds, per_round, seen)) =
-            segment_layer(segment).and_then(|id| self.layers.get_mut(id))
-        else {
+    /// The focus drop of `segment`.
+    fn drop_mm(&self, segment: &PlanSegment) -> f64 {
+        let Some(layer_id) = segment_layer(segment) else {
             return 0.0;
         };
-        let round = ((*seen / *per_round) as u32).min(*rounds - 1);
-        *seen += 1;
-        beambench_core::focus_drop_mm(*step, round)
+        let round = self.rounds.get(layer_id).map_or(0.0, |step| {
+            beambench_core::focus_drop_mm(*step, segment.wait().round)
+        });
+        let pass = match segment {
+            PlanSegment::Raster {
+                cut_entry_id,
+                depth_pass: Some(tag),
+                ..
+            } if !self.passes.is_empty() => self
+                .passes
+                .get(&(layer_id.to_string(), cut_entry_id.clone()))
+                .map_or(0.0, |step| {
+                    beambench_core::focus_drop_mm(*step, tag.pass.saturating_sub(1))
+                }),
+            _ => 0.0,
+        };
+        round + pass
     }
 }
-
-const FOCUS_STEP_DEPTH: &str = "[focus_step_depth] 3D Sliced sets its own depth for every pass, so it cannot be combined with a focus step. Set Focus step per round to 0.";
-const FOCUS_STEP_ROUNDS: &str = "[focus_step_rounds] The focus step could not be matched to the global passes. Prepare the job again.";
 
 fn segment_layer(segment: &PlanSegment) -> Option<&str> {
     match segment {
@@ -337,11 +374,11 @@ fn lower_plan(
     // The wait after a segment is placed once its strokes are known, at the
     // top of the next turn: an arm below may leave early.
     let mut wait_after_previous = 0.0;
-    let (mut rounds, focus_step_problem) = FocusRounds::new(plan, layers);
+    let (focus_steps, focus_step_problem) = FocusSteps::new(plan, layers);
     program.focus_step_problem = focus_step_problem;
 
     for segment in &plan.segments {
-        let focus_drop_mm = rounds.next_drop(segment);
+        let focus_drop_mm = focus_steps.drop_mm(segment);
         program.wait_here(wait_after_previous);
         let wait = segment.wait();
         program.wait_here(wait.before_s);
@@ -1618,17 +1655,21 @@ mod tests {
     fn a_focus_step_lowers_each_round_and_none_leaves_the_program_as_it_was() {
         let mut layer = line_layer();
         // Three rounds of two segments each, with a travel between them.
-        let round = || {
+        let in_round = |round: u32, mut segment: PlanSegment| {
+            segment.wait_mut().unwrap().round = round;
+            segment
+        };
+        let round = |round: u32| {
             vec![
-                vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false),
+                in_round(round, vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false)),
                 PlanSegment::Travel {
                     start: Point2D::new(5.0, 0.0),
                     end: Point2D::new(0.0, 5.0),
                 },
-                vector(&layer, &[(0.0, 5.0), (5.0, 5.0)], false),
+                in_round(round, vector(&layer, &[(0.0, 5.0), (5.0, 5.0)], false)),
             ]
         };
-        let plan = plan((0..3).flat_map(|_| round()).collect());
+        let plan = plan((0..3).flat_map(round).collect());
         let lower =
             |layer: &Layer| lower_plan_to_galvo(&plan, std::slice::from_ref(layer), &settings());
         let drops = |layer: &Layer| -> Vec<f64> {
@@ -1655,11 +1696,9 @@ mod tests {
         assert!(drops(&layer).iter().all(|drop| *drop == 0.0));
         assert_eq!(lower(&layer).unwrap().focus_step_problem, None);
         // A step that cannot be followed is left out, with the reason for a
-        // laser that would have followed it: rounds that do not divide the
-        // layer's segments, a total beyond the allowed travel, a step out
-        // of range.
+        // laser that would have followed it: a total beyond the allowed
+        // travel, a step out of range.
         for (global_passes, step, code) in [
-            (4, 0.25, "[focus_step_rounds]"),
             (3, 6.0, "[focus_step_invalid]"),
             (30, 0.5, "[focus_step_too_far]"),
         ] {
@@ -1686,21 +1725,136 @@ mod tests {
         assert!(program.strokes.iter().all(|s| s.focus_drop_mm == 0.0));
     }
 
+    /// The focus drop of each stroke of `segments`, with any problem found.
+    fn sliced_drops(layer: &Layer, segments: Vec<PlanSegment>) -> (Vec<f64>, Option<String>) {
+        let program =
+            lower_plan_to_galvo(&plan(segments), std::slice::from_ref(layer), &settings()).unwrap();
+        (
+            program
+                .strokes
+                .iter()
+                .map(|stroke| stroke.focus_drop_mm)
+                .collect(),
+            program.focus_step_problem,
+        )
+    }
+
+    fn sliced_step(layer: &mut Layer, passes: u32, step_mm: f64) {
+        let settings = layer.primary_entry_mut().raster_settings.as_mut().unwrap();
+        settings.depth_layers = passes;
+        settings.depth_focus_step_mm = step_mm;
+    }
+
     #[test]
-    fn a_focus_step_is_left_out_of_a_sliced_depth_layer() {
+    fn a_sliced_depth_sub_layer_lowers_the_focus_after_every_pass() {
+        let mut layer = depth_layer(Some(beambench_core::DepthCleanup::default()));
+        // Three passes of one hatch line each, a cleanup after the second.
+        let passes = |layer: &Layer| {
+            vec![
+                depth_pass(layer, 1, 3, false, 1),
+                depth_pass(layer, 2, 3, false, 1),
+                depth_pass(layer, 2, 3, true, 1),
+                depth_pass(layer, 3, 3, false, 1),
+            ]
+        };
+        sliced_step(&mut layer, 3, 0.0);
+        let without = lower_plan_to_galvo(
+            &plan(passes(&layer)),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        assert!(without.strokes.iter().all(|s| s.focus_drop_mm == 0.0));
+        sliced_step(&mut layer, 3, 0.02);
+        // The cleanup is marked at the height of the pass it follows.
+        assert_eq!(
+            sliced_drops(&layer, passes(&layer)),
+            (vec![0.0, 0.02, 0.02, 0.04], None)
+        );
+        // Nothing but the drop differs.
+        let mut with = lower_plan_to_galvo(
+            &plan(passes(&layer)),
+            std::slice::from_ref(&layer),
+            &settings(),
+        )
+        .unwrap();
+        for stroke in &mut with.strokes {
+            stroke.focus_drop_mm = 0.0;
+        }
+        assert_eq!(with, without);
+        // A job continued at a later pass starts as low as that pass is.
+        assert_eq!(
+            sliced_drops(&layer, vec![depth_pass(&layer, 3, 3, false, 1)]).0,
+            [0.04]
+        );
+    }
+
+    #[test]
+    fn a_focus_step_per_round_and_one_per_sliced_pass_add_up() {
         let mut layer = depth_layer(None);
         layer.global_passes = 2;
-        layer.focus_step_mm = 0.1;
-        let rounds: Vec<PlanSegment> = (0..2).map(|_| depth_pass(&layer, 1, 1, false, 2)).collect();
-        let program =
-            lower_plan_to_galvo(&plan(rounds), std::slice::from_ref(&layer), &settings()).unwrap();
-        assert!(program.strokes.iter().all(|s| s.focus_drop_mm == 0.0));
-        assert!(
-            program
-                .focus_step_problem
-                .unwrap()
-                .contains("[focus_step_depth]")
+        layer.focus_step_mm = 0.5;
+        sliced_step(&mut layer, 2, 0.1);
+        let rounds = |layer: &Layer| -> Vec<PlanSegment> {
+            (0..2)
+                .flat_map(|round| {
+                    (1..=2).map(move |pass| {
+                        let mut segment = depth_pass(layer, pass, 2, false, 1);
+                        segment.wait_mut().unwrap().round = round;
+                        segment
+                    })
+                })
+                .collect()
+        };
+        // Each round starts at its own height and steps down again.
+        assert_eq!(
+            sliced_drops(&layer, rounds(&layer)),
+            (vec![0.0, 0.1, 0.5, 0.6], None)
         );
+        // A step per round alone no longer stops at a sliced sub-layer.
+        sliced_step(&mut layer, 2, 0.0);
+        assert_eq!(
+            sliced_drops(&layer, rounds(&layer)),
+            (vec![0.0, 0.0, 0.5, 0.5], None)
+        );
+    }
+
+    #[test]
+    fn a_sliced_focus_step_that_cannot_be_followed_is_left_out_with_the_reason() {
+        let mut layer = depth_layer(None);
+        let pass = |layer: &Layer| vec![depth_pass(layer, 1, 1, false, 2)];
+        for (passes, step, rounds, round_step, code) in [
+            // Out of range.
+            (10, 1.5, 1, 0.0, "[focus_step_invalid]"),
+            (10, -0.1, 1, 0.0, "[focus_step_invalid]"),
+            // 0.05 mm over 300 passes is 14.95 mm.
+            (300, 0.05, 1, 0.0, "[focus_step_too_far]"),
+            // 6 mm of passes and 5 mm of rounds.
+            (61, 0.1, 11, 0.5, "[focus_step_too_far]"),
+        ] {
+            sliced_step(&mut layer, passes, step);
+            layer.global_passes = rounds;
+            layer.focus_step_mm = round_step;
+            let (drops, problem) = sliced_drops(&layer, pass(&layer));
+            assert!(drops.iter().all(|drop| *drop == 0.0));
+            let problem = problem.unwrap();
+            assert!(problem.contains(code), "{problem}");
+        }
+        // Ten millimetres exactly is allowed.
+        sliced_step(&mut layer, 101, 0.1);
+        layer.global_passes = 1;
+        layer.focus_step_mm = 0.0;
+        assert_eq!(sliced_drops(&layer, pass(&layer)).1, None);
+        // A sliced sub-layer the plan does not engrave raises nothing.
+        sliced_step(&mut layer, 300, 0.05);
+        let line = line_layer();
+        let program = lower_plan_to_galvo(
+            &plan(vec![vector(&line, &[(0.0, 0.0), (5.0, 0.0)], false)]),
+            &[line.clone(), layer],
+            &settings(),
+        )
+        .unwrap();
+        assert_eq!(program.focus_step_problem, None);
     }
 
     #[test]
@@ -1833,7 +1987,11 @@ mod tests {
         let layer = depth_layer(None);
         let waiting = |rows: usize, before_s: f64, after_s: f64| {
             let mut segment = depth_pass(&layer, 1, 1, false, rows);
-            *segment.wait_mut().unwrap() = crate::PlanWait { before_s, after_s };
+            *segment.wait_mut().unwrap() = crate::PlanWait {
+                before_s,
+                after_s,
+                round: 0,
+            };
             segment
         };
         let segments = vec![

@@ -338,6 +338,11 @@ fn a_focus_step_changes_nothing_a_jcz_laser_is_sent() {
         for layer in &mut project.layers {
             layer.global_passes = 3;
             layer.focus_step_mm = focus_step_mm;
+            for entry in &mut layer.entries {
+                if let Some(settings) = &mut entry.raster_settings {
+                    settings.depth_focus_step_mm = focus_step_mm;
+                }
+            }
         }
         let input = beambench_planner::PlannerInput::with_defaults()
             .with_depth_map_output(beambench_planner::DepthMapOutput::Galvo);
@@ -356,4 +361,44 @@ fn a_focus_step_changes_nothing_a_jcz_laser_is_sent() {
     assert!(!plain.packets.is_empty());
     assert_eq!(stepped_list, plain_list);
     assert_eq!(stepped, plain);
+}
+
+#[test]
+fn a_fill_that_turns_each_round_runs_to_the_end_on_a_jcz_laser() {
+    let run = |step_deg: f64| {
+        let mut project =
+            beambench_project::persistence::load_project_from_bytes(FIXTURES[1].1).unwrap();
+        for layer in &mut project.layers {
+            layer.global_passes = 4;
+            for entry in &mut layer.entries {
+                if let Some(settings) = &mut entry.raster_settings {
+                    settings.round_angle_step_deg = step_deg;
+                }
+            }
+        }
+        let input = beambench_planner::PlannerInput::with_defaults()
+            .with_depth_map_output(beambench_planner::DepthMapOutput::Galvo);
+        let plan = beambench_planner::build_plan_with_input(&project, &input).unwrap();
+        let settings = fiber_profile(
+            project.workspace.bed_width_mm,
+            project.workspace.bed_height_mm,
+        );
+        let program = lower_plan_to_galvo(&plan, &project.layers, &settings).unwrap();
+        let list =
+            compile_galvo_program(&program, &settings, &GalvoCompileConfig::default()).unwrap();
+        let mut session = ready_session();
+        session.start(jcz_job(&list, &settings)).unwrap();
+        let mut ticks = 0;
+        while !session.advance().unwrap().completed {
+            ticks += 1;
+            assert!(ticks < 10_000_000, "job did not finish");
+        }
+        assert!(session.io().is_dark());
+        (session.io().marks().len(), list)
+    };
+    let (still_marks, still) = run(0.0);
+    let (turned_marks, turned) = run(90.0);
+    assert!(still_marks > 0 && turned_marks > 0);
+    // The rounds are no longer four copies of the first.
+    assert_ne!(turned, still);
 }

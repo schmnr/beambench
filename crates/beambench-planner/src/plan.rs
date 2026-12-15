@@ -142,20 +142,32 @@ pub enum PlanSegment {
     },
 }
 
-/// A galvo sub-layer's waits, carried by the first and last segment it
-/// marks: the beam is off and the mirrors hold still for this long before
-/// the segment starts and after it ends. Other machines ignore it.
+/// What a galvo does around a segment besides marking it. Other machines
+/// ignore it.
+///
+/// A sub-layer's waits are carried by the first and last segment it marks:
+/// the beam is off and the mirrors hold still for this long before the
+/// segment starts and after it ends.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlanWait {
     #[serde(default)]
     pub before_s: f64,
     #[serde(default)]
     pub after_s: f64,
+    /// Which round of its layer's global passes the segment belongs to,
+    /// counted from 0. Two segments that differ only in this still mark the
+    /// same (see [`PlanSegment::marks_the_same_as`]).
+    #[serde(default, skip_serializing_if = "is_first_round")]
+    pub round: u32,
+}
+
+fn is_first_round(round: &u32) -> bool {
+    *round == 0
 }
 
 impl PlanWait {
     pub fn is_none(&self) -> bool {
-        self.before_s == 0.0 && self.after_s == 0.0
+        self.before_s == 0.0 && self.after_s == 0.0 && self.round == 0
     }
 
     pub fn total_secs(&self) -> f64 {

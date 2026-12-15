@@ -57,6 +57,33 @@ it('spreads additional angles evenly and keeps a custom increment when the count
   expect(onChange).toHaveBeenLastCalledWith({ ...raster, angle_passes: 5, angle_increment_deg: 17, crosshatch: false });
 });
 
+it('offers a turn per round only where rounds exist, and saves degrees', () => {
+  const raster = makeRasterSettings();
+  const onChange = vi.fn();
+  const field = () => screen.queryByTestId('fill-hatch-step') as HTMLInputElement | null;
+  const hint = () => screen.queryByTestId('fill-hatch-step-hint');
+  // A gantry laser has no rounds; a galvo layer left at one round has nothing to turn.
+  const { rerender } = render(<FillAngles raster={raster} onChange={onChange} />);
+  expect(field()).toBeNull();
+  rerender(<FillAngles raster={raster} onChange={onChange} rounds={1} />);
+  expect(field()).toBeNull();
+  rerender(<FillAngles raster={raster} onChange={onChange} rounds={4} />);
+  expect(screen.getByLabelText('Rotate per round (°)')).toHaveProperty('value', '0');
+  expect(hint()).toBeNull();
+  fireEvent.change(field()!, { target: { value: '45' } });
+  fireEvent.blur(field()!);
+  expect(onChange).toHaveBeenLastCalledWith({ ...raster, round_angle_step_deg: 45 });
+  fireEvent.change(field()!, { target: { value: '300' } });
+  fireEvent.blur(field()!);
+  expect(onChange).toHaveBeenLastCalledWith({ ...raster, round_angle_step_deg: 180 });
+  rerender(<FillAngles raster={{ ...raster, round_angle_step_deg: 45 }} onChange={onChange} rounds={4} />);
+  expect(hint()?.textContent).toBe(
+    "Turns this fill's hatch 45° further every round, so rounds cross instead of retracing.");
+  // A saved turn stays visible without rounds, so it can be cleared.
+  rerender(<FillAngles raster={{ ...raster, round_angle_step_deg: 45 }} onChange={onChange} rounds={1} />);
+  expect(hint()?.textContent).toBe('Set Global passes above 1 to rotate the hatch.');
+});
+
 it('uses the first source for inherited settings and never substitutes an unknown source', () => {
   const entry = makeLayer().entries[0];
   expect(pinSource(entry, profile).galvo).toMatchObject({ source_id: 'blue', frequency_khz: 2 });

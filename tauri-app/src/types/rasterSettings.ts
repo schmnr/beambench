@@ -22,6 +22,16 @@ export function depthPassRange(settings: RasterSettings) {
   return { total, start, remaining: total - start + 1 };
 }
 
+// Mirror FOCUS_STEP_MAX_MM and FOCUS_STEP_TOTAL_MAX_MM in crates/beambench-core/src/layer.rs.
+export const MAX_FOCUS_STEP_MM = 1;
+export const MAX_FOCUS_TRAVEL_MM = 10;
+
+/** How far a sliced depth engraving lowers the focus by its last pass, in mm. */
+export function depthFocusTravelMm(settings: RasterSettings | null | undefined): number {
+  if (!settings) return 0;
+  return (settings.depth_focus_step_mm ?? 0) * (depthPassRange(settings).total - 1);
+}
+
 const DEFAULT_DPI = 254;
 const DEFAULT_LINE_INTERVAL_MM = 0.1;
 

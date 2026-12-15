@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- On galvo lasers, a Fill sub-layer has a Rotate per round setting. With
+  Global passes above 1, the hatch turns that many degrees further every
+  round, so repeated rounds cross each other for a more even result. The
+  preview draws the turned rounds and the time estimate counts them. Left at
+  0, every round is the same as before. It works on BSL and JCZ boards.
+- On a galvo laser with a motorised focus lift, a 3D Sliced sub-layer has a
+  Focus step per pass setting (0 to 1 mm). The focus is lowered by that much
+  after every sliced pass, so it follows the engraving down. Steps smaller
+  than the lift can make add up until it can move. The limit of 10 mm a job
+  still applies, and the lift returns to its starting height after the job
+  or a Stop, as with Focus step per round. A layer may now use Focus step
+  per round together with a 3D Sliced sub-layer, which used to be refused.
 - Buttons, messages and help pages for galvo lasers now say "laser" or
   "galvo laser" where they used to say "G3", because they apply to every
   laser with a BSL board. "Gweike G3" stays where it names that one machine.
@@ -137,8 +149,7 @@
   lift stays where it is and Beam Bench says how far below the start it
   stands. The step is saved in projects, material presets and copied layer
   settings, and the time estimate includes the lift moves. It needs a
-  calibrated lift and cannot be combined with 3D Sliced. Other lasers ignore
-  it. Not yet confirmed on a physical laser.
+  calibrated lift. Other lasers ignore it. Not yet confirmed on a physical laser.
 - Galvo sub-layers have Wait before and Wait after boxes in the Timing
   group, from 0 to 60 seconds. The laser is off and the mirrors hold still
   during a wait, which gives smoke time to clear or the material time to

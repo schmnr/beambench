@@ -1017,7 +1017,11 @@ mod tests {
         let layer = depth_layer();
         let waiting = |before_s: f64, after_s: f64| {
             let mut segment = hatch(&layer, None);
-            *segment.wait_mut().unwrap() = beambench_planner::PlanWait { before_s, after_s };
+            *segment.wait_mut().unwrap() = beambench_planner::PlanWait {
+                before_s,
+                after_s,
+                round: 0,
+            };
             segment
         };
         let plain = prepared(&layer, vec![waiting(0.0, 0.0), waiting(0.0, 0.0)]);
@@ -1322,10 +1326,34 @@ mod tests {
         assert!(thrice.pass_markers().is_empty());
     }
 
+    /// `segment` once for each of `rounds` rounds of global passes.
+    fn in_rounds(
+        segment: beambench_planner::PlanSegment,
+        rounds: u32,
+    ) -> Vec<beambench_planner::PlanSegment> {
+        (0..rounds)
+            .map(|round| {
+                let mut segment = segment.clone();
+                segment.wait_mut().unwrap().round = round;
+                segment
+            })
+            .collect()
+    }
+
     /// Three rounds of `layer` on a fiber galvo laser, with or without a lift that
     /// can move during a job.
     fn try_three_rounds(
         layer: &beambench_core::Layer,
+        lift: bool,
+    ) -> ServiceResult<(PreparedBslRun, MachineProfile)> {
+        try_lifted(layer, in_rounds(hatch(layer, None), 3), lift)
+    }
+
+    /// `segments` of `layer` on a fiber galvo laser, with or without a lift that can
+    /// move during a job.
+    fn try_lifted(
+        layer: &beambench_core::Layer,
+        segments: Vec<beambench_planner::PlanSegment>,
         lift: bool,
     ) -> ServiceResult<(PreparedBslRun, MachineProfile)> {
         let temp = tempfile::tempdir().unwrap();
@@ -1341,9 +1369,72 @@ mod tests {
             galvo.g3_z_axis_index = Some(1);
             galvo.g3_lift_half_mm_pulses = Some(-3200);
         }
-        let (project, plan) = depth_plan(layer, vec![hatch(layer, None); 3]);
+        let (project, plan) = depth_plan(layer, segments);
         let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area))?;
         Ok((run, profile))
+    }
+
+    #[test]
+    fn a_sliced_depth_job_lowers_the_lift_as_its_passes_go_deeper() {
+        let mut layer = depth_layer();
+        let sliced = |layer: &mut beambench_core::Layer, passes: u32, step_mm: f64| {
+            let settings = layer.entries[0].raster_settings.as_mut().unwrap();
+            settings.mode = beambench_common::RasterMode::DepthMap;
+            settings.depth_layers = passes;
+            settings.depth_focus_step_mm = step_mm;
+        };
+        // Three passes and a cleanup after the second.
+        let passes = |layer: &beambench_core::Layer| {
+            vec![
+                hatch(layer, Some((1, 3, false))),
+                hatch(layer, Some((2, 3, false))),
+                hatch(layer, Some((2, 3, true))),
+                hatch(layer, Some((3, 3, false))),
+            ]
+        };
+        let lifts = |run: &PreparedBslRun| -> Vec<i32> {
+            run.job
+                .groups
+                .iter()
+                .map(|group| group.lift_pulses)
+                .collect()
+        };
+        let lists = |run: &PreparedBslRun| serde_json::to_string(&run.job.groups).unwrap();
+        sliced(&mut layer, 3, 0.0);
+        let (plain, _) = try_lifted(&layer, passes(&layer), true).unwrap();
+        assert_eq!(lifts(&plain), [0]);
+        assert!(!plain.moves_lift());
+
+        // 0.1 mm a pass: one list per height, the cleanup with its pass.
+        sliced(&mut layer, 3, 0.1);
+        let (stepped, _) = try_lifted(&layer, passes(&layer), true).unwrap();
+        assert_eq!(lifts(&stepped), [0, 640, 1280]);
+        assert!(stepped.moves_lift());
+        assert_eq!(stepped.pass_markers().len(), plain.pass_markers().len());
+        let sequence = stepped.sequence().unwrap();
+        beambench_galvo::bsl::staging::validate_marking_job(&sequence, stepped.fiber_start_us())
+            .unwrap();
+        assert!(
+            stepped.estimated_secs()
+                > plain.estimated_secs() + lift_secs([640, 1280].into_iter()) - 0.5
+        );
+
+        // 0.04 mm a pass is 256 pulses: the lift first moves for pass three.
+        sliced(&mut layer, 3, 0.04);
+        let (small, _) = try_lifted(&layer, passes(&layer), true).unwrap();
+        assert_eq!(lifts(&small), [0, 512]);
+
+        // A laser whose lift cannot move during a job runs the job it
+        // always ran, whatever the step says.
+        sliced(&mut layer, 300, 0.5);
+        let (ignored, _) = try_lifted(&layer, passes(&layer), false).unwrap();
+        assert_eq!(lists(&ignored), lists(&plain));
+        // One whose lift would move refuses a total it may not travel.
+        let error = try_lifted(&layer, passes(&layer), true)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(error.contains("[focus_step_too_far]"), "{error}");
     }
 
     fn three_rounds(layer: &beambench_core::Layer, lift: bool) -> (PreparedBslRun, MachineProfile) {
@@ -1442,9 +1533,10 @@ mod tests {
         *round.wait_mut().unwrap() = beambench_planner::PlanWait {
             before_s: 1.0,
             after_s: 0.5,
+            round: 0,
         };
         let delays = |round: beambench_planner::PlanSegment| -> Vec<u64> {
-            let (project, plan) = depth_plan(&layer, vec![round; 3]);
+            let (project, plan) = depth_plan(&layer, in_rounds(round, 3));
             let run =
                 PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area.clone()))
                     .unwrap();
@@ -1503,13 +1595,13 @@ mod tests {
         galvo.g3_lift_half_mm_pulses = Some(-3200);
         let mut layer = depth_layer();
         layer.global_passes = 3;
-        let (project, plan) = depth_plan(&layer, vec![hatch(&layer, None); 3]);
+        let (project, plan) = depth_plan(&layer, in_rounds(hatch(&layer, None), 3));
         assert_eq!(
             depth_preview_seconds(&plan, &project, &profile).unwrap(),
             None
         );
         layer.focus_step_mm = 0.1;
-        let (project, plan) = depth_plan(&layer, vec![hatch(&layer, None); 3]);
+        let (project, plan) = depth_plan(&layer, in_rounds(hatch(&layer, None), 3));
         let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, None).unwrap();
         assert_eq!(
             depth_preview_seconds(&plan, &project, &profile).unwrap(),

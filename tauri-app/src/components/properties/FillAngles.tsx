@@ -8,13 +8,18 @@ const ANGLES_SINGLE = 'single';
 const ANGLES_CROSS = 'cross';
 const ANGLES_MULTIPLE = 'multiple';
 
-export function FillAngles({ raster, onChange, fieldWidthClassName }: {
+const MAX_ROUND_ANGLE_STEP_DEG = 180;
+
+export function FillAngles({ raster, onChange, fieldWidthClassName, rounds }: {
   raster: RasterSettings;
   onChange: (settings: RasterSettings) => void;
   /** Width of the number boxes, to line up with the rows around them (default: NumberInput's own). */
   fieldWidthClassName?: string;
+  /** The layer's global passes, where the hatch can turn from round to round (galvo lasers). */
+  rounds?: number;
 }) {
   const { t } = useTranslation();
+  const roundStep = raster.round_angle_step_deg ?? 0;
   const { count, increment, sequence, sweeps } = fillAngles(raster);
   const mode = count <= 1 ? 'single' : count === 2 && increment === 90 ? 'cross' : 'multiple';
   const setAngles = (angle_passes: number, angle_increment_deg: number) =>
@@ -50,6 +55,19 @@ export function FillAngles({ raster, onChange, fieldWidthClassName }: {
           inputWidthClassName={fieldWidthClassName}
           min={0.001} max={359.999} step={1} value={increment} onChange={v => setAngles(count, v)} />
         <p className="m-0 text-hint text-bb-text-muted">{sequence} · {t('marking.sweeps', { total: sweeps })}</p>
+      </>}
+      {rounds !== undefined && (rounds > 1 || roundStep > 0) && <>
+        <NumberInput commit="blur" label={t('panels.sub_layer_stack.hatch_step')}
+          inputWidthClassName={fieldWidthClassName} testId="fill-hatch-step"
+          min={0} max={MAX_ROUND_ANGLE_STEP_DEG} step={1} value={roundStep}
+          onChange={v => onChange({ ...raster,
+            round_angle_step_deg: Math.min(MAX_ROUND_ANGLE_STEP_DEG, Math.max(0, v)) })} />
+        {roundStep > 0 && (
+          <p className="m-0 text-hint text-bb-text-muted" data-testid="fill-hatch-step-hint">
+            {rounds > 1 ? t('panels.sub_layer_stack.hatch_step_hint', { step: roundStep })
+              : t('panels.sub_layer_stack.hatch_step_rounds_hint')}
+          </p>
+        )}
       </>}
     </div>
   );

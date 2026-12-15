@@ -2628,6 +2628,184 @@ fn apply_flood_fill(processed: &mut beambench_raster::ProcessedRaster) {
 /// is refused when it is prepared and not when it is started.
 pub const MAX_GLOBAL_PASS_UNITS_PER_JOB: usize = 8_000_000;
 
+/// The work `segments` add to a job whose layers repeat in rounds.
+fn global_pass_units(segments: &[PlanSegment]) -> usize {
+    segments
+        .iter()
+        .map(|segment| match segment {
+            PlanSegment::Vector { polyline, .. } => polyline.len(),
+            PlanSegment::Raster { scanlines, .. } => {
+                2 * scanlines.iter().map(|row| row.runs.len()).sum::<usize>()
+            }
+            _ => 0,
+        })
+        .sum()
+}
+
+fn global_passes_too_large() -> PlannerError {
+    PlannerError::InvalidSettings(
+        "[global_passes_too_large] Global passes would make this job too large. Use fewer global passes or fewer sub-layer passes, then try again."
+            .into(),
+    )
+}
+
+/// Degrees the hatch of `entry` turns further with every round of its
+/// layer: only a fill that is marked and is not a sliced depth engraving.
+fn round_angle_step_deg(entry: &beambench_core::CutEntry) -> f64 {
+    if !entry.output_enabled || entry.operation != OperationType::Fill {
+        return 0.0;
+    }
+    entry
+        .raster_settings
+        .as_ref()
+        .filter(|settings| settings.mode != RasterMode::DepthMap)
+        .map_or(0.0, |settings| settings.round_angle_step_deg)
+}
+
+/// A whole turn, in the ten-thousandths of a degree turned hatches are told
+/// apart by.
+const FULL_TURN_KEY: i64 = 3_600_000;
+
+/// How far a hatch that turns `step_deg` a round has turned in `round` (the
+/// first is 0), as a key that is equal for equal directions.
+fn round_turn_key(step_deg: f64, round: u32) -> i64 {
+    ((step_deg * f64::from(round) * 10_000.0).round() as i64).rem_euclid(FULL_TURN_KEY)
+}
+
+/// One run of a sub-layer in a layer whose rounds are built in turn.
+#[derive(Debug, Clone)]
+struct BuiltRun {
+    entry_index: usize,
+    turn_key: i64,
+    round: u32,
+    segments: std::ops::Range<usize>,
+    /// The boundaries inside the run, without the one that starts it.
+    boundaries: std::ops::Range<usize>,
+    wobble_start: usize,
+    wobble_points: usize,
+    /// Where the warnings and failures stood before the run. A later round
+    /// says nothing the first has not said.
+    warnings_len: usize,
+    failures_len: usize,
+}
+
+/// The rounds of a layer with a hatch that turns from round to round. Each
+/// round is built in turn. A sub-layer whose hatch points where an earlier
+/// round's did is copied from that round, so only new directions are
+/// hatched again.
+struct TurningRounds {
+    rounds: u32,
+    built: Vec<BuiltRun>,
+    open: Option<BuiltRun>,
+}
+
+impl TurningRounds {
+    fn tag_round(segments: &mut [PlanSegment], round: u32, rounds: u32) {
+        for segment in segments {
+            if let PlanSegment::Raster {
+                depth_pass: Some(tag),
+                ..
+            } = segment
+            {
+                tag.round = Some(beambench_common::DepthRound {
+                    round: round + 1,
+                    of: rounds,
+                });
+            }
+        }
+    }
+
+    fn charge(segments: &[PlanSegment], units_used: &mut usize) -> Result<(), PlannerError> {
+        *units_used = units_used.saturating_add(global_pass_units(segments));
+        if *units_used > MAX_GLOBAL_PASS_UNITS_PER_JOB {
+            return Err(global_passes_too_large());
+        }
+        Ok(())
+    }
+
+    /// Finish the run that was being built, now that its segments are known.
+    fn close(
+        &mut self,
+        segments: &mut [PlanSegment],
+        boundaries: usize,
+        wobble_points_used: usize,
+        warnings: &mut Vec<PlanWarning>,
+        failed_entries: &mut Vec<PlanEntryFailure>,
+        units_used: &mut usize,
+    ) -> Result<(), PlannerError> {
+        let Some(mut run) = self.open.take() else {
+            return Ok(());
+        };
+        run.segments.end = segments.len();
+        run.boundaries.end = boundaries;
+        run.wobble_points = wobble_points_used - run.wobble_start;
+        if run.round > 0 {
+            warnings.truncate(run.warnings_len);
+            failed_entries.truncate(run.failures_len);
+        }
+        Self::tag_round(&mut segments[run.segments.clone()], run.round, self.rounds);
+        Self::charge(&segments[run.segments.clone()], units_used)?;
+        self.built.push(run);
+        Ok(())
+    }
+
+    /// Repeat an earlier run of the same sub-layer and hatch direction, if
+    /// there is one. Returns whether the run was copied.
+    #[allow(clippy::too_many_arguments)]
+    fn copy_earlier(
+        &self,
+        entry_index: usize,
+        turn_key: i64,
+        round: u32,
+        segments: &mut Vec<PlanSegment>,
+        order_boundaries: &mut Vec<usize>,
+        wobble_points_used: &mut usize,
+        raster_budget: &mut RasterPlanBudget,
+        depth_budget: &mut RasterPlanBudget,
+        units_used: &mut usize,
+    ) -> Result<bool, PlannerError> {
+        let Some(source) = self
+            .built
+            .iter()
+            .find(|run| run.entry_index == entry_index && run.turn_key == turn_key)
+        else {
+            return Ok(false);
+        };
+        for segment in &segments[source.segments.clone()] {
+            if let PlanSegment::Raster {
+                scanlines,
+                depth_pass,
+                ..
+            } = segment
+            {
+                let budget = if depth_pass.is_some() {
+                    &mut *depth_budget
+                } else {
+                    &mut *raster_budget
+                };
+                budget
+                    .include_copies(scanlines, 1)
+                    .map_err(|_| global_passes_too_large())?;
+            }
+        }
+        *wobble_points_used = wobble_points_used.saturating_add(source.wobble_points);
+        if *wobble_points_used > crate::wobble::MAX_WOBBLE_POINTS_PER_JOB {
+            return Err(global_passes_too_large());
+        }
+        let start = segments.len();
+        let shift = start - source.segments.start;
+        let copied: Vec<usize> = order_boundaries[source.boundaries.clone()]
+            .iter()
+            .map(|boundary| boundary + shift)
+            .collect();
+        order_boundaries.extend(copied);
+        segments.extend_from_within(source.segments.clone());
+        Self::tag_round(&mut segments[start..], round, self.rounds);
+        Self::charge(&segments[start..], units_used)?;
+        Ok(true)
+    }
+}
+
 /// Repeat the segments one layer has just produced, so the job runs the
 /// whole ordered set of its sub-layers `rounds` times. `segment_start` and
 /// `boundary_start` mark where the layer began. `units_used` counts the
@@ -2649,23 +2827,9 @@ fn repeat_layer_rounds(
     if round.is_empty() {
         return Ok(());
     }
-    let too_large = || {
-        PlannerError::InvalidSettings(
-            "[global_passes_too_large] Global passes would make this job too large. Use fewer global passes or fewer sub-layer passes, then try again."
-                .into(),
-        )
-    };
+    let too_large = global_passes_too_large;
     let copies = rounds as usize - 1;
-    let units: usize = round
-        .iter()
-        .map(|segment| match segment {
-            PlanSegment::Vector { polyline, .. } => polyline.len(),
-            PlanSegment::Raster { scanlines, .. } => {
-                2 * scanlines.iter().map(|row| row.runs.len()).sum::<usize>()
-            }
-            _ => 0,
-        })
-        .sum();
+    let units = global_pass_units(round);
     *units_used = units_used.saturating_add(units.saturating_mul(rounds as usize));
     if *units_used > MAX_GLOBAL_PASS_UNITS_PER_JOB {
         return Err(too_large());
@@ -2729,7 +2893,8 @@ struct EntryWait {
     wait: crate::PlanWait,
 }
 
-/// Give each sub-layer's waits to the first and the last segment it marks.
+/// Give each sub-layer's waits to the first and the last segment it marks,
+/// and its round to every segment of a later round.
 /// `entries` are in job order; a sub-layer ends where the next one starts.
 /// One that marks nothing waits for nothing.
 fn stamp_entry_waits(segments: &mut [PlanSegment], entries: &[EntryWait]) {
@@ -2744,6 +2909,11 @@ fn stamp_entry_waits(segments: &mut [PlanSegment], entries: &[EntryWait]) {
         let Some(run) = segments.get_mut(entry.start..end) else {
             continue;
         };
+        if entry.wait.round != 0 {
+            for wait in run.iter_mut().filter_map(PlanSegment::wait_mut) {
+                wait.round = entry.wait.round;
+            }
+        }
         let Some(first) = run.iter().position(PlanSegment::marks_something) else {
             continue;
         };
@@ -3070,6 +3240,24 @@ fn build_plan_inner(
         let layer_boundary_start = order_boundaries.len();
         let layer_wait_start = entry_waits.len();
         let layer_wobble_start = wobble_points_used;
+        // A fill whose hatch turns from round to round makes the rounds
+        // differ, so they are built in turn instead of copied.
+        let mut turning_rounds = None;
+        if rounds > 1 {
+            for entry in &layer.entries {
+                let step = round_angle_step_deg(entry);
+                beambench_core::validate_round_angle_step(step)
+                    .map_err(PlannerError::InvalidSettings)?;
+                if step != 0.0 && turning_rounds.is_none() {
+                    turning_rounds = Some(TurningRounds {
+                        rounds,
+                        built: Vec::new(),
+                        open: None,
+                    });
+                }
+            }
+        }
+        let built_rounds = if turning_rounds.is_some() { rounds } else { 1 };
         // Collect visible objects for this layer. Locking is an editing
         // constraint and must not remove an object from the generated job.
         // Priority is an optimization ordering key rather than an unconditional
@@ -3145,10 +3333,36 @@ fn build_plan_inner(
             }
         }
 
-        for entry in &layer.entries {
+        let entry_runs = (0..built_rounds)
+            .flat_map(|round| (0..layer.entries.len()).map(move |index| (round, index)));
+        for (round, entry_index) in entry_runs {
+            let entry = &layer.entries[entry_index];
             if !entry.output_enabled {
                 continue;
             }
+            if let Some(turning) = &mut turning_rounds {
+                turning.close(
+                    &mut all_segments,
+                    order_boundaries.len(),
+                    wobble_points_used,
+                    &mut warnings,
+                    &mut failed_entries,
+                    &mut global_pass_units,
+                )?;
+            }
+            // The hatch of a later round points further round.
+            let turn_key = round_turn_key(round_angle_step_deg(entry), round);
+            let turned_entry;
+            let entry = if turn_key == 0 {
+                entry
+            } else {
+                let mut turned = entry.clone();
+                if let Some(settings) = &mut turned.raster_settings {
+                    settings.scan_angle += turn_key as f64 / 10_000.0;
+                }
+                turned_entry = turned;
+                &turned_entry
+            };
             let mut entry_layer = layer.clone();
             entry_layer.entries = vec![entry.clone()];
             let layer = &entry_layer;
@@ -3169,7 +3383,39 @@ fn build_plan_inner(
                     })?;
                 entry_waits.push(EntryWait {
                     start: entry_segment_start,
-                    wait: crate::PlanWait { before_s, after_s },
+                    wait: crate::PlanWait {
+                        before_s,
+                        after_s,
+                        round,
+                    },
+                });
+            }
+            if let Some(turning) = &mut turning_rounds {
+                if round > 0
+                    && turning.copy_earlier(
+                        entry_index,
+                        turn_key,
+                        round,
+                        &mut all_segments,
+                        &mut order_boundaries,
+                        &mut wobble_points_used,
+                        &mut raster_budget,
+                        &mut depth_budget,
+                        &mut global_pass_units,
+                    )?
+                {
+                    continue;
+                }
+                turning.open = Some(BuiltRun {
+                    entry_index,
+                    turn_key,
+                    round,
+                    segments: all_segments.len()..all_segments.len(),
+                    boundaries: order_boundaries.len()..order_boundaries.len(),
+                    wobble_start: wobble_points_used,
+                    wobble_points: 0,
+                    warnings_len: warnings.len(),
+                    failures_len: failed_entries.len(),
                 });
             }
             let mut entry_failed = false;
@@ -4348,7 +4594,16 @@ fn build_plan_inner(
             }
         }
 
-        if rounds > 1 {
+        if let Some(turning) = &mut turning_rounds {
+            turning.close(
+                &mut all_segments,
+                order_boundaries.len(),
+                wobble_points_used,
+                &mut warnings,
+                &mut failed_entries,
+                &mut global_pass_units,
+            )?;
+        } else if rounds > 1 {
             let round_len = all_segments.len() - layer_segment_start;
             let layer_waits = entry_waits[layer_wait_start..].to_vec();
             repeat_layer_rounds(
@@ -4372,7 +4627,10 @@ fn build_plan_inner(
             for copy in 1..=copies {
                 entry_waits.extend(layer_waits.iter().map(|entry| EntryWait {
                     start: entry.start + copy * round_len,
-                    wait: entry.wait,
+                    wait: crate::PlanWait {
+                        round: copy as u32,
+                        ..entry.wait
+                    },
                 }));
             }
         }
@@ -11644,7 +11902,7 @@ mod tests {
         // Wobbled line, fill at 0 and at 90 degrees, then the same again.
         assert_eq!(marks.len(), 6);
         for index in 0..3 {
-            assert_eq!(marks[index], marks[index + 3]);
+            assert!(marks[index].marks_the_same_as(marks[index + 3]));
         }
         assert!(matches!(marks[0], PlanSegment::Vector { polyline, .. } if polyline.len() > 100));
         // A copy still reads the rows of the round it repeats, so comparing
@@ -11953,14 +12211,217 @@ mod tests {
 
     #[test]
     fn a_job_without_waits_carries_none_and_writes_none() {
-        let plan = depth_plan(&global_passes_project(2, 2)).unwrap();
+        let plan = depth_plan(&global_passes_project(1, 2)).unwrap();
         assert!(plan.segments.iter().all(|segment| segment.wait().is_none()));
         assert!(!serde_json::to_string(&plan).unwrap().contains("\"wait\""));
         // Waits of zero are no waits.
-        let mut zero = global_passes_project(2, 2);
+        let mut zero = global_passes_project(1, 2);
         set_waits(&mut zero, 0, 0.0, 0.0);
         let zero = depth_plan(&zero).unwrap();
         assert!(zero.segments.iter().all(|segment| segment.wait().is_none()));
+        // A later round says which round it is, and waits no longer for it.
+        let rounds = depth_plan(&global_passes_project(2, 2)).unwrap();
+        assert!(
+            rounds
+                .segments
+                .iter()
+                .all(|segment| segment.wait().total_secs() == 0.0)
+        );
+        assert_eq!(marking_rounds(&rounds), [0, 0, 0, 1, 1, 1]);
+    }
+
+    /// The round of each marking segment, in plan order.
+    fn marking_rounds(plan: &ExecutionPlan) -> Vec<u32> {
+        plan.segments
+            .iter()
+            .filter(|segment| segment.marks_something())
+            .map(|segment| segment.wait().round)
+            .collect()
+    }
+
+    /// `project` with its last sub-layer, a fill, turning `step_deg` a round.
+    fn turning(project: &Project, step_deg: f64) -> Project {
+        let mut project = project.clone();
+        let fill = project
+            .layers
+            .last_mut()
+            .unwrap()
+            .entries
+            .last_mut()
+            .unwrap();
+        fill.raster_settings.as_mut().unwrap().round_angle_step_deg = step_deg;
+        project
+    }
+
+    /// `global_passes_project` with a fill that turns `step_deg` a round.
+    fn turning_project(global_passes: u32, step_deg: f64) -> Project {
+        turning(&global_passes_project(global_passes, 1), step_deg)
+    }
+
+    /// (scan axis, scan angle) of each fill segment, in plan order.
+    fn hatch_directions(plan: &ExecutionPlan) -> Vec<(ScanAxis, f64)> {
+        plan.segments
+            .iter()
+            .filter_map(|segment| match segment {
+                PlanSegment::Raster {
+                    scan_axis,
+                    scan_angle_deg,
+                    ..
+                } => Some((*scan_axis, *scan_angle_deg)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_fill_that_turns_each_round_is_hatched_at_every_new_angle() {
+        let project = global_passes_project(5, 1);
+        let still = depth_plan(&project).unwrap();
+        let turned = depth_plan(&turning(&project, 90.0)).unwrap();
+        // Line then fill, five times, as without a turn.
+        assert_eq!(marking_entries(&turned), marking_entries(&still));
+        assert_eq!(marking_rounds(&turned), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+        assert_eq!(
+            hatch_directions(&turned)
+                .iter()
+                .map(|(axis, _)| *axis)
+                .collect::<Vec<_>>(),
+            [
+                ScanAxis::Horizontal,
+                ScanAxis::Vertical,
+                ScanAxis::Horizontal,
+                ScanAxis::Vertical,
+                ScanAxis::Horizontal
+            ]
+        );
+        let fills: Vec<&PlanSegment> = turned
+            .segments
+            .iter()
+            .filter(|segment| matches!(segment, PlanSegment::Raster { .. }))
+            .collect();
+        // Half a turn runs the same lines from the other end; a whole turn
+        // is the first round again.
+        assert!(!fills[0].marks_the_same_as(fills[2]));
+        assert!(fills[0].marks_the_same_as(fills[4]));
+        // The line sub-layer is the same in every round.
+        let lines: Vec<&PlanSegment> = turned
+            .segments
+            .iter()
+            .filter(|segment| matches!(segment, PlanSegment::Vector { .. }))
+            .collect();
+        assert!(lines.iter().all(|line| line.marks_the_same_as(lines[0])));
+        // A square takes as long to hatch one way as the other.
+        let ratio = turned.estimated_duration_secs / still.estimated_duration_secs;
+        assert!((ratio - 1.0).abs() < 0.05, "{ratio}");
+
+        // An angle off the axes is hatched at that angle.
+        let slanted = depth_plan(&turning_project(3, 30.0)).unwrap();
+        let angles: Vec<f64> = hatch_directions(&slanted)
+            .iter()
+            .map(|(_, angle)| *angle)
+            .collect();
+        assert_eq!(angles, [0.0, 30.0, 60.0]);
+    }
+
+    #[test]
+    fn a_turning_fill_changes_nothing_without_rounds_or_on_a_gantry() {
+        let one_round = global_passes_project(1, 1);
+        assert_eq!(
+            depth_plan(&turning(&one_round, 45.0)).unwrap().segments,
+            depth_plan(&one_round).unwrap().segments
+        );
+        let mut plain = global_passes_project(3, 1);
+        assert_eq!(
+            build_plan(&turning(&plain, 45.0)).unwrap().segments,
+            build_plan(&plain).unwrap().segments
+        );
+        // Only a fill turns: the same step on the line sub-layer is not read.
+        plain.layers.last_mut().unwrap().entries[0].raster_settings =
+            Some(beambench_core::RasterSettings::default());
+        let mut on_the_line = plain.clone();
+        on_the_line.layers.last_mut().unwrap().entries[0]
+            .raster_settings
+            .as_mut()
+            .unwrap()
+            .round_angle_step_deg = 45.0;
+        assert_eq!(
+            depth_plan(&on_the_line).unwrap().segments,
+            depth_plan(&plain).unwrap().segments
+        );
+    }
+
+    #[test]
+    fn a_turn_outside_its_range_is_refused_only_where_it_would_be_used() {
+        for step in [180.5, -1.0, f64::NAN] {
+            let error = depth_plan(&turning_project(2, step)).unwrap_err();
+            assert!(
+                error.to_string().contains("[hatch_step_invalid]"),
+                "{error}"
+            );
+            depth_plan(&turning_project(1, step)).unwrap();
+            build_plan(&turning_project(2, step)).unwrap();
+        }
+        depth_plan(&turning_project(2, 180.0)).unwrap();
+    }
+
+    #[test]
+    fn every_round_of_a_turning_layer_waits_and_counts_like_the_first() {
+        let mut project = waits_project(3);
+        let fill = project
+            .layers
+            .last_mut()
+            .unwrap()
+            .entries
+            .last_mut()
+            .unwrap();
+        fill.raster_settings.as_mut().unwrap().round_angle_step_deg = 90.0;
+        let plan = depth_plan(&project).unwrap();
+        let round = [(2.0, 0.0), (0.0, 3.0), (0.0, 5.0)];
+        assert_eq!(marking_waits(&plan), [round, round, round].concat());
+        assert_eq!(marking_rounds(&plan), [0, 0, 0, 1, 1, 1, 2, 2, 2]);
+    }
+
+    #[test]
+    fn a_turning_fill_beside_a_sliced_depth_sub_layer_repeats_the_stack_unchanged() {
+        let mut project = depth_and_outline_project(3);
+        let mut fill = CutEntry::new(OperationType::Fill);
+        fill.raster_settings.as_mut().unwrap().line_interval_mm = 1.0;
+        project.layers.last_mut().unwrap().entries.push(fill);
+        let still = depth_plan(&project).unwrap();
+        let turned = depth_plan(&turning(&project, 90.0)).unwrap();
+        // The sliced passes carry the same pass and round numbers either way.
+        let tags = |plan: &ExecutionPlan| -> Vec<DepthPassTag> {
+            depth_segments(plan)
+                .iter()
+                .map(|segment| segment.0)
+                .collect()
+        };
+        assert_eq!(tags(&turned), tags(&still));
+        assert_eq!(marking_entries(&turned), marking_entries(&still));
+        assert_eq!(turned.warnings, still.warnings);
+        assert_eq!(turned.failed_entries.len(), still.failed_entries.len());
+    }
+
+    #[test]
+    fn turning_rounds_that_make_the_job_too_large_are_refused() {
+        // A wobbled 160 mm outline at 0.01 mm a turn is 16,000 turns a round.
+        let mut project = wobble_project(wobble_on(0.2, 0.01), |_| {});
+        let layer = project.layers.last_mut().unwrap();
+        let mut fill = CutEntry::new(OperationType::Fill);
+        let settings = fill.raster_settings.as_mut().unwrap();
+        settings.line_interval_mm = 1.0;
+        settings.round_angle_step_deg = 90.0;
+        layer.entries.push(fill);
+        layer.global_passes = 2;
+        depth_plan(&project).unwrap();
+        project.layers.last_mut().unwrap().global_passes = 100;
+        let error = depth_plan(&project)
+            .map(|plan| plan.segments.len())
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("[global_passes_too_large]"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -12000,6 +12461,7 @@ mod tests {
         let wait = crate::PlanWait {
             before_s: 2.0,
             after_s: 3.0,
+            round: 0,
         };
         let marks = || dwc_test_segment(0.0);
         // A fill row that dot width correction emptied.

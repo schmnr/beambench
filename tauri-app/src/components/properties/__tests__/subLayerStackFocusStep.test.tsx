@@ -59,13 +59,18 @@ function entry(id: string, overrides: Partial<CutEntry> = {}): CutEntry {
   return { ...makeLayer().entries[0], id, ...overrides };
 }
 
-function show(profile: MachineProfile, layer: Partial<Layer> & { entries: CutEntry[] }) {
+function show(
+  profile: MachineProfile,
+  layer: Partial<Layer> & { entries: CutEntry[] },
+  store: Partial<ReturnType<typeof useProjectStore.getState>> = {},
+) {
   useMachineStore.setState({ profiles: [profile], activeProfileId: 'p1' });
   const updateLayer = vi.fn().mockResolvedValue(true);
   useProjectStore.setState({
     project: makeProject({ layers: [makeLayer({ id: 'l1', ...layer })], objects: [], assets: [] }),
     selectedLayerId: 'l1',
     updateLayer,
+    ...store,
   });
   render(<SubLayerStack layerId="l1" />);
   return updateLayer;
@@ -158,24 +163,76 @@ describe('Focus step in the sub-layer stack', () => {
     expect(field()).toBeNull();
   });
 
-  it('is switched off beside 3D Sliced, which the job would refuse', () => {
+  it('can be used beside 3D Sliced, and counts what the sliced passes add', () => {
     const sliced = entry('b', {
       operation: 'image',
-      raster_settings: makeRasterSettings({ mode: 'depth_map' }),
+      raster_settings: makeRasterSettings({ mode: 'depth_map', depth_layers: 51, depth_focus_step_mm: 0.1 }),
     });
-    const depthHint = '3D Sliced sets its own depth for every pass, so the focus step cannot be used on this layer.';
-    show(bsl(), { entries: [entry('a'), sliced], global_passes: 20 });
-    expect(field()?.disabled).toBe(true);
-    expect(hint()?.textContent).toBe(depthHint);
-    cleanup();
-    // A step that is already there can be cleared.
-    show(bsl(), { entries: [entry('a'), sliced], global_passes: 20, focus_step_mm: 0.1 });
+    show(bsl(), { entries: [sliced], global_passes: 21, focus_step_mm: 0.1 });
     expect(field()?.disabled).toBe(false);
-    expect(hint()?.textContent).toBe(depthHint);
+    expect(hint()?.textContent).toContain('after each round, 2 mm in total');
+    cleanup();
+    // 5 mm of sliced passes and 5.1 mm of rounds is more than the lift may travel.
+    show(bsl(), { entries: [sliced], global_passes: 52, focus_step_mm: 0.1 });
+    expect(hint()?.textContent).toContain('The focus would move 10.1 mm in total.');
     cleanup();
     // A sliced sub-layer with its output off is not part of the job.
-    show(bsl(), { entries: [entry('a'), { ...sliced, output_enabled: false }], global_passes: 20, focus_step_mm: 0.1 });
+    show(bsl(), { entries: [entry('a'), { ...sliced, output_enabled: false }], global_passes: 52, focus_step_mm: 0.1 });
     expect(hint()?.textContent).toContain('Lowers the focus');
+  });
+});
+
+describe('Focus step per pass of a 3D Sliced sub-layer', () => {
+  const sliced = (raster: Parameters<typeof makeRasterSettings>[0] = {}) => entry('s', {
+    operation: 'image',
+    raster_settings: makeRasterSettings({ mode: 'depth_map', depth_layers: 101, ...raster }),
+  });
+  function showSliced(profile: MachineProfile, layer: Partial<Layer> & { entries: CutEntry[] }) {
+    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    show(profile, layer, { updateCutEntry });
+    return updateCutEntry;
+  }
+  const passField = () => screen.queryByTestId('depth-focus-step') as HTMLInputElement | null;
+  const passHint = () => screen.queryByTestId('depth-focus-step-hint');
+
+  it('is offered on a laser with a focus lift and saves millimetres', () => {
+    const updateCutEntry = showSliced(bsl(), { entries: [sliced()] });
+    const input = screen.getByLabelText('Focus step per pass (mm)');
+    expect(input).toHaveProperty('value', '0');
+    expect(passHint()).toBeNull();
+    fireEvent.change(input, { target: { value: '0.02' } });
+    fireEvent.blur(input);
+    expect(updateCutEntry.mock.calls[0][2].raster_settings.depth_focus_step_mm).toBeCloseTo(0.02, 9);
+  });
+
+  it('says how far the focus moves, that small steps add up and that the lift comes back', () => {
+    showSliced(bsl(), { entries: [sliced({ depth_focus_step_mm: 0.02 })] });
+    expect(passHint()?.textContent).toBe(
+      'Lowers the focus toward the material by 0.02 mm after each pass, 2 mm in total. '
+      + 'Small steps add up until the lift can move. '
+      + 'The lift returns to its starting height after the job.');
+  });
+
+  it('warns before the job would be refused for moving too far, rounds included', () => {
+    showSliced(bsl(), { entries: [sliced({ depth_focus_step_mm: 0.11 })] });
+    expect(passHint()?.textContent).toBe(
+      'The focus would move 11 mm in total. The most allowed is 10 mm. Use a smaller step or fewer passes.');
+    cleanup();
+    showSliced(bsl(), { entries: [sliced({ depth_focus_step_mm: 0.1 })] });
+    expect(passHint()?.textContent).toContain('10 mm in total. Small steps');
+    cleanup();
+    showSliced(bsl(), { entries: [sliced({ depth_focus_step_mm: 0.1 })], global_passes: 2, focus_step_mm: 0.5 });
+    expect(passHint()?.textContent).toContain('The focus would move 10.5 mm in total.');
+  });
+
+  it('is hidden on a laser that cannot step the focus, unless the sub-layer carries a step', () => {
+    showSliced(otherGalvo(), { entries: [sliced()] });
+    expect(passField()).toBeNull();
+    cleanup();
+    showSliced(otherGalvo(), { entries: [sliced({ depth_focus_step_mm: 0.02 })] });
+    expect(passField()?.disabled).toBe(false);
+    expect(passHint()?.textContent).toBe(
+      'This laser cannot move its focus during a job, so the focus step is ignored.');
   });
 });
 
@@ -217,7 +274,6 @@ describe('Focus step outside the stack', () => {
     expect(toUserFacingError('[focus_step_too_far] x')).toContain('more than 10 mm in total');
     expect(toUserFacingError('[focus_step_invalid] x')).toContain('between 0 and 1 mm');
     expect(toUserFacingError('[focus_lift_failed] x')).toContain('The laser is off.');
-    expect(toUserFacingError('[focus_step_rounds] x')).toContain('Prepare the job again.');
-    expect(toUserFacingError('[focus_step_depth] x')).toContain('Set Focus step per round to 0.');
+    expect(toUserFacingError('[hatch_step_invalid] x')).toContain('between 0 and 180 degrees');
   });
 });

@@ -153,6 +153,10 @@ export interface RasterSettings {
   /** The pass a sliced depth engraving starts at. Unset means 1. */
   depth_start_layer?: number;
   depth_cleanup?: DepthCleanup | null;
+  /** How far the focus is lowered after each pass of a sliced depth engraving, in mm. Unset means 0. */
+  depth_focus_step_mm?: number;
+  /** Degrees a fill's hatch turns further with every round of global passes. Unset means 0. */
+  round_angle_step_deg?: number;
 }
 
 export interface VectorSettings {

@@ -1,4 +1,6 @@
-import { depthPassRange, DEPTH_LAYERS_MAX } from '../../types/rasterSettings';
+import {
+  depthFocusTravelMm, depthPassRange, DEPTH_LAYERS_MAX, MAX_FOCUS_STEP_MM, MAX_FOCUS_TRAVEL_MM,
+} from '../../types/rasterSettings';
 import { jobSource } from '../../utils/galvoSource';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -46,6 +48,7 @@ export function DepthMapFields({
   displayUnit,
   speedTimeUnit,
   fieldWidthClassName,
+  focus,
   onChange,
 }: {
   settings: RasterSettings;
@@ -56,10 +59,19 @@ export function DepthMapFields({
   speedTimeUnit: AppSettings['speed_time_unit'];
   /** Width of the number boxes, to line up with the rows around the block. */
   fieldWidthClassName?: string;
+  /**
+   * On a galvo laser: whether its focus lift can move during a job, and how
+   * far the layer's own focus step per round already lowers the focus, in mm.
+   */
+  focus?: { available: boolean; roundTravelMm: number };
   onChange: (settings: RasterSettings) => void;
 }) {
   const { t } = useTranslation();
   const { total, start } = depthPassRange(settings);
+  const focusStep = settings.depth_focus_step_mm ?? 0;
+  const focusTravel = depthFocusTravelMm(settings) + (focus?.roundTravelMm ?? 0);
+  const focusTooFar = !!focus?.available && focusTravel > MAX_FOCUS_TRAVEL_MM + 1e-9;
+  const focusLength = (mm: number) => `${displayLineInterval(mm, displayUnit)} ${lengthUnitLabel(displayUnit)}`;
   const cleanup = settings.depth_cleanup ?? null;
   const setCleanup = (patch: Partial<DepthCleanup>) => {
     if (cleanup) onChange({ ...settings, depth_cleanup: { ...cleanup, ...patch } });
@@ -103,6 +115,39 @@ export function DepthMapFields({
         max={360}
         step={1}
       />
+      {focus && (focus.available || focusStep > 0) && (
+        <>
+          <NumberInput
+            commit="blur"
+            inputWidthClassName={fieldWidthClassName}
+            label={labelWithUnit(t('panels.sub_layer_stack.depth_focus_step'), lengthUnitLabel(displayUnit))}
+            value={displayLineInterval(focusStep, displayUnit)}
+            onChange={(value) => onChange({
+              ...settings,
+              depth_focus_step_mm: value <= 0 ? 0 : lineIntervalToMm(value, displayUnit, 0.001, MAX_FOCUS_STEP_MM),
+            })}
+            min={0}
+            max={displayLineInterval(MAX_FOCUS_STEP_MM, displayUnit)}
+            step={lengthStep(displayUnit, 0.005, 0.0002)}
+            testId="depth-focus-step"
+          />
+          {focusStep > 0 && (
+            <p
+              className={`m-0 text-hint ${focusTooFar ? 'text-bb-warning-fg' : 'text-bb-text-muted'}`}
+              data-testid="depth-focus-step-hint"
+            >
+              {!focus.available ? t('panels.sub_layer_stack.focus_step_unavailable_hint')
+                : focusTooFar
+                  ? t('panels.sub_layer_stack.depth_focus_step_too_far_hint', {
+                    total: focusLength(focusTravel), limit: focusLength(MAX_FOCUS_TRAVEL_MM),
+                  })
+                  : t('panels.sub_layer_stack.depth_focus_step_hint', {
+                    step: focusLength(focusStep), total: focusLength(depthFocusTravelMm(settings)),
+                  })}
+            </p>
+          )}
+        </>
+      )}
       <Toggle
         label={t('dialog.adjust_image.negative_image')}
         checked={settings.invert}

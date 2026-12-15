@@ -55,7 +55,7 @@ pub fn validate_focus_step(step_mm: f64) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "[focus_step_invalid] Focus step per round must be between 0 and {FOCUS_STEP_MAX_MM} mm."
+            "[focus_step_invalid] The focus step must be between 0 and {FOCUS_STEP_MAX_MM} mm."
         ))
     }
 }
@@ -69,13 +69,18 @@ pub fn focus_drop_mm(step_mm: f64, round: u32) -> f64 {
 /// Check a focus step together with the rounds it is applied over.
 pub fn validate_focus_travel(step_mm: f64, global_passes: u32) -> Result<(), String> {
     validate_focus_step(step_mm)?;
+    validate_focus_total(focus_drop_mm(step_mm, global_passes.saturating_sub(1)))
+}
+
+/// Check the furthest a job lowers the focus below where it started.
+pub fn validate_focus_total(total_mm: f64) -> Result<(), String> {
     // A hair of slack, so that 100 rounds of 0.1 mm is not refused over
     // rounding.
-    if focus_drop_mm(step_mm, global_passes.saturating_sub(1)) <= FOCUS_STEP_TOTAL_MAX_MM + 1e-9 {
+    if total_mm <= FOCUS_STEP_TOTAL_MAX_MM + 1e-9 {
         Ok(())
     } else {
         Err(format!(
-            "[focus_step_too_far] The focus would move more than {FOCUS_STEP_TOTAL_MAX_MM} mm in total. Use a smaller focus step or fewer global passes."
+            "[focus_step_too_far] The focus would move more than {FOCUS_STEP_TOTAL_MAX_MM} mm in total. Use a smaller focus step, fewer passes or fewer global passes."
         ))
     }
 }
@@ -199,6 +204,28 @@ pub struct RasterSettings {
     /// Cleanup pass for sliced depth engraving. `None` runs no cleanup.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth_cleanup: Option<DepthCleanup>,
+    /// How far the focus is lowered after each pass of a sliced depth
+    /// engraving, in millimetres, on a laser with a focus lift. 0 is off.
+    #[serde(default, skip_serializing_if = "is_zero_focus_step")]
+    pub depth_focus_step_mm: f64,
+    /// Degrees a fill's hatch turns further with every round of the layer's
+    /// global passes, on a galvo. 0 repeats every round unchanged.
+    #[serde(default, skip_serializing_if = "is_zero_focus_step")]
+    pub round_angle_step_deg: f64,
+}
+
+/// Largest turn of a fill's hatch from one round to the next, in degrees.
+pub const ROUND_ANGLE_STEP_MAX_DEG: f64 = 180.0;
+
+/// Check the turn of a fill's hatch between rounds.
+pub fn validate_round_angle_step(step_deg: f64) -> Result<(), String> {
+    if step_deg.is_finite() && (0.0..=ROUND_ANGLE_STEP_MAX_DEG).contains(&step_deg) {
+        Ok(())
+    } else {
+        Err(format!(
+            "[hatch_step_invalid] Rotate per round must be between 0 and {ROUND_ANGLE_STEP_MAX_DEG} degrees."
+        ))
+    }
 }
 
 /// Largest number of passes a sliced depth image can be engraved in.
@@ -276,11 +303,18 @@ impl Default for RasterSettings {
             depth_layers: default_depth_layers(),
             depth_start_layer: 1,
             depth_cleanup: None,
+            depth_focus_step_mm: 0.0,
+            round_angle_step_deg: 0.0,
         }
     }
 }
 
 impl RasterSettings {
+    /// How far below the starting focus sliced pass `pass` (from 1) is marked.
+    pub fn depth_focus_drop_mm(&self, pass: u32) -> f64 {
+        focus_drop_mm(self.depth_focus_step_mm, pass.saturating_sub(1))
+    }
+
     /// Number of passes for sliced depth engraving, kept within 1 to
     /// [`DEPTH_LAYERS_MAX`].
     pub fn depth_pass_total(&self) -> u32 {
@@ -884,6 +918,44 @@ mod tests {
         assert_eq!(rs.depth_first_pass(), 50);
         rs.depth_start_layer = 0;
         assert_eq!(rs.depth_first_pass(), 1);
+    }
+
+    #[test]
+    fn the_focus_step_per_pass_and_the_turn_per_round_default_to_none_and_are_not_written() {
+        let json = serde_json::to_value(RasterSettings::default()).unwrap();
+        for key in ["depth_focus_step_mm", "round_angle_step_deg"] {
+            assert!(json.get(key).is_none(), "{key}");
+        }
+        let mut rs: RasterSettings = serde_json::from_value(json).unwrap();
+        assert_eq!(
+            (rs.depth_focus_step_mm, rs.round_angle_step_deg),
+            (0.0, 0.0)
+        );
+        rs.depth_focus_step_mm = 0.02;
+        rs.round_angle_step_deg = 45.0;
+        let back: RasterSettings =
+            serde_json::from_str(&serde_json::to_string(&rs).unwrap()).unwrap();
+        assert_eq!(back, rs);
+        // Pass 1 is marked where the focus started.
+        assert_eq!(rs.depth_focus_drop_mm(1), 0.0);
+        assert!((rs.depth_focus_drop_mm(51) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_turn_per_round_is_held_to_half_a_turn() {
+        for step in [0.0, 0.5, 90.0, 180.0] {
+            assert!(validate_round_angle_step(step).is_ok());
+        }
+        for step in [-0.1, 180.1, f64::NAN, f64::INFINITY] {
+            let error = validate_round_angle_step(step).unwrap_err();
+            assert!(error.contains("[hatch_step_invalid]"), "{error}");
+        }
+        assert!(validate_focus_total(FOCUS_STEP_TOTAL_MAX_MM).is_ok());
+        assert!(
+            validate_focus_total(FOCUS_STEP_TOTAL_MAX_MM + 0.01)
+                .unwrap_err()
+                .contains("[focus_step_too_far]")
+        );
     }
 
     #[test]
