@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BslImportedValues, BslSetup } from '../BslSetup';
+import i18n from '../../../i18n';
 import { machineService } from '../../../services/machineService';
 import { useMachineStore } from '../../../stores/machineStore';
 import type { BslSetupCandidates, BslSetupDraft, MachineProfile } from '../../../types/machine';
@@ -66,6 +67,17 @@ it('asks no question about which laser this is', async () => {
   expect(screen.queryByRole('checkbox')).toBeNull();
   expect(screen.queryByText(/has been run on a Gweike G3 only/)).toBeNull();
   expect(nameValue()).toBe('Galvo laser');
+});
+
+it('names a laser it cannot identify in the app language', async () => {
+  await i18n.changeLanguage('de');
+  try {
+    show(nothing);
+    expect((await screen.findByLabelText('Name') as HTMLInputElement).value).toBe('Galvo-Laser');
+  } finally {
+    cleanup();
+    await i18n.changeLanguage('en');
+  }
 });
 
 it('saves a laser chosen from the presets as another laser, under that name', async () => {

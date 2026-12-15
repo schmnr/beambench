@@ -554,7 +554,7 @@ enum MachineCmd {
     ListJczUsb,
     /// Inspect local BSL USB descriptors without claiming an interface or connecting a laser
     InspectBslUsb,
-    /// Read the physical SEA-LASER controller status directly over USB
+    /// Read the physical BSL galvo board's status directly over USB
     ReadBslBoardStatus,
     /// Sample the controller's raw digital inputs and outputs without changing them
     ReadBslPorts,
@@ -5607,6 +5607,21 @@ mod tests {
         let payload = build_material_add_preset("3mm Ply", "Wood", 1000.0, 80.0, 2);
 
         assert_eq!(payload["operation"], "cut");
+    }
+
+    #[test]
+    fn bsl_board_status_help_names_any_bsl_board() {
+        use clap::CommandFactory;
+        let cli = Cli::command();
+        let about = cli
+            .find_subcommand("machine")
+            .and_then(|machine| machine.find_subcommand("read-bsl-board-status"))
+            .and_then(|command| command.get_about())
+            .map(ToString::to_string);
+        assert_eq!(
+            about.as_deref(),
+            Some("Read the physical BSL galvo board's status directly over USB")
+        );
     }
 
     #[test]

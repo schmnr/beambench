@@ -1057,7 +1057,7 @@ impl MachineSessionHandle {
             Self::Ruida(session) => Some(session.controller_info()),
             Self::Lihuiyu(session) => Some(session.controller_info()),
             Self::Bsl(s) => Some(HashMap::from([
-                ("Banner".into(), "SEA-LASER USB status monitor".into()),
+                ("Banner".into(), "BSL galvo laser USB status monitor".into()),
                 ("USB port".into(), s.port_path.clone()),
             ])),
             Self::Jcz(session) => Some(session.controller_info()),

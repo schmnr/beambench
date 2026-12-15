@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Galvo laser setup fixes. With two BSL boards plugged in, **Set up this
+  laser** on the Discovery tab opens setup only under the board you clicked,
+  and setup stays with that board after a new scan. Clicking **Set up this
+  laser** on a machine preset while setup is already open brings the open
+  setup into view instead of starting it again, which could find the laser
+  busy. The Discovery name of a galvo laser and the name setup suggests for
+  it now follow the app language. When Beam Bench asks to check a laser you
+  reported before, a galvo laser whose BSL board does not call itself
+  SEA-LASER is no longer refused as a different laser. Bug reports and the
+  command-line help describe any BSL galvo board, not only the Gweike G3's.
 - On galvo lasers, a Fill sub-layer has a Rotate per round setting. With
   Global passes above 1, the hatch turns that many degrees further every
   round, so repeated rounds cross each other for a more even result. The

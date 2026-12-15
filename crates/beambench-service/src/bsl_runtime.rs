@@ -959,4 +959,24 @@ mod tests {
         };
         assert!(BslStatusSession::from_board("test".into(), disconnected).is_err());
     }
+
+    #[test]
+    fn controller_info_names_any_bsl_board_not_one_machine() {
+        // Bug reports and the connection log show this for every BSL board,
+        // whatever name it gives over USB.
+        let idle = BoardStatus {
+            connected: true,
+            cache_ready: true,
+            free_4k_blocks: 255,
+            list_state: Some(ListState::Idle),
+        };
+        let session =
+            MachineSessionHandle::Bsl(BslStatusSession::from_board("port-a".into(), idle).unwrap());
+        let info = session.controller_info().unwrap();
+        assert_eq!(
+            info.get("Banner").map(String::as_str),
+            Some("BSL galvo laser USB status monitor")
+        );
+        assert_eq!(info.get("USB port").map(String::as_str), Some("port-a"));
+    }
 }

@@ -162,6 +162,7 @@ const ALLOWED_BY_LOCALE: Record<string, Record<string, string>> = {
     'panels.machine.panel.connection.alarm': 'same',
     'dialog.device_settings.firmware': 'same',
     'panels.machine.laser.tolerance_mm': 'same',
+    'dialog.device_settings.bsl_setup_default_name': 'same',
   },
   'da': {
     'menus.arrange.jog_laser': 'same',
@@ -411,6 +412,7 @@ const ALLOWED_BY_LOCALE: Record<string, Record<string, string>> = {
     'panels.move.banner_alarm_title': 'same',
     'panels.machine.laser.connection.alarm': 'same',
     'panels.machine.panel.connection.alarm': 'same',
+    'dialog.device_settings.bsl_setup_default_name': 'same',
   },
   'sv': {
     'panels.machine.status.spindle_label': 'same',

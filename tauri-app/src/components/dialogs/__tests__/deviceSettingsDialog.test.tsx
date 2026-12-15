@@ -3,11 +3,12 @@ import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testi
 import { OnboardingHost } from '../LaserOnboardingDialog';
 import { DeviceSettingsDialog } from '../DeviceSettingsDialog';
 import { MachineProfileDialog } from '../../machine/MachineProfileDialog';
+import i18n from '../../../i18n';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { useAppStore } from '../../../stores/appStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
-import type { MachineProfile } from '../../../types/machine';
+import type { DiscoveryCandidate, MachineProfile } from '../../../types/machine';
 import { xtoolM1DefaultHost } from '../../../utils/controllerConnection';
 import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
 import { makeAppSettings, makeMachineStatus } from '../../../test-utils/projectFixtures';
@@ -29,6 +30,22 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
 const initialMachineState = useMachineStore.getState();
 const initialNotificationState = useNotificationStore.getState();
 const initialAppState = useAppStore.getState();
+
+/** A BSL board this computer can read, as the scanner lists it. */
+function bslCandidate(id: string, usbPath: string): DiscoveryCandidate {
+  return {
+    id, controller_family: 'galvo', controller_model: 'bsl', transport_kind: 'usb_packet',
+    identity: { display_name: 'BSL galvo laser (USB)', vendor_id: 0x04b4, product_id: 0x1004,
+      product: 'SEA-LASER', usb_path: usbPath },
+    confidence: 1, product_tier: 'experimental', evidence_state: 'hardware_observed',
+    status_text: '', unsupported_reason: null, capabilities: {
+      can_home: false, can_jog: false, can_jog_continuous: false, can_unlock: false,
+      can_pause_resume: false, can_set_origin: false, can_frame: false, can_run_job: false,
+      reports_absolute_position: false, can_manual_fire: false, can_adjust_overrides: false,
+      supports_rotary: false, supports_cylinder: false, supports_camera_alignment: false,
+    },
+  } as DiscoveryCandidate;
+}
 
 function makeProfile(overrides: Partial<MachineProfile> = {}): MachineProfile {
   return {
@@ -2213,6 +2230,78 @@ describe('DeviceSettingsDialog', () => {
     expect(connectCandidate).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Connect' })); });
     expect(connectCandidate).toHaveBeenCalledExactlyOnceWith('selected-port');
+  });
+
+  it('opens galvo setup only under the board that was clicked when two are plugged in', async () => {
+    mockInvoke.mockImplementation(async (cmd) => cmd === 'discover_bsl_setup'
+      ? { import_supported: false, board_read_supported: false, parameter_roots: [] }
+      : null);
+    useMachineStore.setState({
+      loading: false, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+      discoveryState: {
+        phase: 'completed', status_text: '', started_at: null, completed_at: null,
+        scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 2,
+        candidates: [bslCandidate('first-board', 'test / 3.1'), bslCandidate('second-board', 'test / 3.2')],
+      },
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('tab-discovery'));
+    const rows = await screen.findAllByTestId('discovery-candidate');
+    expect(rows).toHaveLength(2);
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Set up this laser' }));
+    await screen.findByRole('button', { name: 'Add laser (status only)' });
+    expect(screen.getAllByTestId('bsl-setup')).toHaveLength(1);
+    expect(rows[1].contains(screen.getByTestId('bsl-setup'))).toBe(true);
+  });
+
+  it('keeps galvo setup with its board across a new scan and lets go once the board is gone', async () => {
+    mockInvoke.mockImplementation(async (cmd) => cmd === 'discover_bsl_setup'
+      ? { import_supported: false, board_read_supported: false, parameter_roots: [] }
+      : null);
+    const scan = (...candidates: DiscoveryCandidate[]) => ({
+      phase: 'completed' as const, status_text: '', started_at: null, completed_at: null,
+      scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: candidates.length, candidates,
+    });
+    useMachineStore.setState({
+      loading: false, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+      discoveryState: scan(bslCandidate('first-board', 'test / 3.1'), bslCandidate('second-board', 'test / 3.2')),
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('tab-discovery'));
+    const rows = await screen.findAllByTestId('discovery-candidate');
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Set up this laser' }));
+    await screen.findByRole('button', { name: 'Add laser (status only)' });
+    // Every scan names the boards anew.
+    act(() => useMachineStore.setState({
+      discoveryState: scan(bslCandidate('first-again', 'test / 3.1'), bslCandidate('second-again', 'test / 3.2')),
+    }));
+    const rescanned = screen.getAllByTestId('discovery-candidate');
+    expect(screen.getAllByTestId('bsl-setup')).toHaveLength(1);
+    expect(rescanned[1].contains(screen.getByTestId('bsl-setup'))).toBe(true);
+    act(() => useMachineStore.setState({ discoveryState: scan(bslCandidate('first-only', 'test / 3.1')) }));
+    expect(screen.queryByTestId('bsl-setup')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Set up this laser' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('names a readable galvo board in the app language, not the scanner\'s English', async () => {
+    await i18n.changeLanguage('de');
+    try {
+      useMachineStore.setState({
+        loading: false, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+        discoveryState: {
+          phase: 'completed', status_text: '', started_at: null, completed_at: null,
+          scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 1,
+          candidates: [bslCandidate('only-board', 'test / 3.2')],
+        },
+      });
+      render(<DeviceSettingsDialog onClose={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('tab-discovery'));
+      expect(await screen.findByText('BSL-Galvo-Laser (USB)')).toBeTruthy();
+      expect(screen.queryByText('BSL galvo laser (USB)')).toBeNull();
+    } finally {
+      cleanup();
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('connects a galvo board only after a source is chosen and the first-use warning is accepted', async () => {

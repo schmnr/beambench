@@ -674,6 +674,36 @@ describe('Devices dialog parity: Profiles tab', () => {
     expect(await within(await screen.findByTestId('bsl-setup')).findByRole('textbox', { name: 'Name' })).toHaveValue('Galvo laser');
   });
 
+  it('keeps a galvo setup card that is still reading when a preset asks for setup, and shows it', async () => {
+    const base = mockInvoke.getMockImplementation()!;
+    // The first card is still looking, as it is while it reads the laser over USB.
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) =>
+      cmd === 'discover_bsl_setup' ? new Promise(() => {}) : base(cmd, args));
+    const scrolled: Element[] = [];
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true, value(this: HTMLElement) { scrolled.push(this); },
+    });
+    try {
+      setStore(makeProfile());
+      await renderDialog('profiles');
+      await act(async () => { fireEvent.click(button('Set up galvo laser')); });
+      const setup = await screen.findByTestId('bsl-setup');
+      await act(async () => { fireEvent.click(screen.getByText('Test Machine')); });
+      const picker = screen.getByTestId('machine-preset-select');
+      await waitFor(() => expect(picker).not.toBeDisabled());
+      fireEvent.click(picker);
+      fireEvent.click(screen.getByRole('option', { name: 'ACMER PM' }));
+      scrolled.length = 0;
+      await act(async () => { fireEvent.click(within(screen.getByTestId('machine-preset-panel')).getByRole('button', { name: 'Set up this laser' })); });
+      // The same card, not a new one that would find the laser busy.
+      expect(screen.getByTestId('bsl-setup')).toBe(setup);
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === 'discover_bsl_setup')).toHaveLength(1);
+      expect(scrolled.some((element) => element.contains(setup))).toBe(true);
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('keeps the galvo setup card', async () => {
     setStore(makeProfile());
     await renderDialog('profiles');

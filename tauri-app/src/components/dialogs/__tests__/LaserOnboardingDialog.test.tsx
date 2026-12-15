@@ -758,9 +758,9 @@ describe('LaserOnboardingDialog', () => {
     expect(screen.getByTestId('onboarding-scan-before-btn')).toBeTruthy();
   });
 
-  it('offers discovery for a matching USB controller with no connection form', () => {
+  it.each(['bsl_sea_laser', 'bsl_unverified'])('offers discovery for a matching %s board with no connection form', (hint) => {
     const setup = vi.fn();
-    const board = { ...unknownUsbTriage.diff.usb_devices[0], known_hint: 'bsl_sea_laser' };
+    const board = { ...unknownUsbTriage.diff.usb_devices[0], known_hint: hint };
     const diff = { ...unknownUsbTriage.diff, usb_devices: [board] };
     useOnboardingStore.setState({
       step: 'found', rawDiff: diff,

@@ -14,7 +14,6 @@ import { TextInput } from '../shared/TextInput';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 const GWEIKE_G3_NAME = 'Gweike G3';
-const OTHER_LASER_NAME = 'Galvo laser';
 
 /**
  * Adds a laser with a BSL galvo board, such as the Gweike G3, as a machine. It
@@ -176,7 +175,7 @@ export function BslSetup({ onClose, onAdded, presetName }: {
   const bslSettings = !!draft && draft.galvo.sources.length > 1 &&
     draft.galvo.cover_input_bit != null && draft.galvo.g3_source_selector != null;
   const isOtherLaser = !!presetName || (!!draft && !bslSettings) || !!found?.other_board;
-  const name = typedName ?? presetName ?? (bslSettings && !isOtherLaser ? GWEIKE_G3_NAME : OTHER_LASER_NAME);
+  const name = typedName ?? presetName ?? (bslSettings && !isOtherLaser ? GWEIKE_G3_NAME : t(k('default_name')));
   const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);
   const addLabel = draft ? t('common.save') : t(k('add_status_only'));
 

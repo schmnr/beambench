@@ -74,7 +74,9 @@ export function resumeMatch(
     if (target.kind === 'usb') {
       device = target.device;
     } else if (triage.matched_adapter === 'bsl') {
-      const boards = triage.diff.usb_devices.filter((board) => board.known_hint === 'bsl_sea_laser');
+      // Any BSL board counts, not only one that calls itself SEA-LASER.
+      const boards = triage.diff.usb_devices.filter((board) =>
+        board.known_hint === 'bsl_sea_laser' || board.known_hint === 'bsl_unverified');
       if (boards.length === 1) device = boards[0];
     }
     if (!device || device.vendor_id !== saved.vendor_id || device.product_id !== saved.product_id) {

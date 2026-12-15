@@ -1787,7 +1787,11 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
     ? 'dialog.device_settings.bsl_status_read_only'
     : 'dialog.device_settings.bsl_identification_only';
   const [pendingCandidateId, setPendingCandidateId] = useState<string | null>(null);
-  const [bslSetupOpen, setBslSetupOpen] = useState(false);
+  // The board whose row setup was opened on. One card at a time, under that row.
+  // Every scan names the boards anew, so the board is known by its USB port.
+  const [bslSetupFor, setBslSetupFor] = useState<string | null>(null);
+  const boardKey = (candidate: DiscoveryCandidate) => candidate.identity.usb_path || candidate.id;
+  const bslSetupOpen = bslSetupFor !== null && candidates.some((candidate) => boardKey(candidate) === bslSetupFor);
 
   const runCandidateAction = async (candidateId: string, action: () => CandidateAction) => {
     if (candidateActionInFlightRef.current || loading) return;
@@ -1865,9 +1869,11 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
             // name and the reason follow the app language.
             const isBsl = isBslUsbCandidate(candidate);
             const bslStatusConnection = isBsl && candidate.controller_model === 'bsl' && !candidate.unsupported_reason;
-            const displayName = isBsl && !bslStatusConnection
-              ? `${t('dialog.device_settings.bsl_usb_device')} (04b4:1004)`
-              : candidate.identity.display_name;
+            const displayName = !isBsl
+              ? candidate.identity.display_name
+              : bslStatusConnection
+                ? t('dialog.device_settings.bsl_galvo_laser_usb')
+                : `${t('dialog.device_settings.bsl_usb_device')} (04b4:1004)`;
             const unsupportedReason = isBsl && candidate.unsupported_reason
               ? t(bslNoControlLabel)
               : candidate.unsupported_reason;
@@ -1902,7 +1908,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
                 {/* A galvo laser needs more than a bare profile, so it gets its own setup. */}
                 {!bslProfile && isBsl && <DialogButton
                   disabled={bslSetupOpen}
-                  onClick={() => setBslSetupOpen(true)}
+                  onClick={() => setBslSetupFor(boardKey(candidate))}
                 >
                   {t('dialog.device_settings.bsl_setup_this_laser')}
                 </DialogButton>}
@@ -1947,8 +1953,8 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
                 </div>
               )}
               {/* Opens on the row that was clicked, so it cannot land out of view. */}
-              {isBsl && bslSetupOpen && <div className="pt-1">
-                <BslSetup onClose={() => setBslSetupOpen(false)} onAdded={onBslAdded} />
+              {isBsl && bslSetupFor === boardKey(candidate) && <div className="pt-1">
+                <BslSetup onClose={() => setBslSetupFor(null)} onAdded={onBslAdded} />
               </div>}
             </div>
             );
@@ -1992,6 +1998,17 @@ function ProfilesTab({ onConnect, onOnboard }: {
   const [bslSetupOpen, setBslSetupOpen] = useState(false);
   // The machine chosen from the presets that setup was opened for, if any.
   const [galvoPresetName, setGalvoPresetName] = useState<string | undefined>();
+  const bslSetupCard = useRef<HTMLDivElement>(null);
+  const openGalvoSetup = (presetName?: string) => {
+    // An open card keeps going: a new one would find the laser busy while the
+    // first still reads it. Bring the open card into view instead.
+    if (bslSetupOpen) {
+      bslSetupCard.current?.scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
+    setGalvoPresetName(presetName);
+    setBslSetupOpen(true);
+  };
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(
     null,
   );
@@ -2234,8 +2251,8 @@ function ProfilesTab({ onConnect, onOnboard }: {
 
   return (
     <div className="px-3" data-testid="profiles-tab">
-      {bslSetupOpen && <div className="pb-3">
-        <BslSetup key={galvoPresetName ?? ''} presetName={galvoPresetName} onClose={() => setBslSetupOpen(false)} />
+      {bslSetupOpen && <div ref={bslSetupCard} className="pb-3">
+        <BslSetup presetName={galvoPresetName} onClose={() => setBslSetupOpen(false)} />
       </div>}
       {pendingDiscardAction && (
         <div className="pb-3">
@@ -2285,7 +2302,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
           <DialogButton tone={DIALOG_TONE.primary} onClick={handleNewProfile}>
             {t('dialog.device_settings.new')}
           </DialogButton>
-          <DialogButton onClick={() => { setGalvoPresetName(undefined); setBslSetupOpen(true); }} disabled={bslSetupOpen}>
+          <DialogButton onClick={() => openGalvoSetup()} disabled={bslSetupOpen}>
             {t('dialog.device_settings.bsl_setup')}
           </DialogButton>
           <div className="flex gap-1">
@@ -2405,7 +2422,7 @@ function ProfilesTab({ onConnect, onOnboard }: {
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
                   dirty={isDirty}
                   onApplied={handlePresetApplied}
-                  onGalvoSetup={(name) => { setGalvoPresetName(name); setBslSetupOpen(true); }}
+                  onGalvoSetup={openGalvoSetup}
                 />
               </DeviceSection>
               <DeviceSection title={t('dialog.device_settings.camera_metadata')}>
