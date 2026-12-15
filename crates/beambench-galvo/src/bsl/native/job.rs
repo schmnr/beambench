@@ -522,9 +522,16 @@ fn lift_to(
     start: u32,
     offset: i32,
 ) -> Result<bool, String> {
+    // The list before this ended with the laser off, so nothing is owed to
+    // the laser source. A wrong board or an open cover is not the lift's
+    // doing and keeps its own words.
+    let ready =
+        same_board(controller, job.cover).and_then(|()| door(job.cover, idle(controller)?.inputs));
+    if let Err(error) = ready {
+        job.lift_fault.set(true);
+        return Err(error);
+    }
     let moved = (|| {
-        same_board(controller, job.cover)?;
-        door(job.cover, idle(controller)?.inputs)?;
         let target = start
             .checked_add_signed(offset)
             .ok_or("G3 lift position would overflow its counter.")?;
@@ -1643,14 +1650,14 @@ mod tests {
         board.door_opens_at = Some(timed.now + Duration::from_micros(2001));
         let failed = lifted(&mut board, false, &[0, 640], &|| false);
         let error = failed.result.unwrap_err();
+        // The cover is named, not the lift, and nothing is owed to the
+        // laser source.
         assert!(error.contains("cover input IN8"), "{error}");
-        assert!(
-            error.starts_with("G3 group 2: [focus_lift_failed]"),
-            "{error}"
-        );
+        assert!(!error.contains("[focus_lift_failed]"), "{error}");
+        assert!(failed.lift_fault);
         assert_eq!(board.lift, LIFT_START);
         assert!(board.log.iter().all(|entry| !entry.starts_with("lift")));
-        assert_eq!(failed.lifts, [0]);
+        assert!(failed.lifts.is_empty());
     }
 
     #[test]

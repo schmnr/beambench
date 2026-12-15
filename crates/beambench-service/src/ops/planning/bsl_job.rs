@@ -1317,6 +1317,59 @@ mod tests {
     }
 
     #[test]
+    fn waits_stay_with_their_round_when_a_focus_step_splits_the_job() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_g3(temp.path());
+        profile.firmware_type = "bsl".into();
+        let galvo = profile.galvo.as_mut().unwrap();
+        galvo.g3_z_axis_index = Some(1);
+        galvo.g3_lift_half_mm_pulses = Some(-3200);
+        galvo.sources[0].g3_mo_timing = Some(G3MasterOscillatorTiming {
+            open_us: 8000,
+            close_us: 0,
+            leak_type: Some(0),
+        });
+        let mut layer = depth_layer();
+        layer.global_passes = 3;
+        layer.focus_step_mm = 0.1;
+        let mut round = hatch(&layer, None);
+        *round.wait_mut().unwrap() = beambench_planner::PlanWait {
+            before_s: 1.0,
+            after_s: 0.5,
+        };
+        let delays = |round: beambench_planner::PlanSegment| -> Vec<u64> {
+            let (project, plan) = depth_plan(&layer, vec![round; 3]);
+            let run =
+                PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area.clone()))
+                    .unwrap();
+            run.job
+                .groups
+                .iter()
+                .map(|group| {
+                    group
+                        .operations
+                        .iter()
+                        .map(|call| match call {
+                            ListCall::NLongDelay { microseconds } => u64::from(*microseconds),
+                            _ => 0,
+                        })
+                        .sum()
+                })
+                .collect()
+        };
+        let plain = delays(hatch(&layer, None));
+        let waited: Vec<u64> = delays(round)
+            .iter()
+            .zip(&plain)
+            .map(|(with, without)| with - without)
+            .collect();
+        // Each list waits before its own round. The wait after a round is
+        // made at the start of the next list, with the lift already moved;
+        // the last one ends the job.
+        assert_eq!(waited, [1_000_000, 1_500_000, 2_000_000]);
+    }
+
+    #[test]
     fn a_small_focus_step_moves_the_lift_only_when_enough_has_added_up() {
         let mut layer = depth_layer();
         layer.global_passes = 3;

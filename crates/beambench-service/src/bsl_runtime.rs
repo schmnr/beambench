@@ -396,6 +396,45 @@ pub struct BslStatusSession {
     pub(crate) other_machine: bool,
 }
 
+/// What became of the worker that was asked to stop.
+#[derive(Debug, PartialEq)]
+enum Asked {
+    /// It let go of the controller.
+    Released,
+    /// Its job is over and it is bringing the focus lift back up.
+    LiftReturning,
+}
+
+impl WaitOwner {
+    /// Ask the worker to stop and wait for it. With `everything`, a focus
+    /// lift on its way back is stopped as well and nothing short of the
+    /// worker letting go counts. Otherwise a Stop is for the job, and a
+    /// second one for the lift.
+    fn ask_to_stop(&self, everything: bool, patience: Duration) -> Result<Asked, String> {
+        let was_returning = self.returning_lift.load(Ordering::Acquire);
+        if everything || was_returning {
+            self.leave_lift.store(true, Ordering::Release);
+        }
+        let _ = self.cancel.send(());
+        let asked = Instant::now();
+        while matches!(
+            self.released.recv_timeout(Duration::from_millis(10)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ) {
+            if !everything && !was_returning && self.returning_lift.load(Ordering::Acquire) {
+                return Ok(Asked::LiftReturning);
+            }
+            if asked.elapsed() >= patience {
+                return Err(
+                    "The running G3 check has not released the controller. Stop unconfirmed."
+                        .into(),
+                );
+            }
+        }
+        Ok(Asked::Released)
+    }
+}
+
 impl BslStatusSession {
     pub(crate) fn connect(port_path: String) -> Result<Self, String> {
         let (connection, board) = sdk::BoardConnection::open(&port_path)?;
@@ -412,12 +451,8 @@ impl BslStatusSession {
     pub(crate) fn disconnect(&mut self) -> Result<(), String> {
         self.reap_wait();
         if self.wait.is_some() || self.marking_started {
-            self.stop()?;
-        }
-        if self.wait.is_some() {
-            // The job is over and its focus lift is on its way back. A
-            // closed connection cannot move it: leave it where it is.
-            self.stop()?;
+            // A closed connection cannot bring a focus lift back up.
+            self.stop_now()?;
         }
         if let Some(mut connection) = self.connection.take() {
             connection.close()?;
@@ -534,35 +569,28 @@ impl BslStatusSession {
         }
     }
 
+    /// Stop the job. A focus lift it lowered may still come back up.
     pub(crate) fn stop(&mut self) -> Result<(), String> {
+        self.stop_with(false)
+    }
+
+    /// Stop everything, a returning focus lift included: Emergency Stop and
+    /// disconnect. Returns only once the controller is confirmed idle.
+    pub(crate) fn stop_now(&mut self) -> Result<(), String> {
+        self.stop_with(true)
+    }
+
+    fn stop_with(&mut self, everything: bool) -> Result<(), String> {
         self.previous_inputs = None;
         self.cover_trial = None;
         self.board = None;
         if let Some(wait) = &self.wait {
-            // A Stop while the lift returns is for the lift.
-            let was_returning = wait.returning_lift.load(Ordering::Acquire);
-            if was_returning {
-                wait.leave_lift.store(true, Ordering::Release);
-            }
-            let _ = wait.cancel.send(());
-            let asked = Instant::now();
-            while matches!(
-                wait.released.recv_timeout(Duration::from_millis(10)),
-                Err(mpsc::RecvTimeoutError::Timeout)
-            ) {
-                if !was_returning && wait.returning_lift.load(Ordering::Acquire) {
-                    // The job this Stop was for is over, with the controller
-                    // idle and the laser off. Its worker keeps the
-                    // connection while it brings the focus lift back up.
-                    self.marking_started = false;
-                    return Ok(());
-                }
-                if asked.elapsed() >= Duration::from_secs(2) {
-                    return Err(
-                        "The running G3 check has not released the controller. Stop unconfirmed."
-                            .into(),
-                    );
-                }
+            if wait.ask_to_stop(everything, Duration::from_secs(2))? == Asked::LiftReturning {
+                // The job this Stop was for is over, with the controller
+                // idle and the laser off. Its worker keeps the connection
+                // while it brings the focus lift back up.
+                self.marking_started = false;
+                return Ok(());
             }
             if let Some(idle) = wait.frame_idle.as_ref().and_then(|rx| rx.try_recv().ok()) {
                 self.wait = None;
@@ -697,6 +725,62 @@ mod tests {
                 .previous_mask,
             None
         );
+    }
+
+    #[test]
+    fn only_a_stop_for_the_job_lets_a_focus_lift_keep_returning() {
+        let owner = || {
+            let (cancel, request) = mpsc::channel();
+            let (release, released) = mpsc::channel::<()>();
+            let wait = WaitOwner {
+                cancel,
+                released,
+                frame_idle: None,
+                busy: Arc::default(),
+                paused: Arc::default(),
+                returning_lift: Arc::default(),
+                leave_lift: Arc::default(),
+            };
+            (wait, request, release)
+        };
+        let short = Duration::from_millis(50);
+        let left = |wait: &WaitOwner| wait.leave_lift.load(Ordering::Acquire);
+
+        // Stop for the job, and the worker starts bringing the lift back
+        // while Stop waits: the lift carries on.
+        let (wait, request, _release) = owner();
+        let returning = Arc::clone(&wait.returning_lift);
+        let worker = std::thread::spawn(move || {
+            request.recv().unwrap();
+            returning.store(true, Ordering::Release);
+        });
+        assert_eq!(wait.ask_to_stop(false, short), Ok(Asked::LiftReturning));
+        worker.join().unwrap();
+        assert!(!left(&wait));
+        // A second Stop is for the lift, and waits for the worker.
+        assert!(wait.ask_to_stop(false, short).is_err());
+        assert!(left(&wait));
+
+        // Emergency Stop in that same window never settles for a returning
+        // lift: it tells the lift to stay and waits for the worker to let go.
+        let (wait, request, release) = owner();
+        let returning = Arc::clone(&wait.returning_lift);
+        let worker = std::thread::spawn(move || {
+            request.recv().unwrap();
+            returning.store(true, Ordering::Release);
+            std::thread::sleep(Duration::from_millis(30));
+            drop(release);
+        });
+        assert_eq!(
+            wait.ask_to_stop(true, Duration::from_secs(2)),
+            Ok(Asked::Released)
+        );
+        worker.join().unwrap();
+        assert!(left(&wait));
+        // A worker that never lets go leaves the stop unconfirmed.
+        let (wait, _request, _release) = owner();
+        wait.returning_lift.store(true, Ordering::Release);
+        assert!(wait.ask_to_stop(true, short).is_err());
     }
 
     #[test]

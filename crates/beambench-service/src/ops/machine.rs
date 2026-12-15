@@ -9054,7 +9054,7 @@ fn stop_session_output(session: &mut MachineSessionHandle) -> Result<(), String>
         MachineSessionHandle::Lihuiyu(session) => session
             .emergency_stop()
             .map_err(|error| format!("Emergency stop failed: {error}")),
-        MachineSessionHandle::Bsl(session) => session.stop(),
+        MachineSessionHandle::Bsl(session) => session.stop_now(),
         MachineSessionHandle::Jcz(session) => session
             .emergency_stop()
             .map_err(|error| format!("Emergency stop failed: {error}")),

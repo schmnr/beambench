@@ -1655,6 +1655,20 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_that_marks_nothing_cannot_raise_a_focus_step_problem() {
+        // A disabled layer has no segments, whatever its step says.
+        let layer = line_layer();
+        let mut off = line_layer();
+        off.enabled = false;
+        off.global_passes = 200;
+        off.focus_step_mm = 0.5;
+        let segments = vec![vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false)];
+        let program = lower_plan_to_galvo(&plan(segments), &[layer, off], &settings()).unwrap();
+        assert_eq!(program.focus_step_problem, None);
+        assert!(program.strokes.iter().all(|s| s.focus_drop_mm == 0.0));
+    }
+
+    #[test]
     fn a_focus_step_is_left_out_of_a_sliced_depth_layer() {
         let mut layer = depth_layer(None);
         layer.global_passes = 2;
