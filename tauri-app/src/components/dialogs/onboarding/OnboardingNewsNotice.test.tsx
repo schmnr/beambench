@@ -45,6 +45,8 @@ describe('OnboardingNewsNotice', () => {
           return;
         case 'onboarding_clear_session':
           return;
+        case 'laser_catalog_refresh':
+          return { status: 'unchanged' };
         default:
           throw new Error(command);
       }
@@ -55,6 +57,16 @@ describe('OnboardingNewsNotice', () => {
     cleanup();
     useRemoteHostStore.setState({ enabled: false });
     vi.resetAllMocks();
+  });
+
+  it('loads news again when the laser catalog changes', async () => {
+    dismissed = version;
+    render(<Notice />);
+    await act(async () => {});
+    expect(screen.queryByRole('status')).toBeNull();
+    dismissed = undefined;
+    await act(async () => { window.dispatchEvent(new Event('beambench:laser-catalog-updated')); });
+    expect((await screen.findByRole('status')).textContent).toContain('Sample Laser');
   });
 
   it('Later hides the notice on subsequent launches until the app version changes', async () => {
@@ -130,6 +142,9 @@ describe('OnboardingNewsNotice', () => {
     };
     render(<Notice setup={setup} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    // Let the wizard's laser catalog check finish before queueing scan replies.
+    await act(async () => {});
+    expect(invoke).toHaveBeenCalledWith('laser_catalog_refresh');
     expect(screen.queryByTestId('onboarding-network-skip-btn')).toBeNull();
     expect(screen.queryByTestId('onboarding-simulate-btn')).toBeNull();
     vi.mocked(invoke).mockResolvedValueOnce(0).mockResolvedValueOnce(triage).mockResolvedValueOnce({

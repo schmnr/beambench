@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { appService } from '../services/appService';
+import { refreshLaserCatalog } from '../services/laserCatalog';
 import {
   checkForUpdate,
   downloadAndInstallUpdate,
@@ -89,6 +90,8 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
     if (settings?.check_for_updates_on_startup === false) {
       return null;
     }
+    // Started first, so a failed app update check cannot skip it.
+    refreshLaserCatalog();
     return get().checkForUpdates('startup');
   },
 
@@ -96,6 +99,7 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
     if (get().status === 'checking') {
       return null;
     }
+    if (mode === 'manual') refreshLaserCatalog();
     set({ status: 'checking', error: null, progress: null });
     try {
       const update = await checkForUpdate();

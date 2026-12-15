@@ -12,6 +12,10 @@
   reported before, a galvo laser whose BSL board does not call itself
   SEA-LASER is no longer refused as a different laser. Bug reports and the
   command-line help describe any BSL galvo board, not only the Gweike G3's.
+- Beam Bench can now receive laser setup news and corrections between
+  releases. It checks with the update check, and when the laser setup wizard
+  or galvo laser setup opens. Later on a laser news notice now hides it until
+  the app or this news changes.
 - Galvo laser setup has Send laser details, which sends what setup read from
   the laser, even when setup could not finish. You can look at the report and
   add notes before anything is sent.

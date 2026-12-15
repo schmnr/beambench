@@ -30,6 +30,7 @@ vi.mock('../../../services/onboardingService', () => ({
     listLasers: vi.fn(),
     forgetLaser: vi.fn(),
     clearSession: vi.fn(),
+    refreshLaserCatalog: vi.fn(),
   },
 }));
 
@@ -186,6 +187,16 @@ describe('LaserOnboardingDialog', () => {
   afterEach(() => {
     cleanup();
     useRemoteHostStore.setState({ enabled: false });
+  });
+
+  it('refreshes the laser catalog when it opens, even with startup checks off', async () => {
+    const { useAppStore } = await import('../../../stores/appStore');
+    useAppStore.setState({ settings: { check_for_updates_on_startup: false } as never });
+    vi.mocked(onboardingService.refreshLaserCatalog).mockRejectedValueOnce(new Error('offline'));
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    await act(async () => {});
+    expect(onboardingService.refreshLaserCatalog).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('onboarding-scan-before-btn')).toBeTruthy();
   });
 
   it('walks the full flow for a known serial controller', async () => {

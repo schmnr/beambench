@@ -14,7 +14,9 @@ vi.mock('../../../services/machineService', () => ({
 }));
 const { openReview, galvoSetup } = vi.hoisted(() => ({ openReview: vi.fn(), galvoSetup: vi.fn() }));
 vi.mock('../../dialogs/LaserOnboardingDialog', () => ({ useOnboardingHost: () => ({ openReview }) }));
-vi.mock('../../../services/onboardingService', () => ({ onboardingService: { galvoSetup } }));
+vi.mock('../../../services/onboardingService', () => ({
+  onboardingService: { galvoSetup, refreshLaserCatalog: vi.fn(async () => ({ status: 'unchanged' })) },
+}));
 const adoptBslMachine = vi.fn().mockResolvedValue(undefined);
 const onClose = vi.fn();
 afterEach(() => { cleanup(); vi.clearAllMocks(); });

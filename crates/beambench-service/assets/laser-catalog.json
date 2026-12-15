@@ -1,1 +1,25 @@
-{"schema":1,"serial":1,"published":"2026-12-15","min_app_version":"0.0.0","progress":[],"galvo_facts":[],"presets":[]}
+{
+  "schema": 1,
+  "serial": 1,
+  "published": "2026-12-15",
+  "min_app_version": "0.0.0",
+  "progress": [
+    {
+      "fingerprint_key": "usb:04b4:1004",
+      "reply_signature": null,
+      "controller_label": "BSL",
+      "wave": 1,
+      "steps": [],
+      "recording_requests": [
+        {
+          "id": "bsl-passive-status-v1",
+          "title_key": "dialog.onboarding.evidence.candidateTitle",
+          "instruction_key": "dialog.onboarding.evidence.candidateHelp",
+          "max_seconds": 12
+        }
+      ]
+    }
+  ],
+  "galvo_facts": [],
+  "presets": []
+}

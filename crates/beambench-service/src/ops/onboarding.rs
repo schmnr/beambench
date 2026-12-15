@@ -1027,6 +1027,7 @@ fn remember(
     Ok(updated)
 }
 
+/// Later: hide this laser's news until the app or the laser catalog changes.
 pub fn dismiss_laser_notice(
     _ctx: &ServiceContext,
     id: &str,
@@ -1038,7 +1039,9 @@ pub fn dismiss_laser_notice(
             "Remembered laser '{id}' not found"
         )));
     };
-    laser.dismissed_notice_version = Some(app_version.to_owned());
+    let serial = super::laser_catalog::current_catalog().serial;
+    laser.dismissed_notice_version =
+        Some(super::onboarding_progress::notice_key(app_version, serial));
     persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence)?;
     Ok(())
 }

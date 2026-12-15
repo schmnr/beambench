@@ -3,37 +3,47 @@
 use beambench_common::onboarding::{LaserNews, ProgressEntry, RememberedLaser};
 use beambench_discovery::hardware_snapshot::is_generic_bridge_vid_pid;
 
+use super::laser_catalog::current_catalog;
 use super::onboarding::list_remembered_lasers;
 use crate::context::ServiceContext;
 use crate::error::ServiceResult;
-
-const EMBEDDED_TABLE: &str = include_str!("../../assets/onboarding-progress.json");
 
 pub trait ProgressSource {
     fn load(&self) -> Vec<ProgressEntry>;
 }
 
-struct EmbeddedProgress;
+/// The progress rows of the laser catalog in use.
+struct CatalogProgress;
 
-impl ProgressSource for EmbeddedProgress {
+impl ProgressSource for CatalogProgress {
     fn load(&self) -> Vec<ProgressEntry> {
-        serde_json::from_str(EMBEDDED_TABLE).unwrap_or_else(|error| {
-            tracing::warn!(%error, "Could not read onboarding progress table");
-            Vec::new()
-        })
+        current_catalog().progress
     }
 }
 
 pub fn load_progress_table() -> Vec<ProgressEntry> {
-    EmbeddedProgress.load()
+    CatalogProgress.load()
+}
+
+/// What Later remembers: news hidden for this app version and catalog
+/// shows again once either changes.
+pub fn notice_key(app_version: &str, catalog_serial: u64) -> String {
+    format!("{app_version}+{catalog_serial}")
+}
+
+/// The notice key for this app and the catalog in use, with that catalog's rows.
+fn current_news_table() -> (Vec<ProgressEntry>, String) {
+    let catalog = current_catalog();
+    let key = notice_key(beambench_buildinfo::APP_VERSION, catalog.serial);
+    (catalog.progress, key)
 }
 
 pub fn news_for(
     laser: &RememberedLaser,
     table: &[ProgressEntry],
-    app_version: &str,
+    notice: &str,
 ) -> Option<LaserNews> {
-    if laser.dismissed_notice_version.as_deref() == Some(app_version) {
+    if laser.dismissed_notice_version.as_deref() == Some(notice) {
         return None;
     }
 
@@ -91,23 +101,23 @@ pub fn news_for(
 fn news_for_lasers(
     lasers: &[RememberedLaser],
     table: &[ProgressEntry],
-    app_version: &str,
+    notice: &str,
 ) -> Vec<LaserNews> {
     lasers
         .iter()
-        .filter_map(|laser| news_for(laser, table, app_version))
+        .filter_map(|laser| news_for(laser, table, notice))
         .collect()
 }
 
 pub fn onboarding_news(ctx: &ServiceContext) -> ServiceResult<Vec<LaserNews>> {
-    let table = load_progress_table();
+    let (table, notice) = current_news_table();
     if table.is_empty() {
         return Ok(Vec::new());
     }
     Ok(news_for_lasers(
         &list_remembered_lasers(ctx)?,
         &table,
-        beambench_buildinfo::APP_VERSION,
+        &notice,
     ))
 }
 
@@ -119,12 +129,8 @@ pub fn record_sent_sample(laser_id: &str, request_id: &str) -> ServiceResult<Rem
         .iter_mut()
         .find(|item| item.id == laser_id)
         .ok_or_else(|| crate::error::ServiceError::not_found("Unknown laser"))?;
-    let requested = news_for(
-        laser,
-        &load_progress_table(),
-        beambench_buildinfo::APP_VERSION,
-    )
-    .is_some_and(|news| {
+    let (table, notice) = current_news_table();
+    let requested = news_for(laser, &table, &notice).is_some_and(|news| {
         news.new_recording_requests
             .iter()
             .any(|r| r.id == request_id)
@@ -278,6 +284,37 @@ mod tests {
     }
 
     #[test]
+    fn later_hides_news_until_the_catalog_changes() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        crate::persist::save_onboarding_lasers(&[laser()]).unwrap();
+        super::super::onboarding::dismiss_laser_notice(&ctx, "laser-1", "1.0").unwrap();
+        let saved = crate::persist::load_onboarding_lasers().remove(0);
+        let serial = crate::ops::laser_catalog::current_catalog().serial;
+        assert_eq!(
+            saved.dismissed_notice_version.as_deref(),
+            Some(notice_key("1.0", serial).as_str())
+        );
+        assert_eq!(
+            news_for(&saved, &[entry()], &notice_key("1.0", serial)),
+            None
+        );
+        assert!(news_for(&saved, &[entry()], &notice_key("1.0", serial + 1)).is_some());
+        assert!(news_for(&saved, &[entry()], &notice_key("1.1", serial)).is_some());
+    }
+
+    #[test]
+    fn progress_entries_come_from_the_catalog() {
+        let table = load_progress_table();
+        assert_eq!(table, crate::ops::laser_catalog::current_catalog().progress);
+        assert!(table.iter().any(|row| {
+            row.recording_requests
+                .iter()
+                .any(|request| request.id == "bsl-passive-status-v1")
+        }));
+    }
+
+    #[test]
     fn dismissal_is_per_laser_and_version() {
         let mut dismissed = laser();
         dismissed.dismissed_notice_version = Some("1".into());
@@ -361,7 +398,11 @@ mod tests {
 
     #[test]
     fn the_shipped_table_parses_and_has_unique_keys() {
-        let table: Vec<ProgressEntry> = serde_json::from_str(EMBEDDED_TABLE).unwrap();
+        let table = beambench_common::laser_catalog::parse_laser_catalog(include_bytes!(
+            "../../assets/laser-catalog.json"
+        ))
+        .unwrap()
+        .progress;
         assert_eq!(load_progress_table(), table);
         let mut keys = HashSet::new();
         for row in table {

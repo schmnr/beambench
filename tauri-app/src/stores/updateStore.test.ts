@@ -4,6 +4,11 @@ import { useNotificationStore } from './notificationStore';
 import { useUpdateStore } from './updateStore';
 import type { AppSettings } from '../types/commands';
 import { checkForUpdate } from '../services/updateService';
+import { onboardingService } from '../services/onboardingService';
+
+vi.mock('../services/onboardingService', () => ({
+  onboardingService: { refreshLaserCatalog: vi.fn() },
+}));
 
 vi.mock('../services/updateService', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../services/updateService')>();
@@ -74,6 +79,7 @@ describe('updateStore', () => {
       '../services/updateService'
     );
     vi.mocked(checkForUpdate).mockReset();
+    vi.mocked(onboardingService.refreshLaserCatalog).mockReset().mockResolvedValue({ status: 'unchanged' });
     vi.mocked(downloadAndInstallUpdate).mockReset();
     vi.mocked(getUpdateEnvironmentBlocker).mockReset();
     vi.mocked(getUpdateEnvironmentBlocker).mockResolvedValue(null);
@@ -97,6 +103,29 @@ describe('updateStore', () => {
     useAppStore.setState(initialAppState, true);
     useNotificationStore.setState(initialNotificationState, true);
     useUpdateStore.setState(initialUpdateState, true);
+  });
+
+  it('refreshes the laser catalog with the startup check only when the setting is on', async () => {
+    vi.mocked(checkForUpdate).mockResolvedValue(null);
+    useAppStore.setState({ settings: makeSettings({ check_for_updates_on_startup: false }) });
+    await useUpdateStore.getState().runStartupCheck();
+    expect(onboardingService.refreshLaserCatalog).not.toHaveBeenCalled();
+    useAppStore.setState({ settings: makeSettings({ check_for_updates_on_startup: true }) });
+    await useUpdateStore.getState().runStartupCheck();
+    expect(onboardingService.refreshLaserCatalog).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes the laser catalog even when the app update check fails', async () => {
+    vi.mocked(checkForUpdate).mockRejectedValue(new Error('offline'));
+    vi.mocked(onboardingService.refreshLaserCatalog).mockRejectedValue(new Error('offline'));
+    await useUpdateStore.getState().runStartupCheck();
+    expect(onboardingService.refreshLaserCatalog).toHaveBeenCalledOnce();
+  });
+
+  it('a manual update check also refreshes the laser catalog', async () => {
+    vi.mocked(checkForUpdate).mockResolvedValue(null);
+    await useUpdateStore.getState().checkForUpdates('manual');
+    expect(onboardingService.refreshLaserCatalog).toHaveBeenCalledOnce();
   });
 
   it('does not check on startup when the preference is disabled', async () => {

@@ -9,6 +9,7 @@ import {
   controllerSetup, type ControllerSetup, type LaserFingerprint, type OnboardingDossierInput, type RememberedLaser,
 } from '../../types/onboarding';
 import { resumeMatch, type LaserNews, type StartupNotice } from '../../services/onboardingNews';
+import { refreshLaserCatalog } from '../../services/laserCatalog';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
 import { IconButton } from '../shared/IconButton';
@@ -100,6 +101,9 @@ export function LaserOnboardingDialog({
   const networkOnly = useOnboardingStore((s) => s.networkOnly);
   const galvoReview = useOnboardingStore((s) => s.galvoReview);
   const galvoStaged = useOnboardingStore((s) => s.galvoStaged);
+
+  // Opening the wizard looks for laser news, whatever the startup check setting.
+  useEffect(() => { refreshLaserCatalog(); }, []);
 
   // While a report is being delivered Escape does nothing, and, as before,
   // it does not reach anything behind the wizard either.

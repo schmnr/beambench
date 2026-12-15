@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { wrapBackendError } from '../../../i18n/errors';
 import { appService } from '../../../services/appService';
 import { loadStartupNotice, type StartupNotice } from '../../../services/onboardingNews';
+import { LASER_CATALOG_UPDATED } from '../../../services/laserCatalog';
 import { onboardingService } from '../../../services/onboardingService';
 import { useNotificationStore } from '../../../stores/notificationStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
@@ -29,8 +30,18 @@ export function OnboardingNewsNotice({ onSetupKnownController }: {
       .catch(() => {
         // A failed startup check should leave manual onboarding available.
       });
+    // A newer laser catalog can bring news for a laser between releases.
+    const reload = () => {
+      void loadStartupNotice()
+        .then((result) => {
+          if (active) setNotice(result);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener(LASER_CATALOG_UPDATED, reload);
     return () => {
       active = false;
+      window.removeEventListener(LASER_CATALOG_UPDATED, reload);
     };
   }, []);
 

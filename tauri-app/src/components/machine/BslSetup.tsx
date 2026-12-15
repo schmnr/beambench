@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import { onboardingService } from '../../services/onboardingService';
+import { refreshLaserCatalog } from '../../services/laserCatalog';
 import { blankDossier } from '../../stores/onboardingStore';
 import { useOnboardingHost } from '../dialogs/LaserOnboardingDialog';
 import { useAppStore } from '../../stores/appStore';
@@ -57,6 +58,8 @@ export function BslSetup({ onClose, onAdded, presetName }: {
   // A click must never look like it did nothing: keep the whole card in view,
   // again once it has grown to show what was found.
   useEffect(() => { card.current?.scrollIntoView?.({ block: 'nearest' }); }, [found, draft]);
+  // Galvo setup uses what is known about lasers: look for newer facts.
+  useEffect(() => { refreshLaserCatalog(); }, []);
 
   async function checkSendable() {
     try {
