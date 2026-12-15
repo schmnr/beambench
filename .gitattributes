@@ -1,2 +1,4 @@
 # PDF cross-reference tables use byte offsets, so line endings must stay unchanged.
 *.pdf binary
+# Signed test files: the signature covers their exact bytes.
+crates/beambench-service/assets/test/laser-catalog/* -text
