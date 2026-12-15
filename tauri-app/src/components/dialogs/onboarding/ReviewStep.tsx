@@ -21,6 +21,8 @@ export function ReviewStep() {
   const goToStep = useOnboardingStore((s) => s.goToStep);
   const markSent = useOnboardingStore((s) => s.markSent);
   const setError = useOnboardingStore((s) => s.setError);
+  const galvoReview = useOnboardingStore((s) => s.galvoReview);
+  const fingerprintOverride = useOnboardingStore((s) => s.fingerprintOverride);
 
   const evidence = useOnboardingStore((s) => s.evidence);
   const manual = useOnboardingStore((s) => s.manual);
@@ -104,12 +106,14 @@ export function ReviewStep() {
       if (!isCurrent()) return;
       // A subsequent local write failure must never invite a second submission.
       markSent({ ...receipt, remembered: false });
-      if (triage?.fingerprint) {
+      // A galvo review is about the laser galvo setup remembered.
+      const fingerprint = triage?.fingerprint ?? fingerprintOverride;
+      if (fingerprint) {
         try {
           if (action === 'submit' && hasTrace && completed && evidence.recordingId) {
-            await onboardingService.rememberLaser(triage.fingerprint, dossier, true, evidence.recordingId);
+            await onboardingService.rememberLaser(fingerprint, dossier, true, evidence.recordingId);
           } else {
-            await onboardingService.rememberLaser(triage.fingerprint, dossier, action === 'submit');
+            await onboardingService.rememberLaser(fingerprint, dossier, action === 'submit');
           }
           if (isCurrent()) useOnboardingStore.setState({ remembered: true });
         } catch {
@@ -140,7 +144,8 @@ export function ReviewStep() {
       <div className="space-y-1.5 rounded-bb-control border border-bb-border bg-bb-bg p-3 text-label text-bb-text">
         <div className="font-semibold">{dossier.brand_and_model}</div>
         <div className="text-bb-text-muted">
-          {manual ? t('dialog.onboarding.evidence.manualSummary') : networkOnly
+          {galvoReview ? t('dialog.onboarding.review_galvo_setup_included')
+            : manual ? t('dialog.onboarding.evidence.manualSummary') : networkOnly
             ? t('dialog.onboarding.review_network_only')
             : t('dialog.onboarding.review_devices_count', { count: deviceCount })}
         </div>

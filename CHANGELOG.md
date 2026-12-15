@@ -12,6 +12,9 @@
   reported before, a galvo laser whose BSL board does not call itself
   SEA-LASER is no longer refused as a different laser. Bug reports and the
   command-line help describe any BSL galvo board, not only the Gweike G3's.
+- Galvo laser setup has Send laser details, which sends what setup read from
+  the laser, even when setup could not finish. You can look at the report and
+  add notes before anything is sent.
 - In the laser setup wizard, Set it up for a galvo laser with a BSL board now
   opens galvo laser setup directly, also for lasers whose board does not call
   itself SEA-LASER. Galvo setup remembers each laser by what it read from its

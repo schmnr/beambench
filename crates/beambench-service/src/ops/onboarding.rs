@@ -437,6 +437,34 @@ pub fn stage_dossier(ctx: &ServiceContext, dossier: OnboardingDossierInput) -> S
     Ok(())
 }
 
+/// What galvo laser setup last read, worked or failed, if it has read anything.
+pub fn galvo_setup_record(ctx: &ServiceContext) -> ServiceResult<Option<GalvoSetupRecord>> {
+    Ok(ctx
+        .last_galvo_setup
+        .lock()
+        .map_err(|e| lock_err("last_galvo_setup", e))?
+        .clone())
+}
+
+/// Start a report from galvo laser setup: a fresh session holding the
+/// details and what setup last read, with nothing from an earlier scan.
+pub fn stage_galvo_review(
+    ctx: &ServiceContext,
+    dossier: OnboardingDossierInput,
+) -> ServiceResult<()> {
+    let record = galvo_setup_record(ctx)?
+        .ok_or_else(|| ServiceError::invalid_input("Run galvo laser setup first."))?;
+    *ctx.onboarding_session
+        .lock()
+        .map_err(|e| lock_err("onboarding_session", e))? = Some(OnboardingSessionState {
+        revision: Uuid::new_v4(),
+        staged_dossier: Some(dossier),
+        galvo_setup: Some(record),
+        ..OnboardingSessionState::default()
+    });
+    Ok(())
+}
+
 /// Run the read-only serial probe on a port that appeared in the hardware diff.
 /// Never toggles DTR and never sends motion, laser-on, or settings-write bytes.
 pub fn run_safe_probe(
@@ -3357,6 +3385,46 @@ mod tests {
             .map(|entry| entry.message.as_str())
             .collect::<String>();
         assert!(all.contains("lcsparam.cfg: laser type 5"), "{all}");
+    }
+
+    #[test]
+    fn staging_a_galvo_review_copies_the_last_setup_read() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        let record = galvo_record(vec!["lcsparam.cfg: laser type 5".into()]);
+        *ctx.last_galvo_setup.lock().unwrap() = Some(record.clone());
+        // An old scan must not ride along in a report sent from galvo setup.
+        *ctx.onboarding_session.lock().unwrap() = Some(OnboardingSessionState {
+            probed_port: Some("COM9".into()),
+            ..OnboardingSessionState::default()
+        });
+        stage_galvo_review(&ctx, sample_dossier("ACMER PM")).unwrap();
+        {
+            let guard = ctx.onboarding_session.lock().unwrap();
+            let session = guard.as_ref().unwrap();
+            assert_eq!(session.galvo_setup.as_ref(), Some(&record));
+            assert_eq!(session.probed_port, None);
+            assert_eq!(
+                session.staged_dossier.as_ref().unwrap().brand_and_model,
+                "ACMER PM"
+            );
+        }
+        // Back to the details and Continue keeps what setup read.
+        stage_dossier(&ctx, sample_dossier("ACMER PM 30W")).unwrap();
+        let guard = ctx.onboarding_session.lock().unwrap();
+        assert_eq!(guard.as_ref().unwrap().galvo_setup.as_ref(), Some(&record));
+        assert_eq!(galvo_setup_record(&ctx).unwrap(), Some(record));
+    }
+
+    #[test]
+    fn a_galvo_review_without_a_setup_read_is_refused() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        let error = stage_galvo_review(&ctx, sample_dossier("ACMER PM")).unwrap_err();
+        assert!(
+            error.to_string().contains("Run galvo laser setup first."),
+            "{error}"
+        );
+        assert!(ctx.onboarding_session.lock().unwrap().is_none());
+        assert_eq!(galvo_setup_record(&ctx).unwrap(), None);
     }
 
     #[test]

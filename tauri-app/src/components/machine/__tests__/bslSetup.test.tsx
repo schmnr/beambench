@@ -12,6 +12,9 @@ vi.mock('../../../services/machineService', () => ({
     applyBslImport: vi.fn(), addBasicBsl: vi.fn(), pickFolder: vi.fn(), readBslFromBoard: vi.fn(),
   },
 }));
+const { openReview, galvoSetup } = vi.hoisted(() => ({ openReview: vi.fn(), galvoSetup: vi.fn() }));
+vi.mock('../../dialogs/LaserOnboardingDialog', () => ({ useOnboardingHost: () => ({ openReview }) }));
+vi.mock('../../../services/onboardingService', () => ({ onboardingService: { galvoSetup } }));
 const adoptBslMachine = vi.fn().mockResolvedValue(undefined);
 const onClose = vi.fn();
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -377,4 +380,28 @@ it('does not send a laser owner without its software to that software', async ()
   show({ ...nothing, import_supported: true, board_read_supported: true });
   expect(await screen.findByRole('button', { name: 'Read from the laser' })).toBeTruthy();
   expect(screen.queryByText(/Open the software that came with your laser/)).toBeNull();
+});
+
+it.each([true, false])('offers Send laser details after a read, worked or failed (worked %s)', async (worked) => {
+  const fingerprint = {
+    key: 'usb:04b4:1004', transport: 'raw_usb' as const, vendor_id: 0x04b4, product_id: 0x1004,
+    generic_bridge: false, reply_signature: 'bsl1;board=-;',
+  };
+  // Nothing has been read until the laser answers.
+  galvoSetup.mockResolvedValue(null);
+  let finish = () => {};
+  vi.mocked(machineService.readBslFromBoard).mockReturnValue(new Promise((resolve, reject) => {
+    finish = () => {
+      galvoSetup.mockResolvedValue({ fingerprint, shape: null, findings: [], outcome: worked ? 'read' : 'failed: x' });
+      if (worked) resolve(draft); else reject('Reading the laser failed.');
+    };
+  }));
+  show({ ...nothing, board_read_supported: true }, 'ACMER PM');
+  await screen.findByLabelText('Name');
+  expect(screen.queryByRole('button', { name: 'Send laser details' })).toBeNull();
+  finish();
+  fireEvent.click(await screen.findByRole('button', { name: 'Send laser details' }));
+  expect(openReview).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    brand_and_model: 'ACMER PM', motion_kind: 'galvo', laser_sources: worked ? 'Fiber, Diode' : '',
+  }), fingerprint);
 });

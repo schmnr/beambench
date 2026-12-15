@@ -391,6 +391,8 @@ fn main() {
             commands::onboarding::onboarding_create_draft_profile,
             commands::onboarding::onboarding_news,
             commands::onboarding::onboarding_stage_dossier,
+            commands::onboarding::onboarding_galvo_setup,
+            commands::onboarding::onboarding_stage_galvo_review,
             commands::onboarding::onboarding_run_safe_probe,
             commands::onboarding::onboarding_remember_laser,
             commands::onboarding::onboarding_dismiss_notice,

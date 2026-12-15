@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use beambench_common::onboarding::{
-    LaserFingerprint, LaserNews, OnboardingDossierInput, OnboardingTriageResult, RememberedLaser,
+    GalvoSetupRecord, LaserFingerprint, LaserNews, OnboardingDossierInput, OnboardingTriageResult,
+    RememberedLaser,
 };
 use beambench_service::ServiceContext;
 use beambench_service::ops::{onboarding, onboarding_progress};
@@ -81,6 +82,28 @@ pub async fn onboarding_stage_dossier(
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || {
         onboarding::stage_dossier(&svc, dossier).map_err(Into::into)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// What galvo laser setup last read, so it can offer to send it.
+#[tauri::command]
+pub fn onboarding_galvo_setup(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Option<GalvoSetupRecord>, String> {
+    onboarding::galvo_setup_record(&svc).map_err(Into::into)
+}
+
+/// Start a laser details report from galvo laser setup.
+#[tauri::command]
+pub async fn onboarding_stage_galvo_review(
+    svc: State<'_, Arc<ServiceContext>>,
+    dossier: OnboardingDossierInput,
+) -> Result<(), String> {
+    let svc = Arc::clone(&svc);
+    tokio::task::spawn_blocking(move || {
+        onboarding::stage_galvo_review(&svc, dossier).map_err(Into::into)
     })
     .await
     .map_err(|error| error.to_string())?

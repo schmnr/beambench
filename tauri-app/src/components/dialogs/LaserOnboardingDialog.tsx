@@ -5,7 +5,9 @@ import { useTranslation } from 'react-i18next';
 import { X } from '../../icons';
 import { wrapBackendError } from '../../i18n/errors';
 import { useOnboardingStore, type OnboardingWizardStep } from '../../stores/onboardingStore';
-import { controllerSetup, type ControllerSetup, type RememberedLaser } from '../../types/onboarding';
+import {
+  controllerSetup, type ControllerSetup, type LaserFingerprint, type OnboardingDossierInput, type RememberedLaser,
+} from '../../types/onboarding';
 import { resumeMatch, type LaserNews, type StartupNotice } from '../../services/onboardingNews';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
@@ -23,9 +25,12 @@ type SetupHandler = (target: ControllerSetup) => void;
 const OnboardingContext = createContext<{
   active: boolean;
   open: (setup: SetupHandler, notice?: StartupNotice) => void;
+  /** Opens the wizard on Review, to send what galvo laser setup read. */
+  openReview: (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => void;
 }>({
   active: false,
   open: () => { throw new Error('OnboardingHost is missing'); },
+  openReview: () => { throw new Error('OnboardingHost is missing'); },
 });
 
 export function useOnboardingHost() {
@@ -34,13 +39,18 @@ export function useOnboardingHost() {
 
 // The wizard and its backend session are shared by every launch point.
 export function OnboardingHost({ children }: { children: ReactNode }) {
-  const [request, setRequest] = useState<{ setup: SetupHandler; notice?: StartupNotice } | null>(null);
+  const [request, setRequest] = useState<{ setup?: SetupHandler; notice?: StartupNotice } | null>(null);
   const open = (setup: SetupHandler, notice?: StartupNotice) => {
     setRequest((current) => current ?? { setup, notice });
   };
+  const openReview = (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => {
+    if (request) return;
+    void useOnboardingStore.getState().startReview(dossier, fingerprint);
+    setRequest({});
+  };
 
   return (
-    <OnboardingContext.Provider value={{ active: !!request, open }}>
+    <OnboardingContext.Provider value={{ active: !!request, open, openReview }}>
       {children}
       {request && (
         <LaserOnboardingDialog
@@ -88,6 +98,8 @@ export function LaserOnboardingDialog({
   const manual = useOnboardingStore((s) => s.manual);
   const busy = useOnboardingStore((s) => s.busy);
   const networkOnly = useOnboardingStore((s) => s.networkOnly);
+  const galvoReview = useOnboardingStore((s) => s.galvoReview);
+  const galvoStaged = useOnboardingStore((s) => s.galvoStaged);
 
   // While a report is being delivered Escape does nothing, and, as before,
   // it does not reach anything behind the wizard either.
@@ -183,7 +195,7 @@ export function LaserOnboardingDialog({
         <section className="overflow-hidden rounded-bb-panel bg-bb-panel shadow-bb-panel">
           <DialogSectionHeader
             title={t('panels.machine.preset.laser_not_listed')}
-            description={(
+            description={galvoReview ? undefined : (
               <ol className="flex flex-wrap gap-x-4 gap-y-1">
                 {steps.map((name, index) => (
                   <li
@@ -229,7 +241,10 @@ export function LaserOnboardingDialog({
               />
             )}
             {step === 'dossier' && <DossierStep />}
-            {step === 'review' && <ReviewStep />}
+            {step === 'review' && galvoReview && !galvoStaged && busy && (
+              <p role="status" className="text-label text-bb-text-muted">{t('dialog.feedback.loading')}</p>
+            )}
+            {step === 'review' && (!galvoReview || galvoStaged) && <ReviewStep />}
             {step === 'sent' && <SentStep onDone={handleClose} />}
           </div>
         </section>

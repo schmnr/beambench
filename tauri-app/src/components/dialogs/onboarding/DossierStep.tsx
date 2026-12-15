@@ -31,6 +31,7 @@ export function DossierStep() {
   const updateDossier = useOnboardingStore((s) => s.updateDossier);
   const setReplyToEmail = useOnboardingStore((s) => s.setReplyToEmail);
   const goToStep = useOnboardingStore((s) => s.goToStep);
+  const galvoReview = useOnboardingStore((s) => s.galvoReview);
   const stageAndReview = useOnboardingStore((s) => s.stageAndReview);
 
   const [widthText, setWidthText] = useState(
@@ -205,7 +206,8 @@ export function DossierStep() {
           disabled={busy}
           onClick={() => {
             saveDimensions();
-            goToStep(networkOnly || manual ? 'scan' : 'found');
+            // A galvo review has no scan to go back to.
+            goToStep(galvoReview ? 'review' : networkOnly || manual ? 'scan' : 'found');
           }}
         >
           {t('dialog.onboarding.back_button')}

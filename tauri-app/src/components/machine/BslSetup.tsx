@@ -2,11 +2,15 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
+import { onboardingService } from '../../services/onboardingService';
+import { blankDossier } from '../../stores/onboardingStore';
+import { useOnboardingHost } from '../dialogs/LaserOnboardingDialog';
 import { useAppStore } from '../../stores/appStore';
 import { useMachineStore } from '../../stores/machineStore';
 import type {
   BslImportRecord, BslSetupCandidates, BslSetupDraft,
 } from '../../types/machine';
+import type { GalvoSetupRecord } from '../../types/onboarding';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
 import { Button } from '../shared/Button';
@@ -45,11 +49,22 @@ export function BslSetup({ onClose, onAdded, presetName }: {
   const [error, setError] = useState('');
   // Settings that cannot be read must not keep a laser from being added.
   const [readFailed, setReadFailed] = useState(false);
+  // What the last read found, worked or failed, which can be sent to us.
+  const [sendable, setSendable] = useState<GalvoSetupRecord | null>(null);
+  const { openReview } = useOnboardingHost();
   const titleId = useId();
   const card = useRef<HTMLElement>(null);
   // A click must never look like it did nothing: keep the whole card in view,
   // again once it has grown to show what was found.
   useEffect(() => { card.current?.scrollIntoView?.({ block: 'nearest' }); }, [found, draft]);
+
+  async function checkSendable() {
+    try {
+      setSendable(await onboardingService.galvoSetup());
+    } catch {
+      // Nothing to offer: the read itself already said what went wrong.
+    }
+  }
 
   async function read(dir: string) {
     setBusy('read');
@@ -62,6 +77,7 @@ export function BslSetup({ onClose, onAdded, presetName }: {
       setReadFailed(true);
     } finally {
       setBusy(null);
+      void checkSendable();
     }
   }
 
@@ -76,11 +92,13 @@ export function BslSetup({ onClose, onAdded, presetName }: {
       setReadFailed(true);
     } finally {
       setBusy(null);
+      void checkSendable();
     }
   }
 
   useEffect(() => {
     let current = true;
+    let tried = false;
     void (async () => {
       try {
         const candidates = await machineService.discoverBslSetup();
@@ -92,11 +110,13 @@ export function BslSetup({ onClose, onAdded, presetName }: {
         // One set of saved settings needs no choice: read it straight away.
         if (!notBsl && candidates.import_supported && candidates.parameter_roots.length === 1) {
           setBusy('read');
+          tried = true;
           const read = await machineService.inspectBslImport(candidates.parameter_roots[0].dir);
           if (current) setDraft(read);
         } else if ((notBsl || candidates.parameter_roots.length === 0) && candidates.board_read_supported) {
           // No saved settings to choose from: read the laser itself.
           setBusy('read');
+          tried = true;
           const read = await machineService.readBslFromBoard();
           if (current) setDraft(read);
         }
@@ -105,6 +125,7 @@ export function BslSetup({ onClose, onAdded, presetName }: {
         if (current) { setError(failure(e)); setReadFailed(true); }
       } finally {
         if (current) setBusy(null);
+        if (current && tried) void checkSendable();
       }
     })();
     return () => { current = false; };
@@ -118,6 +139,16 @@ export function BslSetup({ onClose, onAdded, presetName }: {
     } catch (e) {
       setError(failure(e));
     }
+  }
+
+  function sendDetails() {
+    if (!sendable) return;
+    openReview({
+      ...blankDossier(),
+      brand_and_model: name.trim(),
+      motion_kind: 'galvo',
+      laser_sources: draft ? draft.galvo.sources.map((source) => source.name).join(', ') : '',
+    }, sendable.fingerprint ?? null);
   }
 
   async function save() {
@@ -240,7 +271,10 @@ export function BslSetup({ onClose, onAdded, presetName }: {
       onChange={setTypedName} inputWidthClassName="min-w-0 flex-1" />}
 
     {error && <p role="alert" className="text-bb-error-fg">{error}</p>}
-    <div className="flex justify-end gap-1.5">
+    <div className="flex flex-wrap justify-end gap-1.5">
+      {sendable && busy === null && <Button className="mr-auto" onClick={sendDetails}>
+        {t('dialog.device_settings.bsl_setup_send_details')}
+      </Button>}
       <Button disabled={busy === 'save'} onClick={onClose}>{t('common.cancel')}</Button>
       <Button tone="primary" disabled={!canSave} busy={busy === 'save'}
         onClick={() => void save()}>{addLabel}</Button>

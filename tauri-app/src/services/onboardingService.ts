@@ -2,6 +2,7 @@ import type { MachineProfile } from '../types/machine';
 import { invoke } from './invoke';
 import type {
   ControllerSetup,
+  GalvoSetupRecord,
   LaserFingerprint,
   OnboardingDossierInput,
   OnboardingTriageResult,
@@ -34,6 +35,12 @@ export const onboardingService = {
 
   stageDossier: (dossier: OnboardingDossierInput) =>
     invoke<void>('onboarding_stage_dossier', { dossier }),
+
+  /** What galvo laser setup last read, worked or failed; null before any read. */
+  galvoSetup: () => invoke<GalvoSetupRecord | null>('onboarding_galvo_setup'),
+
+  stageGalvoReview: (dossier: OnboardingDossierInput) =>
+    invoke<void>('onboarding_stage_galvo_review', { dossier }),
 
   runSafeProbe: (portName: string) =>
     invoke<OnboardingTriageResult>('onboarding_run_safe_probe', { portName }),

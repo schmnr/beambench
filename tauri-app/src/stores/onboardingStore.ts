@@ -11,6 +11,7 @@ import { usbDeviceItemKey, cameraDeviceItemKey } from '../types/onboarding';
 import { onboardingService } from '../services/onboardingService';
 import type {
   HardwareDiff,
+  LaserFingerprint,
   OnboardingDossierInput,
   OnboardingTriageResult,
 } from '../types/onboarding';
@@ -70,8 +71,15 @@ interface OnboardingStoreState {
   submittedReportId: string | null;
   savedReportPath: string | null;
   remembered: boolean;
+  /** A report started from galvo laser setup: no scan, its own read instead. */
+  galvoReview: boolean;
+  /** The galvo review's details and setup read are staged and can be sent. */
+  galvoStaged: boolean;
+  /** The laser a galvo review is about, as galvo setup remembered it. */
+  fingerprintOverride: LaserFingerprint | null;
 
   reset: () => void;
+  startReview: (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => Promise<void>;
   captureBaseline: () => Promise<void>;
   captureAttached: () => Promise<void>;
   toggleItemIncluded: (itemKey: string) => Promise<void>;
@@ -140,10 +148,15 @@ export function scanFailure(error: unknown) {
   };
 }
 
+/** Laser details with nothing filled in. */
+export function blankDossier(): OnboardingDossierInput {
+  return { ...INITIAL_DOSSIER, peripherals: { ...INITIAL_DOSSIER.peripherals } };
+}
+
 function initialState() {
   return {
     ...initialScan(),
-    dossier: { ...INITIAL_DOSSIER, peripherals: { ...INITIAL_DOSSIER.peripherals } },
+    dossier: blankDossier(),
     replyToEmail: '',
     busy: false,
     delivering: false,
@@ -152,6 +165,9 @@ function initialState() {
     submittedReportId: null,
     savedReportPath: null,
     remembered: false,
+    galvoReview: false,
+    galvoStaged: false,
+    fingerprintOverride: null,
   };
 }
 
@@ -307,6 +323,24 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
 
     goToStep: (step) => {
       if (!get().busy && !get().delivering) set({ step, error: null });
+    },
+
+    startReview: async (dossier, fingerprint) => {
+      // Straight to Review: the scan step is never shown on the way.
+      set({
+        step: 'review', dossier, triage: null, networkOnly: false, submittedReportId: null,
+        savedReportPath: null, delivering: false, galvoReview: true, galvoStaged: false,
+        fingerprintOverride: fingerprint, busy: true, error: null,
+      });
+      const { session } = get();
+      try {
+        await clearing;
+        if (session !== get().session) return;
+        await onboardingService.stageGalvoReview(dossier);
+        if (session === get().session) set({ busy: false, galvoStaged: true });
+      } catch (err) {
+        if (session === get().session) set({ busy: false, error: String(err) });
+      }
     },
 
     stageAndReview: () => run(async () => {

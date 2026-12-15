@@ -8,12 +8,12 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) })
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMachineStore } from '../../../stores/machineStore';
-import { LaserOnboardingDialog } from '../LaserOnboardingDialog';
+import { LaserOnboardingDialog, OnboardingHost, useOnboardingHost } from '../LaserOnboardingDialog';
 import { onboardingService } from '../../../services/onboardingService';
 import { feedbackService } from '../../../services/feedbackService';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
-import type { OnboardingTriageResult } from '../../../types/onboarding';
+import type { LaserFingerprint, OnboardingDossierInput, OnboardingTriageResult } from '../../../types/onboarding';
 
 vi.mock('../../../services/onboardingService', () => ({
   onboardingService: {
@@ -22,6 +22,8 @@ vi.mock('../../../services/onboardingService', () => ({
     captureAttached: vi.fn(),
     setExcludedDevices: vi.fn(),
     stageDossier: vi.fn(),
+    stageGalvoReview: vi.fn(),
+    galvoSetup: vi.fn(),
     runSafeProbe: vi.fn(),
     rememberLaser: vi.fn(),
     dismissNotice: vi.fn(),
@@ -1182,4 +1184,132 @@ it('filters only accessories for a single laser, with reversible camera keys and
   expect(store.getState().rawDiff?.usb_devices).toHaveLength(3);
   expect(store.getState().triage?.diff.usb_devices).toEqual([controller]);
   store.getState().reset();
+});
+
+describe('Send laser details from galvo setup', () => {
+  const fingerprint: LaserFingerprint = {
+    key: 'usb:04b4:1004', transport: 'raw_usb', vendor_id: 0x04b4, product_id: 0x1004,
+    generic_bridge: false, reply_signature: 'bsl1;board=ACMER;lcsparam.cfg=5:mopaPar;',
+  };
+  const details: OnboardingDossierInput = {
+    brand_and_model: 'ACMER PM', laser_sources: 'Fiber', motion_kind: 'galvo', workspace_mm: null,
+    peripherals: {
+      homing: false, autofocus: false, air_assist: false, door_interlock: false, camera: false, rotary: false,
+    },
+    manual_url: null, willing_to_test: false, notes: '',
+  };
+  function SendDetails() {
+    const { openReview } = useOnboardingHost();
+    return <button type="button" onClick={() => openReview(details, fingerprint)}>Send laser details</button>;
+  }
+  const open = async () => {
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send laser details' })); });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useRemoteHostStore.setState({ enabled: false });
+    vi.mocked(onboardingService.clearSession).mockResolvedValue(undefined);
+    vi.mocked(onboardingService.stageGalvoReview).mockResolvedValue(undefined);
+    vi.mocked(onboardingService.stageDossier).mockResolvedValue(undefined);
+    vi.mocked(onboardingService.rememberLaser).mockResolvedValue({
+      id: 'laser-1', brand_and_model: 'ACMER PM', fingerprint, first_seen: '2026-12-15',
+      wave_done: 0, recordings_sent: [], steps_passed: [],
+    });
+    vi.mocked(feedbackService.submitReport).mockResolvedValue({ report_id: 'r-1' } as never);
+    useOnboardingStore.getState().reset();
+  });
+  afterEach(() => { cleanup(); });
+
+  it('startReview waits for a pending session clear', async () => {
+    let cleared = () => {};
+    vi.mocked(onboardingService.clearSession).mockReturnValueOnce(new Promise((resolve) => {
+      cleared = () => resolve(undefined);
+    }));
+    useOnboardingStore.getState().reset();
+    const started = useOnboardingStore.getState().startReview(details, fingerprint);
+    await Promise.resolve();
+    expect(onboardingService.stageGalvoReview).not.toHaveBeenCalled();
+    cleared();
+    await started;
+    expect(onboardingService.stageGalvoReview).toHaveBeenCalledExactlyOnceWith(details);
+    expect(useOnboardingStore.getState().step).toBe('review');
+  });
+
+  it('opening a galvo review never shows the scan step', async () => {
+    let staged = () => {};
+    vi.mocked(onboardingService.stageGalvoReview).mockReturnValueOnce(new Promise((resolve) => {
+      staged = () => resolve(undefined);
+    }));
+    render(<OnboardingHost><SendDetails /></OnboardingHost>);
+    await open();
+    expect(screen.getByTestId('laser-onboarding-dialog')).toBeTruthy();
+    expect(screen.queryByTestId('onboarding-scan-before-btn')).toBeNull();
+    expect(screen.queryByTestId('onboarding-review-step')).toBeNull();
+    await act(async () => { staged(); });
+    expect(await screen.findByTestId('onboarding-review-step')).toBeTruthy();
+    expect(screen.queryByText(/^1\. /)).toBeNull();
+  });
+
+  it('says galvo setup findings are included instead of scanned devices', async () => {
+    render(<OnboardingHost><SendDetails /></OnboardingHost>);
+    await open();
+    await screen.findByTestId('onboarding-review-step');
+    expect(screen.getByText('What galvo laser setup read from the laser is included.')).toBeTruthy();
+    expect(screen.queryByText(/newly plugged device/)).toBeNull();
+  });
+
+  it('remembers the galvo laser it was opened for', async () => {
+    render(<OnboardingHost><SendDetails /></OnboardingHost>);
+    await open();
+    fireEvent.click(await screen.findByTestId('onboarding-submit-btn'));
+    await screen.findByTestId('onboarding-sent-step');
+    await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledExactlyOnceWith(
+      fingerprint, details, true,
+    ));
+  });
+
+  it('closing Review and sending again still works', async () => {
+    render(<OnboardingHost><SendDetails /></OnboardingHost>);
+    await open();
+    await screen.findByTestId('onboarding-review-step');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Close' })); });
+    expect(screen.queryByTestId('laser-onboarding-dialog')).toBeNull();
+    await open();
+    expect(await screen.findByTestId('onboarding-review-step')).toBeTruthy();
+    expect(onboardingService.stageGalvoReview).toHaveBeenCalledTimes(2);
+  });
+
+  it('Back and Continue keep the galvo record', async () => {
+    render(<OnboardingHost><SendDetails /></OnboardingHost>);
+    await open();
+    await screen.findByTestId('onboarding-review-step');
+    const clears = vi.mocked(onboardingService.clearSession).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await act(async () => { fireEvent.click(screen.getByTestId('onboarding-review-send-btn')); });
+    expect(await screen.findByTestId('onboarding-review-step')).toBeTruthy();
+    expect(onboardingService.stageDossier).toHaveBeenCalledOnce();
+    expect(onboardingService.clearSession).toHaveBeenCalledTimes(clears);
+    expect(screen.getByText('What galvo laser setup read from the laser is included.')).toBeTruthy();
+  });
+
+  it("the dossier's Back returns to review in a galvo review", async () => {
+    render(<OnboardingHost><SendDetails /></OnboardingHost>);
+    await open();
+    await screen.findByTestId('onboarding-review-step');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByTestId('onboarding-model-input')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByTestId('onboarding-review-step')).toBeTruthy();
+    expect(screen.queryByTestId('onboarding-found-step')).toBeNull();
+  });
+
+  it('shows only the error when galvo setup has nothing to send', async () => {
+    vi.mocked(onboardingService.stageGalvoReview).mockRejectedValueOnce('Run galvo laser setup first.');
+    render(<OnboardingHost><SendDetails /></OnboardingHost>);
+    await open();
+    expect((await screen.findByTestId('onboarding-error')).textContent).toContain('Run galvo laser setup first.');
+    expect(screen.queryByTestId('onboarding-review-step')).toBeNull();
+    expect(screen.queryByTestId('onboarding-scan-before-btn')).toBeNull();
+  });
 });
