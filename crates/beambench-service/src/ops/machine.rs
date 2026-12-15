@@ -7827,16 +7827,16 @@ fn plan_frame_motion(
     let raw_bounds = *raw_bounds;
     let mut frame_plan = match frame_mode {
         "rubber_band" => {
-            let hull_points = rubber_band_points(&physical_objects);
-            build_hull_frame_plan(&hull_points, &physical_bounds, frame_power, frame_feed_rate)
+            let hull_points = rubber_band_points(physical_objects);
+            build_hull_frame_plan(&hull_points, physical_bounds, frame_power, frame_feed_rate)
         }
         "contour" => build_hull_frame_plan(
-            &planning::contour_loop(&physical_objects)?,
-            &physical_bounds,
+            &planning::contour_loop(physical_objects)?,
+            physical_bounds,
             frame_power,
             frame_feed_rate,
         ),
-        _ => build_frame_plan(&physical_bounds, frame_power, frame_feed_rate),
+        _ => build_frame_plan(physical_bounds, frame_power, frame_feed_rate),
     };
 
     // Apply the same coordinate transforms the real plan uses so the frame
@@ -7961,7 +7961,7 @@ fn plan_frame_motion(
         )
         .map_err(|error| match error {
             PlannerError::BoundsExceeded(violation) => {
-                planning::bounds_exceeded_error(&project, violation, display_unit)
+                planning::bounds_exceeded_error(project, violation, display_unit)
             }
             other => ServiceError::invalid_state(format!("Frame validation failed: {other}")),
         })?;
@@ -7989,7 +7989,7 @@ fn plan_frame_motion(
         )
         .map_err(|error| match error {
             PlannerError::BoundsExceeded(violation) => {
-                planning::machine_bounds_exceeded_error(&project, &profile, violation, display_unit)
+                planning::machine_bounds_exceeded_error(project, profile, violation, display_unit)
             }
             other => ServiceError::invalid_state(format!(
                 "Machine workspace frame validation failed: {other}"
