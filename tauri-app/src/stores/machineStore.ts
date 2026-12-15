@@ -1076,13 +1076,10 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   },
 
   startJob: async (allowAdvisories = false) => {
-    const stopGeneration = get().emergencyStopGeneration;
     set({ loading: true, error: null, activeJobPurpose: 'job', lastJobFailure: null });
     try {
-      await useProjectStore.getState().advanceAutoVariableText();
-      if (get().emergencyStopGeneration !== stopGeneration) {
-        throw new Error('[job_preparation_stopped]');
-      }
+      // A serial number steps in the backend when the job completes, never
+      // here: a stopped or failed job must not use up a number.
       const progress = await machineService.startJob(
         sessionJobOptions(
           useUiStore.getState().jobOptions,

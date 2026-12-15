@@ -3425,7 +3425,8 @@
         "reset": "Restablecer",
         "no_target_hint": "0 significa sin objetivo.",
         "start_part": "Iniciar pieza {number}",
-        "start_part_of": "Iniciar pieza {number} de {wanted}"
+        "start_part_of": "Iniciar pieza {number} de {wanted}",
+        "next_value": "Siguiente: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Fijar",
       "batch_generated": "{count, plural, one {Se generó # elemento del lote} other {Se generaron # elementos del lote}}",
       "generating": "Generando…",
-      "generate_batch": "Generar lote"
+      "generate_batch": "Generar lote",
+      "advance_after_job": "Avanzar después de cada trabajo completado",
+      "next_number": "Siguiente número"
     },
     "measurement": {
       "object": "Objeto",

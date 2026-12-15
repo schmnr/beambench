@@ -3425,7 +3425,8 @@
         "reset": "Remettre à zéro",
         "no_target_hint": "0 signifie aucun objectif.",
         "start_part": "Démarrer la pièce {number}",
-        "start_part_of": "Démarrer la pièce {number} sur {wanted}"
+        "start_part_of": "Démarrer la pièce {number} sur {wanted}",
+        "next_value": "Suivant : {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Appliquer",
       "batch_generated": "{count, plural, one {# élément de lot généré} other {# éléments de lot générés}}",
       "generating": "Génération…",
-      "generate_batch": "Générer le lot"
+      "generate_batch": "Générer le lot",
+      "advance_after_job": "Avancer après chaque tâche terminée",
+      "next_number": "Numéro suivant"
     },
     "measurement": {
       "object": "Objet",

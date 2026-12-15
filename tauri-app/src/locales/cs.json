@@ -3425,7 +3425,8 @@
         "reset": "Vynulovat",
         "no_target_hint": "0 znamená bez cíle.",
         "start_part": "Spustit kus {number}",
-        "start_part_of": "Spustit kus {number} z {wanted}"
+        "start_part_of": "Spustit kus {number} z {wanted}",
+        "next_value": "Další: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Zapéct",
       "batch_generated": "{count, plural, one {Vygenerována # dávková položka} other {Vygenerováno # dávkových položek}}",
       "generating": "Generování…",
-      "generate_batch": "Generovat dávku"
+      "generate_batch": "Generovat dávku",
+      "advance_after_job": "Posunout po každé dokončené úloze",
+      "next_number": "Další číslo"
     },
     "measurement": {
       "object": "Objekt",

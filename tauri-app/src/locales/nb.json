@@ -3425,7 +3425,8 @@
         "reset": "Nullstill",
         "no_target_hint": "0 betyr ingen mål.",
         "start_part": "Start del {number}",
-        "start_part_of": "Start del {number} av {wanted}"
+        "start_part_of": "Start del {number} av {wanted}",
+        "next_value": "Neste: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Bruk",
       "batch_generated": "{count, plural, one {# batchelement generert} other {# batchelementer generert}}",
       "generating": "Genererer…",
-      "generate_batch": "Generer batch"
+      "generate_batch": "Generer batch",
+      "advance_after_job": "Gå videre etter hver fullført jobb",
+      "next_number": "Neste nummer"
     },
     "measurement": {
       "object": "Objekt",

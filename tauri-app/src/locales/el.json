@@ -3425,7 +3425,8 @@
         "reset": "Μηδενισμός",
         "no_target_hint": "Το 0 σημαίνει χωρίς στόχο.",
         "start_part": "Έναρξη τεμαχίου {number}",
-        "start_part_of": "Έναρξη τεμαχίου {number} από {wanted}"
+        "start_part_of": "Έναρξη τεμαχίου {number} από {wanted}",
+        "next_value": "Επόμενο: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Εφαρμογή",
       "batch_generated": "{count, plural, one {Δημιουργήθηκε # στοιχείο παρτίδας} other {Δημιουργήθηκαν # στοιχεία παρτίδας}}",
       "generating": "Δημιουργία…",
-      "generate_batch": "Δημιουργία παρτίδας"
+      "generate_batch": "Δημιουργία παρτίδας",
+      "advance_after_job": "Προώθηση μετά από κάθε ολοκληρωμένη εργασία",
+      "next_number": "Επόμενος αριθμός"
     },
     "measurement": {
       "object": "Αντικείμενο",

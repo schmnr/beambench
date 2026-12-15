@@ -3425,7 +3425,8 @@
         "reset": "Azzera",
         "no_target_hint": "0 significa nessun obiettivo.",
         "start_part": "Avvia pezzo {number}",
-        "start_part_of": "Avvia pezzo {number} di {wanted}"
+        "start_part_of": "Avvia pezzo {number} di {wanted}",
+        "next_value": "Successivo: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Applica",
       "batch_generated": "{count, plural, one {Generato # elemento batch} other {Generati # elementi batch}}",
       "generating": "Generazione…",
-      "generate_batch": "Genera batch"
+      "generate_batch": "Genera batch",
+      "advance_after_job": "Avanza dopo ogni lavoro completato",
+      "next_number": "Numero successivo"
     },
     "measurement": {
       "object": "Oggetto",

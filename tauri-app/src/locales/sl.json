@@ -3425,7 +3425,8 @@
         "reset": "Ponastavi",
         "no_target_hint": "0 pomeni brez cilja.",
         "start_part": "Zaženi kos {number}",
-        "start_part_of": "Zaženi kos {number} od {wanted}"
+        "start_part_of": "Zaženi kos {number} od {wanted}",
+        "next_value": "Naslednje: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Uporabi",
       "batch_generated": "{count, plural, one {Ustvarjen # paketni element} other {Ustvarjenih # paketnih elementov}}",
       "generating": "Ustvarjanje…",
-      "generate_batch": "Ustvari paket"
+      "generate_batch": "Ustvari paket",
+      "advance_after_job": "Nadaljuj po vsakem dokončanem opravilu",
+      "next_number": "Naslednja številka"
     },
     "measurement": {
       "object": "Predmet",

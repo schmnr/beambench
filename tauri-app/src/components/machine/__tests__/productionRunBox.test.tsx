@@ -6,7 +6,9 @@ import { JobProgressBar } from '../JobProgressBar';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { projectService } from '../../../services/projectService';
-import { makeProject } from '../../../test-utils/projectFixtures';
+import { makeProject, makeProjectObject, makeTextObjectData } from '../../../test-utils/projectFixtures';
+import { variableTextService } from '../../../services/variableTextService';
+import { defaultVariableTextConfig } from '../../../utils/variableText';
 import { jobPartText, partDoneText, startPartText } from '../../../utils/partText';
 import type { JobProgress } from '../../../types/machine';
 import type { ProductionRun } from '../../../types/project';
@@ -107,6 +109,44 @@ describe('Count parts in the Laser panel', () => {
     useProjectStore.getState().applyProductionRun({ parts_done: 4, parts_wanted: 20 });
     expect(useProjectStore.getState().project).toBe(after);
     expect(after).not.toBe(before);
+  });
+});
+
+describe('the next serial in the Laser panel', () => {
+  it('shows what the next job engraves for a text that advances, with counting off', async () => {
+    const config = defaultVariableTextConfig('SN-{Serial}', {
+      mode: 'serial_number',
+      source: { ...defaultVariableTextConfig('').source, current: 42, autoAdvance: true },
+    });
+    const resolve = vi.spyOn(variableTextService, 'resolveVariableText').mockResolvedValue('SN-0042');
+    useProjectStore.setState({
+      project: makeProject({
+        layers: [],
+        assets: [],
+        objects: [
+          makeProjectObject({ id: 'plain', data: makeTextObjectData({ content: 'Plain' }) }),
+          makeProjectObject({ id: 'serial', data: makeTextObjectData({ content: 'SN-{Serial}', variable_text: config }) }),
+        ],
+      }),
+    });
+    await act(async () => { render(<ProductionRunBox />); });
+    expect(screen.getByTestId('next-serial').textContent).toBe('Next: SN-0042');
+    expect(resolve).toHaveBeenCalledWith('serial', config, 0);
+    expect(screen.queryByTestId('parts-done')).toBeNull();
+  });
+
+  it('shows no next line when no text advances', async () => {
+    const resolve = vi.spyOn(variableTextService, 'resolveVariableText').mockResolvedValue('x');
+    useProjectStore.setState({
+      project: makeProject({
+        layers: [],
+        assets: [],
+        objects: [makeProjectObject({ id: 'plain', data: makeTextObjectData({ content: 'Plain' }) })],
+      }),
+    });
+    await act(async () => { render(<ProductionRunBox />); });
+    expect(screen.queryByTestId('next-serial')).toBeNull();
+    expect(resolve).not.toHaveBeenCalled();
   });
 });
 

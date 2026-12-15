@@ -3425,7 +3425,8 @@
         "reset": "Nollställ",
         "no_target_hint": "0 betyder inget mål.",
         "start_part": "Starta del {number}",
-        "start_part_of": "Starta del {number} av {wanted}"
+        "start_part_of": "Starta del {number} av {wanted}",
+        "next_value": "Nästa: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Verkställ",
       "batch_generated": "{count, plural, one {# batchobjekt genererat} other {# batchobjekt genererade}}",
       "generating": "Genererar…",
-      "generate_batch": "Generera batch"
+      "generate_batch": "Generera batch",
+      "advance_after_job": "Stega fram efter varje slutfört jobb",
+      "next_number": "Nästa nummer"
     },
     "measurement": {
       "object": "Objekt",

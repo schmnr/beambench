@@ -1165,7 +1165,11 @@ fn part_progress(ctx: &ServiceContext) -> Option<beambench_common::machine::Part
 /// What a job started now would be credited to: the open project, and the
 /// part it makes when that project counts parts. `None` when another project
 /// is open than the one the job was built from.
-pub(crate) fn run_record_for(ctx: &ServiceContext, project_id: uuid::Uuid) -> Option<RunRecord> {
+pub(crate) fn run_record_for(
+    ctx: &ServiceContext,
+    project_id: uuid::Uuid,
+    advancing_text_ids: Vec<uuid::Uuid>,
+) -> Option<RunRecord> {
     let guard = ctx.project.lock().ok()?;
     let project = guard.as_ref()?;
     if *project.metadata.project_id.as_uuid() != project_id {
@@ -1179,6 +1183,7 @@ pub(crate) fn run_record_for(ctx: &ServiceContext, project_id: uuid::Uuid) -> Op
                 number: run.next_part(),
                 wanted: run.parts_wanted,
             }),
+        advancing_text_ids,
     })
 }
 
@@ -6063,9 +6068,13 @@ pub fn start_job_at_generation(
         }
     }
 
-    let run = preflight_plan
-        .as_ref()
-        .and_then(|(_, project, _, _)| run_record_for(ctx, *project.metadata.project_id.as_uuid()));
+    let run = preflight_plan.as_ref().and_then(|(_, project, _, _)| {
+        run_record_for(
+            ctx,
+            *project.metadata.project_id.as_uuid(),
+            planning::advancing_text_ids(project, job_options),
+        )
+    });
     launch_preflighted_job(
         ctx,
         gate,
@@ -6213,6 +6222,9 @@ fn launch_preflighted_job(
                 project: &project_for_gcode,
                 profile: &profile,
                 config: &gcode_config,
+                advancing_text_ids: run
+                    .as_ref()
+                    .map_or(&[], |run| run.advancing_text_ids.as_slice()),
             };
             let (job, new_recording) = job_recovery::prepare_grbl_job(&new_job, *facts)?;
             recording = new_recording;
@@ -19151,6 +19163,104 @@ pub(crate) mod tests {
         assert!(ctx.job.lock().unwrap().is_none());
         assert_eq!(ctx.job_resources.lock().unwrap().run, None);
         assert_eq!(parts(&ctx).unwrap().parts_done, 0);
+    }
+
+    /// Add a serial text "SN-1" that advances after each job to the open project.
+    fn add_serial(ctx: &ServiceContext) -> beambench_core::ObjectId {
+        use crate::ops::project::tests::serial_text;
+        let mut guard = ctx.project.lock().unwrap();
+        serial_text(
+            guard.as_mut().unwrap(),
+            beambench_core::TextAlignment::Left,
+            1,
+            |_| {},
+        )
+    }
+
+    fn serial(ctx: &ServiceContext, id: beambench_core::ObjectId) -> i64 {
+        crate::ops::project::tests::serial_current(
+            ctx.project.lock().unwrap().as_ref().unwrap(),
+            id,
+        )
+    }
+
+    #[test]
+    fn a_serial_steps_after_a_completed_job_and_not_after_a_stopped_one() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let text = add_serial(&ctx);
+
+        // The first part gets the start value: nothing steps before the run.
+        let first = start_job(&ctx).unwrap();
+        assert_eq!(serial(&ctx, text), 1);
+        let running = ack_and_tick(&ctx, &wire, &first, RECOVERY_RUN);
+        assert_eq!(serial(&ctx, text), 1);
+        run_job_to_completion(&ctx, &wire, running);
+        assert_eq!(serial(&ctx, text), 2);
+        // Parts counting is off and stays off.
+        assert_eq!(parts(&ctx), None);
+
+        let second = start_job(&ctx).unwrap();
+        ack_and_tick(&ctx, &wire, &second, RECOVERY_RUN);
+        cancel_job_for_cleanup(&ctx);
+        assert_eq!(serial(&ctx, text), 2);
+    }
+
+    #[test]
+    fn an_emergency_stop_does_not_step_a_serial() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let text = add_serial(&ctx);
+        let started = start_job(&ctx).unwrap();
+        ack_and_tick(&ctx, &wire, &started, RECOVERY_RUN);
+
+        let _ = emergency_stop(&ctx);
+
+        assert!(ctx.job.lock().unwrap().is_none());
+        assert_eq!(serial(&ctx, text), 1);
+    }
+
+    #[test]
+    fn a_frame_does_not_step_a_serial() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let text = add_serial(&ctx);
+
+        let framed = frame_job(&ctx, "rectangular", &[], false, Some(1000.0)).unwrap();
+        run_job_to_completion(&ctx, &wire, framed);
+
+        assert_eq!(serial(&ctx, text), 1);
+    }
+
+    #[test]
+    fn a_selected_only_job_steps_only_the_serial_it_engraved() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let text = add_serial(&ctx);
+        count_parts(&ctx, 0);
+        let rect = ctx.project.lock().unwrap().as_ref().unwrap().objects[0].id;
+        let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+
+        let only_rect = planning::SessionJobOptions {
+            cut_selected_graphics: true,
+            selected_object_ids: vec![rect.to_string()],
+            ..Default::default()
+        };
+        let progress = start_job_at_generation(&ctx, &only_rect, true, generation).unwrap();
+        run_job_to_completion(&ctx, &wire, progress);
+        // The run counts as a part; the serial was not engraved and keeps its number.
+        assert_eq!(parts(&ctx).unwrap().parts_done, 1);
+        assert_eq!(serial(&ctx, text), 1);
+
+        let only_text = planning::SessionJobOptions {
+            cut_selected_graphics: true,
+            selected_object_ids: vec![text.to_string()],
+            ..Default::default()
+        };
+        let progress = start_job_at_generation(&ctx, &only_text, true, generation).unwrap();
+        run_job_to_completion(&ctx, &wire, progress);
+        assert_eq!(parts(&ctx).unwrap().parts_done, 2);
+        assert_eq!(serial(&ctx, text), 2);
     }
 
     #[test]

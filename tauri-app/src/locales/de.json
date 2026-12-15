@@ -3425,7 +3425,8 @@
         "reset": "Zurücksetzen",
         "no_target_hint": "0 bedeutet kein Ziel.",
         "start_part": "Teil {number} starten",
-        "start_part_of": "Teil {number} von {wanted} starten"
+        "start_part_of": "Teil {number} von {wanted} starten",
+        "next_value": "Als Nächstes: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Übernehmen",
       "batch_generated": "{count, plural, one {# Stapelelement generiert} other {# Stapelelemente generiert}}",
       "generating": "Wird generiert…",
-      "generate_batch": "Stapel generieren"
+      "generate_batch": "Stapel generieren",
+      "advance_after_job": "Nach jedem abgeschlossenen Auftrag weiterzählen",
+      "next_number": "Nächste Nummer"
     },
     "measurement": {
       "object": "Objekt",

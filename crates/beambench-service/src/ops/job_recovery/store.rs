@@ -40,6 +40,10 @@ pub struct JobRecoveryRecord {
     pub air_assist_on_gcode: String,
     pub air_assist_on_delay_ms: u32,
     pub segment_preview_sequence: Vec<Option<usize>>,
+    /// The serial texts the job engraves, so finishing it with Continue
+    /// steps them. Absent on records written before this existed.
+    #[serde(default)]
+    pub advancing_text_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -367,6 +371,7 @@ pub(crate) mod tests {
             air_assist_on_gcode: "M8".into(),
             air_assist_on_delay_ms: 100,
             segment_preview_sequence: vec![Some(0), None],
+            advancing_text_ids: Vec::new(),
         }
     }
 

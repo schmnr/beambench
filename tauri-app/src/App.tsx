@@ -1428,6 +1428,10 @@ function App() {
           : null,
       );
     }
+    if (event.type === 'project.variable_text.advanced') {
+      // A completed job stepped a serial: show the next value and re-plan.
+      void useProjectStore.getState().loadProject({ invalidatePreview: true });
+    }
     if (event.type === 'project.design.transaction_applied' || event.type === 'project.workflow.applied') {
       void useProjectStore.getState().loadProject({ invalidatePreview: true });
     }

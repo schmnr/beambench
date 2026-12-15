@@ -38,6 +38,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+use uuid::Uuid;
 
 use crate::context::ServiceContext;
 use crate::error::{ServiceError, ServiceResult};
@@ -216,6 +217,29 @@ fn apply_session_job_options(
     }
 
     Ok((project, selection_bounds))
+}
+
+/// The serial texts a job with these options engraves: set to advance after
+/// each completed job, and part of the output (visible, on a layer that
+/// outputs, inside the selection of a selected-only job).
+pub(crate) fn advancing_text_ids(project: &Project, options: &SessionJobOptions) -> Vec<Uuid> {
+    let Ok((effective, _)) = apply_session_job_options(project.clone(), options) else {
+        return Vec::new();
+    };
+    effective
+        .objects
+        .iter()
+        .filter(|object| {
+            matches!(
+                &object.data,
+                ObjectData::Text {
+                    variable_text: Some(config),
+                    ..
+                } if config.source.auto_advance
+            ) && beambench_planner::object_contributes_to_job(&effective, object)
+        })
+        .map(|object| *object.id.as_uuid())
+        .collect()
 }
 
 fn build_plan_for_project(

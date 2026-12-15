@@ -175,4 +175,72 @@ describe('generated copies project integration', () => {
     expect(useProjectStore.getState().project).toEqual(next);
     expect(useProjectStore.getState().selectedObjectIds).toEqual([]);
   });
+
+  it('offers Advance after each completed job, relabels Start and switches Count parts on once', async () => {
+    const update = vi.fn().mockResolvedValue(true);
+    const setProductionRun = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ updateObjectData: update, setProductionRun });
+    render(<TextPersonalizationDialog objectId="label" onClose={close} />);
+    expect(screen.getByLabelText('Start')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('advance-after-job'));
+    expect(screen.queryByLabelText('Start')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Next number'), { target: { value: '42' } });
+    await screen.findByText('Preview 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(update).toHaveBeenCalledWith('label', expect.objectContaining({ variable_text: expect.objectContaining({
+      source: expect.objectContaining({ current: 42, autoAdvance: true }),
+    }) }));
+    expect(setProductionRun).toHaveBeenCalledWith(true, 0);
+  });
+
+  it('leaves Count parts alone when the text already advanced, when it is on, and for copies', async () => {
+    const update = vi.fn().mockResolvedValue(true);
+    const copies = vi.fn().mockResolvedValue(true);
+    const setProductionRun = vi.fn().mockResolvedValue(undefined);
+    const advancing = defaultVariableTextConfig('SN-{Serial}', { mode: 'serial_number', source: { ...defaultVariableTextConfig('').source, autoAdvance: true } });
+    useProjectStore.setState({
+      project: makeProject({ objects: [{ ...object, data: makeTextObjectData({ content: 'SN-{Serial}', variable_text: advancing }) }] }),
+      updateObjectData: update, generatePersonalizedCopies: copies, setProductionRun,
+    });
+    const first = render(<TextPersonalizationDialog objectId="label" onClose={close} />);
+    expect(screen.getByTestId('advance-after-job')).toHaveProperty('checked', true);
+    await screen.findByText('Preview 1');
+    // The user switched Count parts off earlier: setting the next number does not switch it back on.
+    fireEvent.change(screen.getByLabelText('Next number'), { target: { value: '7' } });
+    await screen.findByText('Preview 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(update).toHaveBeenCalledOnce());
+    first.unmount();
+
+    useProjectStore.setState({ project: makeProject({ objects: [object] }) });
+    render(<TextPersonalizationDialog objectId="label" onClose={close} />);
+    fireEvent.click(screen.getByTestId('advance-after-job'));
+    await screen.findByText('Preview 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Create copies' }));
+    await waitFor(() => expect(copies).toHaveBeenCalledOnce());
+    expect(setProductionRun).not.toHaveBeenCalled();
+  });
+
+  it('keeps Apply usable for a CSV text whose row advanced after finished jobs', async () => {
+    const update = vi.fn().mockResolvedValue(true);
+    const base = defaultVariableTextConfig('{CSV:Name}', { mode: 'merge_csv' });
+    const csv = { ...base, source: { ...base.source, csvPath: '/tmp/names.csv', csvData: [['Name'], ['Ada'], ['Grace'], ['Lin']], current: 1, start: 0, end: 2, advanceBy: 1, autoAdvance: true, totalCopies: 3 } };
+    useProjectStore.setState({
+      project: makeProject({ objects: [{ ...object, data: makeTextObjectData({ content: '{CSV:Name}', variable_text: csv }) }] }),
+      updateObjectData: update,
+    });
+    render(<TextPersonalizationDialog objectId="label" onClose={close} />);
+    // Three copies no longer fit from row 2 of 3: the dialog offers the two that do.
+    expect(screen.getByLabelText('Copies')).toHaveProperty('value', '2');
+    await screen.findByText('Preview 1');
+    expect(screen.getByRole('button', { name: 'Apply' })).toHaveProperty('disabled', false);
+    // Asking for more copies than rows blocks Create Copies only.
+    fireEvent.change(screen.getByLabelText('Copies'), { target: { value: '3' } });
+    await screen.findByText('Preview 3');
+    expect(screen.getByRole('button', { name: 'Apply' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('button', { name: 'Create copies' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(update).toHaveBeenCalledOnce());
+  });
 });

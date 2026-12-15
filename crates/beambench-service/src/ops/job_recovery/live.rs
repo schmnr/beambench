@@ -104,6 +104,8 @@ pub(crate) struct NewGrblJob<'a> {
     pub project: &'a Project,
     pub profile: &'a MachineProfile,
     pub config: &'a GcodeConfig,
+    /// The serial texts the job engraves.
+    pub advancing_text_ids: &'a [Uuid],
 }
 
 /// The recorder of a job that is being started. Dropping it before the job
@@ -284,6 +286,7 @@ fn prepare_recorded(
         air_assist_on_gcode: job.config.air_assist_on_gcode.clone(),
         air_assist_on_delay_ms: job.config.air_assist_on_delay_ms,
         segment_preview_sequence: beambench_preview::segment_preview_sequences(&preview_plan),
+        advancing_text_ids: job.advancing_text_ids.to_vec(),
     };
     if record.segment_preview_sequence.len() != record.index.segment_first_line.len() {
         tracing::warn!(

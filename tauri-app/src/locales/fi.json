@@ -3425,7 +3425,8 @@
         "reset": "Nollaa",
         "no_target_hint": "0 tarkoittaa, ettei tavoitetta ole.",
         "start_part": "Aloita kappale {number}",
-        "start_part_of": "Aloita kappale {number}/{wanted}"
+        "start_part_of": "Aloita kappale {number}/{wanted}",
+        "next_value": "Seuraava: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Vahvista",
       "batch_generated": "{count, plural, one {Luotiin # eräkohde} other {Luotiin # eräkohdetta}}",
       "generating": "Luodaan…",
-      "generate_batch": "Luo erä"
+      "generate_batch": "Luo erä",
+      "advance_after_job": "Siirry eteenpäin jokaisen valmistuneen työn jälkeen",
+      "next_number": "Seuraava numero"
     },
     "measurement": {
       "object": "Objekti",

@@ -3425,7 +3425,8 @@
         "reset": "Nullázás",
         "no_target_hint": "A 0 azt jelenti, hogy nincs cél.",
         "start_part": "{number}. darab indítása",
-        "start_part_of": "{number}. darab indítása ({wanted} darabból)"
+        "start_part_of": "{number}. darab indítása ({wanted} darabból)",
+        "next_value": "Következő: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Rögzítés",
       "batch_generated": "{count, plural, one {# kötegelem létrehozva} other {# kötegelem létrehozva}}",
       "generating": "Generálás…",
-      "generate_batch": "Köteg generálása"
+      "generate_batch": "Köteg generálása",
+      "advance_after_job": "Léptetés minden befejezett munka után",
+      "next_number": "Következő szám"
     },
     "measurement": {
       "object": "Objektum",

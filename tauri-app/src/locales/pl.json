@@ -3425,7 +3425,8 @@
         "reset": "Wyzeruj",
         "no_target_hint": "0 oznacza brak celu.",
         "start_part": "Uruchom sztukę {number}",
-        "start_part_of": "Uruchom sztukę {number} z {wanted}"
+        "start_part_of": "Uruchom sztukę {number} z {wanted}",
+        "next_value": "Następny: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Utrwal",
       "batch_generated": "{count, plural, one {Wygenerowano # element wsadu} other {Wygenerowano # elementów wsadu}}",
       "generating": "Generowanie…",
-      "generate_batch": "Generuj wsad"
+      "generate_batch": "Generuj wsad",
+      "advance_after_job": "Zwiększaj po każdym ukończonym zadaniu",
+      "next_number": "Następny numer"
     },
     "measurement": {
       "object": "Obiekt",

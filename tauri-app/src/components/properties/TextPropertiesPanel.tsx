@@ -18,6 +18,7 @@ import { usePanelHost } from '../../panels';
 import { Button } from '../shared/Button';
 import { Section } from '../shared/Panel';
 import { propertiesSectionClass } from '../shared/panelAppearance';
+import { variableTextAfterEdit } from '../../utils/variableTextEdit';
 
 const TOAST_INFO = 'info' as const;
 const EDIT_SESSION_SOURCE = 'double-click' as const;
@@ -164,7 +165,7 @@ export function TextPropertiesPanel({ objectId, data }: TextPropertiesPanelProps
       <TextContentEditor
         label={t('panels.text_properties.content')}
         value={pendingContent ?? data.content}
-        onCommit={(content) => { pendingContentSave.current = updateObjectData(objectId, { ...data, content, variable_text: undefined }); }}
+        onCommit={(content) => { pendingContentSave.current = updateObjectData(objectId, { ...data, content, variable_text: variableTextAfterEdit(content, data.variable_text) }); }}
       />
 
       {(data.missing_font || missingGlyphs.length > 0) ? (

@@ -1,12 +1,45 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { variableTextService } from '../../services/variableTextService';
 import { useProjectStore } from '../../stores/projectStore';
+import type { VariableTextConfig } from '../../types/variableText';
 import { Button } from '../shared/Button';
 import { NumberInput } from '../shared/NumberInput';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
 
 /** The most parts a project can ask for. Mirrors `PARTS_WANTED_MAX` in the core crate. */
 export const PARTS_WANTED_MAX = 1_000_000;
+
+/**
+ * What the next job engraves for the first text that advances after each
+ * completed job, for example "SN-0042". Empty when no text advances.
+ */
+function useNextSerialText(): string {
+  const objectId = useProjectStore((s) => s.project?.objects.find((object) => (
+    object.data.type === 'text' && object.data.variable_text?.source.autoAdvance === true
+  ))?.id ?? null);
+  // Only the setup decides the text, so moving or restyling it asks nothing.
+  const configJson = useProjectStore((s) => {
+    const object = objectId ? s.project?.objects.find((entry) => entry.id === objectId) : undefined;
+    return object?.data.type === 'text' && object.data.variable_text
+      ? JSON.stringify(object.data.variable_text)
+      : null;
+  });
+  const [resolved, setResolved] = useState<{ key: string; text: string } | null>(null);
+  const key = objectId && configJson ? `${objectId}:${configJson}` : null;
+
+  useEffect(() => {
+    if (!objectId || !configJson || !key) return;
+    let active = true;
+    void variableTextService
+      .resolveVariableText(objectId, JSON.parse(configJson) as VariableTextConfig, 0)
+      .then((text) => { if (active) setResolved({ key, text }); })
+      .catch(() => { if (active) setResolved(null); });
+    return () => { active = false; };
+  }, [objectId, configJson, key]);
+
+  return key && resolved?.key === key ? resolved.text : '';
+}
 
 /**
  * Parts counting for production work: a switch, the parts finished so far, the
@@ -20,6 +53,7 @@ export function ProductionRunBox({ disabled = false }: { disabled?: boolean }) {
   const production = useProjectStore((s) => s.project?.production ?? null);
   const setProductionRun = useProjectStore((s) => s.setProductionRun);
   const resetPartsDone = useProjectStore((s) => s.resetPartsDone);
+  const nextSerial = useNextSerialText();
 
   if (!hasProject) return null;
 
@@ -76,6 +110,11 @@ export function ProductionRunBox({ disabled = false }: { disabled?: boolean }) {
             </p>
           )}
         </>
+      )}
+      {nextSerial && (
+        <p className="break-words text-hint text-bb-text-muted" role="status" data-testid="next-serial">
+          {t('panels.machine.production.next_value', { text: nextSerial })}
+        </p>
       )}
     </div>
   );

@@ -1338,6 +1338,123 @@ pub fn current_project_path(ctx: &ServiceContext) -> ServiceResult<Option<PathBu
 /// edits never un-counts a part that exists.
 fn carry_run_state(from: &Project, into: &mut Project) {
     into.production = from.production;
+    // A serial number that is already on a part stays used: a text that
+    // advances after each job keeps its current value on both sides.
+    let kept: Vec<(ObjectId, i64)> = into
+        .objects
+        .iter()
+        .filter_map(|object| {
+            let restored = advancing_current(object)?;
+            let current = advancing_current(from.find_object(object.id)?)?;
+            (current != restored).then_some((object.id, current))
+        })
+        .collect();
+    for (object_id, current) in kept {
+        set_serial_current(into, object_id, current);
+    }
+}
+
+/// The current value of a text that advances after each completed job.
+fn advancing_current(object: &ProjectObject) -> Option<i64> {
+    match &object.data {
+        ObjectData::Text {
+            variable_text: Some(config),
+            ..
+        } if config.source.auto_advance => Some(config.source.current),
+        _ => None,
+    }
+}
+
+/// Give a serial text a new current value and refit it the way a text edit
+/// does: the outline is rebuilt, a straight text keeps its alignment anchor
+/// (a centred number stays centred when 9 becomes 10) and text on a path,
+/// bent or shaped text keeps its letter size.
+fn set_serial_current(project: &mut Project, object_id: ObjectId, current: i64) {
+    let Some(object) = project.find_object(object_id) else {
+        return;
+    };
+    let mut data = object.data.clone();
+    let ObjectData::Text {
+        variable_text: Some(config),
+        ..
+    } = &mut data
+    else {
+        return;
+    };
+    config.source.current = current;
+    // Text on a path, bent or shaped text may have been stretched by the
+    // user. A text edit drops that stretch; a stepping number must not.
+    let placement = object.bounds;
+    let stretch = mapped_text_size(project, object_id).and_then(|(width, height)| {
+        (width > 1e-9 && height > 1e-9)
+            .then_some((placement.width() / width, placement.height() / height))
+    });
+    if let Err(error) = apply_update_object_patch_in_project(
+        project,
+        object_id,
+        UpdateObjectInput::default(),
+        Some(data.clone()),
+    ) {
+        // The number must still step when the refit is refused.
+        tracing::warn!(%error, "could not refit a serial text; stepping its number only");
+        if let Some(object) = project.find_object_mut(object_id) {
+            object.data = data;
+        }
+        return;
+    }
+    if let Some((stretch_x, stretch_y)) = stretch
+        && let Some((width, height)) = mapped_text_size(project, object_id)
+        && let Some(object) = project.find_object_mut(object_id)
+    {
+        object.bounds = rebuild_text_bounds_aligned(
+            &placement,
+            width * stretch_x,
+            height * stretch_y,
+            &object.data,
+        );
+    }
+}
+
+/// The natural size of text on a path, bent or shaped text: its generated
+/// outline before the object's box stretches it. `None` for straight text.
+fn mapped_text_size(project: &Project, object_id: ObjectId) -> Option<(f64, f64)> {
+    let mut object = project.find_object(object_id)?.clone();
+    if !text_uses_mapped_bounds(&object.data) {
+        return None;
+    }
+    let guide = lookup_guide_path_for_text(&object.data, project);
+    let mapped =
+        refresh_text_object_cache_with_project_context(project, &mut object, guide.as_ref())?;
+    Some((mapped.width(), mapped.height()))
+}
+
+/// Step the given serial texts to their next value. Returns the texts that
+/// changed. Not an undo step: see `carry_run_state`.
+fn advance_run_text(project: &mut Project, object_ids: &[ObjectId]) -> Vec<ObjectId> {
+    let steps: Vec<(ObjectId, i64)> = project
+        .objects
+        .iter()
+        .filter(|object| object_ids.contains(&object.id))
+        .filter_map(|object| match &object.data {
+            ObjectData::Text {
+                variable_text: Some(config),
+                ..
+            } if config.source.auto_advance => Some((
+                object.id,
+                advance_sequence_value(
+                    config.source.current,
+                    config.source.start,
+                    config.source.end,
+                    config.source.advance_by,
+                ),
+            )),
+            _ => None,
+        })
+        .collect();
+    for (object_id, current) in &steps {
+        set_serial_current(project, *object_id, *current);
+    }
+    steps.into_iter().map(|(object_id, _)| object_id).collect()
 }
 
 fn emit_production_changed(ctx: &ServiceContext, production: Option<ProductionRun>) {
@@ -1414,14 +1531,32 @@ pub(crate) fn record_completed_part(ctx: &ServiceContext, run: &RunRecord) -> Se
     if *project.metadata.project_id.as_uuid() != run.project_id {
         return Ok(());
     }
-    let Some(production) = project.production.as_mut() else {
+    let advancing: Vec<ObjectId> = project
+        .objects
+        .iter()
+        .filter(|object| run.advancing_text_ids.contains(object.id.as_uuid()))
+        .map(|object| object.id)
+        .collect();
+    let advanced = advance_run_text(project, &advancing);
+    let production = project.production.as_mut().map(|production| {
+        production.parts_done = production.parts_done.saturating_add(1);
+        *production
+    });
+    if production.is_none() && advanced.is_empty() {
         return Ok(());
-    };
-    production.parts_done = production.parts_done.saturating_add(1);
-    let production = *production;
+    }
     project.dirty = true;
     drop(guard);
-    emit_production_changed(ctx, Some(production));
+    if production.is_some() {
+        emit_production_changed(ctx, production);
+    }
+    if !advanced.is_empty() {
+        invalidate_plan(ctx)?;
+        ctx.emit_event(
+            "project.variable_text.advanced",
+            json!({ "object_ids": advanced }),
+        );
+    }
     Ok(())
 }
 
@@ -3877,6 +4012,10 @@ pub fn generate_variable_text_batch(
     })
 }
 
+/// Step every text that advances after each completed job, as an export
+/// does once its file is written. A job on a machine steps only the texts
+/// it engraved, when it completes: see `record_completed_part`.
+/// Not an undo step: see `carry_run_state`.
 pub fn advance_auto_variable_text(ctx: &ServiceContext) -> ServiceResult<Vec<ProjectObject>> {
     ctx.atomic_edit(|| {
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
@@ -3887,41 +4026,14 @@ pub fn advance_auto_variable_text(ctx: &ServiceContext) -> ServiceResult<Vec<Pro
         let object_ids: Vec<ObjectId> = project
             .objects
             .iter()
-            .filter_map(|object| match &object.data {
-                ObjectData::Text {
-                    variable_text: Some(config),
-                    ..
-                } if config.source.auto_advance => Some(object.id),
-                _ => None,
-            })
+            .filter(|object| advancing_current(object).is_some())
+            .map(|object| object.id)
             .collect();
-
+        let object_ids = advance_run_text(project, &object_ids);
         if object_ids.is_empty() {
             return Ok(Vec::new());
         }
 
-        ctx.push_project_undo_snapshot(project)
-            .map_err(ServiceError::internal)?;
-
-        for object in &mut project.objects {
-            if !object_ids.contains(&object.id) {
-                continue;
-            }
-            if let ObjectData::Text {
-                variable_text: Some(config),
-                ..
-            } = &mut object.data
-            {
-                config.source.current = advance_sequence_value(
-                    config.source.current,
-                    config.source.start,
-                    config.source.end,
-                    config.source.advance_by,
-                );
-            }
-        }
-
-        refresh_project_text_caches(project);
         project.dirty = true;
         let updated = object_ids
             .iter()
@@ -4476,7 +4588,7 @@ pub fn dock_objects(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -5020,7 +5132,7 @@ mod tests {
         assert!(entry.output_enabled);
     }
 
-    fn sample_text_project() -> (Project, ObjectId) {
+    pub(crate) fn sample_text_project() -> (Project, ObjectId) {
         let mut project = Project::new("Batch Test");
         let layer = Layer::new("Layer 1", OperationType::Cut);
         let layer_id = layer.id;
@@ -8458,9 +8570,7 @@ mod tests {
         } else {
             panic!("expected manual text");
         }
-        assert!(ctx.undo_state().unwrap().can_undo);
-
-        undo_project(&ctx).unwrap();
+        // A number that was used stays used: stepping it is not an undo step.
         assert!(!ctx.undo_state().unwrap().can_undo);
     }
 
@@ -8497,6 +8607,7 @@ mod tests {
         RunRecord {
             project_id,
             part: None,
+            advancing_text_ids: Vec::new(),
         }
     }
 
@@ -8610,5 +8721,311 @@ mod tests {
         assert_eq!(hash(), before);
         ctx.project.lock().unwrap().as_mut().unwrap().notes = "edited".to_string();
         assert_ne!(hash(), before);
+    }
+
+    /// A straight serial text "SN-<current>" that advances after each job,
+    /// fitted the way the editor fits it.
+    pub(crate) fn serial_text(
+        project: &mut Project,
+        alignment: TextAlignment,
+        current: i64,
+        change: impl FnOnce(&mut ObjectData),
+    ) -> ObjectId {
+        let (sample, sample_id) = sample_text_project();
+        let mut object = sample.find_object(sample_id).unwrap().clone();
+        object.id = ObjectId::new();
+        object.layer_id = match project.layers.first() {
+            Some(layer) => layer.id,
+            None => {
+                let layer = Layer::new("Layer 1", OperationType::Line);
+                let layer_id = layer.id;
+                project.add_layer(layer);
+                layer_id
+            }
+        };
+        let object_id = object.id;
+        let mut data = object.data.clone();
+        if let ObjectData::Text {
+            alignment: text_alignment,
+            variable_text,
+            ..
+        } = &mut data
+        {
+            *text_alignment = alignment;
+            *variable_text = Some(VariableTextConfig {
+                template: "SN-{Serial}".to_string(),
+                mode: Some(beambench_core::variable_text::VariableTextMode::SerialNumber),
+                offset: None,
+                source: beambench_core::variable_text::VariableTextSource {
+                    current,
+                    start: current,
+                    end: current,
+                    advance_by: 1,
+                    auto_advance: true,
+                    ..Default::default()
+                },
+            });
+        }
+        change(&mut data);
+        project.add_object(object);
+        apply_update_object_patch_in_project(
+            project,
+            object_id,
+            UpdateObjectInput::default(),
+            Some(data),
+        )
+        .unwrap();
+        object_id
+    }
+
+    pub(crate) fn serial_current(project: &Project, object_id: ObjectId) -> i64 {
+        advancing_current(project.find_object(object_id).unwrap()).unwrap()
+    }
+
+    fn outline(project: &Project, object_id: ObjectId) -> String {
+        match &project.find_object(object_id).unwrap().data {
+            ObjectData::Text {
+                resolved_path_data: Some(path),
+                ..
+            } => path.clone(),
+            other => panic!("no outline: {other:?}"),
+        }
+    }
+
+    fn open(ctx: &ServiceContext, project: Project, engraved: &[ObjectId]) -> RunRecord {
+        let project_id = *project.metadata.project_id.as_uuid();
+        *ctx.project.lock().unwrap() = Some(project);
+        RunRecord {
+            project_id,
+            part: None,
+            advancing_text_ids: engraved.iter().map(|id| *id.as_uuid()).collect(),
+        }
+    }
+
+    fn opened(ctx: &ServiceContext) -> Project {
+        ctx.project.lock().unwrap().clone().unwrap()
+    }
+
+    #[test]
+    fn a_completed_job_steps_only_the_serials_it_engraved() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Serials");
+        let engraved = serial_text(&mut project, TextAlignment::Left, 7, |_| {});
+        let left_out = serial_text(&mut project, TextAlignment::Left, 40, |_| {});
+        let before = outline(&project, engraved);
+        let run = open(&ctx, project, &[engraved]);
+
+        // Counting parts is off: the serial does not depend on it.
+        record_completed_part(&ctx, &run).unwrap();
+
+        let after = opened(&ctx);
+        assert_eq!(serial_current(&after, engraved), 8);
+        assert_eq!(serial_current(&after, left_out), 40);
+        assert_ne!(outline(&after, engraved), before);
+        assert_eq!(after.production, None);
+        assert!(after.dirty);
+        assert!(!ctx.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
+    fn a_job_that_engraved_no_serial_changes_nothing() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Serials");
+        let serial = serial_text(&mut project, TextAlignment::Left, 7, |_| {});
+        let run = open(&ctx, project, &[]);
+        let before = opened(&ctx);
+
+        record_completed_part(&ctx, &run).unwrap();
+
+        let after = opened(&ctx);
+        assert_eq!(serial_current(&after, serial), 7);
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn a_growing_serial_keeps_its_alignment_anchor() {
+        for alignment in [
+            TextAlignment::Left,
+            TextAlignment::Center,
+            TextAlignment::Right,
+        ] {
+            let ctx = ServiceContext::new();
+            let mut project = Project::new("Serials");
+            let serial = serial_text(&mut project, alignment, 9, |_| {});
+            let before = project.find_object(serial).unwrap().bounds;
+            let run = open(&ctx, project, &[serial]);
+
+            record_completed_part(&ctx, &run).unwrap();
+
+            let after = opened(&ctx).find_object(serial).unwrap().bounds;
+            assert!(
+                after.width() > before.width() + 0.1,
+                "{alignment:?}: SN-10 is wider than SN-9"
+            );
+            let (was, is) = match alignment {
+                TextAlignment::Left => (before.min.x, after.min.x),
+                TextAlignment::Center => (
+                    (before.min.x + before.max.x) / 2.0,
+                    (after.min.x + after.max.x) / 2.0,
+                ),
+                TextAlignment::Right => (before.max.x, after.max.x),
+            };
+            assert!((was - is).abs() < 1e-6, "{alignment:?}: {was} != {is}");
+            assert!((after.height() - before.height()).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn a_growing_serial_on_a_shape_keeps_its_letter_size() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Serials");
+        let arched = |data: &mut ObjectData| {
+            if let ObjectData::Text {
+                transform_style,
+                transform_curve,
+                ..
+            } = data
+            {
+                *transform_style = beambench_core::TextTransformStyle::Arch;
+                *transform_curve = 40.0;
+            }
+        };
+        let serial = serial_text(&mut project, TextAlignment::Left, 9, arched);
+        let scale = |project: &Project| {
+            let object = project.find_object(serial).unwrap();
+            let (width, height) = mapped_text_size(project, serial).unwrap();
+            (
+                object.bounds.width() / width,
+                object.bounds.height() / height,
+            )
+        };
+        // Stretched by the user after it was placed.
+        {
+            let object = project.find_object_mut(serial).unwrap();
+            object.bounds = Bounds::new(
+                object.bounds.min,
+                Point2D::new(
+                    object.bounds.min.x + object.bounds.width() * 2.0,
+                    object.bounds.min.y + object.bounds.height() * 1.5,
+                ),
+            );
+        }
+        let before = scale(&project);
+        assert!(
+            (before.0 - 2.0).abs() < 1e-6 && (before.1 - 1.5).abs() < 1e-6,
+            "{before:?}"
+        );
+        let width_before = project.find_object(serial).unwrap().bounds.width();
+        let run = open(&ctx, project, &[serial]);
+
+        record_completed_part(&ctx, &run).unwrap();
+
+        let after = opened(&ctx);
+        let now = scale(&after);
+        assert!((now.0 - before.0).abs() < 1e-6, "{now:?} != {before:?}");
+        assert!((now.1 - before.1).abs() < 1e-6, "{now:?} != {before:?}");
+        assert!(after.find_object(serial).unwrap().bounds.width() > width_before);
+    }
+
+    #[test]
+    fn undo_of_an_edit_keeps_a_serial_that_was_used() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Serials");
+        let serial = serial_text(&mut project, TextAlignment::Center, 9, |_| {});
+        let run = open(&ctx, project, &[serial]);
+        // An ordinary edit, then a finished part, then undo the edit.
+        ctx.atomic_edit(|| -> ServiceResult<()> {
+            let mut guard = ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            ctx.push_project_undo_snapshot(project)
+                .map_err(ServiceError::internal)?;
+            project.notes = "edited".to_string();
+            Ok(())
+        })
+        .unwrap();
+        record_completed_part(&ctx, &run).unwrap();
+        let used = opened(&ctx);
+
+        let undone = undo_project(&ctx).unwrap();
+        assert_eq!(undone.notes, "");
+        assert_eq!(serial_current(&undone, serial), 10);
+        // The outline and its box are the ones of SN-10, not of the SN-9 snapshot.
+        assert_eq!(outline(&undone, serial), outline(&used, serial));
+        assert_eq!(
+            undone.find_object(serial).unwrap().bounds,
+            used.find_object(serial).unwrap().bounds
+        );
+
+        let redone = redo_project(&ctx).unwrap();
+        assert_eq!(redone.notes, "edited");
+        assert_eq!(serial_current(&redone, serial), 10);
+    }
+
+    #[test]
+    fn undo_still_reverts_a_text_that_does_not_advance() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Serials");
+        let serial = serial_text(&mut project, TextAlignment::Left, 9, |data| {
+            if let ObjectData::Text {
+                variable_text: Some(config),
+                ..
+            } = data
+            {
+                config.source.auto_advance = false;
+            }
+        });
+        open(&ctx, project, &[]);
+        let mut data = opened(&ctx).find_object(serial).unwrap().data.clone();
+        if let ObjectData::Text {
+            variable_text: Some(config),
+            ..
+        } = &mut data
+        {
+            config.source.current = 50;
+        }
+        update_object_data(&ctx, serial, data).unwrap();
+
+        let undone = undo_project(&ctx).unwrap();
+
+        let ObjectData::Text {
+            variable_text: Some(config),
+            ..
+        } = &undone.find_object(serial).unwrap().data
+        else {
+            panic!("expected text");
+        };
+        assert_eq!(config.source.current, 9);
+    }
+
+    #[test]
+    fn only_serials_in_the_job_output_are_engraved() {
+        use crate::ops::planning::{SessionJobOptions, advancing_text_ids};
+        let mut project = Project::new("Serials");
+        let serial = serial_text(&mut project, TextAlignment::Left, 1, |_| {});
+        let other = serial_text(&mut project, TextAlignment::Left, 1, |_| {});
+        let ids =
+            |project: &Project, options: &SessionJobOptions| advancing_text_ids(project, options);
+        let whole = SessionJobOptions::default();
+        let both = vec![*serial.as_uuid(), *other.as_uuid()];
+        assert_eq!(ids(&project, &whole), both);
+
+        // Selected only: the serial outside the selection is not engraved.
+        let selected = SessionJobOptions {
+            cut_selected_graphics: true,
+            selected_object_ids: vec![other.to_string()],
+            ..Default::default()
+        };
+        assert_eq!(ids(&project, &selected), vec![*other.as_uuid()]);
+
+        project.find_object_mut(serial).unwrap().visible = false;
+        assert_eq!(ids(&project, &whole), vec![*other.as_uuid()]);
+        project.find_object_mut(serial).unwrap().visible = true;
+
+        project.layers[0].enabled = false;
+        assert!(ids(&project, &whole).is_empty());
+        project.layers[0].enabled = true;
+
+        project.layers[0].entries[0].output_enabled = false;
+        assert!(ids(&project, &whole).is_empty());
     }
 }

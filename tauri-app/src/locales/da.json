@@ -3425,7 +3425,8 @@
         "reset": "Nulstil",
         "no_target_hint": "0 betyder intet mål.",
         "start_part": "Start emne {number}",
-        "start_part_of": "Start emne {number} af {wanted}"
+        "start_part_of": "Start emne {number} af {wanted}",
+        "next_value": "Næste: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Anvend",
       "batch_generated": "{count, plural, one {# batchelement genereret} other {# batchelementer genereret}}",
       "generating": "Genererer…",
-      "generate_batch": "Generer batch"
+      "generate_batch": "Generer batch",
+      "advance_after_job": "Gå videre efter hvert fuldført job",
+      "next_number": "Næste nummer"
     },
     "measurement": {
       "object": "Objekt",

@@ -3425,7 +3425,8 @@
         "reset": "Sıfırla",
         "no_target_hint": "0, hedef yok demektir.",
         "start_part": "Parça {number} başlat",
-        "start_part_of": "Parça {number}/{wanted} başlat"
+        "start_part_of": "Parça {number}/{wanted} başlat",
+        "next_value": "Sonraki: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Uygula",
       "batch_generated": "{count, plural, one {# toplu öğe oluşturuldu} other {# toplu öğe oluşturuldu}}",
       "generating": "Oluşturuluyor…",
-      "generate_batch": "Toplu oluştur"
+      "generate_batch": "Toplu oluştur",
+      "advance_after_job": "Tamamlanan her işten sonra ilerlet",
+      "next_number": "Sonraki numara"
     },
     "measurement": {
       "object": "Nesne",

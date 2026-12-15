@@ -1978,7 +1978,9 @@
       "bake": "Bake",
       "batch_generated": "Generated {count, plural, one {# batch item} other {# batch items}}",
       "generating": "Generating…",
-      "generate_batch": "Generate Batch"
+      "generate_batch": "Generate Batch",
+      "advance_after_job": "Advance after each completed job",
+      "next_number": "Next number"
     },
     "outliner": {
       "help": "Drag to reorder or move. Double-click to rename. Hidden objects stay here so you can restore them.",
@@ -3577,7 +3579,8 @@
         "reset": "Reset",
         "no_target_hint": "0 means no target.",
         "start_part": "Start part {number}",
-        "start_part_of": "Start part {number} of {wanted}"
+        "start_part_of": "Start part {number} of {wanted}",
+        "next_value": "Next: {text}"
       }
     },
     "camera": {

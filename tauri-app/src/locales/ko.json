@@ -3425,7 +3425,8 @@
         "reset": "초기화",
         "no_target_hint": "0은 목표 없음을 뜻합니다.",
         "start_part": "부품 {number} 시작",
-        "start_part_of": "부품 {number}/{wanted} 시작"
+        "start_part_of": "부품 {number}/{wanted} 시작",
+        "next_value": "다음: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "굽기",
       "batch_generated": "{count, plural, other {배치 항목 #개를 생성했습니다}}",
       "generating": "생성 중…",
-      "generate_batch": "배치 생성"
+      "generate_batch": "배치 생성",
+      "advance_after_job": "작업이 완료될 때마다 다음으로 넘기기",
+      "next_number": "다음 번호"
     },
     "measurement": {
       "object": "객체",

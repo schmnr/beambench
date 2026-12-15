@@ -3425,7 +3425,8 @@
         "reset": "歸零",
         "no_target_hint": "0 表示不設目標。",
         "start_part": "開始第 {number} 件",
-        "start_part_of": "開始第 {number} 件，共 {wanted} 件"
+        "start_part_of": "開始第 {number} 件，共 {wanted} 件",
+        "next_value": "下一個：{text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "烘焙",
       "batch_generated": "{count, plural, other {已產生 # 個批次項目}}",
       "generating": "正在產生…",
-      "generate_batch": "產生批次"
+      "generate_batch": "產生批次",
+      "advance_after_job": "每次工作完成後遞增",
+      "next_number": "下一個編號"
     },
     "measurement": {
       "object": "物件",

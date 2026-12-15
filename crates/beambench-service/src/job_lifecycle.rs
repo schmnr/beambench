@@ -25,6 +25,8 @@ pub(crate) struct JobResources {
 pub(crate) struct RunRecord {
     pub(crate) project_id: Uuid,
     pub(crate) part: Option<PartProgress>,
+    /// The serial texts the job engraves. Only these step when it completes.
+    pub(crate) advancing_text_ids: Vec<Uuid>,
 }
 impl JobResources {
     pub(crate) fn continuous_frame(&self) -> Option<ContinuousFrameProgress> {

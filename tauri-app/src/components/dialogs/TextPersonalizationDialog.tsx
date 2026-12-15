@@ -18,6 +18,20 @@ const MODES = ['normal', 'serial_number', 'date_time', 'merge_csv'];
 const DATE_FORMATS = ['YYYY-MM-DD', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD HH:mm:ss'];
 const NO_HEADERS: string[] = [];
 
+/**
+ * A CSV row that advanced after finished jobs leaves fewer rows for copies.
+ * Offer the copies that still fit, so the dialog opens ready to use.
+ */
+function fitCopiesToRows(config: VariableTextConfig): VariableTextConfig {
+  const { source } = config;
+  const rows = Math.max(0, source.csvData.length - 1);
+  const step = source.advanceBy ?? 1;
+  const current = source.current ?? 0;
+  if (config.mode !== 'merge_csv' || rows === 0 || step <= 0 || current < 0 || current >= rows) return config;
+  const fits = Math.floor((rows - 1 - current) / step) + 1;
+  return source.totalCopies <= fits ? config : { ...config, source: { ...source, totalCopies: fits } };
+}
+
 function normalizeSerialConfig(config: VariableTextConfig): VariableTextConfig {
   if (config.mode !== 'serial_number') return config;
   const serial = /\{Serial:\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(\d+)\s*\}/.exec(config.template);
@@ -42,7 +56,7 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
     ));
     const mode = MODES.includes(saved.mode ?? '') ? saved.mode : (saved.template.includes('{CSV:') ? 'merge_csv' : saved.template.includes('{Date') ? 'date_time' : 'serial_number');
     // Map older inline counter options into the visible controls.
-    return normalizeSerialConfig({ ...saved, mode });
+    return fitCopiesToRows(normalizeSerialConfig({ ...saved, mode }));
   });
   const [spacingX, setSpacingX] = useState(() => Math.max(10, (object?.bounds.max.x ?? 0) - (object?.bounds.min.x ?? 0) + 5));
   const [spacingY, setSpacingY] = useState(0);
@@ -70,9 +84,17 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
     if (fields.some((field) => !/^(Serial(?::[-\d, ]+)?|Date(?::[^}]+)?|CSV:.+)$/.test(field))) return t('personalization.fields_error');
     if (fields.some((field) => field.startsWith('CSV:') && !headers.includes(field.slice(4)))) return t('personalization.fields_error');
     if (config.mode === 'merge_csv' && (rowCount === 0 || !fields.some((field) => field.startsWith('CSV:'))
-      || (source.current ?? 0) < 0 || (source.current ?? 0) + (source.totalCopies - 1) * (source.advanceBy ?? 1) < 0 || (source.current ?? 0) + (source.totalCopies - 1) * (source.advanceBy ?? 1) >= rowCount)) return t('personalization.rows_error');
+      || (source.current ?? 0) < 0 || (source.current ?? 0) >= rowCount)) return t('personalization.rows_error');
     return '';
   }, [config, headers, rowCount, spacingX, spacingY, t]);
+  // Copies must fit in the rows that are left. Apply sets up this one text
+  // only, so a row that has advanced after finished jobs never blocks it.
+  const copiesError = useMemo(() => {
+    const { source } = config;
+    if (draftError || config.mode !== 'merge_csv') return '';
+    const last = (source.current ?? 0) + (source.totalCopies - 1) * (source.advanceBy ?? 1);
+    return last < 0 || last >= rowCount ? t('personalization.rows_error') : '';
+  }, [config, draftError, rowCount, t]);
 
   useEffect(() => {
     let active = true;
@@ -89,6 +111,8 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
   const currentPreview = preview?.config === previewConfig ? preview.values : null;
   const problem = error || draftError || (currentPreview?.some((value) => !value.trim()) ? t('personalization.empty') : '');
   const ready = !busy && !object?.locked && !problem && !!currentPreview;
+  const advances = (config.mode === 'serial_number' || config.mode === 'merge_csv') && config.source.autoAdvance;
+  const advancedBefore = object?.data.type === 'text' && object.data.variable_text?.source.autoAdvance === true;
   const patchSource = (patch: Partial<VariableTextConfig['source']>) => setConfig((current) => ({ ...current, source: { ...current.source, ...patch } }));
   const changeMode = (mode: string) => {
     setError('');
@@ -117,6 +141,12 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
       const success = copies
         ? await current.generatePersonalizedCopies(objectId, previewConfig, spacingX, spacingY)
         : await current.updateObjectData(objectId, { ...target.data, content: config.template, variable_text: config.mode === 'normal' ? undefined : config });
+      // Serial numbers and a parts count belong together. Switch counting on
+      // once, when this text starts to advance; never again after that, so a
+      // count the user switched off stays off.
+      if (!copies && success && advances && !advancedBefore && !useProjectStore.getState().project?.production) {
+        await useProjectStore.getState().setProductionRun(true, 0);
+      }
       if (alive.current && success) onClose();
     } finally { if (alive.current) setBusy(false); }
   };
@@ -127,7 +157,7 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
       footer={<DialogFooter leading={<span className="text-hint text-bb-text-muted">{t('personalization.original')}</span>}>
         <DialogButton onClick={onClose} disabled={busy}>{t('common.cancel')}</DialogButton>
         <DialogButton disabled={!ready} onClick={() => void apply(false)}>{t('common.apply')}</DialogButton>
-        <DialogButton tone={DIALOG_TONE.primary} disabled={!ready} onClick={() => void apply(true)}>{busy ? t('panels.variable_text.generating') : t('personalization.create')}</DialogButton>
+        <DialogButton tone={DIALOG_TONE.primary} disabled={!ready || !!copiesError} onClick={() => void apply(true)}>{busy ? t('panels.variable_text.generating') : t('personalization.create')}</DialogButton>
       </DialogFooter>}
     >
       <div className="min-h-0 flex-1 overflow-auto p-4">
@@ -136,7 +166,7 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
             <Select label={t('panels.variable_text.mode')} value={config.mode ?? 'serial_number'} selectClassName="w-40" onChange={changeMode}
               options={MODES.map((value) => ({ value, label: t(`panels.variable_text.mode_${value}`) }))} />
             {config.mode === 'serial_number' && <>
-              <NumberInput label={t('panels.variable_text.start')} value={config.source.current ?? 1} min={-1e9} max={1e9} onChange={(value) => patchSource({ current: value, start: value, end: value })} />
+              <NumberInput label={advances ? t('panels.variable_text.next_number') : t('panels.variable_text.start')} value={config.source.current ?? 1} min={-1e9} max={1e9} onChange={(value) => patchSource({ current: value, start: value, end: value })} />
               <NumberInput label={t('panels.variable_text.advance_by')} value={config.source.advanceBy ?? 1} min={-1e6} max={1e6} onChange={(value) => patchSource({ advanceBy: value })} />
               <NumberInput label={t('panels.variable_text.serial_padding')} value={Number(config.source.fieldDefaults._serial_padding ?? 1)} min={1} max={12} onChange={(value) => patchSource({ fieldDefaults: { ...config.source.fieldDefaults, _serial_padding: String(Math.floor(value)) } })} />
             </>}
@@ -153,9 +183,17 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
               <div className="flex flex-wrap gap-1">{headers.map((header) => <DialogButton key={header} onClick={() => setConfig((current) => ({ ...current, template: `${current.template}{CSV:${header}}` }))}>{header}</DialogButton>)}</div>
               {rowCount > 0 && <NumberInput label={t('personalization.first_row')} value={(config.source.current ?? 0) + 1} min={1} max={rowCount} onChange={(value) => patchSource({ current: Math.floor(value) - 1 })} />}
             </>}
+            {(config.mode === 'serial_number' || config.mode === 'merge_csv') && (
+              <label className="flex items-center gap-2 text-label text-bb-text">
+                <input type="checkbox" data-testid="advance-after-job" checked={config.source.autoAdvance}
+                  onChange={(event) => patchSource({ autoAdvance: event.target.checked })} />
+                {t('panels.variable_text.advance_after_job')}
+              </label>
+            )}
             <TextArea label={t('panels.variable_text.template')} rows={3} value={config.template}
               onChange={(template) => setConfig((current) => normalizeSerialConfig({ ...current, template }))} />
             <NumberInput label={t('panels.variable_text.copies')} value={config.source.totalCopies} min={1} max={1000} onChange={(value) => patchSource({ totalCopies: Math.floor(value) })} />
+            {copiesError && <p role="alert" className="text-hint text-bb-error-fg">{copiesError}</p>}
             <NumberInput label={`${t('personalization.spacing_x')} (${lengthUnitLabel(unit)})`} value={roundDisplayLength(mmToDisplay(spacingX, unit), unit)} onChange={(value) => setSpacingX(displayToMm(value, unit))} />
             <NumberInput label={`${t('personalization.spacing_y')} (${lengthUnitLabel(unit)})`} value={roundDisplayLength(mmToDisplay(spacingY, unit), unit)} onChange={(value) => setSpacingY(displayToMm(value, unit))} />
           </fieldset>

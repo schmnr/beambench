@@ -1161,50 +1161,22 @@ describe('machineStore frame-selected toggle', () => {
     });
   });
 
-  it('E-stop invalidates variable-text preparation before waiting for its backend reply', async () => {
-    let releaseText!: (value: boolean) => void;
-    let releaseStop!: () => void;
-    useProjectStore.setState({
-      advanceAutoVariableText: vi.fn(() => new Promise<boolean>((resolve) => { releaseText = resolve; })),
-    });
-    mockedMachine.emergencyStop.mockImplementationOnce(() => new Promise<void>((resolve) => { releaseStop = resolve; }));
-    mockedMachine.getSessionState.mockResolvedValueOnce('ready');
-    useMachineStore.setState({ showPreflightDialog: true });
-    const start = useMachineStore.getState().startJob();
-    const stop = useMachineStore.getState().emergencyStop();
-    expect(useMachineStore.getState().showPreflightDialog).toBe(false);
-    releaseText(true);
-    await start;
-    expect(mockedMachine.startJob).not.toHaveBeenCalled();
-    expect(useMachineStore.getState().loading).toBe(false);
-    releaseStop();
-    await stop;
-  });
-
-  it('startJob advances auto variable text before starting the machine job', async () => {
-    const callOrder: string[] = [];
-    const advanceAutoVariableText = vi.fn(async () => {
-      callOrder.push('advance');
-      return true;
-    });
+  it('startJob leaves serial numbers alone: they step when the job completes', async () => {
+    const advanceAutoVariableText = vi.fn().mockResolvedValue(true);
     useProjectStore.setState({
       ...useProjectStore.getState(),
       advanceAutoVariableText,
     });
-    mockedMachine.startJob.mockImplementation(async () => {
-      callOrder.push('start');
-      return {
-        state: 'running',
-        sent_lines: 0,
-        total_lines: 0,
-        percent_complete: 0,
-      };
+    mockedMachine.startJob.mockResolvedValue({
+      state: 'running',
+      sent_lines: 0,
+      total_lines: 0,
+      percent_complete: 0,
     });
 
     await useMachineStore.getState().startJob();
 
-    expect(advanceAutoVariableText).toHaveBeenCalledOnce();
     expect(mockedMachine.startJob).toHaveBeenCalledOnce();
-    expect(callOrder).toEqual(['advance', 'start']);
+    expect(advanceAutoVariableText).not.toHaveBeenCalled();
   });
 });

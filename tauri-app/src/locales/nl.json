@@ -3425,7 +3425,8 @@
         "reset": "Op nul zetten",
         "no_target_hint": "0 betekent geen doel.",
         "start_part": "Start stuk {number}",
-        "start_part_of": "Start stuk {number} van {wanted}"
+        "start_part_of": "Start stuk {number} van {wanted}",
+        "next_value": "Volgende: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Vastleggen",
       "batch_generated": "{count, plural, one {# batch-item gegenereerd} other {# batch-items gegenereerd}}",
       "generating": "Genereren…",
-      "generate_batch": "Batch genereren"
+      "generate_batch": "Batch genereren",
+      "advance_after_job": "Doortellen na elke voltooide taak",
+      "next_number": "Volgend nummer"
     },
     "measurement": {
       "object": "Object",

@@ -3425,7 +3425,8 @@
         "reset": "Zerar",
         "no_target_hint": "0 significa sem meta.",
         "start_part": "Iniciar peça {number}",
-        "start_part_of": "Iniciar peça {number} de {wanted}"
+        "start_part_of": "Iniciar peça {number} de {wanted}",
+        "next_value": "Próximo: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Aplicar",
       "batch_generated": "{count, plural, one {# item de lote gerado} other {# itens de lote gerados}}",
       "generating": "Gerando…",
-      "generate_batch": "Gerar lote"
+      "generate_batch": "Gerar lote",
+      "advance_after_job": "Avançar após cada trabalho concluído",
+      "next_number": "Próximo número"
     },
     "measurement": {
       "object": "Objeto",

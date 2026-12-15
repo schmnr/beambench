@@ -3425,7 +3425,8 @@
         "reset": "Сбросить",
         "no_target_hint": "0 означает без цели.",
         "start_part": "Запустить деталь {number}",
-        "start_part_of": "Запустить деталь {number} из {wanted}"
+        "start_part_of": "Запустить деталь {number} из {wanted}",
+        "next_value": "Далее: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "Применить",
       "batch_generated": "{count, plural, one {Создан # пакетный элемент} other {Создано # пакетных элементов}}",
       "generating": "Создание…",
-      "generate_batch": "Создать пакет"
+      "generate_batch": "Создать пакет",
+      "advance_after_job": "Увеличивать после каждого завершённого задания",
+      "next_number": "Следующий номер"
     },
     "measurement": {
       "object": "Объект",

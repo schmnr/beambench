@@ -615,7 +615,7 @@ fn start_job_continue_with(
         &verified.profile,
         recording,
         // Finishing a stopped job finishes its part.
-        machine::run_record_for(ctx, record.project_id),
+        machine::run_record_for(ctx, record.project_id, record.advancing_text_ids.clone()),
     )?;
     let bookmark = &verified.loaded.bookmark;
     if let Err(error) =
@@ -1767,6 +1767,49 @@ mod tests {
         run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
 
         assert_eq!(parts_done(), 1);
+    }
+
+    #[test]
+    fn a_continued_job_that_completes_steps_the_serials_it_engraved() {
+        use crate::ops::project::tests::{serial_current, serial_text};
+        let mut stopped = stopped_job();
+        let add = |current| {
+            let mut guard = stopped.ctx.project.lock().unwrap();
+            serial_text(
+                guard.as_mut().unwrap(),
+                beambench_core::TextAlignment::Left,
+                current,
+                |_| {},
+            )
+        };
+        let engraved = add(7);
+        let added_later = add(40);
+        // The stopped job's record names the serial it was engraving.
+        set_record(&stopped, |record| {
+            record.advancing_text_ids = vec![*engraved.as_uuid()];
+        });
+        stopped.saved = store::load().unwrap().unwrap();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+
+        let progress = start_job_continue(&stopped.ctx, restart_line).unwrap();
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+
+        let guard = stopped.ctx.project.lock().unwrap();
+        let project = guard.as_ref().unwrap();
+        assert_eq!(serial_current(project, engraved), 8);
+        assert_eq!(serial_current(project, added_later), 40);
+    }
+
+    #[test]
+    fn a_job_record_from_before_serials_still_loads() {
+        let stopped = stopped_job();
+        let mut value = serde_json::to_value(&stopped.saved.record).unwrap();
+        value.as_object_mut().unwrap().remove("advancing_text_ids");
+
+        let record: store::JobRecoveryRecord = serde_json::from_value(value).unwrap();
+
+        assert!(record.advancing_text_ids.is_empty());
     }
 
     #[test]

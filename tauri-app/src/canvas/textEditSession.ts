@@ -1,5 +1,6 @@
 import { useProjectStore } from '../stores/projectStore';
 import type { ProjectObject } from '../types/project';
+import { variableTextAfterEdit } from '../utils/variableTextEdit';
 
 interface PendingEdit {
   objectId: string;
@@ -90,7 +91,7 @@ export async function commitPendingTextEdit(): Promise<boolean> {
   commitPromise = (async () => {
     const saved = await useProjectStore.getState().updateObjectData(
       objectId,
-      { ...textData, content, variable_text: undefined },
+      { ...textData, content, variable_text: variableTextAfterEdit(content, textData.variable_text) },
     );
     if (!saved) {
       return false;

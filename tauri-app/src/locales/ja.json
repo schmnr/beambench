@@ -3425,7 +3425,8 @@
         "reset": "リセット",
         "no_target_hint": "0 は目標なしを意味します。",
         "start_part": "{number} 個目を開始",
-        "start_part_of": "{wanted} 個中 {number} 個目を開始"
+        "start_part_of": "{wanted} 個中 {number} 個目を開始",
+        "next_value": "次: {text}"
       }
     },
     "diagnostics": {
@@ -3485,7 +3486,9 @@
       "bake": "焼き込み",
       "batch_generated": "{count, plural, other {# 件のバッチ項目を生成しました}}",
       "generating": "生成中…",
-      "generate_batch": "バッチを生成"
+      "generate_batch": "バッチを生成",
+      "advance_after_job": "ジョブが完了するたびに進める",
+      "next_number": "次の番号"
     },
     "measurement": {
       "object": "オブジェクト",
