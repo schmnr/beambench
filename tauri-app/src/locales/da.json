@@ -2065,7 +2065,6 @@
       "galvo_timing_corner_delay": "Hjørneforsinkelse",
       "global_passes": "Globale passager",
       "global_passes_hint": "Gentager de aktive underlag i rækkefølge, {total} gange.",
-      "global_passes_depth_hint": "3D i lag har sine egne passager og kan derfor ikke gentages. Sæt Globale passager til 1.",
       "power_percent": "Effekt (%)",
       "min_power_percent": "Min. effekt (%)",
       "passes": "Passager",
@@ -2316,7 +2315,9 @@
         "finishing": "Afslutter, venter på maskinen...",
         "last_failure": "Det seneste job stoppede: {message}",
         "depth_pass": "Passage {pass} af {total}",
-        "depth_stopped": "Senest rapporterede passage {pass} af {total}. Kontrollér arbejdet, før du vælger startpassagen."
+        "depth_pass_round": "Runde {round} af {rounds}, passage {pass} af {total}",
+        "depth_stopped": "Senest rapporterede passage {pass} af {total}. Kontrollér arbejdet, før du vælger startpassagen.",
+        "depth_stopped_round": "Senest rapporterede runde {round} af {rounds}, passage {pass} af {total}. Kontrollér arbejdet, før du vælger startpassagen."
       },
       "overrides": {
         "title": "Overrides",
@@ -3816,7 +3817,6 @@
     "galvo_wobble_too_long": "Wobble ville gøre dette job for stort. Øg trinnet, brug færre gennemløb, eller forkort banen, og prøv igen.",
     "global_passes_invalid": "Globale passager skal være mellem 1 og 500.",
     "global_passes_too_large": "Globale passager ville gøre dette job for stort. Brug færre globale passager eller færre passager i underlagene, og prøv igen.",
-    "global_passes_depth": "3D i lag har sine egne passager og kan derfor ikke kombineres med globale passager. Sæt Globale passager til 1.",
     "machine_zero_requires_home": "Udfør først homing for at vende tilbage til XY-referencepositionen.",
     "serial_port_unavailable": "{port} kunne ikke åbnes. Et andet program bruger muligvis porten, eller controlleren er blevet afbrudt. Luk anden laser- eller seriel software, tilslut controlleren igen, og prøv igen.",
     "lihuiyu_incompatible_windows_driver": "Denne Lihuiyu-controller bruger en inkompatibel Windows USB-driver. Beam Bench kræver WinUSB til enheden 1a86:5512. Skift driveren, tilslut controlleren igen, og opdater derefter USB-listen. Når driveren skiftes, kan producentens software muligvis ikke bruge controlleren, før den oprindelige driver er gendannet.",

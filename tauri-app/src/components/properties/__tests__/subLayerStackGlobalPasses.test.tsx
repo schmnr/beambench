@@ -90,24 +90,19 @@ describe('Global passes in the sub-layer stack', () => {
     expect(box()).toBeNull();
   });
 
-  it('stays editable beside 3D Sliced and explains why the job is refused', () => {
+  it('repeats a 3D Sliced sub-layer like any other, with the usual hint', () => {
     useProfile(true);
     const sliced = entry('b', {
       operation: 'image',
       raster_settings: makeRasterSettings({ mode: 'depth_map' }),
     });
     const updateLayer = show({ entries: [entry('a'), sliced], global_passes: 20 });
-    expect(hint()?.textContent).toContain('3D Sliced has its own passes');
+    expect(hint()?.textContent).toBe('Repeats the enabled sub-layers in order, 20 times.');
     const input = screen.getByLabelText('Global passes');
     expect(input).toHaveProperty('disabled', false);
-    fireEvent.change(input, { target: { value: '1' } });
+    fireEvent.change(input, { target: { value: '3' } });
     fireEvent.blur(input);
-    expect(updateLayer).toHaveBeenCalledWith('l1', { global_passes: 1 });
-    cleanup();
-
-    // A sliced sub-layer with its output off is not part of the job.
-    show({ entries: [entry('a'), { ...sliced, output_enabled: false }], global_passes: 20 });
-    expect(hint()?.textContent).toContain('Repeats the enabled sub-layers');
+    expect(updateLayer).toHaveBeenCalledWith('l1', { global_passes: 3 });
   });
 });
 

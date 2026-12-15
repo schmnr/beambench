@@ -1,6 +1,7 @@
 import { localizeBackendMessage } from '../../i18n/errors';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
+import { depthPassText } from '../../utils/depthPass';
 import { JOB_STATE_FILL_CLASSES, JOB_STATE_TEXT_CLASSES } from './stateColors';
 
 function formatTime(secs: number): string {
@@ -82,10 +83,7 @@ export function JobProgressBar() {
 
       {jobProgress.depth_pass && (
         <div className="text-hint text-bb-text-muted">
-          {t('panels.machine.job_progress.depth_pass', {
-            pass: jobProgress.depth_pass.pass,
-            total: jobProgress.depth_pass.total,
-          })}
+          {depthPassText(t, jobProgress.depth_pass)}
         </div>
       )}
 

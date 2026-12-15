@@ -444,11 +444,6 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   // is a stack to repeat, and always while the value is in effect.
   const globalPasses = layer.global_passes ?? 1;
   const showGlobalPasses = features.galvo && (entries.length > 1 || globalPasses > 1);
-  // The planner refuses to repeat a sliced depth engraving it would output.
-  const globalPassesBlocked = entries.some((entry) =>
-    entry.output_enabled !== false &&
-    (entry.operation === OPERATION_IMAGE || entry.operation === OPERATION_FILL) &&
-    entry.raster_settings?.mode === RASTER_MODE_DEPTH_MAP);
   return (
     <div className="flex flex-col gap-2">
       {entries.length > 1 && (
@@ -467,9 +462,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
             })} />
           {globalPasses > 1 && (
             <span className="text-hint text-bb-text-muted" data-testid="sub-layer-global-passes-hint">
-              {t(globalPassesBlocked
-                ? 'panels.sub_layer_stack.global_passes_depth_hint'
-                : 'panels.sub_layer_stack.global_passes_hint', { total: globalPasses })}
+              {t('panels.sub_layer_stack.global_passes_hint', { total: globalPasses })}
             </span>
           )}
         </div>

@@ -2065,7 +2065,6 @@
       "galvo_timing_corner_delay": "Hoekvertraging",
       "global_passes": "Globale passages",
       "global_passes_hint": "Herhaalt de actieve sublagen op volgorde, {total} keer.",
-      "global_passes_depth_hint": "3D in lagen heeft eigen passages en kan daarom niet worden herhaald. Zet Globale passages op 1.",
       "power_percent": "Vermogen (%)",
       "min_power_percent": "Min. vermogen (%)",
       "passes": "Passages",
@@ -2316,7 +2315,9 @@
         "finishing": "Afronden, wachten op de machine...",
         "last_failure": "De laatste taak is gestopt: {message}",
         "depth_pass": "Passage {pass} van {total}",
-        "depth_stopped": "Laatst gemelde doorgang {pass} van {total}. Controleer het werk voordat je de eerste doorgang kiest."
+        "depth_pass_round": "Ronde {round} van {rounds}, passage {pass} van {total}",
+        "depth_stopped": "Laatst gemelde doorgang {pass} van {total}. Controleer het werk voordat je de eerste doorgang kiest.",
+        "depth_stopped_round": "Laatst gemeld: ronde {round} van {rounds}, doorgang {pass} van {total}. Controleer het werk voordat je de eerste doorgang kiest."
       },
       "overrides": {
         "title": "Overrides",
@@ -3816,7 +3817,6 @@
     "galvo_wobble_too_long": "Met wobble zou deze taak te groot worden. Vergroot de stap, gebruik minder passages of verkort het pad en probeer het opnieuw.",
     "global_passes_invalid": "Globale passages moeten tussen 1 en 500 liggen.",
     "global_passes_too_large": "Met globale passages zou deze taak te groot worden. Gebruik minder globale passages of minder passages per sublaag en probeer het opnieuw.",
-    "global_passes_depth": "3D in lagen heeft eigen passages en kan daarom niet met globale passages worden gecombineerd. Zet Globale passages op 1.",
     "machine_zero_requires_home": "Voer eerst een referentierit uit om terug te keren naar de XY-referentiepositie.",
     "serial_port_unavailable": "{port} kon niet worden geopend. Misschien gebruikt een andere toepassing deze poort, of is de controller losgekoppeld. Sluit andere laser- of seriële software, sluit de controller opnieuw aan en probeer het nogmaals.",
     "lihuiyu_incompatible_windows_driver": "Deze Lihuiyu-controller gebruikt een niet-compatibel Windows-USB-stuurprogramma. Beam Bench heeft WinUSB nodig voor apparaat 1a86:5512. Wijzig het stuurprogramma, sluit de controller opnieuw aan en vernieuw daarna de USB-lijst. Na het wijzigen van het stuurprogramma kan de software van de fabrikant de controller mogelijk niet meer gebruiken totdat het oorspronkelijke stuurprogramma is hersteld.",

@@ -2065,7 +2065,6 @@
       "galvo_timing_corner_delay": "轉角延遲",
       "global_passes": "全域通過次數",
       "global_passes_hint": "依序將已啟用的子圖層重複 {total} 次。",
-      "global_passes_depth_hint": "3D 分層有自己的通過次數，因此無法重複。請將全域通過次數設為 1。",
       "power_percent": "功率 (%)",
       "min_power_percent": "最小功率 (%)",
       "passes": "通過次數",
@@ -2316,7 +2315,9 @@
         "finishing": "正在完成，等待機器...",
         "last_failure": "上一個工作已停止：{message}",
         "depth_pass": "第 {pass} 次，共 {total} 次",
-        "depth_stopped": "最後回報的加工進度為第 {pass} 遍，共 {total} 遍。選擇起始遍數前請檢查加工結果。"
+        "depth_pass_round": "第 {round} 輪，共 {rounds} 輪；第 {pass} 次，共 {total} 次",
+        "depth_stopped": "最後回報的加工進度為第 {pass} 遍，共 {total} 遍。選擇起始遍數前請檢查加工結果。",
+        "depth_stopped_round": "最後回報的加工進度為第 {round} 輪（共 {rounds} 輪）的第 {pass} 遍，共 {total} 遍。選擇起始遍數前請檢查加工結果。"
       },
       "overrides": {
         "title": "倍率",
@@ -3816,7 +3817,6 @@
     "galvo_wobble_too_long": "啟用擺動會使此工作過大。請增大步距、減少遍數或縮短路徑，然後重試。",
     "global_passes_invalid": "全域通過次數必須介於 1 到 500 之間。",
     "global_passes_too_large": "全域通過次數會使此工作過大。請減少全域通過次數或子圖層的通過次數，然後重試。",
-    "global_passes_depth": "3D 分層有自己的通過次數，因此無法與全域通過次數一起使用。請將全域通過次數設為 1。",
     "machine_zero_requires_home": "請先執行歸零，再返回歸零後的XY位置。",
     "serial_port_unavailable": "無法開啟 {port}。可能有其他應用程式正在使用此連接埠，或者控制器已中斷連線。請關閉其他雷射或序列埠軟體，重新連接控制器，然後再試一次。",
     "lihuiyu_incompatible_windows_driver": "此 Lihuiyu 控制器正在使用不相容的 Windows USB 驅動程式。Beam Bench 需要為裝置 1a86:5512 使用 WinUSB。請更換驅動程式，重新連接控制器，然後重新整理 USB 清單。更換驅動程式後，在還原原始驅動程式之前，廠商軟體可能無法使用該控制器。",

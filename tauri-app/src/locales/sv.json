@@ -2065,7 +2065,6 @@
       "galvo_timing_corner_delay": "Hörnfördröjning",
       "global_passes": "Globala pass",
       "global_passes_hint": "Upprepar de aktiva underlagren i ordning, {total} gånger.",
-      "global_passes_depth_hint": "3D i lager har egna pass och kan därför inte upprepas. Ställ in Globala pass på 1.",
       "power_percent": "Effekt (%)",
       "min_power_percent": "Min effekt (%)",
       "passes": "Pass",
@@ -2316,7 +2315,9 @@
         "finishing": "Slutför, väntar på maskinen...",
         "last_failure": "Det senaste jobbet stoppades: {message}",
         "depth_pass": "Pass {pass} av {total}",
-        "depth_stopped": "Senast rapporterade pass {pass} av {total}. Kontrollera arbetet innan du väljer startpass."
+        "depth_pass_round": "Omgång {round} av {rounds}, pass {pass} av {total}",
+        "depth_stopped": "Senast rapporterade pass {pass} av {total}. Kontrollera arbetet innan du väljer startpass.",
+        "depth_stopped_round": "Senast rapporterat: omgång {round} av {rounds}, pass {pass} av {total}. Kontrollera arbetet innan du väljer startpass."
       },
       "overrides": {
         "title": "Overrides",
@@ -3816,7 +3817,6 @@
     "galvo_wobble_too_long": "Wobble skulle göra det här jobbet för stort. Öka steget, använd färre pass eller korta banan och försök igen.",
     "global_passes_invalid": "Globala pass måste vara mellan 1 och 500.",
     "global_passes_too_large": "Globala pass skulle göra det här jobbet för stort. Använd färre globala pass eller färre pass i underlagren och försök igen.",
-    "global_passes_depth": "3D i lager har egna pass och kan därför inte kombineras med globala pass. Ställ in Globala pass på 1.",
     "machine_zero_requires_home": "Kör först referenskörning för att återgå till XY-referenspositionen.",
     "serial_port_unavailable": "Det gick inte att öppna {port}. Ett annat program kanske använder porten, eller så har styrenheten kopplats bort. Stäng andra laser- eller serieprogram, anslut styrenheten igen och försök på nytt.",
     "lihuiyu_incompatible_windows_driver": "Den här Lihuiyu-styrenheten använder en inkompatibel Windows USB-drivrutin. Beam Bench kräver WinUSB för enheten 1a86:5512. Byt drivrutin, anslut styrenheten igen och uppdatera sedan USB-listan. Om du byter drivrutin kan tillverkarens programvara sluta kunna använda styrenheten tills den ursprungliga drivrutinen återställs.",

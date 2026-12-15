@@ -3,6 +3,7 @@ import i18n from '../../i18n';
 import { useRemoteHostStore } from '../remoteHostStore';
 import {
   consumeSuppressedProfileEvent,
+  notifyDepthPassStopped,
   resetSuppressedProfileEvents,
   suppressProfileEvent,
   useMachineStore,
@@ -277,6 +278,14 @@ describe('machineStore frame-selected toggle', () => {
     const messages = useNotificationStore.getState().notifications.map((n) => n.message);
     expect(messages).toContain(
       i18n.t('panels.machine.job_progress.depth_stopped', { pass: 3, total: 5 }),
+    );
+  });
+
+  it('names the round when a repeated sliced layer stops', () => {
+    notifyDepthPassStopped({ pass: 3, total: 5, round: { round: 2, of: 4 } });
+    const messages = useNotificationStore.getState().notifications.map((n) => n.message);
+    expect(messages).toContain(
+      'Last reported round 2 of 4, pass 3 of 5. Check the work before choosing Start at pass.',
     );
   });
 

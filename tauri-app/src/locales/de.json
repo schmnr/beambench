@@ -2065,7 +2065,6 @@
       "galvo_timing_corner_delay": "Eckenverzögerung",
       "global_passes": "Globale Durchgänge",
       "global_passes_hint": "Wiederholt die aktiven Unterebenen der Reihe nach, {total}-mal.",
-      "global_passes_depth_hint": "3D in Schichten hat eigene Durchgänge und kann daher nicht wiederholt werden. Stellen Sie Globale Durchgänge auf 1.",
       "power_percent": "Leistung (%)",
       "min_power_percent": "Min. Leistung (%)",
       "passes": "Durchgänge",
@@ -2316,7 +2315,9 @@
         "finishing": "Wird abgeschlossen, warte auf die Maschine...",
         "last_failure": "Der letzte Auftrag wurde gestoppt: {message}",
         "depth_pass": "Durchgang {pass} von {total}",
-        "depth_stopped": "Zuletzt gemeldeter Durchgang {pass} von {total}. Prüfe das Werkstück, bevor du den Startdurchgang wählst."
+        "depth_pass_round": "Runde {round} von {rounds}, Durchgang {pass} von {total}",
+        "depth_stopped": "Zuletzt gemeldeter Durchgang {pass} von {total}. Prüfe das Werkstück, bevor du den Startdurchgang wählst.",
+        "depth_stopped_round": "Zuletzt gemeldet: Runde {round} von {rounds}, Durchgang {pass} von {total}. Prüfe das Werkstück, bevor du den Startdurchgang wählst."
       },
       "overrides": {
         "title": "Overrides",
@@ -3816,7 +3817,6 @@
     "galvo_wobble_too_long": "Mit Wobbeln würde dieser Auftrag zu groß. Erhöhen Sie den Schritt, verwenden Sie weniger Durchgänge oder kürzen Sie den Pfad und versuchen Sie es erneut.",
     "global_passes_invalid": "Globale Durchgänge müssen zwischen 1 und 500 liegen.",
     "global_passes_too_large": "Mit globalen Durchgängen würde dieser Auftrag zu groß. Verwenden Sie weniger globale Durchgänge oder weniger Durchgänge je Unterebene und versuchen Sie es erneut.",
-    "global_passes_depth": "3D in Schichten hat eigene Durchgänge und kann daher nicht mit globalen Durchgängen kombiniert werden. Stellen Sie Globale Durchgänge auf 1.",
     "machine_zero_requires_home": "Führen Sie zuerst eine Referenzfahrt aus, um zur XY-Referenzposition zurückzukehren.",
     "serial_port_unavailable": "{port} konnte nicht geöffnet werden. Möglicherweise verwendet eine andere Anwendung diesen Port, oder der Controller wurde getrennt. Schließen Sie andere Laser- oder Seriell-Software, schließen Sie den Controller erneut an und versuchen Sie es noch einmal.",
     "lihuiyu_incompatible_windows_driver": "Dieser Lihuiyu-Controller verwendet einen inkompatiblen Windows-USB-Treiber. Beam Bench benötigt WinUSB für das Gerät 1a86:5512. Ändern Sie den Treiber, schließen Sie den Controller erneut an und aktualisieren Sie dann die USB-Liste. Nach dem Treiberwechsel kann die Herstellersoftware den Controller möglicherweise nicht mehr verwenden, bis der ursprüngliche Treiber wiederhergestellt ist.",

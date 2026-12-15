@@ -366,6 +366,7 @@ pub(super) fn paths_from_plan(
                 pass = Some(beambench_common::DepthPassProgress {
                     pass: marker.pass,
                     total: marker.total,
+                    round: marker.round,
                 });
             }
             stroke_index += 1;

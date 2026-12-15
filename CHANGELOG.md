@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Global passes now works on a layer with a 3D Sliced sub-layer. Each round
+  runs the whole sliced sequence again, cleanup passes included, from Start
+  at pass to the last pass. While such a job runs, the pass readout names the
+  round as well, for example "Round 2 of 3, pass 40 of 300". A job that would
+  be too large is refused with a message. Not yet confirmed on a physical
+  laser.
 - Image sub-layers have a Dot width correction box. It shortens each
   engraved line by the width of the beam so edges do not grow, and adds to
   the Dot Width in Device Settings. 3D Sliced images now use it as well: a
@@ -28,8 +34,7 @@
   runs inside every round. The preview, time estimate and progress use the
   real repeated job, and the number is saved in projects, material presets
   and copied layer settings. A job that would be too large is refused with a
-  message. It cannot be combined with 3D Sliced. Not yet confirmed on a
-  physical laser.
+  message. Not yet confirmed on a physical laser.
 - The preview draws a fill or image that is repeated unchanged only once, so
   jobs with many passes preview faster. The time estimate still counts every
   pass.

@@ -49,9 +49,9 @@ pub use grbl_family::{
 pub use id::Id;
 pub use machine::{
     ControllerEvidenceState, ControllerFamily, ControllerModel, ControllerProductTier,
-    DepthPassProgress, DeviceCapabilities, DeviceIdentity, DiscoveryCandidate, DiscoveryPhase,
-    DiscoveryScanState, DiscoveryTcpTarget, DiscoveryUsbTarget, JobProgress, JobState,
-    MachineConnectionTarget, MachinePosition, MachineRunState, MachineStatus, PortInfo,
+    DepthPassProgress, DepthRound, DeviceCapabilities, DeviceIdentity, DiscoveryCandidate,
+    DiscoveryPhase, DiscoveryScanState, DiscoveryTcpTarget, DiscoveryUsbTarget, JobProgress,
+    JobState, MachineConnectionTarget, MachinePosition, MachineRunState, MachineStatus, PortInfo,
     PreflightCheck, PreflightOutcome, PreflightReport, SessionState, TransportKind,
 };
 pub use markers::{

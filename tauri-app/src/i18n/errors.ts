@@ -23,7 +23,6 @@ const GALVO_WOBBLE_INVALID = '[galvo_wobble_invalid]';
 const GALVO_WOBBLE_TOO_LONG = '[galvo_wobble_too_long]';
 const GLOBAL_PASSES_INVALID = '[global_passes_invalid]';
 const GLOBAL_PASSES_TOO_LARGE = '[global_passes_too_large]';
-const GLOBAL_PASSES_DEPTH = '[global_passes_depth]';
 const CAMERA_THICKNESS_NEEDS_PATTERN = '[camera_thickness_needs_pattern]';
 const CAMERA_THICKNESS_TOO_THICK = '[camera_thickness_too_thick]';
 const JOB_PREPARATION_STOPPED = '[job_preparation_stopped]';
@@ -241,9 +240,6 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(GLOBAL_PASSES_TOO_LARGE)) {
     return asInstruction(i18n.t('errors.global_passes_too_large'));
-  }
-  if (normalized.includes(GLOBAL_PASSES_DEPTH)) {
-    return asInstruction(i18n.t('errors.global_passes_depth'));
   }
   if (normalized.includes(CAMERA_THICKNESS_NEEDS_PATTERN)) {
     return asInstruction(i18n.t('errors.camera_thickness_needs_pattern'));

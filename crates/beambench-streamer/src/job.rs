@@ -927,6 +927,7 @@ mod tests {
                 ramp_length_mm: 0.,
                 x_pixel_mm: 0.1,
                 depth_pass: Some(DepthPassTag {
+                    round: None,
                     stack: 0,
                     pass,
                     total: 4,
@@ -982,6 +983,7 @@ mod tests {
                         None
                     } else {
                         Some(DepthPassProgress {
+                            round: None,
                             pass: if line < index.segment_first_line[first + 4] {
                                 3
                             } else {

@@ -58,6 +58,8 @@ pub struct GalvoStroke {
 pub struct GalvoPassMarker {
     pub pass: u32,
     pub total: u32,
+    /// Which repeat of the layer the pass belongs to, when it runs more than once.
+    pub round: Option<beambench_common::DepthRound>,
     /// Index into `GalvoProgram::strokes` of the first stroke of the pass.
     pub first_stroke: usize,
 }
@@ -327,17 +329,20 @@ fn lower_plan(
                         pass,
                         total,
                         cleanup: false,
+                        round,
                         ..
                     }) = *depth_pass
                 {
-                    let already_marked = program
-                        .pass_markers
-                        .last()
-                        .is_some_and(|marker| marker.pass == pass && marker.total == total);
+                    // The round is part of the test: a stack of one pass
+                    // repeats the same pass number in every round.
+                    let already_marked = program.pass_markers.last().is_some_and(|marker| {
+                        marker.pass == pass && marker.total == total && marker.round == round
+                    });
                     if !already_marked {
                         program.pass_markers.push(GalvoPassMarker {
                             pass,
                             total,
+                            round,
                             first_stroke,
                         });
                     }
@@ -1514,6 +1519,7 @@ mod tests {
         let mut segment = raster(layer, scanlines, PowerMode::Binary);
         if let PlanSegment::Raster { depth_pass, .. } = &mut segment {
             *depth_pass = Some(DepthPassTag {
+                round: None,
                 stack: 0,
                 pass,
                 total,
@@ -1521,6 +1527,32 @@ mod tests {
             });
         }
         segment
+    }
+
+    #[test]
+    fn a_one_pass_depth_stack_keeps_a_marker_for_every_round() {
+        let layer = depth_layer(None);
+        let rounds: Vec<PlanSegment> = (1..=3)
+            .map(|round| {
+                let mut segment = depth_pass(&layer, 1, 1, false, 2);
+                if let PlanSegment::Raster {
+                    depth_pass: Some(tag),
+                    ..
+                } = &mut segment
+                {
+                    tag.round = Some(beambench_common::DepthRound { round, of: 3 });
+                }
+                segment
+            })
+            .collect();
+        let program =
+            lower_plan_to_galvo(&plan(rounds), std::slice::from_ref(&layer), &settings()).unwrap();
+        let markers: Vec<(u32, usize)> = program
+            .pass_markers
+            .iter()
+            .map(|marker| (marker.round.unwrap().round, marker.first_stroke))
+            .collect();
+        assert_eq!(markers, [(1, 0), (2, 2), (3, 4)]);
     }
 
     #[test]
@@ -1541,16 +1573,19 @@ mod tests {
             program.pass_markers,
             vec![
                 GalvoPassMarker {
+                    round: None,
                     pass: 1,
                     total: 3,
                     first_stroke: 0
                 },
                 GalvoPassMarker {
+                    round: None,
                     pass: 2,
                     total: 3,
                     first_stroke: 4
                 },
                 GalvoPassMarker {
+                    round: None,
                     pass: 3,
                     total: 3,
                     first_stroke: 7

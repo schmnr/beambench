@@ -38,6 +38,19 @@ describe('JobProgressBar', () => {
     expect(screen.getByText('Pass 37 of 300')).toBeTruthy();
   });
 
+  it('shows the round in front while Global passes repeats a sliced layer', () => {
+    useMachineStore.setState({
+      jobProgress: makeJobProgress({
+        state: 'running',
+        total_lines: 1000,
+        acknowledged_lines: 120,
+        depth_pass: { pass: 37, total: 300, round: { round: 2, of: 3 } },
+      }),
+    });
+    render(<JobProgressBar />);
+    expect(screen.getByText('Round 2 of 3, pass 37 of 300')).toBeTruthy();
+  });
+
   it('shows no pass line for other jobs', () => {
     useMachineStore.setState({ jobProgress: makeJobProgress({ state: 'running', total_lines: 10 }) });
     render(<JobProgressBar />);

@@ -2065,7 +2065,6 @@
       "galvo_timing_corner_delay": "Sarokkésleltetés",
       "global_passes": "Globális menetek",
       "global_passes_hint": "A bekapcsolt alrétegeket sorrendben ismétli, {total} alkalommal.",
-      "global_passes_depth_hint": "A 3D rétegenként módnak saját menetei vannak, ezért nem ismételhető. Állítsa a Globális menetek értékét 1-re.",
       "power_percent": "Teljesítmény (%)",
       "min_power_percent": "Min. teljesítmény (%)",
       "passes": "Menetek",
@@ -2316,7 +2315,9 @@
         "finishing": "Befejezés, várakozás a gépre...",
         "last_failure": "Az utolsó feladat leállt: {message}",
         "depth_pass": "{pass}. menet / {total}",
-        "depth_stopped": "Utoljára jelzett menet {pass}/{total}. A kezdőmenet kiválasztása előtt ellenőrizze a munkát."
+        "depth_pass_round": "{round}. kör / {rounds}, {pass}. menet / {total}",
+        "depth_stopped": "Utoljára jelzett menet {pass}/{total}. A kezdőmenet kiválasztása előtt ellenőrizze a munkát.",
+        "depth_stopped_round": "Utoljára jelzett kör {round}/{rounds}, menet {pass}/{total}. A kezdőmenet kiválasztása előtt ellenőrizze a munkát."
       },
       "overrides": {
         "title": "Felülírások",
@@ -3816,7 +3817,6 @@
     "galvo_wobble_too_long": "A lengetéssel ez a munka túl nagy lenne. Növelje a lépést, használjon kevesebb menetet vagy rövidítse az útvonalat, majd próbálja újra.",
     "global_passes_invalid": "A globális menetek száma 1 és 500 között lehet.",
     "global_passes_too_large": "A globális menetekkel ez a munka túl nagy lenne. Használjon kevesebb globális menetet vagy kevesebb alréteg-menetet, majd próbálja újra.",
-    "global_passes_depth": "A 3D rétegenként módnak saját menetei vannak, ezért nem kombinálható globális menetekkel. Állítsa a Globális menetek értékét 1-re.",
     "machine_zero_requires_home": "Először végezzen referenciázást az XY referenciapontra való visszatéréshez.",
     "serial_port_unavailable": "A(z) {port} nem nyitható meg. Lehet, hogy egy másik alkalmazás használja ezt a portot, vagy a vezérlő le lett választva. Zárja be a többi lézeres vagy soros portot használó szoftvert, csatlakoztassa újra a vezérlőt, és próbálja újra.",
     "lihuiyu_incompatible_windows_driver": "Ez a Lihuiyu vezérlő nem kompatibilis Windows USB-illesztőprogramot használ. A Beam Bench az 1a86:5512 eszközhöz WinUSB-t igényel. Cserélje le az illesztőprogramot, csatlakoztassa újra a vezérlőt, majd frissítse az USB-listát. Az illesztőprogram cseréje után előfordulhat, hogy a gyártó szoftvere nem tudja használni a vezérlőt, amíg vissza nem állítja az eredeti illesztőprogramot.",

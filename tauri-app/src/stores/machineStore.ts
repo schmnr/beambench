@@ -28,6 +28,7 @@ import { useNotificationStore } from './notificationStore';
 import { notifyMachineError } from '../services/usbAccess';
 import { usePreviewStore } from './previewStore';
 import { useCameraStore } from './cameraStore';
+import { depthPassText } from '../utils/depthPass';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
 import { useAppStore } from './appStore';
@@ -98,10 +99,7 @@ type ControllerConnectionChallenge = Extract<ControllerConnectionResult, { statu
  */
 export function notifyDepthPassStopped(depthPass: NonNullable<JobProgress['depth_pass']>) {
   useNotificationStore.getState().push(
-    i18n.t('panels.machine.job_progress.depth_stopped', {
-      pass: depthPass.pass,
-      total: depthPass.total,
-    }),
+    depthPassText(i18n.t, depthPass, true),
     'info',
     { autoDismissMs: null, instruction: true },
   );

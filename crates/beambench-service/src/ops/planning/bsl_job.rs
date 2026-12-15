@@ -289,6 +289,7 @@ pub enum BslJobStep {
     PassStart {
         pass: u32,
         total: u32,
+        round: Option<beambench_common::DepthRound>,
     },
     EndList,
 }
@@ -538,6 +539,7 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
                 operations.push(PassStart {
                     pass: start.pass,
                     total: start.total,
+                    round: start.round,
                 });
             }
             if active != Some(stroke.params_index) {
@@ -830,6 +832,7 @@ mod tests {
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.1,
             depth_pass: depth.map(|(pass, total, cleanup)| DepthPassTag {
+                round: None,
                 stack: 0,
                 pass,
                 total,
@@ -906,6 +909,32 @@ mod tests {
     }
 
     #[test]
+    fn a_repeated_depth_layer_marks_every_pass_of_every_round() {
+        use beambench_common::DepthRound;
+        let layer = depth_layer();
+        let mut segments = Vec::new();
+        for round in 1..=3 {
+            let mut segment = hatch(&layer, Some((1, 1, false)));
+            if let beambench_planner::PlanSegment::Raster {
+                depth_pass: Some(tag),
+                ..
+            } = &mut segment
+            {
+                tag.round = Some(DepthRound { round, of: 3 });
+            }
+            segments.push(segment);
+        }
+        let run = prepared(&layer, segments);
+        let rounds: Vec<(u32, u32)> = run
+            .pass_markers()
+            .into_iter()
+            .map(|(tag, _)| (tag.round.unwrap().round, tag.pass))
+            .collect();
+        // One pass a round: the markers differ only by their round.
+        assert_eq!(rounds, [(1, 1), (2, 1), (3, 1)]);
+    }
+
+    #[test]
     fn a_depth_job_marks_where_each_main_pass_starts() {
         use beambench_common::DepthPassProgress;
         let layer = depth_layer();
@@ -923,7 +952,11 @@ mod tests {
                 .map(|(tag, _)| tag)
                 .collect::<Vec<_>>(),
             (1..=4)
-                .map(|pass| DepthPassProgress { pass, total: 4 })
+                .map(|pass| DepthPassProgress {
+                    round: None,
+                    pass,
+                    total: 4
+                })
                 .collect::<Vec<_>>()
         );
         // Each marker comes before the marks of its pass.

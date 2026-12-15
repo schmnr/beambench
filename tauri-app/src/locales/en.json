@@ -2217,7 +2217,6 @@
       "galvo_timing_corner_delay": "Corner delay",
       "global_passes": "Global passes",
       "global_passes_hint": "Repeats the enabled sub-layers in order, {total} times.",
-      "global_passes_depth_hint": "3D Sliced has its own passes, so it cannot be repeated. Set Global passes to 1.",
       "power_percent": "Power (%)",
       "min_power_percent": "Min Power (%)",
       "passes": "Passes",
@@ -2468,7 +2467,9 @@
         "remaining": "Remaining: ~{time}",
         "finishing": "Finishing, waiting for the machine...",
         "depth_pass": "Pass {pass} of {total}",
-        "depth_stopped": "Last reported pass {pass} of {total}. Check the work before choosing Start at pass."
+        "depth_pass_round": "Round {round} of {rounds}, pass {pass} of {total}",
+        "depth_stopped": "Last reported pass {pass} of {total}. Check the work before choosing Start at pass.",
+        "depth_stopped_round": "Last reported round {round} of {rounds}, pass {pass} of {total}. Check the work before choosing Start at pass."
       },
       "overrides": {
         "title": "Overrides",
@@ -3822,7 +3823,6 @@
     "galvo_wobble_too_long": "Wobble would make this job too large. Increase Step, use fewer passes, or shorten the path, then try again.",
     "global_passes_invalid": "Global passes must be between 1 and 500.",
     "global_passes_too_large": "Global passes would make this job too large. Use fewer global passes or fewer sub-layer passes, then try again.",
-    "global_passes_depth": "3D Sliced has its own passes, so it cannot be combined with Global passes. Set Global passes to 1.",
     "machine_zero_requires_home": "Home the machine first to return to homed XY.",
     "serial_port_unavailable": "Could not open {port}. Another application may be using this port, or the controller may have been disconnected. Close other laser or serial software, reconnect the controller, and try again.",
     "lihuiyu_incompatible_windows_driver": "This Lihuiyu controller is using an incompatible Windows USB driver. Beam Bench requires WinUSB for device 1a86:5512. Change the driver, reconnect the controller, then refresh the USB list. Changing the driver may prevent vendor software from using the controller until its original driver is restored.",

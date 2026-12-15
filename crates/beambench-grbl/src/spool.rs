@@ -84,6 +84,7 @@ fn depth_ranges(
             DepthPassProgress {
                 pass: tag.pass,
                 total: tag.total,
+                round: tag.round,
             },
         ));
         stack = Some(tag.stack);

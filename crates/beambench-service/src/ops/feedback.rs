@@ -2931,6 +2931,7 @@ mod tests {
         let mut progress = JobProgress::default();
         progress.state = JobState::Cancelled;
         progress.depth_pass = Some(beambench_common::DepthPassProgress {
+            round: None,
             pass: 37,
             total: 300,
         });

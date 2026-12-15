@@ -139,10 +139,28 @@ fn segment_is_drawn(segment: &PlanSegment, first_passes: &BTreeMap<(u32, bool), 
 fn repeated_rasters(plan: &ExecutionPlan) -> Vec<Option<usize>> {
     let mut seen: std::collections::HashMap<(&str, usize, u64), Vec<usize>> =
         std::collections::HashMap::new();
+    // Where round 1 holds each pass of a sliced depth stack. Later rounds
+    // are copies of it by construction, so they are matched by their tag.
+    let mut depth_round_one: std::collections::HashMap<(u32, u32, bool), usize> =
+        std::collections::HashMap::new();
     plan.segments
         .iter()
         .enumerate()
         .map(|(index, segment)| {
+            if let PlanSegment::Raster {
+                depth_pass: Some(tag),
+                ..
+            } = segment
+            {
+                let key = (tag.stack, tag.pass, tag.cleanup);
+                return match tag.round {
+                    Some(round) if round.round > 1 => depth_round_one.get(&key).copied(),
+                    _ => {
+                        depth_round_one.entry(key).or_insert(index);
+                        None
+                    }
+                };
+            }
             let PlanSegment::Raster {
                 scanlines,
                 cut_entry_id,
@@ -1188,6 +1206,7 @@ mod tests {
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.1,
             depth_pass: Some(DepthPassTag {
+                round: None,
                 stack: 0,
                 pass,
                 total,
@@ -1264,6 +1283,35 @@ mod tests {
             (preview.stats.travel_distance_mm - 150.0 * one_pass.stats.travel_distance_mm).abs()
                 < 1e-6
         );
+    }
+
+    #[test]
+    fn later_rounds_of_a_depth_stack_are_counted_but_not_drawn_again() {
+        let once = distill_preview(&depth_stack(1, 6));
+        let mut segments = Vec::new();
+        for round in 1..=3 {
+            for mut segment in depth_stack(1, 6).segments {
+                if let PlanSegment::Raster {
+                    depth_pass: Some(tag),
+                    ..
+                } = &mut segment
+                {
+                    tag.round = Some(beambench_common::DepthRound { round, of: 3 });
+                }
+                segments.push(segment);
+            }
+        }
+        let preview = distill_preview(&make_plan(segments));
+        assert_eq!(
+            preview.layers[0].raster_regions.len(),
+            once.layers[0].raster_regions.len()
+        );
+        assert!((preview.stats.burn_distance_mm - 3.0 * once.stats.burn_distance_mm).abs() < 1e-6);
+        assert_eq!(
+            preview.stats.raster_line_count,
+            3 * once.stats.raster_line_count
+        );
+        assert_eq!(preview.warnings, once.warnings);
     }
 
     #[test]

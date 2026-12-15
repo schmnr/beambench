@@ -330,7 +330,16 @@ mod tests {
             pause: PauseControl::default(),
             acknowledged: Arc::new(AtomicUsize::new(0)),
             pass_markers: (1..=3)
-                .map(|pass| (DepthPassProgress { pass, total: 3 }, pass as usize * 7))
+                .map(|pass| {
+                    (
+                        DepthPassProgress {
+                            round: None,
+                            pass,
+                            total: 3,
+                        },
+                        pass as usize * 7,
+                    )
+                })
                 .collect(),
             passes: Arc::clone(&passes),
             started: Instant::now(),
@@ -342,7 +351,11 @@ mod tests {
         };
         assert_eq!(job.tick().depth_pass, None);
         passes.store(2, Ordering::Release);
-        let reached = Some(DepthPassProgress { pass: 2, total: 3 });
+        let reached = Some(DepthPassProgress {
+            round: None,
+            pass: 2,
+            total: 3,
+        });
         assert_eq!(job.tick().depth_pass, reached);
         assert_eq!(job.progress().acknowledged_lines, 14);
         assert_eq!(job.progress().sent_lines, 14);

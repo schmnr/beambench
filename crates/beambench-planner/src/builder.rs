@@ -2627,13 +2627,6 @@ fn apply_flood_fill(processed: &mut beambench_raster::ProcessedRaster) {
 /// is refused when it is prepared and not when it is started.
 pub const MAX_GLOBAL_PASS_UNITS_PER_JOB: usize = 8_000_000;
 
-fn global_passes_depth_error() -> PlannerError {
-    PlannerError::InvalidSettings(
-        "[global_passes_depth] 3D Sliced has its own passes, so it cannot be combined with Global passes. Set Global passes to 1."
-            .into(),
-    )
-}
-
 /// Repeat the segments one layer has just produced, so the job runs the
 /// whole ordered set of its sub-layers `rounds` times. `segment_start` and
 /// `boundary_start` mark where the layer began. `units_used` counts the
@@ -2648,22 +2641,12 @@ fn repeat_layer_rounds(
     wobble_points_in_round: usize,
     wobble_points_used: &mut usize,
     raster_budget: &mut RasterPlanBudget,
+    depth_budget: &mut RasterPlanBudget,
     units_used: &mut usize,
 ) -> Result<(), PlannerError> {
     let round = &segments[segment_start..];
     if round.is_empty() {
         return Ok(());
-    }
-    if round.iter().any(|segment| {
-        matches!(
-            segment,
-            PlanSegment::Raster {
-                depth_pass: Some(_),
-                ..
-            }
-        )
-    }) {
-        return Err(global_passes_depth_error());
     }
     let too_large = || {
         PlannerError::InvalidSettings(
@@ -2692,8 +2675,19 @@ fn repeat_layer_rounds(
         return Err(too_large());
     }
     for segment in round {
-        if let PlanSegment::Raster { scanlines, .. } = segment {
-            raster_budget
+        if let PlanSegment::Raster {
+            scanlines,
+            depth_pass,
+            ..
+        } = segment
+        {
+            // Sliced depth passes have their own budget, as when first built.
+            let budget = if depth_pass.is_some() {
+                &mut *depth_budget
+            } else {
+                &mut *raster_budget
+            };
+            budget
                 .include_copies(scanlines, copies)
                 .map_err(|_| too_large())?;
         }
@@ -2709,6 +2703,20 @@ fn repeat_layer_rounds(
                 .map(|start| start + copy * round_len),
         );
         segments.extend_from_within(segment_start..segment_start + round_len);
+    }
+    // A sliced depth pass says which round it belongs to, so a running job
+    // can report it. The first `round_len` segments are round 1.
+    for (index, segment) in segments[segment_start..].iter_mut().enumerate() {
+        if let PlanSegment::Raster {
+            depth_pass: Some(tag),
+            ..
+        } = segment
+        {
+            tag.round = Some(beambench_common::DepthRound {
+                round: (index / round_len) as u32 + 1,
+                of: rounds,
+            });
+        }
     }
     Ok(())
 }
@@ -3094,21 +3102,6 @@ fn build_plan_inner(
             }
         }
 
-        // Refuse a sliced depth image in a repeated layer before slicing it.
-        if rounds > 1
-            && !raster_objects.is_empty()
-            && layer.entries.iter().any(|entry| {
-                entry.output_enabled
-                    && matches!(entry.operation, OperationType::Image | OperationType::Fill)
-                    && entry
-                        .raster_settings
-                        .as_ref()
-                        .is_some_and(|settings| settings.mode == RasterMode::DepthMap)
-            })
-        {
-            return Err(global_passes_depth_error());
-        }
-
         for entry in &layer.entries {
             if !entry.output_enabled {
                 continue;
@@ -3402,6 +3395,7 @@ fn build_plan_inner(
                                 raw_angle_passes
                             };
                             let depth_tag = depth_spec.map(|spec| DepthPassTag {
+                                round: None,
                                 stack: *depth_stacks.entry(obj.id).or_insert_with(|| {
                                     let stack = next_depth_stack;
                                     next_depth_stack += 1;
@@ -4298,6 +4292,7 @@ fn build_plan_inner(
                 wobble_points_used - layer_wobble_start,
                 &mut wobble_points_used,
                 &mut raster_budget,
+                &mut depth_budget,
                 &mut global_pass_units,
             )?;
         }
@@ -7227,6 +7222,7 @@ mod tests {
             tags,
             (1..=4)
                 .map(|pass| DepthPassTag {
+                    round: None,
                     stack: 0,
                     pass,
                     total: 4,
@@ -11620,6 +11616,7 @@ mod tests {
         let mut segments: Vec<PlanSegment> = Vec::new();
         let mut boundaries = Vec::new();
         let mut wobble_points = 0;
+        let mut depth_budget = RasterPlanBudget::depth_stacks();
         let mut budget = RasterPlanBudget::default();
         let mut units = 0;
         let line = |points: usize| PlanSegment::Vector {
@@ -11648,6 +11645,7 @@ mod tests {
             0,
             &mut wobble_points,
             &mut budget,
+            &mut depth_budget,
             &mut units,
         )
         .unwrap();
@@ -11664,6 +11662,7 @@ mod tests {
             0,
             &mut wobble_points,
             &mut budget,
+            &mut depth_budget,
             &mut units,
         )
         .unwrap_err();
@@ -11674,19 +11673,11 @@ mod tests {
         assert_eq!(segments.len(), 3, "nothing is copied once refused");
     }
 
-    #[test]
-    fn global_passes_with_a_sliced_depth_sub_layer_are_refused_unless_it_is_off() {
-        let mut project = depth_project(depth_ramp_png(8, 8), (8, 8), |_| {});
-        project.layers.last_mut().unwrap().global_passes = 2;
-        let error = depth_plan(&project).unwrap_err();
-        assert!(
-            error.to_string().contains("[global_passes_depth]"),
-            "{error}"
-        );
-
-        // With its output off the sliced sub-layer is not part of the round.
+    /// A depth layer with a cleanup pass and an outline sub-layer after it.
+    fn depth_and_outline_project(global_passes: u32) -> Project {
+        let mut project = depth_project(depth_ramp_png(8, 8), (8, 8), with_test_cleanup);
         let layer = project.layers.last_mut().unwrap();
-        layer.entries[0].output_enabled = false;
+        layer.global_passes = global_passes;
         layer.entries.push(CutEntry::new(OperationType::Line));
         let layer_id = layer.id;
         project.objects.push(ProjectObject::new(
@@ -11700,6 +11691,105 @@ mod tests {
                 corner_radius: 0.0,
             },
         ));
-        assert_eq!(vector_paths(&depth_plan(&project).unwrap()).len(), 2);
+        project
+    }
+
+    /// What a plan marks, in order: `Some(tag)` for a depth pass, `None`
+    /// for a vector path.
+    fn marking_order(plan: &ExecutionPlan) -> Vec<Option<DepthPassTag>> {
+        plan.segments
+            .iter()
+            .filter_map(|segment| match segment {
+                PlanSegment::Raster { depth_pass, .. } => Some(*depth_pass),
+                PlanSegment::Vector { .. } => Some(None),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn global_passes_repeat_a_sliced_depth_sub_layer_with_its_cleanup_and_what_follows() {
+        let once = depth_plan(&depth_and_outline_project(1)).unwrap();
+        let thrice = depth_plan(&depth_and_outline_project(3)).unwrap();
+        let round = marking_order(&once);
+        // 4 passes, a cleanup after 2 and 4, then the outline.
+        assert_eq!(round.len(), 7);
+        assert!(round.iter().flatten().all(|tag| tag.round.is_none()));
+        let order = marking_order(&thrice);
+        assert_eq!(order.len(), 21);
+        for (index, marked) in order.iter().enumerate() {
+            let expected = round[index % 7].map(|tag| DepthPassTag {
+                round: Some(beambench_common::DepthRound {
+                    round: (index / 7) as u32 + 1,
+                    of: 3,
+                }),
+                ..tag
+            });
+            assert_eq!(*marked, expected, "segment {index}");
+        }
+        // Every round marks exactly what the single run marks.
+        let burn = depth_burn_and_runs(&once);
+        assert_eq!(depth_burn_and_runs(&thrice), [&burn[..]; 3].concat());
+        assert!(thrice.estimated_duration_secs > 2.5 * once.estimated_duration_secs);
+        assert_eq!(thrice.bounds, once.bounds);
+    }
+
+    #[test]
+    fn a_sliced_depth_layer_left_at_one_global_pass_writes_no_round() {
+        let plan = depth_plan(&depth_and_outline_project(1)).unwrap();
+        let json = serde_json::to_string(&plan).unwrap();
+        assert!(!json.contains("\"round\""), "no round is written");
+    }
+
+    #[test]
+    fn start_at_pass_applies_to_every_round_of_a_sliced_depth_layer() {
+        let mut project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.depth_start_layer = 3;
+        });
+        project.layers.last_mut().unwrap().global_passes = 2;
+        let passes: Vec<(u32, u32)> = depth_segments(&depth_plan(&project).unwrap())
+            .iter()
+            .map(|segment| (segment.0.round.unwrap().round, segment.0.pass))
+            .collect();
+        assert_eq!(passes, [(1, 3), (1, 4), (2, 3), (2, 4)]);
+    }
+
+    #[test]
+    fn global_passes_that_make_a_sliced_depth_job_too_large_are_refused() {
+        let mut depth = dwc_test_segment(0.0);
+        if let PlanSegment::Raster { depth_pass, .. } = &mut depth {
+            *depth_pass = Some(DepthPassTag {
+                stack: 0,
+                pass: 1,
+                total: 1,
+                cleanup: false,
+                round: None,
+            });
+        }
+        let mut segments = vec![depth];
+        let mut boundaries = vec![0];
+        let mut raster_budget = RasterPlanBudget::default();
+        // Room for one more copy of the single run, not for two.
+        let mut depth_budget = RasterPlanBudget::with_limits(usize::MAX, 1, "unused");
+        let (mut wobble_points, mut units) = (0, 0);
+        let error = repeat_layer_rounds(
+            &mut segments,
+            &mut boundaries,
+            0,
+            0,
+            3,
+            0,
+            &mut wobble_points,
+            &mut raster_budget,
+            &mut depth_budget,
+            &mut units,
+        )
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("[global_passes_too_large]"),
+            "{error}"
+        );
+        assert_eq!(segments.len(), 1, "nothing is copied once refused");
+        assert_eq!(raster_budget.runs, 0, "depth copies use the depth budget");
     }
 }

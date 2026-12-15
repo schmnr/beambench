@@ -422,6 +422,19 @@ fn is_zero_u32(value: &u32) -> bool {
 pub struct DepthPassProgress {
     pub pass: u32,
     pub total: u32,
+    /// Which repeat of the layer this pass belongs to. Unset when the layer
+    /// runs once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round: Option<DepthRound>,
+}
+
+/// One repeat of a layer that runs more than once (Global passes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DepthRound {
+    /// The repeat, counted from 1.
+    pub round: u32,
+    /// How many times the layer runs.
+    pub of: u32,
 }
 
 /// Per-layer / per-cut-entry progress bucket metadata for multi-entry jobs.

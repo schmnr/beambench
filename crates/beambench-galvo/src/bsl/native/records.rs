@@ -449,7 +449,11 @@ mod tests {
                 x_mm: -9.0,
                 y_mm: 0.0,
             },
-            ListCall::PassStart { pass: 2, total: 2 },
+            ListCall::PassStart {
+                round: None,
+                pass: 2,
+                total: 2,
+            },
             ListCall::NJumpAbs {
                 x_mm: -9.0,
                 y_mm: 1.0,

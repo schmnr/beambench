@@ -148,6 +148,10 @@ pub struct DepthPassTag {
     /// True for a cleanup pass.
     #[serde(default)]
     pub cleanup: bool,
+    /// Which repeat of the layer this pass belongs to. Unset when the layer
+    /// runs once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round: Option<beambench_common::DepthRound>,
 }
 
 /// A single scanline in a raster operation.

@@ -49,6 +49,7 @@ pub enum ListCall {
     PassStart {
         pass: u32,
         total: u32,
+        round: Option<beambench_common::DepthRound>,
     },
     NSetEndOfList,
 }

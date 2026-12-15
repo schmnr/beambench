@@ -196,6 +196,7 @@ pub fn build_jcz_mark_job(
         .map(|marker| DepthPassProgress {
             pass: marker.pass,
             total: marker.total,
+            round: marker.round,
         })
         .collect();
     let (list, pass_commands) = compile_galvo_program_with_pass_starts(
@@ -858,6 +859,7 @@ mod tests {
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.1,
             depth_pass: Some(DepthPassTag {
+                round: None,
                 stack: 0,
                 pass,
                 total,
@@ -888,6 +890,44 @@ mod tests {
     }
 
     #[test]
+    fn a_repeated_depth_layer_reports_the_round_and_the_pass_within_it() {
+        use beambench_common::DepthRound;
+        let board = SharedBoard::new();
+        let mut session = connect(&board);
+        let layer = Layer::new("Depth", OperationType::Image);
+        let mut segments = Vec::new();
+        for round in 1..=3 {
+            for pass in 1..=2 {
+                let mut segment = depth_pass_segment(&layer, pass, 2, false);
+                if let PlanSegment::Raster {
+                    depth_pass: Some(tag),
+                    ..
+                } = &mut segment
+                {
+                    tag.round = Some(DepthRound { round, of: 3 });
+                }
+                segments.push(segment);
+            }
+        }
+        let built = build_jcz_mark_job(
+            &session.job_inputs(),
+            &plan(segments),
+            std::slice::from_ref(&layer),
+        )
+        .unwrap();
+        let mut job = session.start_job(built).unwrap();
+        let reported: Vec<(u32, u32)> = reported_passes(&mut session, &mut job)
+            .iter()
+            .map(|progress| {
+                let round = progress.round.unwrap();
+                assert_eq!((round.of, progress.total), (3, 2));
+                (round.round, progress.pass)
+            })
+            .collect();
+        assert_eq!(reported, [(1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (3, 2)]);
+    }
+
+    #[test]
     fn a_depth_job_reports_its_pass_and_never_goes_backwards() {
         let board = SharedBoard::new();
         let mut session = connect(&board);
@@ -908,7 +948,11 @@ mod tests {
         let mut job = session.start_job(built).unwrap();
         assert_eq!(
             job.progress().depth_pass,
-            Some(beambench_common::DepthPassProgress { pass: 1, total: 6 })
+            Some(beambench_common::DepthPassProgress {
+                round: None,
+                pass: 1,
+                total: 6
+            })
         );
         let passes: Vec<u32> = reported_passes(&mut session, &mut job)
             .iter()

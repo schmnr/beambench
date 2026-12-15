@@ -112,7 +112,9 @@ impl BslJobGroup {
                 JumpAbsolute { x_mm, y_mm } => NJumpAbs { x_mm, y_mm },
                 LongDelay { microseconds } => NLongDelay { microseconds },
                 MarkAbsolute { x_mm, y_mm } => NMarkAbs { x_mm, y_mm },
-                BslJobStep::PassStart { pass, total } => ListCall::PassStart { pass, total },
+                BslJobStep::PassStart { pass, total, round } => {
+                    ListCall::PassStart { pass, total, round }
+                }
             };
             calls.push(call);
         }

@@ -824,6 +824,7 @@ mod tests {
         for pass in 1..=passes {
             calls.extend([
                 ListCall::PassStart {
+                    round: None,
                     pass,
                     total: passes,
                 },

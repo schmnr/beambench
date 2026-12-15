@@ -339,16 +339,19 @@ mod tests {
             ],
             pass_markers: vec![
                 beambench_planner::GalvoPassMarker {
+                    round: None,
                     pass: 1,
                     total: 3,
                     first_stroke: 1,
                 },
                 beambench_planner::GalvoPassMarker {
+                    round: None,
                     pass: 2,
                     total: 3,
                     first_stroke: 2,
                 },
                 beambench_planner::GalvoPassMarker {
+                    round: None,
                     pass: 3,
                     total: 3,
                     first_stroke: 4,

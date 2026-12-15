@@ -112,8 +112,8 @@ impl PreparedBslRun {
             .flat_map(|group| &group.operations)
             .enumerate()
             .filter_map(|(index, call)| match *call {
-                ListCall::PassStart { pass, total } => Some((
-                    beambench_common::DepthPassProgress { pass, total },
+                ListCall::PassStart { pass, total, round } => Some((
+                    beambench_common::DepthPassProgress { pass, total, round },
                     index + 1,
                 )),
                 _ => None,

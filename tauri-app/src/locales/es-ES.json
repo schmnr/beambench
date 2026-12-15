@@ -2065,7 +2065,6 @@
       "galvo_timing_corner_delay": "Retardo de esquina",
       "global_passes": "Pasadas globales",
       "global_passes_hint": "Repite las subcapas activas en orden, {total} veces.",
-      "global_passes_depth_hint": "3D por capas tiene sus propias pasadas, así que no se puede repetir. Establece Pasadas globales en 1.",
       "power_percent": "Potencia (%)",
       "min_power_percent": "Potencia mín. (%)",
       "passes": "Pasadas",
@@ -2316,7 +2315,9 @@
         "finishing": "Finalizando, esperando a la máquina...",
         "last_failure": "El último trabajo se detuvo: {message}",
         "depth_pass": "Pasada {pass} de {total}",
-        "depth_stopped": "Última pasada indicada {pass} de {total}. Revisa el trabajo antes de elegir la pasada inicial."
+        "depth_pass_round": "Ronda {round} de {rounds}, pasada {pass} de {total}",
+        "depth_stopped": "Última pasada indicada {pass} de {total}. Revisa el trabajo antes de elegir la pasada inicial.",
+        "depth_stopped_round": "Último informe: ronda {round} de {rounds}, pasada {pass} de {total}. Revisa el trabajo antes de elegir la pasada inicial."
       },
       "overrides": {
         "title": "Overrides",
@@ -3816,7 +3817,6 @@
     "galvo_wobble_too_long": "Con la oscilación, este trabajo sería demasiado grande. Aumenta el paso, usa menos pasadas o acorta el trazado y vuelve a intentarlo.",
     "global_passes_invalid": "Las pasadas globales deben estar entre 1 y 500.",
     "global_passes_too_large": "Con las pasadas globales, este trabajo sería demasiado grande. Usa menos pasadas globales o menos pasadas por subcapa y vuelve a intentarlo.",
-    "global_passes_depth": "3D por capas tiene sus propias pasadas, así que no se puede combinar con pasadas globales. Establece Pasadas globales en 1.",
     "machine_zero_requires_home": "Realiza primero el ciclo de referencia para volver al origen XY.",
     "serial_port_unavailable": "No se pudo abrir {port}. Puede que otra aplicación esté usando este puerto o que la controladora se haya desconectado. Cierra otros programas de láser o de puerto serie, vuelve a conectar la controladora e inténtalo de nuevo.",
     "lihuiyu_incompatible_windows_driver": "Esta controladora Lihuiyu usa un controlador USB de Windows incompatible. Beam Bench necesita WinUSB para el dispositivo 1a86:5512. Cambia el controlador, vuelve a conectar la controladora y después actualiza la lista USB. Al cambiar el controlador, es posible que el software del fabricante no pueda usar la controladora hasta que se restaure su controlador original.",

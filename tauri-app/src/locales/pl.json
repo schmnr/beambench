@@ -2065,7 +2065,6 @@
       "galvo_timing_corner_delay": "Opóźnienie w narożniku",
       "global_passes": "Przebiegi globalne",
       "global_passes_hint": "Powtarza włączone podwarstwy po kolei, {total} razy.",
-      "global_passes_depth_hint": "3D warstwami ma własne przebiegi, więc nie można go powtarzać. Ustaw Przebiegi globalne na 1.",
       "power_percent": "Moc (%)",
       "min_power_percent": "Min. moc (%)",
       "passes": "Przebiegi",
@@ -2316,7 +2315,9 @@
         "finishing": "Kończenie, oczekiwanie na maszynę...",
         "last_failure": "Ostatnie zadanie zatrzymało się: {message}",
         "depth_pass": "Przebieg {pass} z {total}",
-        "depth_stopped": "Ostatnie zgłoszone przejście {pass} z {total}. Sprawdź pracę przed wybraniem przejścia początkowego."
+        "depth_pass_round": "Runda {round} z {rounds}, przebieg {pass} z {total}",
+        "depth_stopped": "Ostatnie zgłoszone przejście {pass} z {total}. Sprawdź pracę przed wybraniem przejścia początkowego.",
+        "depth_stopped_round": "Ostatnio zgłoszono: runda {round} z {rounds}, przejście {pass} z {total}. Sprawdź pracę przed wybraniem przejścia początkowego."
       },
       "overrides": {
         "title": "Nadpisania",
@@ -3816,7 +3817,6 @@
     "galvo_wobble_too_long": "Z oscylacją to zadanie byłoby zbyt duże. Zwiększ krok, użyj mniejszej liczby przejść lub skróć ścieżkę i spróbuj ponownie.",
     "global_passes_invalid": "Liczba przebiegów globalnych musi mieścić się w zakresie od 1 do 500.",
     "global_passes_too_large": "Z przebiegami globalnymi to zadanie byłoby zbyt duże. Użyj mniejszej liczby przebiegów globalnych lub przebiegów podwarstw i spróbuj ponownie.",
-    "global_passes_depth": "3D warstwami ma własne przebiegi, więc nie można go łączyć z przebiegami globalnymi. Ustaw Przebiegi globalne na 1.",
     "machine_zero_requires_home": "Najpierw wykonaj bazowanie, aby wrócić do pozycji bazowej XY.",
     "serial_port_unavailable": "Nie można otworzyć {port}. Ten port może być używany przez inną aplikację albo kontroler mógł zostać odłączony. Zamknij inne oprogramowanie do lasera lub portu szeregowego, podłącz ponownie kontroler i spróbuj ponownie.",
     "lihuiyu_incompatible_windows_driver": "Ten kontroler Lihuiyu używa niezgodnego sterownika USB systemu Windows. Beam Bench wymaga sterownika WinUSB dla urządzenia 1a86:5512. Zmień sterownik, podłącz ponownie kontroler, a następnie odśwież listę USB. Po zmianie sterownika oprogramowanie producenta może nie móc korzystać z kontrolera do czasu przywrócenia pierwotnego sterownika.",

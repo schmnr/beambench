@@ -2065,7 +2065,6 @@
       "galvo_timing_corner_delay": "Zpoždění v rohu",
       "global_passes": "Globální průchody",
       "global_passes_hint": "Opakuje zapnuté podvrstvy v daném pořadí, celkem {total}krát.",
-      "global_passes_depth_hint": "3D po vrstvách má vlastní průchody, proto je nelze opakovat. Nastavte Globální průchody na 1.",
       "power_percent": "Výkon (%)",
       "min_power_percent": "Min. výkon (%)",
       "passes": "Průchody",
@@ -2316,7 +2315,9 @@
         "finishing": "Dokončování, čekání na stroj...",
         "last_failure": "Poslední úloha se zastavila: {message}",
         "depth_pass": "Průchod {pass} z {total}",
-        "depth_stopped": "Poslední hlášený průchod {pass} z {total}. Před volbou počátečního průchodu zkontrolujte práci."
+        "depth_pass_round": "Kolo {round} z {rounds}, průchod {pass} z {total}",
+        "depth_stopped": "Poslední hlášený průchod {pass} z {total}. Před volbou počátečního průchodu zkontrolujte práci.",
+        "depth_stopped_round": "Poslední hlášené kolo {round} z {rounds}, průchod {pass} z {total}. Před volbou počátečního průchodu zkontrolujte práci."
       },
       "overrides": {
         "title": "Přepisy",
@@ -3816,7 +3817,6 @@
     "galvo_wobble_too_long": "S kmitáním by byla tato úloha příliš velká. Zvětšete krok, použijte méně průchodů nebo zkraťte dráhu a zkuste to znovu.",
     "global_passes_invalid": "Globální průchody musí být v rozsahu 1 až 500.",
     "global_passes_too_large": "S globálními průchody by byla tato úloha příliš velká. Použijte méně globálních průchodů nebo méně průchodů podvrstev a zkuste to znovu.",
-    "global_passes_depth": "3D po vrstvách má vlastní průchody, proto je nelze kombinovat s globálními průchody. Nastavte Globální průchody na 1.",
     "machine_zero_requires_home": "Nejprve proveďte referenční jízdu pro návrat do referenční polohy XY.",
     "serial_port_unavailable": "Port {port} nelze otevřít. Port možná používá jiná aplikace nebo byl řadič odpojen. Zavřete jiný software pro laser nebo sériovou komunikaci, znovu připojte řadič a zkuste to znovu.",
     "lihuiyu_incompatible_windows_driver": "Tento řadič Lihuiyu používá nekompatibilní ovladač USB systému Windows. Beam Bench vyžaduje pro zařízení 1a86:5512 ovladač WinUSB. Změňte ovladač, znovu připojte řadič a potom obnovte seznam USB. Po změně ovladače nemusí software výrobce řadič používat, dokud nebude obnoven původní ovladač.",

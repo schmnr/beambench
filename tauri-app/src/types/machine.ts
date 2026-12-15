@@ -75,7 +75,8 @@ export interface JobProgress {
   buckets?: JobProgressBucket[];
   continuous_frame?: { id: string; finishing: boolean };
   /** The pass a sliced depth engraving is on. Absent for every other job. */
-  depth_pass?: { pass: number; total: number };
+  /** `round` is set only while Global passes repeats the layer. */
+  depth_pass?: { pass: number; total: number; round?: { round: number; of: number } | null };
   /** The source in the compiled job. The board does not report optical output. */
   planned_laser_source?: 'fiber' | 'diode';
   /** How many times lost lines were sent again. Absent when none were. */
