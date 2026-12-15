@@ -66,6 +66,7 @@ mod tests {
 
         let material_presets = vec![MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: Uuid::new_v4(),
             name: "Plywood".to_string(),
             material: "Plywood".to_string(),

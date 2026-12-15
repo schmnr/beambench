@@ -243,6 +243,7 @@ async fn update_layer(
             color_tag: body.0.color_tag,
             fill_opacity: body.0.fill_opacity,
             global_passes: body.0.global_passes,
+            focus_step_mm: body.0.focus_step_mm,
         },
     )
     .map_err(map_service_error)?;

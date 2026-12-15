@@ -353,6 +353,21 @@ pub struct MachineProfileSnapshot {
 }
 
 impl MachineProfile {
+    /// Signed lift pulses that lower the focus by one millimetre, on a
+    /// machine whose calibrated focus lift can move during a job. `None`
+    /// means the machine cannot step its focus.
+    pub fn focus_step_pulses_per_mm(&self) -> Option<f64> {
+        let galvo = self.galvo.as_ref()?;
+        let half_mm_up = galvo.g3_lift_half_mm_pulses?;
+        // The lift driver moves axis 1 only.
+        (self.firmware_type.eq_ignore_ascii_case("bsl")
+            && !self.rotary_enabled
+            && !galvo.other_bsl_machine
+            && galvo.g3_z_axis_index == Some(1)
+            && (200..=6400).contains(&half_mm_up.unsigned_abs()))
+        .then(|| -2.0 * f64::from(half_mm_up))
+    }
+
     /// Circumference represented by the rotary workspace.
     pub fn rotary_object_circumference_mm(&self) -> f64 {
         std::f64::consts::PI * self.rotary_object_diameter_mm
@@ -412,6 +427,34 @@ impl MachineProfile {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_calibrated_lift_on_axis_one_can_step_the_focus() {
+        let mut profile = MachineProfile {
+            firmware_type: "bsl".into(),
+            ..Default::default()
+        };
+        assert_eq!(profile.focus_step_pulses_per_mm(), None);
+        let galvo = profile.galvo.get_or_insert_with(Default::default);
+        galvo.g3_z_axis_index = Some(1);
+        galvo.g3_lift_half_mm_pulses = Some(-3200);
+        // Up counts down on this lift, so down is positive.
+        assert_eq!(profile.focus_step_pulses_per_mm(), Some(6400.0));
+        profile.rotary_enabled = true;
+        assert_eq!(profile.focus_step_pulses_per_mm(), None);
+        profile.rotary_enabled = false;
+        profile.galvo.as_mut().unwrap().other_bsl_machine = true;
+        assert_eq!(profile.focus_step_pulses_per_mm(), None);
+        profile.galvo.as_mut().unwrap().other_bsl_machine = false;
+        profile.galvo.as_mut().unwrap().g3_z_axis_index = Some(0);
+        assert_eq!(profile.focus_step_pulses_per_mm(), None);
+        profile.galvo.as_mut().unwrap().g3_z_axis_index = Some(1);
+        profile.galvo.as_mut().unwrap().g3_lift_half_mm_pulses = Some(100);
+        assert_eq!(profile.focus_step_pulses_per_mm(), None);
+        profile.firmware_type = "jcz".into();
+        profile.galvo.as_mut().unwrap().g3_lift_half_mm_pulses = Some(3200);
+        assert_eq!(profile.focus_step_pulses_per_mm(), None);
+    }
+
     use super::*;
 
     #[test]

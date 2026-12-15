@@ -559,8 +559,15 @@ export const projectService = {
   // ---------------------------------------------------------------------------
 
   /** M4: replace a layer's `entries[]` from a clipboard template (Copy/Paste settings). */
-  async pasteLayerEntries(layerId: string, entries: CutEntryTemplate[], globalPasses?: number | null): Promise<Layer> {
-    return invoke<Layer>('paste_layer_entries', { layerId, entries, globalPasses: globalPasses ?? null });
+  async pasteLayerEntries(
+    layerId: string,
+    entries: CutEntryTemplate[],
+    globalPasses?: number | null,
+    focusStepMm?: number | null,
+  ): Promise<Layer> {
+    return invoke<Layer>('paste_layer_entries', {
+      layerId, entries, globalPasses: globalPasses ?? null, focusStepMm: focusStepMm ?? null,
+    });
   },
 
   /** M4: reset a single cut entry to built-in defaults for its operation. Preserves entry id. */

@@ -11671,6 +11671,23 @@ mod tests {
     }
 
     #[test]
+    fn a_focus_step_changes_nothing_in_the_plan() {
+        let segments = |project: &Project| depth_plan(project).unwrap().segments;
+        let mut project = global_passes_project(3, 2);
+        let without = segments(&project);
+        project.layers.last_mut().unwrap().focus_step_mm = 0.1;
+        assert_eq!(segments(&project), without);
+        // The plan is for any galvo laser: one whose lift follows the step
+        // refuses a step it cannot make, the others ignore it.
+        project.layers.last_mut().unwrap().focus_step_mm = 5.0;
+        assert_eq!(segments(&project), without);
+        // A gantry plan ignores the step with the global passes.
+        let mut gantry = global_passes_project(3, 1);
+        gantry.layers.last_mut().unwrap().focus_step_mm = 5.0;
+        assert!(build_plan(&gantry).is_ok());
+    }
+
+    #[test]
     fn global_passes_out_of_range_are_refused() {
         for value in [0, beambench_core::GLOBAL_PASSES_MAX + 1] {
             let error = depth_plan(&global_passes_project(value, 1)).unwrap_err();

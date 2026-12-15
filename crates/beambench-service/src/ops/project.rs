@@ -39,6 +39,8 @@ pub struct UpdateLayerInput {
     pub fill_opacity: Option<f64>,
     /// Rounds a galvo job repeats the layer's whole set of sub-layers.
     pub global_passes: Option<u32>,
+    /// How far the focus is lowered after each of those rounds, in mm.
+    pub focus_step_mm: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -1634,9 +1636,14 @@ pub fn update_layer(
             && input.enabled.is_none()
             && input.visible.is_none()
             && input.color_tag.is_none()
-            && input.global_passes.is_none();
+            && input.global_passes.is_none()
+            && input.focus_step_mm.is_none();
         if let Some(global_passes) = input.global_passes {
             beambench_core::validate_global_passes(global_passes)
+                .map_err(ServiceError::invalid_input)?;
+        }
+        if let Some(focus_step_mm) = input.focus_step_mm {
+            beambench_core::validate_focus_step(focus_step_mm)
                 .map_err(ServiceError::invalid_input)?;
         }
         let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
@@ -1665,6 +1672,11 @@ pub fn update_layer(
             && !candidate.is_tool_layer
         {
             candidate.global_passes = global_passes;
+        }
+        if let Some(focus_step_mm) = input.focus_step_mm
+            && !candidate.is_tool_layer
+        {
+            candidate.focus_step_mm = focus_step_mm;
         }
         if let Some(ref color) = input.color_tag {
             candidate.color_tag = ColorTag(canonical_palette_color_tag(color).to_string());
@@ -2026,10 +2038,15 @@ pub fn paste_layer_entries(
     layer_id: LayerId,
     templates: Vec<CutEntryTemplate>,
     global_passes: Option<u32>,
+    focus_step_mm: Option<f64>,
 ) -> ServiceResult<Layer> {
     ctx.atomic_edit(|| {
         if let Some(global_passes) = global_passes {
             beambench_core::validate_global_passes(global_passes)
+                .map_err(ServiceError::invalid_input)?;
+        }
+        if let Some(focus_step_mm) = focus_step_mm {
+            beambench_core::validate_focus_step(focus_step_mm)
                 .map_err(ServiceError::invalid_input)?;
         }
         if templates.is_empty() {
@@ -2048,7 +2065,11 @@ pub fn paste_layer_entries(
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
         // No-op short-circuit: compare templates against current entries' content (id-stripped).
-        let (current_templates, current_global_passes): (Vec<CutEntryTemplate>, u32) = {
+        let (current_templates, current_global_passes, current_focus_step): (
+            Vec<CutEntryTemplate>,
+            u32,
+            f64,
+        ) = {
             let layer = project
                 .find_layer(layer_id)
                 .ok_or_else(|| ServiceError::not_found("Layer not found"))?;
@@ -2064,11 +2085,16 @@ pub fn paste_layer_entries(
                     .map(CutEntryTemplate::from_entry)
                     .collect(),
                 layer.global_passes,
+                layer.focus_step_mm,
             )
         };
         // A clipboard copied before global passes existed leaves them alone.
         let global_passes = global_passes.unwrap_or(current_global_passes);
-        if current_templates == templates && current_global_passes == global_passes {
+        let focus_step_mm = focus_step_mm.unwrap_or(current_focus_step);
+        if current_templates == templates
+            && current_global_passes == global_passes
+            && current_focus_step == focus_step_mm
+        {
             let layer = project
                 .find_layer(layer_id)
                 .expect("layer existed above")
@@ -2081,10 +2107,11 @@ pub fn paste_layer_entries(
         project
             .replace_layer_entries(layer_id, templates)
             .ok_or_else(|| ServiceError::not_found("Layer not found"))?;
-        project
+        let pasted = project
             .find_layer_mut(layer_id)
-            .ok_or_else(|| ServiceError::not_found("Layer not found"))?
-            .global_passes = global_passes;
+            .ok_or_else(|| ServiceError::not_found("Layer not found"))?;
+        pasted.global_passes = global_passes;
+        pasted.focus_step_mm = focus_step_mm;
         let layer = project
             .find_layer(layer_id)
             .ok_or_else(|| ServiceError::not_found("Layer not found"))?
@@ -6940,7 +6967,7 @@ mod tests {
         let ctx = ctx_with(project);
         assert!(!ctx.undo_state().unwrap().can_undo);
 
-        let result = paste_layer_entries(&ctx, dst_id, templates, None).unwrap();
+        let result = paste_layer_entries(&ctx, dst_id, templates, None, None).unwrap();
         assert_eq!(result.id, dst_id);
         assert_eq!(result.entries.len(), 3);
         // No id aliasing.
@@ -6970,7 +6997,7 @@ mod tests {
             .map(CutEntryTemplate::from_entry)
             .collect();
         let ctx = ctx_with(project);
-        let _ = paste_layer_entries(&ctx, layer_id, templates, None).unwrap();
+        let _ = paste_layer_entries(&ctx, layer_id, templates, None, None).unwrap();
         // No undo snapshot pushed because the content already matched.
         assert!(!ctx.undo_state().unwrap().can_undo);
     }
@@ -6990,12 +7017,13 @@ mod tests {
             .collect();
         let ctx = ctx_with(project);
         // Same sub-layers, new global passes: still a change.
-        let pasted = paste_layer_entries(&ctx, layer_id, templates.clone(), Some(20)).unwrap();
+        let pasted =
+            paste_layer_entries(&ctx, layer_id, templates.clone(), Some(20), None).unwrap();
         assert_eq!(pasted.global_passes, 20);
         // A clipboard from before the setting leaves it alone, and is a no-op here.
-        let pasted = paste_layer_entries(&ctx, layer_id, templates.clone(), None).unwrap();
+        let pasted = paste_layer_entries(&ctx, layer_id, templates.clone(), None, None).unwrap();
         assert_eq!(pasted.global_passes, 20);
-        assert!(paste_layer_entries(&ctx, layer_id, templates, Some(0)).is_err());
+        assert!(paste_layer_entries(&ctx, layer_id, templates, Some(0), None).is_err());
         undo_project(&ctx).unwrap();
         assert!(!ctx.undo_state().unwrap().can_undo);
         let project = ctx.project.lock().unwrap();
@@ -7008,6 +7036,48 @@ mod tests {
                 .global_passes,
             1
         );
+    }
+
+    #[test]
+    fn a_focus_step_is_set_pasted_and_refused_out_of_range() {
+        let ctx = ServiceContext::new();
+        create_project(&ctx, "Focus step".into()).unwrap();
+        let layer_id = add_layer(
+            &ctx,
+            AddLayerInput {
+                name: "Engrave".into(),
+                operation: OperationType::Fill,
+            },
+        )
+        .unwrap()
+        .id;
+        let set = |value: f64| {
+            update_layer(
+                &ctx,
+                layer_id,
+                UpdateLayerInput {
+                    focus_step_mm: Some(value),
+                    ..UpdateLayerInput::default()
+                },
+            )
+        };
+        assert_eq!(set(0.05).unwrap().focus_step_mm, 0.05);
+        assert!(set(1.5).is_err());
+        assert!(set(-0.1).is_err());
+        assert!(set(f64::NAN).is_err());
+        let templates: Vec<CutEntryTemplate> = set(0.05)
+            .unwrap()
+            .entries
+            .iter()
+            .map(CutEntryTemplate::from_entry)
+            .collect();
+        // An older clipboard leaves the step alone; a newer one sets it.
+        let pasted = paste_layer_entries(&ctx, layer_id, templates.clone(), None, None).unwrap();
+        assert_eq!(pasted.focus_step_mm, 0.05);
+        let pasted =
+            paste_layer_entries(&ctx, layer_id, templates.clone(), Some(20), Some(0.0)).unwrap();
+        assert_eq!((pasted.global_passes, pasted.focus_step_mm), (20, 0.0));
+        assert!(paste_layer_entries(&ctx, layer_id, templates, None, Some(2.0)).is_err());
     }
 
     #[test]
@@ -7065,7 +7135,7 @@ mod tests {
         let mut templates = templates;
         templates[0].speed_mm_min = 9999.0;
         let ctx = ctx_with(project);
-        let result = paste_layer_entries(&ctx, dst_id, templates, None).unwrap();
+        let result = paste_layer_entries(&ctx, dst_id, templates, None, None).unwrap();
         assert_eq!(result.name, "dst-name");
         assert_eq!(result.color_tag.0, "#abcdef");
         assert!(!result.enabled);
@@ -7087,7 +7157,7 @@ mod tests {
 
         for result in [
             reset_cut_entry_to_defaults(&ctx, layer_id, entry_id).map(|_| ()),
-            paste_layer_entries(&ctx, layer_id, vec![template.clone()], None).map(|_| ()),
+            paste_layer_entries(&ctx, layer_id, vec![template.clone()], None, None).map(|_| ()),
             reorder_cut_entry(&ctx, layer_id, entry_id, 0).map(|_| ()),
             update_cut_entry(
                 &ctx,

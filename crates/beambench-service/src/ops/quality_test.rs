@@ -233,6 +233,7 @@ pub fn build_synthetic_project(
             fill_opacity: 1.0,
             entries: vec![label_entry],
             global_passes: 1,
+            focus_step_mm: 0.0,
             camera_pattern: None,
         };
         layers.push(labels_layer);
@@ -540,6 +541,7 @@ fn generate_material_test(
             fill_opacity: 1.0,
             entries: vec![cell.entry],
             global_passes: 1,
+            focus_step_mm: 0.0,
             camera_pattern: None,
         });
         sample_objects.push(object);
@@ -562,6 +564,7 @@ fn generate_material_test(
                 entry
             }],
             global_passes: 1,
+            focus_step_mm: 0.0,
             camera_pattern: None,
         });
         sample_objects.push(make_outline_rect(
@@ -904,6 +907,7 @@ fn generate_focus_test(
             fill_opacity: 1.0,
             entries: vec![entry],
             global_passes: 1,
+            focus_step_mm: 0.0,
             camera_pattern: None,
         });
         sample_objects.push(make_horizontal_line(layer_id, 0.0, y, line_len, i as i32));
@@ -968,6 +972,7 @@ fn generate_interval_test(
             fill_opacity: 1.0,
             entries: vec![entry],
             global_passes: 1,
+            focus_step_mm: 0.0,
             camera_pattern: None,
         });
         sample_objects.push(make_filled_rect(layer_id, x, y, cw, ch, i as i32));

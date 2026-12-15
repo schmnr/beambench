@@ -24,6 +24,11 @@ const GALVO_WOBBLE_TOO_LONG = '[galvo_wobble_too_long]';
 const GALVO_WAIT_INVALID = '[galvo_wait_invalid]';
 const GLOBAL_PASSES_INVALID = '[global_passes_invalid]';
 const GLOBAL_PASSES_TOO_LARGE = '[global_passes_too_large]';
+const FOCUS_STEP_DEPTH = '[focus_step_depth]';
+const FOCUS_STEP_INVALID = '[focus_step_invalid]';
+const FOCUS_STEP_TOO_FAR = '[focus_step_too_far]';
+const FOCUS_STEP_ROUNDS = '[focus_step_rounds]';
+const FOCUS_LIFT_FAILED = '[focus_lift_failed]';
 const CAMERA_THICKNESS_NEEDS_PATTERN = '[camera_thickness_needs_pattern]';
 const CAMERA_THICKNESS_TOO_THICK = '[camera_thickness_too_thick]';
 const JOB_PREPARATION_STOPPED = '[job_preparation_stopped]';
@@ -244,6 +249,21 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(GLOBAL_PASSES_TOO_LARGE)) {
     return asInstruction(i18n.t('errors.global_passes_too_large'));
+  }
+  if (normalized.includes(FOCUS_STEP_DEPTH)) {
+    return asInstruction(i18n.t('errors.focus_step_depth'));
+  }
+  if (normalized.includes(FOCUS_STEP_INVALID)) {
+    return asInstruction(i18n.t('errors.focus_step_invalid'));
+  }
+  if (normalized.includes(FOCUS_STEP_TOO_FAR)) {
+    return asInstruction(i18n.t('errors.focus_step_too_far'));
+  }
+  if (normalized.includes(FOCUS_STEP_ROUNDS)) {
+    return asInstruction(i18n.t('errors.focus_step_rounds'));
+  }
+  if (normalized.includes(FOCUS_LIFT_FAILED)) {
+    return asInstruction(i18n.t('errors.focus_lift_failed'));
   }
   if (normalized.includes(CAMERA_THICKNESS_NEEDS_PATTERN)) {
     return asInstruction(i18n.t('errors.camera_thickness_needs_pattern'));

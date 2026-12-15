@@ -22,7 +22,24 @@ mod job;
 mod lift;
 mod records;
 
-pub use job::{EncodedJob, JobRun};
+pub use job::{EncodedJob, JobRun, LIFT_FAILED};
+
+/// What became of a move of the focus lift.
+#[derive(Debug)]
+pub struct LiftMove {
+    /// The pulses left to where the lift was sent, fewer than its smallest
+    /// step, or why the move ended early.
+    pub left: Result<i32, String>,
+    /// How far the lift moved, when its counter could still be read.
+    pub moved: Option<i32>,
+}
+
+/// The fewest pulses the focus lift can be moved by.
+pub const SMALLEST_LIFT_MOVE: u32 = lift::SMALLEST_STEP;
+/// The most pulses one step of the focus lift covers, and the pulses it
+/// covers in a second at full speed.
+pub const LARGEST_LIFT_STEP: u32 = lift::LARGEST_STEP;
+pub const LIFT_PULSES_PER_SECOND: u32 = lift::RUN_SPEED as u32;
 pub use records::mark_pieces;
 
 /// Whether a prepared job can be sent from here: every group needs the lens
@@ -795,10 +812,10 @@ mod windows_driver {
 }
 
 pub use usb::{
-    begin_session, center_mirrors_session, end_session, fiber_shutdown_pending, poll_session,
-    preview_outline_session, read_axes, read_board_files, read_port_levels, read_session_cover,
-    read_session_ports, read_status, run_job_session, run_pause_check_once, run_wait_once,
-    run_wait_session, set_work_light, step_lift_session, stop_session,
+    begin_session, center_mirrors_session, end_session, fiber_shutdown_pending, move_lift_session,
+    poll_session, preview_outline_session, read_axes, read_board_files, read_port_levels,
+    read_session_cover, read_session_ports, read_status, run_job_session, run_pause_check_once,
+    run_wait_once, run_wait_session, set_work_light, step_lift_session, stop_session,
 };
 
 mod usb {
@@ -1471,6 +1488,34 @@ mod usb {
         lift::step(&mut held(&mut controller, port)?, index, pulses, cancelled)
     }
 
+    /// Move the focus lift by `pulses` on the desktop's connection, in as
+    /// many steps as that takes. Returns the pulses that are left: a distance
+    /// smaller than the smallest step cannot be sent.
+    pub fn move_lift_session(
+        port: &str,
+        pulses: i32,
+        cancelled: &dyn Fn() -> bool,
+    ) -> super::LiftMove {
+        let run = || {
+            let mut controller = wait_lock()?;
+            let mut link = held(&mut controller, port)?;
+            let before = lift::position(&mut link)?;
+            let left = lift::move_by(&mut link, pulses, cancelled);
+            // Where the lift is now, whatever became of the move.
+            let moved = lift::position(&mut link)
+                .ok()
+                .map(|after| (i64::from(after) - i64::from(before)) as i32);
+            Ok((left, moved))
+        };
+        match run() {
+            Ok((left, moved)) => super::LiftMove { left, moved },
+            Err(error) => super::LiftMove {
+                left: Err(error),
+                moved: Some(0),
+            },
+        }
+    }
+
     pub fn center_mirrors_session(
         port: &str,
         grid: &crate::bsl::calibration::GridCorrection,
@@ -1537,6 +1582,7 @@ mod usb {
         on_busy: &dyn Fn(),
         on_group: &dyn Fn(usize),
         on_pass: &dyn Fn(usize),
+        on_lift: &dyn Fn(i32),
     ) -> Result<JobRun, String> {
         let id = cover.controller_fingerprint();
         if fiber_shutdown_pending(id) {
@@ -1547,6 +1593,7 @@ mod usb {
         if encoded.is_fiber() {
             pending().get_or_insert_default().insert(id.to_owned());
         }
+        let lift_fault = std::cell::Cell::new(false);
         let result = job::run_job(
             &mut link,
             &Job {
@@ -1559,9 +1606,13 @@ mod usb {
                 on_busy,
                 on_group,
                 on_pass,
+                on_lift,
+                lift_fault: &lift_fault,
             },
         );
-        if result.is_ok() {
+        // A lift that fails does so between two lists, after the oscillator
+        // was confirmed off.
+        if result.is_ok() || lift_fault.get() {
             pending().get_or_insert_default().remove(id);
         }
         result

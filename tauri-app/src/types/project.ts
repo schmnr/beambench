@@ -284,6 +284,8 @@ export interface Layer {
   fill_opacity?: number;
   /** Rounds a galvo job repeats the whole set of sub-layers. Absent means 1. */
   global_passes?: number;
+  /** How far the focus is lowered after each of those rounds, in mm. Absent means 0. */
+  focus_step_mm?: number;
   /** Set on the layer holding the camera line-up pattern. */
   camera_pattern?: PatternLayoutTag | null;
 }
@@ -302,6 +304,7 @@ export interface LayerPatch {
   color_tag?: string;
   fill_opacity?: number;
   global_passes?: number;
+  focus_step_mm?: number;
 }
 
 // --- Raster adjustments ---

@@ -3,12 +3,64 @@ use crate::ops::planning::PreparedBslRun;
 use beambench_common::DepthPassProgress;
 use beambench_common::machine::{JobProgress, JobState};
 use beambench_galvo::bsl::cover::DoorInput;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicI32, AtomicUsize};
 
 pub(crate) struct PreparedG3Job {
     pub(crate) plan: PreparedBslRun,
     pub(crate) encoded: beambench_galvo::bsl::native::EncodedJob,
     pub(crate) cover: DoorInput,
+    /// Signed lift pulses that lower the focus by a millimetre, for a job
+    /// that moves the focus lift.
+    pub(crate) lift_pulses_per_mm: Option<f64>,
+}
+
+/// Sent to the app when a job leaves the focus lift below where it started
+/// and when it is brought back.
+pub(crate) const FOCUS_LIFT_EVENT: &str = "machine.focus_lift";
+
+/// After a job that lowered the focus lift: bring it back to where it stood
+/// when the job started, and tell the app. `offset` is where the lift stands,
+/// in pulses from there. The lift stays where it is after a job that failed,
+/// after Emergency Stop and when the app is closing. Returns where the lift
+/// was left.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn settle_lift(
+    offset: i32,
+    per_mm: f64,
+    ended_well: bool,
+    emergency: &dyn Fn() -> bool,
+    leave: &dyn Fn() -> bool,
+    returning: &AtomicBool,
+    move_lift: &dyn Fn(i32, &dyn Fn() -> bool) -> beambench_galvo::bsl::native::LiftMove,
+    emit: &dyn Fn(&str, serde_json::Value),
+) -> i32 {
+    let below = |offset: i32| f64::from(offset) / per_mm;
+    let tell = |state: &str, offset: i32| {
+        emit(
+            FOCUS_LIFT_EVENT,
+            serde_json::json!({ "state": state, "below_start_mm": below(offset) }),
+        );
+    };
+    if offset == 0 {
+        return 0;
+    }
+    // Less than the lift can move: it is as good as back.
+    if offset.unsigned_abs() < beambench_galvo::bsl::native::SMALLEST_LIFT_MOVE {
+        return offset;
+    }
+    if !ended_well || emergency() {
+        tell("left", offset);
+        return offset;
+    }
+    returning.store(true, Ordering::Release);
+    tell("returning", offset);
+    let moved = move_lift(-offset, &|| emergency() || leave());
+    // A counter that could not be read leaves the last known place standing.
+    let offset = offset + moved.moved.unwrap_or(0);
+    let back = moved.left.is_ok()
+        && offset.unsigned_abs() < beambench_galvo::bsl::native::SMALLEST_LIFT_MOVE;
+    tell(if back { "returned" } else { "left" }, offset);
+    offset
 }
 
 /// A pause is asked for here and happens in the worker. Nothing here waits
@@ -60,7 +112,13 @@ impl BslStatusSession {
             plan: prepared,
             encoded,
             cover,
+            lift_pulses_per_mm,
         } = job;
+        let emit = ctx.event_emitter();
+        let lift_at = Arc::new(AtomicI32::new(0));
+        let returning_lift = Arc::new(AtomicBool::new(false));
+        let leave_lift = Arc::new(AtomicBool::new(false));
+        let (lift_returning, lift_left) = (Arc::clone(&returning_lift), Arc::clone(&leave_lift));
         // The plan's figure leaves out the galvo's settling delays, which are
         // most of the run at high mark speeds. Never allow less than the
         // lists themselves take.
@@ -117,16 +175,34 @@ impl BslStatusSession {
                             counter.fetch_add(count, Ordering::Release);
                         },
                         &|count| reached.store(count, Ordering::Release),
+                        &|offset| lift_at.store(offset, Ordering::Release),
                     )? {
                         beambench_galvo::bsl::native::JobRun::Completed => JobState::Completed,
                         beambench_galvo::bsl::native::JobRun::Stopped(_) => JobState::Cancelled,
                     };
                     Ok(state)
                 })();
+                let ended_well = matches!(run, Ok(JobState::Completed | JobState::Cancelled));
                 // The result first: a paused job that ends never reads as
                 // running in between.
                 let _ = complete.send(run);
                 pause_confirmed.store(false, Ordering::Release);
+                if let Some(per_mm) = lift_pulses_per_mm {
+                    // The job is over. A Stop from here on is for the lift.
+                    settle_lift(
+                        lift_at.load(Ordering::Acquire),
+                        per_mm,
+                        ended_well,
+                        &|| {
+                            estop.load(Ordering::Acquire) != generation
+                                || shutdown.load(Ordering::Acquire)
+                        },
+                        &|| lift_left.load(Ordering::Acquire),
+                        &lift_returning,
+                        &|pulses, cancelled| sdk::move_lift_at(&port, pulses, cancelled),
+                        &emit,
+                    );
+                }
                 drop(release);
             })
             .map_err(|error| ServiceError::machine(format!("Starting G3 job worker: {error}")))?;
@@ -139,6 +215,8 @@ impl BslStatusSession {
             frame_idle: None,
             busy,
             paused: Arc::clone(&confirmed),
+            returning_lift,
+            leave_lift,
         });
         Ok(BslRuntimeJob {
             result,
@@ -279,6 +357,95 @@ impl Drop for BslRuntimeJob {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `settle_lift` did: where it left the lift, the moves it asked
+    /// for and the states it told the app.
+    fn settle(
+        offset: i32,
+        ended_well: bool,
+        emergency: bool,
+        outcome: impl Fn(i32) -> beambench_galvo::bsl::native::LiftMove,
+    ) -> (i32, Vec<i32>, Vec<(String, f64)>, bool) {
+        let moves = std::cell::RefCell::new(Vec::new());
+        let told = std::cell::RefCell::new(Vec::new());
+        let returning = AtomicBool::new(false);
+        let left = settle_lift(
+            offset,
+            6400.0,
+            ended_well,
+            &|| emergency,
+            &|| false,
+            &returning,
+            &|pulses, _| {
+                moves.borrow_mut().push(pulses);
+                outcome(pulses)
+            },
+            &|event, payload| {
+                assert_eq!(event, FOCUS_LIFT_EVENT);
+                told.borrow_mut().push((
+                    payload["state"].as_str().unwrap().to_owned(),
+                    payload["below_start_mm"].as_f64().unwrap(),
+                ));
+            },
+        );
+        (
+            left,
+            moves.into_inner(),
+            told.into_inner(),
+            returning.load(Ordering::Acquire),
+        )
+    }
+
+    #[test]
+    fn the_lift_returns_after_a_job_that_ended_well_and_stays_after_one_that_did_not() {
+        use beambench_galvo::bsl::native::LiftMove;
+        let all_the_way = |pulses: i32| LiftMove {
+            left: Ok(0),
+            moved: Some(pulses),
+        };
+        // Completed or stopped, 0.3 mm down: back up by exactly that.
+        let (left, moves, told, returning) = settle(1920, true, false, all_the_way);
+        assert_eq!((left, moves), (0, vec![-1920]));
+        assert_eq!(told, [("returning".into(), 0.3), ("returned".into(), 0.0)]);
+        assert!(returning);
+        // A job that failed, or Emergency Stop: nothing moves, and the app is told.
+        for (ended_well, emergency) in [(false, false), (true, true)] {
+            let (left, moves, told, returning) = settle(1920, ended_well, emergency, all_the_way);
+            assert_eq!(left, 1920);
+            assert!(moves.is_empty());
+            assert_eq!(told, [("left".into(), 0.3)]);
+            assert!(!returning);
+        }
+        // A job that never moved the lift says and does nothing.
+        let (left, moves, told, _) = settle(0, true, false, all_the_way);
+        assert_eq!((left, moves.len(), told.len()), (0, 0, 0));
+        // Closer to the start than the lift can move: as good as back.
+        let (left, moves, told, _) = settle(200, true, false, all_the_way);
+        assert_eq!((left, moves.len(), told.len()), (200, 0, 0));
+        // A return that Stop or a fault ended part way reports where it got to.
+        let (left, _, told, _) = settle(6400, true, false, |_| LiftMove {
+            left: Err("G3 lift step interrupted.".into()),
+            moved: Some(-1600),
+        });
+        assert_eq!(left, 4800);
+        assert_eq!(told[1], ("left".into(), 0.75));
+        // A lift that lowers on a falling counter reads the same.
+        let moves = std::cell::RefCell::new(Vec::new());
+        settle_lift(
+            -1920,
+            -6400.0,
+            true,
+            &|| false,
+            &|| false,
+            &AtomicBool::new(false),
+            &|pulses, _| {
+                moves.borrow_mut().push(pulses);
+                all_the_way(pulses)
+            },
+            &|_, payload| assert!(payload["below_start_mm"].as_f64().unwrap() >= 0.0),
+        );
+        assert_eq!(moves.into_inner(), [1920]);
+    }
 
     #[test]
     fn acknowledged_lines_cannot_complete_a_g3_job_without_a_worker_result() {

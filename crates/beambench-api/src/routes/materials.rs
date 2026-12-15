@@ -208,6 +208,7 @@ mod tests {
 
         let preset = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: uuid::Uuid::new_v4(),
             name: "Test Material".to_string(),
             material: "Wood".to_string(),
@@ -291,6 +292,7 @@ mod tests {
 
         let preset = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: uuid::Uuid::new_v4(),
             name: "Imported Plywood".to_string(),
             material: "Wood".to_string(),

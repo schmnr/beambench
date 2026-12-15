@@ -80,6 +80,8 @@ fn frame_and_photograph(
             frame_idle: Some(frame_idle),
             busy: Arc::new(AtomicBool::new(true)),
             paused: Arc::default(),
+            returning_lift: Arc::default(),
+            leave_lift: Arc::default(),
         });
         board.cover_trial = None;
         board.previous_inputs = None;

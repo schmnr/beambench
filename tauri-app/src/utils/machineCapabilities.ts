@@ -31,8 +31,13 @@ export function machineCapabilities(
       ? sources?.find(candidate => candidate.id === settings.source_id)
       : sources?.[0]);
   };
+  const lift = profile?.galvo?.g3_lift_half_mm_pulses;
   return {
     driver, galvo, bsl, grbl, source,
+    // Only a lift that has been calibrated can be moved during a job.
+    focusStep: bsl && !profile?.rotary_enabled && !!profile?.galvo && !profile.galvo.other_bsl_machine &&
+      profile.galvo.g3_z_axis_index === 1 && Number.isInteger(lift) &&
+      Math.abs(lift!) >= 200 && Math.abs(lift!) <= 6400,
     powerStep: (settings?: GalvoEntrySettings | null) =>
       // An unconfigured profile must still display existing fractional values.
       bsl && source(settings)?.kind !== 'fiber' ? 0.01 : 1,

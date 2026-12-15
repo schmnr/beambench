@@ -49,6 +49,9 @@ pub struct GalvoStroke {
     pub kind: GalvoStrokeKind,
     /// Requested cut-entry Z offset relative to the job's focus reference.
     pub z_offset_mm: f64,
+    /// How far below the job's starting focus this stroke is marked, for a
+    /// layer that steps the focus between rounds. 0 without a focus step.
+    pub focus_drop_mm: f64,
     pub points: Vec<Point2D>,
 }
 
@@ -75,6 +78,10 @@ pub struct GalvoProgram {
     /// between strokes, not to a stroke, so it still happens when a stroke
     /// next to it turns out too small to mark.
     pub waits: Vec<GalvoWait>,
+    /// Why a layer's focus step was left out of `strokes`, for a laser that
+    /// would have followed it. Lasers without a focus lift ignore the step
+    /// and this with it.
+    pub focus_step_problem: Option<String>,
 }
 
 /// Hold still with the beam off before a stroke starts.
@@ -219,6 +226,93 @@ pub fn lower_plan_to_galvo_with_grayscale(
     lower_plan(plan, layers, settings, Some(max_strokes))
 }
 
+/// The round of global passes each plan segment of a focus-stepping layer
+/// belongs to. Rounds are exact copies that follow one another, so a layer's
+/// segments divide evenly into them.
+struct FocusRounds {
+    /// By layer id: focus step, rounds, segments in one round, segments seen.
+    layers: std::collections::HashMap<String, (f64, u32, usize, usize)>,
+}
+
+impl FocusRounds {
+    /// The rounds of every layer whose focus step can be followed, and the
+    /// reason the first one that cannot be was left without a step.
+    fn new(plan: &ExecutionPlan, layers: &[Layer]) -> (Self, Option<String>) {
+        let mut found = std::collections::HashMap::new();
+        let mut problem = None;
+        for layer in layers {
+            if layer.focus_step_mm == 0.0 || layer.global_passes <= 1 {
+                continue;
+            }
+            let id = layer.id.to_string();
+            let mine = || {
+                plan.segments
+                    .iter()
+                    .filter(|segment| segment_layer(segment) == Some(id.as_str()))
+            };
+            let segments = mine().count();
+            if segments == 0 {
+                continue;
+            }
+            let rounds = layer.global_passes as usize;
+            let sliced = mine().any(|segment| {
+                matches!(
+                    segment,
+                    PlanSegment::Raster {
+                        depth_pass: Some(_),
+                        ..
+                    }
+                )
+            });
+            let refused = beambench_core::validate_focus_step(layer.focus_step_mm)
+                .and_then(|()| {
+                    beambench_core::validate_focus_travel(layer.focus_step_mm, layer.global_passes)
+                })
+                .err()
+                .or_else(|| sliced.then(|| FOCUS_STEP_DEPTH.to_string()))
+                .or_else(|| (segments % rounds != 0).then(|| FOCUS_STEP_ROUNDS.to_string()));
+            if let Some(reason) = refused {
+                problem.get_or_insert(reason);
+                continue;
+            }
+            found.insert(
+                id,
+                (
+                    layer.focus_step_mm,
+                    layer.global_passes,
+                    segments / rounds,
+                    0,
+                ),
+            );
+        }
+        (Self { layers: found }, problem)
+    }
+
+    /// The focus drop of `segment`, which must be offered once and in order.
+    fn next_drop(&mut self, segment: &PlanSegment) -> f64 {
+        let Some((step, rounds, per_round, seen)) =
+            segment_layer(segment).and_then(|id| self.layers.get_mut(id))
+        else {
+            return 0.0;
+        };
+        let round = ((*seen / *per_round) as u32).min(*rounds - 1);
+        *seen += 1;
+        beambench_core::focus_drop_mm(*step, round)
+    }
+}
+
+const FOCUS_STEP_DEPTH: &str = "[focus_step_depth] 3D Sliced sets its own depth for every pass, so it cannot be combined with a focus step. Set Focus step per round to 0.";
+const FOCUS_STEP_ROUNDS: &str = "[focus_step_rounds] The focus step could not be matched to the global passes. Prepare the job again.";
+
+fn segment_layer(segment: &PlanSegment) -> Option<&str> {
+    match segment {
+        PlanSegment::Vector { layer_id, .. } | PlanSegment::Raster { layer_id, .. } => {
+            Some(layer_id)
+        }
+        _ => None,
+    }
+}
+
 fn lower_plan(
     plan: &ExecutionPlan,
     layers: &[Layer],
@@ -230,8 +324,11 @@ fn lower_plan(
     // The wait after a segment is placed once its strokes are known, at the
     // top of the next turn: an arm below may leave early.
     let mut wait_after_previous = 0.0;
+    let (mut rounds, focus_step_problem) = FocusRounds::new(plan, layers);
+    program.focus_step_problem = focus_step_problem;
 
     for segment in &plan.segments {
+        let focus_drop_mm = rounds.next_drop(segment);
         program.wait_here(wait_after_previous);
         let wait = segment.wait();
         program.wait_here(wait.before_s);
@@ -275,6 +372,7 @@ fn lower_plan(
                 program.strokes.push(GalvoStroke {
                     kind: GalvoStrokeKind::Mark { params_index },
                     z_offset_mm,
+                    focus_drop_mm,
                     points,
                 });
             }
@@ -369,6 +467,7 @@ fn lower_plan(
                         program.strokes.push(GalvoStroke {
                             kind: GalvoStrokeKind::Mark { params_index },
                             z_offset_mm,
+                            focus_drop_mm,
                             points: vec![start, end],
                         });
                         Ok(())
@@ -406,6 +505,7 @@ fn lower_plan(
                 program.strokes.push(GalvoStroke {
                     kind: GalvoStrokeKind::Trace,
                     z_offset_mm: 0.0,
+                    focus_drop_mm: 0.0,
                     points: path.clone(),
                 });
             }
@@ -1497,6 +1597,81 @@ mod tests {
     }
 
     #[test]
+    fn a_focus_step_lowers_each_round_and_none_leaves_the_program_as_it_was() {
+        let mut layer = line_layer();
+        // Three rounds of two segments each, with a travel between them.
+        let round = || {
+            vec![
+                vector(&layer, &[(0.0, 0.0), (5.0, 0.0)], false),
+                PlanSegment::Travel {
+                    start: Point2D::new(5.0, 0.0),
+                    end: Point2D::new(0.0, 5.0),
+                },
+                vector(&layer, &[(0.0, 5.0), (5.0, 5.0)], false),
+            ]
+        };
+        let plan = plan((0..3).flat_map(|_| round()).collect());
+        let lower =
+            |layer: &Layer| lower_plan_to_galvo(&plan, std::slice::from_ref(layer), &settings());
+        let drops = |layer: &Layer| -> Vec<f64> {
+            lower(layer)
+                .unwrap()
+                .strokes
+                .iter()
+                .map(|stroke| stroke.focus_drop_mm)
+                .collect()
+        };
+        layer.global_passes = 3;
+        let without = lower(&layer).unwrap();
+        assert!(without.strokes.iter().all(|s| s.focus_drop_mm == 0.0));
+        layer.focus_step_mm = 0.25;
+        assert_eq!(drops(&layer), [0.0, 0.0, 0.25, 0.25, 0.5, 0.5]);
+        // Nothing but the drop differs.
+        let mut with = lower(&layer).unwrap();
+        for stroke in &mut with.strokes {
+            stroke.focus_drop_mm = 0.0;
+        }
+        assert_eq!(with, without);
+        // One round never steps.
+        layer.global_passes = 1;
+        assert!(drops(&layer).iter().all(|drop| *drop == 0.0));
+        assert_eq!(lower(&layer).unwrap().focus_step_problem, None);
+        // A step that cannot be followed is left out, with the reason for a
+        // laser that would have followed it: rounds that do not divide the
+        // layer's segments, a total beyond the allowed travel, a step out
+        // of range.
+        for (global_passes, step, code) in [
+            (4, 0.25, "[focus_step_rounds]"),
+            (3, 6.0, "[focus_step_invalid]"),
+            (30, 0.5, "[focus_step_too_far]"),
+        ] {
+            layer.global_passes = global_passes;
+            layer.focus_step_mm = step;
+            let mut program = lower(&layer).unwrap();
+            let problem = program.focus_step_problem.take().unwrap();
+            assert!(problem.contains(code), "{problem}");
+            assert_eq!(program, without);
+        }
+    }
+
+    #[test]
+    fn a_focus_step_is_left_out_of_a_sliced_depth_layer() {
+        let mut layer = depth_layer(None);
+        layer.global_passes = 2;
+        layer.focus_step_mm = 0.1;
+        let rounds: Vec<PlanSegment> = (0..2).map(|_| depth_pass(&layer, 1, 1, false, 2)).collect();
+        let program =
+            lower_plan_to_galvo(&plan(rounds), std::slice::from_ref(&layer), &settings()).unwrap();
+        assert!(program.strokes.iter().all(|s| s.focus_drop_mm == 0.0));
+        assert!(
+            program
+                .focus_step_problem
+                .unwrap()
+                .contains("[focus_step_depth]")
+        );
+    }
+
+    #[test]
     fn duration_counts_marks_jumps_and_delays() {
         let layer = line_layer();
         // An L shape: 10 mm then 10 mm, one interior corner.
@@ -1523,10 +1698,12 @@ mod tests {
         // long jump, so it takes the 200 us delay.
         let frame = GalvoProgram {
             waits: Vec::new(),
+            focus_step_problem: None,
             params: Vec::new(),
             strokes: vec![GalvoStroke {
                 kind: GalvoStrokeKind::Trace,
                 z_offset_mm: 0.0,
+                focus_drop_mm: 0.0,
                 points: vec![Point2D::new(0.0, 0.0), Point2D::new(20.0, 0.0)],
             }],
             pass_markers: Vec::new(),

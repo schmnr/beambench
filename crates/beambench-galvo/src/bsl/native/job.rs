@@ -14,7 +14,9 @@
 //! on one that marks. A pause that the controller does not confirm ends the
 //! job with a stop.
 use super::{
-    Controller, StatusReply, confirm_idle, list_transfers,
+    Controller, StatusReply, confirm_idle,
+    lift::{self, LiftController},
+    list_transfers,
     records::{self, ListSetup},
 };
 use crate::bsl::{
@@ -62,6 +64,12 @@ pub(super) struct Job<'a> {
     /// How many sliced depth passes the laser has reached in this job, each
     /// time that number grows.
     pub on_pass: &'a dyn Fn(usize),
+    /// Where the focus lift stands, in pulses from where it stood when the
+    /// job started, after every move the job made or tried.
+    pub on_lift: &'a dyn Fn(i32),
+    /// Set when the job ended because the lift did not do as asked. That
+    /// happens between two lists, with laser output off.
+    pub lift_fault: &'a Cell<bool>,
 }
 
 /// Immutable output of validation and encoding. Keep the selector, startup
@@ -78,6 +86,9 @@ impl EncodedJob {
 }
 
 struct EncodedGroup {
+    /// Where the focus lift stands while the list runs, in pulses from
+    /// where it stood when the job started.
+    lift_pulses: i32,
     source: crate::bsl::source::SourceSetup,
     passes: usize,
     instructions: usize,
@@ -106,6 +117,7 @@ pub(super) fn encode(
             records::encode_into(group.calls, &setup, |record| transfers.push(&record))
                 .map_err(|error| format!("G3 group {}: {error}", index + 1))?;
             Ok(EncodedGroup {
+                lift_pulses: group.lift_pulses,
                 source: group.source,
                 passes: pass_starts(group),
                 instructions: group.calls.len(),
@@ -499,7 +511,45 @@ fn pass_starts(group: &CalibratedList<'_>) -> usize {
         .count()
 }
 
-pub(super) fn run_job(controller: &mut impl Controller, job: &Job<'_>) -> Result<JobRun, String> {
+/// Said first when a job ends because its focus lift did not do as asked.
+pub const LIFT_FAILED: &str = "[focus_lift_failed] The focus lift did not finish its move, so the job was stopped. The laser is off.";
+
+/// Bring the focus lift to `offset` pulses from `start`, between two lists.
+/// `false` is a move that was stopped on request, with the controller idle.
+fn lift_to(
+    controller: &mut impl LiftController,
+    job: &Job<'_>,
+    start: u32,
+    offset: i32,
+) -> Result<bool, String> {
+    let moved = (|| {
+        same_board(controller, job.cover)?;
+        door(job.cover, idle(controller)?.inputs)?;
+        let target = start
+            .checked_add_signed(offset)
+            .ok_or("G3 lift position would overflow its counter.")?;
+        lift::move_to(controller, target, job.cancelled)
+    })();
+    // Where the lift is now, whatever became of the move.
+    let at = lift::position(controller);
+    if let Ok(at) = at {
+        (job.on_lift)((i64::from(at) - i64::from(start)) as i32);
+    }
+    match moved {
+        Ok(_) => Ok(true),
+        // The lift is at rest and the controller idle.
+        Err(_) if (job.cancelled)() && at.is_ok() => Ok(false),
+        Err(error) => {
+            job.lift_fault.set(true);
+            Err(format!("{LIFT_FAILED} {error}"))
+        }
+    }
+}
+
+pub(super) fn run_job(
+    controller: &mut impl LiftController,
+    job: &Job<'_>,
+) -> Result<JobRun, String> {
     if job.group_timeout.is_zero() {
         return Err("A G3 job requires a positive time limit.".into());
     }
@@ -508,6 +558,16 @@ pub(super) fn run_job(controller: &mut impl Controller, job: &Job<'_>) -> Result
             "G3 job cancelled before anything was sent.".into(),
         ));
     }
+    // A job that never moves the lift never asks about it.
+    let lift_start = if job.encoded.groups.iter().any(|g| g.lift_pulses != 0) {
+        Some(lift::position(controller).map_err(|error| {
+            job.lift_fault.set(true);
+            format!("{LIFT_FAILED} {error}")
+        })?)
+    } else {
+        None
+    };
+    let mut lift_at = 0;
     let total = job.encoded.groups.len();
     let mut completed = 0;
     let mut passes_before = 0;
@@ -520,6 +580,19 @@ pub(super) fn run_job(controller: &mut impl Controller, job: &Job<'_>) -> Result
             .try_for_each(|(index, group)| {
                 if stopped.is_some() {
                     return Ok(());
+                }
+                if let Some(start) = lift_start
+                    && group.lift_pulses != lift_at
+                {
+                    if !lift_to(controller, job, start, group.lift_pulses)
+                        .map_err(|error| format!("G3 group {}: {error}", index + 1))?
+                    {
+                        stopped = Some(
+                            "Execution stopped during a focus lift move. The controller confirmed idle.",
+                        );
+                        return Ok(());
+                    }
+                    lift_at = group.lift_pulses;
                 }
                 match run_group(controller, group, job, passes_before)
                     .map_err(|error| format!("G3 group {}: {error}", index + 1))?
@@ -590,6 +663,13 @@ mod tests {
         start_lag: Duration,
         /// Until when it still reads as idle with a list waiting.
         starts_at: Duration,
+        /// The focus lift's counter and where it is moving to.
+        lift: u32,
+        lift_target: u32,
+        /// The lift accepts a move and stays where it is.
+        lift_stuck: bool,
+        /// Every reading of the lift counter fails.
+        lift_silent: bool,
     }
 
     impl Board {
@@ -616,6 +696,10 @@ mod tests {
                 pause_lasts: None,
                 start_lag: Duration::ZERO,
                 starts_at: Duration::ZERO,
+                lift: LIFT_START,
+                lift_target: LIFT_START,
+                lift_stuck: false,
+                lift_silent: false,
             }
         }
 
@@ -679,6 +763,7 @@ mod tests {
             self.run_allowed = false;
             self.busy_until = self.now;
             self.marks.clear();
+            self.lift_target = self.lift;
             Ok(())
         }
         fn allow_run(&mut self) -> Result<(), String> {
@@ -699,6 +784,17 @@ mod tests {
             assert!(self.run_allowed, "a list was sent before lists may run");
             assert!(self.paused_at.is_none(), "a list was sent during a pause");
             let mut body = &transfer[6..transfer.len() - 2];
+            if body[..2] == [0x03, 0xa0] {
+                // One move of the focus lift, sent with nothing running.
+                assert!(self.busy_until <= self.now, "the lift moved during a list");
+                let pulses = i32::from(u16::from_be_bytes([body[12], body[13]]));
+                let pulses = if body[4] == 2 { pulses } else { -pulses };
+                self.log.push(format!("lift {pulses}"));
+                if !self.lift_stuck {
+                    self.lift_target = self.lift.checked_add_signed(pulses).unwrap();
+                }
+                return Ok(());
+            }
             assert!(self.free_blocks >= LOW_BLOCKS);
             self.numbers.push(transfer[4]);
             if self.stall_after == Some(self.numbers.len()) {
@@ -742,6 +838,26 @@ mod tests {
                 self.stall_after = None;
                 self.free_blocks = LOW_BLOCKS;
             }
+        }
+    }
+
+    const LIFT_START: u32 = 0x4000_0000;
+
+    impl LiftController for Board {
+        fn axes(&mut self) -> Result<lift::AxisReply, String> {
+            if self.lift_silent {
+                return Err("No reply to the axis request.".into());
+            }
+            self.now += Duration::from_millis(1);
+            let now = self.lift;
+            let moving = now != self.lift_target;
+            // 800 pulses between two readings.
+            self.lift = if self.lift_target > now {
+                now + (self.lift_target - now).min(800)
+            } else {
+                now - (now - self.lift_target).min(800)
+            };
+            Ok(lift::AxisReply::for_test([LIFT_START, now], moving))
         }
     }
 
@@ -802,6 +918,9 @@ mod tests {
         instructions: Vec<usize>,
         /// Every pass count the job reported, in order.
         passes: Vec<usize>,
+        /// Every lift position the job reported, in order.
+        lifts: Vec<i32>,
+        lift_fault: bool,
     }
 
     /// A diode list of `passes` sliced depth passes, each a mark of
@@ -901,16 +1020,47 @@ mod tests {
         on_paused: &dyn Fn(bool),
         cover: &DoorInput,
     ) -> Run {
+        run_lifts(
+            board,
+            source,
+            calls,
+            &vec![0; groups],
+            group_timeout,
+            cancelled,
+            pause_wanted,
+            on_paused,
+            cover,
+        )
+    }
+
+    /// A job of one list for every entry of `lifts`, each run with the focus
+    /// lift that many pulses from where it started.
+    #[allow(clippy::too_many_arguments, reason = "A job and its hooks.")]
+    fn run_lifts(
+        board: &mut Board,
+        source: SourceSetup,
+        calls: &[ListCall],
+        lifts: &[i32],
+        group_timeout: Duration,
+        cancelled: &dyn Fn() -> bool,
+        pause_wanted: &dyn Fn() -> bool,
+        on_paused: &dyn Fn(bool),
+        cover: &DoorInput,
+    ) -> Run {
         let grid = GridCorrection::for_test(Some(made_up(9, 5.0)), 40.0);
         let fiber = source.mode() == 3;
-        let groups: Vec<_> = (0..groups)
-            .map(|_| CalibratedList {
+        let groups: Vec<_> = lifts
+            .iter()
+            .map(|lift_pulses| CalibratedList {
                 source,
                 grid: &grid,
                 delay: BslDelayMode::default(),
                 calls,
+                lift_pulses: *lift_pulses,
             })
             .collect();
+        let lifted = RefCell::new(Vec::new());
+        let lift_fault = Cell::new(false);
         let busy = Cell::new(0);
         let instructions = RefCell::new(Vec::new());
         let passes = RefCell::new(Vec::new());
@@ -927,6 +1077,8 @@ mod tests {
                     on_busy: &|| busy.set(busy.get() + 1),
                     on_group: &|count| instructions.borrow_mut().push(count),
                     on_pass: &|count| passes.borrow_mut().push(count),
+                    on_lift: &|at| lifted.borrow_mut().push(at),
+                    lift_fault: &lift_fault,
                 },
             )
         });
@@ -935,6 +1087,8 @@ mod tests {
             busy: busy.get(),
             instructions: instructions.into_inner(),
             passes: passes.into_inner(),
+            lifts: lifted.into_inner(),
+            lift_fault: lift_fault.get(),
         }
     }
 
@@ -1284,6 +1438,221 @@ mod tests {
         assert_eq!(board.outputs, 1);
     }
 
+    /// A job of squares with the lift at `lifts`, nothing asked of it.
+    fn lifted(board: &mut Board, fiber: bool, lifts: &[i32], cancelled: &dyn Fn() -> bool) -> Run {
+        let kind = if fiber {
+            GalvoSourceKind::Fiber
+        } else {
+            GalvoSourceKind::Diode
+        };
+        run_lifts(
+            board,
+            source(kind),
+            &square(fiber),
+            lifts,
+            Duration::from_secs(5),
+            cancelled,
+            &|| false,
+            &|_| {},
+            &door_on_input_8(),
+        )
+    }
+
+    #[test]
+    fn a_job_without_a_focus_step_sends_what_it_always_sent_and_never_asks_the_lift() {
+        let mut plain = Board::new();
+        let done = run(&mut plain, false, 2, &door_on_input_8(), &|| false);
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        // A board whose lift cannot even be read runs the same job.
+        let mut silent = Board::new();
+        silent.lift_silent = true;
+        let same = lifted(&mut silent, false, &[0, 0], &|| false);
+        assert_eq!(same.result, Ok(JobRun::Completed));
+        assert_eq!(silent.log, plain.log);
+        assert_eq!(silent.kinds, plain.kinds);
+        assert_eq!(silent.numbers, plain.numbers);
+        assert!(same.lifts.is_empty());
+        assert!(!same.lift_fault);
+    }
+
+    #[test]
+    fn the_lift_moves_between_lists_with_output_off_and_stays_down_at_the_end() {
+        let mut board = Board::new();
+        board.outputs = 0x11;
+        let done = lifted(&mut board, false, &[0, 640, 640, 8000], &|| false);
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        let list = ["stop", "outputs 0x10/0x10", "run", "list", "stop"];
+        let step = |pulses: i32| {
+            [
+                "stop".to_owned(),
+                "run".into(),
+                format!("lift {pulses}"),
+                "stop".into(),
+            ]
+        };
+        let mut expected: Vec<String> = Vec::new();
+        expected.extend(list.map(String::from));
+        expected.extend(step(640));
+        expected.extend(list.map(String::from));
+        expected.extend(list.map(String::from));
+        // 7360 pulses more, in two equal steps.
+        expected.extend(step(3680));
+        expected.extend(step(3680));
+        expected.extend(list.map(String::from));
+        assert_eq!(board.log, expected);
+        assert_eq!(done.lifts, [640, 8000]);
+        assert_eq!(board.lift, LIFT_START + 8000);
+        assert_eq!(done.instructions.len(), 4);
+        assert!(!done.lift_fault);
+    }
+
+    #[test]
+    fn a_fiber_job_may_hold_several_lists_only_where_the_lift_moves_between_them() {
+        let mut board = Board::new();
+        board.outputs = 0x11;
+        let done = lifted(&mut board, true, &[0, 640, 1280], &|| false);
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        // Every list starts its oscillator and is followed by the list that
+        // switches it off, before the lift moves.
+        let lists: Vec<_> = board
+            .log
+            .iter()
+            .filter(|entry| entry.starts_with('l'))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            lists,
+            [
+                "list", "list", "lift 640", "list", "list", "lift 640", "list", "list"
+            ]
+        );
+        assert_eq!(board.kinds, [[0x02, 0x10]; 6]);
+        // Two fiber lists at the same height are refused as before.
+        let mut board = Board::new();
+        let refused = lifted(&mut board, true, &[0, 0], &|| false);
+        assert_eq!(
+            refused.result.unwrap_err(),
+            "G3 fiber marking requires one calibrated fiber group."
+        );
+        assert!(board.log.is_empty());
+    }
+
+    #[test]
+    fn a_lift_that_does_not_move_ends_the_job_with_the_laser_off() {
+        for fiber in [false, true] {
+            let mut board = Board::new();
+            board.outputs = if fiber { 0x11 } else { 1 };
+            board.lift_stuck = true;
+            let failed = lifted(&mut board, fiber, &[0, 640, 1280], &|| false);
+            let error = failed.result.unwrap_err();
+            assert!(
+                error.starts_with("G3 group 2: [focus_lift_failed]"),
+                "{error}"
+            );
+            assert!(
+                error.contains("did not confirm the requested step"),
+                "{error}"
+            );
+            assert!(
+                error.ends_with("Completion confirmed for 1 of 3 G3 groups."),
+                "{error}"
+            );
+            assert!(failed.lift_fault);
+            assert_eq!(failed.lifts, [0]);
+            // One marking list ran. Nothing was sent after the failed move
+            // but its own stop.
+            assert_eq!(failed.instructions.len(), 1);
+            assert_eq!(board.log.last().unwrap(), "stop");
+            let at = board.log.iter().position(|e| e == "lift 640").unwrap();
+            assert_eq!(board.log[at + 1..], ["stop"]);
+        }
+        // A lift that cannot be read is found before anything is sent.
+        let mut board = Board::new();
+        board.lift_silent = true;
+        let failed = lifted(&mut board, false, &[0, 640], &|| false);
+        assert!(failed.result.unwrap_err().starts_with(LIFT_FAILED));
+        assert!(failed.lift_fault);
+        assert!(board.log.is_empty());
+    }
+
+    #[test]
+    fn stop_during_a_lift_move_ends_the_job_and_reports_where_the_lift_is() {
+        let mut board = Board::new();
+        let moving = Cell::new(false);
+        let polls = Cell::new(0);
+        let lift = Cell::new(LIFT_START);
+        // Stop a few readings into the 6400 pulse move.
+        let cancelled = || {
+            if moving.get() {
+                polls.set(polls.get() + 1);
+            }
+            polls.get() > 5
+        };
+        let grid = GridCorrection::for_test(Some(made_up(9, 5.0)), 40.0);
+        let calls = square(false);
+        let groups: Vec<_> = [0, 6400]
+            .into_iter()
+            .map(|lift_pulses| CalibratedList {
+                source: source(GalvoSourceKind::Diode),
+                grid: &grid,
+                delay: BslDelayMode::default(),
+                calls: &calls,
+                lift_pulses,
+            })
+            .collect();
+        let encoded = encode(&groups, None).unwrap();
+        let fault = Cell::new(false);
+        let result = run_job(
+            &mut board,
+            &Job {
+                encoded: &encoded,
+                cover: &door_on_input_8(),
+                group_timeout: Duration::from_secs(5),
+                cancelled: &cancelled,
+                pause_wanted: &|| false,
+                on_paused: &|_| {},
+                on_busy: &|| {},
+                on_group: &|_| moving.set(true),
+                on_pass: &|_| {},
+                on_lift: &|at| lift.set(LIFT_START.checked_add_signed(at).unwrap()),
+                lift_fault: &fault,
+            },
+        );
+        assert_eq!(
+            result,
+            Ok(JobRun::Stopped(
+                "Execution stopped during a focus lift move. The controller confirmed idle. Completion confirmed for 1 of 2 G3 groups."
+                    .into()
+            ))
+        );
+        assert!(!fault.get());
+        // Part way down, and reported exactly.
+        assert!(board.lift > LIFT_START && board.lift < LIFT_START + 6400);
+        assert_eq!(lift.get(), board.lift);
+        assert_eq!(board.log.last().unwrap(), "stop");
+    }
+
+    #[test]
+    fn a_door_that_is_open_before_a_lift_move_ends_the_job_without_moving() {
+        // How long the first list takes on this board.
+        let mut timed = Board::new();
+        lifted(&mut timed, false, &[0], &|| false).result.unwrap();
+        let mut board = Board::new();
+        // The job with a lift move first reads the lift: one status and one
+        // axis reading, a millisecond each on this board.
+        board.door_opens_at = Some(timed.now + Duration::from_micros(2001));
+        let failed = lifted(&mut board, false, &[0, 640], &|| false);
+        let error = failed.result.unwrap_err();
+        assert!(error.contains("cover input IN8"), "{error}");
+        assert!(
+            error.starts_with("G3 group 2: [focus_lift_failed]"),
+            "{error}"
+        );
+        assert_eq!(board.lift, LIFT_START);
+        assert!(board.log.iter().all(|entry| !entry.starts_with("lift")));
+        assert_eq!(failed.lifts, [0]);
+    }
+
     #[test]
     fn a_stopped_job_ends_with_output_off_and_the_oscillator_shut_down() {
         let mut board = Board::new();
@@ -1374,6 +1743,7 @@ mod tests {
             grid: &grid,
             delay: BslDelayMode::default(),
             calls: &calls,
+            lift_pulses: 0,
         };
         let error = encode(&[group], None).err().unwrap();
         assert!(error.contains("has no lens map yet"), "{error}");

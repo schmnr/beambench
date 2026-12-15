@@ -198,6 +198,9 @@ pub(super) struct SourcePaths {
     pub source_id: String,
     pub focus: Option<BslFocusSetting>,
     pub source_kind: GalvoSourceKind,
+    /// Where the focus lift stands for this list, in pulses from where it
+    /// stood at the start of the job.
+    pub lift_pulses: i32,
     pub strokes: Vec<StrokeSpan>,
     pub list: MirrorList,
     pub calibration: CorrectionSetup,
@@ -240,7 +243,60 @@ pub(super) fn plan_paths(
     grids: &SourceGrids,
 ) -> ServiceResult<ArtworkPaths> {
     let (settings, plan) = offline_galvo_plan(&mut project, profile)?;
-    paths_from_plan(&plan, &project, settings, grids, profile.max_power_percent)
+    paths_from_plan(
+        &plan,
+        &project,
+        settings,
+        grids,
+        profile.max_power_percent,
+        profile.focus_step_pulses_per_mm(),
+    )
+}
+
+/// Where the focus lift stands for each stroke, in pulses from where it
+/// stood at the start of the job. The lift cannot make a move smaller than
+/// its smallest step, so it follows the wanted height in moves of at least
+/// that size and is never further from it than one of them. Without a lift
+/// that can move during a job, it stays where it is.
+pub(super) fn lift_positions(
+    drops_mm: impl Iterator<Item = f64>,
+    pulses_per_mm: Option<f64>,
+) -> Vec<i32> {
+    let smallest = beambench_galvo::bsl::native::SMALLEST_LIFT_MOVE;
+    let mut at = 0_i32;
+    drops_mm
+        .map(|drop_mm| {
+            if let Some(per_mm) = pulses_per_mm {
+                let wanted = (drop_mm * per_mm).round() as i32;
+                if wanted.abs_diff(at) >= smallest {
+                    at = wanted;
+                }
+            }
+            at
+        })
+        .collect()
+}
+
+#[test]
+fn the_lift_follows_small_focus_steps_in_moves_it_can_make() {
+    let drops = |step: f64, rounds: u32| (0..rounds).map(move |round| step * f64::from(round));
+    // 0.02 mm a round on a lift of 6400 pulses a millimetre: 128 pulses a
+    // round, moved as 512 every fourth round.
+    assert_eq!(
+        lift_positions(drops(0.02, 10), Some(6400.0)),
+        [0, 0, 0, 0, 512, 512, 512, 512, 1024, 1024]
+    );
+    assert_eq!(
+        lift_positions(drops(0.1, 4), Some(-6400.0)),
+        [0, -640, -1280, -1920]
+    );
+    // Back to the start for the next layer, whatever the last height was.
+    assert_eq!(
+        lift_positions([0.0, 0.07, 0.0, 0.05].into_iter(), Some(6400.0)),
+        [0, 448, 0, 0]
+    );
+    // No lift, no move.
+    assert_eq!(lift_positions(drops(0.5, 3), None), [0, 0, 0]);
 }
 
 pub(super) const POWER_NOTICE: &str = "Fiber power is rounded to the nearest whole percent within the machine and source limits. Values below 0.5% are omitted.";
@@ -326,6 +382,7 @@ pub(super) fn paths_from_plan(
     settings: &beambench_core::galvo::GalvoProfileSettings,
     grids: &SourceGrids,
     machine_limit: f64,
+    lift_pulses_per_mm: Option<f64>,
 ) -> ServiceResult<ArtworkPaths> {
     let width = project.workspace.bed_width_mm;
     let height = project.workspace.bed_height_mm;
@@ -342,6 +399,10 @@ pub(super) fn paths_from_plan(
         ));
     }
     let mut program = lower_galvo_artwork(plan, project, settings, true)?;
+    // Only a laser whose lift follows the focus step has to refuse one.
+    if let (Some(_), Some(problem)) = (lift_pulses_per_mm, &program.focus_step_problem) {
+        return Err(ServiceError::invalid_input(problem.clone()));
+    }
     let mut warnings = plan.warnings.clone();
     prepare_power(&mut program, settings, machine_limit, &mut warnings)?;
     let mut groups = Vec::new();
@@ -358,13 +419,23 @@ pub(super) fn paths_from_plan(
         GalvoStrokeKind::Mark { params_index } => Some(program.params[params_index].source_index),
         GalvoStrokeKind::Trace => None,
     };
-    for strokes in program.strokes.chunk_by(|a, b| {
-        source_index(a.kind) == source_index(b.kind) && a.z_offset_mm == b.z_offset_mm
+    let lifts = lift_positions(
+        program.strokes.iter().map(|stroke| stroke.focus_drop_mm),
+        lift_pulses_per_mm,
+    );
+    let lifted: Vec<_> = program.strokes.iter().zip(lifts).collect();
+    for lifted_strokes in lifted.chunk_by(|(a, a_lift), (b, b_lift)| {
+        source_index(a.kind) == source_index(b.kind)
+            && a.z_offset_mm == b.z_offset_mm
+            && a_lift == b_lift
     }) {
-        let index = source_index(strokes[0].kind).ok_or_else(|| ServiceError::invalid_input(
+        let lift_pulses = lifted_strokes[0].1;
+        let strokes = lifted_strokes.iter().map(|(stroke, _)| *stroke);
+        let first = lifted_strokes[0].0;
+        let index = source_index(first.kind).ok_or_else(|| ServiceError::invalid_input(
             "The artwork rehearsal expects marking geometry. Use the frame rehearsal for a pointer trace."))?;
         let source = &settings.sources[index];
-        let z_offset_mm = strokes[0].z_offset_mm;
+        let z_offset_mm = first.z_offset_mm;
         let grid = source_grid(grids, source.kind, &source.id)?;
         let mut points = Vec::new();
         let mut spans = Vec::new();
@@ -429,6 +500,7 @@ pub(super) fn paths_from_plan(
         total_calls += list.destinations().len() + 4;
         groups.push(SourcePaths {
             wait_after_s: 0.0,
+            lift_pulses,
             source_id: source.id.clone(),
             focus: (z_offset_mm != 0.0 || material_height_mm.is_some()).then_some(
                 BslFocusSetting {

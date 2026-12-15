@@ -1216,6 +1216,22 @@ function App() {
     if (JOB_PROGRESS_EVENT_TYPES.has(event.type) && isJobProgressPayload(event.payload)) {
       useMachineStore.setState({ jobProgress: event.payload, error: null });
     }
+    if (event.type === 'machine.focus_lift') {
+      const { state, below_start_mm: below } = event.payload as { state?: string; below_start_mm?: number };
+      if (state === 'returning') {
+        useNotificationStore.getState().push(i18n.t('notifications.focus_lift_returning'), 'info');
+      } else if (state === 'left' && typeof below === 'number') {
+        const unit = useAppStore.getState().settings?.display_unit ?? 'mm';
+        // The next job would start out of focus: keep the note until it is seen.
+        useNotificationStore.getState().push(
+          i18n.t('notifications.focus_lift_left', {
+            distance: `${roundDisplayLength(mmToDisplay(Math.abs(below), unit), unit)} ${lengthUnitLabel(unit)}`,
+          }),
+          'warning',
+          { autoDismissMs: null },
+        );
+      }
+    }
     if (event.type === 'job.completed' && isJobProgressPayload(event.payload)) {
       const machineState = useMachineStore.getState();
       if ((event.payload.resent_line_batches ?? 0) > 0 && !machineState.connectionPreview) {

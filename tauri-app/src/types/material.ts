@@ -7,6 +7,8 @@ export interface MaterialPreset {
   entries?: CutEntryTemplate[];
   /** Rounds a galvo job repeats the whole recipe. Absent means 1. */
   global_passes?: number;
+  /** How far the focus is lowered after each round, in mm. Absent means 0. */
+  focus_step_mm?: number;
   id: string;
   name: string;
   material: string;

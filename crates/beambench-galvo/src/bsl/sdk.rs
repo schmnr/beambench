@@ -174,6 +174,16 @@ pub fn step_lift_at(
     super::native::step_lift_session(port, index, pulses, cancelled)
 }
 
+/// Move the calibrated lift by `pulses`, in as many steps as that takes.
+/// No mirror or marking commands are queued.
+pub fn move_lift_at(
+    port: &str,
+    pulses: i32,
+    cancelled: &dyn Fn() -> bool,
+) -> super::native::LiftMove {
+    super::native::move_lift_session(port, pulses, cancelled)
+}
+
 /// Poll only the board on the selected USB port. A concurrent operation owns
 /// the SDK when this returns None; its last idle reading is no longer current.
 pub fn poll_status_at(port_path: &str) -> Result<Option<BoardStatus>, String> {
@@ -269,6 +279,7 @@ pub fn run_native_job_at(
     on_busy: &dyn Fn(),
     on_group: &dyn Fn(usize),
     on_pass: &dyn Fn(usize),
+    on_lift: &dyn Fn(i32),
 ) -> Result<super::native::JobRun, String> {
     super::native::run_job_session(
         port_path,
@@ -281,6 +292,7 @@ pub fn run_native_job_at(
         on_busy,
         on_group,
         on_pass,
+        on_lift,
     )
 }
 

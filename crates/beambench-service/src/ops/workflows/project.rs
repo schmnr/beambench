@@ -85,6 +85,7 @@ pub fn update_layer(
             color_tag: patch.color_tag,
             fill_opacity: patch.fill_opacity,
             global_passes: patch.global_passes,
+            focus_step_mm: patch.focus_step_mm,
         },
     )
     .map_err(Into::into)
@@ -229,9 +230,11 @@ pub fn paste_layer_entries(
     layer_id: String,
     entries: Vec<CutEntryTemplate>,
     global_passes: Option<u32>,
+    focus_step_mm: Option<f64>,
 ) -> Result<Layer, String> {
     let layer_id = parse_id(&layer_id)?;
-    project_ops::paste_layer_entries(svc, layer_id, entries, global_passes).map_err(Into::into)
+    project_ops::paste_layer_entries(svc, layer_id, entries, global_passes, focus_step_mm)
+        .map_err(Into::into)
 }
 
 pub fn remove_cut_entry(
@@ -1635,7 +1638,7 @@ sort_layers_cut_last { } => sort_layers_cut_last (svc);
 set_all_layers_enabled { mode : LayerBatchToggle } => set_all_layers_enabled (svc , mode);
 set_all_layers_visible { mode : LayerBatchToggle } => set_all_layers_visible (svc , mode);
 reset_cut_entry_to_defaults { layer_id : String , entry_id : String } => reset_cut_entry_to_defaults (svc , layer_id , entry_id);
-paste_layer_entries { layer_id : String , entries : Vec < CutEntryTemplate > , global_passes : Option < u32 > } => paste_layer_entries (svc , layer_id , entries , global_passes);
+paste_layer_entries { layer_id : String , entries : Vec < CutEntryTemplate > , global_passes : Option < u32 > , focus_step_mm : Option < f64 > } => paste_layer_entries (svc , layer_id , entries , global_passes , focus_step_mm);
 remove_cut_entry { layer_id : String , entry_id : String } => remove_cut_entry (svc , layer_id , entry_id);
 reorder_cut_entry { layer_id : String , entry_id : String , new_index : usize } => reorder_cut_entry (svc , layer_id , entry_id , new_index);
 update_cut_entry { layer_id : String , entry_id : String , patch : CutEntryPatch } => update_cut_entry (svc , layer_id , entry_id , patch);

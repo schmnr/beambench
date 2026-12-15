@@ -22,6 +22,9 @@ pub struct CalibratedList<'a> {
     pub(super) grid: &'a GridCorrection,
     pub(super) delay: BslDelayMode,
     pub(super) calls: &'a [ListCall],
+    /// Where the focus lift stands while this list runs, in pulses from
+    /// where it stood when the job started.
+    pub(super) lift_pulses: i32,
 }
 
 /// The recorded oscillator lifecycle applies to one MOPA group. A diode sequence
@@ -34,13 +37,21 @@ pub fn validate_marking_job(
         return Err("The G3 job has no marking groups.".into());
     }
     if fiber_start_us.is_some() {
-        let [group] = groups else {
+        // More than one list only where the focus lift moves between them.
+        // Each is then the whole recorded lifecycle, run one after another.
+        if groups
+            .windows(2)
+            .any(|pair| pair[0].lift_pulses == pair[1].lift_pulses)
+        {
             return Err("G3 fiber marking requires one calibrated fiber group.".into());
-        };
-        if group.source.mode() != 3 {
-            return Err("The G3 fiber job requires the saved MOPA mode.".into());
         }
-        return group.validate_parameters(true);
+        let first = groups[0].source;
+        return groups.iter().try_for_each(|group| {
+            if group.source.mode() != 3 || group.source.output() != first.output() {
+                return Err("The G3 fiber job requires the saved MOPA mode.".into());
+            }
+            group.validate_parameters(true)
+        });
     }
     groups
         .iter()
@@ -144,6 +155,14 @@ impl<'a> CalibratedList<'a> {
             grid,
             delay,
             calls,
+            lift_pulses: 0,
         })
+    }
+
+    /// The same list, run with the focus lift `pulses` from where it stood
+    /// when the job started.
+    pub fn with_lift(mut self, pulses: i32) -> Self {
+        self.lift_pulses = pulses;
+        self
     }
 }

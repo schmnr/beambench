@@ -5749,10 +5749,14 @@ fn run_preflight_for_snapshot(
                     "G3 door input before engraving",
                     cover.map(|(message, cover)| {
                         if let Ok(encoded) = encoded {
+                            let lift_pulses_per_mm = profile
+                                .focus_step_pulses_per_mm()
+                                .filter(|_| snapshot.moves_lift());
                             bsl_job = Some(crate::bsl_runtime::PreparedG3Job {
                                 plan: snapshot,
                                 encoded,
                                 cover,
+                                lift_pulses_per_mm,
                             });
                         }
                         message

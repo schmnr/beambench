@@ -162,12 +162,14 @@ pub fn paste_layer_entries(
     layer_id: String,
     entries: Vec<CutEntryTemplate>,
     global_passes: Option<u32>,
+    focus_step_mm: Option<f64>,
 ) -> Result<Layer, String> {
     beambench_service::ops::workflows::project::paste_layer_entries(
         &svc,
         layer_id,
         entries,
         global_passes,
+        focus_step_mm,
     )
 }
 #[tauri::command]

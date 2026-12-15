@@ -1610,6 +1610,17 @@ fn update_layer(
             layer.global_passes = global_passes;
         }
     }
+    if let Some(focus_step_mm) = patch.focus_step_mm {
+        beambench_core::validate_focus_step(focus_step_mm).map_err(|message| DesignError {
+            op_index: None,
+            op: None,
+            code: "INVALID_FOCUS_STEP",
+            message,
+        })?;
+        if !layer.is_tool_layer {
+            layer.focus_step_mm = focus_step_mm;
+        }
+    }
     if let Some(color_tag) = patch.color_tag {
         layer.color_tag = beambench_common::ColorTag(
             beambench_common::canonical_palette_color_tag(&color_tag).into(),

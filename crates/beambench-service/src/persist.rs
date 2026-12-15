@@ -1393,6 +1393,7 @@ mod tests {
         let presets = vec![
             MaterialPreset {
                 global_passes: 1,
+                focus_step_mm: 0.0,
                 id: Uuid::new_v4(),
                 name: "Plywood 3mm Cut".to_string(),
                 material: "Plywood".to_string(),
@@ -1425,6 +1426,7 @@ mod tests {
             },
             MaterialPreset {
                 global_passes: 1,
+                focus_step_mm: 0.0,
                 id: Uuid::new_v4(),
                 name: "Acrylic 5mm Engrave".to_string(),
                 material: "Acrylic".to_string(),

@@ -8,11 +8,13 @@ import type { MachineProfile } from '../../types/machine';
 import type { PreviewData } from '../../types/preview';
 import type { CutEntryTemplate, Layer, ProjectObject } from '../../types/project';
 import { depthPassRange, effectiveLineIntervalMm } from '../../types/rasterSettings';
-import { lengthUnitLabel, mmToDisplay } from '../../utils/lengthUnits';
+import { displayLineInterval, lengthUnitLabel, mmToDisplay } from '../../utils/lengthUnits';
 import { fillAngles } from '../../utils/fillAngles';
 import { machineCapabilities } from '../../utils/machineCapabilities';
 import { markingRows, pinSource, khz, ns } from '../../utils/marking';
 import { formatSpeedForDisplay, speedUnitLabel } from '../../utils/speedUnits';
+
+const DISPLAY_UNIT_MM = 'mm';
 
 export function MarkingSettings({ entry, profile }: { entry: CutEntryTemplate; profile: MachineProfile }) {
   const { t } = useTranslation();
@@ -61,6 +63,7 @@ export function MarkingSummary({ layers, profile, preview, objects }: {
   layers: Layer[]; profile: MachineProfile; preview?: PreviewData; objects?: ProjectObject[];
 }) {
   const { t } = useTranslation();
+  const unit = useAppStore(s => s.settings?.display_unit);
   const rows = useMemo(() => {
     const used = objects && new Set(objects.filter(o => o.visible !== false).map(o => o.layer_id));
     const relevant = (entry: CutEntryTemplate) => entry.operation === 'fill' &&
@@ -98,6 +101,12 @@ export function MarkingSummary({ layers, profile, preview, objects }: {
               {features.galvo && (layer.global_passes ?? 1) > 1 && (
                 <span data-testid="marking-global-passes">
                   {t('panels.sub_layer_stack.global_passes')} {layer.global_passes} · {' '}
+                </span>
+              )}
+              {features.focusStep && (layer.global_passes ?? 1) > 1 && (layer.focus_step_mm ?? 0) > 0 && (
+                <span data-testid="marking-focus-step">
+                  {t('panels.sub_layer_stack.focus_step')}{' '}
+                  {displayLineInterval(layer.focus_step_mm ?? 0, unit ?? DISPLAY_UNIT_MM)} {lengthUnitLabel(unit)} · {' '}
                 </span>
               )}
               <MarkingSettings entry={entry} profile={profile} />

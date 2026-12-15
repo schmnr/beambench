@@ -19,6 +19,9 @@ pub struct MaterialPreset {
         skip_serializing_if = "crate::layer::is_default_global_passes"
     )]
     pub global_passes: u32,
+    /// The recipe's focus step per round, in millimetres. Not written when 0.
+    #[serde(default, skip_serializing_if = "crate::layer::is_zero_focus_step")]
+    pub focus_step_mm: f64,
     pub id: Uuid,
     pub name: String,
     pub material: String,
@@ -78,6 +81,7 @@ impl Default for MaterialPreset {
         Self {
             entries: Vec::new(),
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: Uuid::new_v4(),
             name: String::new(),
             material: String::new(),
@@ -201,6 +205,7 @@ mod tests {
     fn material_preset_roundtrips() {
         let preset = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: Uuid::new_v4(),
             name: "Plywood Cut".to_string(),
             material: "Plywood".to_string(),
@@ -240,6 +245,7 @@ mod tests {
     fn material_preset_roundtrips_new_image_fields() {
         let preset = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: Uuid::new_v4(),
             name: "Photo Engrave".to_string(),
             material: "Anodized Aluminum".to_string(),

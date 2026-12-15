@@ -39,6 +39,47 @@ pub fn validate_global_passes(value: u32) -> Result<(), String> {
     }
 }
 
+/// Largest focus step between two rounds of a layer, in millimetres.
+pub const FOCUS_STEP_MAX_MM: f64 = 1.0;
+/// Furthest a job may lower the focus below where it started.
+pub const FOCUS_STEP_TOTAL_MAX_MM: f64 = 10.0;
+
+/// True for the value that is not written to files.
+pub fn is_zero_focus_step(value: &f64) -> bool {
+    *value == 0.0
+}
+
+/// Check a focus step on its own.
+pub fn validate_focus_step(step_mm: f64) -> Result<(), String> {
+    if step_mm.is_finite() && (0.0..=FOCUS_STEP_MAX_MM).contains(&step_mm) {
+        Ok(())
+    } else {
+        Err(format!(
+            "[focus_step_invalid] Focus step per round must be between 0 and {FOCUS_STEP_MAX_MM} mm."
+        ))
+    }
+}
+
+/// How far below its start the focus is during round `round` (the first is
+/// 0) of a layer that steps by `step_mm`.
+pub fn focus_drop_mm(step_mm: f64, round: u32) -> f64 {
+    step_mm * f64::from(round)
+}
+
+/// Check a focus step together with the rounds it is applied over.
+pub fn validate_focus_travel(step_mm: f64, global_passes: u32) -> Result<(), String> {
+    validate_focus_step(step_mm)?;
+    // A hair of slack, so that 100 rounds of 0.1 mm is not refused over
+    // rounding.
+    if focus_drop_mm(step_mm, global_passes.saturating_sub(1)) <= FOCUS_STEP_TOTAL_MAX_MM + 1e-9 {
+        Ok(())
+    } else {
+        Err(format!(
+            "[focus_step_too_far] The focus would move more than {FOCUS_STEP_TOTAL_MAX_MM} mm in total. Use a smaller focus step or fewer global passes."
+        ))
+    }
+}
+
 fn default_fill_opacity() -> f64 {
     1.0
 }
@@ -660,6 +701,8 @@ pub struct LayerPatch {
     pub fill_opacity: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub global_passes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_step_mm: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -686,6 +729,11 @@ pub struct Layer {
         skip_serializing_if = "is_default_global_passes"
     )]
     pub global_passes: u32,
+    /// How far a laser with a motorised focus lift lowers the focus toward
+    /// the material after each round of global passes, in millimetres. Not
+    /// written when 0.
+    #[serde(default, skip_serializing_if = "is_zero_focus_step")]
+    pub focus_step_mm: f64,
     /// Set on the layer that holds the camera line-up pattern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera_pattern: Option<PatternLayoutTag>,
@@ -712,6 +760,7 @@ impl Layer {
             fill_opacity: default_fill_opacity(),
             entries: vec![CutEntry::new(operation)],
             global_passes: 1,
+            focus_step_mm: 0.0,
             camera_pattern: None,
         }
     }
@@ -740,6 +789,7 @@ impl Layer {
         self.is_tool_layer = true;
         self.entries = vec![CutEntry::tool_marker()];
         self.global_passes = 1;
+        self.focus_step_mm = 0.0;
     }
 
     /// M4 Sort Cuts Last heuristic: higher score → sorts later (more cut-like).
@@ -1109,6 +1159,51 @@ mod tests {
                 .get("global_passes")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_focus_step_defaults_to_none_and_is_not_written_until_set() {
+        let mut layer = Layer::new("Mark", OperationType::Line);
+        let value = serde_json::to_value(&layer).unwrap();
+        assert!(value.get("focus_step_mm").is_none());
+        // A file from before the setting loads without a step.
+        assert_eq!(
+            serde_json::from_value::<Layer>(value)
+                .unwrap()
+                .focus_step_mm,
+            0.0
+        );
+        layer.focus_step_mm = 0.05;
+        let json = serde_json::to_string(&layer).unwrap();
+        assert!(json.contains("\"focus_step_mm\":0.05"));
+        assert_eq!(
+            serde_json::from_str::<Layer>(&json).unwrap().focus_step_mm,
+            0.05
+        );
+        layer.canonicalize_tool_layer();
+        assert_eq!(layer.focus_step_mm, 0.0);
+        let patch: LayerPatch = serde_json::from_str(r#"{"focus_step_mm":0.1}"#).unwrap();
+        assert_eq!(patch.focus_step_mm, Some(0.1));
+    }
+
+    #[test]
+    fn a_focus_step_is_held_to_its_range_and_to_the_total_travel() {
+        for step in [0.0, 0.02, FOCUS_STEP_MAX_MM] {
+            assert!(validate_focus_step(step).is_ok());
+        }
+        for step in [-0.01, 1.01, f64::NAN, f64::INFINITY] {
+            let error = validate_focus_step(step).unwrap_err();
+            assert!(error.contains("[focus_step_invalid]"), "{error}");
+        }
+        // 101 rounds of 0.1 mm lower the focus by 10 mm, the furthest allowed.
+        assert!(validate_focus_travel(0.1, 101).is_ok());
+        assert!(validate_focus_travel(1.0, 11).is_ok());
+        assert!(validate_focus_travel(1.0, 1).is_ok());
+        for (step, rounds) in [(0.1, 102), (1.0, 12), (0.05, 500)] {
+            let error = validate_focus_travel(step, rounds).unwrap_err();
+            assert!(error.contains("[focus_step_too_far]"), "{error}");
+        }
+        assert!(validate_focus_travel(0.0, 500).is_ok());
     }
 
     #[test]

@@ -119,6 +119,7 @@ impl BslJobGroup {
             calls.push(call);
         }
         Ok(BslJobGroup {
+            lift_pulses: self.lift_pulses,
             source_id: self.source_id,
             source_kind: self.source_kind,
             focus: self.focus,

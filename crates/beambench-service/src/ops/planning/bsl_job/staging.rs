@@ -47,7 +47,14 @@ impl PreparedBslRun {
     ) -> ServiceResult<Self> {
         let settings = super::super::galvo_job_settings(project, profile)?;
         let grids = read_source_grids(&artwork_area(area, profile)?)?;
-        let paths = paths_from_plan(plan, project, settings, &grids, profile.max_power_percent)?;
+        let paths = paths_from_plan(
+            plan,
+            project,
+            settings,
+            &grids,
+            profile.max_power_percent,
+            profile.focus_step_pulses_per_mm(),
+        )?;
         let job = job_from_paths(paths, profile)?;
         let estimated_secs = job.estimated_secs();
         let job = job.into_sdk_calls()?;
@@ -77,9 +84,15 @@ impl PreparedBslRun {
         })
     }
 
-    /// Run time of the lists as the board runs them, settling delays included.
+    /// Run time of the lists as the board runs them, settling delays
+    /// included, and of the focus lift's moves between them.
     pub(crate) fn estimated_secs(&self) -> f64 {
         self.estimated_secs
+    }
+
+    /// Whether the job moves the focus lift.
+    pub(crate) fn moves_lift(&self) -> bool {
+        self.job.groups.iter().any(|group| group.lift_pulses != 0)
     }
 
     pub(crate) fn fiber_start_us(&self) -> Option<u16> {
@@ -178,6 +191,7 @@ impl BslJobGroup<ListCall> {
             self.delay_mode,
             &self.operations,
         )
+        .map(|list| list.with_lift(self.lift_pulses))
         .map_err(ServiceError::invalid_input)
     }
 }

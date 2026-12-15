@@ -74,6 +74,8 @@ const RASTER_MODE_DEPTH_MAP = 'depth_map' as const;
 const MAX_PASSES = 50;
 /** Matches the planner's limit. */
 const MAX_GLOBAL_PASSES = 500;
+const MAX_FOCUS_STEP_MM = 1;
+const MAX_FOCUS_TRAVEL_MM = 10;
 const MAX_SUB_LAYERS = 11;
 /** Mockup 5.2: the number box beside each core field label is 118 px wide. */
 const CORE_FIELD_WIDTH = 'w-[118px]';
@@ -443,7 +445,17 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   // Global passes repeat the whole stack on galvo machines. Shown once there
   // is a stack to repeat, and always while the value is in effect.
   const globalPasses = layer.global_passes ?? 1;
-  const showGlobalPasses = features.galvo && (entries.length > 1 || globalPasses > 1);
+  // A focus step lowers the focus after each round, so it lives with them.
+  const focusStep = layer.focus_step_mm ?? 0;
+  const showFocusStep = features.galvo && (features.focusStep || focusStep > 0);
+  const showGlobalPasses = features.galvo && (entries.length > 1 || globalPasses > 1 || showFocusStep);
+  const focusTravel = focusStep * (globalPasses - 1);
+  const focusLength = (mm: number) => `${displayLineInterval(mm, displayUnit)} ${lengthUnitLabel(displayUnit)}`;
+  // The planner refuses to step the focus of a sliced depth engraving it would output.
+  const focusStepBlocked = entries.some((entry) =>
+    entry.output_enabled !== false &&
+    (entry.operation === OPERATION_IMAGE || entry.operation === OPERATION_FILL) &&
+    entry.raster_settings?.mode === RASTER_MODE_DEPTH_MAP);
   return (
     <div className="flex flex-col gap-2">
       {entries.length > 1 && (
@@ -464,6 +476,38 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
             <span className="text-hint text-bb-text-muted" data-testid="sub-layer-global-passes-hint">
               {t('panels.sub_layer_stack.global_passes_hint', { total: globalPasses })}
             </span>
+          )}
+          {showFocusStep && (
+            <>
+              <NumberInput commit="blur"
+                label={labelWithUnit(t('panels.sub_layer_stack.focus_step'), lengthUnitLabel(displayUnit))}
+                value={displayLineInterval(focusStep, displayUnit)}
+                min={0} max={displayLineInterval(MAX_FOCUS_STEP_MM, displayUnit)}
+                step={lengthStep(displayUnit, 0.01, 0.0005)}
+                disabled={focusStepBlocked && focusStep === 0}
+                inputWidthClassName={CORE_FIELD_WIDTH}
+                testId="sub-layer-focus-step"
+                onChange={(value) => void updateLayer(layer.id, {
+                  focus_step_mm: value <= 0 ? 0 : lineIntervalToMm(value, displayUnit, 0.001, MAX_FOCUS_STEP_MM),
+                })} />
+              {(focusStep > 0 || focusStepBlocked) && (
+                <span
+                  className={`text-hint ${features.focusStep && focusTravel > MAX_FOCUS_TRAVEL_MM + 1e-9
+                    ? 'text-bb-warning-fg' : 'text-bb-text-muted'}`}
+                  data-testid="sub-layer-focus-step-hint">
+                  {!features.focusStep ? t('panels.sub_layer_stack.focus_step_unavailable_hint')
+                    : focusStepBlocked ? t('panels.sub_layer_stack.focus_step_depth_hint')
+                    : globalPasses < 2 ? t('panels.sub_layer_stack.focus_step_rounds_hint')
+                      : focusTravel > MAX_FOCUS_TRAVEL_MM + 1e-9
+                        ? t('panels.sub_layer_stack.focus_step_too_far_hint', {
+                          total: focusLength(focusTravel), limit: focusLength(MAX_FOCUS_TRAVEL_MM),
+                        })
+                        : t('panels.sub_layer_stack.focus_step_hint', {
+                          step: focusLength(focusStep), total: focusLength(focusTravel),
+                        })}
+                </span>
+              )}
+            </>
           )}
         </div>
       )}

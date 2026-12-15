@@ -532,6 +532,7 @@ export function MaterialLibrary() {
               power_percent: entry.power_percent,
               passes: entry.vector_settings?.passes ?? entry.raster_settings?.passes ?? 1,
               ...((layer.global_passes ?? 1) > 1 && { global_passes: layer.global_passes }),
+              ...((layer.focus_step_mm ?? 0) > 0 && { focus_step_mm: layer.focus_step_mm }),
               notes: '',
               category: '',
             }, layer.entries.map(e => pinSource(e, profile))));

@@ -225,7 +225,7 @@ pub struct ServiceContext {
     /// Broadcast channel for pushing events to WebSocket clients.
     pub events: broadcast::Sender<String>,
     /// Monotonic event sequence for websocket consumers.
-    pub event_seq: AtomicU64,
+    pub event_seq: Arc<AtomicU64>,
     /// Ring-style log buffer (capped at [`LOG_BUFFER_CAP`] entries).
     pub log_buffer: Mutex<VecDeque<String>>,
     /// Recent WARN/ERROR entries (capped at [`ACTIVE_ERRORS_CAP`] entries).
@@ -347,7 +347,7 @@ impl ServiceContext {
             last_terminal_job: Mutex::new(None),
             frame_diagnostics: Mutex::new(VecDeque::new()),
             events: tx,
-            event_seq: AtomicU64::new(0),
+            event_seq: Arc::new(AtomicU64::new(0)),
             log_buffer: Mutex::new(VecDeque::new()),
             active_errors: Mutex::new(VecDeque::new()),
             connection_events: Mutex::new(VecDeque::new()),
@@ -423,7 +423,7 @@ impl ServiceContext {
             last_terminal_job: Mutex::new(None),
             frame_diagnostics: Mutex::new(VecDeque::new()),
             events: tx,
-            event_seq: AtomicU64::new(0),
+            event_seq: Arc::new(AtomicU64::new(0)),
             log_buffer: Mutex::new(VecDeque::new()),
             active_errors: Mutex::new(VecDeque::new()),
             connection_events: Mutex::new(VecDeque::new()),
@@ -702,6 +702,22 @@ impl ServiceContext {
 
     pub fn event_message(&self, event_type: &str, payload: serde_json::Value) -> String {
         self.build_event(event_type, payload).to_json()
+    }
+
+    /// A way to emit events from a thread that outlives this borrow, with
+    /// ids from the same sequence.
+    pub(crate) fn event_emitter(&self) -> impl Fn(&str, serde_json::Value) + Send + 'static {
+        let events = self.events.clone();
+        let seq = Arc::clone(&self.event_seq);
+        move |event_type, payload| {
+            let event = ServiceEventEnvelope {
+                id: seq.fetch_add(1, Ordering::Relaxed) + 1,
+                event_type: event_type.to_string(),
+                timestamp: crate::events::timestamp(),
+                payload,
+            };
+            let _ = events.send(event.to_json());
+        }
     }
 
     pub fn emit_event(&self, event_type: &str, payload: serde_json::Value) {
@@ -1179,7 +1195,9 @@ impl ServiceContext {
             // application. Legacy presets below retain their partial-update behavior.
             // The recipe's global passes come with it, including back to 1.
             beambench_core::validate_global_passes(preset.global_passes)?;
+            beambench_core::validate_focus_step(preset.focus_step_mm)?;
             layer.global_passes = preset.global_passes;
+            layer.focus_step_mm = preset.focus_step_mm;
             layer.entries = preset
                 .entries
                 .into_iter()
@@ -2001,6 +2019,7 @@ mod tests {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let preset = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: Uuid::new_v4(),
             name: "Plywood".to_string(),
             material: "Plywood".to_string(),
@@ -2047,6 +2066,7 @@ mod tests {
         let id = Uuid::new_v4();
         let preset1 = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id,
             name: "Old Name".to_string(),
             material: "Wood".to_string(),
@@ -2082,6 +2102,7 @@ mod tests {
 
         let preset2 = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id,
             name: "New Name".to_string(),
             material: "Wood".to_string(),
@@ -2317,6 +2338,7 @@ mod tests {
 
         let preset = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: Uuid::new_v4(),
             name: "Acrylic".to_string(),
             material: "Acrylic".to_string(),
@@ -2387,6 +2409,26 @@ mod tests {
         apply(recipe(1), &mut project).unwrap();
         assert_eq!(project.layers[0].global_passes, 1);
         assert!(apply(recipe(0), &mut project).is_err());
+        // The focus step travels with the recipe in the same way.
+        let stepped = |focus_step_mm| MaterialPreset {
+            focus_step_mm,
+            ..recipe(20)
+        };
+        apply(stepped(0.05), &mut project).unwrap();
+        assert_eq!(project.layers[0].focus_step_mm, 0.05);
+        apply(MaterialPreset::default(), &mut project).unwrap();
+        assert_eq!(project.layers[0].focus_step_mm, 0.05);
+        apply(recipe(20), &mut project).unwrap();
+        assert_eq!(project.layers[0].focus_step_mm, 0.0);
+        assert!(apply(stepped(1.5), &mut project).is_err());
+        let saved = serde_json::to_value(stepped(0.05)).unwrap();
+        assert_eq!(saved["focus_step_mm"], 0.05);
+        assert!(
+            serde_json::to_value(recipe(20))
+                .unwrap()
+                .get("focus_step_mm")
+                .is_none()
+        );
     }
 
     #[test]
@@ -2403,6 +2445,7 @@ mod tests {
 
         let preset = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: Uuid::new_v4(),
             name: "Diagonal Raster".to_string(),
             material: "Birch".to_string(),
@@ -2473,6 +2516,7 @@ mod tests {
 
         let preset = MaterialPreset {
             global_passes: 1,
+            focus_step_mm: 0.0,
             id: Uuid::new_v4(),
             name: "Primary Only".to_string(),
             material: "Acrylic".to_string(),

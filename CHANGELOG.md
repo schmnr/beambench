@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- On the Gweike G3 Ultra, galvo layers have a Focus step per round setting
+  beside Global passes. After each round the lift lowers the focus toward the
+  material by that amount, up to 1 mm a round and 10 mm in a job, so deep
+  engraving and cutting stay in focus as material is removed. The laser is
+  off while the lift moves, and the lift returns to its starting height when
+  the job finishes or is stopped. After a failed job or Emergency Stop the
+  lift stays where it is and Beam Bench says how far below the start it
+  stands. The step is saved in projects, material presets and copied layer
+  settings, and the time estimate includes the lift moves. It needs a
+  calibrated lift and cannot be combined with 3D Sliced. Other lasers ignore
+  it. Not yet confirmed on a physical laser.
 - Galvo sub-layers have Wait before and Wait after boxes in the Timing
   group, from 0 to 60 seconds. The laser is off and the mirrors hold still
   during a wait, which gives smoke time to clear or the material time to

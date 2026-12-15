@@ -27,12 +27,12 @@ const LIFT_AXIS: u8 = 1;
 /// Pulses per second at the start and at full speed, and the time to get
 /// from one to the other. The values of the Windows driver.
 const START_SPEED: u16 = 800;
-const RUN_SPEED: u16 = 3200;
+pub(super) const RUN_SPEED: u16 = 3200;
 const RAMP_MS: u8 = 100;
 /// The pulses the ramp takes. The record carries the number, and a step must
 /// have room for a ramp at each end.
 const RAMP_PULSES: u16 = 200;
-const LARGEST_STEP: u32 = 6400;
+pub(super) const LARGEST_STEP: u32 = 6400;
 
 /// One reply to the axis request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +57,21 @@ impl AxisReply {
             positions: [word(18), word(22)],
             flags: (frame[46], frame[48]),
         })
+    }
+
+    /// A reply as the controller gives it for both counters, for tests of
+    /// what moves the lift.
+    #[cfg(test)]
+    pub(super) fn for_test(positions: [u32; 2], moving: bool) -> Self {
+        let first = if moving {
+            KNOWN_FLAGS.0 | LIFT_MOVING
+        } else {
+            KNOWN_FLAGS.0
+        };
+        Self {
+            positions,
+            flags: (first, KNOWN_FLAGS.1),
+        }
     }
 
     /// Whether the lift is at rest. A state that was never compared with the
@@ -203,6 +218,53 @@ pub(super) fn step(
         (Err(error), Ok(_)) => Err(error),
         (Err(error), Err(stop)) => Err(format!("{error} Lift stop unconfirmed: {stop}")),
     }
+}
+
+/// The smallest and largest move one step can make, in pulses.
+pub(super) const SMALLEST_STEP: u32 = 2 * RAMP_PULSES as u32;
+
+/// The lift's counter, read on an idle controller with the lift at rest.
+pub(super) fn position(controller: &mut impl LiftController) -> Result<u32, String> {
+    idle(controller)?;
+    let reply = controller.axes()?;
+    if !reply.lift_stopped()? {
+        return Err("The lift is moving.".into());
+    }
+    Ok(reply.positions[usize::from(LIFT_AXIS)])
+}
+
+/// Bring the lift to `target` on its counter, in as few equal steps as the
+/// largest step allows. Returns how many pulses are left to `target`: a
+/// distance smaller than the smallest step cannot be sent and is left.
+pub(super) fn move_to(
+    controller: &mut impl LiftController,
+    target: u32,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<i32, String> {
+    loop {
+        let now = position(controller)?;
+        let left = i32::try_from(i64::from(target) - i64::from(now))
+            .map_err(|_| "G3 lift target is out of reach.".to_owned())?;
+        let size = left.unsigned_abs();
+        if size < SMALLEST_STEP {
+            return Ok(left);
+        }
+        let steps = size.div_ceil(LARGEST_STEP);
+        let pulses = (size / steps) as i32 * left.signum();
+        step(controller, LIFT_AXIS, pulses, cancelled)?;
+    }
+}
+
+/// Move the lift by `pulses` from where it is. See [`move_to`].
+pub(super) fn move_by(
+    controller: &mut impl LiftController,
+    pulses: i32,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<i32, String> {
+    let target = position(controller)?
+        .checked_add_signed(pulses)
+        .ok_or("G3 lift position would overflow its counter.")?;
+    move_to(controller, target, cancelled)
 }
 
 #[cfg(test)]
@@ -364,6 +426,72 @@ mod tests {
         assert_eq!(board.log.last().unwrap(), "stop");
         // The lift stayed where Stop found it.
         assert_ne!(board.positions[1], 0x4000_0000 + 6400);
+    }
+
+    /// The pulses of every step a board was sent, signed.
+    fn steps(board: &Board) -> Vec<i32> {
+        board
+            .log
+            .iter()
+            .filter(|entry| entry.len() == 72)
+            .map(|entry| {
+                let pulses = i32::from_str_radix(&entry[36..40], 16).unwrap();
+                if &entry[20..22] == "02" {
+                    pulses
+                } else {
+                    -pulses
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_long_move_is_made_in_equal_steps_that_the_lift_can_take() {
+        const START: u32 = 0x4000_0000;
+        for (pulses, expected) in [
+            (640, vec![640]),
+            (-6400, vec![-6400]),
+            (6500, vec![3250, 3250]),
+            (-12800, vec![-6400, -6400]),
+            (12801, vec![4267, 4267, 4267]),
+            (64000, vec![6400; 10]),
+        ] {
+            let mut board = Board::new();
+            let left = move_by(&mut board, pulses, &|| false).unwrap();
+            assert_eq!(steps(&board), expected, "{pulses}");
+            assert_eq!(left, 0);
+            assert_eq!(
+                i64::from(board.positions[1]) - i64::from(START),
+                i64::from(pulses)
+            );
+            assert!(
+                steps(&board)
+                    .iter()
+                    .all(|step| (400..=6400).contains(&step.unsigned_abs()))
+            );
+        }
+    }
+
+    #[test]
+    fn a_distance_too_small_to_send_is_left_and_reported() {
+        for pulses in [0, 399, -399] {
+            let mut board = Board::new();
+            assert_eq!(move_by(&mut board, pulses, &|| false).unwrap(), pulses);
+            assert!(board.log.is_empty());
+        }
+        // A move that was stopped part way is finished from where it is.
+        let mut board = Board::new();
+        let reads = Cell::new(0);
+        let stopped = || {
+            reads.set(reads.get() + 1);
+            reads.get() > 3
+        };
+        assert!(move_by(&mut board, 6400, &stopped).is_err());
+        let moved = board.positions[1] - 0x4000_0000;
+        assert!(moved > 0 && moved < 6400, "{moved}");
+        let left = move_to(&mut board, 0x4000_0000, &|| false).unwrap();
+        assert!(left.unsigned_abs() < SMALLEST_STEP);
+        assert_eq!(i64::from(board.positions[1]) + i64::from(left), 0x4000_0000);
     }
 
     #[test]

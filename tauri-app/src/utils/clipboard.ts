@@ -131,6 +131,7 @@ async function objectsForPaste(
         created.id,
         template.entries.map(cutEntryTemplate),
         template.global_passes ?? 1,
+        template.focus_step_mm ?? 0,
       );
     }
 

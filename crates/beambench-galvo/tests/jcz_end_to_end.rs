@@ -149,10 +149,12 @@ fn framing_a_job_outline_never_fires() {
     let settings = fiber_profile(110.0, 110.0);
     let outline = GalvoProgram {
         waits: Vec::new(),
+        focus_step_problem: None,
         params: Vec::new(),
         strokes: vec![GalvoStroke {
             kind: GalvoStrokeKind::Trace,
             z_offset_mm: 0.0,
+            focus_drop_mm: 0.0,
             points: [
                 (20.0, 20.0),
                 (90.0, 20.0),
@@ -323,4 +325,34 @@ fn global_passes_mark_the_whole_job_once_per_round() {
     let once = marks(1);
     assert!(once > 0);
     assert_eq!(marks(3), once * 3);
+}
+
+#[test]
+fn a_focus_step_changes_nothing_a_jcz_laser_is_sent() {
+    // These lasers have no focus axis: the step travels with the project and
+    // the packets stay the ones they always were.
+    let job = |focus_step_mm: f64| {
+        let mut project =
+            beambench_project::persistence::load_project_from_bytes(FIXTURES[2].1).unwrap();
+        for layer in &mut project.layers {
+            layer.global_passes = 3;
+            layer.focus_step_mm = focus_step_mm;
+        }
+        let input = beambench_planner::PlannerInput::with_defaults()
+            .with_depth_map_output(beambench_planner::DepthMapOutput::Galvo);
+        let plan = beambench_planner::build_plan_with_input(&project, &input).unwrap();
+        let settings = fiber_profile(
+            project.workspace.bed_width_mm,
+            project.workspace.bed_height_mm,
+        );
+        let program = lower_plan_to_galvo(&plan, &project.layers, &settings).unwrap();
+        let list =
+            compile_galvo_program(&program, &settings, &GalvoCompileConfig::default()).unwrap();
+        (jcz_job(&list, &settings), list)
+    };
+    let (plain, plain_list) = job(0.0);
+    let (stepped, stepped_list) = job(0.1);
+    assert!(!plain.packets.is_empty());
+    assert_eq!(stepped_list, plain_list);
+    assert_eq!(stepped, plain);
 }

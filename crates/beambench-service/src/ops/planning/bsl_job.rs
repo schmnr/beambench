@@ -108,8 +108,34 @@ impl BslJobPlan {
                 micros += off + mark_end;
             }
         }
-        micros / 1.0e6
+        micros / 1.0e6 + lift_secs(self.groups.iter().map(|group| group.lift_pulses))
     }
+}
+
+/// How long the focus lift takes to visit `positions` in order from where it
+/// starts: each step at the lift's full speed, plus the stops around it.
+pub(crate) fn lift_secs(positions: impl Iterator<Item = i32>) -> f64 {
+    use beambench_galvo::bsl::native::{LARGEST_LIFT_STEP, LIFT_PULSES_PER_SECOND};
+    let mut at = 0_i32;
+    let mut seconds = 0.0;
+    for position in positions {
+        let pulses = position.abs_diff(at);
+        if pulses > 0 {
+            let steps = pulses.div_ceil(LARGEST_LIFT_STEP);
+            seconds += f64::from(pulses) / f64::from(LIFT_PULSES_PER_SECOND) + f64::from(steps);
+        }
+        at = position;
+    }
+    seconds
+}
+
+#[test]
+fn lift_moves_add_their_travel_and_a_second_a_step() {
+    assert_eq!(lift_secs([0, 0, 0].into_iter()), 0.0);
+    // 0.1 mm three times, then back up 0.3 mm: four steps and 1.2 s of travel.
+    assert!((lift_secs([640, 1280, 1920, 0].into_iter()) - 5.2).abs() < 1e-9);
+    // 2 mm in one go takes two steps.
+    assert!((lift_secs([12800].into_iter()) - 6.0).abs() < 1e-9);
 }
 
 #[derive(Debug, Serialize)]
@@ -131,8 +157,17 @@ fn fiber_oscillator_plan(
     warnings: &mut Vec<PlanWarning>,
 ) -> Option<FiberOscillatorPlan> {
     // The traced factory lifecycle covers one fiber source with leakType 0.
-    // Source transitions and the other leak modes use different paths.
-    let [group] = groups else { return None };
+    // Source transitions and the other leak modes use different paths. A
+    // job holds more than one list only where the focus lift moves between
+    // them: each list is then that whole lifecycle, run one after another.
+    let (group, rest) = groups.split_first()?;
+    if rest.iter().any(|other| other.source_id != group.source_id)
+        || groups
+            .windows(2)
+            .any(|pair| pair[0].lift_pulses == pair[1].lift_pulses)
+    {
+        return None;
+    }
     let timing = group.g3_mo_timing?;
     if timing.leak_type != Some(0) {
         return None;
@@ -191,6 +226,10 @@ impl BslJobPlan {
 
 #[derive(Debug, Serialize)]
 pub struct BslJobGroup<Op = BslJobStep> {
+    /// Where the focus lift stands for this list, in pulses from where it
+    /// stood at the start of the job.
+    #[serde(skip_serializing_if = "is_zero_lift")]
+    pub lift_pulses: i32,
     pub source_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub focus: Option<BslFocusSetting>,
@@ -209,6 +248,10 @@ pub struct BslJobGroup<Op = BslJobStep> {
     pub operations: Vec<Op>,
     #[serde(skip)]
     pen_pulses: Option<G3PenPulseDefaults>,
+}
+
+fn is_zero_lift(pulses: &i32) -> bool {
+    *pulses == 0
 }
 
 impl<Op> BslJobGroup<Op> {
@@ -301,9 +344,15 @@ pub(super) fn depth_preview_seconds(
     project: &Project,
     profile: &MachineProfile,
 ) -> ServiceResult<Option<f64>> {
+    // Lift moves are part of the job's time and are known only to the lists.
+    let steps_focus = profile.focus_step_pulses_per_mm().is_some()
+        && project
+            .layers
+            .iter()
+            .any(|layer| layer.enabled && layer.focus_step_mm != 0.0 && layer.global_passes > 1);
     if !profile.firmware_type.eq_ignore_ascii_case("bsl")
         || !plan.failed_entries.is_empty()
-        || !plan.has_depth_passes()
+        || !(plan.has_depth_passes() || steps_focus)
     {
         return Ok(None);
     }
@@ -488,7 +537,9 @@ pub(in crate::ops) fn check_bsl_job_instructions(
         let startup = prepared.fiber_start_us();
         beambench_galvo::bsl::staging::validate_marking_job(&groups, startup)
             .map_err(ServiceError::invalid_input)?;
-        Ok(if startup.is_some() {
+        Ok(if startup.is_some() && groups.len() > 1 {
+            "MOPA fiber lists with a focus lift move between them. Start and Stop require a controller acknowledgement for oscillator shutdown after every list."
+        } else if startup.is_some() {
             "Single MOPA fiber group. Start and Stop require a controller acknowledgement for oscillator shutdown."
         } else {
             "All selected marking groups use the blue PWM diode."
@@ -685,6 +736,7 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             .and_then(|galvo| galvo.source(&g.source_id))
             .map(|(_, source)| source);
         groups.push(BslJobGroup {
+            lift_pulses: g.lift_pulses,
             pen_pulses: source.and_then(|source| source.g3_pen_pulses),
             g3_laser_mode: source.and_then(|source| source.g3_laser_mode),
             g3_mo_timing: source
@@ -1162,6 +1214,148 @@ mod tests {
         assert!(round_secs > 0.0);
         assert!((thrice.estimated_secs() - twice.estimated_secs() - round_secs).abs() < 1e-6);
         assert!(thrice.pass_markers().is_empty());
+    }
+
+    /// Three rounds of `layer` on a fiber G3, with or without a lift that
+    /// can move during a job.
+    fn try_three_rounds(
+        layer: &beambench_core::Layer,
+        lift: bool,
+    ) -> ServiceResult<(PreparedBslRun, MachineProfile)> {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_g3(temp.path());
+        profile.firmware_type = "bsl".into();
+        let galvo = profile.galvo.as_mut().unwrap();
+        galvo.sources[0].g3_mo_timing = Some(G3MasterOscillatorTiming {
+            open_us: 8000,
+            close_us: 0,
+            leak_type: Some(0),
+        });
+        if lift {
+            galvo.g3_z_axis_index = Some(1);
+            galvo.g3_lift_half_mm_pulses = Some(-3200);
+        }
+        let (project, plan) = depth_plan(layer, vec![hatch(layer, None); 3]);
+        let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area))?;
+        Ok((run, profile))
+    }
+
+    fn three_rounds(layer: &beambench_core::Layer, lift: bool) -> (PreparedBslRun, MachineProfile) {
+        try_three_rounds(layer, lift).unwrap()
+    }
+
+    #[test]
+    fn a_focus_step_the_lift_cannot_make_is_refused_only_where_the_lift_would_move() {
+        let mut layer = depth_layer();
+        layer.global_passes = 3;
+        // Out of range: only a hand-edited project can carry it.
+        layer.focus_step_mm = 6.0;
+        let error = try_three_rounds(&layer, true).err().unwrap().to_string();
+        assert!(error.contains("[focus_step_invalid]"), "{error}");
+        // A laser that ignores the step runs the job it always ran.
+        layer.focus_step_mm = 0.0;
+        let (plain, _) = three_rounds(&layer, false);
+        layer.focus_step_mm = 6.0;
+        let (ignored, _) = three_rounds(&layer, false);
+        assert_eq!(
+            serde_json::to_string(&ignored.job.groups).unwrap(),
+            serde_json::to_string(&plain.job.groups).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_focus_step_splits_the_rounds_into_lists_with_the_lift_lower_for_each() {
+        let mut layer = depth_layer();
+        layer.global_passes = 3;
+        let (plain, _) = three_rounds(&layer, true);
+        let lists = |run: &PreparedBslRun| serde_json::to_string(&run.job.groups).unwrap();
+        assert_eq!(plain.job.groups.len(), 1);
+        assert!(!plain.moves_lift());
+
+        layer.focus_step_mm = 0.1;
+        let (stepped, _) = three_rounds(&layer, true);
+        assert_eq!(
+            stepped
+                .job
+                .groups
+                .iter()
+                .map(|group| group.lift_pulses)
+                .collect::<Vec<_>>(),
+            [0, 640, 1280]
+        );
+        assert!(stepped.moves_lift());
+        // Every list is a whole fiber job of its own, and the set can be sent.
+        assert!(stepped.fiber_start_us().is_some());
+        let sequence = stepped.sequence().unwrap();
+        beambench_galvo::bsl::staging::validate_marking_job(&sequence, stepped.fiber_start_us())
+            .unwrap();
+        // The marks are the same; only the two lift moves take longer.
+        let marks = |run: &PreparedBslRun| {
+            run.job
+                .groups
+                .iter()
+                .flat_map(|group| &group.operations)
+                .filter(|call| matches!(call, ListCall::NMarkAbs { .. }))
+                .count()
+        };
+        assert_eq!(marks(&stepped), marks(&plain));
+        assert!(
+            stepped.estimated_secs()
+                > plain.estimated_secs() + lift_secs([640, 1280].into_iter()) - 0.5
+        );
+
+        // No step, or a laser whose lift cannot move during a job: the job
+        // is the one it always was.
+        layer.focus_step_mm = 0.0;
+        let (zero, _) = three_rounds(&layer, true);
+        assert_eq!(lists(&zero), lists(&plain));
+        assert_eq!(zero.estimated_secs(), plain.estimated_secs());
+        layer.focus_step_mm = 0.1;
+        let (no_lift, _) = three_rounds(&layer, false);
+        assert_eq!(lists(&no_lift), lists(&plain));
+        assert!(!no_lift.moves_lift());
+    }
+
+    #[test]
+    fn a_small_focus_step_moves_the_lift_only_when_enough_has_added_up() {
+        let mut layer = depth_layer();
+        layer.global_passes = 3;
+        // 0.04 mm a round is 256 pulses: the lift first moves for round three.
+        layer.focus_step_mm = 0.04;
+        let (run, _) = three_rounds(&layer, true);
+        assert_eq!(
+            run.job
+                .groups
+                .iter()
+                .map(|group| group.lift_pulses)
+                .collect::<Vec<_>>(),
+            [0, 512]
+        );
+    }
+
+    #[test]
+    fn the_preview_time_of_a_focus_stepping_job_includes_its_lift_moves() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_g3(temp.path());
+        profile.firmware_type = "bsl".into();
+        let galvo = profile.galvo.as_mut().unwrap();
+        galvo.g3_area_profile = Some(area.to_string_lossy().into_owned());
+        galvo.g3_z_axis_index = Some(1);
+        galvo.g3_lift_half_mm_pulses = Some(-3200);
+        let mut layer = depth_layer();
+        layer.global_passes = 3;
+        let (project, plan) = depth_plan(&layer, vec![hatch(&layer, None); 3]);
+        assert_eq!(
+            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            None
+        );
+        layer.focus_step_mm = 0.1;
+        let (project, plan) = depth_plan(&layer, vec![hatch(&layer, None); 3]);
+        let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, None).unwrap();
+        assert_eq!(
+            depth_preview_seconds(&plan, &project, &profile).unwrap(),
+            Some(run.estimated_secs())
+        );
     }
 
     #[test]

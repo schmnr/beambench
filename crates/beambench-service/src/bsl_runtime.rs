@@ -30,6 +30,11 @@ struct WaitOwner {
     busy: Arc<AtomicBool>,
     /// Set while the controller holds a job that Pause asked it to hold.
     paused: Arc<AtomicBool>,
+    /// Set once a job is over and its worker is bringing the focus lift back
+    /// to where it stood when the job started.
+    returning_lift: Arc<AtomicBool>,
+    /// Stop asks the worker to leave the lift where it is.
+    leave_lift: Arc<AtomicBool>,
 }
 
 /// Whether a G3 job can be paused. The controller's pause has only been
@@ -143,6 +148,8 @@ pub(crate) fn preview_frame(
             frame_idle: Some(frame_idle),
             busy: Arc::new(AtomicBool::new(true)),
             paused: Arc::default(),
+            returning_lift: Arc::default(),
+            leave_lift: Arc::default(),
         });
         board.cover_trial = None;
         board.previous_inputs = None;
@@ -353,6 +360,8 @@ pub fn check_stop(ctx: &ServiceContext, generation: u64) -> ServiceResult<sdk::W
             frame_idle: None,
             busy: Arc::clone(&busy),
             paused: Arc::default(),
+            returning_lift: Arc::default(),
+            leave_lift: Arc::default(),
         });
         session.port_path.clone()
     };
@@ -403,6 +412,11 @@ impl BslStatusSession {
     pub(crate) fn disconnect(&mut self) -> Result<(), String> {
         self.reap_wait();
         if self.wait.is_some() || self.marking_started {
+            self.stop()?;
+        }
+        if self.wait.is_some() {
+            // The job is over and its focus lift is on its way back. A
+            // closed connection cannot move it: leave it where it is.
             self.stop()?;
         }
         if let Some(mut connection) = self.connection.take() {
@@ -525,15 +539,30 @@ impl BslStatusSession {
         self.cover_trial = None;
         self.board = None;
         if let Some(wait) = &self.wait {
+            // A Stop while the lift returns is for the lift.
+            let was_returning = wait.returning_lift.load(Ordering::Acquire);
+            if was_returning {
+                wait.leave_lift.store(true, Ordering::Release);
+            }
             let _ = wait.cancel.send(());
-            if matches!(
-                wait.released.recv_timeout(Duration::from_secs(2)),
+            let asked = Instant::now();
+            while matches!(
+                wait.released.recv_timeout(Duration::from_millis(10)),
                 Err(mpsc::RecvTimeoutError::Timeout)
             ) {
-                return Err(
-                    "The running G3 check has not released the controller. Stop unconfirmed."
-                        .into(),
-                );
+                if !was_returning && wait.returning_lift.load(Ordering::Acquire) {
+                    // The job this Stop was for is over, with the controller
+                    // idle and the laser off. Its worker keeps the
+                    // connection while it brings the focus lift back up.
+                    self.marking_started = false;
+                    return Ok(());
+                }
+                if asked.elapsed() >= Duration::from_secs(2) {
+                    return Err(
+                        "The running G3 check has not released the controller. Stop unconfirmed."
+                            .into(),
+                    );
+                }
             }
             if let Some(idle) = wait.frame_idle.as_ref().and_then(|rx| rx.try_recv().ok()) {
                 self.wait = None;
@@ -692,6 +721,8 @@ mod tests {
             frame_idle: None,
             busy: Arc::clone(&busy),
             paused: Arc::clone(&paused),
+            returning_lift: Arc::default(),
+            leave_lift: Arc::default(),
         });
         session.poll().unwrap();
         assert_eq!(session.state().0, SessionState::Validating);

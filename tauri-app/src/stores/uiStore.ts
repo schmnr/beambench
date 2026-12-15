@@ -210,7 +210,13 @@ interface UiStoreState {
   layerSettingsClipboard: CutEntryTemplate[] | null;
   /** Global passes of the layer the settings were copied from. */
   layerSettingsGlobalPasses: number | null;
-  setLayerSettingsClipboard: (entries: CutEntryTemplate[] | null, globalPasses?: number | null) => void;
+  /** Focus step of that layer, in mm. */
+  layerSettingsFocusStep: number | null;
+  setLayerSettingsClipboard: (
+    entries: CutEntryTemplate[] | null,
+    globalPasses?: number | null,
+    focusStep?: number | null,
+  ) => void;
 
   // M4: transient flash highlight on the canvas. Set by projectStore.flashLayer; auto-clears
   // after FLASH_DURATION_MS.
@@ -545,6 +551,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   hasClipboard: false,
   layerSettingsClipboard: null,
   layerSettingsGlobalPasses: null,
+  layerSettingsFocusStep: null,
   flashedLayerId: null,
   showLastPosition: false,
   lockAspect: false,
@@ -1457,8 +1464,12 @@ export const useUiStore = create<UiStoreState>((set) => ({
 
   setHasClipboard: (has) => set({ hasClipboard: has }),
 
-  setLayerSettingsClipboard: (entries, globalPasses = null) =>
-    set({ layerSettingsClipboard: entries, layerSettingsGlobalPasses: entries ? globalPasses : null }),
+  setLayerSettingsClipboard: (entries, globalPasses = null, focusStep = null) =>
+    set({
+      layerSettingsClipboard: entries,
+      layerSettingsGlobalPasses: entries ? globalPasses : null,
+      layerSettingsFocusStep: entries ? focusStep : null,
+    }),
 
   flashLayer: (layerId) => {
     set({ flashedLayerId: layerId });

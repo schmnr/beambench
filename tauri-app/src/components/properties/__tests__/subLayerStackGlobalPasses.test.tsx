@@ -116,7 +116,7 @@ describe('Global passes in copied layer settings', () => {
     useProjectStore.getState().copyLayerSettings('src');
     await useProjectStore.getState().pasteLayerSettings('dst');
     expect(paste).toHaveBeenCalledTimes(1);
-    expect(paste).toHaveBeenCalledWith('dst', expect.any(Array), 20);
+    expect(paste).toHaveBeenCalledWith('dst', expect.any(Array), 20, 0);
   });
 });
 

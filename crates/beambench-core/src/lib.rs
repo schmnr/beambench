@@ -73,8 +73,9 @@ pub use import_pdf::{
 };
 pub use layer::{
     CutEntry, CutEntryId, CutEntryPatch, CutEntryTemplate, DEPTH_LAYERS_MAX, DepthCleanup,
-    GLOBAL_PASSES_MAX, Layer, LayerBatchToggle, LayerId, LayerPatch, OperationType,
-    PatternLayoutTag, RasterSettings, VectorSettings, validate_global_passes,
+    FOCUS_STEP_MAX_MM, FOCUS_STEP_TOTAL_MAX_MM, GLOBAL_PASSES_MAX, Layer, LayerBatchToggle,
+    LayerId, LayerPatch, OperationType, PatternLayoutTag, RasterSettings, VectorSettings,
+    focus_drop_mm, validate_focus_step, validate_focus_travel, validate_global_passes,
 };
 pub use machine_profile::{
     MachineConnectionPreference, MachineProfile, MachineProfileId, MachineProfileSnapshot,

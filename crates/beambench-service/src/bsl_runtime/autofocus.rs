@@ -370,6 +370,8 @@ impl<'a> Run<'a> {
             frame_idle: None,
             busy: Arc::new(AtomicBool::new(true)),
             paused: Arc::default(),
+            returning_lift: Arc::default(),
+            leave_lift: Arc::default(),
         });
         let run = Self {
             ctx,
