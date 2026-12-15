@@ -11,6 +11,7 @@ pub mod feedback;
 pub mod galvo_first_use;
 pub mod imports;
 pub mod job_recovery;
+pub mod laser_catalog;
 pub mod machine;
 pub mod nesting;
 pub mod onboarding;

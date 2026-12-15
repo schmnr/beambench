@@ -769,6 +769,7 @@ dependencies = [
  "keepawake",
  "libc",
  "libloading 0.8.9",
+ "minisign-verify",
  "nusb",
  "regex",
  "reqwest 0.12.28",
