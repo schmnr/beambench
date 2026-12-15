@@ -1,6 +1,7 @@
 import type { MachineProfile } from '../types/machine';
 import { invoke } from './invoke';
 import type {
+  CatalogPreset,
   CatalogRefresh,
   ControllerSetup,
   GalvoSetupRecord,
@@ -70,4 +71,7 @@ export const onboardingService = {
 
   /** Look for a newer signed laser catalog; the copy in use stays usable. */
   refreshLaserCatalog: () => invoke<CatalogRefresh>('laser_catalog_refresh'),
+
+  /** Machine presets published in the laser catalog in use. */
+  catalogPresets: () => invoke<CatalogPreset[]>('laser_catalog_presets'),
 };

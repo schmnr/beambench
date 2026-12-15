@@ -2,10 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { wrapBackendError } from '../../i18n/errors';
 import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
+import { onboardingService } from '../../services/onboardingService';
+import { LASER_CATALOG_UPDATED } from '../../services/laserCatalog';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { openFeedbackReport } from '../../feedbackEvents';
 import type { MachineProfile, MachineProfilePreset, ProfileFieldDiff } from '../../types/machine';
+import type { CatalogPreset } from '../../types/onboarding';
 import { Select } from '../shared/Select';
 import { DIALOG_TONE, DialogButton } from '../shared/DialogPrimitives';
 
@@ -34,6 +37,29 @@ interface MachinePresetPanelProps {
  */
 const GALVO_SETUP_PRESETS = [{ id: 'acmer_pm', name: 'ACMER PM', after: 'acmer_' }] as const;
 
+interface GalvoOption {
+  id: string;
+  name: string;
+  after?: string | null;
+  /** Set for a preset from the laser catalog, which brings its own text. */
+  description?: Record<string, string>;
+}
+
+/** The catalog text in this language, else its base language, else English. */
+function catalogText(text: Record<string, string>, language: string): string {
+  return text[language] ?? text[language.split('-')[0]] ?? text.en ?? '';
+}
+
+/**
+ * Put each galvo laser after the last option whose id starts with its
+ * `after`, or at the end when that matches nothing.
+ */
+function placeGalvo(list: { value: string; label: string }[], galvo: GalvoOption) {
+  const after = galvo.after;
+  const last = after ? list.reduce((found, option, index) => (option.value.startsWith(after) ? index : found), -1) : -1;
+  list.splice(last < 0 ? list.length : last + 1, 0, { value: galvo.id, label: galvo.name });
+}
+
 function formatValue(value: unknown, t: (key: string) => string): string {
   if (value === null || value === undefined) return t('panels.machine.preset.none');
   if (typeof value === 'string') return value === '' ? t('panels.machine.preset.empty') : value;
@@ -49,7 +75,7 @@ export function MachinePresetPanel({
   inSection = false,
   onGalvoSetup,
 }: MachinePresetPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const pushNotification = useNotificationStore((s) => s.push);
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const canShareTest = profileExists && !dirty && activeProfileId === profile.id;
@@ -58,6 +84,25 @@ export function MachinePresetPanel({
   const [diff, setDiff] = useState<ProfileFieldDiff[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [published, setPublished] = useState<CatalogPreset[]>([]);
+  const offersGalvo = !!onGalvoSetup;
+
+  // Galvo lasers published in the laser catalog since this release.
+  useEffect(() => {
+    if (!offersGalvo) return undefined;
+    let cancelled = false;
+    const load = () => {
+      void onboardingService.catalogPresets()
+        .then((items) => { if (!cancelled && Array.isArray(items)) setPublished(items); })
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener(LASER_CATALOG_UPDATED, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(LASER_CATALOG_UPDATED, load);
+    };
+  }, [offersGalvo]);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,18 +132,18 @@ export function MachinePresetPanel({
     [presets, selectedPresetId],
   );
 
-  const offersGalvo = !!onGalvoSetup;
-  const selectedGalvo = offersGalvo
-    ? GALVO_SETUP_PRESETS.find((preset) => preset.id === selectedPresetId) ?? null
-    : null;
+  // A catalog preset never replaces one this release knows.
+  const galvoPresets = useMemo<GalvoOption[]>(() => {
+    if (!offersGalvo) return [];
+    const known = new Set<string>([...presets.map((preset) => preset.id), ...GALVO_SETUP_PRESETS.map((galvo) => galvo.id)]);
+    return [...GALVO_SETUP_PRESETS, ...published.filter((preset) => !known.has(preset.id))];
+  }, [offersGalvo, presets, published]);
+  const selectedGalvo = galvoPresets.find((preset) => preset.id === selectedPresetId) ?? null;
   const options = useMemo(() => {
     const list = presets.map((preset) => ({ value: preset.id, label: preset.name }));
-    for (const galvo of offersGalvo ? GALVO_SETUP_PRESETS : []) {
-      const lastOfMake = list.reduce((last, option, index) => (option.value.startsWith(galvo.after) ? index : last), -1);
-      list.splice(lastOfMake + 1, 0, { value: galvo.id, label: galvo.name });
-    }
+    for (const galvo of galvoPresets) placeGalvo(list, galvo);
     return list;
-  }, [presets, offersGalvo]);
+  }, [presets, galvoPresets]);
 
   const disabledReason = !profileExists
     ? t('panels.machine.preset.save_profile_before_applying')
@@ -177,7 +222,9 @@ export function MachinePresetPanel({
             </DialogButton>
           </div>
           <div className="text-hint text-bb-text-muted">
-            {t(`panels.machine.preset.catalog.${selectedGalvo.id}.description`)}
+            {selectedGalvo.description
+              ? catalogText(selectedGalvo.description, i18n.language)
+              : t(`panels.machine.preset.catalog.${selectedGalvo.id}.description`)}
           </div>
         </>}
         {!selectedGalvo && <div className="flex flex-wrap justify-end gap-1.5">

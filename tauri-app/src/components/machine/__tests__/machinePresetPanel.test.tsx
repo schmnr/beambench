@@ -1,8 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MachinePresetPanel } from '../MachinePresetPanel';
+import i18n from '../../../i18n';
 import { machineService } from '../../../services/machineService';
+import { onboardingService } from '../../../services/onboardingService';
 import type { MachineProfile, MachineProfilePreset } from '../../../types/machine';
+import type { CatalogPreset } from '../../../types/onboarding';
 
 vi.mock('../../../services/machineService', () => ({
   machineService: {
@@ -11,7 +14,15 @@ vi.mock('../../../services/machineService', () => ({
     applyMachineProfilePreset: vi.fn(),
   },
 }));
+vi.mock('../../../services/onboardingService', () => ({
+  onboardingService: { catalogPresets: vi.fn(async () => []) },
+}));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+/** A machine preset published in the laser catalog. */
+const published = (id: string, name: string, after: string | null, description: Record<string, string> = {
+  en: `${name} from the catalog.`,
+}): CatalogPreset => ({ id, name, setup: 'bsl', after, description });
 
 const preset = (id: string, name: string) => ({ id, name, description: `${name} description`, advisory_text: null }) as MachineProfilePreset;
 const profile = { id: 'p1', name: 'Bench', preset_id: null } as unknown as MachineProfile;
@@ -71,4 +82,64 @@ it('opens the laser setup even while the profile has unsaved changes', async () 
   expect(screen.queryByText(/Save or discard/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Set up this laser' }));
   expect(onGalvoSetup).toHaveBeenCalledTimes(1);
+});
+
+it('lists a catalog preset after its neighbour and opens galvo setup with its name', async () => {
+  vi.mocked(onboardingService.catalogPresets).mockResolvedValue([published('sample_galvo', 'Sample Galvo', 'acmer_p2')]);
+  const onGalvoSetup = vi.fn();
+  show(onGalvoSetup);
+  await waitFor(() => expect(onboardingService.catalogPresets).toHaveBeenCalled());
+  await waitFor(async () => expect(await optionNames()).toEqual([
+    'ACMER P2 10W', 'Sample Galvo', 'ACMER S2 Pro 36W', 'ACMER PM', 'Ortur LM1',
+  ]));
+  await choose('Sample Galvo');
+  expect(screen.getByText('Sample Galvo from the catalog.')).toBeTruthy();
+  expect(screen.queryByTestId('machine-preset-apply')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Set up this laser' }));
+  expect(onGalvoSetup).toHaveBeenCalledExactlyOnceWith('Sample Galvo');
+});
+
+it('puts a catalog preset with no neighbour at the end', async () => {
+  vi.mocked(onboardingService.catalogPresets).mockResolvedValue([
+    published('first_galvo', 'First Galvo', null), published('second_galvo', 'Second Galvo', 'nothing_'),
+  ]);
+  show(vi.fn());
+  await waitFor(async () => expect(await optionNames()).toEqual([
+    'ACMER P2 10W', 'ACMER S2 Pro 36W', 'ACMER PM', 'Ortur LM1', 'First Galvo', 'Second Galvo',
+  ]));
+});
+
+it('ignores a catalog preset with a built-in id', async () => {
+  vi.mocked(onboardingService.catalogPresets).mockResolvedValue([
+    published('ortur_lm1', 'Not Ortur', null), published('acmer_pm', 'Not ACMER', null),
+  ]);
+  show(vi.fn());
+  await waitFor(() => expect(onboardingService.catalogPresets).toHaveBeenCalled());
+  await act(async () => {});
+  expect(await optionNames()).toEqual(['ACMER P2 10W', 'ACMER S2 Pro 36W', 'ACMER PM', 'Ortur LM1']);
+});
+
+it('lists no catalog presets where no setup can be opened', async () => {
+  vi.mocked(onboardingService.catalogPresets).mockResolvedValue([published('sample_galvo', 'Sample Galvo', null)]);
+  show();
+  await act(async () => {});
+  expect(await optionNames()).toEqual(['ACMER P2 10W', 'ACMER S2 Pro 36W', 'Ortur LM1']);
+});
+
+it('uses the base language, then English, for the description', async () => {
+  vi.mocked(onboardingService.catalogPresets).mockResolvedValue([
+    published('local_galvo', 'Local Galvo', null, { en: 'English text.', pt: 'Texto em português.' }),
+    published('plain_galvo', 'Plain Galvo', null, { en: 'Only English.', de: 'Nur Deutsch.' }),
+  ]);
+  await act(async () => { await i18n.changeLanguage('pt-BR'); });
+  try {
+    show(vi.fn());
+    await waitFor(async () => expect(await optionNames()).toContain('Local Galvo'));
+    await choose('Local Galvo');
+    expect(screen.getByText('Texto em português.')).toBeTruthy();
+    await choose('Plain Galvo');
+    expect(screen.getByText('Only English.')).toBeTruthy();
+  } finally {
+    await act(async () => { await i18n.changeLanguage('en'); });
+  }
 });

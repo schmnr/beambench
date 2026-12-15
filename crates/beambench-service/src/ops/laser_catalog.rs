@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use beambench_buildinfo::APP_VERSION;
-use beambench_common::laser_catalog::{LaserCatalog, parse_laser_catalog};
+use beambench_common::laser_catalog::{CatalogPreset, LaserCatalog, parse_laser_catalog};
 use minisign_verify::{PublicKey, Signature};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -220,6 +220,11 @@ fn current_at(path: Option<&Path>, key: &str, app_version: &str) -> LaserCatalog
         }
         _ => embedded,
     }
+}
+
+/// Machine presets published in the catalog in use.
+pub fn catalog_presets() -> Vec<CatalogPreset> {
+    current_catalog().presets
 }
 
 fn embedded_catalog() -> LaserCatalog {

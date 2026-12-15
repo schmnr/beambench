@@ -209,3 +209,14 @@ export type CatalogRefresh =
   | { status: 'updated'; serial: number }
   | { status: 'unchanged' }
   | { status: 'kept'; reason: string };
+
+/** A machine preset published in the laser catalog. It is set up by galvo laser setup. */
+export interface CatalogPreset {
+  id: string;
+  name: string;
+  setup: 'bsl';
+  /** Listed after the last machine whose id starts with this. */
+  after?: string | null;
+  /** By language code. English is always there. */
+  description: Record<string, string>;
+}

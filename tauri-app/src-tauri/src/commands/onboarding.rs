@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use beambench_common::laser_catalog::CatalogPreset;
 use beambench_common::onboarding::{
     GalvoSetupRecord, LaserFingerprint, LaserNews, OnboardingDossierInput, OnboardingTriageResult,
     RememberedLaser,
@@ -167,6 +168,14 @@ pub async fn laser_catalog_refresh(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// Machine presets published in the laser catalog in use.
+#[tauri::command]
+pub async fn laser_catalog_presets() -> Result<Vec<CatalogPreset>, String> {
+    tokio::task::spawn_blocking(laser_catalog::catalog_presets)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
