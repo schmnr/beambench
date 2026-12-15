@@ -596,7 +596,7 @@ function App() {
     pathObjectId: string;
   } | null>(null);
   const [personalizeTextObjectId, setPersonalizeTextObjectId] = useState<string | null>(null);
-  const [barcodeDialogLayerId, setBarcodeDialogLayerId] = useState<string | null>(null);
+  const [barcodeDialog, setBarcodeDialog] = useState<{ layerId: string; objectId?: string } | null>(null);
   const [nestDialogObjectIds, setNestDialogObjectIds] = useState<string[] | null>(null);
   const [closeToleranceObjectIds, setCloseToleranceObjectIds] = useState<string[] | null>(null);
   const [deleteDuplicatesCount, setDeleteDuplicatesCount] = useState<number | null>(null);
@@ -658,7 +658,7 @@ function App() {
     openCopyAlongPath: (objectIds, pathObjectId) => setCopyAlongPathDialogState({ objectIds: [...objectIds], pathObjectId }),
     openBooleanAssistant: (objectIds: string[]) => setBooleanAssistantObjectIds([...objectIds]),
     openPersonalizeText: setPersonalizeTextObjectId,
-    openBarcode: (layerId: string) => setBarcodeDialogLayerId(layerId),
+    openBarcode: (layerId: string, objectId?: string) => setBarcodeDialog({ layerId, objectId }),
     openNest: (objectIds: string[]) => setNestDialogObjectIds([...objectIds]),
     openCloseSelectedPathsWithTolerance: (objectIds: string[]) => setCloseToleranceObjectIds(objectIds),
     confirmDeleteDuplicates,
@@ -1999,8 +1999,8 @@ function App() {
         />
       )}
       {personalizeTextObjectId && <TextPersonalizationDialog objectId={personalizeTextObjectId} onClose={() => setPersonalizeTextObjectId(null)} />}
-      {barcodeDialogLayerId && (
-        <BarcodeDialog layerId={barcodeDialogLayerId} onClose={() => setBarcodeDialogLayerId(null)} />
+      {barcodeDialog && (
+        <BarcodeDialog layerId={barcodeDialog.layerId} objectId={barcodeDialog.objectId} onClose={() => setBarcodeDialog(null)} />
       )}
       {copyAlongPathDialogState && (
         <CopyAlongPathDialog

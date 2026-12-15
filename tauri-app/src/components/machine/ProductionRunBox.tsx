@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { executeAppCommand } from '../../commands/appCommands';
-import { APP_COMMANDS } from '../../commands/appCommandIds';
+import { openSerialSetup } from '../../commands/appCommands';
 import { variableTextService } from '../../services/variableTextService';
 import { AUTO_START_MAX_SECS, AUTO_START_MIN_SECS, useAutoStartStore } from '../../stores/autoStartStore';
 import { useMachineStore } from '../../stores/machineStore';
@@ -226,14 +225,9 @@ export function ProductionRunBox({ disabled = false }: { disabled?: boolean }) {
           className="justify-start break-words text-left"
           data-testid="next-serial"
           disabled={disabled}
-          onClick={() => {
-            // Opens the dialog where this number is set: Personalize Text
-            // for a text, the Barcode dialog for a barcode.
-            useProjectStore.getState().selectObjects([nextSerial.objectId]);
-            void executeAppCommand(nextSerial.kind === 'barcode'
-              ? APP_COMMANDS.TOOLS_BARCODE
-              : APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
-          }}
+          // Opens the dialog where this number is set: Personalize Text for a
+          // text, the Barcode dialog for a barcode.
+          onClick={() => void openSerialSetup(nextSerial.objectId)}
         >
           {nextSerial.done
             ? t('panels.machine.production.last_number_reached')

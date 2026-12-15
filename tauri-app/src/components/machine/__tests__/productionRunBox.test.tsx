@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useEffect, useState } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import i18n from '../../../i18n';
 import { ProductionRunBox } from '../ProductionRunBox';
 import { JobProgressBar } from '../JobProgressBar';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useAutoStartStore } from '../../../stores/autoStartStore';
+import { useUiStore } from '../../../stores/uiStore';
 import { projectService } from '../../../services/projectService';
 import { makeProject, makeProjectObject, makeTextObjectData } from '../../../test-utils/projectFixtures';
-import * as appCommands from '../../../commands/appCommands';
-import { APP_COMMANDS } from '../../../commands/appCommandIds';
+import { setAppCommandDialogActions } from '../../../commands/appCommands';
+import { TextPersonalizationDialog } from '../../dialogs/TextPersonalizationDialog';
+import { BarcodeDialog } from '../../dialogs/BarcodeDialog';
+import { useNotificationStore } from '../../../stores/notificationStore';
 import { variableTextService } from '../../../services/variableTextService';
 import { defaultVariableTextConfig } from '../../../utils/variableText';
 import { jobPartText, partDoneText, startPartText } from '../../../utils/partText';
@@ -22,6 +26,8 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Pr
 const initialProject = useProjectStore.getState();
 const initialMachine = useMachineStore.getState();
 const initialAutoStart = useAutoStartStore.getState();
+const initialUi = useUiStore.getState();
+const initialNotifications = useNotificationStore.getState();
 
 afterEach(() => {
   cleanup();
@@ -29,6 +35,9 @@ afterEach(() => {
   useProjectStore.setState(initialProject, true);
   useMachineStore.setState(initialMachine, true);
   useAutoStartStore.setState(initialAutoStart, true);
+  useUiStore.setState(initialUi, true);
+  useNotificationStore.setState(initialNotifications, true);
+  setAppCommandDialogActions({});
 });
 
 function show(production?: ProductionRun) {
@@ -39,6 +48,40 @@ function show(production?: ProductionRun) {
 }
 
 const t = i18n.t;
+
+/** A project with a plain text and a text whose number steps after each job. */
+function showSerialText(overrides: { locked?: boolean } = {}) {
+  const config = defaultVariableTextConfig('SN-{Serial}', {
+    mode: 'serial_number',
+    source: { ...defaultVariableTextConfig('').source, current: 42, autoAdvance: true },
+  });
+  vi.spyOn(variableTextService, 'resolveVariableText').mockResolvedValue('SN-0042');
+  useProjectStore.setState({
+    project: makeProject({
+      assets: [],
+      objects: [
+        makeProjectObject({ id: 'plain', data: makeTextObjectData({ content: 'Plain' }) }),
+        makeProjectObject({ id: 'serial', ...overrides, data: makeTextObjectData({ content: 'SN-{Serial}', variable_text: config }) }),
+      ],
+    }),
+  });
+}
+
+/** The two dialogs, opened the way the app window opens them. */
+function SerialDialogs() {
+  const [textId, setTextId] = useState<string | null>(null);
+  const [barcode, setBarcode] = useState<{ layerId: string; objectId?: string } | null>(null);
+  useEffect(() => setAppCommandDialogActions({
+    openPersonalizeText: setTextId,
+    openBarcode: (layerId, objectId) => setBarcode({ layerId, objectId }),
+  }), []);
+  return (
+    <>
+      {textId && <TextPersonalizationDialog objectId={textId} onClose={() => setTextId(null)} />}
+      {barcode && <BarcodeDialog layerId={barcode.layerId} objectId={barcode.objectId} onClose={() => setBarcode(null)} />}
+    </>
+  );
+}
 
 describe('Count parts in the Laser panel', () => {
   it('shows only the switch while counting is off', () => {
@@ -144,10 +187,11 @@ describe('the next serial in the Laser panel', () => {
     expect(resolve).toHaveBeenCalledOnce();
 
     // Clicking the line opens Personalize Text for that text.
-    const run = vi.spyOn(appCommands, 'executeAppCommand').mockResolvedValue(undefined);
-    fireEvent.click(screen.getByTestId('next-serial'));
+    const openPersonalizeText = vi.fn();
+    setAppCommandDialogActions({ openPersonalizeText });
+    await act(async () => { fireEvent.click(screen.getByTestId('next-serial')); });
     expect(useProjectStore.getState().selectedObjectIds).toEqual(['serial']);
-    expect(run).toHaveBeenCalledWith(APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
+    expect(openPersonalizeText).toHaveBeenCalledWith('serial');
   });
 
   it('says so when the number has passed its last value', async () => {
@@ -188,10 +232,99 @@ describe('the next serial in the Laser panel', () => {
     // A barcode carries its value: nothing is asked of the backend.
     expect(resolve).not.toHaveBeenCalled();
 
-    const run = vi.spyOn(appCommands, 'executeAppCommand').mockResolvedValue(undefined);
-    fireEvent.click(screen.getByTestId('next-serial'));
+    // Run mode is where the Laser panel is shown.
+    useUiStore.setState({ workspaceMode: 'run' });
+    const openBarcode = vi.fn();
+    setAppCommandDialogActions({ openBarcode });
+    await act(async () => { fireEvent.click(screen.getByTestId('next-serial')); });
     expect(useProjectStore.getState().selectedObjectIds).toEqual(['code']);
-    expect(run).toHaveBeenCalledWith(APP_COMMANDS.TOOLS_BARCODE);
+    // Names the barcode, so the dialog changes it instead of making a new one.
+    expect(openBarcode).toHaveBeenCalledWith('layer-1', 'code');
+  });
+
+  it('opens Personalize Text from Run mode, where the Laser panel is shown', async () => {
+    showSerialText();
+    useUiStore.setState({ workspaceMode: 'run' });
+    const openPersonalizeText = vi.fn();
+    setAppCommandDialogActions({ openPersonalizeText });
+    await act(async () => { render(<ProductionRunBox />); });
+    await act(async () => { fireEvent.click(screen.getByTestId('next-serial')); });
+    expect(openPersonalizeText).toHaveBeenCalledWith('serial');
+  });
+
+  it('opens nothing while a job runs', async () => {
+    showSerialText();
+    useUiStore.setState({ workspaceMode: 'run' });
+    const openPersonalizeText = vi.fn();
+    setAppCommandDialogActions({ openPersonalizeText });
+    await act(async () => { render(<ProductionRunBox disabled />); });
+    await act(async () => { fireEvent.click(screen.getByTestId('next-serial')); });
+    expect(openPersonalizeText).not.toHaveBeenCalled();
+  });
+
+  it('says a locked text is locked instead of opening a window that cannot change it', async () => {
+    showSerialText({ locked: true });
+    useUiStore.setState({ workspaceMode: 'run' });
+    const openPersonalizeText = vi.fn();
+    setAppCommandDialogActions({ openPersonalizeText });
+    await act(async () => { render(<ProductionRunBox />); });
+    await act(async () => { fireEvent.click(screen.getByTestId('next-serial')); });
+    expect(openPersonalizeText).not.toHaveBeenCalled();
+    expect(useNotificationStore.getState().notifications.map((entry) => entry.message)).toContain('Object is locked');
+  });
+
+  it('a next number set from Run mode goes to the text the line shows', async () => {
+    showSerialText();
+    // Another object is selected: the line, not the selection, names the text.
+    useProjectStore.setState({ selectedObjectIds: ['plain'] });
+    useUiStore.setState({ workspaceMode: 'run' });
+    vi.spyOn(variableTextService, 'generateBatchPreview').mockResolvedValue(['SN-0050']);
+    const update = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({ updateObjectData: update });
+    await act(async () => { render(<><ProductionRunBox /><SerialDialogs /></>); });
+    await act(async () => { fireEvent.click(screen.getByTestId('next-serial')); });
+
+    fireEvent.change(screen.getByLabelText('Next number'), { target: { value: '50' } });
+    await screen.findByText('SN-0050');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(screen.queryByTestId('text-personalization-dialog')).toBeNull());
+    expect(update).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledWith('serial', expect.objectContaining({
+      variable_text: expect.objectContaining({ source: expect.objectContaining({ current: 50, autoAdvance: true }) }),
+    }));
+  });
+
+  it('a next number set from Run mode goes to the serial barcode, also inside a group', async () => {
+    const config = defaultVariableTextConfig('SN-{Serial}', {
+      mode: 'serial_number',
+      source: { ...defaultVariableTextConfig('').source, current: 7, autoAdvance: true },
+    });
+    useProjectStore.setState({
+      project: makeProject({
+        assets: [],
+        objects: [
+          makeProjectObject({ id: 'code', data: { type: 'barcode', barcode_type: 'code128', data: 'SN-7', width: 40, height: 15, variable_text: config } }),
+          makeProjectObject({ id: 'label', data: { type: 'group', children: ['code'] } }),
+        ],
+      }),
+    });
+    useUiStore.setState({ workspaceMode: 'run' });
+    const update = vi.fn().mockResolvedValue(true);
+    const add = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({ updateObjectData: update, addObject: add });
+    await act(async () => { render(<><ProductionRunBox /><SerialDialogs /></>); });
+    await act(async () => { fireEvent.click(screen.getByTestId('next-serial')); });
+    // Selecting a grouped barcode selects its group.
+    expect(useProjectStore.getState().selectedObjectIds).toEqual(['label']);
+
+    fireEvent.change(screen.getByTestId('barcode-next-number'), { target: { value: '90' } });
+    await act(async () => { fireEvent.click(screen.getByTestId('barcode-submit')); });
+    expect(add).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledWith('code', expect.objectContaining({
+      type: 'barcode',
+      variable_text: expect.objectContaining({ source: expect.objectContaining({ current: 90, autoAdvance: true }) }),
+    }));
   });
 
   it('shows no next line when no text advances', async () => {

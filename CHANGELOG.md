@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Clicking the "Next:" line in the Laser panel now opens the window where
+  the number is set, also in Run mode: Personalize Text for a serial text
+  and Barcode for a serial barcode. Before, the click only selected the
+  object there. It also works for a text or barcode inside a group, and a
+  locked one shows "Object is locked". The line stays inactive while a job
+  runs.
 - Cancel works while a BSL job returns the focus lift. BSL framing cancels
   auto-start, while the progress dialog for the next preview lets it continue.
 - Galvo setup updates keep user adjustments and existing height and camera

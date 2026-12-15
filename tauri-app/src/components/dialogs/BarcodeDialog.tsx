@@ -20,6 +20,8 @@ import { DIALOG_TONE, DialogButton, DialogFooter, DialogSection } from '../share
 
 interface BarcodeDialogProps {
   layerId: string;
+  /** The serial barcode to change. Without it: the one selected barcode, if it carries a serial number. */
+  objectId?: string;
   onClose: () => void;
 }
 
@@ -49,13 +51,15 @@ const SERIAL_FIELD = '{Serial}';
 type BarcodeData = Extract<ObjectData, { type: 'barcode' }>;
 
 /**
- * The barcode this dialog changes instead of making a new one: the one
- * selected barcode, when it carries a serial number. Its number is set here.
+ * The barcode this dialog changes instead of making a new one: the named
+ * barcode or, with no name, the one selected barcode, when it carries a
+ * serial number. Its number is set here.
  */
-function selectedSerialBarcode(): { id: string; data: BarcodeData; serial: VariableTextConfig } | null {
+function serialBarcodeToEdit(objectId?: string): { id: string; data: BarcodeData; serial: VariableTextConfig } | null {
   const { project, selectedObjectIds } = useProjectStore.getState();
-  if (selectedObjectIds.length !== 1) return null;
-  const object = project?.objects.find((entry) => entry.id === selectedObjectIds[0]);
+  if (!objectId && selectedObjectIds.length !== 1) return null;
+  const id = objectId ?? selectedObjectIds[0];
+  const object = project?.objects.find((entry) => entry.id === id);
   if (!object || object.locked || object.data.type !== 'barcode' || !object.data.variable_text) return null;
   return { id: object.id, data: object.data, serial: object.data.variable_text };
 }
@@ -64,12 +68,12 @@ function escapeQrField(value: string): string {
   return value.replace(/([\\;,:"])/g, '\\$1');
 }
 
-export function BarcodeDialog({ layerId, onClose }: BarcodeDialogProps) {
+export function BarcodeDialog({ layerId, objectId, onClose }: BarcodeDialogProps) {
   const { t } = useTranslation();
   const projectId = useProjectStore((s) => s.project?.metadata.project_id ?? null);
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
   // Decided once, when the dialog opens.
-  const [editing] = useState(selectedSerialBarcode);
+  const [editing] = useState(() => serialBarcodeToEdit(objectId));
   const [barcodeType, setBarcodeType] = useState<BarcodeType>(editing?.data.barcode_type ?? 'qr_code');
   const [data, setData] = useState(editing?.serial.template ?? '');
   const [width, setWidth] = useState(30);

@@ -75,7 +75,8 @@ export interface AppCommandDialogActions {
   openTraceImage?: (objectId: string) => void;
   openAdjustImage?: (objectId: string) => void;
   openPersonalizeText?: (objectId: string) => void;
-  openBarcode?: (layerId: string) => void;
+  /** With `objectId`, changes that serial barcode instead of making a new one. */
+  openBarcode?: (layerId: string, objectId?: string) => void;
   openOffset?: (objectIds: string[]) => void;
   openBooleanAssistant?: (objectIds: string[]) => void;
   openCloseSelectedPathsWithTolerance?: (objectIds: string[]) => void;
@@ -129,6 +130,33 @@ export function setAppCommandDialogActions(actions: AppCommandDialogActions): ()
       registeredDialogActions = {};
     }
   };
+}
+
+/**
+ * Opens the dialog where a number that steps after each job is set:
+ * Personalize Text for a text, the Barcode dialog for a serial barcode.
+ *
+ * The Tools menu commands for these dialogs work in Design only. This one
+ * also works in Run, where the Laser panel shows the next number, and names
+ * its object, so it reaches a text or barcode inside a group too.
+ */
+export async function openSerialSetup(objectId: string): Promise<void> {
+  const projectId = useProjectStore.getState().project?.metadata.project_id;
+  if (!await commitPendingTextEdit()) return;
+  const ps = useProjectStore.getState();
+  const object = ps.project?.objects.find((entry) => entry.id === objectId);
+  if (!object || ps.project?.metadata.project_id !== projectId) return;
+  // Shows which object the number belongs to.
+  ps.selectObjects([objectId]);
+  if (object.locked) {
+    useNotificationStore.getState().push(i18n.t('notifications.object_locked'), 'warning');
+    return;
+  }
+  if (object.data.type === 'text') {
+    registeredDialogActions.openPersonalizeText?.(objectId);
+  } else if (object.data.type === 'barcode' && object.data.variable_text) {
+    registeredDialogActions.openBarcode?.(object.layer_id, objectId);
+  }
 }
 
 const NATIVE_FOCUS_GUARDED_COMMANDS = new Set<string>([
