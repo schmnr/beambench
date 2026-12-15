@@ -692,3 +692,84 @@ fn a_selection_with_nothing_in_it_is_refused_and_no_selection_is_the_whole_job()
     let error = frame_selection(Some(Vec::new())).unwrap_err();
     assert!(error.message.starts_with("[frame_nothing_selected]"));
 }
+
+/// The galvo launch path is not the GRBL one: parts and serial numbers must
+/// be credited there too, and only for a mark that ran to its end.
+#[test]
+fn a_galvo_mark_counts_a_part_and_steps_its_serial_only_when_it_completes() {
+    use crate::ops::project::tests::{serial_current, serial_text};
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+    let text = {
+        let mut guard = ctx.project.lock().unwrap();
+        let project = guard.as_mut().unwrap();
+        let text = serial_text(project, beambench_core::TextAlignment::Left, 1, |_| {});
+        // Inside the 100 mm field.
+        let object = project.find_object_mut(text).unwrap();
+        let (width, height) = (object.bounds.width(), object.bounds.height());
+        object.bounds = Bounds::new(
+            Point2D::new(30.0, 70.0),
+            Point2D::new(30.0 + width, 70.0 + height),
+        );
+        text
+    };
+    crate::ops::project::set_production_run(&ctx, true, 0).unwrap();
+    let state = |ctx: &ServiceContext| {
+        let guard = ctx.project.lock().unwrap();
+        let project = guard.as_ref().unwrap();
+        (
+            project.production.unwrap().parts_done,
+            serial_current(project, text),
+        )
+    };
+    let marks_of_run = |from: usize| board.with(|board| board.marks()[from..].to_vec());
+
+    // A frame is not a part.
+    frame(&ctx);
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    assert_eq!(state(&ctx), (0, 1));
+
+    let started = start_job(&ctx).unwrap();
+    assert_eq!(started.part.unwrap().number, 1);
+    assert_eq!(state(&ctx), (0, 1));
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    assert_eq!(state(&ctx), (1, 2));
+    let first = marks_of_run(0);
+    assert!(!first.is_empty());
+
+    // The second part engraves the next number: the same rectangle, other text.
+    assert_eq!(start_job(&ctx).unwrap().part.unwrap().number, 2);
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    assert_eq!(state(&ctx), (2, 3));
+    let second = marks_of_run(first.len());
+    assert_ne!(first, second);
+
+    // A stopped mark is not a part and uses no number.
+    start_job(&ctx).unwrap();
+    emergency_stop(&ctx).unwrap();
+    assert_eq!(state(&ctx), (2, 3));
+}
+
+/// With no serial text and counting off, every run sends the same marks.
+#[test]
+fn a_plain_galvo_project_marks_the_same_on_every_run() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+    let before = ctx.project.lock().unwrap().clone();
+
+    assert_eq!(start_job(&ctx).unwrap().part, None);
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    let first = board.with(|board| board.marks().to_vec());
+    start_job(&ctx).unwrap();
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    let second = board.with(|board| board.marks()[first.len()..].to_vec());
+
+    assert_eq!(first, second);
+    assert_eq!(*ctx.project.lock().unwrap(), before);
+}

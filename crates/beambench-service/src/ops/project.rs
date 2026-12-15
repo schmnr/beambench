@@ -1397,8 +1397,14 @@ fn set_serial_current(project: &mut Project, object_id: ObjectId, current: i64) 
     ) {
         // The number must still step when the refit is refused.
         tracing::warn!(%error, "could not refit a serial text; stepping its number only");
-        if let Some(object) = project.find_object_mut(object_id) {
+        // Without a refit the outline must still show the new number.
+        if let Some(mut object) = project.find_object(object_id).cloned() {
             object.data = data;
+            let guide = lookup_guide_path_for_text(&object.data, project);
+            refresh_text_object_cache_with_project_context(project, &mut object, guide.as_ref());
+            if let Some(stored) = project.find_object_mut(object_id) {
+                stored.data = object.data;
+            }
         }
         return;
     }
@@ -1503,20 +1509,24 @@ pub fn set_production_run(
 
 /// Set the parts-done count back to zero. Serial numbers are left alone.
 pub fn reset_parts_done(ctx: &ServiceContext) -> ServiceResult<Option<ProductionRun>> {
-    let production = ctx.atomic_edit(|| -> ServiceResult<_> {
+    let (production, changed) = ctx.atomic_edit(|| -> ServiceResult<_> {
         let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
         let project = guard
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
+        let mut changed = false;
         if let Some(run) = project.production.as_mut()
             && run.parts_done != 0
         {
             run.parts_done = 0;
             project.dirty = true;
+            changed = true;
         }
-        Ok(project.production)
+        Ok((project.production, changed))
     })?;
-    emit_production_changed(ctx, production);
+    if changed {
+        emit_production_changed(ctx, production);
+    }
     Ok(production)
 }
 
@@ -9027,5 +9037,67 @@ pub(crate) mod tests {
 
         project.layers[0].entries[0].output_enabled = false;
         assert!(ids(&project, &whole).is_empty());
+    }
+
+    #[test]
+    fn a_padded_serial_and_a_serial_that_counts_down_step_as_set_up() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Serials");
+        let padded = serial_text(&mut project, TextAlignment::Left, 9, |data| {
+            if let ObjectData::Text {
+                variable_text: Some(config),
+                ..
+            } = data
+            {
+                config
+                    .source
+                    .field_defaults
+                    .insert("_serial_padding".to_string(), "4".to_string());
+            }
+        });
+        let down = serial_text(&mut project, TextAlignment::Left, 10, |data| {
+            if let ObjectData::Text {
+                variable_text: Some(config),
+                ..
+            } = data
+            {
+                config.source.advance_by = -1;
+            }
+        });
+        let engraves = |project: &Project, id: ObjectId| {
+            let object = project.find_object(id).unwrap();
+            let ObjectData::Text {
+                variable_text: Some(config),
+                ..
+            } = &object.data
+            else {
+                panic!("expected text");
+            };
+            beambench_core::variable_text::resolve_text_in_project(project, object, config, 0)
+        };
+        assert_eq!(engraves(&project, padded), "SN-0009");
+        let padded_width = project.find_object(padded).unwrap().bounds.width();
+        let run = open(&ctx, project, &[padded, down]);
+
+        record_completed_part(&ctx, &run).unwrap();
+
+        let after = opened(&ctx);
+        assert_eq!(engraves(&after, padded), "SN-0010");
+        assert_eq!(engraves(&after, down), "SN-9");
+        // Four digits before and after: the padded text keeps its width class.
+        let width = after.find_object(padded).unwrap().bounds.width();
+        assert!((width - padded_width).abs() < padded_width * 0.2);
+    }
+
+    #[test]
+    fn resetting_a_count_that_is_already_zero_announces_nothing() {
+        let ctx = ServiceContext::new();
+        *ctx.project.lock().unwrap() = Some(Project::new("Parts"));
+        set_production_run(&ctx, true, 5).unwrap();
+        let mut events = ctx.events.subscribe();
+
+        assert_eq!(reset_parts_done(&ctx).unwrap().unwrap().parts_done, 0);
+
+        assert!(events.try_recv().is_err());
     }
 }

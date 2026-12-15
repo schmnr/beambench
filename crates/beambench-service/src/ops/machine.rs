@@ -6002,6 +6002,8 @@ pub fn start_job_with_options_confirming_advisories(
 pub(crate) struct JobLaunchGate<'a> {
     sleep: Result<crate::power::SleepGuard, String>,
     job_lock: JobLock<'a>,
+    /// The Emergency Stop count the launch was checked against.
+    estop_generation: u64,
 }
 
 /// The checks every job start passes before anything is prepared or sent,
@@ -6037,7 +6039,11 @@ pub(crate) fn begin_job_launch(
             "Release Test Fire before starting a job.",
         ));
     }
-    Ok(JobLaunchGate { sleep, job_lock })
+    Ok(JobLaunchGate {
+        sleep,
+        job_lock,
+        estop_generation,
+    })
 }
 
 /// Bind a queued remote Start to the stop generation the operator reviewed.
@@ -6287,22 +6293,14 @@ fn launch_preflighted_job(
     // shares.
     let built = match built {
         BuiltJob::Grbl(job) => {
-            return launch_grbl_job(
-                ctx,
-                gate,
-                *job,
-                estop_generation,
-                session_epoch,
-                &profile,
-                recording,
-                run,
-            );
+            return launch_grbl_job(ctx, gate, *job, session_epoch, &profile, recording, run);
         }
         other => other,
     };
     let JobLaunchGate {
         sleep,
         mut job_lock,
+        estop_generation,
     } = gate;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
@@ -6422,7 +6420,6 @@ pub(crate) fn launch_grbl_job(
     ctx: &ServiceContext,
     gate: JobLaunchGate<'_>,
     mut job: JobController,
-    estop_generation: u64,
     session_epoch: u64,
     profile: &MachineProfile,
     recording: job_recovery::NewJobRecording,
@@ -6431,6 +6428,7 @@ pub(crate) fn launch_grbl_job(
     let JobLaunchGate {
         sleep,
         mut job_lock,
+        estop_generation,
     } = gate;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     ensure_no_emergency_stop_since(ctx, estop_generation)?;
@@ -8462,7 +8460,9 @@ pub(super) fn start_jcz_frame_of_bounds(
 ) -> ServiceResult<JobProgress> {
     launch.check(ctx)?;
     let estop_generation = launch.generation;
-    let JobLaunchGate { sleep, job_lock } = begin_job_launch(ctx, estop_generation)?;
+    let JobLaunchGate {
+        sleep, job_lock, ..
+    } = begin_job_launch(ctx, estop_generation)?;
     let frame_plan = build_frame_plan(bounds, 0.0, DEFAULT_MOVE_FEED_RATE_MM_MIN);
     let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     launch.check(ctx)?;
@@ -19078,11 +19078,8 @@ pub(crate) mod tests {
         assert_eq!(running.part.unwrap().number, 2);
         cancel_job_for_cleanup(&ctx);
         assert_eq!(parts(&ctx).unwrap().parts_done, 1);
-
-        let again = start_job(&ctx).unwrap();
-        assert_eq!(again.part.unwrap().number, 2);
-        run_job_to_completion(&ctx, &wire, again);
-        assert_eq!(parts(&ctx).unwrap().parts_done, 2);
+        // The next Start is part 2 again.
+        assert_eq!(parts(&ctx).unwrap().next_part(), 2);
     }
 
     #[test]

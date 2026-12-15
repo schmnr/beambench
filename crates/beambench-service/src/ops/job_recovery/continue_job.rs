@@ -610,7 +610,6 @@ fn start_job_continue_with(
         ctx,
         gate,
         job,
-        estop_generation,
         verified.epoch,
         &verified.profile,
         recording,

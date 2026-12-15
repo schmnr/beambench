@@ -7,6 +7,8 @@ import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { projectService } from '../../../services/projectService';
 import { makeProject, makeProjectObject, makeTextObjectData } from '../../../test-utils/projectFixtures';
+import * as appCommands from '../../../commands/appCommands';
+import { APP_COMMANDS } from '../../../commands/appCommandIds';
 import { variableTextService } from '../../../services/variableTextService';
 import { defaultVariableTextConfig } from '../../../utils/variableText';
 import { jobPartText, partDoneText, startPartText } from '../../../utils/partText';
@@ -133,6 +135,16 @@ describe('the next serial in the Laser panel', () => {
     expect(screen.getByTestId('next-serial').textContent).toBe('Next: SN-0042');
     expect(resolve).toHaveBeenCalledWith('serial', config, 0);
     expect(screen.queryByTestId('parts-done')).toBeNull();
+
+    // Moving or selecting something keeps the setup object: nothing is asked again.
+    act(() => { useProjectStore.setState({ selectedObjectIds: ['plain'] }); });
+    expect(resolve).toHaveBeenCalledOnce();
+
+    // Clicking the line opens Personalize Text for that text.
+    const run = vi.spyOn(appCommands, 'executeAppCommand').mockResolvedValue(undefined);
+    fireEvent.click(screen.getByTestId('next-serial'));
+    expect(useProjectStore.getState().selectedObjectIds).toEqual(['serial']);
+    expect(run).toHaveBeenCalledWith(APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
   });
 
   it('shows no next line when no text advances', async () => {

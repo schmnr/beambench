@@ -203,7 +203,16 @@ pub fn runtime_snapshot(ctx: &ServiceContext) -> ServiceResult<RuntimeSnapshot> 
 
     let job = {
         let job_guard = ctx.job.lock().map_err(|e| lock_err("job", e))?;
-        job_guard.as_ref().map(|job| job_summary(&job.progress()))
+        job_guard.as_ref().map(|job| {
+            // A client that connects during a job sees its part at once.
+            let mut progress = job.progress();
+            progress.part = ctx
+                .job_resources
+                .lock()
+                .ok()
+                .and_then(|resources| resources.run.as_ref().and_then(|run| run.part));
+            job_summary(&progress)
+        })
     };
 
     let discovery = {

@@ -1914,6 +1914,63 @@ describe('Keyboard shortcuts', () => {
     ).toBe(true);
   });
 
+  it('reloads and re-plans after a completed job stepped a serial number', async () => {
+    const loadProject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ loadProject });
+    await renderApp();
+    loadProject.mockClear();
+
+    await act(async () => {
+      await getAppEventListener()({
+        payload: makeAppEvent('project.variable_text.advanced', { object_ids: ['serial'] }),
+      });
+    });
+
+    expect(loadProject).toHaveBeenCalledWith({ invalidatePreview: true });
+  });
+
+  it('takes a parts count from the backend without reloading or re-planning', async () => {
+    const loadProject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject({ layers: [], objects: [], assets: [] }), loadProject });
+    await renderApp();
+    loadProject.mockClear();
+    const listener = getAppEventListener();
+
+    await act(async () => {
+      await listener({ payload: makeAppEvent('project.production.changed', { enabled: true, parts_done: 2, parts_wanted: 5 }) });
+    });
+    expect(useProjectStore.getState().project?.production).toEqual({ parts_done: 2, parts_wanted: 5 });
+
+    // A malformed payload changes nothing.
+    await act(async () => {
+      await listener({ payload: makeAppEvent('project.production.changed', { enabled: true, parts_done: 'x' }) });
+    });
+    expect(useProjectStore.getState().project?.production).toEqual({ parts_done: 2, parts_wanted: 5 });
+
+    await act(async () => {
+      await listener({ payload: makeAppEvent('project.production.changed', { enabled: false, parts_done: 0, parts_wanted: 0 }) });
+    });
+    expect(useProjectStore.getState().project?.production ?? null).toBeNull();
+    expect(loadProject).not.toHaveBeenCalled();
+  });
+
+  it('announces a finished part, and stays quiet for a frame', async () => {
+    useMachineStore.setState({ activeJobPurpose: 'job' });
+    await renderApp();
+    const listener = getAppEventListener();
+    const done = makeJobProgress({ state: 'completed', part: { number: 12, wanted: 50 } });
+
+    await act(async () => { await listener({ payload: makeAppEvent('job.completed', done) }); });
+    expect(useNotificationStore.getState().notifications.map((entry) => entry.message)).toContain('Part 12 of 50 done');
+
+    await act(async () => {
+      useNotificationStore.setState({ notifications: [] });
+      useMachineStore.setState({ activeJobPurpose: 'frame' });
+      await listener({ payload: makeAppEvent('job.completed', done) });
+    });
+    expect(useNotificationStore.getState().notifications.map((entry) => entry.message)).not.toContain('Part 12 of 50 done');
+  });
+
   it.each(['project.design.transaction_applied', 'project.workflow.applied'])('reloads project state after %s events', async (type) => {
     const loadProject = vi.fn().mockResolvedValue(undefined);
     useProjectStore.setState({ loadProject });
