@@ -1544,6 +1544,8 @@
       "back_button": "返回",
       "review_and_send_button": "检查并发送",
       "review_network_only": "连接方式：Wi-Fi 或网线（未附加 USB 扫描）。",
+      "review_jcz_usb_included": "报告包含 JCZ 控制器的 USB 识别信息。",
+      "review_jcz_no_usb": "报告包含激光设备的详细信息，不含 USB 识别信息。",
       "review_galvo_setup_included": "已包含振镜激光器设置从激光器读取的内容。",
       "review_devices_count": "包含 {count} 个新接入设备。",
       "review_probe_included": "包含 {count} 次只读串口查询记录。",

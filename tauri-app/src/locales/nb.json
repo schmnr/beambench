@@ -1544,6 +1544,8 @@
       "back_button": "Tilbake",
       "review_and_send_button": "Se gjennom og send",
       "review_network_only": "Tilkobling: Wi-Fi eller nettverkskabel (ingen USB-skann vedlagt).",
+      "review_jcz_usb_included": "Rapporten inneholder USB-identifikasjon for JCZ-kontrolleren.",
+      "review_jcz_no_usb": "Rapporten inneholder opplysninger om laseren uten USB-identifikasjon.",
       "review_galvo_setup_included": "Det oppsettet av galvolaseren leste fra laseren, er med.",
       "review_devices_count": "{count} nylig tilkoblede enhet(er) inkludert.",
       "review_probe_included": "Inkluderer {count} skrivebeskyttede serielle sjekker.",

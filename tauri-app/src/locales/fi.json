@@ -1544,6 +1544,8 @@
       "back_button": "Takaisin",
       "review_and_send_button": "Tarkista ja lähetä",
       "review_network_only": "Yhteys: Wi-Fi tai verkkokaapeli (ei USB-skannausta liitteenä).",
+      "review_jcz_usb_included": "Raportti sisältää JCZ-ohjaimen USB-tunnistetiedot.",
+      "review_jcz_no_usb": "Raportti sisältää laserin tiedot ilman USB-tunnistetietoja.",
       "review_galvo_setup_included": "Mukana on se, minkä galvolaserin määritys luki laserista.",
       "review_devices_count": "{count} uutta kytkettyä laitetta mukana.",
       "review_probe_included": "Sisältää {count} vain luku -sarjatarkistusta.",

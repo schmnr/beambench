@@ -1544,6 +1544,8 @@
       "back_button": "戻る",
       "review_and_send_button": "確認して送信",
       "review_network_only": "接続: Wi-Fiまたはネットワークケーブル（USBスキャンなし）。",
+      "review_jcz_usb_included": "レポートには JCZ コントローラーの USB 識別情報が含まれます。",
+      "review_jcz_no_usb": "レポートにはレーザーの詳細が含まれます。USB 識別情報は含まれません。",
       "review_galvo_setup_included": "ガルバノレーザーのセットアップがレーザーから読み取った内容が含まれます。",
       "review_devices_count": "新しく接続されたデバイス {count} 件を含みます。",
       "review_probe_included": "読み取り専用シリアル確認 {count} 件を含みます。",

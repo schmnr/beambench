@@ -1544,6 +1544,8 @@
       "back_button": "返回",
       "review_and_send_button": "檢查並傳送",
       "review_network_only": "連線方式：Wi-Fi 或網路線（未附加 USB 掃描）。",
+      "review_jcz_usb_included": "報告包含 JCZ 控制器的 USB 識別資訊。",
+      "review_jcz_no_usb": "報告包含雷射設備的詳細資訊，不含 USB 識別資訊。",
       "review_galvo_setup_included": "已包含振鏡雷射設定從雷射讀取的內容。",
       "review_devices_count": "包含 {count} 個新接入裝置。",
       "review_probe_included": "包含 {count} 次唯讀序列埠查詢紀錄。",

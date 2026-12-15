@@ -7,7 +7,8 @@
 - Galvo setup updates keep user adjustments and existing height and camera
   files when an import omits them. Setup can read a second BSL board without
   holding up Stop on the connected laser. JCZ setup can send details while
-  connected and remember a uniquely identified board.
+  connected and remember a uniquely identified board. Review shows whether
+  the report includes the JCZ controller’s USB identification.
 - Network reports allow manual address entry. Discovery accepts replies from
   temporary ports, and recordings filter traffic by the laser's own ports.
   Unplugging a USB controller no longer hides recorded serial replies. Stopping

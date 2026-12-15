@@ -1544,6 +1544,8 @@
       "back_button": "Nazaj",
       "review_and_send_button": "Preglej in pošlji",
       "review_network_only": "Povezava: Wi-Fi ali mrežni kabel (brez skeniranja USB).",
+      "review_jcz_usb_included": "Poročilo vključuje identifikacijske podatke USB krmilnika JCZ.",
+      "review_jcz_no_usb": "Poročilo vključuje podatke o laserju brez identifikacijskih podatkov USB.",
       "review_galvo_setup_included": "Vključeno je, kar je nastavitev galvo laserja prebrala iz laserja.",
       "review_devices_count": "Vključenih je {count} na novo priklopljenih naprav.",
       "review_probe_included": "Vključuje {count} preverjanj serijskih vrat samo za branje.",

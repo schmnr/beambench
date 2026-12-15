@@ -1544,6 +1544,8 @@
       "back_button": "Zurück",
       "review_and_send_button": "Prüfen und senden",
       "review_network_only": "Verbindung: WLAN oder Netzwerkkabel (kein USB-Scan angehängt).",
+      "review_jcz_usb_included": "Der Bericht enthält die USB-Kennung deines JCZ-Controllers.",
+      "review_jcz_no_usb": "Der Bericht enthält die Angaben zu deinem Laser ohne USB-Kennung.",
       "review_galvo_setup_included": "Was die Galvo-Laser-Einrichtung vom Laser gelesen hat, ist enthalten.",
       "review_devices_count": "{count} neu angeschlossene(s) Gerät(e) enthalten.",
       "review_probe_included": "Enthält {count} schreibgeschützte serielle Abfrage(n).",

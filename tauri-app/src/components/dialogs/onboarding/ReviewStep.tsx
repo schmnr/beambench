@@ -24,7 +24,8 @@ export function ReviewStep() {
   const goToStep = useOnboardingStore((s) => s.goToStep);
   const markSent = useOnboardingStore((s) => s.markSent);
   const setError = useOnboardingStore((s) => s.setError);
-  const galvoReview = useOnboardingStore((s) => s.galvoReview);
+  const galvoSource = useOnboardingStore((s) => s.galvoReview);
+  const galvoReview = galvoSource !== null;
   const fingerprintOverride = useOnboardingStore((s) => s.fingerprintOverride);
 
   const evidence = useOnboardingStore((s) => s.evidence);
@@ -175,12 +176,21 @@ export function ReviewStep() {
   const handleSave = () => void deliver('save');
   const handleSubmit = () => void deliver('submit');
 
-  const deviceCount = triage
-    ? triage.diff.usb_devices.length +
-      triage.diff.serial_ports.length +
-      triage.diff.cameras.length +
-      triage.diff.network_interfaces.length
-    : 0;
+  function reportSummary() {
+    if (galvoSource === 'jcz') {
+      return fingerprintOverride
+        ? t('dialog.onboarding.review_jcz_usb_included')
+        : t('dialog.onboarding.review_jcz_no_usb');
+    }
+    if (galvoSource === 'bsl') return t('dialog.onboarding.review_galvo_setup_included');
+    if (manual) return t('dialog.onboarding.evidence.manualSummary');
+    if (networkOnly) return t('dialog.onboarding.review_network_only');
+    const diff = triage?.diff;
+    const count = diff
+      ? diff.usb_devices.length + diff.serial_ports.length + diff.cameras.length + diff.network_interfaces.length
+      : 0;
+    return t('dialog.onboarding.review_devices_count', { count });
+  }
 
   return (
     <div className="space-y-4" data-testid="onboarding-review-step">
@@ -192,12 +202,7 @@ export function ReviewStep() {
           <TextArea label={t('dialog.onboarding.field_notes')} value={dossier.notes} rows={3} maxLength={8000}
             disabled={!!busyAction} onChange={notes => { updateDossier({notes}); setPreviewOpen(false); }} />
         </> : <div className="font-semibold">{dossier.brand_and_model}</div>}
-        <div className="text-bb-text-muted">
-          {galvoReview ? t('dialog.onboarding.review_galvo_setup_included')
-            : manual ? t('dialog.onboarding.evidence.manualSummary') : networkOnly
-            ? t('dialog.onboarding.review_network_only')
-            : t('dialog.onboarding.review_devices_count', { count: deviceCount })}
-        </div>
+        <div className="text-bb-text-muted">{reportSummary()}</div>
         {triage && triage.probe_transcript.length > 0 && (
           <div className="text-bb-text-muted">
             {t('dialog.onboarding.review_probe_included', {

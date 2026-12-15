@@ -1544,6 +1544,8 @@
       "back_button": "뒤로",
       "review_and_send_button": "검토 및 전송",
       "review_network_only": "연결: Wi-Fi 또는 네트워크 케이블 (USB 스캔 없음).",
+      "review_jcz_usb_included": "보고서에 JCZ 컨트롤러의 USB 식별 정보가 포함됩니다.",
+      "review_jcz_no_usb": "보고서에 USB 식별 정보를 제외한 레이저 세부 정보가 포함됩니다.",
       "review_galvo_setup_included": "갈보 레이저 설정이 레이저에서 읽은 내용이 포함됩니다.",
       "review_devices_count": "새로 연결된 장치 {count}개가 포함됩니다.",
       "review_probe_included": "읽기 전용 시리얼 확인 {count}회가 포함됩니다.",

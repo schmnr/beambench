@@ -1381,12 +1381,25 @@ describe('Send laser details from galvo setup', () => {
     vi.mocked(onboardingService.stageJczReview).mockResolvedValueOnce(jcz);
     await useOnboardingStore.getState().startReview({ ...details, brand_and_model: '' }, null, '1 / 3');
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(screen.getByText('The report includes USB identification for your JCZ controller.')).toBeTruthy();
+    expect(screen.queryByText(/What galvo laser setup read/)).toBeNull();
     expect(screen.getByText('Enter the brand and model of your laser.')).toBeTruthy();
     expect((screen.getByTestId('onboarding-submit-btn') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Brand and model'), { target: { value: 'My JCZ' } });
     fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
     await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(jcz, expect.objectContaining({brand_and_model:'My JCZ'}), true));
     expect(onboardingService.stageGalvoReview).not.toHaveBeenCalled();
+  });
+
+  it('describes a JCZ report without a unique USB match and skips remembering it', async () => {
+    vi.mocked(onboardingService.stageJczReview).mockResolvedValueOnce(null);
+    await useOnboardingStore.getState().startReview(details, null, '');
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(screen.getByText('The report includes your laser details without USB identification.')).toBeTruthy();
+    expect(screen.queryByText(/What galvo laser setup read/)).toBeNull();
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    await screen.findByTestId('onboarding-sent-step');
+    expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
   });
 
   it('shows only the error when galvo setup has nothing to send', async () => {

@@ -1544,6 +1544,8 @@
       "back_button": "Zpět",
       "review_and_send_button": "Zkontrolovat a odeslat",
       "review_network_only": "Připojení: Wi-Fi nebo síťový kabel (bez USB skenu).",
+      "review_jcz_usb_included": "Zpráva obsahuje identifikační údaje USB řídicí jednotky JCZ.",
+      "review_jcz_no_usb": "Zpráva obsahuje údaje o laseru bez identifikačních údajů USB.",
       "review_galvo_setup_included": "Přiloženo je to, co nastavení galvo laseru přečetlo z laseru.",
       "review_devices_count": "Zahrnuto {count} nově připojených zařízení.",
       "review_probe_included": "Obsahuje {count} kontrol sériovým portem pouze pro čtení.",

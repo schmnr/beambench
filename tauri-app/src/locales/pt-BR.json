@@ -1544,6 +1544,8 @@
       "back_button": "Voltar",
       "review_and_send_button": "Revisar e enviar",
       "review_network_only": "Conexão: Wi-Fi ou cabo de rede (nenhuma verificação USB anexada).",
+      "review_jcz_usb_included": "O relatório inclui a identificação USB do controlador JCZ.",
+      "review_jcz_no_usb": "O relatório inclui os dados do laser sem a identificação USB.",
       "review_galvo_setup_included": "O que a configuração do laser galvo leu do laser está incluído.",
       "review_devices_count": "{count} dispositivo(s) recém-conectado(s) incluído(s).",
       "review_probe_included": "Inclui {count} verificação(ões) serial(is) somente leitura.",

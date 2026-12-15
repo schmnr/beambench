@@ -1544,6 +1544,8 @@
       "back_button": "Назад",
       "review_and_send_button": "Проверить и отправить",
       "review_network_only": "Подключение: Wi-Fi или сетевой кабель (без USB-скана).",
+      "review_jcz_usb_included": "В отчёт включены идентификационные данные USB контроллера JCZ.",
+      "review_jcz_no_usb": "В отчёт включены сведения о лазере без идентификационных данных USB.",
       "review_galvo_setup_included": "Включено то, что настройка гальво-лазера прочитала из лазера.",
       "review_devices_count": "Включено {count} новых подключенных устройств.",
       "review_probe_included": "Включает {count} проверок порта только для чтения.",

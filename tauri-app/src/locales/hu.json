@@ -1544,6 +1544,8 @@
       "back_button": "Vissza",
       "review_and_send_button": "Áttekintés és küldés",
       "review_network_only": "Kapcsolat: Wi-Fi vagy hálózati kábel (USB-keresés nélkül).",
+      "review_jcz_usb_included": "A jelentés tartalmazza a JCZ vezérlő USB-azonosító adatait.",
+      "review_jcz_no_usb": "A jelentés a lézer adatait USB-azonosító nélkül tartalmazza.",
       "review_galvo_setup_included": "A Galvo lézer beállítása által a lézerből kiolvasott adatok is benne vannak.",
       "review_devices_count": "{count} újonnan csatlakoztatott eszköz csatolva.",
       "review_probe_included": "{count} csak olvasási soros ellenőrzést tartalmaz.",

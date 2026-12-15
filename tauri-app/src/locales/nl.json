@@ -1544,6 +1544,8 @@
       "back_button": "Terug",
       "review_and_send_button": "Controleren en verzenden",
       "review_network_only": "Verbinding: wifi of netwerkkabel (geen USB-scan bijgevoegd).",
+      "review_jcz_usb_included": "Het rapport bevat de USB-identificatie van je JCZ-controller.",
+      "review_jcz_no_usb": "Het rapport bevat de gegevens van je laser zonder USB-identificatie.",
       "review_galvo_setup_included": "Wat de galvolaser-instelling uit de laser heeft gelezen, is bijgevoegd.",
       "review_devices_count": "{count} nieuw aangesloten apparaat/apparaten inbegrepen.",
       "review_probe_included": "Bevat {count} alleen-lezen seriële controle(s).",

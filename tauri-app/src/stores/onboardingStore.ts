@@ -71,9 +71,9 @@ interface OnboardingStoreState {
   submittedReportId: string | null;
   savedReportPath: string | null;
   remembered: boolean;
-  /** A report started from galvo laser setup: no scan, its own read instead. */
   advancedCapture: boolean;
-  galvoReview: boolean;
+  /** Which setup opened Review, even when it found no matching USB board. */
+  galvoReview: 'bsl' | 'jcz' | null;
   /** The galvo review's details and setup read are staged and can be sent. */
   galvoStaged: boolean;
   /** The remembered laser a review is about: the one galvo setup remembered, or the one a request is for. */
@@ -167,7 +167,7 @@ function initialState() {
     savedReportPath: null,
     remembered: false,
     advancedCapture: false,
-    galvoReview: false,
+    galvoReview: null,
     galvoStaged: false,
     fingerprintOverride: null,
   };
@@ -332,7 +332,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
       set({
         ...initialState(),
         session: get().session + 1,
-        step: 'review', dossier, galvoReview: true,
+        step: 'review', dossier, galvoReview: jczPort === undefined ? 'bsl' : 'jcz',
         fingerprintOverride: fingerprint, busy: true,
       });
       const { session } = get();

@@ -31,7 +31,7 @@ export function DossierStep() {
   const updateDossier = useOnboardingStore((s) => s.updateDossier);
   const setReplyToEmail = useOnboardingStore((s) => s.setReplyToEmail);
   const goToStep = useOnboardingStore((s) => s.goToStep);
-  const galvoReview = useOnboardingStore((s) => s.galvoReview);
+  const galvoReview = useOnboardingStore((s) => s.galvoReview !== null);
   const stageAndReview = useOnboardingStore((s) => s.stageAndReview);
 
   const [widthText, setWidthText] = useState(
