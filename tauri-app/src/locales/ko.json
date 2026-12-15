@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "이 작업에는 분리된 도형이 너무 많아 한 바퀴에 따라갈 수 없습니다. 대신 윤곽 또는 사각형 프레임을 사용하세요.",
     "frame_trace_galvo_only": "따라가기 프레임은 갈보 레이저용입니다. 대신 윤곽 또는 사각형 프레임을 사용하세요.",
     "frame_nothing_selected": "프레임 표시할 항목을 선택하거나 '선택 항목만'을 끄세요.",
+    "frame_not_running": "프레임 표시가 중지되었습니다.",
     "dxf_no_usable_geometry": "DXF 파일에 사용할 수 있는 2D 벡터 형상이 없습니다.",
     "dxf_no_usable_geometry_with_entities": "DXF 파일에 사용할 수 있는 2D 벡터 형상이 없습니다. 지원되지 않거나 잘못된 엔티티: {entities}.",
     "camera": {

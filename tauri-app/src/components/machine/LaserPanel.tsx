@@ -38,7 +38,7 @@ import { LaserConnectionMode } from './LaserConnectionMode';
 import { useState, useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
-import { frameSelection, useMachineStore } from '../../stores/machineStore';
+import { frameSelection, isJczSession, useMachineStore } from '../../stores/machineStore';
 import { useJobRecoveryStore } from '../../stores/jobRecoveryStore';
 import { useUiStore } from '../../stores/uiStore';
 import { usePreviewStore } from '../../stores/previewStore';
@@ -210,6 +210,7 @@ function LocalLaserPanel() {
   const sessionState = useMachineStore((s) => s.sessionState);
   const capabilities = useMachineStore((s) => s.capabilities);
   const bslSession = useMachineStore((s) => s.runtimeControllerModel === 'bsl');
+  const jczSession = useMachineStore(isJczSession);
   // A galvo frame is traced by the pointer with the source closed, always.
   const laserOffFrameOnly = useMachineStore((s) =>
     s.controllerSelection.mode === 'known_driver' &&
@@ -366,7 +367,7 @@ function LocalLaserPanel() {
     jobProgress?.state === 'paused';
   const continuousFrame = isJobActive ? jobProgress?.continuous_frame : undefined;
   // A frame the JCZ driver repeats follows the artwork while it runs.
-  const liveFrame = laserOffFrameOnly && isGalvo && continuousFrame !== undefined;
+  const liveFrame = jczSession && isGalvo && continuousFrame !== undefined;
   const canStart =
     capabilities?.can_run_job === true &&
     sessionState === 'ready' &&

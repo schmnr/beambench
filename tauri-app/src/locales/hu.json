@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "Ebben a munkában túl sok különálló alakzat van ahhoz, hogy egy körben követni lehessen. Használd helyette a(z) Körvonal vagy a(z) Téglalap keretet.",
     "frame_trace_galvo_only": "A(z) Követés keret galvo lézerekhez való. Használd helyette a(z) Körvonal vagy a(z) Téglalap keretet.",
     "frame_nothing_selected": "Jelöljön ki valamit a keretezéshez, vagy kapcsolja ki a Csak a kijelölés beállítást.",
+    "frame_not_running": "A keretezés leállt.",
     "dxf_no_usable_geometry": "A DXF-fájl nem tartalmaz használható 2D vektorgeometriát.",
     "dxf_no_usable_geometry_with_entities": "A DXF-fájl nem tartalmaz használható 2D vektorgeometriát. Nem támogatott vagy hibás entitások: {entities}.",
     "camera": {

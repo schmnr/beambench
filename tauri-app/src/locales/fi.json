@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "Tässä työssä on liian monta erillistä muotoa yhdellä kierroksella jäljitettäväksi. Käytä sen sijaan kehystä Ääriviiva tai Suorakulmio.",
     "frame_trace_galvo_only": "Kehys Jäljitys on galvolasereille. Käytä sen sijaan kehystä Ääriviiva tai Suorakulmio.",
     "frame_nothing_selected": "Valitse jotain kehystettävää tai poista Vain valinta käytöstä.",
+    "frame_not_running": "Kehystys on pysähtynyt.",
     "dxf_no_usable_geometry": "DXF-tiedosto ei sisällä käyttökelpoista 2D-vektorigrafiikkaa.",
     "dxf_no_usable_geometry_with_entities": "DXF-tiedosto ei sisällä käyttökelpoista 2D-vektorigrafiikkaa. Tukemattomat tai virheelliset entiteetit: {entities}.",
     "camera": {

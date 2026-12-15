@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "Det här jobbet har för många separata former för att följa dem i ett varv. Använd ramen Kontur eller Rektangel i stället.",
     "frame_trace_galvo_only": "Ramen Spår är för galvolasrar. Använd ramen Kontur eller Rektangel i stället.",
     "frame_nothing_selected": "Markera något att rama in eller stäng av Endast markering.",
+    "frame_not_running": "Inramningen har stoppats.",
     "dxf_no_usable_geometry": "DXF-filen innehåller ingen användbar 2D-vektorgeometri.",
     "dxf_no_usable_geometry_with_entities": "DXF-filen innehåller ingen användbar 2D-vektorgeometri. Entiteter som inte stöds eller är felaktiga: {entities}.",
     "camera": {

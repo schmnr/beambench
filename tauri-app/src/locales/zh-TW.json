@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "此工作的獨立形狀過多，無法在一圈內描完。請改用「輪廓」或「矩形」框架。",
     "frame_trace_galvo_only": "「描邊」框架僅適用於振鏡雷射。請改用「輪廓」或「矩形」框架。",
     "frame_nothing_selected": "請選取要顯示邊框的物件，或關閉「僅選取物件」。",
+    "frame_not_running": "邊框顯示已停止。",
     "dxf_no_usable_geometry": "DXF 檔案不包含可用的 2D 向量幾何圖形。",
     "dxf_no_usable_geometry_with_entities": "DXF 檔案不包含可用的 2D 向量幾何圖形。不支援或格式錯誤的圖元：{entities}。",
     "camera": {

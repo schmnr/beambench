@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "Questo lavoro ha troppe forme separate per tracciarle in un solo giro. Usa invece la cornice Contorno o Rettangolo.",
     "frame_trace_galvo_only": "La cornice Traccia è per i laser galvo. Usa invece la cornice Contorno o Rettangolo.",
     "frame_nothing_selected": "Seleziona qualcosa da incorniciare o disattiva Solo selezione.",
+    "frame_not_running": "L'inquadratura si è fermata.",
     "dxf_no_usable_geometry": "Il file DXF non contiene geometria vettoriale 2D utilizzabile.",
     "dxf_no_usable_geometry_with_entities": "Il file DXF non contiene geometria vettoriale 2D utilizzabile. Entità non supportate o non valide: {entities}.",
     "camera": {

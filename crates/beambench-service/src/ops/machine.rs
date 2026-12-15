@@ -7201,6 +7201,14 @@ pub fn finish_framing(ctx: &ServiceContext, frame_id: uuid::Uuid) -> ServiceResu
     Ok(())
 }
 
+/// No frame is running that an update could reach: it has not started yet,
+/// it is finishing, or it has stopped. The app tells these apart by whether
+/// it still shows the frame as running.
+pub(crate) fn frame_not_running() -> ServiceError {
+    ServiceError::invalid_state("[frame_not_running] Framing has stopped.")
+        .with_details(json!({ "kind": "frame_not_running" }))
+}
+
 /// Have the continuous galvo frame `frame_id` trace the open project as it
 /// is now, from its next lap on. `false` when its outline has not changed.
 ///
@@ -7211,11 +7219,12 @@ pub fn finish_framing(ctx: &ServiceContext, frame_id: uuid::Uuid) -> ServiceResu
 pub fn update_frame(
     ctx: &ServiceContext,
     frame_id: uuid::Uuid,
+    project_id: uuid::Uuid,
     frame_mode: &str,
     selected_object_ids: &[String],
     feed_rate: Option<f64>,
 ) -> ServiceResult<bool> {
-    let stopped = || ServiceError::invalid_state("Framing has stopped.");
+    let stopped = frame_not_running;
     let follows = |resources: &crate::job_lifecycle::JobResources| {
         resources.continuous_frame_id == Some(frame_id)
             && matches!(resources.repeat, Some(PreparedFrame::Jcz(_)))
@@ -7233,6 +7242,13 @@ pub fn update_frame(
     let frame_feed_rate = feed_rate.unwrap_or(DEFAULT_MOVE_FEED_RATE_MM_MIN);
     require_positive_finite(frame_feed_rate, "feed_rate")?;
     let project = planning::current_project(ctx)?;
+    // The frame of one project never takes the outline of another, however
+    // late an update for it arrives.
+    if project.metadata.project_id.as_uuid() != &project_id {
+        return Err(ServiceError::invalid_state(
+            "The open project changed while framing.",
+        ));
+    }
     let profile = active_profile(ctx)?;
     require_absolute_coordinates_for_galvo(&project)?;
     let subject = frame_subject(&project, selected_object_ids)?;

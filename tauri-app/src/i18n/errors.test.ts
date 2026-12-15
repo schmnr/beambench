@@ -359,6 +359,7 @@ const REPORTED_MESSAGE_CODES = [
   'frame_trace_too_many_shapes',
   'frame_trace_galvo_only',
   'frame_nothing_selected',
+  'frame_not_running',
   'network_grbl_no_status',
   'controller_output_active',
   'controller_busy_on_connect',

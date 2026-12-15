@@ -11,6 +11,7 @@ afterEach(() => {
   vi.resetAllMocks();
   useMachineStore.setState({
     frameMode: 'rectangular', bslFrame: null, framed: null, frameNotice: null, frameSelectedOnly: false,
+    bslFrameError: null,
   });
   useProjectStore.setState({ selectedObjectIds: [] });
 });

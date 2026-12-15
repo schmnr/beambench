@@ -554,6 +554,11 @@ fn move_rectangle(ctx: &ServiceContext, dx: f64) {
     object.bounds.max.x += dx;
 }
 
+fn open_project(ctx: &ServiceContext) -> uuid::Uuid {
+    let project = ctx.project.lock().unwrap();
+    *project.as_ref().unwrap().metadata.project_id.as_uuid()
+}
+
 fn traced_frame(ctx: &ServiceContext) -> Option<beambench_galvo::jcz::JczJob> {
     match ctx.job_resources.lock().unwrap().repeat.as_ref() {
         Some(PreparedFrame::Jcz(built)) => Some(built.job.clone()),
@@ -572,11 +577,11 @@ fn a_continuous_frame_follows_the_artwork_from_its_next_lap() {
     let id = frame(&ctx).continuous_frame.unwrap().id;
     let first = traced_frame(&ctx).unwrap();
     // Nothing moved: the frame keeps the lap it has.
-    assert!(!update_frame(&ctx, id, "rectangular", &[], None).unwrap());
+    assert!(!update_frame(&ctx, id, open_project(&ctx), "rectangular", &[], None).unwrap());
     assert_eq!(traced_frame(&ctx).unwrap(), first);
 
     move_rectangle(&ctx, 10.0);
-    assert!(update_frame(&ctx, id, "rectangular", &[], None).unwrap());
+    assert!(update_frame(&ctx, id, open_project(&ctx), "rectangular", &[], None).unwrap());
     let moved = traced_frame(&ctx).unwrap();
     assert_ne!(moved, first);
     assert_eq!(moved.kind, beambench_galvo::jcz::JczJobKind::Frame);
@@ -614,11 +619,16 @@ fn an_outline_that_leaves_the_field_keeps_the_frame_it_has() {
     let id = frame(&ctx).continuous_frame.unwrap().id;
     let first = traced_frame(&ctx).unwrap();
     move_rectangle(&ctx, 60.0);
-    assert!(update_frame(&ctx, id, "rectangular", &[], None).is_err());
+    assert!(update_frame(&ctx, id, open_project(&ctx), "rectangular", &[], None).is_err());
     assert_eq!(traced_frame(&ctx).unwrap(), first);
+    // An update meant for a project that is no longer open changes nothing.
+    move_rectangle(&ctx, -50.0);
+    assert!(update_frame(&ctx, id, uuid::Uuid::new_v4(), "rectangular", &[], None).is_err());
+    assert_eq!(traced_frame(&ctx).unwrap(), first);
+    move_rectangle(&ctx, 50.0);
     // Back inside, it follows again.
     move_rectangle(&ctx, -50.0);
-    assert!(update_frame(&ctx, id, "rectangular", &[], None).unwrap());
+    assert!(update_frame(&ctx, id, open_project(&ctx), "rectangular", &[], None).unwrap());
 }
 
 #[test]
@@ -632,15 +642,25 @@ fn a_frame_that_is_finishing_or_stopped_is_never_started_again() {
     let id = frame(&ctx).continuous_frame.unwrap().id;
     move_rectangle(&ctx, 10.0);
     // Another frame's id changes nothing.
-    assert!(update_frame(&ctx, uuid::Uuid::new_v4(), "rectangular", &[], None).is_err());
+    assert!(
+        update_frame(
+            &ctx,
+            uuid::Uuid::new_v4(),
+            open_project(&ctx),
+            "rectangular",
+            &[],
+            None
+        )
+        .is_err()
+    );
     finish_framing(&ctx, id).unwrap();
-    assert!(update_frame(&ctx, id, "rectangular", &[], None).is_err());
+    assert!(update_frame(&ctx, id, open_project(&ctx), "rectangular", &[], None).is_err());
     assert!(traced_frame(&ctx).is_none());
     assert_eq!(run_to_end(&ctx), JobState::Completed);
 
     let id = frame(&ctx).continuous_frame.unwrap().id;
     emergency_stop(&ctx).unwrap();
-    assert!(update_frame(&ctx, id, "rectangular", &[], None).is_err());
+    assert!(update_frame(&ctx, id, open_project(&ctx), "rectangular", &[], None).is_err());
 }
 
 #[test]
@@ -652,7 +672,17 @@ fn a_frame_that_runs_once_has_nothing_to_follow() {
     load_rectangle_project(&ctx);
 
     assert!(frame(&ctx).continuous_frame.is_none());
-    assert!(update_frame(&ctx, uuid::Uuid::new_v4(), "rectangular", &[], None).is_err());
+    assert!(
+        update_frame(
+            &ctx,
+            uuid::Uuid::new_v4(),
+            open_project(&ctx),
+            "rectangular",
+            &[],
+            None
+        )
+        .is_err()
+    );
 }
 
 #[test]

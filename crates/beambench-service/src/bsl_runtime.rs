@@ -507,6 +507,8 @@ impl BslStatusSession {
             .is_some_and(|wait| !matches!(wait.released.try_recv(), Err(mpsc::TryRecvError::Empty)))
         {
             self.board = self.wait.take().and_then(|w| w.frame_idle?.try_recv().ok());
+            // The frame that operation may have been is over.
+            self.live_frame = None;
         }
     }
 
@@ -614,11 +616,13 @@ impl BslStatusSession {
             }
             if let Some(idle) = wait.frame_idle.as_ref().and_then(|rx| rx.try_recv().ok()) {
                 self.wait = None;
+                self.live_frame = None;
                 self.board = Some(idle);
                 self.last_read = Instant::now();
                 return Ok(());
             }
             self.wait = None;
+            self.live_frame = None;
         }
         self.board = Some(if self.marking_started {
             sdk::stop_marking_at(&self.port_path)?

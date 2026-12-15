@@ -33,7 +33,9 @@ import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
 import { useAppStore } from './appStore';
 import { sessionJobOptions } from '../types/jobOptions';
-import { backendErrorMessage, backendErrorReportContext, wrapBackendError } from '../i18n/errors';
+import {
+  backendErrorMessage, backendErrorReportContext, localizeBackendMessage, wrapBackendError,
+} from '../i18n/errors';
 import { formatWorkspaceBoundsError } from '../i18n/previewBoundsError';
 import { effectiveStartFrom, rotaryUsesCurrentPosition } from '../utils/startFrom';
 import i18n from '../i18n';
@@ -242,6 +244,15 @@ export function frameSelection(): string[] | null {
     : null;
 }
 
+/**
+ * The connected controller is a JCZ galvo board: chosen by name, or found
+ * again when the app took up a connection it already had.
+ */
+export function isJczSession(state: Pick<MachineStoreState, 'runtimeControllerModel' | 'controllerSelection'>) {
+  return state.runtimeControllerModel === 'jcz_lmc' ||
+    (state.controllerSelection.mode === 'known_driver' && state.controllerSelection.driver === 'jcz_galvo');
+}
+
 /** What a running frame goes around, as the laser panel last asked for it. */
 export interface FramedInputs {
   /** The frame these belong to, once it runs. No other frame is ever asked to follow them. */
@@ -299,6 +310,8 @@ interface MachineStoreState {
   framed: FramedInputs | null;
   /** Why the running frame could not follow the last change to the artwork. */
   frameNotice: string | null;
+  /** Why the BSL driver's last frame did not start or did not last. */
+  bslFrameError: string | null;
 
   // UI state
   loading: boolean;
@@ -351,7 +364,7 @@ interface MachineStoreState {
   cancelJob: () => Promise<void>;
   finishFraming: (frameId: string) => Promise<void>;
   setFrameMode: (mode: FrameMode) => void;
-  /** Trace the open project with the BSL driver until Stop. Rejects when it cannot start. */
+  /** Trace the open project with the BSL driver until Stop. A failure is kept in `bslFrameError`. */
   startBslFrame: (projectId: string) => Promise<void>;
   setFramed: (framed: FramedInputs | null) => void;
   setFrameNotice: (notice: string | null) => void;
@@ -412,6 +425,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   bslFrame: null,
   framed: null,
   frameNotice: null,
+  bslFrameError: null,
   loading: false,
   error: null,
   showPreflightDialog: false,
@@ -1222,6 +1236,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     set({
       bslFrame: frame,
       frameNotice: null,
+      bslFrameError: null,
       framed: {
         frameId: frame.id,
         projectId,
@@ -1233,6 +1248,9 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     });
     try {
       await machineService.previewG3Frame(projectId, mode, frame.id, selection ?? undefined);
+    } catch (e) {
+      // Kept here, not in the panel: the frame may end while the panel is closed.
+      set({ bslFrameError: localizeBackendMessage(backendErrorMessage(e)) });
     } finally {
       if (get().bslFrame === frame) set({ bslFrame: null, framed: null, frameNotice: null });
     }

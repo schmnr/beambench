@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "Este trabalho tem formas separadas demais para traçar em uma única volta. Use a moldura Contorno ou Retângulo.",
     "frame_trace_galvo_only": "A moldura Traço é para lasers galvo. Use a moldura Contorno ou Retângulo.",
     "frame_nothing_selected": "Selecione algo para enquadrar ou desative Somente seleção.",
+    "frame_not_running": "O enquadramento parou.",
     "dxf_no_usable_geometry": "O arquivo DXF não contém geometria vetorial 2D utilizável.",
     "dxf_no_usable_geometry_with_entities": "O arquivo DXF não contém geometria vetorial 2D utilizável. Entidades não compatíveis ou inválidas: {entities}.",
     "camera": {

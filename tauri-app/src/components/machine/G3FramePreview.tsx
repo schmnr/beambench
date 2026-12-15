@@ -38,10 +38,11 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
   const setSelectedOnly = useMachineStore((s) => s.setFrameSelectedOnly);
   const [error, setError] = useState('');
   const fail = (e: unknown) => setError(localizeBackendMessage(backendErrorMessage(e)));
+  const startError = useMachineStore((s) => s.bslFrameError);
   function preview() {
     if (framing || !ready) return;
     setError('');
-    startFrame(projectId).catch(fail);
+    void startFrame(projectId);
   }
   return <>
     <Button fill wrap disabled={!ready && !framing}
@@ -64,8 +65,8 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
         </div>
       </Tooltip>
     </div>
-    {(error || notice) && (
-      <p role="alert" className="order-last basis-full text-bb-warning-fg">{error || notice}</p>
+    {(error || startError || notice) && (
+      <p role="alert" className="order-last basis-full text-bb-warning-fg">{error || startError || notice}</p>
     )}
   </>;
 }

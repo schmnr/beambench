@@ -2,12 +2,18 @@ import { useEffect, useRef } from 'react';
 import i18n from '../i18n';
 import { backendErrorMessage, localizeBackendMessage } from '../i18n/errors';
 import { machineService } from '../services/machineService';
-import { useMachineStore, type FramedInputs } from '../stores/machineStore';
+import { isJczSession, useMachineStore, type FramedInputs } from '../stores/machineStore';
 import { useProjectStore } from '../stores/projectStore';
 import { useUiStore } from '../stores/uiStore';
 
 /** How long the artwork must rest before the frame is asked to follow it. */
 export const LIVE_FRAME_SETTLE_MS = 150;
+/** How long to wait before asking again a frame that had not started yet. */
+export const LIVE_FRAME_RETRY_MS = 300;
+/** How often in a row a frame that is not running is asked again. */
+const LIVE_FRAME_RETRIES = 10;
+/** The laser's answer when no frame is running that an update could reach. */
+const NOT_RUNNING = '[frame_not_running]';
 
 function sameSelection(a: string[] | null, b: string[] | null) {
   return a === b || (!!a && !!b && a.length === b.length && a.every((id, index) => id === b[index]));
@@ -15,9 +21,10 @@ function sameSelection(a: string[] | null, b: string[] | null) {
 
 /**
  * While a galvo frame is running, have its outline follow the artwork: a
- * nudge, a resize, another frame shape or another selection reaches the positioning light
- * without stopping the frame. An outline the laser cannot trace leaves the
- * frame as it is and says why. Opening another project stops the frame.
+ * nudge, a resize, another frame shape or another selection reaches the
+ * positioning light without stopping the frame. An outline the laser cannot
+ * trace leaves the frame as it is and says why. Opening another project
+ * stops the frame.
  *
  * Mounted once for the app, so the frame is followed whichever panels are open.
  */
@@ -30,21 +37,26 @@ export function useLiveFraming() {
   // Only what Selection only frames is watched: a click on the canvas does
   // not disturb a frame of the whole job.
   const selection = selectedOnly ? selectedIds : null;
+  const framed = useMachineStore((s) => s.framed);
   const bslFrame = useMachineStore((s) => s.bslFrame);
   const lapFrame = useMachineStore((s) => {
     const frame = s.jobProgress?.continuous_frame;
-    const jcz = s.controllerSelection.mode === 'known_driver' && s.controllerSelection.driver === 'jcz_galvo';
-    return jcz && frame && !frame.finishing ? frame.id : null;
+    return isJczSession(s) && frame && !frame.finishing ? frame.id : null;
   });
   const frameKey = bslFrame ? `bsl:${bslFrame.id}` : lapFrame ? `jcz:${lapFrame}` : null;
+  const frameBusy = useMachineStore((s) => s.loading);
   const sequence = useRef(0);
+  const stopping = useRef<string | null>(null);
+  const retries = useRef(0);
 
   useEffect(() => {
     const machine = useMachineStore.getState();
-    const framed = machine.framed;
     if (!frameKey || framed?.frameId !== (bslFrame?.id ?? lapFrame)) return;
     if ((project?.metadata.project_id ?? null) !== framed.projectId) {
       // The outline of a project that is no longer open is not left running.
+      // Asked once: the frame takes a moment to end.
+      if (stopping.current === frameKey) return;
+      stopping.current = frameKey;
       if (bslFrame) void machine.emergencyStop(i18n.t('panels.machine.laser.framing_stopped'));
       else if (lapFrame) void machine.finishFraming(lapFrame);
       return;
@@ -66,7 +78,9 @@ export function useLiveFraming() {
       useMachineStore.getState().setFramed(wanted);
       const update = bslFrame
         ? machineService.updateBslFrame(bslFrame.id, bslFrame.projectId, wanted.mode, wanted.selection ?? undefined)
-        : machineService.updateFrame(lapFrame!, wanted.mode, wanted.selection ?? undefined, wanted.speed);
+        : machineService.updateFrame(
+          lapFrame!, framed.projectId!, wanted.mode, wanted.selection ?? undefined, wanted.speed,
+        );
       const stillFraming = () => {
         const now = useMachineStore.getState();
         return current === sequence.current && (bslFrame
@@ -74,19 +88,37 @@ export function useLiveFraming() {
           : now.jobProgress?.continuous_frame?.id === lapFrame && !now.jobProgress.continuous_frame.finishing);
       };
       update.then(
-        () => { if (stillFraming()) useMachineStore.getState().setFrameNotice(null); },
+        () => {
+          retries.current = 0;
+          if (stillFraming()) useMachineStore.getState().setFrameNotice(null);
+        },
         (e: unknown) => {
-          if (stillFraming()) {
-            useMachineStore.getState().setFrameNotice(localizeBackendMessage(backendErrorMessage(e)));
+          if (!stillFraming()) return;
+          const message = backendErrorMessage(e);
+          if (message.includes(NOT_RUNNING)) {
+            // The laser has not taken the frame up yet, or is just ending
+            // it. Ask again shortly: an ended frame is gone by then.
+            if (retries.current >= LIVE_FRAME_RETRIES) return;
+            retries.current += 1;
+            setTimeout(() => {
+              if (stillFraming()) useMachineStore.getState().setFramed(framed);
+            }, LIVE_FRAME_RETRY_MS);
+            return;
           }
+          useMachineStore.getState().setFrameNotice(localizeBackendMessage(message));
         },
       );
     }, LIVE_FRAME_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [frameKey, bslFrame, lapFrame, project, mode, speed, selection]);
+  }, [frameKey, bslFrame, lapFrame, framed, project, mode, speed, selection]);
 
-  // A notice belongs to the frame it was about.
+  // What a frame was asked to trace, and why it could not, end with it.
   useEffect(() => {
-    if (!frameKey) useMachineStore.getState().setFrameNotice(null);
-  }, [frameKey]);
+    if (frameKey || frameBusy) return;
+    stopping.current = null;
+    retries.current = 0;
+    const machine = useMachineStore.getState();
+    if (machine.frameNotice !== null) machine.setFrameNotice(null);
+    if (machine.framed !== null) machine.setFramed(null);
+  }, [frameKey, frameBusy]);
 }

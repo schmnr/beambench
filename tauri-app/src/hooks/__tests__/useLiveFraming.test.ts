@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { LIVE_FRAME_SETTLE_MS, useLiveFraming } from '../useLiveFraming';
+import { LIVE_FRAME_RETRY_MS, LIVE_FRAME_SETTLE_MS, useLiveFraming } from '../useLiveFraming';
 import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -47,7 +47,7 @@ afterEach(() => {
   useProjectStore.setState({ project: null, selectedObjectIds: [] });
   useMachineStore.setState({
     bslFrame: null, framed: null, frameNotice: null, jobProgress: null, frameMode: 'rectangular',
-    frameSelectedOnly: false,
+    frameSelectedOnly: false, runtimeControllerModel: null, loading: false,
     controllerSelection: { mode: 'auto_detect' },
   });
 });
@@ -107,7 +107,7 @@ it('has a continuous JCZ frame follow the artwork, shape and speed', async () =>
   renderHook(() => useLiveFraming());
   act(() => useProjectStore.setState({ project: project('paper') }));
   await settle();
-  expect(machineService.updateFrame).toHaveBeenCalledExactlyOnceWith('lap', 'rectangular', undefined, 3000);
+  expect(machineService.updateFrame).toHaveBeenCalledExactlyOnceWith('lap', 'paper', 'rectangular', undefined, 3000);
 });
 
 it('leaves alone a frame it did not start, and one that is finishing', async () => {
@@ -151,4 +151,47 @@ it('follows the selection only while Selection only is on', async () => {
   act(() => useMachineStore.getState().setFrameSelectedOnly(false));
   await settle();
   expect(machineService.updateBslFrame).toHaveBeenLastCalledWith('frame', 'paper', 'rectangular', undefined);
+});
+
+it('asks again a frame the laser had not taken up yet, without a notice', async () => {
+  frameWithBsl(project('paper'));
+  renderHook(() => useLiveFraming());
+  vi.mocked(machineService.updateBslFrame)
+    .mockRejectedValueOnce(new Error('[frame_not_running] Framing has stopped.'));
+  act(() => useProjectStore.setState({ project: project('paper') }));
+  await settle();
+  expect(useMachineStore.getState().frameNotice).toBeNull();
+  await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_FRAME_RETRY_MS + LIVE_FRAME_SETTLE_MS); });
+  expect(machineService.updateBslFrame).toHaveBeenCalledTimes(2);
+  expect(useMachineStore.getState().frameNotice).toBeNull();
+});
+
+it('asks a frame to stop once when another project is opened, whatever changes next', async () => {
+  frameWithBsl(project('paper'));
+  const stop = vi.fn(async () => {});
+  useMachineStore.setState({ emergencyStop: stop });
+  renderHook(() => useLiveFraming());
+  act(() => useProjectStore.setState({ project: project('card') }));
+  act(() => useMachineStore.getState().setFrameMode('contour'));
+  act(() => useProjectStore.setState({ project: project('card') }));
+  await settle();
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(machineService.updateBslFrame).not.toHaveBeenCalled();
+});
+
+it('follows a JCZ frame on a connection the app took up again', async () => {
+  frameWithJcz(project('paper'));
+  useMachineStore.setState({ controllerSelection: { mode: 'auto_detect' }, runtimeControllerModel: 'jcz_lmc' });
+  renderHook(() => useLiveFraming());
+  act(() => useProjectStore.setState({ project: project('paper') }));
+  await settle();
+  expect(machineService.updateFrame).toHaveBeenCalledTimes(1);
+});
+
+it('forgets what a frame was asked to trace once it has ended', async () => {
+  frameWithJcz(project('paper'));
+  renderHook(() => useLiveFraming());
+  act(() => useMachineStore.setState({ jobProgress: null, frameNotice: 'Outside the field' }));
+  expect(useMachineStore.getState().framed).toBeNull();
+  expect(useMachineStore.getState().frameNotice).toBeNull();
 });

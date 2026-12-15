@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "To opravilo ima preveč ločenih oblik, da bi jim sledili v enem krogu. Namesto tega uporabite okvir Obris ali Pravokotnik.",
     "frame_trace_galvo_only": "Okvir Sled je namenjen galvo laserjem. Namesto tega uporabite okvir Obris ali Pravokotnik.",
     "frame_nothing_selected": "Izberite nekaj za okvirjanje ali izklopite Samo izbor.",
+    "frame_not_running": "Okvirjanje se je ustavilo.",
     "dxf_no_usable_geometry": "Datoteka DXF ne vsebuje uporabne 2D-vektorske geometrije.",
     "dxf_no_usable_geometry_with_entities": "Datoteka DXF ne vsebuje uporabne 2D-vektorske geometrije. Nepodprte ali nepravilne entitete: {entities}.",
     "camera": {

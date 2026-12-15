@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "Denne jobben har for mange separate former til å følge dem i én runde. Bruk rammen Omriss eller Rektangel i stedet.",
     "frame_trace_galvo_only": "Rammen Spor er for galvolasere. Bruk rammen Omriss eller Rektangel i stedet.",
     "frame_nothing_selected": "Velg noe å ramme inn, eller slå av Kun utvalg.",
+    "frame_not_running": "Innrammingen har stoppet.",
     "dxf_no_usable_geometry": "DXF-filen inneholder ingen brukbar 2D-vektorgeometri.",
     "dxf_no_usable_geometry_with_entities": "DXF-filen inneholder ingen brukbar 2D-vektorgeometri. Ustøttede eller ugyldige enheter: {entities}.",
     "camera": {

@@ -276,7 +276,7 @@ pub fn update_bsl_frame(
     shape: FrameShape,
     selection: &[String],
 ) -> ServiceResult<bool> {
-    let stopped = || ServiceError::invalid_state("Framing has stopped.");
+    let stopped = machine::frame_not_running;
     let live = {
         let session = ctx
             .session
@@ -576,7 +576,7 @@ mod tests {
             &[],
         )
         .unwrap_err();
-        assert_eq!(error.message, "Framing has stopped.");
+        assert_eq!(error.message, "[frame_not_running] Framing has stopped.");
     }
 
     #[test]

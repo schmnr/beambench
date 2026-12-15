@@ -521,11 +521,12 @@ export const machineService = {
    */
   async updateFrame(
     frameId: string,
+    projectId: string,
     frameMode: FrameMode,
     selectedObjectIds?: string[],
     feedRate?: number,
   ): Promise<boolean> {
-    return invoke<boolean>('update_frame', { frameId, frameMode, selectedObjectIds, feedRate });
+    return invoke<boolean>('update_frame', { frameId, projectId, frameMode, selectedObjectIds, feedRate });
   },
 
   async setFeedOverride(action: OverrideAction): Promise<void> {

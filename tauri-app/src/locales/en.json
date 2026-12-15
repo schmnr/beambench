@@ -3830,6 +3830,7 @@
     "frame_trace_too_many_shapes": "This job has too many separate shapes to trace in one loop. Use the Outline or Box frame instead.",
     "frame_trace_galvo_only": "The Trace frame is for galvo lasers. Use the Outline or Box frame instead.",
     "frame_nothing_selected": "Select something to frame, or switch Selection only off.",
+    "frame_not_running": "Framing has stopped.",
     "dxf_no_usable_geometry": "The DXF file contains no usable 2D vector geometry.",
     "dxf_no_usable_geometry_with_entities": "The DXF file contains no usable 2D vector geometry. Unsupported or malformed entities: {entities}.",
     "image_layer_images_only": "Image layers only accept images. Move vector objects to a Line or Fill layer.",

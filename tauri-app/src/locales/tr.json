@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "Bu işte tek turda izlenemeyecek kadar çok ayrı şekil var. Bunun yerine Dış hat veya Dikdörtgen çerçevesini kullanın.",
     "frame_trace_galvo_only": "İzle çerçevesi galvo lazerler içindir. Bunun yerine Dış hat veya Dikdörtgen çerçevesini kullanın.",
     "frame_nothing_selected": "Çerçevelenecek bir şey seçin veya Yalnızca seçim'i kapatın.",
+    "frame_not_running": "Çerçeveleme durdu.",
     "dxf_no_usable_geometry": "DXF dosyasında kullanılabilir 2B vektör geometrisi yok.",
     "dxf_no_usable_geometry_with_entities": "DXF dosyasında kullanılabilir 2B vektör geometrisi yok. Desteklenmeyen veya hatalı varlıklar: {entities}.",
     "camera": {

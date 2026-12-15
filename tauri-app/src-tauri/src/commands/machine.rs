@@ -777,6 +777,7 @@ pub async fn frame_job_continue_remainder(
 pub async fn update_frame(
     svc: State<'_, Arc<ServiceContext>>,
     frame_id: Uuid,
+    project_id: Uuid,
     frame_mode: Option<String>,
     selected_object_ids: Option<Vec<String>>,
     feed_rate: Option<f64>,
@@ -785,7 +786,7 @@ pub async fn update_frame(
     let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
     let ids = machine::frame_selection(selected_object_ids)?;
     tauri::async_runtime::spawn_blocking(move || {
-        machine::update_frame(&svc, frame_id, &mode, &ids, feed_rate)
+        machine::update_frame(&svc, frame_id, project_id, &mode, &ids, feed_rate)
     })
     .await
     .map_err(|error| ServiceError::internal(format!("Frame update task failed: {error}")))?

@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "Este trabajo tiene demasiadas formas separadas para trazarlas en una sola vuelta. Usa el marco Contorno o Rectángulo.",
     "frame_trace_galvo_only": "El marco Trazo es para láseres galvo. Usa el marco Contorno o Rectángulo.",
     "frame_nothing_selected": "Selecciona algo para enmarcar o desactiva Solo selección.",
+    "frame_not_running": "El enmarcado se ha detenido.",
     "dxf_no_usable_geometry": "El archivo DXF no contiene geometría vectorial 2D utilizable.",
     "dxf_no_usable_geometry_with_entities": "El archivo DXF no contiene geometría vectorial 2D utilizable. Entidades no compatibles o dañadas: {entities}.",
     "camera": {

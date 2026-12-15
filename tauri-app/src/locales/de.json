@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "Dieser Auftrag hat zu viele einzelne Formen, um sie in einer Runde nachzufahren. Verwende stattdessen den Rahmen Umriss oder Rechteck.",
     "frame_trace_galvo_only": "Der Rahmen Kontur ist für Galvo-Laser gedacht. Verwende stattdessen den Rahmen Umriss oder Rechteck.",
     "frame_nothing_selected": "Wähle etwas zum Umrahmen aus oder schalte Nur Auswahl aus.",
+    "frame_not_running": "Die Rahmenfahrt wurde beendet.",
     "dxf_no_usable_geometry": "Die DXF-Datei enthält keine verwendbare 2D-Vektorgeometrie.",
     "dxf_no_usable_geometry_with_entities": "Die DXF-Datei enthält keine verwendbare 2D-Vektorgeometrie. Nicht unterstützte oder fehlerhafte Elemente: {entities}.",
     "camera": {

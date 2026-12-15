@@ -3860,6 +3860,7 @@
     "frame_trace_too_many_shapes": "このジョブは個別の図形が多すぎるため、1 周でなぞれません。代わりに「輪郭」または「矩形」のフレームを使用してください。",
     "frame_trace_galvo_only": "「トレース」フレームはガルバノレーザー用です。代わりに「輪郭」または「矩形」のフレームを使用してください。",
     "frame_nothing_selected": "フレーム表示するものを選択するか、「選択範囲のみ」をオフにしてください。",
+    "frame_not_running": "フレーム表示は停止しました。",
     "dxf_no_usable_geometry": "DXFファイルに使用可能な2Dベクタージオメトリがありません。",
     "dxf_no_usable_geometry_with_entities": "DXFファイルに使用可能な2Dベクタージオメトリがありません。サポートされていないか不正なエンティティ: {entities}。",
     "camera": {
