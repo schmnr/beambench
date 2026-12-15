@@ -878,8 +878,47 @@ pub fn name_galvo_laser(_ctx: &ServiceContext, signature: &str, name: &str) -> S
     persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence)
 }
 
-/// Whether `old` and `new` are the same laser. A USB identity many lasers
-/// share needs the same signature from both. A shared serial chip needs the
+fn signature_of(fp: &LaserFingerprint) -> Option<&str> {
+    fp.reply_signature
+        .as_deref()
+        .filter(|signature| !signature.trim().is_empty())
+}
+
+/// The remembered laser `new` is, for a USB identity many lasers share.
+/// Two signatures must agree. A laser seen with a signature takes the one
+/// entry that has none yet. A plain scan takes the entry without a
+/// signature, or the only entry with this identity.
+fn same_shared_board(lasers: &[RememberedLaser], new: &LaserFingerprint) -> Option<usize> {
+    let same_key = |laser: &&RememberedLaser| laser.fingerprint.key == new.key;
+    let position = |wanted: &dyn Fn(&RememberedLaser) -> bool| {
+        lasers
+            .iter()
+            .position(|laser| same_key(&laser) && wanted(laser))
+    };
+    let unsigned = |laser: &RememberedLaser| signature_of(&laser.fingerprint).is_none();
+    match signature_of(new) {
+        Some(signature) => position(&|laser| signature_of(&laser.fingerprint) == Some(signature))
+            .or_else(|| position(&unsigned)),
+        None => position(&unsigned).or_else(|| {
+            let mut found = lasers
+                .iter()
+                .enumerate()
+                .filter(|(_, laser)| same_key(laser));
+            match (found.next(), found.next()) {
+                (Some((index, _)), None) => Some(index),
+                _ => None,
+            }
+        }),
+    }
+}
+
+fn is_shared_board(fp: &LaserFingerprint) -> bool {
+    fp.vendor_id
+        .zip(fp.product_id)
+        .is_some_and(|(vid, pid)| is_shared_board_vid_pid(vid, pid))
+}
+
+/// Whether `old` and `new` are the same laser. A shared serial chip needs the
 /// same model and signatures that do not disagree.
 fn same_laser(
     old: &LaserFingerprint,
@@ -889,17 +928,6 @@ fn same_laser(
 ) -> bool {
     if old.key != new.key {
         return false;
-    }
-    let shared = [old, new].iter().any(|fp| {
-        fp.vendor_id
-            .zip(fp.product_id)
-            .is_some_and(|(vid, pid)| is_shared_board_vid_pid(vid, pid))
-    });
-    if shared {
-        return match (&old.reply_signature, &new.reply_signature) {
-            (Some(a), Some(b)) => !a.trim().is_empty() && a == b,
-            _ => false,
-        };
     }
     !(old.generic_bridge || new.generic_bridge)
         || (old_model.trim().eq_ignore_ascii_case(new_model)
@@ -920,14 +948,19 @@ fn remember(
     let now = Utc::now().to_rfc3339();
     let brand_and_model = brand_and_model.to_owned();
 
-    let updated = if let Some(existing) = lasers.iter_mut().find(|item| {
-        same_laser(
-            &item.fingerprint,
-            &item.brand_and_model,
-            &fingerprint,
-            &brand_and_model,
-        )
-    }) {
+    let index = if is_shared_board(&fingerprint) {
+        same_shared_board(&lasers, &fingerprint)
+    } else {
+        lasers.iter().position(|item| {
+            same_laser(
+                &item.fingerprint,
+                &item.brand_and_model,
+                &fingerprint,
+                &brand_and_model,
+            )
+        })
+    };
+    let updated = if let Some(existing) = index.map(|index| &mut lasers[index]) {
         let mut fingerprint = fingerprint;
         if fingerprint.reply_signature.is_none() {
             fingerprint
@@ -3222,6 +3255,25 @@ mod tests {
         assert_ne!(unknown.id, g3.id);
         assert_ne!(unknown.id, other.id);
         assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_plain_scan_and_a_setup_read_of_one_galvo_laser_are_remembered_once() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let shape = galvo_shape(Some("ACMER"));
+        let mut scanned = remember_galvo_laser(&ctx, &shape).unwrap().fingerprint;
+        crate::persist::save_onboarding_lasers(&[]).unwrap();
+        scanned.reply_signature = None;
+        let first =
+            remember_laser(&ctx, scanned.clone(), &sample_dossier("ACMER PM"), true).unwrap();
+        let read = remember_galvo_laser(&ctx, &shape).unwrap();
+        assert_eq!(read.id, first.id);
+        assert_eq!(read.fingerprint.reply_signature, Some(shape.signature()));
+        let again = remember_laser(&ctx, scanned, &sample_dossier("ACMER PM"), false).unwrap();
+        assert_eq!(again.id, first.id);
+        assert_eq!(again.fingerprint.reply_signature, Some(shape.signature()));
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 1);
     }
 
     #[test]
