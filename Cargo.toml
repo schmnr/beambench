@@ -37,6 +37,7 @@ repository = "https://github.com/schmnr/beambench"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+semver = "1"
 uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
 chrono = { version = "0.4", features = ["serde"] }

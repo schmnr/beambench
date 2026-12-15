@@ -13,6 +13,7 @@ pub mod feedback;
 pub mod geometry;
 pub mod grbl_family;
 pub mod id;
+pub mod laser_catalog;
 pub mod machine;
 pub mod markers;
 pub mod onboarding;
