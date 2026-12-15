@@ -207,6 +207,34 @@ it('treats two laser sources without a door input or switch as another laser', a
   }
 });
 
+it('reads the plugged-in laser, not saved settings, when it is not a G3', async () => {
+  // Saved settings on this computer may be another laser's, such as a G3's.
+  const one = { dir: 'C:\\settings', modified: null, sources: ['fiber', 'diode'] };
+  const cases: [G3SetupCandidates, string | undefined][] = [
+    [{ import_supported: true, board_read_supported: true, parameter_roots: [one] }, 'ACMER PM'],
+    [{ import_supported: true, board_read_supported: true, parameter_roots: [one], other_board: true }, undefined],
+  ];
+  for (const [candidates, preset] of cases) {
+    vi.mocked(machineService.readG3FromBoard).mockClear().mockResolvedValue(draft);
+    vi.mocked(machineService.inspectG3Import).mockClear();
+    show(candidates, preset);
+    expect(await screen.findByTestId('g3-setup-values')).toBeTruthy();
+    expect(machineService.readG3FromBoard).toHaveBeenCalledTimes(1);
+    expect(machineService.inspectG3Import).not.toHaveBeenCalled();
+    cleanup();
+  }
+});
+
+it('says it is reading while it reads the one set of saved settings', async () => {
+  vi.mocked(machineService.inspectG3Import).mockReturnValue(new Promise(() => {}));
+  show({
+    import_supported: true, board_read_supported: false,
+    parameter_roots: [{ dir: 'C:\\settings', modified: null, sources: ['fiber', 'diode'] }],
+  });
+  expect(await screen.findByText("Reading your laser's settings...")).toBeTruthy();
+  expect(screen.queryByText('Looking on this computer...')).toBeNull();
+});
+
 it('asks which settings to read when it finds more than one set', async () => {
   vi.mocked(machineService.inspectG3Import).mockResolvedValue(draft);
   show({

@@ -287,7 +287,9 @@ pub fn discover_g3_setup(_ctx: &ServiceContext) -> ServiceResult<G3SetupCandidat
     // A laser that cannot be listed is not known to be another laser.
     let boards = beambench_galvo::usb_identity::list_galvo_usb_identities().unwrap_or_default();
     Ok(G3SetupCandidates {
-        import_supported: reader.is_some(),
+        // Beam Bench reads a chosen settings folder itself where the
+        // laser's software cannot.
+        import_supported: true,
         board_read_supported: beambench_galvo::bsl::native::supported(),
         parameter_roots,
         other_board: other_board_plugged_in(&boards),
@@ -339,20 +341,42 @@ pub fn inspect_g3_import(
     ctx: &ServiceContext,
     selection: G3SetupSelection,
 ) -> ServiceResult<G3SetupDraft> {
-    let reader = reader().ok_or_else(|| {
-        ServiceError::invalid_state(
-            "Importing a G3's own settings is not available on this computer yet.",
-        )
-    })?;
-    inspect_with(ctx, reader.as_ref(), &selection)
+    inspect_with(ctx, reader().as_deref(), &selection)
 }
 
+/// Read saved settings with the software that came with the laser where it
+/// can, otherwise with Beam Bench's own reader: that software may be another
+/// build than the one Beam Bench knows, or not run on this computer at all.
 fn inspect_with(
     ctx: &ServiceContext,
-    reader: &dyn G3FactorySource,
+    reader: Option<&dyn G3FactorySource>,
     selection: &G3SetupSelection,
 ) -> ServiceResult<G3SetupDraft> {
-    record_read(ctx, reader.inspect(selection))
+    let root = Path::new(&selection.parameter_root);
+    let read = match reader {
+        Some(reader) => reader.inspect(selection).or_else(|error| {
+            read_natively(&[reader.data_dir(root), root.to_owned()]).map_err(|_| error)
+        }),
+        None => read_natively(&[root.to_owned()]),
+    };
+    record_read(ctx, read)
+}
+
+/// The first of `dirs` that holds a settings file, read by Beam Bench.
+fn read_natively(dirs: &[PathBuf]) -> ServiceResult<G3SetupDraft> {
+    let dir = dirs
+        .iter()
+        .find(|dir| {
+            factory_values::FILES
+                .iter()
+                .any(|file| dir.join("config").join(file).is_file())
+        })
+        .ok_or_else(|| factory_values::fail("No settings file was found in this folder."))?;
+    let mut draft = factory_values::read_folder(dir, &native_reader::NativeReader)?;
+    draft
+        .findings
+        .insert(0, "read by Beam Bench, not by the laser's software".into());
+    Ok(draft)
 }
 
 /// Check a read draft and keep what was found for a bug report, whether or
@@ -1262,7 +1286,7 @@ mod tests {
             "Reading the saved G3 setup: Unsupported laser mode 1.",
             &found,
         ))));
-        let error = inspect_with(&ctx, &failed, &selection).unwrap_err();
+        let error = inspect_with(&ctx, Some(&failed), &selection).unwrap_err();
         assert_eq!(
             error.message,
             "Reading the saved G3 setup: Unsupported laser mode 1."
@@ -1271,7 +1295,7 @@ mod tests {
         // A folder that was read: the notes come with the draft.
         let mut read = one_source_draft(source.path());
         read.findings.clone_from(&found);
-        let draft = inspect_with(&ctx, &Answers(Ok(read)), &selection).unwrap();
+        let draft = inspect_with(&ctx, Some(&Answers(Ok(read))), &selection).unwrap();
         assert_eq!(draft.findings, found);
 
         let notes = setup_notes(&ctx);

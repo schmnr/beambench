@@ -509,7 +509,12 @@ setup says so, saves the machine without jobs, and a bug report says which
 kind it was. From a Mac, setup read all of one G3's files this way in about
 half a minute, and they matched what the laser's own software reads. The lens
 correction it worked out from them matched the laser's own software at every
-point checked. Reading the laser and running jobs have not been run from
+point checked. Saved settings in a folder are read the same way when the
+software that came with the laser is another version than the one Beam Bench
+knows, and on Linux, where **Choose folder** reads a settings folder copied
+from the laser's software or its USB stick. Opened for a laser that is not a
+G3, such as from the **ACMER PM** preset, setup reads the plugged-in laser
+first, not saved settings that may be another laser's. Reading the laser and running jobs have not been run from
 Linux.
 
 On a Mac, **Frame** and the lift buttons on the Focus card work for such a

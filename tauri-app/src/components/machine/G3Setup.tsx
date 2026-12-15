@@ -87,11 +87,15 @@ export function G3Setup({ onClose, onAdded, presetName }: {
         const candidates = await machineService.discoverG3Setup();
         if (!current) return;
         setFound(candidates);
+        // Saved settings on this computer may be another laser's, such as a
+        // G3's: a laser known not to be a G3 is read itself.
+        const notG3 = !!presetName || !!candidates.other_board;
         // One set of saved settings needs no choice: read it straight away.
-        if (candidates.import_supported && candidates.parameter_roots.length === 1) {
+        if (!notG3 && candidates.import_supported && candidates.parameter_roots.length === 1) {
+          setBusy('read');
           const read = await machineService.inspectG3Import(candidates.parameter_roots[0].dir);
           if (current) setDraft(read);
-        } else if (candidates.parameter_roots.length === 0 && candidates.board_read_supported) {
+        } else if ((notG3 || candidates.parameter_roots.length === 0) && candidates.board_read_supported) {
           // No saved settings to choose from: read the laser itself.
           setBusy('read');
           const read = await machineService.readG3FromBoard();
@@ -105,7 +109,7 @@ export function G3Setup({ onClose, onAdded, presetName }: {
       }
     })();
     return () => { current = false; };
-  }, []);
+  }, [presetName]);
 
   async function chooseSettings() {
     setError('');

@@ -202,6 +202,15 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<G3Setu
             });
             s.frequency_khz_min = value(limits, "/fMinPWMFreq")?;
             s.frequency_khz_max = value(limits, "/fMaxPWMFreq")?;
+            // The usual default may lie outside this laser's own range.
+            if s.frequency_khz_min.is_finite()
+                && s.frequency_khz_max.is_finite()
+                && s.frequency_khz_min <= s.frequency_khz_max
+            {
+                s.default_frequency_khz = s
+                    .default_frequency_khz
+                    .clamp(s.frequency_khz_min, s.frequency_khz_max);
+            }
             let adjustable = value::<bool>(limits, "/bPulseWidthEnable")?;
             if adjustable {
                 let saved = u32::from(defaults.mopa_width_ns);
@@ -720,6 +729,25 @@ pub(super) mod tests {
             assert_eq!(draft.galvo.g3_source_selector.is_some(), selector);
             draft.galvo.validate().unwrap();
         }
+    }
+
+    #[test]
+    fn a_fiber_whose_lowest_frequency_is_above_the_usual_default_is_still_read() {
+        let mut doc = one(3, false, false);
+        let limits =
+            &mut doc["lmcPars"]["params"][0]["lmcExtParam"]["laserExtPara"]["laserExtParaMOPA"];
+        limits["fMinPWMFreq"] = json!(40.0);
+        limits["fMaxPWMFreq"] = json!(80.0);
+
+        let draft = read(&[("lcsparam.cfg", doc)]).unwrap();
+
+        let fiber = &draft.galvo.sources[0];
+        assert_eq!(
+            (fiber.frequency_khz_min, fiber.frequency_khz_max),
+            (40.0, 80.0)
+        );
+        assert_eq!(fiber.default_frequency_khz, 40.0);
+        draft.galvo.validate().unwrap();
     }
 
     #[test]

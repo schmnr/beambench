@@ -37,7 +37,7 @@ pub(super) fn read_with(
                     .filter(|name| !files.iter().any(|file| file.path == **name))
                     .map(|name| format!("not on the laser: {name}")),
             );
-            stage(data, &files)
+            stage(data, &named_as_settings_say(files))
                 .and_then(|root| read_folder(&root, &NativeReader))
                 .map(|mut draft| {
                     draft.findings.splice(0..0, listed.iter().cloned());
@@ -47,6 +47,44 @@ pub(super) fn read_with(
         }
     };
     record_read(ctx, draft)
+}
+
+/// The board keeps each lens table under a fixed name. Settings that name
+/// their table differently get a copy under that name, so setup finds it.
+fn named_as_settings_say(mut files: Vec<BoardFile>) -> Vec<BoardFile> {
+    for (settings, table) in [
+        ("config/lcsparam.cfg", "lcsparam.cor"),
+        ("config/lcsparam_red.cfg", "lcsparam_red.cor"),
+    ] {
+        let named = files
+            .iter()
+            .find(|file| file.path == settings)
+            .and_then(|file| beambench_galvo::bsl::settings_file::decode_settings(&file.bytes).ok())
+            .and_then(|doc| {
+                doc.pointer("/lmcPars/params/0/galvoParam/szCorFile")?
+                    .as_str()?
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .map(str::to_owned)
+            });
+        // A plain file name only, and one the board does not already have.
+        let Some(named) = named.filter(|name| {
+            matches!(
+                Path::new(name).components().collect::<Vec<_>>().as_slice(),
+                [std::path::Component::Normal(_)]
+            ) && !files.iter().any(|file| file.path == *name)
+        }) else {
+            continue;
+        };
+        if let Some(bytes) = files
+            .iter()
+            .find(|file| file.path == table)
+            .map(|file| file.bytes.clone())
+        {
+            files.push(BoardFile { path: named, bytes });
+        }
+    }
+    files
 }
 
 /// `error` with `first` in front of what it already noted.
@@ -152,6 +190,75 @@ mod tests {
 
     fn ctx() -> ServiceContext {
         ServiceContext::with_settings(AppSettings::default())
+    }
+
+    #[test]
+    fn a_laser_that_names_its_lens_file_differently_is_still_read() {
+        let data = tempfile::tempdir().unwrap();
+        let mut files = board();
+        // The board keeps the table under its own name, whatever the
+        // settings call it.
+        files[4] = file("config/lcsparam.cfg", settings_file(0, "made-up-lens.cor"));
+
+        let draft = read_with(&ctx(), data.path(), || Ok(files)).unwrap();
+
+        let blue = draft.area.unwrap().blue.unwrap();
+        assert_eq!(
+            fs::read(&blue.grid_path).unwrap(),
+            grid(),
+            "{}",
+            blue.grid_path
+        );
+    }
+
+    /// A saved-settings reader that cannot read: the software that came with
+    /// the laser is another build than the one Beam Bench knows.
+    struct Unverified;
+
+    impl super::super::G3FactorySource for Unverified {
+        fn discover(&self) -> ServiceResult<Vec<G3ParameterRoot>> {
+            Ok(Vec::new())
+        }
+        fn inspect(&self, _: &G3SetupSelection) -> ServiceResult<G3SetupDraft> {
+            Err(ServiceError::invalid_input(
+                "This version of the installed parameter reader has not been verified.",
+            ))
+        }
+    }
+
+    fn selection(root: &Path) -> G3SetupSelection {
+        G3SetupSelection {
+            parameter_root: root.to_string_lossy().into_owned(),
+        }
+    }
+
+    #[test]
+    fn saved_settings_are_read_without_the_lasers_software_when_it_cannot_read_them() {
+        let folder = tempfile::tempdir().unwrap();
+        write_files(folder.path(), &board()).unwrap();
+
+        for reader in [
+            Some(&Unverified as &dyn super::super::G3FactorySource),
+            None,
+        ] {
+            let draft =
+                super::super::inspect_with(&ctx(), reader, &selection(folder.path())).unwrap();
+
+            assert_eq!(draft.galvo.sources.len(), 2);
+            assert_eq!(
+                draft.findings[0],
+                "read by Beam Bench, not by the laser's software"
+            );
+        }
+        // Nothing to read: what the laser's software said is kept.
+        let empty = tempfile::tempdir().unwrap();
+        let error = super::super::inspect_with(&ctx(), Some(&Unverified), &selection(empty.path()))
+            .unwrap_err();
+        assert!(
+            error.message.contains("has not been verified"),
+            "{}",
+            error.message
+        );
     }
 
     #[test]

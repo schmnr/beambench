@@ -803,6 +803,39 @@ mod tests {
     }
 
     #[test]
+    fn a_fiber_with_a_fixed_pulse_width_marks_with_its_saved_width() {
+        use beambench_core::{MaterialTestSettings, QualityTestRequest};
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_g3(temp.path());
+        let fiber = &mut profile.galvo.as_mut().unwrap().sources[0];
+        fiber.g3_mo_timing = Some(G3MasterOscillatorTiming {
+            open_us: 8000,
+            close_us: 0,
+            leak_type: Some(0),
+        });
+        // The laser's own settings say the pulse width cannot be changed.
+        fiber.pulse_widths_ns.clear();
+        let saved = fiber.g3_pen_pulses.unwrap().mopa_width_ns;
+        let mut settings = MaterialTestSettings::default();
+        settings.sample_entry.speed_mm_min = 60_000.0;
+        let request = QualityTestRequest::Material(settings);
+        let (plan, project) = crate::ops::quality_test::offline_galvo_test(&request, &profile);
+
+        let (_, prepared) =
+            check_bsl_job_instructions(&plan, &project, &profile, Some(area)).unwrap();
+
+        let widths: std::collections::BTreeSet<u32> = prepared.job.groups[0]
+            .operations
+            .iter()
+            .filter_map(|call| match call {
+                ListCall::NSetLaserPulses { mopa_width_ns, .. } => Some(u32::from(*mopa_width_ns)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(widths, [u32::from(saved)].into());
+    }
+
+    #[test]
     fn a_material_test_is_one_fiber_group_with_a_setting_per_square() {
         use beambench_core::{
             MaterialTestAxis, MaterialTestAxisParam, MaterialTestSettings, QualityTestRequest,

@@ -61,9 +61,9 @@ impl BslJobGroup {
                             let percent = power_percent_u8.ok_or_else(|| {
                                 invalid("the fiber SDK command requires whole percentages")
                             })?;
-                            let width = mopa_width_ns.ok_or_else(|| {
-                                invalid("the fiber layer requires a resolved MOPA pulse width")
-                            })?;
+                            // A fiber whose pulse width cannot be changed has
+                            // none to choose: it marks with its saved width.
+                            let width = mopa_width_ns.unwrap_or(saved.mopa_width_ns);
                             let Some(ControllerPower::Fiber {
                                 level_2_0_61,
                                 level_2_0_65,
