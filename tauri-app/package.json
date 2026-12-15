@@ -19,6 +19,7 @@
     "release:cli": "node scripts/build-cli-release.mjs",
     "update:manifest": "node scripts/create-update-manifest.mjs",
     "update:validate-manifest": "node scripts/validate-update-manifest.mjs",
+    "catalog:publish": "node scripts/publish-laser-catalog.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

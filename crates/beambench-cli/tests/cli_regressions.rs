@@ -2306,3 +2306,84 @@ fn cli_sends_network_api_token_as_bearer_header() {
         Some("Bearer 0123456789abcdef0123456789abcdef")
     );
 }
+
+/// The signed test catalog and its key, shared with the service tests.
+fn catalog_fixture(name: &str) -> String {
+    format!(
+        "{}/../beambench-service/assets/test/laser-catalog/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    )
+}
+
+#[test]
+fn a_catalog_with_a_skipped_entry_fails_the_check() {
+    let sandbox = Sandbox::new();
+    let catalog = json!({
+        "schema": 1, "serial": 5, "published": "2026-12-15", "min_app_version": "0.2.53",
+        "galvo_facts": [{ "id": "power", "matches": { "laser_type": 3 }, "effect": { "kind": "set_power" } }],
+    });
+    std::fs::write(sandbox.0.path().join("catalog.json"), catalog.to_string()).unwrap();
+    let output = sandbox.run(&["laser-catalog", "check", "catalog.json"]);
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("galvo_facts[0]"),
+        "{output:?}"
+    );
+    let good = json!({
+        "schema": 1, "serial": 5, "published": "2026-12-15", "min_app_version": "0.2.53",
+    });
+    std::fs::write(sandbox.0.path().join("catalog.json"), good.to_string()).unwrap();
+    let checked = json_output(
+        &sandbox.run(&["laser-catalog", "check", "catalog.json", "--json"]),
+        0,
+    );
+    assert_eq!(checked["serial"], 5);
+}
+
+#[test]
+fn a_serial_not_above_the_live_one_fails_the_check() {
+    let sandbox = Sandbox::new();
+    let path = catalog_fixture("catalog.json");
+    let same = sandbox.run(&["laser-catalog", "check", &path, "--live-serial", "2"]);
+    assert!(!same.status.success());
+    assert!(
+        String::from_utf8_lossy(&same.stderr).contains("serial"),
+        "{same:?}"
+    );
+    let newer = sandbox.run(&["laser-catalog", "check", &path, "--live-serial", "1"]);
+    assert!(newer.status.success(), "{newer:?}");
+}
+
+#[test]
+fn verify_accepts_the_test_catalog() {
+    let sandbox = Sandbox::new();
+    let key = std::fs::read_to_string(catalog_fixture("test.pub")).unwrap();
+    let output = sandbox.run(&[
+        "laser-catalog",
+        "verify",
+        &catalog_fixture("catalog.json"),
+        &catalog_fixture("catalog.json.sig"),
+        "--pubkey",
+        key.trim(),
+    ]);
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+fn verify_rejects_a_changed_catalog() {
+    let sandbox = Sandbox::new();
+    let key = std::fs::read_to_string(catalog_fixture("test.pub")).unwrap();
+    let changed = std::fs::read_to_string(catalog_fixture("catalog.json"))
+        .unwrap()
+        .replace("\"serial\": 2", "\"serial\": 3");
+    std::fs::write(sandbox.0.path().join("catalog.json"), changed).unwrap();
+    let output = sandbox.run(&[
+        "laser-catalog",
+        "verify",
+        "catalog.json",
+        &catalog_fixture("catalog.json.sig"),
+        "--pubkey",
+        key.trim(),
+    ]);
+    assert!(!output.status.success());
+}

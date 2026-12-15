@@ -137,6 +137,11 @@ enum Commands {
         #[command(subcommand)]
         command: FeedbackCmd,
     },
+    /// Check and verify laser catalog files before they are published
+    LaserCatalog {
+        #[command(subcommand)]
+        command: LaserCatalogCmd,
+    },
     /// Machine profile operations
     Profile {
         #[command(subcommand)]
@@ -1623,6 +1628,90 @@ fn handle_agent(cmd: AgentCmd, json: bool) -> Result<(), Box<dyn std::error::Err
     Ok(())
 }
 
+#[derive(Subcommand)]
+enum LaserCatalogCmd {
+    /// Read a catalog as the app does. Fails if any entry would be skipped
+    Check {
+        path: PathBuf,
+        /// The serial of the published catalog; this one must be higher
+        #[arg(long)]
+        live_serial: Option<u64>,
+    },
+    /// Check that a catalog carries a valid signature
+    Verify {
+        path: PathBuf,
+        sig: PathBuf,
+        /// The public key to check with, instead of the one in this release
+        #[arg(long)]
+        pubkey: Option<String>,
+    },
+}
+
+fn handle_laser_catalog(
+    cmd: LaserCatalogCmd,
+    json: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use beambench_service::ops::laser_catalog::{CATALOG_PUBLIC_KEY, verify_signed};
+    match cmd {
+        LaserCatalogCmd::Check { path, live_serial } => {
+            let bytes = std::fs::read(&path)?;
+            let catalog = beambench_common::laser_catalog::parse_laser_catalog(&bytes)?;
+            if !catalog.skipped.is_empty() {
+                return Err(format!(
+                    "the app would skip these entries:\n{}",
+                    catalog.skipped.join("\n")
+                )
+                .into());
+            }
+            if let Some(live) = live_serial
+                && catalog.serial <= live
+            {
+                return Err(format!(
+                    "serial {} is not above the published serial {live}",
+                    catalog.serial
+                )
+                .into());
+            }
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "serial": catalog.serial,
+                        "min_app_version": catalog.min_app_version,
+                        "progress": catalog.progress.len(),
+                        "galvo_facts": catalog.galvo_facts.len(),
+                        "presets": catalog.presets.len(),
+                    })
+                );
+            } else {
+                println!(
+                    "Catalog {}: {} progress rows, {} galvo facts, {} presets, for {} or later.",
+                    catalog.serial,
+                    catalog.progress.len(),
+                    catalog.galvo_facts.len(),
+                    catalog.presets.len(),
+                    catalog.min_app_version
+                );
+            }
+        }
+        LaserCatalogCmd::Verify { path, sig, pubkey } => {
+            let bytes = std::fs::read(&path)?;
+            let signature = std::fs::read_to_string(&sig)?;
+            verify_signed(
+                pubkey.as_deref().unwrap_or(CATALOG_PUBLIC_KEY),
+                &bytes,
+                &signature,
+            )?;
+            if json {
+                println!("{}", serde_json::json!({ "verified": true }));
+            } else {
+                println!("The signature is valid.");
+            }
+        }
+    }
+    Ok(())
+}
+
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let confirmations = ConfirmFlags {
         confirm_motion: cli.confirm_motion,
@@ -1675,6 +1764,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Commands::Design { command } => handle_design(command, cli.json)?,
         Commands::Diagnostics { command } => handle_diagnostics(command, cli.json)?,
         Commands::Feedback { command } => handle_feedback(command, cli.json)?,
+        Commands::LaserCatalog { command } => handle_laser_catalog(command, cli.json)?,
         Commands::Profile { command } => handle_profile(command, cli.json)?,
         Commands::Asset { command } => handle_asset(command, cli.json)?,
         Commands::Job { command } => handle_job(command, cli.json, confirmations)?,

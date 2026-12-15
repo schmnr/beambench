@@ -138,3 +138,24 @@ update, and does not check at all when the user has turned off update checks
 at startup. This needs the native program itself to start. A package that
 fails earlier, such as the 0.2.31 loader error on Linux, cannot update itself
 and must still be replaced by hand.
+
+## Laser catalog
+
+The laser catalog brings laser setup news, galvo facts and machine presets to
+installed copies between releases. It carries data only: it cannot change
+firing power and cannot mark a laser Supported. The app uses a catalog only
+when its own catalog key signed it. That key is separate from the app update
+key, and its private half is never kept on the server or in this repository.
+
+Check, sign and publish a catalog with:
+
+```sh
+cd tauri-app
+npm run catalog:publish -- <catalog.json> --host <ssh host> --remote-dir <folder>
+```
+
+The script refuses a catalog the app would read only in part, or whose serial
+is not above the live one. It asks before anything goes live, keeps the
+previous catalog on the server, and checks what the public address serves
+afterwards. The catalog that ships inside the app is
+`crates/beambench-service/assets/laser-catalog.json`.
