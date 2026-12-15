@@ -616,6 +616,7 @@ fn main() {
             commands::machine::rehearse_bsl_frame,
             commands::machine::center_g3_mirrors,
             commands::machine::preview_g3_frame,
+            commands::machine::update_bsl_frame,
             commands::machine::rehearse_bsl_artwork,
             commands::machine::set_galvo_source_limits,
             commands::machine::set_g3_door_check,

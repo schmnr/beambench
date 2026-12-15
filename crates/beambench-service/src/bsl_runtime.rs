@@ -119,6 +119,7 @@ pub(crate) fn preview_frame(
     list: &beambench_galvo::bsl::mirror::MirrorList,
     grid: &beambench_galvo::bsl::calibration::GridCorrection,
     test: Option<&crate::ops::quality_test::QualityTestLaunch>,
+    live: Option<Arc<crate::ops::planning::LiveFrame>>,
 ) -> ServiceResult<()> {
     let (cancel, requests) = mpsc::channel();
     let (release, released) = mpsc::channel();
@@ -153,6 +154,7 @@ pub(crate) fn preview_frame(
         });
         board.cover_trial = None;
         board.previous_inputs = None;
+        board.live_frame.clone_from(&live);
         board.port_path.clone()
     };
     let stopped = std::cell::Cell::new(false);
@@ -164,7 +166,11 @@ pub(crate) fn preview_frame(
             || ctx.shutting_down.load(Ordering::Acquire)
             || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
     };
-    let result = sdk::preview_outline_at(&port, list, grid, &cancelled).map(|idle| {
+    let result = match &live {
+        Some(live) => sdk::preview_live_outline_at(&port, list, grid, &cancelled, &live.outline),
+        None => sdk::preview_outline_at(&port, list, grid, &cancelled),
+    }
+    .map(|idle| {
         let _ = confirmed.send(idle);
     });
     drop(release);
@@ -404,6 +410,9 @@ pub struct BslStatusSession {
     /// The profile says this laser is not a Gweike G3. Set when the
     /// connection is opened.
     pub(crate) other_machine: bool,
+    /// The frame started from the laser panel, while its outline can still
+    /// be replaced. A frame that has stopped refuses a replacement itself.
+    pub(crate) live_frame: Option<Arc<crate::ops::planning::LiveFrame>>,
 }
 
 /// What became of the worker that was asked to stop.
@@ -487,6 +496,7 @@ impl BslStatusSession {
             connection: None,
             lens_maps: false,
             other_machine: false,
+            live_frame: None,
         })
     }
 

@@ -9,8 +9,9 @@ pub use bsl_artwork::{
 };
 pub use bsl_frame::{
     BslFramePlanner, BslFrameRehearsal, FrameShape, preview_g3_frame, rehearse_bsl_frame,
+    update_bsl_frame,
 };
-pub(crate) use bsl_frame::{bed_field_point, outline_preview, preview_g3_frame_of};
+pub(crate) use bsl_frame::{LiveFrame, bed_field_point, outline_preview, preview_g3_frame_of};
 pub(super) use bsl_job::check_bsl_job_instructions;
 pub use bsl_job::{
     PreparedBslGroup, PreparedBslRun, prepare_active_bsl_job, prepare_bsl_job,

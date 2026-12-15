@@ -142,13 +142,26 @@ pub fn rehearse_bsl_frame(project: Project) -> ServiceResult<BslFrameRehearsal> 
     BslFramePlanner::default().rehearse(project)
 }
 
+/// A frame started from the laser panel, and what its outline is planned
+/// with. The lens tables are read once, when the frame starts.
+pub(crate) struct LiveFrame {
+    id: uuid::Uuid,
+    project_id: uuid::Uuid,
+    generation: u64,
+    profile: beambench_core::MachineProfile,
+    grids: SourceGrids,
+    pub(crate) outline: beambench_galvo::bsl::sdk::LiveOutline,
+}
+
 /// Frame the active project with the G3 guide used by factory Preview:
-/// around its outer bounds, or around the outline of its shapes.
+/// around its outer bounds, or around the outline of its shapes. A frame
+/// given an id follows the artwork through `update_bsl_frame`.
 pub fn preview_g3_frame(
     ctx: &crate::ServiceContext,
     project_id: uuid::Uuid,
     shape: FrameShape,
     generation: u64,
+    frame_id: Option<uuid::Uuid>,
 ) -> ServiceResult<()> {
     let project = project::require_project(ctx)?;
     if project.metadata.project_id.as_uuid() != &project_id {
@@ -156,7 +169,23 @@ pub fn preview_g3_frame(
             "The open project changed before framing.",
         ));
     }
-    preview_g3_frame_of(ctx, project, shape, generation, None)
+    preview_g3_frame_of(ctx, project, shape, generation, None, frame_id)
+}
+
+/// The laps that trace a project's frame with the positioning light.
+fn outline_laps(
+    project: Project,
+    grids: &SourceGrids,
+    settings: &GalvoProfileSettings,
+    shape: FrameShape,
+) -> ServiceResult<MirrorList> {
+    let (frame, _) = prepare_frame(project, Some(grids), Some(settings), shape)?;
+    let (_, outline) = frame
+        .jumps_from_center_mm
+        .split_last()
+        .ok_or_else(|| ServiceError::invalid_input("Empty G3 frame."))?;
+    MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, outline)
+        .map_err(ServiceError::invalid_input)
 }
 
 /// Frame any project with the G3 guide, such as a generated material test.
@@ -167,6 +196,7 @@ pub(crate) fn preview_g3_frame_of(
     shape: FrameShape,
     generation: u64,
     test: Option<&crate::ops::quality_test::QualityTestLaunch>,
+    frame_id: Option<uuid::Uuid>,
 ) -> ServiceResult<()> {
     if let Some(test) = test {
         test.check(ctx)?;
@@ -189,24 +219,106 @@ pub(crate) fn preview_g3_frame_of(
         .ok_or_else(|| ServiceError::invalid_state("Missing G3 scanner settings."))?;
     let area = super::bsl_artwork::artwork_area(None, &profile)?;
     let grids = read_source_grids(&area)?;
-    let (frame, _) = prepare_frame(project, Some(&grids), Some(settings), shape)?;
-    let (_, outline) = frame
-        .jumps_from_center_mm
-        .split_last()
-        .ok_or_else(|| ServiceError::invalid_input("Empty G3 frame."))?;
-    let batch =
-        MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, outline)
-            .map_err(ServiceError::invalid_input)?;
-    crate::bsl_runtime::preview_frame(ctx, generation, &batch, grids.framing()?, test).inspect_err(
-        |error| {
-            // Kept for a bug report: where framing stopped on this laser.
-            ctx.record_support_diagnostic(
-                machine::BSL_LOG,
-                "failed",
-                serde_json::json!({ "frame": error.message }),
-            );
-        },
+    let project_id = *project.metadata.project_id.as_uuid();
+    let batch = outline_laps(project, &grids, settings, shape)?;
+    let failed = |error: &ServiceError| {
+        // Kept for a bug report: where framing stopped on this laser.
+        ctx.record_support_diagnostic(
+            machine::BSL_LOG,
+            "failed",
+            serde_json::json!({ "frame": error.message }),
+        );
+    };
+    // Only a frame of the open project, started with an id, can be followed.
+    let Some(id) = frame_id.filter(|_| test.is_none()) else {
+        return crate::bsl_runtime::preview_frame(
+            ctx,
+            generation,
+            &batch,
+            grids.framing()?,
+            test,
+            None,
+        )
+        .inspect_err(failed);
+    };
+    grids.framing()?;
+    let live = std::sync::Arc::new(LiveFrame {
+        id,
+        project_id,
+        generation,
+        outline: beambench_galvo::bsl::sdk::LiveOutline::new(&batch)
+            .map_err(ServiceError::invalid_input)?,
+        profile: profile.clone(),
+        grids,
+    });
+    crate::bsl_runtime::preview_frame(
+        ctx,
+        generation,
+        &batch,
+        live.grids.framing()?,
+        None,
+        Some(std::sync::Arc::clone(&live)),
     )
+    .inspect_err(failed)
+}
+
+/// Have the running frame `frame_id` trace the open project as it is now.
+/// `false` when its outline has not changed. An outline that cannot be
+/// traced is refused and the frame keeps the one it has.
+pub fn update_bsl_frame(
+    ctx: &crate::ServiceContext,
+    frame_id: uuid::Uuid,
+    project_id: uuid::Uuid,
+    shape: FrameShape,
+) -> ServiceResult<bool> {
+    let stopped = || ServiceError::invalid_state("Framing has stopped.");
+    let live = {
+        let session = ctx
+            .session
+            .lock()
+            .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
+        let Some(crate::runtime::MachineSessionHandle::Bsl(board)) = session.as_ref() else {
+            return Err(stopped());
+        };
+        board
+            .live_frame
+            .clone()
+            .filter(|live| live.id == frame_id)
+            .ok_or_else(stopped)?
+    };
+    if ctx.shutting_down.load(std::sync::atomic::Ordering::Acquire)
+        || ctx
+            .emergency_stop_generation
+            .load(std::sync::atomic::Ordering::Acquire)
+            != live.generation
+    {
+        return Err(stopped());
+    }
+    let project = project::require_project(ctx)?;
+    if project.metadata.project_id.as_uuid() != &project_id || project_id != live.project_id {
+        return Err(ServiceError::invalid_state(
+            "The open project changed while framing.",
+        ));
+    }
+    if machine::active_profile(ctx)? != live.profile {
+        return Err(ServiceError::invalid_state(
+            "The machine profile changed while framing. Stop and frame again.",
+        ));
+    }
+    let settings = live
+        .profile
+        .galvo
+        .as_ref()
+        .ok_or_else(|| ServiceError::invalid_state("Missing G3 scanner settings."))?;
+    let laps = outline_laps(project, &live.grids, settings, shape)?;
+    let map = live
+        .grids
+        .framing()?
+        .lens_map()
+        .ok_or_else(|| ServiceError::invalid_state("This laser has no lens settings."))?;
+    live.outline
+        .replace(&laps, map)
+        .map_err(ServiceError::invalid_input)
 }
 
 /// Where a position on a G3 profile's bed lands in the scanner's field, in
@@ -429,6 +541,19 @@ mod tests {
             },
         ));
         project
+    }
+
+    #[test]
+    fn an_update_with_no_frame_running_is_refused() {
+        let ctx = crate::ServiceContext::new();
+        let error = update_bsl_frame(
+            &ctx,
+            uuid::Uuid::new_v4(),
+            uuid::Uuid::new_v4(),
+            FrameShape::Box,
+        )
+        .unwrap_err();
+        assert_eq!(error.message, "Framing has stopped.");
     }
 
     #[test]

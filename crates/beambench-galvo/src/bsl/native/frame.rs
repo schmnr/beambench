@@ -17,6 +17,7 @@ use crate::bsl::{
     mirror::{MirrorCall, MirrorList},
     sdk::{BoardStatus, ListState},
 };
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// The laser-on delay, the source's pulse timing and a record of zeros, as
@@ -74,6 +75,21 @@ fn batch(
     from: Option<(f64, f64)>,
     points: &[(f64, f64)],
 ) -> Result<Batch, String> {
+    let start = from.or(points.first().copied());
+    batch_closing_at(map, speed_mm_s, from, start, from.is_some(), points)
+}
+
+/// The same, with the point every lap closes on given. `first_closes` is
+/// false when the way to the first point belongs to the first lap: the way
+/// in from the centre, or the hop from one outline to the next.
+fn batch_closing_at(
+    map: &LensMap,
+    speed_mm_s: f64,
+    from: Option<(f64, f64)>,
+    start: Option<(f64, f64)>,
+    first_closes: bool,
+    points: &[(f64, f64)],
+) -> Result<Batch, String> {
     if !speed_mm_s.is_finite() || speed_mm_s <= 0.0 || points.is_empty() {
         return Err("Invalid G3 frame.".into());
     }
@@ -89,7 +105,7 @@ fn batch(
     }
     // The outline closes on its first point, where every lap starts. The way
     // in from the centre belongs to the first lap.
-    let start = from.unwrap_or(points[0]);
+    let start = start.unwrap_or(points[0]);
     let mut lap_open = false;
     for (index, &(x_mm, y_mm)) in points.iter().enumerate() {
         if !lap_open {
@@ -129,7 +145,7 @@ fn batch(
         }
         micros += u64::from(settle_us);
         at = (x_mm, y_mm);
-        if at == start && (from.is_some() || index > 0) {
+        if at == start && (first_closes || index > 0) {
             lap_open = false;
         }
     }
@@ -267,14 +283,8 @@ pub(super) fn center(
     park_mirrors(controller, &park, cancelled, Some(cover))
 }
 
-/// Trace `list` until `cancelled`, then stop and send the mirrors back to the
-/// centre. Every ending sends Stop, which also switches laser output off.
-pub(super) fn preview(
-    controller: &mut impl Controller,
-    list: &MirrorList,
-    map: &LensMap,
-    cancelled: &dyn Fn() -> bool,
-) -> Result<BoardStatus, String> {
+/// The speed and the positions of an outline's list.
+fn staged(list: &MirrorList) -> Result<(f64, Vec<(f64, f64)>), String> {
     let mut speed = None;
     let mut points = Vec::new();
     list.stage(|call| {
@@ -289,21 +299,142 @@ pub(super) fn preview(
     if points.len() < 2 {
         return Err("The G3 frame needs an outline.".into());
     }
+    Ok((speed, points))
+}
+
+/// The outline a running frame traces, which can be replaced while it runs.
+///
+/// A replacement is encoded in full before it is offered to the frame, so a
+/// position the lens map cannot place is refused here and the frame keeps
+/// the outline it has. The frame takes a replacement between two batches.
+pub struct LiveOutline(Mutex<Live>);
+
+struct Live {
+    /// The outline the frame traces, or will once it takes `next`.
+    points: Vec<(f64, f64)>,
+    /// Where the mirrors stand between two batches.
+    at: (f64, f64),
+    next: Option<Swap>,
+    over: bool,
+}
+
+/// The way from one outline onto the next, and the next one's laps.
+struct Swap {
+    onto: Batch,
+    laps: Batch,
+    at: (f64, f64),
+}
+
+impl LiveOutline {
+    /// For a frame that is about to trace `list`.
+    pub fn new(list: &MirrorList) -> Result<Self, String> {
+        let (_, points) = staged(list)?;
+        let at = points[points.len() - 1];
+        Ok(Self(Mutex::new(Live {
+            points,
+            at,
+            next: None,
+            over: false,
+        })))
+    }
+
+    fn live(&self) -> std::sync::MutexGuard<'_, Live> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Have the frame trace `list` from its next batch on. `false` when that
+    /// is the outline it already traces. An error leaves the frame as it is.
+    pub fn replace(&self, list: &MirrorList, map: &LensMap) -> Result<bool, String> {
+        let (speed, points) = staged(list)?;
+        let mut live = self.live();
+        if live.over {
+            return Err("Framing has stopped.".into());
+        }
+        if live.points == points {
+            return Ok(false);
+        }
+        let first = points[0];
+        let last = points[points.len() - 1];
+        let onto = batch_closing_at(map, speed, Some(live.at), Some(first), false, &points)?;
+        let laps = batch(map, speed, Some(last), &points[1..])?;
+        live.points = points;
+        live.next = Some(Swap {
+            onto,
+            laps,
+            at: last,
+        });
+        Ok(true)
+    }
+
+    fn take(&self) -> Option<Swap> {
+        let mut live = self.live();
+        let swap = live.next.take()?;
+        live.at = swap.at;
+        Some(swap)
+    }
+
+    fn end(&self) {
+        let mut live = self.live();
+        live.over = true;
+        live.next = None;
+    }
+}
+
+/// Trace `list` until `cancelled`, then stop and send the mirrors back to the
+/// centre. Every ending sends Stop, which also switches laser output off.
+pub(super) fn preview(
+    controller: &mut impl Controller,
+    list: &MirrorList,
+    map: &LensMap,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<BoardStatus, String> {
+    preview_live(controller, list, map, cancelled, None)
+}
+
+/// The same, taking each outline that replaces `live` between two batches.
+pub(super) fn preview_live(
+    controller: &mut impl Controller,
+    list: &MirrorList,
+    map: &LensMap,
+    cancelled: &dyn Fn() -> bool,
+    live: Option<&LiveOutline>,
+) -> Result<BoardStatus, String> {
+    // However the frame ends, nothing replaces its outline afterwards.
+    struct End<'a>(Option<&'a LiveOutline>);
+    impl Drop for End<'_> {
+        fn drop(&mut self) {
+            if let Some(live) = self.0 {
+                live.end();
+            }
+        }
+    }
+    let _end = End(live);
+    let (speed, points) = staged(list)?;
     // Everything is encoded before anything is sent. The first batch comes
     // from the centre, every later one from the corner the last one ended on.
     let opening = batch(map, speed, None, &points)?;
-    let laps = batch(map, speed, points.last().copied(), &points[1..])?;
+    let mut laps = batch(map, speed, points.last().copied(), &points[1..])?;
     let park = center_batch(map)?;
     if cancelled() {
         return idle(controller)?.board();
     }
     idle(controller)?;
     let run = (|| {
-        let mut next = &opening;
-        while run_batch(controller, next, cancelled, None)? {
-            next = &laps;
+        // The batch sent once before the laps: the way in from the centre,
+        // then the way onto each outline that replaces the one traced.
+        let mut once = Some(opening);
+        loop {
+            if once.is_none()
+                && let Some(swap) = live.and_then(LiveOutline::take)
+            {
+                once = Some(swap.onto);
+                laps = swap.laps;
+            }
+            let next = once.take();
+            if !run_batch(controller, next.as_ref().unwrap_or(&laps), cancelled, None)? {
+                return Ok::<_, String>(());
+            }
         }
-        Ok::<_, String>(())
     })();
     let stopped = controller
         .stop()
@@ -590,5 +721,157 @@ mod tests {
         // Stop before the start sends nothing either.
         assert!(preview(&mut board, &square(), &made_up(9, 10.0), &|| true).is_ok());
         assert!(board.log.is_empty());
+    }
+
+    fn square_at(x: f64, y: f64, half: f64) -> MirrorList {
+        let corner = |dx: f64, dy: f64| Point2D::new(x + dx * half, y + dy * half);
+        MirrorList::preview_outline(
+            100.0,
+            100.0,
+            &[
+                corner(-1.0, -1.0),
+                corner(1.0, -1.0),
+                corner(1.0, 1.0),
+                corner(-1.0, 1.0),
+                corner(-1.0, -1.0),
+            ],
+        )
+        .unwrap()
+    }
+
+    /// The positions a list's jumps end on, in lens units.
+    fn jumps(list: &[Vec<u8>]) -> Vec<[u8; 6]> {
+        list.iter()
+            .filter(|record| record[..2] == [0x02, 0x41])
+            .map(|record| record[8..14].try_into().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_frame_whose_outline_is_never_replaced_sends_what_it_always_sent() {
+        let map = made_up(9, 10.0);
+        let mut plain = Board::new();
+        let runs = plain.runs.clone();
+        preview(&mut plain, &square(), &map, &|| runs.get() >= 4).unwrap();
+        let mut live = Board::new();
+        let runs = live.runs.clone();
+        let outline = LiveOutline::new(&square()).unwrap();
+        preview_live(
+            &mut live,
+            &square(),
+            &map,
+            &|| runs.get() >= 4,
+            Some(&outline),
+        )
+        .unwrap();
+        assert_eq!(plain.lists, live.lists);
+        assert_eq!(plain.log, live.log);
+    }
+
+    #[test]
+    fn a_replaced_outline_is_traced_from_the_next_batch_on() {
+        let map = made_up(9, 10.0);
+        let mut board = Board::new();
+        let runs = board.runs.clone();
+        let outline = LiveOutline::new(&square()).unwrap();
+        let moved = square_at(5.0, 0.0, 10.0);
+        let asked = Cell::new(false);
+        let result = preview_live(
+            &mut board,
+            &square(),
+            &map,
+            &|| {
+                // Moved while the second batch runs.
+                if runs.get() == 2 && !asked.replace(true) {
+                    assert!(outline.replace(&moved, &map).unwrap());
+                }
+                runs.get() >= 6
+            },
+            Some(&outline),
+        );
+        result.unwrap();
+        let old = jumps(&board.lists[1]);
+        let onto = jumps(&board.lists[2]);
+        let laps = jumps(&board.lists[3]);
+        let corner = |x: f64, y: f64| {
+            let (x, y) = map.at(x, y).unwrap();
+            let mut end = x.to_be_bytes()[1..].to_vec();
+            end.extend(&y.to_be_bytes()[1..]);
+            <[u8; 6]>::try_from(end).unwrap()
+        };
+        // The second batch is still the first outline, ending on its corner.
+        assert_eq!(*old.last().unwrap(), corner(-10.0, -10.0));
+        // The third goes from there onto the moved outline: 5 mm in three
+        // pieces, then laps that close on the moved corner.
+        assert_eq!(onto[2], corner(-5.0, -10.0));
+        assert_eq!(*onto.last().unwrap(), corner(-5.0, -10.0));
+        assert!(!onto.contains(&corner(-10.0, 10.0)));
+        // The way onto it belongs to the first lap, as the way in from the
+        // centre does: one opening for both.
+        let third = &board.lists[2];
+        assert_eq!(
+            third[..3].iter().filter(|r| r[..2] == [0x02, 0x08]).count(),
+            1
+        );
+        assert_eq!(third[3][..2], [0x02, 0x41]);
+        assert_eq!(third[3 + 3 + 40][..2], [0x02, 0x08]);
+        // From the fourth on, only the moved outline, from its own corner.
+        assert_eq!(laps[9], corner(15.0, -10.0));
+        assert_eq!(*laps.last().unwrap(), corner(-5.0, -10.0));
+        assert_eq!(board.lists[3], board.lists[4]);
+    }
+
+    #[test]
+    fn an_outline_that_cannot_replace_the_traced_one_leaves_it_alone() {
+        let map = made_up(9, 10.0);
+        let outline = LiveOutline::new(&square()).unwrap();
+        // The one it already traces.
+        assert!(!outline.replace(&square(), &map).unwrap());
+        // Inside the field, outside the lens map.
+        let outside = square_at(40.0, 0.0, 9.0);
+        assert!(
+            outline
+                .replace(&outside, &map)
+                .unwrap_err()
+                .contains("lens map")
+        );
+        assert!(outline.take().is_none());
+        let mut board = Board::new();
+        let runs = board.runs.clone();
+        preview_live(
+            &mut board,
+            &square(),
+            &map,
+            &|| runs.get() >= 3,
+            Some(&outline),
+        )
+        .unwrap();
+        let mut plain = Board::new();
+        let runs = plain.runs.clone();
+        preview(&mut plain, &square(), &map, &|| runs.get() >= 3).unwrap();
+        assert_eq!(board.lists, plain.lists);
+        // Once the frame has stopped nothing replaces its outline.
+        assert!(outline.replace(&square_at(5.0, 0.0, 10.0), &map).is_err());
+    }
+
+    #[test]
+    fn the_newest_of_two_replacements_starts_where_the_mirrors_are() {
+        let map = made_up(9, 10.0);
+        let outline = LiveOutline::new(&square()).unwrap();
+        assert!(outline.replace(&square_at(5.0, 0.0, 10.0), &map).unwrap());
+        assert!(outline.replace(&square_at(0.0, 5.0, 10.0), &map).unwrap());
+        let swap = outline.take().unwrap();
+        // From the first outline's corner, not from the one never traced.
+        let first = swap
+            .onto
+            .records
+            .iter()
+            .find(|r| r[..2] == [0x02, 0x41])
+            .unwrap();
+        let (x, y) = map.at(-10.0, -10.0 + 5.0 / 3.0).unwrap();
+        assert_eq!(first[8..11], x.to_be_bytes()[1..]);
+        assert_eq!(first[11..14], y.to_be_bytes()[1..]);
+        assert_eq!(swap.at, (-10.0, -5.0));
+        assert!(outline.take().is_none());
     }
 }

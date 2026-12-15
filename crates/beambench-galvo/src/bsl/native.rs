@@ -18,6 +18,7 @@ use super::work_light::{self, G3WorkLight};
 use std::{io, time::Duration};
 
 mod frame;
+pub use frame::LiveOutline;
 mod job;
 mod lift;
 mod records;
@@ -813,9 +814,10 @@ mod windows_driver {
 
 pub use usb::{
     begin_session, center_mirrors_session, end_session, fiber_shutdown_pending, move_lift_session,
-    poll_session, preview_outline_session, read_axes, read_board_files, read_port_levels,
-    read_session_cover, read_session_ports, read_status, run_job_session, run_pause_check_once,
-    run_wait_once, run_wait_session, set_work_light, step_lift_session, stop_session,
+    poll_session, preview_live_outline_session, preview_outline_session, read_axes,
+    read_board_files, read_port_levels, read_session_cover, read_session_ports, read_status,
+    run_job_session, run_pause_check_once, run_wait_once, run_wait_session, set_work_light,
+    step_lift_session, stop_session,
 };
 
 mod usb {
@@ -1543,6 +1545,27 @@ mod usb {
         )?;
         let mut controller = wait_lock()?;
         frame::preview(&mut held(&mut controller, port)?, list, map, cancelled)
+    }
+
+    /// The same, for a frame whose outline can be replaced while it runs.
+    pub fn preview_live_outline_session(
+        port: &str,
+        list: &crate::bsl::mirror::MirrorList,
+        grid: &crate::bsl::calibration::GridCorrection,
+        cancelled: &dyn Fn() -> bool,
+        live: &super::LiveOutline,
+    ) -> Result<BoardStatus, String> {
+        let map = grid.lens_map().ok_or(
+            "This machine's profile has no lens map yet. Beam Bench needs one to frame from this computer.",
+        )?;
+        let mut controller = wait_lock()?;
+        frame::preview_live(
+            &mut held(&mut controller, port)?,
+            list,
+            map,
+            cancelled,
+            Some(live),
+        )
     }
 
     /// Two equal input readings of the idle controller, with its identity.

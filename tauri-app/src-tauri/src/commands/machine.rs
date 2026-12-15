@@ -317,6 +317,7 @@ pub async fn center_g3_mirrors(svc: State<'_, Arc<ServiceContext>>) -> Result<()
 pub async fn preview_g3_frame(
     project_id: Uuid,
     frame_mode: Option<String>,
+    frame_id: Option<Uuid>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
     let shape = beambench_service::ops::planning::FrameShape::from_mode(
@@ -327,7 +328,31 @@ pub async fn preview_g3_frame(
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::planning::preview_g3_frame(&svc, project_id, shape, generation)
+        beambench_service::ops::planning::preview_g3_frame(
+            &svc, project_id, shape, generation, frame_id,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(String::from)
+}
+
+/// Have the running frame `frame_id` follow the artwork as it is now. `false`
+/// when its outline has not changed. A refused outline leaves the frame as
+/// it is.
+#[tauri::command]
+pub async fn update_bsl_frame(
+    frame_id: Uuid,
+    project_id: Uuid,
+    frame_mode: Option<String>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<bool, String> {
+    let shape = beambench_service::ops::planning::FrameShape::from_mode(
+        frame_mode.as_deref().unwrap_or("rectangular"),
+    );
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        beambench_service::ops::planning::update_bsl_frame(&svc, frame_id, project_id, shape)
     })
     .await
     .map_err(|error| error.to_string())?

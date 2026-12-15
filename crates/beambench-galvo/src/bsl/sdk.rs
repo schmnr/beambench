@@ -202,6 +202,20 @@ pub fn stop_marking_at(port_path: &str) -> Result<BoardStatus, String> {
     super::native::stop_session(port_path)
 }
 
+pub use super::native::LiveOutline;
+
+/// Trace a jump-only preview until Stop, taking each outline that replaces
+/// `live` between two batches of laps.
+pub fn preview_live_outline_at(
+    port: &str,
+    list: &super::mirror::MirrorList,
+    grid: &super::calibration::GridCorrection,
+    cancelled: &dyn Fn() -> bool,
+    live: &LiveOutline,
+) -> Result<BoardStatus, String> {
+    super::native::preview_live_outline_session(port, list, grid, cancelled, live)
+}
+
 /// One user-requested return to field center, with no outline or marking moves.
 pub use super::native::center_mirrors_session as center_mirrors_at;
 

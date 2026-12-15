@@ -1792,6 +1792,7 @@ pub fn quality_test_g3_frame(
         planning::FrameShape::Box,
         launch.generation,
         Some(&launch),
+        None,
     )
     .map_err(refused)
 }
