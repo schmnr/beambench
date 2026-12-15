@@ -1575,6 +1575,8 @@
       "check_unavailable": "Diese Version kann die Prüfung an Ihrem Laser noch nicht ausführen.",
       "recording_unavailable": "Die Aufzeichnung ist in dieser Version nicht verfügbar.",
       "news": "Es gibt Neuigkeiten zu Ihrem Modell {model}.",
+      "news_galvo_setup_changed": "Für {laser} gibt es etwas Neues beim Einrichten des Galvo-Lasers. Führen Sie die Einrichtung erneut aus, um es zu nutzen.",
+      "news_galvo_laser_fallback": "Ihren Galvo-Laser",
       "later": "Später",
       "cold_start_status": "Status nach dem Einschalten auslesen",
       "different_laser": "Diese Steuerung passt nicht zum gespeicherten Laser.",

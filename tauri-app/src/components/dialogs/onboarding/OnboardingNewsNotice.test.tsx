@@ -59,6 +59,48 @@ describe('OnboardingNewsNotice', () => {
     vi.resetAllMocks();
   });
 
+  it('the galvo news button opens galvo setup', async () => {
+    const galvo = { id: 'galvo', brand_and_model: 'Shop galvo', fingerprint: { ...fingerprint, key: 'usb:04b4:1004' } };
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      switch (command) {
+        case 'onboarding_news':
+          return [{ laser_id: galvo.id, new_steps: [], new_recording_requests: [], galvo_facts: ['fiber-range'] }];
+        case 'onboarding_list_lasers':
+          return [galvo];
+        default:
+          throw new Error(command);
+      }
+    });
+    const setup = vi.fn();
+    render(<Notice setup={setup} />);
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'There is something new for Shop galvo in galvo laser setup. Run setup again to use it.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(setup).toHaveBeenCalledExactlyOnceWith({ kind: 'bsl_setup' });
+    // Galvo setup opens in Device Settings, not the laser setup wizard.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it("names an unnamed galvo laser 'your galvo laser'", async () => {
+    const galvo = { id: 'galvo', brand_and_model: '', fingerprint: { ...fingerprint, key: 'usb:04b4:1004' } };
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      switch (command) {
+        case 'onboarding_news':
+          return [{ laser_id: galvo.id, new_steps: [], new_recording_requests: [], galvo_facts: ['fiber-range'] }];
+        case 'onboarding_list_lasers':
+          return [galvo];
+        default:
+          throw new Error(command);
+      }
+    });
+    render(<Notice />);
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'There is something new for your galvo laser in galvo laser setup.',
+    );
+  });
+
   it('loads news again when the laser catalog changes', async () => {
     dismissed = version;
     render(<Notice />);

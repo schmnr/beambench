@@ -1575,6 +1575,8 @@
       "check_unavailable": "Bu sürüm henüz lazerinizde bu denetimi gerçekleştiremiyor.",
       "recording_unavailable": "Bu sürümde kayıt özelliği kullanılamıyor.",
       "news": "{model} modelinizle ilgili bir yenilik var.",
+      "news_galvo_setup_changed": "Galvo lazer kurulumunda {laser} için yeni bir şey var. Kullanmak için kurulumu yeniden çalıştırın.",
+      "news_galvo_laser_fallback": "galvo lazeriniz",
       "later": "Daha sonra",
       "cold_start_status": "Güç açıldıktan sonra durumu oku",
       "different_laser": "Bu denetleyici kayıtlı lazerle eşleşmiyor.",

@@ -2178,6 +2178,8 @@
       "check_unavailable": "This version cannot run this check on your laser yet.",
       "recording_unavailable": "Recording is not available in this version.",
       "news": "There is an update for your {model}.",
+      "news_galvo_setup_changed": "There is something new for {laser} in galvo laser setup. Run setup again to use it.",
+      "news_galvo_laser_fallback": "your galvo laser",
       "later": "Later",
       "cold_start_status": "Read status after power-up",
       "different_laser": "This controller does not match the remembered laser."

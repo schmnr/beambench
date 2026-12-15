@@ -1575,6 +1575,8 @@
       "check_unavailable": "此版本尚無法在您的雷射設備上執行這項檢查。",
       "recording_unavailable": "此版本不支援錄製。",
       "news": "您的 {model} 有新消息。",
+      "news_galvo_setup_changed": "振鏡雷射設定中有適用於 {laser} 的新內容。請重新執行設定以使用它。",
+      "news_galvo_laser_fallback": "您的振鏡雷射",
       "later": "稍後",
       "cold_start_status": "讀取通電後的狀態",
       "different_laser": "此控制器與已記住的雷射機不相符。",

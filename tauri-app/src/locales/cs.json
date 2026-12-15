@@ -1575,6 +1575,8 @@
       "check_unavailable": "Tato verze zatím nedokáže tento test na vašem laseru spustit.",
       "recording_unavailable": "V této verzi není záznam k dispozici.",
       "news": "Máme novinky pro váš model {model}.",
+      "news_galvo_setup_changed": "Pro {laser} je v nastavení galvo laseru něco nového. Spusťte nastavení znovu, abyste to mohli použít.",
+      "news_galvo_laser_fallback": "váš galvo laser",
       "later": "Později",
       "cold_start_status": "Načíst stav po zapnutí",
       "different_laser": "Tento řadič neodpovídá uloženému laseru.",

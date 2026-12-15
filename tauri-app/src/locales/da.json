@@ -1575,6 +1575,8 @@
       "check_unavailable": "Denne version kan endnu ikke udføre denne test på din laser.",
       "recording_unavailable": "Optagelse er ikke tilgængelig i denne version.",
       "news": "Der er nyt om din {model}.",
+      "news_galvo_setup_changed": "Der er noget nyt for {laser} i opsætning af galvolaser. Kør opsætningen igen for at bruge det.",
+      "news_galvo_laser_fallback": "din galvolaser",
       "later": "Senere",
       "cold_start_status": "Aflæs status efter opstart",
       "different_laser": "Denne controller matcher ikke den gemte laser.",

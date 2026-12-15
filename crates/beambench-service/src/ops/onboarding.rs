@@ -906,6 +906,24 @@ pub fn name_galvo_laser(_ctx: &ServiceContext, signature: &str, name: &str) -> S
     persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence)
 }
 
+/// Galvo setup has just run with every current catalog fact, so news about
+/// this laser's setup waits for a newer catalog.
+pub fn galvo_setup_ran(signature: &str) -> ServiceResult<()> {
+    let mut lasers = persist::load_onboarding_lasers();
+    let Some(laser) = lasers.iter_mut().find(|laser| {
+        laser.fingerprint.key == BSL_BOARD_KEY
+            && laser.fingerprint.reply_signature.as_deref() == Some(signature)
+    }) else {
+        return Ok(());
+    };
+    let serial = super::laser_catalog::current_catalog().serial;
+    laser.dismissed_notice_version = Some(super::onboarding_progress::notice_key(
+        beambench_buildinfo::APP_VERSION,
+        serial,
+    ));
+    persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence)
+}
+
 fn signature_of(fp: &LaserFingerprint) -> Option<&str> {
     fp.reply_signature
         .as_deref()

@@ -1575,6 +1575,8 @@
       "check_unavailable": "此版本暂时无法在您的激光设备上执行此项检查。",
       "recording_unavailable": "此版本不支持录制。",
       "news": "您的 {model} 有新消息。",
+      "news_galvo_setup_changed": "振镜激光器设置中有适用于 {laser} 的新内容。请重新运行设置以使用它。",
+      "news_galvo_laser_fallback": "您的振镜激光器",
       "later": "稍后",
       "cold_start_status": "读取通电后的状态",
       "different_laser": "此控制器与已记住的激光机不匹配。",

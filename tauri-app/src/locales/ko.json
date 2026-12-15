@@ -1575,6 +1575,8 @@
       "check_unavailable": "이 버전에서는 아직 사용 중인 레이저에서 이 검사를 실행할 수 없습니다.",
       "recording_unavailable": "이 버전에서는 기록 기능을 사용할 수 없습니다.",
       "news": "사용 중인 {model}에 관한 새로운 소식이 있습니다.",
+      "news_galvo_setup_changed": "갈보 레이저 설정에 {laser}용 새 내용이 있습니다. 사용하려면 설정을 다시 실행하세요.",
+      "news_galvo_laser_fallback": "사용 중인 갈보 레이저",
       "later": "나중에",
       "cold_start_status": "전원을 켠 후 상태 읽기",
       "different_laser": "이 컨트롤러는 저장된 레이저의 컨트롤러와 일치하지 않습니다.",

@@ -22,6 +22,8 @@ export interface LaserNews {
     instruction_key: string;
     max_seconds: number;
   }[];
+  /** Laser catalog facts that change this galvo laser's setup. */
+  galvo_facts?: string[];
 }
 
 export interface StartupNotice {

@@ -1575,6 +1575,8 @@
       "check_unavailable": "Den här versionen kan ännu inte utföra kontrollen på din laser.",
       "recording_unavailable": "Inspelning är inte tillgänglig i den här versionen.",
       "news": "Det finns nyheter om din {model}.",
+      "news_galvo_setup_changed": "Det finns något nytt för {laser} i inställningen av galvolaser. Kör inställningen igen för att använda det.",
+      "news_galvo_laser_fallback": "din galvolaser",
       "later": "Senare",
       "cold_start_status": "Läs av status efter att strömmen slagits på",
       "different_laser": "Den här styrenheten matchar inte den sparade lasern.",

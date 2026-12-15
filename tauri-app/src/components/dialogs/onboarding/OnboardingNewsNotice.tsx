@@ -46,9 +46,12 @@ export function OnboardingNewsNotice({ onSetupKnownController }: {
   }, []);
 
   if (!notice || remote || host.active) return null;
-  const { laser } = notice;
+  const { laser, news } = notice;
+  // News about galvo setup is followed in galvo setup, not the wizard.
+  const galvo = (news.galvo_facts?.length ?? 0) > 0;
   const open = () => {
-    host.open(onSetupKnownController, notice);
+    if (galvo) onSetupKnownController({ kind: 'bsl_setup' });
+    else host.open(onSetupKnownController, notice);
     setNotice(null);
   };
 
@@ -68,7 +71,11 @@ export function OnboardingNewsNotice({ onSetupKnownController }: {
       className="fixed bottom-10 left-1/2 z-40 flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-bb-panel border border-bb-border bg-bb-panel px-3 py-2 text-label text-bb-text shadow-bb-raised"
     >
       <span className="min-w-0 break-words">
-        {t('dialog.onboarding.news', { model: laser.brand_and_model })}
+        {galvo
+          ? t('dialog.onboarding.news_galvo_setup_changed', {
+            laser: laser.brand_and_model.trim() || t('dialog.onboarding.news_galvo_laser_fallback'),
+          })
+          : t('dialog.onboarding.news', { model: laser.brand_and_model })}
       </span>
       <Button tone="tint" onClick={open}>
         {t('toolbars.main.open')}

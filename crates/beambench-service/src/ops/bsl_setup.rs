@@ -1040,11 +1040,17 @@ pub fn add_basic_bsl(
 }
 
 /// Give the remembered laser setup read the name it was saved with.
+/// Setup ran with every current catalog fact: its news waits for a newer one.
 fn name_remembered(ctx: &ServiceContext, shape: Option<&BslSetupShape>, name: &str) {
-    if let Some(shape) = shape
-        && let Err(error) = crate::ops::onboarding::name_galvo_laser(ctx, &shape.signature(), name)
-    {
+    let Some(shape) = shape else {
+        return;
+    };
+    let signature = shape.signature();
+    if let Err(error) = crate::ops::onboarding::name_galvo_laser(ctx, &signature, name) {
         tracing::warn!(%error, "Could not name the remembered galvo laser");
+    }
+    if let Err(error) = crate::ops::onboarding::galvo_setup_ran(&signature) {
+        tracing::warn!(%error, "Could not note that galvo setup ran");
     }
 }
 
@@ -1819,6 +1825,42 @@ mod tests {
             },
             effect,
         }
+    }
+
+    #[test]
+    fn saving_setup_clears_galvo_news_until_the_catalog_changes() {
+        use crate::ops::onboarding_progress::{news_from, notice_key};
+        use beambench_common::laser_catalog::LaserCatalog;
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let read = record_read_with(&ctx, Ok(typed_draft(source.path())), None).unwrap();
+        let range = fact(
+            3,
+            GalvoFactEffect::FrequencyRange {
+                min_khz: 20.0,
+                max_khz: 80.0,
+            },
+        );
+        let serial = crate::ops::laser_catalog::current_catalog().serial;
+        let with_fact = |serial| LaserCatalog {
+            serial,
+            galvo_facts: vec![range.clone()],
+            ..crate::ops::laser_catalog::current_catalog()
+        };
+        let app = beambench_buildinfo::APP_VERSION;
+        let lasers = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(news_from(&lasers, &with_fact(serial), app).len(), 1);
+
+        apply_bsl_import(&ctx, read, "My galvo".to_owned(), true).unwrap();
+
+        let lasers = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(
+            lasers[0].dismissed_notice_version.as_deref(),
+            Some(notice_key(app, serial).as_str())
+        );
+        assert!(news_from(&lasers, &with_fact(serial), app).is_empty());
+        assert_eq!(news_from(&lasers, &with_fact(serial + 1), app).len(), 1);
     }
 
     #[test]

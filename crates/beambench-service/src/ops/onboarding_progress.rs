@@ -1,6 +1,9 @@
 //! Release-specific news for remembered lasers. This never scans for devices.
 
-use beambench_common::onboarding::{LaserNews, ProgressEntry, RememberedLaser};
+use beambench_common::laser_catalog::{GalvoFact, LaserCatalog, fact_matches_file};
+use beambench_common::onboarding::{
+    LaserNews, OnboardingStepKind, ProgressEntry, RecordingRequest, RememberedLaser,
+};
 use beambench_discovery::hardware_snapshot::is_generic_bridge_vid_pid;
 
 use super::laser_catalog::current_catalog;
@@ -43,10 +46,50 @@ pub fn news_for(
     table: &[ProgressEntry],
     notice: &str,
 ) -> Option<LaserNews> {
+    laser_news(laser, table, &[], notice)
+}
+
+/// What is new for a remembered laser: progress rows for its board, and
+/// catalog facts that change its galvo setup. Later hides it until the app
+/// or the catalog changes.
+pub(crate) fn laser_news(
+    laser: &RememberedLaser,
+    table: &[ProgressEntry],
+    facts: &[GalvoFact],
+    notice: &str,
+) -> Option<LaserNews> {
     if laser.dismissed_notice_version.as_deref() == Some(notice) {
         return None;
     }
+    let (new_steps, new_recording_requests) = progress_news(laser, table);
+    let galvo_facts: Vec<String> = laser
+        .galvo_shape
+        .as_ref()
+        .map(|shape| {
+            facts
+                .iter()
+                .filter(|fact| shape.files.iter().any(|file| fact_matches_file(fact, file)))
+                .map(|fact| fact.id.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    if new_steps.is_empty() && new_recording_requests.is_empty() && galvo_facts.is_empty() {
+        return None;
+    }
+    Some(LaserNews {
+        laser_id: laser.id.clone(),
+        new_steps,
+        new_recording_requests,
+        galvo_facts,
+    })
+}
 
+/// The steps and recordings a progress row asks of this laser that it has
+/// not done yet. Nothing when no row is for it.
+fn progress_news(
+    laser: &RememberedLaser,
+    table: &[ProgressEntry],
+) -> (Vec<OnboardingStepKind>, Vec<RecordingRequest>) {
     let fp = &laser.fingerprint;
     // Also check the current list of shared chips for older saved fingerprints.
     // A galvo board's USB identity always means its own protocol, so a row
@@ -57,7 +100,7 @@ pub fn news_for(
             .vendor_id
             .zip(fp.product_id)
             .is_some_and(|(vid, pid)| is_generic_bridge_vid_pid(vid, pid));
-    let entry = table
+    let Some(entry) = table
         .iter()
         .filter(|row| row.fingerprint_key == fp.key)
         .filter(|row| match &row.reply_signature {
@@ -66,7 +109,10 @@ pub fn news_for(
             }
             None => !bridge,
         })
-        .max_by_key(|row| row.reply_signature.is_some())?;
+        .max_by_key(|row| row.reply_signature.is_some())
+    else {
+        return (Vec::new(), Vec::new());
+    };
 
     // A release can add a request to a wave the user has already completed.
     let mut new_steps: Vec<_> = entry
@@ -88,16 +134,10 @@ pub fn news_for(
         .filter(|request| !laser.recordings_sent.contains(&request.id))
         .cloned()
         .collect();
-    if new_steps.is_empty() && new_recording_requests.is_empty() {
-        return None;
-    }
-    Some(LaserNews {
-        laser_id: laser.id.clone(),
-        new_steps,
-        new_recording_requests,
-    })
+    (new_steps, new_recording_requests)
 }
 
+#[cfg(test)]
 fn news_for_lasers(
     lasers: &[RememberedLaser],
     table: &[ProgressEntry],
@@ -109,15 +149,24 @@ fn news_for_lasers(
         .collect()
 }
 
+/// The news for these lasers from this catalog, for this app version.
+pub(crate) fn news_from(
+    lasers: &[RememberedLaser],
+    catalog: &LaserCatalog,
+    app_version: &str,
+) -> Vec<LaserNews> {
+    let notice = notice_key(app_version, catalog.serial);
+    lasers
+        .iter()
+        .filter_map(|laser| laser_news(laser, &catalog.progress, &catalog.galvo_facts, &notice))
+        .collect()
+}
+
 pub fn onboarding_news(ctx: &ServiceContext) -> ServiceResult<Vec<LaserNews>> {
-    let (table, notice) = current_news_table();
-    if table.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(news_for_lasers(
+    Ok(news_from(
         &list_remembered_lasers(ctx)?,
-        &table,
-        &notice,
+        &current_catalog(),
+        beambench_buildinfo::APP_VERSION,
     ))
 }
 
@@ -219,6 +268,91 @@ mod tests {
             .recordings_sent
             .push(news.new_recording_requests[0].id.clone());
         assert!(news_for(&sample, &table, "dev").is_none());
+    }
+
+    use beambench_common::laser_catalog::{
+        GalvoFact, GalvoFactEffect, GalvoShapeMatch, LaserCatalog,
+    };
+    use beambench_common::onboarding::{BslSetupShape, BslShapeFile};
+
+    /// A remembered galvo laser whose settings file is a type 3 fiber.
+    fn galvo_laser() -> RememberedLaser {
+        RememberedLaser {
+            id: "galvo-1".into(),
+            brand_and_model: String::new(),
+            galvo_shape: Some(BslSetupShape {
+                board_name: None,
+                files: vec![BslShapeFile {
+                    name: "lcsparam.cfg".into(),
+                    laser_type: Some(3),
+                    groups: vec!["co2Par".into(), "mopaPar".into()],
+                    serializer_info: None,
+                }],
+            }),
+            ..laser()
+        }
+    }
+
+    fn galvo_fact(laser_type: u32) -> GalvoFact {
+        GalvoFact {
+            id: "fiber-range".into(),
+            matches: GalvoShapeMatch {
+                laser_type,
+                groups_include: vec!["mopaPar".into()],
+                serializer_info: None,
+            },
+            effect: GalvoFactEffect::FrequencyRange {
+                min_khz: 20.0,
+                max_khz: 80.0,
+            },
+        }
+    }
+
+    pub(crate) fn catalog(serial: u64, facts: Vec<GalvoFact>) -> LaserCatalog {
+        LaserCatalog {
+            schema: 1,
+            serial,
+            published: "2026-12-15".into(),
+            min_app_version: "0.0.0".into(),
+            progress: vec![],
+            galvo_facts: facts,
+            presets: vec![],
+            skipped: vec![],
+        }
+    }
+
+    #[test]
+    fn a_fact_for_a_remembered_galvo_lasers_shape_brings_news() {
+        let news = laser_news(&galvo_laser(), &[], &[galvo_fact(3)], "1").unwrap();
+        assert_eq!(news.laser_id, "galvo-1");
+        assert_eq!(news.galvo_facts, ["fiber-range"]);
+        assert!(news.new_steps.is_empty() && news.new_recording_requests.is_empty());
+    }
+
+    #[test]
+    fn a_fact_for_another_shape_brings_none() {
+        assert_eq!(laser_news(&galvo_laser(), &[], &[galvo_fact(5)], "1"), None);
+        // A laser that never went through galvo setup has no shape to match.
+        assert_eq!(laser_news(&laser(), &[], &[galvo_fact(3)], "1"), None);
+    }
+
+    #[test]
+    fn news_without_progress_entries_still_reports_galvo_facts() {
+        let news = news_from(&[galvo_laser()], &catalog(2, vec![galvo_fact(3)]), "0.2.53");
+        assert_eq!(news.len(), 1);
+        assert_eq!(news[0].galvo_facts, ["fiber-range"]);
+    }
+
+    #[test]
+    fn later_hides_galvo_news_until_the_catalog_changes() {
+        let mut laser = galvo_laser();
+        laser.dismissed_notice_version = Some(notice_key("0.2.53", 4));
+        let lasers = [laser];
+        assert!(news_from(&lasers, &catalog(4, vec![galvo_fact(3)]), "0.2.53").is_empty());
+        assert_eq!(
+            news_from(&lasers, &catalog(5, vec![galvo_fact(3)]), "0.2.53").len(),
+            1
+        );
     }
 
     #[test]

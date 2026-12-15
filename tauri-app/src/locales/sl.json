@@ -1575,6 +1575,8 @@
       "check_unavailable": "Ta različica še ne more izvesti tega preverjanja na tvojem laserju.",
       "recording_unavailable": "Snemanje v tej različici ni na voljo.",
       "news": "Na voljo so novosti za model {model}.",
+      "news_galvo_setup_changed": "Pri nastavitvi galvo laserja je nekaj novega za {laser}. Znova zaženite nastavitev, da to uporabite.",
+      "news_galvo_laser_fallback": "vaš galvo laser",
       "later": "Pozneje",
       "cold_start_status": "Preberi stanje po vklopu",
       "different_laser": "Ta krmilnik se ne ujema s shranjenim laserjem.",

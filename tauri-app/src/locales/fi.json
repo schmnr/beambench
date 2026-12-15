@@ -1575,6 +1575,8 @@
       "check_unavailable": "Tämä versio ei vielä voi tehdä tätä tarkistusta laserillasi.",
       "recording_unavailable": "Tallennus ei ole käytettävissä tässä versiossa.",
       "news": "Mallista {model} on uutta tietoa.",
+      "news_galvo_setup_changed": "Galvolaserin määrityksessä on jotain uutta kohteelle {laser}. Suorita määritys uudelleen ottaaksesi sen käyttöön.",
+      "news_galvo_laser_fallback": "galvolaserisi",
       "later": "Myöhemmin",
       "cold_start_status": "Lue tila virran kytkemisen jälkeen",
       "different_laser": "Tämä ohjain ei vastaa tallennettua laseria.",

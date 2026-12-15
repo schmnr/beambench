@@ -1575,6 +1575,8 @@
       "check_unavailable": "Ez a verzió még nem tudja elvégezni ezt az ellenőrzést a lézereden.",
       "recording_unavailable": "Ebben a verzióban a rögzítés nem érhető el.",
       "news": "Újdonság érhető el a(z) {model} modellhez.",
+      "news_galvo_setup_changed": "Valami új érhető el ehhez: {laser} a galvo lézer beállításában. Futtassa újra a beállítást a használatához.",
+      "news_galvo_laser_fallback": "az Ön galvo lézere",
       "later": "Később",
       "cold_start_status": "Állapot lekérdezése bekapcsolás után",
       "different_laser": "Ez a vezérlő nem egyezik a mentett lézer vezérlőjével.",

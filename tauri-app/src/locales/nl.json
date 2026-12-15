@@ -1575,6 +1575,8 @@
       "check_unavailable": "Deze versie kan deze controle nog niet op uw laser uitvoeren.",
       "recording_unavailable": "Opnemen is niet beschikbaar in deze versie.",
       "news": "Er is nieuws over uw {model}.",
+      "news_galvo_setup_changed": "Er is iets nieuws voor {laser} bij het instellen van de galvolaser. Voer de instelling opnieuw uit om het te gebruiken.",
+      "news_galvo_laser_fallback": "uw galvolaser",
       "later": "Later",
       "cold_start_status": "Status uitlezen na het inschakelen",
       "different_laser": "Deze controller komt niet overeen met de opgeslagen laser.",

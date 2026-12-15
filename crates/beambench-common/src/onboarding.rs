@@ -450,4 +450,7 @@ pub struct LaserNews {
     pub laser_id: String,
     pub new_steps: Vec<OnboardingStepKind>,
     pub new_recording_requests: Vec<RecordingRequest>,
+    /// The laser catalog facts that change this galvo laser's setup.
+    #[serde(default)]
+    pub galvo_facts: Vec<String>,
 }

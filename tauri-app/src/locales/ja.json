@@ -1575,6 +1575,8 @@
       "check_unavailable": "このバージョンでは、お使いのレーザーでこの確認をまだ実行できません。",
       "recording_unavailable": "このバージョンでは記録機能を利用できません。",
       "news": "お使いの {model} に関するお知らせがあります。",
+      "news_galvo_setup_changed": "ガルバノレーザーのセットアップに {laser} 向けの新しい内容があります。使用するにはセットアップをもう一度実行してください。",
+      "news_galvo_laser_fallback": "お使いのガルバノレーザー",
       "later": "後で",
       "cold_start_status": "電源投入後の状態を読み取る",
       "different_laser": "このコントローラは記憶したレーザーのものと一致しません。",

@@ -1575,6 +1575,8 @@
       "check_unavailable": "Esta versión aún no puede ejecutar esta prueba en tu láser.",
       "recording_unavailable": "La grabación no está disponible en esta versión.",
       "news": "Hay novedades para tu {model}.",
+      "news_galvo_setup_changed": "Hay algo nuevo para {laser} en la configuración del láser galvo. Vuelve a ejecutar la configuración para usarlo.",
+      "news_galvo_laser_fallback": "tu láser galvo",
       "later": "Más tarde",
       "cold_start_status": "Leer estado tras el encendido",
       "different_laser": "Este controlador no corresponde al láser guardado.",
