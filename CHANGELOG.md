@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.53
+
 - Clicking the "Next:" line in the Laser panel now opens the window where
   the number is set, also in Run mode: Personalize Text for a serial text
   and Barcode for a serial barcode. Before, the click only selected the
