@@ -145,19 +145,22 @@ pub fn laser_discovery(
     })
 }
 
+#[cfg(not(windows))]
 fn command(path: &str) -> Command {
+    Command::new(path)
+}
+
+#[cfg(windows)]
+fn command(path: &str) -> Command {
+    use std::os::windows::process::CommandExt;
     let mut cmd = Command::new(path);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-        // PowerShell 7 parents can export incompatible security and PnP modules.
-        if path.eq_ignore_ascii_case(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe") {
-            cmd.env(
-                "PSModulePath",
-                r"C:\Windows\System32\WindowsPowerShell\v1.0\Modules",
-            );
-        }
+    cmd.creation_flags(0x08000000);
+    // PowerShell 7 parents can export incompatible security and PnP modules.
+    if path.eq_ignore_ascii_case(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe") {
+        cmd.env(
+            "PSModulePath",
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\Modules",
+        );
     }
     cmd
 }

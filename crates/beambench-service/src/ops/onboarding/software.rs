@@ -1,7 +1,6 @@
 //! Suggest a local folder only. The owner still selects the folder in the native picker.
 use std::path::PathBuf;
 
-#[cfg(any(test, windows))]
 fn recognized(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let name = lower.strip_suffix(".exe").unwrap_or(&lower);
