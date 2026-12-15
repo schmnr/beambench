@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "긴 점프 기준 거리",
       "galvo_timing_laser_on_delay": "레이저 켜짐 지연",
       "galvo_timing_laser_off_delay": "레이저 꺼짐 지연",
+      "galvo_timing_end_delay": "종료 지연",
       "galvo_timing_corner_delay": "모서리 지연",
       "galvo_wait_before": "이전 대기",
       "galvo_wait_after": "이후 대기",

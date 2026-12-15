@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Salto longo a partir de",
       "galvo_timing_laser_on_delay": "Atraso para ligar o laser",
       "galvo_timing_laser_off_delay": "Atraso para desligar o laser",
+      "galvo_timing_end_delay": "Atraso final",
       "galvo_timing_corner_delay": "Atraso de canto",
       "galvo_wait_before": "Espera antes",
       "galvo_wait_after": "Espera depois",

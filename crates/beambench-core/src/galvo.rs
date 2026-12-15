@@ -128,8 +128,11 @@ pub struct GalvoTiming {
     pub laser_on_delay_us: i32,
     /// Wait between ending a mark and switching the laser off.
     pub laser_off_delay_us: u32,
-    /// Wait at the end of a mark before the next command.
+    /// Wait once the last mark of a job has run, before the list closes.
     pub mark_end_delay_us: u32,
+    /// Wait after the last mark of every stroke, with the beam off, before
+    /// the next jump. Only the JCZ driver sends it.
+    pub stroke_end_delay_us: u32,
     /// Wait at each corner inside a continuous mark.
     pub polygon_delay_us: u32,
 }
@@ -144,6 +147,7 @@ impl Default for GalvoTiming {
             laser_on_delay_us: 100,
             laser_off_delay_us: 100,
             mark_end_delay_us: 300,
+            stroke_end_delay_us: 0,
             polygon_delay_us: 100,
         }
     }
@@ -585,6 +589,26 @@ impl GalvoFirstUseState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_timing_saved_before_the_stroke_end_delay_reads_it_as_zero() {
+        let saved = r#"{"jump_speed_mm_min":240000.0,"jump_delay_short_us":30,
+            "jump_delay_long_us":450,"jump_delay_long_distance_mm":10.0,
+            "laser_on_delay_us":70,"laser_off_delay_us":180,
+            "mark_end_delay_us":300,"polygon_delay_us":250}"#;
+        let timing: GalvoTiming = serde_json::from_str(saved).unwrap();
+        assert_eq!(timing.stroke_end_delay_us, 0);
+        assert_eq!(timing.mark_end_delay_us, 300);
+        let again: GalvoTiming = serde_json::from_str(
+            &serde_json::to_string(&GalvoTiming {
+                stroke_end_delay_us: 500,
+                ..timing
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(again.stroke_end_delay_us, 500);
+    }
 
     #[test]
     fn fiber_frequency_limit_fits_the_saved_pulse_after_round_trip() {

@@ -57,12 +57,12 @@ impl BslJobPlan {
             // As when the list is prepared, the first approach is from field center.
             let mut at = Point2D::zero();
             let (mut jump_speed, mut mark_speed) = (0.0, 0.0);
-            let (mut on, mut off, mut mark_end, mut polygon) = (0.0, 0.0, 0.0, 0.0);
+            let (mut on, mut off, mut polygon) = (0.0, 0.0, 0.0);
             let mut marking = false;
             for op in &group.operations {
                 // A new pen or pass finishes the held mark using its old delays.
                 if marking && matches!(op, RequireSourceSettings { .. } | PassStart { .. }) {
-                    micros += off + mark_end;
+                    micros += off;
                     marking = false;
                 }
                 match *op {
@@ -72,16 +72,12 @@ impl BslJobPlan {
                         on = f64::from(on_us.max(0));
                         off = f64::from(off_us);
                     }
-                    SetScannerDelays {
-                        mark_us,
-                        polygon_us,
-                    } => {
-                        mark_end = f64::from(mark_us);
-                        polygon = f64::from(polygon_us);
-                    }
+                    // The controller is never sent the mark delay, so it
+                    // adds no time.
+                    SetScannerDelays { polygon_us, .. } => polygon = f64::from(polygon_us),
                     JumpAbsolute { x_mm, y_mm } => {
                         if std::mem::take(&mut marking) {
-                            micros += off + mark_end;
+                            micros += off;
                         }
                         let to = Point2D::new(x_mm, y_mm);
                         micros += travel(at, to, jump_speed);
@@ -105,7 +101,7 @@ impl BslJobPlan {
                 }
             }
             if marking {
-                micros += off + mark_end;
+                micros += off;
             }
         }
         micros / 1.0e6 + lift_secs(self.groups.iter().map(|group| group.lift_pulses))
@@ -1173,6 +1169,41 @@ mod tests {
     }
 
     #[test]
+    fn delays_this_board_is_never_sent_change_neither_the_list_nor_the_time() {
+        let with = |timing: GalvoTiming| {
+            let mut layer = depth_layer();
+            layer.entries[0].galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+                timing: Some(timing),
+                ..Default::default()
+            });
+            let run = prepared(&layer, vec![hatch(&layer, None)]);
+            let secs = run.estimated_secs();
+            let calls = run
+                .job
+                .groups
+                .into_iter()
+                .flat_map(|group| group.operations)
+                // The record builder drops the mark delay this call carries.
+                .filter(|call| !matches!(call, ListCall::NSetScannerDelays { .. }))
+                .collect::<Vec<_>>();
+            (calls, secs)
+        };
+        let plain = with(GalvoTiming::default());
+        let stroke_end = with(GalvoTiming {
+            stroke_end_delay_us: 2000,
+            ..Default::default()
+        });
+        let no_mark_end = with(GalvoTiming {
+            mark_end_delay_us: 0,
+            ..Default::default()
+        });
+        assert_eq!(stroke_end.0, plain.0);
+        assert_eq!(no_mark_end.0, plain.0);
+        assert_eq!(stroke_end.1, plain.1);
+        assert_eq!(no_mark_end.1, plain.1);
+    }
+
+    #[test]
     fn timing_left_alone_sends_the_same_list_as_the_default_timing_spelled_out() {
         let untouched = depth_layer();
         let mut spelled_out = depth_layer();
@@ -1203,6 +1234,7 @@ mod tests {
                 laser_on_delay_us: 70,
                 laser_off_delay_us: 180,
                 mark_end_delay_us: 300,
+                stroke_end_delay_us: 0,
                 polygon_delay_us: 250,
             }),
             ..Default::default()

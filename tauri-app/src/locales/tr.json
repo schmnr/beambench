@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Uzun atlama başlangıcı",
       "galvo_timing_laser_on_delay": "Lazer açma gecikmesi",
       "galvo_timing_laser_off_delay": "Lazer kapatma gecikmesi",
+      "galvo_timing_end_delay": "Bitiş gecikmesi",
       "galvo_timing_corner_delay": "Köşe gecikmesi",
       "galvo_wait_before": "Önce bekle",
       "galvo_wait_after": "Sonra bekle",

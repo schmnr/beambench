@@ -412,6 +412,18 @@ mod tests {
     }
 
     #[test]
+    fn the_mark_delay_is_not_sent() {
+        // The controller library sends the same list whatever its mark
+        // delay is. There is no record for it.
+        let mut other = STROKE;
+        other[3] = ListCall::NSetScannerDelays {
+            mark_us: 450,
+            polygon_us: 60,
+        };
+        assert_eq!(encode_with(3, None, &other), encode_with(3, None, &STROKE));
+    }
+
+    #[test]
     fn a_stroke_is_sent_in_the_order_and_with_the_delays_the_library_uses() {
         assert_eq!(
             encode_with(0, None, &STROKE),

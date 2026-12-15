@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Μεγάλο άλμα από",
       "galvo_timing_laser_on_delay": "Καθυστέρηση ενεργοποίησης λέιζερ",
       "galvo_timing_laser_off_delay": "Καθυστέρηση απενεργοποίησης λέιζερ",
+      "galvo_timing_end_delay": "Καθυστέρηση τέλους",
       "galvo_timing_corner_delay": "Καθυστέρηση γωνίας",
       "galvo_wait_before": "Αναμονή πριν",
       "galvo_wait_after": "Αναμονή μετά",

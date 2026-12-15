@@ -2214,6 +2214,7 @@
       "galvo_timing_long_jump_distance": "Long jump from",
       "galvo_timing_laser_on_delay": "Laser on delay",
       "galvo_timing_laser_off_delay": "Laser off delay",
+      "galvo_timing_end_delay": "End delay",
       "galvo_timing_corner_delay": "Corner delay",
       "galvo_wait_before": "Wait before",
       "galvo_wait_after": "Wait after",

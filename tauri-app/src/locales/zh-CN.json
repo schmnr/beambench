@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "长跳转起始距离",
       "galvo_timing_laser_on_delay": "开光延时",
       "galvo_timing_laser_off_delay": "关光延时",
+      "galvo_timing_end_delay": "结束延时",
       "galvo_timing_corner_delay": "拐角延时",
       "galvo_wait_before": "之前等待",
       "galvo_wait_after": "之后等待",

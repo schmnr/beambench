@@ -194,7 +194,10 @@ export interface GalvoTiming {
   laser_on_delay_us: number;
   /** Wait between ending a mark and switching the laser off. */
   laser_off_delay_us: number;
+  /** Wait once the last mark of a job has run. Has no control. */
   mark_end_delay_us: number;
+  /** Wait after the last mark of every stroke, before the next jump. */
+  stroke_end_delay_us: number;
   /** Wait at each corner inside a continuous mark. */
   polygon_delay_us: number;
 }

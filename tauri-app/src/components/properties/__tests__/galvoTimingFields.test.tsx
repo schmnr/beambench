@@ -46,12 +46,11 @@ describe('galvo timing controls', () => {
     expect(screen.getByLabelText('Laser on delay (µs)')).toHaveValue(100);
     expect(screen.getByLabelText('Laser off delay (µs)')).toHaveValue(100);
     expect(screen.getByLabelText('Corner delay (µs)')).toHaveValue(100);
-    // End delay does nothing per sub-layer on any controller, so it has no box.
-    expect(screen.queryByLabelText(/End delay/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('End delay (µs)')).toHaveValue(0);
     expect(screen.queryByRole('button', { name: "Use the machine's timing" })).not.toBeInTheDocument();
   });
 
-  it('the first edit stores all eight values and keeps the rest of the settings', () => {
+  it('the first edit stores every value and keeps the rest of the settings', () => {
     const onChange = show({ source_id: 'fiber', frequency_khz: 45 });
     commit('Corner delay (µs)', '250');
     expect(onChange).toHaveBeenLastCalledWith({
@@ -183,5 +182,44 @@ describe('galvo timing controls', () => {
     screen.getByRole('button', { name: 'Timing (changed)' });
     expect(screen.getByLabelText('Wait after (s)')).toHaveValue(4);
     expect(screen.getByLabelText('Wait before (s)')).toHaveValue(0);
+  });
+  it('stores an end delay with the rest and marks the timing as changed', () => {
+    const onChange = show({ source_id: 'fiber' });
+    commit('End delay (µs)', '500.4');
+    expect(onChange).toHaveBeenLastCalledWith({
+      source_id: 'fiber',
+      timing: { ...DEFAULT_GALVO_TIMING, stroke_end_delay_us: 500 },
+    });
+    commit('End delay (µs)', '99999');
+    expect(onChange.mock.lastCall?.[0].timing.stroke_end_delay_us).toBe(10000);
+  });
+
+  it('reads a timing saved before the end delay existed as no end delay', () => {
+    const older: Partial<typeof DEFAULT_GALVO_TIMING> = { ...DEFAULT_GALVO_TIMING };
+    delete older.stroke_end_delay_us;
+    const onChange = show({ timing: { ...older, polygon_delay_us: 80 } });
+    expect(screen.getByLabelText('End delay (µs)')).toHaveValue(0);
+    commit('End delay (µs)', '300');
+    expect(onChange).toHaveBeenLastCalledWith({
+      timing: { ...DEFAULT_GALVO_TIMING, polygon_delay_us: 80, stroke_end_delay_us: 300 },
+    });
+  });
+
+  it('clears the timing again when the end delay goes back to zero', () => {
+    const onChange = show({ source_id: 'fiber', timing: { ...DEFAULT_GALVO_TIMING, stroke_end_delay_us: 500 } });
+    screen.getByRole('button', { name: 'Timing (changed)' });
+    commit('End delay (µs)', '0');
+    expect(onChange).toHaveBeenLastCalledWith({ source_id: 'fiber', timing: null });
+  });
+
+  it('has no end delay on a controller that cannot take one, unless the project holds one', () => {
+    show(null, { bsl: true });
+    expect(screen.queryByLabelText('End delay (µs)')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Corner delay (µs)')).toBeInTheDocument();
+  });
+
+  it('keeps a saved end delay visible on a controller that cannot take one', () => {
+    show({ timing: { ...DEFAULT_GALVO_TIMING, stroke_end_delay_us: 400 } }, { bsl: true });
+    expect(screen.getByLabelText('End delay (µs)')).toHaveValue(400);
   });
 });

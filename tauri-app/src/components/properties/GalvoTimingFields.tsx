@@ -16,7 +16,7 @@ interface Props {
   machineTiming?: Partial<GalvoTiming> | null;
   settings?: GalvoEntrySettings | null;
   onChange: (settings: GalvoEntrySettings) => void;
-  /** This controller refuses a laser on delay below zero. */
+  /** This controller refuses a laser on delay below zero and has no end delay. */
   bsl?: boolean;
   /** Offer a wait before and after the sub-layer. */
   waits?: boolean;
@@ -34,6 +34,7 @@ export const DEFAULT_GALVO_TIMING: GalvoTiming = {
   laser_on_delay_us: 100,
   laser_off_delay_us: 100,
   mark_end_delay_us: 300,
+  stroke_end_delay_us: 0,
   polygon_delay_us: 100,
 };
 
@@ -46,7 +47,7 @@ const SECONDS = 's';
 /** Matches the planner's limit. */
 export const GALVO_WAIT_MAX_S = 60;
 
-type DelayKey = 'jump_delay_short_us' | 'jump_delay_long_us' | 'laser_on_delay_us' | 'laser_off_delay_us' | 'polygon_delay_us';
+type DelayKey = 'jump_delay_short_us' | 'jump_delay_long_us' | 'laser_on_delay_us' | 'laser_off_delay_us' | 'stroke_end_delay_us' | 'polygon_delay_us';
 
 /**
  * Jump speed and the delays around each mark, for one sub-layer. Folded
@@ -101,6 +102,7 @@ export function GalvoTimingFields({
   const longJumpDelay = delay('jump_delay_long_us', t('panels.sub_layer_stack.galvo_timing_long_jump_delay'), 10);
   const laserOnDelay = delay('laser_on_delay_us', t('panels.sub_layer_stack.galvo_timing_laser_on_delay'), 10, bsl ? 0 : -DELAY_US_MAX);
   const laserOffDelay = delay('laser_off_delay_us', t('panels.sub_layer_stack.galvo_timing_laser_off_delay'), 10);
+  const endDelay = delay('stroke_end_delay_us', t('panels.sub_layer_stack.galvo_timing_end_delay'), 10);
   const cornerDelay = delay('polygon_delay_us', t('panels.sub_layer_stack.galvo_timing_corner_delay'), 10);
 
   const minJumpSpeed = speedInputValue(JUMP_SPEED_MM_MIN.min, displayUnit, speedTimeUnit);
@@ -152,6 +154,8 @@ export function GalvoTimingFields({
         onChange={value => set({ jump_delay_long_distance_mm: displayToMm(value, displayUnit) })} />
       {laserOnDelay}
       {laserOffDelay}
+      {/* A value saved in the project stays visible on any machine. */}
+      {(!bsl || shown.stroke_end_delay_us > 0) && endDelay}
       {cornerDelay}
       <span className="text-hint text-bb-text-muted">{t('panels.sub_layer_stack.galvo_timing_hint')}</span>
       {/* A wait saved in the project stays visible on any machine. */}

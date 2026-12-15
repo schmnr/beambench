@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Lange sprong vanaf",
       "galvo_timing_laser_on_delay": "Vertraging laser aan",
       "galvo_timing_laser_off_delay": "Vertraging laser uit",
+      "galvo_timing_end_delay": "Eindvertraging",
       "galvo_timing_corner_delay": "Hoekvertraging",
       "galvo_wait_before": "Wachten voor",
       "galvo_wait_after": "Wachten na",

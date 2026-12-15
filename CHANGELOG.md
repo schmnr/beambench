@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- On galvo lasers with a JCZ controller, the Timing group of a sub-layer has
+  an End delay box, from 0 to 10000 µs. The laser waits that long with the
+  beam off after the last mark of each line, before it jumps to the next
+  one. The controller takes it in steps of 10 µs. Left at 0, jobs are sent
+  exactly as before. Lasers on the BSL controller have no such delay, so the
+  box is not shown there. Not yet confirmed on a physical laser.
+- The time estimate for galvo jobs no longer counts a 300 µs wait after
+  every line that was never sent, so it reads slightly shorter and closer to
+  the real run time. Marking is unchanged.
 - On the Gweike G3 Ultra, galvo layers have a Focus step per round setting
   beside Global passes. After each round the lift lowers the focus toward the
   material by that amount, up to 1 mm a round and 10 mm in a job, so deep

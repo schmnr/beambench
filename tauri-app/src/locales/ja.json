@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "長いジャンプとみなす距離",
       "galvo_timing_laser_on_delay": "レーザーオン遅延",
       "galvo_timing_laser_off_delay": "レーザーオフ遅延",
+      "galvo_timing_end_delay": "終了遅延",
       "galvo_timing_corner_delay": "コーナー遅延",
       "galvo_wait_before": "前の待機",
       "galvo_wait_after": "後の待機",

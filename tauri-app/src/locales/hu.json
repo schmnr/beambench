@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Hosszú ugrás ettől",
       "galvo_timing_laser_on_delay": "Lézer bekapcsolási késleltetése",
       "galvo_timing_laser_off_delay": "Lézer kikapcsolási késleltetése",
+      "galvo_timing_end_delay": "Befejezési késleltetés",
       "galvo_timing_corner_delay": "Sarokkésleltetés",
       "galvo_wait_before": "Várakozás előtte",
       "galvo_wait_after": "Várakozás utána",

@@ -533,6 +533,8 @@ pub fn estimate_galvo_duration_secs(
     start: Point2D,
 ) -> f64 {
     let mut micros = 0.0;
+    // The list waits once after its last mark, with that mark's timing.
+    let mut list_end_micros = 0.0;
     let mut position = start;
     for stroke in &program.strokes {
         let Some(first) = stroke.points.first() else {
@@ -560,12 +562,13 @@ pub fn estimate_galvo_duration_secs(
                 micros += f64::from(timing.polygon_delay_us)
                     * stroke.points.len().saturating_sub(2) as f64;
                 micros += f64::from(timing.laser_off_delay_us);
-                micros += f64::from(timing.mark_end_delay_us);
+                micros += f64::from(timing.stroke_end_delay_us);
+                list_end_micros = f64::from(timing.mark_end_delay_us);
                 position = *stroke.points.last().unwrap_or(first);
             }
         }
     }
-    micros / 1.0e6 + program.total_wait_secs()
+    (micros + list_end_micros) / 1.0e6 + program.total_wait_secs()
 }
 
 fn jump_micros(distance_mm: f64, timing: &GalvoTiming) -> f64 {
@@ -1683,6 +1686,39 @@ mod tests {
                 .unwrap()
                 .contains("[focus_step_depth]")
         );
+    }
+
+    #[test]
+    fn duration_counts_the_stroke_end_delay_per_stroke_and_the_list_end_delay_once() {
+        let mut layer = line_layer();
+        let lines = plan(vec![
+            vector(&layer, &[(10.0, 0.0), (20.0, 0.0)], false),
+            vector(&layer, &[(10.0, 1.0), (20.0, 1.0)], false),
+            vector(&layer, &[(10.0, 2.0), (20.0, 2.0)], false),
+        ]);
+        let secs = |layer: &Layer| {
+            let program =
+                lower_plan_to_galvo(&lines, std::slice::from_ref(layer), &settings()).unwrap();
+            estimate_galvo_duration_secs(&program, &GalvoTiming::default(), Point2D::zero())
+        };
+        let timing = |stroke_end_delay_us, mark_end_delay_us| {
+            Some(GalvoEntrySettings {
+                timing: Some(GalvoTiming {
+                    stroke_end_delay_us,
+                    mark_end_delay_us,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+        };
+        layer.entries[0].galvo = timing(0, 0);
+        let bare = secs(&layer);
+        // The wait that closes the list counts once, however many strokes.
+        layer.entries[0].galvo = timing(0, 300);
+        assert!((secs(&layer) - bare - 300.0e-6).abs() < 1e-12);
+        // The stroke end delay counts on each of the three strokes.
+        layer.entries[0].galvo = timing(500, 0);
+        assert!((secs(&layer) - bare - 1500.0e-6).abs() < 1e-12);
     }
 
     #[test]

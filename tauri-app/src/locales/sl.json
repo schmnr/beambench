@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Dolg skok od",
       "galvo_timing_laser_on_delay": "Zakasnitev vklopa laserja",
       "galvo_timing_laser_off_delay": "Zakasnitev izklopa laserja",
+      "galvo_timing_end_delay": "Zakasnitev na koncu",
       "galvo_timing_corner_delay": "Zakasnitev v vogalu",
       "galvo_wait_before": "Čakanje pred",
       "galvo_wait_after": "Čakanje po",

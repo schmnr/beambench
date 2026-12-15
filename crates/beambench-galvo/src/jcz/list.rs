@@ -263,7 +263,18 @@ impl<'a> Builder<'a> {
             self.set_jump_speed(&first.timing)?;
         }
 
+        // Whether the stroke being written has sent a mark yet.
+        let mut stroke_marked = false;
         for (index, command) in list.commands.iter().enumerate() {
+            // A stroke ends at the first command after its marks. Its end
+            // delay goes out here, with the stroke's own timing and ahead of
+            // the next pass, so a pass still starts where its index says.
+            if stroke_marked && !matches!(command, GalvoCommand::Mark(_)) {
+                stroke_marked = false;
+                if let Some(timing) = self.timing {
+                    self.delay(timing.stroke_end_delay_us);
+                }
+            }
             while mark_words.len() < marks.len() && marks[mark_words.len()] <= index {
                 mark_words.push(self.words.len());
             }
@@ -277,7 +288,7 @@ impl<'a> Builder<'a> {
                     if self.timing.is_none() {
                         return Err(JczListError::MarkWithoutParameters);
                     }
-                    self.mark(*to);
+                    stroke_marked |= self.mark(*to);
                 }
                 GalvoCommand::Delay { micros } => self.delay(*micros),
                 GalvoCommand::Pointer { .. } => return Err(JczListError::PointerInMarkList),
@@ -477,13 +488,16 @@ impl<'a> Builder<'a> {
         self.position = to;
     }
 
-    fn mark(&mut self, to: FieldPoint) {
+    /// Returns whether a mark was sent. A mark to where the mirrors already
+    /// are sends nothing.
+    fn mark(&mut self, to: FieldPoint) -> bool {
         if to == self.position {
-            return;
+            return false;
         }
         let distance = travel_distance((self.position.x, self.position.y), (to.x, to.y));
         self.push(ListCommand::MarkTo, &[to.x, to.y, 0, distance]);
         self.position = to;
+        true
     }
 
     fn delay(&mut self, micros: u32) {
@@ -689,6 +703,7 @@ mod tests {
             laser_on_delay_us: 70,
             laser_off_delay_us: 180,
             mark_end_delay_us: 300,
+            stroke_end_delay_us: 0,
             polygon_delay_us: 250,
         };
         let job = build_jcz_job(
@@ -791,6 +806,148 @@ mod tests {
             .collect::<Vec<_>>();
         // One second is 100000 units: 60000 and 40000. Then the end delay.
         assert_eq!(waits, vec![60_000, 40_000, 30]);
+    }
+
+    /// The delay commands of a job, as (place in the list, units of 10 us).
+    fn delays(job: &JczJob) -> Vec<(usize, u16)> {
+        decode_packet(&job.packets[0])
+            .into_iter()
+            .take(job.command_count)
+            .enumerate()
+            .filter(|(_, (opcode, _))| *opcode == ListCommand::DelayTime.opcode())
+            .map(|(place, (_, arguments))| (place, arguments[0]))
+            .collect()
+    }
+
+    fn two_layers(first_end_us: u32, second_end_us: u32) -> GalvoCommandList {
+        let mut first = params();
+        first.timing.stroke_end_delay_us = first_end_us;
+        let mut second = params();
+        second.power_percent = 80.0;
+        second.timing.stroke_end_delay_us = second_end_us;
+        marking(vec![
+            GalvoCommand::set_parameters(first),
+            GalvoCommand::Jump(point(0x4000, 0x4000)),
+            GalvoCommand::Mark(point(0xC000, 0x4000)),
+            GalvoCommand::Mark(point(0xC000, 0x4800)),
+            GalvoCommand::Jump(point(0x4000, 0x5000)),
+            GalvoCommand::Mark(point(0xC000, 0x5000)),
+            GalvoCommand::set_parameters(second),
+            GalvoCommand::Jump(point(0x4000, 0x6000)),
+            GalvoCommand::Mark(point(0xC000, 0x6000)),
+            GalvoCommand::End,
+        ])
+    }
+
+    #[test]
+    fn a_stroke_end_delay_of_zero_leaves_the_list_as_it_was() {
+        let co2 = config(JczSourceMode::Co2);
+        let job = build_jcz_job(&two_layers(0, 0), &co2).unwrap();
+        // Only the wait that closes the list.
+        assert_eq!(
+            delays(&job).iter().map(|d| d.1).collect::<Vec<_>>(),
+            vec![30]
+        );
+        // Taking the stroke waits out of a list that has them gives the
+        // same commands, so the wait adds words and changes none.
+        let with = build_jcz_job(&two_layers(500, 500), &co2).unwrap();
+        let without_waits = decode_packet(&with.packets[0])
+            .into_iter()
+            .take(with.command_count)
+            .filter(|(opcode, arguments)| {
+                *opcode != ListCommand::DelayTime.opcode() || arguments[0] != 50
+            })
+            .collect::<Vec<_>>();
+        let plain = decode_packet(&job.packets[0])
+            .into_iter()
+            .take(job.command_count)
+            .collect::<Vec<_>>();
+        assert_eq!(with.command_count, job.command_count + 3);
+        assert_eq!(without_waits, plain);
+    }
+
+    #[test]
+    fn each_stroke_ends_with_its_own_layers_delay() {
+        let job = build_jcz_job(&two_layers(500, 1200), &config(JczSourceMode::Co2)).unwrap();
+        let commands = decode_packet(&job.packets[0]);
+        let seen = delays(&job);
+        // Two strokes of the first layer, one of the second, then the wait
+        // that closes the list.
+        assert_eq!(
+            seen.iter().map(|d| d.1).collect::<Vec<_>>(),
+            vec![50, 50, 120, 30]
+        );
+        // Each follows a mark directly: the wait sits at the stroke's end,
+        // ahead of the next layer's settings and the next jump.
+        for (place, _) in &seen[..3] {
+            assert_eq!(commands[place - 1].0, ListCommand::MarkTo.opcode());
+        }
+        assert_eq!(commands[seen[3].0 - 1].0, ListCommand::DelayTime.opcode());
+        assert_eq!(commands[seen[3].0 + 1].0, ListCommand::EndOfList.opcode());
+    }
+
+    #[test]
+    fn a_stroke_that_sends_no_mark_gets_no_end_delay() {
+        let mut custom = params();
+        custom.timing.stroke_end_delay_us = 500;
+        let job = build_jcz_job(
+            &marking(vec![
+                GalvoCommand::set_parameters(custom),
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                // A mark to where the mirrors already are.
+                GalvoCommand::Mark(point(0x4000, 0x4000)),
+                GalvoCommand::Jump(point(0x5000, 0x4000)),
+                GalvoCommand::End,
+            ]),
+            &config(JczSourceMode::Co2),
+        )
+        .unwrap();
+        assert_eq!(
+            delays(&job).iter().map(|d| d.1).collect::<Vec<_>>(),
+            vec![30]
+        );
+    }
+
+    #[test]
+    fn a_pass_starts_after_the_end_delay_of_the_stroke_before_it() {
+        let co2 = config(JczSourceMode::Co2);
+        let mut first = params();
+        first.timing.stroke_end_delay_us = 500;
+        let mut second = first;
+        second.power_percent = 80.0;
+        // Find the list whose first pass ends, with its end delay, on the
+        // last command of a packet. The second pass then opens the next one.
+        let mut checked = false;
+        for strokes in 1..600_u16 {
+            let mut commands = vec![GalvoCommand::set_parameters(first)];
+            for row in 0..strokes {
+                commands.push(GalvoCommand::Jump(point(0x4000, 0x4000 + row * 16)));
+                commands.push(GalvoCommand::Mark(point(0xC000, 0x4000 + row * 16)));
+            }
+            let pass = commands.len();
+            commands.push(GalvoCommand::set_parameters(second));
+            commands.push(GalvoCommand::Jump(point(0x4000, 0x2000)));
+            commands.push(GalvoCommand::Mark(point(0xC000, 0x2000)));
+            commands.push(GalvoCommand::End);
+            let (job, packets) =
+                build_jcz_job_with_marks(&marking(commands), &co2, &[0, pass]).unwrap();
+            let all = job
+                .packets
+                .iter()
+                .flat_map(|packet| decode_packet(packet))
+                .collect::<Vec<_>>();
+            let power = all
+                .iter()
+                .rposition(|(opcode, _)| *opcode == ListCommand::MarkPowerRatio.opcode())
+                .unwrap();
+            assert_eq!(all[power - 1].0, ListCommand::DelayTime.opcode());
+            if power % 256 == 0 {
+                assert_eq!(packets[1], power / 256);
+                checked = true;
+                break;
+            }
+        }
+        assert!(checked);
     }
 
     #[test]

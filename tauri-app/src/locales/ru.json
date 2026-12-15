@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Длинный переход от",
       "galvo_timing_laser_on_delay": "Задержка включения лазера",
       "galvo_timing_laser_off_delay": "Задержка выключения лазера",
+      "galvo_timing_end_delay": "Задержка в конце",
       "galvo_timing_corner_delay": "Задержка в углу",
       "galvo_wait_before": "Ожидание до",
       "galvo_wait_after": "Ожидание после",

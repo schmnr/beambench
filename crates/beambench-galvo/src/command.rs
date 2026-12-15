@@ -115,7 +115,7 @@ impl GalvoCommandList {
                         }
                         None => text.push_str("fixed"),
                     }
-                    let _ = writeln!(
+                    let _ = write!(
                         text,
                         " jump={}mm/s jump_delay={}us,{}us>{}mm on={}us off={}us end={}us poly={}us",
                         timing.jump_speed_mm_min / 60.0,
@@ -127,6 +127,11 @@ impl GalvoCommandList {
                         timing.mark_end_delay_us,
                         timing.polygon_delay_us,
                     );
+                    // Left out at zero, so earlier text stays as it was.
+                    if timing.stroke_end_delay_us > 0 {
+                        let _ = write!(text, " stroke_end={}us", timing.stroke_end_delay_us);
+                    }
+                    text.push('\n');
                 }
                 GalvoCommand::Jump(point) => {
                     let _ = writeln!(text, "JUMP {:04X} {:04X}", point.x, point.y);

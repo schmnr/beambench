@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Langt spring fra",
       "galvo_timing_laser_on_delay": "Forsinkelse for laser til",
       "galvo_timing_laser_off_delay": "Forsinkelse for laser fra",
+      "galvo_timing_end_delay": "Slutforsinkelse",
       "galvo_timing_corner_delay": "Hjørneforsinkelse",
       "galvo_wait_before": "Vent før",
       "galvo_wait_after": "Vent efter",

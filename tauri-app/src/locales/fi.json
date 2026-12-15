@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Pitkä siirtymä alkaen",
       "galvo_timing_laser_on_delay": "Laserin päällekytkennän viive",
       "galvo_timing_laser_off_delay": "Laserin poiskytkennän viive",
+      "galvo_timing_end_delay": "Loppuviive",
       "galvo_timing_corner_delay": "Kulmaviive",
       "galvo_wait_before": "Odotus ennen",
       "galvo_wait_after": "Odotus jälkeen",

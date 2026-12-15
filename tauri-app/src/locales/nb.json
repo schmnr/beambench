@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Langt hopp fra",
       "galvo_timing_laser_on_delay": "Forsinkelse for laser på",
       "galvo_timing_laser_off_delay": "Forsinkelse for laser av",
+      "galvo_timing_end_delay": "Sluttforsinkelse",
       "galvo_timing_corner_delay": "Hjørneforsinkelse",
       "galvo_wait_before": "Vent før",
       "galvo_wait_after": "Vent etter",

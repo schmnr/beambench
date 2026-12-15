@@ -2062,6 +2062,7 @@
       "galvo_timing_long_jump_distance": "Dlouhý přeskok od",
       "galvo_timing_laser_on_delay": "Zpoždění zapnutí laseru",
       "galvo_timing_laser_off_delay": "Zpoždění vypnutí laseru",
+      "galvo_timing_end_delay": "Zpoždění na konci",
       "galvo_timing_corner_delay": "Zpoždění v rohu",
       "galvo_wait_before": "Čekat před",
       "galvo_wait_after": "Čekat po",
