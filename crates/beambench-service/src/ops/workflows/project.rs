@@ -15,6 +15,7 @@ use beambench_core::{
     vector::convert::object_to_world_vecpath_resolved,
 };
 
+use beambench_core::project::ProductionRun;
 use uuid::Uuid;
 
 /// Parse a UUID string into a typed `Id<T>`.
@@ -1168,6 +1169,20 @@ pub fn set_material_height(svc: &Arc<ServiceContext>, value: Option<f64>) -> Res
     })
 }
 
+/// Switch parts counting on or off and set how many parts are wanted (0 for no target).
+pub fn set_production_run(
+    svc: &Arc<ServiceContext>,
+    enabled: bool,
+    parts_wanted: u32,
+) -> Result<Option<ProductionRun>, String> {
+    project_ops::set_production_run(svc, enabled, parts_wanted).map_err(String::from)
+}
+
+/// Set the parts-done count back to zero.
+pub fn reset_parts_done(svc: &Arc<ServiceContext>) -> Result<Option<ProductionRun>, String> {
+    project_ops::reset_parts_done(svc).map_err(String::from)
+}
+
 pub fn set_transform_locks(svc: &Arc<ServiceContext>, locks: TransformLocks) -> Result<(), String> {
     svc.atomic_edit(|| {
         let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
@@ -1685,6 +1700,8 @@ set_user_origin { x : f64 , y : f64 } => set_user_origin (svc , x , y);
 set_optimization { patch : ProjectOptimizationPatch } => set_optimization (svc , patch);
 update_project_notes { notes : String } => update_project_notes (svc , notes);
 set_material_height { value : Option < f64 > } => set_material_height (svc , value);
+set_production_run { enabled : bool , parts_wanted : u32 } => set_production_run (svc , enabled , parts_wanted);
+reset_parts_done { } => reset_parts_done (svc);
 set_transform_locks { locks : TransformLocks } => set_transform_locks (svc , locks);
 set_objects_visible { object_ids : Vec < String > , visible : bool } => set_objects_visible (svc , object_ids , visible);
 reassign_layer { object_ids : Vec < String > , target_layer_id : String } => reassign_layer (svc , object_ids , target_layer_id);

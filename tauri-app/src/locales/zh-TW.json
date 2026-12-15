@@ -2327,7 +2327,9 @@
         "depth_pass": "第 {pass} 次，共 {total} 次",
         "depth_pass_round": "第 {round} 輪，共 {rounds} 輪；第 {pass} 次，共 {total} 次",
         "depth_stopped": "最後回報的加工進度為第 {pass} 遍，共 {total} 遍。選擇起始遍數前請檢查加工結果。",
-        "depth_stopped_round": "最後回報的加工進度為第 {round} 輪（共 {rounds} 輪）的第 {pass} 遍，共 {total} 遍。選擇起始遍數前請檢查加工結果。"
+        "depth_stopped_round": "最後回報的加工進度為第 {round} 輪（共 {rounds} 輪）的第 {pass} 遍，共 {total} 遍。選擇起始遍數前請檢查加工結果。",
+        "part": "第 {number} 件",
+        "part_of": "第 {number} 件，共 {wanted} 件"
       },
       "overrides": {
         "title": "倍率",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "沒有剩餘內容需要加工。",
         "connect_first": "請連接雷射後繼續。"
+      },
+      "production": {
+        "count_parts": "統計件數",
+        "parts_done": "已完成件數",
+        "parts_wanted": "目標件數",
+        "reset": "歸零",
+        "no_target_hint": "0 表示不設目標。",
+        "start_part": "開始第 {number} 件",
+        "start_part_of": "開始第 {number} 件，共 {wanted} 件"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "修剪後的路徑是開放的，無法填色。如需閉合形狀，請使用「閉合並連接」。"
     },
     "pick_guide_path": "點選一個向量或形狀物件作為導引路徑",
-    "panel_layout_save_failed": "無法儲存面板配置變更。重新啟動後可能會遺失。"
+    "panel_layout_save_failed": "無法儲存面板配置變更。重新啟動後可能會遺失。",
+    "part_done": "第 {number} 件已完成",
+    "part_done_of": "第 {number} 件已完成，共 {wanted} 件",
+    "all_parts_done": "{wanted} 件已全部完成"
   },
   "status": {
     "busy_opening": "正在開啟 {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "掃描結果中找不到該序列埠。",
     "onboarding_draft_model": "請在同一行輸入型號名稱，最多 128 個字元。",
     "onboarding_draft_workspace": "請輸入工作區域各軸的尺寸，範圍為 20 至 3000 mm。",
-    "onboarding_draft_power": "控制器未提供有效的最大功率值。"
+    "onboarding_draft_power": "控制器未提供有效的最大功率值。",
+    "parts_wanted_invalid": "目標件數必須介於 0 到 1,000,000 之間。"
   },
   "import": {
     "drop_to_import": "拖放檔案以匯入",

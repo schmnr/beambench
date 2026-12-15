@@ -2327,7 +2327,9 @@
         "depth_pass": "패스 {pass} / {total}",
         "depth_pass_round": "라운드 {round} / {rounds}, 패스 {pass} / {total}",
         "depth_stopped": "마지막으로 보고된 패스는 총 {total}회 중 {pass}회입니다. 시작 패스를 선택하기 전에 작업 결과를 확인하세요.",
-        "depth_stopped_round": "마지막으로 보고된 위치는 총 {rounds}라운드 중 {round}라운드, 총 {total}회 중 {pass}회 패스입니다. 시작 패스를 선택하기 전에 작업 결과를 확인하세요."
+        "depth_stopped_round": "마지막으로 보고된 위치는 총 {rounds}라운드 중 {round}라운드, 총 {total}회 중 {pass}회 패스입니다. 시작 패스를 선택하기 전에 작업 결과를 확인하세요.",
+        "part": "부품 {number}",
+        "part_of": "부품 {number}/{wanted}"
       },
       "overrides": {
         "title": "오버라이드",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "남은 가공이 없습니다.",
         "connect_first": "계속하려면 레이저를 연결하세요."
+      },
+      "production": {
+        "count_parts": "부품 수 세기",
+        "parts_done": "완료한 부품",
+        "parts_wanted": "목표 부품 수",
+        "reset": "초기화",
+        "no_target_hint": "0은 목표 없음을 뜻합니다.",
+        "start_part": "부품 {number} 시작",
+        "start_part_of": "부품 {number}/{wanted} 시작"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "자른 경로가 열려 있어 채울 수 없습니다. 닫힌 도형이 필요하면 닫기 및 결합을 사용하세요."
     },
     "pick_guide_path": "안내 경로로 사용할 벡터 또는 도형 객체를 클릭하세요",
-    "panel_layout_save_failed": "패널 레이아웃 변경 내용을 저장할 수 없습니다. 다시 시작하면 사라질 수 있습니다."
+    "panel_layout_save_failed": "패널 레이아웃 변경 내용을 저장할 수 없습니다. 다시 시작하면 사라질 수 있습니다.",
+    "part_done": "부품 {number} 완료",
+    "part_done_of": "부품 {number}/{wanted} 완료",
+    "all_parts_done": "부품 {wanted}개 모두 완료"
   },
   "status": {
     "busy_opening": "{name} 여는 중…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "해당 시리얼 포트는 스캔 결과에서 찾을 수 없습니다.",
     "onboarding_draft_model": "모델 이름을 128자 이내로 한 줄에 입력하세요.",
     "onboarding_draft_workspace": "각 축의 작업 영역 크기를 20~3000 mm 범위로 입력하세요.",
-    "onboarding_draft_power": "컨트롤러가 유효한 최대 출력값을 보내지 않았습니다."
+    "onboarding_draft_power": "컨트롤러가 유효한 최대 출력값을 보내지 않았습니다.",
+    "parts_wanted_invalid": "목표 부품 수는 0에서 1,000,000 사이여야 합니다."
   },
   "import": {
     "drop_to_import": "가져올 파일을 놓으세요",

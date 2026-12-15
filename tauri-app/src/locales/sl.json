@@ -2327,7 +2327,9 @@
         "depth_pass": "Prehod {pass} od {total}",
         "depth_pass_round": "Krog {round} od {rounds}, prehod {pass} od {total}",
         "depth_stopped": "Zadnji sporočeni prehod {pass} od {total}. Pred izbiro začetnega prehoda preverite izdelek.",
-        "depth_stopped_round": "Zadnje sporočilo: krog {round} od {rounds}, prehod {pass} od {total}. Pred izbiro začetnega prehoda preverite izdelek."
+        "depth_stopped_round": "Zadnje sporočilo: krog {round} od {rounds}, prehod {pass} od {total}. Pred izbiro začetnega prehoda preverite izdelek.",
+        "part": "Kos {number}",
+        "part_of": "Kos {number} od {wanted}"
       },
       "overrides": {
         "title": "Prekoračitve",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Nič več ni za graviranje.",
         "connect_first": "Za nadaljevanje povežite laser."
+      },
+      "production": {
+        "count_parts": "Štej kose",
+        "parts_done": "Končani kosi",
+        "parts_wanted": "Želeni kosi",
+        "reset": "Ponastavi",
+        "no_target_hint": "0 pomeni brez cilja.",
+        "start_part": "Zaženi kos {number}",
+        "start_part_of": "Zaženi kos {number} od {wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Obrezana pot je odprta, zato je ni mogoče zapolniti. Če potrebujete zaprto obliko, uporabite Zapri in združi."
     },
     "pick_guide_path": "Kliknite vektorski predmet ali obliko, ki bo vodilna pot",
-    "panel_layout_save_failed": "Sprememb razporeditve plošč ni bilo mogoče shraniti. Ob ponovnem zagonu se lahko izgubijo."
+    "panel_layout_save_failed": "Sprememb razporeditve plošč ni bilo mogoče shraniti. Ob ponovnem zagonu se lahko izgubijo.",
+    "part_done": "Kos {number} je končan",
+    "part_done_of": "Kos {number} od {wanted} je končan",
+    "all_parts_done": "Vsi kosi so končani: {wanted}"
   },
   "status": {
     "busy_opening": "Odpiranje datoteke {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Teh serijskih vrat ni bilo v rezultatih skeniranja.",
     "onboarding_draft_model": "Vnesi ime modela v eni vrstici z največ 128 znaki.",
     "onboarding_draft_workspace": "Za vsako os vnesi mero delovne površine med 20 in 3000 mm.",
-    "onboarding_draft_power": "Krmilnik ni sporočil veljavne vrednosti največje moči."
+    "onboarding_draft_power": "Krmilnik ni sporočil veljavne vrednosti največje moči.",
+    "parts_wanted_invalid": "Želeni kosi morajo biti med 0 in 1.000.000."
   },
   "import": {
     "drop_to_import": "Spustite datoteke za uvoz",

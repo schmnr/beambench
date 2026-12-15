@@ -2327,7 +2327,9 @@
         "depth_pass": "Ajo {pass} / {total}",
         "depth_pass_round": "Kierros {round} / {rounds}, ajo {pass} / {total}",
         "depth_stopped": "Viimeksi ilmoitettu ajo {pass}/{total}. Tarkista työ ennen aloitusajon valitsemista.",
-        "depth_stopped_round": "Viimeksi ilmoitettu kierros {round}/{rounds}, ajo {pass}/{total}. Tarkista työ ennen aloitusajon valitsemista."
+        "depth_stopped_round": "Viimeksi ilmoitettu kierros {round}/{rounds}, ajo {pass}/{total}. Tarkista työ ennen aloitusajon valitsemista.",
+        "part": "Kappale {number}",
+        "part_of": "Kappale {number}/{wanted}"
       },
       "overrides": {
         "title": "Ohitukset",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Poltettavaa ei ole enää jäljellä.",
         "connect_first": "Yhdistä laser jatkaaksesi."
+      },
+      "production": {
+        "count_parts": "Laske kappaleet",
+        "parts_done": "Valmiit kappaleet",
+        "parts_wanted": "Tavoitemäärä",
+        "reset": "Nollaa",
+        "no_target_hint": "0 tarkoittaa, ettei tavoitetta ole.",
+        "start_part": "Aloita kappale {number}",
+        "start_part_of": "Aloita kappale {number}/{wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Rajattu polku on avoin, joten sitä ei voi täyttää. Käytä toimintoa Sulje ja yhdistä, jos tarvitset suljetun muodon."
     },
     "pick_guide_path": "Napsauta vektori- tai muoto-objektia, jota käytetään ohjauspolkuna",
-    "panel_layout_save_failed": "Paneelien asettelun muutoksia ei voitu tallentaa. Ne voivat kadota uudelleenkäynnistyksessä."
+    "panel_layout_save_failed": "Paneelien asettelun muutoksia ei voitu tallentaa. Ne voivat kadota uudelleenkäynnistyksessä.",
+    "part_done": "Kappale {number} valmis",
+    "part_done_of": "Kappale {number}/{wanted} valmis",
+    "all_parts_done": "Kaikki {wanted} kappaletta valmiina"
   },
   "status": {
     "busy_opening": "Avataan {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Tätä sarjaporttia ei löytynyt skannaustuloksista.",
     "onboarding_draft_model": "Anna mallin nimi yhdelle riville (enintään 128 merkkiä).",
     "onboarding_draft_workspace": "Anna työalueen mitaksi kummallakin akselilla 20–3000 mm.",
-    "onboarding_draft_power": "Ohjain ei ilmoittanut kelvollista enimmäistehon arvoa."
+    "onboarding_draft_power": "Ohjain ei ilmoittanut kelvollista enimmäistehon arvoa.",
+    "parts_wanted_invalid": "Tavoitemäärän on oltava välillä 0–1 000 000."
   },
   "import": {
     "drop_to_import": "Pudota tiedostot tuotavaksi",

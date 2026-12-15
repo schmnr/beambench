@@ -156,6 +156,9 @@ pub fn job_summary(progress: &JobProgress) -> Value {
     if progress.resent_line_batches > 0 {
         summary["resent_line_batches"] = json!(progress.resent_line_batches);
     }
+    if let Some(part) = progress.part {
+        summary["part"] = json!(part);
+    }
     summary
 }
 

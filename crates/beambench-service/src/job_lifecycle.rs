@@ -1,4 +1,4 @@
-use beambench_common::machine::ContinuousFrameProgress;
+use beambench_common::machine::{ContinuousFrameProgress, PartProgress};
 use uuid::Uuid;
 
 use crate::ops::machine::PreparedFrame;
@@ -15,6 +15,16 @@ pub(crate) struct JobResources {
     /// Emergency-stop generation when the job started. A repeated frame never
     /// restarts after a later emergency stop.
     pub(crate) estop_generation: u64,
+    /// Set for a job that makes a part of the open project. Frames and
+    /// generated test jobs leave it empty.
+    pub(crate) run: Option<RunRecord>,
+}
+
+/// What a completed job is credited to.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RunRecord {
+    pub(crate) project_id: Uuid,
+    pub(crate) part: Option<PartProgress>,
 }
 impl JobResources {
     pub(crate) fn continuous_frame(&self) -> Option<ContinuousFrameProgress> {

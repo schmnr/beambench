@@ -2327,7 +2327,9 @@
         "depth_pass": "Durchgang {pass} von {total}",
         "depth_pass_round": "Runde {round} von {rounds}, Durchgang {pass} von {total}",
         "depth_stopped": "Zuletzt gemeldeter Durchgang {pass} von {total}. Prüfe das Werkstück, bevor du den Startdurchgang wählst.",
-        "depth_stopped_round": "Zuletzt gemeldet: Runde {round} von {rounds}, Durchgang {pass} von {total}. Prüfe das Werkstück, bevor du den Startdurchgang wählst."
+        "depth_stopped_round": "Zuletzt gemeldet: Runde {round} von {rounds}, Durchgang {pass} von {total}. Prüfe das Werkstück, bevor du den Startdurchgang wählst.",
+        "part": "Teil {number}",
+        "part_of": "Teil {number} von {wanted}"
       },
       "overrides": {
         "title": "Overrides",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Es ist nichts mehr zu brennen übrig.",
         "connect_first": "Verbinden Sie den Laser, um fortzusetzen."
+      },
+      "production": {
+        "count_parts": "Teile zählen",
+        "parts_done": "Fertige Teile",
+        "parts_wanted": "Gewünschte Teile",
+        "reset": "Zurücksetzen",
+        "no_target_hint": "0 bedeutet kein Ziel.",
+        "start_part": "Teil {number} starten",
+        "start_part_of": "Teil {number} von {wanted} starten"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Der getrimmte Pfad ist offen und kann nicht gefüllt werden. Verwenden Sie Schließen & Verbinden, wenn Sie eine geschlossene Form brauchen."
     },
     "pick_guide_path": "Klicken Sie auf ein Vektor- oder Formobjekt, das als Führungspfad dienen soll",
-    "panel_layout_save_failed": "Änderungen am Panel-Layout konnten nicht gespeichert werden. Sie gehen beim Neustart möglicherweise verloren."
+    "panel_layout_save_failed": "Änderungen am Panel-Layout konnten nicht gespeichert werden. Sie gehen beim Neustart möglicherweise verloren.",
+    "part_done": "Teil {number} fertig",
+    "part_done_of": "Teil {number} von {wanted} fertig",
+    "all_parts_done": "Alle {wanted} Teile fertig"
   },
   "status": {
     "busy_opening": "{name} wird geöffnet…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Dieser serielle Anschluss wurde im Suchergebnis nicht gefunden.",
     "onboarding_draft_model": "Geben Sie den Modellnamen in einer Zeile mit höchstens 128 Zeichen ein.",
     "onboarding_draft_workspace": "Geben Sie für jede Achse eine Größe des Arbeitsbereichs zwischen 20 und 3000 mm ein.",
-    "onboarding_draft_power": "Die Steuerung hat keinen brauchbaren Wert für die maximale Leistung gemeldet."
+    "onboarding_draft_power": "Die Steuerung hat keinen brauchbaren Wert für die maximale Leistung gemeldet.",
+    "parts_wanted_invalid": "Gewünschte Teile muss zwischen 0 und 1.000.000 liegen."
   },
   "import": {
     "drop_to_import": "Dateien zum Importieren ablegen",

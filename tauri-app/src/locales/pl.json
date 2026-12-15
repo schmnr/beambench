@@ -2327,7 +2327,9 @@
         "depth_pass": "Przebieg {pass} z {total}",
         "depth_pass_round": "Runda {round} z {rounds}, przebieg {pass} z {total}",
         "depth_stopped": "Ostatnie zgłoszone przejście {pass} z {total}. Sprawdź pracę przed wybraniem przejścia początkowego.",
-        "depth_stopped_round": "Ostatnio zgłoszono: runda {round} z {rounds}, przejście {pass} z {total}. Sprawdź pracę przed wybraniem przejścia początkowego."
+        "depth_stopped_round": "Ostatnio zgłoszono: runda {round} z {rounds}, przejście {pass} z {total}. Sprawdź pracę przed wybraniem przejścia początkowego.",
+        "part": "Sztuka {number}",
+        "part_of": "Sztuka {number} z {wanted}"
       },
       "overrides": {
         "title": "Nadpisania",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Nie zostało nic do wypalenia.",
         "connect_first": "Podłącz laser, aby kontynuować."
+      },
+      "production": {
+        "count_parts": "Licz sztuki",
+        "parts_done": "Gotowe sztuki",
+        "parts_wanted": "Żądane sztuki",
+        "reset": "Wyzeruj",
+        "no_target_hint": "0 oznacza brak celu.",
+        "start_part": "Uruchom sztukę {number}",
+        "start_part_of": "Uruchom sztukę {number} z {wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Przycięta ścieżka jest otwarta i nie można jej wypełnić. Użyj Zamknij i połącz, jeśli potrzebujesz zamkniętego kształtu."
     },
     "pick_guide_path": "Kliknij obiekt wektorowy lub kształt, który ma być ścieżką prowadzącą",
-    "panel_layout_save_failed": "Nie udało się zapisać zmian układu paneli. Mogą zostać utracone po ponownym uruchomieniu."
+    "panel_layout_save_failed": "Nie udało się zapisać zmian układu paneli. Mogą zostać utracone po ponownym uruchomieniu.",
+    "part_done": "Sztuka {number} gotowa",
+    "part_done_of": "Sztuka {number} z {wanted} gotowa",
+    "all_parts_done": "Wszystkie sztuki gotowe: {wanted}"
   },
   "status": {
     "busy_opening": "Otwieranie pliku {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Tego portu szeregowego nie znaleziono w wynikach skanowania.",
     "onboarding_draft_model": "Wpisz nazwę modelu w jednym wierszu (maksymalnie 128 znaków).",
     "onboarding_draft_workspace": "Dla każdej osi podaj wymiar obszaru roboczego od 20 do 3000 mm.",
-    "onboarding_draft_power": "Kontroler nie podał prawidłowej wartości mocy maksymalnej."
+    "onboarding_draft_power": "Kontroler nie podał prawidłowej wartości mocy maksymalnej.",
+    "parts_wanted_invalid": "Żądane sztuki muszą mieścić się w zakresie od 0 do 1 000 000."
   },
   "import": {
     "drop_to_import": "Upuść pliki, aby zaimportować",

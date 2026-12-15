@@ -81,6 +81,8 @@ export interface JobProgress {
   planned_laser_source?: 'fiber' | 'diode';
   /** How many times lost lines were sent again. Absent when none were. */
   resent_line_batches?: number;
+  /** The part this job makes while the project counts parts. `wanted` is 0 without a target. */
+  part?: { number: number; wanted: number };
 }
 
 export interface PortInfo {

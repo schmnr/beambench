@@ -2327,7 +2327,9 @@
         "depth_pass": "Passada {pass} de {total}",
         "depth_pass_round": "Rodada {round} de {rounds}, passada {pass} de {total}",
         "depth_stopped": "Última passada informada {pass} de {total}. Verifique o trabalho antes de escolher a passada inicial.",
-        "depth_stopped_round": "Último informe: rodada {round} de {rounds}, passada {pass} de {total}. Verifique o trabalho antes de escolher a passada inicial."
+        "depth_stopped_round": "Último informe: rodada {round} de {rounds}, passada {pass} de {total}. Verifique o trabalho antes de escolher a passada inicial.",
+        "part": "Peça {number}",
+        "part_of": "Peça {number} de {wanted}"
       },
       "overrides": {
         "title": "Overrides",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Não resta nada para gravar.",
         "connect_first": "Conecte o laser para continuar."
+      },
+      "production": {
+        "count_parts": "Contar peças",
+        "parts_done": "Peças concluídas",
+        "parts_wanted": "Peças desejadas",
+        "reset": "Zerar",
+        "no_target_hint": "0 significa sem meta.",
+        "start_part": "Iniciar peça {number}",
+        "start_part_of": "Iniciar peça {number} de {wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "O caminho cortado está aberto e não pode ser preenchido. Use Fechar e unir se precisar de uma forma fechada."
     },
     "pick_guide_path": "Clique em um objeto vetorial ou forma para usar como caminho guia",
-    "panel_layout_save_failed": "Não foi possível salvar as alterações no layout dos painéis. Elas podem ser perdidas ao reiniciar."
+    "panel_layout_save_failed": "Não foi possível salvar as alterações no layout dos painéis. Elas podem ser perdidas ao reiniciar.",
+    "part_done": "Peça {number} concluída",
+    "part_done_of": "Peça {number} de {wanted} concluída",
+    "all_parts_done": "Todas as {wanted} peças concluídas"
   },
   "status": {
     "busy_opening": "Abrindo {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Essa porta serial não foi encontrada nos resultados da verificação.",
     "onboarding_draft_model": "Digite o nome do modelo em uma única linha de até 128 caracteres.",
     "onboarding_draft_workspace": "Insira uma medida entre 20 e 3000 mm para cada eixo da área de trabalho.",
-    "onboarding_draft_power": "O controlador não informou um valor válido para a potência máxima."
+    "onboarding_draft_power": "O controlador não informou um valor válido para a potência máxima.",
+    "parts_wanted_invalid": "As peças desejadas devem estar entre 0 e 1.000.000."
   },
   "import": {
     "drop_to_import": "Solte arquivos para importar",

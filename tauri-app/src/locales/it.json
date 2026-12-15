@@ -2327,7 +2327,9 @@
         "depth_pass": "Passata {pass} di {total}",
         "depth_pass_round": "Giro {round} di {rounds}, passata {pass} di {total}",
         "depth_stopped": "Ultima passata segnalata {pass} di {total}. Controlla il lavoro prima di scegliere la passata iniziale.",
-        "depth_stopped_round": "Ultimo stato segnalato: giro {round} di {rounds}, passata {pass} di {total}. Controlla il lavoro prima di scegliere la passata iniziale."
+        "depth_stopped_round": "Ultimo stato segnalato: giro {round} di {rounds}, passata {pass} di {total}. Controlla il lavoro prima di scegliere la passata iniziale.",
+        "part": "Pezzo {number}",
+        "part_of": "Pezzo {number} di {wanted}"
       },
       "overrides": {
         "title": "Override",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Non resta nulla da incidere.",
         "connect_first": "Collega il laser per continuare."
+      },
+      "production": {
+        "count_parts": "Conta i pezzi",
+        "parts_done": "Pezzi completati",
+        "parts_wanted": "Pezzi richiesti",
+        "reset": "Azzera",
+        "no_target_hint": "0 significa nessun obiettivo.",
+        "start_part": "Avvia pezzo {number}",
+        "start_part_of": "Avvia pezzo {number} di {wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Il tracciato tagliato è aperto e non può essere riempito. Usa Chiudi e unisci se ti serve una forma chiusa."
     },
     "pick_guide_path": "Fai clic su un oggetto vettoriale o una forma da usare come tracciato guida",
-    "panel_layout_save_failed": "Non è stato possibile salvare le modifiche alla disposizione dei pannelli. Potrebbero andare perse al riavvio."
+    "panel_layout_save_failed": "Non è stato possibile salvare le modifiche alla disposizione dei pannelli. Potrebbero andare perse al riavvio.",
+    "part_done": "Pezzo {number} completato",
+    "part_done_of": "Pezzo {number} di {wanted} completato",
+    "all_parts_done": "Tutti i {wanted} pezzi completati"
   },
   "status": {
     "busy_opening": "Apertura di {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Questa porta seriale non è stata trovata nei risultati della scansione.",
     "onboarding_draft_model": "Inserisci il nome del modello su una sola riga di massimo 128 caratteri.",
     "onboarding_draft_workspace": "Inserisci una dimensione compresa tra 20 e 3000 mm per ciascun asse dell’area di lavoro.",
-    "onboarding_draft_power": "Il controller non ha indicato un valore valido per la potenza massima."
+    "onboarding_draft_power": "Il controller non ha indicato un valore valido per la potenza massima.",
+    "parts_wanted_invalid": "I pezzi richiesti devono essere compresi tra 0 e 1.000.000."
   },
   "import": {
     "drop_to_import": "Trascina i file da importare",

@@ -2,6 +2,7 @@ import { localizeBackendMessage } from '../../i18n/errors';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { depthPassText } from '../../utils/depthPass';
+import { jobPartText } from '../../utils/partText';
 import { JOB_STATE_FILL_CLASSES, JOB_STATE_TEXT_CLASSES } from './stateColors';
 
 function formatTime(secs: number): string {
@@ -80,6 +81,12 @@ export function JobProgressBar() {
           style={{ width: `${progressPercent}%` }}
         />
       </div>
+
+      {jobProgress.part && (
+        <div className="text-hint text-bb-text-muted" data-testid="job-part">
+          {jobPartText(t, jobProgress.part)}
+        </div>
+      )}
 
       {jobProgress.depth_pass && (
         <div className="text-hint text-bb-text-muted">

@@ -2327,7 +2327,9 @@
         "depth_pass": "Passage {pass} af {total}",
         "depth_pass_round": "Runde {round} af {rounds}, passage {pass} af {total}",
         "depth_stopped": "Senest rapporterede passage {pass} af {total}. Kontrollér arbejdet, før du vælger startpassagen.",
-        "depth_stopped_round": "Senest rapporterede runde {round} af {rounds}, passage {pass} af {total}. Kontrollér arbejdet, før du vælger startpassagen."
+        "depth_stopped_round": "Senest rapporterede runde {round} af {rounds}, passage {pass} af {total}. Kontrollér arbejdet, før du vælger startpassagen.",
+        "part": "Emne {number}",
+        "part_of": "Emne {number} af {wanted}"
       },
       "overrides": {
         "title": "Overrides",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Der er intet tilbage at brænde.",
         "connect_first": "Tilslut laseren for at fortsætte."
+      },
+      "production": {
+        "count_parts": "Tæl emner",
+        "parts_done": "Færdige emner",
+        "parts_wanted": "Ønskede emner",
+        "reset": "Nulstil",
+        "no_target_hint": "0 betyder intet mål.",
+        "start_part": "Start emne {number}",
+        "start_part_of": "Start emne {number} af {wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Den trimmede sti er åben og kan ikke udfyldes. Brug Luk og saml, hvis du har brug for en lukket form."
     },
     "pick_guide_path": "Klik på et vektor- eller formobjekt, der skal bruges som styresti",
-    "panel_layout_save_failed": "Ændringer i panellayoutet kunne ikke gemmes. De kan gå tabt ved genstart."
+    "panel_layout_save_failed": "Ændringer i panellayoutet kunne ikke gemmes. De kan gå tabt ved genstart.",
+    "part_done": "Emne {number} er færdigt",
+    "part_done_of": "Emne {number} af {wanted} er færdigt",
+    "all_parts_done": "Alle {wanted} emner er færdige"
   },
   "status": {
     "busy_opening": "Åbner {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Den serielle port blev ikke fundet i scanningsresultaterne.",
     "onboarding_draft_model": "Indtast modelnavnet på én linje med højst 128 tegn.",
     "onboarding_draft_workspace": "Angiv arbejdsområdets størrelse på hver akse til mellem 20 og 3000 mm.",
-    "onboarding_draft_power": "Controlleren oplyste ikke en brugbar værdi for den maksimale effekt."
+    "onboarding_draft_power": "Controlleren oplyste ikke en brugbar værdi for den maksimale effekt.",
+    "parts_wanted_invalid": "Ønskede emner skal være mellem 0 og 1.000.000."
   },
   "import": {
     "drop_to_import": "Slip filer for at importere",

@@ -68,7 +68,13 @@ impl SessionJobOptions {
 pub fn revision_hash(project: &Project) -> ServiceResult<String> {
     let json = project
         .document_value()
-        .and_then(|value| serde_json::to_string(&value))
+        .and_then(|mut value| {
+            // Counting a finished part changes nothing a plan is built from.
+            if let Some(fields) = value.as_object_mut() {
+                fields.remove("production");
+            }
+            serde_json::to_string(&value)
+        })
         .map_err(|e| ServiceError::internal(format!("Failed to serialize project: {e}")))?;
     let mut hasher = Sha256::new();
     hasher.update(json.as_bytes());

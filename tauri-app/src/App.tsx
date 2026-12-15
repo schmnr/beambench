@@ -71,6 +71,7 @@ import {
   notifyTransformLocked,
 } from './utils/transformLocks';
 import { matchesHotkey } from './utils/hotkeyMatch';
+import { partDoneText } from './utils/partText';
 import { shouldCanvasHandleTab } from './utils/canvasTabKey';
 import { createSelectionContext, isBooleanCompatible } from './commands/selectionContext';
 import {
@@ -176,6 +177,16 @@ function persistPostJobPromptOutcome(
     // Storage may be disabled; this preference is non-essential.
     return false;
   }
+}
+
+function isProductionPayload(
+  payload: unknown,
+): payload is { enabled: boolean; parts_done: number; parts_wanted: number } {
+  if (typeof payload !== 'object' || payload === null) return false;
+  const value = payload as Record<string, unknown>;
+  return typeof value.enabled === 'boolean'
+    && typeof value.parts_done === 'number'
+    && typeof value.parts_wanted === 'number';
 }
 
 function isJobProgressPayload(payload: unknown): payload is JobProgress {
@@ -1244,6 +1255,13 @@ function App() {
           { autoDismissMs: null },
         );
       }
+      const part = event.payload.part;
+      if (part && machineState.activeJobPurpose !== 'frame') {
+        useNotificationStore.getState().push(
+          partDoneText(i18n.t, part),
+          'success',
+        );
+      }
       if (machineState.activeJobPurpose === 'frame') {
         useNotificationStore.getState().push(
           i18n.t('notifications.framing_completed'),
@@ -1400,6 +1418,14 @@ function App() {
           unit: lengthUnitLabel(displayUnit),
         }),
         'warning',
+      );
+    }
+    if (event.type === 'project.production.changed' && isProductionPayload(event.payload)) {
+      // A count is not part of the plan: take it without reloading or re-planning.
+      useProjectStore.getState().applyProductionRun(
+        event.payload.enabled
+          ? { parts_done: event.payload.parts_done, parts_wanted: event.payload.parts_wanted }
+          : null,
       );
     }
     if (event.type === 'project.design.transaction_applied' || event.type === 'project.workflow.applied') {

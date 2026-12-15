@@ -81,6 +81,40 @@ impl ProjectMetadata {
     }
 }
 
+/// The most parts a project can ask for.
+pub const PARTS_WANTED_MAX: u32 = 1_000_000;
+
+/// How many parts this project has finished and how many are wanted.
+///
+/// A part is one job that ran to its end. Stopped and failed jobs do not
+/// count. The numbers are run state, not drawing state: undo and redo leave
+/// them alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductionRun {
+    #[serde(default)]
+    pub parts_done: u32,
+    /// 0 means no target.
+    #[serde(default)]
+    pub parts_wanted: u32,
+}
+
+impl ProductionRun {
+    /// The number of the part the next completed job makes.
+    pub fn next_part(&self) -> u32 {
+        self.parts_done.saturating_add(1)
+    }
+}
+
+/// Refuse a parts target outside the supported range.
+pub fn validate_parts_wanted(parts_wanted: u32) -> Result<(), String> {
+    if parts_wanted > PARTS_WANTED_MAX {
+        return Err(format!(
+            "[parts_wanted_invalid] Parts wanted must be between 0 and {PARTS_WANTED_MAX}."
+        ));
+    }
+    Ok(())
+}
+
 /// The root project container.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
@@ -109,6 +143,10 @@ pub struct Project {
     /// Material thickness used as the absolute-Z reference for Focus Test.
     #[serde(default)]
     pub material_height_mm: Option<f64>,
+    /// Parts counting for production work. Absent while "Count parts" is off,
+    /// so a project that never used it is saved exactly as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub production: Option<ProductionRun>,
     #[serde(skip)]
     pub asset_data: HashMap<AssetId, std::sync::Arc<Vec<u8>>>,
     #[serde(default, skip_deserializing)]
@@ -154,6 +192,7 @@ impl Project {
             user_origin: None,
             optimization: ProjectOptimization::default(),
             material_height_mm: None,
+            production: None,
             asset_data: HashMap::new(),
             dirty: false,
         }
@@ -1615,5 +1654,42 @@ mod tests {
         let src_id = make_rect_obj(&mut project);
         let obj = project.find_object(src_id).unwrap();
         assert!(project.resolve_clone(obj).is_none());
+    }
+
+    #[test]
+    fn parts_counting_is_absent_until_switched_on() {
+        let project = Project::new("Counted");
+        assert_eq!(project.production, None);
+        let value = project.document_value().unwrap();
+        assert!(value.get("production").is_none());
+
+        // A file saved before parts counting existed opens with it off and
+        // saves back without the field.
+        let reopened: Project = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(reopened.production, None);
+        assert_eq!(reopened.document_value().unwrap(), value);
+    }
+
+    #[test]
+    fn parts_count_round_trips_and_names_the_next_part() {
+        let mut project = Project::new("Counted");
+        project.production = Some(ProductionRun {
+            parts_done: 3,
+            parts_wanted: 20,
+        });
+        let value = project.document_value().unwrap();
+        assert_eq!(value["production"]["parts_done"], 3);
+        assert_eq!(value["production"]["parts_wanted"], 20);
+        let reopened: Project = serde_json::from_value(value).unwrap();
+        assert_eq!(reopened.production, project.production);
+        assert_eq!(reopened.production.unwrap().next_part(), 4);
+    }
+
+    #[test]
+    fn parts_wanted_is_limited() {
+        assert!(validate_parts_wanted(0).is_ok());
+        assert!(validate_parts_wanted(PARTS_WANTED_MAX).is_ok());
+        let error = validate_parts_wanted(PARTS_WANTED_MAX + 1).unwrap_err();
+        assert!(error.starts_with("[parts_wanted_invalid]"), "{error}");
     }
 }

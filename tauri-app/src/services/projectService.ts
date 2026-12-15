@@ -28,6 +28,7 @@ import type {
   FlipAxis,
   ProjectOptimization,
   ProjectOptimizationPatch,
+  ProductionRun,
 } from '../types/project';
 import { normalizeProjectRulerGuides } from '../utils/rulerGuides';
 
@@ -552,6 +553,16 @@ export const projectService = {
   /** M3: set the project's material thickness (used as Focus Test absolute-Z reference). */
   async setMaterialHeight(value: number | null): Promise<void> {
     await invoke('set_material_height', { value });
+  },
+
+  /** Switch parts counting on or off and set how many parts are wanted (0: no target). */
+  async setProductionRun(enabled: boolean, partsWanted: number): Promise<ProductionRun | null> {
+    return invoke<ProductionRun | null>('set_production_run', { enabled, partsWanted });
+  },
+
+  /** Set the parts-done count back to zero. */
+  async resetPartsDone(): Promise<ProductionRun | null> {
+    return invoke<ProductionRun | null>('reset_parts_done');
   },
 
   // ---------------------------------------------------------------------------

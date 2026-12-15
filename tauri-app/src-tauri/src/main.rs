@@ -714,6 +714,8 @@ fn main() {
             commands::quality_test::export_material_test_recipes,
             commands::quality_test::import_material_test_recipes,
             commands::project::set_material_height,
+            commands::project::set_production_run,
+            commands::project::reset_parts_done,
             // Export (existing)
             commands::export::export_gcode,
             // Export

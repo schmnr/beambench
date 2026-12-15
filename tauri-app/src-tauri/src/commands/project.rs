@@ -632,6 +632,24 @@ pub fn set_material_height(
 ) -> Result<(), String> {
     beambench_service::ops::workflows::project::set_material_height(&svc, value)
 }
+/// Switch parts counting on or off and set how many parts are wanted.
+#[tauri::command]
+pub fn set_production_run(
+    svc: State<'_, Arc<ServiceContext>>,
+    enabled: bool,
+    parts_wanted: u32,
+) -> Result<Option<beambench_core::project::ProductionRun>, String> {
+    beambench_service::ops::workflows::project::set_production_run(&svc, enabled, parts_wanted)
+}
+
+/// Set the parts-done count back to zero.
+#[tauri::command]
+pub fn reset_parts_done(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Option<beambench_core::project::ProductionRun>, String> {
+    beambench_service::ops::workflows::project::reset_parts_done(&svc)
+}
+
 #[tauri::command]
 pub fn set_transform_locks(
     svc: State<'_, Arc<ServiceContext>>,

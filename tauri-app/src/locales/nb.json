@@ -2327,7 +2327,9 @@
         "depth_pass": "Passering {pass} av {total}",
         "depth_pass_round": "Runde {round} av {rounds}, passering {pass} av {total}",
         "depth_stopped": "Sist rapporterte passering {pass} av {total}. Kontroller arbeidet før du velger startpassering.",
-        "depth_stopped_round": "Sist rapportert: runde {round} av {rounds}, passering {pass} av {total}. Kontroller arbeidet før du velger startpassering."
+        "depth_stopped_round": "Sist rapportert: runde {round} av {rounds}, passering {pass} av {total}. Kontroller arbeidet før du velger startpassering.",
+        "part": "Del {number}",
+        "part_of": "Del {number} av {wanted}"
       },
       "overrides": {
         "title": "Overstyringer",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Det er ingenting igjen å brenne.",
         "connect_first": "Koble til laseren for å fortsette."
+      },
+      "production": {
+        "count_parts": "Tell deler",
+        "parts_done": "Ferdige deler",
+        "parts_wanted": "Ønskede deler",
+        "reset": "Nullstill",
+        "no_target_hint": "0 betyr ingen mål.",
+        "start_part": "Start del {number}",
+        "start_part_of": "Start del {number} av {wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Den trimmede banen er åpen og kan ikke fylles. Bruk Lukk og slå sammen hvis du trenger en lukket form."
     },
     "pick_guide_path": "Klikk på et vektor- eller formobjekt som skal brukes som styrebane",
-    "panel_layout_save_failed": "Endringer i panelordningen kunne ikke lagres. De kan gå tapt ved omstart."
+    "panel_layout_save_failed": "Endringer i panelordningen kunne ikke lagres. De kan gå tapt ved omstart.",
+    "part_done": "Del {number} er ferdig",
+    "part_done_of": "Del {number} av {wanted} er ferdig",
+    "all_parts_done": "Alle {wanted} deler er ferdige"
   },
   "status": {
     "busy_opening": "Åpner {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Den serielle porten ble ikke funnet i skanneresultatene.",
     "onboarding_draft_model": "Skriv inn modellnavnet på én linje med maks 128 tegn.",
     "onboarding_draft_workspace": "Angi en størrelse mellom 20 og 3000 mm for hver akse i arbeidsområdet.",
-    "onboarding_draft_power": "Kontrolleren oppga ingen brukbar verdi for maksimal effekt."
+    "onboarding_draft_power": "Kontrolleren oppga ingen brukbar verdi for maksimal effekt.",
+    "parts_wanted_invalid": "Ønskede deler må være mellom 0 og 1 000 000."
   },
   "import": {
     "drop_to_import": "Slipp filer for å importere",

@@ -2327,7 +2327,9 @@
         "depth_pass": "Passage {pass} van {total}",
         "depth_pass_round": "Ronde {round} van {rounds}, passage {pass} van {total}",
         "depth_stopped": "Laatst gemelde doorgang {pass} van {total}. Controleer het werk voordat je de eerste doorgang kiest.",
-        "depth_stopped_round": "Laatst gemeld: ronde {round} van {rounds}, doorgang {pass} van {total}. Controleer het werk voordat je de eerste doorgang kiest."
+        "depth_stopped_round": "Laatst gemeld: ronde {round} van {rounds}, doorgang {pass} van {total}. Controleer het werk voordat je de eerste doorgang kiest.",
+        "part": "Stuk {number}",
+        "part_of": "Stuk {number} van {wanted}"
       },
       "overrides": {
         "title": "Overrides",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Er is niets meer om te branden.",
         "connect_first": "Verbind de laser om door te gaan."
+      },
+      "production": {
+        "count_parts": "Stuks tellen",
+        "parts_done": "Stuks klaar",
+        "parts_wanted": "Gewenst aantal",
+        "reset": "Op nul zetten",
+        "no_target_hint": "0 betekent geen doel.",
+        "start_part": "Start stuk {number}",
+        "start_part_of": "Start stuk {number} van {wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Het bijgesneden pad is open en kan niet worden gevuld. Gebruik Sluiten en verbinden als je een gesloten vorm nodig hebt."
     },
     "pick_guide_path": "Klik op een vector- of vormobject om als hulppad te gebruiken",
-    "panel_layout_save_failed": "Wijzigingen in de paneelindeling konden niet worden opgeslagen. Ze kunnen bij opnieuw starten verloren gaan."
+    "panel_layout_save_failed": "Wijzigingen in de paneelindeling konden niet worden opgeslagen. Ze kunnen bij opnieuw starten verloren gaan.",
+    "part_done": "Stuk {number} klaar",
+    "part_done_of": "Stuk {number} van {wanted} klaar",
+    "all_parts_done": "Alle {wanted} stuks klaar"
   },
   "status": {
     "busy_opening": "{name} openen…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Die seriële poort is niet gevonden in de scanresultaten.",
     "onboarding_draft_model": "Voer de modelnaam in op één regel van maximaal 128 tekens.",
     "onboarding_draft_workspace": "Geef voor elke as van het werkgebied een afmeting tussen 20 en 3000 mm op.",
-    "onboarding_draft_power": "De controller heeft geen bruikbare waarde voor het maximale vermogen doorgegeven."
+    "onboarding_draft_power": "De controller heeft geen bruikbare waarde voor het maximale vermogen doorgegeven.",
+    "parts_wanted_invalid": "Het gewenste aantal moet tussen 0 en 1.000.000 liggen."
   },
   "import": {
     "drop_to_import": "Sleep bestanden om te importeren",

@@ -2327,7 +2327,9 @@
         "depth_pass": "Passe {pass} sur {total}",
         "depth_pass_round": "Tour {round} sur {rounds}, passe {pass} sur {total}",
         "depth_stopped": "Dernière passe signalée {pass} sur {total}. Vérifiez le travail avant de choisir la passe de départ.",
-        "depth_stopped_round": "Dernier état signalé : tour {round} sur {rounds}, passe {pass} sur {total}. Vérifiez le travail avant de choisir la passe de départ."
+        "depth_stopped_round": "Dernier état signalé : tour {round} sur {rounds}, passe {pass} sur {total}. Vérifiez le travail avant de choisir la passe de départ.",
+        "part": "Pièce {number}",
+        "part_of": "Pièce {number} sur {wanted}"
       },
       "overrides": {
         "title": "Corrections",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Il ne reste rien à graver.",
         "connect_first": "Connectez le laser pour reprendre."
+      },
+      "production": {
+        "count_parts": "Compter les pièces",
+        "parts_done": "Pièces terminées",
+        "parts_wanted": "Pièces voulues",
+        "reset": "Remettre à zéro",
+        "no_target_hint": "0 signifie aucun objectif.",
+        "start_part": "Démarrer la pièce {number}",
+        "start_part_of": "Démarrer la pièce {number} sur {wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Le tracé rogné est ouvert et ne peut pas être rempli. Utilisez Fermer et joindre si vous avez besoin d'une forme fermée."
     },
     "pick_guide_path": "Cliquez sur un objet vectoriel ou une forme à utiliser comme tracé guide",
-    "panel_layout_save_failed": "Les modifications de disposition des panneaux n'ont pas pu être enregistrées. Elles pourraient être perdues au redémarrage."
+    "panel_layout_save_failed": "Les modifications de disposition des panneaux n'ont pas pu être enregistrées. Elles pourraient être perdues au redémarrage.",
+    "part_done": "Pièce {number} terminée",
+    "part_done_of": "Pièce {number} sur {wanted} terminée",
+    "all_parts_done": "Les {wanted} pièces sont terminées"
   },
   "status": {
     "busy_opening": "Ouverture de {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Ce port série n'a pas été trouvé dans les résultats de l'analyse.",
     "onboarding_draft_model": "Saisissez le nom du modèle sur une seule ligne de 128 caractères maximum.",
     "onboarding_draft_workspace": "Pour chaque axe, indiquez une dimension de la zone de travail comprise entre 20 et 3 000 mm.",
-    "onboarding_draft_power": "Le contrôleur n’a pas indiqué de valeur exploitable pour la puissance maximale."
+    "onboarding_draft_power": "Le contrôleur n’a pas indiqué de valeur exploitable pour la puissance maximale.",
+    "parts_wanted_invalid": "Les pièces voulues doivent être comprises entre 0 et 1 000 000."
   },
   "import": {
     "drop_to_import": "Déposez des fichiers à importer",

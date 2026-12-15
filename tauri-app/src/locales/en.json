@@ -2479,7 +2479,9 @@
         "depth_pass": "Pass {pass} of {total}",
         "depth_pass_round": "Round {round} of {rounds}, pass {pass} of {total}",
         "depth_stopped": "Last reported pass {pass} of {total}. Check the work before choosing Start at pass.",
-        "depth_stopped_round": "Last reported round {round} of {rounds}, pass {pass} of {total}. Check the work before choosing Start at pass."
+        "depth_stopped_round": "Last reported round {round} of {rounds}, pass {pass} of {total}. Check the work before choosing Start at pass.",
+        "part": "Part {number}",
+        "part_of": "Part {number} of {wanted}"
       },
       "overrides": {
         "title": "Overrides",
@@ -3567,6 +3569,15 @@
         },
         "nothing_left": "Nothing is left to burn.",
         "connect_first": "Connect the laser to continue."
+      },
+      "production": {
+        "count_parts": "Count parts",
+        "parts_done": "Parts done",
+        "parts_wanted": "Parts wanted",
+        "reset": "Reset",
+        "no_target_hint": "0 means no target.",
+        "start_part": "Start part {number}",
+        "start_part_of": "Start part {number} of {wanted}"
       }
     },
     "camera": {
@@ -3726,7 +3737,10 @@
       "open_path": "The trimmed path is open, so it cannot be filled. Use Close & Join if you need a closed shape."
     },
     "pick_guide_path": "Click a vector or shape object to use as the guide path",
-    "panel_layout_save_failed": "Panel layout changes could not be saved. They may be lost when you restart."
+    "panel_layout_save_failed": "Panel layout changes could not be saved. They may be lost when you restart.",
+    "part_done": "Part {number} done",
+    "part_done_of": "Part {number} of {wanted} done",
+    "all_parts_done": "All {wanted} parts done"
   },
   "status": {
     "busy_opening": "Opening {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "That serial port was not found in the scan results.",
     "onboarding_draft_model": "Enter a single-line model name of up to 128 characters.",
     "onboarding_draft_workspace": "Enter a work area between 20 and 3000 mm on each axis.",
-    "onboarding_draft_power": "The controller did not report a usable power maximum."
+    "onboarding_draft_power": "The controller did not report a usable power maximum.",
+    "parts_wanted_invalid": "Parts wanted must be between 0 and 1,000,000."
   },
   "import": {
     "drop_to_import": "Drop files to import",

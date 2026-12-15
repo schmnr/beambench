@@ -580,6 +580,7 @@ impl JczRuntimeJob {
             depth_pass: self.depth_pass(),
             planned_laser_source: None,
             resent_line_batches: 0,
+            part: None,
         }
     }
 

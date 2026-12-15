@@ -5045,6 +5045,7 @@ mod tests {
             user_origin: None,
             optimization: Default::default(),
             material_height_mm: None,
+            production: None,
         }
     }
 

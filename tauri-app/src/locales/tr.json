@@ -2327,7 +2327,9 @@
         "depth_pass": "Geçiş {pass} / {total}",
         "depth_pass_round": "Tur {round} / {rounds}, geçiş {pass} / {total}",
         "depth_stopped": "Son bildirilen geçiş {pass}/{total}. Başlangıç geçişini seçmeden önce çalışmayı kontrol edin.",
-        "depth_stopped_round": "Son bildirilen: tur {round}/{rounds}, geçiş {pass}/{total}. Başlangıç geçişini seçmeden önce çalışmayı kontrol edin."
+        "depth_stopped_round": "Son bildirilen: tur {round}/{rounds}, geçiş {pass}/{total}. Başlangıç geçişini seçmeden önce çalışmayı kontrol edin.",
+        "part": "Parça {number}",
+        "part_of": "Parça {number}/{wanted}"
       },
       "overrides": {
         "title": "Geçersiz kılmalar",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Yakılacak bir şey kalmadı.",
         "connect_first": "Devam etmek için lazeri bağlayın."
+      },
+      "production": {
+        "count_parts": "Parçaları say",
+        "parts_done": "Tamamlanan parçalar",
+        "parts_wanted": "İstenen parçalar",
+        "reset": "Sıfırla",
+        "no_target_hint": "0, hedef yok demektir.",
+        "start_part": "Parça {number} başlat",
+        "start_part_of": "Parça {number}/{wanted} başlat"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Kırpılan yol açık olduğu için doldurulamaz. Kapalı bir şekle ihtiyacınız varsa Kapat ve Birleştir'i kullanın."
     },
     "pick_guide_path": "Kılavuz yol olarak kullanılacak bir vektör veya şekil nesnesine tıklayın",
-    "panel_layout_save_failed": "Panel düzeni değişiklikleri kaydedilemedi. Yeniden başlatıldığında kaybolabilirler."
+    "panel_layout_save_failed": "Panel düzeni değişiklikleri kaydedilemedi. Yeniden başlatıldığında kaybolabilirler.",
+    "part_done": "Parça {number} tamamlandı",
+    "part_done_of": "Parça {number}/{wanted} tamamlandı",
+    "all_parts_done": "{wanted} parçanın tümü tamamlandı"
   },
   "status": {
     "busy_opening": "{name} açılıyor…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Bu seri port tarama sonuçlarında bulunamadı.",
     "onboarding_draft_model": "Model adını tek satırda en fazla 128 karakterle girin.",
     "onboarding_draft_workspace": "Her eksen için çalışma alanı boyutunu 20 ile 3000 mm arasında girin.",
-    "onboarding_draft_power": "Denetleyici geçerli bir maksimum güç değeri bildirmedi."
+    "onboarding_draft_power": "Denetleyici geçerli bir maksimum güç değeri bildirmedi.",
+    "parts_wanted_invalid": "İstenen parçalar 0 ile 1.000.000 arasında olmalıdır."
   },
   "import": {
     "drop_to_import": "İçe aktarmak için dosyaları bırakın",

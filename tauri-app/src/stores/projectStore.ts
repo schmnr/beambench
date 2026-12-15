@@ -29,6 +29,7 @@ import type {
   ImageMaskPolarity,
   AlignmentType,
   DistributionDirection,
+  ProductionRun,
 } from '../types/project';
 import type {
   CopyAlongPathOptions,
@@ -604,6 +605,11 @@ interface ProjectStoreState {
   setUserOrigin: (x: number, y: number) => Promise<void>;
   setOptimization: (patch: ProjectOptimizationPatch) => Promise<void>;
   setMaterialHeight: (value: number | null) => Promise<void>;
+  /** Switch parts counting on or off and set the target (0: no target). Not an undo step. */
+  setProductionRun: (enabled: boolean, partsWanted: number) => Promise<void>;
+  resetPartsDone: () => Promise<void>;
+  /** Take a count the backend reported, for example after a completed job. */
+  applyProductionRun: (production: ProductionRun | null) => void;
   updateProjectNotes: (notes: string) => Promise<boolean>;
   setTransformLocks: (locks: TransformLocks) => Promise<void>;
 
@@ -3244,6 +3250,46 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     } catch (e) {
       notifyError(String(e));
     }
+  },
+
+  setProductionRun: async (enabled, partsWanted) => {
+    const generation = documentGeneration;
+    try {
+      if (!get().project) return;
+      const production = requireCurrentDocument(
+        generation,
+        await projectService.setProductionRun(enabled, partsWanted),
+      );
+      get().applyProductionRun(production);
+    } catch (e) {
+      notifyError(String(e));
+    }
+  },
+
+  resetPartsDone: async () => {
+    const generation = documentGeneration;
+    try {
+      if (!get().project) return;
+      const production = requireCurrentDocument(generation, await projectService.resetPartsDone());
+      get().applyProductionRun(production);
+    } catch (e) {
+      notifyError(String(e));
+    }
+  },
+
+  applyProductionRun: (production) => {
+    const current = get().project;
+    if (!current) return;
+    const before = current.production ?? null;
+    if (
+      before?.parts_done === production?.parts_done &&
+      before?.parts_wanted === production?.parts_wanted &&
+      (before === null) === (production === null)
+    ) {
+      return;
+    }
+    // The count is not part of the plan, so the preview stays as it is.
+    set({ project: { ...current, production, dirty: true } });
   },
 
   updateProjectNotes: async (notes) => {

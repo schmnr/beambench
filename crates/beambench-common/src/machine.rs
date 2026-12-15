@@ -411,6 +411,19 @@ pub struct JobProgress {
     /// How many times lines the controller lost were cleared and sent again.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub resent_line_batches: u32,
+    /// Which part of a counted production run this job makes. Absent unless
+    /// the project counts parts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<PartProgress>,
+}
+
+/// The part a job makes in a counted production run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartProgress {
+    /// 1 for the first part.
+    pub number: u32,
+    /// The target, or 0 when none is set.
+    pub wanted: u32,
 }
 
 fn is_zero_u32(value: &u32) -> bool {
@@ -800,6 +813,7 @@ mod tests {
             depth_pass: None,
             planned_laser_source: Some(PlannedLaserSource::Fiber),
             resent_line_batches: 2,
+            part: None,
         };
         let json = serde_json::to_string(&progress).unwrap();
         let restored: JobProgress = serde_json::from_str(&json).unwrap();

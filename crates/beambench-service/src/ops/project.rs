@@ -23,6 +23,8 @@ use serde_json::json;
 use crate::context::ServiceContext;
 use crate::error::{ServiceError, ServiceResult};
 use crate::events;
+use crate::job_lifecycle::RunRecord;
+use beambench_core::project::{ProductionRun, validate_parts_wanted};
 
 #[derive(Debug, Clone)]
 pub struct AddLayerInput {
@@ -1331,6 +1333,98 @@ pub fn current_project_path(ctx: &ServiceContext) -> ServiceResult<Option<PathBu
     Ok(guard.clone())
 }
 
+/// Run state is what the machine has already done: parts finished. Undo and
+/// redo restore the drawing and keep that state, so stepping back through
+/// edits never un-counts a part that exists.
+fn carry_run_state(from: &Project, into: &mut Project) {
+    into.production = from.production;
+}
+
+fn emit_production_changed(ctx: &ServiceContext, production: Option<ProductionRun>) {
+    ctx.emit_event(
+        "project.production.changed",
+        json!({
+            "enabled": production.is_some(),
+            "parts_done": production.map_or(0, |run| run.parts_done),
+            "parts_wanted": production.map_or(0, |run| run.parts_wanted),
+        }),
+    );
+}
+
+/// Switch parts counting on or off and set the target. Switching it on keeps
+/// a count that is already running. Not an undo step: see `carry_run_state`.
+pub fn set_production_run(
+    ctx: &ServiceContext,
+    enabled: bool,
+    parts_wanted: u32,
+) -> ServiceResult<Option<ProductionRun>> {
+    validate_parts_wanted(parts_wanted).map_err(ServiceError::invalid_input)?;
+    let production = ctx.atomic_edit(|| -> ServiceResult<_> {
+        let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        let project = guard
+            .as_mut()
+            .ok_or_else(|| ServiceError::not_found("No project open"))?;
+        let next = enabled.then(|| ProductionRun {
+            parts_done: project.production.map_or(0, |run| run.parts_done),
+            parts_wanted,
+        });
+        if project.production == next {
+            return Ok(None);
+        }
+        project.production = next;
+        project.dirty = true;
+        Ok(Some(next))
+    })?;
+    match production {
+        Some(next) => {
+            emit_production_changed(ctx, next);
+            Ok(next)
+        }
+        None => Ok(require_project(ctx)?.production),
+    }
+}
+
+/// Set the parts-done count back to zero. Serial numbers are left alone.
+pub fn reset_parts_done(ctx: &ServiceContext) -> ServiceResult<Option<ProductionRun>> {
+    let production = ctx.atomic_edit(|| -> ServiceResult<_> {
+        let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        let project = guard
+            .as_mut()
+            .ok_or_else(|| ServiceError::not_found("No project open"))?;
+        if let Some(run) = project.production.as_mut()
+            && run.parts_done != 0
+        {
+            run.parts_done = 0;
+            project.dirty = true;
+        }
+        Ok(project.production)
+    })?;
+    emit_production_changed(ctx, production);
+    Ok(production)
+}
+
+/// Credit a job that ran to its end to the project it was started from.
+/// Does nothing when that project is no longer the open one.
+pub(crate) fn record_completed_part(ctx: &ServiceContext, run: &RunRecord) -> ServiceResult<()> {
+    let _edit_guard = ctx.lock_project_edits();
+    let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+    let Some(project) = guard.as_mut() else {
+        return Ok(());
+    };
+    if *project.metadata.project_id.as_uuid() != run.project_id {
+        return Ok(());
+    }
+    let Some(production) = project.production.as_mut() else {
+        return Ok(());
+    };
+    production.parts_done = production.parts_done.saturating_add(1);
+    let production = *production;
+    project.dirty = true;
+    drop(guard);
+    emit_production_changed(ctx, Some(production));
+    Ok(())
+}
+
 pub fn undo_project(ctx: &ServiceContext) -> ServiceResult<Project> {
     let _edit_guard = ctx.lock_project_edits();
     let mut project_guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
@@ -1344,6 +1438,8 @@ pub fn undo_project(ctx: &ServiceContext) -> ServiceResult<Project> {
             .undo(&current)
             .ok_or_else(|| ServiceError::invalid_state("Nothing to undo"))?
     };
+    let mut restored = restored;
+    carry_run_state(&current, &mut restored);
     *project_guard = Some(restored.clone());
     drop(project_guard);
     invalidate_plan(ctx)?;
@@ -1369,6 +1465,8 @@ pub fn redo_project(ctx: &ServiceContext) -> ServiceResult<Project> {
             .redo(&current)
             .ok_or_else(|| ServiceError::invalid_state("Nothing to redo"))?
     };
+    let mut restored = restored;
+    carry_run_state(&current, &mut restored);
     *project_guard = Some(restored.clone());
     drop(project_guard);
     invalidate_plan(ctx)?;
@@ -8390,5 +8488,127 @@ mod tests {
             error.message.starts_with("[no_active_machine_profile] "),
             "{error}"
         );
+    }
+
+    fn counted_project(ctx: &ServiceContext) -> RunRecord {
+        let project = Project::new("Counted");
+        let project_id = *project.metadata.project_id.as_uuid();
+        *ctx.project.lock().unwrap() = Some(project);
+        RunRecord {
+            project_id,
+            part: None,
+        }
+    }
+
+    fn production(ctx: &ServiceContext) -> Option<ProductionRun> {
+        ctx.project.lock().unwrap().as_ref().unwrap().production
+    }
+
+    #[test]
+    fn completed_part_is_counted_only_while_counting_is_on() {
+        let ctx = ServiceContext::new();
+        let run = counted_project(&ctx);
+
+        record_completed_part(&ctx, &run).unwrap();
+        assert_eq!(production(&ctx), None);
+        assert!(!ctx.project.lock().unwrap().as_ref().unwrap().dirty);
+
+        set_production_run(&ctx, true, 2).unwrap();
+        ctx.project.lock().unwrap().as_mut().unwrap().dirty = false;
+        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run).unwrap();
+        // Past the target the count keeps going; nothing is blocked.
+        assert_eq!(
+            production(&ctx),
+            Some(ProductionRun {
+                parts_done: 3,
+                parts_wanted: 2
+            })
+        );
+        assert!(ctx.project.lock().unwrap().as_ref().unwrap().dirty);
+    }
+
+    #[test]
+    fn completed_part_of_another_project_is_not_counted() {
+        let ctx = ServiceContext::new();
+        let run = counted_project(&ctx);
+        let mut other = Project::new("Other");
+        other.production = Some(ProductionRun::default());
+        *ctx.project.lock().unwrap() = Some(other);
+
+        record_completed_part(&ctx, &run).unwrap();
+
+        assert_eq!(production(&ctx).unwrap().parts_done, 0);
+    }
+
+    #[test]
+    fn parts_target_changes_keep_the_count_and_are_not_undo_steps() {
+        let ctx = ServiceContext::new();
+        let run = counted_project(&ctx);
+        set_production_run(&ctx, true, 5).unwrap();
+        record_completed_part(&ctx, &run).unwrap();
+
+        let changed = set_production_run(&ctx, true, 20).unwrap().unwrap();
+        assert_eq!(changed.parts_done, 1);
+        assert_eq!(changed.parts_wanted, 20);
+        assert!(!ctx.history.lock().unwrap().state().can_undo);
+
+        let error = set_production_run(&ctx, true, 1_000_001).unwrap_err();
+        assert!(error.message.contains("[parts_wanted_invalid]"), "{error}");
+        assert_eq!(production(&ctx), Some(changed));
+
+        assert_eq!(reset_parts_done(&ctx).unwrap().unwrap().parts_done, 0);
+        assert_eq!(production(&ctx).unwrap().parts_wanted, 20);
+
+        assert_eq!(set_production_run(&ctx, false, 20).unwrap(), None);
+        assert_eq!(production(&ctx), None);
+        assert_eq!(reset_parts_done(&ctx).unwrap(), None);
+    }
+
+    #[test]
+    fn undo_and_redo_keep_the_parts_count() {
+        let ctx = ServiceContext::new();
+        let run = counted_project(&ctx);
+        set_production_run(&ctx, true, 0).unwrap();
+        // An ordinary edit, then two finished parts, then undo the edit.
+        ctx.atomic_edit(|| -> ServiceResult<()> {
+            let mut guard = ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            ctx.push_project_undo_snapshot(project)
+                .map_err(ServiceError::internal)?;
+            project.notes = "edited".to_string();
+            Ok(())
+        })
+        .unwrap();
+        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run).unwrap();
+
+        let undone = undo_project(&ctx).unwrap();
+        assert_eq!(undone.notes, "");
+        assert_eq!(undone.production.unwrap().parts_done, 2);
+
+        record_completed_part(&ctx, &run).unwrap();
+        let redone = redo_project(&ctx).unwrap();
+        assert_eq!(redone.notes, "edited");
+        assert_eq!(redone.production.unwrap().parts_done, 3);
+    }
+
+    #[test]
+    fn counting_a_part_leaves_the_plan_revision_alone() {
+        let ctx = ServiceContext::new();
+        let run = counted_project(&ctx);
+        let hash = || {
+            crate::ops::planning::revision_hash(ctx.project.lock().unwrap().as_ref().unwrap())
+                .unwrap()
+        };
+        let before = hash();
+
+        set_production_run(&ctx, true, 20).unwrap();
+        record_completed_part(&ctx, &run).unwrap();
+
+        assert_eq!(hash(), before);
+        ctx.project.lock().unwrap().as_mut().unwrap().notes = "edited".to_string();
+        assert_ne!(hash(), before);
     }
 }

@@ -2327,7 +2327,9 @@
         "depth_pass": "パス {pass} / {total}",
         "depth_pass_round": "ラウンド {round} / {rounds}、パス {pass} / {total}",
         "depth_stopped": "最後に報告されたパスは全{total}回中{pass}回目です。開始パスを選ぶ前に加工結果を確認してください。",
-        "depth_stopped_round": "最後に報告されたのは全{rounds}ラウンド中{round}ラウンド目、全{total}回中{pass}回目のパスです。開始パスを選ぶ前に加工結果を確認してください。"
+        "depth_stopped_round": "最後に報告されたのは全{rounds}ラウンド中{round}ラウンド目、全{total}回中{pass}回目のパスです。開始パスを選ぶ前に加工結果を確認してください。",
+        "part": "{number} 個目",
+        "part_of": "{wanted} 個中 {number} 個目"
       },
       "overrides": {
         "title": "オーバーライド",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "加工する部分が残っていません。",
         "connect_first": "続行するにはレーザーを接続してください。"
+      },
+      "production": {
+        "count_parts": "個数を数える",
+        "parts_done": "完了した個数",
+        "parts_wanted": "目標個数",
+        "reset": "リセット",
+        "no_target_hint": "0 は目標なしを意味します。",
+        "start_part": "{number} 個目を開始",
+        "start_part_of": "{wanted} 個中 {number} 個目を開始"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "トリムしたパスは開いているため塗りつぶせません。閉じた形状が必要な場合は「閉じて結合」を使用してください。"
     },
     "pick_guide_path": "ガイドパスとして使用するベクターまたは図形オブジェクトをクリックしてください",
-    "panel_layout_save_failed": "パネルレイアウトの変更を保存できませんでした。再起動すると失われる可能性があります。"
+    "panel_layout_save_failed": "パネルレイアウトの変更を保存できませんでした。再起動すると失われる可能性があります。",
+    "part_done": "{number} 個目が完了しました",
+    "part_done_of": "{wanted} 個中 {number} 個目が完了しました",
+    "all_parts_done": "{wanted} 個すべて完了しました"
   },
   "status": {
     "busy_opening": "{name} を開いています…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "そのシリアルポートはスキャン結果に見つかりませんでした。",
     "onboarding_draft_model": "モデル名は 128 文字以内で 1 行に入力してください。",
     "onboarding_draft_workspace": "加工範囲は各軸とも 20～3000 mm の範囲で入力してください。",
-    "onboarding_draft_power": "コントローラから有効な最大出力値が報告されませんでした。"
+    "onboarding_draft_power": "コントローラから有効な最大出力値が報告されませんでした。",
+    "parts_wanted_invalid": "目標個数は 0 から 1,000,000 の範囲で指定してください。"
   },
   "import": {
     "drop_to_import": "ファイルをドロップしてインポート",

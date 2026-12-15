@@ -2327,7 +2327,9 @@
         "depth_pass": "{pass}. menet / {total}",
         "depth_pass_round": "{round}. kör / {rounds}, {pass}. menet / {total}",
         "depth_stopped": "Utoljára jelzett menet {pass}/{total}. A kezdőmenet kiválasztása előtt ellenőrizze a munkát.",
-        "depth_stopped_round": "Utoljára jelzett kör {round}/{rounds}, menet {pass}/{total}. A kezdőmenet kiválasztása előtt ellenőrizze a munkát."
+        "depth_stopped_round": "Utoljára jelzett kör {round}/{rounds}, menet {pass}/{total}. A kezdőmenet kiválasztása előtt ellenőrizze a munkát.",
+        "part": "{number}. darab",
+        "part_of": "{number}. darab a(z) {wanted} darabból"
       },
       "overrides": {
         "title": "Felülírások",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Nincs több égetnivaló.",
         "connect_first": "A folytatáshoz csatlakoztassa a lézert."
+      },
+      "production": {
+        "count_parts": "Darabok számlálása",
+        "parts_done": "Kész darabok",
+        "parts_wanted": "Kívánt darabszám",
+        "reset": "Nullázás",
+        "no_target_hint": "A 0 azt jelenti, hogy nincs cél.",
+        "start_part": "{number}. darab indítása",
+        "start_part_of": "{number}. darab indítása ({wanted} darabból)"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "A levágott útvonal nyitott, ezért nem tölthető ki. Ha zárt alakzat kell, használja a Bezárás és összekapcsolás parancsot."
     },
     "pick_guide_path": "Kattintson egy vektoros vagy alakzat objektumra, amely vezetőútvonal lesz",
-    "panel_layout_save_failed": "A panelelrendezés módosításait nem sikerült menteni. Újraindításkor elveszhetnek."
+    "panel_layout_save_failed": "A panelelrendezés módosításait nem sikerült menteni. Újraindításkor elveszhetnek.",
+    "part_done": "A(z) {number}. darab kész",
+    "part_done_of": "A(z) {number}. darab kész a(z) {wanted} darabból",
+    "all_parts_done": "Mind a(z) {wanted} darab kész"
   },
   "status": {
     "busy_opening": "{name} megnyitása…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Ez a soros port nem található a keresési eredmények között.",
     "onboarding_draft_model": "Írd be a modell nevét egy sorba, legfeljebb 128 karakterrel.",
     "onboarding_draft_workspace": "Add meg a munkaterület méretét mindkét tengelyen 20 és 3000 mm között.",
-    "onboarding_draft_power": "A vezérlő nem adott meg használható értéket a maximális teljesítményhez."
+    "onboarding_draft_power": "A vezérlő nem adott meg használható értéket a maximális teljesítményhez.",
+    "parts_wanted_invalid": "A kívánt darabszám 0 és 1 000 000 között lehet."
   },
   "import": {
     "drop_to_import": "Húzd ide a fájlokat az importáláshoz",

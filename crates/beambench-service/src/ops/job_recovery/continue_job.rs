@@ -614,6 +614,8 @@ fn start_job_continue_with(
         verified.epoch,
         &verified.profile,
         recording,
+        // Finishing a stopped job finishes its part.
+        machine::run_record_for(ctx, record.project_id),
     )?;
     let bookmark = &verified.loaded.bookmark;
     if let Err(error) =
@@ -1745,5 +1747,42 @@ mod tests {
                 0x99, 0x9A, 0x9C, 0x9C, // spindle 112
             ]
         );
+    }
+
+    #[test]
+    fn a_continued_job_that_completes_counts_as_one_part() {
+        let stopped = stopped_job();
+        crate::ops::project::set_production_run(&stopped.ctx, true, 5).unwrap();
+        let parts_done = || {
+            let guard = stopped.ctx.project.lock().unwrap();
+            guard.as_ref().unwrap().production.unwrap().parts_done
+        };
+        // The stopped run did not count.
+        assert_eq!(parts_done(), 0);
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+
+        let progress = start_job_continue(&stopped.ctx, restart_line).unwrap();
+        assert_eq!(progress.part.unwrap().number, 1);
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+
+        assert_eq!(parts_done(), 1);
+    }
+
+    #[test]
+    fn a_continued_job_of_a_closed_project_is_not_counted() {
+        let stopped = stopped_job();
+        let plan = check_job_continue(&stopped.ctx).unwrap();
+        let restart_line = plan.restart_points[plan.suggested].line;
+        let mut other = Project::new("Something else");
+        other.production = Some(Default::default());
+        *stopped.ctx.project.lock().unwrap() = Some(other);
+
+        let progress = start_job_continue(&stopped.ctx, restart_line).unwrap();
+        assert_eq!(progress.part, None);
+        run_job_to_completion(&stopped.ctx, &stopped.wire, progress);
+
+        let guard = stopped.ctx.project.lock().unwrap();
+        assert_eq!(guard.as_ref().unwrap().production.unwrap().parts_done, 0);
     }
 }

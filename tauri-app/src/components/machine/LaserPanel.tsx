@@ -38,6 +38,8 @@ import { LaserConnectionMode } from './LaserConnectionMode';
 import { useState, useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
+import { startPartText } from '../../utils/partText';
+import { ProductionRunBox } from './ProductionRunBox';
 import { frameSelection, isJczSession, useMachineStore } from '../../stores/machineStore';
 import { useJobRecoveryStore } from '../../stores/jobRecoveryStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -708,7 +710,12 @@ function LocalLaserPanel() {
                 disabled={!canStart}
                 onClick={() => void handleStart()}
               >
-                {t('panels.machine.laser.start')}
+                {project?.production
+                  ? startPartText(t, {
+                    number: project.production.parts_done + 1,
+                    wanted: project.production.parts_wanted,
+                  })
+                  : t('panels.machine.laser.start')}
               </Button>
             )}
             <div className="flex flex-wrap gap-1.5" data-testid="job-buttons">
@@ -727,6 +734,7 @@ function LocalLaserPanel() {
             </div>
           </div>
         )}
+        {!g3StatusOnly && <ProductionRunBox disabled={isJobActive || startInFlight} />}
         </GalvoCard>
 
         {/* The G3 controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}

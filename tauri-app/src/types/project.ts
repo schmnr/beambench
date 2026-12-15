@@ -628,4 +628,12 @@ export interface Project {
   /// reference. Optional — Focus Test live actions are gated when this is `null` and absolute
   /// mode is selected.
   material_height_mm?: number | null;
+  /// Parts counting for production work. Absent while "Count parts" is off.
+  production?: ProductionRun | null;
+}
+
+/** How many parts this project has finished and how many are wanted (0: no target). */
+export interface ProductionRun {
+  parts_done: number;
+  parts_wanted: number;
 }

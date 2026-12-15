@@ -69,6 +69,7 @@ use crate::jcz_runtime::{
     FIRST_USE_ACKNOWLEDGEMENT_REQUIRED, JczBuiltJob, JczIdentifiedBoard, JczJobInputs,
     JczRuntimeSession, build_jcz_frame_job, build_jcz_mark_job,
 };
+use crate::job_lifecycle::RunRecord;
 use crate::lihuiyu_runtime::LihuiyuRuntimeSession;
 use crate::ops::job_recovery::live as job_recovery;
 use crate::ops::{controller_choice, discovery, planning};
@@ -1152,6 +1153,48 @@ fn continuous_frame_progress(
         .lock()
         .map_err(|e| lock_err("job_resources", e))?
         .continuous_frame())
+}
+
+fn part_progress(ctx: &ServiceContext) -> Option<beambench_common::machine::PartProgress> {
+    ctx.job_resources
+        .lock()
+        .ok()
+        .and_then(|resources| resources.run.as_ref().and_then(|run| run.part))
+}
+
+/// What a job started now would be credited to: the open project, and the
+/// part it makes when that project counts parts. `None` when another project
+/// is open than the one the job was built from.
+pub(crate) fn run_record_for(ctx: &ServiceContext, project_id: uuid::Uuid) -> Option<RunRecord> {
+    let guard = ctx.project.lock().ok()?;
+    let project = guard.as_ref()?;
+    if *project.metadata.project_id.as_uuid() != project_id {
+        return None;
+    }
+    Some(RunRecord {
+        project_id,
+        part: project
+            .production
+            .map(|run| beambench_common::machine::PartProgress {
+                number: run.next_part(),
+                wanted: run.parts_wanted,
+            }),
+    })
+}
+
+/// Call only while holding `job`, after `install_job_resources`.
+fn credit_job_to(ctx: &ServiceContext, run: Option<RunRecord>) {
+    if let Ok(mut resources) = ctx.job_resources.lock() {
+        resources.run = run;
+    }
+}
+
+/// Count a job that ran to its end. A failure here is logged and never
+/// changes how the job itself ended.
+fn record_completed_run(ctx: &ServiceContext, run: &RunRecord) {
+    if let Err(error) = super::project::record_completed_part(ctx, run) {
+        tracing::warn!(%error, "could not count the completed part");
+    }
 }
 
 // Call after delivering Stop, with job/session guards already acquired by the caller.
@@ -6020,6 +6063,9 @@ pub fn start_job_at_generation(
         }
     }
 
+    let run = preflight_plan
+        .as_ref()
+        .and_then(|(_, project, _, _)| run_record_for(ctx, *project.metadata.project_id.as_uuid()));
     launch_preflighted_job(
         ctx,
         gate,
@@ -6027,6 +6073,7 @@ pub fn start_job_at_generation(
         preflight_plan,
         estop_generation,
         None,
+        run,
     )
 }
 
@@ -6062,6 +6109,8 @@ pub(super) fn start_prepared_job(
         preflight_plan,
         estop_generation,
         Some(launch),
+        // A generated test is not a part of the open project.
+        None,
     )
 }
 
@@ -6074,6 +6123,7 @@ fn launch_preflighted_job(
     preflight_plan: Option<PreflightPlan>,
     estop_generation: u64,
     test: Option<&super::quality_test::QualityTestLaunch>,
+    run: Option<RunRecord>,
 ) -> ServiceResult<JobProgress> {
     *ctx.pending_relative_frame_confirmation
         .lock()
@@ -6233,6 +6283,7 @@ fn launch_preflighted_job(
                 session_epoch,
                 &profile,
                 recording,
+                run,
             );
         }
         other => other,
@@ -6255,6 +6306,7 @@ fn launch_preflighted_job(
     // started job is always tracked.
     clear_retained_terminal_job(ctx)?;
     install_job_resources(ctx, sleep, None, estop_generation, false)?;
+    credit_job_to(ctx, run);
     let session = match session_lock.as_mut() {
         Some(session) => session,
         None => {
@@ -6339,7 +6391,8 @@ fn launch_preflighted_job(
             return Err(error);
         }
     };
-    let progress = job.progress();
+    let mut progress = job.progress();
+    progress.part = part_progress(ctx);
     *job_lock = Some(job);
     drop(session_lock);
     recording.install(ctx);
@@ -6361,6 +6414,7 @@ pub(crate) fn launch_grbl_job(
     session_epoch: u64,
     profile: &MachineProfile,
     recording: job_recovery::NewJobRecording,
+    run: Option<RunRecord>,
 ) -> ServiceResult<JobProgress> {
     let JobLaunchGate {
         sleep,
@@ -6378,6 +6432,7 @@ pub(crate) fn launch_grbl_job(
     }
     clear_retained_terminal_job(ctx)?;
     install_job_resources(ctx, sleep, None, estop_generation, false)?;
+    credit_job_to(ctx, run);
     let session = match session_lock.as_mut() {
         Some(MachineSessionHandle::Grbl(session)) => session,
         Some(_) => {
@@ -6413,7 +6468,8 @@ pub(crate) fn launch_grbl_job(
         return Err(error);
     }
     let job = ActiveJobHandle::Grbl(job);
-    let progress = job.progress();
+    let mut progress = job.progress();
+    progress.part = part_progress(ctx);
     *job_lock = Some(job);
     drop(session_lock);
     recording.install(ctx);
@@ -6903,8 +6959,10 @@ fn tick_job_step(
     });
 
     let mut ended_recording = None;
+    let mut completed_run = None;
     if let Some(progress) = progress.as_mut() {
         progress.continuous_frame = continuous_frame_progress(ctx)?;
+        progress.part = part_progress(ctx);
         emit_job_progress_if_changed(ctx, progress)?;
         let terminal = matches!(
             progress.state,
@@ -6943,6 +7001,13 @@ fn tick_job_step(
             }
             ended_recording = job_recovery::take_ended(ctx, progress, session_lock.as_ref());
             *job_lock = None;
+            if progress.state == beambench_common::machine::JobState::Completed {
+                completed_run = ctx
+                    .job_resources
+                    .lock()
+                    .ok()
+                    .and_then(|mut resources| resources.run.take());
+            }
             clear_job_resources(ctx);
         }
     }
@@ -6961,6 +7026,11 @@ fn tick_job_step(
     }
     if terminal_event.is_some() {
         remember_job_progress(ctx, None)?;
+    }
+    // Before the terminal event, so a listener that reloads the project on
+    // `job.completed` already sees the new count.
+    if let Some(run) = completed_run.as_ref() {
+        record_completed_run(ctx, run);
     }
     if let (Some(event_type), Some(progress)) = (terminal_event, progress.as_ref()) {
         ctx.emit_event(event_type, events::job_summary(progress));
@@ -7071,6 +7141,7 @@ pub fn pause_job(ctx: &ServiceContext) -> ServiceResult<()> {
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     let mut progress = job.pause(session).map_err(ServiceError::invalid_state)?;
     progress.continuous_frame = continuous_frame_progress(ctx)?;
+    progress.part = part_progress(ctx);
     drop(session_lock);
     drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
@@ -7092,6 +7163,7 @@ pub fn resume_job(ctx: &ServiceContext) -> ServiceResult<()> {
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     let mut progress = job.resume(session).map_err(ServiceError::invalid_state)?;
     progress.continuous_frame = continuous_frame_progress(ctx)?;
+    progress.part = part_progress(ctx);
     drop(session_lock);
     drop(job_lock);
     remember_job_progress(ctx, Some(progress.clone()))?;
@@ -7433,6 +7505,7 @@ fn install_job_resources(
         repeat,
         estop_generation,
         is_frame,
+        run: None,
     };
     let continuous_frame = resources.continuous_frame();
     *ctx.job_resources
@@ -18958,6 +19031,141 @@ pub(crate) mod tests {
         assert_eq!(second.bookmark.acked_line, 0);
         assert!(!first_preview.exists());
         cancel_job_for_cleanup(&ctx);
+    }
+
+    fn parts(ctx: &ServiceContext) -> Option<beambench_core::project::ProductionRun> {
+        ctx.project.lock().unwrap().as_ref().unwrap().production
+    }
+
+    fn count_parts(ctx: &ServiceContext, wanted: u32) {
+        crate::ops::project::set_production_run(ctx, true, wanted).unwrap();
+    }
+
+    #[test]
+    fn only_a_job_that_completes_counts_as_a_part() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        count_parts(&ctx, 3);
+
+        let first = start_job(&ctx).unwrap();
+        assert_eq!(
+            first.part,
+            Some(beambench_common::machine::PartProgress {
+                number: 1,
+                wanted: 3
+            })
+        );
+        assert_eq!(job_progress(&ctx).unwrap().unwrap().part, first.part);
+        run_job_to_completion(&ctx, &wire, first);
+        assert_eq!(parts(&ctx).unwrap().parts_done, 1);
+
+        // Stopped: the same part number is offered again.
+        let second = start_job(&ctx).unwrap();
+        assert_eq!(second.part.unwrap().number, 2);
+        let running = ack_and_tick(&ctx, &wire, &second, RECOVERY_RUN);
+        assert_eq!(running.part.unwrap().number, 2);
+        cancel_job_for_cleanup(&ctx);
+        assert_eq!(parts(&ctx).unwrap().parts_done, 1);
+
+        let again = start_job(&ctx).unwrap();
+        assert_eq!(again.part.unwrap().number, 2);
+        run_job_to_completion(&ctx, &wire, again);
+        assert_eq!(parts(&ctx).unwrap().parts_done, 2);
+    }
+
+    #[test]
+    fn a_job_without_parts_counting_is_unchanged() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let before = ctx.project.lock().unwrap().clone().unwrap();
+
+        let progress = start_job(&ctx).unwrap();
+        assert_eq!(progress.part, None);
+        assert!(events::job_summary(&progress).get("part").is_none());
+        run_job_to_completion(&ctx, &wire, progress);
+
+        let after = ctx.project.lock().unwrap().clone().unwrap();
+        assert_eq!(after.production, None);
+        assert_eq!(after.dirty, before.dirty);
+        assert_eq!(
+            after.document_value().unwrap(),
+            before.document_value().unwrap()
+        );
+    }
+
+    #[test]
+    fn a_frame_is_not_a_part() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        count_parts(&ctx, 0);
+
+        let framed = frame_job(&ctx, "rectangular", &[], false, Some(1000.0)).unwrap();
+        assert_eq!(framed.part, None);
+        run_job_to_completion(&ctx, &wire, framed);
+
+        assert_eq!(parts(&ctx).unwrap().parts_done, 0);
+    }
+
+    #[test]
+    fn a_failed_job_is_not_a_part() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        count_parts(&ctx, 0);
+        start_job(&ctx).unwrap();
+
+        wire.lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "error:20"].map(String::from));
+        let mut ended = None;
+        for _ in 0..20 {
+            match tick_job(&ctx) {
+                Ok(Some(progress)) if progress.state == JobState::Running => continue,
+                other => {
+                    ended = Some(other);
+                    break;
+                }
+            }
+        }
+        let ended = ended.expect("the job never ended");
+        assert!(
+            !matches!(&ended, Ok(Some(progress)) if progress.state == JobState::Completed),
+            "{ended:?}"
+        );
+        if ctx.job.lock().unwrap().is_some() {
+            cancel_job_for_cleanup(&ctx);
+        }
+        assert_eq!(parts(&ctx).unwrap().parts_done, 0);
+    }
+
+    #[test]
+    fn an_emergency_stop_is_not_a_part() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        count_parts(&ctx, 0);
+        let started = start_job(&ctx).unwrap();
+        ack_and_tick(&ctx, &wire, &started, RECOVERY_RUN);
+
+        let _ = emergency_stop(&ctx);
+
+        assert!(ctx.job.lock().unwrap().is_none());
+        assert_eq!(ctx.job_resources.lock().unwrap().run, None);
+        assert_eq!(parts(&ctx).unwrap().parts_done, 0);
+    }
+
+    #[test]
+    fn a_job_finished_after_its_project_closed_is_not_counted() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        count_parts(&ctx, 0);
+        let started = start_job(&ctx).unwrap();
+        let mut other = Project::new("Something else");
+        other.production = Some(Default::default());
+        *ctx.project.lock().unwrap() = Some(other);
+
+        run_job_to_completion(&ctx, &wire, started);
+
+        assert_eq!(parts(&ctx).unwrap().parts_done, 0);
     }
 }
 

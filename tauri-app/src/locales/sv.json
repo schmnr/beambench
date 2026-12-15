@@ -2327,7 +2327,9 @@
         "depth_pass": "Pass {pass} av {total}",
         "depth_pass_round": "Omgång {round} av {rounds}, pass {pass} av {total}",
         "depth_stopped": "Senast rapporterade pass {pass} av {total}. Kontrollera arbetet innan du väljer startpass.",
-        "depth_stopped_round": "Senast rapporterat: omgång {round} av {rounds}, pass {pass} av {total}. Kontrollera arbetet innan du väljer startpass."
+        "depth_stopped_round": "Senast rapporterat: omgång {round} av {rounds}, pass {pass} av {total}. Kontrollera arbetet innan du väljer startpass.",
+        "part": "Del {number}",
+        "part_of": "Del {number} av {wanted}"
       },
       "overrides": {
         "title": "Overrides",
@@ -3415,6 +3417,15 @@
         },
         "nothing_left": "Det finns inget kvar att bränna.",
         "connect_first": "Anslut lasern för att fortsätta."
+      },
+      "production": {
+        "count_parts": "Räkna delar",
+        "parts_done": "Färdiga delar",
+        "parts_wanted": "Önskade delar",
+        "reset": "Nollställ",
+        "no_target_hint": "0 betyder inget mål.",
+        "start_part": "Starta del {number}",
+        "start_part_of": "Starta del {number} av {wanted}"
       }
     },
     "diagnostics": {
@@ -3726,7 +3737,10 @@
       "open_path": "Den trimmade banan är öppen och kan inte fyllas. Använd Stäng och sammanfoga om du behöver en sluten form."
     },
     "pick_guide_path": "Klicka på ett vektor- eller formobjekt som ska användas som styrbana",
-    "panel_layout_save_failed": "Ändringar i panellayouten kunde inte sparas. De kan gå förlorade vid omstart."
+    "panel_layout_save_failed": "Ändringar i panellayouten kunde inte sparas. De kan gå förlorade vid omstart.",
+    "part_done": "Del {number} klar",
+    "part_done_of": "Del {number} av {wanted} klar",
+    "all_parts_done": "Alla {wanted} delar klara"
   },
   "status": {
     "busy_opening": "Öppnar {name}…",
@@ -3898,7 +3912,8 @@
     "onboarding_port_not_in_diff": "Den seriella porten hittades inte i skanningsresultaten.",
     "onboarding_draft_model": "Ange modellnamnet på en rad med högst 128 tecken.",
     "onboarding_draft_workspace": "Ange ett mått mellan 20 och 3000 mm för varje axel i arbetsytan.",
-    "onboarding_draft_power": "Styrenheten rapporterade inget användbart värde för maximal effekt."
+    "onboarding_draft_power": "Styrenheten rapporterade inget användbart värde för maximal effekt.",
+    "parts_wanted_invalid": "Önskade delar måste vara mellan 0 och 1 000 000."
   },
   "import": {
     "drop_to_import": "Släpp filer för att importera",
