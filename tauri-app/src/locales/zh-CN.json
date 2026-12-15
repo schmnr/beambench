@@ -1665,7 +1665,6 @@
         "findNetwork": "查找局域网中的激光机",
         "noNetwork": "没有激光机公布地址。只需提供型号即可。",
         "fullReady": "发送前请检查是否含有隐私信息和图稿。",
-        "sendBundle": "发送报告和所选记录",
         "bundleReceived": "已收到并验证报告和所选数据。",
         "moreDetails": "添加可选控制器和软件详细信息",
         "counts_lanData": "{count} 网络支付 · 第{incoming}章 来了 · {bytes} 位元",

@@ -1644,7 +1644,6 @@
         "previewDetails": "Preview optional device diagnostics",
         "shareDetails": "Include these device diagnostics in my report. I checked for personal information.",
         "fullReady": "Send includes the selected data. Check it for secrets and artwork first.",
-        "sendBundle": "Send report and selected recordings",
         "bundleReceived": "Report and selected data received and verified.",
         "moreDetails": "Add optional controller and software details",
         "counts_lanData": "{count} network payloads · {incoming} incoming · {bytes} bytes",

@@ -1665,7 +1665,6 @@
         "findNetwork": "Cerca laser in rete",
         "noNetwork": "Nessun laser comunica il suo indirizzo. Basta il nome del modello.",
         "fullReady": "Controlla dati riservati e disegni prima di inviare.",
-        "sendBundle": "Invia rapporto e registrazioni selezionate",
         "bundleReceived": "Rapporto e dati selezionati ricevuti e verificati.",
         "moreDetails": "Aggiungi i dettagli del controller opzionale e del software",
         "counts_lanData": "{count} pagamenti di rete · {incoming} arrivati · {bytes} Battes",

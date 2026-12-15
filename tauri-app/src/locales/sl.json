@@ -1665,7 +1665,6 @@
         "findNetwork": "Poišči laserje v omrežju",
         "noNetwork": "Noben laser ni sporočil naslova. Zadostuje ime modela.",
         "fullReady": "Pred pošiljanjem preverite zasebne podatke in risbe.",
-        "sendBundle": "Pošlji poročilo in izbrane posnetke",
         "bundleReceived": "Poročilo in izbrani podatki so bili prejeti in preverjeni.",
         "moreDetails": "Dodajanje opcionalnega upravljavca in podrobnosti programske opreme",
         "counts_lanData": "{count} plačilnih omrežij · {incoming} prihaja · {bytes} točk",

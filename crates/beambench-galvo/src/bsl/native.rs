@@ -890,6 +890,10 @@ mod usb {
 
     /// One exchange at a time. A second claim of the interface would fail.
     static CONTROLLER: Mutex<Option<Session>> = Mutex::new(None);
+    // Serialize file reads with connecting a new controller. Keep its port
+    // separately so reading another interface never takes the job/Stop lock.
+    static SETUP: Mutex<()> = Mutex::new(());
+    static SESSION_PORT: Mutex<Option<String>> = Mutex::new(None);
 
     /// Controllers whose fiber oscillator may still be on after a job that
     /// could not confirm switching it off. Stop tries again.
@@ -1309,12 +1313,14 @@ mod usb {
 
     /// Open the controller on `port` and keep it for the desktop connection.
     pub fn begin_session(port: &str) -> Result<BoardStatus, String> {
+        let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
         let mut controller = lock().ok_or(BUSY)?;
         if controller.is_some() {
             return Err("Another session owns the controller.".into());
         }
         let mut pipe = open(Some(port))?;
         let board = exchange(&mut pipe, status_with)?;
+        *SESSION_PORT.lock().unwrap_or_else(|e| e.into_inner()) = Some(port.to_owned());
         *controller = Some(Session {
             port: port.to_owned(),
             pipe: Some(pipe),
@@ -1323,7 +1329,9 @@ mod usb {
     }
 
     pub fn end_session() {
-        *CONTROLLER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
+        *controller = None;
+        *SESSION_PORT.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     /// `None` while another read holds the connection.
@@ -1472,6 +1480,16 @@ mod usb {
             super::discard_old_replies(pipe)?;
             crate::bsl::board_files::read_all(&mut FileLink(pipe))
         };
+        let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
+        let connected = SESSION_PORT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let (Some(wanted), Some(active)) = (port, connected.as_deref())
+            && wanted != active
+        {
+            return exchange(&mut open(Some(wanted))?, read);
+        }
         let mut controller = wait_lock()?;
         match (controller.as_mut(), port) {
             (Some(session), requested) if requested.is_none_or(|p| p == session.port) => {

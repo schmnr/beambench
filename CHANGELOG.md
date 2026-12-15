@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Cancel works while a BSL job returns the focus lift. BSL framing cancels
+  auto-start, while the progress dialog for the next preview lets it continue.
+- Galvo setup updates keep user adjustments and existing height and camera
+  files when an import omits them. Setup can read a second BSL board without
+  holding up Stop on the connected laser. JCZ setup can send details while
+  connected and remember a uniquely identified board.
+- Network reports allow manual address entry. Discovery accepts replies from
+  temporary ports, and recordings filter traffic by the laser's own ports.
+  Unplugging a USB controller no longer hides recorded serial replies. Stopping
+  a live USB recording keeps the complete packets before an unfinished one.
+
 - Auto-start cancels when the focus lift stays down, a countdown loses
   readiness, framing starts, a dialog opens or the window loses focus.
   Stop also works during the countdown. Beam Bench checks the project,

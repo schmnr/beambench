@@ -1665,7 +1665,6 @@
         "findNetwork": "尋找區域網路中的雷射機",
         "noNetwork": "沒有雷射機公布位址。只需提供型號即可。",
         "fullReady": "傳送前請檢查是否含有私人資訊和圖稿。",
-        "sendBundle": "傳送報告和所選記錄",
         "bundleReceived": "已收到並驗證報告和所選資料。",
         "moreDetails": "添加可選控制器和軟件詳細信息",
         "counts_lanData": "{count} 網絡支付 · 第{incoming}章 來了 · {bytes} 位元",

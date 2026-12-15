@@ -1665,7 +1665,6 @@
         "findNetwork": "Etsi lasereita verkosta",
         "noNetwork": "Yksikään laser ei ilmoittanut osoitettaan. Mallinimi riittää.",
         "fullReady": "Tarkista yksityiset tiedot ja piirrokset ennen lähetystä.",
-        "sendBundle": "Lähetä raportti ja valitut tallenteet",
         "bundleReceived": "Raportti ja valitut tiedot vastaanotettu ja tarkistettu.",
         "moreDetails": "Lisää valinnainen ohjain ja ohjelmiston tiedot",
         "counts_lanData": "{count} verkko-maksut · {incoming} tulossa · {bytes} bittiä",

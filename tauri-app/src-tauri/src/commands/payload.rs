@@ -110,12 +110,8 @@ pub async fn onboarding_network_lasers(
         let mut buf = [0u8;4096];
         while Instant::now()<until && addresses.len()<16 {
             match socket.recv_from(&mut buf) {
-                Ok((n,SocketAddr::V4(addr))) if matches!(addr.port(),1900|5353)
-                    && (addr.ip().is_private() || addr.ip().is_link_local()) => {
-                    let text = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
-                    if ["laser","grbl","xtool","ruida","galvo","gweike"].iter().any(|id| text.contains(id)) {
-                        addresses.insert(addr.ip().to_string());
-                    }
+                Ok((n, SocketAddr::V4(addr))) if is_laser_reply(addr, &buf[..n]) => {
+                    addresses.insert(addr.ip().to_string());
                 }
                 Err(e) if !matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => return Err(e.to_string()),
                 _ => {}
@@ -123,6 +119,37 @@ pub async fn onboarding_network_lasers(
         }
         Ok(addresses.into_iter().collect())
     }).await.map_err(|e| e.to_string())?
+}
+
+fn is_laser_reply(addr: SocketAddrV4, bytes: &[u8]) -> bool {
+    if !addr.ip().is_private() && !addr.ip().is_link_local() {
+        return false;
+    }
+    // SSDP responders may use an ephemeral port for the unicast reply.
+    let text = String::from_utf8_lossy(bytes).to_ascii_lowercase();
+    let ssdp = text.starts_with("http/1.1 200 ") && text.lines().any(|s| s.starts_with("st:"));
+    let mdns =
+        addr.port() == 5353 && bytes.len() >= 12 && bytes[2] & 0x80 != 0 && bytes[6..8] != [0, 0];
+    (ssdp || mdns)
+        && ["laser", "grbl", "xtool", "ruida", "galvo", "gweike"]
+            .iter()
+            .any(|id| text.contains(id))
+}
+
+fn capture_filter(peers: &[SocketAddrV4]) -> String {
+    let ip = peers[0].ip();
+    let ports = |direction: &str| {
+        peers
+            .iter()
+            .map(|p| format!("{direction} port {}", p.port()))
+            .collect::<Vec<_>>()
+            .join(" or ")
+    };
+    format!(
+        "ip and (tcp or udp) and ((src host {ip} and ({})) or (dst host {ip} and ({})))",
+        ports("src"),
+        ports("dst")
+    )
 }
 
 fn target(text: &str) -> Result<SocketAddrV4, String> {
@@ -269,13 +296,7 @@ fn network(
     if !adapters()?.iter().any(|(id, _)| id == adapter) {
         return Err(DRIVER.into());
     }
-    let ip = peers[0].ip();
-    let ports = peers
-        .iter()
-        .map(|p| format!("port {}", p.port()))
-        .collect::<Vec<_>>()
-        .join(" or ");
-    let filter = format!("ip and (tcp or udp) and host {ip} and ({ports})");
+    let filter = capture_filter(&peers);
     let mut child = dumpcap()
         .args([
             "-i",
@@ -471,6 +492,27 @@ mod tests {
         raw.extend(rec);
         raw
     }
+    #[test]
+    fn discovery_needs_a_local_advertisement_but_not_a_fixed_ssdp_port() {
+        let local = target("192.168.1.21:49153").unwrap();
+        let reply = b"HTTP/1.1 200 OK\r\nST: urn:laser:1\r\n\r\n";
+        assert!(is_laser_reply(local, reply));
+        assert!(!is_laser_reply(local, b"laser"));
+        assert!(!is_laser_reply("8.8.8.8:1900".parse().unwrap(), reply));
+        assert!(is_laser_reply(
+            target("192.168.1.21:5353").unwrap(),
+            b"\0\0\x84\0\0\0\0\x01\0\0\0\0_laser"
+        ));
+    }
+
+    #[test]
+    fn capture_ports_must_belong_to_the_laser_in_each_direction() {
+        assert_eq!(
+            capture_filter(&targets("192.168.1.21:99,100").unwrap()),
+            "ip and (tcp or udp) and ((src host 192.168.1.21 and (src port 99 or src port 100)) or (dst host 192.168.1.21 and (dst port 99 or dst port 100)))"
+        );
+    }
+
     #[test]
     fn directions_protocol_and_binary() {
         let peer = target("192.168.1.21:99").unwrap();

@@ -1665,7 +1665,6 @@
         "findNetwork": "Sök efter lasrar i nätverket",
         "noNetwork": "Ingen laser meddelar sin adress. Modellnamnet räcker.",
         "fullReady": "Kontrollera privata uppgifter och ritningar innan du skickar.",
-        "sendBundle": "Skicka rapport och valda inspelningar",
         "bundleReceived": "Rapport och valda data har tagits emot och verifierats.",
         "moreDetails": "Lägg till valfria kontroller och programvara detaljer",
         "counts_lanData": "{count} nätverksbetalningar · {incoming} inkommande · {bytes} bytes",

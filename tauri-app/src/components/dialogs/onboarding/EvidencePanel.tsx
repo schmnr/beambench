@@ -174,11 +174,10 @@ export function EvidencePanel() {
         <Button busy={searching} disabled={busy || searching} onClick={() => void discover()}>{t('dialog.onboarding.evidence.findNetwork')}</Button>
         {hosts?.map(ip => <Button key={ip} disabled={busy} onClick={() => {
           select(ip + ':');
-          useOnboardingStore.setState({ advancedCapture: true });
         }}>{ip}</Button>)}
         {hosts?.length === 0 && <span role="status">{t('dialog.onboarding.evidence.noNetwork')}</span>}
       </div>}
-      {(advanced || data.request || !!target || !!current) && <>
+      {(advanced || mode === 'network' || data.request || !!target || !!current) && <>
       <div data-evidence-actions className="flex flex-wrap gap-2 border-t border-bb-border pt-3">
         {actions.filter((key) => transport !== 'file' || key === 'connect').map((key) => <Button key={key} disabled={busy} aria-pressed={key === action}
           tone={key === action ? 'primary' : 'default'} onClick={() => { setInvalid(false); setFileError(false); setAction(key); }}>

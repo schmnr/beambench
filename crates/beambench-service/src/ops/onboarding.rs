@@ -456,6 +456,50 @@ pub fn stage_galvo_review(
 ) -> ServiceResult<()> {
     let record = galvo_setup_record(ctx)?
         .ok_or_else(|| ServiceError::invalid_input("Run galvo laser setup first."))?;
+    stage_galvo_record(ctx, dossier, record)
+}
+
+/// Only include the selected JCZ board, or an unambiguous single board.
+/// An absent or ambiguous board still permits a model-only report.
+pub fn stage_jcz_review(
+    ctx: &ServiceContext,
+    dossier: OnboardingDossierInput,
+    port: &str,
+) -> ServiceResult<Option<LaserFingerprint>> {
+    let mut boards = super::usb_identity_diagnostics::current_listing()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|b| {
+            b.vendor_id == 0x9588
+                && matches!(b.product_id, 0x9899 | 0x9980)
+                && (port.is_empty() || port == b.port_path())
+        });
+    let mut record = GalvoSetupRecord {
+        outcome: "JCZ setup".into(),
+        ..Default::default()
+    };
+    if let (Some(mut board), None) = (boards.next(), boards.next()) {
+        board.device_version = None;
+        record.findings.push(board.summary_line());
+        record.fingerprint = Some(LaserFingerprint {
+            key: format!("usb:9588:{:04x}", board.product_id),
+            transport: FingerprintTransport::RawUsb,
+            vendor_id: Some(board.vendor_id),
+            product_id: Some(board.product_id),
+            generic_bridge: false,
+            reply_signature: None,
+        });
+    }
+    let fingerprint = record.fingerprint.clone();
+    stage_galvo_record(ctx, dossier, record)?;
+    Ok(fingerprint)
+}
+
+fn stage_galvo_record(
+    ctx: &ServiceContext,
+    dossier: OnboardingDossierInput,
+    record: GalvoSetupRecord,
+) -> ServiceResult<()> {
     *ctx.onboarding_session
         .lock()
         .map_err(|e| lock_err("onboarding_session", e))? = Some(OnboardingSessionState {
@@ -756,6 +800,13 @@ fn scrubbed_reply(step: &OnboardingProbeStep) -> serde_json::Value {
 /// Local preview only. An explicit request can open the one selected USB
 /// device to read cached descriptors. Never claim an interface or send data.
 pub fn discovery_details(ctx: &ServiceContext) -> ServiceResult<serde_json::Value> {
+    discovery_details_with(ctx, || nusb::list_devices().wait().ok())
+}
+
+fn discovery_details_with<I: Iterator<Item = nusb::DeviceInfo>>(
+    ctx: &ServiceContext,
+    list: impl FnOnce() -> Option<I>,
+) -> ServiceResult<serde_json::Value> {
     ensure_no_active_job(ctx)?;
     let (revision, mut details, selected, instances) = {
         let guard = ctx
@@ -782,33 +833,41 @@ pub fn discovery_details(ctx: &ServiceContext) -> ServiceResult<serde_json::Valu
         )
     };
     if let Some(d) = selected {
-        let info = nusb::list_devices()
-            .wait()
-            .map_err(|_| scan_failed())?
-            .find(|info| {
+        // A user may disconnect the laser before reviewing the recorded
+        // replies. Never substitute a new device on the same port.
+        let info = list().and_then(|mut devices| {
+            devices.find(|info| {
                 info.vendor_id() == d.vendor_id
                     && info.product_id() == d.product_id
                     && usb_bus_id(info) == d.bus_id
                     && usb_port_numbers(info) == d.port_numbers
                     && instances.contains(&UsbInstance::from_info(info))
             })
-            .ok_or_else(stale_scan)?;
-        let mut endpoints = Vec::new();
-        if let Ok(device) = info.open().wait()
-            && let Ok(config) = device.active_configuration()
-        {
-            for interface in config.interface_alt_settings() {
-                for ep in interface
-                    .endpoints()
-                    .take(64usize.saturating_sub(endpoints.len()))
-                {
-                    endpoints.push(json!({"interface":interface.interface_number(), "alternate":interface.alternate_setting(),
+        });
+        if let Some(info) = info {
+            let mut endpoints = Vec::new();
+            if let Ok(device) = info.open().wait()
+                && let Ok(config) = device.active_configuration()
+            {
+                for interface in config.interface_alt_settings() {
+                    for ep in interface
+                        .endpoints()
+                        .take(64usize.saturating_sub(endpoints.len()))
+                    {
+                        endpoints.push(json!({"interface":interface.interface_number(), "alternate":interface.alternate_setting(),
                         "address":ep.address(), "direction":format!("{:?}",ep.direction()),
                         "transfer_type":format!("{:?}",ep.transfer_type()),"wMaxPacketSize":ep.max_packet_size_raw()}));
+                    }
                 }
             }
+            details["usb"] = json!({"vendor_id":d.vendor_id,"product_id":d.product_id,"bcdDevice":info.device_version(),"endpoints":endpoints});
+        } else if details["serial"].as_array().is_none_or(Vec::is_empty)
+            && details["grbl_settings"]
+                .as_array()
+                .is_none_or(Vec::is_empty)
+        {
+            return Err(stale_scan());
         }
-        details["usb"] = json!({"vendor_id":d.vendor_id,"product_id":d.product_id,"bcdDevice":info.device_version(),"endpoints":endpoints});
     }
     if ctx
         .onboarding_session
@@ -2333,6 +2392,39 @@ mod tests {
         let triage = capture_attached_and_triage_with(&ctx, &enumerator).unwrap();
         assert_eq!(triage.tier, OnboardingTier::NoDeviceDetected);
         assert!(triage.fingerprint.is_none());
+    }
+
+    #[test]
+    fn unplugging_usb_does_not_discard_recorded_serial_details() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        let after = HardwareSnapshot {
+            usb_devices: vec![sample_usb(0x1234, 0x5678, 255, "Controller", 1)],
+            ..Default::default()
+        };
+        let en = FixedEnumerator::new([HardwareSnapshot::default(), after]);
+        capture_baseline_with(&ctx, &en).unwrap();
+        capture_attached_and_triage_with(&ctx, &en).unwrap();
+        let preview = || discovery_details_with(&ctx, || Some(std::iter::empty()));
+        assert!(preview().is_err());
+        {
+            let mut guard = ctx.onboarding_session.lock().unwrap();
+            let s = guard.as_mut().unwrap();
+            s.settings_lines = vec!["$100=42".into()];
+            s.triage
+                .as_mut()
+                .unwrap()
+                .probe_transcript
+                .push(classify_probe_reply(
+                    115200,
+                    "$I",
+                    b"[OPT:V,15,128]",
+                    |_| true,
+                ));
+        }
+        let details = preview().unwrap();
+        assert!(details.get("usb").is_none());
+        assert_eq!(details["serial"][0]["reply_printable"], "[OPT:V,15,128]");
+        assert_eq!(details["grbl_settings"][0], "$100=42");
     }
 
     #[test]

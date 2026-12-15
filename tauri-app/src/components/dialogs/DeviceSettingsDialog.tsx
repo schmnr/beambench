@@ -897,6 +897,7 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
           fieldWidthMm={activeProfile?.bed_width_mm ?? 0}
           fieldHeightMm={activeProfile?.bed_height_mm ?? 0}
           needsFirmware={selectedJczDevice?.needs_firmware === true}
+          usbPath={selectedJczDevice && `${selectedJczDevice.bus_id} / ${selectedJczDevice.port_numbers.join('.')}`}
           disabled={isConnected || connectionPending || loading}
         />
       )}

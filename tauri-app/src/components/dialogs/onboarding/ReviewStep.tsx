@@ -188,7 +188,8 @@ export function ReviewStep() {
         {galvoReview ? <>
           <TextInput label={t('dialog.onboarding.field_brand_model')} value={dossier.brand_and_model}
             maxLength={200} disabled={!!busyAction} onChange={brand_and_model => { updateDossier({brand_and_model}); setPreviewOpen(false); }} />
-          <TextArea label={t('dialog.onboarding.field_notes')} value={dossier.notes} rows={3}
+          {invalidName && <p className="text-hint text-bb-warning-fg">{t('dialog.onboarding.validation_model_required')}</p>}
+          <TextArea label={t('dialog.onboarding.field_notes')} value={dossier.notes} rows={3} maxLength={8000}
             disabled={!!busyAction} onChange={notes => { updateDossier({notes}); setPreviewOpen(false); }} />
         </> : <div className="font-semibold">{dossier.brand_and_model}</div>}
         <div className="text-bb-text-muted">
@@ -280,7 +281,7 @@ export function ReviewStep() {
           disabled={busyAction !== null}
           onClick={() => goToStep('dossier')}
         >
-          {t('dialog.onboarding.back_button')}
+          {galvoReview ? t('dialog.onboarding.evidence.moreDetails') : t('dialog.onboarding.back_button')}
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button

@@ -1665,7 +1665,6 @@
         "findNetwork": "Lasers in dit netwerk zoeken",
         "noNetwork": "Geen laser meldt zijn adres. De modelnaam volstaat.",
         "fullReady": "Controleer voor verzending op privégegevens en ontwerpen.",
-        "sendBundle": "Rapport en geselecteerde opnamen verzenden",
         "bundleReceived": "Rapport en geselecteerde gegevens ontvangen en gecontroleerd.",
         "moreDetails": "Voeg optionele controller en software details toe",
         "counts_lanData": "{count} netwerk payloads · {incoming} aankomt · {bytes} bytes",

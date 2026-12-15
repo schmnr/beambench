@@ -1665,7 +1665,6 @@
         "findNetwork": "네트워크에서 레이저 찾기",
         "noNetwork": "주소를 알린 레이저가 없습니다. 모델명만 보내도 됩니다.",
         "fullReady": "보내기 전에 개인 정보와 도면이 있는지 확인하세요.",
-        "sendBundle": "보고서와 선택한 기록 보내기",
         "bundleReceived": "보고서와 선택한 데이터를 수신하고 검증했습니다.",
         "moreDetails": "선택 컨트롤러 및 소프트웨어 세부 사항 추가",
         "counts_lanData": "{count} 네트워크 지불 · {incoming} 도착 · {bytes} 바이트",

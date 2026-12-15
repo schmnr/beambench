@@ -1665,7 +1665,6 @@
         "findNetwork": "Buscar lasers nesta rede",
         "noNetwork": "Nenhum laser anunciou o endereço. Basta informar o modelo.",
         "fullReady": "Verifique se há dados privados ou desenhos antes de enviar.",
-        "sendBundle": "Enviar relatório e gravações selecionadas",
         "bundleReceived": "Relatório e dados selecionados recebidos e verificados.",
         "moreDetails": "Adicionar controlador opcional e detalhes de software",
         "counts_lanData": "{count} Redes de Pagamentos · {incoming} chegando · {bytes} bytes",

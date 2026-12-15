@@ -92,12 +92,17 @@ export function useAutoStart(canStart: boolean, start: (valid: () => boolean) =>
     const cancel = () => {
       if (current()) useAutoStartStore.getState().stop(true);
     };
-    const obstructed = () => !document.hasFocus() || document.hidden || document.querySelector('dialog[open], [aria-modal="true"], [role="alertdialog"]');
+    let starting = false;
+    const obstructed = () => !document.hasFocus() || document.hidden || !!document.querySelector(
+      starting
+        ? 'dialog[open], [aria-modal="true"]:not([aria-labelledby="preview-generation-title"]), [role="alertdialog"]'
+        : 'dialog[open], [aria-modal="true"], [role="alertdialog"]',
+    );
     const ready = () => {
       const machine = useMachineStore.getState();
       return machine.activeProfileId === profileId && machine.sessionState === 'ready'
         && machine.machineStatus?.run_state === 'idle' && machine.capabilities?.can_run_job
-        && machine.activeJobPurpose !== 'frame' && machine.emergencyStopGeneration === stopCount;
+        && machine.bslFrame === null && machine.activeJobPurpose !== 'frame' && machine.emergencyStopGeneration === stopCount;
     };
     const valid = () => current() && useAutoStartStore.getState().enabled
       && !!ready() && !obstructed() && !aSerialIsDone();
@@ -106,12 +111,11 @@ export function useAutoStart(canStart: boolean, start: (valid: () => boolean) =>
     // once idle, and never resume a countdown interrupted by an interlock.
     const finishing = () => {
       const machine = useMachineStore.getState();
-      return machine.jobProgress?.state === 'completed' && machine.activeJobPurpose !== 'frame'
+      return machine.jobProgress?.state === 'completed' && machine.bslFrame === null && machine.activeJobPurpose !== 'frame'
         && machine.activeProfileId === profileId && machine.emergencyStopGeneration === stopCount
         && (machine.sessionState === 'running' || machine.sessionState === 'ready')
         && (machine.machineStatus?.run_state === 'run' || machine.machineStatus?.run_state === 'idle');
     };
-    let starting = false;
     let waiting = !ready() && finishing();
     const deadline = Date.now() + 3000;
     const unsubscribe = useMachineStore.subscribe(() => {

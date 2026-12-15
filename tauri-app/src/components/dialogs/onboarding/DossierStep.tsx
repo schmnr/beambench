@@ -76,7 +76,7 @@ export function DossierStep() {
       >
         <TextInput
           label={t('dialog.onboarding.field_brand_model')}
-          value={dossier.brand_and_model}
+          maxLength={200} value={dossier.brand_and_model}
           onChange={(value) => {
             setModelError(null);
             updateDossier({ brand_and_model: value });
@@ -95,12 +95,12 @@ export function DossierStep() {
         </Button>
       </div>}
 
-      <details className="space-y-3">
+      <details className="space-y-3" open={galvoReview || undefined}>
         <summary className="cursor-pointer">{t('dialog.onboarding.evidence.moreDetails')}</summary>
       <Field label={t('dialog.onboarding.field_laser_sources')}>
         <TextInput
           label={t('dialog.onboarding.field_laser_sources')}
-          value={dossier.laser_sources}
+          maxLength={300} value={dossier.laser_sources}
           onChange={(value) => updateDossier({ laser_sources: value })}
           placeholder={t('dialog.onboarding.field_laser_sources_placeholder')}
           inputWidthClassName="w-64"
@@ -163,7 +163,7 @@ export function DossierStep() {
         <TextInput
           label={t('dialog.onboarding.field_manual_url')}
           type="url"
-          value={dossier.manual_url ?? ''}
+          maxLength={1024} value={dossier.manual_url ?? ''}
           onChange={(value) =>
             updateDossier({ manual_url: value.trim() ? value : null })
           }
@@ -179,7 +179,7 @@ export function DossierStep() {
         <TextInput
           label={t('dialog.onboarding.field_optional_email')}
           type="email"
-          value={replyToEmail}
+          maxLength={320} value={replyToEmail}
           onChange={setReplyToEmail}
           placeholder={t('dialog.onboarding.field_optional_email_placeholder')}
           inputWidthClassName="w-64"
@@ -198,23 +198,22 @@ export function DossierStep() {
       <TextArea
         label={t('dialog.onboarding.field_notes')}
         rows={3}
-        value={dossier.notes}
+        maxLength={8000} value={dossier.notes}
         onChange={(value) => updateDossier({ notes: value })}
         placeholder={t('dialog.onboarding.field_notes_placeholder')}
       />
 
       <div className="flex justify-between pt-2">
-        <Button
+        {!galvoReview && <Button
           tone="default"
           disabled={busy}
           onClick={() => {
             saveDimensions();
-            // A galvo review has no scan to go back to.
-            goToStep(galvoReview ? 'review' : networkOnly || manual ? 'scan' : 'found');
+            goToStep(networkOnly || manual ? 'scan' : 'found');
           }}
         >
           {t('dialog.onboarding.back_button')}
-        </Button>
+        </Button>}
         <Button
           tone="primary"
           busy={busy}

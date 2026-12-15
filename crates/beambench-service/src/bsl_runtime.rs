@@ -314,6 +314,11 @@ fn read_board_files_with(
         drop(handle);
         return read(selected);
     };
+    if selected.is_some_and(|port| port != session.port_path) {
+        // A read on a separate USB interface must never delay Stop on this one.
+        drop(handle);
+        return read(selected);
+    }
     session.reap_wait();
     if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
     {
@@ -588,18 +593,13 @@ impl BslStatusSession {
         }
     }
 
-    /// Stop the job. A focus lift it lowered may still come back up.
-    pub(crate) fn stop(&mut self) -> Result<(), String> {
-        self.stop_with(false)
-    }
-
     /// Stop everything, a returning focus lift included: Emergency Stop and
     /// disconnect. Returns only once the controller is confirmed idle.
     pub(crate) fn stop_now(&mut self) -> Result<(), String> {
-        self.stop_with(true)
+        self.stop_with(true).map(|_| ())
     }
 
-    fn stop_with(&mut self, everything: bool) -> Result<(), String> {
+    fn stop_with(&mut self, everything: bool) -> Result<Asked, String> {
         self.previous_inputs = None;
         self.cover_trial = None;
         self.board = None;
@@ -609,14 +609,14 @@ impl BslStatusSession {
                 // idle and the laser off. Its worker keeps the connection
                 // while it brings the focus lift back up.
                 self.marking_started = false;
-                return Ok(());
+                return Ok(Asked::LiftReturning);
             }
             if let Some(idle) = wait.frame_idle.as_ref().and_then(|rx| rx.try_recv().ok()) {
                 self.wait = None;
                 self.live_frame = None;
                 self.board = Some(idle);
                 self.last_read = Instant::now();
-                return Ok(());
+                return Ok(Asked::Released);
             }
             self.wait = None;
             self.live_frame = None;
@@ -628,7 +628,7 @@ impl BslStatusSession {
         });
         self.marking_started = false;
         self.last_read = Instant::now();
-        Ok(())
+        Ok(Asked::Released)
     }
 }
 
@@ -637,6 +637,29 @@ mod tests {
     use super::*;
     use crate::runtime::MachineSessionHandle;
     use beambench_common::machine::{ControllerProductTier, DeviceCapabilities};
+
+    #[test]
+    fn reading_a_different_board_never_waits_on_the_marking_session() {
+        let ctx = crate::ServiceContext::new();
+        let idle = BoardStatus {
+            connected: true,
+            cache_ready: true,
+            free_4k_blocks: 255,
+            list_state: Some(ListState::Idle),
+        };
+        let mut session = BslStatusSession::from_board("a".into(), idle).unwrap();
+        session.marking_started = true;
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Bsl(session));
+        read_board_files_with(&ctx, Some("b"), |port| {
+            assert_eq!(port, Some("b"));
+            assert!(ctx.session.try_lock().is_ok());
+            Ok(vec![])
+        })
+        .unwrap();
+        for port in [None, Some("a")] {
+            assert!(read_board_files_with(&ctx, port, |_| panic!("active board")).is_err());
+        }
+    }
 
     #[test]
     fn reading_a_board_with_no_galvo_connection_leaves_the_connection_free() {

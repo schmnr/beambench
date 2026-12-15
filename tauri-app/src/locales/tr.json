@@ -1665,7 +1665,6 @@
         "findNetwork": "Ağdaki lazerleri bul",
         "noNetwork": "Hiçbir lazer adresini bildirmedi. Model adı yeterli.",
         "fullReady": "Göndermeden önce özel bilgileri ve çizimleri kontrol edin.",
-        "sendBundle": "Raporu ve seçili kayıtları gönder",
         "bundleReceived": "Rapor ve seçili veriler alındı ve doğrulandı.",
         "moreDetails": "Seçmeli kontrolör ve yazılım ayrıntıları ekleyin",
         "counts_lanData": "{count} Ağ Ücretleri · {incoming} Giriş · {bytes} baht",

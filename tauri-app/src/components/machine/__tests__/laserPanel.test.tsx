@@ -1564,6 +1564,33 @@ describe('starting the next part by itself', () => {
     expect(startJob).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])('allows its own preview progress but no other modal (other=%s)', async (other) => {
+    const { startJob, partDone } = countingDown(0);
+    let finish!: (ok: boolean) => void;
+    usePreviewStore.setState({ state: 'stale', generatePreview: () => new Promise<boolean>(resolve => { finish = resolve; }) });
+    render(<LaserPanel />);
+    partDone();
+    const overlay = render(<>
+      <div role="dialog" aria-modal="true" aria-labelledby="preview-generation-title" />
+      {other && <div role="dialog" aria-modal="true" />}
+    </>);
+    await act(async () => { await Promise.resolve(); finish(true); });
+    expect(startJob).toHaveBeenCalledTimes(other ? 0 : 1);
+    overlay.unmount();
+  });
+
+  it('cancels the countdown when BSL framing begins even briefly', () => {
+    const { startJob, partDone } = countingDown(60);
+    render(<LaserPanel />);
+    partDone();
+    act(() => {
+      useMachineStore.setState({ bslFrame: { id: 'test', projectId: 'job' } });
+      useMachineStore.setState({ bslFrame: null });
+    });
+    expect(useAutoStartStore.getState().enabled).toBe(false);
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
   it('does not run preflight if auto-start was disabled during preview', async () => {
     const { startJob, runPreflight, partDone } = countingDown(0);
     let finish!: (ok: boolean) => void;

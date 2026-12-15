@@ -1,3 +1,4 @@
+import { useAutoStartStore } from './autoStartStore';
 import * as firstUse from '../services/firstUse';
 import type { MachineRuntimeState } from '../types/machine';
 import { create } from 'zustand';
@@ -1233,6 +1234,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   setFrameNotice: (frameNotice) => set({ frameNotice }),
 
   startBslFrame: async (projectId) => {
+    useAutoStartStore.getState().stop(true);
     if (get().bslFrame) return;
     const frame = { id: crypto.randomUUID(), projectId };
     const mode = get().frameMode;

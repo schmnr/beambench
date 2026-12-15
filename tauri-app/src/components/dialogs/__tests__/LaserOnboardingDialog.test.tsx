@@ -23,6 +23,7 @@ vi.mock('../../../services/onboardingService', () => ({
     setExcludedDevices: vi.fn(),
     stageDossier: vi.fn(),
     stageGalvoReview: vi.fn(),
+    stageJczReview: vi.fn(),
     galvoSetup: vi.fn(),
     runSafeProbe: vi.fn(),
     rememberLaser: vi.fn(),
@@ -405,6 +406,15 @@ describe('LaserOnboardingDialog', () => {
     useOnboardingStore.setState({ step: 'sent', submittedReportId: 'RPT-1', remembered: true });
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
+  });
+
+  it('accepts a manual network address without enabling advanced capture', () => {
+    useOnboardingStore.setState({ step: 'dossier', networkOnly: true, advancedCapture: false });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    const input = screen.getByLabelText(/Local only · private IPv4/) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '192.168.1.2:88,99' } });
+    expect(input.value).toBe('192.168.1.2:88,99');
+    expect(useOnboardingStore.getState().advancedCapture).toBe(false);
   });
 
   it('lists only the steps the network path visits', () => {
@@ -1352,12 +1362,13 @@ describe('Send laser details from galvo setup', () => {
     expect(onboardingService.stageGalvoReview).toHaveBeenCalledTimes(2);
   });
 
-  it('Back and Continue keep the galvo record', async () => {
+  it('editing optional details keeps the galvo record', async () => {
     render(<OnboardingHost><SendDetails /></OnboardingHost>);
     await open();
     await screen.findByTestId('onboarding-review-step');
     const clears = vi.mocked(onboardingService.clearSession).mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add optional controller and software details' }));
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     await act(async () => { fireEvent.click(screen.getByTestId('onboarding-review-send-btn')); });
     expect(await screen.findByTestId('onboarding-review-step')).toBeTruthy();
     expect(onboardingService.stageDossier).toHaveBeenCalledOnce();
@@ -1365,15 +1376,17 @@ describe('Send laser details from galvo setup', () => {
     expect(screen.getByText('What galvo laser setup read from the laser is included.')).toBeTruthy();
   });
 
-  it("the dossier's Back returns to review in a galvo review", async () => {
-    render(<OnboardingHost><SendDetails /></OnboardingHost>);
-    await open();
-    await screen.findByTestId('onboarding-review-step');
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByTestId('onboarding-model-input')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByTestId('onboarding-review-step')).toBeTruthy();
-    expect(screen.queryByTestId('onboarding-found-step')).toBeNull();
+  it('opens JCZ review directly and remembers only the matched controller', async () => {
+    const jcz = { ...fingerprint, key: 'usb:9588:9899', vendor_id: 0x9588, product_id: 0x9899 };
+    vi.mocked(onboardingService.stageJczReview).mockResolvedValueOnce(jcz);
+    await useOnboardingStore.getState().startReview({ ...details, brand_and_model: '' }, null, '1 / 3');
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(screen.getByText('Enter the brand and model of your laser.')).toBeTruthy();
+    expect((screen.getByTestId('onboarding-submit-btn') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Brand and model'), { target: { value: 'My JCZ' } });
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(jcz, expect.objectContaining({brand_and_model:'My JCZ'}), true));
+    expect(onboardingService.stageGalvoReview).not.toHaveBeenCalled();
   });
 
   it('shows only the error when galvo setup has nothing to send', async () => {

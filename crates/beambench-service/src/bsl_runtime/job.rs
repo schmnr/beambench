@@ -341,8 +341,19 @@ impl BslRuntimeJob {
     }
 
     pub fn cancel(&mut self, session: &mut BslStatusSession) -> Result<JobProgress, String> {
-        session.stop()?;
-        let progress = self.tick();
+        let stopped = session.stop_with(false)?;
+        let mut progress = self.tick();
+        // The worker confirms marking has stopped before it starts returning
+        // the lift. Cancel can finish here without publishing a completion
+        // that could arm auto-start. The session still owns the lift worker.
+        if stopped == Asked::LiftReturning
+            && matches!(progress.state, JobState::Running | JobState::Paused)
+        {
+            self.pause.confirmed.store(false, Ordering::Release);
+            self.progress.state = JobState::Cancelled;
+            self.progress.estimated_remaining_secs = 0.0;
+            progress = self.progress();
+        }
         match progress.state {
             JobState::Cancelled | JobState::Completed => Ok(progress),
             _ => Err(progress
@@ -593,6 +604,40 @@ mod tests {
             },
         };
         (job, worker, requests)
+    }
+
+    #[test]
+    fn cancel_finishes_while_the_worker_is_returning_the_lift() {
+        let idle = BoardStatus {
+            connected: true,
+            cache_ready: true,
+            free_4k_blocks: 255,
+            list_state: Some(ListState::Idle),
+        };
+        let mut session = BslStatusSession::from_board("test".into(), idle).unwrap();
+        let (mut job, _worker, request) = running(true);
+        job.pause.confirmed.store(true, Ordering::Release);
+        let (_release, released) = mpsc::channel();
+        let returning = Arc::new(AtomicBool::new(false));
+        session.marking_started = true;
+        session.wait = Some(WaitOwner {
+            cancel: job.cancel.clone(),
+            released,
+            frame_idle: None,
+            busy: Arc::default(),
+            paused: Arc::default(),
+            returning_lift: Arc::clone(&returning),
+            leave_lift: Arc::default(),
+        });
+        let worker = std::thread::spawn(move || {
+            request.recv().unwrap();
+            returning.store(true, Ordering::Release);
+        });
+        assert_eq!(job.cancel(&mut session).unwrap().state, JobState::Cancelled);
+        worker.join().unwrap();
+        assert!(!session.marking_started);
+        assert!(session.wait.is_some());
+        assert!(!job.pause.confirmed.load(Ordering::Acquire));
     }
 
     #[test]

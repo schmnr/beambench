@@ -1665,7 +1665,6 @@
         "findNetwork": "Znajdź lasery w sieci",
         "noNetwork": "Żaden laser nie podał adresu. Wystarczy nazwa modelu.",
         "fullReady": "Przed wysłaniem sprawdź, czy nie ma prywatnych danych i rysunków.",
-        "sendBundle": "Wyślij raport i wybrane nagrania",
         "bundleReceived": "Odebrano i zweryfikowano raport oraz wybrane dane.",
         "moreDetails": "Dodaj opcjonalny sterownik i szczegóły oprogramowania",
         "counts_lanData": "{count} płatności sieciowych · {incoming} przybywa · {bytes} bajtów",

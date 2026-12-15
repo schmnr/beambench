@@ -1665,7 +1665,6 @@
         "findNetwork": "Lézerek keresése a hálózaton",
         "noNetwork": "Egy lézer sem közölte a címét. Elég a típus neve.",
         "fullReady": "Küldés előtt ellenőrizze a bizalmas adatokat és rajzokat.",
-        "sendBundle": "Jelentés és kiválasztott felvételek küldése",
         "bundleReceived": "A jelentés és a kiválasztott adatok megérkeztek és ellenőrizve lettek.",
         "moreDetails": "Add hozzá az opcionális vezérlő és a szoftver részleteit",
         "counts_lanData": "{count} hálózati fizetések · {incoming} érkezés · {bytes} db",

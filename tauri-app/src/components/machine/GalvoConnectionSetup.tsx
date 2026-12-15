@@ -36,6 +36,7 @@ export function GalvoConnectionSetup({
   fieldWidthMm,
   fieldHeightMm,
   needsFirmware,
+  usbPath = '',
   disabled = false,
 }: {
   options: GalvoConnectionOptions;
@@ -43,6 +44,7 @@ export function GalvoConnectionSetup({
   fieldWidthMm: number;
   fieldHeightMm: number;
   needsFirmware: boolean;
+  usbPath?: string;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
@@ -54,7 +56,7 @@ export function GalvoConnectionSetup({
     motion_kind: 'galvo',
     laser_sources: options.source_kind ?? '',
     workspace_mm: fieldWidthMm > 0 && fieldHeightMm > 0 ? [fieldWidthMm, fieldHeightMm] : null,
-  });
+  }, usbPath);
 
   const chooseCorrectionFile = async () => {
     const path = await open({
@@ -82,7 +84,7 @@ export function GalvoConnectionSetup({
       >
         {t('controller_choice.galvo_untested_notice')}
       </p>
-      <DialogButton disabled={disabled} onClick={reportLaser}>{t('dialog.device_settings.bsl_setup_send_details')}</DialogButton>
+      <DialogButton onClick={reportLaser}>{t('dialog.device_settings.bsl_setup_send_details')}</DialogButton>
       {needsFirmware && (
         <p
           role="alert"

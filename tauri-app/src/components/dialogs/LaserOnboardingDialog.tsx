@@ -25,7 +25,7 @@ type SetupHandler = (target: ControllerSetup) => void;
 
 const OnboardingContext = createContext<{
   active: boolean;
-  openJcz: (dossier: OnboardingDossierInput) => void;
+  openJcz: (dossier: OnboardingDossierInput, port: string) => void;
   open: (setup: SetupHandler, notice?: StartupNotice) => void;
   /** Opens the wizard on Review, to send what galvo laser setup read. */
   openReview: (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => void;
@@ -46,13 +46,9 @@ export function OnboardingHost({ children }: { children: ReactNode }) {
   const open = (setup: SetupHandler, notice?: StartupNotice) => {
     setRequest((current) => current ?? { setup, notice });
   };
-  const openJcz = (dossier: OnboardingDossierInput) => {
+  const openJcz = (dossier: OnboardingDossierInput, port: string) => {
     if (request) return;
-    const store = useOnboardingStore.getState();
-    store.reset();
-    store.manualReport();
-    store.updateDossier(dossier);
-    store.updateEvidence({ controller: 'JCZ', transport: 'usb' });
+    void useOnboardingStore.getState().startReview(dossier, null, port);
     setRequest({});
   };
   const openReview = (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => {

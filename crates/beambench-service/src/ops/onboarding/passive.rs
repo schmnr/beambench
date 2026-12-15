@@ -276,7 +276,7 @@ fn collect(
     let mut reported = None;
     // Allow time to review Windows elevation. The capture clock starts with data.
     let mut until = Instant::now() + Duration::from_secs(180);
-    let result = loop {
+    let result = 'capture: loop {
         let now = Instant::now();
         if now >= until || FINISH.load(Ordering::Acquire) {
             break Ok(());
@@ -292,7 +292,10 @@ fn collect(
                     let size =
                         u32::from_le_bytes(data[pos + 8..pos + 12].try_into().unwrap()) as usize;
                     let begin = pos + 16;
-                    if !(27..=LIMIT).contains(&size) || begin + size > data.len() {
+                    if !(27..=LIMIT).contains(&size) {
+                        break 'capture Err("Invalid USB capture record length.");
+                    }
+                    if begin + size > data.len() {
                         break;
                     }
                     let p = &data[begin..begin + size];
@@ -310,8 +313,6 @@ fn collect(
                     }
                 }
                 if data.len() == LIMIT || sent + received >= 8192 {
-                    // A cap can split a packet. Keep only whole records.
-                    data.truncate(pos);
                     break Ok(());
                 }
                 if reported.is_none_or(|t: Instant| t.elapsed() >= Duration::from_millis(450)) {
@@ -328,6 +329,13 @@ fn collect(
     let _ = child.kill();
     let _ = child.wait();
     result?;
+    finish_live_capture(data, pos)
+}
+
+fn finish_live_capture(mut data: Vec<u8>, pos: usize) -> Result<Vec<u8>, String> {
+    // Stop, timeout and the byte cap can all split the final pipe read.
+    // Only live capture may discard a partial tail. Imports stay strict.
+    data.truncate(pos);
     if data.len() <= 24 {
         return Err("No USB traffic arrived. Check Windows approval and the connection.".into());
     }
@@ -533,6 +541,17 @@ mod tests {
         }
         input
     }
+    #[test]
+    fn live_stop_keeps_complete_records_but_imports_stay_strict() {
+        let mut bytes = fixture();
+        let end = bytes.len() - 91;
+        bytes.pop();
+        assert!(decode(&bytes, 4, 7, false).is_err());
+        let live = finish_live_capture(bytes, end).unwrap();
+        assert_eq!(decode(&live, 4, 7, false).unwrap()["count"], 29);
+        assert!(finish_live_capture(fixture(), 24).is_err());
+    }
+
     #[test]
     fn bounded_samples() {
         let sample = decode(&fixture(), 4, 7, false).unwrap();

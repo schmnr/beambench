@@ -52,23 +52,7 @@ pub(super) fn read_with(
                 .map_err(|error| with_findings(error, &listed))
         }
     };
-    let board = selected_board(selected);
-    let mut draft = draft;
-    if let Some(mut identity) = board.clone() {
-        // The device revision belongs in the optional USB details.
-        identity.device_version = None;
-        let identity = [identity.summary_line()];
-        match &mut draft {
-            Ok(d) => d.findings.extend(identity),
-            Err(e) => *e = with_findings(e.clone(), &identity),
-        }
-    }
-    record_read_with(
-        ctx,
-        draft,
-        board_name(board.as_ref()),
-        &super::super::laser_catalog::current_catalog().galvo_facts,
-    )
+    record_read(ctx, draft, selected)
 }
 
 /// The board keeps each lens table under a fixed name. Settings that name
@@ -110,7 +94,7 @@ fn named_as_settings_say(mut files: Vec<BoardFile>) -> Vec<BoardFile> {
 }
 
 /// `error` with `first` in front of what it already noted.
-fn with_findings(mut error: ServiceError, first: &[String]) -> ServiceError {
+pub(super) fn with_findings(mut error: ServiceError, first: &[String]) -> ServiceError {
     let (message, mut notes) = findings::detach(&error.message);
     notes.findings.splice(0..0, first.iter().cloned());
     error.message = findings::attach(&message, &notes);

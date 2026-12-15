@@ -1665,7 +1665,6 @@
         "findNetwork": "Find lasere på netværket",
         "noNetwork": "Ingen laser oplyser sin adresse. Modelnavnet er nok.",
         "fullReady": "Se efter private data og tegninger før afsendelse.",
-        "sendBundle": "Send rapport og valgte optagelser",
         "bundleReceived": "Rapport og valgte data modtaget og bekræftet.",
         "moreDetails": "Tilføj valgfri kontroller og software detaljer",
         "counts_lanData": "{count} netværksforbindelser · {incoming} indrejse · {bytes} byte",

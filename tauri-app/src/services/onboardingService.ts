@@ -41,6 +41,9 @@ export const onboardingService = {
   /** What galvo laser setup last read, worked or failed; null before any read. */
   galvoSetup: () => invoke<GalvoSetupRecord | null>('onboarding_galvo_setup'),
 
+  stageJczReview: (dossier: OnboardingDossierInput, jczPort: string) =>
+    invoke<LaserFingerprint | null>('onboarding_stage_galvo_review', { dossier, jczPort }),
+
   stageGalvoReview: (dossier: OnboardingDossierInput) =>
     invoke<void>('onboarding_stage_galvo_review', { dossier }),
 

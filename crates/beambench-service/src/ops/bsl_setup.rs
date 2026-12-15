@@ -491,7 +491,7 @@ fn inspect_with(
             .or_else(|error| read_natively(&[reader.data_dir(root), root.to_owned()], Some(error))),
         None => read_natively(&[root.to_owned()], None),
     };
-    record_read(ctx, read)
+    record_read(ctx, read, None)
 }
 
 /// The first of `dirs` that holds a settings file, read by Beam Bench.
@@ -575,10 +575,20 @@ fn keep_record(ctx: &ServiceContext, record: GalvoSetupRecord) {
 /// not it could be read.
 fn record_read(
     ctx: &ServiceContext,
-    read: ServiceResult<BslSetupDraft>,
+    mut read: ServiceResult<BslSetupDraft>,
+    selected: Option<&str>,
 ) -> ServiceResult<BslSetupDraft> {
     let facts = super::laser_catalog::current_catalog().galvo_facts;
-    record_read_with(ctx, read, board_name(selected_board(None).as_ref()), &facts)
+    let mut board = selected_board(selected);
+    if let Some(identity) = &mut board {
+        identity.device_version = None;
+        let summary = [identity.summary_line()];
+        match &mut read {
+            Ok(d) => d.findings.extend(summary),
+            Err(e) => *e = board_read::with_findings(e.clone(), &summary),
+        }
+    }
+    record_read_with(ctx, read, board_name(board.as_ref()), &facts)
 }
 
 fn record_read_with(
@@ -960,7 +970,20 @@ fn install(
         ),
     };
     let dir = bsl_dir(id)?;
-    let backup = dir.with_extension("previous");
+    // Never delete or overwrite a backup left behind by an interrupted
+    // update. A separate path also avoids reusing a locked Windows directory.
+    let backup = dir.with_extension(format!("previous-{}", uuid::Uuid::new_v4()));
+    if let Some(saved) = previous.and_then(|p| p.galvo.as_ref()) {
+        galvo.pointer_offset_x_mm = saved.pointer_offset_x_mm;
+        galvo.pointer_offset_y_mm = saved.pointer_offset_y_mm;
+        galvo.mirror_distance_mm = saved.mirror_distance_mm;
+        galvo.timing = saved.timing;
+        if saved.cover_input_bit == galvo.cover_input_bit
+            && saved.cover_alarm_high == galvo.cover_alarm_high
+        {
+            galvo.cover_check_disabled = saved.cover_check_disabled;
+        }
+    }
     let field = match files {
         Some(files) => {
             let area = files.area;
@@ -968,6 +991,13 @@ fn install(
             let _ = fs::remove_dir_all(&staging);
             let staged = write_area(&staging, &files).and_then(|()| {
                 if previous.is_some() {
+                    for name in [HEIGHT_TABLE, CAMERA_CALIBRATION] {
+                        let old = dir.join(name);
+                        let new = staging.join(name);
+                        if !new.exists() && old.try_exists()? {
+                            fs::copy(old, new)?;
+                        }
+                    }
                     fs::rename(&dir, &backup).map_err(|e| {
                         ServiceError::persistence(format!(
                             "Keeping previous lens settings failed: {e}"
@@ -2005,6 +2035,29 @@ mod tests {
         let refuse = fact(3, GalvoFactEffect::Refuse { note: note.clone() });
         let first = apply_bsl_import(&ctx, draft.clone(), "My laser".into(), true).unwrap();
         let count = ctx.settings.lock().unwrap().machine_profiles.len();
+        let dir = bsl_dir(first.id).unwrap();
+        let stale = dir.with_extension("previous");
+        fs::create_dir(&stale).unwrap();
+        fs::write(stale.join("old"), "old").unwrap();
+        for name in [HEIGHT_TABLE, CAMERA_CALIBRATION] {
+            fs::write(dir.join(name), "saved calibration").unwrap();
+        }
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let old = settings
+                .machine_profiles
+                .iter_mut()
+                .find(|p| p.id == first.id)
+                .unwrap()
+                .galvo
+                .as_mut()
+                .unwrap();
+            old.pointer_offset_x_mm = 1.2;
+            old.pointer_offset_y_mm = 3.4;
+            old.timing.jump_delay_short_us = 432;
+            old.mirror_distance_mm = Some(255.0);
+            old.cover_check_disabled = true;
+        }
 
         let applied = apply_galvo_facts(&mut draft, &[refuse]);
 
@@ -2016,6 +2069,19 @@ mod tests {
         let updated = apply_bsl_import(&ctx, draft, "Refused".to_owned(), true).unwrap();
         assert_eq!(updated.id, first.id);
         assert_eq!(updated.name, first.name);
+        let galvo = updated.galvo.unwrap();
+        assert_eq!(galvo.pointer_offset_x_mm, 1.2);
+        assert_eq!(galvo.pointer_offset_y_mm, 3.4);
+        assert_eq!(galvo.timing.jump_delay_short_us, 432);
+        assert_eq!(galvo.mirror_distance_mm, Some(255.0));
+        assert!(galvo.cover_check_disabled);
+        for name in [HEIGHT_TABLE, CAMERA_CALIBRATION] {
+            assert_eq!(
+                fs::read_to_string(dir.join(name)).unwrap(),
+                "saved calibration"
+            );
+        }
+        assert!(stale.join("old").exists());
         assert_eq!(ctx.settings.lock().unwrap().machine_profiles.len(), count);
         assert!(!bsl_dir(first.id).unwrap().join(BLUE_LENS_MAP).exists());
     }

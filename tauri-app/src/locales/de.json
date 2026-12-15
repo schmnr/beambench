@@ -1665,7 +1665,6 @@
         "findNetwork": "Laser im Netzwerk suchen",
         "noNetwork": "Kein Laser meldet seine Adresse. Der Modellname genügt.",
         "fullReady": "Vor dem Senden auf vertrauliche Daten und Grafiken prüfen.",
-        "sendBundle": "Bericht und ausgewählte Aufzeichnungen senden",
         "bundleReceived": "Bericht und ausgewählte Daten wurden empfangen und geprüft.",
         "moreDetails": "Add optionale Controller und Software-Details",
         "counts_lanData": "{count} Netzwerke · {incoming} Eintritt · {bytes} Bute",
