@@ -12,6 +12,9 @@
   reported before, a galvo laser whose BSL board does not call itself
   SEA-LASER is no longer refused as a different laser. Bug reports and the
   command-line help describe any BSL galvo board, not only the Gweike G3's.
+- Galvo laser setup accepts a fiber laser whose laser type Beam Bench does
+  not know yet, as Experimental. Jobs set power and frequency only. Not yet
+  run on such a laser.
 - Galvo lasers published between releases appear in the machine preset list
   of Devices, and open galvo laser setup like the ACMER PM. They are
   Experimental, as every galvo laser that has not been tested here is.

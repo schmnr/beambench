@@ -165,6 +165,59 @@ impl SettingsReader for ReadOnce<'_> {
     }
 }
 
+/// A fiber of a type Beam Bench does not know: power and frequency only,
+/// with whatever the file holds for them. Returns the fields it copied, with
+/// their keys and units.
+fn standard_fiber_values(
+    s: &mut GalvoSource,
+    p: &Value,
+    unresolved: &mut Vec<String>,
+) -> ServiceResult<Vec<(&'static str, String, Option<&'static str>)>> {
+    let mut copied = Vec::new();
+    s.name = "Fiber".into();
+    s.pulse_widths_ns.clear();
+    s.g3_mo_timing = None;
+    // It has no MOPA pulse width to look for.
+    unresolved.retain(|field| field != "sources.fiber.pulse_widths_ns (hardware range)");
+    if let Some(map) = p.pointer("/laserParam/mopaPar/powerMap") {
+        s.fiber_power_map_percent = Some(value(map, "")?);
+        copied.push((
+            "fiber_power_map_percent",
+            "laserParam.mopaPar.powerMap".to_owned(),
+            Some("%"),
+        ));
+    }
+    match p.pointer("/lmcExtParam/laserExtPara/laserExtParaMOPA") {
+        Some(limits) => {
+            s.frequency_khz_min = value(limits, "/fMinPWMFreq")?;
+            s.frequency_khz_max = value(limits, "/fMaxPWMFreq")?;
+            if s.frequency_khz_min.is_finite()
+                && s.frequency_khz_max.is_finite()
+                && s.frequency_khz_min <= s.frequency_khz_max
+            {
+                s.default_frequency_khz = s
+                    .default_frequency_khz
+                    .clamp(s.frequency_khz_min, s.frequency_khz_max);
+            }
+            for (field, key) in [
+                ("frequency_khz_min", "fMinPWMFreq"),
+                ("frequency_khz_max", "fMaxPWMFreq"),
+            ] {
+                copied.push((
+                    field,
+                    format!("lmcExtParam.laserExtPara.laserExtParaMOPA.{key}"),
+                    Some("kHz"),
+                ));
+            }
+        }
+        None => unresolved.extend([
+            "sources.fiber.frequency_khz_min".to_owned(),
+            "sources.fiber.frequency_khz_max".to_owned(),
+        ]),
+    }
+    Ok(copied)
+}
+
 fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSetupDraft> {
     if !root.is_absolute() {
         return Err(fail("Select an absolute installation folder."));
@@ -202,11 +255,13 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
             return Err(fail("Expected one source record in each file."));
         };
         let mode: u32 = value(p, "/laserParam/laserType")?;
+        // MOPA fiber (3) and PWM diode (0) are known. Any other type is read
+        // as a standard fiber, which takes power and frequency only.
         let idx = match mode {
-            3 => 0,
             0 => 1,
-            _ => return Err(fail(format!("Unsupported laser mode {mode}."))),
+            _ => 0,
         };
+        let standard_fiber = !matches!(mode, 0 | 3);
         if areas[idx].is_some() {
             return Err(fail("Both files specify the same source."));
         }
@@ -235,7 +290,12 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         for pen in pens {
             let defaults = BslPenPulseDefaults {
                 pulse_width_us: value(pen, "/pulseWidth")?,
-                mopa_width_ns: value(pen, "/mopaPulse")?,
+                // A standard fiber has no MOPA width to save.
+                mopa_width_ns: if standard_fiber && pen.get("mopaPulse").is_none() {
+                    0
+                } else {
+                    value(pen, "/mopaPulse")?
+                },
             };
             if common.is_some_and(|previous| previous != defaults) {
                 return Err(fail(
@@ -256,7 +316,11 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
             "penPars.params[].mopaPulse",
             Some("ns"),
         );
-        if idx == 0 {
+        if standard_fiber {
+            for (field, key, unit) in standard_fiber_values(s, p, &mut draft.unresolved)? {
+                source_trace(field, &key, unit);
+            }
+        } else if idx == 0 {
             s.name = "MOPA fiber (red)".into();
             let m = &p["laserParam"]["mopaPar"];
             let limits = &p["lmcExtParam"]["laserExtPara"]["laserExtParaMOPA"];
@@ -843,6 +907,87 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn an_unknown_laser_type_is_read_as_an_experimental_standard_fiber() {
+        let mut doc = one(5, false, false);
+        doc["lmcPars"]["params"][0]["laserParam"]
+            .as_object_mut()
+            .unwrap()
+            .remove("mopaPar");
+        let draft = read(&[("lcsparam.cfg", doc)]).unwrap();
+
+        let [source] = draft.galvo.sources.as_slice() else {
+            panic!("expected one source: {:?}", draft.galvo.sources);
+        };
+        assert_eq!(
+            (source.id.as_str(), source.name.as_str(), source.kind),
+            ("fiber", "Fiber", GalvoSourceKind::Fiber)
+        );
+        assert_eq!(source.g3_laser_mode, Some(5));
+        assert!(source.pulse_widths_ns.is_empty());
+        assert!(source.g3_mo_timing.is_none());
+        assert!(source.fiber_power_map_percent.is_none());
+        assert_eq!(
+            (source.frequency_khz_min, source.frequency_khz_max),
+            (20.0, 400.0)
+        );
+        assert_eq!(source.g3_pen_pulses.unwrap().mopa_width_ns, 100);
+        assert!(
+            !draft
+                .unresolved
+                .iter()
+                .any(|field| field.starts_with("sources.fiber.")),
+            "{:?}",
+            draft.unresolved
+        );
+        draft.galvo.validate().unwrap();
+        // With its power curve, the curve is kept.
+        let draft = read(&[("lcsparam.cfg", one(5, false, false))]).unwrap();
+        assert!(draft.galvo.sources[0].fiber_power_map_percent.is_some());
+    }
+
+    #[test]
+    fn a_standard_fiber_without_frequency_limits_says_they_are_missing() {
+        let mut doc = one(1, false, false);
+        let record = &mut doc["lmcPars"]["params"][0];
+        record["lmcExtParam"]
+            .as_object_mut()
+            .unwrap()
+            .remove("laserExtPara");
+        doc["penPars"]["params"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("mopaPulse");
+        let draft = read(&[("lcsparam.cfg", doc)]).unwrap();
+
+        let source = &draft.galvo.sources[0];
+        let standard = GalvoSource::default();
+        assert_eq!(
+            (source.frequency_khz_min, source.frequency_khz_max),
+            (standard.frequency_khz_min, standard.frequency_khz_max)
+        );
+        assert_eq!(source.g3_pen_pulses.unwrap().mopa_width_ns, 0);
+        for field in [
+            "sources.fiber.frequency_khz_min",
+            "sources.fiber.frequency_khz_max",
+        ] {
+            assert!(
+                draft.unresolved.iter().any(|f| f == field),
+                "{:?}",
+                draft.unresolved
+            );
+        }
+        assert!(
+            !draft
+                .unresolved
+                .iter()
+                .any(|f| f.contains("pulse_widths_ns")),
+            "{:?}",
+            draft.unresolved
+        );
+        draft.galvo.validate().unwrap();
+    }
+
+    #[test]
     fn a_failure_carries_what_the_folder_held() {
         let notes = |error: ServiceError| {
             let (message, notes) = super::super::findings::detach(&error.message);
@@ -855,11 +1000,17 @@ pub(super) mod tests {
             "Reading the saved galvo setup: Both source records are required."
         );
         assert_eq!(found.last().unwrap(), "lcsparam_red.cfg: not there");
-        // A kind of source Beam Bench does not know is named in the notes.
-        let (message, found) = notes(read(&[("lcsparam.cfg", one(1, false, false))]).unwrap_err());
+        // A second file for the same source is named in the notes.
+        let (message, found) = notes(
+            read(&[
+                ("lcsparam.cfg", one(1, false, false)),
+                ("lcsparam_red.cfg", one(3, false, false)),
+            ])
+            .unwrap_err(),
+        );
         assert_eq!(
             message,
-            "Reading the saved galvo setup: Unsupported laser mode 1."
+            "Reading the saved galvo setup: Both files specify the same source."
         );
         assert!(found[1].contains("laser type 1"), "{found:?}");
         let (message, found) = notes(read(&[]).unwrap_err());

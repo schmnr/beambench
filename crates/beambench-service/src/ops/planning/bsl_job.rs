@@ -533,10 +533,17 @@ pub(in crate::ops) fn check_bsl_job_instructions(
         let startup = prepared.fiber_start_us();
         beambench_galvo::bsl::staging::validate_marking_job(&groups, startup)
             .map_err(ServiceError::invalid_input)?;
+        let standard_fiber = job.groups.iter().any(|group| {
+            group
+                .source_setup()
+                .is_ok_and(|source| source.is_standard_fiber())
+        });
         Ok(if startup.is_some() && groups.len() > 1 {
             "MOPA fiber lists with a focus lift move between them. Start and Stop require a controller acknowledgement for oscillator shutdown after every list."
         } else if startup.is_some() {
             "Single MOPA fiber group. Start and Stop require a controller acknowledgement for oscillator shutdown."
+        } else if standard_fiber {
+            "Fiber groups use a standard fiber, which takes power and frequency only. Any other group uses the PWM diode."
         } else {
             "All selected marking groups use the blue PWM diode."
         }.to_owned())
@@ -800,6 +807,69 @@ mod tests {
             ..Default::default()
         };
         (profile, area)
+    }
+
+    /// A fiber laser of a type Beam Bench does not know: power and
+    /// frequency, no MOPA width and no oscillator.
+    fn standard_fiber_bsl(dir: &std::path::Path) -> (MachineProfile, PathBuf) {
+        let (mut profile, area) = fiber_bsl(dir);
+        let fiber = &mut profile.galvo.as_mut().unwrap().sources[0];
+        fiber.g3_laser_mode = Some(5);
+        fiber.pulse_widths_ns.clear();
+        fiber.g3_pen_pulses = Some(BslPenPulseDefaults {
+            pulse_width_us: 1.,
+            mopa_width_ns: 0,
+        });
+        (profile, area)
+    }
+
+    fn standard_fiber_test(
+        profile: &MachineProfile,
+    ) -> (beambench_planner::ExecutionPlan, Project) {
+        use beambench_core::{MaterialTestSettings, QualityTestRequest};
+        let mut settings = MaterialTestSettings::default();
+        settings.sample_entry.speed_mm_min = 60_000.0;
+        let request = QualityTestRequest::Material(settings);
+        crate::ops::quality_test::offline_galvo_test(&request, profile)
+    }
+
+    #[test]
+    fn a_standard_fiber_test_job_marks_with_power_and_frequency_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let (profile, area) = standard_fiber_bsl(temp.path());
+        let (plan, project) = standard_fiber_test(&profile);
+
+        let (checks, prepared) =
+            check_bsl_job_instructions(&plan, &project, &profile, Some(area)).unwrap();
+
+        let sources = checks.marking_sources.unwrap();
+        assert!(sources.contains("standard fiber"), "{sources}");
+        assert!(prepared.job.fiber_oscillator.is_none());
+        checks.calibrated_staging.unwrap().unwrap();
+        let calls = &prepared.job.groups[0].operations;
+        assert!(
+            calls
+                .iter()
+                .any(|call| matches!(call, ListCall::NSetLaserPower { .. }))
+        );
+        assert!(calls.iter().all(|call| !matches!(
+            call,
+            ListCall::NSetLaserPulses { mopa_width_ns, .. } if *mopa_width_ns != 0
+        )));
+    }
+
+    #[test]
+    fn a_standard_fiber_without_a_power_curve_refuses_to_mark() {
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = standard_fiber_bsl(temp.path());
+        profile.galvo.as_mut().unwrap().sources[0].fiber_power_map_percent = None;
+        let (plan, project) = standard_fiber_test(&profile);
+
+        let refused = match check_bsl_job_instructions(&plan, &project, &profile, Some(area)) {
+            Err(error) => error.message,
+            Ok((checks, _)) => checks.marking_sources.unwrap_err().message,
+        };
+        assert!(refused.contains("power"), "{refused}");
     }
 
     #[test]

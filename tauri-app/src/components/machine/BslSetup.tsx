@@ -206,8 +206,11 @@ export function BslSetup({ onClose, onAdded, presetName }: {
   // Every Gweike G3 has two laser sources, a door input and a switch between the
   // sources, so settings without one of them are another laser's. So is a
   // laser whose board does not give the Gweike G3 board's name.
+  // A Gweike G3 has two sources, a door input and a switch, and saves only
+  // the MOPA fiber (3) and PWM diode (0) laser types.
   const bslSettings = !!draft && draft.galvo.sources.length > 1 &&
-    draft.galvo.cover_input_bit != null && draft.galvo.g3_source_selector != null;
+    draft.galvo.cover_input_bit != null && draft.galvo.g3_source_selector != null &&
+    draft.galvo.sources.every((source) => source.g3_laser_mode == null || source.g3_laser_mode === 0 || source.g3_laser_mode === 3);
   const isOtherLaser = !!presetName || (!!draft && !bslSettings) || !!found?.other_board;
   const name = typedName ?? presetName ?? (bslSettings && !isOtherLaser ? GWEIKE_G3_NAME : t(k('default_name')));
   const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);

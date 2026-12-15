@@ -862,11 +862,17 @@ pub fn apply_bsl_import(
     let shape = draft.shape.clone();
     let mut galvo = draft.galvo;
     // Every Gweike G3 has two sources, a door input and a switch between the
-    // sources, so a laser without one of them is another laser.
+    // sources, so a laser without one of them is another laser. So is one
+    // with a laser type other than its MOPA fiber (3) and PWM diode (0).
     galvo.other_bsl_machine = other_machine
         || draft.area.as_ref().is_some_and(BslAreaDrafts::is_single)
         || galvo.cover_input_bit.is_none()
-        || galvo.g3_source_selector.is_none();
+        || galvo.g3_source_selector.is_none()
+        || galvo.sources.iter().any(|source| {
+            source
+                .g3_laser_mode
+                .is_some_and(|mode| !matches!(mode, 0 | 3))
+        });
     galvo.g3_import = Some(BslImportRecord {
         schema_version: draft.schema_version,
         imported_at: Utc::now().to_rfc3339(),
@@ -1363,6 +1369,28 @@ mod tests {
 
             assert!(profile.galvo.unwrap().other_bsl_machine);
         }
+    }
+
+    #[test]
+    fn a_laser_with_an_unknown_laser_type_is_another_laser() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = draft(source.path());
+        // Two sources, a door input and a switch: only the type says it.
+        draft.galvo.g3_source_selector = Some(beambench_core::galvo::BslSourceSelector {
+            output_bit: 4,
+            active_high: false,
+        });
+        draft.galvo.sources[1].g3_laser_mode = Some(0);
+        let fiber = &mut draft.galvo.sources[0];
+        fiber.g3_laser_mode = Some(5);
+        fiber.g3_mo_timing = None;
+        fiber.pulse_widths_ns.clear();
+
+        let profile = apply_bsl_import(&ctx, draft, "Fiber".to_owned(), false).unwrap();
+
+        assert!(profile.galvo.unwrap().other_bsl_machine);
     }
 
     #[test]

@@ -693,9 +693,12 @@ What to expect:
 - A laser with two sources but no door input or no switch between its
   sources is saved as Experimental too. Without a switch, Beam Bench cannot
   choose a source, so its jobs stop with a message saying so.
-- Setup reads MOPA fiber and PWM diode sources. A laser with another kind of
-  source stops in setup with a message, and can still be added to connect for
-  status and Stop.
+- Setup reads MOPA fiber and PWM diode sources. A source of a laser type
+  Beam Bench does not know yet is read as a standard fiber: its jobs set
+  power and frequency only, with no pulse width. Such a laser is saved as
+  Experimental. This has not been run on such a laser. If its settings hold
+  no frequency limits or power curve, setup lists them as not found, and
+  jobs stop with a message until it has a power curve.
 - If the laser's settings name no door input, Beam Bench does not watch the
   door on that laser. Keep the enclosure closed and wear the right eyewear.
 - The lift, the work light and the switch between laser sources drive outputs
@@ -705,9 +708,9 @@ What to expect:
 
 Owners report that the Sculpfun G9, the Mecpow X1 and the Mr Carve M4 use this
 board. Each has a blue diode and an infrared laser. The project has not
-confirmed any of them. Setup reads MOPA fiber and PWM diode sources, so an
-infrared source of another kind may stop it. A bug report then says which
-kind it found.
+confirmed any of them. An infrared source of a laser type Beam Bench does
+not know is read as a standard fiber, as above. A bug report says which
+type it found.
 
 None of this has been run on a laser other than a Gweike G3. If something does not
 work, use **Help > Report a Bug...** and name the laser's make and model. The

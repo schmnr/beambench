@@ -224,6 +224,28 @@ it('treats two laser sources without a door input or switch as another laser', a
   }
 });
 
+it('calls a laser with an unknown laser type another laser', async () => {
+  // Made-up: a door input, a switch and two sources, but a fiber type that
+  // is neither the MOPA fiber (3) nor the PWM diode (0).
+  const [fiber, ...rest] = draft.galvo.sources;
+  const other: BslSetupDraft = {
+    ...draft,
+    galvo: { ...draft.galvo, sources: [{ ...fiber, g3_laser_mode: 5 }, ...rest] },
+  };
+  vi.mocked(machineService.inspectBslImport).mockResolvedValue(other);
+  vi.mocked(machineService.applyBslImport).mockResolvedValue(saved);
+  show({
+    import_supported: true, board_read_supported: false,
+    parameter_roots: [{ dir: 'C:\\settings', modified: null, sources: ['fiber', 'diode'] }],
+  });
+  await screen.findByTestId('bsl-setup-values');
+  expect(screen.getByText(/has been run on a Gweike G3 only/)).toBeTruthy();
+  expect(nameValue()).toBe('Galvo laser');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(machineService.applyBslImport).toHaveBeenLastCalledWith(other, 'Galvo laser', true);
+});
+
 it('reads the plugged-in laser, not saved settings, when it is not a Gweike G3', async () => {
   // Saved settings on this computer may be another laser's, such as a Gweike G3's.
   const one = { dir: 'C:\\settings', modified: null, sources: ['fiber', 'diode'] };
