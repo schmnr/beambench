@@ -359,6 +359,8 @@ export interface VariableTextSource {
   advanceBy?: number;
   autoAdvance?: boolean;
   totalCopies: number;
+  /** The last number of a serial that advances after each job. Unset: no end. */
+  last?: number | null;
 }
 
 export type VariableTextMode =
@@ -406,7 +408,16 @@ export type ObjectData =
   | { type: 'star'; points: number; bulge: number; ratio: number; dual_radius: boolean; ratio2: number | null; corner_radius: number; corner_radii: number[] }
   | { type: 'text'; content: string; font_family: string; font_size_mm: number; alignment: TextAlignment; alignment_v: TextAlignmentV; bold: boolean; italic: boolean; upper_case: boolean; welded: boolean; h_spacing: number; v_spacing: number; on_path: boolean; path_offset: number; distort: boolean; layout_mode: TextLayoutMode; rtl: boolean; bend_radius: number; transform_style: TextTransformStyle; transform_curve: number; circle_placement: TextCirclePlacement; max_width?: number | null; squeeze: boolean; ignore_empty_vars: boolean; resolved_font_source?: TextFontSource | null; resolved_font_key?: string | null; resolved_path_data?: string | null; missing_font: boolean; missing_glyphs?: string[]; guide_path_id?: string | null; variable_text?: VariableTextConfig }
   | { type: 'polygon'; sides: number; radius: number }
-  | { type: 'barcode'; barcode_type: BarcodeType; data: string; width: number; height: number; options?: BarcodeOptions }
+  | {
+    type: 'barcode';
+    barcode_type: BarcodeType;
+    /** With a serial setup this is its current value, kept by the backend. */
+    data: string;
+    width: number;
+    height: number;
+    options?: BarcodeOptions;
+    variable_text?: VariableTextConfig | null;
+  }
   | { type: 'group'; children: string[] }
   | { type: 'virtual_clone'; source_id: string };
 
@@ -638,6 +649,8 @@ export interface Project {
 export interface ProductionRun {
   parts_done: number;
   parts_wanted: number;
+  /** Laser time of the parts counted so far, in milliseconds. */
+  laser_ms?: number;
 }
 
 /**

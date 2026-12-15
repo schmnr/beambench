@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "四分位數",
       "qr_ecc_high": "高",
       "error_project_changed": "由於活動項目發生更改，條碼對話方塊已關閉。",
-      "error_layer_unavailable": "條碼對話方塊已關閉，因為其目標圖層不再可用。"
+      "error_layer_unavailable": "條碼對話方塊已關閉，因為其目標圖層不再可用。",
+      "serial_hint": "把 {field} 放在編號的位置。每完成一個工作後遞增。",
+      "serial": "序號"
     },
     "adjust_image": {
       "invert_display_help": "僅用於預覽。儲存的影像和雷射輸出不會改變。",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 表示不設目標。",
         "start_part": "開始第 {number} 件",
         "start_part_of": "開始第 {number} 件，共 {wanted} 件",
-        "next_value": "下一個：{text}"
+        "next_value": "下一個：{text}",
+        "last_number_reached": "已到達最後編號",
+        "laser_time": "雷射時間 {elapsed}",
+        "laser_time_left": "雷射時間 {elapsed}，大約還剩 {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "正在產生…",
       "generate_batch": "產生批次",
       "advance_after_job": "每次工作完成後遞增",
-      "next_number": "下一個編號"
+      "next_number": "下一個編號",
+      "stop_at_last": "在最後一個編號停止",
+      "last_number": "最後編號"
     },
     "measurement": {
       "object": "物件",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "請在同一行輸入型號名稱，最多 128 個字元。",
     "onboarding_draft_workspace": "請輸入工作區域各軸的尺寸，範圍為 20 至 3000 mm。",
     "onboarding_draft_power": "控制器未提供有效的最大功率值。",
-    "parts_wanted_invalid": "目標件數必須介於 0 到 1,000,000 之間。"
+    "parts_wanted_invalid": "目標件數必須介於 0 到 1,000,000 之間。",
+    "serial_range_done": "最後一個序號（{last}）已完成。請設定新的下一個編號或最後編號以繼續。"
   },
   "import": {
     "drop_to_import": "拖放檔案以匯入",

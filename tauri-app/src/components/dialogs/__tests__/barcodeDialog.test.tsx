@@ -46,6 +46,95 @@ describe('BarcodeDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
+  it('makes a barcode whose number steps after each completed job and switches Count parts on', async () => {
+    const add = vi.spyOn(useProjectStore.getState(), 'addObject').mockResolvedValue(makeProjectObject({ id: 'barcode-1', data: { type: 'barcode', barcode_type: 'qr_code', data: '', width: 10, height: 10 } }));
+    const setProductionRun = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project: makeProject({ layers: [makeLayer({ id: 'layer-1' })], objects: [] }), setProductionRun });
+    const onClose = vi.fn();
+    render(<BarcodeDialog layerId="layer-1" onClose={onClose} />);
+
+    const dataInput = screen.getByText('Data').closest('label')!.querySelector('input')!;
+    fireEvent.change(dataInput, { target: { value: 'SN-' } });
+    expect(screen.queryByTestId('barcode-next-number')).toBeNull();
+    fireEvent.click(screen.getByTestId('barcode-serial'));
+    // The number's place is added to the data for the user.
+    expect(dataInput.value).toBe('SN-{Serial}');
+    fireEvent.change(screen.getByTestId('barcode-next-number'), { target: { value: '100' } });
+    fireEvent.click(screen.getByTestId('stop-at-last'));
+    fireEvent.change(screen.getByTestId('last-number'), { target: { value: '150' } });
+
+    // Without the number's place there is nothing to step.
+    fireEvent.change(dataInput, { target: { value: 'SN-' } });
+    expect((screen.getByTestId('barcode-submit') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(dataInput, { target: { value: 'SN-{Serial}' } });
+    fireEvent.click(screen.getByTestId('barcode-submit'));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(add).toHaveBeenCalledWith(
+      'Barcode (QR Code)',
+      'layer-1',
+      expect.objectContaining({
+        type: 'barcode',
+        variable_text: expect.objectContaining({
+          template: 'SN-{Serial}',
+          mode: 'serial_number',
+          source: expect.objectContaining({ current: 100, start: 100, end: 100, autoAdvance: true, last: 150 }),
+        }),
+      }),
+      expect.any(Object),
+    );
+    expect(setProductionRun).toHaveBeenCalledWith(true, 0);
+  });
+
+  it('leaves a plain barcode without a serial setup and Count parts alone', async () => {
+    const add = vi.spyOn(useProjectStore.getState(), 'addObject').mockResolvedValue(makeProjectObject({ id: 'barcode-1', data: { type: 'barcode', barcode_type: 'qr_code', data: '', width: 10, height: 10 } }));
+    const setProductionRun = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ setProductionRun });
+    const onClose = vi.fn();
+    render(<BarcodeDialog layerId="layer-1" onClose={onClose} />);
+    fireEvent.change(screen.getByText('Data').closest('label')!.querySelector('input')!, { target: { value: 'plain' } });
+    fireEvent.click(screen.getByTestId('barcode-submit'));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(add.mock.calls[0][2]).not.toHaveProperty('variable_text');
+    expect(setProductionRun).not.toHaveBeenCalled();
+  });
+
+  it('changes the number of the selected serial barcode instead of making a new one', async () => {
+    const serial = {
+      template: 'SN-{Serial}', mode: 'serial_number' as const, offset: 0,
+      source: { csvPath: null, csvData: [], fieldDefaults: { _serial_padding: '3' }, current: 8, start: 8, end: 8, advanceBy: 1, autoAdvance: true, totalCopies: 1 },
+    };
+    const barcode = makeProjectObject({ id: 'code', data: { type: 'barcode', barcode_type: 'code128', data: 'SN-008', width: 40, height: 15, variable_text: serial } });
+    const update = vi.fn().mockResolvedValue(true);
+    const add = vi.fn();
+    useProjectStore.setState({
+      project: makeProject({ layers: [makeLayer({ id: 'layer-1' })], objects: [barcode] }),
+      selectedObjectIds: ['code'],
+      updateObjectData: update,
+      addObject: add,
+    });
+    const onClose = vi.fn();
+    render(<BarcodeDialog layerId="layer-1" onClose={onClose} />);
+
+    expect((screen.getByTestId('barcode-next-number') as HTMLInputElement).value).toBe('8');
+    // An existing barcode is resized on the canvas, not here.
+    expect(screen.queryByText('Width (mm)')).toBeNull();
+    fireEvent.change(screen.getByTestId('barcode-next-number'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(add).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith('code', expect.objectContaining({
+      type: 'barcode',
+      barcode_type: 'code128',
+      width: 40,
+      variable_text: expect.objectContaining({
+        template: 'SN-{Serial}',
+        source: expect.objectContaining({ current: 5, fieldDefaults: { _serial_padding: '3' } }),
+      }),
+    }));
+  });
+
   it('stays open when barcode creation fails', async () => {
     const spy = vi.spyOn(useProjectStore.getState(), 'addObject').mockResolvedValue(null);
     const onClose = vi.fn();

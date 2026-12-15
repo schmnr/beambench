@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Quartile",
       "qr_ecc_high": "Alto",
       "error_project_changed": "La finestra di dialogo del codice a barre è stata chiusa perché il progetto attivo è cambiato.",
-      "error_layer_unavailable": "La finestra di dialogo del codice a barre è chiusa perché il suo livello di destinazione non è più disponibile."
+      "error_layer_unavailable": "La finestra di dialogo del codice a barre è chiusa perché il suo livello di destinazione non è più disponibile.",
+      "serial_hint": "Metti {field} dove va il numero. Avanza dopo ogni lavoro completato.",
+      "serial": "Numero di serie"
     },
     "adjust_image": {
       "invert_display_help": "Solo anteprima. L’immagine salvata e l’uscita laser non vengono modificate.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 significa nessun obiettivo.",
         "start_part": "Avvia pezzo {number}",
         "start_part_of": "Avvia pezzo {number} di {wanted}",
-        "next_value": "Successivo: {text}"
+        "next_value": "Successivo: {text}",
+        "last_number_reached": "Ultimo numero raggiunto",
+        "laser_time": "Tempo laser {elapsed}",
+        "laser_time_left": "Tempo laser {elapsed}, circa {remaining} rimanenti"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Generazione…",
       "generate_batch": "Genera batch",
       "advance_after_job": "Avanza dopo ogni lavoro completato",
-      "next_number": "Numero successivo"
+      "next_number": "Numero successivo",
+      "stop_at_last": "Fermati a un ultimo numero",
+      "last_number": "Ultimo numero"
     },
     "measurement": {
       "object": "Oggetto",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Inserisci il nome del modello su una sola riga di massimo 128 caratteri.",
     "onboarding_draft_workspace": "Inserisci una dimensione compresa tra 20 e 3000 mm per ciascun asse dell’area di lavoro.",
     "onboarding_draft_power": "Il controller non ha indicato un valore valido per la potenza massima.",
-    "parts_wanted_invalid": "I pezzi richiesti devono essere compresi tra 0 e 1.000.000."
+    "parts_wanted_invalid": "I pezzi richiesti devono essere compresi tra 0 e 1.000.000.",
+    "serial_range_done": "L’ultimo numero di serie ({last}) è stato completato. Imposta un nuovo numero successivo o un nuovo ultimo numero per continuare."
   },
   "import": {
     "drop_to_import": "Trascina i file da importare",

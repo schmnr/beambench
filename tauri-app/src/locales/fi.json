@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Kvartiili",
       "qr_ecc_high": "Korkea",
       "error_project_changed": "Viivakoodivalintaikkuna suljettiin, koska aktiivinen projekti muuttui.",
-      "error_layer_unavailable": "Viivakoodivalintaikkuna suljettiin, koska sen kohdetaso ei ole enää käytettävissä."
+      "error_layer_unavailable": "Viivakoodivalintaikkuna suljettiin, koska sen kohdetaso ei ole enää käytettävissä.",
+      "serial_hint": "Lisää {field} numeron paikalle. Se etenee jokaisen valmistuneen työn jälkeen.",
+      "serial": "Sarjanumero"
     },
     "adjust_image": {
       "invert_display_help": "Vain esikatselu. Tallennettu kuva ja laserin tulostus eivät muutu.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 tarkoittaa, ettei tavoitetta ole.",
         "start_part": "Aloita kappale {number}",
         "start_part_of": "Aloita kappale {number}/{wanted}",
-        "next_value": "Seuraava: {text}"
+        "next_value": "Seuraava: {text}",
+        "last_number_reached": "Viimeinen numero saavutettu",
+        "laser_time": "Laseraika {elapsed}",
+        "laser_time_left": "Laseraika {elapsed}, jäljellä noin {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Luodaan…",
       "generate_batch": "Luo erä",
       "advance_after_job": "Siirry eteenpäin jokaisen valmistuneen työn jälkeen",
-      "next_number": "Seuraava numero"
+      "next_number": "Seuraava numero",
+      "stop_at_last": "Pysähdy viimeiseen numeroon",
+      "last_number": "Viimeinen numero"
     },
     "measurement": {
       "object": "Objekti",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Anna mallin nimi yhdelle riville (enintään 128 merkkiä).",
     "onboarding_draft_workspace": "Anna työalueen mitaksi kummallakin akselilla 20–3000 mm.",
     "onboarding_draft_power": "Ohjain ei ilmoittanut kelvollista enimmäistehon arvoa.",
-    "parts_wanted_invalid": "Tavoitemäärän on oltava välillä 0–1 000 000."
+    "parts_wanted_invalid": "Tavoitemäärän on oltava välillä 0–1 000 000.",
+    "serial_range_done": "Viimeinen sarjanumero ({last}) on tehty. Aseta uusi seuraava numero tai viimeinen numero jatkaaksesi."
   },
   "import": {
     "drop_to_import": "Pudota tiedostot tuotavaksi",

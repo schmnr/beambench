@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Kwartiel",
       "qr_ecc_high": "Hoog",
       "error_project_changed": "Het streepjescodedialoogvenster is gesloten omdat het actieve project is gewijzigd.",
-      "error_layer_unavailable": "Het streepjescodedialoogvenster is gesloten omdat de doellaag ervan niet langer beschikbaar is."
+      "error_layer_unavailable": "Het streepjescodedialoogvenster is gesloten omdat de doellaag ervan niet langer beschikbaar is.",
+      "serial_hint": "Zet {field} op de plek van het nummer. Het telt door na elke voltooide taak.",
+      "serial": "Serienummer"
     },
     "adjust_image": {
       "invert_display_help": "Alleen voorvertoning. De opgeslagen afbeelding en laseruitvoer blijven ongewijzigd.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 betekent geen doel.",
         "start_part": "Start stuk {number}",
         "start_part_of": "Start stuk {number} van {wanted}",
-        "next_value": "Volgende: {text}"
+        "next_value": "Volgende: {text}",
+        "last_number_reached": "Laatste nummer bereikt",
+        "laser_time": "Lasertijd {elapsed}",
+        "laser_time_left": "Lasertijd {elapsed}, nog ongeveer {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Genereren…",
       "generate_batch": "Batch genereren",
       "advance_after_job": "Doortellen na elke voltooide taak",
-      "next_number": "Volgend nummer"
+      "next_number": "Volgend nummer",
+      "stop_at_last": "Stoppen bij een laatste nummer",
+      "last_number": "Laatste nummer"
     },
     "measurement": {
       "object": "Object",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Voer de modelnaam in op één regel van maximaal 128 tekens.",
     "onboarding_draft_workspace": "Geef voor elke as van het werkgebied een afmeting tussen 20 en 3000 mm op.",
     "onboarding_draft_power": "De controller heeft geen bruikbare waarde voor het maximale vermogen doorgegeven.",
-    "parts_wanted_invalid": "Het gewenste aantal moet tussen 0 en 1.000.000 liggen."
+    "parts_wanted_invalid": "Het gewenste aantal moet tussen 0 en 1.000.000 liggen.",
+    "serial_range_done": "Het laatste serienummer ({last}) is klaar. Stel een nieuw volgend nummer of laatste nummer in om door te gaan."
   },
   "import": {
     "drop_to_import": "Sleep bestanden om te importeren",

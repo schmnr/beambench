@@ -63,6 +63,36 @@ pub struct VariableTextSource {
     #[serde(default)]
     pub auto_advance: bool,
     pub total_copies: u64,
+    /// The last number of a run of serial numbers. When set, the number
+    /// steps without wrapping and jobs are refused once it has passed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<i64>,
+}
+
+impl VariableTextSource {
+    /// True once a number that advances after each job has passed its last
+    /// value: nothing is left to engrave.
+    pub fn range_done(&self) -> bool {
+        match self.last {
+            Some(last) if self.auto_advance => {
+                if self.advance_by < 0 {
+                    self.current < last
+                } else {
+                    self.current > last
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// The value after one more completed job.
+    pub fn next_after_job(&self) -> i64 {
+        if self.last.is_some() {
+            self.current.saturating_add(self.advance_by)
+        } else {
+            advance_sequence_value(self.current, self.start, self.end, self.advance_by)
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -88,6 +118,8 @@ struct VariableTextSourceSerde {
     current_row: Option<usize>,
     #[serde(default)]
     total_copies: Option<u64>,
+    #[serde(default)]
+    last: Option<i64>,
 }
 
 impl<'de> Deserialize<'de> for VariableTextSource {
@@ -135,6 +167,7 @@ impl<'de> Deserialize<'de> for VariableTextSource {
             advance_by: raw.advance_by.unwrap_or(legacy_advance),
             auto_advance: raw.auto_advance.unwrap_or(false),
             total_copies: raw.total_copies.unwrap_or(1),
+            last: raw.last,
         })
     }
 }
@@ -151,6 +184,7 @@ impl Default for VariableTextSource {
             advance_by: 1,
             auto_advance: false,
             total_copies: 1,
+            last: None,
         }
     }
 }
@@ -219,7 +253,12 @@ fn resolve_field(field_name: &str, source: &VariableTextSource, row: usize) -> S
             .get("_serial_padding")
             .and_then(|s| s.parse::<u8>().ok())
             .unwrap_or(1);
-        let value = wrap_sequence_value(source.current, source.start, source.end);
+        // A number with a last value counts straight up to it and past it.
+        let value = if source.last.is_some() {
+            source.current
+        } else {
+            wrap_sequence_value(source.current, source.start, source.end)
+        };
         return format_serial(value, padding);
     }
 
@@ -642,6 +681,7 @@ mod tests {
             advance_by: 1,
             auto_advance: false,
             total_copies: 10,
+            last: None,
         };
         let json = serde_json::to_string(&source).unwrap();
         let parsed: VariableTextSource = serde_json::from_str(&json).unwrap();
@@ -680,6 +720,57 @@ mod tests {
         assert_eq!(parsed.advance_by, 2);
         assert_eq!(parsed.current, 1);
         assert_eq!(parsed.end, 1);
+    }
+
+    #[test]
+    fn a_last_number_is_saved_only_when_set() {
+        let mut source = VariableTextSource::default();
+        let plain = serde_json::to_value(&source).unwrap();
+        assert!(plain.get("last").is_none(), "old files stay as they were");
+
+        source.last = Some(20);
+        let saved = serde_json::to_value(&source).unwrap();
+        assert_eq!(saved["last"], 20);
+        let reopened: VariableTextSource = serde_json::from_value(saved).unwrap();
+        assert_eq!(reopened.last, Some(20));
+    }
+
+    #[test]
+    fn a_serial_counts_up_to_its_last_number_and_is_then_done() {
+        let mut source = VariableTextSource {
+            current: 19,
+            start: 19,
+            end: 19,
+            auto_advance: true,
+            last: Some(20),
+            ..Default::default()
+        };
+        assert!(!source.range_done());
+        source.current = source.next_after_job();
+        assert_eq!(source.current, 20);
+        assert!(!source.range_done(), "the last number itself is engraved");
+        source.current = source.next_after_job();
+        assert_eq!(source.current, 21, "no wrap back to the start");
+        assert!(source.range_done());
+        assert_eq!(resolve_text("SN-{Serial}", &source, 0), "SN-21");
+
+        // Counting down stops below the last number.
+        source.advance_by = -5;
+        source.current = 10;
+        source.last = Some(5);
+        assert!(!source.range_done());
+        source.current = source.next_after_job();
+        assert!(!source.range_done());
+        source.current = source.next_after_job();
+        assert!(source.range_done());
+
+        // Without a last number, or when the number does not advance, a
+        // serial is never done.
+        source.last = None;
+        assert!(!source.range_done());
+        source.last = Some(5);
+        source.auto_advance = false;
+        assert!(!source.range_done());
     }
 
     #[test]

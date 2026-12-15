@@ -3,8 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { executeAppCommand } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
 import { variableTextService } from '../../services/variableTextService';
+import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
+import type { ObjectData } from '../../types/project';
 import type { VariableTextConfig } from '../../types/variableText';
+import { batchTime, formatClock } from '../../utils/batchTime';
+import { serialRangeDone } from '../../utils/variableText';
 import { Button } from '../shared/Button';
 import { NumberInput } from '../shared/NumberInput';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
@@ -12,35 +16,80 @@ import { ToggleSwitch } from '../shared/ToggleSwitch';
 /** The most parts a project can ask for. Mirrors `PARTS_WANTED_MAX` in the core crate. */
 export const PARTS_WANTED_MAX = 1_000_000;
 
+/** The setup of a text or barcode whose number advances after each completed job. */
+function advancingSetup(data: ObjectData): VariableTextConfig | null {
+  if (data.type !== 'text' && data.type !== 'barcode') return null;
+  return data.variable_text?.source.autoAdvance === true ? data.variable_text : null;
+}
+
+interface NextSerial {
+  objectId: string;
+  kind: 'text' | 'barcode';
+  /** What the next job engraves, for example "SN-0042". */
+  text: string;
+  /** The number has passed its last value: no job engraves it any more. */
+  done: boolean;
+}
+
 /**
- * What the next job engraves for the first text that advances after each
- * completed job, for example "SN-0042". Empty when no text advances.
+ * The first text or barcode that advances after each completed job, and what
+ * the next job engraves for it. Null when nothing advances.
  */
-function useNextSerialText(): { objectId: string; text: string } | null {
+function useNextSerial(): NextSerial | null {
   const objectId = useProjectStore((s) => s.project?.objects.find((object) => (
-    object.data.type === 'text' && object.data.variable_text?.source.autoAdvance === true
+    advancingSetup(object.data) !== null
   ))?.id ?? null);
   // The setup is taken by reference: the store replaces it only when it
   // changes, so nothing is compared or copied while the user drags or selects.
   const config = useProjectStore((s) => {
     const object = objectId ? s.project?.objects.find((entry) => entry.id === objectId) : undefined;
-    return object?.data.type === 'text' ? object.data.variable_text ?? null : null;
+    return object ? advancingSetup(object.data) : null;
+  });
+  // A barcode carries its current value as its data.
+  const barcodeData = useProjectStore((s) => {
+    const object = objectId ? s.project?.objects.find((entry) => entry.id === objectId) : undefined;
+    return object?.data.type === 'barcode' ? object.data.data : null;
   });
   const [resolved, setResolved] = useState<{ config: VariableTextConfig; text: string } | null>(null);
 
   useEffect(() => {
-    if (!objectId || !config) return;
+    if (!objectId || !config || barcodeData !== null) return;
     let active = true;
     void variableTextService
       .resolveVariableText(objectId, config, 0)
       .then((text) => { if (active) setResolved({ config, text }); })
       .catch(() => { if (active) setResolved(null); });
     return () => { active = false; };
-  }, [objectId, config]);
+  }, [objectId, config, barcodeData]);
 
-  return objectId && config && resolved?.config === config && resolved.text
-    ? { objectId, text: resolved.text }
-    : null;
+  if (!objectId || !config) return null;
+  const text = barcodeData ?? (resolved?.config === config ? resolved.text : '');
+  if (!text) return null;
+  return {
+    objectId,
+    kind: barcodeData !== null ? 'barcode' : 'text',
+    text,
+    done: serialRangeDone(config.source),
+  };
+}
+
+/** Laser time of the batch so far and, with a target, the time still to come. */
+function BatchTimeLine() {
+  const { t } = useTranslation();
+  const production = useProjectStore((s) => s.project?.production ?? null);
+  const jobProgress = useMachineStore((s) => s.jobProgress);
+  const time = production ? batchTime(production, jobProgress) : null;
+  if (!time) return null;
+  return (
+    <p className="text-hint text-bb-text-muted tabular-nums" role="status" data-testid="batch-time">
+      {time.remainingSecs === null
+        ? t('panels.machine.production.laser_time', { elapsed: formatClock(time.elapsedSecs) })
+        : t('panels.machine.production.laser_time_left', {
+          elapsed: formatClock(time.elapsedSecs),
+          remaining: formatClock(time.remainingSecs),
+        })}
+    </p>
+  );
 }
 
 /**
@@ -54,7 +103,7 @@ export function ProductionRunBox({ disabled = false }: { disabled?: boolean }) {
   const production = useProjectStore((s) => s.project?.production ?? null);
   const setProductionRun = useProjectStore((s) => s.setProductionRun);
   const resetPartsDone = useProjectStore((s) => s.resetPartsDone);
-  const nextSerial = useNextSerialText();
+  const nextSerial = useNextSerial();
 
   if (!hasProject) return null;
 
@@ -110,6 +159,7 @@ export function ProductionRunBox({ disabled = false }: { disabled?: boolean }) {
               {t('panels.machine.production.no_target_hint')}
             </p>
           )}
+          <BatchTimeLine />
         </>
       )}
       {nextSerial && (
@@ -119,12 +169,17 @@ export function ProductionRunBox({ disabled = false }: { disabled?: boolean }) {
           data-testid="next-serial"
           disabled={disabled}
           onClick={() => {
-            // Opens Personalize Text for this text, where the number is set.
+            // Opens the dialog where this number is set: Personalize Text
+            // for a text, the Barcode dialog for a barcode.
             useProjectStore.getState().selectObjects([nextSerial.objectId]);
-            void executeAppCommand(APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
+            void executeAppCommand(nextSerial.kind === 'barcode'
+              ? APP_COMMANDS.TOOLS_BARCODE
+              : APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
           }}
         >
-          {t('panels.machine.production.next_value', { text: nextSerial.text })}
+          {nextSerial.done
+            ? t('panels.machine.production.last_number_reached')
+            : t('panels.machine.production.next_value', { text: nextSerial.text })}
         </Button>
       )}
     </div>

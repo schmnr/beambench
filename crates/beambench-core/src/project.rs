@@ -96,6 +96,13 @@ pub struct ProductionRun {
     /// 0 means no target.
     #[serde(default)]
     pub parts_wanted: u32,
+    /// Laser time of the parts counted so far, in milliseconds.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub laser_ms: u64,
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
 }
 
 impl ProductionRun {
@@ -1683,6 +1690,7 @@ mod tests {
         project.production = Some(ProductionRun {
             parts_done: 3,
             parts_wanted: 20,
+            laser_ms: 0,
         });
         let value = project.document_value().unwrap();
         assert_eq!(value["production"]["parts_done"], 3);

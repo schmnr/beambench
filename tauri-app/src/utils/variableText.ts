@@ -17,6 +17,13 @@ export function defaultVariableTextSource(): VariableTextSource {
   };
 }
 
+/** True once a number that stops at a last value has passed it. */
+export function serialRangeDone(source: VariableTextSource): boolean {
+  if (!source.autoAdvance || source.last === null || source.last === undefined) return false;
+  const current = source.current ?? 1;
+  return (source.advanceBy ?? 1) < 0 ? current < source.last : current > source.last;
+}
+
 export function templateHasVariableText(text: string): boolean {
   return /\{(Serial(?::[^}]*)?|Const:[^}]+|Date(?::[^}]*)?|CSV:[^}]+|Cut:[^}]+)\}/.test(text);
 }

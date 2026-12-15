@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "四分位数",
       "qr_ecc_high": "高",
       "error_project_changed": "アクティブなプロジェクトが変更されたため、バーコード ダイアログが閉じました。",
-      "error_layer_unavailable": "ターゲット レイヤが使用できないため、バーコード ダイアログが閉じました。"
+      "error_layer_unavailable": "ターゲット レイヤが使用できないため、バーコード ダイアログが閉じました。",
+      "serial_hint": "番号を入れたい位置に {field} を置きます。ジョブが完了するたびに進みます。",
+      "serial": "シリアル番号"
     },
     "adjust_image": {
       "invert_display_help": "プレビューのみです。保存された画像とレーザー出力は変更されません。",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 は目標なしを意味します。",
         "start_part": "{number} 個目を開始",
         "start_part_of": "{wanted} 個中 {number} 個目を開始",
-        "next_value": "次: {text}"
+        "next_value": "次: {text}",
+        "last_number_reached": "最後の番号に達しました",
+        "laser_time": "レーザー時間 {elapsed}",
+        "laser_time_left": "レーザー時間 {elapsed}、残り約 {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "生成中…",
       "generate_batch": "バッチを生成",
       "advance_after_job": "ジョブが完了するたびに進める",
-      "next_number": "次の番号"
+      "next_number": "次の番号",
+      "stop_at_last": "最後の番号で止める",
+      "last_number": "最後の番号"
     },
     "measurement": {
       "object": "オブジェクト",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "モデル名は 128 文字以内で 1 行に入力してください。",
     "onboarding_draft_workspace": "加工範囲は各軸とも 20～3000 mm の範囲で入力してください。",
     "onboarding_draft_power": "コントローラから有効な最大出力値が報告されませんでした。",
-    "parts_wanted_invalid": "目標個数は 0 から 1,000,000 の範囲で指定してください。"
+    "parts_wanted_invalid": "目標個数は 0 から 1,000,000 の範囲で指定してください。",
+    "serial_range_done": "最後のシリアル番号 ({last}) は完了しました。続けるには、次の番号または最後の番号を設定し直してください。"
   },
   "import": {
     "drop_to_import": "ファイルをドロップしてインポート",

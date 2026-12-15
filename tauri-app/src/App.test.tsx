@@ -1937,15 +1937,15 @@ describe('Keyboard shortcuts', () => {
     const listener = getAppEventListener();
 
     await act(async () => {
-      await listener({ payload: makeAppEvent('project.production.changed', { enabled: true, parts_done: 2, parts_wanted: 5 }) });
+      await listener({ payload: makeAppEvent('project.production.changed', { enabled: true, parts_done: 2, parts_wanted: 5, laser_ms: 90_000 }) });
     });
-    expect(useProjectStore.getState().project?.production).toEqual({ parts_done: 2, parts_wanted: 5 });
+    expect(useProjectStore.getState().project?.production).toEqual({ parts_done: 2, parts_wanted: 5, laser_ms: 90_000 });
 
     // A malformed payload changes nothing.
     await act(async () => {
       await listener({ payload: makeAppEvent('project.production.changed', { enabled: true, parts_done: 'x' }) });
     });
-    expect(useProjectStore.getState().project?.production).toEqual({ parts_done: 2, parts_wanted: 5 });
+    expect(useProjectStore.getState().project?.production).toEqual({ parts_done: 2, parts_wanted: 5, laser_ms: 90_000 });
 
     await act(async () => {
       await listener({ payload: makeAppEvent('project.production.changed', { enabled: false, parts_done: 0, parts_wanted: 0 }) });

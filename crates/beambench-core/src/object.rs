@@ -227,6 +227,10 @@ pub enum ObjectData {
         height: f64,
         #[serde(default)]
         options: BarcodeOptions,
+        /// A serial number setup. `data` always holds its current value, so
+        /// everything that draws or engraves the code reads `data` alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        variable_text: Option<VariableTextConfig>,
     },
     Group {
         children: Vec<ObjectId>,
@@ -377,6 +381,38 @@ impl ProjectObject {
             created_at: Utc::now(),
             tabs: Vec::new(),
             start_point_edits: Vec::new(),
+        }
+    }
+}
+
+impl ObjectData {
+    /// The variable text setup of a text or a barcode.
+    pub fn variable_text(&self) -> Option<&VariableTextConfig> {
+        match self {
+            ObjectData::Text { variable_text, .. } | ObjectData::Barcode { variable_text, .. } => {
+                variable_text.as_ref()
+            }
+            _ => None,
+        }
+    }
+
+    /// The setup of a text or barcode whose value advances after each
+    /// completed job.
+    pub fn advancing_text(&self) -> Option<&VariableTextConfig> {
+        self.variable_text()
+            .filter(|config| config.source.auto_advance)
+    }
+
+    /// Bring a serial barcode's data in line with its setup. Everything
+    /// that draws or engraves a barcode reads `data` alone.
+    pub fn sync_barcode_data(&mut self) {
+        if let ObjectData::Barcode {
+            data,
+            variable_text: Some(config),
+            ..
+        } = self
+        {
+            *data = crate::variable_text::resolve_text(&config.template, &config.source, 0);
         }
     }
 }
@@ -797,10 +833,54 @@ mod tests {
             width: 100.0,
             height: 30.0,
             options: BarcodeOptions::default(),
+            variable_text: None,
         };
         let json = serde_json::to_string(&data).unwrap();
         let restored: ObjectData = serde_json::from_str(&json).unwrap();
         assert_eq!(data, restored);
+    }
+
+    #[test]
+    fn a_serial_barcode_carries_its_current_value_as_data() {
+        let mut data = ObjectData::Barcode {
+            barcode_type: BarcodeType::Code128,
+            data: "stale".to_string(),
+            width: 40.0,
+            height: 15.0,
+            options: BarcodeOptions::default(),
+            variable_text: Some(VariableTextConfig {
+                template: "SN-{Serial}".to_string(),
+                mode: None,
+                offset: None,
+                source: crate::variable_text::VariableTextSource {
+                    current: 42,
+                    auto_advance: true,
+                    ..Default::default()
+                },
+            }),
+        };
+        data.sync_barcode_data();
+        assert!(matches!(&data, ObjectData::Barcode { data, .. } if data == "SN-42"));
+        assert!(data.advancing_text().is_some());
+
+        let json = serde_json::to_value(&data).unwrap();
+        let reopened: ObjectData = serde_json::from_value(json).unwrap();
+        assert_eq!(reopened, data);
+    }
+
+    #[test]
+    fn a_plain_barcode_is_saved_as_before() {
+        let data = ObjectData::Barcode {
+            barcode_type: BarcodeType::Code128,
+            data: "ABC".to_string(),
+            width: 40.0,
+            height: 15.0,
+            options: BarcodeOptions::default(),
+            variable_text: None,
+        };
+        let json = serde_json::to_value(&data).unwrap();
+        assert!(json.get("variable_text").is_none());
+        assert!(data.advancing_text().is_none());
     }
 
     #[test]
@@ -811,6 +891,7 @@ mod tests {
             width: 50.0,
             height: 50.0,
             options: BarcodeOptions::default(),
+            variable_text: None,
         };
         let json = serde_json::to_string(&data).unwrap();
         assert!(json.contains("\"type\":\"barcode\""));

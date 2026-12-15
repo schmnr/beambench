@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Kvartil",
       "qr_ecc_high": "Høj",
       "error_project_changed": "Stregkodedialogen blev lukket, fordi det aktive projekt blev ændret.",
-      "error_layer_unavailable": "Stregkodedialogen lukket, fordi dens mållag ikke længere er tilgængeligt."
+      "error_layer_unavailable": "Stregkodedialogen lukket, fordi dens mållag ikke længere er tilgængeligt.",
+      "serial_hint": "Sæt {field} der, hvor nummeret skal stå. Det tæller videre efter hvert fuldført job.",
+      "serial": "Serienummer"
     },
     "adjust_image": {
       "invert_display_help": "Kun forhåndsvisning. Det gemte billede og laseroutputtet ændres ikke.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 betyder intet mål.",
         "start_part": "Start emne {number}",
         "start_part_of": "Start emne {number} af {wanted}",
-        "next_value": "Næste: {text}"
+        "next_value": "Næste: {text}",
+        "last_number_reached": "Sidste nummer nået",
+        "laser_time": "Lasertid {elapsed}",
+        "laser_time_left": "Lasertid {elapsed}, cirka {remaining} tilbage"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Genererer…",
       "generate_batch": "Generer batch",
       "advance_after_job": "Gå videre efter hvert fuldført job",
-      "next_number": "Næste nummer"
+      "next_number": "Næste nummer",
+      "stop_at_last": "Stop ved et sidste nummer",
+      "last_number": "Sidste nummer"
     },
     "measurement": {
       "object": "Objekt",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Indtast modelnavnet på én linje med højst 128 tegn.",
     "onboarding_draft_workspace": "Angiv arbejdsområdets størrelse på hver akse til mellem 20 og 3000 mm.",
     "onboarding_draft_power": "Controlleren oplyste ikke en brugbar værdi for den maksimale effekt.",
-    "parts_wanted_invalid": "Ønskede emner skal være mellem 0 og 1.000.000."
+    "parts_wanted_invalid": "Ønskede emner skal være mellem 0 og 1.000.000.",
+    "serial_range_done": "Det sidste serienummer ({last}) er færdigt. Angiv et nyt næste nummer eller sidste nummer for at fortsætte."
   },
   "import": {
     "drop_to_import": "Slip filer for at importere",

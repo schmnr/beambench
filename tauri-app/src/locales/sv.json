@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Kvartil",
       "qr_ecc_high": "Hög",
       "error_project_changed": "Streckkodsdialogrutan stängdes eftersom det aktiva projektet ändrades.",
-      "error_layer_unavailable": "Streckkodsdialogrutan stängdes eftersom dess mållager inte längre är tillgängligt."
+      "error_layer_unavailable": "Streckkodsdialogrutan stängdes eftersom dess mållager inte längre är tillgängligt.",
+      "serial_hint": "Sätt {field} där numret ska stå. Det räknar vidare efter varje slutfört jobb.",
+      "serial": "Serienummer"
     },
     "adjust_image": {
       "invert_display_help": "Endast förhandsvisning. Den sparade bilden och laserutmatningen ändras inte.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 betyder inget mål.",
         "start_part": "Starta del {number}",
         "start_part_of": "Starta del {number} av {wanted}",
-        "next_value": "Nästa: {text}"
+        "next_value": "Nästa: {text}",
+        "last_number_reached": "Sista numret nått",
+        "laser_time": "Lasertid {elapsed}",
+        "laser_time_left": "Lasertid {elapsed}, cirka {remaining} kvar"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Genererar…",
       "generate_batch": "Generera batch",
       "advance_after_job": "Stega fram efter varje slutfört jobb",
-      "next_number": "Nästa nummer"
+      "next_number": "Nästa nummer",
+      "stop_at_last": "Stanna vid ett sista nummer",
+      "last_number": "Sista nummer"
     },
     "measurement": {
       "object": "Objekt",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Ange modellnamnet på en rad med högst 128 tecken.",
     "onboarding_draft_workspace": "Ange ett mått mellan 20 och 3000 mm för varje axel i arbetsytan.",
     "onboarding_draft_power": "Styrenheten rapporterade inget användbart värde för maximal effekt.",
-    "parts_wanted_invalid": "Önskade delar måste vara mellan 0 och 1 000 000."
+    "parts_wanted_invalid": "Önskade delar måste vara mellan 0 och 1 000 000.",
+    "serial_range_done": "Det sista serienumret ({last}) är klart. Ange ett nytt nästa nummer eller sista nummer för att fortsätta."
   },
   "import": {
     "drop_to_import": "Släpp filer för att importera",

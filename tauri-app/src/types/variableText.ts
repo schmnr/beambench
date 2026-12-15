@@ -22,6 +22,8 @@ export interface VariableTextSource {
   advanceBy?: number;
   autoAdvance?: boolean;
   totalCopies: number;
+  /** The last number of a serial that advances after each job. Unset: no end. */
+  last?: number | null;
 }
 
 export interface VariableTextConfig {

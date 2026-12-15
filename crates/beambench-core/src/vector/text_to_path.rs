@@ -2752,6 +2752,7 @@ mod tests {
                     advance_by: 1,
                     auto_advance: false,
                     total_copies: 1,
+                    last: None,
                 },
             }),
             true,

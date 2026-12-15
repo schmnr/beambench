@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Kvartil",
       "qr_ecc_high": "visoko",
       "error_project_changed": "Pogovorno okno črtne kode je zaprto, ker se je aktivni projekt spremenil.",
-      "error_layer_unavailable": "Pogovorno okno črtne kode je zaprto, ker njegova ciljna plast ni več na voljo."
+      "error_layer_unavailable": "Pogovorno okno črtne kode je zaprto, ker njegova ciljna plast ni več na voljo.",
+      "serial_hint": "Vstavite {field} tja, kjer naj bo številka. Po vsakem dokončanem opravilu se poveča.",
+      "serial": "Serijska številka"
     },
     "adjust_image": {
       "invert_display_help": "Samo predogled. Shranjena slika in laserski izhod ostaneta nespremenjena.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 pomeni brez cilja.",
         "start_part": "Zaženi kos {number}",
         "start_part_of": "Zaženi kos {number} od {wanted}",
-        "next_value": "Naslednje: {text}"
+        "next_value": "Naslednje: {text}",
+        "last_number_reached": "Zadnja številka dosežena",
+        "laser_time": "Čas laserja {elapsed}",
+        "laser_time_left": "Čas laserja {elapsed}, še približno {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Ustvarjanje…",
       "generate_batch": "Ustvari paket",
       "advance_after_job": "Nadaljuj po vsakem dokončanem opravilu",
-      "next_number": "Naslednja številka"
+      "next_number": "Naslednja številka",
+      "stop_at_last": "Ustavi pri zadnji številki",
+      "last_number": "Zadnja številka"
     },
     "measurement": {
       "object": "Predmet",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Vnesi ime modela v eni vrstici z največ 128 znaki.",
     "onboarding_draft_workspace": "Za vsako os vnesi mero delovne površine med 20 in 3000 mm.",
     "onboarding_draft_power": "Krmilnik ni sporočil veljavne vrednosti največje moči.",
-    "parts_wanted_invalid": "Želeni kosi morajo biti med 0 in 1.000.000."
+    "parts_wanted_invalid": "Želeni kosi morajo biti med 0 in 1.000.000.",
+    "serial_range_done": "Zadnja serijska številka ({last}) je končana. Za nadaljevanje nastavite novo naslednjo ali zadnjo številko."
   },
   "import": {
     "drop_to_import": "Spustite datoteke za uvoz",

@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Kvartilis",
       "qr_ecc_high": "Magas",
       "error_project_changed": "A vonalkód párbeszédpanel bezárult, mert az aktív projekt megváltozott.",
-      "error_layer_unavailable": "A vonalkód párbeszédpanel bezárult, mert a célréteg már nem érhető el."
+      "error_layer_unavailable": "A vonalkód párbeszédpanel bezárult, mert a célréteg már nem érhető el.",
+      "serial_hint": "Tegye a {field} mezőt oda, ahová a szám kerül. Minden befejezett munka után lép.",
+      "serial": "Sorozatszám"
     },
     "adjust_image": {
       "invert_display_help": "Csak előnézet. A mentett kép és a lézerkimenet nem változik.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "A 0 azt jelenti, hogy nincs cél.",
         "start_part": "{number}. darab indítása",
         "start_part_of": "{number}. darab indítása ({wanted} darabból)",
-        "next_value": "Következő: {text}"
+        "next_value": "Következő: {text}",
+        "last_number_reached": "Utolsó szám elérve",
+        "laser_time": "Lézeridő {elapsed}",
+        "laser_time_left": "Lézeridő {elapsed}, még körülbelül {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Generálás…",
       "generate_batch": "Köteg generálása",
       "advance_after_job": "Léptetés minden befejezett munka után",
-      "next_number": "Következő szám"
+      "next_number": "Következő szám",
+      "stop_at_last": "Megállás egy utolsó számnál",
+      "last_number": "Utolsó szám"
     },
     "measurement": {
       "object": "Objektum",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Írd be a modell nevét egy sorba, legfeljebb 128 karakterrel.",
     "onboarding_draft_workspace": "Add meg a munkaterület méretét mindkét tengelyen 20 és 3000 mm között.",
     "onboarding_draft_power": "A vezérlő nem adott meg használható értéket a maximális teljesítményhez.",
-    "parts_wanted_invalid": "A kívánt darabszám 0 és 1 000 000 között lehet."
+    "parts_wanted_invalid": "A kívánt darabszám 0 és 1 000 000 között lehet.",
+    "serial_range_done": "Az utolsó sorozatszám ({last}) elkészült. A folytatáshoz adjon meg új következő számot vagy utolsó számot."
   },
   "import": {
     "drop_to_import": "Húzd ide a fájlokat az importáláshoz",

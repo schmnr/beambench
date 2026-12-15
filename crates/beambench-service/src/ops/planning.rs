@@ -230,16 +230,24 @@ pub(crate) fn advancing_text_ids(project: &Project, options: &SessionJobOptions)
         .objects
         .iter()
         .filter(|object| {
-            matches!(
-                &object.data,
-                ObjectData::Text {
-                    variable_text: Some(config),
-                    ..
-                } if config.source.auto_advance
-            ) && beambench_planner::object_contributes_to_job(&effective, object)
+            object.data.advancing_text().is_some()
+                && beambench_planner::object_contributes_to_job(&effective, object)
         })
         .map(|object| *object.id.as_uuid())
         .collect()
+}
+
+/// The last number of a serial this job would engrave that has already run
+/// past it. `None` while every serial in the job still has numbers left.
+pub(crate) fn finished_serial_last(project: &Project, options: &SessionJobOptions) -> Option<i64> {
+    let engraved = advancing_text_ids(project, options);
+    project
+        .objects
+        .iter()
+        .filter(|object| engraved.contains(object.id.as_uuid()))
+        .filter_map(|object| object.data.advancing_text())
+        .find(|config| config.source.range_done())
+        .and_then(|config| config.source.last)
 }
 
 fn build_plan_for_project(

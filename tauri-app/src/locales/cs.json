@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Kvartil",
       "qr_ecc_high": "Vysoká",
       "error_project_changed": "Dialogové okno čárového kódu bylo uzavřeno, protože se změnil aktivní projekt.",
-      "error_layer_unavailable": "Dialogové okno čárového kódu bylo uzavřeno, protože jeho cílová vrstva již není k dispozici."
+      "error_layer_unavailable": "Dialogové okno čárového kódu bylo uzavřeno, protože jeho cílová vrstva již není k dispozici.",
+      "serial_hint": "Vložte {field} tam, kde má být číslo. Po každé dokončené úloze se posune.",
+      "serial": "Sériové číslo"
     },
     "adjust_image": {
       "invert_display_help": "Pouze náhled. Uložený obrázek ani laserový výstup se nezmění.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 znamená bez cíle.",
         "start_part": "Spustit kus {number}",
         "start_part_of": "Spustit kus {number} z {wanted}",
-        "next_value": "Další: {text}"
+        "next_value": "Další: {text}",
+        "last_number_reached": "Dosaženo posledního čísla",
+        "laser_time": "Čas laseru {elapsed}",
+        "laser_time_left": "Čas laseru {elapsed}, zbývá asi {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Generování…",
       "generate_batch": "Generovat dávku",
       "advance_after_job": "Posunout po každé dokončené úloze",
-      "next_number": "Další číslo"
+      "next_number": "Další číslo",
+      "stop_at_last": "Zastavit u posledního čísla",
+      "last_number": "Poslední číslo"
     },
     "measurement": {
       "object": "Objekt",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Zadejte název modelu na jednom řádku (nejvýše 128 znaků).",
     "onboarding_draft_workspace": "Pro každou osu zadejte rozměr pracovní plochy od 20 do 3000 mm.",
     "onboarding_draft_power": "Řadič neoznámil použitelnou hodnotu maximálního výkonu.",
-    "parts_wanted_invalid": "Požadované kusy musí být v rozmezí 0 až 1 000 000."
+    "parts_wanted_invalid": "Požadované kusy musí být v rozmezí 0 až 1 000 000.",
+    "serial_range_done": "Poslední sériové číslo ({last}) je hotové. Chcete-li pokračovat, nastavte nové další číslo nebo poslední číslo."
   },
   "import": {
     "drop_to_import": "Přetáhněte soubory k importu",

@@ -481,7 +481,9 @@
       "type_upc_a": "UPC-A",
       "type_qr_code": "QR Code",
       "type_data_matrix": "DataMatrix",
-      "type_pdf417": "PDF417"
+      "type_pdf417": "PDF417",
+      "serial_hint": "Put {field} where the number goes. It steps after each completed job.",
+      "serial": "Serial Number"
     },
     "hotkey_editor": {
       "title": "Edit Hotkeys",
@@ -1980,7 +1982,9 @@
       "generating": "Generating…",
       "generate_batch": "Generate Batch",
       "advance_after_job": "Advance after each completed job",
-      "next_number": "Next number"
+      "next_number": "Next number",
+      "stop_at_last": "Stop at a last number",
+      "last_number": "Last number"
     },
     "outliner": {
       "help": "Drag to reorder or move. Double-click to rename. Hidden objects stay here so you can restore them.",
@@ -3594,7 +3598,10 @@
         "no_target_hint": "0 means no target.",
         "start_part": "Start part {number}",
         "start_part_of": "Start part {number} of {wanted}",
-        "next_value": "Next: {text}"
+        "next_value": "Next: {text}",
+        "last_number_reached": "Last number reached",
+        "laser_time": "Laser time {elapsed}",
+        "laser_time_left": "Laser time {elapsed}, about {remaining} left"
       }
     },
     "camera": {
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Enter a single-line model name of up to 128 characters.",
     "onboarding_draft_workspace": "Enter a work area between 20 and 3000 mm on each axis.",
     "onboarding_draft_power": "The controller did not report a usable power maximum.",
-    "parts_wanted_invalid": "Parts wanted must be between 0 and 1,000,000."
+    "parts_wanted_invalid": "Parts wanted must be between 0 and 1,000,000.",
+    "serial_range_done": "The last serial number ({last}) is done. Set a new next number or last number to continue."
   },
   "import": {
     "drop_to_import": "Drop files to import",

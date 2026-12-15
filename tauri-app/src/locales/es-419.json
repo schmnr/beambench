@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Cuartil",
       "qr_ecc_high": "Alto",
       "error_project_changed": "El cuadro de diálogo del código de barras se cerró porque el proyecto activo cambió.",
-      "error_layer_unavailable": "El cuadro de diálogo de código de barras se cerró porque su capa de destino ya no está disponible."
+      "error_layer_unavailable": "El cuadro de diálogo de código de barras se cerró porque su capa de destino ya no está disponible.",
+      "serial_hint": "Pon {field} donde va el número. Avanza después de cada trabajo completado.",
+      "serial": "Número de serie"
     },
     "adjust_image": {
       "invert_display_help": "Solo vista previa. La imagen guardada y la salida del láser no cambian.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 significa sin objetivo.",
         "start_part": "Iniciar pieza {number}",
         "start_part_of": "Iniciar pieza {number} de {wanted}",
-        "next_value": "Siguiente: {text}"
+        "next_value": "Siguiente: {text}",
+        "last_number_reached": "Último número alcanzado",
+        "laser_time": "Tiempo de láser {elapsed}",
+        "laser_time_left": "Tiempo de láser {elapsed}, faltan unos {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Generando…",
       "generate_batch": "Generar lote",
       "advance_after_job": "Avanzar después de cada trabajo completado",
-      "next_number": "Siguiente número"
+      "next_number": "Siguiente número",
+      "stop_at_last": "Detener en un último número",
+      "last_number": "Último número"
     },
     "measurement": {
       "object": "Objeto",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Ingresa el nombre del modelo en una sola línea de hasta 128 caracteres.",
     "onboarding_draft_workspace": "Ingresa una medida de entre 20 y 3000 mm para cada eje del área de trabajo.",
     "onboarding_draft_power": "El controlador no indicó un valor válido de potencia máxima.",
-    "parts_wanted_invalid": "Las piezas deseadas deben estar entre 0 y 1,000,000."
+    "parts_wanted_invalid": "Las piezas deseadas deben estar entre 0 y 1,000,000.",
+    "serial_range_done": "El último número de serie ({last}) ya está hecho. Define un nuevo número siguiente o un nuevo último número para continuar."
   },
   "import": {
     "drop_to_import": "Suelta archivos para importar",

@@ -194,6 +194,36 @@ describe('generated copies project integration', () => {
     expect(setProductionRun).toHaveBeenCalledWith(true, 0);
   });
 
+  it('offers a last number only for a serial that advances, and saves it', async () => {
+    const update = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({ updateObjectData: update, setProductionRun: vi.fn().mockResolvedValue(undefined) });
+    render(<TextPersonalizationDialog objectId="label" onClose={close} />);
+    expect(screen.queryByTestId('stop-at-last')).toBeNull();
+    fireEvent.click(screen.getByTestId('advance-after-job'));
+    expect(screen.queryByLabelText('Last number')).toBeNull();
+    fireEvent.click(screen.getByTestId('stop-at-last'));
+    fireEvent.change(screen.getByLabelText('Last number'), { target: { value: '20' } });
+    await screen.findByText('Preview 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(update).toHaveBeenCalledWith('label', expect.objectContaining({ variable_text: expect.objectContaining({
+      source: expect.objectContaining({ autoAdvance: true, last: 20 }),
+    }) }));
+  });
+
+  it('drops the last number when the serial no longer advances', async () => {
+    const update = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({ updateObjectData: update, setProductionRun: vi.fn().mockResolvedValue(undefined) });
+    render(<TextPersonalizationDialog objectId="label" onClose={close} />);
+    fireEvent.click(screen.getByTestId('advance-after-job'));
+    fireEvent.click(screen.getByTestId('stop-at-last'));
+    fireEvent.click(screen.getByTestId('advance-after-job'));
+    await screen.findByText('Preview 1');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(update.mock.calls[0][1].variable_text.source.last ?? null).toBeNull();
+  });
+
   it('leaves Count parts alone when the text already advanced, when it is on, and for copies', async () => {
     const update = vi.fn().mockResolvedValue(true);
     const copies = vi.fn().mockResolvedValue(true);

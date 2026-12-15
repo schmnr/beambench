@@ -490,3 +490,24 @@ describe('manual serial connection messages', () => {
     }
   });
 });
+
+describe('a finished run of serial numbers', () => {
+  it.each(SUPPORTED_LOCALES)('is explained with its last number in %s', async (locale) => {
+    const previousLanguage = i18n.language;
+    try {
+      await i18n.changeLanguage(locale);
+      const refused = wrapBackendError(
+        'Error: [serial_range_done] The last serial number (-20) is done. Set a new next number or last number to continue.',
+      );
+      expect(refused).toBe(i18n.t('errors.serial_range_done', { last: '-20' }));
+      expect(refused).toContain('-20');
+      // The user set the last number: this is theirs to change, not a fault.
+      expect(isInstructionMessage(refused)).toBe(true);
+      if (locale !== 'en') {
+        expect(refused).not.toBe(i18n.t('errors.serial_range_done', { last: '-20', lng: 'en' }));
+      }
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+});

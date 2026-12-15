@@ -3286,6 +3286,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     if (
       before?.parts_done === production?.parts_done &&
       before?.parts_wanted === production?.parts_wanted &&
+      (before?.laser_ms ?? 0) === (production?.laser_ms ?? 0) &&
       (before === null) === (production === null)
     ) {
       return;

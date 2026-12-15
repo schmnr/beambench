@@ -6,6 +6,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
 import { variableTextService } from '../../services/variableTextService';
 import { defaultVariableTextConfig, templateHasVariableText } from '../../utils/variableText';
+import { LastNumberFields } from './LastNumberFields';
 import { displayToMm, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import type { VariableTextConfig, VariableTextMode } from '../../types/variableText';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
@@ -78,6 +79,7 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
     if (!config.template.trim() || !Number.isInteger(source.totalCopies) || source.totalCopies < 1 || source.totalCopies > 1000
       || !Number.isSafeInteger(source.current) || !Number.isSafeInteger(source.advanceBy)
       || Math.abs(source.current ?? 0) > 1e9 || Math.abs(source.advanceBy ?? 0) > 1e6 || source.advanceBy === 0
+      || (source.last !== null && source.last !== undefined && (!Number.isSafeInteger(source.last) || Math.abs(source.last) > 1e9))
       || !Number.isFinite(spacingX) || !Number.isFinite(spacingY)) return t('personalization.invalid');
     if (config.mode === 'normal') return '';
     const fields = [...config.template.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]);
@@ -186,9 +188,12 @@ export function TextPersonalizationDialog({ objectId, onClose }: { objectId: str
             {(config.mode === 'serial_number' || config.mode === 'merge_csv') && (
               <label className="flex items-center gap-2 text-label text-bb-text">
                 <input type="checkbox" data-testid="advance-after-job" checked={config.source.autoAdvance}
-                  onChange={(event) => patchSource({ autoAdvance: event.target.checked })} />
+                  onChange={(event) => patchSource({ autoAdvance: event.target.checked, ...(event.target.checked ? {} : { last: null }) })} />
                 {t('panels.variable_text.advance_after_job')}
               </label>
+            )}
+            {config.mode === 'serial_number' && advances && (
+              <LastNumberFields source={config.source} onChange={(last) => patchSource({ last })} />
             )}
             <TextArea label={t('panels.variable_text.template')} rows={3} value={config.template}
               onChange={(template) => setConfig((current) => normalizeSerialConfig({ ...current, template }))} />

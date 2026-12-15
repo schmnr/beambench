@@ -1201,6 +1201,26 @@ pub(crate) fn run_record_for(
     })
 }
 
+/// A serial number with a last value has nothing left to engrave once it
+/// has passed that value. The job is refused instead of engraving a number
+/// outside the range.
+fn refuse_finished_serial(
+    ctx: &ServiceContext,
+    job_options: &planning::SessionJobOptions,
+) -> ServiceResult<()> {
+    let guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+    let Some(last) = guard
+        .as_ref()
+        .and_then(|project| planning::finished_serial_last(project, job_options))
+    else {
+        return Ok(());
+    };
+    Err(ServiceError::invalid_state(format!(
+        "[serial_range_done] The last serial number ({last}) is done. Set a new next number or last number to continue."
+    ))
+    .with_details(json!({ "last": last })))
+}
+
 /// Call only while holding `job`, after `install_job_resources`.
 fn credit_job_to(ctx: &ServiceContext, run: Option<RunRecord>) {
     if let Ok(mut resources) = ctx.job_resources.lock() {
@@ -1210,8 +1230,8 @@ fn credit_job_to(ctx: &ServiceContext, run: Option<RunRecord>) {
 
 /// Count a job that ran to its end. A failure here is logged and never
 /// changes how the job itself ended.
-fn record_completed_run(ctx: &ServiceContext, run: &RunRecord) {
-    if let Err(error) = super::project::record_completed_part(ctx, run) {
+fn record_completed_run(ctx: &ServiceContext, run: &RunRecord, laser_secs: f64) {
+    if let Err(error) = super::project::record_completed_part(ctx, run, laser_secs) {
         tracing::warn!(%error, "could not count the completed part");
     }
 }
@@ -6068,6 +6088,7 @@ pub fn start_job_at_generation(
     estop_generation: u64,
 ) -> ServiceResult<JobProgress> {
     let gate = begin_job_launch(ctx, estop_generation)?;
+    refuse_finished_serial(ctx, job_options)?;
 
     let session_epoch = ctx.session_epoch.load(Ordering::Acquire);
     let (preflight, preflight_plan) = run_preflight_check_with_plan(ctx, job_options)?;
@@ -7062,7 +7083,10 @@ fn tick_job_step(
     // Before the terminal event, so a listener that reloads the project on
     // `job.completed` already sees the new count.
     if let Some(run) = completed_run.as_ref() {
-        record_completed_run(ctx, run);
+        let laser_secs = progress
+            .as_ref()
+            .map_or(0.0, |progress| progress.elapsed_secs);
+        record_completed_run(ctx, run, laser_secs);
     }
     if let (Some(event_type), Some(progress)) = (terminal_event, progress.as_ref()) {
         ctx.emit_event(event_type, events::job_summary(progress));
@@ -19227,6 +19251,49 @@ pub(crate) mod tests {
         ack_and_tick(&ctx, &wire, &second, RECOVERY_RUN);
         cancel_job_for_cleanup(&ctx);
         assert_eq!(serial(&ctx, text), 2);
+    }
+
+    #[test]
+    fn a_job_is_refused_once_its_serial_has_passed_the_last_number() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let text = add_serial(&ctx);
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            let object = guard.as_mut().unwrap().find_object_mut(text).unwrap();
+            if let beambench_core::ObjectData::Text {
+                variable_text: Some(config),
+                ..
+            } = &mut object.data
+            {
+                config.source.last = Some(1);
+            }
+        }
+
+        // Number 1 is the last one and is engraved.
+        let only = start_job(&ctx).unwrap();
+        run_job_to_completion(&ctx, &wire, only);
+        assert_eq!(serial(&ctx, text), 2);
+
+        let error = start_job(&ctx).unwrap_err();
+        assert!(error.message.contains("[serial_range_done]"), "{error}");
+        assert!(ctx.job.lock().unwrap().is_none());
+        assert_eq!(serial(&ctx, text), 2);
+
+        // A frame fires nothing and is still allowed.
+        let framed = frame_job(&ctx, "rectangular", &[], false, Some(1000.0)).unwrap();
+        run_job_to_completion(&ctx, &wire, framed);
+
+        // So is a job that leaves the finished serial out.
+        let rect = ctx.project.lock().unwrap().as_ref().unwrap().objects[0].id;
+        let only_rect = planning::SessionJobOptions {
+            cut_selected_graphics: true,
+            selected_object_ids: vec![rect.to_string()],
+            ..Default::default()
+        };
+        let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+        let progress = start_job_at_generation(&ctx, &only_rect, true, generation).unwrap();
+        run_job_to_completion(&ctx, &wire, progress);
     }
 
     #[test]

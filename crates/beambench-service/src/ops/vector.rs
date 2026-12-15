@@ -4679,6 +4679,7 @@ mod tests {
                 width: 100.0,
                 height: 100.0,
                 options: Default::default(),
+                variable_text: None,
             },
         );
         let barcode_id = barcode.id;

@@ -24,6 +24,7 @@ const GALVO_WOBBLE_TOO_LONG = '[galvo_wobble_too_long]';
 const GALVO_WAIT_INVALID = '[galvo_wait_invalid]';
 const GLOBAL_PASSES_INVALID = '[global_passes_invalid]';
 const PARTS_WANTED_INVALID = '[parts_wanted_invalid]';
+const SERIAL_RANGE_DONE = /\[serial_range_done\][^(]*\((-?\d+)\)/u;
 const GLOBAL_PASSES_TOO_LARGE = '[global_passes_too_large]';
 const FOCUS_STEP_DEPTH = '[focus_step_depth]';
 const FOCUS_STEP_INVALID = '[focus_step_invalid]';
@@ -249,6 +250,10 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(GALVO_WOBBLE_TOO_LONG)) {
     return asInstruction(i18n.t('errors.galvo_wobble_too_long'));
+  }
+  const serialRangeDone = SERIAL_RANGE_DONE.exec(normalized);
+  if (serialRangeDone) {
+    return asInstruction(i18n.t('errors.serial_range_done', { last: serialRangeDone[1] }));
   }
   if (normalized.includes(PARTS_WANTED_INVALID)) {
     return asInstruction(i18n.t('errors.parts_wanted_invalid'));

@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "사분위수",
       "qr_ecc_high": "높음",
       "error_project_changed": "활성 프로젝트가 변경되어 바코드 대화 상자가 닫혔습니다.",
-      "error_layer_unavailable": "대상 레이어를 더 이상 사용할 수 없기 때문에 바코드 대화 상자가 닫혔습니다."
+      "error_layer_unavailable": "대상 레이어를 더 이상 사용할 수 없기 때문에 바코드 대화 상자가 닫혔습니다.",
+      "serial_hint": "번호가 들어갈 자리에 {field}를 넣으세요. 작업이 완료될 때마다 올라갑니다.",
+      "serial": "일련번호"
     },
     "adjust_image": {
       "invert_display_help": "미리보기 전용입니다. 저장된 이미지와 레이저 출력은 변경되지 않습니다.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0은 목표 없음을 뜻합니다.",
         "start_part": "부품 {number} 시작",
         "start_part_of": "부품 {number}/{wanted} 시작",
-        "next_value": "다음: {text}"
+        "next_value": "다음: {text}",
+        "last_number_reached": "마지막 번호에 도달함",
+        "laser_time": "레이저 시간 {elapsed}",
+        "laser_time_left": "레이저 시간 {elapsed}, 약 {remaining} 남음"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "생성 중…",
       "generate_batch": "배치 생성",
       "advance_after_job": "작업이 완료될 때마다 다음으로 넘기기",
-      "next_number": "다음 번호"
+      "next_number": "다음 번호",
+      "stop_at_last": "마지막 번호에서 멈추기",
+      "last_number": "마지막 번호"
     },
     "measurement": {
       "object": "객체",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "모델 이름을 128자 이내로 한 줄에 입력하세요.",
     "onboarding_draft_workspace": "각 축의 작업 영역 크기를 20~3000 mm 범위로 입력하세요.",
     "onboarding_draft_power": "컨트롤러가 유효한 최대 출력값을 보내지 않았습니다.",
-    "parts_wanted_invalid": "목표 부품 수는 0에서 1,000,000 사이여야 합니다."
+    "parts_wanted_invalid": "목표 부품 수는 0에서 1,000,000 사이여야 합니다.",
+    "serial_range_done": "마지막 일련번호({last})가 완료되었습니다. 계속하려면 다음 번호나 마지막 번호를 새로 설정하세요."
   },
   "import": {
     "drop_to_import": "가져올 파일을 놓으세요",

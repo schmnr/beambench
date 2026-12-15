@@ -1356,13 +1356,10 @@ fn carry_run_state(from: &Project, into: &mut Project) {
 
 /// The current value of a text that advances after each completed job.
 fn advancing_current(object: &ProjectObject) -> Option<i64> {
-    match &object.data {
-        ObjectData::Text {
-            variable_text: Some(config),
-            ..
-        } if config.source.auto_advance => Some(config.source.current),
-        _ => None,
-    }
+    object
+        .data
+        .advancing_text()
+        .map(|config| config.source.current)
 }
 
 /// Give a serial text a new current value and refit it the way a text edit
@@ -1374,14 +1371,25 @@ fn set_serial_current(project: &mut Project, object_id: ObjectId, current: i64) 
         return;
     };
     let mut data = object.data.clone();
-    let ObjectData::Text {
-        variable_text: Some(config),
-        ..
-    } = &mut data
-    else {
-        return;
-    };
-    config.source.current = current;
+    match &mut data {
+        ObjectData::Text {
+            variable_text: Some(config),
+            ..
+        } => config.source.current = current,
+        ObjectData::Barcode {
+            variable_text: Some(config),
+            ..
+        } => {
+            // A barcode keeps the size the user gave it: only its data changes.
+            config.source.current = current;
+            data.sync_barcode_data();
+            if let Some(stored) = project.find_object_mut(object_id) {
+                stored.data = data;
+            }
+            return;
+        }
+        _ => return,
+    }
     // Text on a path, bent or shaped text may have been stretched by the
     // user. A text edit drops that stretch; a stepping number must not.
     let placement = object.bounds;
@@ -1441,20 +1449,9 @@ fn advance_run_text(project: &mut Project, object_ids: &[ObjectId]) -> Vec<Objec
         .objects
         .iter()
         .filter(|object| object_ids.contains(&object.id))
-        .filter_map(|object| match &object.data {
-            ObjectData::Text {
-                variable_text: Some(config),
-                ..
-            } if config.source.auto_advance => Some((
-                object.id,
-                advance_sequence_value(
-                    config.source.current,
-                    config.source.start,
-                    config.source.end,
-                    config.source.advance_by,
-                ),
-            )),
-            _ => None,
+        .filter_map(|object| {
+            let config = object.data.advancing_text()?;
+            Some((object.id, config.source.next_after_job()))
         })
         .collect();
     for (object_id, current) in &steps {
@@ -1470,6 +1467,7 @@ fn emit_production_changed(ctx: &ServiceContext, production: Option<ProductionRu
             "enabled": production.is_some(),
             "parts_done": production.map_or(0, |run| run.parts_done),
             "parts_wanted": production.map_or(0, |run| run.parts_wanted),
+            "laser_ms": production.map_or(0, |run| run.laser_ms),
         }),
     );
 }
@@ -1490,6 +1488,7 @@ pub fn set_production_run(
         let next = enabled.then(|| ProductionRun {
             parts_done: project.production.map_or(0, |run| run.parts_done),
             parts_wanted,
+            laser_ms: project.production.map_or(0, |run| run.laser_ms),
         });
         if project.production == next {
             return Ok(None);
@@ -1507,7 +1506,8 @@ pub fn set_production_run(
     }
 }
 
-/// Set the parts-done count back to zero. Serial numbers are left alone.
+/// Set the parts-done count and its laser time back to zero. Serial numbers
+/// are left alone.
 pub fn reset_parts_done(ctx: &ServiceContext) -> ServiceResult<Option<ProductionRun>> {
     let (production, changed) = ctx.atomic_edit(|| -> ServiceResult<_> {
         let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
@@ -1516,9 +1516,10 @@ pub fn reset_parts_done(ctx: &ServiceContext) -> ServiceResult<Option<Production
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
         let mut changed = false;
         if let Some(run) = project.production.as_mut()
-            && run.parts_done != 0
+            && (run.parts_done != 0 || run.laser_ms != 0)
         {
             run.parts_done = 0;
+            run.laser_ms = 0;
             project.dirty = true;
             changed = true;
         }
@@ -1532,7 +1533,12 @@ pub fn reset_parts_done(ctx: &ServiceContext) -> ServiceResult<Option<Production
 
 /// Credit a job that ran to its end to the project it was started from.
 /// Does nothing when that project is no longer the open one.
-pub(crate) fn record_completed_part(ctx: &ServiceContext, run: &RunRecord) -> ServiceResult<()> {
+/// `laser_secs` is how long the job ran.
+pub(crate) fn record_completed_part(
+    ctx: &ServiceContext,
+    run: &RunRecord,
+    laser_secs: f64,
+) -> ServiceResult<()> {
     let _edit_guard = ctx.lock_project_edits();
     let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
     let Some(project) = guard.as_mut() else {
@@ -1550,6 +1556,12 @@ pub(crate) fn record_completed_part(ctx: &ServiceContext, run: &RunRecord) -> Se
     let advanced = advance_run_text(project, &advancing);
     let production = project.production.as_mut().map(|production| {
         production.parts_done = production.parts_done.saturating_add(1);
+        let laser_ms = if laser_secs.is_finite() && laser_secs > 0.0 {
+            (laser_secs * 1000.0).round() as u64
+        } else {
+            0
+        };
+        production.laser_ms = production.laser_ms.saturating_add(laser_ms);
         *production
     });
     if production.is_none() && advanced.is_empty() {
@@ -2573,6 +2585,7 @@ pub fn add_object(ctx: &ServiceContext, input: AddObjectInput) -> ServiceResult<
         ctx.push_project_undo_snapshot(project)
             .map_err(ServiceError::internal)?;
         let mut obj = ProjectObject::new(input.name, layer_id, input.bounds, input.object_data);
+        obj.data.sync_barcode_data();
         let project_snapshot = project.clone();
         refresh_text_object_cache_with_project_context(&project_snapshot, &mut obj, None);
         let added_id = project.add_object(obj).id;
@@ -2647,6 +2660,7 @@ pub fn add_object_atomic(
         }
 
         let mut obj = ProjectObject::new(input.name, layer_id, input.bounds, input.object_data);
+        obj.data.sync_barcode_data();
         let project_snapshot = project.clone();
         refresh_text_object_cache_with_project_context(&project_snapshot, &mut obj, None);
         let added_id = project.add_object(obj).id;
@@ -2823,6 +2837,10 @@ fn apply_update_object_patch_in_project(
     input: UpdateObjectInput,
     data: Option<ObjectData>,
 ) -> ServiceResult<ProjectObject> {
+    let data = data.map(|mut data| {
+        data.sync_barcode_data();
+        data
+    });
     validate_update_object_patch_in_project(project, object_id, &input, data.as_ref())?;
 
     let current_data = project
@@ -8630,21 +8648,22 @@ pub(crate) mod tests {
         let ctx = ServiceContext::new();
         let run = counted_project(&ctx);
 
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
         assert_eq!(production(&ctx), None);
         assert!(!ctx.project.lock().unwrap().as_ref().unwrap().dirty);
 
         set_production_run(&ctx, true, 2).unwrap();
         ctx.project.lock().unwrap().as_mut().unwrap().dirty = false;
-        record_completed_part(&ctx, &run).unwrap();
-        record_completed_part(&ctx, &run).unwrap();
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
         // Past the target the count keeps going; nothing is blocked.
         assert_eq!(
             production(&ctx),
             Some(ProductionRun {
                 parts_done: 3,
-                parts_wanted: 2
+                parts_wanted: 2,
+                laser_ms: 0,
             })
         );
         assert!(ctx.project.lock().unwrap().as_ref().unwrap().dirty);
@@ -8658,7 +8677,7 @@ pub(crate) mod tests {
         other.production = Some(ProductionRun::default());
         *ctx.project.lock().unwrap() = Some(other);
 
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
 
         assert_eq!(production(&ctx).unwrap().parts_done, 0);
     }
@@ -8668,7 +8687,7 @@ pub(crate) mod tests {
         let ctx = ServiceContext::new();
         let run = counted_project(&ctx);
         set_production_run(&ctx, true, 5).unwrap();
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
 
         let changed = set_production_run(&ctx, true, 20).unwrap().unwrap();
         assert_eq!(changed.parts_done, 1);
@@ -8702,14 +8721,14 @@ pub(crate) mod tests {
             Ok(())
         })
         .unwrap();
-        record_completed_part(&ctx, &run).unwrap();
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
 
         let undone = undo_project(&ctx).unwrap();
         assert_eq!(undone.notes, "");
         assert_eq!(undone.production.unwrap().parts_done, 2);
 
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
         let redone = redo_project(&ctx).unwrap();
         assert_eq!(redone.notes, "edited");
         assert_eq!(redone.production.unwrap().parts_done, 3);
@@ -8726,7 +8745,7 @@ pub(crate) mod tests {
         let before = hash();
 
         set_production_run(&ctx, true, 20).unwrap();
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
 
         assert_eq!(hash(), before);
         ctx.project.lock().unwrap().as_mut().unwrap().notes = "edited".to_string();
@@ -8826,7 +8845,7 @@ pub(crate) mod tests {
         let run = open(&ctx, project, &[engraved]);
 
         // Counting parts is off: the serial does not depend on it.
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
 
         let after = opened(&ctx);
         assert_eq!(serial_current(&after, engraved), 8);
@@ -8838,6 +8857,177 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_serial_with_a_last_number_steps_past_it_without_wrapping() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Serials");
+        let serial = serial_text(&mut project, TextAlignment::Left, 19, |data| {
+            if let ObjectData::Text {
+                variable_text: Some(config),
+                ..
+            } = data
+            {
+                config.source.last = Some(20);
+            }
+        });
+        let run = open(&ctx, project, &[serial]);
+        let done = |ctx: &ServiceContext| {
+            crate::ops::planning::finished_serial_last(&opened(ctx), &Default::default())
+        };
+
+        assert_eq!(done(&ctx), None);
+        record_completed_part(&ctx, &run, 0.0).unwrap();
+        assert_eq!(serial_current(&opened(&ctx), serial), 20);
+        assert_eq!(done(&ctx), None, "number 20 is still to be engraved");
+        record_completed_part(&ctx, &run, 0.0).unwrap();
+        assert_eq!(serial_current(&opened(&ctx), serial), 21);
+        assert_eq!(done(&ctx), Some(20));
+
+        // A job that leaves the finished serial out is not held back.
+        let other = {
+            let mut guard = ctx.project.lock().unwrap();
+            serial_text(guard.as_mut().unwrap(), TextAlignment::Left, 1, |_| {})
+        };
+        let only_other = crate::ops::planning::SessionJobOptions {
+            cut_selected_graphics: true,
+            selected_object_ids: vec![other.to_string()],
+            ..Default::default()
+        };
+        assert_eq!(
+            crate::ops::planning::finished_serial_last(&opened(&ctx), &only_other),
+            None
+        );
+    }
+
+    fn serial_barcode(project: &mut Project, current: i64) -> ObjectId {
+        let layer_id = project.ensure_default_layer();
+        let object = ProjectObject::new(
+            "Barcode",
+            layer_id,
+            Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(40.0, 15.0)),
+            ObjectData::Barcode {
+                barcode_type: beambench_common::BarcodeType::Code128,
+                data: String::new(),
+                width: 40.0,
+                height: 15.0,
+                options: Default::default(),
+                variable_text: Some(VariableTextConfig {
+                    template: "SN-{Serial}".to_string(),
+                    mode: Some(beambench_core::variable_text::VariableTextMode::SerialNumber),
+                    offset: None,
+                    source: beambench_core::variable_text::VariableTextSource {
+                        current,
+                        start: current,
+                        end: current,
+                        auto_advance: true,
+                        ..Default::default()
+                    },
+                }),
+            },
+        );
+        let id = object.id;
+        project.add_object(object);
+        id
+    }
+
+    fn barcode_data(project: &Project, object_id: ObjectId) -> String {
+        match &project.find_object(object_id).unwrap().data {
+            ObjectData::Barcode { data, .. } => data.clone(),
+            other => panic!("not a barcode: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_serial_barcode_steps_with_each_completed_job() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Serials");
+        let barcode = serial_barcode(&mut project, 7);
+        let size = project.find_object(barcode).unwrap().bounds;
+        let run = open(&ctx, project, &[barcode]);
+
+        record_completed_part(&ctx, &run, 0.0).unwrap();
+
+        let after = opened(&ctx);
+        assert_eq!(serial_current(&after, barcode), 8);
+        assert_eq!(barcode_data(&after, barcode), "SN-8");
+        assert_eq!(after.find_object(barcode).unwrap().bounds, size);
+        assert!(!ctx.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
+    fn a_serial_barcode_gets_its_data_when_added_or_changed() {
+        let ctx = ServiceContext::new();
+        let mut project = Project::new("Serials");
+        let template = serial_barcode(&mut project, 3);
+        let layer_id = project.layers[0].id;
+        let data = project.find_object(template).unwrap().data.clone();
+        *ctx.project.lock().unwrap() = Some(project);
+
+        let added = add_object(
+            &ctx,
+            AddObjectInput {
+                name: "Barcode".to_string(),
+                layer_id,
+                bounds: Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(40.0, 15.0)),
+                object_data: data.clone(),
+            },
+        )
+        .unwrap();
+        assert_eq!(barcode_data(&opened(&ctx), added.id), "SN-3");
+
+        let mut changed = data;
+        if let ObjectData::Barcode {
+            variable_text: Some(config),
+            ..
+        } = &mut changed
+        {
+            config.source.current = 12;
+        }
+        let mut guard = ctx.project.lock().unwrap();
+        apply_update_object_patch_in_project(
+            guard.as_mut().unwrap(),
+            added.id,
+            UpdateObjectInput::default(),
+            Some(changed),
+        )
+        .unwrap();
+        assert_eq!(barcode_data(guard.as_ref().unwrap(), added.id), "SN-12");
+    }
+
+    #[test]
+    fn laser_time_adds_up_per_completed_part_and_resets_with_the_count() {
+        let ctx = ServiceContext::new();
+        let run = counted_project(&ctx);
+        set_production_run(&ctx, true, 5).unwrap();
+
+        record_completed_part(&ctx, &run, 12.5).unwrap();
+        record_completed_part(&ctx, &run, 7.25).unwrap();
+        // A broken clock reading never spoils the total.
+        record_completed_part(&ctx, &run, f64::NAN).unwrap();
+        assert_eq!(
+            production(&ctx),
+            Some(ProductionRun {
+                parts_done: 3,
+                parts_wanted: 5,
+                laser_ms: 19_750,
+            })
+        );
+
+        // Changing the target keeps the time.
+        assert_eq!(
+            set_production_run(&ctx, true, 9).unwrap().unwrap().laser_ms,
+            19_750
+        );
+        assert_eq!(
+            reset_parts_done(&ctx).unwrap(),
+            Some(ProductionRun {
+                parts_done: 0,
+                parts_wanted: 9,
+                laser_ms: 0,
+            })
+        );
+    }
+
+    #[test]
     fn a_job_that_engraved_no_serial_changes_nothing() {
         let ctx = ServiceContext::new();
         let mut project = Project::new("Serials");
@@ -8845,7 +9035,7 @@ pub(crate) mod tests {
         let run = open(&ctx, project, &[]);
         let before = opened(&ctx);
 
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
 
         let after = opened(&ctx);
         assert_eq!(serial_current(&after, serial), 7);
@@ -8865,7 +9055,7 @@ pub(crate) mod tests {
             let before = project.find_object(serial).unwrap().bounds;
             let run = open(&ctx, project, &[serial]);
 
-            record_completed_part(&ctx, &run).unwrap();
+            record_completed_part(&ctx, &run, 0.0).unwrap();
 
             let after = opened(&ctx).find_object(serial).unwrap().bounds;
             assert!(
@@ -8928,7 +9118,7 @@ pub(crate) mod tests {
         let width_before = project.find_object(serial).unwrap().bounds.width();
         let run = open(&ctx, project, &[serial]);
 
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
 
         let after = opened(&ctx);
         let now = scale(&after);
@@ -8953,7 +9143,7 @@ pub(crate) mod tests {
             Ok(())
         })
         .unwrap();
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
         let used = opened(&ctx);
 
         let undone = undo_project(&ctx).unwrap();
@@ -9079,7 +9269,7 @@ pub(crate) mod tests {
         let padded_width = project.find_object(padded).unwrap().bounds.width();
         let run = open(&ctx, project, &[padded, down]);
 
-        record_completed_part(&ctx, &run).unwrap();
+        record_completed_part(&ctx, &run, 0.0).unwrap();
 
         let after = opened(&ctx);
         assert_eq!(engraves(&after, padded), "SN-0010");

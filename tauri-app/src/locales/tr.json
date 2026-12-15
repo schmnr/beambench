@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Çeyrek",
       "qr_ecc_high": "Yüksek",
       "error_project_changed": "Etkin proje değiştiği için barkod iletişim kutusu kapatıldı.",
-      "error_layer_unavailable": "Barkod iletişim kutusu, hedef katmanı artık mevcut olmadığından kapatıldı."
+      "error_layer_unavailable": "Barkod iletişim kutusu, hedef katmanı artık mevcut olmadığından kapatıldı.",
+      "serial_hint": "{field} alanını numaranın geleceği yere koyun. Tamamlanan her işten sonra ilerler.",
+      "serial": "Seri numarası"
     },
     "adjust_image": {
       "invert_display_help": "Yalnızca önizleme. Kaydedilen görüntü ve lazer çıktısı değişmez.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0, hedef yok demektir.",
         "start_part": "Parça {number} başlat",
         "start_part_of": "Parça {number}/{wanted} başlat",
-        "next_value": "Sonraki: {text}"
+        "next_value": "Sonraki: {text}",
+        "last_number_reached": "Son numaraya ulaşıldı",
+        "laser_time": "Lazer süresi {elapsed}",
+        "laser_time_left": "Lazer süresi {elapsed}, yaklaşık {remaining} kaldı"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Oluşturuluyor…",
       "generate_batch": "Toplu oluştur",
       "advance_after_job": "Tamamlanan her işten sonra ilerlet",
-      "next_number": "Sonraki numara"
+      "next_number": "Sonraki numara",
+      "stop_at_last": "Son bir numarada dur",
+      "last_number": "Son numara"
     },
     "measurement": {
       "object": "Nesne",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Model adını tek satırda en fazla 128 karakterle girin.",
     "onboarding_draft_workspace": "Her eksen için çalışma alanı boyutunu 20 ile 3000 mm arasında girin.",
     "onboarding_draft_power": "Denetleyici geçerli bir maksimum güç değeri bildirmedi.",
-    "parts_wanted_invalid": "İstenen parçalar 0 ile 1.000.000 arasında olmalıdır."
+    "parts_wanted_invalid": "İstenen parçalar 0 ile 1.000.000 arasında olmalıdır.",
+    "serial_range_done": "Son seri numarası ({last}) tamamlandı. Devam etmek için yeni bir sonraki numara veya son numara belirleyin."
   },
   "import": {
     "drop_to_import": "İçe aktarmak için dosyaları bırakın",

@@ -621,6 +621,7 @@ mod tests {
                 width: 50.,
                 height: 20.,
                 options: Default::default(),
+                variable_text: None,
             },
         );
         barcode.transform = Transform2D::rotate(std::f64::consts::FRAC_PI_2);

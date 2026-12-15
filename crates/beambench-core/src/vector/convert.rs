@@ -65,6 +65,7 @@ pub fn object_to_vecpath(data: &ObjectData) -> Option<VecPath> {
             width,
             height,
             options,
+            ..
         } => crate::barcode_gen::generate_barcode_with_options(
             *barcode_type,
             data,

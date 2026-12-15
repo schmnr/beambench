@@ -147,6 +147,50 @@ describe('the next serial in the Laser panel', () => {
     expect(run).toHaveBeenCalledWith(APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
   });
 
+  it('says so when the number has passed its last value', async () => {
+    const config = defaultVariableTextConfig('SN-{Serial}', {
+      mode: 'serial_number',
+      source: { ...defaultVariableTextConfig('').source, current: 21, autoAdvance: true, last: 20 },
+    });
+    vi.spyOn(variableTextService, 'resolveVariableText').mockResolvedValue('SN-21');
+    useProjectStore.setState({
+      project: makeProject({
+        layers: [],
+        assets: [],
+        objects: [makeProjectObject({ id: 'serial', data: makeTextObjectData({ content: 'SN-{Serial}', variable_text: config }) })],
+      }),
+    });
+    await act(async () => { render(<ProductionRunBox />); });
+    expect(screen.getByTestId('next-serial').textContent).toBe('Last number reached');
+  });
+
+  it('shows the next value of a serial barcode and opens the Barcode dialog for it', async () => {
+    const config = defaultVariableTextConfig('SN-{Serial}', {
+      mode: 'serial_number',
+      source: { ...defaultVariableTextConfig('').source, current: 7, autoAdvance: true },
+    });
+    const resolve = vi.spyOn(variableTextService, 'resolveVariableText').mockResolvedValue('unused');
+    useProjectStore.setState({
+      project: makeProject({
+        layers: [],
+        assets: [],
+        objects: [
+          makeProjectObject({ id: 'fixed', data: { type: 'barcode', barcode_type: 'qr_code', data: 'fixed', width: 10, height: 10 } }),
+          makeProjectObject({ id: 'code', data: { type: 'barcode', barcode_type: 'code128', data: 'SN-7', width: 40, height: 15, variable_text: config } }),
+        ],
+      }),
+    });
+    await act(async () => { render(<ProductionRunBox />); });
+    expect(screen.getByTestId('next-serial').textContent).toBe('Next: SN-7');
+    // A barcode carries its value: nothing is asked of the backend.
+    expect(resolve).not.toHaveBeenCalled();
+
+    const run = vi.spyOn(appCommands, 'executeAppCommand').mockResolvedValue(undefined);
+    fireEvent.click(screen.getByTestId('next-serial'));
+    expect(useProjectStore.getState().selectedObjectIds).toEqual(['code']);
+    expect(run).toHaveBeenCalledWith(APP_COMMANDS.TOOLS_BARCODE);
+  });
+
   it('shows no next line when no text advances', async () => {
     const resolve = vi.spyOn(variableTextService, 'resolveVariableText').mockResolvedValue('x');
     useProjectStore.setState({
@@ -159,6 +203,31 @@ describe('the next serial in the Laser panel', () => {
     await act(async () => { render(<ProductionRunBox />); });
     expect(screen.queryByTestId('next-serial')).toBeNull();
     expect(resolve).not.toHaveBeenCalled();
+  });
+});
+
+describe('batch time in the Laser panel', () => {
+  it('shows nothing before a part is done', () => {
+    show({ parts_done: 0, parts_wanted: 20 });
+    expect(screen.queryByTestId('batch-time')).toBeNull();
+  });
+
+  it('shows the laser time so far and the time left for the parts still wanted', () => {
+    show({ parts_done: 4, parts_wanted: 20, laser_ms: 240_000 });
+    expect(screen.getByTestId('batch-time').textContent).toBe('Laser time 4:00, about 16:00 left');
+  });
+
+  it('shows only the time so far without a target', () => {
+    show({ parts_done: 4, parts_wanted: 0, laser_ms: 240_000 });
+    expect(screen.getByTestId('batch-time').textContent).toBe('Laser time 4:00');
+  });
+
+  it('counts the running part', () => {
+    useMachineStore.setState({
+      jobProgress: { state: 'running', elapsed_secs: 15, estimated_remaining_secs: 45, part: { number: 5, wanted: 20 } } as JobProgress,
+    });
+    show({ parts_done: 4, parts_wanted: 20, laser_ms: 240_000 });
+    expect(screen.getByTestId('batch-time').textContent).toBe('Laser time 4:15, about 15:45 left');
   });
 });
 

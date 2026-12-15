@@ -21,6 +21,20 @@
   saved in the project and is off by default, and with it off jobs are sent
   exactly as before. The preview shows the artwork as drawn. Not yet
   confirmed on a physical laser.
+- A serial number can stop at a last number. In Tools > Personalize Text,
+  with "Advance after each completed job" on, tick "Stop at a last number"
+  and enter it. After that number has been engraved, Start is refused with a
+  message until you set a new next number or last number, so no part gets a
+  number outside the range. Jobs that do not engrave that text still run.
+- Barcodes and QR codes can carry a serial number. Tools > Barcode has a
+  "Serial number" switch: put {Serial} in the data, for example SN-{Serial},
+  and set the next number, the step, the padding and an optional last number.
+  The code steps after each completed job, like a serial text. To change the
+  number later, select the barcode and open Tools > Barcode again, or click
+  the "Next:" line in the Laser panel.
+- Count parts now shows the laser time of the batch: the time the counted
+  parts took and, with Parts wanted set, about how long the remaining parts
+  will take. Time spent loading parts is not included. Reset clears it.
 - Serial numbers can now step by themselves. Tools > Personalize Text has an
   "Advance after each completed job" tick box for Serial number and CSV
   text. The canvas and preview always show the value the next Start

@@ -181,7 +181,7 @@ function persistPostJobPromptOutcome(
 
 function isProductionPayload(
   payload: unknown,
-): payload is { enabled: boolean; parts_done: number; parts_wanted: number } {
+): payload is { enabled: boolean; parts_done: number; parts_wanted: number; laser_ms?: number } {
   if (typeof payload !== 'object' || payload === null) return false;
   const value = payload as Record<string, unknown>;
   return typeof value.enabled === 'boolean'
@@ -1424,7 +1424,11 @@ function App() {
       // A count is not part of the plan: take it without reloading or re-planning.
       useProjectStore.getState().applyProductionRun(
         event.payload.enabled
-          ? { parts_done: event.payload.parts_done, parts_wanted: event.payload.parts_wanted }
+          ? {
+            parts_done: event.payload.parts_done,
+            parts_wanted: event.payload.parts_wanted,
+            laser_ms: typeof event.payload.laser_ms === 'number' ? event.payload.laser_ms : 0,
+          }
           : null,
       );
     }

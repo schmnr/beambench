@@ -2089,6 +2089,7 @@ fn create_barcode(
             width,
             height,
             options: BarcodeOptions::default(),
+            variable_text: None,
         },
     );
     Ok(add_object(project, obj, tracking))

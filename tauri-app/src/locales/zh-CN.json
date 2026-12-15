@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "四分位数",
       "qr_ecc_high": "高",
       "error_project_changed": "由于活动项目发生更改，条形码对话框已关闭。",
-      "error_layer_unavailable": "条形码对话框已关闭，因为其目标图层不再可用。"
+      "error_layer_unavailable": "条形码对话框已关闭，因为其目标图层不再可用。",
+      "serial_hint": "把 {field} 放在编号的位置。每完成一个作业后递增。",
+      "serial": "序列号"
     },
     "adjust_image": {
       "invert_display_help": "仅用于预览。保存的图像和激光输出不会改变。",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 表示不设目标。",
         "start_part": "开始第 {number} 件",
         "start_part_of": "开始第 {number} 件，共 {wanted} 件",
-        "next_value": "下一个：{text}"
+        "next_value": "下一个：{text}",
+        "last_number_reached": "已到达最后编号",
+        "laser_time": "激光时间 {elapsed}",
+        "laser_time_left": "激光时间 {elapsed}，大约还剩 {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "正在生成…",
       "generate_batch": "生成批处理",
       "advance_after_job": "每次作业完成后递增",
-      "next_number": "下一个编号"
+      "next_number": "下一个编号",
+      "stop_at_last": "在最后一个编号处停止",
+      "last_number": "最后编号"
     },
     "measurement": {
       "object": "对象",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "请在一行内输入型号名称，最多 128 个字符。",
     "onboarding_draft_workspace": "请输入工作区域各轴的尺寸，范围为 20 至 3000 mm。",
     "onboarding_draft_power": "控制器未提供有效的最大功率值。",
-    "parts_wanted_invalid": "目标件数必须在 0 到 1,000,000 之间。"
+    "parts_wanted_invalid": "目标件数必须在 0 到 1,000,000 之间。",
+    "serial_range_done": "最后一个序列号（{last}）已完成。请设置新的下一个编号或最后编号以继续。"
   },
   "import": {
     "drop_to_import": "拖放文件以导入",

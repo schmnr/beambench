@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Kvartil",
       "qr_ecc_high": "Høy",
       "error_project_changed": "Strekkodedialogen ble lukket fordi det aktive prosjektet ble endret.",
-      "error_layer_unavailable": "Strekkodedialogen lukket fordi mållaget ikke lenger er tilgjengelig."
+      "error_layer_unavailable": "Strekkodedialogen lukket fordi mållaget ikke lenger er tilgjengelig.",
+      "serial_hint": "Sett {field} der nummeret skal stå. Det teller videre etter hver fullførte jobb.",
+      "serial": "Serienummer"
     },
     "adjust_image": {
       "invert_display_help": "Bare forhåndsvisning. Det lagrede bildet og laserutgangen endres ikke.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 betyr ingen mål.",
         "start_part": "Start del {number}",
         "start_part_of": "Start del {number} av {wanted}",
-        "next_value": "Neste: {text}"
+        "next_value": "Neste: {text}",
+        "last_number_reached": "Siste nummer nådd",
+        "laser_time": "Lasertid {elapsed}",
+        "laser_time_left": "Lasertid {elapsed}, omtrent {remaining} igjen"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Genererer…",
       "generate_batch": "Generer batch",
       "advance_after_job": "Gå videre etter hver fullført jobb",
-      "next_number": "Neste nummer"
+      "next_number": "Neste nummer",
+      "stop_at_last": "Stopp ved et siste nummer",
+      "last_number": "Siste nummer"
     },
     "measurement": {
       "object": "Objekt",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Skriv inn modellnavnet på én linje med maks 128 tegn.",
     "onboarding_draft_workspace": "Angi en størrelse mellom 20 og 3000 mm for hver akse i arbeidsområdet.",
     "onboarding_draft_power": "Kontrolleren oppga ingen brukbar verdi for maksimal effekt.",
-    "parts_wanted_invalid": "Ønskede deler må være mellom 0 og 1 000 000."
+    "parts_wanted_invalid": "Ønskede deler må være mellom 0 og 1 000 000.",
+    "serial_range_done": "Det siste serienummeret ({last}) er ferdig. Angi et nytt neste nummer eller siste nummer for å fortsette."
   },
   "import": {
     "drop_to_import": "Slipp filer for å importere",

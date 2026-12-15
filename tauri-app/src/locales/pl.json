@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Kwartyl",
       "qr_ecc_high": "Wysoka",
       "error_project_changed": "Okno dialogowe kodu kreskowego zostało zamknięte, ponieważ aktywny projekt uległ zmianie.",
-      "error_layer_unavailable": "Okno dialogowe kodu kreskowego zostało zamknięte, ponieważ jego warstwa docelowa nie jest już dostępna."
+      "error_layer_unavailable": "Okno dialogowe kodu kreskowego zostało zamknięte, ponieważ jego warstwa docelowa nie jest już dostępna.",
+      "serial_hint": "Wstaw {field} w miejscu numeru. Zwiększa się po każdym ukończonym zadaniu.",
+      "serial": "Numer seryjny"
     },
     "adjust_image": {
       "invert_display_help": "Tylko podgląd. Zapisany obraz i wyjście lasera pozostają bez zmian.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 oznacza brak celu.",
         "start_part": "Uruchom sztukę {number}",
         "start_part_of": "Uruchom sztukę {number} z {wanted}",
-        "next_value": "Następny: {text}"
+        "next_value": "Następny: {text}",
+        "last_number_reached": "Osiągnięto ostatni numer",
+        "laser_time": "Czas lasera {elapsed}",
+        "laser_time_left": "Czas lasera {elapsed}, pozostało około {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Generowanie…",
       "generate_batch": "Generuj wsad",
       "advance_after_job": "Zwiększaj po każdym ukończonym zadaniu",
-      "next_number": "Następny numer"
+      "next_number": "Następny numer",
+      "stop_at_last": "Zatrzymaj na ostatnim numerze",
+      "last_number": "Ostatni numer"
     },
     "measurement": {
       "object": "Obiekt",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Wpisz nazwę modelu w jednym wierszu (maksymalnie 128 znaków).",
     "onboarding_draft_workspace": "Dla każdej osi podaj wymiar obszaru roboczego od 20 do 3000 mm.",
     "onboarding_draft_power": "Kontroler nie podał prawidłowej wartości mocy maksymalnej.",
-    "parts_wanted_invalid": "Żądane sztuki muszą mieścić się w zakresie od 0 do 1 000 000."
+    "parts_wanted_invalid": "Żądane sztuki muszą mieścić się w zakresie od 0 do 1 000 000.",
+    "serial_range_done": "Ostatni numer seryjny ({last}) jest już wykonany. Ustaw nowy następny numer lub ostatni numer, aby kontynuować."
   },
   "import": {
     "drop_to_import": "Upuść pliki, aby zaimportować",

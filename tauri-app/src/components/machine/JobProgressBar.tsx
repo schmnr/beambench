@@ -2,25 +2,9 @@ import { localizeBackendMessage } from '../../i18n/errors';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { depthPassText } from '../../utils/depthPass';
+import { formatClock as formatTime } from '../../utils/batchTime';
 import { jobPartText } from '../../utils/partText';
 import { JOB_STATE_FILL_CLASSES, JOB_STATE_TEXT_CLASSES } from './stateColors';
-
-function formatTime(secs: number): string {
-  if (secs <= 0) return '0:00';
-
-  const totalSeconds = Math.round(secs);
-
-  if (totalSeconds < 3600) {
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-  }
-
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-}
 
 /**
  * Progress of the current job: a large percentage with the times, then a thin

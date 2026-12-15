@@ -832,7 +832,9 @@
       "qr_ecc_quartile": "Quartil",
       "qr_ecc_high": "Hoch",
       "error_project_changed": "Das Barcode-Dialogfeld wurde geschlossen, da sich das aktive Projekt geändert hat.",
-      "error_layer_unavailable": "Das Barcode-Dialogfeld wurde geschlossen, da die Zielebene nicht mehr verfügbar ist."
+      "error_layer_unavailable": "Das Barcode-Dialogfeld wurde geschlossen, da die Zielebene nicht mehr verfügbar ist.",
+      "serial_hint": "Setze {field} an die Stelle der Nummer. Sie zählt nach jedem abgeschlossenen Auftrag weiter.",
+      "serial": "Seriennummer"
     },
     "adjust_image": {
       "invert_display_help": "Nur Vorschau. Das gespeicherte Bild und die Laserausgabe bleiben unverändert.",
@@ -3440,7 +3442,10 @@
         "no_target_hint": "0 bedeutet kein Ziel.",
         "start_part": "Teil {number} starten",
         "start_part_of": "Teil {number} von {wanted} starten",
-        "next_value": "Als Nächstes: {text}"
+        "next_value": "Als Nächstes: {text}",
+        "last_number_reached": "Letzte Nummer erreicht",
+        "laser_time": "Laserzeit {elapsed}",
+        "laser_time_left": "Laserzeit {elapsed}, noch etwa {remaining}"
       }
     },
     "diagnostics": {
@@ -3502,7 +3507,9 @@
       "generating": "Wird generiert…",
       "generate_batch": "Stapel generieren",
       "advance_after_job": "Nach jedem abgeschlossenen Auftrag weiterzählen",
-      "next_number": "Nächste Nummer"
+      "next_number": "Nächste Nummer",
+      "stop_at_last": "Bei einer letzten Nummer anhalten",
+      "last_number": "Letzte Nummer"
     },
     "measurement": {
       "object": "Objekt",
@@ -3932,7 +3939,8 @@
     "onboarding_draft_model": "Geben Sie den Modellnamen in einer Zeile mit höchstens 128 Zeichen ein.",
     "onboarding_draft_workspace": "Geben Sie für jede Achse eine Größe des Arbeitsbereichs zwischen 20 und 3000 mm ein.",
     "onboarding_draft_power": "Die Steuerung hat keinen brauchbaren Wert für die maximale Leistung gemeldet.",
-    "parts_wanted_invalid": "Gewünschte Teile muss zwischen 0 und 1.000.000 liegen."
+    "parts_wanted_invalid": "Gewünschte Teile muss zwischen 0 und 1.000.000 liegen.",
+    "serial_range_done": "Die letzte Seriennummer ({last}) ist fertig. Lege eine neue nächste Nummer oder letzte Nummer fest, um fortzufahren."
   },
   "import": {
     "drop_to_import": "Dateien zum Importieren ablegen",
