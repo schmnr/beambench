@@ -390,6 +390,7 @@ fn main() {
             commands::onboarding::onboarding_set_excluded_devices,
             commands::onboarding::onboarding_create_draft_profile,
             commands::onboarding::onboarding_news,
+            commands::onboarding::laser_catalog_refresh,
             commands::onboarding::onboarding_stage_dossier,
             commands::onboarding::onboarding_galvo_setup,
             commands::onboarding::onboarding_stage_galvo_review,

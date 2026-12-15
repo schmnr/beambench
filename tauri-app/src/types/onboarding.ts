@@ -203,3 +203,9 @@ export function controllerSetup(
   // Boards configured through discovery have no serial connection form.
   return { kind: 'discovery' };
 }
+
+/** What a laser catalog refresh did. */
+export type CatalogRefresh =
+  | { status: 'updated'; serial: number }
+  | { status: 'unchanged' }
+  | { status: 'kept'; reason: string };

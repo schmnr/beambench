@@ -7,6 +7,7 @@ use beambench_common::onboarding::{
     RememberedLaser,
 };
 use beambench_service::ServiceContext;
+use beambench_service::ops::laser_catalog::{self, CatalogRefresh};
 use beambench_service::ops::{onboarding, onboarding_progress};
 use tauri::State;
 
@@ -150,6 +151,19 @@ pub async fn onboarding_news(
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || {
         onboarding_progress::onboarding_news(&svc).map_err(Into::into)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+/// Look for a newer signed laser catalog and keep it for use.
+#[tauri::command]
+pub async fn laser_catalog_refresh(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<CatalogRefresh, String> {
+    let svc = Arc::clone(&svc);
+    tokio::task::spawn_blocking(move || {
+        laser_catalog::refresh_laser_catalog(&svc).map_err(Into::into)
     })
     .await
     .map_err(|error| error.to_string())?

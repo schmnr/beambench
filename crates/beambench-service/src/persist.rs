@@ -149,6 +149,12 @@ pub fn onboarding_lasers_path() -> Option<PathBuf> {
     config_dir().map(|d| d.join("onboarding-lasers.json"))
 }
 
+/// Return the path to the kept laser catalog and its signature.
+/// `$CONFIG_DIR/beam-bench/laser-catalog-cache.json`
+pub fn laser_catalog_cache_path() -> Option<PathBuf> {
+    config_dir().map(|d| d.join("laser-catalog-cache.json"))
+}
+
 /// Load settings from disk, falling back to defaults when nothing is saved.
 /// Normalizes `display_language` so a stale or unknown persisted code
 /// becomes `"en"` rather than bricking the locale selector.

@@ -1,6 +1,7 @@
 import type { MachineProfile } from '../types/machine';
 import { invoke } from './invoke';
 import type {
+  CatalogRefresh,
   ControllerSetup,
   GalvoSetupRecord,
   LaserFingerprint,
@@ -66,4 +67,7 @@ export const onboardingService = {
   forgetLaser: (id: string) => invoke<void>('onboarding_forget_laser', { id }),
 
   clearSession: () => invoke<void>('onboarding_clear_session'),
+
+  /** Look for a newer signed laser catalog; the copy in use stays usable. */
+  refreshLaserCatalog: () => invoke<CatalogRefresh>('laser_catalog_refresh'),
 };

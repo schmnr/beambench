@@ -4,11 +4,227 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use std::io::Read;
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use beambench_buildinfo::APP_VERSION;
+use beambench_common::laser_catalog::{LaserCatalog, parse_laser_catalog};
 use minisign_verify::{PublicKey, Signature};
+use semver::Version;
+use serde::{Deserialize, Serialize};
+
+use crate::context::ServiceContext;
+use crate::error::ServiceResult;
+use crate::persist::{laser_catalog_cache_path, write_json_atomic};
 
 /// The project's laser catalog public key. Empty until the key exists, and
 /// an empty key refuses every catalog.
 pub const CATALOG_PUBLIC_KEY: &str = "";
+
+/// Where the catalog is published. Its signature is at the same address
+/// with `.sig` added.
+pub const CATALOG_URL: &str = "https://updates.beambench.com/lasers/catalog.json";
+const CATALOG_LIMIT: usize = 1024 * 1024;
+const SIGNATURE_LIMIT: usize = 4 * 1024;
+
+/// The catalog that ships inside this release.
+const EMBEDDED_CATALOG: &str = include_str!("../../assets/laser-catalog.json");
+
+/// Fetches a file of at most `limit` bytes.
+pub trait CatalogFetcher {
+    fn get(&self, url: &str, limit: usize) -> Result<Vec<u8>, String>;
+}
+
+/// Fetches over HTTPS only, with no redirects and short timeouts.
+pub struct HttpsFetcher;
+
+impl CatalogFetcher for HttpsFetcher {
+    fn get(&self, url: &str, limit: usize) -> Result<Vec<u8>, String> {
+        if !url.starts_with("https://") {
+            return Err(format!("{url} is not an https address"));
+        }
+        let client = reqwest::blocking::Client::builder()
+            .https_only(true)
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(15))
+            .build()
+            .map_err(|error| error.to_string())?;
+        let response = client.get(url).send().map_err(|error| error.to_string())?;
+        if !response.status().is_success() {
+            return Err(format!("{url} answered {}", response.status()));
+        }
+        let mut body = Vec::new();
+        response
+            .take(limit as u64 + 1)
+            .read_to_end(&mut body)
+            .map_err(|error| error.to_string())?;
+        if body.len() > limit {
+            return Err(format!("{url} is larger than {limit} bytes"));
+        }
+        Ok(body)
+    }
+}
+
+/// One refresh or read at a time, so a kept copy is never read half written
+/// and two refreshes never race.
+static CATALOG_LOCK: Mutex<()> = Mutex::new(());
+
+fn catalog_lock() -> MutexGuard<'static, ()> {
+    CATALOG_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `min_version` is a version, and `app_version` is that version or later.
+fn meant_for(min_version: &str, app_version: &str) -> bool {
+    match (Version::parse(min_version), Version::parse(app_version)) {
+        (Ok(min), Ok(app)) => min <= app,
+        _ => false,
+    }
+}
+
+/// What a catalog refresh did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum CatalogRefresh {
+    /// A newer catalog was checked and kept for use.
+    Updated { serial: u64 },
+    /// The published catalog is not newer than the one in use.
+    Unchanged,
+    /// Nothing changed, and why.
+    Kept { reason: String },
+}
+
+/// The catalog as fetched and its signature, kept together in one file.
+#[derive(Debug, Serialize, Deserialize)]
+struct KeptCatalog {
+    catalog: String,
+    signature: String,
+}
+
+/// Look for a newer catalog. Whatever happens, the copy in use stays usable,
+/// and the reason nothing changed is noted for bug reports.
+pub fn refresh_laser_catalog(ctx: &ServiceContext) -> ServiceResult<CatalogRefresh> {
+    let result = refresh_with(&HttpsFetcher, CATALOG_PUBLIC_KEY, APP_VERSION);
+    if let CatalogRefresh::Kept { reason } = &result {
+        ctx.record_support_diagnostic(
+            "beambench::laser_catalog",
+            "kept",
+            serde_json::json!({ "reason": reason }),
+        );
+    }
+    Ok(result)
+}
+
+pub(crate) fn refresh_with(
+    fetcher: &dyn CatalogFetcher,
+    key: &str,
+    app_version: &str,
+) -> CatalogRefresh {
+    refresh_at(
+        laser_catalog_cache_path().as_deref(),
+        fetcher,
+        key,
+        app_version,
+    )
+}
+
+fn refresh_at(
+    path: Option<&Path>,
+    fetcher: &dyn CatalogFetcher,
+    key: &str,
+    app_version: &str,
+) -> CatalogRefresh {
+    let kept = |reason: String| CatalogRefresh::Kept { reason };
+    // Until the catalog key exists there is nothing to trust: do not ask.
+    if key.trim().is_empty() {
+        return kept("no catalog key in this release".into());
+    }
+    let Some(path) = path else {
+        return kept("no settings folder to keep a catalog in".into());
+    };
+    let _lock = catalog_lock();
+    let in_use = current_at(Some(path), key, app_version).serial;
+    let bytes = match fetcher.get(CATALOG_URL, CATALOG_LIMIT) {
+        Ok(bytes) => bytes,
+        Err(error) => return kept(format!("download failed: {error}")),
+    };
+    let signature = match fetcher
+        .get(&format!("{CATALOG_URL}.sig"), SIGNATURE_LIMIT)
+        .and_then(|raw| String::from_utf8(raw).map_err(|error| error.to_string()))
+    {
+        Ok(signature) => signature,
+        Err(error) => return kept(format!("signature download failed: {error}")),
+    };
+    if let Err(error) = verify_signed(key, &bytes, &signature) {
+        return kept(error);
+    }
+    let Ok(text) = String::from_utf8(bytes) else {
+        return kept("the catalog is not UTF-8 text".into());
+    };
+    let catalog = match parse_laser_catalog(text.as_bytes()) {
+        Ok(catalog) => catalog,
+        Err(error) => return kept(error),
+    };
+    if catalog.serial <= in_use {
+        return CatalogRefresh::Unchanged;
+    }
+    if !meant_for(&catalog.min_app_version, app_version) {
+        return kept(format!(
+            "catalog {} is for Beam Bench {} or later",
+            catalog.serial, catalog.min_app_version
+        ));
+    }
+    let json = match serde_json::to_string(&KeptCatalog {
+        catalog: text,
+        signature,
+    }) {
+        Ok(json) => json,
+        Err(error) => return kept(error.to_string()),
+    };
+    match write_json_atomic(path, &json) {
+        Ok(()) => CatalogRefresh::Updated {
+            serial: catalog.serial,
+        },
+        Err(error) => kept(format!("could not keep the catalog: {error}")),
+    }
+}
+
+/// The catalog to use now: the kept copy when it is still good, newer than
+/// the one in this release and meant for this app, else the one in this release.
+pub fn current_catalog() -> LaserCatalog {
+    current_catalog_with(CATALOG_PUBLIC_KEY, APP_VERSION)
+}
+
+pub(crate) fn current_catalog_with(key: &str, app_version: &str) -> LaserCatalog {
+    let _lock = catalog_lock();
+    current_at(laser_catalog_cache_path().as_deref(), key, app_version)
+}
+
+/// The caller holds the catalog lock. The kept copy is checked again on
+/// every read, so a copy changed on disk is never used.
+fn current_at(path: Option<&Path>, key: &str, app_version: &str) -> LaserCatalog {
+    let embedded = embedded_catalog();
+    let kept = path
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| serde_json::from_str::<KeptCatalog>(&text).ok())
+        .filter(|kept| verify_signed(key, kept.catalog.as_bytes(), &kept.signature).is_ok())
+        .and_then(|kept| parse_laser_catalog(kept.catalog.as_bytes()).ok());
+    match kept {
+        Some(catalog)
+            if catalog.serial > embedded.serial
+                && meant_for(&catalog.min_app_version, app_version) =>
+        {
+            catalog
+        }
+        _ => embedded,
+    }
+}
+
+fn embedded_catalog() -> LaserCatalog {
+    parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).expect("the catalog in this release reads")
+}
 
 /// Check that `bytes` carry a valid signature by `public_key`. Both texts
 /// are the base64 files the signer writes.
@@ -66,6 +282,160 @@ mod tests {
     fn an_empty_key_refuses_everything() {
         assert!(verify_signed("", SIGNED, SIGNATURE).is_err());
         assert!(verify_signed(CATALOG_PUBLIC_KEY, SIGNED, SIGNATURE).is_err());
+    }
+
+    const APP: &str = "0.2.53";
+
+    /// Serves the given catalog and signature, or fails as told.
+    struct Fake {
+        catalog: Result<Vec<u8>, String>,
+        signature: Result<String, String>,
+    }
+
+    impl Fake {
+        fn signed() -> Self {
+            Self {
+                catalog: Ok(SIGNED.to_vec()),
+                signature: Ok(SIGNATURE.to_string()),
+            }
+        }
+    }
+
+    impl CatalogFetcher for Fake {
+        fn get(&self, url: &str, limit: usize) -> Result<Vec<u8>, String> {
+            if url == format!("{CATALOG_URL}.sig") {
+                assert_eq!(limit, SIGNATURE_LIMIT);
+                self.signature.clone().map(String::into_bytes)
+            } else {
+                assert_eq!(url, CATALOG_URL);
+                assert_eq!(limit, CATALOG_LIMIT);
+                self.catalog.clone()
+            }
+        }
+    }
+
+    fn serial_in_use() -> u64 {
+        current_catalog_with(TEST_KEY, APP).serial
+    }
+
+    #[test]
+    fn a_newer_signed_catalog_is_kept_for_next_time() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        assert_eq!(serial_in_use(), 1);
+        assert_eq!(
+            refresh_with(&Fake::signed(), TEST_KEY, APP),
+            CatalogRefresh::Updated { serial: 2 }
+        );
+        assert_eq!(serial_in_use(), 2);
+        let kept: KeptCatalog = serde_json::from_str(
+            &std::fs::read_to_string(laser_catalog_cache_path().unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(kept.catalog.as_bytes(), SIGNED);
+        assert_eq!(kept.signature, SIGNATURE);
+    }
+
+    #[test]
+    fn an_older_or_equal_serial_changes_nothing() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        refresh_with(&Fake::signed(), TEST_KEY, APP);
+        let before = std::fs::read(laser_catalog_cache_path().unwrap()).unwrap();
+        assert_eq!(
+            refresh_with(&Fake::signed(), TEST_KEY, APP),
+            CatalogRefresh::Unchanged
+        );
+        assert_eq!(
+            std::fs::read(laser_catalog_cache_path().unwrap()).unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn a_bad_signature_keeps_the_last_good_copy() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        refresh_with(&Fake::signed(), TEST_KEY, APP);
+        let changed = String::from_utf8(SIGNED.to_vec())
+            .unwrap()
+            .replace("\"serial\": 2", "\"serial\": 9");
+        let tampered = Fake {
+            catalog: Ok(changed.into_bytes()),
+            signature: Ok(SIGNATURE.to_string()),
+        };
+        assert!(matches!(
+            refresh_with(&tampered, TEST_KEY, APP),
+            CatalogRefresh::Kept { .. }
+        ));
+        assert_eq!(serial_in_use(), 2);
+    }
+
+    #[test]
+    fn a_catalog_for_a_newer_app_is_kept_aside() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let result = refresh_with(&Fake::signed(), TEST_KEY, "0.2.52");
+        assert!(matches!(result, CatalogRefresh::Kept { .. }), "{result:?}");
+        assert_eq!(current_catalog_with(TEST_KEY, "0.2.52").serial, 1);
+        assert!(!laser_catalog_cache_path().unwrap().exists());
+    }
+
+    #[test]
+    fn a_network_failure_keeps_the_last_good_copy() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        refresh_with(&Fake::signed(), TEST_KEY, APP);
+        let offline = Fake {
+            catalog: Err("no network".into()),
+            signature: Err("no network".into()),
+        };
+        let result = refresh_with(&offline, TEST_KEY, APP);
+        assert!(
+            matches!(&result, CatalogRefresh::Kept { reason } if reason.contains("no network")),
+            "{result:?}"
+        );
+        assert_eq!(serial_in_use(), 2);
+    }
+
+    #[test]
+    fn a_kept_copy_changed_on_disk_is_ignored() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        refresh_with(&Fake::signed(), TEST_KEY, APP);
+        let path = laser_catalog_cache_path().unwrap();
+        let mut kept: KeptCatalog =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        kept.catalog = kept.catalog.replace("\"serial\": 2", "\"serial\": 3");
+        std::fs::write(&path, serde_json::to_string(&kept).unwrap()).unwrap();
+        assert_eq!(serial_in_use(), 1);
+    }
+
+    #[test]
+    fn two_refreshes_at_once_leave_one_good_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("laser-catalog-cache.json");
+        let results: Vec<CatalogRefresh> = std::thread::scope(|scope| {
+            let runs: Vec<_> = (0..2)
+                .map(|_| scope.spawn(|| refresh_at(Some(&path), &Fake::signed(), TEST_KEY, APP)))
+                .collect();
+            runs.into_iter().map(|run| run.join().unwrap()).collect()
+        });
+        assert!(
+            results.contains(&CatalogRefresh::Updated { serial: 2 }),
+            "{results:?}"
+        );
+        assert!(results.contains(&CatalogRefresh::Unchanged), "{results:?}");
+        assert_eq!(current_at(Some(&path), TEST_KEY, APP).serial, 2);
+    }
+
+    #[test]
+    fn an_older_app_ignores_a_kept_copy_made_for_a_newer_one() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        refresh_with(&Fake::signed(), TEST_KEY, APP);
+        assert_eq!(current_catalog_with(TEST_KEY, "0.2.52").serial, 1);
+        assert_eq!(current_catalog_with(TEST_KEY, APP).serial, 2);
+    }
+
+    #[test]
+    fn the_embedded_catalog_parses_with_nothing_skipped() {
+        let catalog = parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).unwrap();
+        assert!(catalog.skipped.is_empty(), "{:?}", catalog.skipped);
+        assert_eq!(catalog.serial, 1);
     }
 
     #[test]
