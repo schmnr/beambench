@@ -342,6 +342,7 @@ mod tests {
 
     fn horizontal_raster_segment(y_mm: f64, start_x_mm: f64, end_x_mm: f64) -> PlanSegment {
         PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm,
                 runs: vec![ScanRun {
@@ -386,6 +387,7 @@ mod tests {
                 end: Point2D::new(100.0, 100.0),
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(50.0, 50.0), Point2D::new(150.0, 150.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -417,6 +419,7 @@ mod tests {
     #[test]
     fn validate_vector_segment_exceeds_width() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(50.0, 50.0), Point2D::new(450.0, 100.0)],
             closed: false,
             power_percent: 80.0,
@@ -447,6 +450,7 @@ mod tests {
     #[test]
     fn validate_bounds_reports_the_worst_violation_not_the_first_point() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(-1.35, 50.0), Point2D::new(-8.0, 100.0)],
             closed: false,
             power_percent: 80.0,
@@ -476,6 +480,7 @@ mod tests {
     #[test]
     fn validate_vector_segment_exceeds_height() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(50.0, 50.0), Point2D::new(100.0, 350.0)],
             closed: false,
             power_percent: 80.0,
@@ -505,6 +510,7 @@ mod tests {
     #[test]
     fn validate_vector_segment_below_origin_reports_lower_bound() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(50.0, 50.0), Point2D::new(100.0, -1.0)],
             closed: false,
             power_percent: 80.0,
@@ -569,6 +575,7 @@ mod tests {
     #[test]
     fn validate_raster_segment_within_bounds() {
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 100.0,
                 runs: vec![ScanRun {
@@ -655,6 +662,7 @@ mod tests {
     #[test]
     fn validate_raster_segment_y_exceeds_bounds() {
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 350.0,
                 runs: vec![ScanRun {
@@ -699,6 +707,7 @@ mod tests {
     #[test]
     fn validate_raster_segment_x_exceeds_bounds() {
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 100.0,
                 runs: vec![ScanRun {
@@ -747,6 +756,7 @@ mod tests {
         // it would exceed bed height — the horizontal-axis check must not
         // apply here.
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 350.0,
                 runs: vec![ScanRun {
@@ -786,6 +796,7 @@ mod tests {
         // On a 400x300 bed, a run end of 350 exceeds bed height even
         // though it would fit within bed width.
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 100.0,
                 runs: vec![ScanRun {
@@ -831,6 +842,7 @@ mod tests {
     fn validate_travel_allows_right_edge_raster_overscan() {
         let segments = vec![
             PlanSegment::Raster {
+                wait: Default::default(),
                 scanlines: vec![Scanline {
                     y_mm: 100.0,
                     runs: vec![ScanRun {
@@ -885,6 +897,7 @@ mod tests {
         // Floating-point drift from geometric operations (undo/redo, transforms)
         // can produce coordinates like -0.134mm. These should be accepted.
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(-0.134, 50.0), Point2D::new(400.25, 50.0)],
             closed: false,
             power_percent: 80.0,
@@ -906,6 +919,7 @@ mod tests {
     fn validate_vector_clearly_outside_bounds_fails() {
         // 1mm beyond bed should still fail (past the tolerance)
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(-1.0, 50.0)],
             closed: false,
             power_percent: 80.0,

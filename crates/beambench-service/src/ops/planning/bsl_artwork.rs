@@ -187,9 +187,14 @@ pub(super) struct StrokeSpan {
     /// The sliced depth pass this stroke starts, if it is the first one of
     /// a pass that is sent.
     pub pass: Option<beambench_common::DepthPassProgress>,
+    /// Seconds to hold still, beam off, before this stroke is marked.
+    pub wait_before_s: f64,
 }
 
 pub(super) struct SourcePaths {
+    /// Seconds to hold still after the last stroke of the job. Only ever set
+    /// on the last group.
+    pub wait_after_s: f64,
     pub source_id: String,
     pub focus: Option<BslFocusSetting>,
     pub source_kind: GalvoSourceKind,
@@ -345,6 +350,8 @@ pub(super) fn paths_from_plan(
     // A pass whose first stroke is too short to send starts at the next one.
     let mut markers = program.pass_markers.iter().peekable();
     let mut pass = None;
+    // A wait whose stroke is not sent is kept for the next stroke that is.
+    let mut wait_s = 0.0;
     let mut stroke_index = 0;
     // Lowering resolves and validates every params index and source reference.
     let source_index = |kind: GalvoStrokeKind| match kind {
@@ -362,6 +369,7 @@ pub(super) fn paths_from_plan(
         let mut points = Vec::new();
         let mut spans = Vec::new();
         for stroke in strokes {
+            wait_s += program.wait_before(stroke_index);
             while let Some(marker) = markers.next_if(|marker| marker.first_stroke <= stroke_index) {
                 pass = Some(beambench_common::DepthPassProgress {
                     pass: marker.pass,
@@ -402,6 +410,7 @@ pub(super) fn paths_from_plan(
                     count,
                     params_index,
                     pass: pass.take(),
+                    wait_before_s: std::mem::take(&mut wait_s),
                 });
             }
         }
@@ -419,6 +428,7 @@ pub(super) fn paths_from_plan(
         let calibration = grid.for_list(&list).map_err(ServiceError::invalid_input)?;
         total_calls += list.destinations().len() + 4;
         groups.push(SourcePaths {
+            wait_after_s: 0.0,
             source_id: source.id.clone(),
             focus: (z_offset_mm != 0.0 || material_height_mm.is_some()).then_some(
                 BslFocusSetting {
@@ -431,6 +441,11 @@ pub(super) fn paths_from_plan(
             calibration,
             list,
         });
+    }
+    // What is still owed once every stroke is placed ends the job.
+    wait_s += program.wait_before(program.strokes.len());
+    if let Some(last) = groups.last_mut() {
+        last.wait_after_s = wait_s;
     }
     if groups.iter().any(|g| g.focus.is_some()) {
         // In a multi-height job, a return to zero is an explicit focus requirement.

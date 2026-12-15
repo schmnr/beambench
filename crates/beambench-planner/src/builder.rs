@@ -1512,6 +1512,7 @@ fn emit_offset_fill_track(
         }
 
         segments.push(PlanSegment::Vector {
+            wait: Default::default(),
             polyline: emitted_points.clone(),
             closed: optimized.closed,
             power_percent,
@@ -2721,6 +2722,44 @@ fn repeat_layer_rounds(
     Ok(())
 }
 
+/// Where one run of a galvo sub-layer starts, and the waits it asks for.
+#[derive(Debug, Clone, Copy)]
+struct EntryWait {
+    start: usize,
+    wait: crate::PlanWait,
+}
+
+/// Give each sub-layer's waits to the first and the last segment it marks.
+/// `entries` are in job order; a sub-layer ends where the next one starts.
+/// One that marks nothing waits for nothing.
+fn stamp_entry_waits(segments: &mut [PlanSegment], entries: &[EntryWait]) {
+    for (index, entry) in entries.iter().enumerate() {
+        if entry.wait.is_none() {
+            continue;
+        }
+        let end = entries
+            .get(index + 1)
+            .map_or(segments.len(), |next| next.start)
+            .min(segments.len());
+        let Some(run) = segments.get_mut(entry.start..end) else {
+            continue;
+        };
+        let Some(first) = run.iter().position(PlanSegment::marks_something) else {
+            continue;
+        };
+        let last = run
+            .iter()
+            .rposition(PlanSegment::marks_something)
+            .unwrap_or(first);
+        if let Some(wait) = run[first].wait_mut() {
+            wait.before_s = entry.wait.before_s;
+        }
+        if let Some(wait) = run[last].wait_mut() {
+            wait.after_s = entry.wait.after_s;
+        }
+    }
+}
+
 /// Replace the path of each vector segment with its wobble. `used` counts
 /// the wobble points of the whole job: a job that would pass the limit is
 /// refused before its points are built.
@@ -2997,6 +3036,9 @@ fn build_plan_inner(
     // may reorder only within one of these runs: across them it would change
     // layer order (cut before engrave) or interleave passes.
     let mut order_boundaries: Vec<usize> = Vec::new();
+    // Where each run of a galvo sub-layer starts in `all_segments`, with the
+    // waits it asks for. One per sub-layer and round, in job order.
+    let mut entry_waits: Vec<EntryWait> = Vec::new();
     let mut raster_budget = RasterPlanBudget::default();
     let mut depth_budget = RasterPlanBudget::depth_stacks();
     let mut next_depth_stack: u32 = 0;
@@ -3111,6 +3153,24 @@ fn build_plan_inner(
             let layer = &entry_layer;
             let entry_segment_start = all_segments.len();
             order_boundaries.push(entry_segment_start);
+            // Waits belong to galvo machines. Others ignore the setting,
+            // valid or not.
+            if input.depth_map_output == crate::DepthMapOutput::Galvo {
+                let (before_s, after_s) = entry
+                    .galvo
+                    .as_ref()
+                    .map_or(Ok((0.0, 0.0)), |galvo| galvo.waits())
+                    .map_err(|_| {
+                        PlannerError::InvalidSettings(
+                            "[galvo_wait_invalid] The wait before or after a sub-layer must be between 0 and 60 seconds."
+                                .into(),
+                        )
+                    })?;
+                entry_waits.push(EntryWait {
+                    start: entry_segment_start,
+                    wait: crate::PlanWait { before_s, after_s },
+                });
+            }
             let mut entry_failed = false;
 
             // Process raster objects
@@ -3464,6 +3524,7 @@ fn build_plan_inner(
 
                                     budget.include(&scanlines)?;
                                     all_segments.push(PlanSegment::Raster {
+                                        wait: Default::default(),
                                         scanlines,
                                         line_interval_mm: li,
                                         direction_mode,
@@ -3519,6 +3580,7 @@ fn build_plan_inner(
 
                                     budget.include(&local_scanlines)?;
                                     all_segments.push(PlanSegment::Raster {
+                                        wait: Default::default(),
                                         scanlines: local_scanlines,
                                         line_interval_mm: rotated_line_interval_mm,
                                         direction_mode,
@@ -4012,6 +4074,7 @@ fn build_plan_inner(
                                         raster_budget.include(&scanlines)?;
 
                                         all_segments.push(PlanSegment::Raster {
+                                            wait: Default::default(),
                                             scanlines,
                                             line_interval_mm: li,
                                             direction_mode,
@@ -4077,6 +4140,7 @@ fn build_plan_inner(
                                         raster_budget.include(&local_scanlines)?;
 
                                         all_segments.push(PlanSegment::Raster {
+                                            wait: Default::default(),
                                             scanlines: local_scanlines,
                                             line_interval_mm: fill_line_interval_mm,
                                             direction_mode,
@@ -4174,6 +4238,7 @@ fn build_plan_inner(
 
                         for tagged in ordered {
                             all_segments.push(PlanSegment::Vector {
+                                wait: Default::default(),
                                 polyline: tagged.inner.points,
                                 closed: tagged.inner.closed,
                                 power_percent: layer.primary_entry().power_percent
@@ -4283,6 +4348,12 @@ fn build_plan_inner(
         }
 
         if rounds > 1 {
+            let round_len = all_segments.len() - layer_segment_start;
+            let layer_waits: Vec<EntryWait> = entry_waits
+                .iter()
+                .copied()
+                .filter(|entry| entry.start >= layer_segment_start)
+                .collect();
             repeat_layer_rounds(
                 &mut all_segments,
                 &mut order_boundaries,
@@ -4295,6 +4366,18 @@ fn build_plan_inner(
                 &mut depth_budget,
                 &mut global_pass_units,
             )?;
+            // Every round waits like the first.
+            let copies = if round_len == 0 {
+                0
+            } else {
+                rounds as usize - 1
+            };
+            for copy in 1..=copies {
+                entry_waits.extend(layer_waits.iter().map(|entry| EntryWait {
+                    start: entry.start + copy * round_len,
+                    wait: entry.wait,
+                }));
+            }
         }
     }
 
@@ -4378,8 +4461,13 @@ fn build_plan_inner(
             all_segments
         };
 
-    // 6e. Prepend initial travel from custom start point if set
     let mut all_segments = all_segments;
+    // 6d'. Galvo waits. Placed now, on what is first and last in each
+    // sub-layer after trimming and reordering, while the recorded starts
+    // still index `all_segments`.
+    stamp_entry_waits(&mut all_segments, &entry_waits);
+
+    // 6e. Prepend initial travel from custom start point if set
     if optimization.start_point_x.is_some()
         && optimization.start_point_y.is_some()
         && let Some(first_start) = all_segments.first().and_then(travel::segment_start)
@@ -5498,6 +5586,7 @@ mod tests {
     #[test]
     fn calculate_bounds_negative_coordinates() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(-50.0, -30.0), Point2D::new(-10.0, -5.0)],
             closed: false,
             power_percent: 80.0,
@@ -5521,6 +5610,7 @@ mod tests {
     #[test]
     fn calculate_bounds_single_vector() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(10.0, 20.0), Point2D::new(50.0, 60.0)],
             closed: false,
             power_percent: 80.0,
@@ -7923,6 +8013,7 @@ mod tests {
         // Vertical scan transposes X/Y in scanlines. calculate_plan_bounds must
         // un-transpose so plan.bounds is in correct world-space.
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 10.0, // This is actually world X for vertical scan
@@ -7994,6 +8085,7 @@ mod tests {
     fn calculate_bounds_horizontal_scan_raster_unchanged() {
         // Horizontal scan should use coordinates as-is (no un-transpose needed).
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 30.0,
                 runs: vec![ScanRun {
@@ -8036,6 +8128,7 @@ mod tests {
         // Non-cardinal raster scanlines are local to scan_origin. The local
         // coordinates can be negative even when the world-space plan fits.
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -9118,6 +9211,7 @@ mod tests {
     #[test]
     fn dot_width_correction_trims_raster_runs() {
         let mut segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -9166,6 +9260,7 @@ mod tests {
     #[test]
     fn dot_width_correction_drops_tiny_runs() {
         let mut segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -9277,6 +9372,7 @@ mod tests {
     /// given layer-level dot-width correction value.
     fn dwc_test_segment(layer_dwc: f64) -> PlanSegment {
         PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -11620,6 +11716,7 @@ mod tests {
         let mut budget = RasterPlanBudget::default();
         let mut units = 0;
         let line = |points: usize| PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0); points],
             closed: false,
             power_percent: 10.0,
@@ -11791,5 +11888,158 @@ mod tests {
         );
         assert_eq!(segments.len(), 1, "nothing is copied once refused");
         assert_eq!(raster_budget.runs, 0, "depth copies use the depth budget");
+    }
+    // ---- Waits before and after a galvo sub-layer ----
+
+    fn set_waits(project: &mut Project, entry: usize, before_s: f64, after_s: f64) {
+        let galvo = project.layers.last_mut().unwrap().entries[entry]
+            .galvo
+            .get_or_insert_with(Default::default);
+        galvo.wait_before_s = Some(before_s);
+        galvo.wait_after_s = Some(after_s);
+    }
+
+    /// (wait before, wait after) of each marking segment, in plan order.
+    fn marking_waits(plan: &ExecutionPlan) -> Vec<(f64, f64)> {
+        plan.segments
+            .iter()
+            .filter(|segment| segment.marks_something())
+            .map(|segment| (segment.wait().before_s, segment.wait().after_s))
+            .collect()
+    }
+
+    /// A line sub-layer of two passes waiting 2 s before and 3 s after, then
+    /// a fill sub-layer waiting 5 s after.
+    fn waits_project(global_passes: u32) -> Project {
+        let mut project = global_passes_project(global_passes, 2);
+        set_waits(&mut project, 0, 2.0, 3.0);
+        set_waits(&mut project, 1, 0.0, 5.0);
+        project
+    }
+
+    #[test]
+    fn a_sub_layer_waits_before_its_first_mark_and_after_its_last_not_between_passes() {
+        let plan = depth_plan(&waits_project(1)).unwrap();
+        assert_eq!(marking_waits(&plan), [(2.0, 0.0), (0.0, 3.0), (0.0, 5.0)]);
+        let plain = depth_plan(&global_passes_project(1, 2)).unwrap();
+        let waited = plan.estimated_duration_secs - plain.estimated_duration_secs;
+        assert!((waited - 10.0).abs() < 1e-6, "{waited}");
+        assert_eq!(plan.bounds, plain.bounds);
+        assert!((plan.total_distance_mm - plain.total_distance_mm).abs() < 1e-9);
+    }
+
+    #[test]
+    fn every_round_of_global_passes_waits_like_the_first() {
+        let plan = depth_plan(&waits_project(3)).unwrap();
+        let round = [(2.0, 0.0), (0.0, 3.0), (0.0, 5.0)];
+        assert_eq!(marking_waits(&plan), [round, round, round].concat());
+    }
+
+    #[test]
+    fn a_job_without_waits_carries_none_and_writes_none() {
+        let plan = depth_plan(&global_passes_project(2, 2)).unwrap();
+        assert!(plan.segments.iter().all(|segment| segment.wait().is_none()));
+        assert!(!serde_json::to_string(&plan).unwrap().contains("\"wait\""));
+        // Waits of zero are no waits.
+        let mut zero = global_passes_project(2, 2);
+        set_waits(&mut zero, 0, 0.0, 0.0);
+        let zero = depth_plan(&zero).unwrap();
+        assert!(zero.segments.iter().all(|segment| segment.wait().is_none()));
+    }
+
+    #[test]
+    fn a_wait_outside_its_range_is_refused_on_a_galvo_and_ignored_elsewhere() {
+        for (before_s, after_s) in [(60.5, 0.0), (0.0, -1.0), (f64::NAN, 0.0)] {
+            let mut project = global_passes_project(1, 1);
+            set_waits(&mut project, 1, before_s, after_s);
+            let error = depth_plan(&project).unwrap_err();
+            assert!(
+                error.to_string().contains("[galvo_wait_invalid]"),
+                "{error}"
+            );
+            // A gantry has no such wait: the value is not looked at.
+            let gantry = build_plan_with_input(&project, &default_plan_input()).unwrap();
+            assert!(
+                gantry
+                    .segments
+                    .iter()
+                    .all(|segment| segment.wait().is_none())
+            );
+        }
+        let mut project = waits_project(1);
+        set_waits(&mut project, 0, 60.0, 60.0);
+        depth_plan(&project).unwrap();
+        // Valid waits are left off a gantry plan too.
+        let gantry = build_plan_with_input(&waits_project(1), &default_plan_input()).unwrap();
+        assert!(
+            gantry
+                .segments
+                .iter()
+                .all(|segment| segment.wait().is_none())
+        );
+    }
+
+    #[test]
+    fn waits_go_on_what_is_first_and_last_after_reordering_and_trimming() {
+        let wait = crate::PlanWait {
+            before_s: 2.0,
+            after_s: 3.0,
+        };
+        let marks = || dwc_test_segment(0.0);
+        // A fill row that dot width correction emptied.
+        let emptied = || {
+            let mut segment = dwc_test_segment(0.0);
+            if let PlanSegment::Raster { scanlines, .. } = &mut segment {
+                scanlines.clear();
+            }
+            segment
+        };
+        let travel = || PlanSegment::Travel {
+            start: Point2D::new(0.0, 0.0),
+            end: Point2D::new(1.0, 1.0),
+        };
+        // Sub-layer one is segments 0..4, sub-layer two is 4..6 and marks
+        // nothing, sub-layer three is the single segment 6.
+        let mut segments = vec![
+            emptied(),
+            marks(),
+            marks(),
+            travel(),
+            emptied(),
+            travel(),
+            marks(),
+        ];
+        let entries = [
+            EntryWait { start: 0, wait },
+            EntryWait { start: 4, wait },
+            EntryWait { start: 6, wait },
+        ];
+        stamp_entry_waits(&mut segments, &entries);
+        let stamped: Vec<(f64, f64)> = segments
+            .iter()
+            .map(|segment| (segment.wait().before_s, segment.wait().after_s))
+            .collect();
+        assert_eq!(
+            stamped,
+            [
+                (0.0, 0.0),
+                (2.0, 0.0),
+                (0.0, 3.0),
+                (0.0, 0.0),
+                (0.0, 0.0),
+                (0.0, 0.0),
+                (2.0, 3.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn segments_that_differ_only_in_their_waits_mark_the_same() {
+        let plain = dwc_test_segment(0.0);
+        let mut waiting = plain.clone();
+        waiting.wait_mut().unwrap().before_s = 4.0;
+        assert_ne!(plain, waiting);
+        assert!(plain.marks_the_same_as(&waiting));
+        assert!(!plain.marks_the_same_as(&dwc_test_segment(0.1)));
     }
 }

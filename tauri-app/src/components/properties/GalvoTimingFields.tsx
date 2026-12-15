@@ -18,6 +18,8 @@ interface Props {
   onChange: (settings: GalvoEntrySettings) => void;
   /** This controller refuses a laser on delay below zero. */
   bsl?: boolean;
+  /** Offer a wait before and after the sub-layer. */
+  waits?: boolean;
   fieldWidthClassName?: string;
   displayUnit?: DisplayUnit;
   speedTimeUnit?: SpeedTimeUnit;
@@ -40,6 +42,9 @@ const JUMP_SPEED_MM_MIN = { min: 3_000, max: 1_200_000 };
 const DELAY_US_MAX = 10_000;
 const LONG_JUMP_MM_MAX = 500;
 const MICROSECONDS = 'µs';
+const SECONDS = 's';
+/** Matches the planner's limit. */
+export const GALVO_WAIT_MAX_S = 60;
 
 type DelayKey = 'jump_delay_short_us' | 'jump_delay_long_us' | 'laser_on_delay_us' | 'laser_off_delay_us' | 'polygon_delay_us';
 
@@ -49,7 +54,7 @@ type DelayKey = 'jump_delay_short_us' | 'jump_delay_long_us' | 'laser_on_delay_u
  * the machine's timing.
  */
 export function GalvoTimingFields({
-  machineTiming, settings, onChange, bsl = false, fieldWidthClassName, displayUnit = 'mm', speedTimeUnit = 'minutes',
+  machineTiming, settings, onChange, bsl = false, waits = false, fieldWidthClassName, displayUnit = 'mm', speedTimeUnit = 'minutes',
 }: Props) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -57,7 +62,11 @@ export function GalvoTimingFields({
   // As when the job is planned: a value missing from the sub-layer's own
   // timing is the built-in one.
   const shown: GalvoTiming = settings?.timing ? { ...DEFAULT_GALVO_TIMING, ...settings.timing } : machine;
-  const changed = TIMING_KEYS.some(key => shown[key] !== machine[key]);
+  const waitBefore = settings?.wait_before_s ?? 0;
+  const waitAfter = settings?.wait_after_s ?? 0;
+  // A wait is the sub-layer's own, so it marks the group as changed even on
+  // a machine where the boxes are not offered.
+  const changed = TIMING_KEYS.some(key => shown[key] !== machine[key]) || waitBefore > 0 || waitAfter > 0;
 
   const set = (change: Partial<GalvoTiming>) => {
     const next = { ...shown, ...change };
@@ -75,6 +84,21 @@ export function GalvoTimingFields({
       onChange={value => set({ [key]: Math.round(value) })} />
   );
 
+  const wait = (key: 'wait_before_s' | 'wait_after_s', label: string, value: number) => (
+    <NumberInput commit="blur" wrapLabel
+      label={labelWithUnit(label, SECONDS)}
+      value={value}
+      min={0} max={GALVO_WAIT_MAX_S} step={0.5}
+      inputWidthClassName={fieldWidthClassName}
+      // No wait is stored as nothing, so an untouched sub-layer stays as it was.
+      onChange={seconds => {
+        const held = Math.max(0, Math.min(GALVO_WAIT_MAX_S, Math.round(seconds * 1000) / 1000));
+        onChange({ ...settings, [key]: held > 0 ? held : null });
+      }} />
+  );
+
+  const waitBeforeInput = wait('wait_before_s', t('panels.sub_layer_stack.galvo_wait_before'), waitBefore);
+  const waitAfterInput = wait('wait_after_s', t('panels.sub_layer_stack.galvo_wait_after'), waitAfter);
   const jumpDelay = delay('jump_delay_short_us', t('panels.sub_layer_stack.galvo_timing_jump_delay'), 1);
   const longJumpDelay = delay('jump_delay_long_us', t('panels.sub_layer_stack.galvo_timing_long_jump_delay'), 10);
   const laserOnDelay = delay('laser_on_delay_us', t('panels.sub_layer_stack.galvo_timing_laser_on_delay'), 10, bsl ? 0 : -DELAY_US_MAX);
@@ -97,7 +121,12 @@ export function GalvoTimingFields({
           size="xs"
           icon={<RotateCcw size={16} />}
           label={t('panels.sub_layer_stack.galvo_timing_reset')}
-          onClick={() => onChange({ ...settings, timing: null })}
+          onClick={() => onChange({
+            ...settings,
+            timing: null,
+            ...(waitBefore > 0 ? { wait_before_s: null } : {}),
+            ...(waitAfter > 0 ? { wait_after_s: null } : {}),
+          })}
         />
       ) : undefined}
     >
@@ -127,6 +156,13 @@ export function GalvoTimingFields({
       {laserOffDelay}
       {cornerDelay}
       <span className="text-hint text-bb-text-muted">{t('panels.sub_layer_stack.galvo_timing_hint')}</span>
+      {waits && (
+        <>
+          {waitBeforeInput}
+          {waitAfterInput}
+          <span className="text-hint text-bb-text-muted">{t('panels.sub_layer_stack.galvo_wait_hint')}</span>
+        </>
+      )}
     </Section>
   );
 }

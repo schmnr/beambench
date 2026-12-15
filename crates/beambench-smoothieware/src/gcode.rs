@@ -224,6 +224,7 @@ mod tests {
                 speed_mm_min: 1_000.0,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(4.0, 5.0), Point2D::new(6.0, 7.0)],
                 closed: false,
                 power_percent: 50.0,
@@ -257,6 +258,7 @@ mod tests {
     #[test]
     fn raster_power_is_scaled_on_each_motion_block() {
         let segment = PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -298,6 +300,7 @@ mod tests {
     #[test]
     fn perforation_uses_powered_feed_moves_and_unpowered_rapid_gaps() {
         let segment = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 50.0,

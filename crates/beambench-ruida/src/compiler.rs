@@ -204,6 +204,7 @@ pub fn compile_ruida_storage_sentinel(
         total_distance_mm: 4.0,
         estimated_duration_secs: 0.4,
         segments: vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 min,
                 Point2D::new(max.x, min.y),
@@ -1448,6 +1449,7 @@ mod tests {
 
     fn square() -> PlanSegment {
         PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(1.0, 2.0),
                 Point2D::new(11.0, 2.0),
@@ -1473,6 +1475,7 @@ mod tests {
         power_values: Vec<u8>,
     ) -> PlanSegment {
         PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 2.0,
                 runs: vec![ScanRun {
@@ -1814,6 +1817,7 @@ mod tests {
     #[test]
     fn unsupported_geometry_and_invalid_settings_fail_closed() {
         let empty_raster_plan = plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: Vec::new(),
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Bidirectional,

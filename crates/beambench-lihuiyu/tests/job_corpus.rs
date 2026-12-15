@@ -43,6 +43,7 @@ fn pinned_job_corpus_matches_compiler() {
             total_distance_mm: 0.0,
             estimated_duration_secs: 0.0,
             segments: vec![PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: points,
                 closed: case.closed,
                 power_percent: case.power_percent,

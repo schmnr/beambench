@@ -709,6 +709,7 @@ mod tests {
 
     fn mark_plan(layer: &Layer, power_percent: f64) -> ExecutionPlan {
         plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(25.0, 25.0), Point2D::new(75.0, 25.0)],
             closed: false,
             power_percent,
@@ -830,6 +831,7 @@ mod tests {
             DepthPassTag, DirectionMode, PowerMode, ScanAxis, ScanDirection, ScanRun, Scanline,
         };
         PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: (0..600)
                 .map(|row| Scanline {
                     y_mm: 20.0 + f64::from(row) * 0.1,
@@ -887,6 +889,51 @@ mod tests {
             }
         }
         panic!("the job did not finish");
+    }
+
+    #[test]
+    fn a_job_with_waits_sends_them_runs_to_the_end_and_counts_them_in_its_time() {
+        let layer = Layer::new("Depth", OperationType::Image);
+        let build = |before_s: f64, after_s: f64| {
+            let board = SharedBoard::new();
+            let session = connect(&board);
+            let mut first = depth_pass_segment(&layer, 1, 2, false);
+            let mut second = depth_pass_segment(&layer, 2, 2, false);
+            first.wait_mut().unwrap().before_s = before_s;
+            second.wait_mut().unwrap().after_s = after_s;
+            let built = build_jcz_mark_job(
+                &session.job_inputs(),
+                &plan(vec![first, second]),
+                std::slice::from_ref(&layer),
+            )
+            .unwrap();
+            (board, session, built)
+        };
+        let delay_units = |job: &beambench_galvo::jcz::list::JczJob| -> u64 {
+            job.packets
+                .iter()
+                .map(|packet| beambench_galvo::jcz::list::packet_delay(packet).as_micros() as u64)
+                .sum()
+        };
+        let (_, _, plain) = build(0.0, 0.0);
+        let (_board, mut session, waiting) = build(1.5, 2.0);
+        // Left at zero, the packets are byte for byte what they were.
+        let (_, _, zero) = build(0.0, 0.0);
+        assert_eq!(zero.job.packets, plain.job.packets);
+        assert_eq!(
+            delay_units(&waiting.job) - delay_units(&plain.job),
+            3_500_000
+        );
+        let extra = waiting.estimated_secs - plain.estimated_secs;
+        assert!((extra - 3.5).abs() < 1e-6, "{extra}");
+        // The pass is reported only once the wait before it has been sent.
+        assert!(waiting.pass_starts[0].0 >= plain.pass_starts[0].0);
+        let mut job = session.start_job(waiting).unwrap();
+        let passes: Vec<u32> = reported_passes(&mut session, &mut job)
+            .iter()
+            .map(|progress| progress.pass)
+            .collect();
+        assert_eq!(passes, [1, 2]);
     }
 
     #[test]
@@ -981,6 +1028,7 @@ mod tests {
             .collect();
         let segments = vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: curve,
                 closed: false,
                 power_percent: 10.0,

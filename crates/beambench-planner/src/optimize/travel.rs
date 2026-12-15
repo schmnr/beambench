@@ -216,6 +216,7 @@ mod tests {
     #[test]
     fn single_segment_no_travel_added() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 10.0)],
             closed: false,
             power_percent: 80.0,
@@ -237,6 +238,7 @@ mod tests {
     fn connected_segments_no_travel() {
         let segments = vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 10.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -250,6 +252,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -272,6 +275,7 @@ mod tests {
     fn disconnected_segments_travel_inserted() {
         let segments = vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 10.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -285,6 +289,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(50.0, 50.0), Point2D::new(60.0, 60.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -317,6 +322,7 @@ mod tests {
     fn mixed_connected_and_disconnected() {
         let segments = vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -330,6 +336,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(10.0, 0.0), Point2D::new(20.0, 0.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -343,6 +350,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(100.0, 0.0), Point2D::new(110.0, 0.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -366,6 +374,7 @@ mod tests {
     fn tolerance_within_threshold() {
         let segments = vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 10.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -379,6 +388,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(10.0001, 10.0001), Point2D::new(20.0, 20.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -444,6 +454,7 @@ mod tests {
     fn raster_segment_endpoints() {
         let segments = vec![
             PlanSegment::Raster {
+                wait: Default::default(),
                 scanlines: vec![Scanline {
                     y_mm: 0.0,
                     runs: vec![ScanRun {
@@ -473,6 +484,7 @@ mod tests {
                 depth_pass: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(50.0, 50.0), Point2D::new(60.0, 60.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -505,6 +517,7 @@ mod tests {
     fn empty_polyline_handled() {
         let segments = vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![],
                 closed: false,
                 power_percent: 80.0,
@@ -518,6 +531,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(10.0, 10.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -540,6 +554,7 @@ mod tests {
     #[test]
     fn raster_multiple_scanlines() {
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -604,6 +619,7 @@ mod tests {
         };
 
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![rtl_scanline],
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Bidirectional,
@@ -649,6 +665,7 @@ mod tests {
         };
 
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![ltr_scanline],
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Unidirectional,
@@ -688,6 +705,7 @@ mod tests {
     #[test]
     fn reorder_single_segment_unchanged() {
         let seg = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(5.0, 5.0), Point2D::new(10.0, 10.0)],
             closed: false,
             power_percent: 80.0,
@@ -709,6 +727,7 @@ mod tests {
     fn reorder_picks_nearest_first() {
         // Seg A starts at (0,0), Seg B starts at (90,90)
         let seg_a = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 80.0,
@@ -722,6 +741,7 @@ mod tests {
             source_subpath_index: None,
         };
         let seg_b = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(90.0, 90.0), Point2D::new(100.0, 100.0)],
             closed: false,
             power_percent: 80.0,
@@ -747,6 +767,7 @@ mod tests {
     #[test]
     fn reorder_with_custom_start() {
         let seg_a = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 80.0,
@@ -760,6 +781,7 @@ mod tests {
             source_subpath_index: None,
         };
         let seg_b = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(90.0, 90.0), Point2D::new(100.0, 100.0)],
             closed: false,
             power_percent: 80.0,
@@ -788,6 +810,7 @@ mod tests {
         // LTR run: burn 2→18, overscan 3mm
         // os_start = 2 - 1*3 = -1, os_end = 18 + 1*3 = 21
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 5.0,
                 runs: vec![ScanRun {
@@ -837,6 +860,7 @@ mod tests {
         // RTL run: burn 5→25, start_pos=25, end_pos=5, dir_sign=-1
         // os_start = 25 - (-1)*3 = 28, os_end = 5 + (-1)*3 = 2
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -887,6 +911,7 @@ mod tests {
         // Travel should go to os_start = 10 - 5 = 5, not burn start 10
         let segments = vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(50.0, 50.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -900,6 +925,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Raster {
+                wait: Default::default(),
                 scanlines: vec![Scanline {
                     y_mm: 0.0,
                     runs: vec![ScanRun {
@@ -949,6 +975,7 @@ mod tests {
 
     fn vec_seg(pts: Vec<Point2D>) -> PlanSegment {
         PlanSegment::Vector {
+            wait: Default::default(),
             polyline: pts,
             closed: false,
             power_percent: 80.0,
@@ -1051,6 +1078,7 @@ mod tests {
     #[test]
     fn reorder_preserves_offset_fill() {
         let seg_v = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(5.0, 5.0), Point2D::new(10.0, 10.0)],
             closed: false,
             power_percent: 80.0,

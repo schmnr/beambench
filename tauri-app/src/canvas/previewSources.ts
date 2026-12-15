@@ -32,7 +32,8 @@ export function projectUsesGalvoSettings(layers: Layer[]): boolean {
     const galvo = entry.galvo;
     return Boolean(galvo) && (
       galvo!.source_id != null || galvo!.frequency_khz != null ||
-      galvo!.pulse_width_ns != null || galvo!.timing != null
+      galvo!.pulse_width_ns != null || galvo!.timing != null ||
+      Boolean(galvo!.wait_before_s) || Boolean(galvo!.wait_after_s)
     );
   }));
 }

@@ -404,6 +404,7 @@ mod tests {
             ..MachineProfile::default()
         };
         let plan = plan_with_segments(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(0.0, 10.0)],
             closed: false,
             power_percent: 50.0,

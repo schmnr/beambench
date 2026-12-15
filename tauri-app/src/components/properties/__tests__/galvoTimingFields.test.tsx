@@ -145,4 +145,37 @@ describe('galvo timing controls', () => {
     commit('Long jump from (in)', '1');
     expect(onChange.mock.lastCall?.[0].timing.jump_delay_long_distance_mm).toBeCloseTo(25.4, 6);
   });
+  it('offers the waits only where asked, and a sub-layer without one stores nothing', () => {
+    show({ source_id: 'fiber' });
+    expect(screen.queryByLabelText('Wait before (s)')).not.toBeInTheDocument();
+    screen.getByRole('button', { name: 'Timing' });
+  });
+
+  it('stores a wait in seconds beside the other settings and clears it at zero', () => {
+    const onChange = show({ source_id: 'fiber', wait_after_s: 2 }, { waits: true });
+    expect(screen.getByLabelText('Wait before (s)')).toHaveValue(0);
+    expect(screen.getByLabelText('Wait after (s)')).toHaveValue(2);
+    commit('Wait before (s)', '1.5');
+    expect(onChange).toHaveBeenLastCalledWith({ source_id: 'fiber', wait_after_s: 2, wait_before_s: 1.5 });
+    commit('Wait after (s)', '0');
+    expect(onChange).toHaveBeenLastCalledWith({ source_id: 'fiber', wait_after_s: null });
+    commit('Wait before (s)', '999');
+    expect(onChange.mock.lastCall?.[0].wait_before_s).toBe(60);
+  });
+
+  it('a wait marks the timing as changed, and the reset clears it with the timing', () => {
+    const onChange = show({ source_id: 'fiber', wait_before_s: 3 }, { waits: true }, false);
+    screen.getByRole('button', { name: 'Timing (changed)' });
+    fireEvent.click(screen.getByRole('button', { name: "Use the machine's timing" }));
+    expect(onChange).toHaveBeenLastCalledWith({ source_id: 'fiber', timing: null, wait_before_s: null });
+  });
+
+  it('editing the timing keeps the waits', () => {
+    const onChange = show({ wait_before_s: 3 }, { waits: true });
+    commit('Corner delay (µs)', '250');
+    expect(onChange).toHaveBeenLastCalledWith({
+      wait_before_s: 3,
+      timing: { ...DEFAULT_GALVO_TIMING, polygon_delay_us: 250 },
+    });
+  });
 });

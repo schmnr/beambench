@@ -196,7 +196,13 @@ pub fn compile_galvo_program_with_pass_starts(
         list.push(GalvoCommand::Pointer { on: false })?;
     } else {
         let mut active = None;
+        let mut waits = program.waits.iter().peekable();
         for (stroke_index, stroke) in &strokes {
+            // A wait comes before the pass it precedes is reported, and is
+            // sent even when the stroke after it is too small to mark.
+            while let Some(wait) = waits.next_if(|wait| wait.before_stroke <= *stroke_index) {
+                list.push_wait(wait.seconds)?;
+            }
             // A pass begins at the first command made for its first stroke.
             while let Some(marker) = program.pass_markers.get(pass_starts.len())
                 && marker.first_stroke <= *stroke_index
@@ -243,6 +249,9 @@ pub fn compile_galvo_program_with_pass_starts(
         if active.is_none() {
             return Err(GalvoCompileError::EmptyJob);
         }
+        for wait in waits {
+            list.push_wait(wait.seconds)?;
+        }
     }
     // A pass whose strokes all came out empty begins where the job ends.
     pass_starts.resize(program.pass_markers.len(), list.commands.len());
@@ -267,6 +276,15 @@ impl Builder {
         }
         self.commands.push(command);
         Ok(())
+    }
+
+    /// Hold still with the laser off for `seconds`.
+    fn push_wait(&mut self, seconds: f64) -> Result<(), GalvoCompileError> {
+        let micros = (seconds * 1.0e6).round().clamp(0.0, f64::from(u32::MAX)) as u32;
+        if micros == 0 {
+            return Ok(());
+        }
+        self.push(GalvoCommand::Delay { micros })
     }
 }
 
@@ -317,8 +335,72 @@ mod tests {
     }
 
     #[test]
+    fn waits_are_sent_between_strokes_ahead_of_the_pass_they_precede() {
+        use beambench_planner::GalvoWait;
+        let stroke = |y: f64| mark(0, &[(10.0, y), (20.0, y)]);
+        let mut program = GalvoProgram {
+            waits: Vec::new(),
+            params: vec![params(10.0)],
+            strokes: vec![
+                stroke(30.0),
+                // Too small to mark: the waits around it are still sent.
+                mark(0, &[(10.0, 31.0), (10.0, 31.0)]),
+                stroke(32.0),
+            ],
+            pass_markers: vec![beambench_planner::GalvoPassMarker {
+                round: None,
+                pass: 1,
+                total: 1,
+                first_stroke: 2,
+            }],
+        };
+        let plain = compile(&program).unwrap();
+        program.waits = vec![
+            GalvoWait {
+                before_stroke: 1,
+                seconds: 0.5,
+            },
+            GalvoWait {
+                before_stroke: 2,
+                seconds: 2.0,
+            },
+            GalvoWait {
+                before_stroke: 3,
+                seconds: 60.0,
+            },
+        ];
+        let (list, pass_starts) = compile_galvo_program_with_pass_starts(
+            &program,
+            &settings(),
+            &GalvoCompileConfig::default(),
+        )
+        .unwrap();
+        let delays: Vec<(usize, u32)> = list
+            .commands
+            .iter()
+            .enumerate()
+            .filter_map(|(index, command)| match command {
+                GalvoCommand::Delay { micros } => Some((index, *micros)),
+                _ => None,
+            })
+            .collect();
+        // Parameters, jump, mark; both waits; the pass; jump, mark; the last wait; end.
+        assert_eq!(delays, [(3, 500_000), (4, 2_000_000), (7, 60_000_000)]);
+        assert_eq!(pass_starts, [5]);
+        assert_eq!(list.commands.last(), Some(&GalvoCommand::End));
+        // Without waits the list is the one compiled before waits existed.
+        let without: Vec<&GalvoCommand> = list
+            .commands
+            .iter()
+            .filter(|command| !matches!(command, GalvoCommand::Delay { .. }))
+            .collect();
+        assert_eq!(without, plain.commands.iter().collect::<Vec<_>>());
+    }
+
+    #[test]
     fn pass_starts_point_at_the_first_command_of_each_pass() {
         let program = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(10.0)],
             strokes: vec![
                 // An outline: one set of parameters, one jump, four marks.
@@ -444,6 +526,7 @@ mod tests {
             Ok(FieldPoint::new(65_535, 1))
         );
         let program = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (150.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -470,6 +553,7 @@ mod tests {
     #[test]
     fn parameters_are_emitted_only_on_change() {
         let program = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(40.0), params(60.0)],
             strokes: vec![
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
@@ -501,11 +585,13 @@ mod tests {
     #[test]
     fn every_list_ends_with_end_and_has_only_one() {
         let marking = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
             pass_markers: Vec::new(),
         };
         let framing = GalvoProgram {
+            waits: Vec::new(),
             params: Vec::new(),
             strokes: vec![trace(&[(10.0, 10.0), (20.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -526,6 +612,7 @@ mod tests {
     #[test]
     fn frame_list_has_pointer_and_no_mark_or_parameters() {
         let program = GalvoProgram {
+            waits: Vec::new(),
             params: Vec::new(),
             strokes: vec![trace(&[
                 (10.0, 10.0),
@@ -551,6 +638,7 @@ mod tests {
         offset.pointer_offset_x_mm = 5.0;
         offset.pointer_offset_y_mm = -10.0;
         let program = GalvoProgram {
+            waits: Vec::new(),
             params: Vec::new(),
             strokes: vec![trace(&[(55.0, 90.0), (60.0, 90.0)])],
             pass_markers: Vec::new(),
@@ -561,6 +649,7 @@ mod tests {
         assert_eq!(list.commands[1], GalvoCommand::Jump(FieldPoint::CENTRE));
 
         let near_edge = GalvoProgram {
+            waits: Vec::new(),
             params: Vec::new(),
             strokes: vec![trace(&[(2.0, 90.0), (60.0, 90.0)])],
             pass_markers: Vec::new(),
@@ -571,6 +660,7 @@ mod tests {
         ));
         // Marks ignore the pointer offset.
         let marking = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(50.0, 100.0), (60.0, 100.0)])],
             pass_markers: Vec::new(),
@@ -583,6 +673,7 @@ mod tests {
     #[test]
     fn zero_length_marks_are_dropped() {
         let program = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![
                 // Collapses to one field position: no jump, no mark.
@@ -597,6 +688,7 @@ mod tests {
         assert_eq!(list.mark_count(), 2);
 
         let only_dots = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (10.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -611,6 +703,7 @@ mod tests {
             Err(GalvoCompileError::EmptyJob)
         );
         let mixed = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
@@ -620,6 +713,7 @@ mod tests {
         };
         assert_eq!(compile(&mixed), Err(GalvoCompileError::MixedTraceAndMark));
         let dangling = GalvoProgram {
+            waits: Vec::new(),
             params: Vec::new(),
             strokes: vec![mark(3, &[(10.0, 10.0), (20.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -631,6 +725,7 @@ mod tests {
         let mut wrong_source = params(40.0);
         wrong_source.source_index = 4;
         let unknown = GalvoProgram {
+            waits: Vec::new(),
             params: vec![wrong_source],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -652,6 +747,7 @@ mod tests {
     #[test]
     fn command_limit_is_enforced() {
         let program = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
             pass_markers: Vec::new(),
@@ -678,6 +774,7 @@ mod tests {
     #[test]
     fn compile_is_deterministic() {
         let program = GalvoProgram {
+            waits: Vec::new(),
             params: vec![params(40.0), params(60.0)],
             strokes: vec![
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),

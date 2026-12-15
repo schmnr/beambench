@@ -217,6 +217,7 @@ fn generate_positioned_tabs(
             result.push(PlanSegment::Travel { start, end });
         } else {
             result.push(PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: sub,
                 closed: false,
                 power_percent,
@@ -377,6 +378,7 @@ fn generate_tabs(segment: &PlanSegment, tab_count: u32, tab_width_mm: f64) -> Ve
             result.push(PlanSegment::Travel { start, end });
         } else {
             result.push(PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: sub,
                 closed: false, // split segments are no longer closed
                 power_percent,
@@ -886,6 +888,7 @@ mod tests {
     #[test]
     fn apply_tabs_to_closed_path() {
         let mut segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -915,6 +918,7 @@ mod tests {
     #[test]
     fn raster_segment_offset_applied() {
         let mut segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -959,6 +963,7 @@ mod tests {
         // the translation must follow that layout (the old code shifted the
         // wrong components).
         let mut segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -1006,6 +1011,7 @@ mod tests {
         // Angled-raster scanlines are relative to scan_origin; only the
         // origin moves.
         let mut segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -1077,6 +1083,7 @@ mod tests {
         // Closed square without duplicate endpoint (matches flatten_vecpath output).
         // 4 vertices, perimeter = 40 (closing edge 0,10 → 0,0 included implicitly).
         let mut segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -1128,6 +1135,7 @@ mod tests {
     fn positioned_tabs_multiple_positions() {
         // Closed square without duplicate endpoint.
         let mut segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -1164,6 +1172,7 @@ mod tests {
     fn positioned_tabs_empty_positions_no_change() {
         // Closed square without duplicate endpoint.
         let mut segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -1197,6 +1206,7 @@ mod tests {
         // Tab at position 0.95 = 38mm, which falls on the closing edge
         // (0,10) → (0,0) spanning 30..40mm.
         let mut segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -1242,6 +1252,7 @@ mod tests {
         // Tab at position 1.0 = 40mm with width 4mm → wraps around seam:
         // should produce gap at [38, 40] and [0, 2].
         let mut segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -1279,6 +1290,7 @@ mod tests {
         // Tab at position 0.0 with width 4mm → wraps backward:
         // should produce gap at [0, 2] and [38, 40].
         let mut segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),

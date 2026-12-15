@@ -30,6 +30,8 @@ interface Props {
   wobble?: boolean;
   /** Offer the folded Timing group: jump speed and the delays around each mark. */
   timing?: boolean;
+  /** Offer a wait before and after the sub-layer, inside the timing group. */
+  waits?: boolean;
   displayUnit?: DisplayUnit;
   speedTimeUnit?: SpeedTimeUnit;
 }
@@ -39,7 +41,7 @@ export const DEFAULT_GALVO_WOBBLE: GalvoWobble = { enabled: false, diameter_mm: 
 const WOBBLE_DIAMETER_MM = { min: 0.01, max: 5 };
 const WOBBLE_STEP_MM = { min: 0.005, max: 5 };
 
-export function GalvoEntryControls({ profile, settings, onChange, bsl = false, title, fieldWidthClassName, wobble: offerWobble = false, timing: offerTiming = false, displayUnit = 'mm', speedTimeUnit = 'minutes' }: Props) {
+export function GalvoEntryControls({ profile, settings, onChange, bsl = false, title, fieldWidthClassName, wobble: offerWobble = false, timing: offerTiming = false, waits: offerWaits = false, displayUnit = 'mm', speedTimeUnit = 'minutes' }: Props) {
   const { t } = useTranslation();
   const sources = profile?.sources ?? offlineSources;
   const sourceFor = (id?: string | null) =>
@@ -158,6 +160,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
           settings={settings}
           onChange={onChange}
           bsl={bsl}
+          waits={offerWaits}
           fieldWidthClassName={fieldWidthClassName}
           displayUnit={displayUnit}
           speedTimeUnit={speedTimeUnit}

@@ -71,9 +71,52 @@ pub struct GalvoProgram {
     /// One marker per sliced depth pass, in stroke order. Cleanup passes
     /// belong to the pass they follow and add none.
     pub pass_markers: Vec<GalvoPassMarker>,
+    /// Waits with the beam off, in stroke order. A wait is tied to a place
+    /// between strokes, not to a stroke, so it still happens when a stroke
+    /// next to it turns out too small to mark.
+    pub waits: Vec<GalvoWait>,
+}
+
+/// Hold still with the beam off before a stroke starts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GalvoWait {
+    /// Index into `GalvoProgram::strokes` of the stroke the wait comes
+    /// before. Equal to the number of strokes for a wait that ends the job.
+    pub before_stroke: usize,
+    pub seconds: f64,
 }
 
 impl GalvoProgram {
+    /// Add a wait before the next stroke to be pushed.
+    fn wait_here(&mut self, seconds: f64) {
+        if seconds <= 0.0 {
+            return;
+        }
+        let before_stroke = self.strokes.len();
+        match self.waits.last_mut() {
+            Some(last) if last.before_stroke == before_stroke => last.seconds += seconds,
+            _ => self.waits.push(GalvoWait {
+                before_stroke,
+                seconds,
+            }),
+        }
+    }
+
+    /// Seconds of waiting due before stroke `index`: pass the number of
+    /// strokes for the waits that end the job.
+    pub fn wait_before(&self, index: usize) -> f64 {
+        self.waits
+            .iter()
+            .filter(|wait| wait.before_stroke == index)
+            .map(|wait| wait.seconds)
+            .sum()
+    }
+
+    /// All the time the job spends waiting, in seconds.
+    pub fn total_wait_secs(&self) -> f64 {
+        self.waits.iter().map(|wait| wait.seconds).sum()
+    }
+
     /// Bounds of every point the mirrors visit.
     pub fn bounds(&self) -> Option<Bounds> {
         let mut points = self.strokes.iter().flat_map(|stroke| stroke.points.iter());
@@ -184,8 +227,15 @@ fn lower_plan(
 ) -> Result<GalvoProgram, GalvoPlanError> {
     settings.validate()?;
     let mut program = GalvoProgram::default();
+    // The wait after a segment is placed once its strokes are known, at the
+    // top of the next turn: an arm below may leave early.
+    let mut wait_after_previous = 0.0;
 
     for segment in &plan.segments {
+        program.wait_here(wait_after_previous);
+        let wait = segment.wait();
+        program.wait_here(wait.before_s);
+        wait_after_previous = wait.after_s;
         match segment {
             // Jumps between strokes are implicit and cost almost nothing.
             PlanSegment::Travel { .. } => {}
@@ -367,6 +417,7 @@ fn lower_plan(
         }
     }
 
+    program.wait_here(wait_after_previous);
     Ok(program)
 }
 
@@ -414,7 +465,7 @@ pub fn estimate_galvo_duration_secs(
             }
         }
     }
-    micros / 1.0e6
+    micros / 1.0e6 + program.total_wait_secs()
 }
 
 fn jump_micros(distance_mm: f64, timing: &GalvoTiming) -> f64 {
@@ -707,6 +758,7 @@ mod tests {
 
     fn vector(layer: &Layer, points: &[(f64, f64)], closed: bool) -> PlanSegment {
         PlanSegment::Vector {
+            wait: Default::default(),
             polyline: points.iter().map(|(x, y)| Point2D::new(*x, *y)).collect(),
             closed,
             power_percent: 40.0,
@@ -739,6 +791,7 @@ mod tests {
 
     fn raster(layer: &Layer, scanlines: Vec<Scanline>, power_mode: PowerMode) -> PlanSegment {
         PlanSegment::Raster {
+            wait: Default::default(),
             scanlines,
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Bidirectional,
@@ -853,6 +906,8 @@ mod tests {
         let fiber_layer = with_galvo(
             line_layer(),
             GalvoEntrySettings {
+                wait_after_s: None,
+                wait_before_s: None,
                 source_id: Some("fiber".to_owned()),
                 frequency_khz: Some(45.0),
                 pulse_width_ns: Some(200),
@@ -1467,6 +1522,7 @@ mod tests {
         // A trace stroke costs jumps only, with the frame timing. 20 mm is a
         // long jump, so it takes the 200 us delay.
         let frame = GalvoProgram {
+            waits: Vec::new(),
             params: Vec::new(),
             strokes: vec![GalvoStroke {
                 kind: GalvoStrokeKind::Trace,
@@ -1527,6 +1583,42 @@ mod tests {
             });
         }
         segment
+    }
+
+    #[test]
+    fn waits_sit_between_strokes_and_survive_a_segment_that_marks_nothing() {
+        let layer = depth_layer(None);
+        let waiting = |rows: usize, before_s: f64, after_s: f64| {
+            let mut segment = depth_pass(&layer, 1, 1, false, rows);
+            *segment.wait_mut().unwrap() = crate::PlanWait { before_s, after_s };
+            segment
+        };
+        let segments = vec![
+            waiting(2, 1.0, 2.0),
+            // No rows, so no strokes: its waits are still owed.
+            waiting(0, 4.0, 8.0),
+            waiting(2, 0.0, 16.0),
+        ];
+        let program =
+            lower_plan_to_galvo(&plan(segments), std::slice::from_ref(&layer), &settings())
+                .unwrap();
+        assert_eq!(program.strokes.len(), 4);
+        let waits: Vec<(usize, f64)> = program
+            .waits
+            .iter()
+            .map(|wait| (wait.before_stroke, wait.seconds))
+            .collect();
+        assert_eq!(waits, [(0, 1.0), (2, 14.0), (4, 16.0)]);
+        assert_eq!(program.wait_before(2), 14.0);
+        assert_eq!(program.total_wait_secs(), 31.0);
+
+        let mut silent = program.clone();
+        silent.waits.clear();
+        let timing = GalvoTiming::default();
+        let start = Point2D::new(0.0, 0.0);
+        let waited = estimate_galvo_duration_secs(&program, &timing, start)
+            - estimate_galvo_duration_secs(&silent, &timing, start);
+        assert!((waited - 31.0).abs() < 1e-9, "{waited}");
     }
 
     #[test]

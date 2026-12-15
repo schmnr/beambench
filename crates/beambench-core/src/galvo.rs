@@ -420,6 +420,40 @@ pub struct GalvoEntrySettings {
     /// Wobble for Line entries. Unset means off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wobble: Option<GalvoWobble>,
+    /// Seconds to wait, beam off and mirrors still, before this entry's
+    /// first mark. Unset and 0 both mean no wait, and neither is written.
+    #[serde(skip_serializing_if = "no_wait")]
+    pub wait_before_s: Option<f64>,
+    /// Seconds to wait after this entry's last mark.
+    #[serde(skip_serializing_if = "no_wait")]
+    pub wait_after_s: Option<f64>,
+}
+
+/// Longest wait before or after a sub-layer, in seconds.
+pub const GALVO_WAIT_MAX_S: f64 = 60.0;
+
+fn no_wait(wait: &Option<f64>) -> bool {
+    wait.is_none_or(|seconds| seconds == 0.0)
+}
+
+impl GalvoEntrySettings {
+    /// The waits before and after this entry, in seconds. Nothing is
+    /// adjusted: a value outside 0 to [`GALVO_WAIT_MAX_S`] is an error for
+    /// the caller to report.
+    pub fn waits(&self) -> Result<(f64, f64), GalvoSettingsError> {
+        let wait = |value: Option<f64>, field| {
+            let seconds = value.unwrap_or(0.0);
+            if (0.0..=GALVO_WAIT_MAX_S).contains(&seconds) {
+                Ok(seconds)
+            } else {
+                Err(GalvoSettingsError::InvalidWait { field })
+            }
+        };
+        Ok((
+            wait(self.wait_before_s, "before")?,
+            wait(self.wait_after_s, "after")?,
+        ))
+    }
 }
 
 /// Smallest and largest wobble circle diameter, in millimetres.
@@ -483,6 +517,8 @@ pub enum GalvoSettingsError {
     InvalidTiming { field: &'static str },
     #[error("the wobble {field} is outside the allowed range")]
     InvalidWobble { field: &'static str },
+    #[error("the wait {field} the sub-layer must be between 0 and 60 seconds")]
+    InvalidWait { field: &'static str },
     #[error("galvo source `{id}` is not valid: {reason}")]
     InvalidSource { id: String, reason: &'static str },
 }
@@ -684,6 +720,8 @@ mod tests {
         assert!(json.contains("\"kind\":\"diode\""));
 
         let entry = GalvoEntrySettings {
+            wait_after_s: None,
+            wait_before_s: None,
             source_id: Some("diode".to_owned()),
             frequency_khz: Some(45.0),
             pulse_width_ns: Some(100),
@@ -764,6 +802,53 @@ mod tests {
             assert_eq!(
                 wobble.validate(),
                 Err(GalvoSettingsError::InvalidWobble { field: "step" })
+            );
+        }
+    }
+
+    #[test]
+    fn waits_default_to_none_are_not_written_and_load_from_older_files() {
+        let untouched = GalvoEntrySettings::default();
+        assert_eq!(untouched.waits(), Ok((0.0, 0.0)));
+        assert_eq!(serde_json::to_string(&untouched).unwrap(), "{}");
+        // A wait of zero is the same as no wait and is not written either.
+        let zero = GalvoEntrySettings {
+            wait_before_s: Some(0.0),
+            wait_after_s: Some(0.0),
+            ..Default::default()
+        };
+        assert_eq!(serde_json::to_string(&zero).unwrap(), "{}");
+        let older: GalvoEntrySettings = serde_json::from_str(r#"{"frequency_khz":30.0}"#).unwrap();
+        assert_eq!((older.wait_before_s, older.wait_after_s), (None, None));
+        let set = GalvoEntrySettings {
+            wait_before_s: Some(2.5),
+            wait_after_s: Some(60.0),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&set).unwrap();
+        assert_eq!(json, r#"{"wait_before_s":2.5,"wait_after_s":60.0}"#);
+        let back: GalvoEntrySettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.waits(), Ok((2.5, 60.0)));
+    }
+
+    #[test]
+    fn waits_outside_the_range_are_reported_not_adjusted() {
+        for seconds in [-0.1, 60.01, f64::NAN, f64::INFINITY] {
+            let before = GalvoEntrySettings {
+                wait_before_s: Some(seconds),
+                ..Default::default()
+            };
+            assert_eq!(
+                before.waits(),
+                Err(GalvoSettingsError::InvalidWait { field: "before" })
+            );
+            let after = GalvoEntrySettings {
+                wait_after_s: Some(seconds),
+                ..Default::default()
+            };
+            assert_eq!(
+                after.waits(),
+                Err(GalvoSettingsError::InvalidWait { field: "after" })
             );
         }
     }

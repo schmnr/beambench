@@ -152,6 +152,7 @@ mod tests {
             bounds: Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(40.0, 40.0)),
             total_distance_mm: 20.0,
             segments: vec![PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(10.0, 20.0), Point2D::new(30.0, 20.0)],
                 closed: false,
                 speed_mm_min: 1200.0,
@@ -258,6 +259,7 @@ mod tests {
     fn raster_retains_motion_and_inline_power() {
         let mut plan = vector_plan();
         plan.segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {

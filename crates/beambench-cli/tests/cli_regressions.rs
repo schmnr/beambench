@@ -1169,6 +1169,8 @@ fn bsl_job_prepares_oriented_marking_strokes_and_preserves_parameter_changes() {
     extra.power_percent = 0.75;
     extra.speed_mm_min = 240.;
     extra.galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+        wait_after_s: None,
+        wait_before_s: None,
         source_id: Some("blue".into()),
         frequency_khz: Some(50.),
         pulse_width_ns: Some(120),

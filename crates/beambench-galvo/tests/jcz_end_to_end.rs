@@ -148,6 +148,7 @@ fn stopping_a_real_job_part_way_leaves_the_board_dark() {
 fn framing_a_job_outline_never_fires() {
     let settings = fiber_profile(110.0, 110.0);
     let outline = GalvoProgram {
+        waits: Vec::new(),
         params: Vec::new(),
         strokes: vec![GalvoStroke {
             kind: GalvoStrokeKind::Trace,

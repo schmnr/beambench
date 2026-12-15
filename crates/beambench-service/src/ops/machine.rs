@@ -13377,6 +13377,7 @@ pub(crate) mod tests {
 
     fn raster_segment(speed_mm_min: f64, overscan_mm: f64) -> PlanSegment {
         PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![],
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Bidirectional,

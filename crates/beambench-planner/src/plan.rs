@@ -56,6 +56,9 @@ pub enum PlanSegment {
         /// Source subpath index for tab application.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source_subpath_index: Option<usize>,
+        /// Time a galvo holds still, beam off, around this segment.
+        #[serde(default, skip_serializing_if = "PlanWait::is_none")]
+        wait: PlanWait,
     },
     Raster {
         scanlines: Vec<Scanline>,
@@ -122,6 +125,9 @@ pub enum PlanSegment {
         /// the galvo lowering and job progress can tell them apart.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         depth_pass: Option<DepthPassTag>,
+        /// Time a galvo holds still, beam off, around this segment.
+        #[serde(default, skip_serializing_if = "PlanWait::is_none")]
+        wait: PlanWait,
     },
     Frame {
         path: Vec<Point2D>,
@@ -134,6 +140,27 @@ pub enum PlanSegment {
         offset_mm: f64,
         angle_deg: f64,
     },
+}
+
+/// A galvo sub-layer's waits, carried by the first and last segment it
+/// marks: the beam is off and the mirrors hold still for this long before
+/// the segment starts and after it ends. Other machines ignore it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlanWait {
+    #[serde(default)]
+    pub before_s: f64,
+    #[serde(default)]
+    pub after_s: f64,
+}
+
+impl PlanWait {
+    pub fn is_none(&self) -> bool {
+        self.before_s == 0.0 && self.after_s == 0.0
+    }
+
+    pub fn total_secs(&self) -> f64 {
+        self.before_s + self.after_s
+    }
 }
 
 /// Which pass of a sliced depth engraving a raster segment is.
@@ -226,6 +253,50 @@ pub fn raster_local_to_world(
 }
 
 impl PlanSegment {
+    /// The galvo wait this segment carries. None for segments that mark nothing.
+    pub fn wait(&self) -> PlanWait {
+        match self {
+            Self::Vector { wait, .. } | Self::Raster { wait, .. } => *wait,
+            Self::Travel { .. } | Self::Frame { .. } | Self::OffsetFill { .. } => {
+                PlanWait::default()
+            }
+        }
+    }
+
+    /// The wait of a segment that can carry one.
+    pub fn wait_mut(&mut self) -> Option<&mut PlanWait> {
+        match self {
+            Self::Vector { wait, .. } | Self::Raster { wait, .. } => Some(wait),
+            Self::Travel { .. } | Self::Frame { .. } | Self::OffsetFill { .. } => None,
+        }
+    }
+
+    /// Whether a galvo would switch the beam on for this segment.
+    pub fn marks_something(&self) -> bool {
+        match self {
+            Self::Vector {
+                polyline,
+                power_percent,
+                ..
+            } => polyline.len() >= 2 && *power_percent > 0.0,
+            Self::Raster { scanlines, .. } => scanlines.iter().any(|line| !line.runs.is_empty()),
+            Self::Travel { .. } | Self::Frame { .. } | Self::OffsetFill { .. } => false,
+        }
+    }
+
+    /// Whether two segments mark exactly the same thing, whatever they wait
+    /// before and after.
+    pub fn marks_the_same_as(&self, other: &Self) -> bool {
+        if self.wait() == other.wait() {
+            return self == other;
+        }
+        let mut aligned = self.clone();
+        if let Some(wait) = aligned.wait_mut() {
+            *wait = other.wait();
+        }
+        aligned == *other
+    }
+
     /// Physical point where this segment begins, matching emitted motion.
     pub fn motion_start(&self) -> Option<Point2D> {
         match self {
@@ -467,6 +538,7 @@ mod tests {
     #[test]
     fn plan_segment_tagged_serialization_vector() {
         let segment = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 10.0)],
             closed: false,
             power_percent: 80.0,
@@ -490,6 +562,7 @@ mod tests {
     #[test]
     fn plan_segment_tagged_serialization_raster() {
         let segment = PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![],
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Bidirectional,
@@ -535,6 +608,7 @@ mod tests {
                     end: Point2D::new(10.0, 10.0),
                 },
                 PlanSegment::Vector {
+                    wait: Default::default(),
                     polyline: vec![Point2D::new(0.0, 0.0)],
                     closed: false,
                     power_percent: 80.0,
@@ -588,6 +662,7 @@ mod tests {
     #[test]
     fn cut_entry_id_roundtrips_through_plan_segment_json() {
         let vector = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(1.0, 2.0), Point2D::new(3.0, 4.0)],
             closed: false,
             power_percent: 50.0,
@@ -620,6 +695,7 @@ mod tests {
             total_distance_mm: 10.0,
             estimated_duration_secs: 1.0,
             segments: vec![PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
                 closed: false,
                 power_percent: 50.0,
@@ -655,6 +731,7 @@ mod tests {
             total_distance_mm: 10.0,
             estimated_duration_secs: 1.0,
             segments: vec![PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
                 closed: false,
                 power_percent: 50.0,
@@ -826,6 +903,7 @@ mod tests {
     #[test]
     fn raster_power_fields_roundtrip_non_default() {
         let segment = PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![],
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Bidirectional,

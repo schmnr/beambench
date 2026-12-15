@@ -193,12 +193,28 @@ enum Step {
 #[derive(Debug)]
 struct Run {
     packets: Vec<Vec<u8>>,
+    /// How long the delay commands in each packet hold the board.
+    packet_delays: Vec<Duration>,
     steps: Vec<Step>,
     cursor: usize,
     /// When the current wait for the board began, while one is in progress.
     waiting_since: Option<Instant>,
     packets_sent: usize,
     final_position: FieldPoint,
+}
+
+/// Packets the board may still hold when it says it has no room for more.
+/// Their waits are time it is rightly busy, so they extend the ready wait.
+const QUEUED_PACKETS: usize = 8;
+
+impl Run {
+    /// The wait time held in the packets most recently sent.
+    fn queued_delay(&self) -> Duration {
+        let sent = self.packets_sent.min(self.packet_delays.len());
+        self.packet_delays[sent.saturating_sub(QUEUED_PACKETS)..sent]
+            .iter()
+            .sum()
+    }
 }
 
 #[derive(Debug)]
@@ -343,6 +359,11 @@ impl<Io: JczUsbIo> JczSession<Io> {
         }
         let steps = job_steps(job.kind, job.source, job.packets.len());
         self.run = Some(Run {
+            packet_delays: job
+                .packets
+                .iter()
+                .map(|packet| super::list::packet_delay(packet))
+                .collect(),
             packets: job.packets,
             steps,
             cursor: 0,
@@ -417,7 +438,7 @@ impl<Io: JczUsbIo> JczSession<Io> {
                     run.waiting_since = None;
                     run.cursor += 1;
                 } else if run.waiting_since.get_or_insert_with(Instant::now).elapsed()
-                    >= ready_timeout
+                    >= ready_timeout + run.queued_delay()
                 {
                     return Err(JczError::NotReady);
                 }
@@ -443,6 +464,12 @@ impl<Io: JczUsbIo> JczSession<Io> {
         Ok(())
     }
 
+    fn clear_ready_wait(&mut self) {
+        if let Some(run) = self.run.as_mut() {
+            run.waiting_since = None;
+        }
+    }
+
     /// Hold the list where it is. The source stays as it was.
     pub fn pause(&mut self) -> Result<(), JczError> {
         if self.phase != JczPhase::Running {
@@ -453,6 +480,7 @@ impl<Io: JczUsbIo> JczSession<Io> {
         }
         match self.single(SingleCommand::StopList, &[]) {
             Ok(_) => {
+                self.clear_ready_wait();
                 self.phase = JczPhase::Paused;
                 Ok(())
             }
@@ -472,6 +500,8 @@ impl<Io: JczUsbIo> JczSession<Io> {
         }
         match self.single(SingleCommand::RestartList, &[]) {
             Ok(_) => {
+                // The time spent paused is not time the board kept us waiting.
+                self.clear_ready_wait();
                 self.phase = JczPhase::Running;
                 Ok(())
             }
@@ -1046,6 +1076,81 @@ mod tests {
         session.io_mut().set_commands_per_poll(usize::MAX);
         run_to_completion(&mut session);
         assert_eq!(session.io().marks().len(), marks + 1);
+    }
+
+    /// Three packets of marks with a wait of `wait_ms` after the first row.
+    fn job_with_wait(wait_ms: u32) -> JczJob {
+        let mut commands = vec![GalvoCommand::set_parameters(params())];
+        for row in 0..300 {
+            let y = 0x4000 + row * 16;
+            commands.push(GalvoCommand::Jump(FieldPoint::new(0x4000, y)));
+            commands.push(GalvoCommand::Mark(FieldPoint::new(0xC000, y)));
+            if row == 0 && wait_ms > 0 {
+                commands.push(GalvoCommand::Delay {
+                    micros: wait_ms * 1000,
+                });
+            }
+        }
+        commands.push(GalvoCommand::End);
+        build_jcz_job(
+            &GalvoCommandList { commands },
+            &list_config(JczSourceMode::Fiber),
+        )
+        .unwrap()
+    }
+
+    /// How long a board that stops accepting data after the first packet is
+    /// waited on before the job gives up.
+    fn not_ready_wait(job: JczJob) -> Duration {
+        let mut config = JczSessionConfig::new(JczSourceMode::Fiber);
+        config.ready_timeout = Duration::from_millis(30);
+        config.stop_timeout = Duration::from_millis(30);
+        let mut session = JczSession::connect(VirtualLmcBoard::new(), config).unwrap();
+        session.initialize(None).unwrap();
+        session.start(job).unwrap();
+        while session.io().pending_list_commands() == 0 {
+            session.advance().unwrap();
+        }
+        session.io_mut().set_never_ready(true);
+        let started = Instant::now();
+        loop {
+            if let Err(error) = session.advance() {
+                assert!(matches!(error, JczError::NotReady));
+                return started.elapsed();
+            }
+            assert!(started.elapsed() < Duration::from_secs(5), "never gave up");
+        }
+    }
+
+    #[test]
+    fn a_wait_in_the_list_is_not_mistaken_for_a_board_that_stopped_answering() {
+        // The board is rightly busy for the 300 ms it was told to wait.
+        assert!(not_ready_wait(job_with_wait(300)) >= Duration::from_millis(330));
+        assert!(not_ready_wait(job_with_wait(0)) < Duration::from_millis(300));
+    }
+
+    #[test]
+    fn a_long_pause_while_the_board_is_full_does_not_fail_the_job_on_resume() {
+        let mut config = JczSessionConfig::new(JczSourceMode::Fiber);
+        config.ready_timeout = Duration::from_millis(30);
+        let mut session = JczSession::connect(VirtualLmcBoard::new(), config).unwrap();
+        session.initialize(None).unwrap();
+        session.start(job_with_wait(0)).unwrap();
+        while session.io().pending_list_commands() == 0 {
+            session.advance().unwrap();
+        }
+        // The board has no room, and the user pauses for longer than the
+        // time a silent board is given.
+        session.io_mut().set_never_ready(true);
+        session.advance().unwrap();
+        session.pause().unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        session.resume().unwrap();
+        session.advance().unwrap();
+        assert_eq!(session.phase(), JczPhase::Running);
+        session.io_mut().set_never_ready(false);
+        run_to_completion(&mut session);
+        assert_eq!(session.io().marks().len(), 300);
     }
 
     #[test]

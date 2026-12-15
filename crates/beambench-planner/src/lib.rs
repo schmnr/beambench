@@ -31,12 +31,13 @@ pub use extensions::{
 };
 pub use galvo::{
     GalvoMarkParams, GalvoPassMarker, GalvoPlanError, GalvoProgram, GalvoStroke, GalvoStrokeKind,
-    estimate_galvo_duration_secs, lower_plan_to_galvo, lower_plan_to_galvo_with_grayscale,
+    GalvoWait, estimate_galvo_duration_secs, lower_plan_to_galvo,
+    lower_plan_to_galvo_with_grayscale,
 };
 pub use image_params::build_image_raster_params;
 pub use optimize::{OptimizationRuntime, PlannerCancellation, PlannerInput};
 pub use plan::{
     DepthPassTag, DirectionMode, ExecutionPlan, PlanEntryFailure, PlanEntryFailureReason,
-    PlanSegment, PlanStats, PlanWarning, PlannerCalibration, PowerMode, ScanAxis, ScanDirection,
-    ScanRun, Scanline, raster_local_to_world, raster_scanline_motion_points,
+    PlanSegment, PlanStats, PlanWait, PlanWarning, PlannerCalibration, PowerMode, ScanAxis,
+    ScanDirection, ScanRun, Scanline, raster_local_to_world, raster_scanline_motion_points,
 };

@@ -507,6 +507,16 @@ pub fn decode_packet(packet: &[u8]) -> Vec<(u16, [u16; 5])> {
         .collect()
 }
 
+/// How long the delay commands of one packet hold the board.
+pub fn packet_delay(packet: &[u8]) -> std::time::Duration {
+    let units: u64 = decode_packet(packet)
+        .iter()
+        .filter(|(opcode, _)| *opcode == ListCommand::DelayTime as u16)
+        .map(|(_, arguments)| u64::from(arguments[0]))
+        .sum();
+    std::time::Duration::from_micros(units * 10)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

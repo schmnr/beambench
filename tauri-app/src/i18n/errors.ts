@@ -21,6 +21,7 @@ const RASTER_PLAN_TOO_COMPLEX = '[raster_plan_too_complex]';
 const DEPTH_MAP_TOO_LARGE = '[depth_map_too_large]';
 const GALVO_WOBBLE_INVALID = '[galvo_wobble_invalid]';
 const GALVO_WOBBLE_TOO_LONG = '[galvo_wobble_too_long]';
+const GALVO_WAIT_INVALID = '[galvo_wait_invalid]';
 const GLOBAL_PASSES_INVALID = '[global_passes_invalid]';
 const GLOBAL_PASSES_TOO_LARGE = '[global_passes_too_large]';
 const CAMERA_THICKNESS_NEEDS_PATTERN = '[camera_thickness_needs_pattern]';
@@ -231,6 +232,9 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(GALVO_WOBBLE_INVALID)) {
     return asInstruction(i18n.t('errors.galvo_wobble_invalid'));
+  }
+  if (normalized.includes(GALVO_WAIT_INVALID)) {
+    return asInstruction(i18n.t('errors.galvo_wait_invalid'));
   }
   if (normalized.includes(GALVO_WOBBLE_TOO_LONG)) {
     return asInstruction(i18n.t('errors.galvo_wobble_too_long'));

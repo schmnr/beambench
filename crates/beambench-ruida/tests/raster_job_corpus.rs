@@ -49,6 +49,7 @@ fn plan(case: &RasterCase) -> ExecutionPlan {
         total_distance_mm: 0.0,
         estimated_duration_secs: 0.0,
         segments: vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: case.scanline_y_mm,
                 runs: vec![ScanRun {

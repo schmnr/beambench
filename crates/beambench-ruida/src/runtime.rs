@@ -750,6 +750,7 @@ mod tests {
             total_distance_mm: 0.0,
             estimated_duration_secs: 0.0,
             segments: vec![PlanSegment::Vector {
+                wait: Default::default(),
                 polyline,
                 closed: false,
                 power_percent: 40.0,

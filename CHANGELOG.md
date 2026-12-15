@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Galvo sub-layers have Wait before and Wait after boxes in the Timing
+  group, from 0 to 60 seconds. The laser is off and the mirrors hold still
+  during a wait, which gives smoke time to clear or the material time to
+  cool. A sub-layer waits once before its first mark and once after its
+  last, not between its passes, and again in every round of Global passes.
+  The time estimate includes the waits. Left at 0, jobs are sent exactly as
+  before. Not yet confirmed on a physical laser.
+- A galvo job on a JCZ controller no longer fails on Resume when it was
+  paused for more than 25 seconds while the controller's buffer was full.
 - Global passes now works on a layer with a 3D Sliced sub-layer. Each round
   runs the whole sliced sequence again, cleanup passes included, from Start
   at pass to the last pass. While such a job runs, the pass readout names the

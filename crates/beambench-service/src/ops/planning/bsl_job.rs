@@ -354,6 +354,20 @@ fn append_jump(
     Ok(())
 }
 
+/// Hold still for `seconds` with the beam off. Sent in the same short pieces
+/// as a jump's settling time, each charged to the command budget.
+fn append_wait(
+    operations: &mut Vec<BslJobStep>,
+    seconds: f64,
+    remaining: &mut usize,
+) -> ServiceResult<()> {
+    let micros = (seconds * 1.0e6).round().clamp(0.0, f64::from(u32::MAX)) as u32;
+    let waits = list_delay_chunks(micros);
+    charge_commands(remaining, waits.len())?;
+    operations.extend(waits.map(|microseconds| BslJobStep::LongDelay { microseconds }));
+    Ok(())
+}
+
 /// Prepare only. This interface has no session, SDK handle or device address.
 pub fn prepare_bsl_job(
     project: Project,
@@ -642,6 +656,9 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             points = rest;
             let start = stroke_points[0];
             append_jump(&mut operations, previous, start, t, &mut remaining)?;
+            // A sub-layer's wait follows the jump to its next stroke, where
+            // the beam is off and the mirrors have arrived.
+            append_wait(&mut operations, stroke.wait_before_s, &mut remaining)?;
             previous = stroke_points.last().copied();
             operations.extend(stroke_points[1..].iter().map(|p| MarkAbsolute {
                 x_mm: p.x,
@@ -660,6 +677,7 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             paths.params[last.params_index].timing,
             &mut remaining,
         )?;
+        append_wait(&mut operations, g.wait_after_s, &mut remaining)?;
         operations.push(EndList);
         let source = profile
             .galvo
@@ -803,6 +821,7 @@ mod tests {
             Scanline,
         };
         PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: (0..5)
                 .map(|row| Scanline {
                     y_mm: 40.0 + f64::from(row) * 0.1,
@@ -906,6 +925,56 @@ mod tests {
             beambench_core::Layer::new_single_entry("Depth", beambench_core::OperationType::Image);
         layer.entries[0].power_percent = 10.0;
         layer
+    }
+
+    #[test]
+    fn waits_are_sent_after_the_jump_in_short_pieces_and_counted_in_the_time() {
+        let layer = depth_layer();
+        let waiting = |before_s: f64, after_s: f64| {
+            let mut segment = hatch(&layer, None);
+            *segment.wait_mut().unwrap() = beambench_planner::PlanWait { before_s, after_s };
+            segment
+        };
+        let plain = prepared(&layer, vec![waiting(0.0, 0.0), waiting(0.0, 0.0)]);
+        // 1.5 s before the first sub-layer, 0.25 s between the two, 2 s to end.
+        let waited = prepared(&layer, vec![waiting(1.5, 0.25), waiting(0.0, 2.0)]);
+        let calls = &waited.job.groups[0].operations;
+        let plain_calls = &plain.job.groups[0].operations;
+
+        // Apart from the added waits the list is the one sent before.
+        let mut plain_iter = plain_calls.iter().peekable();
+        let mut added = Vec::new();
+        let mut run = 0u64;
+        for (index, call) in calls.iter().enumerate() {
+            if plain_iter.peek() == Some(&call) {
+                plain_iter.next();
+                if run > 0 {
+                    added.push((index, std::mem::take(&mut run)));
+                }
+            } else {
+                let ListCall::NLongDelay { microseconds } = call else {
+                    panic!("only waits are added, found {call:?} at {index}");
+                };
+                assert!(*microseconds <= 10_000, "sent in pieces of 10 ms");
+                run += u64::from(*microseconds);
+            }
+        }
+        assert!(plain_iter.next().is_none());
+        let totals: Vec<u64> = added.iter().map(|(_, micros)| *micros).collect();
+        assert_eq!(totals, [1_500_000, 250_000, 2_000_000]);
+        // Each wait follows a jump, never a mark: the beam is off.
+        for (end, micros) in &added {
+            let first = end - (*micros as usize).div_ceil(10_000);
+            let before = calls[..first]
+                .iter()
+                .rev()
+                .find(|call| !matches!(call, ListCall::NLongDelay { .. }))
+                .unwrap();
+            assert!(matches!(before, ListCall::NJumpAbs { .. }), "{before:?}");
+        }
+        assert_eq!(calls.last(), Some(&ListCall::NSetEndOfList));
+        let extra = waited.estimated_secs() - plain.estimated_secs();
+        assert!((extra - 3.75).abs() < 1e-6, "{extra}");
     }
 
     #[test]

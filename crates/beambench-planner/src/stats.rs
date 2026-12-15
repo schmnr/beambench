@@ -101,49 +101,50 @@ pub fn segment_duration_with_calibration(
 ) -> f64 {
     let rapid_speed = effective_speed(RAPID_SPEED_MM_MIN, calibration);
     let acceleration = positive(calibration.acceleration_mm_s2);
-    match segment {
-        PlanSegment::Travel { start, end } => {
-            let dist = start.distance_to(end);
-            move_duration_secs(dist, rapid_speed, acceleration)
-        }
-        PlanSegment::Vector {
-            polyline,
-            closed,
-            speed_mm_min,
-            ..
-        } => {
-            let dist = crate::plan::vector_path_length(polyline, *closed);
-            move_duration_secs(
-                dist,
+    segment.wait().total_secs()
+        + match segment {
+            PlanSegment::Travel { start, end } => {
+                let dist = start.distance_to(end);
+                move_duration_secs(dist, rapid_speed, acceleration)
+            }
+            PlanSegment::Vector {
+                polyline,
+                closed,
+                speed_mm_min,
+                ..
+            } => {
+                let dist = crate::plan::vector_path_length(polyline, *closed);
+                move_duration_secs(
+                    dist,
+                    effective_speed(*speed_mm_min, calibration),
+                    acceleration,
+                )
+            }
+            PlanSegment::Frame {
+                path, speed_mm_min, ..
+            } => {
+                let dist: f64 = path.windows(2).map(|w| w[0].distance_to(&w[1])).sum();
+                move_duration_secs(
+                    dist,
+                    effective_speed(*speed_mm_min, calibration),
+                    acceleration,
+                )
+            }
+            PlanSegment::Raster {
+                scanlines,
+                overscan_mm,
+                speed_mm_min,
+                ..
+            } => raster_duration_secs(
+                scanlines,
+                *overscan_mm,
                 effective_speed(*speed_mm_min, calibration),
+                rapid_speed,
                 acceleration,
-            )
+                calibration.slow_overscan_approach,
+            ),
+            PlanSegment::OffsetFill { .. } => 0.0,
         }
-        PlanSegment::Frame {
-            path, speed_mm_min, ..
-        } => {
-            let dist: f64 = path.windows(2).map(|w| w[0].distance_to(&w[1])).sum();
-            move_duration_secs(
-                dist,
-                effective_speed(*speed_mm_min, calibration),
-                acceleration,
-            )
-        }
-        PlanSegment::Raster {
-            scanlines,
-            overscan_mm,
-            speed_mm_min,
-            ..
-        } => raster_duration_secs(
-            scanlines,
-            *overscan_mm,
-            effective_speed(*speed_mm_min, calibration),
-            rapid_speed,
-            acceleration,
-            calibration.slow_overscan_approach,
-        ),
-        PlanSegment::OffsetFill { .. } => 0.0,
-    }
 }
 
 fn positive(value: f64) -> Option<f64> {
@@ -263,6 +264,7 @@ mod tests {
     #[test]
     fn calculate_distance_vector_segment() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -288,6 +290,7 @@ mod tests {
     #[test]
     fn calculate_duration_vector_segment() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -331,6 +334,7 @@ mod tests {
     #[test]
     fn calculate_distance_raster_segment() {
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -382,6 +386,7 @@ mod tests {
     #[test]
     fn calculate_duration_raster_segment() {
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -439,6 +444,7 @@ mod tests {
                 end: Point2D::new(3.0, 4.0),
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -471,6 +477,7 @@ mod tests {
                 end: Point2D::new(100.0, 0.0),
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(60.0, 0.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -495,6 +502,7 @@ mod tests {
     #[test]
     fn calculate_distance_raster_multiple_runs_per_scanline() {
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![
@@ -539,6 +547,7 @@ mod tests {
     #[test]
     fn calculate_distance_empty_polyline() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![],
             closed: false,
             power_percent: 80.0,
@@ -559,6 +568,7 @@ mod tests {
     #[test]
     fn calculate_distance_single_point_polyline() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(10.0, 10.0)],
             closed: false,
             power_percent: 80.0,
@@ -579,6 +589,7 @@ mod tests {
     #[test]
     fn calculate_distance_raster_with_overscan() {
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -632,6 +643,7 @@ mod tests {
     fn calculate_distance_raster_overscan_multi_run() {
         // Two nearby runs share one continuous row sweep and one overscan pair.
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![
@@ -678,6 +690,7 @@ mod tests {
     fn calculate_duration_raster_with_overscan() {
         // Verify duration splits feed (at engrave speed) and rapid (at rapid speed)
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -730,6 +743,7 @@ mod tests {
     fn calculate_distance_raster_unidirectional_return_travel() {
         // Unidirectional: both scanlines LTR, so emitter must rapid back
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -781,6 +795,7 @@ mod tests {
     #[test]
     fn calculate_duration_zero_speed() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(100.0, 0.0)],
             closed: false,
             power_percent: 80.0,
@@ -801,6 +816,7 @@ mod tests {
     #[test]
     fn calibrated_duration_clamps_requested_speed_to_machine_limit() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(60.0, 0.0)],
             closed: false,
             power_percent: 80.0,
@@ -824,6 +840,7 @@ mod tests {
     #[test]
     fn calibrated_duration_models_acceleration_for_short_moves() {
         let segments = vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(100.0, 0.0)],
             closed: false,
             power_percent: 80.0,
@@ -849,6 +866,7 @@ mod tests {
     #[test]
     fn raster_duration_uses_feed_speed_for_slow_overscan_row_transitions() {
         let segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,

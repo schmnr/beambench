@@ -175,6 +175,10 @@ export interface GalvoEntrySettings {
   /** This entry's own timing. Absent means the machine's. Values left out are the built-in ones. */
   timing?: Partial<GalvoTiming> | null;
   wobble?: GalvoWobble | null;
+  /** Seconds to hold still, laser off, before the entry's first mark. Absent or 0 is no wait. */
+  wait_before_s?: number | null;
+  /** Seconds to hold still, laser off, after the entry's last mark. Absent or 0 is no wait. */
+  wait_after_s?: number | null;
 }
 
 /** Mirror and laser timing of a galvo machine. Delays are whole microseconds. */

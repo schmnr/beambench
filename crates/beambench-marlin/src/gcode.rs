@@ -240,6 +240,7 @@ mod tests {
     #[test]
     fn established_air_assist_z_and_finish_features_survive_adaptation() {
         let segment = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(1.0, 2.0), Point2D::new(3.0, 4.0)],
             closed: false,
             power_percent: 50.0,
@@ -285,6 +286,7 @@ mod tests {
     #[test]
     fn inline_raster_selects_mode_once_and_changes_power_on_motion() {
         let segment = PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {

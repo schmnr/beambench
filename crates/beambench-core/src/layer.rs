@@ -1156,6 +1156,8 @@ mod tests {
     fn cut_entry_keeps_galvo_settings_through_save_and_load() {
         let mut entry = CutEntry::defaults_for(OperationType::Line);
         entry.galvo = Some(GalvoEntrySettings {
+            wait_after_s: None,
+            wait_before_s: None,
             source_id: Some("fiber".to_owned()),
             frequency_khz: Some(45.0),
             pulse_width_ns: Some(100),

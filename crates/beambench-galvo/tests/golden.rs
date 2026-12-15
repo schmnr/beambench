@@ -64,6 +64,7 @@ fn plan(segments: Vec<PlanSegment>) -> ExecutionPlan {
 
 fn vector(layer: &Layer, points: &[(f64, f64)], closed: bool, power_percent: f64) -> PlanSegment {
     PlanSegment::Vector {
+        wait: Default::default(),
         polyline: points.iter().map(|(x, y)| Point2D::new(*x, *y)).collect(),
         closed,
         power_percent,
@@ -149,6 +150,7 @@ fn hatch_fill() {
     let layer = Layer::new("Fill", OperationType::Fill);
     let list = compile(
         &plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 row(
                     50.0,

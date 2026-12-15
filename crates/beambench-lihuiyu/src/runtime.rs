@@ -620,6 +620,7 @@ mod tests {
             total_distance_mm: 10.0,
             estimated_duration_secs: 1.0,
             segments: vec![PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(1.0, 1.0), Point2D::new(10.0, 1.0)],
                 closed: false,
                 power_percent: 100.0,

@@ -735,6 +735,7 @@ mod tests {
                     end: Point2D::new(10.0, 0.0),
                 },
                 PlanSegment::Vector {
+                    wait: Default::default(),
                     polyline: vec![Point2D::new(10.0, 0.0), Point2D::new(20.0, 0.0)],
                     closed: false,
                     power_percent: 50.0,
@@ -900,6 +901,7 @@ mod tests {
         let first = plan.segments.len();
         for (pass, cleanup) in [(3, false), (3, true), (4, false)] {
             plan.segments.push(PlanSegment::Raster {
+                wait: Default::default(),
                 scanlines: vec![Scanline {
                     y_mm: 10.,
                     runs: vec![ScanRun {
@@ -1490,6 +1492,7 @@ mod tests {
     fn prepare_includes_distinct_cut_entry_buckets() {
         let mut plan = make_plan();
         plan.segments.push(PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(20.0, 0.0), Point2D::new(30.0, 0.0)],
             closed: false,
             power_percent: 60.0,

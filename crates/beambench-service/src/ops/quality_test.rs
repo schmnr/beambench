@@ -2409,6 +2409,7 @@ mod tests {
         };
 
         let mut segment = PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {

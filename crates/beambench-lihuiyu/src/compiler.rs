@@ -995,6 +995,7 @@ mod tests {
 
     fn vector(points: Vec<Point2D>, closed: bool, power: f64) -> PlanSegment {
         PlanSegment::Vector {
+            wait: Default::default(),
             polyline: points,
             closed,
             power_percent: power,
@@ -1119,6 +1120,7 @@ mod tests {
     #[test]
     fn grayscale_raster_is_thresholded_to_binary_spans() {
         let raster = PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 2.0,
                 runs: vec![ScanRun {

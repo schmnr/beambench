@@ -174,6 +174,7 @@ mod tests {
     #[test]
     fn constant_vector_uses_documented_pwm255_contract() {
         let segment = PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(1.0, 2.0), Point2D::new(3.0, 4.0)],
             closed: false,
             power_percent: 50.0,
@@ -198,6 +199,7 @@ mod tests {
     #[test]
     fn dynamic_raster_uses_m4_without_marlin_inline_parameter() {
         let segment = PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {

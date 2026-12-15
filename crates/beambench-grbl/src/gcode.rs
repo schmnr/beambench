@@ -1546,6 +1546,7 @@ mod tests {
         overscan_mm: f64,
     ) -> PlanSegment {
         PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: runs.into(),
@@ -1600,6 +1601,7 @@ mod tests {
 
     fn z_test_vector(entry_id: &str, y: f64) -> PlanSegment {
         PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, y), Point2D::new(10.0, y)],
             closed: false,
             power_percent: 50.0,
@@ -1617,6 +1619,7 @@ mod tests {
     #[test]
     fn z_axis_rotary_maps_surface_y_and_compensates_feed_rate() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(10.0, 20.0),
                 Point2D::new(20.0, 20.0),
@@ -1756,6 +1759,7 @@ mod tests {
     #[test]
     fn travel_between_closed_vectors_emits_one_rapid_and_preserves_cuts() {
         let square = |x| PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(x, 5.0),
                 Point2D::new(x + 10.0, 5.0),
@@ -1869,6 +1873,7 @@ mod tests {
     #[test]
     fn vector_segment_generates_cut_moves() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(5.0, 5.0),
                 Point2D::new(15.0, 5.0),
@@ -2010,6 +2015,7 @@ mod tests {
     fn air_assist_enabled_cut_entry_wraps_matching_burn_segments() {
         let plan = make_plan(vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(5.0, 5.0), Point2D::new(15.0, 5.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -2023,6 +2029,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(20.0, 5.0), Point2D::new(25.0, 5.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -2057,6 +2064,7 @@ mod tests {
     #[test]
     fn air_assist_uses_configured_commands_and_dwell() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(5.0, 5.0), Point2D::new(15.0, 5.0)],
             closed: false,
             power_percent: 80.0,
@@ -2091,6 +2099,7 @@ mod tests {
     fn air_assist_turns_off_before_travel_after_air_segment() {
         let plan = make_plan(vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(5.0, 5.0), Point2D::new(15.0, 5.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -2108,6 +2117,7 @@ mod tests {
                 end: Point2D::new(40.0, 40.0),
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(45.0, 40.0), Point2D::new(55.0, 40.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -2139,6 +2149,7 @@ mod tests {
     #[test]
     fn closed_vector_segment_generates_closing_cut_move() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(5.0, 5.0),
                 Point2D::new(15.0, 5.0),
@@ -2167,6 +2178,7 @@ mod tests {
     #[test]
     fn closed_vector_segment_does_not_duplicate_existing_closing_point() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(5.0, 5.0),
                 Point2D::new(15.0, 5.0),
@@ -2196,6 +2208,7 @@ mod tests {
     #[test]
     fn raster_binary_segment_uses_max_power() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2351,6 +2364,7 @@ mod tests {
             ..GcodeConfig::default()
         };
         let vector_plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 50.0,
@@ -2370,6 +2384,7 @@ mod tests {
         );
 
         let raster_plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2408,6 +2423,7 @@ mod tests {
     #[test]
     fn raster_binary_respects_power_max() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2444,6 +2460,7 @@ mod tests {
     fn raster_binary_ramp_length_emits_multiple_g1_segments() {
         // 20mm binary run with 2mm ramp per side → 13 G1 segments with varying S
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2510,6 +2527,7 @@ mod tests {
         // Without ramp, a binary run is a single G1 — sanity that ramp gating
         // works. Confirms zero ramp_length keeps legacy emit path.
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2555,6 +2573,7 @@ mod tests {
     fn raster_grayscale_uniform_power_single_subrun() {
         // Uniform power [128,128,128] → single sub-run
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2594,6 +2613,7 @@ mod tests {
     fn raster_grayscale_gradient_multiple_subruns() {
         // Gradient [255, 128, 64] → three sub-runs with correct S-values and positions
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2668,6 +2688,7 @@ mod tests {
     #[test]
     fn raster_grayscale_rtl_direction() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2731,6 +2752,7 @@ mod tests {
             direction,
         };
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 row(0.0, ScanDirection::LeftToRight),
                 row(0.1, ScanDirection::RightToLeft),
@@ -2772,6 +2794,7 @@ mod tests {
     #[test]
     fn raster_grayscale_empty_power_values_uses_max() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2809,6 +2832,7 @@ mod tests {
     fn raster_grayscale_position_accuracy_5_pixels() {
         // 5 pixels across 10mm → each sub-run spans exactly 2mm
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 5.0,
                 runs: vec![ScanRun {
@@ -2848,6 +2872,7 @@ mod tests {
     #[test]
     fn raster_vertical_axis_subruns() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 15.0,
                 runs: vec![ScanRun {
@@ -2913,6 +2938,7 @@ mod tests {
         // min=10%, max=80% → min_s=100, max_s=800
         // pixel 128 → power_to_s_value(128, 100, 800) = 451
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -2949,6 +2975,7 @@ mod tests {
     fn raster_binary_unchanged_when_default_power() {
         // Regression: binary with max=100, min=0 should produce S1000 as before
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -3241,6 +3268,7 @@ mod tests {
         // on_dist = 6000/60000 * 100 = 10mm (covers the whole line in one on-pulse)
         // Use smaller on_ms to get multiple pulses
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 50.0,
@@ -3290,6 +3318,7 @@ mod tests {
         // At vertex (3,0): we're 1mm into the on-phase (first on was 0-2, first off 2-3).
         // The on-phase should NOT restart — it should continue the remaining distance.
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(3.0, 0.0),
@@ -3342,6 +3371,7 @@ mod tests {
     #[test]
     fn perforation_disabled_produces_continuous_cut() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 80.0,
@@ -3369,6 +3399,7 @@ mod tests {
     #[test]
     fn raster_vertical_scan_axis_emits_y_movement() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 15.0,
                 runs: vec![ScanRun {
@@ -3419,6 +3450,7 @@ mod tests {
     fn raster_horizontal_scan_axis_unchanged() {
         // Regression test: horizontal scan axis should work as before
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -3457,6 +3489,7 @@ mod tests {
     fn s_value_range_0_to_1000() {
         // 0% power
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 0.0,
@@ -3474,6 +3507,7 @@ mod tests {
 
         // 100% power
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 100.0,
@@ -3494,6 +3528,7 @@ mod tests {
     fn raster_zero_angle_gcode_unchanged() {
         // Explicitly checking scan_angle_deg: 0.0 goes through orthogonal path
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -3532,6 +3567,7 @@ mod tests {
     fn raster_binary_overscan_emits_s0_acceleration_zones() {
         // Overscan should produce S0 lead-in and lead-out (laser off while accelerating/decelerating)
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -3589,6 +3625,7 @@ mod tests {
     fn raster_grayscale_overscan_does_not_stretch_pixels() {
         // With overscan, pixel_width should be computed from burn-only width (not overscan-inflated)
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -3648,6 +3685,7 @@ mod tests {
     #[test]
     fn raster_rtl_overscan_extends_correctly() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -3701,6 +3739,7 @@ mod tests {
     fn raster_zero_overscan_unchanged() {
         // Regression: zero overscan should produce identical output to before
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -3745,6 +3784,7 @@ mod tests {
     fn raster_45_degree_angle_both_xy_change() {
         // At 45deg, a horizontal local scanline becomes diagonal in world space
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -3795,6 +3835,7 @@ mod tests {
     #[test]
     fn raster_90_degree_uses_orthogonal_path() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -3895,6 +3936,7 @@ mod tests {
     fn rotated_grayscale_emits_sub_runs() {
         // 45° raster with pixel values [100,100,200,200] → 2 distinct M4 S commands
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -3949,6 +3991,7 @@ mod tests {
     fn rotated_raster_includes_overscan() {
         // 45° with overscan_mm=2.0 → S0 lead-in/lead-out lines present
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -3989,6 +4032,7 @@ mod tests {
     fn rotated_binary_includes_overscan() {
         // 45° binary with overscan_mm=2.0
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -4028,6 +4072,7 @@ mod tests {
     #[test]
     fn rotated_binary_overscan_g1_mode_uses_feed_move() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -4075,6 +4120,7 @@ mod tests {
     #[test]
     fn m4_default_mode() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 50.0,
@@ -4095,6 +4141,7 @@ mod tests {
     #[test]
     fn m3_constant_power_mode() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 50.0,
@@ -4119,6 +4166,7 @@ mod tests {
     #[test]
     fn m3_raster_mode() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -4160,6 +4208,7 @@ mod tests {
     #[test]
     fn m3_perforation_mode() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 50.0,
@@ -4184,6 +4233,7 @@ mod tests {
     #[test]
     fn emit_s_every_g1_vector() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -4214,6 +4264,7 @@ mod tests {
     #[test]
     fn emit_s_every_g1_raster() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -4280,6 +4331,7 @@ mod tests {
     #[test]
     fn emit_s_every_g1_off_default() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 80.0,
@@ -4306,6 +4358,7 @@ mod tests {
     #[test]
     fn overscan_g0_default() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -4341,6 +4394,7 @@ mod tests {
     #[test]
     fn overscan_g1_mode() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -4387,6 +4441,7 @@ mod tests {
     #[test]
     fn scanning_offset_empty_table_no_shift() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -4428,6 +4483,7 @@ mod tests {
     #[test]
     fn scanning_offset_single_entry() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 10.0,
@@ -4485,6 +4541,7 @@ mod tests {
     #[test]
     fn scanning_offset_shifts_overscan_with_burn_positions() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 runs: vec![ScanRun {
@@ -4574,6 +4631,7 @@ mod tests {
             ScanAxis::Vertical => 'Y',
         };
         let segment = PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 direction: ScanDirection::LeftToRight,
@@ -4661,6 +4719,7 @@ mod tests {
         label: &str,
     ) {
         let segment = PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0,
                 direction: ScanDirection::LeftToRight,
@@ -4828,6 +4887,7 @@ mod tests {
 
     fn index_test_vector(entry: &str, x: f64) -> PlanSegment {
         PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(x, 5.0), Point2D::new(x + 10.0, 5.0)],
             closed: false,
             power_percent: 80.0,

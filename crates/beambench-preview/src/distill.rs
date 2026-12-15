@@ -181,7 +181,7 @@ fn repeated_rasters(plan: &ExecutionPlan) -> Vec<Option<usize>> {
             let first = earlier
                 .iter()
                 .copied()
-                .find(|other| plan.segments[*other] == *segment);
+                .find(|other| plan.segments[*other].marks_the_same_as(segment));
             if first.is_none() {
                 earlier.push(index);
             }
@@ -296,6 +296,7 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 ramp_length_mm,
                 x_pixel_mm,
                 depth_pass,
+                wait: _,
             } => {
                 if repeated.is_some()
                     || depth_pass_is_skipped(depth_pass.as_ref(), &depth_first_pass)
@@ -1070,6 +1071,7 @@ mod tests {
     #[test]
     fn segment_preview_sequences_agree_with_distill() {
         let vector = |cut: &str| PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
             closed: false,
             power_percent: 80.0,
@@ -1083,6 +1085,7 @@ mod tests {
             source_subpath_index: None,
         };
         let raster = |cut: &str, burns: bool| PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 5.0,
                 runs: if burns {
@@ -1177,6 +1180,7 @@ mod tests {
     /// One pass of a sliced depth stack: `rows` hatch lines of 10 mm each.
     fn depth_segment(pass: u32, total: u32, cleanup: bool, rows: usize) -> PlanSegment {
         PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: (0..rows)
                 .map(|row| Scanline {
                     y_mm: row as f64 * 0.1,
@@ -1283,6 +1287,27 @@ mod tests {
             (preview.stats.travel_distance_mm - 150.0 * one_pass.stats.travel_distance_mm).abs()
                 < 1e-6
         );
+    }
+
+    #[test]
+    fn repeated_passes_that_differ_only_in_their_waits_are_still_drawn_once() {
+        let pass = |before_s: f64, after_s: f64| {
+            let mut segment = depth_segment(1, 1, false, 3);
+            if let PlanSegment::Raster { depth_pass, .. } = &mut segment {
+                *depth_pass = None;
+            }
+            *segment.wait_mut().unwrap() = beambench_planner::PlanWait { before_s, after_s };
+            segment
+        };
+        let plain = distill_preview(&make_plan(vec![pass(0.0, 0.0); 3]));
+        let waiting = distill_preview(&make_plan(vec![
+            pass(5.0, 0.0),
+            pass(0.0, 0.0),
+            pass(0.0, 7.0),
+        ]));
+        assert_eq!(plain.layers[0].raster_regions.len(), 1);
+        assert_eq!(waiting.layers[0].raster_regions.len(), 1);
+        assert_eq!(waiting.stats.burn_distance_mm, plain.stats.burn_distance_mm);
     }
 
     #[test]
@@ -1442,6 +1467,7 @@ mod tests {
     #[test]
     fn single_vector_in_correct_layer() {
         let plan = make_plan(vec![PlanSegment::Vector {
+            wait: Default::default(),
             polyline: vec![
                 Point2D::new(0.0, 0.0),
                 Point2D::new(10.0, 0.0),
@@ -1477,6 +1503,7 @@ mod tests {
     #[test]
     fn raster_all_black_binary_fill_density_one() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -1551,6 +1578,7 @@ mod tests {
             true,
         );
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![
@@ -1604,6 +1632,7 @@ mod tests {
     fn raster_half_fill_density() {
         // Each line covers 50 out of 100mm bbox width
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -1682,6 +1711,7 @@ mod tests {
     fn multiple_layers_grouped_correctly() {
         let plan = make_plan(vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -1695,6 +1725,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(20.0, 20.0), Point2D::new(30.0, 20.0)],
                 closed: true,
                 power_percent: 60.0,
@@ -1725,6 +1756,7 @@ mod tests {
                 end: Point2D::new(10.0, 10.0),
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(10.0, 10.0), Point2D::new(20.0, 10.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -1738,6 +1770,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Raster {
+                wait: Default::default(),
                 scanlines: vec![Scanline {
                     y_mm: 5.0,
                     runs: vec![ScanRun {
@@ -1785,6 +1818,7 @@ mod tests {
     #[test]
     fn raster_duration_secs_matches_planner_stats() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -1871,6 +1905,7 @@ mod tests {
                 end: Point2D::new(3.0, 4.0),
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(3.0, 4.0), Point2D::new(13.0, 4.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -1897,6 +1932,7 @@ mod tests {
     #[test]
     fn stats_raster_line_count() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -1960,6 +1996,7 @@ mod tests {
                 end: Point2D::new(10.0, 10.0),
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)],
                 closed: true,
                 power_percent: 50.0,
@@ -2062,6 +2099,7 @@ mod tests {
     fn layer_ordering_matches_plan() {
         let mut plan = make_plan(vec![
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
                 closed: false,
                 power_percent: 80.0,
@@ -2075,6 +2113,7 @@ mod tests {
                 source_subpath_index: None,
             },
             PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(10.0, 0.0)],
                 closed: false,
                 power_percent: 60.0,
@@ -2109,6 +2148,7 @@ mod tests {
     #[test]
     fn single_scanline_raster_has_nonzero_height() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 5.0,
                 runs: vec![ScanRun {
@@ -2151,6 +2191,7 @@ mod tests {
     #[test]
     fn raster_preview_passes_scan_angle_fields() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2193,6 +2234,7 @@ mod tests {
     fn raster_preview_rotated_bounds_expanded() {
         // A raster at 45° should have larger AABB than the local bounds
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: -5.0,
@@ -2255,6 +2297,7 @@ mod tests {
     #[test]
     fn raster_preview_zero_angle_bounds_unchanged() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 5.0,
                 runs: vec![ScanRun {
@@ -2294,6 +2337,7 @@ mod tests {
     #[test]
     fn avg_power_normalized_all_black_grayscale() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2330,6 +2374,7 @@ mod tests {
     #[test]
     fn avg_power_normalized_mid_gray() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2367,6 +2412,7 @@ mod tests {
     #[test]
     fn avg_power_normalized_binary_is_one() {
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2473,6 +2519,7 @@ mod tests {
     fn tone_strips_within_row_variation() {
         // Grayscale scanline with varying power should produce multiple strips
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 5.0,
                 runs: vec![ScanRun {
@@ -2517,6 +2564,7 @@ mod tests {
     fn tone_strips_min_max_mapping() {
         // With min=20%, max=80%, pixel 0 maps to 0.2, pixel 255 maps to 0.8
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2557,6 +2605,7 @@ mod tests {
     fn avg_power_normalized_with_min_max() {
         // With min=10%, max=80%, pixel 128 should map through envelope
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2604,6 +2653,7 @@ mod tests {
         // so a 20% layer must preview as a light shade — visible (opaque)
         // but nowhere near full black.
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2655,6 +2705,7 @@ mod tests {
         // pixel 255 maps to 80% power (luma 51) — exactly the emitter's
         // power_to_s_value mapping, normalized.
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2718,6 +2769,7 @@ mod tests {
         // never fires there, so the preview pixel must stay transparent
         // instead of painting opaque white.
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2795,6 +2847,7 @@ mod tests {
     fn tone_strips_binary_at_mapped_max() {
         // Binary raster strips should be at mapped max power
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2836,6 +2889,7 @@ mod tests {
         // Without ramp, this would be a single tone strip; with ramp it should
         // produce many strips with varying powers.
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2881,6 +2935,7 @@ mod tests {
         // Without ramp, a binary run becomes a single tone strip — sanity that
         // ramp expansion is gated on ramp_length_mm > 0.
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 0.0,
                 runs: vec![ScanRun {
@@ -2956,6 +3011,7 @@ mod tests {
         }
         // 500 scanlines * ~50 sub-runs each = ~25000 strips before downsampling
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines,
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Bidirectional,
@@ -3009,6 +3065,7 @@ mod tests {
             })
             .collect();
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines,
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Bidirectional,
@@ -3044,6 +3101,7 @@ mod tests {
     fn tone_strips_vertical_scan_planner_coords() {
         // Vertical scan — strips should be in planner-native coordinates
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0, // This is world-X for vertical scan
                 runs: vec![ScanRun {
@@ -3106,6 +3164,7 @@ mod tests {
     fn end_point_horizontal_ltr_last_line() {
         // Horizontal scan, last scanline LTR: end_point should be at run end + overscan
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![
                 Scanline {
                     y_mm: 0.0,
@@ -3169,6 +3228,7 @@ mod tests {
     fn end_point_vertical_scan_untransposed() {
         // Vertical scan: end_point should be un-transposed from planner coords
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 10.0, // world-X for vertical
                 runs: vec![ScanRun {
@@ -3269,6 +3329,7 @@ mod tests {
         }
 
         let plan = make_plan(vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines,
             line_interval_mm: 0.1,
             direction_mode: DirectionMode::Bidirectional,

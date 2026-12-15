@@ -395,6 +395,7 @@ mod tests {
                 end: Point2D::new(i as f64, 5.0),
             });
             segments.push(PlanSegment::Vector {
+                wait: Default::default(),
                 polyline: vec![
                     Point2D::new(i as f64, 5.0),
                     Point2D::new(i as f64 + 3.0, 5.0),

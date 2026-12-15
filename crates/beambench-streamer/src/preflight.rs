@@ -456,6 +456,7 @@ mod tests {
             Point2D::new(run_end, 60.0),
         ));
         plan.segments = vec![PlanSegment::Raster {
+            wait: Default::default(),
             scanlines: vec![Scanline {
                 y_mm: 50.0,
                 runs: vec![ScanRun {
