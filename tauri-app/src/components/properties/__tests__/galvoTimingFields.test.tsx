@@ -122,6 +122,23 @@ describe('galvo timing controls', () => {
     expect(onChange.mock.lastCall?.[0].timing.jump_speed_mm_min).toBe(3000);
   });
 
+  it('keeps a saved value outside the limits until that value itself is edited', () => {
+    const saved = { ...DEFAULT_GALVO_TIMING, laser_on_delay_us: -50, jump_delay_long_us: 20000 };
+    const onChange = show({ timing: saved }, { bsl: true });
+    expect(screen.getByLabelText('Laser on delay (µs)')).toHaveValue(-50);
+    expect(screen.getByLabelText('Long jump delay (µs)')).toHaveValue(20000);
+    commit('Corner delay (µs)', '250');
+    expect(onChange).toHaveBeenLastCalledWith({ timing: { ...saved, polygon_delay_us: 250 } });
+  });
+
+  it('holds jump speed at the exact upper limit in inch units', () => {
+    const onChange = show(null, { displayUnit: 'inches', speedTimeUnit: 'seconds' });
+    commit('Jump speed (in/sec)', '99999');
+    expect(onChange.mock.lastCall?.[0].timing.jump_speed_mm_min).toBe(1200000);
+    commit('Jump speed (in/sec)', '100');
+    expect(onChange.mock.lastCall?.[0].timing.jump_speed_mm_min).toBeCloseTo(152400, 6);
+  });
+
   it('shows inches when the app does and stores millimetres', () => {
     const onChange = show(null, { displayUnit: 'inches', speedTimeUnit: 'minutes' });
     expect(screen.getByLabelText('Jump speed (in/min)')).toBeInTheDocument();
