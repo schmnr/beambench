@@ -1,4 +1,4 @@
-//! Optional local driver evidence. Raw transfers never enter the feedback command.
+//! Optional local driver evidence. Only the dedicated consented upload includes full transfers.
 use beambench_service::{ServiceContext, ops::onboarding};
 use serde_json::{Value, json};
 use std::{
@@ -18,13 +18,16 @@ const EMPTY: &str =
     "No matching data recorded. Check the target and repeat after recording starts.";
 
 fn dumpcap() -> Command {
-    let mut c = Command::new(r"C:\Program Files\Wireshark\dumpcap.exe");
+    const TOOL: &str = r"C:\Program Files\Wireshark\dumpcap.exe";
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        c.creation_flags(0x08000000);
+        let mut command = Command::new(TOOL);
+        command.creation_flags(0x08000000);
+        command
     }
-    c
+    #[cfg(not(windows))]
+    Command::new(TOOL)
 }
 fn adapters() -> Result<Vec<(String, String)>, String> {
     let output = dumpcap().arg("-D").output().map_err(|_| DRIVER)?;
