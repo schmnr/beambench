@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Image and Fill sub-layers show the line spacing a second way under Line
+  Interval: DPI for images, Lines per inch for fills. Type either one and the
+  other follows, in mm and inch display alike. The Lines per inch box of
+  Offset Fill now shows one decimal and keeps to the range Line Interval
+  allows.
 - Galvo sub-layers have a folded Timing group with jump speed, jump delay,
   long jump delay and the distance it starts at, laser on delay, laser off
   delay and corner delay. A sub-layer you leave alone keeps the machine's

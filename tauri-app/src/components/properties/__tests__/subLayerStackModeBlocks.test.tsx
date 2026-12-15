@@ -127,6 +127,33 @@ describe('Raster block on a fill layer', () => {
     expect(lastPatch(update).raster_settings).toMatchObject({ line_interval_mm: 0.01, dpi: 2540 });
   });
 
+  it('Lines per inch follows Line Interval and sets it, in mm and inches', async () => {
+    let update = await show(withEntry(fillLayer, (e) => {
+      e.raster_settings = { ...e.raster_settings!, line_interval_mm: 0.03 };
+    }));
+    const box = () => within(raster()).getByRole('spinbutton', { name: 'Lines per inch' });
+    expect(box()).toHaveValue(846.7);
+    type(box(), '254');
+    expect(lastPatch(update).raster_settings).toMatchObject({ line_interval_mm: 0.1, dpi: 254 });
+    type(box(), '1');
+    expect(lastPatch(update).raster_settings).toMatchObject({ line_interval_mm: 10, dpi: 3 });
+    resetDesignStores();
+    update = await show(fillLayer, INCHES);
+    type(box(), '508', 'enter');
+    expect(lastPatch(update).raster_settings.line_interval_mm).toBeCloseTo(0.05, 9);
+  });
+
+  it('an image layer, 3D Sliced included, names the box DPI', async () => {
+    const update = await show(imageLayer);
+    type(within(raster()).getByRole('spinbutton', { name: 'DPI' }), '300');
+    expect(lastPatch(update).raster_settings.line_interval_mm).toBeCloseTo(25.4 / 300, 6);
+    expect(lastPatch(update).raster_settings.dpi).toBe(300);
+    resetDesignStores();
+    await show(depthMapLayer);
+    expect(within(raster()).getByRole('spinbutton', { name: 'DPI' })).toBeInTheDocument();
+    expect(within(raster()).queryByRole('spinbutton', { name: 'Lines per inch' })).toBeNull();
+  });
+
   it('Scan Angle commits on blur and is held to 0..360', async () => {
     const update = await show(fillLayer);
     const field = screen.getByRole('spinbutton', { name: 'Scan Angle (°)' });

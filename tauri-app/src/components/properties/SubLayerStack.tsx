@@ -160,12 +160,35 @@ function buildPassesPatch(entry: CutEntry, passes: number) {
   };
 }
 
+/** Lines per inch (DPI for an image) of a line interval, to one decimal. */
 function lineIntervalToLinesPerInch(lineIntervalMm: number): number {
-  return lineIntervalMm > 0 ? 25.4 / lineIntervalMm : 0;
+  return lineIntervalMm > 0 ? Math.round(254 / lineIntervalMm) / 10 : 0;
 }
 
+/** The line interval of a lines-per-inch value, kept inside what Line Interval allows. */
 function linesPerInchToLineInterval(linesPerInch: number): number {
-  return linesPerInch > 0 ? 25.4 / linesPerInch : defaultRasterSettings().line_interval_mm;
+  if (!(linesPerInch > 0)) return defaultRasterSettings().line_interval_mm;
+  // Six decimals keeps 254 at 0.1 mm instead of 0.09999999999999999.
+  return Math.min(10, Math.max(0.01, Number((25.4 / linesPerInch).toFixed(6))));
+}
+
+/** The same spacing as Line Interval, as lines per inch. Editing either sets the other. */
+function LinesPerInchInput({ label, lineIntervalMm, onChange }: {
+  label: string;
+  lineIntervalMm: number;
+  onChange: (lineIntervalMm: number) => void;
+}) {
+  return (
+    <NumberInput commit="blur"
+      label={label}
+      value={lineIntervalToLinesPerInch(lineIntervalMm)}
+      onChange={(linesPerInch) => onChange(linesPerInchToLineInterval(linesPerInch))}
+      min={2.54}
+      max={2540}
+      step={1}
+      inputWidthClassName={CORE_FIELD_WIDTH}
+    />
+  );
 }
 
 function buildLineIntervalPatch(entry: CutEntry, lineIntervalMm: number) {
@@ -491,7 +514,6 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         const passes = getPasses(entry);
         const displaySpeed = speedInputValue(entry.speed_mm_min, displayUnit, speedTimeUnit);
         const lineInterval = effectiveLineIntervalMm(entry.raster_settings);
-        const linesPerInch = lineIntervalToLinesPerInch(lineInterval);
         const showsRasterSettings = entry.operation === OPERATION_IMAGE || entry.operation === OPERATION_FILL || entry.operation === OPERATION_OFFSET_FILL;
         const isOffsetFill = entry.operation === OPERATION_OFFSET_FILL;
         // A sliced depth engraving has its own pass schedule.
@@ -787,20 +809,24 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     <NumberInput commit="blur"
                       label={labelWithUnit(t('panels.sub_layer_stack.line_interval_mm'), lengthUnitLabel(displayUnit))}
                       value={displayLineInterval(lineInterval, displayUnit)}
-                      onChange={(v) => {
-                        const line_interval_mm = lineIntervalToMm(v, displayUnit);
-                        void updateCutEntry(layer.id, entry.id, {
-                          raster_settings: {
-                            ...(entry.raster_settings ?? defaultRasterSettings()),
-                            line_interval_mm,
-                            dpi: line_interval_mm > 0 ? Math.round(25.4 / line_interval_mm) : 254,
-                          },
-                        });
-                      }}
+                      onChange={(v) =>
+                        void updateCutEntry(
+                          layer.id,
+                          entry.id,
+                          buildLineIntervalPatch(entry, lineIntervalToMm(v, displayUnit)),
+                        )
+                      }
                       min={displayLineInterval(0.01, displayUnit)}
                       max={displayLineInterval(10, displayUnit)}
                       step={lengthStep(displayUnit, 0.001, 0.00004)}
                       inputWidthClassName={CORE_FIELD_WIDTH}
+                    />
+                    <LinesPerInchInput
+                      label={t(entry.operation === OPERATION_IMAGE
+                        ? 'dialog.adjust_image.dpi'
+                        : 'panels.sub_layer_stack.lines_per_inch')}
+                      lineIntervalMm={lineInterval}
+                      onChange={(mm) => void updateCutEntry(layer.id, entry.id, buildLineIntervalPatch(entry, mm))}
                     />
                     <NumberInput commit="blur"
                       label={t('panels.sub_layer_stack.scan_angle_degrees_symbol')}
@@ -876,23 +902,10 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                           step={lengthStep(displayUnit, 0.001, 0.00004)}
                           inputWidthClassName={CORE_FIELD_WIDTH}
                         />
-                        <NumberInput commit="blur"
+                        <LinesPerInchInput
                           label={t('panels.sub_layer_stack.lines_per_inch')}
-                          value={linesPerInch}
-                          onChange={(nextLinesPerInch) =>
-                            void updateCutEntry(
-                              layer.id,
-                              entry.id,
-                              buildLineIntervalPatch(
-                                entry,
-                                linesPerInchToLineInterval(nextLinesPerInch),
-                              ),
-                            )
-                          }
-                          min={1}
-                          max={2540}
-                          step={1}
-                          inputWidthClassName={CORE_FIELD_WIDTH}
+                          lineIntervalMm={lineInterval}
+                          onChange={(mm) => void updateCutEntry(layer.id, entry.id, buildLineIntervalPatch(entry, mm))}
                         />
                       </div>
                     </div>
