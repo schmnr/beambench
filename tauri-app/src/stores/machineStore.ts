@@ -231,6 +231,17 @@ export function resetSuppressedProfileEvents() {
   suppressedProfileEvents.clear();
 }
 
+/**
+ * The objects a frame goes around: the selection while Selection only is on,
+ * and null for the whole job. An empty selection is sent as it is, so the
+ * laser refuses it instead of framing everything.
+ */
+export function frameSelection(): string[] | null {
+  return useMachineStore.getState().frameSelectedOnly
+    ? [...useProjectStore.getState().selectedObjectIds]
+    : null;
+}
+
 /** What a running frame goes around, as the laser panel last asked for it. */
 export interface FramedInputs {
   /** The frame these belong to, once it runs. No other frame is ever asked to follow them. */
@@ -1207,6 +1218,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     if (get().bslFrame) return;
     const frame = { id: crypto.randomUUID(), projectId };
     const mode = get().frameMode;
+    const selection = frameSelection();
     set({
       bslFrame: frame,
       frameNotice: null,
@@ -1215,12 +1227,12 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         projectId,
         project: useProjectStore.getState().project,
         mode,
-        selection: null,
+        selection,
         speed: 0,
       },
     });
     try {
-      await machineService.previewG3Frame(projectId, mode, frame.id);
+      await machineService.previewG3Frame(projectId, mode, frame.id, selection ?? undefined);
     } finally {
       if (get().bslFrame === frame) set({ bslFrame: null, framed: null, frameNotice: null });
     }

@@ -654,3 +654,11 @@ fn a_frame_that_runs_once_has_nothing_to_follow() {
     assert!(frame(&ctx).continuous_frame.is_none());
     assert!(update_frame(&ctx, uuid::Uuid::new_v4(), "rectangular", &[], None).is_err());
 }
+
+#[test]
+fn a_selection_with_nothing_in_it_is_refused_and_no_selection_is_the_whole_job() {
+    assert!(frame_selection(None).unwrap().is_empty());
+    assert_eq!(frame_selection(Some(vec!["a".into()])).unwrap(), ["a"]);
+    let error = frame_selection(Some(Vec::new())).unwrap_err();
+    assert!(error.message.starts_with("[frame_nothing_selected]"));
+}

@@ -15,7 +15,7 @@ function sameSelection(a: string[] | null, b: string[] | null) {
 
 /**
  * While a galvo frame is running, have its outline follow the artwork: a
- * nudge, a resize or another frame shape reaches the positioning light
+ * nudge, a resize, another frame shape or another selection reaches the positioning light
  * without stopping the frame. An outline the laser cannot trace leaves the
  * frame as it is and says why. Opening another project stops the frame.
  *
@@ -25,6 +25,11 @@ export function useLiveFraming() {
   const project = useProjectStore((s) => s.project);
   const mode = useMachineStore((s) => s.frameMode);
   const speed = useUiStore((s) => s.moveWindowJogFeedRateMmMin);
+  const selectedOnly = useMachineStore((s) => s.frameSelectedOnly);
+  const selectedIds = useProjectStore((s) => s.selectedObjectIds);
+  // Only what Selection only frames is watched: a click on the canvas does
+  // not disturb a frame of the whole job.
+  const selection = selectedOnly ? selectedIds : null;
   const bslFrame = useMachineStore((s) => s.bslFrame);
   const lapFrame = useMachineStore((s) => {
     const frame = s.jobProgress?.continuous_frame;
@@ -49,6 +54,7 @@ export function useLiveFraming() {
       ...framed,
       project,
       mode,
+      selection: selection && [...selection],
       speed: bslFrame ? framed.speed : speed,
     };
     if (framed.project === wanted.project && framed.mode === wanted.mode &&
@@ -59,7 +65,7 @@ export function useLiveFraming() {
       const current = ++sequence.current;
       useMachineStore.getState().setFramed(wanted);
       const update = bslFrame
-        ? machineService.updateBslFrame(bslFrame.id, bslFrame.projectId, wanted.mode)
+        ? machineService.updateBslFrame(bslFrame.id, bslFrame.projectId, wanted.mode, wanted.selection ?? undefined)
         : machineService.updateFrame(lapFrame!, wanted.mode, wanted.selection ?? undefined, wanted.speed);
       const stillFraming = () => {
         const now = useMachineStore.getState();
@@ -77,7 +83,7 @@ export function useLiveFraming() {
       );
     }, LIVE_FRAME_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [frameKey, bslFrame, lapFrame, project, mode, speed]);
+  }, [frameKey, bslFrame, lapFrame, project, mode, speed, selection]);
 
   // A notice belongs to the frame it was about.
   useEffect(() => {

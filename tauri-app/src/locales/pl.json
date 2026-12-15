@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "Rama z gumką",
         "frame_mode_trace": "Ślad",
         "trace_frame": "Podążaj za rzeczywistymi krawędziami projektu",
+        "frame_selection_only": "Tylko zaznaczenie",
+        "frame_selection_only_hint": "Obrysuj tylko zaznaczone obiekty",
         "save_gcode": "Zapisz GCode",
         "set_user_origin": "Ustaw punkt zerowy użytkownika",
         "show_last_position": "Pokaż ostatnią pozycję",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "Bieżąca pozycja wymaga podłączonej maszyny ze zgłoszoną pozycją.",
     "frame_trace_too_many_shapes": "To zadanie ma zbyt wiele osobnych kształtów, aby obrysować je w jednej pętli. Użyj zamiast tego ramki Obrys lub Prostokąt.",
     "frame_trace_galvo_only": "Ramka Ślad jest przeznaczona dla laserów galvo. Użyj zamiast tego ramki Obrys lub Prostokąt.",
+    "frame_nothing_selected": "Zaznacz coś do obrysowania albo wyłącz Tylko zaznaczenie.",
     "dxf_no_usable_geometry": "Plik DXF nie zawiera użytecznej geometrii wektorowej 2D.",
     "dxf_no_usable_geometry_with_entities": "Plik DXF nie zawiera użytecznej geometrii wektorowej 2D. Nieobsługiwane lub uszkodzone elementy: {entities}.",
     "camera": {

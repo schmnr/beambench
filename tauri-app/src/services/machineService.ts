@@ -285,16 +285,26 @@ export const machineService = {
   },
 
   /** A frame given an id follows the artwork through `updateBslFrame`. */
-  async previewG3Frame(projectId: string, frameMode: FrameMode = 'rectangular', frameId?: string) {
-    return invoke<void>('preview_g3_frame', { projectId, frameMode, frameId });
+  async previewG3Frame(
+    projectId: string,
+    frameMode: FrameMode = 'rectangular',
+    frameId?: string,
+    selectedObjectIds?: string[],
+  ) {
+    return invoke<void>('preview_g3_frame', { projectId, frameMode, frameId, selectedObjectIds });
   },
 
   /**
    * Have a running BSL frame trace the open project as it is now. False when
    * its outline has not changed; a refused outline leaves the frame as it is.
    */
-  async updateBslFrame(frameId: string, projectId: string, frameMode: FrameMode) {
-    return invoke<boolean>('update_bsl_frame', { frameId, projectId, frameMode });
+  async updateBslFrame(
+    frameId: string,
+    projectId: string,
+    frameMode: FrameMode,
+    selectedObjectIds?: string[],
+  ) {
+    return invoke<boolean>('update_bsl_frame', { frameId, projectId, frameMode, selectedObjectIds });
   },
 
   async rehearseBslFrame() {

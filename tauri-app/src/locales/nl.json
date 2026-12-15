@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "Frame van rubberen band",
         "frame_mode_trace": "Volgen",
         "trace_frame": "De echte randen van het ontwerp volgen",
+        "frame_selection_only": "Alleen selectie",
+        "frame_selection_only_hint": "Alleen de geselecteerde objecten omkaderen",
         "save_gcode": "G-code opslaan",
         "set_user_origin": "Stel de oorsprong van de gebruiker in",
         "show_last_position": "Toon laatste positie",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "Huidige positie heeft een aangesloten machine nodig met een gerapporteerde positie.",
     "frame_trace_too_many_shapes": "Deze taak heeft te veel losse vormen om ze in één ronde te volgen. Gebruik in plaats daarvan het frame Omtrek of Rechthoek.",
     "frame_trace_galvo_only": "Het frame Volgen is voor galvolasers. Gebruik in plaats daarvan het frame Omtrek of Rechthoek.",
+    "frame_nothing_selected": "Selecteer iets om te omkaderen of zet Alleen selectie uit.",
     "dxf_no_usable_geometry": "Het DXF-bestand bevat geen bruikbare 2D-vectorgeometrie.",
     "dxf_no_usable_geometry_with_entities": "Het DXF-bestand bevat geen bruikbare 2D-vectorgeometrie. Niet-ondersteunde of ongeldige entiteiten: {entities}.",
     "camera": {

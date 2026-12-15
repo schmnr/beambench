@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "Telaio in elastico",
         "frame_mode_trace": "Traccia",
         "trace_frame": "Segui i bordi reali del disegno",
+        "frame_selection_only": "Solo selezione",
+        "frame_selection_only_hint": "Incornicia solo gli oggetti selezionati",
         "save_gcode": "Salva il codice G",
         "set_user_origin": "Imposta l'origine dell'utente",
         "show_last_position": "Mostra l'ultima posizione",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "La posizione attuale necessita di una macchina connessa con una posizione segnalata.",
     "frame_trace_too_many_shapes": "Questo lavoro ha troppe forme separate per tracciarle in un solo giro. Usa invece la cornice Contorno o Rettangolo.",
     "frame_trace_galvo_only": "La cornice Traccia è per i laser galvo. Usa invece la cornice Contorno o Rettangolo.",
+    "frame_nothing_selected": "Seleziona qualcosa da incorniciare o disattiva Solo selezione.",
     "dxf_no_usable_geometry": "Il file DXF non contiene geometria vettoriale 2D utilizzabile.",
     "dxf_no_usable_geometry_with_entities": "Il file DXF non contiene geometria vettoriale 2D utilizzabile. Entità non supportate o non valide: {entities}.",
     "camera": {

@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "Gumiszalag keret",
         "frame_mode_trace": "Követés",
         "trace_frame": "A minta valódi széleinek követése",
+        "frame_selection_only": "Csak a kijelölés",
+        "frame_selection_only_hint": "Csak a kijelölt objektumok keretezése",
         "save_gcode": "GCode mentése",
         "set_user_origin": "Felhasználói origó beállítása",
         "show_last_position": "Utolsó pozíció megjelenítése",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "Az Aktuális pozícióhoz egy csatlakoztatott gépre van szükség egy jelentett pozícióval.",
     "frame_trace_too_many_shapes": "Ebben a munkában túl sok különálló alakzat van ahhoz, hogy egy körben követni lehessen. Használd helyette a(z) Körvonal vagy a(z) Téglalap keretet.",
     "frame_trace_galvo_only": "A(z) Követés keret galvo lézerekhez való. Használd helyette a(z) Körvonal vagy a(z) Téglalap keretet.",
+    "frame_nothing_selected": "Jelöljön ki valamit a keretezéshez, vagy kapcsolja ki a Csak a kijelölés beállítást.",
     "dxf_no_usable_geometry": "A DXF-fájl nem tartalmaz használható 2D vektorgeometriát.",
     "dxf_no_usable_geometry_with_entities": "A DXF-fájl nem tartalmaz használható 2D vektorgeometriát. Nem támogatott vagy hibás entitások: {entities}.",
     "camera": {

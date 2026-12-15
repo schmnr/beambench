@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "ゴムバンドフレーム",
         "frame_mode_trace": "トレース",
         "trace_frame": "デザインの実際の縁をなぞります",
+        "frame_selection_only": "選択範囲のみ",
+        "frame_selection_only_hint": "選択したオブジェクトだけをフレーム表示",
         "save_gcode": "Gコードの保存",
         "set_user_origin": "ユーザー原点の設定",
         "show_last_position": "最後の位置を表示",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "現在の位置には、報告された位置を持つ接続されたマシンが必要です。",
     "frame_trace_too_many_shapes": "このジョブは個別の図形が多すぎるため、1 周でなぞれません。代わりに「輪郭」または「矩形」のフレームを使用してください。",
     "frame_trace_galvo_only": "「トレース」フレームはガルバノレーザー用です。代わりに「輪郭」または「矩形」のフレームを使用してください。",
+    "frame_nothing_selected": "フレーム表示するものを選択するか、「選択範囲のみ」をオフにしてください。",
     "dxf_no_usable_geometry": "DXFファイルに使用可能な2Dベクタージオメトリがありません。",
     "dxf_no_usable_geometry_with_entities": "DXFファイルに使用可能な2Dベクタージオメトリがありません。サポートされていないか不正なエンティティ: {entities}。",
     "camera": {

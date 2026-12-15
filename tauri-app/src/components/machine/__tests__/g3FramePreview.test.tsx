@@ -3,12 +3,16 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { G3FramePreview } from '../G3FramePreview';
 import { machineService } from '../../../services/machineService';
 import { useMachineStore } from '../../../stores/machineStore';
+import { useProjectStore } from '../../../stores/projectStore';
 
 vi.mock('../../../services/machineService', () => ({ machineService: { previewG3Frame: vi.fn() } }));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
-  useMachineStore.setState({ frameMode: 'rectangular', bslFrame: null, framed: null, frameNotice: null });
+  useMachineStore.setState({
+    frameMode: 'rectangular', bslFrame: null, framed: null, frameNotice: null, frameSelectedOnly: false,
+  });
+  useProjectStore.setState({ selectedObjectIds: [] });
 });
 
 it('frames the open project and keeps Finish available while the controller is busy', async () => {
@@ -20,7 +24,7 @@ it('frames the open project and keeps Finish available while the controller is b
   ui.rerender(<G3FramePreview ready={false} projectId="paper" stop={stop} />);
   fireEvent.click(screen.getByRole('button', { name: 'Finish Framing' }));
   expect(stop).toHaveBeenCalledExactlyOnceWith('Framing stopped');
-  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rectangular', expect.any(String));
+  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rectangular', expect.any(String), undefined);
   expect((await screen.findByRole('button', { name: 'Frame' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
@@ -37,7 +41,7 @@ it('frames around the outline of the design when Outline is chosen', async () =>
   render(<G3FramePreview ready projectId="paper" stop={vi.fn()} />);
   fireEvent.click(screen.getByRole('radio', { name: 'Outline' }));
   fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
-  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rubber_band', expect.any(String));
+  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'rubber_band', expect.any(String), undefined);
   expect((await screen.findByRole('radio', { name: 'Outline' })).getAttribute('aria-checked')).toBe('true');
 });
 
@@ -47,7 +51,7 @@ it('traces the real edges of the design when Trace is chosen', async () => {
   expect(screen.getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Box', 'Outline', 'Trace']);
   fireEvent.click(screen.getByRole('radio', { name: 'Trace' }));
   fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
-  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'contour', expect.any(String));
+  expect(machineService.previewG3Frame).toHaveBeenCalledExactlyOnceWith('paper', 'contour', expect.any(String), undefined);
   expect((await screen.findByRole('radio', { name: 'Trace' })).getAttribute('aria-checked')).toBe('true');
 });
 
@@ -80,4 +84,15 @@ it('keeps the shape choice open while framing, and shows why the frame could not
   fireEvent.click(screen.getByRole('button', { name: 'Finish Framing' }));
   await screen.findByRole('button', { name: 'Frame' });
   expect(useMachineStore.getState().frameNotice).toBeNull();
+});
+
+it('frames only the selection when Selection only is on', async () => {
+  vi.mocked(machineService.previewG3Frame).mockResolvedValue();
+  useProjectStore.setState({ selectedObjectIds: ['star'] });
+  render(<G3FramePreview ready projectId="paper" stop={vi.fn()} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Selection only' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Frame' }));
+  expect(machineService.previewG3Frame)
+    .toHaveBeenCalledExactlyOnceWith('paper', 'rectangular', expect.any(String), ['star']);
+  await screen.findByRole('button', { name: 'Frame' });
 });

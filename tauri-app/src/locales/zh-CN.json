@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "橡皮筋边框",
         "frame_mode_trace": "描边",
         "trace_frame": "沿图稿的真实边缘移动",
+        "frame_selection_only": "仅选中对象",
+        "frame_selection_only_hint": "仅为选中的对象显示边框",
         "save_gcode": "保存 G 代码",
         "set_user_origin": "设置用户原点",
         "show_last_position": "显示上次位置",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "当前位置需要具有报告位置的连接机器。",
     "frame_trace_too_many_shapes": "此作业的独立形状过多，无法在一圈内描完。请改用“轮廓”或“矩形”边框。",
     "frame_trace_galvo_only": "“描边”边框仅适用于振镜激光器。请改用“轮廓”或“矩形”边框。",
+    "frame_nothing_selected": "请选择要显示边框的对象，或关闭“仅选中对象”。",
     "dxf_no_usable_geometry": "DXF 文件不包含可用的二维矢量几何图形。",
     "dxf_no_usable_geometry_with_entities": "DXF 文件不包含可用的二维矢量几何图形。不支持或格式错误的图元：{entities}。",
     "camera": {

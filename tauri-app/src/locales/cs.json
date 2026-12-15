@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "Gumový rám",
         "frame_mode_trace": "Stopa",
         "trace_frame": "Sledovat skutečné okraje motivu",
+        "frame_selection_only": "Jen výběr",
+        "frame_selection_only_hint": "Orámovat jen vybrané objekty",
         "save_gcode": "Uložte GCode",
         "set_user_origin": "Nastavit počátek uživatele",
         "show_last_position": "Zobrazit poslední pozici",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "Aktuální pozice potřebuje připojený stroj s nahlášenou pozicí.",
     "frame_trace_too_many_shapes": "Tato úloha má příliš mnoho samostatných tvarů na obkreslení v jedné smyčce. Použijte místo toho rám Obrys nebo Obdélník.",
     "frame_trace_galvo_only": "Rám Stopa je určen pro galvo lasery. Použijte místo toho rám Obrys nebo Obdélník.",
+    "frame_nothing_selected": "Vyberte něco k orámování, nebo vypněte Jen výběr.",
     "dxf_no_usable_geometry": "Soubor DXF neobsahuje žádnou použitelnou 2D vektorovou geometrii.",
     "dxf_no_usable_geometry_with_entities": "Soubor DXF neobsahuje žádnou použitelnou 2D vektorovou geometrii. Nepodporované nebo poškozené entity: {entities}.",
     "camera": {

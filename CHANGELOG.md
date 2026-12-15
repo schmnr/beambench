@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Frame section has a Selection only switch. When it is on, Frame goes
+  around the selected objects instead of the whole job, on every laser. With
+  nothing selected, Frame asks you to select something. The switch is off
+  each time Beam Bench starts.
 - A galvo frame now follows the artwork while it runs. Nudge, move, resize
   or rotate the design, or pick another frame shape, and the positioning
   light traces the new outline without stopping the frame. Arrow keys update

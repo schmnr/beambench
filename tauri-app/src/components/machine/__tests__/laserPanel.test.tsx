@@ -769,6 +769,24 @@ describe('LaserPanel', () => {
     expect(machineService.cancelJob).not.toHaveBeenCalled();
   });
 
+  it('frames the whole job unless Selection only is on, then only the selection', async () => {
+    setConnectedWithProject();
+    useProjectStore.setState({ selectedObjectIds: ['star'] });
+    vi.mocked(machineService.frameJob).mockResolvedValue(makeJobProgress({ state: 'completed' }));
+    render(<LaserPanel />);
+    fireEvent.click(screen.getByTestId('frame-button'));
+    fireEvent.click(screen.getByTestId('frame-button'));
+    await waitFor(() => expect(machineService.frameJob).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(machineService.frameJob).mock.calls[0]?.[1]).toBeUndefined();
+
+    act(() => useMachineStore.setState({ jobProgress: null, loading: false }));
+    fireEvent.click(screen.getByTestId('frame-selection-toggle'));
+    fireEvent.click(screen.getByTestId('frame-button'));
+    fireEvent.click(screen.getByTestId('frame-button'));
+    await waitFor(() => expect(machineService.frameJob).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(machineService.frameJob).mock.calls[1]?.[1]).toEqual(['star']);
+  });
+
   it('finishes the active continuous lap and waits for completion and idle before enabling Start', async () => {
     setConnectedWithProject();
     const progress = makeJobProgress({

@@ -7317,7 +7317,7 @@ fn frame_objects(
 
 /// The corners of the outline stretched tight around `objects`, in order.
 /// Empty when the objects have no area to go around.
-fn rubber_band_points(objects: &[beambench_core::ProjectObject]) -> Vec<Point2D> {
+pub(crate) fn rubber_band_points(objects: &[beambench_core::ProjectObject]) -> Vec<Point2D> {
     beambench_core::rubber_band_outline(objects)
         .subpaths
         .first()
@@ -7769,14 +7769,30 @@ fn require_galvo_for_traced_frame(session: &MachineSessionHandle) -> ServiceResu
     .with_details(json!({ "kind": "frame_trace_galvo_only" })))
 }
 
-/// What a frame goes around: the objects and the area they cover.
-struct FrameSubject {
-    physical_objects: Vec<beambench_core::ProjectObject>,
-    raw_bounds: Bounds,
-    physical_bounds: Bounds,
+/// The objects a frame was asked to go around, as the app sends them: none
+/// given is the whole job, and a selection with nothing in it is refused
+/// instead of quietly framing everything.
+pub fn frame_selection(selected_object_ids: Option<Vec<String>>) -> ServiceResult<Vec<String>> {
+    match selected_object_ids {
+        Some(ids) if ids.is_empty() => Err(ServiceError::invalid_state(
+            "[frame_nothing_selected] Select something to frame, or switch Selection only off.",
+        )
+        .with_details(json!({ "kind": "frame_nothing_selected" }))),
+        ids => Ok(ids.unwrap_or_default()),
+    }
 }
 
-fn frame_subject(project: &Project, selected_object_ids: &[String]) -> ServiceResult<FrameSubject> {
+/// What a frame goes around: the objects and the area they cover.
+pub(crate) struct FrameSubject {
+    pub(crate) physical_objects: Vec<beambench_core::ProjectObject>,
+    raw_bounds: Bounds,
+    pub(crate) physical_bounds: Bounds,
+}
+
+pub(crate) fn frame_subject(
+    project: &Project,
+    selected_object_ids: &[String],
+) -> ServiceResult<FrameSubject> {
     let (bounds_objects, physical_objects) = frame_objects(project, selected_object_ids)?;
     let raw_bounds = if selected_object_ids.is_empty() {
         calculate_job_origin_bounds(project).unwrap_or_else(|| bounds_of(&physical_objects))

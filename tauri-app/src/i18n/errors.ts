@@ -86,6 +86,7 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   current_position_unavailable: { instruction: true },
   frame_trace_too_many_shapes: { instruction: true },
   frame_trace_galvo_only: { instruction: true },
+  frame_nothing_selected: { instruction: true },
   machine_not_idle: { instruction: true },
   machine_session_not_ready: { instruction: true },
   object_not_vector: { instruction: true },

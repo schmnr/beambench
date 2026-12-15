@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "Marco de banda de goma",
         "frame_mode_trace": "Trazo",
         "trace_frame": "Seguir los bordes reales del diseño",
+        "frame_selection_only": "Solo selección",
+        "frame_selection_only_hint": "Enmarcar solo los objetos seleccionados",
         "save_gcode": "Guardar código G",
         "set_user_origin": "Establecer origen de usuario",
         "show_last_position": "Mostrar última posición",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "La posición actual necesita una máquina conectada con una posición informada.",
     "frame_trace_too_many_shapes": "Este trabajo tiene demasiadas formas separadas para trazarlas en una sola vuelta. Usa el marco Contorno o Rectángulo.",
     "frame_trace_galvo_only": "El marco Trazo es para láseres galvo. Usa el marco Contorno o Rectángulo.",
+    "frame_nothing_selected": "Selecciona algo para enmarcar o desactiva Solo selección.",
     "dxf_no_usable_geometry": "El archivo DXF no contiene geometría vectorial 2D utilizable.",
     "dxf_no_usable_geometry_with_entities": "El archivo DXF no contiene geometría vectorial 2D utilizable. Entidades no compatibles o dañadas: {entities}.",
     "camera": {

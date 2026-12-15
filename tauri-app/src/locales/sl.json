@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "Okvir iz gumijastega traku",
         "frame_mode_trace": "Sled",
         "trace_frame": "Sledi dejanskim robovom motiva",
+        "frame_selection_only": "Samo izbor",
+        "frame_selection_only_hint": "Okviri samo izbrane predmete",
         "save_gcode": "Shrani GCode",
         "set_user_origin": "Nastavite uporabniško izhodišče",
         "show_last_position": "Prikaži zadnji položaj",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "Trenutni položaj potrebuje povezan stroj s prijavljenim položajem.",
     "frame_trace_too_many_shapes": "To opravilo ima preveč ločenih oblik, da bi jim sledili v enem krogu. Namesto tega uporabite okvir Obris ali Pravokotnik.",
     "frame_trace_galvo_only": "Okvir Sled je namenjen galvo laserjem. Namesto tega uporabite okvir Obris ali Pravokotnik.",
+    "frame_nothing_selected": "Izberite nekaj za okvirjanje ali izklopite Samo izbor.",
     "dxf_no_usable_geometry": "Datoteka DXF ne vsebuje uporabne 2D-vektorske geometrije.",
     "dxf_no_usable_geometry_with_entities": "Datoteka DXF ne vsebuje uporabne 2D-vektorske geometrije. Nepodprte ali nepravilne entitete: {entities}.",
     "camera": {

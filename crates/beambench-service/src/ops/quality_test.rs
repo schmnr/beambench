@@ -1793,6 +1793,7 @@ pub fn quality_test_g3_frame(
         launch.generation,
         Some(&launch),
         None,
+        &[],
     )
     .map_err(refused)
 }

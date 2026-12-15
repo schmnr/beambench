@@ -6,6 +6,7 @@ import { useMachineStore } from '../../stores/machineStore';
 import type { FrameMode } from '../../types/machine';
 import { Button } from '../shared/Button';
 import { SegmentedControl } from '../shared/SegmentedControl';
+import { Toggle } from '../shared/Toggle';
 import { Tooltip } from '../shared/Tooltip';
 
 // Around the job's bounds, stretched tight around its shapes, or along the
@@ -33,6 +34,8 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
   const setMode = useMachineStore((s) => s.setFrameMode);
   const startFrame = useMachineStore((s) => s.startBslFrame);
   const notice = useMachineStore((s) => s.frameNotice);
+  const selectedOnly = useMachineStore((s) => s.frameSelectedOnly);
+  const setSelectedOnly = useMachineStore((s) => s.setFrameSelectedOnly);
   const [error, setError] = useState('');
   const fail = (e: unknown) => setError(localizeBackendMessage(backendErrorMessage(e)));
   function preview() {
@@ -52,6 +55,14 @@ export function G3FramePreview({ projectId, ready, stop }: G3FramePreviewProps) 
           value,
           label: <Tooltip label={t(title)}><span>{t(word)}</span></Tooltip>,
         }))} />
+    </div>
+    <div className="basis-full">
+      <Tooltip label={t('panels.machine.laser.frame_selection_only_hint')}>
+        <div>
+          <Toggle label={t('panels.machine.laser.frame_selection_only')} testId="g3-frame-selection-toggle"
+            checked={selectedOnly} onChange={setSelectedOnly} />
+        </div>
+      </Tooltip>
     </div>
     {(error || notice) && (
       <p role="alert" className="order-last basis-full text-bb-warning-fg">{error || notice}</p>

@@ -2464,6 +2464,8 @@
         "rubber_band_frame": "Kuminauhakehys",
         "frame_mode_trace": "Jäljitys",
         "trace_frame": "Seuraa kuvion todellisia reunoja",
+        "frame_selection_only": "Vain valinta",
+        "frame_selection_only_hint": "Kehystä vain valitut kohteet",
         "save_gcode": "Tallenna GCode",
         "set_user_origin": "Aseta käyttäjän origo",
         "show_last_position": "Näytä viimeinen sijainti",
@@ -3857,6 +3859,7 @@
     "current_position_unavailable": "Nykyinen sijainti tarvitsee yhdistetyn koneen, jolla on raportoitu sijainti.",
     "frame_trace_too_many_shapes": "Tässä työssä on liian monta erillistä muotoa yhdellä kierroksella jäljitettäväksi. Käytä sen sijaan kehystä Ääriviiva tai Suorakulmio.",
     "frame_trace_galvo_only": "Kehys Jäljitys on galvolasereille. Käytä sen sijaan kehystä Ääriviiva tai Suorakulmio.",
+    "frame_nothing_selected": "Valitse jotain kehystettävää tai poista Vain valinta käytöstä.",
     "dxf_no_usable_geometry": "DXF-tiedosto ei sisällä käyttökelpoista 2D-vektorigrafiikkaa.",
     "dxf_no_usable_geometry_with_entities": "DXF-tiedosto ei sisällä käyttökelpoista 2D-vektorigrafiikkaa. Tukemattomat tai virheelliset entiteetit: {entities}.",
     "camera": {

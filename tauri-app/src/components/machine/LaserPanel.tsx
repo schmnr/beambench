@@ -38,7 +38,7 @@ import { LaserConnectionMode } from './LaserConnectionMode';
 import { useState, useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
-import { useMachineStore } from '../../stores/machineStore';
+import { frameSelection, useMachineStore } from '../../stores/machineStore';
 import { useJobRecoveryStore } from '../../stores/jobRecoveryStore';
 import { useUiStore } from '../../stores/uiStore';
 import { usePreviewStore } from '../../stores/previewStore';
@@ -278,6 +278,8 @@ function LocalLaserPanel() {
   const chosenFrameMode = useMachineStore((s) => s.frameMode);
   const setFrameMode = useMachineStore((s) => s.setFrameMode);
   const frameNotice = useMachineStore((s) => s.frameNotice);
+  const frameSelectedOnly = useMachineStore((s) => s.frameSelectedOnly);
+  const setFrameSelectedOnly = useMachineStore((s) => s.setFrameSelectedOnly);
   const [startInFlight, setStartInFlight] = useState(false);
   const [preflightActionBusy, setPreflightActionBusy] = useState(false);
   const [preflightOnly, setPreflightOnly] = useState(false);
@@ -408,7 +410,7 @@ function LocalLaserPanel() {
 
   const handleFrame = async (laserOnOverride: boolean) => {
     try {
-      await frameJob(frameMode, undefined, !laserOffFrameOnly && laserOnOverride);
+      await frameJob(frameMode, frameSelection() ?? undefined, !laserOffFrameOnly && laserOnOverride);
       setFrameConfirm(false);
       setFrameLaserOnConfirm(false);
       setLaserFrameRequested(false);
@@ -641,6 +643,19 @@ function LocalLaserPanel() {
       />
     </div>
   );
+  const frameSelectionToggle = (disabled: boolean) => (
+    <Tooltip label={t('panels.machine.laser.frame_selection_only_hint')}>
+      <div>
+        <Toggle
+          label={t('panels.machine.laser.frame_selection_only')}
+          testId="frame-selection-toggle"
+          checked={frameSelectedOnly}
+          disabled={disabled}
+          onChange={setFrameSelectedOnly}
+        />
+      </div>
+    </Tooltip>
+  );
   const frameButtonTone: ButtonTone = laserOnFramingArmed ? 'danger' : frameConfirm ? 'caution' : 'default';
   const anchorLabels = Object.fromEntries(
     Object.entries(ANCHOR_TITLE_KEYS).map(([anchor, key]) => [anchor, t(key)]),
@@ -845,6 +860,7 @@ function LocalLaserPanel() {
             </Button>
             {/* A galvo frame follows the artwork and the shape chosen here. */}
             {liveFrame && frameModeControl(continuousFrame.finishing)}
+            {liveFrame && <div className="basis-full">{frameSelectionToggle(continuousFrame.finishing)}</div>}
             {liveFrame && frameNotice && (
               <p role="alert" className="basis-full text-bb-warning-fg">{frameNotice}</p>
             )}
@@ -888,6 +904,7 @@ function LocalLaserPanel() {
               disabled={!canConfigureFrame || frameConfirm}
               inputWidthClassName="w-[124px]"
             />
+            {frameSelectionToggle(!canConfigureFrame || frameConfirm)}
             <Tooltip label={t('panels.machine.laser.laser_on_frame_warning')}>
               <div>
                 <span id={laserFrameWarningId} className="sr-only">

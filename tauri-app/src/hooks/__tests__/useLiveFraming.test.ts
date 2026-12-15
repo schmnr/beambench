@@ -44,9 +44,10 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.resetAllMocks();
-  useProjectStore.setState({ project: null });
+  useProjectStore.setState({ project: null, selectedObjectIds: [] });
   useMachineStore.setState({
     bslFrame: null, framed: null, frameNotice: null, jobProgress: null, frameMode: 'rectangular',
+    frameSelectedOnly: false,
     controllerSelection: { mode: 'auto_detect' },
   });
 });
@@ -65,7 +66,7 @@ it('has a BSL frame follow the artwork once the edits settle', async () => {
   act(() => useProjectStore.setState({ project: project('paper') }));
   expect(machineService.updateBslFrame).not.toHaveBeenCalled();
   await settle();
-  expect(machineService.updateBslFrame).toHaveBeenCalledExactlyOnceWith('frame', 'paper', 'rectangular');
+  expect(machineService.updateBslFrame).toHaveBeenCalledExactlyOnceWith('frame', 'paper', 'rectangular', undefined);
 });
 
 it('has the frame follow another shape', async () => {
@@ -73,7 +74,7 @@ it('has the frame follow another shape', async () => {
   renderHook(() => useLiveFraming());
   act(() => useMachineStore.getState().setFrameMode('contour'));
   await settle();
-  expect(machineService.updateBslFrame).toHaveBeenCalledExactlyOnceWith('frame', 'paper', 'contour');
+  expect(machineService.updateBslFrame).toHaveBeenCalledExactlyOnceWith('frame', 'paper', 'contour', undefined);
 });
 
 it('says why the frame could not follow, and clears it when it can again', async () => {
@@ -131,4 +132,23 @@ it('stops the frame when another project is opened', async () => {
   await settle();
   expect(machineService.finishFraming).toHaveBeenCalledExactlyOnceWith('lap');
   expect(machineService.updateFrame).not.toHaveBeenCalled();
+});
+
+it('follows the selection only while Selection only is on', async () => {
+  frameWithBsl(project('paper'));
+  renderHook(() => useLiveFraming());
+  // A frame of the whole job is not disturbed by a click on the canvas.
+  act(() => useProjectStore.setState({ selectedObjectIds: ['a'] }));
+  await settle();
+  expect(machineService.updateBslFrame).not.toHaveBeenCalled();
+  act(() => useMachineStore.getState().setFrameSelectedOnly(true));
+  await settle();
+  expect(machineService.updateBslFrame).toHaveBeenLastCalledWith('frame', 'paper', 'rectangular', ['a']);
+  // Nothing selected is sent as it is, for the laser to refuse.
+  act(() => useProjectStore.setState({ selectedObjectIds: [] }));
+  await settle();
+  expect(machineService.updateBslFrame).toHaveBeenLastCalledWith('frame', 'paper', 'rectangular', []);
+  act(() => useMachineStore.getState().setFrameSelectedOnly(false));
+  await settle();
+  expect(machineService.updateBslFrame).toHaveBeenLastCalledWith('frame', 'paper', 'rectangular', undefined);
 });

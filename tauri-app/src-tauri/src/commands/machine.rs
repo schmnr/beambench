@@ -318,8 +318,10 @@ pub async fn preview_g3_frame(
     project_id: Uuid,
     frame_mode: Option<String>,
     frame_id: Option<Uuid>,
+    selected_object_ids: Option<Vec<String>>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<(), String> {
+    let selection = machine::frame_selection(selected_object_ids)?;
     let shape = beambench_service::ops::planning::FrameShape::from_mode(
         frame_mode.as_deref().unwrap_or("rectangular"),
     );
@@ -329,7 +331,7 @@ pub async fn preview_g3_frame(
         .load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || {
         beambench_service::ops::planning::preview_g3_frame(
-            &svc, project_id, shape, generation, frame_id,
+            &svc, project_id, shape, generation, frame_id, &selection,
         )
     })
     .await
@@ -345,14 +347,18 @@ pub async fn update_bsl_frame(
     frame_id: Uuid,
     project_id: Uuid,
     frame_mode: Option<String>,
+    selected_object_ids: Option<Vec<String>>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bool, String> {
+    let selection = machine::frame_selection(selected_object_ids)?;
     let shape = beambench_service::ops::planning::FrameShape::from_mode(
         frame_mode.as_deref().unwrap_or("rectangular"),
     );
     let svc = Arc::clone(svc.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        beambench_service::ops::planning::update_bsl_frame(&svc, frame_id, project_id, shape)
+        beambench_service::ops::planning::update_bsl_frame(
+            &svc, frame_id, project_id, shape, &selection,
+        )
     })
     .await
     .map_err(|error| error.to_string())?
@@ -777,7 +783,7 @@ pub async fn update_frame(
 ) -> Result<bool, ServiceError> {
     let svc = svc.inner().clone();
     let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
-    let ids = selected_object_ids.unwrap_or_default();
+    let ids = machine::frame_selection(selected_object_ids)?;
     tauri::async_runtime::spawn_blocking(move || {
         machine::update_frame(&svc, frame_id, &mode, &ids, feed_rate)
     })
@@ -1119,7 +1125,7 @@ pub async fn frame_job(
     let svc = svc.inner().clone();
     let tick_svc = svc.clone();
     let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
-    let ids = selected_object_ids.unwrap_or_default();
+    let ids = machine::frame_selection(selected_object_ids)?;
     let progress = tauri::async_runtime::spawn_blocking(move || {
         machine::frame_job(
             &svc,

@@ -133,6 +133,7 @@ impl BslFramePlanner {
             grids.as_ref(),
             self.galvo.as_ref(),
             FrameShape::Box,
+            &[],
         )
         .map(|(frame, _)| frame)
     }
@@ -162,6 +163,7 @@ pub fn preview_g3_frame(
     shape: FrameShape,
     generation: u64,
     frame_id: Option<uuid::Uuid>,
+    selection: &[String],
 ) -> ServiceResult<()> {
     let project = project::require_project(ctx)?;
     if project.metadata.project_id.as_uuid() != &project_id {
@@ -169,7 +171,7 @@ pub fn preview_g3_frame(
             "The open project changed before framing.",
         ));
     }
-    preview_g3_frame_of(ctx, project, shape, generation, None, frame_id)
+    preview_g3_frame_of(ctx, project, shape, generation, None, frame_id, selection)
 }
 
 /// The laps that trace a project's frame with the positioning light.
@@ -178,8 +180,9 @@ fn outline_laps(
     grids: &SourceGrids,
     settings: &GalvoProfileSettings,
     shape: FrameShape,
+    selection: &[String],
 ) -> ServiceResult<MirrorList> {
-    let (frame, _) = prepare_frame(project, Some(grids), Some(settings), shape)?;
+    let (frame, _) = prepare_frame(project, Some(grids), Some(settings), shape, selection)?;
     let (_, outline) = frame
         .jumps_from_center_mm
         .split_last()
@@ -197,6 +200,7 @@ pub(crate) fn preview_g3_frame_of(
     generation: u64,
     test: Option<&crate::ops::quality_test::QualityTestLaunch>,
     frame_id: Option<uuid::Uuid>,
+    selection: &[String],
 ) -> ServiceResult<()> {
     if let Some(test) = test {
         test.check(ctx)?;
@@ -220,7 +224,7 @@ pub(crate) fn preview_g3_frame_of(
     let area = super::bsl_artwork::artwork_area(None, &profile)?;
     let grids = read_source_grids(&area)?;
     let project_id = *project.metadata.project_id.as_uuid();
-    let batch = outline_laps(project, &grids, settings, shape)?;
+    let batch = outline_laps(project, &grids, settings, shape, selection)?;
     let failed = |error: &ServiceError| {
         // Kept for a bug report: where framing stopped on this laser.
         ctx.record_support_diagnostic(
@@ -270,6 +274,7 @@ pub fn update_bsl_frame(
     frame_id: uuid::Uuid,
     project_id: uuid::Uuid,
     shape: FrameShape,
+    selection: &[String],
 ) -> ServiceResult<bool> {
     let stopped = || ServiceError::invalid_state("Framing has stopped.");
     let live = {
@@ -310,7 +315,7 @@ pub fn update_bsl_frame(
         .galvo
         .as_ref()
         .ok_or_else(|| ServiceError::invalid_state("Missing G3 scanner settings."))?;
-    let laps = outline_laps(project, &live.grids, settings, shape)?;
+    let laps = outline_laps(project, &live.grids, settings, shape, selection)?;
     let map = live
         .grids
         .framing()?
@@ -361,6 +366,7 @@ fn prepare_frame(
     grids: Option<&SourceGrids>,
     galvo: Option<&GalvoProfileSettings>,
     shape: FrameShape,
+    selection: &[String],
 ) -> ServiceResult<(BslFrameRehearsal, MirrorList)> {
     machine::require_absolute_coordinates_for_galvo(&project)?;
     project::refresh_project_text_caches(&mut project);
@@ -382,21 +388,37 @@ fn prepare_frame(
     settings
         .validate()
         .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
-    let bounds = calculate_job_origin_bounds(&project).ok_or_else(|| {
-        ServiceError::invalid_input("The project has no enabled geometry to frame.")
-    })?;
+    // The whole job, or only the selected objects, as every other frame.
+    let selected = (!selection.is_empty())
+        .then(|| machine::frame_subject(&project, selection))
+        .transpose()?;
+    let bounds = match &selected {
+        Some(subject) => subject.physical_bounds,
+        None => calculate_job_origin_bounds(&project).ok_or_else(|| {
+            ServiceError::invalid_input("The project has no enabled geometry to frame.")
+        })?,
+    };
     const FRAME_SPEED_MM_MIN: f64 = 600.0;
     let mut plan = match shape {
         FrameShape::Box => build_frame_plan(&bounds, 0.0, FRAME_SPEED_MM_MIN),
         // Shapes with no area to go around fall back to the box.
         FrameShape::Outline => build_hull_frame_plan(
-            &fewer_corners(machine::job_rubber_band_points(&project)?, OUTLINE_CORNERS),
+            &fewer_corners(
+                match &selected {
+                    Some(subject) => machine::rubber_band_points(&subject.physical_objects),
+                    None => machine::job_rubber_band_points(&project)?,
+                },
+                OUTLINE_CORNERS,
+            ),
             &bounds,
             0.0,
             FRAME_SPEED_MM_MIN,
         ),
         FrameShape::Contour => build_hull_frame_plan(
-            &machine::job_contour_loop(&project)?,
+            &match &selected {
+                Some(subject) => super::contour_loop(&subject.physical_objects)?,
+                None => machine::job_contour_loop(&project)?,
+            },
             &bounds,
             0.0,
             FRAME_SPEED_MM_MIN,
@@ -551,6 +573,7 @@ mod tests {
             uuid::Uuid::new_v4(),
             uuid::Uuid::new_v4(),
             FrameShape::Box,
+            &[],
         )
         .unwrap_err();
         assert_eq!(error.message, "Framing has stopped.");
@@ -558,9 +581,10 @@ mod tests {
 
     #[test]
     fn an_outline_frame_goes_around_the_shape_and_a_box_frame_around_its_bounds() {
-        let (boxed, _) = prepare_frame(ellipse_project(), None, None, FrameShape::Box).unwrap();
+        let (boxed, _) =
+            prepare_frame(ellipse_project(), None, None, FrameShape::Box, &[]).unwrap();
         let (outline, list) =
-            prepare_frame(ellipse_project(), None, None, FrameShape::Outline).unwrap();
+            prepare_frame(ellipse_project(), None, None, FrameShape::Outline, &[]).unwrap();
 
         // Four corners, the first again, then the field center.
         assert_eq!(boxed.jumps_from_center_mm.len(), 6);
@@ -593,6 +617,58 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_of_the_selection_goes_around_the_selected_objects_only() {
+        use beambench_core::object::{ObjectData, ShapeKind};
+        let mut project = ellipse_project();
+        let layer_id = project.layers[0].id;
+        let square = beambench_core::ProjectObject::new(
+            "Square",
+            layer_id,
+            Bounds::new(Point2D::new(10., 70.), Point2D::new(30., 90.)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 20.,
+                height: 20.,
+                corner_radius: 0.,
+            },
+        );
+        let selection = [square.id.to_string()];
+        project.add_object(square);
+        let frame = |shape, selection: &[String]| {
+            prepare_frame(project.clone(), None, None, shape, selection)
+                .unwrap()
+                .0
+        };
+        let whole = frame(FrameShape::Box, &[]);
+        assert!(whole.width_mm > 80.);
+        for shape in [FrameShape::Box, FrameShape::Outline, FrameShape::Contour] {
+            let selected = frame(shape, &selection);
+            assert!(
+                (selected.width_mm - 20.).abs() < 1e-6,
+                "{}",
+                selected.width_mm
+            );
+            assert!((selected.height_mm - 20.).abs() < 1e-6);
+        }
+        // With nothing named, every shape is the frame it always was.
+        assert_eq!(
+            frame(FrameShape::Box, &[]).jumps_from_center_mm,
+            whole.jumps_from_center_mm
+        );
+        // An object that is not in the project frames nothing.
+        assert!(
+            prepare_frame(
+                project.clone(),
+                None,
+                None,
+                FrameShape::Box,
+                &[uuid::Uuid::new_v4().to_string()]
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn a_traced_frame_follows_each_shape_and_fits_one_guide_light_batch() {
         use beambench_core::object::{ObjectData, ShapeKind};
         let mut project = ellipse_project();
@@ -608,8 +684,8 @@ mod tests {
                 corner_radius: 0.,
             },
         ));
-        let (boxed, _) = prepare_frame(project.clone(), None, None, FrameShape::Box).unwrap();
-        let (traced, _) = prepare_frame(project, None, None, FrameShape::Contour).unwrap();
+        let (boxed, _) = prepare_frame(project.clone(), None, None, FrameShape::Box, &[]).unwrap();
+        let (traced, _) = prepare_frame(project, None, None, FrameShape::Contour, &[]).unwrap();
         let (park, tour) = traced.jumps_from_center_mm.split_last().unwrap();
         assert_eq!(*park, Point2D::zero());
         assert_eq!(tour.first(), tour.last());
@@ -640,7 +716,7 @@ mod tests {
     fn a_traced_frame_that_leaves_the_field_is_refused() {
         let mut project = ellipse_project();
         project.objects[0].bounds = Bounds::new(Point2D::new(90., 20.), Point2D::new(130., 50.));
-        assert!(prepare_frame(project, None, None, FrameShape::Contour).is_err());
+        assert!(prepare_frame(project, None, None, FrameShape::Contour, &[]).is_err());
     }
 
     #[test]
