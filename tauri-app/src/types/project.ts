@@ -666,6 +666,8 @@ export const DEFAULT_CYLINDER_CORRECTION: CylinderCorrection = {
 export interface CylinderStatus {
   /** How far each side of the centre line artwork may reach. */
   reach_limit_mm: number;
+  /** Where the centre line crosses the curving axis, in drawing coordinates. */
+  centre_line_mm: number;
   /** How far the artwork that would be sent reaches; null with nothing to send. */
   reach_mm: number | null;
   /** How far out of focus the surface is at that reach. */

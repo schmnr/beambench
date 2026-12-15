@@ -108,14 +108,14 @@ it('shows an estimated mirror distance until one is entered, and saves it on the
 });
 
 it('shows the usable width and how far out of focus the furthest edge sits', async () => {
-  show({ cylinder: on, status: { reach_limit_mm: 50.72, reach_mm: 25, focus_drop_mm: 8.03 } });
+  show({ cylinder: on, status: { centre_line_mm: 55, reach_limit_mm: 50.72, reach_mm: 25, focus_drop_mm: 8.03 } });
   expect((await screen.findByTestId('cylinder-usable-width')).textContent).toBe('Usable width: 101.4 mm');
   expect(screen.getByTestId('cylinder-out-of-focus').textContent).toBe('The furthest edge sits 8.0 mm out of focus.');
   expect(screen.queryByTestId('cylinder-too-wide')).toBeNull();
 });
 
 it('says so when the artwork reaches too far, in the chosen unit', async () => {
-  show({ cylinder: on, unit: 'inches', status: { reach_limit_mm: 50.8, reach_mm: 63.5, focus_drop_mm: 30 } });
+  show({ cylinder: on, unit: 'inches', status: { centre_line_mm: 55, reach_limit_mm: 50.8, reach_mm: 63.5, focus_drop_mm: 30 } });
   const warning = await screen.findByTestId('cylinder-too-wide');
   expect(warning.textContent).toBe(
     'The artwork reaches 2.500 in from the centre line. This object can take 2.000 in each side.',
@@ -125,7 +125,7 @@ it('says so when the artwork reaches too far, in the chosen unit', async () => {
 });
 
 it('never names the same number for the reach and the limit', async () => {
-  show({ cylinder: on, status: { reach_limit_mm: 27.01, reach_mm: 27.04, focus_drop_mm: 10 } });
+  show({ cylinder: on, status: { centre_line_mm: 55, reach_limit_mm: 27.01, reach_mm: 27.04, focus_drop_mm: 10 } });
   expect((await screen.findByTestId('cylinder-too-wide')).textContent).toBe(
     'The artwork reaches 27.1 mm from the centre line. This object can take 27.0 mm each side.',
   );
@@ -144,7 +144,7 @@ it('holds the mirror distance while a frame is being traced', () => {
 });
 
 it('shows only the usable width when there is nothing to mark', async () => {
-  show({ cylinder: on, status: { reach_limit_mm: 40, reach_mm: null, focus_drop_mm: null } });
+  show({ cylinder: on, status: { centre_line_mm: 55, reach_limit_mm: 40, reach_mm: null, focus_drop_mm: null } });
   await screen.findByTestId('cylinder-usable-width');
   expect(screen.queryByTestId('cylinder-out-of-focus')).toBeNull();
   expect(screen.queryByTestId('cylinder-too-wide')).toBeNull();

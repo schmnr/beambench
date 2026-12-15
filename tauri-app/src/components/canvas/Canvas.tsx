@@ -54,6 +54,8 @@ import { LaserPositionTool } from '../../canvas/tools/LaserPositionTool';
 import { TwoPointRotateScaleTool } from '../../canvas/tools/TwoPointRotateScaleTool';
 import { WarpTool } from '../../canvas/tools/SelectionMeshDeformTool';
 import { useMachineStore } from '../../stores/machineStore';
+import { useCylinderStatus } from '../../hooks/useCylinderStatus';
+import { cylinderUsableWidthLabel } from '../../utils/cylinderText';
 import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { hitTestPoint } from '../../canvas/hitTest';
 import { useNotificationStore } from '../../stores/notificationStore';
@@ -451,6 +453,19 @@ export function Canvas() {
   const cameraMeasuredArea = useMemo(() => cameraMeasuredAreaMm
     ? { areaMm: cameraMeasuredAreaMm, centeredBedMm: cameraMeasuredAreaField }
     : null, [cameraMeasuredAreaMm, cameraMeasuredAreaField]);
+  // The usable width for cylinder correction: a guide on the canvas only.
+  const cylinderProfile = useMachineStore((s) => s.profiles?.find((profile) => profile.id === s.activeProfileId) ?? null);
+  const cylinderStatus = useCylinderStatus(project, cylinderProfile?.rotary_enabled ? null : cylinderProfile);
+  const cylinderAxis = project?.cylinder_correction?.axis ?? 'x';
+  const cylinderUnit = settings?.display_unit === 'inches' ? 'inches' : 'mm';
+  const cylinderBand = useMemo(() => cylinderStatus
+    ? {
+        axis: cylinderAxis,
+        centreMm: cylinderStatus.centre_line_mm,
+        halfWidthMm: cylinderStatus.reach_limit_mm,
+        label: cylinderUsableWidthLabel(cylinderStatus.reach_limit_mm, cylinderUnit),
+      }
+    : null, [cylinderStatus, cylinderAxis, cylinderUnit]);
 
   useEffect(() => {
     if (cameraFrame?.file_path) {
@@ -752,6 +767,7 @@ export function Canvas() {
       showPreview,
       cameraOverlay,
       cameraMeasuredArea,
+      cylinderBand,
       theme,
       antialiasing,
       filledRendering,
@@ -785,6 +801,7 @@ export function Canvas() {
     workspaceMode,
     cameraOverlay,
     cameraMeasuredArea,
+    cylinderBand,
     theme,
     antialiasing,
     filledRendering,

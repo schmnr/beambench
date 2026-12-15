@@ -1,11 +1,12 @@
-import { useEffect, useId, useState } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { projectService } from '../../services/projectService';
+import { useCylinderStatus } from '../../hooks/useCylinderStatus';
+import { cylinderLengthText as lengthText } from '../../utils/cylinderText';
 import type { MachineProfile } from '../../types/machine';
 import { estimatedMirrorDistanceMm, MIRROR_DISTANCE_MAX_MM, MIRROR_DISTANCE_MIN_MM } from '../../types/machine';
-import type { CylinderCorrection, CylinderStatus, Project } from '../../types/project';
+import type { CylinderCorrection, Project } from '../../types/project';
 import {
   CYLINDER_DIAMETER_MAX_MM,
   CYLINDER_DIAMETER_MIN_MM,
@@ -30,16 +31,6 @@ const FIELD_WIDTH = 'w-24';
 const AXES: CylinderCorrection['axis'][] = ['x', 'y'];
 /** Slack when comparing a reach with its limit, as the planner allows. */
 const REACH_SLACK_MM = 1e-6;
-
-/** A length for a sentence: one decimal in mm, three in inches, with its unit. */
-function lengthText(mm: number, unit: DisplayUnit, round: (value: number) => number = Math.round): string {
-  const places = unit === 'inches' ? 3 : 1;
-  const scale = 10 ** places;
-  // A hair of slack, so a whole number is not pushed a step by rounding noise.
-  const slack = round === Math.ceil ? -1e-6 : round === Math.floor ? 1e-6 : 0;
-  const value = round(mmToDisplay(mm, unit) * scale + slack) / scale;
-  return `${value.toFixed(places)} ${lengthUnitLabel(unit)}`;
-}
 
 /** A typed length back in mm, kept inside the allowed range. */
 function clampedMm(value: number, unit: DisplayUnit, min: number, max: number): number {
@@ -66,32 +57,9 @@ export function CylinderCorrectionCard({ project, profile, displayUnit, disabled
   const framing = useMachineStore((s) => s.bslFrame !== null);
   const cylinder = project.cylinder_correction ?? DEFAULT_CYLINDER_CORRECTION;
   const galvo = profile.galvo;
-  const [status, setStatus] = useState<CylinderStatus | null>(null);
-
+  const status = useCylinderStatus(project, profile);
   const { enabled, diameter_mm: diameter, axis, concave } = cylinder;
   const mirror = galvo?.mirror_distance_mm ?? null;
-  const fieldWidth = galvo?.field_width_mm;
-  const fieldHeight = galvo?.field_height_mm;
-  const { objects, layers, workspace } = project;
-  const { id: profileId, firmware_type: firmware } = profile;
-  useEffect(() => {
-    if (!enabled) {
-      setStatus(null);
-      return undefined;
-    }
-    let current = true;
-    // The artwork moves while it is dragged: ask once it rests.
-    const timer = window.setTimeout(() => {
-      projectService.cylinderStatus()
-        .then((next) => { if (current) setStatus(next); })
-        .catch(() => { if (current) setStatus(null); });
-    }, 150);
-    return () => {
-      current = false;
-      window.clearTimeout(timer);
-    };
-  }, [enabled, diameter, axis, concave, mirror, fieldWidth, fieldHeight, objects, layers, workspace, profileId,
-    firmware]);
 
   if (!galvo) return null;
   const update = (patch: Partial<CylinderCorrection>) => void setCylinderCorrection({ ...cylinder, ...patch });

@@ -124,6 +124,11 @@ impl CylinderWarp {
         Ok(warp)
     }
 
+    /// The point the object's centre line passes under.
+    pub fn centre(&self) -> Point2D {
+        self.centre
+    }
+
     /// How far each side of the centre line artwork may reach, measured on
     /// the surface.
     pub fn reach_limit_mm(&self) -> f64 {

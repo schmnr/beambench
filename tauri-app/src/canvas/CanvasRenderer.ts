@@ -8,6 +8,7 @@ import { DARK_THEME } from './constants';
 import type { PreviewState } from '../stores/previewStore';
 import { drawBed, drawGrid, drawOrigin, drawRulers } from './drawWorkspace';
 import { drawLaserPositionMarker } from './drawLaserMarker';
+import { cylinderBandSignature, drawCylinderBand, type CylinderBand } from './drawCylinderBand';
 import { roundRectPath } from './roundRectPath';
 import {
   applyTransform,
@@ -228,6 +229,8 @@ export interface RenderParams {
     areaMm: [number, number, number, number];
     centeredBedMm?: [number, number] | null;
   } | null;
+  /** The usable width for cylinder correction on a galvo laser, while it is on. */
+  cylinderBand?: CylinderBand | null;
   previewManualRefreshRequired?: boolean;
   theme?: CanvasTheme;
   antialiasing?: boolean;
@@ -1164,6 +1167,7 @@ export class CanvasRenderer {
       params.gridVisible ? 1 : 0,
       params.showOrigin !== false ? 1 : 0,
       params.centeredCoordinates === true ? 1 : 0,
+      cylinderBandSignature(params.cylinderBand),
       params.gridSpacingMm,
       // The theme id fixes every theme colour, the marker colours included.
       params.theme?.id ?? DARK_THEME.id,
@@ -1638,6 +1642,7 @@ export class CanvasRenderer {
     if (gridVisible) {
       drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
     }
+    drawCylinderBand(ctx, params.cylinderBand, workspace, vp, theme);
     this.drawCameraOverlay(ctx, params.cameraOverlay, vp);
     this.drawCameraMeasuredArea(ctx, params.cameraMeasuredArea, workspace, vp);
     if (params.showOrigin !== false) drawOrigin(ctx, workspace, vp, theme);
@@ -1874,6 +1879,7 @@ export class CanvasRenderer {
     if (gridVisible) {
       drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
     }
+    drawCylinderBand(ctx, params.cylinderBand, workspace, vp, theme);
 
     // 4. Camera overlay, and the area a pattern line-up measured
     this.drawCameraOverlay(ctx, params.cameraOverlay, vp);

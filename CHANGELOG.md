@@ -11,7 +11,10 @@
   measured around the surface, and the framing light traces the same bent
   outline. Mirror distance is saved with the laser and starts as an estimate
   from the lens size: measure it for the best accuracy. The panel shows the
-  usable width and how far out of focus the furthest edge sits. Artwork that
+  usable width and how far out of focus the furthest edge sits, and the
+  canvas dims the part of the work area outside that width, with a dotted
+  centre line to place the object under. The guide is on screen only and is
+  never marked or exported. Artwork that
   reaches further round than the object can take is refused with a message.
   Place the object under the centre of the work area. Focus and brightness
   still fall off toward the sides: neither is compensated. The switch is

@@ -867,6 +867,9 @@ fn lower_galvo_artwork(
 pub struct CylinderStatus {
     /// How far each side of the centre line artwork may reach.
     pub reach_limit_mm: f64,
+    /// Where the centre line crosses the curving axis, in the drawing's own
+    /// coordinates, for the guide on the canvas.
+    pub centre_line_mm: f64,
     /// How far the artwork that would be sent reaches. `None` with nothing to send.
     pub reach_mm: Option<f64>,
     /// How far out of focus the surface is at that reach.
@@ -887,19 +890,24 @@ pub fn cylinder_status(ctx: &ServiceContext) -> ServiceResult<Option<CylinderSta
     // Object bounds are in drawing coordinates: put them where the plan
     // puts them, or a lens field smaller than the bed measures from the
     // wrong line when Y runs upward.
-    let reach_mm = beambench_planner::calculate_job_origin_bounds(&project).map(|bounds| {
-        let height = project.workspace.bed_height_mm;
-        let flip = |point: Point2D| {
-            if project.workspace.origin == WorkspaceOrigin::TopLeft {
-                point
-            } else {
-                Point2D::new(point.x, height - point.y)
-            }
-        };
-        cylinder.reach_of(&[flip(bounds.min), flip(bounds.max)])
-    });
+    let height = project.workspace.bed_height_mm;
+    // The flip is its own inverse: drawing to plan, and plan back to drawing.
+    let flip = |point: Point2D| {
+        if project.workspace.origin == WorkspaceOrigin::TopLeft {
+            point
+        } else {
+            Point2D::new(point.x, height - point.y)
+        }
+    };
+    let reach_mm = beambench_planner::calculate_job_origin_bounds(&project)
+        .map(|bounds| cylinder.reach_of(&[flip(bounds.min), flip(bounds.max)]));
+    let centre = flip(cylinder.centre());
+    let along_y = project
+        .cylinder_correction
+        .is_some_and(|set| set.axis == beambench_core::galvo::CylinderAxis::Y);
     Ok(Some(CylinderStatus {
         reach_limit_mm: cylinder.reach_limit_mm(),
+        centre_line_mm: if along_y { centre.y } else { centre.x },
         reach_mm,
         focus_drop_mm: reach_mm
             .map(|reach| cylinder.focus_drop_mm(reach.min(cylinder.reach_limit_mm()))),
@@ -2204,11 +2212,17 @@ mod tests {
                 project.objects[0].bounds =
                     Bounds::new(Point2D::new(40.0, 40.0), Point2D::new(60.0, 60.0));
             }
-            cylinder_status(&ctx).unwrap().unwrap().reach_mm.unwrap()
+            let status = cylinder_status(&ctx).unwrap().unwrap();
+            (status.reach_mm.unwrap(), status.centre_line_mm)
         };
         // Top-left origin: the job sits across the lens centre line at y 50.
-        assert!((reach(WorkspaceOrigin::TopLeft) - 10.0).abs() < 1e-9);
-        // Y upward: the same drawing is sent at y 240 to 260, far from it.
-        assert!((reach(WorkspaceOrigin::BottomLeft) - 210.0).abs() < 1e-9);
+        let (top_reach, top_line) = reach(WorkspaceOrigin::TopLeft);
+        assert!((top_reach - 10.0).abs() < 1e-9);
+        assert_eq!(top_line, 50.0);
+        // Y upward: the same drawing is sent at y 240 to 260, far from it,
+        // and the canvas guide sits 250 mm down the drawing, where the lens is.
+        let (up_reach, up_line) = reach(WorkspaceOrigin::BottomLeft);
+        assert!((up_reach - 210.0).abs() < 1e-9);
+        assert_eq!(up_line, 250.0);
     }
 }
