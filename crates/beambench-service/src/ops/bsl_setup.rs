@@ -14,6 +14,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use beambench_common::laser_catalog::{GalvoFact, GalvoFactEffect, fact_matches_file};
 use beambench_common::onboarding::{BslSetupShape, GalvoSetupRecord};
 use beambench_core::galvo::{
     BslFieldProvenance, BslImportRecord, GalvoProfileSettings, GalvoSource, GalvoSourceKind,
@@ -231,6 +232,62 @@ pub enum BslSetupNotice {
     PowerCurveMissing { source: String },
     /// A laser update turned jobs off for this laser.
     CatalogRefused { note: String },
+}
+
+/// Apply the laser catalog's galvo facts to what setup read. A fact is about
+/// a settings file; it changes the source saved with that file's laser type.
+/// Returns a finding line for each fact that applied.
+fn apply_galvo_facts(draft: &mut BslSetupDraft, facts: &[GalvoFact]) -> Vec<String> {
+    let files = draft
+        .shape
+        .as_ref()
+        .map(|shape| shape.files.clone())
+        .unwrap_or_default();
+    let mut applied = Vec::new();
+    for fact in facts {
+        let mut used = false;
+        for file in files.iter().filter(|file| fact_matches_file(fact, file)) {
+            let Some(source) = draft.galvo.sources.iter_mut().find(|source| {
+                source.g3_laser_mode.is_some() && source.g3_laser_mode == file.laser_type
+            }) else {
+                continue;
+            };
+            used = true;
+            match &fact.effect {
+                GalvoFactEffect::Refuse { note } => {
+                    // No lens map: the laser is saved, and its jobs do not start.
+                    if let Some(area) = draft.area.as_mut() {
+                        let side = match source.kind {
+                            GalvoSourceKind::Diode => area.blue.as_mut(),
+                            _ => area.red.as_mut(),
+                        };
+                        if let Some(side) = side {
+                            side.lens_map = None;
+                        }
+                    }
+                    let notice = BslSetupNotice::CatalogRefused { note: note.clone() };
+                    if !draft.notices.contains(&notice) {
+                        draft.notices.push(notice);
+                    }
+                }
+                GalvoFactEffect::FrequencyRange { min_khz, max_khz } => {
+                    source.frequency_khz_min = *min_khz;
+                    source.frequency_khz_max = *max_khz;
+                    source.default_frequency_khz =
+                        source.default_frequency_khz.clamp(*min_khz, *max_khz);
+                    let lines = [
+                        format!("sources.{}.frequency_khz_min", source.id),
+                        format!("sources.{}.frequency_khz_max", source.id),
+                    ];
+                    draft.unresolved.retain(|field| !lines.contains(field));
+                }
+            }
+        }
+        if used {
+            applied.push(format!("catalog fact {} applied", fact.id));
+        }
+    }
+    applied
 }
 
 /// What keeps a fiber source's jobs from starting. A diode's PWM curve is
@@ -526,6 +583,10 @@ fn record_read_with(
         );
         named = true;
         fingerprint = remember_shape(ctx, draft.shape.as_ref());
+        // Corrections published since this release, before anything is checked.
+        let facts = super::laser_catalog::current_catalog().galvo_facts;
+        let applied = apply_galvo_facts(&mut draft, &facts);
+        draft.findings.extend(applied);
         draft.notices.extend(power_curve_notices(&draft.galvo));
         check_draft(&draft).map_err(|mut error| {
             error.message = findings::attach(
@@ -1036,6 +1097,8 @@ mod tests {
             lens_map: None,
         }
     }
+
+    use beambench_common::laser_catalog::GalvoShapeMatch;
 
     fn draft(dir: &Path) -> BslSetupDraft {
         BslSetupDraft {
@@ -1712,6 +1775,137 @@ mod tests {
                 serializer_info: None,
             }],
         }
+    }
+
+    /// A two-source draft as setup reads it: a MOPA fiber (type 3) and a PWM
+    /// diode (type 0), each with its settings file and a lens map.
+    fn typed_draft(dir: &Path) -> BslSetupDraft {
+        use beambench_common::onboarding::BslShapeFile;
+        let mut draft = draft(dir);
+        draft.galvo.sources[0].g3_laser_mode = Some(3);
+        draft.galvo.sources[1].g3_laser_mode = Some(0);
+        draft.unresolved = vec![
+            "sources.diode.frequency_khz_min".to_owned(),
+            "sources.diode.frequency_khz_max".to_owned(),
+        ];
+        let file = |name: &str, laser_type, groups: &[&str]| BslShapeFile {
+            name: name.to_owned(),
+            laser_type: Some(laser_type),
+            groups: groups.iter().map(|g| (*g).to_owned()).collect(),
+            serializer_info: Some("22.0".to_owned()),
+        };
+        draft.shape = Some(BslSetupShape {
+            board_name: None,
+            files: vec![
+                file("lcsparam.cfg", 0, &["co2Par", "mopaPar"]),
+                file("lcsparam_red.cfg", 3, &["co2Par", "mopaPar"]),
+            ],
+        });
+        let area = draft.area.as_mut().unwrap();
+        for source in [&mut area.red, &mut area.blue].into_iter().flatten() {
+            source.profile.grid_file = PathBuf::from(&source.grid_path);
+            source.lens_map = Some(lens_map(source));
+        }
+        draft
+    }
+
+    fn fact(laser_type: u32, effect: GalvoFactEffect) -> GalvoFact {
+        GalvoFact {
+            id: "made-up".to_owned(),
+            matches: GalvoShapeMatch {
+                laser_type,
+                groups_include: vec!["mopaPar".to_owned()],
+                serializer_info: None,
+            },
+            effect,
+        }
+    }
+
+    #[test]
+    fn a_refuse_fact_saves_the_laser_without_jobs() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut draft = typed_draft(source.path());
+        let note = "this laser marks at the wrong power.".to_owned();
+        let refuse = fact(3, GalvoFactEffect::Refuse { note: note.clone() });
+
+        let applied = apply_galvo_facts(&mut draft, &[refuse]);
+
+        assert_eq!(applied, ["catalog fact made-up applied"]);
+        let area = draft.area.as_ref().unwrap();
+        assert!(area.red.as_ref().unwrap().lens_map.is_none());
+        assert!(area.blue.as_ref().unwrap().lens_map.is_some());
+        assert_eq!(draft.notices, [BslSetupNotice::CatalogRefused { note }]);
+        apply_bsl_import(&ctx, draft, "Refused".to_owned(), true).unwrap();
+    }
+
+    #[test]
+    fn a_frequency_fact_fills_the_range() {
+        let source = tempfile::tempdir().unwrap();
+        let mut draft = typed_draft(source.path());
+        let range = fact(
+            0,
+            GalvoFactEffect::FrequencyRange {
+                min_khz: 40.0,
+                max_khz: 120.0,
+            },
+        );
+
+        let applied = apply_galvo_facts(&mut draft, &[range]);
+
+        assert_eq!(applied, ["catalog fact made-up applied"]);
+        let diode = &draft.galvo.sources[1];
+        assert_eq!(
+            (diode.frequency_khz_min, diode.frequency_khz_max),
+            (40.0, 120.0)
+        );
+        assert!((40.0..=120.0).contains(&diode.default_frequency_khz));
+        assert!(draft.unresolved.is_empty(), "{:?}", draft.unresolved);
+        let fiber = &draft.galvo.sources[0];
+        assert_eq!(
+            fiber.frequency_khz_min,
+            GalvoSource::default().frequency_khz_min
+        );
+        assert!(draft.notices.is_empty());
+    }
+
+    #[test]
+    fn a_fact_for_another_laser_type_changes_nothing() {
+        let source = tempfile::tempdir().unwrap();
+        let mut draft = typed_draft(source.path());
+        let before = draft.clone();
+        let refuse = fact(5, GalvoFactEffect::Refuse { note: "no".into() });
+        assert!(apply_galvo_facts(&mut draft, &[refuse]).is_empty());
+        assert_eq!(draft, before);
+    }
+
+    #[test]
+    fn a_fact_needs_every_listed_group() {
+        let source = tempfile::tempdir().unwrap();
+        let mut draft = typed_draft(source.path());
+        let before = draft.clone();
+        let mut refuse = fact(3, GalvoFactEffect::Refuse { note: "no".into() });
+        refuse
+            .matches
+            .groups_include
+            .push("laserExtPara".to_owned());
+        assert!(apply_galvo_facts(&mut draft, &[refuse]).is_empty());
+        assert_eq!(draft, before);
+    }
+
+    #[test]
+    fn a_fact_for_another_software_version_changes_nothing() {
+        let source = tempfile::tempdir().unwrap();
+        let mut draft = typed_draft(source.path());
+        let before = draft.clone();
+        let mut refuse = fact(3, GalvoFactEffect::Refuse { note: "no".into() });
+        refuse.matches.serializer_info = Some("23.1".to_owned());
+        assert!(apply_galvo_facts(&mut draft, &[refuse.clone()]).is_empty());
+        assert_eq!(draft, before);
+        // The same version matches.
+        refuse.matches.serializer_info = Some("22.0".to_owned());
+        assert_eq!(apply_galvo_facts(&mut draft, &[refuse]).len(), 1);
     }
 
     fn read_with_curves(fiber: Option<[f64; 11]>, diode: Option<[f64; 11]>) -> BslSetupDraft {

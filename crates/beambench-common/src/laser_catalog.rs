@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::onboarding::ProgressEntry;
+use crate::onboarding::{BslShapeFile, ProgressEntry};
 
 /// The catalog format this app reads.
 pub const LASER_CATALOG_SCHEMA: u32 = 1;
@@ -167,6 +167,21 @@ fn named(field: &str, value: &str) -> Result<(), String> {
         return Err(format!("{field} is empty"));
     }
     Ok(())
+}
+
+/// Whether a galvo fact is about this settings file: the same laser type,
+/// every listed settings group, and the same software version when it names one.
+pub fn fact_matches_file(fact: &GalvoFact, file: &BslShapeFile) -> bool {
+    let wanted = &fact.matches;
+    file.laser_type == Some(wanted.laser_type)
+        && wanted
+            .groups_include
+            .iter()
+            .all(|group| file.groups.contains(group))
+        && wanted
+            .serializer_info
+            .as_ref()
+            .is_none_or(|info| file.serializer_info.as_ref() == Some(info))
 }
 
 fn check_fact(fact: &GalvoFact) -> Result<(), String> {
