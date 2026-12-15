@@ -232,6 +232,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         warnings: Vec::new(),
         findings: Vec::new(),
         shape: None,
+        notices: Vec::new(),
         unresolved: vec![
             "sources.fiber.pulse_widths_ns (hardware range)".into(),
             "sources.diode.frequency_khz_min".into(),

@@ -215,6 +215,46 @@ pub struct BslSetupDraft {
     /// lasers with the same board apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<BslSetupShape>,
+    /// What keeps jobs from starting on this laser, said at setup instead of
+    /// at the first job.
+    #[serde(default)]
+    pub notices: Vec<BslSetupNotice>,
+}
+
+/// Something setup says about a laser before its first job.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BslSetupNotice {
+    /// A direct USB job cannot follow this fiber's power curve yet.
+    PowerCurveNotPlain { source: String },
+    /// This fiber's settings hold no power curve.
+    PowerCurveMissing { source: String },
+    /// A laser update turned jobs off for this laser.
+    CatalogRefused { note: String },
+}
+
+/// What keeps a fiber source's jobs from starting. A diode's PWM curve is
+/// followed already, so it is never noted.
+fn power_curve_notices(galvo: &GalvoProfileSettings) -> Vec<BslSetupNotice> {
+    galvo
+        .sources
+        .iter()
+        .filter(|source| source.kind == GalvoSourceKind::Fiber)
+        .filter_map(|source| {
+            let name = if source.name.is_empty() {
+                source.id.clone()
+            } else {
+                source.name.clone()
+            };
+            match &source.fiber_power_map_percent {
+                None => Some(BslSetupNotice::PowerCurveMissing { source: name }),
+                Some(map) if !beambench_galvo::bsl::pulses::is_plain_power_curve(map) => {
+                    Some(BslSetupNotice::PowerCurveNotPlain { source: name })
+                }
+                Some(_) => None,
+            }
+        })
+        .collect()
 }
 
 /// Reads a galvo laser's saved factory values on this computer.
@@ -486,6 +526,7 @@ fn record_read_with(
         );
         named = true;
         fingerprint = remember_shape(ctx, draft.shape.as_ref());
+        draft.notices.extend(power_curve_notices(&draft.galvo));
         check_draft(&draft).map_err(|mut error| {
             error.message = findings::attach(
                 &error.message,
@@ -1025,6 +1066,7 @@ mod tests {
             warnings: Vec::new(),
             findings: Vec::new(),
             shape: None,
+            notices: Vec::new(),
         }
     }
 
@@ -1670,6 +1712,55 @@ mod tests {
                 serializer_info: None,
             }],
         }
+    }
+
+    fn read_with_curves(fiber: Option<[f64; 11]>, diode: Option<[f64; 11]>) -> BslSetupDraft {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut read = draft(source.path());
+        read.galvo.sources[0].fiber_power_map_percent = fiber;
+        read.galvo.sources[1].pwm_duty_map_percent = diode;
+        record_read_with(&ctx, Ok(read), None).unwrap()
+    }
+
+    const PLAIN: [f64; 11] = [0., 10., 20., 30., 40., 50., 60., 70., 80., 90., 100.];
+    const BENT: [f64; 11] = [0., 5., 12., 20., 30., 41., 53., 66., 79., 90., 100.];
+
+    #[test]
+    fn a_fiber_curve_that_is_not_plain_is_noted_at_setup() {
+        let read = read_with_curves(Some(BENT), Some(PLAIN));
+        assert_eq!(
+            read.notices,
+            [BslSetupNotice::PowerCurveNotPlain {
+                source: "Fiber".to_owned()
+            }]
+        );
+        let read = read_with_curves(None, Some(PLAIN));
+        assert_eq!(
+            read.notices,
+            [BslSetupNotice::PowerCurveMissing {
+                source: "Fiber".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_diode_curve_is_never_noted() {
+        assert!(read_with_curves(Some(PLAIN), Some(BENT)).notices.is_empty());
+        assert!(read_with_curves(Some(PLAIN), None).notices.is_empty());
+    }
+
+    #[test]
+    fn a_plain_curve_gives_no_notice() {
+        let read = read_with_curves(Some(PLAIN), Some(PLAIN));
+        assert!(read.notices.is_empty());
+        // The notices travel with the draft to the setup screen.
+        let sent = serde_json::to_value(read_with_curves(Some(BENT), None)).unwrap();
+        assert_eq!(
+            sent["notices"],
+            json!([{ "kind": "power_curve_not_plain", "source": "Fiber" }])
+        );
     }
 
     #[test]

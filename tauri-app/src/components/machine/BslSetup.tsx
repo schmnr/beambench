@@ -203,6 +203,9 @@ export function BslSetup({ onClose, onAdded, presetName }: {
   // table is of a kind Beam Bench cannot follow yet, and then says why.
   const areaSources = [draft?.area?.red, draft?.area?.blue].filter((source) => source != null);
   const jobsLater = areaSources.some((source) => source.lens_map == null);
+  const notices = draft?.notices ?? [];
+  // A laser update turned jobs off: promise no later jobs.
+  const jobsOff = notices.some((notice) => notice.kind === 'catalog_refused');
   // Every Gweike G3 has two laser sources, a door input and a switch between the
   // sources, so settings without one of them are another laser's. So is a
   // laser whose board does not give the Gweike G3 board's name.
@@ -266,7 +269,14 @@ export function BslSetup({ onClose, onAdded, presetName }: {
         <p className="text-bb-text-muted">{t(k('missing_hint'))}</p>
       </div>}
       {draft.warnings.map((warning, index) => <p key={index} className="text-bb-warning-fg">{warning}</p>)}
-      {jobsLater && <p className="text-bb-text-muted">{t(k('jobs_later'))}</p>}
+      {notices.map((notice, index) => <p key={index} className="text-bb-warning-fg">
+        {notice.kind === 'catalog_refused'
+          ? t('dialog.device_settings.bsl_setup_notice_catalog_refused', { note: notice.note })
+          : notice.kind === 'power_curve_missing'
+            ? t('dialog.device_settings.bsl_setup_notice_power_curve_missing', { source: notice.source })
+            : t('dialog.device_settings.bsl_setup_notice_power_curve_not_plain', { source: notice.source })}
+      </p>)}
+      {jobsLater && !jobsOff && <p className="text-bb-text-muted">{t(k('jobs_later'))}</p>}
     </>}
 
     {found && busy !== 'look' && isOtherLaser && <p className="text-bb-text-muted">

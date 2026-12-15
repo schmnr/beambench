@@ -12,6 +12,8 @@
   reported before, a galvo laser whose BSL board does not call itself
   SEA-LASER is no longer refused as a different laser. Bug reports and the
   command-line help describe any BSL galvo board, not only the Gweike G3's.
+- Galvo laser setup now says before the first job when a laser's power curve
+  keeps jobs from starting.
 - Galvo laser setup accepts a fiber laser whose laser type Beam Bench does
   not know yet, as Experimental. Jobs set power and frequency only. Not yet
   run on such a laser.

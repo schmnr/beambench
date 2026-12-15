@@ -64,16 +64,12 @@ impl BslJobGroup {
                             // A fiber whose pulse width cannot be changed has
                             // none to choose: it marks with its saved width.
                             let width = mopa_width_ns.unwrap_or(saved.mopa_width_ns);
-                            let Some(ControllerPower::Fiber {
-                                level_2_0_61,
-                                level_2_0_65,
-                            }) = controller_power
+                            let Some(power @ ControllerPower::Fiber { .. }) = controller_power
                             else {
                                 return Err(invalid("the saved fiber power curve is missing"));
                             };
-                            if u32::from(level_2_0_61) != u32::from(percent) * 65535 / 100
-                                || u32::from(level_2_0_65) != u32::from(percent) * 255 / 100
-                            {
+                            // Setup checks the whole curve the same way.
+                            if !power.is_plain_fiber_power(percent) {
                                 return Err(invalid(
                                     "native fiber power for this saved curve has not been verified",
                                 ));

@@ -15,7 +15,32 @@ pub enum ControllerPower {
     DiodePwm { period_ticks: u32, high_ticks: u32 },
 }
 
+/// Whether a direct USB job can follow this fiber power curve: true exactly
+/// when it gives every whole percent from 0 to 100 unchanged.
+pub fn is_plain_power_curve(map: &[f64; 11]) -> bool {
+    let source = GalvoSource {
+        kind: GalvoSourceKind::Fiber,
+        fiber_power_map_percent: Some(*map),
+        ..GalvoSource::default()
+    };
+    (0..=100_u8).all(|percent| {
+        ControllerPower::for_source(&source, f64::from(percent), 30.0)
+            .is_some_and(|power| power.is_plain_fiber_power(percent))
+    })
+}
+
 impl ControllerPower {
+    /// Whether this is a fiber power that gives `percent` unchanged, the
+    /// only fiber power a direct USB job sends.
+    pub fn is_plain_fiber_power(&self, percent: u8) -> bool {
+        matches!(
+            *self,
+            ControllerPower::Fiber { level_2_0_61, level_2_0_65 }
+                if u32::from(level_2_0_61) == u32::from(percent) * 65535 / 100
+                    && u32::from(level_2_0_65) == u32::from(percent) * 255 / 100
+        )
+    }
+
     pub fn for_source(source: &GalvoSource, percent: f64, frequency_khz: f64) -> Option<Self> {
         let map = match source.kind {
             GalvoSourceKind::Fiber => source.fiber_power_map_percent.as_ref()?,
@@ -223,6 +248,36 @@ impl SourceSignal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The check a direct USB job makes for one whole percent.
+    fn native_check(map: &[f64; 11], percent: u8) -> bool {
+        let source = GalvoSource {
+            kind: GalvoSourceKind::Fiber,
+            fiber_power_map_percent: Some(*map),
+            ..GalvoSource::default()
+        };
+        matches!(
+            ControllerPower::for_source(&source, f64::from(percent), 30.0),
+            Some(ControllerPower::Fiber { level_2_0_61, level_2_0_65 })
+                if u32::from(level_2_0_61) == u32::from(percent) * 65535 / 100
+                    && u32::from(level_2_0_65) == u32::from(percent) * 255 / 100
+        )
+    }
+
+    #[test]
+    fn is_plain_power_curve_matches_the_native_check() {
+        let identity: [f64; 11] = std::array::from_fn(|i| (i * 10) as f64);
+        let bent: [f64; 11] = std::array::from_fn(|i| ((i * 10) as f64).powf(1.1).min(100.0));
+        let mut nudged = identity;
+        nudged[5] = 50.5;
+        for map in [identity, bent, nudged] {
+            let every = (0..=100).all(|percent| native_check(&map, percent));
+            assert_eq!(is_plain_power_curve(&map), every, "{map:?}");
+        }
+        assert!(is_plain_power_curve(&identity));
+        assert!(!is_plain_power_curve(&bent));
+        assert!(!is_plain_power_curve(&nudged));
+    }
 
     #[test]
     fn bsl_pulse_units_preserve_fractional_frequency_and_distinct_source_fields() {

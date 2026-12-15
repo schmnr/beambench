@@ -371,6 +371,29 @@ it('promises no later jobs once the laser read gives a lens map for every source
   expect(screen.queryByText(/library/i)).toBeNull();
 });
 
+it('shows a power curve notice', async () => {
+  vi.mocked(machineService.readBslFromBoard).mockResolvedValue({
+    ...draft,
+    notices: [
+      { kind: 'power_curve_not_plain', source: 'Fiber' },
+      { kind: 'power_curve_missing', source: 'Second fiber' },
+    ],
+  });
+  show({ ...nothing, board_read_supported: true });
+  expect(await screen.findByText(/^Fiber: jobs will not start yet, because Beam Bench cannot follow this power curve/)).toBeTruthy();
+  expect(screen.getByText(/^Second fiber: jobs will not start yet/)).toBeTruthy();
+});
+
+it('hides jobs later when a laser update turned jobs off', async () => {
+  vi.mocked(machineService.readBslFromBoard).mockResolvedValue({
+    ...draft,
+    notices: [{ kind: 'catalog_refused', note: 'this board marks at the wrong power.' }],
+  });
+  show({ ...nothing, board_read_supported: true });
+  expect(await screen.findByText('Jobs are off for this laser for now: this board marks at the wrong power.')).toBeTruthy();
+  expect(screen.queryByText(/Jobs on a laser set up this way/)).toBeNull();
+});
+
 it('offers no laser read where this computer cannot do one', async () => {
   show(nothing);
   expect(await screen.findByText(/connect to the laser for status only/)).toBeTruthy();
