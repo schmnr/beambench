@@ -567,6 +567,19 @@ fn run_ruida_preflight(
     }
 }
 
+/// The project's cylinder correction for a job or frame on the JCZ driver,
+/// read from the laser's current profile and not from what the connection
+/// copied when it opened.
+fn jcz_cylinder_warp(
+    project: &Project,
+    profile: &MachineProfile,
+) -> ServiceResult<Option<beambench_planner::CylinderWarp>> {
+    let Some(galvo) = profile.galvo.as_ref() else {
+        return Ok(None);
+    };
+    super::planning::cylinder_warp(project, galvo, super::planning::CylinderCentre::Field)
+}
+
 /// A galvo head has no machine position to place a job against, so the job
 /// must sit where it is drawn in the field.
 pub(super) fn require_absolute_coordinates_for_galvo(project: &Project) -> ServiceResult<()> {
@@ -635,8 +648,9 @@ fn run_jcz_preflight(
     let absolute = require_absolute_coordinates_for_galvo(project);
     let inputs = session.job_inputs();
     let compilation = absolute
+        .and_then(|()| jcz_cylinder_warp(project, profile))
         .map_err(|error| error.message)
-        .and_then(|()| build_jcz_mark_job(&inputs, plan, &project.layers));
+        .and_then(|cylinder| build_jcz_mark_job(&inputs, plan, &project.layers, cylinder.as_ref()));
     let compilation_ok = compilation.is_ok();
     checks.push(PreflightCheck {
         category: "controller".to_string(),
@@ -6253,10 +6267,18 @@ fn launch_preflighted_job(
             compile_lihuiyu_execution_plan(&output_plan, &project_for_gcode, &profile)
                 .map_err(ServiceError::machine)?,
         ),
-        JobSessionInputs::Jcz(inputs) => BuiltJob::Jcz(Box::new(
-            build_jcz_mark_job(&inputs, &output_plan, &project_for_gcode.layers)
+        JobSessionInputs::Jcz(inputs) => {
+            let cylinder = jcz_cylinder_warp(&project_for_gcode, &profile)?;
+            BuiltJob::Jcz(Box::new(
+                build_jcz_mark_job(
+                    &inputs,
+                    &output_plan,
+                    &project_for_gcode.layers,
+                    cylinder.as_ref(),
+                )
                 .map_err(ServiceError::invalid_state)?,
-        )),
+            ))
+        }
         JobSessionInputs::XToolD1 => BuiltJob::XToolD1(
             compile_d1_job(
                 &output_plan,
@@ -7352,7 +7374,9 @@ pub fn update_frame(
             return Err(stopped());
         };
         let output_plan = controller_output_plan(ctx, &frame_plan, &project, session);
-        build_jcz_frame_job(&jcz.job_inputs(), &output_plan).map_err(ServiceError::invalid_state)?
+        let cylinder = jcz_cylinder_warp(&project, &profile)?;
+        build_jcz_frame_job(&jcz.job_inputs(), &output_plan, cylinder.as_ref())
+            .map_err(ServiceError::invalid_state)?
     };
     let mut resources = ctx
         .job_resources
@@ -8253,8 +8277,9 @@ fn start_frame_with_policy(
         ),
         MachineSessionHandle::Jcz(session) => {
             require_absolute_coordinates_for_galvo(&project)?;
+            let cylinder = jcz_cylinder_warp(&project, &profile)?;
             PreparedFrame::Jcz(Box::new(
-                build_jcz_frame_job(&session.job_inputs(), &output_plan)
+                build_jcz_frame_job(&session.job_inputs(), &output_plan, cylinder.as_ref())
                     .map_err(ServiceError::invalid_state)?,
             ))
         }
@@ -8472,7 +8497,8 @@ pub(super) fn start_jcz_frame_of_bounds(
         ));
     };
     let prepared = PreparedFrame::Jcz(Box::new(
-        build_jcz_frame_job(&session.job_inputs(), &frame_plan)
+        // A material test is marked flat: no cylinder correction.
+        build_jcz_frame_job(&session.job_inputs(), &frame_plan, None)
             .map_err(ServiceError::invalid_state)?,
     ));
     launch.check(ctx)?;

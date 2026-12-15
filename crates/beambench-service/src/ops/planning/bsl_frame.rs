@@ -439,6 +439,17 @@ fn prepare_frame(
         return Err(ServiceError::invalid_state("Unexpected frame segments."));
     };
     let center = Point2D::new(workspace.bed_width_mm / 2.0, workspace.bed_height_mm / 2.0);
+    // With cylinder correction the light traces the bent outline, so it
+    // sits where the mark will.
+    let path = match super::cylinder_warp(&project, settings, super::CylinderCentre::Workspace)? {
+        Some(cylinder) => {
+            cylinder
+                .bend(path, beambench_planner::cylinder::FRAME_TOLERANCE_MM)
+                .map_err(|err| ServiceError::invalid_input(err.to_string()))?
+                .0
+        }
+        None => path.clone(),
+    };
     let mut jumps_from_center_mm: Vec<_> = path
         .iter()
         .map(|p| super::bsl_artwork::field_destination(*p, center, settings).map(|(_, mm)| mm))
@@ -781,5 +792,58 @@ mod tests {
                 assert_eq!(bed_field_point(&profile, &settings, bed), job);
             }
         }
+    }
+
+    #[test]
+    fn with_cylinder_correction_the_light_traces_the_bent_outline() {
+        use beambench_core::galvo::{CylinderAxis, CylinderCorrection};
+        let flat = prepare_frame(ellipse_project(), None, None, FrameShape::Box, &[])
+            .unwrap()
+            .0;
+        // Set up but switched off: the frame is exactly the flat one.
+        let mut project = ellipse_project();
+        project.cylinder_correction = Some(CylinderCorrection {
+            enabled: false,
+            diameter_mm: 120.0,
+            axis: CylinderAxis::X,
+            concave: false,
+        });
+        let off = prepare_frame(project.clone(), None, None, FrameShape::Box, &[])
+            .unwrap()
+            .0;
+        assert_eq!(off.jumps_from_center_mm, flat.jumps_from_center_mm);
+
+        project.cylinder_correction.as_mut().unwrap().enabled = true;
+        let bent = prepare_frame(project.clone(), None, None, FrameShape::Box, &[])
+            .unwrap()
+            .0;
+        // The box reaches 45 mm round a 120 mm object from the centre line.
+        // No mirror distance is saved, so 2.4 x 110 = 264 mm is used:
+        // 60 * sin(0.75) = 40.898, the surface is 60 * (1 - cos(0.75)) = 16.099
+        // lower there, and 40.898 * 264 / 280.099 = 38.548.
+        let right = bent
+            .jumps_from_center_mm
+            .iter()
+            .map(|point| point.x)
+            .fold(f64::MIN, f64::max);
+        assert!((right - 38.548).abs() < 0.001, "{right}");
+        assert!(bent.width_mm < flat.width_mm);
+        // Its top and bottom edges bow, so they are traced in pieces, and the
+        // guide light can still trace the whole outline in one batch.
+        assert!(bent.jumps_from_center_mm.len() > flat.jumps_from_center_mm.len());
+        let (_, outline) = bent.jumps_from_center_mm.split_last().unwrap();
+        assert!(outline.len() < 512);
+        MirrorList::preview_outline(110., 110., outline).unwrap();
+
+        // An object too small for the artwork refuses the frame like the job.
+        project.cylinder_correction.as_mut().unwrap().diameter_mm = 30.0;
+        let error = prepare_frame(project, None, None, FrameShape::Box, &[])
+            .map(|_| ())
+            .unwrap_err();
+        assert!(
+            error.message.starts_with("[cylinder_out_of_reach] "),
+            "{}",
+            error.message
+        );
     }
 }

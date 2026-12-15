@@ -153,7 +153,7 @@ impl VirtualGalvoBoard {
                 self.state.position = to;
                 self.jumps += 1;
             }
-            GalvoCommand::Mark(to) => {
+            GalvoCommand::Mark(to) | GalvoCommand::SmoothMark(to) => {
                 let Some(params) = self.params else {
                     self.shut_off();
                     return Err(VirtualBoardError::MarkWithoutParameters);

@@ -277,7 +277,73 @@ pub struct GalvoProfileSettings {
     /// and Beam Bench has been run on a G3 only, so it counts as Experimental.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub other_bsl_machine: bool,
+    /// Distance from the scan head's mirrors down to the surface in focus,
+    /// used by cylinder correction. `None` uses an estimate from the field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mirror_distance_mm: Option<f64>,
 }
+
+/// A starting value for the mirror distance of a lens with this field, kept
+/// inside the allowed range. Rough: an entered measurement replaces it.
+pub fn estimated_mirror_distance_mm(field_width_mm: f64, field_height_mm: f64) -> f64 {
+    (2.4 * field_width_mm.max(field_height_mm)).clamp(
+        *MIRROR_DISTANCE_RANGE_MM.start(),
+        *MIRROR_DISTANCE_RANGE_MM.end(),
+    )
+}
+
+/// Smallest and largest mirror distance a profile may hold, in millimetres.
+pub const MIRROR_DISTANCE_RANGE_MM: std::ops::RangeInclusive<f64> = 50.0..=2000.0;
+/// Smallest and largest object diameter for cylinder correction, in millimetres.
+pub const CYLINDER_DIAMETER_RANGE_MM: std::ops::RangeInclusive<f64> = 3.0..=2000.0;
+
+/// The axis of the artwork that wraps around the object.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CylinderAxis {
+    #[default]
+    X,
+    Y,
+}
+
+/// Marking flat artwork on a round object that stays still under a galvo
+/// lens: the mirror path is bent so distances in the artwork match distances
+/// measured around the surface. Saved with the project.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CylinderCorrection {
+    pub enabled: bool,
+    pub diameter_mm: f64,
+    /// The artwork axis the surface curves along.
+    pub axis: CylinderAxis,
+    /// Marking the inside of a ring instead of the outside of a round object.
+    pub concave: bool,
+}
+
+impl Default for CylinderCorrection {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            diameter_mm: 75.0,
+            axis: CylinderAxis::X,
+            concave: false,
+        }
+    }
+}
+
+impl CylinderCorrection {
+    /// Whether the diameter can be used. Checked whether or not the
+    /// correction is switched on, so a saved value is always a usable one.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.diameter_mm.is_finite() && CYLINDER_DIAMETER_RANGE_MM.contains(&self.diameter_mm) {
+            Ok(())
+        } else {
+            Err(CYLINDER_DIAMETER_INVALID.to_string())
+        }
+    }
+}
+
+pub const CYLINDER_DIAMETER_INVALID: &str = "[cylinder_diameter_invalid] The object diameter for cylinder correction must be between 3 and 2000 mm.";
 
 impl Default for GalvoProfileSettings {
     fn default() -> Self {
@@ -301,11 +367,20 @@ impl Default for GalvoProfileSettings {
             g3_area_profile: None,
             g3_import: None,
             other_bsl_machine: false,
+            mirror_distance_mm: None,
         }
     }
 }
 
 impl GalvoProfileSettings {
+    /// The mirror distance to plan with: the saved one, or an estimate from
+    /// the lens field (2.4 times its longer side) when none was entered.
+    pub fn mirror_distance_or_estimate_mm(&self) -> f64 {
+        self.mirror_distance_mm.unwrap_or_else(|| {
+            estimated_mirror_distance_mm(self.field_width_mm, self.field_height_mm)
+        })
+    }
+
     pub fn source(&self, id: &str) -> Option<(usize, &GalvoSource)> {
         self.sources
             .iter()
@@ -342,6 +417,12 @@ impl GalvoProfileSettings {
             if !(value.is_finite() && value > 0.0) {
                 return Err(GalvoSettingsError::InvalidField { axis });
             }
+        }
+        if self
+            .mirror_distance_mm
+            .is_some_and(|mm| !(mm.is_finite() && MIRROR_DISTANCE_RANGE_MM.contains(&mm)))
+        {
+            return Err(GalvoSettingsError::InvalidMirrorDistance);
         }
         for value in [self.pointer_offset_x_mm, self.pointer_offset_y_mm] {
             if !value.is_finite() {
@@ -509,6 +590,8 @@ pub enum GalvoSettingsError {
     InvalidField { axis: &'static str },
     #[error("the pointer offset must be a number")]
     InvalidPointerOffset,
+    #[error("the mirror distance must be between 50 and 2000 mm")]
+    InvalidMirrorDistance,
     #[error("the galvo cover input bit must be between 0 and 31")]
     InvalidCoverInput,
     #[error("the G3 Z axis index must be 0 or 1")]
@@ -995,6 +1078,68 @@ mod tests {
             change(&mut profile.sources[1]);
             let error = profile.validate().unwrap_err().to_string();
             assert!(error.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn cylinder_correction_is_absent_from_old_files_and_survives_a_round_trip() {
+        // A profile saved before the mirror distance existed.
+        let old: GalvoProfileSettings =
+            serde_json::from_str(r#"{"field_width_mm":110.0,"field_height_mm":110.0}"#).unwrap();
+        assert_eq!(old.mirror_distance_mm, None);
+        assert_eq!(old.mirror_distance_or_estimate_mm(), 264.0);
+        assert!(
+            !serde_json::to_string(&old)
+                .unwrap()
+                .contains("mirror_distance")
+        );
+        let measured = GalvoProfileSettings {
+            mirror_distance_mm: Some(310.0),
+            ..old.clone()
+        };
+        assert_eq!(measured.mirror_distance_or_estimate_mm(), 310.0);
+        let again: GalvoProfileSettings =
+            serde_json::from_str(&serde_json::to_string(&measured).unwrap()).unwrap();
+        assert_eq!(again.mirror_distance_mm, Some(310.0));
+        for bad in [49.9, 2000.1, f64::NAN] {
+            let profile = GalvoProfileSettings {
+                mirror_distance_mm: Some(bad),
+                ..old.clone()
+            };
+            assert_eq!(
+                profile.validate(),
+                Err(GalvoSettingsError::InvalidMirrorDistance)
+            );
+        }
+        // The estimate stays inside what a profile may hold.
+        assert_eq!(estimated_mirror_distance_mm(10.0, 10.0), 50.0);
+        assert_eq!(estimated_mirror_distance_mm(900.0, 1200.0), 2000.0);
+
+        // A project keeps what was set, and missing keys take the defaults.
+        let saved: CylinderCorrection =
+            serde_json::from_str(r#"{"enabled":true,"diameter_mm":20.0,"axis":"y"}"#).unwrap();
+        assert_eq!(
+            saved,
+            CylinderCorrection {
+                enabled: true,
+                diameter_mm: 20.0,
+                axis: CylinderAxis::Y,
+                concave: false,
+            }
+        );
+        assert!(!CylinderCorrection::default().enabled);
+        assert!(CylinderCorrection::default().validate().is_ok());
+        for bad in [2.9, 2000.1, f64::INFINITY] {
+            let cylinder = CylinderCorrection {
+                diameter_mm: bad,
+                ..CylinderCorrection::default()
+            };
+            assert!(
+                cylinder
+                    .validate()
+                    .unwrap_err()
+                    .starts_with("[cylinder_diameter_invalid] ")
+            );
         }
     }
 }

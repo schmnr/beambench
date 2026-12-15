@@ -1183,6 +1183,28 @@ pub fn reset_parts_done(svc: &Arc<ServiceContext>) -> Result<Option<ProductionRu
     project_ops::reset_parts_done(svc).map_err(String::from)
 }
 
+/// Set or clear the project's cylinder correction for galvo lasers. Patch
+/// shaped like `set_material_height`: an undo step only when it changes.
+pub fn set_cylinder_correction(
+    svc: &Arc<ServiceContext>,
+    value: Option<beambench_core::galvo::CylinderCorrection>,
+) -> Result<(), String> {
+    svc.atomic_edit(|| {
+        if let Some(cylinder) = &value {
+            cylinder.validate()?;
+        }
+        let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
+        let project = guard.as_mut().ok_or("No project open")?;
+        if project.cylinder_correction == value {
+            return Ok(());
+        }
+        svc.push_project_undo_snapshot(project)?;
+        project.cylinder_correction = value;
+        project.dirty = true;
+        Ok(())
+    })
+}
+
 pub fn set_transform_locks(svc: &Arc<ServiceContext>, locks: TransformLocks) -> Result<(), String> {
     svc.atomic_edit(|| {
         let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
@@ -1702,6 +1724,7 @@ update_project_notes { notes : String } => update_project_notes (svc , notes);
 set_material_height { value : Option < f64 > } => set_material_height (svc , value);
 set_production_run { enabled : bool , parts_wanted : u32 } => set_production_run (svc , enabled , parts_wanted);
 reset_parts_done { } => reset_parts_done (svc);
+set_cylinder_correction { value : Option < beambench_core :: galvo :: CylinderCorrection > } => set_cylinder_correction (svc , value);
 set_transform_locks { locks : TransformLocks } => set_transform_locks (svc , locks);
 set_objects_visible { object_ids : Vec < String > , visible : bool } => set_objects_visible (svc , object_ids , visible);
 reassign_layer { object_ids : Vec < String > , target_layer_id : String } => reassign_layer (svc , object_ids , target_layer_id);

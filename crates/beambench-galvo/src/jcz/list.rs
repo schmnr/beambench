@@ -269,7 +269,9 @@ impl<'a> Builder<'a> {
             // A stroke ends at the first command after its marks. Its end
             // delay goes out here, with the stroke's own timing and ahead of
             // the next pass, so a pass still starts where its index says.
-            if stroke_marked && !matches!(command, GalvoCommand::Mark(_)) {
+            if stroke_marked
+                && !matches!(command, GalvoCommand::Mark(_) | GalvoCommand::SmoothMark(_))
+            {
                 stroke_marked = false;
                 if let Some(timing) = self.timing {
                     self.delay(timing.stroke_end_delay_us);
@@ -285,10 +287,15 @@ impl<'a> Builder<'a> {
                     self.jump(*to, &timing);
                 }
                 GalvoCommand::Mark(to) => {
+                    let timing = self.timing.ok_or(JczListError::MarkWithoutParameters)?;
+                    stroke_marked |= self.mark(*to, polygon_delay(timing.polygon_delay_us));
+                }
+                // No pause at a point that only bends a line.
+                GalvoCommand::SmoothMark(to) => {
                     if self.timing.is_none() {
                         return Err(JczListError::MarkWithoutParameters);
                     }
-                    stroke_marked |= self.mark(*to);
+                    stroke_marked |= self.mark(*to, 0);
                 }
                 GalvoCommand::Delay { micros } => self.delay(*micros),
                 GalvoCommand::Pointer { .. } => return Err(JczListError::PointerInMarkList),
@@ -325,7 +332,9 @@ impl<'a> Builder<'a> {
                     self.jump(*to, &timing);
                 }
                 GalvoCommand::Delay { micros } => self.delay(*micros),
-                GalvoCommand::SetParameters(_) | GalvoCommand::Mark(_) => {
+                GalvoCommand::SetParameters(_)
+                | GalvoCommand::Mark(_)
+                | GalvoCommand::SmoothMark(_) => {
                     return Err(JczListError::OutputInFrameList);
                 }
                 GalvoCommand::End => {
@@ -488,11 +497,18 @@ impl<'a> Builder<'a> {
         self.position = to;
     }
 
+    /// Mark to `to`, then pause for `polygon` (in the board's units) before
+    /// the mark that follows. The board holds the pause until told another,
+    /// so it is only stated when it changes.
     /// Returns whether a mark was sent. A mark to where the mirrors already
     /// are sends nothing.
-    fn mark(&mut self, to: FieldPoint) -> bool {
+    fn mark(&mut self, to: FieldPoint, polygon: u16) -> bool {
         if to == self.position {
             return false;
+        }
+        if self.polygon_delay != Some(polygon) {
+            self.polygon_delay = Some(polygon);
+            self.push(ListCommand::PolygonDelay, &[polygon]);
         }
         let distance = travel_distance((self.position.x, self.position.y), (to.x, to.y));
         self.push(ListCommand::MarkTo, &[to.x, to.y, 0, distance]);
@@ -909,6 +925,45 @@ mod tests {
     }
 
     #[test]
+    fn a_bent_stroke_gets_one_end_delay_after_its_last_mark() {
+        let mut custom = params();
+        custom.timing.stroke_end_delay_us = 500;
+        let job = build_jcz_job(
+            &marking(vec![
+                GalvoCommand::set_parameters(custom),
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                GalvoCommand::SmoothMark(point(0x4800, 0x4010)),
+                GalvoCommand::Mark(point(0x5000, 0x4000)),
+                GalvoCommand::SmoothMark(point(0x5010, 0x4800)),
+                GalvoCommand::SmoothMark(point(0x5000, 0x5000)),
+                // A stroke made only of points that bend it.
+                GalvoCommand::Jump(point(0x6000, 0x4000)),
+                GalvoCommand::SmoothMark(point(0x6800, 0x4000)),
+                GalvoCommand::End,
+            ]),
+            &config(JczSourceMode::Co2),
+        )
+        .unwrap();
+        let commands = decode_packet(&job.packets[0]);
+        let seen = delays(&job);
+        // One wait per stroke, then the wait that closes the list: none
+        // between the marks of a stroke.
+        assert_eq!(
+            seen.iter().map(|d| d.1).collect::<Vec<_>>(),
+            vec![50, 50, 30]
+        );
+        for (place, _) in &seen[..2] {
+            assert_eq!(commands[place - 1].0, ListCommand::MarkTo.opcode());
+        }
+        let marks = commands
+            .iter()
+            .take(seen[0].0)
+            .filter(|(opcode, _)| *opcode == ListCommand::MarkTo.opcode())
+            .count();
+        assert_eq!(marks, 4);
+    }
+
+    #[test]
     fn a_pass_starts_after_the_end_delay_of_the_stroke_before_it() {
         let co2 = config(JczSourceMode::Co2);
         let mut first = params();
@@ -1083,5 +1138,63 @@ mod tests {
             JczListConfig::from_profile(&bad, FieldPoint::CENTRE),
             Err(JczListError::InvalidProfile(_))
         ));
+    }
+
+    #[test]
+    fn a_smooth_mark_drops_the_corner_pause_and_the_next_corner_brings_it_back() {
+        let build = |commands: Vec<GalvoCommand>| {
+            let job = build_jcz_job(&marking(commands), &config(JczSourceMode::Fiber)).unwrap();
+            decode_packet(&job.packets[0])
+                .into_iter()
+                .take(job.command_count)
+                .filter(|(opcode, _)| {
+                    *opcode == ListCommand::PolygonDelay.opcode()
+                        || *opcode == ListCommand::MarkTo.opcode()
+                })
+                .map(|(opcode, arguments)| {
+                    if opcode == ListCommand::MarkTo.opcode() {
+                        None
+                    } else {
+                        Some(arguments[0])
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        let corner = polygon_delay(params().timing.polygon_delay_us);
+        assert_ne!(corner, 0);
+        let straight = build(vec![
+            GalvoCommand::set_parameters(params()),
+            GalvoCommand::Jump(point(0x4000, 0x4000)),
+            GalvoCommand::Mark(point(0x5000, 0x4000)),
+            GalvoCommand::Mark(point(0x5000, 0x5000)),
+            GalvoCommand::End,
+        ]);
+        // Without smooth marks the pause is stated once, as before.
+        assert_eq!(straight, [Some(corner), None, None]);
+        let bent = build(vec![
+            GalvoCommand::set_parameters(params()),
+            GalvoCommand::Jump(point(0x4000, 0x4000)),
+            GalvoCommand::SmoothMark(point(0x4800, 0x4010)),
+            GalvoCommand::SmoothMark(point(0x5000, 0x4000)),
+            GalvoCommand::Mark(point(0x5000, 0x5000)),
+            GalvoCommand::SmoothMark(point(0x5010, 0x5800)),
+            GalvoCommand::Mark(point(0x5000, 0x6000)),
+            GalvoCommand::End,
+        ]);
+        assert_eq!(
+            bent,
+            [
+                Some(corner),
+                Some(0),
+                None,
+                None,
+                Some(corner),
+                None,
+                Some(0),
+                None,
+                Some(corner),
+                None,
+            ]
+        );
     }
 }

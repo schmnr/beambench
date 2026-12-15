@@ -39,6 +39,14 @@ pub async fn get_plan_stats(svc: State<'_, Arc<ServiceContext>>) -> Result<PlanS
     Ok(stats)
 }
 
+/// What the Laser panel shows beside cylinder correction: the usable reach
+/// and how far the open artwork goes.
+#[tauri::command]
+pub fn cylinder_status(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Option<planning::CylinderStatus>, beambench_service::ServiceError> {
+    planning::cylinder_status(&svc)
+}
 #[tauri::command]
 pub fn cancel_planning(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
     planning::cancel_planning(&svc).map_err(Into::into)
@@ -81,6 +89,7 @@ mod tests {
             optimization: Default::default(),
             material_height_mm: None,
             production: None,
+            cylinder_correction: None,
         }
     }
 

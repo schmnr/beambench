@@ -12,6 +12,7 @@ import g3BoardPanel from '../G3BoardPanel.tsx?raw';
 import g3FocusCard from '../G3FocusCard.tsx?raw';
 import g3Autofocus from '../G3Autofocus.tsx?raw';
 import g3LensField from '../G3LensField.tsx?raw';
+import cylinderCorrectionCard from '../CylinderCorrectionCard.tsx?raw';
 import g3FramePreview from '../G3FramePreview.tsx?raw';
 import g3InputCheck from '../G3InputCheck.tsx?raw';
 import g3WorkLight from '../G3WorkLight.tsx?raw';
@@ -59,6 +60,7 @@ const FILES: Record<string, string> = {
   'G3FocusCard.tsx': g3FocusCard,
   'G3Autofocus.tsx': g3Autofocus,
   'G3LensField.tsx': g3LensField,
+  'CylinderCorrectionCard.tsx': cylinderCorrectionCard,
   'G3FramePreview.tsx': g3FramePreview,
   'G3InputCheck.tsx': g3InputCheck,
   'G3WorkLight.tsx': g3WorkLight,

@@ -82,6 +82,10 @@ pub struct GalvoProgram {
     /// would have followed it. Lasers without a focus lift ignore the step
     /// and this with it.
     pub focus_step_problem: Option<String>,
+    /// Points that cylinder correction added to bend a line, so a driver can
+    /// pass through them without the pause it makes at a corner. Empty, or
+    /// one list per stroke with one flag per point.
+    pub smooth_points: Vec<Vec<bool>>,
 }
 
 /// Hold still with the beam off before a stroke starts.
@@ -136,6 +140,15 @@ impl GalvoProgram {
             bounds.max.y = bounds.max.y.max(point.y);
         }
         Some(bounds)
+    }
+
+    /// Whether a point was added to bend a line and is no corner.
+    pub fn is_smooth(&self, stroke: usize, point: usize) -> bool {
+        self.smooth_points
+            .get(stroke)
+            .and_then(|points| points.get(point))
+            .copied()
+            .unwrap_or(false)
     }
 
     pub fn has_marks(&self) -> bool {
@@ -536,7 +549,7 @@ pub fn estimate_galvo_duration_secs(
     // The list waits once after its last mark, with that mark's timing.
     let mut list_end_micros = 0.0;
     let mut position = start;
-    for stroke in &program.strokes {
+    for (stroke_index, stroke) in program.strokes.iter().enumerate() {
         let Some(first) = stroke.points.first() else {
             continue;
         };
@@ -559,8 +572,10 @@ pub fn estimate_galvo_duration_secs(
                     length += pair[0].distance_to(&pair[1]);
                 }
                 micros += length / params.speed_mm_min * 60.0e6;
-                micros += f64::from(timing.polygon_delay_us)
-                    * stroke.points.len().saturating_sub(2) as f64;
+                let corners = (1..stroke.points.len().saturating_sub(1))
+                    .filter(|point| !program.is_smooth(stroke_index, *point))
+                    .count();
+                micros += f64::from(timing.polygon_delay_us) * corners as f64;
                 micros += f64::from(timing.laser_off_delay_us);
                 micros += f64::from(timing.stroke_end_delay_us);
                 list_end_micros = f64::from(timing.mark_end_delay_us);
@@ -1749,6 +1764,7 @@ mod tests {
         let frame = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: Vec::new(),
             strokes: vec![GalvoStroke {
                 kind: GalvoStrokeKind::Trace,

@@ -678,7 +678,18 @@ pub fn generate_preview_with_options(
     let project = current_project(ctx)?;
     let offset = trusted_grbl_work_to_machine_offset(ctx)?;
     let display_plan = plan_in_machine_coordinates(&plan, &project, offset);
-    let g3_seconds = bsl_job::depth_preview_seconds(&plan, &project, &active_profile(ctx)?)?;
+    let profile = active_profile(ctx)?;
+    // The preview is drawn from the flat plan, so artwork that is too wide
+    // for the object is refused here the way the job would refuse it. A
+    // project saved with the correction on is left alone on any other laser.
+    if let Some(galvo) = profile.galvo.as_ref()
+        && let Some(cylinder) = cylinder_warp(&project, galvo, cylinder_centre(&profile))?
+    {
+        cylinder
+            .check_plan(&plan)
+            .map_err(|err| ServiceError::invalid_input(err.to_string()))?;
+    }
+    let g3_seconds = bsl_job::depth_preview_seconds(&plan, &project, &profile)?;
     let mut preview = distill_preview(&display_plan);
     if let Some(seconds) = g3_seconds {
         preview.stats.estimated_duration_secs = preview.stats.estimated_duration_secs.max(seconds);
@@ -821,6 +832,7 @@ fn lower_galvo_artwork(
     project: &Project,
     settings: &beambench_core::galvo::GalvoProfileSettings,
     grayscale: bool,
+    centre: CylinderCentre,
 ) -> ServiceResult<beambench_planner::GalvoProgram> {
     if !plan.failed_entries.is_empty() {
         return Err(
@@ -829,7 +841,7 @@ fn lower_galvo_artwork(
         );
     }
 
-    if grayscale {
+    let mut program = if grayscale {
         // A BSL stroke needs at least one jump and one marked segment.
         let limit = beambench_galvo::GalvoCompileConfig::default().max_commands / 2;
         beambench_planner::lower_plan_to_galvo_with_grayscale(
@@ -841,7 +853,112 @@ fn lower_galvo_artwork(
     } else {
         beambench_planner::lower_plan_to_galvo(plan, &project.layers, settings)
     }
-    .map_err(|err| ServiceError::invalid_state(err.to_string()))
+    .map_err(|err| ServiceError::invalid_state(err.to_string()))?;
+    if let Some(cylinder) = cylinder_warp(project, settings, centre)? {
+        cylinder
+            .apply(&mut program)
+            .map_err(|err| ServiceError::invalid_input(err.to_string()))?;
+    }
+    Ok(program)
+}
+
+/// What the Laser panel shows beside cylinder correction.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct CylinderStatus {
+    /// How far each side of the centre line artwork may reach.
+    pub reach_limit_mm: f64,
+    /// How far the artwork that would be sent reaches. `None` with nothing to send.
+    pub reach_mm: Option<f64>,
+    /// How far out of focus the surface is at that reach.
+    pub focus_drop_mm: Option<f64>,
+}
+
+/// The state of the open project's cylinder correction on the active laser,
+/// or `None` when it is off or the laser is not a galvo laser.
+pub fn cylinder_status(ctx: &ServiceContext) -> ServiceResult<Option<CylinderStatus>> {
+    let project = current_project(ctx)?;
+    let profile = active_profile(ctx)?;
+    let Some(galvo) = profile.galvo.as_ref() else {
+        return Ok(None);
+    };
+    let Some(cylinder) = cylinder_warp(&project, galvo, cylinder_centre(&profile))? else {
+        return Ok(None);
+    };
+    // Object bounds are in drawing coordinates: put them where the plan
+    // puts them, or a lens field smaller than the bed measures from the
+    // wrong line when Y runs upward.
+    let reach_mm = beambench_planner::calculate_job_origin_bounds(&project).map(|bounds| {
+        let height = project.workspace.bed_height_mm;
+        let flip = |point: Point2D| {
+            if project.workspace.origin == WorkspaceOrigin::TopLeft {
+                point
+            } else {
+                Point2D::new(point.x, height - point.y)
+            }
+        };
+        cylinder.reach_of(&[flip(bounds.min), flip(bounds.max)])
+    });
+    Ok(Some(CylinderStatus {
+        reach_limit_mm: cylinder.reach_limit_mm(),
+        reach_mm,
+        focus_drop_mm: reach_mm
+            .map(|reach| cylinder.focus_drop_mm(reach.min(cylinder.reach_limit_mm()))),
+    }))
+}
+
+/// The centre the laser's own driver places a job about.
+fn cylinder_centre(profile: &MachineProfile) -> CylinderCentre {
+    if profile.firmware_type.eq_ignore_ascii_case("bsl") {
+        CylinderCentre::Workspace
+    } else {
+        CylinderCentre::Field
+    }
+}
+
+/// Which point the object's centre line passes under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CylinderCentre {
+    /// The middle of the project's workspace, where the BSL driver centres a job.
+    Workspace,
+    /// The middle of the lens field, where the JCZ driver centres a job.
+    Field,
+}
+
+/// The project's cylinder correction, ready to apply, or `None` when it is
+/// off. `settings` must be the laser's current settings, so a mirror distance
+/// changed while connected is the one used.
+pub(crate) fn cylinder_warp(
+    project: &Project,
+    settings: &beambench_core::galvo::GalvoProfileSettings,
+    centre: CylinderCentre,
+) -> ServiceResult<Option<beambench_planner::CylinderWarp>> {
+    let Some(cylinder) = project
+        .cylinder_correction
+        .filter(|cylinder| cylinder.enabled)
+    else {
+        return Ok(None);
+    };
+    let field = Point2D::new(settings.field_width_mm, settings.field_height_mm);
+    let bed = Point2D::new(
+        project.workspace.bed_width_mm,
+        project.workspace.bed_height_mm,
+    );
+    let (size, reach) = match centre {
+        CylinderCentre::Workspace => (bed, Point2D::new(bed.x.min(field.x), bed.y.min(field.y))),
+        CylinderCentre::Field => (field, field),
+    };
+    let half_field_mm = match cylinder.axis {
+        beambench_core::galvo::CylinderAxis::X => reach.x / 2.0,
+        beambench_core::galvo::CylinderAxis::Y => reach.y / 2.0,
+    };
+    beambench_planner::CylinderWarp::new(
+        &cylinder,
+        settings.mirror_distance_or_estimate_mm(),
+        Point2D::new(size.x / 2.0, size.y / 2.0),
+        half_field_mm,
+    )
+    .map(Some)
+    .map_err(|err| ServiceError::invalid_input(err.to_string()))
 }
 
 /// Count marking segments after field quantization on a virtual board.
@@ -853,6 +970,7 @@ pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceR
         &project,
         settings,
         profile.firmware_type.eq_ignore_ascii_case("bsl"),
+        cylinder_centre(profile),
     )?;
     let mut warnings = plan.warnings;
     if profile.firmware_type.eq_ignore_ascii_case("bsl") {
@@ -1828,5 +1946,269 @@ mod tests {
 
         let gcode = std::fs::read_to_string(&path).unwrap();
         assert!(!gcode.is_empty(), "G-code should not be empty");
+    }
+
+    /// A project with one line layer, and a plan that marks a line round the
+    /// object 30 mm from the centre line of a 110 mm field.
+    fn cylinder_job() -> (
+        Project,
+        ExecutionPlan,
+        beambench_core::galvo::GalvoProfileSettings,
+    ) {
+        let mut project = Project::new("Tumbler");
+        project.workspace.bed_width_mm = 110.0;
+        project.workspace.bed_height_mm = 110.0;
+        project.layers.clear();
+        let layer = Layer::new("Line", OperationType::Line);
+        let segment = PlanSegment::Vector {
+            wait: Default::default(),
+            polyline: vec![Point2D::new(30.0, 85.0), Point2D::new(80.0, 85.0)],
+            closed: false,
+            power_percent: 20.0,
+            speed_mm_min: 60_000.0,
+            layer_id: layer.id.to_string(),
+            cut_entry_id: layer.primary_entry().id.to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        };
+        project.add_layer(layer);
+        let plan = ExecutionPlan {
+            id: uuid::Uuid::nil(),
+            project_id: uuid::Uuid::nil(),
+            revision_hash: "cylinder".to_owned(),
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            bounds: Bounds::new(Point2D::new(30.0, 85.0), Point2D::new(80.0, 85.0)),
+            total_distance_mm: 0.0,
+            estimated_duration_secs: 0.0,
+            segments: vec![segment],
+            layer_order: Vec::new(),
+            warnings: Vec::new(),
+            failed_entries: Vec::new(),
+        };
+        let settings = beambench_core::galvo::GalvoProfileSettings {
+            sources: vec![beambench_core::galvo::GalvoSource::default()],
+            mirror_distance_mm: Some(250.0),
+            ..Default::default()
+        };
+        (project, plan, settings)
+    }
+
+    fn centre_of(bsl: bool) -> CylinderCentre {
+        if bsl {
+            CylinderCentre::Workspace
+        } else {
+            CylinderCentre::Field
+        }
+    }
+
+    fn tumbler() -> beambench_core::galvo::CylinderCorrection {
+        beambench_core::galvo::CylinderCorrection {
+            enabled: true,
+            diameter_mm: 75.0,
+            axis: beambench_core::galvo::CylinderAxis::X,
+            concave: false,
+        }
+    }
+
+    #[test]
+    fn cylinder_correction_off_leaves_both_drivers_programs_exactly_as_before() {
+        let (mut project, plan, settings) = cylinder_job();
+        for bsl in [true, false] {
+            let before = if bsl {
+                beambench_planner::lower_plan_to_galvo_with_grayscale(
+                    &plan,
+                    &project.layers,
+                    &settings,
+                    1_000,
+                )
+            } else {
+                beambench_planner::lower_plan_to_galvo(&plan, &project.layers, &settings)
+            }
+            .unwrap();
+            // Never used.
+            project.cylinder_correction = None;
+            assert_eq!(
+                lower_galvo_artwork(&plan, &project, &settings, bsl, centre_of(bsl)).unwrap(),
+                before
+            );
+            // Set up, then switched off.
+            project.cylinder_correction = Some(beambench_core::galvo::CylinderCorrection {
+                enabled: false,
+                ..tumbler()
+            });
+            let off = lower_galvo_artwork(&plan, &project, &settings, bsl, centre_of(bsl)).unwrap();
+            assert_eq!(off, before);
+            assert!(off.smooth_points.is_empty());
+            assert_eq!(off.strokes[0].points.len(), 2);
+        }
+    }
+
+    #[test]
+    fn cylinder_correction_bends_the_job_about_each_drivers_own_centre() {
+        let (mut project, plan, settings) = cylinder_job();
+        project.cylinder_correction = Some(tumbler());
+        for bsl in [true, false] {
+            let bent =
+                lower_galvo_artwork(&plan, &project, &settings, bsl, centre_of(bsl)).unwrap();
+            let points = &bent.strokes[0].points;
+            // 25 mm round a 75 mm tumbler with mirrors at 250 mm lands
+            // 22.467 mm out, and 30 mm along the object is pulled in to 29.066.
+            assert!((points[0].x - (55.0 - 22.467)).abs() < 0.001, "{points:?}");
+            assert!((points[0].y - (55.0 + 29.066)).abs() < 0.001, "{points:?}");
+            let last = points[points.len() - 1];
+            assert!((last.x - (55.0 + 22.467)).abs() < 0.001);
+            // The line bows, so it is split, and the added points are marked.
+            assert!(points.len() > 2);
+            assert_eq!(bent.smooth_points[0].len(), points.len());
+            assert_eq!(
+                bent.smooth_points[0]
+                    .iter()
+                    .filter(|added| !**added)
+                    .count(),
+                2
+            );
+            assert_eq!(bent.strokes.len(), 1);
+        }
+
+        // A project bed larger than the lens field: the BSL driver centres
+        // the job on the bed, the JCZ driver on the field.
+        project.workspace.bed_width_mm = 150.0;
+        project.workspace.bed_height_mm = 150.0;
+        let centre_line = |bsl: bool| {
+            let warp = cylinder_warp(
+                &project,
+                &settings,
+                if bsl {
+                    CylinderCentre::Workspace
+                } else {
+                    CylinderCentre::Field
+                },
+            )
+            .unwrap()
+            .unwrap();
+            let x = if bsl { 75.0 } else { 55.0 };
+            assert_eq!(warp.map(Point2D::new(x, 40.0)).x, x);
+            warp.reach_limit_mm()
+        };
+        // Both are held to what the 110 mm lens can reach.
+        assert_eq!(centre_line(true), centre_line(false));
+    }
+
+    #[test]
+    fn cylinder_correction_reads_the_mirror_distance_it_is_given_or_estimates_one() {
+        let (mut project, _, mut settings) = cylinder_job();
+        project.cylinder_correction = Some(tumbler());
+        let at = |settings: &beambench_core::galvo::GalvoProfileSettings| {
+            cylinder_warp(&project, settings, CylinderCentre::Field)
+                .unwrap()
+                .unwrap()
+                .map(Point2D::new(80.0, 55.0))
+                .x
+        };
+        assert!((at(&settings) - (55.0 + 22.467)).abs() < 0.001);
+        // Changed on the laser: the next job uses the new value.
+        settings.mirror_distance_mm = Some(500.0);
+        let further = at(&settings);
+        assert!((further - (55.0 + 23.189 * 500.0 / 508.029)).abs() < 0.001);
+        // Never entered: 2.4 times the 110 mm field.
+        settings.mirror_distance_mm = None;
+        assert!((at(&settings) - (55.0 + 23.189 * 264.0 / 272.029)).abs() < 0.001);
+    }
+
+    #[test]
+    fn artwork_too_wide_for_the_object_is_refused_for_the_job_and_the_preview() {
+        let (mut project, mut plan, settings) = cylinder_job();
+        project.cylinder_correction = Some(beambench_core::galvo::CylinderCorrection {
+            diameter_mm: 20.0,
+            ..tumbler()
+        });
+        let error =
+            lower_galvo_artwork(&plan, &project, &settings, true, centre_of(true)).unwrap_err();
+        assert!(
+            error.message.starts_with(
+                "[cylinder_out_of_reach] The artwork reaches 25.0 mm from the centre line, but this object can take 13.9 mm each side."
+            ),
+            "{}",
+            error.message
+        );
+        let warp = cylinder_warp(&project, &settings, CylinderCentre::Workspace)
+            .unwrap()
+            .unwrap();
+        assert!(warp.check_plan(&plan).is_err());
+        // Narrow, but far from the centre line: still refused.
+        if let PlanSegment::Vector { polyline, .. } = &mut plan.segments[0] {
+            *polyline = vec![Point2D::new(75.0, 55.0), Point2D::new(78.0, 55.0)];
+        }
+        assert!(warp.check_plan(&plan).is_err());
+        assert!(lower_galvo_artwork(&plan, &project, &settings, false, centre_of(false)).is_err());
+        // The same line by the centre is fine.
+        if let PlanSegment::Vector { polyline, .. } = &mut plan.segments[0] {
+            *polyline = vec![Point2D::new(53.0, 55.0), Point2D::new(56.0, 55.0)];
+        }
+        warp.check_plan(&plan).unwrap();
+        lower_galvo_artwork(&plan, &project, &settings, false, centre_of(false)).unwrap();
+    }
+
+    #[test]
+    fn a_project_saved_with_cylinder_correction_still_previews_on_a_gantry_laser() {
+        let ctx = create_test_ctx_with_project();
+        assert!(active_profile(&ctx).unwrap().galvo.is_none());
+        let before = generate_preview(&ctx).unwrap();
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            guard.as_mut().unwrap().cylinder_correction =
+                Some(beambench_core::galvo::CylinderCorrection {
+                    diameter_mm: 3.0,
+                    ..tumbler()
+                });
+        }
+        let after = generate_preview(&ctx).unwrap();
+        assert_eq!(after.stats.segment_count, before.stats.segment_count);
+        assert_eq!(cylinder_status(&ctx).unwrap(), None);
+    }
+
+    #[test]
+    fn the_panel_measures_reach_where_the_job_will_be_when_y_runs_upward() {
+        use beambench_core::galvo::{CylinderAxis, CylinderCorrection, GalvoProfileSettings};
+        let ctx = create_test_ctx_with_project();
+        // A JCZ laser with a 100 mm lens under a 300 mm tall project bed.
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let profile = &mut settings.machine_profiles[0];
+            profile.firmware_type = "jcz".to_owned();
+            profile.galvo = Some(GalvoProfileSettings {
+                field_width_mm: 100.0,
+                field_height_mm: 100.0,
+                mirror_distance_mm: Some(250.0),
+                ..Default::default()
+            });
+        }
+        let reach = |origin: WorkspaceOrigin| {
+            {
+                let mut guard = ctx.project.lock().unwrap();
+                let project = guard.as_mut().unwrap();
+                project.workspace.bed_width_mm = 100.0;
+                project.workspace.bed_height_mm = 300.0;
+                project.workspace.origin = origin;
+                project.cylinder_correction = Some(CylinderCorrection {
+                    enabled: true,
+                    diameter_mm: 200.0,
+                    axis: CylinderAxis::Y,
+                    concave: false,
+                });
+                // Drawn 40 to 60 mm down from the top of the bed.
+                project.objects.truncate(1);
+                project.objects[0].bounds =
+                    Bounds::new(Point2D::new(40.0, 40.0), Point2D::new(60.0, 60.0));
+            }
+            cylinder_status(&ctx).unwrap().unwrap().reach_mm.unwrap()
+        };
+        // Top-left origin: the job sits across the lens centre line at y 50.
+        assert!((reach(WorkspaceOrigin::TopLeft) - 10.0).abs() < 1e-9);
+        // Y upward: the same drawing is sent at y 240 to 260, far from it.
+        assert!((reach(WorkspaceOrigin::BottomLeft) - 210.0).abs() < 1e-9);
     }
 }

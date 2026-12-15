@@ -25,7 +25,9 @@ use beambench_galvo::jcz::{
 use beambench_galvo::{
     FieldPoint, GalvoCompileConfig, compile_galvo_program, compile_galvo_program_with_pass_starts,
 };
-use beambench_planner::{ExecutionPlan, estimate_galvo_duration_secs, lower_plan_to_galvo};
+use beambench_planner::{
+    CylinderWarp, ExecutionPlan, estimate_galvo_duration_secs, lower_plan_to_galvo,
+};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -177,14 +179,20 @@ fn start_point(inputs: &JczJobInputs) -> Point2D {
     )
 }
 
-/// Build a marking job.
+/// Build a marking job. `cylinder` bends the artwork for a round object.
 pub fn build_jcz_mark_job(
     inputs: &JczJobInputs,
     plan: &ExecutionPlan,
     layers: &[Layer],
+    cylinder: Option<&CylinderWarp>,
 ) -> Result<JczBuiltJob, String> {
-    let program = lower_plan_to_galvo(plan, layers, &inputs.settings)
+    let mut program = lower_plan_to_galvo(plan, layers, &inputs.settings)
         .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
+    if let Some(cylinder) = cylinder {
+        cylinder
+            .apply(&mut program)
+            .map_err(|error| error.to_string())?;
+    }
     if !program.has_marks() {
         return Err("The job has nothing to mark".to_string());
     }
@@ -229,9 +237,15 @@ pub fn build_jcz_mark_job(
 pub fn build_jcz_frame_job(
     inputs: &JczJobInputs,
     plan: &ExecutionPlan,
+    cylinder: Option<&CylinderWarp>,
 ) -> Result<JczBuiltJob, String> {
-    let program = lower_plan_to_galvo(plan, &[], &inputs.settings)
+    let mut program = lower_plan_to_galvo(plan, &[], &inputs.settings)
         .map_err(|error| format!("The frame cannot run on this galvo machine: {error}"))?;
+    if let Some(cylinder) = cylinder {
+        cylinder
+            .apply(&mut program)
+            .map_err(|error| error.to_string())?;
+    }
     if program.has_marks() {
         return Err("A galvo frame must not contain marks".to_string());
     }
@@ -906,6 +920,7 @@ mod tests {
                 &session.job_inputs(),
                 &plan(vec![first, second]),
                 std::slice::from_ref(&layer),
+                None,
             )
             .unwrap();
             (board, session, built)
@@ -961,6 +976,7 @@ mod tests {
             &session.job_inputs(),
             &plan(segments),
             std::slice::from_ref(&layer),
+            None,
         )
         .unwrap();
         let mut job = session.start_job(built).unwrap();
@@ -991,6 +1007,7 @@ mod tests {
             &session.job_inputs(),
             &plan(segments),
             std::slice::from_ref(&layer),
+            None,
         )
         .unwrap();
         let mut job = session.start_job(built).unwrap();
@@ -1049,6 +1066,7 @@ mod tests {
             &session.job_inputs(),
             &plan(segments),
             &[outline.clone(), depth.clone()],
+            None,
         )
         .unwrap();
         let mut job = session.start_job(built).unwrap();
@@ -1087,6 +1105,7 @@ mod tests {
             &session.job_inputs(),
             &plan(segments),
             std::slice::from_ref(&layer),
+            None,
         )
         .unwrap();
         let mut job = session.start_job(built).unwrap();
@@ -1106,13 +1125,14 @@ mod tests {
             &session.job_inputs(),
             &mark_plan(&layer, 10.0),
             std::slice::from_ref(&layer),
+            None,
         )
         .unwrap();
         assert!(built.pass_starts.is_empty());
         let mut job = session.start_job(built).unwrap();
         assert!(reported_passes(&mut session, &mut job).is_empty());
 
-        let built = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
+        let built = build_jcz_frame_job(&session.job_inputs(), &frame_plan(), None).unwrap();
         let mut job = session.start_job(built).unwrap();
         assert!(job.progress().depth_pass.is_none());
         run_to_end(&mut session, &mut job);
@@ -1129,6 +1149,7 @@ mod tests {
             &session.job_inputs(),
             &mark_plan(&layer, 80.0),
             std::slice::from_ref(&layer),
+            None,
         )
         .unwrap();
         let mut job = session.start_job(built).unwrap();
@@ -1175,7 +1196,7 @@ mod tests {
         );
         let board = SharedBoard::new();
         let mut session = connect(&board);
-        let frame = build_jcz_frame_job(&session.job_inputs(), &traced).unwrap();
+        let frame = build_jcz_frame_job(&session.job_inputs(), &traced, None).unwrap();
         assert_eq!(frame.job.kind, JczJobKind::Frame);
         let mut job = session.start_job(frame).unwrap();
         run_to_end(&mut session, &mut job);
@@ -1187,14 +1208,16 @@ mod tests {
         let board = SharedBoard::new();
         let session = connect(&board);
         let layer = Layer::new("Outline", OperationType::Line);
-        assert!(build_jcz_frame_job(&session.job_inputs(), &mark_plan(&layer, 20.0)).is_err());
+        assert!(
+            build_jcz_frame_job(&session.job_inputs(), &mark_plan(&layer, 20.0), None).is_err()
+        );
     }
 
     #[test]
     fn an_unconfirmed_stop_says_the_laser_may_still_be_active() {
         let board = SharedBoard::new();
         let mut session = connect(&board);
-        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
+        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan(), None).unwrap();
         let mut job = session.start_job(frame).unwrap();
         job.tick(&mut session);
         board.with(|board| board.unplug());
@@ -1207,7 +1230,7 @@ mod tests {
     fn a_job_stopped_by_emergency_stop_ends_cancelled_without_a_false_alarm() {
         let board = SharedBoard::new();
         let mut session = connect(&board);
-        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
+        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan(), None).unwrap();
         let mut job = session.start_job(frame).unwrap();
         job.tick(&mut session);
         // Emergency Stop goes through the session, not through the job.
@@ -1222,7 +1245,7 @@ mod tests {
     fn a_job_whose_stop_was_not_confirmed_reports_the_laser_may_be_active() {
         let board = SharedBoard::new();
         let mut session = connect(&board);
-        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan()).unwrap();
+        let frame = build_jcz_frame_job(&session.job_inputs(), &frame_plan(), None).unwrap();
         let mut job = session.start_job(frame).unwrap();
         job.tick(&mut session);
         board.with(|board| board.unplug());
@@ -1235,5 +1258,70 @@ mod tests {
                 .unwrap()
                 .contains(OUTPUT_MAY_BE_ACTIVE)
         );
+    }
+
+    #[test]
+    fn cylinder_correction_bends_a_jcz_job_and_frame_and_adds_no_corner_pauses() {
+        use beambench_core::galvo::{CylinderAxis, CylinderCorrection};
+        let board = SharedBoard::new();
+        let session = connect(&board);
+        let inputs = session.job_inputs();
+        let layer = Layer::new("Outline", OperationType::Line);
+        // A line round the object, 30 mm from the centre line of the field.
+        let mut plan = mark_plan(&layer, 10.0);
+        if let PlanSegment::Vector { polyline, .. } = &mut plan.segments[0] {
+            *polyline = vec![Point2D::new(25.0, 80.0), Point2D::new(75.0, 80.0)];
+        }
+        let warp = CylinderWarp::new(
+            &CylinderCorrection {
+                enabled: true,
+                diameter_mm: 75.0,
+                axis: CylinderAxis::X,
+                concave: false,
+            },
+            250.0,
+            Point2D::new(50.0, 50.0),
+            50.0,
+        )
+        .unwrap();
+        let layers = std::slice::from_ref(&layer);
+        let flat = build_jcz_mark_job(&inputs, &plan, layers, None).unwrap();
+        // Off is byte for byte what it was.
+        assert_eq!(
+            build_jcz_mark_job(&inputs, &plan, layers, None)
+                .unwrap()
+                .job
+                .packets,
+            flat.job.packets
+        );
+        let bent = build_jcz_mark_job(&inputs, &plan, layers, Some(&warp)).unwrap();
+        assert_ne!(bent.job.packets, flat.job.packets);
+        // The bent line is a little shorter in the flat field, and the points
+        // that bend it cost no corner pause, so the job is no slower.
+        assert!(bent.estimated_secs < flat.estimated_secs);
+
+        let framed = build_jcz_frame_job(&inputs, &frame_plan(), None).unwrap();
+        let bent_frame = build_jcz_frame_job(&inputs, &frame_plan(), Some(&warp)).unwrap();
+        assert_ne!(bent_frame.job.packets, framed.job.packets);
+        assert_eq!(bent_frame.job.kind, JczJobKind::Frame);
+
+        // Too wide for the object: refused with the plain reason.
+        if let PlanSegment::Vector { polyline, .. } = &mut plan.segments[0] {
+            *polyline = vec![Point2D::new(50.0, 50.0), Point2D::new(99.0, 50.0)];
+        }
+        let small = CylinderWarp::new(
+            &CylinderCorrection {
+                enabled: true,
+                diameter_mm: 20.0,
+                axis: CylinderAxis::X,
+                concave: false,
+            },
+            250.0,
+            Point2D::new(50.0, 50.0),
+            50.0,
+        )
+        .unwrap();
+        let error = build_jcz_mark_job(&inputs, &plan, layers, Some(&small)).unwrap_err();
+        assert!(error.starts_with("[cylinder_out_of_reach] "), "{error}");
     }
 }

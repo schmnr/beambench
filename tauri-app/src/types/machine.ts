@@ -377,6 +377,17 @@ export interface GalvoProfileSettings {
   g3_import?: G3ImportRecord | null;
   /** The owner said this laser is not a Gweike G3: Experimental. */
   other_bsl_machine?: boolean;
+  /** Mirrors to the surface in focus, for cylinder correction. Absent uses an estimate. */
+  mirror_distance_mm?: number | null;
+}
+
+export const MIRROR_DISTANCE_MIN_MM = 50;
+export const MIRROR_DISTANCE_MAX_MM = 2000;
+
+/** The mirror distance used when none was entered. Mirrors the Rust estimate. */
+export function estimatedMirrorDistanceMm(galvo: Pick<GalvoProfileSettings, 'field_width_mm' | 'field_height_mm'>): number {
+  const estimate = 2.4 * Math.max(galvo.field_width_mm, galvo.field_height_mm);
+  return Math.min(MIRROR_DISTANCE_MAX_MM, Math.max(MIRROR_DISTANCE_MIN_MM, estimate));
 }
 
 /** Where one value of a G3 profile came from during setup. */

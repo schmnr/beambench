@@ -2,6 +2,7 @@
 //! Generates optimized laser paths from design objects.
 
 pub mod builder;
+pub mod cylinder;
 pub mod depth;
 pub mod error;
 pub mod extensions;
@@ -23,6 +24,7 @@ pub use builder::{
     build_plan_with_input_and_cache, calculate_job_origin_bounds, calculate_plan_bounds,
     calculate_work_bounds, object_contributes_to_job, offset_fill_boolean_tolerances_mm,
 };
+pub use cylinder::{CylinderError, CylinderWarp};
 pub use depth::DepthMapOutput;
 pub use error::{BoundsAxis, BoundsBoundary, BoundsViolation, PlannerError};
 pub use extensions::{

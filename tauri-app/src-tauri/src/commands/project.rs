@@ -650,6 +650,14 @@ pub fn reset_parts_done(
     beambench_service::ops::workflows::project::reset_parts_done(&svc)
 }
 
+/// Set or clear the project's cylinder correction for galvo lasers.
+#[tauri::command]
+pub fn set_cylinder_correction(
+    svc: State<'_, Arc<ServiceContext>>,
+    value: Option<beambench_core::galvo::CylinderCorrection>,
+) -> Result<(), String> {
+    beambench_service::ops::workflows::project::set_cylinder_correction(&svc, value)
+}
 #[tauri::command]
 pub fn set_transform_locks(
     svc: State<'_, Arc<ServiceContext>>,

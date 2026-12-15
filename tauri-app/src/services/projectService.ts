@@ -29,6 +29,8 @@ import type {
   ProjectOptimization,
   ProjectOptimizationPatch,
   ProductionRun,
+  CylinderCorrection,
+  CylinderStatus,
 } from '../types/project';
 import { normalizeProjectRulerGuides } from '../utils/rulerGuides';
 
@@ -563,6 +565,16 @@ export const projectService = {
   /** Set the parts-done count back to zero. */
   async resetPartsDone(): Promise<ProductionRun | null> {
     return invoke<ProductionRun | null>('reset_parts_done');
+  },
+
+  /** Set or clear the project's cylinder correction for galvo lasers. */
+  async setCylinderCorrection(value: CylinderCorrection | null): Promise<void> {
+    await invoke('set_cylinder_correction', { value });
+  },
+
+  /** The usable reach and how far the open artwork goes; null when the correction is off. */
+  async cylinderStatus(): Promise<CylinderStatus | null> {
+    return invoke<CylinderStatus | null>('cylinder_status');
   },
 
   // ---------------------------------------------------------------------------

@@ -147,6 +147,9 @@ pub struct Project {
     /// so a project that never used it is saved exactly as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub production: Option<ProductionRun>,
+    /// Cylinder correction for galvo lasers. Absent until it is first used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cylinder_correction: Option<crate::galvo::CylinderCorrection>,
     #[serde(skip)]
     pub asset_data: HashMap<AssetId, std::sync::Arc<Vec<u8>>>,
     #[serde(default, skip_deserializing)]
@@ -164,6 +167,9 @@ impl Project {
         // Planning and layer routing read a layer's first cut entry.
         if let Some(layer) = self.layers.iter().find(|layer| layer.entries.is_empty()) {
             return Err(format!("Layer '{}' has no cut settings", layer.name));
+        }
+        if let Some(cylinder) = &self.cylinder_correction {
+            cylinder.validate()?;
         }
         Ok(())
     }
@@ -193,6 +199,7 @@ impl Project {
             optimization: ProjectOptimization::default(),
             material_height_mm: None,
             production: None,
+            cylinder_correction: None,
             asset_data: HashMap::new(),
             dirty: false,
         }

@@ -630,10 +630,44 @@ export interface Project {
   material_height_mm?: number | null;
   /// Parts counting for production work. Absent while "Count parts" is off.
   production?: ProductionRun | null;
+  /** Cylinder correction for galvo lasers. Absent until it is first used. */
+  cylinder_correction?: CylinderCorrection | null;
 }
 
 /** How many parts this project has finished and how many are wanted (0: no target). */
 export interface ProductionRun {
   parts_done: number;
   parts_wanted: number;
+}
+
+/**
+ * Marking flat artwork on a round object that stays still under a galvo
+ * lens. Mirrors the Rust `CylinderCorrection`.
+ */
+export interface CylinderCorrection {
+  enabled: boolean;
+  diameter_mm: number;
+  /** The artwork axis the surface curves along. */
+  axis: 'x' | 'y';
+  /** The inside of a ring instead of the outside of a round object. */
+  concave: boolean;
+}
+
+export const CYLINDER_DIAMETER_MIN_MM = 3;
+export const CYLINDER_DIAMETER_MAX_MM = 2000;
+export const DEFAULT_CYLINDER_CORRECTION: CylinderCorrection = {
+  enabled: false,
+  diameter_mm: 75,
+  axis: 'x',
+  concave: false,
+};
+
+/** What the Laser panel shows beside cylinder correction. */
+export interface CylinderStatus {
+  /** How far each side of the centre line artwork may reach. */
+  reach_limit_mm: number;
+  /** How far the artwork that would be sent reaches; null with nothing to send. */
+  reach_mm: number | null;
+  /** How far out of focus the surface is at that reach. */
+  focus_drop_mm: number | null;
 }

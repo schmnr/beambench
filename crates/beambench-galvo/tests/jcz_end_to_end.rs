@@ -150,6 +150,7 @@ fn framing_a_job_outline_never_fires() {
     let outline = GalvoProgram {
         waits: Vec::new(),
         focus_step_problem: None,
+        smooth_points: Vec::new(),
         params: Vec::new(),
         strokes: vec![GalvoStroke {
             kind: GalvoStrokeKind::Trace,

@@ -212,12 +212,15 @@ pub fn compile_galvo_program_with_pass_starts(
             let GalvoStrokeKind::Mark { params_index } = stroke.kind else {
                 continue;
             };
-            let mut points = Vec::with_capacity(stroke.points.len());
-            for point in &stroke.points {
+            let mut points: Vec<(FieldPoint, bool)> = Vec::with_capacity(stroke.points.len());
+            for (point_index, point) in stroke.points.iter().enumerate() {
                 let target = field_point(*point, settings)?;
-                // A mark of zero length would hold the beam on one spot.
-                if points.last() != Some(&target) {
-                    points.push(target);
+                let smooth = program.is_smooth(*stroke_index, point_index);
+                match points.last_mut() {
+                    // A mark of zero length would hold the beam on one spot.
+                    // A corner that lands on an added point stays a corner.
+                    Some((last, last_smooth)) if *last == target => *last_smooth &= smooth,
+                    _ => points.push((target, smooth)),
                 }
             }
             if points.len() < 2 {
@@ -241,9 +244,13 @@ pub fn compile_galvo_program_with_pass_starts(
                 }))?;
                 active = Some(params_index);
             }
-            list.push(GalvoCommand::Jump(points[0]))?;
-            for point in &points[1..] {
-                list.push(GalvoCommand::Mark(*point))?;
+            list.push(GalvoCommand::Jump(points[0].0))?;
+            for (point, smooth) in &points[1..] {
+                list.push(if *smooth {
+                    GalvoCommand::SmoothMark(*point)
+                } else {
+                    GalvoCommand::Mark(*point)
+                })?;
             }
         }
         if active.is_none() {
@@ -343,6 +350,7 @@ mod tests {
         let mut program = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(10.0)],
             strokes: vec![
                 stroke(30.0),
@@ -405,6 +413,7 @@ mod tests {
         let program = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(10.0)],
             strokes: vec![
                 // An outline: one set of parameters, one jump, four marks.
@@ -532,6 +541,7 @@ mod tests {
         let program = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (150.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -560,6 +570,7 @@ mod tests {
         let program = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(40.0), params(60.0)],
             strokes: vec![
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
@@ -593,6 +604,7 @@ mod tests {
         let marking = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
             pass_markers: Vec::new(),
@@ -600,6 +612,7 @@ mod tests {
         let framing = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: Vec::new(),
             strokes: vec![trace(&[(10.0, 10.0), (20.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -622,6 +635,7 @@ mod tests {
         let program = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: Vec::new(),
             strokes: vec![trace(&[
                 (10.0, 10.0),
@@ -649,6 +663,7 @@ mod tests {
         let program = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: Vec::new(),
             strokes: vec![trace(&[(55.0, 90.0), (60.0, 90.0)])],
             pass_markers: Vec::new(),
@@ -661,6 +676,7 @@ mod tests {
         let near_edge = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: Vec::new(),
             strokes: vec![trace(&[(2.0, 90.0), (60.0, 90.0)])],
             pass_markers: Vec::new(),
@@ -673,6 +689,7 @@ mod tests {
         let marking = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(50.0, 100.0), (60.0, 100.0)])],
             pass_markers: Vec::new(),
@@ -687,6 +704,7 @@ mod tests {
         let program = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![
                 // Collapses to one field position: no jump, no mark.
@@ -703,6 +721,7 @@ mod tests {
         let only_dots = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (10.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -719,6 +738,7 @@ mod tests {
         let mixed = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
@@ -730,6 +750,7 @@ mod tests {
         let dangling = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: Vec::new(),
             strokes: vec![mark(3, &[(10.0, 10.0), (20.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -743,6 +764,7 @@ mod tests {
         let unknown = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![wrong_source],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0)])],
             pass_markers: Vec::new(),
@@ -766,6 +788,7 @@ mod tests {
         let program = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(40.0)],
             strokes: vec![mark(0, &[(10.0, 10.0), (20.0, 10.0), (20.0, 20.0)])],
             pass_markers: Vec::new(),
@@ -794,6 +817,7 @@ mod tests {
         let program = GalvoProgram {
             waits: Vec::new(),
             focus_step_problem: None,
+            smooth_points: Vec::new(),
             params: vec![params(40.0), params(60.0)],
             strokes: vec![
                 mark(0, &[(10.0, 10.0), (20.0, 10.0)]),
@@ -806,5 +830,51 @@ mod tests {
             compile(&program).unwrap().to_text(),
             compile(&program).unwrap().to_text()
         );
+    }
+
+    #[test]
+    fn points_added_to_bend_a_line_are_marked_without_a_corner_pause() {
+        let mut program = GalvoProgram {
+            params: vec![params(10.0)],
+            strokes: vec![mark(
+                0,
+                &[
+                    (10.0, 10.0),
+                    (20.0, 10.5),
+                    (30.0, 10.0),
+                    (30.0, 40.0),
+                    (30.0, 40.0),
+                ],
+            )],
+            ..GalvoProgram::default()
+        };
+        let plain = compile_galvo_program(&program, &settings(), &Default::default()).unwrap();
+        assert!(
+            !plain
+                .commands
+                .iter()
+                .any(|command| matches!(command, GalvoCommand::SmoothMark(_)))
+        );
+        // The second point was added. The last two land on one position: the
+        // added one must not turn the stroke's end into a smooth point.
+        program.smooth_points = vec![vec![false, true, false, true, false]];
+        let bent = compile_galvo_program(&program, &settings(), &Default::default()).unwrap();
+        let kinds: Vec<&str> = bent
+            .commands
+            .iter()
+            .map(|command| match command {
+                GalvoCommand::SetParameters(_) => "params",
+                GalvoCommand::Jump(_) => "jump",
+                GalvoCommand::Mark(_) => "mark",
+                GalvoCommand::SmoothMark(_) => "smooth",
+                GalvoCommand::End => "end",
+                _ => "other",
+            })
+            .collect();
+        assert_eq!(kinds, ["params", "jump", "smooth", "mark", "mark", "end"]);
+        // The same places are marked either way.
+        assert_eq!(bent.mark_count(), plain.mark_count());
+        assert!(bent.to_text().contains(" smooth\n"));
+        assert!(!bent.is_zero_output());
     }
 }

@@ -716,6 +716,8 @@ fn main() {
             commands::project::set_material_height,
             commands::project::set_production_run,
             commands::project::reset_parts_done,
+            commands::project::set_cylinder_correction,
+            commands::planner::cylinder_status,
             // Export (existing)
             commands::export::export_gcode,
             // Export

@@ -29,6 +29,7 @@ import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { focusCapabilities } from './focusCapabilities';
 import { G3FocusCard } from './G3FocusCard';
 import { G3LensField } from './G3LensField';
+import { CylinderCorrectionCard } from './CylinderCorrectionCard';
 import { G3WorkLight } from './G3WorkLight';
 import { G3_CARD, G3_CARD_TITLE } from './g3Ui';
 import { G3FramePreview } from './G3FramePreview';
@@ -737,6 +738,12 @@ function LocalLaserPanel() {
         {!g3StatusOnly && <ProductionRunBox disabled={isJobActive || startInFlight} />}
         </GalvoCard>
 
+        {/* Marking on a round object that stays still: any galvo laser, no rotary. */}
+        {activeProfile?.galvo && project && !activeProfile.rotary_enabled && (
+          <CylinderCorrectionCard project={project} profile={activeProfile} displayUnit={displayUnit}
+            disabled={isJobActive || startInFlight} />
+        )}
+
         {/* The G3 controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}
         {g3Profile?.galvo && (
           <div className="flex flex-col gap-2" data-testid="g3-console">
@@ -750,7 +757,8 @@ function LocalLaserPanel() {
             )}
             {project && !g3Profile.rotary_enabled && (
               <G3LensField project={project} fieldWidthMm={g3Profile.galvo.field_width_mm}
-                fieldHeightMm={g3Profile.galvo.field_height_mm}>
+                fieldHeightMm={g3Profile.galvo.field_height_mm}
+                mirrorDistanceMm={g3Profile.galvo.mirror_distance_mm}>
                 {g3Controls && <G3FramePreview projectId={project.metadata.project_id}
                   ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
                 {bslSession && effectiveSessionState === 'ready' && (

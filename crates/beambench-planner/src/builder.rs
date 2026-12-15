@@ -5046,6 +5046,7 @@ mod tests {
             optimization: Default::default(),
             material_height_mm: None,
             production: None,
+            cylinder_correction: None,
         }
     }
 

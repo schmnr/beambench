@@ -48,6 +48,9 @@ pub enum GalvoCommand {
     Jump(FieldPoint),
     /// Move the mirrors with the laser on.
     Mark(FieldPoint),
+    /// The same, to a point that only bends a line: the board should pass
+    /// through it without the pause it makes at a corner.
+    SmoothMark(FieldPoint),
     /// Wait with the laser off.
     Delay { micros: u32 },
     /// Switch the visible framing pointer.
@@ -71,7 +74,9 @@ impl GalvoCommandList {
     pub fn mark_count(&self) -> usize {
         self.commands
             .iter()
-            .filter(|command| matches!(command, GalvoCommand::Mark(_)))
+            .filter(|command| {
+                matches!(command, GalvoCommand::Mark(_) | GalvoCommand::SmoothMark(_))
+            })
             .count()
     }
 
@@ -88,7 +93,9 @@ impl GalvoCommandList {
         !self.commands.iter().any(|command| {
             matches!(
                 command,
-                GalvoCommand::Mark(_) | GalvoCommand::SetParameters(_)
+                GalvoCommand::Mark(_)
+                    | GalvoCommand::SmoothMark(_)
+                    | GalvoCommand::SetParameters(_)
             )
         })
     }
@@ -138,6 +145,9 @@ impl GalvoCommandList {
                 }
                 GalvoCommand::Mark(point) => {
                     let _ = writeln!(text, "MARK {:04X} {:04X}", point.x, point.y);
+                }
+                GalvoCommand::SmoothMark(point) => {
+                    let _ = writeln!(text, "MARK {:04X} {:04X} smooth", point.x, point.y);
                 }
                 GalvoCommand::Delay { micros } => {
                     let _ = writeln!(text, "DELAY {micros}us");

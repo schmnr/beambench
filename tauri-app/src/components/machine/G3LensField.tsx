@@ -18,8 +18,10 @@ type Outline = { width_mm: number; height_mm: number; outline_center_mm: { x: nu
  * outline comes from the same calculation Frame uses, on this computer only:
  * nothing is read from or sent to the machine.
  */
-export function G3LensField({ project, fieldWidthMm, fieldHeightMm, children }: {
+export function G3LensField({ project, fieldWidthMm, fieldHeightMm, mirrorDistanceMm, children }: {
   project: Project; fieldWidthMm: number; fieldHeightMm: number;
+  // Saved on the laser, not the project: cylinder correction bends the outline by it.
+  mirrorDistanceMm?: number | null;
   // Frame and Check job, placed under the map.
   children?: ReactNode;
 }) {
@@ -40,7 +42,7 @@ export function G3LensField({ project, fieldWidthMm, fieldHeightMm, children }: 
       })();
     }, 300);
     return () => { current = false; clearTimeout(timer); };
-  }, [project]);
+  }, [project, fieldWidthMm, fieldHeightMm, mirrorDistanceMm]);
 
   const outline = plan?.project === project ? plan.outline : undefined;
   const message = plan?.project === project ? plan.message : undefined;

@@ -1,6 +1,6 @@
 //! Rehearse planned artwork in drawing order using only mirror jumps. Each
 //! contiguous group with the same source and focus gets its own list and ends at field center.
-use super::{lower_galvo_artwork, offline_galvo_plan};
+use super::{CylinderCentre, lower_galvo_artwork, offline_galvo_plan};
 use crate::error::{ServiceError, ServiceResult};
 use crate::ops::bsl_calibration::{SourceGrids, read_source_grids};
 use beambench_common::geometry::Point2D;
@@ -398,7 +398,8 @@ pub(super) fn paths_from_plan(
             "The project material height must be finite.",
         ));
     }
-    let mut program = lower_galvo_artwork(plan, project, settings, true)?;
+    let mut program =
+        lower_galvo_artwork(plan, project, settings, true, CylinderCentre::Workspace)?;
     // Only a laser whose lift follows the focus step has to refuse one.
     if let (Some(_), Some(problem)) = (lift_pulses_per_mm, &program.focus_step_problem) {
         return Err(ServiceError::invalid_input(problem.clone()));

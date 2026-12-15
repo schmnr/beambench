@@ -30,6 +30,7 @@ import type {
   AlignmentType,
   DistributionDirection,
   ProductionRun,
+  CylinderCorrection,
 } from '../types/project';
 import type {
   CopyAlongPathOptions,
@@ -610,6 +611,7 @@ interface ProjectStoreState {
   resetPartsDone: () => Promise<void>;
   /** Take a count the backend reported, for example after a completed job. */
   applyProductionRun: (production: ProductionRun | null) => void;
+  setCylinderCorrection: (value: CylinderCorrection) => Promise<void>;
   updateProjectNotes: (notes: string) => Promise<boolean>;
   setTransformLocks: (locks: TransformLocks) => Promise<void>;
 
@@ -3290,6 +3292,24 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     }
     // The count is not part of the plan, so the preview stays as it is.
     set({ project: { ...current, production, dirty: true } });
+  },
+
+  setCylinderCorrection: async (value) => {
+    const generation = documentGeneration;
+    try {
+      const current = get().project;
+      if (!current) return;
+      const existing = current.cylinder_correction;
+      if (existing && (Object.keys(value) as (keyof CylinderCorrection)[]).every((key) => existing[key] === value[key])) {
+        return;
+      }
+      requireCurrentDocument(generation, await projectService.setCylinderCorrection(value));
+      set({ project: { ...current, cylinder_correction: value, dirty: true } });
+      invalidatePreview();
+      await refreshUndo();
+    } catch (e) {
+      notifyError(String(e));
+    }
   },
 
   updateProjectNotes: async (notes) => {

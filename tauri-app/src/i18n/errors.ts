@@ -30,6 +30,9 @@ const FOCUS_STEP_INVALID = '[focus_step_invalid]';
 const FOCUS_STEP_TOO_FAR = '[focus_step_too_far]';
 const FOCUS_STEP_ROUNDS = '[focus_step_rounds]';
 const FOCUS_LIFT_FAILED = '[focus_lift_failed]';
+const CYLINDER_DIAMETER_INVALID = '[cylinder_diameter_invalid]';
+const CYLINDER_OUT_OF_REACH =
+  /\[cylinder_out_of_reach\] The artwork reaches ([\d.]+) mm from the centre line, but this object can take ([\d.]+) mm each side/u;
 const CAMERA_THICKNESS_NEEDS_PATTERN = '[camera_thickness_needs_pattern]';
 const CAMERA_THICKNESS_TOO_THICK = '[camera_thickness_too_thick]';
 const JOB_PREPARATION_STOPPED = '[job_preparation_stopped]';
@@ -255,6 +258,19 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(GLOBAL_PASSES_TOO_LARGE)) {
     return asInstruction(i18n.t('errors.global_passes_too_large'));
+  }
+  if (normalized.includes(CYLINDER_DIAMETER_INVALID)) {
+    return asInstruction(i18n.t('errors.cylinder_diameter_invalid'));
+  }
+  const cylinderOutOfReach = normalized.match(CYLINDER_OUT_OF_REACH);
+  if (cylinderOutOfReach) {
+    const inches = useAppStore.getState().settings?.display_unit === 'inches';
+    const length = (mm: string) =>
+      inches ? `${(Number(mm) / 25.4).toFixed(3)} in` : `${Number(mm).toFixed(1)} mm`;
+    return asInstruction(i18n.t('errors.cylinder_out_of_reach', {
+      reach: length(cylinderOutOfReach[1]),
+      limit: length(cylinderOutOfReach[2]),
+    }));
   }
   if (normalized.includes(FOCUS_STEP_DEPTH)) {
     return asInstruction(i18n.t('errors.focus_step_depth'));
