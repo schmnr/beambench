@@ -3411,16 +3411,14 @@ fn build_plan_inner(
                                 total: spec.total,
                                 cleanup: spec.cleanup,
                             });
-                            let dot_width_correction_mm = if depth_spec.is_some() {
-                                0.0
-                            } else {
-                                layer
-                                    .primary_entry()
-                                    .raster_settings
-                                    .as_ref()
-                                    .map(|rs| rs.dot_width_correction_mm)
-                                    .unwrap_or(0.0)
-                            };
+                            // Sliced depth passes are trimmed like any other
+                            // image, so a slice does not grow by the beam width.
+                            let dot_width_correction_mm = layer
+                                .primary_entry()
+                                .raster_settings
+                                .as_ref()
+                                .map(|rs| rs.dot_width_correction_mm)
+                                .unwrap_or(0.0);
 
                             // Object center (rotation origin)
                             let obj_center = Point2D::new(
@@ -7258,6 +7256,78 @@ mod tests {
             }
         }
         assert!(plan.failed_entries.is_empty());
+    }
+
+    /// (burned length, number of runs) of each depth pass of a plan.
+    fn depth_burn_and_runs(plan: &ExecutionPlan) -> Vec<(f64, usize)> {
+        plan.segments
+            .iter()
+            .filter_map(|segment| match segment {
+                PlanSegment::Raster {
+                    scanlines,
+                    depth_pass: Some(_),
+                    ..
+                } => Some((
+                    scanlines
+                        .iter()
+                        .flat_map(|line| line.runs.iter())
+                        .map(|run| (run.end_x_mm - run.start_x_mm).abs())
+                        .sum(),
+                    scanlines.iter().map(|line| line.runs.len()).sum(),
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn with_test_cleanup(rs: &mut beambench_core::RasterSettings) {
+        rs.depth_cleanup = Some(beambench_core::DepthCleanup {
+            every_n_passes: 2,
+            line_interval_mm: 0.1,
+            ..Default::default()
+        });
+    }
+
+    #[test]
+    fn depth_passes_are_trimmed_by_the_sub_layer_dot_width() {
+        let plain = depth_project(depth_ramp_png(8, 8), (8, 8), with_test_cleanup);
+        let zero = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            with_test_cleanup(rs);
+            rs.dot_width_correction_mm = 0.0;
+        });
+        let trimmed = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            with_test_cleanup(rs);
+            rs.dot_width_correction_mm = 0.04;
+        });
+        let before = depth_burn_and_runs(&depth_plan(&plain).unwrap());
+        // Left at zero, the job is the one built before the setting was honoured.
+        assert_eq!(before, depth_burn_and_runs(&depth_plan(&zero).unwrap()));
+        let after = depth_burn_and_runs(&depth_plan(&trimmed).unwrap());
+        assert_eq!(before.len(), after.len());
+        assert!(before.len() > 4, "cleanup passes are part of the check");
+        // Every run of every pass, cleanup included, loses 0.02 mm at both ends.
+        for ((before, runs), (after, runs_after)) in before.iter().zip(&after) {
+            assert_eq!(runs, runs_after);
+            assert!(*runs > 0);
+            assert!((before - after - *runs as f64 * 0.04).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn the_machine_dot_width_adds_to_the_sub_layer_dot_width_on_depth_passes() {
+        let plain = depth_project(depth_ramp_png(8, 8), (8, 8), |_| {});
+        let project = depth_project(depth_ramp_png(8, 8), (8, 8), |rs| {
+            rs.dot_width_correction_mm = 0.04;
+        });
+        let mut input = default_plan_input().with_depth_map_output(crate::DepthMapOutput::Galvo);
+        let before = depth_burn_and_runs(&build_plan_with_input(&plain, &input).unwrap());
+        input.calibration.enable_dot_width = true;
+        input.calibration.dot_width_mm = 0.02;
+        let after = depth_burn_and_runs(&build_plan_with_input(&project, &input).unwrap());
+        assert_eq!(before.len(), after.len());
+        for ((before, runs), (after, _)) in before.iter().zip(&after) {
+            assert!((before - after - *runs as f64 * 0.06).abs() < 1e-9);
+        }
     }
 
     #[test]

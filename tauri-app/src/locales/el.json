@@ -2089,6 +2089,7 @@
       "overscan_mm": "Overscan",
       "bidirectional": "Διπλής κατεύθυνσης",
       "lines_per_inch": "Γραμμές ανά ίντσα",
+      "dot_width_correction": "Διόρθωση πλάτους κουκκίδας",
       "grouping": "Ομαδοποίηση",
       "group_all_shapes": "Γέμισμα όλων των σχημάτων μαζί",
       "group_groups_together": "Γέμισμα ομάδων μαζί",

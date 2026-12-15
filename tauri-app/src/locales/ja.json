@@ -2089,6 +2089,7 @@
       "overscan_mm": "オーバースキャン",
       "bidirectional": "双方向",
       "lines_per_inch": "1インチあたりのライン数",
+      "dot_width_correction": "ドット幅補正",
       "grouping": "グループ化",
       "group_all_shapes": "すべての図形を一度に塗りつぶす",
       "group_groups_together": "グループをまとめて塗りつぶす",

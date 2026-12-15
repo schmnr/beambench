@@ -2089,6 +2089,7 @@
       "overscan_mm": "Overscan",
       "bidirectional": "Dubbelriktad",
       "lines_per_inch": "Linjer per tum",
+      "dot_width_correction": "Punktbreddskorrigering",
       "grouping": "Gruppering",
       "group_all_shapes": "Fyll alla former samtidigt",
       "group_groups_together": "Fyll grupper tillsammans",

@@ -2089,6 +2089,7 @@
       "overscan_mm": "Overscan",
       "bidirectional": "Двунаправленно",
       "lines_per_inch": "Линий на дюйм",
+      "dot_width_correction": "Коррекция ширины точки",
       "grouping": "Группировка",
       "group_all_shapes": "Заполнить все формы сразу",
       "group_groups_together": "Заполнить группы вместе",

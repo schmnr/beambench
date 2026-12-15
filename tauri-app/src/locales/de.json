@@ -2089,6 +2089,7 @@
       "overscan_mm": "Overscan",
       "bidirectional": "Bidirektional",
       "lines_per_inch": "Linien pro Zoll",
+      "dot_width_correction": "Punktbreitenkorrektur",
       "grouping": "Gruppierung",
       "group_all_shapes": "Alle Formen auf einmal füllen",
       "group_groups_together": "Gruppen zusammen füllen",

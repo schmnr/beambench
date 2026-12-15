@@ -2089,6 +2089,7 @@
       "overscan_mm": "Overscan",
       "bidirectional": "Dvosmerno",
       "lines_per_inch": "Črt na palec",
+      "dot_width_correction": "Popravek širine pike",
       "grouping": "Združevanje",
       "group_all_shapes": "Zapolni vse oblike hkrati",
       "group_groups_together": "Zapolni skupine skupaj",

@@ -2089,6 +2089,7 @@
       "overscan_mm": "Overscan",
       "bidirectional": "Obousměrné",
       "lines_per_inch": "Čar na palec",
+      "dot_width_correction": "Korekce šířky bodu",
       "grouping": "Seskupení",
       "group_all_shapes": "Vyplnit všechny tvary najednou",
       "group_groups_together": "Vyplnit skupiny společně",

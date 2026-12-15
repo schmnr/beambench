@@ -2089,6 +2089,7 @@
       "overscan_mm": "오버스캔",
       "bidirectional": "양방향",
       "lines_per_inch": "인치당 라인",
+      "dot_width_correction": "도트 폭 보정",
       "grouping": "그룹화",
       "group_all_shapes": "모든 도형을 한 번에 채우기",
       "group_groups_together": "그룹을 함께 채우기",

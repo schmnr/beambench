@@ -2089,6 +2089,7 @@
       "overscan_mm": "Overscan",
       "bidirectional": "Kétirányú",
       "lines_per_inch": "Vonal/hüvelyk",
+      "dot_width_correction": "Pontszélesség-korrekció",
       "grouping": "Csoportosítás",
       "group_all_shapes": "Minden alakzat kitöltése egyszerre",
       "group_groups_together": "Csoportok kitöltése együtt",

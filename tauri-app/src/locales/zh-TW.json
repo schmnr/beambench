@@ -2089,6 +2089,7 @@
       "overscan_mm": "過掃",
       "bidirectional": "雙向",
       "lines_per_inch": "每英吋線數",
+      "dot_width_correction": "點寬校正",
       "grouping": "分組",
       "group_all_shapes": "一次填滿所有形狀",
       "group_groups_together": "一起填滿群組",

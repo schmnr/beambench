@@ -2089,6 +2089,7 @@
       "overscan_mm": "Overscan",
       "bidirectional": "Çift yönlü",
       "lines_per_inch": "İnç başına çizgi",
+      "dot_width_correction": "Nokta genişliği düzeltmesi",
       "grouping": "Gruplama",
       "group_all_shapes": "Tüm şekilleri bir kerede doldur",
       "group_groups_together": "Grupları birlikte doldur",

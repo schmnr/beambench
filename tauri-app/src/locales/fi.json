@@ -2089,6 +2089,7 @@
       "overscan_mm": "Overscan",
       "bidirectional": "Kaksisuuntainen",
       "lines_per_inch": "Viivoja tuumalla",
+      "dot_width_correction": "Pisteen leveyden korjaus",
       "grouping": "Ryhmittely",
       "group_all_shapes": "Täytä kaikki muodot kerralla",
       "group_groups_together": "Täytä ryhmät yhdessä",

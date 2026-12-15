@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Image sub-layers have a Dot width correction box. It shortens each
+  engraved line by the width of the beam so edges do not grow, and adds to
+  the Dot Width in Device Settings. 3D Sliced images now use it as well: a
+  3D Sliced sub-layer that already carried a dot width from a material
+  preset will engrave slightly narrower lines than before. Left at 0,
+  nothing changes.
 - Image and Fill sub-layers show the line spacing a second way under Line
   Interval: DPI for images, Lines per inch for fills. Type either one and the
   other follows, in mm and inch display alike. The Lines per inch box of

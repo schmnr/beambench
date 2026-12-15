@@ -154,6 +154,26 @@ describe('Raster block on a fill layer', () => {
     expect(within(raster()).queryByRole('spinbutton', { name: 'Lines per inch' })).toBeNull();
   });
 
+  it('Dot width correction is offered on image sub-layers only, 3D Sliced included', async () => {
+    await show(fillLayer);
+    expect(within(raster()).queryByRole('spinbutton', { name: 'Dot width correction (mm)' })).toBeNull();
+    resetDesignStores();
+    let update = await show(depthMapLayer);
+    const box = (unit = 'mm') => within(raster()).getByRole('spinbutton', { name: `Dot width correction (${unit})` });
+    expect(box()).toHaveValue(0);
+    type(box(), '0.025');
+    expect(lastPatch(update).raster_settings.dot_width_correction_mm).toBe(0.025);
+    type(box(), '5');
+    expect(lastPatch(update).raster_settings.dot_width_correction_mm).toBe(1);
+    resetDesignStores();
+    update = await show(withEntry(imageLayer, (e) => {
+      e.raster_settings = { ...e.raster_settings!, dot_width_correction_mm: 0.025 };
+    }), INCHES);
+    expect(box('in')).toHaveValue(0.00098);
+    type(box('in'), '0.002', 'enter');
+    expect(lastPatch(update).raster_settings.dot_width_correction_mm).toBeCloseTo(0.0508, 9);
+  });
+
   it('Scan Angle commits on blur and is held to 0..360', async () => {
     const update = await show(fillLayer);
     const field = screen.getByRole('spinbutton', { name: 'Scan Angle (°)' });

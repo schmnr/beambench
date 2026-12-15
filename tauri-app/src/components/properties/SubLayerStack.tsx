@@ -77,6 +77,8 @@ const MAX_GLOBAL_PASSES = 500;
 const MAX_SUB_LAYERS = 11;
 /** Mockup 5.2: the number box beside each core field label is 118 px wide. */
 const CORE_FIELD_WIDTH = 'w-[118px]';
+/** Largest dot width correction a sub-layer can ask for. */
+const MAX_DOT_WIDTH_CORRECTION_MM = 1;
 const SLIDER_STEP_ANY = 'any' as const;
 const GROUPING_OPTIONS = [
   { value: GROUP_ALL_SHAPES, labelKey: 'panels.sub_layer_stack.group_all_shapes' },
@@ -864,6 +866,26 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       min={0}
                       max={mmToDisplay(20, displayUnit)}
                       step={lengthStep(displayUnit, 0.1, 0.005)}
+                      inputWidthClassName={CORE_FIELD_WIDTH}
+                    />
+                    )}
+                    {entry.operation === OPERATION_IMAGE && (
+                    <NumberInput commit="blur"
+                      label={labelWithUnit(t('panels.sub_layer_stack.dot_width_correction'), lengthUnitLabel(displayUnit))}
+                      // A beam spot is a few hundredths of a millimetre, so
+                      // this shows the finer decimals Line Interval does.
+                      value={displayLineInterval(entry.raster_settings?.dot_width_correction_mm ?? 0, displayUnit)}
+                      onChange={(v) =>
+                        void updateCutEntry(layer.id, entry.id, {
+                          raster_settings: {
+                            ...(entry.raster_settings ?? defaultRasterSettings()),
+                            dot_width_correction_mm: lineIntervalToMm(v, displayUnit, 0, MAX_DOT_WIDTH_CORRECTION_MM),
+                          },
+                        })
+                      }
+                      min={0}
+                      max={displayLineInterval(MAX_DOT_WIDTH_CORRECTION_MM, displayUnit)}
+                      step={lengthStep(displayUnit, 0.005, 0.0002)}
                       inputWidthClassName={CORE_FIELD_WIDTH}
                     />
                     )}
