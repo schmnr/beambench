@@ -840,6 +840,7 @@ dependencies = [
  "beambench-streamer",
  "chrono",
  "dirs",
+ "flate2",
  "image",
  "keyring-core",
  "libc",

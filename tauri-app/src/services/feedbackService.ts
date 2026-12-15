@@ -48,6 +48,10 @@ export const feedbackService = {
     return invoke<SavedReport>('save_feedback_report', { input, path: selected });
   },
 
+  submitDiscoveryReport(input: FeedbackReportInput, attachment: string, nonce: string): Promise<SubmitFeedbackResponse> {
+    return invoke<SubmitFeedbackResponse>('submit_discovery_report', { input, attachment, nonce, consent: true });
+  },
+
   submitReport(input: FeedbackReportInput): Promise<SubmitFeedbackResponse> {
     return invoke<SubmitFeedbackResponse>('submit_feedback_report', { input });
   },

@@ -10,6 +10,7 @@ interface SentStepProps {
 
 export function SentStep({ onDone }: SentStepProps) {
   const { t } = useTranslation();
+  const sentWithBundle = useOnboardingStore((s) => s.sentWithBundle);
   const submittedReportId = useOnboardingStore((s) => s.submittedReportId);
   const savedReportPath = useOnboardingStore((s) => s.savedReportPath);
   const delivering = useOnboardingStore((s) => s.delivering);
@@ -26,6 +27,7 @@ export function SentStep({ onDone }: SentStepProps) {
             : t('dialog.onboarding.sent_network_only')}
       </p>
 
+      {sentWithBundle && <p role="status">{t('dialog.onboarding.evidence.bundleReceived')}</p>}
       {submittedReportId && (
         <div className="break-all rounded-bb-control border border-bb-border bg-bb-bg p-3 font-mono text-title text-bb-text">
           {submittedReportId}

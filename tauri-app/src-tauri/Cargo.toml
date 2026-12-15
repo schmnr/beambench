@@ -33,6 +33,7 @@ uuid = { workspace = true }
 chrono = { workspace = true }
 tokio = { workspace = true }
 image = { workspace = true }
+flate2 = "1"
 sha2 = "0.10"
 base64 = { workspace = true }
 dirs = { workspace = true }

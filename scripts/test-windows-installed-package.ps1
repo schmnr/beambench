@@ -24,6 +24,25 @@ if ($PSCmdlet.ParameterSetName -eq 'Installed') {
         throw "Installer failed with exit code $($setup.ExitCode)."
     }
     $desktop = Join-Path $install 'beambench-tauri.exe'
+    foreach($component in 'BeamBench-Discovery-Setup.exe','BeamBenchCapture.exe','BeamBench-Visible.exe','BeamBench-Observe.exe','beambench-cli.exe'){
+        $path = Join-Path $install $component
+        if (!(Test-Path -LiteralPath $path) -or (Get-AuthenticodeSignature -LiteralPath $path).Status -ne 'Valid'){
+            throw "Missing or unsigned wizard dependency $component"
+        }
+    }
+    $probe = Start-Process -FilePath (Join-Path $install 'BeamBench-Discovery-Setup.exe') -ArgumentList 'verify-files' -Wait -PassThru -WindowStyle Hidden
+    if ($probe.ExitCode) { throw 'Installed discovery dependencies do not match the signed desktop.' }
+    $setup = Join-Path $install 'BeamBench-Discovery-Setup.exe'
+    if ((Get-AuthenticodeSignature $setup).SignerCertificate.Subject -cne (Get-AuthenticodeSignature $desktop).SignerCertificate.Subject) {
+        throw 'Discovery setup and desktop publishers differ.'
+    }
+    if (!(Test-Path -LiteralPath 'C:\Program Files\USBPcap\USBPcapCMD.exe')) {
+        $fresh = Start-Process -FilePath $setup -ArgumentList 'probe 0000:0000' -Wait -PassThru -WindowStyle Hidden
+        if ($fresh.ExitCode -ne 10) { throw 'Missing USB driver was not detected on a clean installation.' }
+        if (Get-Service -Name BeamBenchCapture -ErrorAction SilentlyContinue) { throw 'Setup must not enroll a device during a status check.' }
+    }
+    & (Join-Path $install 'BeamBench-Visible.exe') test
+    if ($LASTEXITCODE) { throw 'Installed settings helper failed its self-test' }
 } else {
     # PR CI exercises the actual release binary without release-signing secrets.
     # The default installer path above still requires both signatures.

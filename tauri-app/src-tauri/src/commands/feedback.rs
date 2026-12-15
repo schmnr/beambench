@@ -37,7 +37,7 @@ pub fn preview_onboarding_report(
             .source_context
             .as_ref()
             .and_then(|c| c.feature.as_deref())
-            != Some("machine_onboarding")
+            .is_none_or(|v| !matches!(v, "machine_onboarding" | "first_use"))
     {
         return Err("Expected a laser onboarding report".into());
     }
@@ -99,6 +99,134 @@ pub async fn submit_feedback_report(
     Ok(result)
 }
 
+const UNCONFIRMED: &str = "Recording delivery could not be confirmed. Retry here or save locally.";
+const TOO_LARGE: &str = "Selected data is too large. Select fewer recordings or save locally.";
+
+fn pack_discovery(
+    report: serde_json::Value,
+    attachment: String,
+    nonce: String,
+    consent: bool,
+) -> Result<(Vec<u8>, String), String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+    if !consent
+        || nonce.len() != 64
+        || !nonce
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return Err("Recording consent required".into());
+    }
+    if attachment.len() > 64 * 1024 * 1024 {
+        return Err(TOO_LARGE.into());
+    }
+    let sha256 = format!("{:x}", Sha256::digest(attachment.as_bytes()));
+    let envelope=serde_json::to_vec(&serde_json::json!({
+ "report":report,"attachment":attachment,"consent":"send-selected-discovery-v1","nonce":nonce,"sha256":sha256
+ })).map_err(|_|UNCONFIRMED)?;
+    if envelope.len() > 64 * 1024 * 1024 {
+        return Err(TOO_LARGE.into());
+    }
+    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gzip.write_all(&envelope).map_err(|_| UNCONFIRMED)?;
+    let bytes = gzip.finish().map_err(|_| UNCONFIRMED)?;
+    if bytes.len() > 16 * 1024 * 1024 {
+        return Err(TOO_LARGE.into());
+    }
+    Ok((bytes, sha256))
+}
+
+fn verify_discovery(
+    receipt: serde_json::Value,
+    digest: &str,
+) -> Result<SubmitFeedbackResponse, String> {
+    let id = receipt["report_id"].as_str().ok_or(UNCONFIRMED)?;
+    if receipt["driver_sha256"].as_str() != Some(digest)
+        || id.len() != 34
+        || !id.starts_with("r-")
+        || !id[2..]
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
+        return Err(UNCONFIRMED.into());
+    }
+    Ok(SubmitFeedbackResponse {
+        report_id: id.to_string(),
+    })
+}
+
+#[tauri::command]
+pub async fn submit_discovery_report(
+    svc: State<'_, Arc<ServiceContext>>,
+    input: FeedbackReportInput,
+    attachment: String,
+    nonce: String,
+    consent: bool,
+) -> Result<SubmitFeedbackResponse, String> {
+    if !consent
+        || !input.source_context.as_ref().is_some_and(|ctx| {
+            ctx.source == "laser_onboarding" && ctx.feature.as_deref() == Some("machine_onboarding")
+        })
+    {
+        return Err("Expected an authorized discovery report".into());
+    }
+    let report = preview_onboarding_report(svc, input.clone())?;
+    let (bytes, digest) = tauri::async_runtime::spawn_blocking(move || {
+        pack_discovery(report, attachment, nonce, consent)
+    })
+    .await
+    .map_err(|_| UNCONFIRMED)??;
+    // Never forward recordings to a custom feedback URL or through a redirect.
+    let response = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(90))
+        .build()
+        .map_err(|_| UNCONFIRMED)?
+        .post("https://beambench.com/api/feedback/report/discovery")
+        .header(reqwest::header::CONTENT_TYPE, "application/gzip")
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|_| UNCONFIRMED)?;
+    if response.status() == reqwest::StatusCode::PAYLOAD_TOO_LARGE {
+        return Err(TOO_LARGE.into());
+    }
+    if !response.status().is_success() {
+        return Err(UNCONFIRMED.into());
+    }
+    let result = verify_discovery(response.json().await.map_err(|_| UNCONFIRMED)?, &digest)?;
+    if feedback::record_feedback_submission(&input, result.report_id.clone()).is_err() {
+        tracing::warn!("Could not record submitted report in local history");
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod discovery_delivery {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn requires_consent_and_exact_receipt() {
+        let nonce = "3".repeat(64);
+        let data = r#"{"model":"test µ"}"#;
+        assert!(pack_discovery(json!({}), data.into(), nonce.clone(), false).is_err());
+        let (bytes, digest) = pack_discovery(json!({}), data.into(), nonce, true).unwrap();
+        let env: serde_json::Value =
+            serde_json::from_reader(flate2::read::GzDecoder::new(bytes.as_slice())).unwrap();
+        assert_eq!(env["attachment"], data);
+        assert_eq!(env["sha256"], digest);
+        assert_eq!(env["consent"], "send-selected-discovery-v1");
+        let id = format!("r-{}", "a".repeat(32));
+        assert!(verify_discovery(json!({"report_id":id}), &digest).is_err());
+        assert!(
+            verify_discovery(json!({"report_id":id,"driver_sha256":"wrong"}), &digest).is_err()
+        );
+        assert!(verify_discovery(json!({"report_id":id,"driver_sha256":digest}), &digest).is_ok());
+    }
+}
+
 #[tauri::command]
 pub fn reveal_feedback_report(app: tauri::AppHandle, path: String) -> Result<(), String> {
     app.opener()
@@ -127,4 +255,72 @@ fn feedback_error_message(status: reqwest::StatusCode, text: &str) -> String {
         return format!("Report was rejected ({status}).");
     }
     "Beam Bench could not receive the report right now. Save the report to a file and try again later.".to_owned()
+}
+
+use beambench_service::job_diagnostics::{self, Observer};
+static OBSERVER: std::sync::Mutex<Option<(i64, Observer)>> = std::sync::Mutex::new(None);
+
+pub(super) fn start_job_diagnostics(start: Option<i64>) -> job_diagnostics::Guard {
+    let observation = start.map(|ms| (ms, Observer::default()));
+    let active = observation.as_ref().map(|(_, s)| s.clone());
+    if let Ok(mut slot) = OBSERVER.lock() {
+        *slot = observation;
+    }
+    job_diagnostics::scope(active)
+}
+
+// A session-wide log can include unrelated projects. Only return the selected job.
+#[tauri::command]
+pub fn first_use_console(
+    svc: State<'_, Arc<ServiceContext>>,
+    start_ms: i64,
+    end_ms: i64,
+) -> Result<serde_json::Value, String> {
+    let observer = OBSERVER.lock().ok().and_then(|mut s| {
+        if s.as_ref()?.0 != start_ms {
+            return None;
+        }
+        s.take().map(|(_, o)| o)
+    });
+    let Some(observer) = observer else {
+        return Ok(serde_json::Value::Null);
+    };
+    let mut entries = Vec::new();
+    for sample in observer.samples() {
+        let at = chrono::DateTime::<chrono::Utc>::from(sample.at);
+        if !(start_ms..=end_ms).contains(&at.timestamp_millis()) {
+            continue;
+        }
+        let bytes = sample.prefix[..sample.size.min(sample.prefix.len())]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        entries.push(
+            serde_json::json!({"timestamp":at,"direction":if sample.sent{"sent"}else{"received"},
+            "content":bytes,"size":sample.size,"channel":if sample.list{"list"}else{"control"}}),
+        );
+    }
+    let mut result = serde_json::json!({});
+    let guard = svc
+        .last_terminal_job
+        .lock()
+        .map_err(|_| "Job evidence unavailable")?;
+    if let Some(job) = guard.as_ref()
+        && let Ok(stamp) = chrono::DateTime::parse_from_rfc3339(&job.captured_at)
+        && (start_ms..=end_ms).contains(&stamp.timestamp_millis())
+    {
+        let captured = stamp.timestamp_millis();
+        if entries.is_empty() {
+            entries=job.job_console.iter().rev()
+                .filter(|e| (start_ms..=captured).contains(&e.timestamp.timestamp_millis()))
+                .take(200)
+                .map(|e|serde_json::json!({"timestamp":e.timestamp,"direction":e.direction,"content":e.content.chars().take(256).collect::<String>()}))
+                .collect();
+            entries.reverse();
+        }
+        result["runState"] = serde_json::json!(job.machine_run_state);
+        result["sessionState"] = serde_json::json!(job.session_state);
+    }
+    result["entries"] = serde_json::Value::Array(entries);
+    Ok(result)
 }

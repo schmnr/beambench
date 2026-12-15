@@ -82,6 +82,7 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController }: FoundS
   const rawDiff = useOnboardingStore((s) => s.rawDiff);
   const triage = useOnboardingStore((s) => s.triage);
   const excludedItemKeys = useOnboardingStore((s) => s.excludedItemKeys);
+  const manual = useOnboardingStore((s) => s.manualReport);
   const busy = useOnboardingStore((s) => s.busy);
   const probing = useOnboardingStore((s) => s.probing);
   const reset = useOnboardingStore((s) => s.reset);
@@ -160,6 +161,7 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController }: FoundS
             >
               {t('dialog.onboarding.scan_again_button')}
             </Button>
+            {!resumeLaser && <Button disabled={busy} onClick={manual}>{t('dialog.onboarding.evidence.manual')}</Button>}
           </div>
         </div>
       )}

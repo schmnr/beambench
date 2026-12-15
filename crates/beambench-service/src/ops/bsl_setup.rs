@@ -58,6 +58,29 @@ mod findings;
 #[cfg(target_os = "macos")]
 mod mac_source;
 mod native_reader;
+pub(crate) fn evidence_map(
+    g: &serde_json::Value,
+    grid: &Path,
+    setup: &beambench_galvo::bsl::calibration::CorrectionSetup,
+) -> Option<LensMap> {
+    native_reader::native_lens_map(g, grid, setup).ok()
+}
+pub(crate) fn evidence_camera(
+    root: &Path,
+) -> (
+    Option<BslHeightTableDraft>,
+    Option<BslCameraCalibrationDraft>,
+) {
+    (
+        factory_values::height_table(root).map(|v| v.1),
+        camera_calibration_in(root).map(|v| v.1),
+    )
+}
+
+/// Use only the built-in decoder on the bounded, isolated configuration snapshot.
+pub(crate) fn evidence_draft(root: &Path) -> ServiceResult<BslSetupDraft> {
+    factory_values::read_folder(root, &native_reader::NativeReader)
+}
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows_source;
 

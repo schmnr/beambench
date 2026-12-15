@@ -1,0 +1,626 @@
+//! Passive, single-device Windows USB capture. No device handle or controller commands.
+use super::*;
+use serde_json::Value;
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc;
+use std::thread;
+
+#[cfg(windows)]
+#[path = "capture_client.rs"]
+mod capture_client;
+#[cfg(windows)]
+#[path = "discovery_bridge.rs"]
+mod discovery_bridge;
+#[cfg(windows)]
+pub use discovery_bridge::run as discovery_session;
+
+const LIMIT: usize = 2 * 1024 * 1024;
+const CAP: &str = r"C:\Program Files\USBPcap\USBPcapCMD.exe";
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+static FINISH: AtomicBool = AtomicBool::new(false);
+
+/// Stop only the passive reader. Never signal the controller or the vendor application.
+pub fn finish_recording() -> bool {
+    if !ACTIVE.load(Ordering::Acquire) {
+        return false;
+    }
+    FINISH.store(true, Ordering::Release);
+    true
+}
+
+struct Lease;
+impl Drop for Lease {
+    fn drop(&mut self) {
+        ACTIVE.store(false, Ordering::Release);
+    }
+}
+
+fn selected(ctx: &ServiceContext, vid: u16, pid: u16) -> Result<(Uuid, UsbInstance), String> {
+    ensure_no_active_job(ctx).map_err(|e| e.to_string())?;
+    let guard = ctx
+        .onboarding_session
+        .lock()
+        .map_err(|_| "Session unavailable")?;
+    let s = guard.as_ref().ok_or("Scan the device first.")?;
+    let t = s.triage.as_ref().ok_or("Repeat the attached scan.")?;
+    let [d] = t.diff.usb_devices.as_slice() else {
+        return Err("Select only the laser USB device.".into());
+    };
+    let permitted = |class: u8| matches!(class, 2 | 7 | 10 | 255);
+    if (d.vendor_id, d.product_id) != (vid, pid)
+        || !(permitted(d.device_class) || matches!(d.device_class, 0 | 239))
+        || d.interfaces.iter().any(|i| !permitted(i.class))
+        || (d.interfaces.is_empty() && !permitted(d.device_class) && d.device_class != 0)
+    {
+        return Err("Unsupported or mixed USB class. Use manual evidence.".into());
+    }
+    let mut candidates = s
+        .usb_instances
+        .iter()
+        .filter(|i| (i.vendor, i.product) == (vid, pid));
+    let one = candidates.next().ok_or("Device missing.")?;
+    if candidates.next().is_some() {
+        return Err("Disconnect duplicate devices and repeat the scan.".into());
+    }
+    Ok((s.revision, one.clone()))
+}
+
+/// Status uses the enrolled SID and exact Windows USB instance. No capture occurs.
+#[cfg(windows)]
+pub fn laser_discovery(
+    ctx: &ServiceContext,
+    vid: u16,
+    pid: u16,
+    enable: bool,
+    update: bool,
+) -> Result<&'static str, String> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let target = selected(ctx, vid, pid)?;
+    if ACTIVE.swap(true, Ordering::AcqRel) {
+        return Err("A USB operation is already running.".into());
+    }
+    let _lease = Lease;
+    let app = std::env::current_exe().map_err(|_| "Missing desktop application.")?;
+    let setup = app.with_file_name("BeamBench-Discovery-Setup.exe");
+    if !setup.is_file() {
+        return Ok("missing");
+    }
+    // Hold a read-only share through validation and exit. Caller paths and options
+    // are never accepted from the webview.
+    let _lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&setup)
+        .map_err(|_| "Close any other setup window and retry.")?;
+    let valid = command(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")
+        .env("BB_DISCOVERY_SETUP", &setup)
+        .env("BB_DISCOVERY_DESKTOP", &app)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            r#"
+        $ErrorActionPreference='Stop'
+        $a=Get-AuthenticodeSignature -LiteralPath $env:BB_DISCOVERY_DESKTOP
+        $s=Get-AuthenticodeSignature -LiteralPath $env:BB_DISCOVERY_SETUP
+        if($a.Status -ne 'Valid' -or $s.Status -ne 'Valid' -or
+           $a.SignerCertificate.Subject -cne $s.SignerCertificate.Subject){exit 1}
+        exit 0"#,
+        ])
+        .status()
+        .is_ok_and(|s| s.success());
+    if !valid {
+        return Ok("unsigned");
+    }
+    if selected(ctx, vid, pid)? != target {
+        return Err("Selection changed. Scan again.".into());
+    }
+    let code = command(setup.to_str().ok_or("Invalid application folder.")?)
+        .arg(if enable && update {
+            "update"
+        } else if enable {
+            "enable"
+        } else {
+            "probe"
+        })
+        .arg(format!("{vid:04X}:{pid:04X}"))
+        .status()
+        .map_err(|_| "Discovery setup could not start.")?
+        .code();
+    Ok(match code {
+        Some(0) => "ready",
+        Some(10) => "driver",
+        Some(11) => "version",
+        Some(12) => "service",
+        Some(13) => "previous",
+        Some(14) => "different",
+        Some(15) => "restart",
+        Some(16) => "cancelled",
+        Some(17) => "manager",
+        Some(18) => "driverFailed",
+        Some(19) => "update",
+        _ => "failed",
+    })
+}
+
+fn command(path: &str) -> Command {
+    let mut cmd = Command::new(path);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+        // PowerShell 7 parents can export incompatible security and PnP modules.
+        if path.eq_ignore_ascii_case(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe") {
+            cmd.env(
+                "PSModulePath",
+                r"C:\Windows\System32\WindowsPowerShell\v1.0\Modules",
+            );
+        }
+    }
+    cmd
+}
+
+fn listing(path: &str, args: &[&str]) -> Result<String, String> {
+    let out = command(path)
+        .args(args)
+        .output()
+        .map_err(|_| "Windows USBPcap is unavailable. Import a recording or continue manually.")?;
+    if !out.status.success() {
+        return Err("Cannot establish a unique USB mapping. Use manual evidence.".into());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+fn resolve(expected: &UsbInstance) -> Result<(u16, u16), String> {
+    let devices = nusb::list_devices()
+        .wait()
+        .map_err(|_| "USB enumeration failed")?;
+    let mut current = devices
+        .filter(|i| i.vendor_id() == expected.vendor && i.product_id() == expected.product)
+        .map(|i| UsbInstance::from_info(&i));
+    if current.next().as_ref() != Some(expected) || current.next().is_some() {
+        return Err("Device changed. Scan again.".into());
+    }
+    let script = format!(
+        r#"$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+$all=@(Get-PnpDevice -PresentOnly)
+$g=@($all | Where-Object InstanceId -like 'USB\VID_{:04X}&PID_{:04X}\*')
+if($g.Count -ne 1 -or $g[0].Status -ne 'OK'){{exit 1}}
+$name=$g[0].FriendlyName
+if(!$name -or @($all | Where-Object FriendlyName -eq $name).Count -ne 1){{exit 1}}
+$ids=(Get-PnpDeviceProperty -InstanceId $g[0].InstanceId -KeyName DEVPKEY_Device_CompatibleIds).Data
+if(!($ids -match '^USB\\Class_(02|07|0A|FF)(&|$)')){{exit 1}}
+$name"#,
+        expected.vendor, expected.product
+    );
+    let name = listing(
+        r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+        &["-NoProfile", "-NonInteractive", "-Command", &script],
+    )?;
+    if name.is_empty() || name.contains(['{', '}', '\n', '\r', '�']) {
+        return Err("Device name unavailable.".into());
+    }
+    let hubs = listing(CAP, &["--extcap-interfaces"])?;
+    let mut matches = vec![];
+    for line in hubs.lines() {
+        let Some((value, _)) = line
+            .strip_prefix(r"interface {value=\\.\USBPcap")
+            .and_then(|s| s.split_once('}'))
+        else {
+            continue;
+        };
+        let Ok(bus) = value.parse::<u16>() else {
+            continue;
+        };
+        let iface = format!(r"\\.\USBPcap{bus}");
+        let config = listing(CAP, &["--extcap-interface", &iface, "--extcap-config"])?;
+        for row in config.lines() {
+            let Some((val, _)) = row
+                .strip_prefix("value {arg=99}{value=")
+                .and_then(|s| s.split_once('}'))
+            else {
+                continue;
+            };
+            if let Ok(addr @ 1..=127) = val.parse::<u16>()
+                && row.contains(&format!("{{display=[{addr}] {name}}}{{enabled=true}}"))
+            {
+                matches.push((bus, addr));
+            }
+        }
+    }
+    match matches.as_slice() {
+        [one] => Ok(*one),
+        _ => Err("No unique USBPcap target. Import a recording instead.".into()),
+    }
+}
+
+fn collect(
+    bus: u16,
+    addr: u16,
+    seconds: u64,
+    mut progress: impl FnMut(usize, usize, usize),
+) -> Result<Vec<u8>, String> {
+    let mut child = command(CAP)
+        .args([
+            "-d",
+            &format!(r"\\.\USBPcap{bus}"),
+            "--devices",
+            &addr.to_string(),
+            "-o",
+            "-",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "USBPcap failed to start.")?;
+    let mut pipe = child.stdout.take().expect("piped output");
+    let (tx, rx) = mpsc::sync_channel(8);
+    thread::spawn(move || {
+        let mut buf = [0; 16384];
+        while let Ok(n) = pipe.read(&mut buf) {
+            if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+    let mut data = Vec::new();
+    let mut pos = 24usize;
+    let (mut sent, mut received) = (0usize, 0usize);
+    let mut reported = None;
+    // Allow time to review Windows elevation. The capture clock starts with data.
+    let mut until = Instant::now() + Duration::from_secs(180);
+    let result = loop {
+        let now = Instant::now();
+        if now >= until || FINISH.load(Ordering::Acquire) {
+            break Ok(());
+        }
+        match rx.recv_timeout((until - now).min(Duration::from_millis(200))) {
+            Ok(chunk) => {
+                if data.len() <= 24 && data.len() + chunk.len() > 24 {
+                    until = Instant::now() + Duration::from_secs(seconds);
+                }
+                if data.len() + chunk.len() > LIMIT {
+                    break Err("Too much traffic. Leave the machine idle.");
+                }
+                data.extend(chunk);
+                while data.len() >= pos + 16 {
+                    let size =
+                        u32::from_le_bytes(data[pos + 8..pos + 12].try_into().unwrap()) as usize;
+                    let begin = pos + 16;
+                    if !(27..=LIMIT).contains(&size) || begin + size > data.len() {
+                        break;
+                    }
+                    let p = &data[begin..begin + size];
+                    let header = u16::from_le_bytes([p[0], p[1]]) as usize;
+                    if p[22] == 3 && header < size {
+                        if p[21] & 128 == 0 {
+                            sent += 1;
+                        } else {
+                            received += 1;
+                        }
+                    }
+                    pos = begin + size;
+                }
+                if reported.is_none_or(|t: Instant| t.elapsed() >= Duration::from_millis(450)) {
+                    progress(sent, received, data.len());
+                    reported = Some(Instant::now());
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => break Err("USBPcap ended early. Check access and try again."),
+        }
+    };
+    drop(rx);
+    drop(child.stdin.take());
+    let _ = child.kill();
+    let _ = child.wait();
+    result?;
+    if data.len() <= 24 {
+        return Err("No USB traffic arrived. Check Windows approval and the connection.".into());
+    }
+    Ok(data)
+}
+
+#[cfg(test)]
+fn decode(raw: &[u8], bus: u16, addr: u16, full: bool) -> Result<Value, String> {
+    parse_usb(raw, bus, addr, full, false)
+}
+fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Result<Value, String> {
+    let invalid = "Incomplete or mixed USB capture. No sample attached.";
+    if raw.len() < 24 || raw[..4] != [212, 195, 178, 161] || raw[20..24] != 249u32.to_le_bytes() {
+        return Err(invalid.into());
+    }
+    let mut rest = &raw[24..];
+    let mut start = None;
+    let mut elapsed = 0;
+    let mut rows = Vec::new();
+    let mut frames = Vec::new();
+    let mut previous: Option<&[u8]> = None;
+    let mut states = std::collections::BTreeMap::new();
+    let mut count = 0;
+    let mut total = 0;
+    let mut inbound = 0;
+    let mut seen = HashSet::new();
+    while !rest.is_empty() {
+        if rest.len() < 16 {
+            return Err(invalid.into());
+        }
+        let word = |i| u32::from_le_bytes(rest[i..i + 4].try_into().unwrap());
+        let size = word(8) as usize;
+        let stamp = word(0) as u64 * 1_000_000 + word(4) as u64;
+        if size < 27 || size != word(12) as usize || size > rest.len() - 16 {
+            return Err(invalid.into());
+        }
+        let p = &rest[16..16 + size];
+        rest = &rest[16 + size..];
+        let short = |i| u16::from_le_bytes([p[i], p[i + 1]]);
+        let h = short(0) as usize;
+        if h < 27
+            || h > size
+            || short(17) != bus
+            || short(19) != addr
+            || u32::from_le_bytes(p[23..27].try_into().unwrap()) as usize != size - h
+        {
+            return Err(invalid.into());
+        }
+        if p[22] != 3 || size == h {
+            continue;
+        }
+        let ep = p[21];
+        if p[10..14] != [0; 4] || p[16] != ep >> 7 || ep & 0x0f == 0 || ep & 0x70 != 0 {
+            return Err(invalid.into());
+        }
+        let ms = stamp
+            .checked_sub(*start.get_or_insert(stamp))
+            .ok_or(invalid)?
+            / 1000;
+        if ms < elapsed {
+            return Err(invalid.into());
+        }
+        elapsed = ms;
+        count += 1;
+        total += size - h;
+        inbound += usize::from(ep >> 7);
+        if full {
+            use std::fmt::Write;
+            if !unknown
+                && ep == 0x88
+                && let Some(request) = previous.take()
+                && let Some(state) = beambench_galvo::bsl::native::recorded_status(request, &p[h..])
+            {
+                *states.entry(state).or_insert(0usize) += 1;
+            }
+            previous = (ep == 6).then_some(&p[h..]);
+            if frames.len() >= 8192 {
+                return Err("Too many transfers. Try a shorter recording.".into());
+            }
+            let mut hex = String::with_capacity((size - h) * 2);
+            for b in &p[h..] {
+                write!(hex, "{b:02x}").unwrap();
+            }
+            frames.push(json!({"us": stamp-start.unwrap(), "endpoint":ep,
+                "direction": if ep & 128 == 0 {"out"} else {"in"}, "hex":hex}));
+        }
+        if rows.len() < 16 && (rows.len() < 6 || seen.insert((ep, size - h))) {
+            let preview = p[h..size.min(h + 32)]
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>();
+            rows.push(json!({"ms":ms,"endpoint":ep,"length":size-h,"preview":preview}));
+        }
+    }
+    if count == 0 {
+        return Err("No bulk data observed. Use the manual or import option.".into());
+    }
+    let mut result =
+        json!({"count":count,"inbound":inbound,"bytes":total,"elapsed":elapsed,"samples":rows});
+    if full {
+        result["localOriginUs"] = json!(start);
+        result["frames"] = Value::Array(frames);
+        if !states.is_empty() {
+            let accepted: usize = states
+                .iter()
+                .filter(|(state, _)| !matches!(**state, "unrecognized" | "unknown"))
+                .map(|(_, count)| *count)
+                .sum();
+            result["offlineCheck"] = json!({"reader":"bsl","accepted":accepted,"states":states,"version":beambench_buildinfo::APP_VERSION});
+        }
+    }
+    Ok(result)
+}
+
+/// Explicit local installation check. No fallback, file output or device commands.
+#[cfg(windows)]
+pub fn verify_capture_service(vendor: u16, product: u16) -> Result<(usize, usize), String> {
+    let (devices, instances) = enumerate_usb_devices().map_err(|_| "Cannot list USB devices.")?;
+    let valid = |class: u8| matches!(class, 2 | 7 | 10 | 255);
+    if !devices.iter().any(|d| {
+        d.vendor_id == vendor
+            && d.product_id == product
+            && d.interfaces.iter().all(|i| valid(i.class))
+    }) {
+        return Err("Device unavailable.".into());
+    }
+    let expected = instances
+        .iter()
+        .find(|d| d.vendor == vendor && d.product == product)
+        .ok_or("Device not found.")?;
+    let target = resolve(expected)?;
+    let raw = capture_client::collect(target.0, target.1, 6, |_, _, _| {})?
+        .ok_or("Service is not installed.")?;
+    if resolve(expected)? != target {
+        return Err("USB mapping changed.".into());
+    }
+    let data = parse_usb(&raw, target.0, target.1, true, true)?;
+    let incoming = data["inbound"].as_u64().ok_or("Bad count")? as usize;
+    let count = data["count"].as_u64().ok_or("Bad count")? as usize;
+    Ok((count - incoming, incoming))
+}
+
+pub fn capture(
+    ctx: &ServiceContext,
+    vid: u16,
+    pid: u16,
+    seconds: u64,
+    full: bool,
+    unknown: bool,
+    progress: impl FnMut(usize, usize, usize),
+) -> Result<Value, String> {
+    if !cfg!(windows) || !((1..=30).contains(&seconds) || (full && seconds == 120)) {
+        return Err("Live capture requires Windows and USBPcap.".into());
+    }
+    if ACTIVE.swap(true, Ordering::AcqRel) {
+        return Err("Another USB check is running.".into());
+    }
+    let _lease = Lease;
+    FINISH.store(false, Ordering::Release);
+    let target = selected(ctx, vid, pid)?;
+    let (bus, addr) = resolve(&target.1)?;
+    #[cfg(windows)]
+    let mut progress = progress;
+    #[cfg(windows)]
+    let data = match discovery_bridge::collect(bus, addr, seconds, &mut progress)? {
+        Some(data) => data,
+        None => collect(bus, addr, seconds, progress)?,
+    };
+    #[cfg(not(windows))]
+    let data = collect(bus, addr, seconds, progress)?;
+    if selected(ctx, vid, pid)? != target || resolve(&target.1)? != (bus, addr) {
+        return Err("The scan or mapping changed. Recording discarded.".into());
+    }
+    parse_usb(&data, bus, addr, full, unknown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> Vec<u8> {
+        let mut input = vec![0; 24];
+        input[..4].copy_from_slice(&[212, 195, 178, 161]);
+        input[20] = 249;
+        for i in 0..30 {
+            let mut p = vec![0; 16 + 27 + 48];
+            p[0] = i;
+            p[8] = 75;
+            p[12] = 75;
+            p[16] = 27;
+            p[33] = 4;
+            p[35] = 7;
+            p[37] = 2;
+            p[38] = 3;
+            p[39] = 48;
+            input.extend(p);
+        }
+        input
+    }
+    #[test]
+    fn bounded_samples() {
+        let sample = decode(&fixture(), 4, 7, false).unwrap();
+        assert_eq!(sample["count"], 30);
+        assert_eq!(sample["bytes"], 1440);
+        assert_eq!(sample["samples"][0]["preview"].as_str().unwrap().len(), 64);
+        assert!(sample["samples"].as_array().unwrap().len() <= 16);
+    }
+    #[test]
+    fn full_transfers_are_opt_in_and_preserve_direction_and_tail() {
+        let mut data = fixture();
+        let base = 24 + 16;
+        data[base + 16] = 1;
+        data[base + 21] = 130;
+        data[base + 74] = 0xab;
+        assert!(decode(&data, 4, 7, false).unwrap().get("frames").is_none());
+        let result = decode(&data, 4, 7, true).unwrap();
+        let frames = result["frames"].as_array().unwrap();
+        assert_eq!(frames.len(), 30);
+        assert_eq!(frames[0]["direction"], "in");
+        assert_eq!(frames[1]["direction"], "out");
+        assert_eq!(frames[1]["us"], 1_000_000);
+        let hex = frames[0]["hex"].as_str().unwrap();
+        assert_eq!(hex.len(), 96);
+        assert!(hex.ends_with("ab"));
+    }
+    #[test]
+    fn rejects_foreign_and_cut_packets() {
+        let mut data = fixture();
+        assert!(decode(&data, 4, 8, false).is_err());
+        data.pop();
+        assert!(decode(&data, 4, 7, false).is_err());
+    }
+    #[test]
+    fn rejects_bad_header_lengths_and_status() {
+        for index in [0, 20, 32, 36, 40, 50, 63] {
+            let mut data = fixture();
+            data[index] ^= 1;
+            assert!(decode(&data, 4, 7, false).is_err());
+        }
+    }
+    #[test]
+    #[ignore = "requires a selected local USB device and explicit live-test setup"]
+    fn fresh_usb() {
+        let id = std::env::var("BB_LOCAL_USB").unwrap();
+        let out = std::path::PathBuf::from(std::env::var("BB_OUT").unwrap());
+        let (devices, instances) = enumerate_usb_devices().unwrap();
+        let dev = devices
+            .iter()
+            .find(|d| format!("{:04x}:{:04x}", d.vendor_id, d.product_id) == id)
+            .unwrap();
+        std::fs::write(out.join("device.json"), serde_json::to_vec(dev).unwrap()).unwrap();
+        let expected = instances
+            .iter()
+            .find(|d| format!("{:04x}:{:04x}", d.vendor, d.product) == id)
+            .unwrap();
+        let target = resolve(expected).unwrap();
+        if std::env::var_os("BB_LOCAL_RECORD").is_some() {
+            let seconds = if std::env::var_os("BB_NORMAL_USE").is_some() {
+                120
+            } else if std::env::var_os("BB_SESSION").is_some() {
+                30
+            } else {
+                12
+            };
+            let raw = collect(target.0, target.1, seconds, |_, _, _| {}).unwrap();
+            assert_eq!(resolve(expected).unwrap(), target);
+            let mut sample = parse_usb(&raw, target.0, target.1, true, true).unwrap();
+            if let Ok(folder) = std::env::var("BB_SELECTED") {
+                super::super::actions::annotate(&mut sample, std::path::Path::new(&folder));
+            }
+            sample.as_object_mut().unwrap().remove("localOriginUs");
+            assert!(sample.get("offlineCheck").is_none());
+            std::fs::write(out.join("live.json"), serde_json::to_vec(&sample).unwrap()).unwrap();
+        }
+    }
+    #[test]
+    #[ignore = "requires a selected local USB device and explicit live-test setup"]
+    fn local_device() {
+        let id = std::env::var("BB_LOCAL_USB").unwrap();
+        let info = nusb::list_devices()
+            .wait()
+            .unwrap()
+            .find(|d| format!("{:04x}:{:04x}", d.vendor_id(), d.product_id()) == id)
+            .unwrap();
+        let expected = UsbInstance::from_info(&info);
+        let target = resolve(&expected).unwrap();
+        if std::env::var_os("BB_LOCAL_RECORD").is_some() {
+            let raw = collect(target.0, target.1, 6, |_, _, _| {}).unwrap();
+            assert_eq!(resolve(&expected).unwrap(), target);
+            let sample = decode(&raw, target.0, target.1, true).unwrap();
+            let frames = sample["frames"].as_array().unwrap();
+            assert_eq!(frames.len(), sample["count"].as_u64().unwrap() as usize);
+            assert_eq!(
+                frames
+                    .iter()
+                    .map(|f| f["hex"].as_str().unwrap().len() / 2)
+                    .sum::<usize>(),
+                sample["bytes"].as_u64().unwrap() as usize
+            );
+            println!(
+                "Transfers {} inbound {} bytes {}",
+                sample["count"], sample["inbound"], sample["bytes"]
+            );
+        }
+    }
+}

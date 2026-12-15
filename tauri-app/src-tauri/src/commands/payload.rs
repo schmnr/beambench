@@ -1,0 +1,396 @@
+//! Optional local driver evidence. Raw transfers never enter the feedback command.
+use beambench_service::{ServiceContext, ops::onboarding};
+use serde_json::{Value, json};
+use std::{
+    io::{Read, Seek, SeekFrom, Write},
+    net::{Ipv4Addr, SocketAddrV4},
+    process::{Command, Stdio},
+    sync::Arc,
+};
+use tauri::{Emitter, State};
+use tauri_plugin_dialog::DialogExt;
+
+const MAX: usize = 2 * 1024 * 1024;
+const BAD: &str = "Incomplete, mixed or unsupported capture. No payload attached.";
+const DRIVER: &str =
+    "Select the laser network adapter. Live network data needs Wireshark and Npcap for Windows.";
+const EMPTY: &str =
+    "No matching data recorded. Check the target and repeat after recording starts.";
+
+fn dumpcap() -> Command {
+    let mut c = Command::new(r"C:\Program Files\Wireshark\dumpcap.exe");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x08000000);
+    }
+    c
+}
+fn adapters() -> Result<Vec<(String, String)>, String> {
+    let output = dumpcap().arg("-D").output().map_err(|_| DRIVER)?;
+    let mut list = vec![];
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        if let Some((_, rest)) = line.split_once(". ")
+            && let Some((id, label)) = rest.split_once(' ')
+            && let Some(guid) = id
+                .strip_prefix(r"\Device\NPF_{")
+                .and_then(|s| s.strip_suffix('}'))
+            && guid.len() == 36
+            && guid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+        {
+            list.push((id.to_owned(), label.to_owned()));
+        }
+    }
+    if list.is_empty() {
+        return Err(DRIVER.into());
+    }
+    Ok(list)
+}
+#[tauri::command]
+pub async fn onboarding_adapters() -> Result<Vec<(String, String)>, String> {
+    tokio::task::spawn_blocking(adapters)
+        .await
+        .map_err(|_| DRIVER.to_owned())?
+}
+
+fn target(text: &str) -> Result<SocketAddrV4, String> {
+    text.parse::<SocketAddrV4>()
+        .ok()
+        .filter(|v| {
+            (v.ip().is_private() || v.ip().is_link_local())
+                && !matches!(v.ip().octets()[3], 0 | 255)
+                && v.port() != 0
+        })
+        .ok_or_else(|| "Enter the laser’s private IPv4 and service port.".into())
+}
+fn packet(data: &[u8], peer: SocketAddrV4) -> Result<Option<Value>, String> {
+    let word = |s: &[u8], i: usize| u16::from_be_bytes([s[i], s[i + 1]]);
+    if data.len() < 34 || word(data, 12) != 0x0800 {
+        return Err(BAD.into());
+    }
+    let ip = &data[14..];
+    let h = usize::from(ip[0] & 15) * 4;
+    let end = usize::from(word(ip, 2));
+    if ip[0] >> 4 != 4 || h < 20 || h + 8 > end || end > ip.len() || word(ip, 6) & 0x3fff != 0 {
+        return Err(BAD.into());
+    }
+    let p = &ip[h..end];
+    let addr = |i| Ipv4Addr::new(ip[i], ip[i + 1], ip[i + 2], ip[i + 3]);
+    let inbound = addr(12) == *peer.ip() && word(p, 0) == peer.port();
+    let outbound = addr(16) == *peer.ip() && word(p, 2) == peer.port();
+    if inbound == outbound {
+        return Err(BAD.into());
+    }
+    let (header, proto, seq) = match ip[9] {
+        6 if p.len() >= 20 && p[12] >> 4 >= 5 => (
+            usize::from(p[12] >> 4) * 4,
+            "TCP",
+            Some(u32::from_be_bytes(p[4..8].try_into().unwrap())),
+        ),
+        17 if usize::from(word(p, 4)) == p.len() => (8, "UDP", None),
+        _ => return Err(BAD.into()),
+    };
+    let payload = p.get(header..).ok_or(BAD)?;
+    if payload.is_empty() {
+        return Ok(None);
+    }
+    let mut hex = String::with_capacity(payload.len() * 2);
+    use std::fmt::Write;
+    for b in payload {
+        write!(hex, "{b:02x}").unwrap();
+    }
+    Ok(Some(
+        json!({"direction":if inbound{"in"}else{"out"},"protocol":proto,"seq":seq,
+        "stream":word(p,if inbound{2}else{0}),"hex":hex}),
+    ))
+}
+
+fn parse(mut raw: &[u8], peer: SocketAddrV4) -> Result<Value, String> {
+    let le = |b: &[u8]| u32::from_le_bytes(b[..4].try_into().unwrap());
+    if raw.len() < 24 || le(raw) != 0xa1b2c3d4 || le(&raw[20..]) != 1 {
+        return Err(BAD.into());
+    }
+    raw = &raw[24..];
+    let mut frames = Vec::new();
+    let mut start = None;
+    let mut streams = Vec::new();
+    while !raw.is_empty() {
+        if raw.len() < 16 || le(&raw[4..]) >= 1_000_000 {
+            return Err(BAD.into());
+        }
+        let stamp = u64::from(le(raw)) * 1_000_000 + u64::from(le(&raw[4..]));
+        let len = le(&raw[8..]) as usize;
+        if len > raw.len() - 16 || len != le(&raw[12..]) as usize {
+            return Err(BAD.into());
+        }
+        if let Some(mut f) = packet(&raw[16..16 + len], peer)? {
+            if frames.len() >= 8192 {
+                return Err(BAD.into());
+            }
+            let key = (f["protocol"].clone(), f["stream"].clone());
+            let index = streams.iter().position(|s| *s == key).unwrap_or_else(|| {
+                streams.push(key);
+                streams.len() - 1
+            });
+            f["stream"] = json!(index + 1);
+            f["us"] = json!(stamp.checked_sub(*start.get_or_insert(stamp)).ok_or(BAD)?);
+            frames.push(f);
+        }
+        raw = &raw[16 + len..];
+    }
+    if frames.is_empty() {
+        return Err(EMPTY.into());
+    }
+    Ok(json!(frames))
+}
+
+fn network(
+    window: &tauri::Window,
+    endpoint: &str,
+    adapter: &str,
+    seconds: u64,
+) -> Result<Value, String> {
+    let peer = target(endpoint)?;
+    if adapter == "offline" {
+        let Some(fp) = window
+            .dialog()
+            .file()
+            .add_filter("Classic Ethernet pcap", &["pcap", "cap"])
+            .blocking_pick_file()
+        else {
+            return Ok(Value::Null);
+        };
+        let mut buf = Vec::new();
+        std::fs::File::open(fp.into_path().map_err(|_| BAD)?)
+            .map_err(|_| BAD)?
+            .take(MAX as u64 + 1)
+            .read_to_end(&mut buf)
+            .map_err(|_| BAD)?;
+        if buf.len() > MAX {
+            return Err(BAD.into());
+        }
+        return parse(&buf, peer);
+    }
+    if !adapters()?.iter().any(|(id, _)| id == adapter) {
+        return Err(DRIVER.into());
+    }
+    let (ip, port) = (peer.ip(), peer.port());
+    let filter = format!(
+        "ip and (tcp or udp) and ((src host {ip} and src port {port}) or (dst host {ip} and dst port {port}))"
+    );
+    let mut child = dumpcap()
+        .args([
+            "-i",
+            adapter,
+            "-p",
+            "-P",
+            "-f",
+            &filter,
+            "-a",
+            &format!("duration:{seconds}"),
+            "-w",
+            "-",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .stdin(Stdio::null())
+        .spawn()
+        .map_err(|_| DRIVER)?;
+    let mut pipe = child.stdout.take().ok_or(DRIVER)?;
+    let mut buf = vec![0; 24];
+    let result = (|| -> Result<(), String> {
+        pipe.read_exact(&mut buf).map_err(|_| DRIVER)?;
+        let _ = window.emit("onboarding-recorder-ready", seconds);
+        pipe.take(MAX as u64 + 1)
+            .read_to_end(&mut buf)
+            .map_err(|_| BAD)?;
+        if buf.len() > MAX {
+            return Err("Too much traffic. Try a shorter recording.".into());
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait().map_err(|_| DRIVER)?;
+    result?;
+    if !status.success() {
+        return Err(BAD.into());
+    }
+    parse(&buf, peer)
+}
+
+fn tail(window: &tauri::Window, seconds: u64) -> Result<Value, String> {
+    let Some(path) = window
+        .dialog()
+        .file()
+        .add_filter("Single laser hex log", &["log", "csv", "txt"])
+        .blocking_pick_file()
+    else {
+        return Ok(Value::Null);
+    };
+    let path = path.into_path().map_err(|_| BAD)?;
+    if !path.is_file() {
+        return Err(BAD.into());
+    }
+    let mut file = std::fs::File::open(path).map_err(|_| BAD)?;
+    file.seek(SeekFrom::End(0)).map_err(|_| BAD)?;
+    let _ = window.emit("onboarding-recorder-ready", seconds);
+    std::thread::sleep(std::time::Duration::from_secs(seconds));
+    let mut data = String::new();
+    file.take(MAX as u64 + 1)
+        .read_to_string(&mut data)
+        .map_err(|_| BAD)?;
+    if data.len() > MAX {
+        return Err(BAD.into());
+    }
+    if data.trim().is_empty() {
+        return Err(EMPTY.into());
+    }
+    Ok(Value::String(data))
+}
+
+#[tauri::command]
+pub async fn onboarding_payload(
+    svc: State<'_, Arc<ServiceContext>>,
+    window: tauri::Window,
+    seconds: u64,
+    endpoint: Option<String>,
+    adapter: Option<String>,
+) -> Result<Value, String> {
+    let svc = Arc::clone(&svc);
+    tokio::task::spawn_blocking(move || {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.try_lock().map_err(|_| "Recorder busy.")?;
+        if !(1..=12).contains(&seconds) {
+            return Err(BAD.into());
+        }
+        onboarding::ensure_no_active_job(&svc).map_err(|e| e.to_string())?;
+        match (endpoint, adapter) {
+            (Some(ep), Some(id)) => network(&window, &ep, &id, seconds),
+            (None, None) => tail(&window, seconds),
+            _ => Err(BAD.into()),
+        }
+    })
+    .await
+    .map_err(|_| BAD.to_owned())?
+}
+
+#[tauri::command]
+pub async fn onboarding_settings(
+    svc: State<'_, Arc<ServiceContext>>,
+    window: tauri::Window,
+    suggest: bool,
+    unknown: Option<bool>,
+) -> Result<Option<Value>, String> {
+    let svc = Arc::clone(&svc);
+    tokio::task::spawn_blocking(move || {
+        let mut picker = window
+            .dialog()
+            .file()
+            .set_title("Choose the laser software or settings folder");
+        if let Some(dir) = onboarding::software::suggest() {
+            picker = picker.set_directory(dir);
+        } else if suggest
+            && !unknown.unwrap_or(false)
+            && let Ok(found) = beambench_service::ops::bsl_setup::discover_bsl_setup(&svc)
+            && let Some(item) = found.parameter_roots.first()
+        {
+            picker = picker.set_directory(&item.dir);
+        }
+        let Some(folder) = picker.blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let path = folder.into_path().map_err(|_| "Choose a local folder.")?;
+        if unknown.unwrap_or(false) {
+            onboarding::configuration::inspect_unknown(&path).map(Some)
+        } else {
+            onboarding::configuration::inspect(&path).map(Some)
+        }
+    })
+    .await
+    .map_err(|_| "Could not read these settings.".to_owned())?
+}
+
+#[tauri::command]
+pub async fn onboarding_save_payload(window: tauri::Window, trace: Value) -> Result<bool, String> {
+    tokio::task::spawn_blocking(move || {
+        let data = serde_json::to_vec_pretty(&trace).map_err(|_| BAD)?;
+        if data.len() > 24 * 1024 * 1024 || trace["schema"] != "beam-bench-transfers-v1" {
+            return Err(BAD.to_owned());
+        }
+        let Some(fp) = window
+            .dialog()
+            .file()
+            .set_file_name("laser-transfers.json")
+            .add_filter("Private laser recording", &["json"])
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = fp.into_path().map_err(|_| BAD)?;
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            return Err("Choose a new .json file.".into());
+        }
+        let mut file =
+            std::fs::File::create_new(path).map_err(|_| "Choose a new writable file name.")?;
+        file.write_all(&data)
+            .and_then(|_| file.sync_all())
+            .map_err(|_| "Could not finish saving the recording.")?;
+        Ok(true)
+    })
+    .await
+    .map_err(|_| BAD.to_owned())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture(incoming: bool, tcp: bool) -> Vec<u8> {
+        let mut raw = vec![0; 24];
+        raw[..4].copy_from_slice(&0xa1b2c3d4u32.to_le_bytes());
+        raw[20] = 1;
+        let h = if tcp { 20 } else { 8 };
+        let n = 34 + h + 3;
+        let mut rec = vec![0u8; 16 + n];
+        rec[8] = n as u8;
+        rec[12] = n as u8;
+        rec[28] = 8;
+        let ip = &mut rec[30..];
+        ip[0] = 0x45;
+        ip[3] = (20 + h + 3) as u8;
+        ip[9] = if tcp { 6 } else { 17 };
+        let i = if incoming { 12 } else { 16 };
+        ip[i..i + 4].copy_from_slice(&[192, 168, 1, 21]);
+        ip[if incoming { 21 } else { 23 }] = 99;
+        if tcp {
+            ip[32] = 0x50;
+            ip[27] = 14;
+        } else {
+            ip[25] = 11;
+        }
+        ip[20 + h..].copy_from_slice(&[0, 127, 255]);
+        raw.extend(rec);
+        raw
+    }
+    #[test]
+    fn directions_protocol_and_binary() {
+        let peer = target("192.168.1.21:99").unwrap();
+        for incoming in [true, false] {
+            for tcp in [true, false] {
+                let raw = fixture(incoming, tcp);
+                let f = &parse(&raw, peer).unwrap()[0];
+                assert_eq!(f["hex"], "007fff");
+                assert_eq!(f["direction"], if incoming { "in" } else { "out" });
+                assert_eq!(f["protocol"], if tcp { "TCP" } else { "UDP" });
+                if tcp {
+                    assert_eq!(f["seq"], 14);
+                }
+                assert!(parse(&raw[..raw.len() - 1], peer).is_err());
+                assert!(parse(&raw, target("192.168.1.22:99").unwrap()).is_err());
+            }
+        }
+        assert!(target("8.8.8.8:53").is_err());
+        assert!(target("192.168.1.21:0").is_err());
+    }
+}

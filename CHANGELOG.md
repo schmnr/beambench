@@ -65,6 +65,14 @@
 - Count parts now shows the laser time of the batch: the time the counted
   parts took and, with Parts wanted set, about how long the remaining parts
   will take. Time spent loading parts is not included. Reset clears it.
+- Send a discovery report and selected full recordings together with one click. Beam Bench verifies the upload receipt and keeps local export available.
+
+- Keep hubs and video devices out of automatic single-controller selection. Allow blind discovery before the scan and omit catalogue hints from blind reports and offline replay.
+- Clarify which laser data is sent to support and isolate the Windows signature check from incompatible PowerShell modules.
+
+- Add guided laser discovery on Windows with optional USB recording, a device-specific capture service, local evidence review and offline driver development reports.
+- Let owners opt in to reviewed experimental driver diagnostics and compare labeled settings across recordings.
+
 - Serial numbers can now step by themselves. Tools > Personalize Text has an
   "Advance after each completed job" tick box for Serial number and CSV
   text. The canvas and preview always show the value the next Start

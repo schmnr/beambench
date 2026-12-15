@@ -13,6 +13,7 @@
 //! light. Lists travel on a second pipe. The controller runs a list as it arrives, once it has been
 //! told that lists may run.
 
+pub mod diagnostics;
 use super::sdk::{BoardStatus, ListState, PortLevels, list_delay_chunks};
 use super::work_light::{self, BslWorkLight};
 use std::{io, time::Duration};
@@ -196,6 +197,20 @@ struct StatusReply {
     /// Goes up by one for every completion mark a list runs. It was 0 after
     /// power-on and one higher after each of three recorded jobs.
     mark_count: u8,
+}
+
+/// Offline recognition for owner-supplied recordings. No transport is opened.
+pub fn recorded_status(request: &[u8], reply: &[u8]) -> Option<&'static str> {
+    if request != STATUS_REQUEST {
+        return None;
+    }
+    Some(match StatusReply::parse(reply).map(|s| s.list_state()) {
+        None => "unrecognized",
+        Some(Ok(ListState::Idle)) => "idle",
+        Some(Ok(ListState::Running)) => "running",
+        Some(Ok(ListState::Paused)) => "paused",
+        Some(_) => "unknown",
+    })
 }
 
 impl StatusReply {
@@ -1049,6 +1064,7 @@ mod usb {
             self.sent = true;
             self.broken = true;
             self.link.write(Pipe::Control, frame)?;
+            super::diagnostics::observe(true, false, frame);
             self.broken = false;
             Ok(())
         }
@@ -1065,15 +1081,19 @@ mod usb {
                 return Err(timed_out());
             }
             let timeout = if self.sent { TIMEOUT } else { DRAIN_TIMEOUT };
-            self.link.read(Pipe::Control, timeout).inspect_err(|error| {
-                // Nothing to drain is the normal case. Anything else is a fault.
-                self.broken |= self.sent || error.kind() != io::ErrorKind::TimedOut;
-            })
+            self.link
+                .read(Pipe::Control, timeout)
+                .inspect(|data| super::diagnostics::observe(false, false, data))
+                .inspect_err(|error| {
+                    // Nothing to drain is the normal case. Anything else is a fault.
+                    self.broken |= self.sent || error.kind() != io::ErrorKind::TimedOut;
+                })
         }
 
         fn send_list(&mut self, transfer: &[u8]) -> io::Result<()> {
             self.broken = true;
             self.link.write(Pipe::List, transfer)?;
+            super::diagnostics::observe(true, true, transfer);
             self.broken = false;
             Ok(())
         }
@@ -1081,6 +1101,7 @@ mod usb {
         fn receive_list(&mut self) -> io::Result<Vec<u8>> {
             self.broken = true;
             let data = self.link.read(Pipe::List, TIMEOUT)?;
+            super::diagnostics::observe(false, true, &data);
             self.broken = false;
             Ok(data)
         }
@@ -1841,6 +1862,19 @@ mod tests {
         let board = status_with(&mut pipe).unwrap();
         assert_eq!(board.list_state, Some(ListState::Idle));
         assert_eq!(pipe.sent.len(), 1);
+    }
+
+    #[test]
+    fn recorded_status_uses_real_parser_without_a_device() {
+        assert_eq!(recorded_status(&STATUS_REQUEST, &IDLE), Some("idle"));
+        assert_eq!(
+            recorded_status(&STATUS_REQUEST, &IDLE[..38]),
+            Some("unrecognized")
+        );
+        assert_eq!(recorded_status(&[1, 2], &IDLE), None);
+        let mut unusual = IDLE;
+        unusual[10] = 9;
+        assert_eq!(recorded_status(&STATUS_REQUEST, &unusual), Some("unknown"));
     }
 
     #[test]

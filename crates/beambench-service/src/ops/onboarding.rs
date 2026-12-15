@@ -1,6 +1,11 @@
 //! Unsupported laser onboarding: read-only hardware snapshots, safe serial
 //! probing, remembered lasers, and compact onboarding report entries.
 
+pub mod actions;
+pub mod configuration;
+pub mod passive;
+pub mod software;
+
 use std::collections::HashSet;
 use std::net::Ipv4Addr;
 use std::sync::LazyLock;
@@ -228,7 +233,7 @@ fn lock_err(name: &str, err: impl std::fmt::Display) -> ServiceError {
     ServiceError::internal(format!("Failed to lock {name}: {err}"))
 }
 
-fn ensure_no_active_job(ctx: &ServiceContext) -> ServiceResult<()> {
+pub fn ensure_no_active_job(ctx: &ServiceContext) -> ServiceResult<()> {
     let has_job = ctx.job.lock().map_err(|e| lock_err("job", e))?.is_some();
     if has_job || ctx.job_tick_loop_running.load(Ordering::Relaxed) {
         return Err(ServiceError::machine(
@@ -283,6 +288,16 @@ pub fn capture_attached_and_triage_with(
     ctx: &ServiceContext,
     enumerator: &dyn HardwareEnumerator,
 ) -> ServiceResult<OnboardingTriageResult> {
+    capture_attached_for_discovery(ctx, enumerator, false)
+}
+
+/// Use the same physical and driver checks, but never expose catalogue matches
+/// or a remembered fingerprint during a blind discovery session.
+pub fn capture_attached_for_discovery(
+    ctx: &ServiceContext,
+    enumerator: &dyn HardwareEnumerator,
+    blind: bool,
+) -> ServiceResult<OnboardingTriageResult> {
     ensure_no_active_job(ctx)?;
     let (revision, before, skip_cameras, skip_network) = {
         let mut guard = ctx
@@ -310,7 +325,10 @@ pub fn capture_attached_and_triage_with(
         after.network_interfaces.clear();
     }
     let raw_diff = diff_snapshots(&before, &after);
-    let triage = classify_selection(&raw_diff, &raw_diff);
+    let mut triage = classify_selection(&raw_diff, &raw_diff);
+    if blind {
+        hide_controller_hints(&mut triage);
+    }
 
     let mut guard = ctx
         .onboarding_session
@@ -392,6 +410,13 @@ pub fn set_excluded_devices(
     }
 
     session.revision = Uuid::new_v4();
+    if session
+        .triage
+        .as_ref()
+        .is_some_and(|t| t.summary_code == BLIND_SCAN)
+    {
+        hide_controller_hints(&mut triage);
+    }
     session.excluded_item_keys = excluded;
     session.triage = Some(triage.clone());
     Ok(triage)
@@ -900,7 +925,7 @@ pub(super) fn scrub_text(raw: &str) -> String {
         .into_owned()
 }
 
-fn scrub_fields(value: &mut serde_json::Value) {
+pub(super) fn scrub_fields(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::String(s) => *s = scrub_text(s),
         serde_json::Value::Array(items) => items.iter_mut().for_each(scrub_fields),
@@ -1019,6 +1044,21 @@ pub fn format_log_entries(session: &OnboardingSessionState, ts: &str) -> Vec<Dia
     }
 
     entries
+}
+
+const BLIND_SCAN: &str = "onboarding.triage.blind_scan";
+
+fn hide_controller_hints(triage: &mut OnboardingTriageResult) {
+    triage.summary_code = BLIND_SCAN.into();
+    if triage.tier != OnboardingTier::NoDeviceDetected {
+        triage.tier = OnboardingTier::UnknownProtocol;
+    }
+    triage.matched_adapter = None;
+    triage.fingerprint = None;
+    triage.parsed_grbl_settings = None;
+    for device in &mut triage.diff.usb_devices {
+        device.known_hint = None;
+    }
 }
 
 fn classify_selection(filtered: &HardwareDiff, raw: &HardwareDiff) -> OnboardingTriageResult {
@@ -1873,6 +1913,28 @@ mod tests {
         let triage = capture_attached_and_triage_with(&ctx, &enumerator).unwrap();
         assert_eq!(triage.tier, OnboardingTier::NoDeviceDetected);
         assert!(triage.fingerprint.is_none());
+    }
+
+    #[test]
+    fn blind_scan_keeps_the_selection_but_hides_identifiers_after_filtering() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        let hub = sample_usb(0x1234, 0x1111, 9, "Hub", 1);
+        let mut controller = sample_usb(0x04b4, 0x1004, 255, "Controller", 2);
+        controller.known_hint = Some("bsl".into());
+        let after = HardwareSnapshot {
+            usb_devices: vec![hub.clone(), controller],
+            ..Default::default()
+        };
+        let en = FixedEnumerator::new([HardwareSnapshot::default(), after]);
+        capture_baseline_with(&ctx, &en).unwrap();
+        let first = capture_attached_for_discovery(&ctx, &en, true).unwrap();
+        let filtered = set_excluded_devices(&ctx, vec![hub.item_key()]).unwrap();
+        assert_eq!(filtered.diff.usb_devices.len(), 1);
+        for t in [first, filtered] {
+            assert_eq!(t.tier, OnboardingTier::UnknownProtocol);
+            assert!(t.fingerprint.is_none() && t.matched_adapter.is_none());
+            assert!(t.diff.usb_devices.iter().all(|d| d.known_hint.is_none()));
+        }
     }
 
     #[test]

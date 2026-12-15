@@ -64,7 +64,7 @@ pub fn measure_spot(table: &Path, camera_id: &str) -> Result<spot::FocusSpot, St
     )
 }
 
-fn parse_points(text: &str) -> Result<Vec<[f64; 3]>, String> {
+pub(crate) fn parse_points(text: &str) -> Result<Vec<[f64; 3]>, String> {
     let mut in_table = false;
     let mut count = None;
     let mut points = BTreeMap::new();

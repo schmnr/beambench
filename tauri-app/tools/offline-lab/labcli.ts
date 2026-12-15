@@ -1,0 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { specification,read,compare,checkPlans } from './labmain';
+const load=(p:string)=>JSON.parse(readFileSync(p,'utf8'));
+const args=process.argv.slice(2);
+const [path,other]=args.filter(x=>!x.startsWith('--'));
+if(!path)throw Error('Usage: node regression.cjs training.json [comparison.json] [--plan=plan.json] [--strict] [--context] [--spec]');
+const data=load(path);
+const a=read(data);
+const cross=other && other!=='--strict'?compare(data,load(other)):undefined;
+const tests=(cross?.tests??a.study.tests).filter(x=>!x.duplicate);
+const exact=tests.length>0&&tests.every(t=>t.pairs>0&&t.exact===t.pairs&&!t.unpaired);
+const contextual=tests.length>0&&tests.every(t=>t.pairs>0&&t.contextExact===t.pairs&&!t.unpaired);
+const plan=args.find(arg=>arg.startsWith('--plan='));
+const measurements=plan?checkPlans(a.captures,load(plan.slice(7))):undefined;
+if(args.includes('--spec'))specification(a).then(text=>console.log(text));
+else console.log(JSON.stringify({discovery:a.study.discovery,emission:a.study.emission,measurements,exact,contextual,training:a.study.training,tests,stateStudy:cross?.stateStudy??a.study.stateStudy,format:a.study.format,sameFirmware:cross?.sameFirmware},null,2));
+if(args.includes('--strict')&&!(args.includes('--context')?contextual:exact))process.exitCode=1;

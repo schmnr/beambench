@@ -675,12 +675,14 @@ pub async fn start_job(
     svc: State<'_, Arc<ServiceContext>>,
     job_options: Option<SessionJobOptions>,
     allow_advisories: Option<bool>,
+    diagnostic_ms: Option<i64>,
 ) -> Result<JobProgress, String> {
     let svc = svc.inner().clone();
     let tick_svc = svc.clone();
     let options = job_options.unwrap_or_default();
     let allow_advisories = allow_advisories.unwrap_or(false);
     let progress = tauri::async_runtime::spawn_blocking(move || {
+        let _scope = super::feedback::start_job_diagnostics(diagnostic_ms);
         machine::start_job_with_options_confirming_advisories(&svc, &options, allow_advisories)
             .map_err(String::from)
     })

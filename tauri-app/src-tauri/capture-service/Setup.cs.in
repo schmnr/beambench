@@ -1,0 +1,228 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Diagnostics;
+using System.ServiceProcess;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Security.Cryptography;
+using System.Windows.Forms;
+using System.Text.RegularExpressions;
+using System.Management;
+using System.Linq;
+using System.Text;
+
+class Setup {
+    const string Root=@"C:\Program Files\BeamBench Capture";
+    const string Svc="BeamBenchCapture";
+    const string Tool=@"C:\Program Files\USBPcap\USBPcapCMD.exe";
+    const string ToolHash="HASH_USBPCAP";
+    static readonly string[] Files={"BeamBenchCapture.exe","BeamBench-Discovery.exe","BeamBench-Observe.exe","beambench-cli.exe","BeamBench-Visible.exe"};
+    static readonly string[] Hashes={"HASH_SERVICE","HASH_APP","HASH_OBSERVER","HASH_CLI","HASH_VISIBLE"};
+    static readonly string Source=Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+    static void Check(bool ok,string error){if(!ok)throw new InvalidOperationException(error);}
+    static string Digest(string f){
+        using(var sha=SHA256.Create())using(var h=File.OpenRead(f))
+            return BitConverter.ToString(sha.ComputeHash(h)).Replace("-","");
+    }
+    static bool Registered(){
+        return ServiceController.GetServices().Any(s=>String.Equals(s.ServiceName,Svc,StringComparison.OrdinalIgnoreCase));
+    }
+    static void Sc(string args){
+        var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"sc.exe"),args);
+        info.CreateNoWindow=true;info.UseShellExecute=false;info.WorkingDirectory=Environment.SystemDirectory;
+        using(var p=Process.Start(info)){
+            Check(p.WaitForExit(15000)&&p.ExitCode==0,"Service registration failed at "+args.Split(' ')[0]+".");
+        }
+    }
+    static string Instance(string pair){
+        Check(Regex.IsMatch(pair,@"\A[0-9A-F]{4}:[0-9A-F]{4}\z"),"Expected USB VID:PID.");
+        string match=@"USB\VID_"+pair.Substring(0,4)+"&PID_"+pair.Substring(5)+@"\";
+        string result=null;
+        using(var q=new ManagementObjectSearcher("SELECT DeviceID,Status,CompatibleID FROM Win32_PnPEntity WHERE Present=True"))
+        using(var rows=q.Get())foreach(ManagementObject row in rows){
+            string id=(string)row["DeviceID"];
+            if(id==null||!id.StartsWith(match,StringComparison.OrdinalIgnoreCase))continue;
+            Check(result==null,"Disconnect duplicate devices before installing.");
+            var ids=(string[])row["CompatibleID"];
+            Check((string)row["Status"]=="OK"&&ids!=null&&Array.Exists(ids,v=>Regex.IsMatch(v,@"^USB\\Class_(02|07|0A|FF)(&|$)",RegexOptions.IgnoreCase)),"Unsupported or unavailable device.");
+            Check(!id.Contains("\n")&&!id.Contains("\r"),"Invalid device instance.");
+            result=id;
+        }
+        Check(result!=null,"Selected USB device missing.");return result;
+    }
+    // All actions are local and interactive. No config or transfer data is sent.
+    static string SourceFile(int i){
+        string file=Path.Combine(Source,Files[i]);
+        if(i==1&&!File.Exists(file))return Path.Combine(Source,"beambench-tauri.exe");
+        return file;
+    }
+    static readonly long Release=RELEASE_SEQUENCE;
+    static string VersionPath {get{return Path.Combine(Root,"release.txt");}}
+    static bool SafeFolder(){
+        if((File.GetAttributes(Root)&FileAttributes.ReparsePoint)!=0)return false;
+        var acl=Directory.GetAccessControl(Root);
+        var owner=acl.GetOwner(typeof(SecurityIdentifier)).Value;
+        if(owner!="S-1-5-32-544"&&owner!="S-1-5-18")return false;
+        foreach(FileSystemAccessRule rule in acl.GetAccessRules(true,true,typeof(SecurityIdentifier))){
+            var identity=rule.IdentityReference.Value;
+            if(rule.AccessControlType==AccessControlType.Allow&&identity!="S-1-5-18"&&identity!="S-1-5-32-544"&&
+                (rule.FileSystemRights&~(FileSystemRights.ReadAndExecute|FileSystemRights.Synchronize))!=0)return false;
+        }
+        return acl.AreAccessRulesProtected;
+    }
+    static int Probe(string pair,string sid){
+        if(!File.Exists(Tool))return 10;
+        if(Digest(Tool)!=ToolHash)return 11;
+        if(!Registered())return Directory.Exists(Root)?13:12;
+        string path=Path.Combine(Root,"device.txt");
+        if(!File.Exists(path))return 13;
+        var lines=File.ReadAllLines(path);
+        if(lines.Length!=4||lines[0]!=sid||lines[1]!=Instance(pair))return 14;
+        if(lines[3]!=ToolHash||!SafeFolder())return 13;
+        long prior=File.Exists(VersionPath)?long.Parse(File.ReadAllText(VersionPath)):0;
+        if(lines[2]!=Hashes[1]){
+            if(Release<=prior||Digest(Path.Combine(Root,Files[1]))!=lines[2])return 13;
+            return 19;
+        }
+        if(Digest(Path.Combine(Root,Files[0]))!=Hashes[0]||
+           Digest(Path.Combine(Root,Files[1]))!=Hashes[1]||Digest(SourceFile(1))!=Hashes[1])return 13;
+        return Driver.NeedsRestart()?15:0;
+    }
+    static void Refresh(string pair,string sid){
+        Verify();
+        Check(Probe(pair,sid)==19,"Update unavailable.");
+        using(var service=new ServiceController(Svc))
+            Check(service.Status==ServiceControllerStatus.Stopped,"Finish recording first.");
+        var lines=File.ReadAllLines(Path.Combine(Root,"device.txt"));
+        Check(lines[0]==sid&&lines[1]==Instance(pair),"Enrollment changed.");
+        lines[2]=Hashes[1];
+        var names=Files.Concat(new[]{"release.txt","device.txt"}).ToArray();
+        EnrollmentFiles.Refresh(Root,names,(i,path)=>{
+            if(i<Files.Length){
+                using(var src=File.OpenRead(SourceFile(i)))
+                using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write))src.CopyTo(output);
+                Check(Digest(path)==Hashes[i],"Staged package mismatch.");
+            }else if(names[i]=="release.txt")File.WriteAllText(path,Release.ToString());
+            else File.WriteAllLines(path,lines,new UTF8Encoding(false));
+        });
+    }
+    static int Enable(string pair,string sid){
+        Instance(pair);
+        return Driver.Enable(
+            ()=>Probe(pair,sid),
+            ()=>Registered()||Directory.Exists(Root),
+            VerifyFiles, Driver.Install, Driver.RememberInstall,
+            ()=>{Verify(); Instance(pair); return Elevate("install "+pair+" "+sid);}
+        );
+    }
+    static void Verify(){
+        Check(File.Exists(Tool)&&Digest(Tool)==ToolHash,"Install the tested USBPcap distribution in Program Files before enabling USB capture. Other wizard features work without it.");
+        VerifyFiles();
+    }
+    static void VerifyFiles(){
+        for(int i=0;i<Files.Length;i++)Check(Digest(SourceFile(i))==Hashes[i],"Package mismatch: "+Files[i]);
+    }
+    static void Install(string pair,string account){
+        var sid=new SecurityIdentifier(account);
+        Check(sid.IsAccountSid()&&sid.Value==account,"Expected a local user SID.");
+        Check(!Directory.Exists(Root)&&!Registered(),"Remove the existing installation first.");
+        Verify();
+        string id=Instance(pair);
+        var acl=new DirectorySecurity();
+        acl.SetSecurityDescriptorSddlForm("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;"+account+")");
+        Directory.CreateDirectory(Root,acl);
+        bool created=false;
+        try{
+            Check((File.GetAttributes(Root)&FileAttributes.ReparsePoint)==0,"Invalid installation directory.");
+            for(int i=0;i<Files.Length;i++){
+                string dest=Path.Combine(Root,Files[i]);
+                using(var src=File.OpenRead(SourceFile(i)))
+                using(var output=new FileStream(dest,FileMode.CreateNew,FileAccess.Write))src.CopyTo(output);
+                Check(Digest(dest)==Hashes[i],"Installed file mismatch.");
+            }
+            File.WriteAllLines(Path.Combine(Root,"device.txt"),new[]{account,id,Hashes[1],ToolHash},new UTF8Encoding(false));
+            File.WriteAllText(VersionPath,Release.ToString());
+            string binary=Path.Combine(Root,Files[0]);
+            Sc("create "+Svc+" binPath= \"\\\""+binary+"\\\"\" start= demand type= own DisplayName= \"BeamBench USB Capture\"");
+            created=true;
+            Sc("description "+Svc+" \"BeamBench local USB recording. Manual start, one enrolled device, no automatic capture.\"");
+            Sc("sdset "+Svc+" \"D:(D;;RP;;;NU)(A;;GA;;;SY)(A;;GA;;;BA)(A;;LCRP;;;"+account+")\"");
+        }catch{
+            if(created)Sc("delete "+Svc);
+            Clean();
+            throw;
+        }
+    }
+    static void Clean(){
+        if(!Directory.Exists(Root))return;
+        Check((File.GetAttributes(Root)&FileAttributes.ReparsePoint)==0,"Unexpected directory.");
+        foreach(string name in Files.Concat(new[]{"device.txt","release.txt"})){
+            string f=Path.Combine(Root,name);
+            if(File.Exists(f))File.Delete(f);
+        }
+        if(!Directory.EnumerateFileSystemEntries(Root).Any())Directory.Delete(Root,false);
+    }
+    static void Remove(){
+        Check(Directory.Exists(Root)&&File.Exists(Path.Combine(Root,"device.txt")),"Service installation not found.");
+        if(Registered()){
+            using(var s=new ServiceController(Svc)){
+                if(s.Status!=ServiceControllerStatus.Stopped){
+                    s.Stop();s.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(10));
+                }
+            }
+            Sc("delete "+Svc);
+        }
+        Clean();
+    }
+    static int Elevate(string command){
+        var p=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,command);
+        p.UseShellExecute=true;p.Verb="runas";p.WorkingDirectory=Source;
+        using(var child=Process.Start(p)){child.WaitForExit();return child.ExitCode;}
+    }
+    [STAThread]
+    public static int Main(string[] args){
+        bool ui=args.Length==0;
+        try{
+            var current=WindowsIdentity.GetCurrent();
+            bool admin=new WindowsPrincipal(current).IsInRole(WindowsBuiltInRole.Administrator);
+            if(args.Length==1&&args[0]=="verify-files"){VerifyFiles();return 0;}
+            if(args.Length==2&&args[0]=="probe")return Probe(args[1],current.User.Value);
+            if(args.Length==3&&args[0]=="refresh"&&admin){Refresh(args[1],args[2]);return 0;}
+            if(args.Length==2&&args[0]=="update"){
+                Check(!admin&&Probe(args[1],current.User.Value)==19,"No matching enrollment.");
+                Verify();
+                int resultCode=Elevate("refresh "+args[1]+" "+current.User.Value);
+                return resultCode==0?Probe(args[1],current.User.Value):resultCode;
+            }
+            if(args.Length==2&&args[0]=="enable"){
+                Check(!admin,"Use the standard desktop session.");
+                return Enable(args[1],current.User.Value);
+            }
+            if(args.Length==1&&args[0]=="verify"){Verify();return 0;}
+            if(args.Length==1&&args[0]=="remove"&&admin){Remove();return 0;}
+            if(args.Length==3&&args[0]=="install"&&admin){Install(args[1],args[2]);return 0;}
+            if(args.Length==2&&args[0]=="enroll"){
+                Check(!admin,"Enroll from your standard session.");
+                Verify();Instance(args[1]);
+                return Elevate("install "+args[1]+" "+current.User.Value);
+            }
+            Check(ui,"Invalid setup options or elevation missing.");
+            if(Registered()){
+                if(MessageBox.Show("Remove the BeamBench capture service and installed wizard? Close the wizard first.","BeamBench Capture",MessageBoxButtons.YesNo)==DialogResult.Yes)return Elevate("remove");
+                return 0;
+            }
+            var pair=Microsoft.VisualBasic.Interaction.InputBox("Type the USB vendor and product IDs shown in the wizard, for example 04B4:1004. Setup enrolls only that connected device for this account. The service starts only for recording.","BeamBench Capture").Trim().ToUpperInvariant();
+            if(pair=="")return 0;
+            Verify();Instance(pair);
+            int result=Elevate("install "+pair+" "+current.User.Value);
+            if(result==0)MessageBox.Show("Installed. Open BeamBench-Discovery.exe in "+Root+". Run Setup again to remove.","BeamBench Capture");
+            return result;
+        }catch(System.ComponentModel.Win32Exception e){if(ui)MessageBox.Show(e.Message);return e.NativeErrorCode==1223?16:1;}
+        catch(Exception e){
+            if(ui)MessageBox.Show(e.Message,"BeamBench Capture",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            else Console.Error.WriteLine(e.Message);
+            return 1;
+        }
+    }
+}
