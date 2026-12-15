@@ -38,48 +38,65 @@ const draft: G3SetupDraft = {
   warnings: ['A made-up warning from the reader.'],
 };
 
-function show(candidates: G3SetupCandidates) {
+function show(candidates: G3SetupCandidates, presetName?: string) {
   vi.mocked(machineService.discoverG3Setup).mockResolvedValue(candidates);
   useMachineStore.setState({ adoptG3Machine });
-  render(<G3Setup onClose={onClose} />);
+  render(<G3Setup onClose={onClose} presetName={presetName} />);
 }
 
-it('adds a named status-only G3 where this computer cannot import or run jobs', async () => {
+const nameValue = () => (screen.getByLabelText('Name') as HTMLInputElement).value;
+
+it('adds a named status-only laser where this computer cannot import or run jobs', async () => {
   vi.mocked(machineService.addBasicG3).mockResolvedValue(saved);
   show(nothing);
+  expect(screen.getByRole('heading', { name: 'Set up galvo laser' })).toBeTruthy();
   expect(screen.getByRole('status').textContent).toBe('Looking on this computer...');
   expect(await screen.findByText(/connect to the G3 for status only/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bench G3' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add Gweike G3 (status only)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add laser (status only)' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('Bench G3', false);
   expect(adoptG3Machine).toHaveBeenCalledExactlyOnceWith(saved);
   expect(machineService.applyG3Import).not.toHaveBeenCalled();
 });
 
-it('saves another laser with the same board as one, under its own suggested name', async () => {
-  vi.mocked(machineService.addBasicG3).mockResolvedValue(saved);
+it('asks no question about which laser this is', async () => {
   show(nothing);
-  const other = await screen.findByRole('checkbox', { name: 'This is a different laser with the same board (Experimental)' });
+  expect(await screen.findByLabelText('Name')).toBeTruthy();
+  expect(screen.queryByRole('checkbox')).toBeNull();
   expect(screen.queryByText(/has been run on a Gweike G3 only/)).toBeNull();
-  fireEvent.click(other);
-  expect(screen.getByText(/has been run on a Gweike G3 only.*use Help > Report a Bug\./)).toBeTruthy();
-  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('BSL galvo laser');
-  // Unticking it brings the G3 back, name included.
-  fireEvent.click(other);
-  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Gweike G3');
-  fireEvent.click(other);
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('BSL galvo laser', true);
+  expect(nameValue()).toBe('Galvo laser');
 });
 
-it('keeps a name the owner typed when the laser choice changes', async () => {
-  show(nothing);
-  const other = await screen.findByRole('checkbox', { name: /different laser/ });
-  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Shop laser' } });
-  fireEvent.click(other);
-  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Shop laser');
+it('saves a laser chosen from the presets as another laser, under that name', async () => {
+  vi.mocked(machineService.addBasicG3).mockResolvedValue(saved);
+  show(nothing, 'ACMER PM');
+  expect(await screen.findByText(/has been run on a Gweike G3 only.*use Help > Report a Bug\./)).toBeTruthy();
+  expect(nameValue()).toBe('ACMER PM');
+  fireEvent.click(screen.getByRole('button', { name: 'Add laser (status only)' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('ACMER PM', true);
+});
+
+it('keeps the preset name and saves another laser even when the settings have two sources', async () => {
+  vi.mocked(machineService.readG3FromBoard).mockResolvedValue(draft);
+  vi.mocked(machineService.applyG3Import).mockResolvedValue(saved);
+  show({ ...nothing, board_read_supported: true }, 'ACMER PM');
+  expect(await screen.findByTestId('g3-setup-values')).toBeTruthy();
+  expect(nameValue()).toBe('ACMER PM');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(machineService.applyG3Import).toHaveBeenCalledExactlyOnceWith(draft, 'ACMER PM', true);
+});
+
+it('keeps a name the owner typed while the laser was being read', async () => {
+  let finish: (value: G3SetupDraft) => void = () => {};
+  vi.mocked(machineService.readG3FromBoard).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  show({ ...nothing, board_read_supported: true });
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Shop laser' } });
+  finish(draft);
+  expect(await screen.findByTestId('g3-setup-values')).toBeTruthy();
+  expect(nameValue()).toBe('Shop laser');
 });
 
 it('shows what it read from the laser and saves it as a machine', async () => {
@@ -103,6 +120,9 @@ it('shows what it read from the laser and saves it as a machine', async () => {
   expect(values.textContent).toContain('Source switchOutput 5');
   expect(screen.getByText('sources.diode.frequency_khz_max')).toBeTruthy();
   expect(screen.getByText('A made-up warning from the reader.')).toBeTruthy();
+  // Two sources: a G3, named as one and not Experimental.
+  expect(nameValue()).toBe('Gweike G3');
+  expect(screen.queryByText(/has been run on a Gweike G3 only/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(machineService.applyG3Import).toHaveBeenCalledExactlyOnceWith(
@@ -133,16 +153,13 @@ it('treats settings with one laser source as another laser and saves them as one
   expect(values.textContent).not.toContain('Diode');
   expect(values.textContent).toContain('Door inputNot found');
   expect(values.textContent).toContain('Source switchNot found');
-  // The choice is made by what was read, and the owner is told what to expect.
-  const other = screen.getByRole('checkbox', { name: 'This is a different laser with the same board (Experimental)' }) as HTMLInputElement;
-  expect(other.checked).toBe(true);
-  expect(other.disabled).toBe(true);
+  // What was read decides it, and the owner is told what to expect.
   expect(screen.getByText(/has been run on a Gweike G3 only/)).toBeTruthy();
-  await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('BSL galvo laser'));
+  expect(nameValue()).toBe('Galvo laser');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(machineService.applyG3Import).toHaveBeenCalledExactlyOnceWith(
-    single, 'BSL galvo laser', true);
+    single, 'Galvo laser', true);
 });
 
 it('asks which settings to read when it finds more than one set', async () => {
@@ -156,7 +173,7 @@ it('asks which settings to read when it finds more than one set', async () => {
   expect(await screen.findByText(/More than one set of laser settings/)).toBeTruthy();
   expect(machineService.inspectG3Import).not.toHaveBeenCalled();
   // Nothing can be saved until one is chosen.
-  expect((screen.getByRole('button', { name: 'Add Gweike G3 (status only)' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Add laser (status only)' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '/second' }));
   expect(await screen.findByTestId('g3-setup-values')).toBeTruthy();
   expect(machineService.inspectG3Import).toHaveBeenCalledExactlyOnceWith('/second');
@@ -168,10 +185,9 @@ it('still adds a laser whose settings could not be read', async () => {
   show({ ...nothing, import_supported: true, parameter_roots: [{ dir: '/only', modified: null, sources: [] }] });
   expect((await screen.findByRole('alert')).textContent).toBe('Unsupported laser mode 1.');
   expect(screen.getByText(/could not be read.*add the laser now with standard values/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'This is a different laser with the same board (Experimental)' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add laser (status only)' }));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('BSL galvo laser', true);
+  expect(machineService.addBasicG3).toHaveBeenCalledExactlyOnceWith('Galvo laser', false);
   expect(machineService.applyG3Import).not.toHaveBeenCalled();
 });
 
@@ -191,7 +207,7 @@ it('lets a folder be chosen when no settings are found, and can still add a G3',
   vi.mocked(machineService.inspectG3Import).mockResolvedValue(draft);
   show({ ...nothing, import_supported: true });
   expect(await screen.findByText(/could not find your laser's settings/)).toBeTruthy();
-  expect((screen.getByRole('button', { name: 'Add Gweike G3 (status only)' }) as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByRole('button', { name: 'Add laser (status only)' }) as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Choose folder...' }));
   expect(await screen.findByTestId('g3-setup-values')).toBeTruthy();
   expect(machineService.inspectG3Import).toHaveBeenCalledExactlyOnceWith('/chosen');
@@ -200,7 +216,7 @@ it('lets a folder be chosen when no settings are found, and can still add a G3',
 it('shows why saving failed and stays open', async () => {
   vi.mocked(machineService.addBasicG3).mockRejectedValue(new Error('Failed to persist the G3 machine profile'));
   show(nothing);
-  fireEvent.click(await screen.findByRole('button', { name: 'Add Gweike G3 (status only)' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add laser (status only)' }));
   expect((await screen.findByRole('alert')).textContent).toBe('Failed to persist the G3 machine profile');
   expect(onClose).not.toHaveBeenCalled();
   expect(adoptG3Machine).not.toHaveBeenCalled();
@@ -220,11 +236,10 @@ it('lists where imported values came from', () => {
   expect(screen.getByText('sources.diode.frequency_khz_max')).toBeTruthy();
 });
 
-it('reads the settings from the laser itself where this computer can', async () => {
+it('reads the settings from the laser by itself when it opens', async () => {
   vi.mocked(machineService.readG3FromBoard).mockResolvedValue(draft);
   vi.mocked(machineService.applyG3Import).mockResolvedValue(saved);
   show({ ...nothing, board_read_supported: true });
-  fireEvent.click(await screen.findByRole('button', { name: 'Read from the laser' }));
   expect(await screen.findByText('A made-up warning from the reader.')).toBeTruthy();
   expect(machineService.readG3FromBoard).toHaveBeenCalledTimes(1);
   // Without lens maps this computer cannot run its jobs yet. Say so plainly.
@@ -239,7 +254,6 @@ it('promises no later jobs once the laser read gives a lens map for every source
   const mapped = { ...draft, area: { red: { lens_map: {} }, blue: { lens_map: {} } } } as G3SetupDraft;
   vi.mocked(machineService.readG3FromBoard).mockResolvedValue(mapped);
   show({ ...nothing, board_read_supported: true });
-  fireEvent.click(await screen.findByRole('button', { name: 'Read from the laser' }));
   expect(await screen.findByTestId('g3-setup-values')).toBeTruthy();
   expect(screen.queryByText(/Jobs on a laser set up this way/)).toBeNull();
   expect(screen.queryByText(/library/i)).toBeNull();
@@ -251,19 +265,30 @@ it('offers no laser read where this computer cannot do one', async () => {
   expect(screen.queryByRole('button', { name: 'Read from the laser' })).toBeNull();
 });
 
-it('says why the laser could not be read and still lets it be added', async () => {
-  vi.mocked(machineService.readG3FromBoard).mockRejectedValue('No G3 controller is connected over USB.');
+it('says why the laser could not be read, and lets it be read again or added', async () => {
+  vi.mocked(machineService.readG3FromBoard).mockRejectedValue('No galvo laser is connected over USB.');
   vi.mocked(machineService.addBasicG3).mockResolvedValue(saved);
   show({ ...nothing, board_read_supported: true });
-  fireEvent.click(await screen.findByRole('button', { name: 'Read from the laser' }));
-  expect((await screen.findByRole('alert')).textContent).toContain('No G3 controller is connected over USB.');
+  expect((await screen.findByRole('alert')).textContent).toContain('No galvo laser is connected over USB.');
+  expect(machineService.readG3FromBoard).toHaveBeenCalledTimes(1);
   // Try again, or add it with standard values.
-  expect(screen.getByRole('button', { name: 'Read from the laser' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Add Gweike G3 (status only)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Read from the laser' }));
+  await waitFor(() => expect(machineService.readG3FromBoard).toHaveBeenCalledTimes(2));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add laser (status only)' }));
   await waitFor(() => expect(machineService.addBasicG3).toHaveBeenCalledTimes(1));
 });
 
+it('waits for a choice instead of reading the laser when there are several saved settings', async () => {
+  show({
+    import_supported: true, board_read_supported: true,
+    parameter_roots: [{ dir: '/first', modified: null, sources: [] }, { dir: '/second', modified: null, sources: [] }],
+  });
+  expect(await screen.findByText(/More than one set of laser settings/)).toBeTruthy();
+  expect(machineService.readG3FromBoard).not.toHaveBeenCalled();
+});
+
 it('does not send a laser owner without its software to that software', async () => {
+  vi.mocked(machineService.readG3FromBoard).mockRejectedValue('No galvo laser is connected over USB.');
   show({ ...nothing, import_supported: true, board_read_supported: true });
   expect(await screen.findByRole('button', { name: 'Read from the laser' })).toBeTruthy();
   expect(screen.queryByText(/Open the software that came with your laser/)).toBeNull();

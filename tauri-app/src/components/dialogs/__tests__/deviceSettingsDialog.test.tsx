@@ -2029,7 +2029,7 @@ describe('DeviceSettingsDialog', () => {
     })) as HTMLButtonElement;
     // A G3 row offers its own setup in place of a bare profile.
     const bootstrapButton = screen.getByRole('button', {
-      name: isBsl ? 'Set up Gweike G3' : 'Bootstrap Profile',
+      name: isBsl ? 'Set up this laser' : 'Bootstrap Profile',
     }) as HTMLButtonElement;
     expect(screen.queryAllByRole('button', { name: 'Bootstrap Profile' })).toHaveLength(isBsl ? 0 : 1);
     // The BSL entry is worded by the interface so it follows the app language.
@@ -2070,7 +2070,7 @@ describe('DeviceSettingsDialog', () => {
     expect(connectCandidate).not.toHaveBeenCalled();
     if (isBsl) {
       // Setup opens in place. Nothing is saved until the owner adds the machine.
-      const add = await screen.findByRole('button', { name: 'Add Gweike G3 (status only)' });
+      const add = await screen.findByRole('button', { name: 'Add laser (status only)' });
       expect(bootstrapProfileFromCandidate).not.toHaveBeenCalled();
       // It opens on the laser's own row, where the click was.
       const row = screen.getByText('BSL-family USB device (04b4:1004)').closest('[data-testid="discovery-candidate"]');
@@ -2126,12 +2126,12 @@ describe('DeviceSettingsDialog', () => {
       },
     });
     render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="discovery" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Set up Gweike G3' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Add Gweike G3 (status only)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Set up this laser' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add laser (status only)' }));
     // The Discovery tab looks the same before and after, so setup moves on to
     // the tab that shows the new machine.
     await waitFor(() => expect(screen.getByTestId('tab-connection').getAttribute('aria-selected')).toBe('true'));
-    expect(mockInvoke).toHaveBeenCalledWith('add_basic_g3', { name: 'Gweike G3', otherMachine: false });
+    expect(mockInvoke).toHaveBeenCalledWith('add_basic_g3', { name: 'Galvo laser', otherMachine: false });
     expect(screen.queryByTestId('g3-setup')).toBeNull();
   });
 
@@ -2188,7 +2188,7 @@ describe('DeviceSettingsDialog', () => {
         scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 1,
         candidates: [{
           id: 'selected-port', controller_family: 'galvo', controller_model: 'bsl', transport_kind: 'usb_packet',
-          identity: { display_name: 'SEA-LASER BSL USB controller', vendor_id: 0x04b4, product_id: 0x1004,
+          identity: { display_name: 'BSL galvo laser (USB)', vendor_id: 0x04b4, product_id: 0x1004,
             product: 'SEA-LASER', usb_path: 'test / 3.2' },
           confidence: 1, product_tier: 'experimental', evidence_state: 'hardware_observed',
           status_text: '', unsupported_reason: null, capabilities: {
@@ -2208,7 +2208,7 @@ describe('DeviceSettingsDialog', () => {
       expect(screen.queryByText('Baud Rate')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Bootstrap Profile' })).toBeNull();
     }
-    expect(await screen.findByText('SEA-LASER BSL USB controller')).toBeTruthy();
+    expect(await screen.findByText('BSL galvo laser (USB)')).toBeTruthy();
     expect(screen.getByText(/Live G3 board status is available/)).toBeTruthy();
     expect(connectCandidate).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Connect' })); });

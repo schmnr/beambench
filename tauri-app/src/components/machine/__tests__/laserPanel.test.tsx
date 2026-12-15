@@ -476,7 +476,7 @@ describe('LaserPanel', () => {
     }));
     render(<LaserPanel />);
     expect((await screen.findByTestId('g3-status-only')).textContent).toBe(
-      "Status and Stop only. Framing, focus and jobs need this laser's own settings. Read them with Set up Gweike G3.",
+      "Status and Stop only. Framing, focus and jobs need this laser's own settings. Read them with Set up galvo laser.",
     );
     expect(screen.queryByTestId('job-buttons')).toBeNull();
     expect(screen.queryByTestId('start-button')).toBeNull();

@@ -37,7 +37,7 @@ describe('Linux USB access', () => {
   });
 
   it('shows any other failure as before, with no button', () => {
-    notifyMachineError('The selected G3 controller is not connected.');
+    notifyMachineError('The selected galvo laser is not connected.');
     const [toast] = toasts();
     expect(toast.actionLabel).toBeUndefined();
     expect(toast.message).toContain('not connected');

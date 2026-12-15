@@ -592,7 +592,7 @@ describe('Devices dialog parity: Profiles tab', () => {
     await renderDialog('profiles');
     const tab = screen.getByTestId('profiles-tab');
     expect(tab).toHaveTextContent('Select a profile to edit');
-    for (const name of ['New', 'Set up Gweike G3', 'Import']) expect(button(name)).toBeInTheDocument();
+    for (const name of ['New', 'Set up galvo laser', 'Import']) expect(button(name)).toBeInTheDocument();
     expect(button('Export')).toBeDisabled();
 
     await act(async () => { fireEvent.click(screen.getByText('Test Machine')); });
@@ -659,12 +659,13 @@ describe('Devices dialog parity: Profiles tab', () => {
   it('keeps the G3 setup card', async () => {
     setStore(makeProfile());
     await renderDialog('profiles');
-    await act(async () => { fireEvent.click(button('Set up Gweike G3')); });
+    await act(async () => { fireEvent.click(button('Set up galvo laser')); });
     const setup = await screen.findByTestId('g3-setup');
-    expect(within(setup).getByRole('heading', { name: 'Set up Gweike G3' })).toBeInTheDocument();
-    expect(await within(setup).findByRole('button', { name: 'Add Gweike G3 (status only)' })).toBeInTheDocument();
-    expect(within(setup).getByRole('textbox', { name: 'Name' })).toHaveValue('Gweike G3');
-    expect(within(setup).getByRole('checkbox')).toBeInTheDocument();
+    expect(within(setup).getByRole('heading', { name: 'Set up galvo laser' })).toBeInTheDocument();
+    expect(await within(setup).findByRole('button', { name: 'Add laser (status only)' })).toBeInTheDocument();
+    expect(within(setup).getByRole('textbox', { name: 'Name' })).toHaveValue('Galvo laser');
+    // No question about which laser it is: setup works that out itself.
+    expect(within(setup).queryByRole('checkbox')).toBeNull();
     expect(within(setup).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 

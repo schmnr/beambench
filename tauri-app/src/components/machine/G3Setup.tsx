@@ -13,26 +13,34 @@ import { Button } from '../shared/Button';
 import { TextInput } from '../shared/TextInput';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
-const DEFAULT_NAME = 'Gweike G3';
-const OTHER_LASER_NAME = 'BSL galvo laser';
+const G3_NAME = 'Gweike G3';
+const OTHER_LASER_NAME = 'Galvo laser';
 
 /**
- * Adds a Gweike G3 as a machine. Where this computer can read the laser's own
- * saved settings it shows what it found and saves a complete machine. Where it
- * cannot, it still adds a named G3 with standard values. `onAdded` runs after
- * the machine is saved, so the caller can show where it went.
+ * Adds a laser with a BSL galvo board, such as the Gweike G3, as a machine. It
+ * reads the laser's own settings by itself, from where its software saved them
+ * or from the laser over USB, shows what it found and saves a complete
+ * machine. Where it cannot, it still adds a named laser with standard values.
+ * `onAdded` runs after the machine is saved, so the caller can show where it went.
  *
- * The board cannot say which laser it is in. The owner of another laser with
- * the same board says so here, and that machine is saved as Experimental.
+ * The board cannot say which laser it is in, and the owner is not asked: every
+ * G3 has two laser sources, so settings with one are another laser's. A laser
+ * picked from the machine presets (`presetName`) is another laser too. Another
+ * laser is saved as Experimental.
  */
-export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: () => void }) {
+export function G3Setup({ onClose, onAdded, presetName }: {
+  onClose: () => void;
+  onAdded?: () => void;
+  /** The name of the laser chosen from the machine presets, when it was. */
+  presetName?: string;
+}) {
   const { t, i18n } = useTranslation();
   const displayUnit = useAppStore((state) => state.settings?.display_unit) ?? 'mm';
   const adoptG3Machine = useMachineStore((state) => state.adoptG3Machine);
   const [found, setFound] = useState<G3SetupCandidates | null>(null);
   const [draft, setDraft] = useState<G3SetupDraft | null>(null);
-  const [name, setName] = useState(DEFAULT_NAME);
-  const [otherLaser, setOtherLaser] = useState(false);
+  // A name the owner typed. Until then the name follows what was read.
+  const [typedName, setTypedName] = useState<string | null>(null);
   const [busy, setBusy] = useState<'look' | 'read' | 'save' | null>('look');
   const [error, setError] = useState('');
   // Settings that cannot be read must not keep a laser from being added.
@@ -42,12 +50,6 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   // A click must never look like it did nothing: keep the whole card in view,
   // again once it has grown to show what was found.
   useEffect(() => { card.current?.scrollIntoView?.({ block: 'nearest' }); }, [found, draft]);
-  // Settings with one laser source are not a G3's: suggest the other name,
-  // unless the owner typed their own.
-  const draftSources = draft?.galvo.sources.length;
-  useEffect(() => {
-    if (draftSources === 1) setName((current) => (current === DEFAULT_NAME ? OTHER_LASER_NAME : current));
-  }, [draftSources]);
 
   async function read(dir: string) {
     setBusy('read');
@@ -88,6 +90,11 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
         if (candidates.import_supported && candidates.parameter_roots.length === 1) {
           const read = await machineService.inspectG3Import(candidates.parameter_roots[0].dir);
           if (current) setDraft(read);
+        } else if (candidates.parameter_roots.length === 0 && candidates.board_read_supported) {
+          // No saved settings to choose from: read the laser itself.
+          setBusy('read');
+          const read = await machineService.readG3FromBoard();
+          if (current) setDraft(read);
         }
       } catch (e) {
         // Only reading can fail once the search has answered.
@@ -116,7 +123,7 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
     try {
       const profile = draft
         ? await machineService.applyG3Import(draft, name, isOtherLaser)
-        : await machineService.addBasicG3(name, otherLaser);
+        : await machineService.addBasicG3(name, !!presetName);
       await adoptG3Machine(profile);
       onClose();
       onAdded?.();
@@ -160,17 +167,11 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
   const jobsLater = areaSources.some((source) => source.lens_map == null);
   // Every G3 has two laser sources, so settings with one are another laser's.
   const oneSource = draft?.galvo.sources.length === 1;
-  const isOtherLaser = otherLaser || oneSource;
+  const isOtherLaser = !!presetName || oneSource;
+  const twoSources = (draft?.galvo.sources.length ?? 0) > 1;
+  const name = typedName ?? presetName ?? (twoSources ? G3_NAME : OTHER_LASER_NAME);
   const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);
-  const addLabel = draft || isOtherLaser ? t('common.save') : t(k('add_status_only'));
-
-  /** Swap the suggested name with the choice, unless the owner typed their own. */
-  function chooseOtherLaser(other: boolean) {
-    setOtherLaser(other);
-    setName((current) => current === (other ? DEFAULT_NAME : OTHER_LASER_NAME)
-      ? (other ? OTHER_LASER_NAME : DEFAULT_NAME)
-      : current);
-  }
+  const addLabel = draft ? t('common.save') : t(k('add_status_only'));
 
   return <section ref={card} role="group" aria-labelledby={titleId} className={G3_CARD} data-testid="g3-setup">
     <h3 id={titleId} className={G3_CARD_TITLE}>{t('dialog.device_settings.g3_setup')}</h3>
@@ -225,19 +226,12 @@ export function G3Setup({ onClose, onAdded }: { onClose: () => void; onAdded?: (
       {jobsLater && <p className="text-bb-text-muted">{t(k('jobs_later'))}</p>}
     </>}
 
-    {found && busy !== 'look' && <div className="space-y-1">
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={isOtherLaser} disabled={oneSource}
-          onChange={(event) => chooseOtherLaser(event.currentTarget.checked)} />
-        <span>{t(k('other_laser'))}</span>
-      </label>
-      {isOtherLaser && <p className="text-bb-text-muted">
-        {t(k('other_laser_note'), { menu: `${t('menus.help.label')} > ${t('dialog.feedback.title_bug')}` })}
-      </p>}
-    </div>}
+    {found && busy !== 'look' && isOtherLaser && <p className="text-bb-text-muted">
+      {t(k('other_laser_note'), { menu: `${t('menus.help.label')} > ${t('dialog.feedback.title_bug')}` })}
+    </p>}
 
     {found && busy !== 'look' && <TextInput label={t(k('name'))} value={name} maxLength={80}
-      onChange={setName} inputWidthClassName="min-w-0 flex-1" />}
+      onChange={setTypedName} inputWidthClassName="min-w-0 flex-1" />}
 
     {error && <p role="alert" className="text-bb-error-fg">{error}</p>}
     <div className="flex justify-end gap-1.5">

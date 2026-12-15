@@ -1899,12 +1899,12 @@ function DiscoveryTab({ bslProfile = false, onG3Added, onOnboard }: {
                 )}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {/* A G3 needs more than a bare profile, so it gets its own setup. */}
+                {/* A galvo laser needs more than a bare profile, so it gets its own setup. */}
                 {!bslProfile && isBsl && <DialogButton
                   disabled={g3SetupOpen}
                   onClick={() => setG3SetupOpen(true)}
                 >
-                  {t('dialog.device_settings.g3_setup')}
+                  {t('dialog.device_settings.g3_setup_this_laser')}
                 </DialogButton>}
                 {!bslProfile && !isBsl && <DialogButton
                   disabled={loading || pendingCandidateId === candidate.id}
