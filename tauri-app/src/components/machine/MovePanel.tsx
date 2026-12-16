@@ -37,6 +37,7 @@ import { Readout } from '../shared/Readout';
 import { Toggle } from '../shared/Toggle';
 import { SegmentedControl } from '../shared/SegmentedControl';
 import { StatusDisplay } from './StatusDisplay';
+import { ControllerInputs } from './ControllerStatus';
 import { MachineStateBanner } from './MachineStateBanner';
 import { JogDial, type JogDirection } from './JogDial';
 import { STATE_TONE_DOT_CLASS, useMachineTone } from './stateColors';
@@ -724,6 +725,7 @@ export function MovePanel(): React.ReactElement {
             {t('panels.move.banner_disconnected_hint')}
           </MachineStateBanner>
         )}
+        {connected && tone !== 'alarm' && <ControllerInputs status={machineStatus} />}
         {tone === 'alarm' && (
           <MachineStateBanner
             tone="alarm"
@@ -731,7 +733,9 @@ export function MovePanel(): React.ReactElement {
             title={t('panels.move.banner_alarm_title')}
             testId="move-banner-alarm"
           >
-            {alarmHint}
+            {machineStatus?.pin_states || (runState === 'alarm' && machineStatus?.run_substate != null)
+              ? <ControllerInputs status={machineStatus} />
+              : alarmHint}
           </MachineStateBanner>
         )}
         <div className="flex items-center gap-2">

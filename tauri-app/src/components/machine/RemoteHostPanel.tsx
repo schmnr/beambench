@@ -1,3 +1,6 @@
+import { localizeBackendMessage } from '../../i18n/errors';
+import { jobCanResume } from '../../utils/machineCapabilities';
+import { GrblPauseNotice } from './ControllerStatus';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { remoteHostService } from '../../services/remoteHostService';
@@ -282,7 +285,8 @@ export function RemoteHostPanel() {
               }}
             />
           </div>
-          {progress.error_message && <p className="text-bb-error-fg">{progress.error_message}</p>}
+          <GrblPauseNotice pause={progress.grbl_pause} />
+          {progress.error_message && <p className="text-bb-error-fg">{localizeBackendMessage(progress.error_message)}</p>}
         </div>
       )}
       {snapshot && (
@@ -541,7 +545,7 @@ export function RemoteHostPanel() {
               tone="caution"
               wrap
               className="w-full"
-              disabled={!owned || busy || progress?.state !== 'paused'}
+              disabled={!owned || busy || !jobCanResume(progress)}
               onClick={() => void action(HOST_PATH.RESUME)}
             >
               {t('remote_host.resume')}

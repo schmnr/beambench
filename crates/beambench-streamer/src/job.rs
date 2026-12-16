@@ -8,7 +8,9 @@ use crate::resend::{
     reported_position_mm, resend_refusal, within_tolerance,
 };
 use beambench_common::ConsoleEntry;
-use beambench_common::machine::{JobProgress, JobProgressBucket, JobState, MachineRunState};
+use beambench_common::machine::{
+    GrblPause, JobProgress, JobProgressBucket, JobState, MachineRunState,
+};
 #[cfg(test)]
 use beambench_grbl::generate_gcode;
 use beambench_grbl::modal::LineEnd;
@@ -58,6 +60,8 @@ pub struct JobController {
     pub(crate) status_timeout: Duration,
     /// Spindle stop override already sent for the current pause.
     spindle_stop_sent: bool,
+    /// Only set once the controller reports its own hold or door status.
+    grbl_pause: Option<GrblPause>,
     /// Recovery of lines the controller lost (see `crate::resend`).
     resend: ResendState,
     /// Flush lines sent in this job.
@@ -159,6 +163,7 @@ impl JobController {
             last_idle_ack_desync_status_count: 0,
             status_timeout: STATUS_RESPONSE_TIMEOUT,
             spindle_stop_sent: false,
+            grbl_pause: None,
             resend: ResendState::Idle,
             resend_attempts: 0,
             last_lost_first_line: None,
@@ -215,6 +220,7 @@ impl JobController {
                 self.reset_idle_ack_desync(session);
             }
             if matches!(response, GrblResponse::Status(_)) {
+                self.observe_suspension(session)?;
                 self.note_status_while_flushing(session);
                 self.confirm_resend(session)?;
             }
@@ -275,7 +281,10 @@ impl JobController {
         // many seconds, so completion requires an Idle status RECEIVED AFTER
         // the last acknowledgment (last_status alone may be a stale pre-job
         // Idle, which would complete the job while the laser is still moving).
-        if self.engine.all_acknowledged() && !self.engine.is_failed() && !self.engine.is_cancelled()
+        if !self.engine.is_paused()
+            && self.engine.all_acknowledged()
+            && !self.engine.is_failed()
+            && !self.engine.is_cancelled()
         {
             let baseline = *self
                 .awaiting_idle_baseline
@@ -562,6 +571,42 @@ impl JobController {
         Err(StreamerError::JobFailed(message))
     }
 
+    /// A physical hold or door event can arrive between acknowledgements.
+    /// Stop refilling the window before processing the next send tick. Keep
+    /// reading replies, including any failure of an in-flight resend check.
+    fn observe_suspension(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
+        let status = session.last_status();
+        let pause = match (status.run_state, status.run_substate) {
+            (MachineRunState::Hold | MachineRunState::Door, Some(0)) => GrblPause::Ready,
+            (MachineRunState::Door, Some(1)) => GrblPause::DoorOpen,
+            (MachineRunState::Door, Some(3)) if self.grbl_pause == Some(GrblPause::Resuming) => {
+                GrblPause::Resuming
+            }
+            (MachineRunState::Hold | MachineRunState::Door, _) => GrblPause::Waiting,
+            (MachineRunState::Run | MachineRunState::Idle, _)
+                if self.grbl_pause == Some(GrblPause::Resuming) =>
+            {
+                return self.finish_resume(session);
+            }
+            // The operator may have resumed at the machine, or a queued
+            // Hold:0 may have arrived after our cycle start. Keep the host
+            // paused until explicitly released, without sending a second
+            // cycle start to an already running controller.
+            (MachineRunState::Run | MachineRunState::Idle, _) if self.grbl_pause.is_some() => {
+                GrblPause::Ready
+            }
+            _ if self.grbl_pause.is_some() => GrblPause::Waiting,
+            _ => return Ok(()),
+        };
+        self.grbl_pause = Some(pause);
+        if !self.engine.is_paused() {
+            session.pause()?;
+            self.engine.pause();
+            self.progress.set_state(JobState::Paused);
+        }
+        Ok(())
+    }
+
     /// In spindle mode (`$32=0`) GRBL keeps the output on during feed hold;
     /// only laser mode turns it off. Once the controller reports Hold with
     /// output still on, send the spindle stop override so a paused job never
@@ -576,7 +621,11 @@ impl JobController {
         }
         let spindle_mode = session.settings().get(32) == Some(0.0);
         let status = session.last_status();
-        if spindle_mode && status.run_state == MachineRunState::Hold && status.spindle_speed > 0.0 {
+        if spindle_mode
+            && status.run_state == MachineRunState::Hold
+            && matches!(status.run_substate, Some(0) | None)
+            && status.spindle_speed > 0.0
+        {
             session.send_realtime(beambench_grbl::commands::spindle_stop_override())?;
             self.spindle_stop_sent = true;
         }
@@ -585,6 +634,12 @@ impl JobController {
 
     /// Pause the job.
     pub fn pause(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
+        if self.engine.is_paused() && self.grbl_pause != Some(GrblPause::Resuming) {
+            return Ok(());
+        }
+        if self.grbl_pause.is_some() {
+            self.grbl_pause = Some(GrblPause::Waiting);
+        }
         // A failed hold write means the link is broken. Fail the job so the
         // service stops and releases the controller, rather than leaving the
         // engine paused while the job still reports Running.
@@ -607,7 +662,6 @@ impl JobController {
             ResendState::Confirming { .. } => ResendState::Idle,
             other => other,
         };
-        self.spindle_stop_sent = false;
         session.pause()?;
         self.progress.set_state(JobState::Paused);
         Ok(())
@@ -615,8 +669,44 @@ impl JobController {
 
     /// Resume the job.
     pub fn resume(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
-        session.cycle_start()?;
+        if !self.engine.is_paused()
+            || self.engine.is_failed()
+            || self.engine.is_cancelled()
+            || session.session_state() != beambench_common::machine::SessionState::Paused
+        {
+            return Err(StreamerError::NoActiveJob);
+        }
+        match self.grbl_pause {
+            Some(GrblPause::Ready) => {
+                match (
+                    session.last_status().run_state,
+                    session.last_status().run_substate,
+                ) {
+                    (MachineRunState::Run | MachineRunState::Idle, _) => {
+                        return self.finish_resume(session);
+                    }
+                    (MachineRunState::Hold | MachineRunState::Door, Some(0)) => {
+                        session.cycle_start()?
+                    }
+                    _ => return Err(StreamerError::ResumeBlocked),
+                }
+                // Keep the window closed and the spindle override latched
+                // until the controller confirms that it has left suspension.
+                self.grbl_pause = Some(GrblPause::Resuming);
+                Ok(())
+            }
+            Some(_) => Err(StreamerError::ResumeBlocked),
+            None => {
+                // Legacy controllers may never send a Hold status.
+                session.cycle_start()?;
+                self.finish_resume(session)
+            }
+        }
+    }
+
+    fn finish_resume(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
         session.resume()?;
+        self.grbl_pause = None;
         self.engine.resume();
         // Cycle start restores the output after a spindle stop override.
         self.spindle_stop_sent = false;
@@ -637,6 +727,9 @@ impl JobController {
     /// Get a snapshot of current progress.
     pub fn progress(&self) -> JobProgress {
         let mut progress = self.progress.snapshot();
+        if progress.state == JobState::Paused {
+            progress.grbl_pause = self.grbl_pause;
+        }
         // GRBL acknowledges buffered lines. Report which pass was accepted,
         // never advance from lines merely queued or sent by the host.
         progress.depth_pass = progress
@@ -1260,6 +1353,99 @@ mod tests {
     }
 
     #[test]
+    fn external_hold_pauses_before_refill_and_requires_confirmed_resume() {
+        for separate in [false, true] {
+            let (mut session, wire) = ready_session_with_laser_mode(0);
+            let mut job = JobController::from_lines_for_test(
+                vec!["G1 X1".into(), "G1 X2".into()],
+                beambench_core::TransferMode::Synchronous,
+            );
+            job.start_with_status_query_separation(&mut session, separate)
+                .unwrap();
+            wire.enqueue_response("ok");
+            wire.enqueue_response("<Hold:1|FS:10,500>");
+            job.tick(&mut session).unwrap();
+            assert_eq!(
+                session.session_state(),
+                beambench_common::machine::SessionState::Paused
+            );
+            assert_eq!(job.progress().state, JobState::Paused);
+            assert_eq!(job.progress().grbl_pause, Some(GrblPause::Waiting));
+            assert!(matches!(
+                job.resume(&mut session),
+                Err(StreamerError::ResumeBlocked)
+            ));
+            assert_eq!(spindle_stops(&wire), 0);
+            for _ in 0..3 {
+                wire.enqueue_response("<Hold:0|FS:0,500>");
+                job.tick(&mut session).unwrap();
+            }
+            assert_eq!(spindle_stops(&wire), 1);
+            assert_eq!(job.progress().grbl_pause, Some(GrblPause::Ready));
+            assert!(!wire.sent_bytes().iter().any(|b| b == b"!" || b == b"~"));
+            job.resume(&mut session).unwrap();
+            assert!(job.resume(&mut session).is_err());
+            job.tick(&mut session).unwrap();
+            assert_eq!(job.progress().grbl_pause, Some(GrblPause::Resuming));
+            assert_eq!(wire.sent_lines().len(), 1);
+            wire.enqueue_response("<Run|FS:100,500>");
+            job.tick(&mut session).unwrap();
+            assert_eq!(job.progress().state, JobState::Running);
+            assert_eq!(job.progress().grbl_pause, None);
+            assert_eq!(wire.sent_lines().len(), 2);
+            assert_eq!(spindle_stops(&wire), 1);
+        }
+    }
+
+    #[test]
+    fn physical_cycle_start_does_not_refill_or_require_another_cycle_start() {
+        let (mut session, wire) = ready_session_with_laser_mode(1);
+        let mut job = JobController::from_lines_for_test(
+            vec!["G1 X1".into(), "G1 X2".into()],
+            beambench_core::TransferMode::Synchronous,
+        );
+        job.start(&mut session).unwrap();
+        wire.enqueue_response("<Hold:0|FS:0,0>");
+        wire.enqueue_response("ok");
+        job.tick(&mut session).unwrap();
+        wire.enqueue_response("<Run|FS:100,0>");
+        job.tick(&mut session).unwrap();
+        assert_eq!(job.progress().state, JobState::Paused);
+        assert_eq!(wire.sent_lines().len(), 1);
+        job.resume(&mut session).unwrap();
+        job.tick(&mut session).unwrap();
+        assert_eq!(wire.sent_lines().len(), 2);
+        assert!(!wire.sent_bytes().iter().any(|b| b == b"~"));
+    }
+
+    #[test]
+    fn door_and_unknown_hold_states_block_resume_until_ready() {
+        let (mut session, wire) = ready_session_with_laser_mode(1);
+        let mut job = JobController::prepare(&make_plan(), &GcodeConfig::default()).unwrap();
+        job.start(&mut session).unwrap();
+        for state in ["Hold", "Door:2", "Door:1", "Door", "Door:3", "Door:9"] {
+            wire.enqueue_response(&format!("<{state}|FS:0,0>"));
+            job.tick(&mut session).unwrap();
+            assert_eq!(job.progress().state, JobState::Paused);
+            assert!(job.resume(&mut session).is_err());
+        }
+        assert!(!wire.sent_bytes().iter().any(|b| b == b"~"));
+        wire.enqueue_response("<Door:0|FS:0,0>");
+        job.tick(&mut session).unwrap();
+        job.resume(&mut session).unwrap();
+        wire.enqueue_response("<Door:3|FS:0,0>");
+        job.tick(&mut session).unwrap();
+        assert_eq!(job.progress().grbl_pause, Some(GrblPause::Resuming));
+        assert!(job.resume(&mut session).is_err());
+        wire.enqueue_response("<Door:1|FS:0,0>");
+        job.tick(&mut session).unwrap();
+        assert_eq!(job.progress().grbl_pause, Some(GrblPause::DoorOpen));
+        assert_eq!(wire.sent_bytes().iter().filter(|b| *b == b"~").count(), 1);
+        job.cancel(&mut session).unwrap();
+        assert_eq!(job.progress().state, JobState::Cancelled);
+    }
+
+    #[test]
     fn pause_in_spindle_mode_stops_output_once_hold_is_reported() {
         let (mut session, handle) = ready_session_with_laser_mode(0);
         let mut job = JobController::prepare(&make_plan(), &GcodeConfig::default()).unwrap();
@@ -1281,6 +1467,8 @@ mod tests {
         // GRBL restores the output itself on cycle start; a second pause in
         // the same job stops it again.
         job.resume(&mut session).unwrap();
+        handle.enqueue_response("<Run|MPos:5.500,0.000,0.000|FS:500,1000>");
+        job.tick(&mut session).unwrap();
         job.pause(&mut session).unwrap();
         handle.enqueue_response("<Hold:0|MPos:6.000,0.000,0.000|FS:0,1000>");
         job.tick(&mut session).unwrap();

@@ -707,6 +707,31 @@ describe('LaserPanel', () => {
     expect(screen.getByText(/Saved at X 10.0, Y 20.0 mm/)).toBeDefined();
   });
 
+  it('shows controller holds and keeps Stop available through door recovery', () => {
+    setConnectedWithProject();
+    useMachineStore.setState({
+      sessionState: 'running',
+      machineStatus: makeMachineStatus({ run_state: 'hold', pin_states: 'X' }),
+      jobProgress: makeJobProgress({ state: 'paused', grbl_pause: 'waiting' }),
+    });
+    render(<LaserPanel />);
+    expect(screen.getByTestId('connection-bar').textContent).toContain('Hold');
+    expect(screen.getByText('Active limit switches (X)')).toBeDefined();
+    const resume = screen.getByTestId('resume-button') as HTMLButtonElement;
+    expect(resume.disabled).toBe(true);
+    for (const pause of ['door_open', 'ready', 'resuming'] as const) {
+      act(() => useMachineStore.setState({
+        sessionState: 'paused',
+        machineStatus: makeMachineStatus({ run_state: 'door' }),
+        jobProgress: makeJobProgress({ state: 'paused', grbl_pause: pause }),
+      }));
+      expect(screen.getByTestId('connection-bar').textContent).toContain('Door');
+      expect(screen.queryByText('Active limit switches (X)')).toBeNull();
+      expect(resume.disabled).toBe(pause !== 'ready');
+      expect((screen.getByTestId('stop-button') as HTMLButtonElement).disabled).toBe(false);
+    }
+  });
+
   it('shows Resume button instead of Start when paused', () => {
     useMachineStore.setState({
       sessionState: 'paused',

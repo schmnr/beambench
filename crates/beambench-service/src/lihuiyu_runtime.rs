@@ -391,6 +391,7 @@ impl LihuiyuRuntimeJob {
             error_message: self.error_message.clone(),
             buckets: Vec::new(),
             continuous_frame: None,
+            grbl_pause: None,
             depth_pass: None,
             planned_laser_source: None,
             resent_line_batches: 0,
@@ -446,6 +447,7 @@ fn machine_status_from_snapshot(snapshot: &LihuiyuRuntimeSnapshot) -> MachineSta
         spindle_override: 100,
         rapid_override: 100,
         pin_states: String::new(),
+        run_substate: None,
     }
 }
 

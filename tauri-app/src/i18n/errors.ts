@@ -82,6 +82,8 @@ const ERROR_CODE_TAG = /^\[[a-z_]+\]\s*/u;
  * message is not an instruction and stays reportable.
  */
 const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
+  grbl_restart: { instruction: false },
+  grbl_resume_blocked: { instruction: true },
   no_active_machine_profile: { instruction: true },
   image_layer_images_only: { instruction: true },
   images_need_image_layer: { instruction: true },
@@ -162,6 +164,14 @@ export function wrapBackendError(detail: string): string {
   const normalized = detail.replace(/^(?:Error:\s*|Operation failed:\s*)+/u, '');
   const reported = localizeReportedMessage(normalized);
   if (reported) return reported;
+  // Keep the original GRBL number for recovery, diagnostics and vendor lookups.
+  const alarm = normalized.match(/^GRBL alarm ([1-9])$/u);
+  if (alarm) return `GRBL ${alarm[1]} · ${i18n.t(`errors.grbl_alarm_${alarm[1]}`)}`;
+  const serialFailure = normalized.match(/^Job streaming tick failed: GRBL error: transport error: (.+)$/u);
+  if (serialFailure) return i18n.t('errors.grbl_connection_lost', { detail: serialFailure[1] });
+  if (normalized.startsWith('[controller_connection_lost]') && normalized.includes('could not query ')) {
+    return i18n.t('errors.grbl_connection_lost', { detail: normalized.replace(ERROR_CODE_TAG, '') });
+  }
   const failedStatusWrite = normalized.match(SERIAL_STATUS_WRITE_FAILED);
   if (failedStatusWrite) {
     return i18n.t('errors.serial_status_write_failed', { port: failedStatusWrite[1] });

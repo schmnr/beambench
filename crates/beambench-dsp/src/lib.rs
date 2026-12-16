@@ -39,6 +39,7 @@ impl DspSession {
                 spindle_override: 100,
                 rapid_override: 100,
                 pin_states: String::new(),
+                run_substate: None,
             },
         }
     }
@@ -82,6 +83,7 @@ impl DspJob {
                 error_message: None,
                 buckets: Vec::new(),
                 continuous_frame: None,
+                grbl_pause: None,
                 depth_pass: None,
                 planned_laser_source: None,
                 resent_line_batches: 0,

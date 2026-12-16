@@ -37,13 +37,15 @@ export function stateTone(session: SessionState, run?: MachineRunState | null): 
 }
 
 /**
- * The run state that sets a ready machine's colour, or null. A label beside the
- * state dot shows this run state's word in place of "Ready" so the two agree.
+ * Show a controller hold immediately, even before the next job/session poll.
+ * A stale run state must never replace a disconnected or alarm label.
  */
 export function movingRunState(
   session: SessionState,
   run?: MachineRunState | null,
 ): MachineRunState | null {
+  if ((session === 'ready' || session === 'running' || session === 'paused')
+    && (run === 'hold' || run === 'door')) return run;
   return session === 'ready' && run && MOVING_RUN_STATES.has(run) ? run : null;
 }
 

@@ -1333,21 +1333,21 @@ fn active_error_entries(ctx: &ServiceContext) -> Vec<DiagnosticLogEntry> {
 }
 
 fn log_entry_from_active_error(entry: &ActiveErrorEntry) -> DiagnosticLogEntry {
-    let (level, rest) = entry
+    // Active errors include plain service messages as well as tracing lines.
+    let (level, target, message) = entry
         .line
         .split_once(' ')
-        .map(|(level, rest)| (level.to_owned(), rest))
-        .unwrap_or_else(|| ("warn".to_owned(), entry.line.as_str()));
-    let (target, message) = rest
-        .split_once(": ")
-        .map(|(target, message)| (target.to_owned(), message.to_owned()))
-        .unwrap_or_else(|| ("unknown".to_owned(), rest.to_owned()));
-
+        .filter(|(level, _)| matches!(*level, "ERROR" | "WARN" | "INFO" | "DEBUG" | "TRACE"))
+        .and_then(|(level, rest)| {
+            rest.split_once(": ")
+                .map(|(target, message)| (level, target, message))
+        })
+        .unwrap_or(("ERROR", "beambench", entry.line.as_str()));
     DiagnosticLogEntry {
         ts: entry.ts.to_rfc3339(),
-        level,
-        target,
-        message,
+        level: level.to_owned(),
+        target: target.to_owned(),
+        message: message.to_owned(),
     }
 }
 
@@ -1771,6 +1771,22 @@ mod tests {
     use beambench_core::Project;
     use std::io::Read;
     use tempfile::TempDir;
+
+    #[test]
+    fn plain_active_errors_keep_the_entire_message() {
+        for line in [
+            "The controller restarted during the job.",
+            "Job streaming tick failed: transport error",
+        ] {
+            let entry = log_entry_from_active_error(&ActiveErrorEntry {
+                ts: Utc::now(),
+                line: line.into(),
+            });
+            assert_eq!(entry.message, line);
+            assert_eq!(entry.level, "ERROR");
+            assert_eq!(entry.target, "beambench");
+        }
+    }
 
     #[test]
     fn startup_logs_and_full_error_history_stay_within_the_intake_limit() {

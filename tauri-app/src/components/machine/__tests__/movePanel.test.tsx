@@ -178,6 +178,21 @@ describe('MovePanel', () => {
     });
   });
 
+  it('shows active limits separately from other inputs during an alarm', async () => {
+    connectMachine();
+    useMachineStore.setState({
+      sessionState: 'alarm',
+      machineStatus: makeMachineStatus({ run_state: 'alarm', run_substate: 1, pin_states: 'XZDP' }),
+    });
+    render(<MovePanel />);
+    await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
+    const banner = screen.getByTestId('move-banner-alarm');
+    expect(banner.textContent).toContain('A limit switch triggered');
+    expect(banner.textContent).toContain('Active limit switches (X, Z)');
+    expect(banner.textContent).toContain('Active inputs (D, P)');
+    expect(banner.textContent).not.toContain('Unlock');
+  });
+
   it('allows Home from the startup alarm without unlocking or enabling ordinary moves', async () => {
     connectMachine();
     useMachineStore.setState({

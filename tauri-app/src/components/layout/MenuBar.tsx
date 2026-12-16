@@ -6,7 +6,7 @@ import i18n, { SUPPORTED_LOCALES, getLocaleDisplayName } from '../../i18n';
 import { MENU_LABEL_KEYS, type MenuLabelEnglish } from '../../i18n/menuLabelKeys';
 import type { AlignmentType, DistributionDirection } from '../../types/project';
 import { useProjectStore } from '../../stores/projectStore';
-import { supportsPause } from '../../utils/machineCapabilities';
+import { jobCanResume, supportsPause } from '../../utils/machineCapabilities';
 import { useMachineStore } from '../../stores/machineStore';
 import { reportedPosition } from '../../utils/workspaceCoordinates';
 import { panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
@@ -385,7 +385,7 @@ export function MenuBar() {
     !startInFlight;
   const pauseAvailable = useMachineStore(supportsPause);
   const canPauseJob = jobProgress?.state === 'running';
-  const canResumeJob = jobProgress?.state === 'paused';
+  const canResumeJob = jobCanResume(jobProgress);
   const canCancelJob =
     jobProgress?.state === 'preparing' || jobProgress?.state === 'running' || jobProgress?.state === 'paused';
   // Shared selection context (used by both MenuBar and context menu)

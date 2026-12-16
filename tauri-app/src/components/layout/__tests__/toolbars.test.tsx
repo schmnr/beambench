@@ -575,6 +575,7 @@ describe('MainToolbar', () => {
 
     act(() => useMachineStore.setState({ sessionState: 'running', machineStatus: makeMachineStatus({ run_state: 'hold' }) }));
     rerender(<MainToolbar />);
+    expect(screen.getByTestId('connection-pill-label').textContent).toContain('Hold');
     expect(screen.queryByTestId('running-sweep')).toBeNull();
   });
 

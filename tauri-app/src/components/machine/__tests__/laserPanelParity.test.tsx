@@ -580,10 +580,10 @@ describe('Laser panel look: state, job controls and progress', () => {
     expect(row.querySelector('.bg-bb-error')).not.toBeNull();
   });
 
-  it('paused colours the state label amber', async () => {
+  it('shows a controller hold in amber', async () => {
     await renderLaser(paused);
     const row = screen.getByTestId('connection-bar');
-    expect(within(row).getByText('Paused').className).toContain(STATE_TONE_TEXT_CLASS.paused);
+    expect(within(row).getByText('Hold').className).toContain(STATE_TONE_TEXT_CLASS.paused);
   });
 
   it('running shows a progressbar at the acknowledged percentage with a teal fill', async () => {

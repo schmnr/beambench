@@ -98,6 +98,10 @@ pub fn parse_status_report(report: &str) -> MachineStatus {
 
     if let Some(state_str) = parts.first() {
         status.run_state = parse_run_state(state_str);
+        status.run_substate = state_str
+            .trim()
+            .split_once(':')
+            .and_then(|(_, code)| code.parse().ok());
     }
 
     for part in parts.iter().skip(1) {
@@ -194,11 +198,11 @@ pub fn parse_run_state(s: &str) -> MachineRunState {
     match s.trim() {
         "Idle" => MachineRunState::Idle,
         "Run" | "Run:1" | "Run:2" => MachineRunState::Run,
-        "Hold" | "Hold:0" | "Hold:1" => MachineRunState::Hold,
+        state if state == "Hold" || state.starts_with("Hold:") => MachineRunState::Hold,
         "Jog" => MachineRunState::Jog,
         "Home" => MachineRunState::Home,
         "Alarm" => MachineRunState::Alarm,
-        "Door" | "Door:0" | "Door:1" | "Door:2" | "Door:3" => MachineRunState::Door,
+        state if state == "Door" || state.starts_with("Door:") => MachineRunState::Door,
         "Sleep" => MachineRunState::Sleep,
         "Check" => MachineRunState::Check,
         state
@@ -280,6 +284,22 @@ mod tests {
     #[test]
     fn parse_alarm() {
         assert_eq!(parse_response("ALARM:1"), GrblResponse::Alarm(1));
+    }
+
+    #[test]
+    fn preserves_hold_and_door_substates_without_assuming_ready() {
+        for (report, state, code) in [
+            ("Hold:0", MachineRunState::Hold, Some(0)),
+            ("Hold:1", MachineRunState::Hold, Some(1)),
+            ("Door:1", MachineRunState::Door, Some(1)),
+            ("Door:3", MachineRunState::Door, Some(3)),
+            ("Door", MachineRunState::Door, None),
+            ("Hold:?", MachineRunState::Hold, None),
+            ("Alarm:2", MachineRunState::Alarm, Some(2)),
+        ] {
+            let status = parse_status_report(report);
+            assert_eq!((status.run_state, status.run_substate), (state, code));
+        }
     }
 
     #[test]

@@ -474,13 +474,17 @@ impl StreamingEngine {
                 return Err(StreamerError::JobFailed(message.to_owned()));
             }
             GrblResponse::Banner(_) => {
-                let message = "The controller restarted during the job. Streaming stopped because its queued commands and position can no longer be trusted.";
+                let message = "[grbl_restart] The controller restarted. Streaming stopped. Check power and the connection, then verify the machine position before starting again.";
                 self.fail(message, progress);
                 return Err(StreamerError::JobFailed(message.to_owned()));
             }
             GrblResponse::Status(status)
                 if status.run_state == beambench_common::machine::MachineRunState::Alarm =>
             {
+                if let Some(code) = status.run_substate {
+                    self.fail(format!("GRBL alarm {code}"), progress);
+                    return Err(StreamerError::AlarmDuringJob(code));
+                }
                 let message = "The controller reported Alarm during the job. Streaming stopped.";
                 self.fail(message, progress);
                 return Err(StreamerError::JobFailed(message.to_owned()));

@@ -68,7 +68,14 @@ describe('stateTone', () => {
       expect(movingRunState('running', run)).toBeNull();
       expect(movingRunState('connecting', run)).toBeNull();
     }
-    for (const run of ['idle', 'hold', 'door', 'alarm', 'sleep', 'unknown'] as const) {
+    for (const run of ['hold', 'door'] as const) {
+      expect(movingRunState('ready', run)).toBe(run);
+      expect(movingRunState('running', run)).toBe(run);
+      expect(movingRunState('paused', run)).toBe(run);
+      expect(movingRunState('disconnected', run)).toBeNull();
+      expect(movingRunState('alarm', run)).toBeNull();
+    }
+    for (const run of ['idle', 'alarm', 'sleep', 'unknown'] as const) {
       expect(movingRunState('ready', run)).toBeNull();
     }
     expect(movingRunState('ready', null)).toBeNull();

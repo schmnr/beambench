@@ -1142,6 +1142,7 @@ fn emit_job_progress_if_changed(ctx: &ServiceContext, progress: &JobProgress) ->
                 || last.acknowledged_lines != progress.acknowledged_lines
                 || last.sent_lines != progress.sent_lines
                 || last.continuous_frame != progress.continuous_frame
+                || last.grbl_pause != progress.grbl_pause
         });
         if changed {
             *guard = Some(progress.clone());
@@ -7263,8 +7264,11 @@ pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
     // paused with the hold finished, keeps the position.
     if let MachineSessionHandle::Grbl(grbl) = session
         && !matches!(
-            grbl.last_status().run_state,
-            MachineRunState::Idle | MachineRunState::Hold
+            (
+                grbl.last_status().run_state,
+                grbl.last_status().run_substate
+            ),
+            (MachineRunState::Idle, _) | (MachineRunState::Hold, Some(0))
         )
     {
         ctx.machine_coordinates_valid
@@ -14049,6 +14053,13 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn cancelling_while_decelerating_distrusts_the_position() {
+        let (ctx, _transport) = grbl_job_last_reporting("<Hold:1|MPos:5,5,0|FS:100,0>");
+        cancel_job(&ctx).unwrap();
+        assert!(!machine_coordinates_valid(&ctx));
+    }
+
+    #[test]
     fn cancel_after_pause_keeps_the_machine_position() {
         // The hold has finished, so the machine is not moving. GRBL keeps its
         // position through this reset and raises no alarm.
@@ -15876,6 +15887,45 @@ pub(crate) mod tests {
         assert!(ctx.job.lock().unwrap().is_none());
         assert!(ctx.job_resources.lock().unwrap()._sleep.is_none());
         assert_eq!(sent_lines(&transport).len(), before);
+    }
+
+    #[test]
+    fn continuous_frame_waits_for_controller_ready_and_explicit_resume() {
+        use beambench_common::machine::GrblPause;
+        let (ctx, transport) = ready_grbl_context(MachineProfile {
+            bed_width_mm: 400.0,
+            bed_height_mm: 400.0,
+            frame_continuously: true,
+            ..MachineProfile::default()
+        });
+        *ctx.project.lock().unwrap() = Some(frame_project());
+        let start = frame_job(&ctx, "rectangular", &[], false, None).unwrap();
+        let before = sent_lines(&transport);
+        let report = |state: &str| {
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .push_back(format!("<{state}|MPos:1,2,0|FS:0,0>"));
+            tick_job(&ctx).unwrap().unwrap()
+        };
+        let holding = report("Hold:1");
+        assert_eq!(holding.state, JobState::Paused);
+        assert_eq!(holding.grbl_pause, Some(GrblPause::Waiting));
+        assert!(resume_job(&ctx).is_err());
+        let held = report("Hold:0");
+        assert_eq!(held.continuous_frame, start.continuous_frame);
+        assert_eq!(held.grbl_pause, Some(GrblPause::Ready));
+        assert_eq!(events::job_summary(&held)["grbl_pause"], "ready");
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Paused);
+        resume_job(&ctx).unwrap();
+        assert_eq!(
+            job_progress(&ctx).unwrap().unwrap().grbl_pause,
+            Some(GrblPause::Resuming)
+        );
+        assert_eq!(sent_lines(&transport), before);
+        assert_eq!(report("Run").state, JobState::Running);
+        cancel_job_for_cleanup(&ctx);
     }
 
     #[test]

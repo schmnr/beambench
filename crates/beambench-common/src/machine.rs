@@ -346,6 +346,9 @@ pub struct MachinePosition {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MachineStatus {
     pub run_state: MachineRunState,
+    /// Numeric suffix of a GRBL status such as Hold:0, Door:1 or Alarm:2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_substate: Option<u8>,
     pub machine_position: MachinePosition,
     pub work_position: MachinePosition,
     pub feed_rate: f64,
@@ -386,6 +389,17 @@ pub enum PlannedLaserSource {
     Diode,
 }
 
+/// Controller-confirmed state of a suspended GRBL stream. Other drivers
+/// have their own pause semantics and leave this field unset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrblPause {
+    Waiting,
+    DoorOpen,
+    Ready,
+    Resuming,
+}
+
 /// Snapshot of job streaming progress.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct JobProgress {
@@ -403,6 +417,8 @@ pub struct JobProgress {
     pub buckets: Vec<JobProgressBucket>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continuous_frame: Option<ContinuousFrameProgress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grbl_pause: Option<GrblPause>,
     /// The pass a sliced depth engraving is on. Absent for every other job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth_pass: Option<DepthPassProgress>,
@@ -783,6 +799,7 @@ mod tests {
             spindle_override: 100,
             rapid_override: 100,
             pin_states: String::new(),
+            run_substate: None,
         };
         let json = serde_json::to_string(&status).unwrap();
         let restored: MachineStatus = serde_json::from_str(&json).unwrap();
@@ -813,6 +830,7 @@ mod tests {
             depth_pass: None,
             planned_laser_source: Some(PlannedLaserSource::Fiber),
             resent_line_batches: 2,
+            grbl_pause: Some(GrblPause::Ready),
             part: None,
         };
         let json = serde_json::to_string(&progress).unwrap();

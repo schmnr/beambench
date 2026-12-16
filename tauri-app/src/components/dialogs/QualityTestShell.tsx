@@ -3,7 +3,8 @@ import { wrapBackendError } from '../../i18n/errors';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
-import { activeCapabilities, supportsPause } from '../../utils/machineCapabilities';
+import { GrblPauseNotice } from '../machine/ControllerStatus';
+import { activeCapabilities, jobCanResume, supportsPause } from '../../utils/machineCapabilities';
 import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -342,6 +343,11 @@ export function QualityTestShell({
     setBusy('resume');
     try {
       await resumeJob();
+      if (jobProgress?.grbl_pause) {
+        // Cycle start is a request. A door may still be restoring position.
+        await useMachineStore.getState().refreshJobProgress();
+        return;
+      }
       useMachineStore.setState((s) => ({
         jobProgress: s.jobProgress ? { ...s.jobProgress, state: 'running' } : null,
       }));
@@ -462,6 +468,7 @@ export function QualityTestShell({
                 {t('dialog.quality_test.frame')}
               </DialogButton>
             )}
+            <GrblPauseNotice pause={jobProgress?.grbl_pause} />
             {isRunning ? (
               <>
                 {canPause && (
@@ -491,7 +498,7 @@ export function QualityTestShell({
                   icon={<Play size={13} />}
                   data-testid={`qt-${toolKind}-resume`}
                   onClick={() => void runResume()}
-                  disabled={busy !== null}
+                  disabled={busy !== null || !jobCanResume(jobProgress)}
                 >
                   {busy === 'resume' ? t('dialog.quality_test.resuming') : t('dialog.quality_test.resume')}
                 </DialogButton>}

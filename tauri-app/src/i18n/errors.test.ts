@@ -10,6 +10,27 @@ import { useAppStore } from '../stores/appStore';
 import type { AppSettings } from '../types/commands';
 
 describe('wrapBackendError', () => {
+  it.each(SUPPORTED_LOCALES)('explains GRBL stops and keeps the controller detail in %s', async (locale) => {
+    const previous = i18n.language;
+    try {
+      await i18n.changeLanguage(locale);
+      for (let code = 1; code <= 9; code++) {
+        expect(wrapBackendError(`GRBL alarm ${code}`)).toBe(`GRBL ${code} · ${i18n.t(`errors.grbl_alarm_${code}`)}`);
+      }
+      expect(wrapBackendError('GRBL alarm 21')).toContain('GRBL alarm 21');
+      expect(wrapBackendError('[grbl_restart] The controller restarted.')).toBe(i18n.t('errors.grbl_restart'));
+      const detail = 'I/O error: could not query COM3 input buffer: El dispositivo no reconoce el comando. (Windows error 22)';
+      const result = wrapBackendError(`Job streaming tick failed: GRBL error: transport error: ${detail}`);
+      expect(result).toBe(i18n.t('errors.grbl_connection_lost', { detail }));
+      expect(result).toContain(detail);
+      const lost = 'Controller polling failed: could not query COM5 input buffer: Access is denied. (Windows error 5)';
+      expect(wrapBackendError(`[controller_connection_lost] ${lost}`))
+        .toBe(i18n.t('errors.grbl_connection_lost', { detail: lost }));
+    } finally {
+      await i18n.changeLanguage(previous);
+    }
+  });
+
   it.each(SUPPORTED_LOCALES)('explains where and why a macro stopped in %s', async (locale) => {
     const previousLanguage = i18n.language;
     try {

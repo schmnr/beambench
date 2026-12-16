@@ -14,6 +14,9 @@ pub enum StreamerError {
     #[error("no active job")]
     NoActiveJob,
 
+    #[error("[grbl_resume_blocked] Wait for the controller to confirm it can resume.")]
+    ResumeBlocked,
+
     #[error("acknowledgement timeout")]
     AckTimeout,
 

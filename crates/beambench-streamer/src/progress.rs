@@ -135,6 +135,7 @@ impl ProgressTracker {
             error_message: self.error_message.clone(),
             buckets: self.buckets.clone(),
             continuous_frame: None,
+            grbl_pause: None,
             depth_pass: None,
             planned_laser_source: None,
             resent_line_batches: self.resent_line_batches,

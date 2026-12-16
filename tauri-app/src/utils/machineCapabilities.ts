@@ -1,7 +1,12 @@
-import type { ControllerModel, DeviceCapabilities, MachineProfile } from '../types/machine';
+import type { JobProgress, ControllerModel, DeviceCapabilities, MachineProfile } from '../types/machine';
 import type { GalvoEntrySettings } from '../types/project';
 import type { useMachineStore } from '../stores/machineStore';
 import { jobSource } from './galvoSource';
+
+// Only GRBL supplies a pause substate. Other drivers own their resume rules.
+export function jobCanResume(progress: JobProgress | null | undefined): boolean {
+  return progress?.state === 'paused' && (!progress.grbl_pause || progress.grbl_pause === 'ready');
+}
 
 type MachineState = Pick<ReturnType<typeof useMachineStore.getState>,
   'profiles' | 'activeProfileId' | 'connectionPreview' | 'runtimeControllerModel' | 'capabilities'>;

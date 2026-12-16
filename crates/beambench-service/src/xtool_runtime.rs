@@ -368,6 +368,7 @@ impl XToolM1RuntimeJob {
             error_message: self.error_message.clone(),
             buckets: Vec::new(),
             continuous_frame: None,
+            grbl_pause: None,
             depth_pass: None,
             planned_laser_source: None,
             resent_line_batches: 0,

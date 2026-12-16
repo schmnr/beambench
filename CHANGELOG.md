@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Pause GRBL jobs and framing when the controller reports a hold or door
+  event. Wait for readiness before offering Resume. Apply spindle-mode
+  output protection on a completed controller hold. Tested in simulation.
+- Show active limit switches and other reported inputs in Laser and Move.
+- Explain GRBL alarms, controller restarts and communication failures in
+  the selected language. Keep the alarm number and connection details.
+- Keep the first words of plain error messages in diagnostic reports.
 - Add 36 presets for BlazeX, Genmitsu and K40 CO2 machines, including
   VMS Tech LX2b and LX4s upgrades. Lihuiyu M2 and M3 Nano presets select
   experimental Direct USB with panel power. Physical testing is pending.

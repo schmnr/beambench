@@ -147,6 +147,9 @@ pub fn job_summary(progress: &JobProgress) -> Value {
         "buffer_fill_bytes": progress.buffer_fill_bytes,
         "error_message": progress.error_message.clone(),
     });
+    if let Some(pause) = progress.grbl_pause {
+        summary["grbl_pause"] = json!(pause);
+    }
     if let Some(frame) = progress.continuous_frame {
         summary["continuous_frame"] = json!(frame);
     }

@@ -1,3 +1,4 @@
+import { ControllerInputs, GrblPauseNotice } from './ControllerStatus';
 import { MarkingSummary } from './MarkingSummary';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import {
@@ -24,7 +25,7 @@ import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, movingRunState, useMachine
 import { CONNECTION_LABEL_KEYS } from './connectionLabels';
 import { BslBoardPanel } from './BslBoardPanel';
 import { BslDoorCheck } from './BslDoorCheck';
-import { supportsPause } from '../../utils/machineCapabilities';
+import { jobCanResume, supportsPause } from '../../utils/machineCapabilities';
 import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { focusCapabilities } from './focusCapabilities';
 import { BslFocusCard } from './BslFocusCard';
@@ -387,7 +388,7 @@ function LocalLaserPanel() {
   const showFrameControls = isConnected && !isJobActive && (!bslSession || capabilities?.can_frame === true);
   const canFrame = canConfigureFrame && positioningReady && !loading;
   const canPause = jobProgress?.state === 'running';
-  const canResume = pauseAvailable && jobProgress?.state === 'paused';
+  const showResume = pauseAvailable && jobProgress?.state === 'paused';
   // A galvo laser can still report idle while the desktop writes a list.
   // A galvo laser frames, focuses and runs jobs once the machine's profile has its
   // lens maps. Without them it can only be read, and Stop still works.
@@ -706,7 +707,9 @@ function LocalLaserPanel() {
             <strong className="text-bb-text">{t(`controller_choice.galvo_source_${jobProgress.planned_laser_source}`)}</strong>
           </div>
         )}
+        {isConnected && <ControllerInputs status={machineStatus} />}
         {hasJob && <JobProgressBar />}
+        <GrblPauseNotice pause={jobProgress?.grbl_pause} />
         {(isConnected || bslCanStop) && !bslStatusOnly && (
           <div className="flex flex-col gap-1.5">
             {autoStartSeconds !== null && autoStartPart ? (
@@ -733,9 +736,10 @@ function LocalLaserPanel() {
                   {t('panels.machine.production.auto_start_cancel')}
                 </Button>
               </>
-            ) : canResume ? (
+            ) : showResume ? (
               <Button
                 data-testid="resume-button"
+                disabled={!jobCanResume(jobProgress)}
                 tone="cautionSolid"
                 size="hero"
                 className="w-full"

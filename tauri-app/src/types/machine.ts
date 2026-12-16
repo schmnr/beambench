@@ -36,6 +36,7 @@ export interface MachinePosition {
 
 export interface MachineStatus {
   run_state: MachineRunState;
+  run_substate?: number;
   machine_position: MachinePosition;
   work_position: MachinePosition;
   feed_rate: number;
@@ -64,6 +65,7 @@ export interface JobProgressBucket {
 
 export interface JobProgress {
   state: JobState;
+  grbl_pause?: 'waiting' | 'door_open' | 'ready' | 'resuming';
   total_lines: number;
   queued_lines: number;
   sent_lines: number;

@@ -30,6 +30,8 @@ pub struct GrblSession {
     identity_detector: GrblFamilyIdentityDetector,
     last_identity_probe: Option<GrblFamilyIdentityProbeResult>,
     last_status: MachineStatus,
+    // ALARM:n normally arrives once, followed by unnumbered Alarm reports.
+    active_alarm_code: Option<u8>,
     console_log: VecDeque<ConsoleEntry>,
     saw_undecodable_data: bool,
     status_report_count: u64,
@@ -60,6 +62,7 @@ impl GrblSession {
             identity_detector: GrblFamilyIdentityDetector::default(),
             last_identity_probe: None,
             last_status: MachineStatus::default(),
+            active_alarm_code: None,
             console_log: VecDeque::with_capacity(CONSOLE_LOG_CAPACITY),
             saw_undecodable_data: false,
             status_report_count: 0,
@@ -217,6 +220,7 @@ impl GrblSession {
         self.identity_detector = GrblFamilyIdentityDetector::default();
         self.last_identity_probe = None;
         self.last_status = MachineStatus::default();
+        self.active_alarm_code = None;
         self.status_report_count = 0;
         self.position_report_count = 0;
         self.last_status_had_position = false;
@@ -274,6 +278,7 @@ impl GrblSession {
 
         match response {
             GrblResponse::Banner(_) => {
+                self.active_alarm_code = None;
                 // A controller restart loses the physical machine reference.
                 self.clear_pending_homing();
                 self.last_work_coordinate_offset = None;
@@ -399,12 +404,17 @@ impl GrblSession {
                     self.work_offset_since_homing = Some(offset);
                 }
                 if merged.run_state == MachineRunState::Alarm {
+                    self.active_alarm_code = merged.run_substate.or(self.active_alarm_code);
+                    merged.run_substate = self.active_alarm_code;
                     self.clear_pending_homing();
                     self.state_machine.force(SessionState::Alarm);
                 } else if self.state_machine.state() == SessionState::Alarm
                     && merged.run_state == MachineRunState::Idle
                 {
                     let _ = self.state_machine.transition(SessionState::Ready);
+                }
+                if merged.run_state != MachineRunState::Alarm {
+                    self.active_alarm_code = None;
                 }
                 self.last_status = merged;
             }
@@ -430,6 +440,7 @@ impl GrblSession {
                 }
             }
             GrblResponse::Alarm(code) => {
+                self.active_alarm_code = Some(*code);
                 let message = parser::alarm_message(*code);
                 warn!(code, description = message, "GRBL alarm received");
                 self.position_lost |= alarm_may_lose_position(*code);
@@ -437,6 +448,7 @@ impl GrblSession {
                 self.state_machine.force(SessionState::Alarm);
             }
             GrblResponse::AlarmText(text) => {
+                self.active_alarm_code = None;
                 warn!(description = text.as_str(), "GRBL alarm received");
                 self.position_lost = true;
                 self.clear_pending_homing();
@@ -637,6 +649,7 @@ impl GrblSession {
     /// Soft reset.
     pub fn soft_reset(&mut self) -> Result<(), GrblError> {
         self.send_realtime(commands::soft_reset())?;
+        self.active_alarm_code = None;
         self.identity_detector = GrblFamilyIdentityDetector::default();
         self.last_identity_probe = None;
         self.unanswered_status_since = None;
@@ -1440,6 +1453,27 @@ mod tests {
 
         assert_eq!(session.session_state(), SessionState::Alarm);
         assert_eq!(session.last_status().run_state, MachineRunState::Alarm);
+    }
+
+    #[test]
+    fn alarm_number_survives_only_the_current_alarm_and_pins_are_live() {
+        let transport = MockSerialTransport::new("mock");
+        let wire = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        wire.enqueue_response("ALARM:1");
+        wire.enqueue_response("<Alarm|Pn:X>");
+        session.poll().unwrap();
+        assert_eq!(session.last_status().run_substate, Some(1));
+        assert_eq!(session.last_status().pin_states, "X");
+        wire.enqueue_response("<Alarm|MPos:0,0,0>");
+        session.poll().unwrap();
+        assert_eq!(session.last_status().run_substate, Some(1));
+        assert!(session.last_status().pin_states.is_empty());
+        wire.enqueue_response("<Idle|MPos:0,0,0>");
+        wire.enqueue_response("<Alarm|Pn:Z>");
+        session.poll().unwrap();
+        assert_eq!(session.last_status().run_substate, None);
     }
 
     #[test]
