@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { wrapBackendError } from '../../i18n/errors';
 import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
-import { MatchList, useGalvoPresets, type GalvoOption } from './PresetMatches';
+import { isPresetSearchActive, MatchList, useGalvoPresets, type GalvoOption } from './PresetMatches';
 import { TextInput } from '../shared/TextInput';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useMachineStore } from '../../stores/machineStore';
@@ -68,6 +68,7 @@ export function MachinePresetPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const searching = isPresetSearchActive(query);
   const galvoPresets = useGalvoPresets(!!onGalvoSetup, presets);
 
   useEffect(() => {
@@ -159,9 +160,9 @@ export function MachinePresetPanel({
     <div className={inSection ? 'space-y-2' : 'space-y-2 border-t border-bb-border pt-3'} data-testid="machine-preset-panel">
       <TextInput stacked label={t('dialog.onboarding.search_preset')} value={query} onChange={setQuery}
         maxLength={200} disabled={loading} placeholder={t('dialog.onboarding.field_brand_model_placeholder')} />
-      {query.trim() && <MatchList search query={query} presets={presets} galvos={galvoPresets}
+      {searching && <MatchList search query={query} presets={presets} galvos={galvoPresets}
         disabled={loading} onChoose={p => { setSelectedPresetId(p.id); setQuery(''); }} />}
-      {!query.trim() && <>
+      {!searching && <>
       {/* Outside a section, the panel's heading is the preset picker's own label. */}
       <Select
         label={t('panels.machine.preset.title')}
@@ -271,7 +272,7 @@ export function MachinePresetPanel({
           {!canShareTest && <p className="text-hint text-bb-text-muted">{t('panels.machine.preset.report_active_profile')}</p>}
         </div>
         {error && <div className="text-hint text-bb-error-fg">{error}</div>}
-        {!query.trim() && diff && (
+        {!searching && diff && (
           <div className="max-h-32 overflow-y-auto rounded-bb-control border border-bb-border">
             {diff.length === 0 ? (
               <div className="px-2 py-1 text-hint text-bb-text-muted">

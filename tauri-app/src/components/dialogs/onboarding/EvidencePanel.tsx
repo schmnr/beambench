@@ -169,15 +169,6 @@ export function EvidencePanel() {
       <p>{text(`guide_${transport}`)}</p>
       {advanced && target && /Windows/i.test(navigator.userAgent) && '__TAURI_INTERNALS__' in window &&
         <DiscoverySetup key={target.vendor_id+'-'+target.product_id} vid={target.vendor_id} pid={target.product_id} />}
-      {mode === 'network' && <div className="flex flex-wrap items-center gap-2">
-        <Button busy={searching} disabled={busy || searching} onClick={() => void discover()}>{t('dialog.onboarding.evidence.findNetwork')}</Button>
-        {hosts?.map(ip => <Button key={ip} disabled={busy} onClick={() => {
-          select(ip + ':');
-        }}>{ip}</Button>)}
-        {hosts?.length === 0 && <span role="status">{t('dialog.onboarding.evidence.noNetwork')}</span>}
-      </div>}
-      {!advanced && !data.request && mode === 'network' && !remote &&
-        <TextInput stacked label={t('dialog.onboarding.evidence.local_network')} autoComplete="off" value={selector} disabled={busy} onChange={select} />}
       {(advanced || data.request) && <>
       <div data-evidence-actions className="flex flex-wrap gap-2 border-t border-bb-border pt-3">
         {actions.filter((key) => transport !== 'file' || key === 'connect').map((key) => <Button key={key} disabled={busy} aria-pressed={key === action}
@@ -222,6 +213,13 @@ export function EvidencePanel() {
       </label>}
       {mode && (advanced || !target) && (
         <div className="space-y-2">
+          {mode === 'network' && <div className="flex flex-wrap items-center gap-2">
+            <Button busy={searching} disabled={busy || watching || searching} onClick={() => void discover()}>
+              {t('dialog.onboarding.evidence.findNetwork')}
+            </Button>
+            {hosts?.map(ip => <Button key={ip} disabled={busy || watching} onClick={() => select(ip + ':')}>{ip}</Button>)}
+            {hosts?.length === 0 && <span role="status">{t('dialog.onboarding.evidence.noNetwork')}</span>}
+          </div>}
           <TextInput stacked label={t('dialog.onboarding.evidence.local_' + mode)} autoComplete="off" value={selector} disabled={busy || watching} onChange={select} />
           {mode === 'network' && <>
             {adapters.length > 1 && <Select hideLabel label={t('dialog.onboarding.evidence.adapter')} options={[{value:'',label:t('dialog.onboarding.evidence.adapter')},...adapters.map(([value,label])=>({value,label}))]} value={adapter} disabled={busy}

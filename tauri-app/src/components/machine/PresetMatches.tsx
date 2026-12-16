@@ -47,7 +47,7 @@ export function useGalvoPresets(enabled: boolean, presets: Model[]): GalvoOption
   }, [enabled, presets, published]);
 }
 
-function words(text: string) {
+function words(text: string): string[] {
   return (
     text
       .normalize('NFKC')
@@ -56,8 +56,12 @@ function words(text: string) {
       .replace(/(\d),(?=\d)/g, '$1.')
       .replace(/(\d)\s+w\b/g, '$1w')
       .replace(/(\S)\+(?=\s|$)/g, '$1 plus ')
-      .match(/\d+\.\d+w\b|[\p{L}\p{N}]+/gu) ?? []
+      .match(/\d+\.\d+w?\b|[\p{L}\p{N}]+/gu) ?? []
   );
+}
+
+export function isPresetSearchActive(query: string) {
+  return words(query).join('').length >= 2;
 }
 
 // Search by parts of a name. Never infer a controller from a name, or drop
@@ -65,14 +69,15 @@ function words(text: string) {
 function matchPresets(query: string, presets: Model[], galvos: Model[]) {
   const tokens = words(query);
   const key = tokens.join('');
-  if (key.length < 2) return [];
   const matchesName = (name: string) => {
     const parts = words(name);
     return (
       parts.some((_, i) => parts.slice(0, i + 1).join('') === key) ||
-      tokens.every((token) =>
-        parts.some((part) => part === token || (!/\d/.test(token) && part.startsWith(token))),
-      )
+      tokens.every((token) => {
+        if (/^\d+(?:\.\d+)?$/.test(token)) return parts.includes(token) || parts.includes(token + 'w');
+        if (/\d/.test(token)) return parts.includes(token);
+        return parts.some((part) => part.startsWith(token));
+      })
     );
   };
   return [
@@ -123,7 +128,7 @@ export function MatchList({
           {galvo && matches.every((p) => !p.galvo) && (
             <p className="text-hint text-bb-warning-fg">{t('dialog.onboarding.check_motion')}</p>
           )}
-          <div className="max-h-28 divide-y divide-bb-border overflow-y-auto rounded-bb-control bg-bb-bg">
+          <div className="max-h-48 divide-y divide-bb-border overflow-y-auto rounded-bb-control bg-bb-bg">
             {matches.map((p) => {
               const row = (
                 <>
@@ -174,7 +179,7 @@ export function PresetMatches({
   disabled?: boolean;
 }) {
   const [presets, setPresets] = useState<MachineProfilePreset[]>();
-  const active = query.trim().length >= 2;
+  const active = isPresetSearchActive(query);
   const galvos = useGalvoPresets(active, presets ?? []);
   useEffect(() => {
     if (!active) return;

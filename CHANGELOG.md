@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep the preset picker visible until you enter two searchable characters.
+  Search accepts wattages with or without W and shows more results at once.
+- Show network discovery and local IP entry only when recording tools are
+  available. Basic laser reports still work without an address.
 - Add 49 USB presets for ACMER, Genmitsu, ELIDOR and NEJE, including
   the ACMER S1 6W and ELIDOR Z6. Physical testing is pending.
 - Show model-specific power scales and USB speeds during setup. Keep

@@ -501,13 +501,35 @@ describe('LaserOnboardingDialog', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
   });
 
-  it('accepts a manual network address without enabling advanced capture', () => {
+  it('keeps discovery and the local address out of basic network reports', () => {
     useOnboardingStore.setState({ step: 'dossier', networkOnly: true, advancedCapture: false });
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(screen.queryByText('Find lasers on this network')).toBeNull();
+    expect(screen.queryByLabelText(/Local only · private IPv4/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('Advanced protocol capture'));
+    expect(screen.getByText('Find lasers on this network')).toBeTruthy();
+    expect(screen.getByLabelText(/Local only · private IPv4/)).toBeTruthy();
+    expect(invoke).not.toHaveBeenCalledWith('onboarding_network_lasers');
+  });
+
+  it('uses a discovered address only in the local recorder for a requested capture', async () => {
+    useOnboardingStore.setState({ step: 'dossier', networkOnly: true, advancedCapture: false,
+      evidence: { request: 'request', transport: 'network' } });
+    vi.mocked(invoke).mockResolvedValueOnce(['192.168.1.2']).mockResolvedValueOnce({
+      count: 1, bytes: 0, elapsed: 12000, inbound: 0, samples: [{ ms: 12, length: 0, endpoint: 1 }],
+    });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Find lasers on this network' }));
+    fireEvent.click(await screen.findByRole('button', { name: '192.168.1.2' }));
     const input = screen.getByLabelText(/Local only · private IPv4/) as HTMLInputElement;
+    expect(input.value).toBe('192.168.1.2:');
     fireEvent.change(input, { target: { value: '192.168.1.2:88,99' } });
-    expect(input.value).toBe('192.168.1.2:88,99');
-    expect(useOnboardingStore.getState().advancedCapture).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Record locally/ }));
+    await waitFor(() => expect(useOnboardingStore.getState().evidence.idle?.source).toBe('network'));
+    expect(invoke).toHaveBeenCalledWith('onboarding_observe', {
+      mode: 'network', target: '192.168.1.2:88,99', seconds: 12,
+    });
+    expect(JSON.stringify(useOnboardingStore.getState().evidence)).not.toContain('192.168.1.2');
   });
 
   it('lists only the steps the network path visits', () => {

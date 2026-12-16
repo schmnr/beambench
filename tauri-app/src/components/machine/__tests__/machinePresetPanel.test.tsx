@@ -173,6 +173,27 @@ it('matches a CO₂ model without suggesting an unrelated variant or applying se
   expect(screen.queryByTestId('machine-preset-apply')).toBeNull();
 });
 
+it('keeps the picker and preview until the query has two searchable characters', async () => {
+  vi.mocked(machineService.getMachineProfilePresetDiff).mockResolvedValueOnce([
+    { field: 'bed_width_mm', old: '300', new: '420' },
+  ]);
+  show();
+  await waitFor(() => expect(trigger().disabled).toBe(false));
+  fireEvent.click(screen.getByTestId('machine-preset-preview'));
+  expect(await screen.findByText('bed_width_mm')).toBeTruthy();
+  const search = screen.getByLabelText('Search by brand or model');
+  for (const value of ['a', ' a- ']) {
+    fireEvent.change(search, { target: { value } });
+    expect(trigger().textContent).toContain('ACMER P2');
+    expect(screen.getByText('bed_width_mm')).toBeTruthy();
+    expect(screen.queryByText('No matching preset')).toBeNull();
+  }
+  fireEvent.change(search, { target: { value: 'ac' } });
+  expect(screen.queryByTestId('machine-preset-select')).toBeNull();
+  expect(screen.queryByText('bed_width_mm')).toBeNull();
+  expect(screen.getByRole('button', { name: /ACMER P2/ })).toBeTruthy();
+});
+
 it('finds the requested MK3 wattage without applying a similar model', async () => {
   vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue(
     [8, 15, 20].map((watts) => preset(
@@ -188,7 +209,22 @@ it('finds the requested MK3 wattage without applying a similar model', async () 
   expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
 });
 
+it('matches a bare wattage exactly without expanding it to larger or fractional values', async () => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue(
+    [5, 50, 5.5, 2.5].map(watts => preset(String(watts), `Sample ${watts}W`)),
+  );
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Search by brand or model'), { target: { value: 'Sample 5' } });
+  expect(await screen.findByText('Sample 5W')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: /Sample/ })).toHaveLength(1);
+});
+
 it.each([
+  ['AlgoLaser MK3 15', 'AlgoLaser DIY KIT MK3 15W'],
+  ['Mecpow X4 Pro 22', 'Mecpow X4 Pro 22W'],
+  ['Genmitsu Kiosk 5', 'Genmitsu Kiosk 5W'],
+  ['Kiosk 2.5', 'Genmitsu Kiosk 2.5W'],
+  ['ACMER S1 3,5', 'ACMER S1 3.5W'],
   ['Genmitsu Kiosk 5W', 'Genmitsu Kiosk 5W'],
   ['Kiosk 2,5 W', 'Genmitsu Kiosk 2.5W'],
   ['NEJE Max 4 V2+', 'NEJE Max 4 V2+ Extended (720 x 1030 mm)'],
