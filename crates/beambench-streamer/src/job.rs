@@ -207,6 +207,7 @@ impl JobController {
         }
         // Apply replies in wire order. A later read failure must not discard
         // earlier acknowledgements or replace the controller's first error.
+        let previous_status_count = session.status_report_count();
         while let Some(response) = session.poll_response()? {
             if self.take_flush_reply(&response, session)? {
                 continue;
@@ -270,7 +271,10 @@ impl JobController {
             return Err(StreamerError::JobFailed(message));
         }
 
-        self.stop_spindle_mode_output_when_held(session)?;
+        // The stop override toggles. Never act on a cached pre-resume Hold.
+        if session.status_report_count() != previous_status_count {
+            self.stop_spindle_mode_output_when_held(session)?;
+        }
 
         if !self.separate_status_queries {
             self.fail_if_idle_with_unacknowledged_bytes(session)?;
@@ -352,8 +356,12 @@ impl JobController {
     ) -> Result<(), StreamerError> {
         // A resend under way owns this window: its flush reply timeout and
         // confirm step decide, and its Idle reports must not start another.
-        // A failed job keeps its first error.
-        if !matches!(self.resend, ResendState::Idle) || self.engine.is_failed() {
+        // A failed job keeps its first error. A physical cycle start may
+        // report Idle while the host is still waiting for explicit Resume.
+        if !matches!(self.resend, ResendState::Idle)
+            || self.engine.is_failed()
+            || self.grbl_pause.is_some()
+        {
             return Ok(());
         }
         let status_count = session.status_report_count();
@@ -593,6 +601,7 @@ impl JobController {
             // paused until explicitly released, without sending a second
             // cycle start to an already running controller.
             (MachineRunState::Run | MachineRunState::Idle, _) if self.grbl_pause.is_some() => {
+                self.spindle_stop_sent = false;
                 GrblPause::Ready
             }
             _ if self.grbl_pause.is_some() => GrblPause::Waiting,
@@ -602,6 +611,7 @@ impl JobController {
         if !self.engine.is_paused() {
             session.pause()?;
             self.engine.pause();
+            self.abandon_resend_for_pause();
             self.progress.set_state(JobState::Paused);
         }
         Ok(())
@@ -650,21 +660,27 @@ impl JobController {
             return Err(StreamerError::JobFailed(message));
         }
         self.engine.pause();
-        // A pause abandons a resend. A flush reply still owed must never
-        // reach the engine, which would fail the job on its error. The
-        // attempt never finished, so the same lines may be tried again after
-        // Resume; it still counts toward the limit for the job.
-        if !matches!(self.resend, ResendState::Idle) {
-            self.last_lost_first_line = None;
-        }
-        self.resend = match std::mem::replace(&mut self.resend, ResendState::Idle) {
-            ResendState::Flushing { sent_at, .. } => ResendState::SwallowReply { sent_at },
-            ResendState::Confirming { .. } => ResendState::Idle,
-            other => other,
-        };
+        self.abandon_resend_for_pause();
         session.pause()?;
         self.progress.set_state(JobState::Paused);
         Ok(())
+    }
+
+    fn abandon_resend_for_pause(&mut self) {
+        // Drain any outstanding flush reply. If movement was already
+        // detected, preserve the refusal even across a pause.
+        self.resend = match self.resend {
+            ResendState::Flushing {
+                sent_at,
+                moved: false,
+                ..
+            } => ResendState::SwallowReply { sent_at },
+            ResendState::Confirming { .. } => ResendState::Idle,
+            _ => return,
+        };
+        // Resume may retry these lines with fresh checks. The abandoned
+        // attempt still counts toward the limit for this job.
+        self.last_lost_first_line = None;
     }
 
     /// Resume the job.
@@ -690,8 +706,9 @@ impl JobController {
                     }
                     _ => return Err(StreamerError::ResumeBlocked),
                 }
-                // Keep the window closed and the spindle override latched
-                // until the controller confirms that it has left suspension.
+                // Cycle start can restore output even if another hold arrives
+                // before Run. Keep the send window closed until confirmation.
+                self.spindle_stop_sent = false;
                 self.grbl_pause = Some(GrblPause::Resuming);
                 Ok(())
             }
@@ -1443,6 +1460,32 @@ mod tests {
         assert_eq!(wire.sent_bytes().iter().filter(|b| *b == b"~").count(), 1);
         job.cancel(&mut session).unwrap();
         assert_eq!(job.progress().state, JobState::Cancelled);
+    }
+
+    #[test]
+    fn interrupted_resume_stops_output_only_on_a_new_powered_hold() {
+        for interruption in [None, Some("<Hold:1|FS:10,500>"), Some("<Door:1|FS:0,0>")] {
+            let (mut session, wire) = ready_session_with_laser_mode(0);
+            let mut job = JobController::prepare(&make_plan(), &GcodeConfig::default()).unwrap();
+            job.start(&mut session).unwrap();
+            wire.enqueue_response("<Hold:0|FS:0,500>");
+            job.tick(&mut session).unwrap();
+            assert_eq!(spindle_stops(&wire), 1);
+            job.resume(&mut session).unwrap();
+            if let Some(status) = interruption {
+                wire.enqueue_response(status);
+            } else {
+                job.pause(&mut session).unwrap();
+            }
+            job.tick(&mut session).unwrap();
+            assert_eq!(spindle_stops(&wire), 1);
+            for _ in 0..2 {
+                wire.enqueue_response("<Hold:0|FS:0,500>");
+                job.tick(&mut session).unwrap();
+                assert_eq!(spindle_stops(&wire), 2);
+                assert_eq!(job.progress().state, JobState::Paused);
+            }
+        }
     }
 
     #[test]
@@ -2223,12 +2266,49 @@ mod tests {
     }
 
     #[test]
-    fn status_other_than_idle_while_flushing_fails_without_resend() {
+    fn controller_pause_during_resend_requires_a_fresh_flush_after_resume() {
+        for status in [
+            "<Hold:0|MPos:60.497,47.412,0.000|FS:0,0>",
+            "<Door:0|MPos:60.497,47.412,0.000|FS:0,0>",
+        ] {
+            for confirming in [false, true] {
+                let mut rig = Rig::buffered(job_108(&TAIL_108));
+                rig.ack_through(ACKED_108.len());
+                rig.stall(IDLE_108_WCO, IDLE_108).unwrap();
+                if confirming {
+                    rig.reply("error:1").unwrap();
+                }
+                rig.reply(status).unwrap();
+                if !confirming {
+                    rig.reply("error:1").unwrap();
+                }
+                assert_eq!(rig.job.progress().state, JobState::Paused);
+                assert_eq!(rig.job.progress().acknowledged_lines, ACKED_108.len());
+                assert!(rig.sent_after_flush().is_empty());
+                assert!(matches!(rig.job.resend, ResendState::Idle));
+                if confirming {
+                    // Physical cycle start alone cannot restart a resend.
+                    for _ in 0..=IDLE_ACK_DESYNC_REPORT_LIMIT {
+                        rig.reply(IDLE_108).unwrap();
+                    }
+                    assert_eq!(rig.job.progress().state, JobState::Paused);
+                    assert_eq!(rig.flushes(), 1);
+                }
+                rig.job.resume(&mut rig.session).unwrap();
+                rig.clear_and_resend(IDLE_108, IDLE_108);
+                assert_eq!(rig.flushes(), 2);
+                rig.finish(IDLE_END);
+                assert_eq!(rig.job.progress().state, JobState::Completed);
+                assert_eq!(rig.job.progress().resent_line_batches, 1);
+            }
+        }
+    }
+
+    #[test]
+    fn motion_while_flushing_fails_without_resend() {
         for status in [
             "<Run|MPos:60.497,47.412,0.000|FS:1000,500>",
             "<Jog|MPos:60.497,47.412,0.000|FS:1000,0>",
-            "<Hold:0|MPos:60.497,47.412,0.000|FS:0,0>",
-            "<Door:0|MPos:60.497,47.412,0.000|FS:0,0>",
         ] {
             let mut rig = Rig::buffered(job_108(&TAIL_108));
             rig.ack_through(ACKED_108.len());
@@ -2239,6 +2319,9 @@ mod tests {
                 matches!(rig.job.resend, ResendState::Flushing { moved: true, .. }),
                 "{status}"
             );
+            // A subsequent hold cannot erase evidence of motion.
+            rig.reply("<Hold:0|MPos:60.497,47.412,0.000|FS:0,0>")
+                .unwrap();
             let result = rig.reply("error:1");
             assert_desync_failure(&rig, result);
             assert!(

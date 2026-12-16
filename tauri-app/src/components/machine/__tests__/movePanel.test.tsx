@@ -182,15 +182,29 @@ describe('MovePanel', () => {
     connectMachine();
     useMachineStore.setState({
       sessionState: 'alarm',
-      machineStatus: makeMachineStatus({ run_state: 'alarm', run_substate: 1, pin_states: 'XZDP' }),
+      machineStatus: makeMachineStatus({ run_state: 'alarm', run_substate: 1, pin_states: 'XZDPHRSQ' }),
     });
     render(<MovePanel />);
     await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
     const banner = screen.getByTestId('move-banner-alarm');
     expect(banner.textContent).toContain('A limit switch triggered');
     expect(banner.textContent).toContain('Active limit switches (X, Z)');
-    expect(banner.textContent).toContain('Active inputs (D, P)');
+    expect(banner.textContent).toContain('Active inputs (D · Door, P · Probe, H · Hold, R · Reset, S · Cycle start, Q)');
     expect(banner.textContent).not.toContain('Unlock');
+  });
+
+  it('shows the soft limit explanation and unlock hint without requiring homing', async () => {
+    connectMachine();
+    useMachineStore.setState({
+      sessionState: 'alarm',
+      machineStatus: makeMachineStatus({ run_state: 'alarm', run_substate: 2, pin_states: '' }),
+    });
+    render(<MovePanel />);
+    await waitFor(() => expect(machineService.getSavedPositions).toHaveBeenCalled());
+    const banner = screen.getByTestId('move-banner-alarm');
+    expect(banner.textContent).toContain('The move exceeds the travel limits');
+    expect(banner.textContent).toContain('Unlock to continue.');
+    expect(banner.textContent).not.toContain('home the machine');
   });
 
   it('allows Home from the startup alarm without unlocking or enabling ordinary moves', async () => {

@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Aktiiviset rajakytkimet ({axes})",
         "active_inputs": "Aktiiviset tulot ({pins})",
+        "input_probe": "Mittapää",
+        "input_reset": "Nollaus",
+        "input_cycle_start": "Työkierron käynnistys",
         "pause_ready": "Ohjain keskeytti työn. Tarkista kone ennen jatkamista.",
         "pause_door_open": "Luukku on auki. Työtä ei voi jatkaa.",
         "pause_resuming": "Odotetaan työn jatkumista.",

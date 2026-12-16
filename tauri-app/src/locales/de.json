@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Aktive Endschalter ({axes})",
         "active_inputs": "Aktive Eingänge ({pins})",
+        "input_probe": "Taster",
+        "input_reset": "Reset",
+        "input_cycle_start": "Zyklusstart",
         "pause_ready": "Steuerung pausiert. Maschine vor dem Fortsetzen prüfen.",
         "pause_door_open": "Tür offen. Fortsetzen nicht möglich.",
         "pause_resuming": "Warten auf Fortsetzung durch die Steuerung.",

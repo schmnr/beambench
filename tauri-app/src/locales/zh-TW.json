@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "已觸發的限位開關（{axes}）",
         "active_inputs": "有效輸入（{pins}）",
+        "input_probe": "探針",
+        "input_reset": "重設",
+        "input_cycle_start": "循環啟動",
         "pause_ready": "控制器已暫停。請先檢查機器再繼續。",
         "pause_door_open": "門已開啟，無法繼續。",
         "pause_resuming": "正在等待控制器恢復運作。",

@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Aktive endebrytere ({axes})",
         "active_inputs": "Aktive innganger ({pins})",
+        "input_probe": "Sonde",
+        "input_reset": "Tilbakestilling",
+        "input_cycle_start": "Syklusstart",
         "pause_ready": "Kontrolleren har satt jobben på pause. Sjekk maskinen før du fortsetter.",
         "pause_door_open": "Døren er åpen. Kan ikke fortsette.",
         "pause_resuming": "Venter på at kontrolleren skal fortsette.",

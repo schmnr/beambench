@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Aktivní koncové spínače ({axes})",
         "active_inputs": "Aktivní vstupy ({pins})",
+        "input_probe": "Sonda",
+        "input_reset": "Reset",
+        "input_cycle_start": "Spuštění cyklu",
         "pause_ready": "Řídicí jednotka pozastavila úlohu. Před pokračováním zkontrolujte stroj.",
         "pause_door_open": "Dveře jsou otevřené. Nelze pokračovat.",
         "pause_resuming": "Čeká se na pokračování úlohy.",

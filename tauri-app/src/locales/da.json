@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Aktive endestop ({axes})",
         "active_inputs": "Aktive indgange ({pins})",
+        "input_probe": "Sonde",
+        "input_reset": "Nulstilling",
+        "input_cycle_start": "Cyklusstart",
         "pause_ready": "Styringen har sat jobbet på pause. Kontrollér maskinen før fortsættelse.",
         "pause_door_open": "Lågen er åben. Kan ikke fortsætte.",
         "pause_resuming": "Venter på, at styringen fortsætter.",

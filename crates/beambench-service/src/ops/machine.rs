@@ -6942,6 +6942,11 @@ fn tick_job_step(
         _ => None,
     };
     if let Some(progress) = progress.as_ref() {
+        if progress.state == JobState::Failed
+            && let Some(MachineSessionHandle::Grbl(grbl)) = session_lock.as_mut()
+        {
+            distrust_position_after_grbl_alarm(ctx, grbl);
+        }
         job_recovery::note_tick(ctx, progress, session_lock.as_ref());
     }
 
@@ -14119,6 +14124,36 @@ pub(crate) mod tests {
         unlock(&ctx).unwrap();
 
         assert!(!machine_coordinates_valid(&ctx));
+    }
+
+    #[test]
+    fn numbered_alarm_status_updates_position_trust_even_without_an_alarm_line() {
+        for code in [1, 2, 3, 4, 5] {
+            for running in [false, true] {
+                let (ctx, transport) = if running {
+                    grbl_context_with_running_job()
+                } else {
+                    ready_grbl_context(MachineProfile::default())
+                };
+                ctx.machine_coordinates_valid.store(true, Ordering::Release);
+                transport
+                    .lock()
+                    .unwrap()
+                    .rx
+                    .push_back(format!("<Alarm:{code}|MPos:0,0,0|FS:0,0>"));
+                if running {
+                    let progress = tick_job(&ctx).unwrap().unwrap();
+                    assert_eq!(progress.state, JobState::Failed);
+                } else {
+                    assert_eq!(session_state(&ctx).unwrap(), SessionState::Alarm);
+                }
+                assert_eq!(
+                    machine_coordinates_valid(&ctx),
+                    matches!(code, 2 | 4 | 5),
+                    "Alarm:{code}, running={running}"
+                );
+            }
+        }
     }
 
     #[test]

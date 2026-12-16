@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Etkin sınır anahtarları ({axes})",
         "active_inputs": "Etkin girişler ({pins})",
+        "input_probe": "Prob",
+        "input_reset": "Sıfırlama",
+        "input_cycle_start": "Çevrim başlatma",
         "pause_ready": "Denetleyici işi duraklattı. Devam etmeden önce makineyi kontrol edin.",
         "pause_door_open": "Kapak açık. Devam edilemiyor.",
         "pause_resuming": "Denetleyicinin devam etmesi bekleniyor.",

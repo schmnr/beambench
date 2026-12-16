@@ -9,7 +9,16 @@ export function ControllerInputs({ status }: { status: MachineStatus | null }) {
   if (!status?.pin_states && alarm === undefined) return null;
   const inputs = [...new Set(status?.pin_states)];
   const axes = inputs.filter((pin) => 'XYZ'.includes(pin)).join(', ');
-  const other = inputs.filter((pin) => !'XYZ'.includes(pin)).join(', ');
+  const inputNames: Record<string, string> = {
+    D: t('panels.machine.status.run_state.door'),
+    H: t('panels.machine.status.run_state.hold'),
+    P: t('panels.machine.status.input_probe'),
+    R: t('panels.machine.status.input_reset'),
+    S: t('panels.machine.status.input_cycle_start'),
+  };
+  const other = inputs.filter((pin) => !'XYZ'.includes(pin))
+    .map((pin) => inputNames[pin] ? `${pin} · ${inputNames[pin]}` : pin)
+    .join(', ');
   const labels = [
     alarm !== undefined && localizeBackendMessage(`GRBL alarm ${alarm}`),
     axes && t('panels.machine.status.active_limits', { axes }),

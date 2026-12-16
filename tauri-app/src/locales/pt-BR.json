@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Fins de curso ativos ({axes})",
         "active_inputs": "Entradas ativas ({pins})",
+        "input_probe": "Sonda",
+        "input_reset": "Reinicialização",
+        "input_cycle_start": "Início do ciclo",
         "pause_ready": "Controlador em pausa. Verifique a máquina antes de retomar.",
         "pause_door_open": "Porta aberta. Não é possível retomar.",
         "pause_resuming": "Aguardando o controlador retomar.",

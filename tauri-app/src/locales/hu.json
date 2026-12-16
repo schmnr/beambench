@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Aktív végálláskapcsolók ({axes})",
         "active_inputs": "Aktív bemenetek ({pins})",
+        "input_probe": "Tapintó",
+        "input_reset": "Alaphelyzetbe állítás",
+        "input_cycle_start": "Ciklusindítás",
         "pause_ready": "A vezérlő szünetelteti a munkát. Folytatás előtt ellenőrizze a gépet.",
         "pause_door_open": "Az ajtó nyitva van. Nem lehet folytatni.",
         "pause_resuming": "Várakozás a folytatásra.",

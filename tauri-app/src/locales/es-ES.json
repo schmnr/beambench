@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Finales de carrera activos ({axes})",
         "active_inputs": "Entradas activas ({pins})",
+        "input_probe": "Sonda",
+        "input_reset": "Reinicio",
+        "input_cycle_start": "Inicio de ciclo",
         "pause_ready": "El controlador está en pausa. Revisa la máquina antes de continuar.",
         "pause_door_open": "Puerta abierta. No se puede reanudar.",
         "pause_resuming": "Esperando a que el controlador reanude el trabajo.",

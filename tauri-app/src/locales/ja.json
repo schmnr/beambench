@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "作動中のリミットスイッチ（{axes}）",
         "active_inputs": "有効な入力（{pins}）",
+        "input_probe": "プローブ",
+        "input_reset": "リセット",
+        "input_cycle_start": "サイクル開始",
         "pause_ready": "コントローラーが一時停止しました。再開前に機械を確認してください。",
         "pause_door_open": "ドアが開いているため再開できません。",
         "pause_resuming": "コントローラーの再開を待っています。",

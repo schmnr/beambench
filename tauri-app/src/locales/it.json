@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Finecorsa attivi ({axes})",
         "active_inputs": "Ingressi attivi ({pins})",
+        "input_probe": "Sonda",
+        "input_reset": "Ripristino",
+        "input_cycle_start": "Avvio ciclo",
         "pause_ready": "Controller in pausa. Verifica la macchina prima di riprendere.",
         "pause_door_open": "Sportello aperto. Impossibile riprendere.",
         "pause_resuming": "In attesa che il controller riprenda.",

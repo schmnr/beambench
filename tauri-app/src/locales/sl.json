@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Aktivna končna stikala ({axes})",
         "active_inputs": "Aktivni vhodi ({pins})",
+        "input_probe": "Tipalo",
+        "input_reset": "Ponastavitev",
+        "input_cycle_start": "Zagon cikla",
         "pause_ready": "Krmilnik je začasno ustavil opravilo. Pred nadaljevanjem preverite stroj.",
         "pause_door_open": "Vrata so odprta. Nadaljevanje ni mogoče.",
         "pause_resuming": "Čakanje na nadaljevanje opravila.",

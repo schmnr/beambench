@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Aktiva gränslägesbrytare ({axes})",
         "active_inputs": "Aktiva ingångar ({pins})",
+        "input_probe": "Mätprob",
+        "input_reset": "Återställning",
+        "input_cycle_start": "Cykelstart",
         "pause_ready": "Styrenheten har pausat. Kontrollera maskinen innan du fortsätter.",
         "pause_door_open": "Luckan är öppen. Det går inte att fortsätta.",
         "pause_resuming": "Väntar på att styrenheten ska fortsätta.",

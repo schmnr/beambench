@@ -404,7 +404,10 @@ impl GrblSession {
                     self.work_offset_since_homing = Some(offset);
                 }
                 if merged.run_state == MachineRunState::Alarm {
-                    self.active_alarm_code = merged.run_substate.or(self.active_alarm_code);
+                    if let Some(code) = merged.run_substate {
+                        self.active_alarm_code = Some(code);
+                        self.position_lost |= alarm_may_lose_position(code);
+                    }
                     merged.run_substate = self.active_alarm_code;
                     self.clear_pending_homing();
                     self.state_machine.force(SessionState::Alarm);

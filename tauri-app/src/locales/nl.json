@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Actieve eindschakelaars ({axes})",
         "active_inputs": "Actieve ingangen ({pins})",
+        "input_probe": "Taster",
+        "input_reset": "Reset",
+        "input_cycle_start": "Cyclusstart",
         "pause_ready": "Controller gepauzeerd. Controleer de machine voor het hervatten.",
         "pause_door_open": "Deur open. Hervatten is niet mogelijk.",
         "pause_resuming": "Wachten tot de controller hervat.",

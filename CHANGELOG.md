@@ -4,8 +4,11 @@
 
 - Pause GRBL jobs and framing when the controller reports a hold or door
   event. Wait for readiness before offering Resume. Apply spindle-mode
-  output protection on a completed controller hold. Tested in simulation.
-- Show active limit switches and other reported inputs in Laser and Move.
+  output protection even if a new hold interrupts Resume. Recheck position
+  before retrying interrupted resends. Tested in simulation.
+- Show active limit switches and name other reported inputs in Laser and Move.
+- Invalidate machine position when a numbered GRBL status reports a hard
+  limit or reset during motion. Show unlock guidance after a soft limit.
 - Explain GRBL alarms, controller restarts and communication failures in
   the selected language. Keep the alarm number and connection details.
 - Keep the first words of plain error messages in diagnostic reports.

@@ -206,8 +206,9 @@ export function MovePanel(): React.ReactElement {
     : runState
       ? t(`panels.machine.status.run_state.${runState}`)
       : t(`status.connection.${sessionState}`);
-  // Homing is the way out of an alarm only where the machine can home.
-  const alarmHint = homeSupported && activeProfile?.rotary_enabled !== true
+  // A soft limit rejects the move before it starts and preserves position.
+  const softLimit = runState === 'alarm' && machineStatus?.run_substate === 2;
+  const alarmHint = !softLimit && homeSupported && activeProfile?.rotary_enabled !== true
     ? t('panels.move.banner_alarm_hint')
     : t('panels.move.banner_alarm_hint_no_home');
   // GRBL waits for Home in its startup alarm. Recovery/error sessions and
@@ -733,9 +734,8 @@ export function MovePanel(): React.ReactElement {
             title={t('panels.move.banner_alarm_title')}
             testId="move-banner-alarm"
           >
-            {machineStatus?.pin_states || (runState === 'alarm' && machineStatus?.run_substate != null)
-              ? <ControllerInputs status={machineStatus} />
-              : alarmHint}
+            <ControllerInputs status={machineStatus} />
+            {!machineStatus?.pin_states && <span className="block">{alarmHint}</span>}
           </MachineStateBanner>
         )}
         <div className="flex items-center gap-2">

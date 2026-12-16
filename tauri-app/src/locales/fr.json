@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Fins de course actives ({axes})",
         "active_inputs": "Entrées actives ({pins})",
+        "input_probe": "Palpeur",
+        "input_reset": "Réinitialisation",
+        "input_cycle_start": "Départ cycle",
         "pause_ready": "Contrôleur en pause. Vérifiez la machine avant de reprendre.",
         "pause_door_open": "Porte ouverte. Reprise indisponible.",
         "pause_resuming": "En attente de la reprise par le contrôleur.",

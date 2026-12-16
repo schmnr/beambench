@@ -3044,6 +3044,9 @@
       "status": {
         "active_limits": "Active limit switches ({axes})",
         "active_inputs": "Active inputs ({pins})",
+        "input_probe": "Probe",
+        "input_reset": "Reset",
+        "input_cycle_start": "Cycle start",
         "pause_ready": "Controller paused. Check the machine before resuming.",
         "pause_door_open": "Door open. Resume is unavailable.",
         "pause_resuming": "Waiting for the controller to resume.",

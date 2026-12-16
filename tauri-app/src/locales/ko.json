@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "작동 중인 리미트 스위치({axes})",
         "active_inputs": "활성 입력({pins})",
+        "input_probe": "프로브",
+        "input_reset": "초기화",
+        "input_cycle_start": "사이클 시작",
         "pause_ready": "컨트롤러가 일시 정지했습니다. 재개하기 전에 기계를 확인하세요.",
         "pause_door_open": "문이 열려 있어 재개할 수 없습니다.",
         "pause_resuming": "컨트롤러가 재개하기를 기다리는 중입니다.",

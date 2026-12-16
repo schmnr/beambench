@@ -2818,6 +2818,9 @@
       "status": {
         "active_limits": "Aktywne krańcówki ({axes})",
         "active_inputs": "Aktywne wejścia ({pins})",
+        "input_probe": "Sonda",
+        "input_reset": "Reset",
+        "input_cycle_start": "Start cyklu",
         "pause_ready": "Sterownik wstrzymał pracę. Sprawdź maszynę przed wznowieniem.",
         "pause_door_open": "Drzwi otwarte. Nie można wznowić pracy.",
         "pause_resuming": "Oczekiwanie na wznowienie pracy przez sterownik.",
