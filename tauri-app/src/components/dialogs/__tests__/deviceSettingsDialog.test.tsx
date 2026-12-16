@@ -218,6 +218,49 @@ describe('DeviceSettingsDialog', () => {
     expect(connect).toHaveBeenCalledExactlyOnceWith('COM5', 250000);
   });
 
+  function openProfileEditor(editor: 'machine' | 'profiles' | 'standalone', profile: MachineProfile) {
+    const saveProfile = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, saveProfile,
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+    });
+    useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm', speed_time_unit: 'seconds' }) });
+    if (editor === 'standalone') {
+      render(<MachineProfileDialog onClose={vi.fn()} />);
+    } else {
+      render(<DeviceSettingsDialog onClose={vi.fn()} />);
+      fireEvent.click(screen.getByTestId(`tab-${editor}`));
+    }
+    if (editor !== 'machine') fireEvent.click(screen.getByText(profile.name));
+    return saveProfile;
+  }
+
+  it.each(['machine', 'profiles', 'standalone'] as const)(
+    'steps and saves the X1 Ultra bed without truncating its height in the %s editor',
+    async (editor) => {
+      const profile = makeProfile({
+        preset_id: 'acmer_x1_ultra_120w', bed_width_mm: 1250, bed_height_mm: 2450,
+      });
+      const saveProfile = openProfileEditor(editor, profile);
+      const prefix = editor === 'machine' ? 'Bed ' : '';
+      const heightLabel = `${prefix}Height (mm)`;
+      const height = await screen.findByRole('spinbutton', { name: heightLabel }) as HTMLInputElement;
+      expect(height.valueAsNumber).toBe(2450);
+      expect(height.checkValidity()).toBe(true);
+      expect((screen.getByRole('button', { name: `Increase ${heightLabel}` }) as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: `Decrease ${heightLabel}` }));
+      expect(height.valueAsNumber).toBe(2449);
+      expect(height.max).toBe('3000');
+      expect((screen.getByLabelText(`${prefix}Width (mm)`) as HTMLInputElement).max).toBe('3000');
+      fireEvent.click(editor === 'machine'
+        ? screen.getByTestId('machine-save-btn')
+        : screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(saveProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ bed_width_mm: 1250, bed_height_mm: 2449 }),
+      ));
+    },
+  );
+
   it.each(['machine', 'profiles', 'standalone'] as const)(
     'steps and saves a galvo profile speed above the gantry range in the %s editor',
     async (editor) => {
@@ -229,19 +272,7 @@ describe('DeviceSettingsDialog', () => {
           sources: [{ id: 'fiber', kind: 'fiber' }],
         },
       });
-      const saveProfile = vi.fn().mockResolvedValue(undefined);
-      useMachineStore.setState({
-        profiles: [profile], activeProfileId: profile.id, saveProfile,
-        loadProfiles: vi.fn().mockResolvedValue(undefined),
-      });
-      useAppStore.setState({ settings: makeAppSettings({ display_unit: 'mm', speed_time_unit: 'seconds' }) });
-      if (editor === 'standalone') {
-        render(<MachineProfileDialog onClose={vi.fn()} />);
-      } else {
-        render(<DeviceSettingsDialog onClose={vi.fn()} />);
-        fireEvent.click(screen.getByTestId(`tab-${editor}`));
-      }
-      if (editor !== 'machine') fireEvent.click(screen.getByText(profile.name));
+      const saveProfile = openProfileEditor(editor, profile);
       expect(screen.queryByTestId('tab-grbl')).toBeNull();
       expect(screen.queryByTestId('rotary-settings')).toBeNull();
       expect(screen.queryByText(/S Value Max|Use G0 for overscan/i)).toBeNull();
@@ -290,7 +321,7 @@ describe('DeviceSettingsDialog', () => {
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   });
 
-  it('converts max speed value and bounds on the Machine tab in inches mode', async () => {
+  it('converts bed limits and speed bounds on the Machine tab in inches mode', async () => {
     useMachineStore.setState({
       profiles: [makeProfile()],
       activeProfileId: 'prof-1',
@@ -303,6 +334,9 @@ describe('DeviceSettingsDialog', () => {
     fireEvent.click(screen.getByTestId('tab-machine'));
 
     const maxSpeed = (await screen.findByLabelText('Max Speed (in/min)')) as HTMLInputElement;
+    for (const label of ['Bed Width (in)', 'Bed Height (in)']) {
+      expect(Number((screen.getByLabelText(label) as HTMLInputElement).max)).toBeCloseTo(3000 / 25.4);
+    }
     // 3000 mm/min -> 118.1 in/min
     expect(maxSpeed.value).toBe('118.1');
     // Bounds must be converted too: 100 mm/min -> 3.9 in/min, 50000 mm/min -> 1968.5 in/min.

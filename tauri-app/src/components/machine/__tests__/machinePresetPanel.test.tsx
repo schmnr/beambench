@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MachinePresetPanel } from '../MachinePresetPanel';
+import { MatchList } from '../PresetMatches';
 import { usbFlatbedPresetCases } from '../../../test-utils/usbFlatbedPresets';
 import i18n from '../../../i18n';
 import { machineService } from '../../../services/machineService';
@@ -171,6 +172,12 @@ it('matches a CO₂ model without suggesting an unrelated variant or applying se
   fireEvent.change(search, { target: { value: 'Sculpfun S9 Pro' } });
   expect(screen.getByText('No matching preset')).toBeTruthy();
   expect(screen.queryByTestId('machine-preset-apply')).toBeNull();
+});
+
+it.each(['', ' - ', 'a'])('returns no preset rows for a direct short query %j', (query) => {
+  render(<MatchList query={query} presets={[preset('p2', 'ACMER P2')]}
+    galvos={[{ id: 'pm', name: 'ACMER PM' }]} />);
+  expect(screen.queryAllByText(/ACMER/)).toHaveLength(0);
 });
 
 it('keeps the picker and preview until the query has two searchable characters', async () => {

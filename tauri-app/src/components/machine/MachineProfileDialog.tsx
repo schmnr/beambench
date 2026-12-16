@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { machineService } from '../../services/machineService';
-import { DEFAULT_QUALITY_TEST_SETTINGS } from '../../types/machine';
+import { BED_DIMENSION_MAX_MM, DEFAULT_QUALITY_TEST_SETTINGS } from '../../types/machine';
 import type { MachineProfile, ScanningOffsetEntry } from '../../types/machine';
 import { TextInput } from '../shared/TextInput';
 import { TextArea } from '../shared/TextArea';
@@ -464,7 +464,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                   value={roundDisplayLength(mmToDisplay(editingProfile.bed_width_mm, displayUnit), displayUnit)}
                   onChange={(v) => updateField('bed_width_mm', displayToMm(v, displayUnit))}
                   min={mmToDisplay(1, displayUnit)}
-                  max={mmToDisplay(2000, displayUnit)}
+                  max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
                   step={lengthStep(displayUnit, 1, 0.05)}
                 />
                 <NumberInput
@@ -472,7 +472,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                   value={roundDisplayLength(mmToDisplay(editingProfile.bed_height_mm, displayUnit), displayUnit)}
                   onChange={(v) => updateField('bed_height_mm', displayToMm(v, displayUnit))}
                   min={mmToDisplay(1, displayUnit)}
-                  max={mmToDisplay(2000, displayUnit)}
+                  max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
                   step={lengthStep(displayUnit, 1, 0.05)}
                 />
                 <MachineSpeedUnit value={editingProfile.speed_time_unit} onChange={v => updateField('speed_time_unit', v)} />

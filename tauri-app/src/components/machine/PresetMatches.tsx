@@ -60,8 +60,10 @@ function words(text: string): string[] {
   );
 }
 
+const MIN_QUERY_LENGTH = 2;
+
 export function isPresetSearchActive(query: string) {
-  return words(query).join('').length >= 2;
+  return words(query).join('').length >= MIN_QUERY_LENGTH;
 }
 
 // Search by parts of a name. Never infer a controller from a name, or drop
@@ -69,6 +71,7 @@ export function isPresetSearchActive(query: string) {
 function matchPresets(query: string, presets: Model[], galvos: Model[]) {
   const tokens = words(query);
   const key = tokens.join('');
+  if (key.length < MIN_QUERY_LENGTH) return [];
   const matchesName = (name: string) => {
     const parts = words(name);
     return (

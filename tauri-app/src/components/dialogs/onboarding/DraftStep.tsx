@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { onboardingService } from '../../../services/onboardingService';
 import { useMachineStore } from '../../../stores/machineStore';
 import { scanFailure, useOnboardingStore } from '../../../stores/onboardingStore';
+import { BED_DIMENSION_MAX_MM } from '../../../types/machine';
 import { controllerSetup, type ControllerSetup, type ParsedGrblSettings } from '../../../types/onboarding';
 import { Button } from '../../shared/Button';
 import { dialogControlClassName } from '../../shared/DialogPrimitives';
@@ -26,7 +27,7 @@ export function canDraft(
 }
 
 function travel(value?: number | null) {
-  return value != null && value >= 20 && value <= 3000 ? value : null;
+  return value != null && value >= 20 && value <= BED_DIMENSION_MAX_MM ? value : null;
 }
 
 export function DraftStep({ onClose }: { onClose: () => void }) {
@@ -113,12 +114,12 @@ export function DraftStep({ onClose }: { onClose: () => void }) {
       <Field label={t('dialog.onboarding.field_work_area')}>
         <div className="flex items-center gap-1.5 text-label text-bb-text">
           <input type="number" value={width} onChange={(e) => setWidth(e.target.value)}
-            required min={20} max={3000} step="any" disabled={delivering}
+            required min={20} max={BED_DIMENSION_MAX_MM} step="any" disabled={delivering}
             className={`${dialogControlClassName} w-24`} aria-label={t('dialog.onboarding.field_work_width')}
             placeholder={t('dialog.onboarding.field_work_width')} />
           ×
           <input type="number" value={height} onChange={(e) => setHeight(e.target.value)}
-            required min={20} max={3000} step="any" disabled={delivering}
+            required min={20} max={BED_DIMENSION_MAX_MM} step="any" disabled={delivering}
             className={`${dialogControlClassName} w-24`} aria-label={t('dialog.onboarding.field_work_height')}
             placeholder={t('dialog.onboarding.field_work_height')} />
         </div>

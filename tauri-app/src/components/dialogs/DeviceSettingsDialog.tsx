@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { machineService } from '../../services/machineService';
+import { BED_DIMENSION_MAX_MM } from '../../types/machine';
 import type {
   DiscoveryCandidate,
   GalvoConnectionOptions,
@@ -1092,7 +1093,7 @@ function MachineTab({
           value={roundDisplayLength(mmToDisplay(editProfile.bed_width_mm, displayUnit), displayUnit)}
           onChange={(v) => updateField('bed_width_mm', displayToMm(v, displayUnit))}
           min={mmToDisplay(1, displayUnit)}
-          max={mmToDisplay(2000, displayUnit)}
+          max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
           step={lengthStep(displayUnit, 1, 0.05)}
         />
         <NumberInput
@@ -1100,7 +1101,7 @@ function MachineTab({
           value={roundDisplayLength(mmToDisplay(editProfile.bed_height_mm, displayUnit), displayUnit)}
           onChange={(v) => updateField('bed_height_mm', displayToMm(v, displayUnit))}
           min={mmToDisplay(1, displayUnit)}
-          max={mmToDisplay(2000, displayUnit)}
+          max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
           step={lengthStep(displayUnit, 1, 0.05)}
         />
         <MachineSpeedUnit value={editProfile.speed_time_unit} onChange={v => updateField('speed_time_unit', v)} />
@@ -2381,7 +2382,7 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
                 )}
                 onChange={(v) => updateField('bed_width_mm', displayToMm(v, displayUnit))}
                 min={mmToDisplay(1, displayUnit)}
-                max={mmToDisplay(2000, displayUnit)}
+                max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
                 step={lengthStep(displayUnit, 1, 0.05)}
               />
               <NumberInput
@@ -2395,7 +2396,7 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
                 )}
                 onChange={(v) => updateField('bed_height_mm', displayToMm(v, displayUnit))}
                 min={mmToDisplay(1, displayUnit)}
-                max={mmToDisplay(2000, displayUnit)}
+                max={mmToDisplay(BED_DIMENSION_MAX_MM, displayUnit)}
                 step={lengthStep(displayUnit, 1, 0.05)}
               />
               <MachineSpeedUnit value={editingProfile.speed_time_unit} onChange={v => updateField('speed_time_unit', v)} />

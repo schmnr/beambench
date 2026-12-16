@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow bed dimensions up to 3,000 mm in Machine Profiles and Device Settings.
+  Adjusting the ACMER X1 Ultra height by one step now preserves its full range.
 - Keep the preset picker visible until you enter two searchable characters.
   Search accepts wattages with or without W and shows more results at once.
 - Show network discovery and local IP entry only when recording tools are

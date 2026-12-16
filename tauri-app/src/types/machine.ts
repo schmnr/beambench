@@ -652,6 +652,9 @@ export type MachineConnectionPreference =
       controller_selection: ControllerSelection;
     };
 
+/** Match the maximum axis travel accepted by the onboarding service. */
+export const BED_DIMENSION_MAX_MM = 3000;
+
 export interface MachineProfile {
   speed_time_unit?: 'seconds' | 'minutes' | null;
   id: string;
