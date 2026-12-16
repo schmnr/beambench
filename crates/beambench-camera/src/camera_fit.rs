@@ -66,7 +66,9 @@ pub struct CameraFit {
 /// the standard lens wins unless the fisheye is clearly better. Below
 /// `FULL_MODEL_POINTS` rings only a standard lens with k1 and k2 is fitted.
 /// With `start_lens` (a factory lens) the standard lens starts from it and
-/// keeps its focal aspect. Up to a tenth of the rings that do not fit the
+/// keeps its focal aspect. If changing the lens makes the correction unstable
+/// at the edges, also try just fitting the pose with the factory lens held
+/// fixed. Up to a tenth of the rings that do not fit the
 /// camera the rest agree on are left out (`dropped_points`).
 pub fn fit_camera(
     points: &[PointPair],
@@ -142,6 +144,17 @@ pub fn fit_camera(
         && let Some(reduced) = fit_kind(Kind::Pinhole, points, &starts, &[9, 10]).filter(stable)
     {
         pinhole = Some(reduced);
+    }
+    // A pattern covers only part of the sensor. If the extrapolated lens
+    // folds, keep the calibrated intrinsics and estimate just the pose.
+    if let Some(factory) = start_lens
+        && !pinhole.as_ref().is_some_and(stable)
+        && stable_over_frame(&LensModel::Pinhole(factory), image_size)
+        && let Some(mut fixed) = fit_factory_pose(points, &starts[0])
+    {
+        // Preserve the original numbers exactly across parameter scaling.
+        fixed.lens = LensModel::Pinhole(factory);
+        pinhole = Some(fixed);
     }
     let fisheye = if full {
         let fisheye_starts: Vec<Start> = starts
@@ -316,8 +329,26 @@ fn fit_kind(
             best = Some((setup, solved.params, score));
         }
     }
-    let (setup, mut params, _) = best?;
+    let (setup, params, _) = best?;
+    finish_fit(points, setup, params, &all)
+}
 
+fn fit_factory_pose(points: &[PointPair], start: &Start) -> Option<CameraFit> {
+    let (setup, params) = starting_point(Kind::Pinhole, start, points)?;
+    let pose = [0, 1, 2, 3, 4, 5];
+    let solved = refine(&setup, points, params, &pose, 100)?;
+    if !solved.converged {
+        return None;
+    }
+    finish_fit(points, setup, solved.params, &pose)
+}
+
+fn finish_fit(
+    points: &[PointPair],
+    setup: Setup,
+    mut params: Params,
+    active: &[usize],
+) -> Option<CameraFit> {
     let errors = point_errors(&setup.lens(&params), &setup.pose(&params), points);
     let kept: Vec<PointPair> = points
         .iter()
@@ -326,7 +357,7 @@ fn fit_kind(
         .collect();
     let dropped_points = points.len() - kept.len();
     if dropped_points > 0 {
-        let refit = refine(&setup, &kept, params, &all, 300)?;
+        let refit = refine(&setup, &kept, params, active, 300)?;
         if !refit.converged {
             return None;
         }
@@ -340,7 +371,7 @@ fn fit_kind(
     // The fit was made to these same rings, so their error understates the
     // error elsewhere: correct it for the parameters fitted.
     let residuals = 2 * kept.len();
-    let typical = rms * (residuals as f64 / (residuals - all.len()) as f64).sqrt();
+    let typical = rms * (residuals as f64 / (residuals - active.len()) as f64).sqrt();
     Some(CameraFit {
         lens,
         pose,
@@ -1161,6 +1192,42 @@ mod tests {
         let fit = fit_camera(&points, size, Some(factory)).unwrap();
         assert!(stable_over_frame(&fit.lens, size), "{fit:?}");
         assert!(fit.typical_error_mm < 1.);
+    }
+
+    #[test]
+    fn falls_back_to_the_factory_lens_when_radial_refits_fold() {
+        // Over a small central grid a slight radial displacement can imply
+        // an impossible correction at the edge of the sensor.
+        let factory = PinholeLens {
+            focal_px: [1800., 1800.],
+            center_px: [1600., 1200.],
+            distortion: [0.; 5],
+        };
+        let apparent = LensModel::Pinhole(PinholeLens {
+            distortion: [0., -0.5, 0., 0., 0.],
+            ..factory
+        });
+        let size = (3200, 2400);
+        let pose = look_at((85., 85.), 560., 20., 0.);
+        let points: Vec<_> = PatternLayout::from_grid(8., 19, 19)
+            .unwrap()
+            .rings()
+            .iter()
+            .map(|ring| {
+                let bed_mm = (
+                    85. + 8. * ring.index.0 as f64,
+                    85. + 8. * ring.index.1 as f64,
+                );
+                PointPair {
+                    pixel: project_bed_point(&apparent, &pose, bed_mm).unwrap(),
+                    bed_mm,
+                }
+            })
+            .collect();
+        assert!(!stable_over_frame(&apparent, size));
+        let fit = fit_camera(&points, size, Some(factory)).unwrap();
+        assert_eq!(fit.lens, LensModel::Pinhole(factory));
+        assert!(fit.worst_error_mm < 0.2, "{fit:?}");
     }
 
     #[test]

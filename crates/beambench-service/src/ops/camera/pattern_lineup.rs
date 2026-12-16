@@ -7,7 +7,7 @@ use beambench_camera::camera_fit::{FIT_FAILED, PointPair, fit_camera};
 use beambench_camera::pattern::PatternLayout;
 use beambench_camera::pattern_alignment::alignment_from_fit;
 use beambench_camera::pattern_detect::{PatternDetectError, ReferenceMarks, detect_with_marks};
-use beambench_common::camera::bed_point_from_pixel;
+use beambench_common::camera::{LensModel, bed_point_from_pixel, project_bed_point};
 use beambench_common::{Bounds, CameraAlignment, Point2D, StartFromMode};
 use beambench_core::object::{ObjectData, ShapeKind};
 use beambench_core::vector::convert::object_to_world_vecpath;
@@ -265,7 +265,7 @@ fn camera_dimensions_mm_per_px(size: Option<(u32, u32)>, workspace: &Workspace) 
     (per_px.is_finite() && per_px > 0.0).then_some(per_px)
 }
 
-/// The measured pixels are transient preview data, never part of a saved alignment.
+/// Projected ring centres are transient preview data, never part of a saved alignment.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum PatternSolution {
@@ -384,8 +384,18 @@ pub fn solve_pattern_alignment(
             .map_err(|reason| plain_fit_error(&reason))?;
         if bsl {
             alignment.centered_bed_mm = Some([frame.0, frame.1]);
+            if let Some(model) = alignment.pattern_fit.as_mut() {
+                model.factory_lens = start_lens.map(LensModel::Pinhole) == Some(fit.lens);
+            }
         }
         super::validate_camera_alignment(&alignment).map_err(plain_validation_error)?;
+        // Verify the proposed mapping against the photo. Marking the detected
+        // pixels themselves would look perfect even for a poor fit.
+        let pixels = kept
+            .iter()
+            .map(|pair| project_bed_point(&fit.lens, &fit.pose, pair.bed_mm))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| ServiceError::invalid_state(FIT_FAILED))?;
         tracing::info!(
             rings = pairs.len(),
             dropped = fit.dropped_points,
@@ -404,7 +414,7 @@ pub fn solve_pattern_alignment(
         );
         Ok(PatternSolution::Aligned {
             alignment: Box::new(alignment),
-            pixels: kept.iter().map(|p| p.pixel).collect(),
+            pixels,
         })
     };
 
@@ -991,6 +1001,22 @@ mod tests {
                     alignment.pattern_fit.as_ref().unwrap().point_count as usize,
                     pixels.len()
                 );
+                // Verification dots should show the proposed placement of
+                // design centres, not simply echo the measured pixels.
+                let project = project(ctx);
+                let (_, rings) = rings_on_canvas(&project).unwrap();
+                let workspace = (
+                    project.workspace.bed_width_mm,
+                    project.workspace.bed_height_mm,
+                );
+                for pixel in pixels {
+                    let (x, y) = on_canvas(&alignment, workspace, pixel);
+                    assert!(
+                        rings
+                            .values()
+                            .any(|&(cx, cy)| (cx - x).hypot(cy - y) < 0.01)
+                    );
+                }
                 Ok(*alignment)
             }
             other => panic!("Expected a solved pattern, got {other:?}"),

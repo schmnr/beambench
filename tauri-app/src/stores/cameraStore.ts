@@ -87,6 +87,8 @@ interface CameraStoreState {
   overlayDraftDirty: boolean;
   calibration: CameraCalibration | null;
   alignment: CameraAlignment | null;
+  /** Temporary canvas placement while reviewing a solve, never persisted. */
+  alignmentPreview: { frameId: string; alignment: CameraAlignment } | null;
   loading: boolean;
   captureStage: CameraCaptureStage;
   error: string | null;
@@ -141,6 +143,11 @@ interface CameraStoreState {
   /** Take over an alignment the backend measured and saved by itself. */
   adoptSavedAlignment: (alignment: CameraAlignment) => Promise<void>;
   resetAlignment: () => Promise<boolean>;
+}
+
+export function selectAlignmentPreview(state: CameraStoreState) {
+  const preview = state.alignmentPreview;
+  return preview && preview.frameId === state.overlayState?.frame?.handle_id ? preview.alignment : null;
 }
 
 function applyAgentState(state: CameraAgentState) {
@@ -217,6 +224,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   overlayDraftDirty: false,
   calibration: null,
   alignment: null,
+  alignmentPreview: null,
   loading: false,
   autofocusing: false,
   captureStage: 'idle',

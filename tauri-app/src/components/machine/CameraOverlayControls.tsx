@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Camera, RefreshCw } from '../../icons';
 import { useMachineStore } from '../../stores/machineStore';
-import { BSL_FACTORY_CAMERA_NAME, useCameraStore } from '../../stores/cameraStore';
+import { BSL_FACTORY_CAMERA_NAME, selectAlignmentPreview, useCameraStore } from '../../stores/cameraStore';
 import { useProjectStore } from '../../stores/projectStore';
 import type { CameraFrameHandle } from '../../types/camera';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
@@ -346,26 +346,27 @@ export function CameraOverlayStatus() {
   const overlayAdjustMode = useCameraStore((s) => s.overlayAdjustMode);
   const overlayDraftDirty = useCameraStore((s) => s.overlayDraftDirty);
 
-  const savedAlignment = alignment ?? overlayState?.alignment ?? null;
+  const preview = useCameraStore(selectAlignmentPreview);
+  const displayedAlignment = preview ?? alignment ?? overlayState?.alignment ?? null;
   const savedMapping = calibration ?? overlayState?.calibration ?? null;
   const frame = overlayState?.frame ?? null;
   const overlayStatus = !frame
     ? t('panels.machine.camera.status.no_frame')
-    : overlayDraftDirty
+    : preview || overlayDraftDirty
       ? t('panels.machine.camera.status.unsaved_changes')
       : overlayAdjustMode
         ? t('panels.machine.camera.status.adjusting_overlay')
-        : !savedAlignment && draftOverlayTransform
+        : !displayedAlignment && draftOverlayTransform
           ? t('panels.machine.camera.status.preview_fitted_to_bed')
-          : savedAlignment
+          : displayedAlignment
             ? t('panels.machine.camera.status.saved_alignment')
             : savedMapping
               ? t('dialog.camera_calibration.title')
               : t('panels.machine.camera.status.no_alignment');
-  const alignmentText = savedAlignment
-    ? savedAlignment.source === 'manual_adjust'
+  const alignmentText = displayedAlignment
+    ? displayedAlignment.source === 'manual_adjust'
       ? t('panels.machine.camera.alignment.manual')
-      : `${Math.round(savedAlignment.quality_score * 100)}%`
+      : `${Math.round(displayedAlignment.quality_score * 100)}%`
     : draftOverlayTransform
       ? t('panels.machine.camera.alignment.preview')
       : t('panels.machine.camera.alignment.none');

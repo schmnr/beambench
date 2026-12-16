@@ -69,6 +69,7 @@ pub fn alignment_from_fit(
     alignment.rmse_mm = fit.typical_error_mm;
     alignment.quality_score = quality_score(fit.typical_error_mm);
     alignment.pattern_fit = Some(PatternFit {
+        factory_lens: false,
         lens: fit.lens,
         pose: fit.pose,
         measured_area_mm,

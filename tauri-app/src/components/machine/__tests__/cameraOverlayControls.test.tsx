@@ -187,6 +187,14 @@ describe('CameraOverlayControls', () => {
     render(<CameraOverlayStatus />);
     expect(screen.getByText('Overlay: Saved alignment')).toBeDefined();
     expect(screen.getByText('Alignment: Manual')).toBeDefined();
+    act(() => useCameraStore.setState({
+      alignmentPreview: {
+        frameId: frame.handle_id,
+        alignment: { ...manualAlignment, source: 'pattern', quality_score: 0.88 },
+      },
+    }));
+    expect(screen.getByText('Overlay: Unsaved changes')).toBeDefined();
+    expect(screen.getByText('Alignment: 88%')).toBeDefined();
   });
 
   it('reports a saved camera mapping when it is the active overlay transform', () => {

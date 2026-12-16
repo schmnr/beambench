@@ -148,13 +148,14 @@ mod tests {
 
     #[test]
     fn key_rings_are_unique_under_rotation_and_mirroring() {
-        let keys = |f: fn((i32, i32)) -> (i32, i32)| {
+        type Symmetry = fn((i32, i32)) -> (i32, i32);
+        let keys = |f: Symmetry| {
             let mut v: Vec<_> = KEY_INDICES.iter().map(|&k| f(k)).collect();
             v.sort();
             v
         };
         let original = keys(|k| k);
-        let symmetries: [fn((i32, i32)) -> (i32, i32); 7] = [
+        let symmetries: [Symmetry; 7] = [
             |(i, j)| (-j, i),
             |(i, j)| (-i, -j),
             |(i, j)| (j, -i),

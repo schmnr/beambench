@@ -8,7 +8,7 @@ import {
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useMachineStore } from '../../../stores/machineStore';
-import { makeMachineProfile, makeProject } from '../../../test-utils/projectFixtures';
+import { makeMachineProfile, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import type { CameraAlignment } from '../../../types/camera';
 import { machineService } from '../../../services/machineService';
 import { cameraService } from '../../../services/cameraService';
@@ -315,6 +315,31 @@ describe('CameraAlignmentDialog', () => {
     expect(physicalBed).toBe(true);
     expect(input.points[0]).toMatchObject({ workspace_x_mm: 17, workspace_y_mm: 17 });
     expect(input.points[8]).toMatchObject({ workspace_x_mm: 153, workspace_y_mm: 153 });
+  });
+
+  it('uses the actual outer ring centres for manual picks on a centred field', () => {
+    const profile = makeMachineProfile({ id: 'bsl', firmware_type: 'bsl', bed_width_mm: 170, bed_height_mm: 170, origin: 'bottom_left' });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    const layer = { ...makeProject().layers[0], camera_pattern: { pitch_mm: 8, cols: 19, rows: 19 } };
+    const objects = Array.from({ length: 361 }, (_, i) => {
+      const x = 23 + 8 * (i % 19);
+      const y = 23 + 8 * Math.floor(i / 19);
+      return makeProjectObject({
+        id: String(i), layer_id: layer.id,
+        data: { type: 'shape', kind: 'ellipse', width: 3.2, height: 3.2, corner_radius: 0 },
+        bounds: { min: { x: x - 1.6, y: y - 1.6 }, max: { x: x + 1.6, y: y + 1.6 } },
+      });
+    });
+    useProjectStore.setState({ project: makeProject({
+      layers: [layer], objects, workspace: { bed_width_mm: 190, bed_height_mm: 190, origin: 'top_left' },
+    }) });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    showMode('Click points');
+    const axis = (label: RegExp) => screen.getAllByLabelText<HTMLInputElement>(label).map((field) => Number(field.value));
+    expect(axis(/^Workspace X/)).toEqual([13, 85, 157, 13, 85, 157, 13, 85, 157]);
+    expect(axis(/^Workspace Y/)).toEqual([157, 157, 157, 85, 85, 85, 13, 13, 13]);
+    fireEvent.click(screen.getByText('Quick setup (4 points)'));
+    expect(axis(/^Workspace X/)).toEqual([13, 157, 13, 157]);
   });
 
   it('aligns a flat galvo laser by itself, takes the result over and shows a new picture', async () => {
@@ -821,6 +846,24 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(saveAlignment).not.toHaveBeenCalled();
   });
 
+  it('previews a fixed factory lens only while reviewing the new pattern fit', async () => {
+    const { solvePattern, saveAlignment } = setUpCamera();
+    const alignment: CameraAlignment = {
+      ...patternAlignment,
+      pattern_fit: { ...patternAlignment.pattern_fit!, factory_lens: true,
+        lens: { kind: 'pinhole', focal_px: [600, 600], center_px: [640, 480], distortion: [0, 0, 0, 0, 0] } },
+    };
+    solvePattern.mockResolvedValue({ alignment, pixels: [[125, 120]] });
+    const result = render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    await placeAndLineUp();
+    expect(screen.getByText('Factory lens correction applied')).toBeTruthy();
+    expect(useCameraStore.getState().alignmentPreview).toEqual({ frameId: 'frame-after', alignment });
+    expect(useCameraStore.getState().alignment).toBe(oldAlignment);
+    result.unmount();
+    expect(useCameraStore.getState().alignmentPreview).toBeNull();
+    expect(saveAlignment).not.toHaveBeenCalled();
+  });
+
   it('shows errors in mm with two decimals', async () => {
     setUpCamera();
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
@@ -985,6 +1028,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Line up again' }));
     expect(useCameraStore.getState().measuredArea).toBeNull();
+    expect(useCameraStore.getState().alignmentPreview).toBeNull();
     expect(screen.queryByText(/^Lined up from/)).toBeNull();
     await screen.findByText(/^Lined up from/);
     expect(useCameraStore.getState().measuredArea).not.toBeNull();

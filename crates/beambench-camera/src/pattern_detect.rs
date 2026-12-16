@@ -942,6 +942,12 @@ fn recover_orientation(
     marks: Option<ReferenceMarks>,
     ((x, y), (w, h)): (Cell, (u32, u32)),
 ) -> Option<(Rotation, Cell)> {
+    // A bright positioning dot can hide the centre. On a grid with known
+    // bounds the two unequal arms still determine the orientation. In that
+    // case require both closed double rings AND contrast in both bands.
+    // Ambiguous orientations and manual picks still need the usual checks.
+    let missing_centre = !grid.contains_key(&(x, y))
+        && predict(grid, rings, (x, y)).is_some_and(|(p, step)| !double_ring(image, p, step));
     let mut matched = None;
     for s in GRID_SYMMETRIES {
         let dims = if s[0][0] == 0 { (h, w) } else { (w, h) };
@@ -955,11 +961,18 @@ fn recover_orientation(
             .enumerate()
             .all(|(i, &key)| {
                 let (dx, dy) = apply(inverse, key);
-                let Some((centre, pitch)) = predict(grid, rings, (x + dx, y + dy)) else {
+                let cell = (x + dx, y + dy);
+                let Some((centre, pitch)) = predict(grid, rings, cell) else {
                     return false;
                 };
                 match marks {
                     Some(points) => distance(points[i], centre) <= 0.35 * pitch,
+                    None if missing_centre => {
+                        i == 0
+                            || grid.get(&cell).is_some_and(|&r| {
+                                rings[r].key && double_ring(image, rings[r].centre, pitch)
+                            })
+                    }
                     None => double_ring(image, centre, pitch),
                 }
             });
@@ -1405,6 +1418,48 @@ mod tests {
         );
         for bad in [[a, c, b], [a, a, c], [b, a, c]] {
             assert!(detect_with_marks(&image, None, &layout, Some(bad)).is_err());
+        }
+    }
+
+    #[test]
+    fn two_clear_arms_recover_a_hidden_centre_only_when_unambiguous() {
+        let layout = PatternLayout::from_grid(8., 11, 11).unwrap();
+        let draw = |keys: &[Cell]| {
+            let mut image = GrayImage::from_pixel(600, 600, image::Luma([240]));
+            for ring in layout.rings() {
+                let (i, j) = ring.index;
+                if (i, j) == (0, 0) {
+                    continue;
+                }
+                let (x, y) = (300 - 50 * j, 300 - 50 * i);
+                for dy in -12..=12 {
+                    for dx in -12..=12 {
+                        let r = (dx as f64).hypot(dy as f64);
+                        if (r - 10.).abs() <= 1.5
+                            || (keys.contains(&(i, j)) && (r - 5.).abs() <= 1.5)
+                        {
+                            image.put_pixel((x + dx) as u32, (y + dy) as u32, image::Luma([45]));
+                        }
+                    }
+                }
+            }
+            detect_pattern(&image, None, &layout)
+        };
+        let found = draw(&[(1, 0), (0, 2)]).unwrap();
+        assert_eq!(found.len(), 120);
+        for ring in found {
+            let (i, j) = ring.index;
+            assert_ne!((i, j), (0, 0));
+            assert_eq!(
+                ring.center_px,
+                (300. - 50. * j as f64, 300. - 50. * i as f64)
+            );
+        }
+        for keys in [&[(1, 0)][..], &[(1, 0), (0, 2), (-1, 0)]] {
+            assert!(matches!(
+                draw(keys),
+                Err(PatternDetectError::KeyRingsNotFound { .. })
+            ));
         }
     }
 

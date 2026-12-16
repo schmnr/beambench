@@ -3,6 +3,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Canvas } from '../Canvas';
 import { makeAppSettings, makeProject } from '../../../test-utils/projectFixtures';
+import { useCameraStore } from '../../../stores/cameraStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useProjectStore } from '../../../stores/projectStore';
 import { useAppStore } from '../../../stores/appStore';
@@ -38,6 +39,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null)
 const initialUi = useUiStore.getState();
 const initialProject = useProjectStore.getState();
 const initialApp = useAppStore.getState();
+const initialCamera = useCameraStore.getState();
 const initialMachine = useMachineStore.getState();
 const initialTheme = useResolvedUiThemeStore.getState();
 
@@ -59,6 +61,7 @@ afterEach(() => {
   useProjectStore.setState(initialProject, true);
   useAppStore.setState(initialApp, true);
   useMachineStore.setState(initialMachine, true);
+  useCameraStore.setState(initialCamera, true);
   useResolvedUiThemeStore.setState(initialTheme, true);
 });
 
@@ -73,6 +76,28 @@ it('repaints the base scene once when the resolved app theme changes', () => {
 
   expect(baseRenders.length).toBe(before + 1);
   expect(lastTheme()?.id).toBe(LIGHT_APP_WHITE_BED_THEME.id);
+});
+
+it('previews the solved camera placement only on its own frame and restores the saved one', () => {
+  const saved = {
+    transform: { translation_x: 3, translation_y: 7, scale: 1, rotation_deg: 0 },
+    quality_score: 0.6, rmse_mm: 0.65, solved_at: '',
+  };
+  const frame = { handle_id: 'photo', file_path: '', width_px: 640, height_px: 480, media_type: 'image/png', captured_at: '' };
+  useCameraStore.setState({
+    refreshOverlayState: vi.fn(), overlayVisible: true,
+    overlayState: { frame, alignment: saved, selected_camera_id: 'cam', calibration: null, overlay_ready: true },
+  });
+  render(<Canvas />);
+  const scale = () => baseRenders[baseRenders.length - 1]?.cameraOverlay?.transform.scale;
+  expect(scale()).toBe(1);
+  const alignment = { ...saved, transform: { ...saved.transform, scale: 0.5 } };
+  act(() => useCameraStore.setState({ alignmentPreview: { frameId: 'other', alignment } }));
+  expect(scale()).toBe(1);
+  act(() => useCameraStore.setState({ alignmentPreview: { frameId: 'photo', alignment } }));
+  expect(scale()).toBe(0.5);
+  act(() => useCameraStore.setState({ alignmentPreview: null }));
+  expect(scale()).toBe(1);
 });
 
 it('takes the bed from the dark workspace background switch', () => {

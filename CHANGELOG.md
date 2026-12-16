@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Camera pattern alignment can now recover a hidden center ring from the
+  other two double rings. On the Gweike G3, it can keep the factory lens
+  correction when the pattern alone gives an unstable result.
+- The canvas previews the new camera alignment before saving. Manual setup
+  uses the outer ring centers of an axis-aligned camera pattern when present.
 - BSL galvo jobs now report live hardware-confirmed progress during a run
   instead of staying at 0% until completion, using time-paced checkpoints
   inserted between strokes while the beam is off.

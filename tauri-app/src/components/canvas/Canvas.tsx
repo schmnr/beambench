@@ -5,7 +5,7 @@ import { renderOptionsFromArtworkDisplayMode, useUiStore, type ToolType } from '
 import { usePreviewStore } from '../../stores/previewStore';
 import { useUndoStore } from '../../stores/undoStore';
 import { useAppStore } from '../../stores/appStore';
-import { useCameraStore } from '../../stores/cameraStore';
+import { selectAlignmentPreview, useCameraStore } from '../../stores/cameraStore';
 import { useMeasurementStore } from '../../stores/measurementStore';
 import { vectorService } from '../../services/vectorService';
 import { remapPersistentTabMarker, type PersistentTabMarkerSnapshot } from '../../canvas/tabMarkerPreview';
@@ -279,6 +279,7 @@ export function Canvas() {
   const cameraOverlayTone = useCameraStore((s) => s.overlayTone);
   const cameraCalibration = useCameraStore((s) => s.calibration);
   const cameraAlignment = useCameraStore((s) => s.alignment);
+  const preview = useCameraStore(selectAlignmentPreview);
   const cameraDraftOverlayTransform = useCameraStore((s) => s.draftOverlayTransform);
   const cameraOverlayAdjustMode = useCameraStore((s) => s.overlayAdjustMode);
   const cameraOverlayDraftDirty = useCameraStore((s) => s.overlayDraftDirty);
@@ -382,9 +383,7 @@ export function Canvas() {
     return project && workPosition ? machineToCanvasPoint(workPosition, project.workspace) : null;
   }, [project, workPosition]);
   const cameraFrame = cameraOverlayState?.frame ?? null;
-  const cameraImageWarp = (
-    cameraOverlayState?.alignment ?? cameraAlignment
-  )?.image_warp ?? null;
+  const cameraImageWarp = (preview ?? cameraOverlayState?.alignment ?? cameraAlignment)?.image_warp ?? null;
   const cameraOverlayWidthPx = cameraImageWarp?.output_width_px ?? cameraFrame?.width_px ?? 0;
   const cameraOverlayHeightPx = cameraImageWarp?.output_height_px ?? cameraFrame?.height_px ?? 0;
   const cameraOverlayAssetUrl = useMemo(() => {
@@ -392,6 +391,7 @@ export function Canvas() {
     return cameraFrameAssetUrl(cameraFrame.file_path, cameraFrame.handle_id);
   }, [cameraFrame]);
   const cameraReferenceTransform = useMemo(() => {
+    if (preview) return preview.transform;
     const savedTransform = (
       cameraOverlayState?.alignment
       ?? cameraAlignment
@@ -406,6 +406,7 @@ export function Canvas() {
     }
     return savedTransform ?? cameraDraftOverlayTransform;
   }, [
+    preview,
     cameraAlignment,
     cameraCalibration,
     cameraOverlayDraftDirty,
@@ -414,7 +415,8 @@ export function Canvas() {
     cameraOverlayState?.alignment,
     cameraOverlayState?.calibration,
   ]);
-  const cameraField = cameraOverlayState?.centered_bed_mm ?? (cameraOverlayState?.alignment ?? cameraAlignment)?.centered_bed_mm;
+  const cameraField = preview ? preview.centered_bed_mm
+    : cameraOverlayState?.centered_bed_mm ?? (cameraOverlayState?.alignment ?? cameraAlignment)?.centered_bed_mm;
   const bedOffset = useMemo(() => cameraBedOffset(cameraField, project?.workspace), [cameraField, project?.workspace]);
   const cameraOverlayTransform = useMemo(() => cameraReferenceTransform
     && offsetCameraTransform(cameraReferenceTransform, bedOffset.x, bedOffset.y), [cameraReferenceTransform, bedOffset]);

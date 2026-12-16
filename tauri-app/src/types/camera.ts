@@ -83,6 +83,7 @@ export interface CameraPose {
 }
 
 export interface PatternFit {
+  factory_lens?: boolean;
   lens: LensModel;
   pose: CameraPose;
   /**

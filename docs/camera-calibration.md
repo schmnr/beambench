@@ -32,10 +32,13 @@ and where the camera sits, and tells you how accurate the result is.
    straight to **Capture**. On a galvo laser, switch off the front laser-power button
    to clear the positioning dots and leave the work light on. Select **Line up**
    to take a new picture. This takes a few seconds.
-7. In **Verify**, check that the dots sit inside the burned rings. The result
-   shows how many rings were used, the typical error and
-   the worst error, and which kind of lens it measured. Measuring a fisheye
-   lens is experimental. Outside the measured area the picture is estimated.
+7. In **Verify**, check that the dots sit inside the burned rings. The dots
+   show where the proposed alignment places the design in the photo. Move
+   the dialog aside to compare the pattern with the overlay on the canvas.
+   The Camera panel shows **Unsaved changes** until you save or close.
+   The result shows the number of rings used, typical and worst errors,
+   and the lens correction applied. Fisheye measurement is experimental.
+   Outside the measured area the picture is estimated.
 8. Select **Save**, or **Line up again** to take a new picture and try once
    more. You do not need to place the pattern again: while the Camera pattern
    layer is on the canvas, **Line up** is offered, even after a restart.
@@ -48,7 +51,16 @@ you click the canvas.
 If something is wrong, for example too few rings are found, the dialog says
 what to do instead of showing a result. The saved alignment stays as it was.
 
+On a Gweike G3, a pattern near the middle of the picture may give a poor
+estimate of lens distortion at the edges. In that case Beam Bench can keep
+the factory lens correction and use the rings to measure the camera's
+position and angle. **Factory lens correction applied** identifies this result.
+
 #### If the three double rings are hard to see
+
+If the center is obscured but the grid spans the full pattern, Beam Bench
+can use the two other double rings to determine which way the grid faces.
+It asks for help if more than one orientation fits.
 
 Keep the sheet in place. Check that the entire grid is visible and evenly
 lit. **Line up again** takes a fresh picture without another burn.
@@ -105,9 +117,13 @@ does automatic alignment on a Gweike G3.
 5. Select each numbered point. Enter the known workspace X and Y coordinates
    of its physical mark, then click that same mark in the camera image. The
    active point advances automatically. The camera markers and bed-reference
-   markers use the same numbers and colors.
+   markers use the same numbers and colors. With an intact camera pattern
+   parallel to the workspace axes, Beam Bench fills in the coordinates of
+   the corner rings. Nine-point setup also uses the middle ring on each
+   edge and the center ring. Check the coordinates if using other marks.
 6. Select **Solve**. A lower RMSE value means the selected points agree more
-   closely.
+   closely. With the overlay on, you can move the dialog aside to check
+   the result on the canvas. Closing without saving restores the old overlay.
 7. Select **Save Alignment**.
 8. Check the result against a few known positions across the bed before relying
    on the overlay for a job. Small final placement changes can be made with the

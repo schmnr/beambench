@@ -413,6 +413,9 @@ pub fn bed_point_from_pixel(
 /// Result of fitting a lens and pose to a burned pattern.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PatternFit {
+    /// The line-up kept the calibrated lens and fitted only the camera pose.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub factory_lens: bool,
     pub lens: LensModel,
     pub pose: CameraPose,
     /// Measured area in millimetres: x, y, width, height. In work-area
@@ -804,6 +807,7 @@ mod tests {
             solved_at: "2026-12-11T00:00:00Z".to_string(),
             source: CameraAlignmentSource::Pattern,
             pattern_fit: Some(PatternFit {
+                factory_lens: false,
                 lens: LensModel::Fisheye(sample_fisheye()),
                 pose: CameraPose {
                     rotation: [3.0, 0.1, 0.0],

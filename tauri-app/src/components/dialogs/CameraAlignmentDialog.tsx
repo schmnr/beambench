@@ -7,7 +7,7 @@ import { useMachineStore } from '../../stores/machineStore';
 import { useAppStore } from '../../stores/appStore';
 import { PatternPhoto } from './PatternPhoto';
 import type { AlignmentPoint, CameraAlignment, CameraFrameHandle, PatternSolution, PatternPixel } from '../../types/camera';
-import type { Point2D, Workspace } from '../../types/project';
+import type { Point2D, Project, Workspace } from '../../types/project';
 import { mapCameraPixelThroughWarp, mapCameraPixelToWorkspace } from '../../canvas/cameraOverlay';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import { canvasToMachinePoint, machineToCanvasPoint } from '../../utils/workspaceCoordinates';
@@ -69,6 +69,7 @@ function lineUpModes(canAutoAlign: boolean): [LineUpMode, string][] {
 
 /** The lens a result corrects: measured from a pattern, or the factory lens. */
 function lensDescriptionKey(alignment: CameraAlignment) {
+  if (alignment.pattern_fit?.factory_lens) return 'dialog.camera_alignment.factory_lens';
   const kind = alignment.pattern_fit?.lens.kind;
   if (kind === 'fisheye') return 'dialog.camera_alignment.lens_pattern_fisheye';
   if (kind === 'pinhole') return 'dialog.camera_alignment.lens_pattern_standard';
@@ -80,6 +81,40 @@ export function resetCameraAlignmentDraftsForTests() {
   patternProgress.clear();
 }
 
+/** The generic insets rarely land on the outer rings. Use the actual
+ * centres when the placed pattern still forms an axis-aligned grid. */
+function patternGrid(project: Project | null, workspace: Workspace | null) {
+  if (!project || !workspace) return null;
+  const layers = project.layers.filter((layer) => layer.camera_pattern);
+  if (layers.length !== 1) return null;
+  const { pitch_mm: pitch, cols, rows } = layers[0].camera_pattern!;
+  const xs = new Set<number>();
+  const ys = new Set<number>();
+  const cells = new Set<string>();
+  for (const obj of project.objects) {
+    if (obj.layer_id !== layers[0].id || obj.data.type === 'group') continue;
+    if (obj.data.type !== 'shape' || obj.data.kind !== 'ellipse') return null;
+    const { min, max } = obj.bounds;
+    // Object transforms act around the centre. Only translation moves it.
+    const x = Math.round(((min.x + max.x) / 2 + obj.transform.tx) * 1000) / 1000;
+    const y = Math.round(((min.y + max.y) / 2 + obj.transform.ty) * 1000) / 1000;
+    xs.add(x);
+    ys.add(y);
+    cells.add(`${x},${y}`);
+  }
+  if (cells.size !== rows * cols || cells.size !== xs.size * ys.size) return null;
+  if (xs.size !== cols && xs.size !== rows) return null;
+  const axis = (values: Set<number>, field: number, drawing: number) => {
+    const sorted = [...values].map((v) => v + (field - drawing) / 2).sort((a, b) => a - b);
+    if (sorted.length < 3 || sorted.length % 2 === 0 || sorted.some((v, i) =>
+      v < 0 || v > field || Math.abs(v - sorted[0] - i * pitch) > 0.002)) return null;
+    return sorted;
+  };
+  const x = axis(xs, workspace.bed_width_mm, project.workspace.bed_width_mm);
+  const y = axis(ys, workspace.bed_height_mm, project.workspace.bed_height_mm);
+  return x && y ? { x, y } : null;
+}
+
 function defaultPoints(
   frameWidth: number,
   frameHeight: number,
@@ -88,10 +123,12 @@ function defaultPoints(
 ): AlignmentPoint[] {
   const bedWidth = workspace?.bed_width_mm ?? 100;
   const bedHeight = workspace?.bed_height_mm ?? 100;
+  const grid = patternGrid(useProjectStore.getState().project, workspace);
   const ratios = pointCount === 9 ? [0.1, 0.5, 0.9] : [0.08, 0.92];
-  const pairs = ratios.flatMap((yRatio) => ratios.map((xRatio) => ({
+  const at = (axis: number[], i: number) => axis[i * (axis.length - 1) / (ratios.length - 1)];
+  const pairs = ratios.flatMap((yRatio, row) => ratios.map((xRatio, col) => ({
     camera: { x: frameWidth * xRatio, y: frameHeight * yRatio },
-    canvas: { x: bedWidth * xRatio, y: bedHeight * yRatio },
+    canvas: grid ? { x: at(grid.x, col), y: at(grid.y, row) } : { x: bedWidth * xRatio, y: bedHeight * yRatio },
   })));
   return pairs.map(({ camera, canvas }) => {
     const machine = workspace ? canvasToMachinePoint(canvas, workspace) : canvas;
@@ -134,7 +171,8 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   );
   const [draftWasRestored] = useState(Boolean(restoredDraft));
   const [draftDirty, setDraftDirty] = useState(Boolean(restoredDraft));
-  const [solvedAlignment, setSolvedAlignment] = useState<CameraAlignment | null>(alignment);
+  const [solvedAlignment, setSolvedAlignment] = useState<CameraAlignment | null>(restoredDraft ? null : alignment);
+  const [solvedFrameId, setSolvedFrameId] = useState<string | null>(null);
   const [autoAligning, setAutoAligning] = useState(false);
   const [autoError, setAutoError] = useState<string | null>(null);
   const [mode, setMode] = useState<LineUpMode>(restoredDraft ? 'points' : 'pattern');
@@ -177,6 +215,14 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   // Shown on the buttons: nothing else starts while the save is under way.
   const [patternSavingNow, setPatternSavingNow] = useState(false);
   const showMeasuredArea = useCameraStore((s) => s.showMeasuredArea);
+  const preview = mode === 'pattern' ? patternResult : mode === 'points' ? solvedAlignment : null;
+  const previewFrameId = mode === 'pattern' ? review?.frame.handle_id : solvedFrameId;
+  useEffect(() => {
+    if (!preview || !previewFrameId || previewFrameId !== frame?.handle_id) return;
+    useCameraStore.setState({ alignmentPreview: { frameId: previewFrameId, alignment: preview } });
+    return () => useCameraStore.setState({ alignmentPreview: null });
+  }, [preview, previewFrameId, frame?.handle_id]);
+
   const manualAlignment = solvedAlignment?.source === 'manual_adjust';
   const imageViewport = useRef<HTMLDivElement>(null);
   const [zoomCenter, setZoomCenter] = useState<Point2D | null>(null);
@@ -363,6 +409,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
       : points;
     const input = { points: solvePoints };
     const next = physicalBed ? await solveAlignment(input, true) : await solveAlignment(input);
+    setSolvedFrameId(frame?.handle_id ?? null);
     setSolvedAlignment(next);
   };
 
@@ -413,6 +460,9 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const chooseMode = (next: LineUpMode) => {
     if (next === mode || patternBusy || autoAligning || patternSaving.current) return;
     clearPatternResult();
+    if (next === 'points' && !draftDirty && patternOnCanvas) {
+      setPoints(defaultPoints(frameWidth, frameHeight, workspace, 9));
+    }
     setMode(next);
   };
 
