@@ -1,8 +1,7 @@
 //! Turn a prepared marking list into the controller's own list records.
 //!
-//! Based on Windows controller library recordings from one Gweike G3 Ultra. The
-//! fiber repetition rate and ordering across setting changes were checked
-//! offline. The recorded Windows lists omitted the repetition rate.
+//! MOPA pen order and width transitions follow GLASER USB records from
+//! a Gweike G3 Ultra. Oscillator shutdown remains a separately confirmed list.
 //!
 //! A record is a two-byte kind, a two-byte length and its values. Positions
 //! are controller coordinates from the machine's lens map. Times are whole
@@ -30,6 +29,7 @@ pub(super) struct ListSetup<'a> {
     pub map: &'a LensMap,
     /// The saved controller mode of the source: 3 is the MOPA fiber, 0 the diode.
     pub mode: u32,
+    pub switched: bool,
     pub delay: BslDelayMode,
     /// Switch the fiber's oscillator on at the start, this long before the
     /// first record that follows.
@@ -39,7 +39,32 @@ pub(super) struct ListSetup<'a> {
 /// Switches the fiber's oscillator off. Sent as a list of its own, with the
 /// mark that confirms it ran.
 pub(super) fn oscillator_off() -> Vec<Vec<u8>> {
-    vec![vec![0x02, 0x10, 8, 0, 0, 0, 0, 0], completion_mark()]
+    vec![MO_OFF.to_vec(), completion_mark()]
+}
+
+const MO_OFF: [u8; 8] = [0x02, 0x10, 8, 0, 0, 0, 0, 0];
+
+fn oscillator_on(start_us: u16) -> Vec<u8> {
+    let [high, low] = start_us.to_be_bytes();
+    vec![0x02, 0x10, 8, 0, 1, 0, high, low]
+}
+
+// GLASER uses the high byte only. The switched G3 MOPA sent 43 and 44
+// at 14% and 15%. Preserve those two observations without extrapolating
+// below them. Hold 44 until the linear level catches up to avoid a dip.
+fn mopa_level(percent: u8, switched: bool) -> u8 {
+    let linear = (u16::from(percent) * 255 / 100) as u8;
+    match (switched, percent) {
+        (true, 14) => 43,
+        (true, 15..) => linear.max(44),
+        _ => linear,
+    }
+}
+
+struct MopaPen {
+    rate: Vec<u8>,
+    width_ns: u16,
+    power: Option<Vec<u8>>,
 }
 
 /// The controller counts each of these it runs. The count is how the end of
@@ -92,6 +117,9 @@ struct Encoder<'a, F> {
     /// The last mark of a stroke carries the laser-off delay, every mark
     /// before it the polygon delay. Which one a mark is shows only later.
     held_mark: Option<Move>,
+    pending_pen: Option<MopaPen>,
+    // Never assume the controller retained a width across independent lists.
+    active_width_ns: Option<u16>,
 }
 
 impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
@@ -127,7 +155,48 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
         }
     }
 
+    // The planner supplies pulses and power before the laser-on delay. GLASER
+    // puts the delay first, followed by the complete pen before any movement.
+    fn flush_pen(&mut self) -> Result<(), String> {
+        let Some(pen) = self.pending_pen.take() else {
+            return Ok(());
+        };
+        let start_us = self
+            .setup
+            .oscillator_start_us
+            .ok_or("Missing MOPA startup timing.")?;
+        (self.emit)(pen.rate);
+        if let Some(power) = pen.power {
+            (self.emit)(power);
+        }
+        let mut pwm = vec![0x02, 0x18, 30, 0];
+        pwm.resize(30, 0);
+        (self.emit)(pwm);
+        let mut auxiliary = vec![0x02, 0x1a, 20, 0];
+        auxiliary.resize(20, 0);
+        (self.emit)(auxiliary);
+        if self.active_width_ns != Some(pen.width_ns) {
+            (self.emit)(MO_OFF.to_vec());
+            let mut width = vec![0x02, 0x16, 8, 0, 0xa5, 0x01];
+            width.extend(pen.width_ns.to_be_bytes());
+            (self.emit)(width);
+            (self.emit)(oscillator_on(start_us));
+            self.active_width_ns = Some(pen.width_ns);
+        }
+        Ok(())
+    }
+
     fn call(&mut self, call: &ListCall) -> Result<(), String> {
+        if !matches!(
+            call,
+            ListCall::NSetLaserPower { .. }
+                | ListCall::NSetLaserDelays { .. }
+                | ListCall::NSetJumpSpeed { .. }
+                | ListCall::NSetMarkSpeed { .. }
+                | ListCall::NSetScannerDelays { .. }
+        ) {
+            self.flush_pen()?;
+        }
         match *call {
             ListCall::NSetStartList { .. } | ListCall::NSetEndOfList => {
                 return Err("Unexpected marking list boundary.".into());
@@ -140,16 +209,17 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 // The planner emits the next layer's settings before its jump.
                 // Finish the preceding stroke with its own settings and delay.
                 self.release_mark(true)?;
+                if self.setup.mode == 3 {
+                    self.pending_pen = Some(MopaPen {
+                        rate: fiber_repetition_rate(period_us)?,
+                        width_ns: mopa_width_ns,
+                        power: None,
+                    });
+                    return Ok(());
+                }
                 let mut pulses = vec![0x02, 0x18, 30, 0];
                 if self.setup.mode != 0 {
-                    // A fiber: its repetition rate, then for a MOPA fiber its
-                    // pulse width. A standard fiber has none to set.
                     (self.emit)(fiber_repetition_rate(period_us)?);
-                    if self.setup.mode == 3 {
-                        let mut width = vec![0x02, 0x16, 8, 0, 0xa5, 0x01];
-                        width.extend(mopa_width_ns.to_be_bytes());
-                        (self.emit)(width);
-                    }
                     pulses.resize(30, 0);
                 } else {
                     let counts = |us: f64| {
@@ -172,9 +242,20 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                     return Err("Invalid laser power.".into());
                 }
                 let mut power = vec![0x02, 0x14, 10, 0];
-                power.extend((u32::from(percent) * 65_535 / 100).to_be_bytes()[2..].iter());
+                if self.setup.mode == 3 {
+                    power.extend([mopa_level(percent, self.setup.switched), 0]);
+                } else {
+                    power.extend((u32::from(percent) * 65_535 / 100).to_be_bytes()[2..].iter());
+                }
                 power.extend([1, 0, 0, 0x14]);
-                (self.emit)(power);
+                if let Some(pen) = &mut self.pending_pen
+                    && pen.power.is_none()
+                {
+                    pen.power = Some(power);
+                } else {
+                    self.flush_pen()?;
+                    (self.emit)(power);
+                }
             }
             ListCall::NSetJumpSpeed { mm_per_second } => {
                 self.jump_speed = Some(speed(mm_per_second)?);
@@ -457,21 +538,23 @@ pub(super) fn encode_into_with_checkpoints(
         polygon_us: [0, 100],
         held_jump: None,
         held_mark: None,
+        pending_pen: None,
+        active_width_ns: None,
     };
     if let Some(start_us) = setup.oscillator_start_us {
-        let mut on = vec![0x02, 0x10, 8, 0, 1, 0];
-        on.extend(start_us.to_be_bytes());
-        (encoder.emit)(on);
+        (encoder.emit)(oscillator_on(start_us));
     }
     let mut checkpoints = progress_checkpoints.iter().copied().peekable();
     for (index, call) in body.iter().enumerate() {
         if checkpoints.next_if_eq(&index).is_some() {
+            encoder.flush_pen()?;
             encoder.release_mark(true)?;
             encoder.release_jump()?;
             (encoder.emit)(completion_mark());
         }
         encoder.call(call)?;
     }
+    encoder.flush_pen()?;
     encoder.release_mark(true)?;
     (encoder.emit)(completion_mark());
     // The library sends a closing jump after the mark that ends the list.
@@ -509,6 +592,7 @@ mod tests {
         let setup = ListSetup {
             map: &map,
             mode,
+            switched: true,
             delay: BslDelayMode::default(),
             oscillator_start_us: oscillator,
         };
@@ -674,28 +758,175 @@ mod tests {
                 "02050400"
             ]
         );
-        // The fiber: oscillator, repetition rate, pulse width, empty PWM
-        // record and power as a fraction of 65535.
         assert_eq!(
-            encode_with(
-                3,
-                Some(8000),
-                &[pulses, ListCall::NSetLaserPower { percent: 14 }]
-            ),
-            [
-                "0210080001001f40",
-                "02130c000640000640000000",
-                "02160800a5010064",
-                "02181e000000000000000000000000000000000000000000000000000000",
-                "02140a0023d601000014",
-                "02050400"
-            ]
-        );
-        assert_eq!(
-            encode_with(3, None, &[ListCall::NSetLaserPower { percent: 7 }])[0],
+            encode_with(5, None, &[ListCall::NSetLaserPower { percent: 7 }])[0],
             "02140a0011eb01000014"
         );
         assert_eq!(hex(&oscillator_off()), ["0210080000000000", "02050400"]);
+    }
+
+    // G3 Ultra GLASER captures 01-04. Only pen records are compared. Each
+    // sweep includes GLASER's repeated first pen after the centering jump.
+    fn check_pens(pens: &[(u16, u8, u16)], expected: &[&str]) {
+        let mut calls = Vec::new();
+        for &(khz, percent, mopa_width_ns) in pens {
+            calls.extend([
+                ListCall::NSetLaserPulses {
+                    period_us: 1000.0 / f64::from(khz),
+                    pulse_length_us: 1.0,
+                    mopa_width_ns,
+                },
+                ListCall::NSetLaserPower { percent },
+                ListCall::NSetLaserDelays {
+                    on_us: 0,
+                    off_us: 250,
+                },
+            ]);
+        }
+        let records = encode_with(3, Some(8000), &calls);
+        assert_eq!(records.first().unwrap(), "0210080001001f40");
+        assert_eq!(&records[1..records.len() - 1], expected);
+        assert_eq!(records.last().unwrap(), "02050400");
+    }
+
+    #[test]
+    #[rustfmt::skip] // One captured pen per row.
+    fn glaser_pen_sweeps() {
+        const DELAY: &str = "0208080000000000";
+        const PWM: &str = "02181e000000000000000000000000000000000000000000000000000000";
+        const AUX: &str = "021a140000000000000000000000000000000000";
+        const OFF: &str = "0210080000000000";
+        const ON: &str = "0210080001001f40";
+        const KHZ30: &str = "02130c000640000640000000";
+        const KHZ80: &str = "02130c000258000258000000";
+        const KHZ200: &str = "02130c0000f00000f0000000";
+        check_pens(
+            &[(30, 20, 100), (30, 20, 100)],
+            &[
+                DELAY, KHZ30, "02140a00330001000014", PWM, AUX, OFF, "02160800a5010064", ON,
+                DELAY, KHZ30, "02140a00330001000014", PWM, AUX,
+            ],
+        );
+        check_pens(
+            &[(30, 25, 50), (30, 25, 50), (80, 25, 50), (200, 25, 50)],
+            &[
+                DELAY, KHZ30, "02140a003f0001000014", PWM, AUX, OFF, "02160800a5010032", ON,
+                DELAY, KHZ30, "02140a003f0001000014", PWM, AUX,
+                DELAY, KHZ80, "02140a003f0001000014", PWM, AUX,
+                DELAY, KHZ200, "02140a003f0001000014", PWM, AUX,
+            ],
+        );
+        check_pens(
+            &[(80, 30, 10), (80, 30, 10), (80, 30, 30), (80, 30, 50), (80, 30, 200)],
+            &[
+                DELAY, KHZ80, "02140a004c0001000014", PWM, AUX, OFF, "02160800a501000a", ON,
+                DELAY, KHZ80, "02140a004c0001000014", PWM, AUX,
+                DELAY, KHZ80, "02140a004c0001000014", PWM, AUX, OFF, "02160800a501001e", ON,
+                DELAY, KHZ80, "02140a004c0001000014", PWM, AUX, OFF, "02160800a5010032", ON,
+                DELAY, KHZ80, "02140a004c0001000014", PWM, AUX, OFF, "02160800a50100c8", ON,
+            ],
+        );
+        check_pens(
+            &[(30, 14, 100), (30, 14, 100), (30, 50, 100), (30, 80, 100)],
+            &[
+                DELAY, KHZ30, "02140a002b0001000014", PWM, AUX, OFF, "02160800a5010064", ON,
+                DELAY, KHZ30, "02140a002b0001000014", PWM, AUX,
+                DELAY, KHZ30, "02140a007f0001000014", PWM, AUX,
+                DELAY, KHZ30, "02140a00cc0001000014", PWM, AUX,
+            ],
+        );
+    }
+
+    #[test]
+    fn glaser_outline_pen_precedes_motion() {
+        // Capture 06, frame 1029. Coordinates depend on the lens map.
+        let records = encode_with(
+            3,
+            Some(8000),
+            &[
+                ListCall::NSetLaserPulses {
+                    period_us: 1000.0 / 30.0,
+                    pulse_length_us: 1.0,
+                    mopa_width_ns: 100,
+                },
+                ListCall::NSetLaserPower { percent: 20 },
+                STROKE[0],
+                STROKE[1],
+                ListCall::NSetLaserDelays {
+                    on_us: 120,
+                    off_us: 250,
+                },
+                STROKE[3],
+                STROKE[4],
+                STROKE[6],
+            ],
+        );
+        assert_eq!(
+            &records[..9],
+            [
+                "0210080001001f40",
+                "0208080000000078",
+                "02130c000640000640000000",
+                "02140a00330001000014",
+                "02181e000000000000000000000000000000000000000000000000000000",
+                "021a140000000000000000000000000000000000",
+                "0210080000000000",
+                "02160800a5010064",
+                "0210080001001f40",
+            ]
+        );
+        assert!(records[9].starts_with("0241"));
+        assert!(records[10].starts_with("0245"));
+    }
+
+    #[test]
+    fn mopa_power_is_monotone_and_uses_the_high_byte() {
+        assert_eq!(mopa_level(0, true), 0);
+        assert_eq!(mopa_level(100, true), 255);
+        for percent in 1..=100 {
+            assert!(mopa_level(percent, true) >= mopa_level(percent - 1, true));
+        }
+        for percent in 0..=100 {
+            let linear = (u16::from(percent) * 255 / 100) as u8;
+            assert_eq!(mopa_level(percent, false), linear);
+            if !(14..=17).contains(&percent) {
+                assert_eq!(mopa_level(percent, true), linear);
+            }
+        }
+        assert_eq!(
+            [14, 15, 16, 17].map(|p| mopa_level(p, true)),
+            [43, 44, 44, 44]
+        );
+        // Capture 05, 15% at 30 kHz.
+        assert_eq!(
+            encode_with(3, Some(8000), &[ListCall::NSetLaserPower { percent: 15 }])[1],
+            "02140a002c0001000014"
+        );
+    }
+
+    #[test]
+    fn mopa_restarts_with_saved_delay_and_no_cross_list_cache() {
+        let pulse = ListCall::NSetLaserPulses {
+            period_us: 12.5,
+            pulse_length_us: 1.0,
+            mopa_width_ns: 50,
+        };
+        for _ in 0..2 {
+            let records = encode_with(3, Some(500), &[pulse, pulse]);
+            assert_eq!(
+                records
+                    .iter()
+                    .filter(|r| r.starts_with("0210") || r.starts_with("0216"))
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+                [
+                    "02100800010001f4",
+                    "0210080000000000",
+                    "02160800a5010032",
+                    "02100800010001f4"
+                ]
+            );
+        }
     }
 
     #[test]
@@ -745,12 +976,12 @@ mod tests {
             ]);
         }
         let records = encode_with(3, Some(8000), &body);
-        assert_eq!(records[1], "02130c000640000640000000");
-        assert_eq!(records[7], step("0245", 5000, 250, 30068, 32768));
-        assert_eq!(records[8], "02130c0001e00001e0000000");
-        assert_eq!(records[9], "02160800a5010032");
-        assert_eq!(records[11], "02140a0011eb01000014");
-        assert_eq!(records[14], step("0245", 5000, 100, 30064, 32486));
+        assert_eq!(records[2], "02130c000640000640000000");
+        assert_eq!(records[10], step("0245", 5000, 250, 30068, 32768));
+        assert_eq!(records[12], "02130c0001e00001e0000000");
+        assert_eq!(records[17], "02160800a5010032");
+        assert_eq!(records[13], "02140a00110001000014");
+        assert_eq!(records[20], step("0245", 5000, 100, 30064, 32486));
     }
 
     #[test]
@@ -871,6 +1102,7 @@ mod tests {
         let setup = |mode, delay| ListSetup {
             map: &map,
             mode,
+            switched: false,
             delay,
             oscillator_start_us: None,
         };
@@ -1005,6 +1237,7 @@ mod tests {
         let setup = ListSetup {
             map: &map,
             mode: 0,
+            switched: false,
             delay: BslDelayMode::default(),
             oscillator_start_us: None,
         };

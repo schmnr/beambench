@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Match GLASER pen order, oscillator restarts and power encoding on BSL MOPA
+  jobs. Switched MOPA sources now use higher power codes at 14-17%.
+
 - Keep the current sidebar tab open when you select a different object
   or clear the selection.
 - Switch the active layer in Cuts / Layers when you select an object on

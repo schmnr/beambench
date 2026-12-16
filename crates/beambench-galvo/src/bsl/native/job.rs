@@ -121,6 +121,7 @@ pub(super) fn encode(
             let setup = ListSetup {
                 map,
                 mode: group.source.mode(),
+                switched: group.source.output().is_switched(),
                 delay: group.delay,
                 oscillator_start_us: fiber_start_us,
             };
@@ -716,6 +717,7 @@ mod tests {
         log: Vec<String>,
         /// The first record of every transfer, as its two kind bytes.
         kinds: Vec<[u8; 2]>,
+        oscillator_states: Vec<u8>,
         lose_marks: bool,
         stuck_outputs: bool,
         /// The door input drops this long into the run.
@@ -755,6 +757,7 @@ mod tests {
                 name: 'a',
                 log: Vec::new(),
                 kinds: Vec::new(),
+                oscillator_states: Vec::new(),
                 lose_marks: false,
                 stuck_outputs: false,
                 door_opens_at: None,
@@ -877,6 +880,7 @@ mod tests {
                 let size = usize::from(u16::from_le_bytes([body[2], body[3]]));
                 let word = |at: usize| u64::from(u16::from_be_bytes([body[at], body[at + 1]]));
                 match body[..2] {
+                    [0x02, 0x10] => self.oscillator_states.push(body[4]),
                     [0x02, 0x41 | 0x45] => end += Duration::from_micros(word(4) + word(6)),
                     [0x02, 0x05] if !self.lose_marks => self.marks.push(end),
                     _ => {}
@@ -1492,6 +1496,7 @@ mod tests {
                 "outputs 0x0/0x10",
                 "run",
                 "list",
+                "list",
                 "stop",
                 "stop",
                 "run",
@@ -1499,8 +1504,9 @@ mod tests {
                 "stop"
             ]
         );
-        // The oscillator record leads both lists: on, then off.
-        assert_eq!(board.kinds, [[0x02, 0x10], [0x02, 0x10]]);
+        // Two marking transfers and a separate shutdown. Check the state
+        // bytes across transfers, including the width change inside the first.
+        assert_eq!(board.oscillator_states, [1, 0, 1, 0]);
         assert_eq!(board.mark_count, 9);
         assert_eq!(board.outputs, 1);
     }
@@ -1590,10 +1596,11 @@ mod tests {
         assert_eq!(
             lists,
             [
-                "list", "list", "lift 640", "list", "list", "lift 640", "list", "list"
+                "list", "list", "list", "lift 640", "list", "list", "list", "lift 640", "list",
+                "list", "list"
             ]
         );
-        assert_eq!(board.kinds, [[0x02, 0x10]; 6]);
+        assert_eq!(board.oscillator_states, [1, 0, 1, 0].repeat(3));
         // Two fiber lists at the same height are refused as before.
         let mut board = Board::new();
         let refused = lifted(&mut board, true, &[0, 0], &|| false);
@@ -1737,8 +1744,9 @@ mod tests {
         assert!(board.now < Duration::from_millis(300), "{:?}", board.now);
         assert_eq!(
             board.log()[3..],
-            ["list", "stop", "stop", "run", "list", "stop"]
+            ["list", "list", "stop", "stop", "run", "list", "stop"]
         );
+        assert_eq!(board.oscillator_states, [1, 0, 1, 0]);
         // Only the shutdown list's mark was counted.
         assert_eq!(board.mark_count, 8);
 
