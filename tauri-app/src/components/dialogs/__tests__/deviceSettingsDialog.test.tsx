@@ -1454,15 +1454,17 @@ describe('DeviceSettingsDialog', () => {
     expect(selectedOptionValue('Baud Rate')).toBe('115200');
   });
 
-  it.each([
+  const serialPresets = [
     ['k40_omtech_plus_smoothie', 'smoothieware', 'smoothieware', 115200],
     ['laserpecker_lp2_plus_slide', 'laser_pecker', 'laser_pecker', 460800],
     ['laserpecker_lp4_450nm', 'grbl', 'laser_pecker', 460800],
-  ] as const)('keeps the saved USB port and selects the adapter for %s', async (id, firmware, driver, baud) => {
+  ] as const;
+
+  it.each(serialPresets)('keeps the saved USB port and selects the adapter for %s', async (id, firmware, driver, baud) => {
     const profile = makeProfile({
       firmware_type: firmware, preset_id: id, default_baud_rate: baud,
       connection_preference: {
-        type: 'serial', port_name: 'COM3', baud_rate: baud,
+        type: 'serial', port_name: 'COM3', baud_rate: 250000,
         controller_selection: { mode: 'known_driver', driver: 'grbl' },
       },
     });
@@ -1478,6 +1480,23 @@ describe('DeviceSettingsDialog', () => {
     expect(selectedOptionValue('Port')).toBe('COM3');
     expect(selectedOptionValue('Baud Rate')).toBe(String(baud));
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  it.each(serialPresets)('restores a custom baud rate saved for the adapter of %s', (id, firmware, driver, baud) => {
+    const profile = makeProfile({
+      firmware_type: firmware, preset_id: id, default_baud_rate: baud,
+      connection_preference: {
+        type: 'serial', port_name: 'COM3', baud_rate: 250000,
+        controller_selection: { mode: 'known_driver', driver },
+      },
+    });
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    expect(selectedOptionValue('Controller')).toBe(driver);
+    expect(selectedOptionValue('Baud Rate')).toBe('250000');
   });
 
   it.each(['m2', 'm3'])('opens Direct USB for a K40 %s Nano over a previous serial choice', async (board) => {

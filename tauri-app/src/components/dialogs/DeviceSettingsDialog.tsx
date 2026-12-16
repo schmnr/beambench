@@ -470,9 +470,12 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
     const preference = activeProfile.connection_preference;
     const serialDriver = presetSerialDriver(activeProfile);
     if (serialDriver) {
+      const serial = preference?.type === 'serial' ? preference : undefined;
+      const sameDriver = serial?.controller_selection.mode === 'known_driver'
+        && serial.controller_selection.driver === serialDriver;
       setTransportKind(SERIAL_TRANSPORT);
-      setSelectedPort(preference?.type === 'serial' ? preference.port_name : '');
-      setBaudRate(activeProfile.default_baud_rate);
+      setSelectedPort(serial?.port_name ?? '');
+      setBaudRate(sameDriver ? serial.baud_rate : activeProfile.default_baud_rate);
       setControllerSelection({ mode: 'known_driver', driver: serialDriver });
       return;
     }

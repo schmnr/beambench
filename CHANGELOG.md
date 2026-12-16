@@ -11,6 +11,8 @@
 - Refresh the Connection tab after a preset changes on the active profile.
   K40 Nano users can switch to Direct USB without reopening Device Settings.
   Live connections keep their current controller until disconnected.
+- Restore saved custom baud rates when reopening Device Settings for
+  LaserPecker and K40 Smoothieware presets with the same serial driver.
 - Pause GRBL jobs and framing when the controller reports a hold or door
   event. Wait for readiness before offering Resume. Apply spindle-mode
   output protection even if a new hold interrupts Resume. Recheck position
