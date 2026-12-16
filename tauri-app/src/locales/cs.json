@@ -3687,6 +3687,14 @@
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "Standardní rám 20 W, počátek vlevo vpředu. Zkontrolujte $30=1000 a $32=1. Ofuk používá M8/M9."
           },
+          "usb_flatbed": {
+            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "advisory": "{width} x {height} mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."
+          },
+          "usb_flatbed_m7": {
+            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "advisory": "{width} x {height} mm, počátek vpředu vlevo, S1000, ofuk M7/M9. Ověřte $30, $32=1, koncové spínače a čerpadlo. Automatické najetí do výchozí polohy je ve výchozím nastavení vypnuté. Upravené stroje vyžadují samostatné nastavení."
+          },
           "cnc_3018_pro_awoopecker_v3_1": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "Ověřte pracovní počátek vlevo vzadu a projeďte obrys s vypnutým laserem. Po najetí do referenční polohy mohou být strojní souřadnice záporné. Ověřte $22=1, $30=1000 a $32=1."

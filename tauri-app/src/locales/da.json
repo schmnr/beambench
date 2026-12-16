@@ -3687,6 +3687,14 @@
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "Standardramme til 20 W, nulpunkt forrest til venstre. Kontrollér $30=1000 og $32=1. Luftassistenten bruger M8/M9."
           },
+          "usb_flatbed": {
+            "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "advisory": "{width} x {height} mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra."
+          },
+          "usb_flatbed_m7": {
+            "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "advisory": "{width} x {height} mm, nulpunkt forrest til venstre, S1000, luftassistance M7/M9. Kontrollér $30, $32=1, endestop og pumpe. Automatisk hjemkørsel er som standard slået fra. Ændrede maskiner kræver separat opsætning."
+          },
           "cnc_3018_pro_awoopecker_v3_1": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "Kontrollér arbejdsnulpunktet bagest til venstre, og kør langs omridset med laseren slukket. Maskinkoordinaterne kan være negative efter referencekørsel. Kontrollér $22=1, $30=1000 og $32=1."

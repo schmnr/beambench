@@ -3687,6 +3687,14 @@
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
             "advisory": "适用于原装 20W 机架，原点在左前方。请检查 $30=1000 和 $32=1。辅助吹气使用 M8/M9。"
           },
+          "usb_flatbed": {
+            "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
+            "advisory": "{width} x {height} mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。"
+          },
+          "usb_flatbed_m7": {
+            "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
+            "advisory": "{width} x {height} mm，前左原点，S1000，M7/M9 气辅。请核对 $30、$32=1、限位开关和气泵。默认关闭自动回零。改装机器需单独设置。"
+          },
           "cnc_3018_pro_awoopecker_v3_1": {
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
             "advisory": "确认左后角的工件原点，并在关闭激光的状态下走边框。回零后，机床坐标可能为负值。请检查 $22=1、$30=1000 和 $32=1。"

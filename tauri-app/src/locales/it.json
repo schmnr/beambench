@@ -3687,6 +3687,14 @@
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "Telaio originale da 20 W, origine nell’angolo anteriore sinistro. Verificare $30=1000 e $32=1. L’assistenza aria usa M8/M9."
           },
+          "usb_flatbed": {
+            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "advisory": "{width} x {height} mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."
+          },
+          "usb_flatbed_m7": {
+            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "advisory": "{width} x {height} mm, origine anteriore sinistra, S1000, assistenza aria M7/M9. Verifica $30, $32=1, finecorsa e pompa. Il ritorno automatico all’origine è disattivato per impostazione predefinita. Le macchine modificate richiedono una configurazione separata."
+          },
           "cnc_3018_pro_awoopecker_v3_1": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "Verifica lo zero di lavoro in fondo a sinistra e percorri il contorno con il laser spento. Dopo la ricerca dello zero, le coordinate macchina possono essere negative. Verifica $22=1, $30=1000 e $32=1."

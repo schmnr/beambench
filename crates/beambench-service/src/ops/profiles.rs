@@ -108,6 +108,10 @@ pub struct MachineProfilePreset {
     pub version: u32,
     pub name: &'static str,
     pub description: &'static str,
+    /// Shared localized setup copy, parameterized by the preset's X/Y travel.
+    /// Without a key the UI looks up the preset ID as usual.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guidance_key: Option<&'static str>,
     pub advisory_text: Option<&'static str>,
     pub firmware_type: &'static str,
     pub default_baud_rate: u32,
@@ -389,6 +393,7 @@ fn documented_grbl_usb_preset(
         version: 1,
         name,
         description: "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+        guidance_key: None,
         advisory_text: Some(advisory),
         firmware_type: "grbl",
         default_baud_rate: 115_200,
@@ -424,6 +429,7 @@ fn longer_nano_preset(id: &'static str, name: &'static str) -> MachineProfilePre
         version: 1,
         name,
         description: "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+        guidance_key: None,
         advisory_text: Some(
             "100 x 100 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 to select engraving mode. Use a line interval of 0.06 or 0.09 mm and keep overscan inside the work area. Homing and automatic air assist are off. Slide and rotary accessories need separate setup.",
         ),
@@ -466,6 +472,7 @@ fn longer_nano_duo_preset(
     MachineProfilePreset {
         id,
         name,
+        guidance_key: None,
         advisory_text: Some(advisory_text),
         bed_width_mm: 160.0,
         bed_height_mm: 140.0,
@@ -497,6 +504,7 @@ fn creality_falcon_t1c_preset(source: SelectableSource) -> MachineProfilePreset 
         version: 1,
         name: source.name,
         description: "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+        guidance_key: None,
         advisory_text: Some(source.advisory),
         firmware_type: "grbl",
         default_baud_rate: 115_200,
@@ -565,6 +573,30 @@ fn xtool_f1_preset(
         job_footer_gcode: XTOOL_F1_FOOTER,
         ..creality_falcon_t1c_preset(source)
     }
+}
+
+// Keep the static advisory in sync with the actual workspace. Only models
+// with an explicit pump command in their setup guide use the M7 variant.
+macro_rules! usb_flatbed {
+    ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal) => {
+        MachineProfilePreset {
+            guidance_key: Some("usb_flatbed"),
+            max_speed_mm_min: $speed as f64,
+            ..documented_grbl_usb_preset(
+                $id, $name, $x as f64, $y as f64,
+                concat!($x, " x ", $y, " mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off."),
+            )
+        }
+    };
+    ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, M7) => {
+        MachineProfilePreset {
+            air_assist_on_gcode: "M7",
+            air_assist_off_gcode: "M9",
+            guidance_key: Some("usb_flatbed_m7"),
+            advisory_text: Some(concat!($x, " x ", $y, " mm, front-left origin, S1000, M7/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.")),
+            ..usb_flatbed!($id, $name, $x, $y, $speed)
+        }
+    };
 }
 
 pub fn profile_presets() -> Vec<MachineProfilePreset> {
@@ -939,6 +971,260 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "Stock 20W frame, front-left origin. Check $30=1000 and $32=1. Air assist uses M8/M9.",
             )
         },
+        // Stock and extended frames: docs/machines/algolaser-usb-presets.md.
+        usb_flatbed!(
+            "algolaser_alpha_22w",
+            "AlgoLaser Alpha 22W",
+            400,
+            400,
+            20000
+        ),
+        usb_flatbed!(
+            "algolaser_alpha_22w_extended",
+            "AlgoLaser Alpha 22W Extended (400 x 850 mm)",
+            400,
+            850,
+            20000
+        ),
+        usb_flatbed!(
+            "algolaser_alpha_mk2_10w",
+            "AlgoLaser Alpha MK2 10W",
+            400,
+            400,
+            20000
+        ),
+        usb_flatbed!(
+            "algolaser_alpha_mk2_20w_extended",
+            "AlgoLaser Alpha MK2 20W Extended (400 x 850 mm)",
+            400,
+            850,
+            20000
+        ),
+        usb_flatbed!(
+            "algolaser_alpha_mk2_40w",
+            "AlgoLaser Alpha MK2 40W",
+            400,
+            386,
+            20000
+        ),
+        usb_flatbed!(
+            "algolaser_delta_22w",
+            "AlgoLaser Delta 22W",
+            440,
+            415,
+            30000
+        ),
+        usb_flatbed!(
+            "algolaser_delta_40w",
+            "AlgoLaser Delta 40W",
+            425,
+            415,
+            30000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_2w",
+            "AlgoLaser DIY KIT 2W",
+            400,
+            400,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_5w",
+            "AlgoLaser DIY KIT 5W",
+            400,
+            400,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_10w",
+            "AlgoLaser DIY KIT 10W",
+            400,
+            400,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_2w_extended",
+            "AlgoLaser DIY KIT 2W Extended (400 x 850 mm)",
+            400,
+            850,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_5w_extended",
+            "AlgoLaser DIY KIT 5W Extended (400 x 850 mm)",
+            400,
+            850,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_10w_extended",
+            "AlgoLaser DIY KIT 10W Extended (400 x 850 mm)",
+            400,
+            850,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mini_2w",
+            "AlgoLaser DIY KIT MINI 2W",
+            300,
+            300,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mini_5w",
+            "AlgoLaser DIY KIT MINI 5W",
+            300,
+            300,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mini_10w",
+            "AlgoLaser DIY KIT MINI 10W",
+            300,
+            300,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mk2_5w",
+            "AlgoLaser DIY KIT MK2 5W",
+            400,
+            435,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mk2_10w",
+            "AlgoLaser DIY KIT MK2 10W",
+            400,
+            435,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mk2_20w",
+            "AlgoLaser DIY KIT MK2 20W",
+            400,
+            435,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mk2_5w_extended",
+            "AlgoLaser DIY KIT MK2 5W Extended (400 x 880 mm)",
+            400,
+            880,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mk2_10w_extended",
+            "AlgoLaser DIY KIT MK2 10W Extended (400 x 880 mm)",
+            400,
+            880,
+            12000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mk3_8w",
+            "AlgoLaser DIY KIT MK3 8W",
+            400,
+            400,
+            15000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mk3_15w",
+            "AlgoLaser DIY KIT MK3 15W",
+            400,
+            400,
+            15000
+        ),
+        usb_flatbed!(
+            "algolaser_diy_kit_mk3_20w",
+            "AlgoLaser DIY KIT MK3 20W",
+            400,
+            400,
+            15000
+        ),
+        usb_flatbed!("algolaser_pixi_3w", "AlgoLaser Pixi 3W", 100, 100, 6000),
+        usb_flatbed!("algolaser_pixi_5w", "AlgoLaser Pixi 5W", 100, 100, 6000),
+        usb_flatbed!("algolaser_pixi_10w", "AlgoLaser Pixi 10W", 100, 100, 6000),
+        usb_flatbed!(
+            "algolaser_pixi_ir_1_5w",
+            "AlgoLaser Pixi IR 1.5W",
+            80,
+            80,
+            6000
+        ),
+        usb_flatbed!(
+            "algolaser_t150_pro_3w",
+            "AlgoLaser T150 Pro 3W",
+            150,
+            150,
+            8000
+        ),
+        usb_flatbed!(
+            "algolaser_t150_pro_6w",
+            "AlgoLaser T150 Pro 6W",
+            150,
+            150,
+            8000
+        ),
+        usb_flatbed!(
+            "algolaser_t150_pro_10w",
+            "AlgoLaser T150 Pro 10W",
+            150,
+            150,
+            8000
+        ),
+        // Stock and extended frames: docs/machines/mecpow-usb-presets.md.
+        usb_flatbed!("mecpow_m1_3_5w", "Mecpow M1 3.5W", 100, 100, 10000),
+        usb_flatbed!("mecpow_m1_5w", "Mecpow M1 5W", 100, 100, 10000),
+        usb_flatbed!("mecpow_x3_5w", "Mecpow X3 5W", 400, 410, 10000),
+        usb_flatbed!(
+            "mecpow_x3_5w_ex3_extended",
+            "Mecpow X3 5W EX3 Extended (400 x 750 mm)",
+            400,
+            750,
+            10000
+        ),
+        usb_flatbed!("mecpow_x3_pro_10w", "Mecpow X3 Pro 10W", 400, 410, 10000),
+        usb_flatbed!(
+            "mecpow_x3_pro_10w_ex3_extended",
+            "Mecpow X3 Pro 10W EX3 Extended (400 x 750 mm)",
+            400,
+            750,
+            10000
+        ),
+        usb_flatbed!("mecpow_x3s_7w", "Mecpow X3S 7W", 360, 360, 10000),
+        usb_flatbed!("mecpow_x3s_12w", "Mecpow X3S 12W", 360, 360, 10000),
+        usb_flatbed!(
+            "mecpow_x3s_7w_extended",
+            "Mecpow X3S 7W Extended (360 x 730 mm)",
+            360,
+            730,
+            10000
+        ),
+        usb_flatbed!(
+            "mecpow_x3s_12w_extended",
+            "Mecpow X3S 12W Extended (360 x 730 mm)",
+            360,
+            730,
+            10000
+        ),
+        usb_flatbed!("mecpow_x4_22w", "Mecpow X4 22W", 410, 400, 22000, M7),
+        usb_flatbed!(
+            "mecpow_x4_pro_22w",
+            "Mecpow X4 Pro 22W",
+            410,
+            400,
+            22000,
+            M7
+        ),
+        usb_flatbed!("mecpow_x4_pro_40w", "Mecpow X4 Pro 40W", 400, 398, 30000),
+        usb_flatbed!("mecpow_x5_22w", "Mecpow X5 22W", 600, 600, 28000, M7),
+        usb_flatbed!(
+            "mecpow_x5_pro_33w",
+            "Mecpow X5 Pro 33W",
+            600,
+            600,
+            28000,
+            M7
+        ),
         // Reported laser conversion with limit switches: docs/machines/cnc-3018-pro.md.
         MachineProfilePreset {
             max_speed_mm_min: 2000.0,
@@ -1808,6 +2094,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Creality Falcon A1 10W",
             description: "Documentation-based USB preset for stock hardware. Check travel and S-value max. Physical testing pending.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -1835,6 +2122,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Creality Falcon2 Pro 22W",
             description: "Documentation-based USB preset for stock hardware. Check travel and S-value max. Physical testing pending.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -1862,6 +2150,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Creality Falcon2 Pro 40W",
             description: "Documentation-based USB preset for stock hardware. Check travel and S-value max. Physical testing pending.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -1889,6 +2178,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Creality Falcon2 Pro 60W",
             description: "Documentation-based USB preset for stock hardware. Check travel and S-value max. Physical testing pending.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -1916,6 +2206,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Longer RAY5 10W",
             description: "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "400 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             ),
@@ -1945,6 +2236,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Longer RAY5 5W",
             description: "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "400 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             ),
@@ -1974,6 +2266,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Longer RAY5 20W",
             description: "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "375 x 365 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             ),
@@ -2003,6 +2296,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Longer RAY5 40W",
             description: "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "385 x 385 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             ),
@@ -2032,6 +2326,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Longer Laser B1 20W",
             description: "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "450 x 440 mm, front-left origin, S1000, M8/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             ),
@@ -2061,6 +2356,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Longer Laser B1 30W",
             description: "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "450 x 440 mm, front-left origin, S1000, M8/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             ),
@@ -2090,6 +2386,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Longer Laser B1 40W",
             description: "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "450 x 440 mm, front-left origin, S1000, M8/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             ),
@@ -2200,6 +2497,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Two Trees TT-5.5S",
             description: "Documentation-based USB preset for stock hardware. Check travel and S-value max. Physical testing pending.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 115_200,
@@ -2227,6 +2525,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Sculpfun S30 Pro 10W",
             description: "Documentation-based preset for the Sculpfun S30 Pro 10W with GRBL 1.1f or newer. Hardware testing is pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "380 x 385 mm workspace, S1000, M8/M9 air assist. Check travel and S-value max against your machine. Enable homing only after installing the supplied switches and configuring firmware. Extension frames need separate dimensions.",
             ),
@@ -2255,6 +2554,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Sculpfun S30 Pro Max 20W",
             description: "Sculpfun S30 Pro Max 20W diode GRBL profile with M8 air assist.",
+            guidance_key: None,
             advisory_text: Some(
                 "Sculpfun S30 air assist uses M8. If M8 causes the controller to reset or disconnect, plug the laser directly into a wall outlet and avoid weak power strips or UPS units.",
             ),
@@ -2285,6 +2585,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Sculpfun S9 (5.5W)",
             description: "Documentation-based preset for the original Sculpfun S9 with GRBL 1.1f or newer. Hardware testing is pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "Uses a conservative 410 x 415 mm workspace. Check travel and S-value max against your machine. Homing and automatic air assist are off; enable them only for configured upgrades. Use Current Position or User Origin on a machine without homing switches.",
             ),
@@ -2314,6 +2615,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "BlazeX M3 (10W)",
             description: "BlazeX M3 10W GRBL preset based on manufacturer documentation and an owner configuration.",
+            guidance_key: None,
             advisory_text: Some(
                 "200 x 150 mm workspace, S1000. Connect by USB at 115200 baud or Network on port 8080. Use Home after connecting, or enable Home on connect in Device Settings. Configure controller homing in the GRBL tab if disabled. The Z socket is for a rotary accessory.",
             ),
@@ -2342,6 +2644,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "xTool D1 5W / 10W (Wi-Fi)",
             description: "Experimental native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
             ),
@@ -2370,6 +2673,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "xTool D1 Pro 5W / 10W (Wi-Fi)",
             description: "Experimental native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
             ),
@@ -2398,6 +2702,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "xTool D1 Pro 20W (Wi-Fi)",
             description: "Experimental native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
             ),
@@ -2426,6 +2731,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "xTool D1 Pro 40W (Wi-Fi)",
             description: "Experimental native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
             ),
@@ -2454,6 +2760,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "xTool D1 5W / 10W (USB)",
             description: "Experimental native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
             ),
@@ -2482,6 +2789,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "xTool D1 Pro 5W / 10W (USB)",
             description: "Experimental native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
             ),
@@ -2510,6 +2818,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "xTool D1 Pro 20W (USB)",
             description: "Experimental native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
             ),
@@ -2538,6 +2847,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "xTool D1 Pro 40W (USB)",
             description: "Experimental native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
             ),
@@ -2566,6 +2876,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "xTool M1 (Original)",
             description: "Experimental original xTool M1 HTTP profile for the 385 × 300 mm workspace.",
+            guidance_key: None,
             advisory_text: Some(
                 "Connect through Network on port 8080. Set Material Thickness before each job. Beam Bench uploads the job, then the M1 waits for its physical start button.",
             ),
@@ -2594,6 +2905,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "LaserPecker LX1",
             description: "Official-profile GRBL defaults for the LaserPecker LX1.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 460800,
@@ -2620,6 +2932,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "LaserPecker LX1 Max",
             description: "Official-profile GRBL defaults for the extended LaserPecker LX1 Max.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 460800,
@@ -2646,6 +2959,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "LaserPecker LX2",
             description: "Official-profile GRBL/TCP defaults for the LaserPecker LX2.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 115200,
@@ -2672,6 +2986,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "LaserPecker LP2 Plus",
             description: "Official-profile GRBL defaults for LaserPecker LP2 Plus regular mode.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 460800,
@@ -2698,6 +3013,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "LaserPecker LP4 / LP4 Safeguard - 450 nm",
             description: "Official-profile GRBL defaults for LP4 regular mode with the blue diode laser.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 460800,
@@ -2724,6 +3040,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "LaserPecker LP4 / LP4 Safeguard - 1064 nm",
             description: "Official-profile GRBL defaults for LP4 regular mode with the infrared laser.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 460800,
@@ -2750,6 +3067,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "LaserPecker LP5 - 450 nm",
             description: "Official-profile GRBL defaults for LP5 regular mode with the blue diode laser.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 460800,
@@ -2776,6 +3094,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "LaserPecker LP5 - 1064 nm",
             description: "Official-profile GRBL defaults for LP5 regular mode with the fiber laser.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 460800,
@@ -2802,6 +3121,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "ACMER S2 (4W / 7W / 12W / 20W)",
             description: "Official ACMER S2 workspace and GRBL defaults.",
+            guidance_key: None,
             advisory_text: Some(
                 "ACMER specifies a 300 × 300 mm engraving area. Beam Bench will recheck compatible GRBL controller settings when the machine connects.",
             ),
@@ -2830,6 +3150,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             version: 1,
             name: "Generic GRBL Diode",
             description: "Current-compatible generic GRBL diode defaults.",
+            guidance_key: None,
             advisory_text: None,
             firmware_type: "grbl",
             default_baud_rate: 115200,
@@ -3636,6 +3957,73 @@ mod tests {
     use uuid::Uuid;
 
     use crate::test_support::PersistTestGuard;
+
+    const ALGOLASER_MECPOW_CASES: &[(&str, f64, f64, f64, &str)] = &[
+        ("algolaser_alpha_22w", 400.0, 400.0, 20000.0, ""),
+        ("algolaser_alpha_22w_extended", 400.0, 850.0, 20000.0, ""),
+        ("algolaser_alpha_mk2_10w", 400.0, 400.0, 20000.0, ""),
+        (
+            "algolaser_alpha_mk2_20w_extended",
+            400.0,
+            850.0,
+            20000.0,
+            "",
+        ),
+        ("algolaser_alpha_mk2_40w", 400.0, 386.0, 20000.0, ""),
+        ("algolaser_delta_22w", 440.0, 415.0, 30000.0, ""),
+        ("algolaser_delta_40w", 425.0, 415.0, 30000.0, ""),
+        ("algolaser_diy_kit_2w", 400.0, 400.0, 12000.0, ""),
+        ("algolaser_diy_kit_5w", 400.0, 400.0, 12000.0, ""),
+        ("algolaser_diy_kit_10w", 400.0, 400.0, 12000.0, ""),
+        ("algolaser_diy_kit_2w_extended", 400.0, 850.0, 12000.0, ""),
+        ("algolaser_diy_kit_5w_extended", 400.0, 850.0, 12000.0, ""),
+        ("algolaser_diy_kit_10w_extended", 400.0, 850.0, 12000.0, ""),
+        ("algolaser_diy_kit_mini_2w", 300.0, 300.0, 12000.0, ""),
+        ("algolaser_diy_kit_mini_5w", 300.0, 300.0, 12000.0, ""),
+        ("algolaser_diy_kit_mini_10w", 300.0, 300.0, 12000.0, ""),
+        ("algolaser_diy_kit_mk2_5w", 400.0, 435.0, 12000.0, ""),
+        ("algolaser_diy_kit_mk2_10w", 400.0, 435.0, 12000.0, ""),
+        ("algolaser_diy_kit_mk2_20w", 400.0, 435.0, 12000.0, ""),
+        (
+            "algolaser_diy_kit_mk2_5w_extended",
+            400.0,
+            880.0,
+            12000.0,
+            "",
+        ),
+        (
+            "algolaser_diy_kit_mk2_10w_extended",
+            400.0,
+            880.0,
+            12000.0,
+            "",
+        ),
+        ("algolaser_diy_kit_mk3_8w", 400.0, 400.0, 15000.0, ""),
+        ("algolaser_diy_kit_mk3_15w", 400.0, 400.0, 15000.0, ""),
+        ("algolaser_diy_kit_mk3_20w", 400.0, 400.0, 15000.0, ""),
+        ("algolaser_pixi_3w", 100.0, 100.0, 6000.0, ""),
+        ("algolaser_pixi_5w", 100.0, 100.0, 6000.0, ""),
+        ("algolaser_pixi_10w", 100.0, 100.0, 6000.0, ""),
+        ("algolaser_pixi_ir_1_5w", 80.0, 80.0, 6000.0, ""),
+        ("algolaser_t150_pro_3w", 150.0, 150.0, 8000.0, ""),
+        ("algolaser_t150_pro_6w", 150.0, 150.0, 8000.0, ""),
+        ("algolaser_t150_pro_10w", 150.0, 150.0, 8000.0, ""),
+        ("mecpow_m1_3_5w", 100.0, 100.0, 10000.0, ""),
+        ("mecpow_m1_5w", 100.0, 100.0, 10000.0, ""),
+        ("mecpow_x3_5w", 400.0, 410.0, 10000.0, ""),
+        ("mecpow_x3_5w_ex3_extended", 400.0, 750.0, 10000.0, ""),
+        ("mecpow_x3_pro_10w", 400.0, 410.0, 10000.0, ""),
+        ("mecpow_x3_pro_10w_ex3_extended", 400.0, 750.0, 10000.0, ""),
+        ("mecpow_x3s_7w", 360.0, 360.0, 10000.0, ""),
+        ("mecpow_x3s_12w", 360.0, 360.0, 10000.0, ""),
+        ("mecpow_x3s_7w_extended", 360.0, 730.0, 10000.0, ""),
+        ("mecpow_x3s_12w_extended", 360.0, 730.0, 10000.0, ""),
+        ("mecpow_x4_22w", 410.0, 400.0, 22000.0, "M7"),
+        ("mecpow_x4_pro_22w", 410.0, 400.0, 22000.0, "M7"),
+        ("mecpow_x4_pro_40w", 400.0, 398.0, 30000.0, ""),
+        ("mecpow_x5_22w", 600.0, 600.0, 28000.0, "M7"),
+        ("mecpow_x5_pro_33w", 600.0, 600.0, 28000.0, "M7"),
+    ];
 
     // Model workspace and initial speed from docs/machines/ortur-usb-presets.md.
     const ORTUR_PRESET_CASES: &[(&str, f64, f64, f64)] = &[
@@ -4840,6 +5228,38 @@ mod tests {
                     )
                 }),
         );
+        let catalog = profile_presets();
+        for &(id, width, height, _, air) in ALGOLASER_MECPOW_CASES {
+            let preset = catalog.iter().find(|p| p.id == id).unwrap();
+            let key = if air == "M7" {
+                "usb_flatbed_m7"
+            } else {
+                "usb_flatbed"
+            };
+            assert_eq!(preset.guidance_key, Some(key), "{id}");
+            assert!(
+                preset
+                    .advisory_text
+                    .unwrap()
+                    .starts_with(&format!("{width} x {height} mm,")),
+                "{id}"
+            );
+        }
+        let cases = cases.chain(ALGOLASER_MECPOW_CASES.iter().map(
+            |&(id, width, height, speed, air)| {
+                (
+                    id,
+                    115200,
+                    width,
+                    height,
+                    speed,
+                    air,
+                    false,
+                    false,
+                    WorkspaceOrigin::BottomLeft,
+                )
+            },
+        ));
         let cases = cases.chain([
             (
                 "algolaser_alpha_mk2_20w",
@@ -5293,6 +5713,7 @@ mod tests {
         .chain(ATOMSTACK_PRESET_CASES.iter().map(|case| case.0))
         .chain(ARTILUME_PRESET_CASES.iter().map(|case| case.0))
         .chain(MONPORT_PRESET_IDS.iter().copied())
+        .chain(ALGOLASER_MECPOW_CASES.iter().map(|&(id, ..)| id))
         .chain(ORTUR_PRESET_CASES.iter().map(|&(id, ..)| id))
         {
             let diff = profile_preset_diff(&ctx, active.id, preset_id).unwrap();

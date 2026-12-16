@@ -3687,6 +3687,14 @@
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "Standardrahmen mit 20 W, Ursprung vorne links. $30=1000 und $32=1 prüfen. Die Luftunterstützung verwendet M8/M9."
           },
+          "usb_flatbed": {
+            "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "advisory": "{width} x {height} mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus."
+          },
+          "usb_flatbed_m7": {
+            "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "advisory": "{width} x {height} mm, Ursprung vorne links, S1000, M7/M9-Luftunterstützung. $30, $32=1, Endschalter und Pumpe prüfen. Automatisches Referenzieren ist standardmäßig aus. Modifizierte Maschinen separat einrichten."
+          },
           "cnc_3018_pro_awoopecker_v3_1": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "Prüfe den Werkstücknullpunkt hinten links und fahre den Rahmen bei ausgeschaltetem Laser ab. Nach der Referenzfahrt können die Maschinenkoordinaten negativ sein. Prüfe $22=1, $30=1000 und $32=1."

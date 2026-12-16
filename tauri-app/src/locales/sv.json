@@ -3687,6 +3687,14 @@
             "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
             "advisory": "Standardram för 20 W, origo framtill till vänster. Kontrollera $30=1000 och $32=1. Luftassistansen styrs med M8/M9."
           },
+          "usb_flatbed": {
+            "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
+            "advisory": "{width} x {height} mm, origo fram till vänster, S1000. Kontrollera $30 och laserläge $32=1. Referenskörning och automatisk luftassistans är avstängda."
+          },
+          "usb_flatbed_m7": {
+            "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
+            "advisory": "{width} x {height} mm, origo fram till vänster, S1000, luftassistans M7/M9. Kontrollera $30, $32=1, gränslägesbrytare och pump. Automatisk hemkörning är av som standard. Modifierade maskiner kräver separat inställning."
+          },
           "cnc_3018_pro_awoopecker_v3_1": {
             "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
             "advisory": "Kontrollera arbetsnollpunkten längst bak till vänster och kör runt konturen med lasern avstängd. Maskinkoordinaterna kan vara negativa efter referenskörning. Kontrollera $22=1, $30=1000 och $32=1."

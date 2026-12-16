@@ -139,6 +139,11 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 ## Evidence records
 
 - [AlgoLaser Alpha MK2 20W](machines/algolaser-alpha-mk2-20w.md) with stock frame and USB controller.
+- [31 additional AlgoLaser USB presets](machines/algolaser-usb-presets.md)
+  cover DIY KIT including MK3 15W, Alpha, Delta, Pixi, T150 Pro and selected
+  extended frames. Physical testing pending.
+- [15 Mecpow USB presets](machines/mecpow-usb-presets.md) cover M1, X3,
+  X3S, X4 and X5 variants, including EX3 and X3S extensions. Physical testing pending.
 - [CNC 3018 Pro laser conversion](machines/cnc-3018-pro.md) with the Awoopecker V3.1
   board and limit switches. Owner-documented settings, physical preset testing pending.
 - [Ortur and Aufero USB serial presets](machines/ortur-usb-presets.md):

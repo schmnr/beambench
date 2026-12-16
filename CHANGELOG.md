@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add 46 USB machine presets for AlgoLaser and Mecpow, including the
+  AlgoLaser DIY KIT MK3 15W. Extended frames have separate choices.
+  These presets are based on documentation and await physical testing.
 - Search by brand or model during laser setup and review matching machine
   presets before applying changes. Galvo setup and moving-head presets are
   labeled separately, including when a USB board could not be identified.

@@ -8,6 +8,7 @@ import type { MachineProfile } from '../../../types/machine';
 import { MachinePresetPanel } from '../MachinePresetPanel';
 import { FEEDBACK_REPORT_OPEN_EVENT } from '../../../feedbackEvents';
 import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
+import { algolaserMecpowPresetCases } from '../../../test-utils/algolaserMecpowPresets';
 import { artilumePresetCases } from '../../../test-utils/artilumePresets';
 import { monportPresetCases } from '../../../test-utils/monportPresets';
 import { chooseOption, selectedOptionLabel } from '../../../test-utils/selectHelpers';
@@ -627,6 +628,7 @@ describe('MachineProfileDialog', () => {
     { presetId: 'aufero_laser_1', name: 'Aufero Laser 1 (LU2-2 / LU2-4)', airOn: '', width: 180, height: 180, homing: false, constantPower: false, usbEvidence: true },
     { presetId: 'aufero_laser_2', name: 'Aufero Laser 2 (LU2-2 / LU2-4)', airOn: '', width: 390, height: 390, homing: false, constantPower: false, usbEvidence: true },
     ...atomstackPresetCases,
+    ...algolaserMecpowPresetCases,
     ...artilumePresetCases,
     ...monportPresetCases,
     ...longerNanoPresetCases,
@@ -693,6 +695,8 @@ describe('MachineProfileDialog', () => {
             version: 1,
             name,
             description: 'Documented stock defaults',
+            guidance_key: algolaserMecpowPresetCases.some((item) => item.presetId === presetId)
+              ? (airOn ? 'usb_flatbed_m7' : 'usb_flatbed') : undefined,
             advisory_text: 'Use a wall outlet if air assist resets the controller.',
             origin,
             firmware_type: 'grbl',
@@ -783,6 +787,10 @@ describe('MachineProfileDialog', () => {
         expect(screen.getByText(/rear-left work origin/).textContent).toMatch(/negative after homing/);
       } else if (presetId === 'algolaser_alpha_mk2_20w') {
         expect(screen.getByText(/Stock 20W frame, front-left origin/).textContent).toContain('M8/M9');
+      } else if (algolaserMecpowPresetCases.some((item) => item.presetId === presetId)) {
+        const advisory = screen.getByText(/front-left origin, S1000/).textContent;
+        expect(advisory).toContain(`${width} x ${height} mm`);
+        expect(advisory).toContain(airOn ? 'M7/M9' : 'Homing and automatic air assist are off');
       } else if (presetId.startsWith('monport_')) {
         expect(screen.getByText(/rear-left origin/)).toBeDefined();
         expect(screen.getByText(/frame with the laser off/)).toBeDefined();

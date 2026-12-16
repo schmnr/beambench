@@ -171,3 +171,18 @@ it('matches a CO₂ model without suggesting an unrelated variant or applying se
   expect(screen.getByText('No matching preset')).toBeTruthy();
   expect(screen.queryByTestId('machine-preset-apply')).toBeNull();
 });
+
+it('finds the requested MK3 wattage without applying a similar model', async () => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue(
+    [8, 15, 20].map((watts) => preset(
+      `algolaser_diy_kit_mk3_${watts}w`, `AlgoLaser DIY KIT MK3 ${watts}W`,
+    )),
+  );
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Search by brand or model'), {
+    target: { value: 'AlgoLaser MK3 15W' },
+  });
+  fireEvent.click(await screen.findByRole('button', { name: /MK3 15W/ }));
+  expect(trigger().textContent).toContain('AlgoLaser DIY KIT MK3 15W');
+  expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
+});

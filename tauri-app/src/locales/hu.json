@@ -3687,6 +3687,14 @@
             "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "Gyári 20 W-os keret, origó a bal első sarokban. Ellenőrizze a $30=1000 és $32=1 beállításokat. A levegőrásegítést az M8/M9 vezérli."
           },
+          "usb_flatbed": {
+            "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "{width} x {height} mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva."
+          },
+          "usb_flatbed_m7": {
+            "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "{width} x {height} mm, bal elülső origó, S1000, M7/M9 levegőrásegítés. Ellenőrizze a $30, $32=1 értékeket, a végálláskapcsolókat és a szivattyút. Az automatikus alaphelyzetbe állás alapértelmezetten ki van kapcsolva. A módosított gépek külön beállítást igényelnek."
+          },
           "cnc_3018_pro_awoopecker_v3_1": {
             "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "Ellenőrizze a bal hátsó munkadarab-nullpontot, és kikapcsolt lézerrel járja be a körvonalat. Referenciafelvétel után a gépi koordináták negatívak lehetnek. Ellenőrizze a beállításokat: $22=1, $30=1000, $32=1."

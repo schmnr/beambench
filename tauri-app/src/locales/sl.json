@@ -3687,6 +3687,14 @@
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "Standardni okvir 20 W, izhodišče spredaj levo. Preverite $30=1000 in $32=1. Zračni vpih krmilita ukaza M8/M9."
           },
+          "usb_flatbed": {
+            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "{width} x {height} mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena."
+          },
+          "usb_flatbed_m7": {
+            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "{width} x {height} mm, izhodišče spredaj levo, S1000, zračna podpora M7/M9. Preverite $30, $32=1, končna stikala in črpalko. Samodejno referenciranje je privzeto izklopljeno. Spremenjeni stroji zahtevajo ločeno nastavitev."
+          },
           "cnc_3018_pro_awoopecker_v3_1": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "Preverite delovno izhodišče v zadnjem levem kotu in z izklopljenim laserjem prevozite obris. Po referenciranju so lahko strojne koordinate negativne. Preverite $22=1, $30=1000 in $32=1."

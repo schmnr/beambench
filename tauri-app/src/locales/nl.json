@@ -3687,6 +3687,14 @@
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "Standaardframe van 20 W, oorsprong linksvoor. Controleer $30=1000 en $32=1. De luchtondersteuning gebruikt M8/M9."
           },
+          "usb_flatbed": {
+            "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "{width} x {height} mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit."
+          },
+          "usb_flatbed_m7": {
+            "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "{width} x {height} mm, oorsprong linksvoor, S1000, M7/M9-luchtondersteuning. Controleer $30, $32=1, eindschakelaars en pomp. Automatisch homen staat standaard uit. Aangepaste machines vereisen een aparte configuratie."
+          },
           "cnc_3018_pro_awoopecker_v3_1": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "Controleer het werkstuknulpunt linksachter en volg de omtrek met de laser uit. Na het refereren kunnen de machinecoördinaten negatief zijn. Controleer $22=1, $30=1000 en $32=1."

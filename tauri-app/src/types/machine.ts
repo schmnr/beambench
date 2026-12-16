@@ -728,6 +728,7 @@ export interface MachineProfilePreset {
   version: number;
   name: string;
   description: string;
+  guidance_key?: string;
   advisory_text: string | null;
   firmware_type: string;
   default_baud_rate: number;

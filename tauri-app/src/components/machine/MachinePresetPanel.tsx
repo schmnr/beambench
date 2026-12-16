@@ -98,6 +98,7 @@ export function MachinePresetPanel({
     [presets, selectedPresetId],
   );
 
+  const guidanceKey = selectedPreset?.guidance_key ?? selectedPreset?.id;
   const selectedGalvo = galvoPresets.find((preset) => preset.id === selectedPresetId) ?? null;
   const options = useMemo(() => {
     const list = presets.map((preset) => ({ value: preset.id, label: preset.name }));
@@ -211,15 +212,17 @@ export function MachinePresetPanel({
         </div>}
         {selectedPreset && (
           <div className="text-hint text-bb-text-muted">
-            {t(`panels.machine.preset.catalog.${selectedPreset.id}.description`, {
+            {t(`panels.machine.preset.catalog.${guidanceKey}.description`, {
               defaultValue: selectedPreset.description,
             })}
           </div>
         )}
         {selectedPreset?.advisory_text && (
           <div className="rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-2.5 py-1.5 text-hint text-bb-warning-fg">
-            {t(`panels.machine.preset.catalog.${selectedPreset.id}.advisory`, {
+            {t(`panels.machine.preset.catalog.${guidanceKey}.advisory`, {
               defaultValue: selectedPreset.advisory_text,
+              width: selectedPreset.bed_width_mm,
+              height: selectedPreset.bed_height_mm,
             })}
           </div>
         )}
