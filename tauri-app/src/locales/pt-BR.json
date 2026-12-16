@@ -3695,6 +3695,18 @@
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "Estrutura original de 20 W, origem no canto dianteiro esquerdo. Verifique $30=1000 e $32=1. A assistência de ar usa M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Experimental). Testes na máquina pendentes.",
+            "advisory": "{width} x {height} mm, origem traseira esquerda. USB {baud} · S{scale}. Instale a extensão deslizante e confira a fonte do laser. Cada trabalho ativa o modo deslizante com M3031."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Experimental). Testes na máquina pendentes.",
+            "advisory": "{width} x {height} mm, origem frontal esquerda. Smoothieware · USB {baud}. Confira a refrigeração e percorra o contorno com o laser desligado."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Experimental). Testes na máquina pendentes.",
+            "advisory": "{width} x {height} mm, origem traseira esquerda. Smoothieware · USB {baud}. Confira a refrigeração e percorra o contorno com o laser desligado."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Experimental) · USB direto. Testes na máquina pendentes.",
             "advisory": "{width} x {height} mm, origem traseira esquerda. Ajuste a potência no painel da máquina. O programa apenas liga e desliga o feixe. Confira a refrigeração e percorra o contorno com o laser desligado."

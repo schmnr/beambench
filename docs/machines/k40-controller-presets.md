@@ -15,6 +15,10 @@ Modified beds, wiring, Z lifts and rotary accessories need separate setup.
 | VMS Tech LX4s | Serial, 921600 baud | Front left | 6000 |
 | Awesome Tech Mini Gerbil 2 (MG2) | Serial, 115200 baud | Rear left | 5000 |
 | Awesome Tech Mini Gerbil 3 (MG3) | Serial, 115200 baud | Rear left | 8000 |
+| OMTech K40+ Control Card (Smoothieware) | Serial, 115200 baud | Rear left | 6000 |
+| Cohesion3D LaserBoard (Smoothieware) | Serial, 115200 baud | Front left | 6000 |
+| Cohesion3D Mini (Smoothieware) | Serial, 115200 baud | Front left | 6000 |
+| Smoothieboard 4XC | Serial, 115200 baud | Rear left | 6000 |
 
 ## Lihuiyu
 
@@ -26,6 +30,32 @@ packets. Set optical power on the panel. There is no software power scale,
 M3-specific PWM or serial baud requirement. Device Settings offers Direct
 USB and leaves any older serial port preference unused. Select Absolute
 Coordinates or User Origin. The board cannot report current position.
+
+## Smoothieware upgrades
+
+These entries require the [experimental Smoothieware adapter](../controller-compatibility.md),
+an identified Smoothieware controller and an enabled laser module. Check
+the board firmware and work origin independently of the end switches.
+Boards reflashed with GRBL-LPC need a different setup.
+
+- The [OMTech K40+ Control Card manual](https://device.report/manual/2955911)
+  specifies Smoothieware over USB and rear-left work zero. This entry is
+  specific to the Smoothie card. The K40+ model name alone is insufficient.
+- See [Cohesion3D K40 installations](https://cohesion3d.gitlab.io/cohesion3d-googleplus-archives/cats/K40%20and%20other%20Lasers.html)
+  and the [LaserBoard upgrade guide](https://www.youtube.com/watch?v=fTDtGjt-IlU).
+  The Mini and LaserBoard entries assume front-left work zero with the
+  rear home at Y 200. Verify that arrangement on the installed board.
+- The [SmoothK40 guide](https://smoothieware.org/blue-box-guide) covers the
+  Smoothieboard 4XC conversion with X and Y minimum switches. The preset
+  assumes the original rear-left switch position maps to work zero.
+
+115200 is the adapter's serial starting rate. The driver reads the
+[configured maximum S value](https://smoothieware.org/laser-cutter-guide.html)
+for live output and requires it before compiling jobs. The profile's
+nominal S1000 is for offline use. Motion uses speed-proportional power,
+explicit S words and M400 boundaries. Homing, Z, rotary, offsets, automatic
+air, G0 overscan and custom scripts start off. Tests exercise vector and
+raster jobs at 25% on both S1 and S1000 controllers.
 
 ## GRBL upgrades
 

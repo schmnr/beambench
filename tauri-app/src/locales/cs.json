@@ -3695,6 +3695,18 @@
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "Standardní rám 20 W, počátek vlevo vpředu. Zkontrolujte $30=1000 a $32=1. Ofuk používá M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Experimentální). Testování na stroji zatím neproběhlo.",
+            "advisory": "{width} x {height} mm, počátek vzadu vlevo. USB {baud} · S{scale}. Připojte posuvný stůl a ověřte zdroj laseru. Každá úloha aktivuje posuv příkazem M3031."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Experimentální). Testování na stroji zatím neproběhlo.",
+            "advisory": "{width} x {height} mm, počátek vpředu vlevo. Smoothieware · USB {baud}. Zkontrolujte chlazení a projeďte obrys s vypnutým laserem."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Experimentální). Testování na stroji zatím neproběhlo.",
+            "advisory": "{width} x {height} mm, počátek vzadu vlevo. Smoothieware · USB {baud}. Zkontrolujte chlazení a projeďte obrys s vypnutým laserem."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Experimentální) · Přímé USB. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vzadu vlevo. Výkon nastavte na panelu stroje. Software paprsek pouze zapíná a vypíná. Zkontrolujte chlazení a projeďte obrys s vypnutým laserem."

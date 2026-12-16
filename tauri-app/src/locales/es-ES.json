@@ -3695,6 +3695,18 @@
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "Bastidor original de 20 W, origen delante a la izquierda. Compruebe $30=1000 y $32=1. La asistencia de aire usa M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Experimental). Pendiente de pruebas con la máquina.",
+            "advisory": "{width} x {height} mm, origen atrás a la izquierda. USB {baud} · S{scale}. Instala la extensión deslizante y comprueba la fuente láser. Cada trabajo activa el modo deslizante con M3031."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Experimental). Pendiente de pruebas con la máquina.",
+            "advisory": "{width} x {height} mm, origen delantero izquierdo. Smoothieware · USB {baud}. Comprueba la refrigeración y recorre el marco con el láser apagado."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Experimental). Pendiente de pruebas con la máquina.",
+            "advisory": "{width} x {height} mm, origen atrás a la izquierda. Smoothieware · USB {baud}. Comprueba la refrigeración y recorre el marco con el láser apagado."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Experimental) · USB directo. Pendiente de pruebas con la máquina.",
             "advisory": "{width} x {height} mm, origen atrás a la izquierda. Ajusta la potencia en el panel de la máquina. El programa solo enciende y apaga el haz. Comprueba la refrigeración y recorre el marco con el láser apagado."

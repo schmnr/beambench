@@ -3695,6 +3695,18 @@
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "Standaardframe van 20 W, oorsprong linksvoor. Controleer $30=1000 en $32=1. De luchtondersteuning gebruikt M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Experimenteel). Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "{width} x {height} mm, oorsprong linksachter. USB {baud} · S{scale}. Monteer de slede en controleer de laserbron. Elke taak activeert de slede met M3031."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Experimenteel). Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "{width} x {height} mm, oorsprong linksvoor. Smoothieware · USB {baud}. Controleer de koeling en volg het kader met de laser uit."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Experimenteel). Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "{width} x {height} mm, oorsprong linksachter. Smoothieware · USB {baud}. Controleer de koeling en volg het kader met de laser uit."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Experimenteel) · Directe USB. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "{width} x {height} mm, oorsprong linksachter. Stel het vermogen in op het bedieningspaneel. De software schakelt de straal alleen in en uit. Controleer de koeling en volg het kader met de laser uit."

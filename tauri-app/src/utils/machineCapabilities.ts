@@ -11,6 +11,18 @@ export function jobCanResume(progress: JobProgress | null | undefined): boolean 
 type MachineState = Pick<ReturnType<typeof useMachineStore.getState>,
   'profiles' | 'activeProfileId' | 'connectionPreview' | 'runtimeControllerModel' | 'capabilities'>;
 
+/** These presets require the named adapter even when a different serial
+ * controller was previously saved. LP regular mode also uses this adapter
+ * when switching back from the slide. */
+export function presetSerialDriver(profile?: MachineProfile | null) {
+  const firmware = profile?.firmware_type?.trim().toLowerCase();
+  if (firmware === 'smoothieware' && profile?.preset_id?.startsWith('k40_')) return firmware;
+  if ((firmware === 'grbl' || firmware === 'laser_pecker') && profile?.preset_id?.startsWith('laserpecker_lp')) {
+    return 'laser_pecker';
+  }
+  return undefined;
+}
+
 /** Profile editors resolve the profile being edited. Connected actions also
  * need the driver's live capabilities. Never infer a controller from a beam color. */
 export function machineCapabilities(
@@ -24,7 +36,7 @@ export function machineCapabilities(
     : selection?.mode === 'generic_grbl_compatible' ? 'grbl' : undefined;
   // Generic sessions without an identified model report 'unknown'. Prefer
   // an explicit profile in that case, while keeping unidentified devices unknown.
-  const profileDriver = firmware === 'lihuiyu' ? firmware : savedDriver ?? firmware;
+  const profileDriver = firmware === 'lihuiyu' ? firmware : presetSerialDriver(profile) ?? savedDriver ?? firmware;
   const driver = model && model !== 'unknown' ? model : profileDriver ?? model ?? undefined;
   const bsl = driver === 'bsl' || firmware === 'bsl';
   const galvo = bsl || !!profile?.galvo ||

@@ -3695,6 +3695,18 @@
             "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
             "advisory": "Standardram för 20 W, origo framtill till vänster. Kontrollera $30=1000 och $32=1. Luftassistansen styrs med M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Experimentell). Tester på maskinen återstår.",
+            "advisory": "{width} x {height} mm, origo bak till vänster. USB {baud} · S{scale}. Montera släden och kontrollera laserkällan. Varje jobb aktiverar släden med M3031."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Experimentell). Tester på maskinen återstår.",
+            "advisory": "{width} x {height} mm, origo fram till vänster. Smoothieware · USB {baud}. Kontrollera kylningen och kör ramen med lasern avstängd."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Experimentell). Tester på maskinen återstår.",
+            "advisory": "{width} x {height} mm, origo bak till vänster. Smoothieware · USB {baud}. Kontrollera kylningen och kör ramen med lasern avstängd."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Experimentell) · Direkt USB. Tester på maskinen återstår.",
             "advisory": "{width} x {height} mm, origo bak till vänster. Ställ in effekten på maskinens panel. Programmet slår bara på och av strålen. Kontrollera kylningen och kör ramen med lasern avstängd."

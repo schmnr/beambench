@@ -3695,6 +3695,18 @@
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "Standart 20 W gövdede başlangıç noktası sol öndedir. $30=1000 ve $32=1 ayarlarını kontrol edin. Hava desteği M8/M9 ile denetlenir."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Deneysel). Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "{width} x {height} mm, arka sol başlangıç noktası. USB {baud} · S{scale}. Kızağı takın ve lazer kaynağını doğrulayın. Her iş M3031 ile kızak modunu etkinleştirir."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Deneysel). Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "{width} x {height} mm, sol ön başlangıç noktası. Smoothieware · USB {baud}. Soğutmayı kontrol edin ve lazer kapalıyken çerçeveyi izleyin."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Deneysel). Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "{width} x {height} mm, arka sol başlangıç noktası. Smoothieware · USB {baud}. Soğutmayı kontrol edin ve lazer kapalıyken çerçeveyi izleyin."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Deneysel) · Doğrudan USB. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, arka sol başlangıç noktası. Gücü makine panelinden ayarlayın. Yazılım ışını yalnızca açıp kapatır. Soğutmayı kontrol edin ve lazer kapalıyken çerçeveyi izleyin."

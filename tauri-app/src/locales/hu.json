@@ -3695,6 +3695,18 @@
             "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "Gyári 20 W-os keret, origó a bal első sarokban. Ellenőrizze a $30=1000 és $32=1 beállításokat. A levegőrásegítést az M8/M9 vezérli."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Kísérleti). A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "{width} x {height} mm, bal hátsó origó. USB {baud} · S{scale}. Szerelje fel a csúszkát és ellenőrizze a lézerforrást. Minden feladat az M3031 paranccsal aktiválja a csúszkát."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Kísérleti). A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "{width} x {height} mm, elöl bal oldali origó. Smoothieware · USB {baud}. Ellenőrizze a hűtést és járja körbe a keretet kikapcsolt lézerrel."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Kísérleti). A fizikai gépen végzett tesztelés még hátravan.",
+            "advisory": "{width} x {height} mm, bal hátsó origó. Smoothieware · USB {baud}. Ellenőrizze a hűtést és járja körbe a keretet kikapcsolt lézerrel."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Kísérleti) · Közvetlen USB. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "{width} x {height} mm, bal hátsó origó. A teljesítményt a gép kezelőpaneljén állítsa be. A szoftver csak be- és kikapcsolja a sugarat. Ellenőrizze a hűtést és járja körbe a keretet kikapcsolt lézerrel."

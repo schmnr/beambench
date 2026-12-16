@@ -3695,6 +3695,18 @@
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "Standardramme til 20 W, nulpunkt forrest til venstre. Kontrollér $30=1000 og $32=1. Luftassistenten bruger M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Eksperimentel). Test på maskinen mangler.",
+            "advisory": "{width} x {height} mm, nulpunkt bagest til venstre. USB {baud} · S{scale}. Monter slæden, og kontrollér laserkilden. Hvert job aktiverer slæden med M3031."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Eksperimentel). Test på maskinen mangler.",
+            "advisory": "{width} x {height} mm, nulpunkt forrest til venstre. Smoothieware · USB {baud}. Kontrollér kølingen, og kør rammen med laseren slukket."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Eksperimentel). Test på maskinen mangler.",
+            "advisory": "{width} x {height} mm, nulpunkt bagest til venstre. Smoothieware · USB {baud}. Kontrollér kølingen, og kør rammen med laseren slukket."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Eksperimentel) · Direkte USB. Test på maskinen mangler.",
             "advisory": "{width} x {height} mm, nulpunkt bagest til venstre. Indstil effekten på maskinens panel. Softwaren tænder og slukker kun strålen. Kontrollér kølingen, og kør rammen med laseren slukket."

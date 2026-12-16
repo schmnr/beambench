@@ -600,6 +600,12 @@ macro_rules! usb_flatbed {
             ..usb_flatbed!($id, $name, 170, 170, 6000, baud = $baud, scale = 1000)
         }
     };
+    ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, synchronous) => {
+        MachineProfilePreset {
+            transfer_mode: TransferMode::Synchronous,
+            ..usb_flatbed!($id, $name, $x, $y, $speed)
+        }
+    };
     ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, rear_left) => {
         MachineProfilePreset {
             origin: WorkspaceOrigin::TopLeft,
@@ -648,6 +654,89 @@ fn k40_nano_preset(id: &'static str, name: &'static str) -> MachineProfilePreset
         air_assist_off_gcode: "",
         air_assist_on_delay_ms: 0,
         job_header_gcode: "",
+        job_footer_gcode: "",
+        transfer_mode: TransferMode::Buffered,
+        preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+    }
+}
+
+// Smoothieware reads its actual laser scale from the connected board. The
+// nominal profile scale is also used for offline previews.
+fn k40_smoothie_preset(
+    id: &'static str,
+    name: &'static str,
+    origin: WorkspaceOrigin,
+) -> MachineProfilePreset {
+    let rear = origin == WorkspaceOrigin::TopLeft;
+    MachineProfilePreset {
+        id,
+        version: 1,
+        name,
+        description: "Experimental Smoothieware USB preset. Physical testing pending.",
+        guidance_key: Some(if rear {
+            "k40_smoothie_rear"
+        } else {
+            "k40_smoothie_front"
+        }),
+        advisory_text: Some(if rear {
+            "300 x 200 mm, rear-left origin. Verify Smoothieware, cooling and work zero. Frame with the laser off."
+        } else {
+            "300 x 200 mm, front-left origin. Verify Smoothieware, cooling and work zero. Frame with the laser off."
+        }),
+        firmware_type: "smoothieware",
+        default_baud_rate: 115_200,
+        bed_width_mm: 300.0,
+        bed_height_mm: 200.0,
+        max_speed_mm_min: 6000.0,
+        max_power_percent: 100.0,
+        s_value_max: 1000,
+        homing_enabled: false,
+        origin,
+        use_constant_power: false,
+        emit_s_every_g1: true,
+        use_g0_for_overscan: false,
+        air_assist_on_gcode: "",
+        air_assist_off_gcode: "",
+        air_assist_on_delay_ms: 0,
+        job_header_gcode: "",
+        job_footer_gcode: "",
+        transfer_mode: TransferMode::Buffered,
+        preferred_default_origin: Some(origin),
+    }
+}
+
+// Mode selection must precede the source command. The regular presets
+// explicitly select M3030 when the slide is removed.
+fn laserpecker_slide_preset(
+    id: &'static str,
+    name: &'static str,
+    header: &'static str,
+) -> MachineProfilePreset {
+    MachineProfilePreset {
+        id,
+        version: 1,
+        name,
+        description: "Experimental LaserPecker Slide Extension preset. Physical testing pending.",
+        guidance_key: Some("laserpecker_slide"),
+        advisory_text: Some(
+            "160 x 300 mm. Attach the slide and verify the laser source. USB 460800 baud, S255. Each job selects slide mode (M3031).",
+        ),
+        firmware_type: "laser_pecker",
+        default_baud_rate: 460_800,
+        bed_width_mm: 160.0,
+        bed_height_mm: 300.0,
+        max_speed_mm_min: 4200.0,
+        max_power_percent: 100.0,
+        s_value_max: 255,
+        homing_enabled: false,
+        origin: WorkspaceOrigin::TopLeft,
+        use_constant_power: false,
+        emit_s_every_g1: false,
+        use_g0_for_overscan: false,
+        air_assist_on_gcode: "",
+        air_assist_off_gcode: "",
+        air_assist_on_delay_ms: 0,
+        job_header_gcode: header,
         job_footer_gcode: "",
         transfer_mode: TransferMode::Buffered,
         preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
@@ -756,6 +845,103 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
         // Scope and settings: docs/machines/elidor-usb-presets.md.
         usb_flatbed!("elidor_z6_6w", "ELIDOR Z6 6W", 300, 300, 10000),
         usb_flatbed!("elidor_z6_12w", "ELIDOR Z6 12W", 300, 300, 10000),
+        // USB settings and axis order: docs/machines/carverall-usb-presets.md.
+        usb_flatbed!(
+            "carverall_k15_pro_5w",
+            "Carverall K15 Pro 5W",
+            200,
+            300,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_k15_pro_7w",
+            "Carverall K15 Pro 7W",
+            200,
+            300,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_k15_pro_10w",
+            "Carverall K15 Pro 10W",
+            200,
+            300,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_k15_pro_12w",
+            "Carverall K15 Pro 12W",
+            200,
+            300,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_k15_pro_1w_ir",
+            "Carverall K15 Pro 1W IR",
+            200,
+            300,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_a1_pro_5w",
+            "Carverall A1 Pro 5W",
+            100,
+            100,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_a1_pro_7w",
+            "Carverall A1 Pro 7W",
+            100,
+            100,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_a1_pro_10w",
+            "Carverall A1 Pro 10W",
+            100,
+            100,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_a1_pro_12w",
+            "Carverall A1 Pro 12W",
+            100,
+            100,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_a1_pro_1w_ir",
+            "Carverall A1 Pro 1W IR",
+            100,
+            95,
+            6000,
+            synchronous
+        ),
+        usb_flatbed!(
+            "carverall_x1_pro_jl9_20w",
+            "Carverall X1 Pro (JL9) 20W",
+            300,
+            300,
+            6000,
+            synchronous
+        ),
+        // Manufacturer job file and scale: docs/machines/genmitsu-usb-presets.md.
+        usb_flatbed!(
+            "genmitsu_jinsoku_le_1620_5_5w",
+            "Genmitsu Jinsoku LE-1620 5.5W",
+            160,
+            200,
+            4000
+        ),
         // Scope and settings: docs/machines/genmitsu-laser-modules.md.
         usb_flatbed!(
             "genmitsu_kiosk_1w_ir",
@@ -1605,6 +1791,26 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             )
         },
         // Scope and settings: docs/machines/k40-controller-presets.md.
+        k40_smoothie_preset(
+            "k40_omtech_plus_smoothie",
+            "K40 CO2 40W (OMTech K40+ Control Card, Smoothieware)",
+            WorkspaceOrigin::TopLeft,
+        ),
+        k40_smoothie_preset(
+            "k40_cohesion3d_laserboard",
+            "K40 CO2 40W (Cohesion3D LaserBoard, Smoothieware)",
+            WorkspaceOrigin::BottomLeft,
+        ),
+        k40_smoothie_preset(
+            "k40_cohesion3d_mini",
+            "K40 CO2 40W (Cohesion3D Mini, Smoothieware)",
+            WorkspaceOrigin::BottomLeft,
+        ),
+        k40_smoothie_preset(
+            "k40_smoothieboard_4xc",
+            "K40 CO2 40W (Smoothieboard 4XC, Smoothieware)",
+            WorkspaceOrigin::TopLeft,
+        ),
         k40_nano_preset("k40_lihuiyu_m2_nano", "K40 CO2 40W (Lihuiyu M2 Nano)"),
         k40_nano_preset("k40_lihuiyu_m3_nano", "K40 CO2 40W (Lihuiyu M3 Nano)"),
         usb_flatbed!(
@@ -3406,6 +3612,32 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
+        // Accessory mode and sources: docs/machines/laserpecker-slide.md.
+        laserpecker_slide_preset(
+            "laserpecker_lp2_plus_slide",
+            "LaserPecker LP2 Plus (Slide Extension)",
+            "M3031",
+        ),
+        laserpecker_slide_preset(
+            "laserpecker_lp4_slide_450nm",
+            "LaserPecker LP4 - 450 nm (Slide Extension)",
+            "M3031\nM3010",
+        ),
+        laserpecker_slide_preset(
+            "laserpecker_lp4_slide_1064nm",
+            "LaserPecker LP4 - 1064 nm (Slide Extension)",
+            "M3031\nM3011",
+        ),
+        laserpecker_slide_preset(
+            "laserpecker_lp5_slide_450nm",
+            "LaserPecker LP5 - 450 nm (Slide Extension)",
+            "M3031\nM3010",
+        ),
+        laserpecker_slide_preset(
+            "laserpecker_lp5_slide_1064nm",
+            "LaserPecker LP5 - 1064 nm (Slide Extension)",
+            "M3031\nM3011",
+        ),
         MachineProfilePreset {
             id: "laserpecker_lp2_plus",
             version: 1,
@@ -3622,6 +3854,13 @@ fn push_diff<T: Serialize + PartialEq>(
     }
 }
 
+fn resets_accessories(preset: &MachineProfilePreset) -> bool {
+    matches!(
+        preset.firmware_type,
+        "xtool_d1" | "lihuiyu" | "smoothieware" | "laser_pecker"
+    )
+}
+
 fn diff_for_profile(
     profile: &MachineProfile,
     preset: &MachineProfilePreset,
@@ -3759,7 +3998,7 @@ fn diff_for_profile(
         &profile.preferred_default_origin,
         &preset.preferred_default_origin,
     );
-    if matches!(preset.firmware_type, "xtool_d1" | "lihuiyu") {
+    if resets_accessories(preset) {
         push_diff(
             &mut diff,
             "enable_laser_offset",
@@ -3790,7 +4029,7 @@ fn diff_for_profile(
 }
 
 fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePreset) {
-    if matches!(preset.firmware_type, "xtool_d1" | "lihuiyu") {
+    if resets_accessories(preset) {
         profile.enable_laser_offset = false;
         profile.enable_scanning_offset = false;
         profile.rotary_enabled = false;
@@ -4387,6 +4626,114 @@ mod tests {
 
     // Model, X, Y, speed, serial baud, full-scale S, rear-left origin.
     const USB_FRAME_CASES: &[(&str, f64, f64, f64, u32, u32, bool)] = &[
+        (
+            "carverall_k15_pro_5w",
+            200.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_k15_pro_7w",
+            200.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_k15_pro_10w",
+            200.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_k15_pro_12w",
+            200.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_k15_pro_1w_ir",
+            200.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_a1_pro_5w",
+            100.0,
+            100.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_a1_pro_7w",
+            100.0,
+            100.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_a1_pro_10w",
+            100.0,
+            100.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_a1_pro_12w",
+            100.0,
+            100.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_a1_pro_1w_ir",
+            100.0,
+            95.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "carverall_x1_pro_jl9_20w",
+            300.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_jinsoku_le_1620_5_5w",
+            160.0,
+            200.0,
+            4000.0,
+            115200,
+            1000,
+            false,
+        ),
         (
             "genmitsu_kiosk_1w_ir",
             100.0,
@@ -6071,6 +6418,21 @@ mod tests {
         );
     }
 
+    const SMOOTHIE_CASES: &[(&str, WorkspaceOrigin)] = &[
+        ("k40_omtech_plus_smoothie", WorkspaceOrigin::TopLeft),
+        ("k40_cohesion3d_laserboard", WorkspaceOrigin::BottomLeft),
+        ("k40_cohesion3d_mini", WorkspaceOrigin::BottomLeft),
+        ("k40_smoothieboard_4xc", WorkspaceOrigin::TopLeft),
+    ];
+
+    const SLIDE_CASES: &[(&str, &str)] = &[
+        ("laserpecker_lp2_plus_slide", "M3031"),
+        ("laserpecker_lp4_slide_450nm", "M3031\nM3010"),
+        ("laserpecker_lp4_slide_1064nm", "M3031\nM3011"),
+        ("laserpecker_lp5_slide_450nm", "M3031\nM3010"),
+        ("laserpecker_lp5_slide_1064nm", "M3031\nM3011"),
+    ];
+
     #[test]
     fn documented_presets_apply_stock_settings_and_generate_vector_and_raster_output() {
         use beambench_common::RasterMode;
@@ -6255,6 +6617,28 @@ mod tests {
         let cases =
             cases
                 .map(|case| (case, 1000))
+                .chain(SMOOTHIE_CASES.iter().map(|&(id, origin)| {
+                    (
+                        (id, 115200, 300., 200., 6000., "", false, false, origin),
+                        1000,
+                    )
+                }))
+                .chain(SLIDE_CASES.iter().map(|&(id, _)| {
+                    (
+                        (
+                            id,
+                            460800,
+                            160.,
+                            300.,
+                            4200.,
+                            "",
+                            false,
+                            false,
+                            WorkspaceOrigin::TopLeft,
+                        ),
+                        255,
+                    )
+                }))
                 .chain(USB_FRAME_CASES.iter().map(
                     |&(id, width, height, speed, baud, scale, rear)| {
                         let origin = if rear {
@@ -6294,6 +6678,20 @@ mod tests {
             cases
         {
             let nano = id.starts_with("k40_lihuiyu_");
+            let smoothie = SMOOTHIE_CASES.iter().any(|&(key, _)| key == id);
+            let slide = SLIDE_CASES
+                .iter()
+                .find(|&&(key, _)| key == id)
+                .map(|&(_, header)| header);
+            let firmware = if nano {
+                "lihuiyu"
+            } else if smoothie {
+                "smoothieware"
+            } else if slide.is_some() {
+                "laser_pecker"
+            } else {
+                "grbl"
+            };
             let ctx = ServiceContext::with_settings(AppSettings::default());
             let mut input = sample_input();
             input.connection_preference = Some(MachineConnectionPreference::Serial {
@@ -6357,11 +6755,7 @@ mod tests {
             );
             assert_eq!(profile.max_speed_mm_min, speed, "{id}");
             assert_eq!(profile.s_value_max, scale, "{id}");
-            assert_eq!(
-                profile.firmware_type,
-                if nano { "lihuiyu" } else { "grbl" },
-                "{id}"
-            );
+            assert_eq!(profile.firmware_type, firmware, "{id}");
             assert_eq!(profile.origin, origin, "{id}");
             assert_eq!(profile.preferred_default_origin, Some(origin), "{id}");
             assert_eq!(profile.use_constant_power, constant_power, "{id}");
@@ -6373,12 +6767,21 @@ mod tests {
                 "{id}"
             );
             assert!(
-                !profile.emit_s_every_g1 && !profile.use_g0_for_overscan,
+                profile.emit_s_every_g1 == smoothie && !profile.use_g0_for_overscan,
                 "{id}"
             );
-            assert_eq!(profile.transfer_mode, TransferMode::Buffered, "{id}");
+            assert_eq!(
+                profile.transfer_mode,
+                if id.starts_with("carverall_") {
+                    TransferMode::Synchronous
+                } else {
+                    TransferMode::Buffered
+                },
+                "{id}"
+            );
             assert!(
-                profile.job_header_gcode.is_empty() && profile.job_footer_gcode.is_empty(),
+                profile.job_header_gcode == slide.unwrap_or("")
+                    && profile.job_footer_gcode.is_empty(),
                 "{id}"
             );
             assert!(
@@ -6461,13 +6864,44 @@ mod tests {
                 let mut config =
                     super::super::output::build_gcode_config(&project.optimization, &profile);
                 super::super::output::apply_project_gcode_metadata(&mut config, &project);
+                if smoothie {
+                    for (scale, word) in [(1.0, "S0.25"), (1000.0, "S250")] {
+                        let lines = super::super::machine::smoothieware_gcode_commands_for_scale(
+                            Some(scale),
+                            &plan,
+                            config.clone(),
+                        )
+                        .unwrap();
+                        assert!(
+                            lines
+                                .iter()
+                                .any(|line| line.split_whitespace().any(|s| s == word)),
+                            "{id}: {lines:?}"
+                        );
+                        assert_eq!(lines.last().unwrap(), "M400");
+                        assert!(!lines.iter().any(|line| matches!(
+                            line.split_whitespace().next(),
+                            Some("M3" | "M4" | "M5" | "M7" | "M8" | "$H")
+                        )));
+                    }
+                    continue;
+                }
                 let gcode = generate_gcode(&plan, &config).unwrap();
+                if let Some(header) = slide {
+                    let setup = gcode
+                        .iter()
+                        .take_while(|line| !line.starts_with("M4 "))
+                        .filter(|line| line.starts_with("M30"))
+                        .map(String::as_str)
+                        .collect::<Vec<_>>();
+                    assert_eq!(setup, header.lines().collect::<Vec<_>>(), "{id}: {gcode:?}");
+                }
                 let mode = if constant_power { "M3 " } else { "M4 " };
                 assert!(
                     gcode.iter().any(|line| line.starts_with(mode)),
                     "{id}: {gcode:?}"
                 );
-                let quarter_power = format!("S{}", scale / 4);
+                let quarter_power = format!("S{}", (scale as f64 / 4.0).round() as u32);
                 assert!(
                     gcode
                         .iter()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeMachineProfile } from '../../test-utils/projectFixtures';
 import { layerAirAssist } from '../airAssist';
-import { machineCapabilities } from '../machineCapabilities';
+import { machineCapabilities, presetSerialDriver } from '../machineCapabilities';
 
 const galvo = makeMachineProfile({
   firmware_type: 'bsl',
@@ -78,4 +78,32 @@ describe('machine capabilities', () => {
     expect(machineCapabilities(galvo).pauseResume).toBe(false);
     expect(machineCapabilities(makeMachineProfile(), 'grbl', { ...runtime, can_pause_resume: false }).pauseResume).toBe(false);
   });
+});
+
+it.each([
+  ['k40_cohesion3d_mini', 'smoothieware', 'smoothieware'],
+  ['laserpecker_lp5_slide_1064nm', 'laser_pecker', 'laser_pecker'],
+  ['laserpecker_lp5_1064nm', 'grbl', 'laser_pecker'],
+] as const)('prefers the adapter for %s until a controller connects', (presetId, firmware, driver) => {
+  const profile = makeMachineProfile({
+    preset_id: presetId, firmware_type: firmware,
+    connection_preference: {
+      type: 'serial', port_name: 'COM3', baud_rate: 115200,
+      controller_selection: { mode: 'known_driver', driver: 'grbl' },
+    },
+  });
+  expect(machineCapabilities(profile).driver).toBe(driver);
+  expect(machineCapabilities(profile, 'grbl').driver).toBe('grbl');
+});
+
+it('preserves a custom LaserPecker network profile without a serial preset', () => {
+  const profile = makeMachineProfile({
+    firmware_type: 'laser_pecker', preset_id: null,
+    connection_preference: {
+      type: 'network', host: '192.168.253.1', port: 8888,
+      controller_selection: { mode: 'known_driver', driver: 'laser_pecker' },
+    },
+  });
+  expect(presetSerialDriver(profile)).toBeUndefined();
+  expect(machineCapabilities(profile).driver).toBe('laser_pecker');
 });

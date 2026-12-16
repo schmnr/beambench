@@ -2,7 +2,7 @@ import { isProbedSerialDriver, type ControllerSetup } from '../../types/onboardi
 import { cloneProfile, sameProfileSnapshot } from '../../utils/profileDraft';
 import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { activeCapabilities, machineCapabilities } from '../../utils/machineCapabilities';
+import { activeCapabilities, machineCapabilities, presetSerialDriver } from '../../utils/machineCapabilities';
 import { airAssistMode } from '../../utils/airAssist';
 import { HomeOnConnectSetting } from '../machine/HomeOnConnectSetting';
 import { BslImportedValues, BslSetup } from '../machine/BslSetup';
@@ -397,7 +397,8 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
     if (xtoolD1Selected && transportKind === SERIAL_TRANSPORT) setBaudRate(230400);
   }, [xtoolD1Selected, transportKind]);
   const previousNetworkController = useRef<NetworkControllerKind>('gcode');
-  const restoredProfileId = useRef<string | null>(null);
+  const isConnected = ACTIVE_CONNECTION_STATES.includes(sessionState);
+  const restoredProfileKey = useRef<string | null>(null);
 
   useEffect(() => {
     if (setup) {
@@ -442,26 +443,39 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
   }, [rememberedGalvo]);
 
   useEffect(() => {
-    setBaudRate(serialSetup?.baud ?? defaultBaudRate);
-  }, [defaultBaudRate, serialSetup]);
-
-  useEffect(() => {
     if (!setup && connectedPort && availablePorts.some((port) => port.port_name === connectedPort)) {
       setSelectedPort(connectedPort);
     }
   }, [availablePorts, connectedPort, setup]);
 
   useEffect(() => {
-    if (setup || !activeProfile || restoredProfileId.current === activeProfile.id) return;
-    restoredProfileId.current = activeProfile.id;
+    if (setup || isConnected) return;
+    if (!activeProfile) {
+      restoredProfileKey.current = null;
+      return;
+    }
+    // Profiles can apply a preset while this tab stays mounted. Restore
+    // once per controller choice and leave unsaved edits alone on refresh.
+    const firmware = activeProfile.firmware_type.trim().toLowerCase();
+    const key = `${activeProfile.id}:${firmware}:${activeProfile.preset_id ?? ''}:${activeProfile.default_baud_rate}`;
+    if (restoredProfileKey.current === key) return;
+    restoredProfileKey.current = key;
     // Direct USB has no persistent endpoint. A serial or network preference
     // from a previous preset belongs to that other controller.
-    if (activeProfile.firmware_type === 'lihuiyu') {
+    if (firmware === 'lihuiyu') {
       setTransportKind(USB_TRANSPORT);
       setControllerSelection({ mode: 'known_driver', driver: 'lihuiyu' });
       return;
     }
     const preference = activeProfile.connection_preference;
+    const serialDriver = presetSerialDriver(activeProfile);
+    if (serialDriver) {
+      setTransportKind(SERIAL_TRANSPORT);
+      setSelectedPort(preference?.type === 'serial' ? preference.port_name : '');
+      setBaudRate(activeProfile.default_baud_rate);
+      setControllerSelection({ mode: 'known_driver', driver: serialDriver });
+      return;
+    }
     if (!preference) {
       previousNetworkController.current = 'gcode';
       setTransportKind(SERIAL_TRANSPORT);
@@ -469,14 +483,13 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
       setBaudRate(activeProfile.default_baud_rate);
       setNetworkHost('');
       setNetworkPort(GCODE_DEFAULT_PORT);
-      if (activeProfile.firmware_type === 'xtool_d1') {
+      if (firmware === 'xtool_d1') {
         setControllerSelection({ mode: 'known_driver', driver: 'xtool_d1' });
         if (activeProfile.preset_id?.endsWith('_wifi')) {
           setTransportKind(NETWORK_TRANSPORT);
           setNetworkPort(8080);
         }
       } else {
-        const firmware = activeProfile.firmware_type;
         setControllerSelection({ mode: 'known_driver', driver: isProbedSerialDriver(firmware) ? firmware : 'grbl' });
         if (isXtoolF1Preset(activeProfile.preset_id)) {
           setTransportKind(NETWORK_TRANSPORT);
@@ -510,7 +523,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
     setTransportKind(NETWORK_TRANSPORT);
     setNetworkHost(preference.host);
     setNetworkPort(preference.port);
-  }, [activeProfile, setControllerSelection, setup]);
+  }, [activeProfile, isConnected, setControllerSelection, setup]);
 
   useEffect(() => {
     if (transportKind !== NETWORK_TRANSPORT) return;
@@ -592,7 +605,6 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
     }
   };
 
-  const isConnected = ACTIVE_CONNECTION_STATES.includes(sessionState);
   const connectionPending = controllerConnectionChallenge !== null;
   const offerGalvoScan = transportKind === USB_TRANSPORT && galvoSelected &&
     !loading && !isConnected && !connectionPending && !availableJczUsbDevices.length;

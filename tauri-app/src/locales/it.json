@@ -3695,6 +3695,18 @@
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "Telaio originale da 20 W, origine nell’angolo anteriore sinistro. Verificare $30=1000 e $32=1. L’assistenza aria usa M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Sperimentale). Test sulla macchina ancora da eseguire.",
+            "advisory": "{width} x {height} mm, origine posteriore sinistra. USB {baud} · S{scale}. Monta la slitta e verifica la sorgente laser. Ogni lavoro attiva la slitta con M3031."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Sperimentale). Test sulla macchina ancora da eseguire.",
+            "advisory": "{width} x {height} mm, origine anteriore sinistra. Smoothieware · USB {baud}. Controlla il raffreddamento e percorri il perimetro a laser spento."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Sperimentale). Test sulla macchina ancora da eseguire.",
+            "advisory": "{width} x {height} mm, origine posteriore sinistra. Smoothieware · USB {baud}. Controlla il raffreddamento e percorri il perimetro a laser spento."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Sperimentale) · USB diretto. Test sulla macchina ancora da eseguire.",
             "advisory": "{width} x {height} mm, origine posteriore sinistra. Regola la potenza sul pannello della macchina. Il software può solo accendere e spegnere il fascio. Controlla il raffreddamento e percorri il perimetro a laser spento."

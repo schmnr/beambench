@@ -78,7 +78,11 @@ function matchPresets(query: string, presets: Model[], galvos: Model[]) {
       parts.some((_, i) => parts.slice(0, i + 1).join('') === key) ||
       tokens.every((token) => {
         if (/^\d+(?:\.\d+)?$/.test(token)) return parts.includes(token) || parts.includes(token + 'w');
-        if (/\d/.test(token)) return parts.includes(token);
+        // Manuals also join model tokens, e.g. K15Pro, LE1620 and 1064nm.
+        if (/\d/.test(token)) {
+          return parts.includes(token) || parts.some((part, i) =>
+            i + 1 < parts.length && part + parts[i + 1] === token);
+        }
         return parts.some((part) => part.startsWith(token));
       })
     );

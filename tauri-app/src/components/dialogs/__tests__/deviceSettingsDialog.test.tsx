@@ -1400,6 +1400,86 @@ describe('DeviceSettingsDialog', () => {
     });
   });
 
+  it('restores Direct USB after applying a Nano preset in the open Profiles tab', async () => {
+    const profile = makeProfile({ name: 'My K40' });
+    const preset = { id: 'k40_lihuiyu_m2_nano', name: 'K40 CO2 40W (Lihuiyu M2 Nano)', description: 'Nano' };
+    let saved = profile;
+    const connectUsb = vi.fn();
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected', connectUsb,
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+      refreshLihuiyuUsbDevices: vi.fn().mockResolvedValue(undefined),
+      loadProfiles: async () => useMachineStore.setState({ profiles: [saved] }),
+    });
+    mockInvoke.mockImplementation(async command => {
+      if (command === 'get_machine_profile_presets') return [preset];
+      if (command === 'apply_machine_profile_preset') {
+        saved = { ...profile, preset_id: preset.id, firmware_type: ' Lihuiyu ' };
+        return { profile: saved, diff: [] };
+      }
+      return [];
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    expect(selectedOptionValue('Connection')).toBe('serial');
+    fireEvent.click(screen.getByTestId('tab-profiles'));
+    fireEvent.click(screen.getByRole('button', { name: /My K40/ }));
+    await waitFor(() => expect(screen.getByTestId('machine-preset-select').textContent).toContain('Nano'));
+    fireEvent.click(screen.getByTestId('machine-preset-preview'));
+    const apply = screen.getByTestId('machine-preset-apply') as HTMLButtonElement;
+    await waitFor(() => expect(apply.disabled).toBe(false));
+    fireEvent.click(apply);
+    await waitFor(() => expect(useMachineStore.getState().profiles[0].preset_id).toBe(preset.id));
+    fireEvent.click(screen.getByTestId('tab-connection'));
+    expect(selectedOptionValue('Connection')).toBe('usb_packet');
+    expect(selectedOptionValue('Controller')).toBe('lihuiyu');
+    expect(connectUsb).not.toHaveBeenCalled();
+    act(() => useMachineStore.setState({ profiles: [profile] }));
+    expect(selectedOptionValue('Connection')).toBe('serial');
+    expect(selectedOptionValue('Controller')).toBe('grbl');
+  });
+
+  it('defers a new preset on the same profile until disconnect', async () => {
+    const profile = makeProfile({ preset_id: 'k40_co2_40w_vms_tech_lx2b', default_baud_rate: 921600 });
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    expect(selectedOptionValue('Baud Rate')).toBe('921600');
+    act(() => useMachineStore.setState({
+      sessionState: 'ready', profiles: [{ ...profile, preset_id: 'monport_k40_pro', default_baud_rate: 115200 }],
+    }));
+    expect(selectedOptionLabel('Baud Rate')).toBe('921600');
+    act(() => useMachineStore.setState({ sessionState: 'disconnected' }));
+    expect(selectedOptionValue('Baud Rate')).toBe('115200');
+  });
+
+  it.each([
+    ['k40_omtech_plus_smoothie', 'smoothieware', 'smoothieware', 115200],
+    ['laserpecker_lp2_plus_slide', 'laser_pecker', 'laser_pecker', 460800],
+    ['laserpecker_lp4_450nm', 'grbl', 'laser_pecker', 460800],
+  ] as const)('keeps the saved USB port and selects the adapter for %s', async (id, firmware, driver, baud) => {
+    const profile = makeProfile({
+      firmware_type: firmware, preset_id: id, default_baud_rate: baud,
+      connection_preference: {
+        type: 'serial', port_name: 'COM3', baud_rate: baud,
+        controller_selection: { mode: 'known_driver', driver: 'grbl' },
+      },
+    });
+    const connect = vi.fn();
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
+      availablePorts: [{ port_name: 'COM3', vid: null, pid: null, manufacturer: '', description: '' }],
+      refreshPorts: vi.fn().mockResolvedValue(undefined), connect,
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    expect(selectedOptionValue('Connection')).toBe('serial');
+    expect(selectedOptionValue('Controller')).toBe(driver);
+    expect(selectedOptionValue('Port')).toBe('COM3');
+    expect(selectedOptionValue('Baud Rate')).toBe(String(baud));
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it.each(['m2', 'm3'])('opens Direct USB for a K40 %s Nano over a previous serial choice', async (board) => {
     const profile = makeProfile({
       firmware_type: 'lihuiyu', preset_id: `k40_lihuiyu_${board}_nano`,

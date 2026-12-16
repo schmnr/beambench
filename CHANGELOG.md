@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add 21 presets for Carverall, Genmitsu Jinsoku LE-1620, LaserPecker
+  Slide Extension and K40 Smoothieware upgrades. Physical testing is
+  pending. LaserPecker and Smoothieware support is experimental.
+  Preset search also accepts compact model names like K15Pro and LE1620.
+- Refresh the Connection tab after a preset changes on the active profile.
+  K40 Nano users can switch to Direct USB without reopening Device Settings.
+  Live connections keep their current controller until disconnected.
+
 - Pause GRBL jobs and framing when the controller reports a hold or door
   event. Wait for readiness before offering Resume. Apply spindle-mode
   output protection even if a new hold interrupts Resume. Recheck position

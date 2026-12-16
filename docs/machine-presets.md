@@ -138,9 +138,17 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 
 ## Evidence records
 
+- [11 Carverall presets](machines/carverall-usb-presets.md) cover the
+  K15 Pro, A1 Pro and X1 Pro (JL9).
+- [Five LaserPecker slide presets](machines/laserpecker-slide.md) cover
+  the LP2 Plus, LP4 and LP5 on the experimental LaserPecker adapter.
+- [Four K40 Smoothieware upgrades](machines/k40-controller-presets.md#smoothieware-upgrades)
+  cover the OMTech K40+ Control Card, Cohesion3D LaserBoard and Mini,
+  and Smoothieboard 4XC.
+
 - [10 BlazeX USB presets](machines/blazex-usb-presets.md) cover additional
   M3 heads, M3 Pro and M2 Pro.
-- [Six K40 CO2 presets](machines/k40-controller-presets.md) cover the VMS
+- [Six K40 GRBL and Nano presets](machines/k40-controller-presets.md) cover the VMS
   Tech LX2b and LX4s, Mini Gerbil 2 and 3, and experimental Lihuiyu M2
   and M3 Nano Direct USB.
 - [20 Genmitsu module presets](machines/genmitsu-laser-modules.md) cover
@@ -150,8 +158,8 @@ These three groups are documentation-based and await physical testing.
 
 - [18 more ACMER presets](machines/acmer-usb-expansion.md) cover S1, K1,
   P1 with and without L60, P1 S Pro 20W, single-source P3 and X1.
-- [13 Genmitsu presets](machines/genmitsu-usb-presets.md) cover Kiosk,
-  Kortek, L8, LE5040 and Jinsoku LC models.
+- [14 Genmitsu presets](machines/genmitsu-usb-presets.md) cover Kiosk,
+  Kortek, L8, LE5040, Jinsoku LE-1620 and Jinsoku LC models.
 - [Two ELIDOR Z6 presets](machines/elidor-usb-presets.md) cover 6W and 12W.
 - [16 NEJE frame presets](machines/neje-usb-presets.md) cover Master 2,
   Master 2S, 3, Max 4 and 5.

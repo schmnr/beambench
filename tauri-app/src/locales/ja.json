@@ -3695,6 +3695,18 @@
             "description": "資料に基づくGRBL 1.1 USB用プリセットです。実機でのテストは未実施です。",
             "advisory": "20W 標準フレーム用。原点は左手前です。$30=1000 と $32=1 を確認してください。エアアシストには M8/M9 を使用します。"
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (試験的)。実機でのテストは未実施です。",
+            "advisory": "{width} x {height} mm、原点は左奥。USB {baud} · S{scale}。スライド拡張機を取り付け、レーザー光源を確認してください。各ジョブでスライドモードを選択します（M3031）。"
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (試験的)。実機でのテストは未実施です。",
+            "advisory": "{width} x {height} mm、原点は左手前。Smoothieware · USB {baud}。冷却を確認し、レーザーをオフにして外枠を確認してください。"
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (試験的)。実機でのテストは未実施です。",
+            "advisory": "{width} x {height} mm、原点は左奥。Smoothieware · USB {baud}。冷却を確認し、レーザーをオフにして外枠を確認してください。"
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (試験的) · 直接 USB 接続。実機でのテストは未実施です。",
             "advisory": "{width} x {height} mm、原点は左奥。出力は本体のパネルで設定します。ソフトウェアはビームのオンとオフのみを制御します。冷却を確認し、レーザーをオフにして外枠を確認してください。"

@@ -3695,6 +3695,18 @@
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
             "advisory": "适用于原装 20W 机架，原点在左前方。请检查 $30=1000 和 $32=1。辅助吹气使用 M8/M9。"
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (实验性)。尚未进行实机测试。",
+            "advisory": "{width} x {height} mm，左后方原点。USB {baud} · S{scale}。安装滑台并确认激光光源。每项作业都会选择滑台模式（M3031）。"
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (实验性)。尚未进行实机测试。",
+            "advisory": "{width} x {height} mm，原点位于左前方。Smoothieware · USB {baud}。检查冷却系统并在关闭激光的情况下走边框。"
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (实验性)。尚未进行实机测试。",
+            "advisory": "{width} x {height} mm，左后方原点。Smoothieware · USB {baud}。检查冷却系统并在关闭激光的情况下走边框。"
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (实验性) · 直连 USB。尚未进行实机测试。",
             "advisory": "{width} x {height} mm，左后方原点。请在机器面板上设置功率。软件只能控制光束的开关。检查冷却系统并在关闭激光的情况下走边框。"

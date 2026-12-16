@@ -12,6 +12,17 @@ it.each(Object.entries(locales))('keeps USB workspace and pump guidance in %s', 
   expect(nano.description).toContain('M2/M3');
   expect(nano.advisory).toContain('{width} x {height}');
   expect(nano.advisory).not.toMatch(/GRBL|S1000|\$3[02]|baud/);
+  const { laserpecker_slide: slide, k40_smoothie_front: front, k40_smoothie_rear: back } = locale.panels.machine.preset.catalog;
+  for (const entry of [slide, front, back]) {
+    expect(entry.advisory).toContain('{width} x {height}');
+    expect(entry.advisory).toContain('{baud}');
+    expect(entry.advisory).not.toMatch(/GRBL|\$3[02]/);
+  }
+  expect(slide.advisory).toContain('S{scale}');
+  expect(slide.advisory).toContain('M3031');
+  expect(front.advisory).not.toBe(back.advisory);
+  expect(front.advisory).toContain('Smoothieware');
+  expect(back.advisory).toContain('Smoothieware');
   const master = locale.panels.machine.preset.catalog.neje_master_2_usb;
   expect(master.advisory).toContain(basic.advisory);
   expect(master.advisory.slice(basic.advisory.length)).toContain('GRBL');

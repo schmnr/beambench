@@ -3695,6 +3695,18 @@
             "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
             "advisory": "適用於原廠 20W 機架，原點在左前方。請檢查 $30=1000 和 $32=1。輔助吹氣使用 M8/M9。"
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (實驗性)。尚未進行實機測試。",
+            "advisory": "{width} x {height} mm，左後方原點。USB {baud} · S{scale}。安裝滑台並確認雷射光源。每項工作都會選擇滑台模式（M3031）。"
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (實驗性)。尚未進行實機測試。",
+            "advisory": "{width} x {height} mm，原點位於左前方。Smoothieware · USB {baud}。檢查冷卻系統並在關閉雷射的情況下走邊框。"
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (實驗性)。尚未進行實機測試。",
+            "advisory": "{width} x {height} mm，左後方原點。Smoothieware · USB {baud}。檢查冷卻系統並在關閉雷射的情況下走邊框。"
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (實驗性) · 直接 USB 連接。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，左後方原點。請在機器面板上設定功率。軟體只能控制光束的開關。檢查冷卻系統並在關閉雷射的情況下走邊框。"

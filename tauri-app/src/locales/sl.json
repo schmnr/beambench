@@ -3695,6 +3695,18 @@
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "Standardni okvir 20 W, izhodišče spredaj levo. Preverite $30=1000 in $32=1. Zračni vpih krmilita ukaza M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Poskusno). Preizkusi na napravi še niso opravljeni.",
+            "advisory": "{width} x {height} mm, izhodišče zadaj levo. USB {baud} · S{scale}. Namestite drsno mizo in preverite vir laserja. Vsako opravilo vklopi drsni način z ukazom M3031."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Poskusno). Preizkusi na napravi še niso opravljeni.",
+            "advisory": "{width} x {height} mm, izhodišče spredaj levo. Smoothieware · USB {baud}. Preverite hlajenje in se pomaknite po obrisu z izklopljenim laserjem."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Poskusno). Preizkusi na napravi še niso opravljeni.",
+            "advisory": "{width} x {height} mm, izhodišče zadaj levo. Smoothieware · USB {baud}. Preverite hlajenje in se pomaknite po obrisu z izklopljenim laserjem."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Poskusno) · Neposredni USB. Preizkusi na napravi še niso opravljeni.",
             "advisory": "{width} x {height} mm, izhodišče zadaj levo. Moč nastavite na plošči stroja. Program žarek le vklopi in izklopi. Preverite hlajenje in se pomaknite po obrisu z izklopljenim laserjem."

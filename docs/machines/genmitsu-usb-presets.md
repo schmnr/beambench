@@ -12,6 +12,7 @@ this scope.
 | Kortek | 2.5W, 5W, 10W | 150 × 150 | S1000 | 7000 |
 | L8 | 20W | 400 × 400 | S1000 | 40000 |
 | L8 | 40W | 390 × 390 | S1000 | 40000 |
+| Jinsoku LE-1620 | 5.5W | 160 × 200 | S1000 | 4000 |
 | LE5040 | 5.5W | 500 × 400 | S1000 | 6000 |
 | Jinsoku LC-40 | 5.5W, 10W | 395 × 365 | S10000 | 6000 |
 | Jinsoku LC-50 Plus | 10W | 500 × 400 | S10000 | 20000 |
@@ -46,8 +47,17 @@ this scope.
   (pages 25 and 55) specify front-left origin and S10000.
   Use the [LC-60A connection guide](https://docs.sainsmart.com/article/dy2nopne19-genmitsu-lc-60-a-quick-start-guide)
   for baud and the explicit manual setting for full scale.
-- The [LE1620 guide](https://docs.sainsmart.com/article/iqzaz8bt1z-jle-1620-single-arm-laser-quick-start-guide-with-laser-grbl)
-  gives conflicting power values. It remains outside the catalog.
+- The [LE-1620 specifications](https://www.sainsmart.com/products/genmitsu-jinsoku-le-1620-portable-single-arm-laser-engraver)
+  identify the GRBL 5.5W frame. The [manual](https://s3.us-east-1.amazonaws.com/s3.image.smart/download/101-60-JLE1620/Genmitsu_Jinsoku_LE-1620_EN_DE_Manual_20210526_V1.0.pdf)
+  on printed page 4 specifies X 160 and Y 200 mm.
+  The [quick-start guide](https://docs.sainsmart.com/article/iqzaz8bt1z-jle-1620-single-arm-laser-quick-start-guide-with-laser-grbl)
+  specifies 115200 baud but its focus-button percentages are inconsistent.
+  The manufacturer's [sample job](https://drive.google.com/file/d/1jFSRobbmF2xmCpoJM3jwoZHyeEbGAzN3/view)
+  uses M4 with S700 at 70% and S600 at 60%. This establishes S1000 for
+  that configuration. Its highest test feed is 4000 mm/min, used here
+  as a starting limit. The sample positions relative to the current head
+  location. For absolute jobs, establish a front-left work zero and check
+  travel with the laser off. Exclude rotary setups.
 
 ## Connection and checks
 

@@ -715,7 +715,7 @@ describe('MachineProfileDialog', () => {
             air_assist_on_delay_ms: 0,
             job_header_gcode: '',
             job_footer_gcode: '',
-            transfer_mode: 'buffered',
+            transfer_mode: presetId.startsWith('carverall_') ? 'synchronous' : 'buffered',
             preferred_default_origin: origin,
           },
         ]);

@@ -226,6 +226,20 @@ it('matches a bare wattage exactly without expanding it to larger or fractional 
   expect(screen.getAllByRole('button', { name: /Sample/ })).toHaveLength(1);
 });
 
+it.each([
+  ['laserpecker_slide', 'LaserPecker LP4 - 450 nm (Slide Extension)', 160, 300, 460800, 255, /160 x 300 mm.*460800.*S255.*M3031/],
+  ['k40_smoothie_rear', 'K40 CO2 40W (OMTech K40+ Control Card, Smoothieware)', 300, 200, 115200, 1000, /rear-left origin.*Smoothieware.*115200/],
+  ['k40_smoothie_front', 'K40 CO2 40W (Cohesion3D Mini, Smoothieware)', 300, 200, 115200, 1000, /front-left origin.*Smoothieware.*115200/],
+] as const)('shows the connection and travel guidance for %s', async (key, name, width, height, baud, scale, expected) => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([{
+    ...preset('example', name), guidance_key: key, advisory_text: 'fallback',
+    bed_width_mm: width, bed_height_mm: height, default_baud_rate: baud, s_value_max: scale,
+  }]);
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  expect(await screen.findByText(expected)).toBeTruthy();
+  expect(screen.queryByText(/GRBL|fallback/)).toBeNull();
+});
+
 it.each(['M2', 'M3'])('explains panel power for the K40 %s Nano', async (board) => {
   vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([{
     ...preset(`k40_lihuiyu_${board.toLowerCase()}_nano`, `K40 CO2 40W (Lihuiyu ${board} Nano)`),
@@ -239,6 +253,12 @@ it.each(['M2', 'M3'])('explains panel power for the K40 %s Nano', async (board) 
 });
 
 it.each([
+  ['K15Pro 10W', 'Carverall K15 Pro 10W'],
+  ['LE1620', 'Genmitsu Jinsoku LE-1620 5.5W'],
+  ['Carverall K15 Pro 12', 'Carverall K15 Pro 12W'],
+  ['Carverall A1 IR', 'Carverall A1 Pro 1W IR'],
+  ['Carverall JL9', 'Carverall X1 Pro (JL9) 20W'],
+  ['Genmitsu LE-1620', 'Genmitsu Jinsoku LE-1620 5.5W'],
   ['BlazeX M3 Pro 10', 'BlazeX M3 Pro (10W)'],
   ['BlazeX M2 IR', 'BlazeX M2 Pro (1W IR)'],
   ['VMS Tech LX2b', 'K40 CO2 40W (VMS Tech LX2b)'],

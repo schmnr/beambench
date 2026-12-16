@@ -3921,6 +3921,18 @@
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
             "advisory": "Stock 20W frame, front-left origin. Check $30=1000 and $32=1. Air assist uses M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Experimental). Physical testing pending.",
+            "advisory": "{width} x {height} mm, rear-left origin. USB {baud} · S{scale}. Attach the slide and verify the laser source. Each job selects slide mode (M3031)."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Experimental). Physical testing pending.",
+            "advisory": "{width} x {height} mm, front-left origin. Smoothieware · USB {baud}. Check cooling and frame with the laser off."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Experimental). Physical testing pending.",
+            "advisory": "{width} x {height} mm, rear-left origin. Smoothieware · USB {baud}. Check cooling and frame with the laser off."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Experimental) · Direct USB. Physical testing pending.",
             "advisory": "{width} x {height} mm, rear-left origin. Set power on the machine panel. Beam Bench sends on/off only. Check cooling and frame with the laser off."

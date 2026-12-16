@@ -399,9 +399,10 @@ LX1 V7009 or later, LX2 V9008.1 or later, and LP5 V8.0.0 or later. The LP1
 series and LP1 Plus are not included because LaserPecker does not publish a
 compatible desktop GRBL control path for them. LP2 (including LP2
 Safeguard) and LP3 are not included because LaserPecker currently documents
-those controllers as incompatible with third-party G-code control. Slide and rotary accessory
-modes are not built-in presets yet; their documented `M3031`/`M3032` commands
-can be used through a custom profile. On LX2, software Pause and Stop may be
+those controllers as incompatible with third-party G-code control.
+[Slide Extension presets](machines/laserpecker-slide.md) for LP2 Plus, LP4 and
+LP5 select `M3031` before each job. Return to the regular preset when the
+slide is removed. Rotary mode (`M3032`) still requires a custom profile. On LX2, software Pause and Stop may be
 delayed while the current command finishes, so they are not a substitute for
 the machine's physical stop or power control.
 

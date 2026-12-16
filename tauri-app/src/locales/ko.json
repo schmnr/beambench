@@ -3695,6 +3695,18 @@
             "description": "문서에 기반한 GRBL 1.1 USB 프리셋입니다. 실제 장비 테스트는 아직 진행되지 않았습니다.",
             "advisory": "20W 기본 프레임의 원점은 왼쪽 앞입니다. $30=1000 및 $32=1 설정을 확인하세요. 에어 어시스트는 M8/M9를 사용합니다."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (실험적). 실제 장비 테스트는 아직 진행되지 않았습니다.",
+            "advisory": "{width} x {height} mm, 뒤쪽 왼쪽 원점. USB {baud} · S{scale}. 슬라이드를 장착하고 레이저 광원을 확인하세요. 각 작업에서 M3031로 슬라이드 모드를 선택합니다."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (실험적). 실제 장비 테스트는 아직 진행되지 않았습니다.",
+            "advisory": "{width} x {height} mm, 왼쪽 앞 원점. Smoothieware · USB {baud}. 냉각 상태를 확인하고 레이저를 끈 채 외곽선을 따라 이동하세요."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (실험적). 실제 장비 테스트는 아직 진행되지 않았습니다.",
+            "advisory": "{width} x {height} mm, 뒤쪽 왼쪽 원점. Smoothieware · USB {baud}. 냉각 상태를 확인하고 레이저를 끈 채 외곽선을 따라 이동하세요."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (실험적) · 직접 USB. 실제 장비 테스트는 아직 진행되지 않았습니다.",
             "advisory": "{width} x {height} mm, 뒤쪽 왼쪽 원점. 기기 패널에서 출력을 설정하세요. 소프트웨어는 빔을 켜고 끄기만 합니다. 냉각 상태를 확인하고 레이저를 끈 채 외곽선을 따라 이동하세요."

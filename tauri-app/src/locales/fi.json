@@ -3695,6 +3695,18 @@
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "20 W:n vakiokehys, origo vasemmassa etukulmassa. Tarkista $30=1000 ja $32=1. Ilma-avustus käyttää komentoja M8/M9."
           },
+          "laserpecker_slide": {
+            "description": "LaserPecker Slide Extension (Kokeellinen). Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "{width} x {height} mm, alkupiste takana vasemmalla. USB {baud} · S{scale}. Asenna liukualusta ja tarkista laserlähde. Jokainen työ aktivoi liukutilan komennolla M3031."
+          },
+          "k40_smoothie_front": {
+            "description": "Smoothieware USB (Kokeellinen). Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "{width} x {height} mm, origo edessä vasemmalla. Smoothieware · USB {baud}. Tarkista jäähdytys ja aja rajaus laser sammutettuna."
+          },
+          "k40_smoothie_rear": {
+            "description": "Smoothieware USB (Kokeellinen). Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "{width} x {height} mm, alkupiste takana vasemmalla. Smoothieware · USB {baud}. Tarkista jäähdytys ja aja rajaus laser sammutettuna."
+          },
           "k40_nano": {
             "description": "Lihuiyu M2/M3 Nano (Kokeellinen) · Suora USB. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, alkupiste takana vasemmalla. Aseta teho laitteen paneelista. Ohjelma vain kytkee säteen päälle ja pois. Tarkista jäähdytys ja aja rajaus laser sammutettuna."
