@@ -934,6 +934,48 @@ describe('machineStore frame-selected toggle', () => {
     expect(invalidate).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { defaultRate: 230400, expectedRate: 230400 },
+    { defaultRate: 115200, expectedRate: 9600 },
+  ])('saveProfile remembers $expectedRate baud after saving a $defaultRate default', async ({ defaultRate, expectedRate }) => {
+    const serial = {
+      type: 'serial',
+      port_name: 'COM3',
+      baud_rate: 9600,
+      controller_selection: { mode: 'known_driver', driver: 'grbl' },
+    } as const;
+    const profile = makeProfile({ connection_preference: serial });
+    const edit = { ...profile, name: 'Renamed', default_baud_rate: defaultRate };
+    const expected = { ...edit, connection_preference: { ...serial, baud_rate: expectedRate } };
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    mockedMachine.saveMachineProfile.mockResolvedValue(expected);
+    mockedMachine.getMachineProfiles.mockResolvedValue([expected]);
+    mockedApp.getSettings.mockResolvedValue(makeSettings({ active_profile_id: profile.id }));
+
+    await useMachineStore.getState().saveProfile(edit);
+
+    expect(mockedMachine.saveMachineProfile).toHaveBeenCalledWith(expected);
+    expect(serial.baud_rate).toBe(9600);
+  });
+
+  it('saveProfile keeps network settings when editing the default baud rate', async () => {
+    const profile = makeProfile({
+      connection_preference: {
+        type: 'network', host: 'fluidnc.local', port: 23,
+        controller_selection: { mode: 'known_driver', driver: 'fluid_nc' },
+      },
+    });
+    const edit = { ...profile, default_baud_rate: 230400 };
+    useMachineStore.setState({ profiles: [profile] });
+    mockedMachine.saveMachineProfile.mockResolvedValue(edit);
+    mockedMachine.getMachineProfiles.mockResolvedValue([edit]);
+    mockedApp.getSettings.mockResolvedValue(makeSettings());
+
+    await useMachineStore.getState().saveProfile(edit);
+
+    expect(mockedMachine.saveMachineProfile).toHaveBeenCalledWith(edit);
+  });
+
   it('saveProfile does not invalidate preview for inactive profile edits', async () => {
     const profile = makeProfile({ id: 'prof-2', name: 'Inactive Profile' });
     useMachineStore.setState({ activeProfileId: 'prof-active' });

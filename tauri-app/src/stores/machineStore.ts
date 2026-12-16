@@ -1322,10 +1322,18 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   },
 
   saveProfile: async (profile) => {
-    const previousActiveProfileId = get().activeProfileId;
+    const { activeProfileId: previousActiveProfileId, profiles: previousProfiles } = get();
+    const previous = previousProfiles.find((candidate) => candidate.id === profile.id);
+    const preference = profile.connection_preference;
+    // A successful connection can have a custom rate. Only an explicit
+    // change to the profile default should replace it on the next connection.
+    const toSave = previous && previous.default_baud_rate !== profile.default_baud_rate
+      && preference?.type === 'serial'
+      ? { ...profile, connection_preference: { ...preference, baud_rate: profile.default_baud_rate } }
+      : profile;
     suppressProfileEvent('profile.saved', profile.id);
     try {
-      await machineService.saveMachineProfile(profile);
+      await machineService.saveMachineProfile(toSave);
       const profiles = await machineService.getMachineProfiles();
       let activeProfileId = get().activeProfileId;
       try {
