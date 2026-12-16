@@ -174,7 +174,7 @@ impl BslStatusSession {
                         &|on| pause_confirmed.store(on, Ordering::Release),
                         &|| active.store(true, Ordering::Release),
                         &|count| {
-                            counter.fetch_add(count, Ordering::Release);
+                            counter.fetch_max(count, Ordering::Release);
                         },
                         &|count| reached.store(count, Ordering::Release),
                         &|offset| lift_at.store(offset, Ordering::Release),

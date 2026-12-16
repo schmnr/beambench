@@ -59,6 +59,16 @@ pub fn validate_marking_job(
             SourceOutputKind::StandardFiber
         } else if group.source.mode() == 0 {
             SourceOutputKind::Diode
+        } else if group.source.mode() == 3 {
+            if groups.iter().any(|other| other.source.mode() != 3) {
+                return Err(
+                    "Beam Bench cannot mix MOPA fiber and another laser source in one galvo job yet. Run each laser source separately."
+                        .into(),
+                );
+            }
+            return Err(
+                "MOPA fiber marking requires saved master oscillator startup timing.".into(),
+            );
         } else {
             return Err("The diode marking backend requires a PWM diode group.".into());
         };
@@ -260,6 +270,40 @@ mod tests {
 
     #[test]
     fn a_mopa_fiber_without_its_oscillator_is_still_refused() {
-        assert!(check(fiber(3), &calls(100, true), None).is_err());
+        let error = check(fiber(3), &calls(100, true), None).unwrap_err();
+        assert!(error.contains("master oscillator"), "{error}");
+        assert!(!error.contains("diode"), "{error}");
+    }
+
+    #[test]
+    fn mixing_mopa_fiber_and_diode_explains_why_in_either_order() {
+        let grid = GridCorrection::for_test(None, 40.0);
+        let diode = SourceSetup::new(
+            GalvoSourceKind::Diode,
+            Some(0),
+            Some(BslSourceOutput::unswitched()),
+        )
+        .unwrap();
+        let fiber_calls = calls(100, true);
+        let diode_calls = calls(0, false);
+        let mopa_group = || CalibratedList {
+            source: fiber(3),
+            grid: &grid,
+            delay: BslDelayMode::default(),
+            calls: &fiber_calls,
+            lift_pulses: 0,
+        };
+        let diode_group = || CalibratedList {
+            source: diode,
+            grid: &grid,
+            delay: BslDelayMode::default(),
+            calls: &diode_calls,
+            lift_pulses: 0,
+        };
+        for pair in [[mopa_group(), diode_group()], [diode_group(), mopa_group()]] {
+            let error = validate_marking_job(&pair, None).unwrap_err();
+            assert!(error.contains("cannot mix MOPA fiber"), "{error}");
+            assert!(!error.contains("PWM diode group"), "{error}");
+        }
     }
 }

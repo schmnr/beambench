@@ -60,7 +60,9 @@ pub(super) struct Job<'a> {
     /// `true` once a pause is confirmed, `false` once the job runs again.
     pub on_paused: &'a dyn Fn(bool),
     pub on_busy: &'a dyn Fn(),
-    pub on_group: &'a dyn Fn(usize),
+    /// Cumulative `ListCall` count confirmed completed across this job so far,
+    /// updated on each hardware checkpoint and when each group finishes.
+    pub on_progress: &'a dyn Fn(usize),
     /// How many sliced depth passes the laser has reached in this job, each
     /// time that number grows.
     pub on_pass: &'a dyn Fn(usize),
@@ -85,12 +87,21 @@ impl EncodedJob {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MarkCheckpoint {
+    /// Cumulative `ListCall` count in this group completed at this mark.
+    instructions: usize,
+    /// Cumulative `PassStart` markers reached in this group at this mark.
+    passes: usize,
+}
+
 struct EncodedGroup {
     /// Where the focus lift stands while the list runs, in pulses from
     /// where it stood when the job started.
     lift_pulses: i32,
     source: crate::bsl::source::SourceSetup,
     passes: usize,
+    checkpoints: Vec<MarkCheckpoint>,
     instructions: usize,
     transfers: Vec<Vec<u8>>,
 }
@@ -113,13 +124,21 @@ pub(super) fn encode(
                 delay: group.delay,
                 oscillator_start_us: fiber_start_us,
             };
+            let progress_indices = records::plan_progress_checkpoints(group.calls);
             let mut transfers = super::ListTransfers::default();
-            records::encode_into(group.calls, &setup, |record| transfers.push(&record))
-                .map_err(|error| format!("Group {}: {error}", index + 1))?;
+            records::encode_into_with_checkpoints(
+                group.calls,
+                &setup,
+                &progress_indices,
+                |record| transfers.push(&record),
+            )
+            .map_err(|error| format!("Group {}: {error}", index + 1))?;
+            let (checkpoints, passes) = group_checkpoints(group.calls, &progress_indices);
             Ok(EncodedGroup {
                 lift_pulses: group.lift_pulses,
                 source: group.source,
-                passes: pass_starts(group),
+                passes,
+                checkpoints,
                 instructions: group.calls.len(),
                 transfers: transfers.finish(),
             })
@@ -304,12 +323,13 @@ fn hold(
 }
 
 /// `None` is a group that was stopped on request.
-/// Run one list. `passes_before` is how many sliced depth passes earlier
-/// lists of the job held.
+/// Run one list. `instructions_before` and `passes_before` are the totals from
+/// earlier lists of the job.
 fn run_group(
     controller: &mut impl Controller,
     group: &EncodedGroup,
     job: &Job<'_>,
+    instructions_before: usize,
     passes_before: usize,
 ) -> Result<Option<()>, String> {
     same_board(controller, job.cover)?;
@@ -330,15 +350,16 @@ fn run_group(
         ));
     }
     same_board(controller, job.cover)?;
-    // The controller counts the mark that ends the list and the one at the
-    // start of every depth pass. Its counter is one byte, so the marks are
-    // summed from each reading to the next.
-    let passes = group.passes;
-    let needed = passes + 1;
+    // The controller counts the mark that ends the list, every sliced depth
+    // pass start, and any automatic progress checkpoints. Its counter is one
+    // byte, so marks are summed from each reading to the next.
+    let marks = group.checkpoints.len();
+    let needed = marks + 1;
     let expected = selected.mark_count.wrapping_add(needed as u8);
     let mut last_count = selected.mark_count;
     let mut counted = 0;
     let mut reported = 0;
+    let mut reported_passes = 0;
     if (job.cancelled)() {
         return Ok(None);
     }
@@ -370,10 +391,15 @@ fn run_group(
             }
             counted += usize::from(reply.mark_count.wrapping_sub(last_count));
             last_count = reply.mark_count;
-            let reached = counted.min(passes);
+            let reached = counted.min(marks);
             if reached > reported {
                 reported = reached;
-                (job.on_pass)(passes_before + reached);
+                let checkpoint = group.checkpoints[reached - 1];
+                (job.on_progress)(instructions_before + checkpoint.instructions);
+                if checkpoint.passes > reported_passes {
+                    reported_passes = checkpoint.passes;
+                    (job.on_pass)(passes_before + checkpoint.passes);
+                }
             }
             Ok(reply.ready && counted == needed)
         };
@@ -504,12 +530,37 @@ fn run_group(
     Ok(Some(()))
 }
 
-fn pass_starts(group: &CalibratedList<'_>) -> usize {
-    group
-        .calls
-        .iter()
-        .filter(|call| matches!(call, ListCall::PassStart { .. }))
-        .count()
+fn group_checkpoints(
+    calls: &[ListCall],
+    progress_indices: &[usize],
+) -> (Vec<MarkCheckpoint>, usize) {
+    let [
+        ListCall::NSetStartList { .. },
+        body @ ..,
+        ListCall::NSetEndOfList,
+    ] = calls
+    else {
+        return (Vec::new(), 0);
+    };
+    let mut checkpoints = Vec::with_capacity(progress_indices.len());
+    let mut progress = progress_indices.iter().copied().peekable();
+    let mut passes = 0;
+    for (body_index, call) in body.iter().enumerate() {
+        if progress.next_if_eq(&body_index).is_some() {
+            checkpoints.push(MarkCheckpoint {
+                instructions: body_index + 1,
+                passes,
+            });
+        }
+        if matches!(call, ListCall::PassStart { .. }) {
+            passes += 1;
+            checkpoints.push(MarkCheckpoint {
+                instructions: body_index + 2,
+                passes,
+            });
+        }
+    }
+    (checkpoints, passes)
 }
 
 /// Said first when a job ends because its focus lift did not do as asked.
@@ -578,6 +629,7 @@ pub(super) fn run_job(
     let mut lift_at = 0;
     let total = job.encoded.groups.len();
     let mut completed = 0;
+    let mut instructions_before = 0;
     let mut passes_before = 0;
     let mut stopped = None;
     let result: Result<(), String> =
@@ -602,11 +654,18 @@ pub(super) fn run_job(
                     }
                     lift_at = group.lift_pulses;
                 }
-                match run_group(controller, group, job, passes_before)
-                    .map_err(|error| format!("Group {}: {error}", index + 1))?
+                match run_group(
+                    controller,
+                    group,
+                    job,
+                    instructions_before,
+                    passes_before,
+                )
+                .map_err(|error| format!("Group {}: {error}", index + 1))?
                 {
                     Some(()) => {
-                        (job.on_group)(group.instructions);
+                        instructions_before += group.instructions;
+                        (job.on_progress)(instructions_before);
                         passes_before += group.passes;
                         completed += 1;
                         if (job.cancelled)() && completed < total {
@@ -1083,7 +1142,7 @@ mod tests {
                     pause_wanted,
                     on_paused,
                     on_busy: &|| busy.set(busy.get() + 1),
-                    on_group: &|count| instructions.borrow_mut().push(count),
+                    on_progress: &|count| instructions.borrow_mut().push(count),
                     on_pass: &|count| passes.borrow_mut().push(count),
                     on_lift: &|at| lifted.borrow_mut().push(at),
                     lift_fault: &lift_fault,
@@ -1379,7 +1438,7 @@ mod tests {
         let done = run(&mut board, false, 2, &door_on_input_8(), &|| false);
         assert_eq!(done.result, Ok(JobRun::Completed));
         assert_eq!(done.busy, 2);
-        assert_eq!(done.instructions, [11, 11]);
+        assert_eq!(done.instructions, [11, 22]);
         let group = ["stop", "outputs 0x10/0x10", "run", "list", "stop"];
         assert_eq!(board.log(), [group, group].concat());
         // Each list was confirmed by its own mark, and ran its 0.4 s.
@@ -1617,7 +1676,7 @@ mod tests {
                 pause_wanted: &|| false,
                 on_paused: &|_| {},
                 on_busy: &|| {},
-                on_group: &|_| moving.set(true),
+                on_progress: &|_| moving.set(true),
                 on_pass: &|_| {},
                 on_lift: &|at| lift.set(LIFT_START.checked_add_signed(at).unwrap()),
                 lift_fault: &fault,
@@ -1820,5 +1879,131 @@ mod tests {
         );
         // Lists were allowed, and none was sent.
         assert_eq!(board.log(), ["stop", "outputs 0x10/0x10", "run", "stop"]);
+    }
+
+    #[test]
+    fn a_multi_stroke_job_reports_confirmed_progress_before_completion() {
+        let mut calls = vec![
+            ListCall::NSetStartList { slot: 1 },
+            ListCall::NSetLaserPulses {
+                period_us: 50.0,
+                pulse_length_us: 25.0,
+                mopa_width_ns: 100,
+            },
+            ListCall::NSetJumpSpeed {
+                mm_per_second: 2000.0,
+            },
+            ListCall::NSetMarkSpeed {
+                mm_per_second: 100.0,
+            },
+        ];
+        // 10 strokes of 20 mm at 100 mm/s (~0.2 s each, ~2 s total).
+        for stroke in 0..10 {
+            let y = -5.0 + f64::from(stroke);
+            calls.extend([
+                ListCall::NJumpAbs {
+                    x_mm: -10.0,
+                    y_mm: y,
+                },
+                ListCall::NMarkAbs {
+                    x_mm: 10.0,
+                    y_mm: y,
+                },
+            ]);
+        }
+        calls.extend([
+            ListCall::NJumpAbs {
+                x_mm: 0.0,
+                y_mm: 0.0,
+            },
+            ListCall::NSetEndOfList,
+        ]);
+
+        let total = calls.len();
+        let mut board = Board::new();
+        let done = run_calls(
+            &mut board,
+            source(GalvoSourceKind::Diode),
+            &calls,
+            1,
+            &door_on_input_8(),
+            &|| false,
+        );
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        assert!(
+            done.passes.is_empty(),
+            "ordinary jobs must not report depth passes"
+        );
+        assert!(
+            done.instructions.len() >= 3,
+            "expected intermediate progress reports before completion: {:?}",
+            done.instructions
+        );
+        assert!(done.instructions.windows(2).all(|w| w[0] < w[1]));
+        assert!(done.instructions[0] > 0 && done.instructions[0] < total);
+        assert_eq!(done.instructions.last(), Some(&total));
+    }
+
+    #[test]
+    fn intra_pass_progress_checkpoints_do_not_advance_the_depth_pass_count() {
+        let mut calls = vec![
+            ListCall::NSetStartList { slot: 1 },
+            ListCall::NSetLaserPulses {
+                period_us: 50.0,
+                pulse_length_us: 25.0,
+                mopa_width_ns: 100,
+            },
+            ListCall::NSetJumpSpeed {
+                mm_per_second: 2000.0,
+            },
+            ListCall::NSetMarkSpeed {
+                mm_per_second: 100.0,
+            },
+        ];
+        for pass in 1..=2 {
+            calls.push(ListCall::PassStart {
+                round: None,
+                pass,
+                total: 2,
+            });
+            for stroke in 0..6 {
+                let y = -3.0 + f64::from(stroke);
+                calls.extend([
+                    ListCall::NJumpAbs {
+                        x_mm: -10.0,
+                        y_mm: y,
+                    },
+                    ListCall::NMarkAbs {
+                        x_mm: 10.0,
+                        y_mm: y,
+                    },
+                ]);
+            }
+        }
+        calls.extend([
+            ListCall::NJumpAbs {
+                x_mm: 0.0,
+                y_mm: 0.0,
+            },
+            ListCall::NSetEndOfList,
+        ]);
+
+        let mut board = Board::new();
+        let done = run_calls(
+            &mut board,
+            source(GalvoSourceKind::Diode),
+            &calls,
+            1,
+            &door_on_input_8(),
+            &|| false,
+        );
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        assert_eq!(done.passes, [1, 2]);
+        assert!(
+            done.instructions.len() > 3,
+            "expected intra-pass progress checkpoints as well as pass marks: {:?}",
+            done.instructions
+        );
+        assert_eq!(done.instructions.last(), Some(&calls.len()));
     }
 }

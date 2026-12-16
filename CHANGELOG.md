@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- BSL galvo jobs now report live hardware-confirmed progress during a run
+  instead of staying at 0% until completion, using time-paced checkpoints
+  inserted between strokes while the beam is off.
+- BSL preflight checks now explain why a MOPA fiber job cannot run (such as
+  mixing MOPA fiber and another laser source in one job, or missing/unsupported
+  master oscillator settings) instead of reporting a diode-backend error.
+
 ## 0.2.53
 
 - Clicking the "Next:" line in the Laser panel now opens the window where

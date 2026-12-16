@@ -108,6 +108,65 @@ impl PreparedBslRun {
         }
     }
 
+    /// If this job includes a MOPA fiber group without a valid oscillator
+    /// startup plan, explain why in plain language for preflight checks.
+    pub(crate) fn mopa_oscillator_blocker(&self) -> Option<String> {
+        if self.fiber_start_us().is_some() {
+            return None;
+        }
+        let mopa = self.job.groups.iter().find(|group| {
+            group.source_kind == GalvoSourceKind::Fiber && group.g3_laser_mode == Some(3)
+        })?;
+        if self
+            .job
+            .groups
+            .iter()
+            .any(|group| group.source_id != mopa.source_id)
+        {
+            return Some(
+                "Beam Bench cannot mix MOPA fiber and another laser source in one galvo job yet. Run each laser source separately."
+                    .into(),
+            );
+        }
+        if self
+            .job
+            .groups
+            .windows(2)
+            .any(|pair| pair[0].lift_pulses == pair[1].lift_pulses)
+        {
+            return Some(
+                "Fiber marking requires one calibrated fiber group per focus height.".into(),
+            );
+        }
+        let Some(timing) = mopa.g3_mo_timing else {
+            return Some(
+                "This laser's profile is missing the saved MOPA master oscillator timing. Re-import the laser's factory settings in Machine Setup."
+                    .into(),
+            );
+        };
+        match timing.leak_type {
+            None => Some(
+                "This laser's profile is missing the saved MOPA leak mode (leakType). Re-import the laser's factory settings in Machine Setup."
+                    .into(),
+            ),
+            Some(0) => {
+                if u16::try_from(timing.open_us).is_err() {
+                    Some(format!(
+                        "Fiber oscillator startup for {} requires {} µs, which exceeds the command limit of 65535 µs.",
+                        mopa.source_id, timing.open_us
+                    ))
+                } else {
+                    Some(
+                        "MOPA fiber marking requires saved master oscillator startup timing.".into(),
+                    )
+                }
+            }
+            Some(mode) => Some(format!(
+                "This laser uses MOPA leak mode {mode}, which Beam Bench does not support yet (only leak mode 0 is verified)."
+            )),
+        }
+    }
+
     #[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
     pub(crate) fn instruction_count(&self) -> usize {
         self.job

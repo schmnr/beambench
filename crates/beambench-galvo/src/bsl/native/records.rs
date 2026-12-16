@@ -287,11 +287,143 @@ fn speed(mm_per_second: f64) -> Result<f64, String> {
     }
 }
 
+/// Maximum automatic progress checkpoints inserted into one marking list.
+/// Kept well below the 1-byte `mark_count` rollover limit (256).
+const MAX_PROGRESS_MARKS: usize = 100;
+/// Minimum estimated marking time between two automatic progress checkpoints.
+const MIN_PROGRESS_CHECKPOINT_US: f64 = 100_000.0;
+
+/// Choose safe inter-stroke indices in `calls`'s body (excluding `NSetStartList`
+/// and `NSetEndOfList`) where a `completion_mark` should be emitted so a running
+/// job can report hardware-confirmed progress paced by estimated execution time.
+pub(super) fn plan_progress_checkpoints(calls: &[ListCall]) -> Vec<usize> {
+    let [
+        ListCall::NSetStartList { .. },
+        body @ ..,
+        ListCall::NSetEndOfList,
+    ] = calls
+    else {
+        return Vec::new();
+    };
+    let Some(last_mark) = body
+        .iter()
+        .rposition(|call| matches!(call, ListCall::NMarkAbs { .. }))
+    else {
+        return Vec::new();
+    };
+    let travel = |from: (f64, f64), to: (f64, f64), mm_per_second: f64| {
+        let micros = (to.0 - from.0).hypot(to.1 - from.1) / mm_per_second * 1.0e6;
+        if micros.is_finite() { micros } else { 0.0 }
+    };
+    let mut at = (0.0_f64, 0.0_f64);
+    let (mut jump_speed, mut mark_speed) = (0.0_f64, 0.0_f64);
+    let (mut on, mut off, mut polygon) = (0.0_f64, 100.0_f64, 100.0_f64);
+    let mut marking = false;
+    let mut elapsed_us = 0.0_f64;
+    let mut pass_times = Vec::new();
+    let mut candidates = Vec::new();
+    for (index, call) in body.iter().enumerate() {
+        let ends_stroke = matches!(
+            call,
+            ListCall::NJumpAbs { .. }
+                | ListCall::NLongDelay { .. }
+                | ListCall::NSetLaserPulses { .. }
+                | ListCall::NSetLaserPower { .. }
+                | ListCall::NSetLaserDelays { .. }
+                | ListCall::PassStart { .. }
+        );
+        if marking && ends_stroke {
+            elapsed_us += off;
+            marking = false;
+            if index <= last_mark && !matches!(call, ListCall::PassStart { .. }) {
+                candidates.push((index, elapsed_us));
+            }
+        }
+        match *call {
+            ListCall::NSetJumpSpeed { mm_per_second } => jump_speed = mm_per_second,
+            ListCall::NSetMarkSpeed { mm_per_second } => mark_speed = mm_per_second,
+            ListCall::NSetLaserDelays { on_us, off_us } => {
+                on = f64::from(on_us.max(0));
+                off = f64::from(off_us.max(0));
+            }
+            ListCall::NSetScannerDelays { polygon_us, .. } => {
+                polygon = f64::from(polygon_us.max(0));
+            }
+            ListCall::PassStart { .. } => pass_times.push(elapsed_us),
+            ListCall::NLongDelay { microseconds } => elapsed_us += f64::from(microseconds),
+            ListCall::NJumpAbs { x_mm, y_mm } => {
+                elapsed_us += travel(at, (x_mm, y_mm), jump_speed);
+                at = (x_mm, y_mm);
+            }
+            ListCall::NMarkAbs { x_mm, y_mm } => {
+                elapsed_us += if marking { polygon } else { on };
+                marking = true;
+                let distance = (x_mm - at.0).hypot(y_mm - at.1);
+                if let Ok(pieces) = mark_pieces(distance, mark_speed) {
+                    elapsed_us += f64::from(pieces - 1) * polygon;
+                }
+                elapsed_us += travel(at, (x_mm, y_mm), mark_speed);
+                at = (x_mm, y_mm);
+            }
+            ListCall::NSetStartList { .. }
+            | ListCall::NSetEndOfList
+            | ListCall::NSetLaserPulses { .. }
+            | ListCall::NSetLaserPower { .. } => {}
+        }
+    }
+    if marking {
+        elapsed_us += off;
+    }
+    let total_us = elapsed_us;
+    if candidates.is_empty() || total_us < MIN_PROGRESS_CHECKPOINT_US * 1.5 {
+        return Vec::new();
+    }
+    let step_us = (total_us / (MAX_PROGRESS_MARKS as f64)).max(MIN_PROGRESS_CHECKPOINT_US);
+    let mut selected = Vec::new();
+    let mut last_mark_us = 0.0_f64;
+    let mut pass_idx = 0;
+    for (index, at_us) in candidates {
+        while let Some(&pass_us) = pass_times.get(pass_idx) {
+            if pass_us <= at_us {
+                last_mark_us = last_mark_us.max(pass_us);
+                pass_idx += 1;
+            } else {
+                break;
+            }
+        }
+        let next_pass_ok = pass_times
+            .get(pass_idx)
+            .is_none_or(|&next_us| next_us - at_us >= step_us * 0.5);
+        if at_us - last_mark_us >= step_us
+            && total_us - at_us >= step_us * 0.5
+            && next_pass_ok
+            && selected.len() < MAX_PROGRESS_MARKS
+        {
+            selected.push(index);
+            last_mark_us = at_us;
+        }
+    }
+    selected
+}
+
 /// The records of one marking list, in the order the controller runs them.
 /// The mirrors are taken to start at the centre of the field.
+#[cfg(test)]
 pub(super) fn encode_into(
     calls: &[ListCall],
     setup: &ListSetup<'_>,
+    emit: impl FnMut(Vec<u8>),
+) -> Result<(), String> {
+    encode_into_with_checkpoints(calls, setup, &[], emit)
+}
+
+/// Encode a marking list, emitting an extra `completion_mark` right before
+/// each body index listed in `progress_checkpoints` (sorted, distinct, and
+/// positioned at stroke boundaries where the beam is off).
+pub(super) fn encode_into_with_checkpoints(
+    calls: &[ListCall],
+    setup: &ListSetup<'_>,
+    progress_checkpoints: &[usize],
     emit: impl FnMut(Vec<u8>),
 ) -> Result<(), String> {
     let [
@@ -331,7 +463,13 @@ pub(super) fn encode_into(
         on.extend(start_us.to_be_bytes());
         (encoder.emit)(on);
     }
-    for call in body {
+    let mut checkpoints = progress_checkpoints.iter().copied().peekable();
+    for (index, call) in body.iter().enumerate() {
+        if checkpoints.next_if_eq(&index).is_some() {
+            encoder.release_mark(true)?;
+            encoder.release_jump()?;
+            (encoder.emit)(completion_mark());
+        }
         encoder.call(call)?;
     }
     encoder.release_mark(true)?;
@@ -794,5 +932,123 @@ mod tests {
             "Unsupported source mode."
         );
         assert!(encode(&list(&[]), &oscillator(3)).is_ok());
+    }
+
+    #[test]
+    fn progress_checkpoints_are_paced_by_time_bounded_and_only_between_strokes() {
+        let mut calls = vec![
+            ListCall::NSetStartList { slot: 1 },
+            ListCall::NSetLaserPulses {
+                period_us: 50.0,
+                pulse_length_us: 25.0,
+                mopa_width_ns: 100,
+            },
+            ListCall::NSetJumpSpeed {
+                mm_per_second: 2000.0,
+            },
+            ListCall::NSetMarkSpeed {
+                mm_per_second: 100.0,
+            },
+            ListCall::NSetLaserDelays {
+                on_us: 100,
+                off_us: 120,
+            },
+            ListCall::NSetScannerDelays {
+                mark_us: 100,
+                polygon_us: 50,
+            },
+        ];
+        // 20 strokes, each 20 mm at 100 mm/s (~0.2 s each, ~4 s total).
+        for stroke in 0..20 {
+            let y = -5.0 + f64::from(stroke) * 0.5;
+            calls.extend([
+                ListCall::NJumpAbs {
+                    x_mm: -10.0,
+                    y_mm: y,
+                },
+                ListCall::NMarkAbs { x_mm: 0.0, y_mm: y },
+                ListCall::NMarkAbs {
+                    x_mm: 10.0,
+                    y_mm: y,
+                },
+            ]);
+        }
+        calls.extend([
+            ListCall::NJumpAbs {
+                x_mm: 0.0,
+                y_mm: 0.0,
+            },
+            ListCall::NSetEndOfList,
+        ]);
+
+        let planned = plan_progress_checkpoints(&calls);
+        assert!(
+            planned.len() >= 10 && planned.len() <= MAX_PROGRESS_MARKS,
+            "{planned:?}"
+        );
+        let body = &calls[1..calls.len() - 1];
+        for &idx in &planned {
+            // Every checkpoint sits immediately before the next stroke's jump, never mid-stroke.
+            assert!(
+                matches!(body[idx], ListCall::NJumpAbs { .. }),
+                "checkpoint at {idx}: {:?}",
+                body[idx]
+            );
+            assert!(
+                matches!(body[idx - 1], ListCall::NMarkAbs { .. }),
+                "expected mark before checkpoint at {idx}: {:?}",
+                body[idx - 1]
+            );
+        }
+
+        let map = made_up(9, 5.0);
+        let setup = ListSetup {
+            map: &map,
+            mode: 0,
+            delay: BslDelayMode::default(),
+            oscillator_start_us: None,
+        };
+        let mut records = Vec::new();
+        encode_into_with_checkpoints(&calls, &setup, &planned, |record| records.push(record))
+            .unwrap();
+        let mark_positions: Vec<usize> = records
+            .iter()
+            .enumerate()
+            .filter_map(|(i, rec)| (rec == &completion_mark()).then_some(i))
+            .collect();
+        // One mark per planned checkpoint plus the final end-of-list mark.
+        assert_eq!(mark_positions.len(), planned.len() + 1);
+        for &pos in &mark_positions {
+            // Every completion mark follows a completed stroke with laser_off_us (120 = 0x0078).
+            let prev = &records[pos - 1];
+            assert_eq!(&prev[..2], &MARK);
+            assert_eq!(&prev[6..8], &120_u16.to_be_bytes());
+        }
+
+        // A dense 500-stroke job caps checkpoints at MAX_PROGRESS_MARKS.
+        let mut dense = calls[..6].to_vec();
+        for stroke in 0..500 {
+            let y = -10.0 + (f64::from(stroke % 40) * 0.5);
+            dense.extend([
+                ListCall::NJumpAbs {
+                    x_mm: -5.0,
+                    y_mm: y,
+                },
+                ListCall::NMarkAbs { x_mm: 5.0, y_mm: y },
+            ]);
+        }
+        dense.extend([
+            ListCall::NJumpAbs {
+                x_mm: 0.0,
+                y_mm: 0.0,
+            },
+            ListCall::NSetEndOfList,
+        ]);
+        let dense_planned = plan_progress_checkpoints(&dense);
+        assert!(
+            dense_planned.len() >= 80 && dense_planned.len() <= MAX_PROGRESS_MARKS,
+            "dense checkpoint count: {}",
+            dense_planned.len()
+        );
     }
 }

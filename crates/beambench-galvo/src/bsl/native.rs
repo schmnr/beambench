@@ -1649,7 +1649,7 @@ mod usb {
         pause_wanted: &dyn Fn() -> bool,
         on_paused: &dyn Fn(bool),
         on_busy: &dyn Fn(),
-        on_group: &dyn Fn(usize),
+        on_progress: &dyn Fn(usize),
         on_pass: &dyn Fn(usize),
         on_lift: &dyn Fn(i32),
     ) -> Result<JobRun, String> {
@@ -1673,7 +1673,7 @@ mod usb {
                 pause_wanted,
                 on_paused,
                 on_busy,
-                on_group,
+                on_progress,
                 on_pass,
                 on_lift,
                 lift_fault: &lift_fault,

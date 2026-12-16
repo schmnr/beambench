@@ -5797,6 +5797,9 @@ fn run_preflight_for_snapshot(
         match prepared {
             Ok((job, snapshot)) => {
                 let encoded = snapshot.sequence().and_then(|lists| {
+                    if let Some(reason) = snapshot.mopa_oscillator_blocker() {
+                        return Err(ServiceError::invalid_state(reason));
+                    }
                     beambench_galvo::bsl::native::prepare_job(&lists, snapshot.fiber_start_us())
                         .map_err(ServiceError::invalid_state)
                 });

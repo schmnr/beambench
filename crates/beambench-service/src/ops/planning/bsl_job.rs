@@ -530,6 +530,9 @@ pub(in crate::ops) fn check_bsl_job_instructions(
         Ok(format!("Checked the scanner correction, delay mode and list bounds for {groups} galvo job {noun} offline. Planned source order is {order}."))
     });
     let marking_sources = prepared.sequence().and_then(|groups| {
+        if let Some(reason) = prepared.mopa_oscillator_blocker() {
+            return Err(ServiceError::invalid_input(reason));
+        }
         let startup = prepared.fiber_start_us();
         beambench_galvo::bsl::staging::validate_marking_job(&groups, startup)
             .map_err(ServiceError::invalid_input)?;
@@ -1924,5 +1927,115 @@ mod tests {
         };
         append_jump(&mut ops, None, origin, no_wait, &mut remaining).unwrap();
         assert!(matches!(ops[6..], [BslJobStep::JumpAbsolute { .. }]));
+    }
+
+    #[test]
+    fn mopa_preflight_explains_mixed_sources_and_oscillator_blockers() {
+        use beambench_core::{
+            Layer, MaterialTestSettings, OperationType, QualityTestRequest,
+            galvo::{BslSourceSelector, GalvoSource},
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_bsl(temp.path());
+        {
+            let mut area_doc: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&area).unwrap()).unwrap();
+            let red = area_doc["red"].clone();
+            area_doc["blue"] = red;
+            std::fs::write(&area, area_doc.to_string()).unwrap();
+
+            let galvo = profile.galvo.as_mut().unwrap();
+            galvo.g3_source_selector = Some(BslSourceSelector {
+                output_bit: 4,
+                active_high: true,
+            });
+            galvo.sources[0].g3_mo_timing = Some(BslMasterOscillatorTiming {
+                open_us: 8000,
+                close_us: 0,
+                leak_type: Some(0),
+            });
+            galvo.sources.push(GalvoSource {
+                id: "diode".into(),
+                name: "Blue diode".into(),
+                kind: GalvoSourceKind::Diode,
+                default_frequency_khz: 20.0,
+                g3_laser_mode: Some(0),
+                g3_pen_pulses: galvo.sources[0].g3_pen_pulses,
+                pwm_duty_map_percent: Some(std::array::from_fn(|i| (i * 10) as f64)),
+                ..Default::default()
+            });
+        }
+        // Build a mixed fiber + diode job.
+        let fiber_id = profile.galvo.as_ref().unwrap().sources[0].id.clone();
+        let mut fiber_layer = Layer::new_single_entry("Fiber", OperationType::Image);
+        fiber_layer.entries[0].galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+            source_id: Some(fiber_id),
+            ..Default::default()
+        });
+        fiber_layer.entries[0].power_percent = 10.0;
+        let mut diode_layer = Layer::new_single_entry("Diode", OperationType::Image);
+        diode_layer.entries[0].galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+            source_id: Some("diode".into()),
+            ..Default::default()
+        });
+        diode_layer.entries[0].power_percent = 10.0;
+        let (mut project, plan) = depth_plan(
+            &fiber_layer,
+            vec![hatch(&fiber_layer, None), hatch(&diode_layer, None)],
+        );
+        project.layers.push(diode_layer);
+        let (checks, prepared) =
+            check_bsl_job_instructions(&plan, &project, &profile, Some(area.clone())).unwrap();
+        let mixed_err = checks.marking_sources.unwrap_err().message;
+        assert!(mixed_err.contains("cannot mix MOPA fiber"), "{mixed_err}");
+        assert_eq!(
+            prepared.mopa_oscillator_blocker().as_deref(),
+            Some(mixed_err.as_str())
+        );
+
+        // Now check single-source MOPA oscillator configuration blockers.
+        let mut settings = MaterialTestSettings::default();
+        settings.sample_entry.speed_mm_min = 60_000.0;
+        let request = QualityTestRequest::Material(settings);
+        let (plan, project) = crate::ops::quality_test::offline_galvo_test(&request, &profile);
+
+        for (timing, expected_fragment) in [
+            (None, "missing the saved MOPA master oscillator timing"),
+            (
+                Some(BslMasterOscillatorTiming {
+                    open_us: 8000,
+                    close_us: 0,
+                    leak_type: None,
+                }),
+                "missing the saved MOPA leak mode",
+            ),
+            (
+                Some(BslMasterOscillatorTiming {
+                    open_us: 8000,
+                    close_us: 0,
+                    leak_type: Some(1),
+                }),
+                "MOPA leak mode 1",
+            ),
+            (
+                Some(BslMasterOscillatorTiming {
+                    open_us: 65_536,
+                    close_us: 0,
+                    leak_type: Some(0),
+                }),
+                "65535 µs",
+            ),
+        ] {
+            let mut p = profile.clone();
+            p.galvo.as_mut().unwrap().sources[0].g3_mo_timing = timing;
+            let (checks, _) =
+                check_bsl_job_instructions(&plan, &project, &p, Some(area.clone())).unwrap();
+            let err = checks.marking_sources.unwrap_err().message;
+            assert!(
+                err.contains(expected_fragment),
+                "expected '{expected_fragment}' in '{err}'"
+            );
+            assert!(!err.contains("PWM diode group"), "{err}");
+        }
     }
 }

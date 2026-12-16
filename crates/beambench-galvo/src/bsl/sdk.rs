@@ -291,7 +291,7 @@ pub fn run_native_job_at(
     pause_wanted: &dyn Fn() -> bool,
     on_paused: &dyn Fn(bool),
     on_busy: &dyn Fn(),
-    on_group: &dyn Fn(usize),
+    on_progress: &dyn Fn(usize),
     on_pass: &dyn Fn(usize),
     on_lift: &dyn Fn(i32),
 ) -> Result<super::native::JobRun, String> {
@@ -304,7 +304,7 @@ pub fn run_native_job_at(
         pause_wanted,
         on_paused,
         on_busy,
-        on_group,
+        on_progress,
         on_pass,
         on_lift,
     )
