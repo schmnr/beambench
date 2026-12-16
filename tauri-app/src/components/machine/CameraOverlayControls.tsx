@@ -253,6 +253,7 @@ function MaterialThicknessField() {
   // The camera and machine profile the saved thickness belongs to.
   const owner = `${useCameraStore((s) => s.selectedCameraId)}:${useMachineStore((s) => s.activeProfileId)}`;
   const setMaterialThickness = useCameraStore((s) => s.setMaterialThickness);
+  const preview = useCameraStore(selectAlignmentPreview);
   const savedMm = alignment?.pattern_fit?.surface_height_mm ?? 0;
   // The value being typed or stepped, until its save has landed. The stepper
   // arrows repeat quickly, so only the value they stop on is saved.
@@ -283,7 +284,7 @@ function MaterialThicknessField() {
 
   // A laser that focuses by moving its head carries the camera with it, so
   // the top of the material stays where the pattern was. Nothing to type.
-  if (!alignment || alignment.centered_bed_mm) return null;
+  if (preview || !alignment || (alignment.pattern_fit?.constant_working_distance ?? !!alignment.centered_bed_mm)) return null;
   const usable = Boolean(alignment.pattern_fit);
   const shownMm = pendingMm ?? savedMm;
 
@@ -409,10 +410,12 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
   const savedAlignment = alignment ?? overlayState?.alignment ?? null;
   const hasSavedTransform = savedAlignment !== null || savedMapping !== null;
   const workspace = project?.workspace ?? null;
+  const preview = useCameraStore(selectAlignmentPreview);
   const hasDraft = draftOverlayTransform !== null;
-  const canAdjust = controlsEnabled && !!frame && (hasDraft || hasSavedTransform || !!workspace);
-  const canFit = controlsEnabled && !!frame && !!workspace;
-  const canSave = controlsEnabled && !!draftOverlayTransform && (!hasSavedTransform || overlayDraftDirty);
+  const enabled = controlsEnabled && !preview;
+  const canAdjust = enabled && !!frame && (hasDraft || hasSavedTransform || !!workspace);
+  const canFit = enabled && !!frame && !!workspace;
+  const canSave = enabled && !!draftOverlayTransform && (!hasSavedTransform || overlayDraftDirty);
   const showDiscard = !hasSavedTransform && hasDraft;
 
   return (
@@ -450,7 +453,7 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
       {showDiscard && (
         <Button
           fill
-          disabled={!controlsEnabled}
+          disabled={!enabled}
           onClick={() => discardDraftOverlay()}
         >
           {t('panels.machine.camera.discard_preview')}

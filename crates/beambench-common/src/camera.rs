@@ -342,16 +342,25 @@ impl CameraPose {
     /// far above it does on this one. `None` for a height that is negative,
     /// not a number, or within a fifth of the camera's own height of it.
     pub fn raised(&self, height_mm: f64) -> Option<CameraPose> {
+        self.at_material_height(0.0, height_mm)
+    }
+
+    /// This pose was measured on the calibration board. Both thicknesses
+    /// count from the bare bed, so a thinner job moves away from the camera.
+    pub fn at_material_height(&self, board_mm: f64, height_mm: f64) -> Option<CameraPose> {
         let centre_z = self.centre_z_mm();
-        if !height_mm.is_finite()
+        if !board_mm.is_finite()
+            || board_mm < 0.0
+            || !height_mm.is_finite()
             || !centre_z.is_finite()
             || height_mm < 0.0
-            || height_mm >= MAX_SURFACE_HEIGHT_FRACTION * centre_z.abs()
+            || centre_z == 0.0
+            || height_mm >= MAX_SURFACE_HEIGHT_FRACTION * (centre_z.abs() + board_mm)
         {
             return None;
         }
         let r = self.rotation_matrix();
-        let step = height_mm * centre_z.signum();
+        let step = (height_mm - board_mm) * centre_z.signum();
         let mut raised = *self;
         for (row, value) in raised.translation_mm.iter_mut().enumerate() {
             *value += r[row][2] * step;
@@ -425,8 +434,14 @@ pub struct PatternFit {
     pub typical_error_mm: f64,
     pub worst_error_mm: f64,
     pub point_count: u32,
-    /// How far above the pattern's surface the picture correction saved
-    /// beside this fit was solved for. `lens` and `pose` stay as measured.
+    /// Thickness of the board whose top defines the measured pose.
+    #[serde(default, skip_serializing_if = "is_zero_mm")]
+    pub calibration_thickness_mm: f64,
+    /// The camera follows focus, or the bed moves to keep the surface at
+    /// the same distance. Older profiles used the centred-field flag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constant_working_distance: Option<bool>,
+    /// Current material thickness from bare-bed zero. The pose stays as measured.
     #[serde(default, skip_serializing_if = "is_zero_mm")]
     pub surface_height_mm: f64,
 }
@@ -817,6 +832,8 @@ mod tests {
                 typical_error_mm: 0.1,
                 worst_error_mm: 0.4,
                 point_count: 81,
+                calibration_thickness_mm: 0.0,
+                constant_working_distance: None,
                 surface_height_mm: 0.0,
             }),
         };
@@ -825,11 +842,16 @@ mod tests {
         assert!(json.contains("\"kind\":\"fisheye\""));
         // A fit on the pattern's own surface is written as it always was.
         assert!(!json.contains("surface_height_mm"));
+        assert!(!json.contains("calibration_thickness_mm"));
+        assert!(!json.contains("constant_working_distance"));
         let restored: CameraAlignment = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, alignment);
 
         let mut raised = alignment;
-        raised.pattern_fit.as_mut().unwrap().surface_height_mm = 12.5;
+        let fit = raised.pattern_fit.as_mut().unwrap();
+        fit.calibration_thickness_mm = 6.35;
+        fit.constant_working_distance = Some(false);
+        fit.surface_height_mm = 12.5;
         let json = serde_json::to_string(&raised).unwrap();
         assert!(json.contains("\"surface_height_mm\":12.5"));
         let restored: CameraAlignment = serde_json::from_str(&json).unwrap();

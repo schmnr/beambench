@@ -3,9 +3,10 @@
 /// Smallest area, in mm, that can hold a pattern.
 const MIN_AREA_MM: f64 = 60.0;
 
-/// Ring indices that carry a second, inner ring. The set has no rotation or
-/// mirror symmetry, so the pattern's orientation is unambiguous.
-pub(crate) const KEY_INDICES: [(i32, i32); 3] = [(0, 0), (1, 0), (0, 2)];
+/// The first three double rings form the original L for manual picking.
+/// Any three of the six identify exactly one turn, reflection and offset
+/// on the square grid, even without its borders.
+const KEYS: [(i32, i32); 6] = [(0, 0), (1, 0), (0, 2), (-3, -2), (2, -3), (3, 3)];
 
 /// Ring and key inner ring diameters as fractions of the pitch.
 const RING_FRACTION: f64 = 0.4;
@@ -23,6 +24,7 @@ pub struct PatternLayout {
     pub cols: u32,
     pub rows: u32,
     area_mm: (f64, f64),
+    key_count: u8,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -98,7 +100,22 @@ impl PatternLayout {
             cols: odd_count(width_mm, pitch_mm),
             rows: odd_count(height_mm, pitch_mm),
             area_mm: (width_mm, height_mm),
+            key_count: KEYS.len() as u8,
         }
+    }
+
+    /// Restore the references of a saved layer without upgrading its artwork.
+    pub fn with_key_count(mut self, count: u8) -> Option<Self> {
+        match count {
+            3 => self.key_count = 3,
+            6 if self.cols >= 7 && self.rows >= 7 => self.key_count = 6,
+            _ => return None,
+        }
+        Some(self)
+    }
+
+    pub fn keys(&self) -> &'static [(i32, i32)] {
+        &KEYS[..usize::from(self.key_count)]
     }
 
     pub fn rings(&self) -> Vec<PatternRing> {
@@ -113,7 +130,7 @@ impl PatternLayout {
                 rings.push(PatternRing {
                     index: (i, j),
                     center_mm: (cx + i as f64 * self.pitch_mm, cy + j as f64 * self.pitch_mm),
-                    key: KEY_INDICES.contains(&(i, j)),
+                    key: self.keys().contains(&(i, j)),
                 });
             }
         }
@@ -150,7 +167,7 @@ mod tests {
     fn key_rings_are_unique_under_rotation_and_mirroring() {
         type Symmetry = fn((i32, i32)) -> (i32, i32);
         let keys = |f: Symmetry| {
-            let mut v: Vec<_> = KEY_INDICES.iter().map(|&k| f(k)).collect();
+            let mut v: Vec<_> = KEYS.iter().map(|&k| f(k)).collect();
             v.sort();
             v
         };
@@ -174,7 +191,13 @@ mod tests {
             .filter(|r| r.key)
             .map(|r| r.index)
             .collect();
-        assert_eq!(flagged.len(), 3);
+        assert_eq!(flagged.len(), 6);
+        let smallest = PatternLayout::for_area(60., 60.).unwrap();
+        assert_eq!(smallest.rings().iter().filter(|r| r.key).count(), 6);
+        let old = smallest.clone().with_key_count(3).unwrap();
+        assert_eq!(old.keys(), &[(0, 0), (1, 0), (0, 2)]);
+        assert_eq!(old.rings().iter().filter(|r| r.key).count(), 3);
+        assert!(smallest.with_key_count(4).is_none());
     }
 
     #[test]

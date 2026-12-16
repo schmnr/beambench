@@ -677,12 +677,12 @@ describe('Camera alignment parity: Laser a pattern', () => {
     renderDialog(<CameraAlignmentDialog onClose={vi.fn()} />);
     await place();
     click('Line up');
-    expect((await screen.findByRole('alert')).textContent).toBe('Found 60 of 63 rings. Could not identify the three double rings. Check that the whole grid is evenly lit.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Found 60 of 63 rings. The grid orientation is unclear. Check that the whole grid is evenly lit.');
     expect(isPrimary(button('Line up again'))).toBe(true);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
 
     click('Mark rings manually');
-    expect(screen.getByText(/Click the double rings in order/)).toBeInTheDocument();
+    expect(screen.getByText(/Click only the three double rings in the central L/)).toBeInTheDocument();
     expect(screen.getByText('0 of 3 image points picked')).toBeInTheDocument();
     expect(isPrimary(button('Solve'))).toBe(true);
     expect(button('Solve')).toBeDisabled();

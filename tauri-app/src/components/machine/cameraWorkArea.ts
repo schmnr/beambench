@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { cameraWorkAreaPlacement, type CameraWorkAreaPlacement } from '../../canvas/cameraOverlay';
-import { useCameraStore } from '../../stores/cameraStore';
+import { selectAlignmentPreview, useCameraStore } from '../../stores/cameraStore';
 import { useProjectStore } from '../../stores/projectStore';
 
 /**
@@ -9,13 +9,14 @@ import { useProjectStore } from '../../stores/projectStore';
  */
 export function useCameraWorkArea(cameraId?: string): CameraWorkAreaPlacement | null {
   const overlay = useCameraStore((s) => s.overlayState);
+  const preview = useCameraStore(selectAlignmentPreview);
   const alignment = useCameraStore((s) => s.alignment);
   const calibration = useCameraStore((s) => s.calibration);
   const workspace = useProjectStore((s) => s.project?.workspace);
   return useMemo(() => {
     if (cameraId && overlay?.selected_camera_id && overlay.selected_camera_id !== cameraId) return null;
-    return cameraWorkAreaPlacement({ overlay, alignment, calibration, workspace });
-  }, [alignment, calibration, cameraId, overlay, workspace]);
+    return cameraWorkAreaPlacement({ overlay, alignment, calibration, workspace, preview });
+  }, [alignment, calibration, cameraId, overlay, workspace, preview]);
 }
 
 /** True when a picture of this size has the shape the placement was made for. */

@@ -84,6 +84,10 @@ export interface CameraPose {
 
 export interface PatternFit {
   factory_lens?: boolean;
+  /** The pose is measured at the top of this board. Omitted on older line-ups. */
+  calibration_thickness_mm?: number;
+  /** Older line-ups default to constant distance on centred-field machines. */
+  constant_working_distance?: boolean;
   lens: LensModel;
   pose: CameraPose;
   /**
@@ -132,7 +136,8 @@ export interface CameraPatternPlaced {
 export type PatternPixel = [number, number];
 export type PatternSolution =
   | { alignment: CameraAlignment; pixels: PatternPixel[] }
-  | { found: number; total: number; centre: PatternPixel | null };
+  // A cropped grid may allow manual marks without a reliable zoom target.
+  | { found: number; total: number; centre: PatternPixel | null; can_mark?: boolean };
 
 export interface CameraFrameHandle {
   handle_id: string;

@@ -332,20 +332,22 @@ export interface CameraWorkAreaPlacement {
  * The placement the canvas uses for the saved camera alignment, or null when
  * the camera has no saved placement or there is no work area.
  */
-export function cameraWorkAreaPlacement({ overlay, alignment, calibration, workspace }: {
+export function cameraWorkAreaPlacement({ overlay, alignment, calibration, workspace, preview }: {
+  preview?: CameraAlignment | null;
   overlay: CameraOverlayState | null;
   alignment: CameraAlignment | null;
   calibration: CameraCalibration | null;
   workspace: { bed_width_mm: number; bed_height_mm: number } | null | undefined;
 }): CameraWorkAreaPlacement | null {
-  const savedAlignment = overlay?.alignment ?? alignment;
+  const savedAlignment = preview ?? overlay?.alignment ?? alignment;
   const saved = savedAlignment ?? overlay?.calibration ?? calibration;
   if (!saved?.transform || !workspace || workspace.bed_width_mm <= 0 || workspace.bed_height_mm <= 0) return null;
   const sourceWidthPx = saved.image_width_px ?? overlay?.frame?.width_px;
   const sourceHeightPx = saved.image_height_px ?? overlay?.frame?.height_px;
   if (!sourceWidthPx || !sourceHeightPx) return null;
   const warp = savedAlignment?.image_warp ?? null;
-  const offset = cameraBedOffset(overlay?.centered_bed_mm ?? savedAlignment?.centered_bed_mm, workspace);
+  const field = preview ? preview.centered_bed_mm : overlay?.centered_bed_mm ?? savedAlignment?.centered_bed_mm;
+  const offset = cameraBedOffset(field, workspace);
   return {
     sourceWidthPx,
     sourceHeightPx,

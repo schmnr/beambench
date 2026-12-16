@@ -776,6 +776,9 @@ pub struct Layer {
 /// What the camera line-up needs to number the rings of a placed pattern.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PatternLayoutTag {
+    /// Older layers omit this field and carry the original three double rings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_count: Option<u8>,
     pub pitch_mm: f64,
     pub cols: u32,
     pub rows: u32,

@@ -2,11 +2,24 @@
 
 ## Unreleased
 
-- Camera pattern alignment can now recover a hidden center ring from the
-  other two double rings. On the Gweike G3, it can keep the factory lens
-  correction when the pattern alone gives an unstable result.
-- The canvas previews the new camera alignment before saving. Manual setup
-  uses the outer ring centers of an axis-aligned camera pattern when present.
+## 0.2.54
+
+- New camera patterns have six double rings. Any three can identify the
+  grid when other marks are hidden. Existing three-ring patterns still
+  work, and manual alignment uses the same central L on either pattern.
+  When several edges are cropped, the first click can identify the center.
+  If the click order is wrong, you can retry on the same photo.
+- Fixed cameras can now account for the calibration board thickness in
+  inches or millimeters. Saving sets the overlay to the bare bed. Cameras
+  that stay the same distance from the focused surface skip this correction.
+- Pattern alignment can recover a partially or fully hidden center ring
+  or a missing border row or column when the remaining marks identify one
+  orientation. A calibrated pinhole camera keeps its lens type. On the
+  Gweike G3, Beam Bench can keep the factory lens correction if the pattern
+  alone gives an unstable result.
+- The canvas and camera panel preview the new alignment before saving.
+  Overlay adjustments pause during verification. Manual setup uses the
+  actual ring centers of an axis-aligned camera pattern when present.
 - BSL galvo jobs now report live hardware-confirmed progress during a run
   instead of staying at 0% until completion, using time-paced checkpoints
   inserted between strokes while the beam is off.

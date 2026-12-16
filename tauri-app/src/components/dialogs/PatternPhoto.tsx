@@ -36,14 +36,17 @@ function ReferenceDiagram({ next }: { next: number }) {
 /** Keep clicks and overlays in original camera pixels, independent of the saved warp. */
 export function PatternPhoto({ frame, pixels, centre, busy, onPick }: Props) {
   const { t } = useTranslation();
-  const [detail, setDetail] = useState(true);
+  // Without a reliable grid centre, start with the whole photo and
+  // let the first manual click provide the target for optional zoom.
+  const [detail, setDetail] = useState(Boolean(centre));
+  const target = centre ?? pixels[0];
   const { width_px: w, height_px: h } = frame;
   if (!(w > 0 && h > 0)) return null;
-  const scale = centre && detail ? 4 : 1;
+  const scale = target && detail ? 4 : 1;
   const width = w / scale;
   const height = h / scale;
-  const left = Math.max(0, Math.min(w - width, (centre?.[0] ?? 0) - width / 2));
-  const top = Math.max(0, Math.min(h - height, (centre?.[1] ?? 0) - height / 2));
+  const left = Math.max(0, Math.min(w - width, (target?.[0] ?? 0) - width / 2));
+  const top = Math.max(0, Math.min(h - height, (target?.[1] ?? 0) - height / 2));
   const next = Math.min(3, pixels.length + 1);
   const photo = (
     <svg viewBox={[left, top, width, height].join(' ')} className="block w-full rounded-bb-control" aria-hidden="true">
@@ -78,9 +81,11 @@ export function PatternPhoto({ frame, pixels, centre, busy, onPick }: Props) {
         <ReferenceDiagram next={pixels.length + 1} />
         <p>{t('dialog.camera_alignment.mark_order')}</p>
         <p aria-live="polite" className="text-bb-accent">{t('dialog.camera_alignment.picked_progress', { picked: pixels.length, total: 3 })}</p>
-        <Button onClick={() => setDetail(!detail)}>
-          {t(detail ? 'status.zoom_out' : 'status.zoom_in')}
-        </Button>
+        {target && (
+          <Button onClick={() => setDetail(!detail)}>
+            {t(detail ? 'status.zoom_out' : 'status.zoom_in')}
+          </Button>
+        )}
       </div>
     </div>
   );

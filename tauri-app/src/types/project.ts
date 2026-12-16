@@ -299,6 +299,8 @@ export interface Layer {
 
 /** What the camera line-up needs to number a placed pattern's rings. */
 export interface PatternLayoutTag {
+  /** Absent on the original three-key layout. */
+  key_count?: number;
   pitch_mm: number;
   cols: number;
   rows: number;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CameraCalibrationDialog } from '../CameraCalibrationDialog';
 import {
   CameraAlignmentDialog,
@@ -330,6 +330,10 @@ describe('CameraAlignmentDialog', () => {
         bounds: { min: { x: x - 1.6, y: y - 1.6 }, max: { x: x + 1.6, y: y + 1.6 } },
       });
     });
+    // The inner ring is within a micron but across a rounding boundary.
+    objects.push({ ...objects[180], id: 'inner', bounds: {
+      min: { x: 94.20051, y: 94.2 }, max: { x: 95.80051, y: 95.8 },
+    } });
     useProjectStore.setState({ project: makeProject({
       layers: [layer], objects, workspace: { bed_width_mm: 190, bed_height_mm: 190, origin: 'top_left' },
     }) });
@@ -690,6 +694,44 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
   const modeNames = () => within(screen.getByRole('radiogroup', { name: 'How to line up' }))
     .getAllByRole('radio').map((radio) => radio.textContent);
   const placedText = /The pattern is on the canvas as the Camera pattern layer/;
+  async function waitForLineUp() {
+    // The placement notice can appear while the before photo is pending.
+    await screen.findByText(placedText);
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Line up' }).disabled).toBe(false));
+  }
+
+  it('retries misordered picks on the same cropped photo without a zoom target', async () => {
+    const { solvePattern, captureFrame } = setUpCamera();
+    const cropped = { found: 35, total: 63, centre: null, can_mark: true };
+    solvePattern.mockResolvedValueOnce(cropped).mockResolvedValueOnce(cropped);
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    click('Place pattern');
+    await waitForLineUp();
+    click('Line up');
+    await screen.findByRole('alert');
+    click('Mark rings manually');
+    const pick = (n: number, x: number, y: number) => {
+      const photo = screen.getByRole('button', { name: 'Point ' + n });
+      photo.getBoundingClientRect = () => ({ left: 0, top: 0, width: 320, height: 240 } as DOMRect);
+      fireEvent.click(photo, { clientX: x, clientY: y, detail: 1 });
+    };
+    pick(1, 100, 120);
+    pick(2, 100, 160);
+    pick(3, 120, 120);
+    click('Solve');
+    await screen.findByText(/Check the order/);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Solve' }).disabled).toBe(true);
+    pick(1, 100, 120);
+    pick(2, 120, 120);
+    pick(3, 100, 160);
+    click('Solve');
+    await screen.findByText(/^Lined up from/);
+    expect(captureFrame).toHaveBeenCalledTimes(2);
+    expect(solvePattern).toHaveBeenLastCalledWith('frame-after', 'frame-before', 'cam-1',
+      [[400, 480], [480, 480], [400, 640]]);
+  });
+
   it('offers Line up after manual marks lose the grid centre', async () => {
     const { solvePattern } = setUpCamera();
     solvePattern
@@ -698,7 +740,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
     click('Place pattern');
-    await screen.findByText(placedText);
+    await waitForLineUp();
     click('Line up');
     await screen.findByRole('alert');
     click('Mark rings manually');
@@ -716,7 +758,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
 
   async function placeAndLineUp() {
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
-    await screen.findByText(placedText);
+    await waitForLineUp();
     fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
     await screen.findByText(/^Lined up from/);
   }
@@ -758,7 +800,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect((screen.getByLabelText('Width (in)') as HTMLInputElement).value).toBe('6.6929');
     fireEvent.change(screen.getByLabelText('Width (in)'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
-    await screen.findByText(placedText);
+    await waitForLineUp();
     expect(placePattern.mock.calls[0][0]).toBeCloseTo(127);
     expect(placePattern.mock.calls[0][1]).toBeCloseTo(170);
   });
@@ -791,7 +833,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     const focusReminder = screen.getByText(/Focus the laser on the surface of the material before placing the pattern/);
     expect(focusReminder.closest('details')?.open).toBe(true);
     click('Place pattern');
-    await screen.findByText(placedText);
+    await waitForLineUp();
     expect(screen.getByText(/Burn$/).getAttribute('aria-current')).toBe('step');
     first.unmount();
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
@@ -833,7 +875,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
     click('Place pattern');
-    await screen.findByText(placedText);
+    await waitForLineUp();
     click('Line up');
     await screen.findByRole('alert');
     expect(screen.queryByText(/positioning dots/)).toBeNull();
@@ -864,6 +906,54 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(saveAlignment).not.toHaveBeenCalled();
   });
 
+  it('saves the typed board thickness without requiring a blur before Save', async () => {
+    const { saveAlignment } = setUpCamera();
+    useAppStore.setState({ settings: { display_unit: 'inches' } as AppSettings });
+    const onClose = vi.fn();
+    render(<CameraAlignmentDialog onClose={onClose} />);
+    await placeAndLineUp();
+    const input = screen.getByLabelText('Calibration board thickness (in)');
+    input.focus();
+    fireEvent.change(input, { target: { value: '0.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(saveAlignment).toHaveBeenCalledWith({
+      ...patternAlignment, pattern_fit: { ...patternAlignment.pattern_fit, calibration_thickness_mm: 12.7 },
+    });
+  });
+
+  it('keeps verification on the board and saves its thickness in mm across unit changes', async () => {
+    const { saveAlignment } = setUpCamera();
+    useAppStore.setState({ settings: { display_unit: 'inches' } as AppSettings });
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    await placeAndLineUp();
+    const input = screen.getByLabelText('Calibration board thickness (in)');
+    fireEvent.change(input, { target: { value: '0.5' } });
+    fireEvent.blur(input);
+    act(() => useAppStore.setState({ settings: { display_unit: 'mm' } as AppSettings }));
+    expect(screen.getByLabelText<HTMLInputElement>('Calibration board thickness (mm)').value).toBe('12.7');
+    expect(useCameraStore.getState().alignmentPreview?.alignment).toEqual(patternAlignment);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveAlignment).toHaveBeenCalledWith({
+      ...patternAlignment, pattern_fit: { ...patternAlignment.pattern_fit, calibration_thickness_mm: 12.7 },
+    }));
+  });
+
+  it('ignores the board field when the camera keeps its distance during focus', async () => {
+    const { saveAlignment } = setUpCamera();
+    render(<CameraAlignmentDialog onClose={vi.fn()} />);
+    await placeAndLineUp();
+    const input = screen.getByLabelText('Calibration board thickness (mm)');
+    fireEvent.change(input, { target: { value: '6.35' } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByLabelText(/Camera stays the same distance/));
+    expect(screen.queryByLabelText(/Calibration board thickness/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saveAlignment).toHaveBeenCalledWith({
+      ...patternAlignment, pattern_fit: { ...patternAlignment.pattern_fit, constant_working_distance: true },
+    }));
+  });
+
   it('shows errors in mm with two decimals', async () => {
     setUpCamera();
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
@@ -878,6 +968,9 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     await placeAndLineUp();
     expect(useCameraStore.getState().measuredArea).toEqual([12, 18, 360, 250]);
     expect(useCameraStore.getState().measuredAreaField).toEqual([170, 170]);
+    expect(screen.queryByLabelText(/Calibration board thickness/)).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Camera stays the same distance/));
+    expect(screen.getByLabelText('Calibration board thickness (mm)')).toBeTruthy();
   });
 
   it('saves the pattern alignment with the existing save call', async () => {
@@ -966,8 +1059,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     solvePattern.mockReturnValue(new Promise((resolve) => { finish = (alignment) => resolve({ alignment, pixels: [] }); }));
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
-    await screen.findByText(placedText);
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Line up' }).disabled).toBe(false));
+    await waitForLineUp();
     expect(screen.queryByText('Lining up…')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
@@ -984,7 +1076,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     placePattern.mockResolvedValue({ ...placed, notice });
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
-    await screen.findByText(placedText);
+    await waitForLineUp();
     expect(screen.getByText(notice)).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: 'Line up' })).toBeTruthy();
@@ -997,7 +1089,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
-    await screen.findByText(placedText);
+    await waitForLineUp();
     fireEvent.click(screen.getByRole('button', { name: 'Line up' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe(message);
@@ -1053,8 +1145,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     expect(screen.getByText(/Focus the laser on the surface/).closest('details')?.open).toBe(true);
     fireEvent.change(screen.getByLabelText('Width (mm)'), { target: { value: '200' } });
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
-    await screen.findByText(placedText);
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Line up' }).disabled).toBe(false));
+    await waitForLineUp();
     first.unmount();
 
     // The user burns the pattern from Laser Control, then opens the dialog again.
@@ -1117,7 +1208,7 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     render(<CameraAlignmentDialog onClose={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Place pattern' }).className).toContain('bg-bb-accent');
     fireEvent.click(screen.getByRole('button', { name: 'Place pattern' }));
-    await screen.findByText(placedText);
+    await waitForLineUp();
     expect(screen.getAllByRole('button', { name: 'Close' }).some((button) => button.className.includes('bg-bb-accent'))).toBe(true);
     expect(screen.getByRole('button', { name: 'Line up' }).className).not.toContain('bg-bb-accent');
     expect(screen.getByRole('button', { name: 'Place pattern' }).className).not.toContain('bg-bb-accent');

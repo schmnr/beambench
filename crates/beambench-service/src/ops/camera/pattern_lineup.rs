@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use beambench_camera::camera_fit::{FIT_FAILED, PointPair, fit_camera};
 use beambench_camera::pattern::PatternLayout;
 use beambench_camera::pattern_alignment::alignment_from_fit;
-use beambench_camera::pattern_detect::{PatternDetectError, ReferenceMarks, detect_with_marks};
+use beambench_camera::pattern_detect::{
+    MIN_NUMBERED_RINGS, PatternDetectError, ReferenceMarks, detect_with_marks,
+};
 use beambench_common::camera::{LensModel, bed_point_from_pixel, project_bed_point};
 use beambench_common::{Bounds, CameraAlignment, Point2D, StartFromMode};
 use beambench_core::object::{ObjectData, ShapeKind};
@@ -115,6 +117,7 @@ pub fn place_camera_pattern(
         .map_or(0, |project| project.layers.len());
     let mut layer = default_new_layer(layer_count, LAYER_NAME, OperationType::Line, galvo);
     layer.camera_pattern = Some(PatternLayoutTag {
+        key_count: Some(layout.keys().len() as u8),
         pitch_mm: layout.pitch_mm,
         cols: layout.cols,
         rows: layout.rows,
@@ -276,6 +279,7 @@ pub enum PatternSolution {
     Unoriented {
         found: usize,
         total: u32,
+        can_mark: bool,
         centre: Option<(u32, u32)>,
     },
 }
@@ -340,11 +344,14 @@ pub fn solve_pattern_alignment(
         (workspace, (0.0, 0.0))
     };
     let size = after.dimensions();
-    let start_lens = if bsl {
+    let (start_lens, follows_focus) = if bsl {
         let device = super::ensure_device(ctx, &camera_id)?;
-        super::bsl_lens::for_capture(&profile, &camera_id, &device.display_name, size)?
+        (
+            super::bsl_lens::for_capture(&profile, &camera_id, &device.display_name, size)?,
+            device.display_name == super::bsl_lens::FACTORY_CAMERA,
+        )
     } else {
-        None
+        (None, false)
     };
     let solve = |reference: Option<&GrayImage>| {
         let found = match detect_with_marks(&after, reference, &layout, marks) {
@@ -353,6 +360,7 @@ pub fn solve_pattern_alignment(
                 return Ok(PatternSolution::Unoriented {
                     found,
                     total: layout.rows * layout.cols,
+                    can_mark: found >= MIN_NUMBERED_RINGS,
                     centre,
                 });
             }
@@ -385,6 +393,7 @@ pub fn solve_pattern_alignment(
         if bsl {
             alignment.centered_bed_mm = Some([frame.0, frame.1]);
             if let Some(model) = alignment.pattern_fit.as_mut() {
+                model.constant_working_distance = Some(follows_focus);
                 model.factory_lens = start_lens.map(LensModel::Pinhole) == Some(fit.lens);
             }
         }
@@ -504,7 +513,9 @@ fn rings_on_canvas(project: &Project) -> ServiceResult<(PatternLayout, RingPosit
         return Err(edited());
     }
     let tag = layer.camera_pattern.ok_or_else(edited)?;
-    let layout = PatternLayout::from_grid(tag.pitch_mm, tag.cols, tag.rows).ok_or_else(edited)?;
+    let layout = PatternLayout::from_grid(tag.pitch_mm, tag.cols, tag.rows)
+        .and_then(|grid| grid.with_key_count(tag.key_count.unwrap_or(3)))
+        .ok_or_else(edited)?;
     let pitch = layout.pitch_mm;
     let matches = |value: f64, expected: f64| (value - expected).abs() <= SIZE_TOLERANCE * expected;
 
@@ -538,7 +549,7 @@ fn rings_on_canvas(project: &Project) -> ServiceResult<(PatternLayout, RingPosit
             return Err(edited());
         }
     }
-    let key_count = layout.rings().iter().filter(|ring| ring.key).count();
+    let key_count = layout.keys().len();
     if outer.len() != (layout.cols * layout.rows) as usize || inner.len() != key_count {
         return Err(edited());
     }
@@ -589,6 +600,15 @@ fn rings_on_canvas(project: &Project) -> ServiceResult<(PatternLayout, RingPosit
         {
             return Err(edited());
         }
+    }
+    // A correct count and central L alone cannot rule out a misplaced
+    // backup ring. Each expected key must have its own inner circle.
+    if !layout
+        .keys()
+        .iter()
+        .all(|index| rings.get(index).is_some_and(|ring| keys.contains(ring)))
+    {
+        return Err(edited());
     }
     Ok((layout, rings))
 }
@@ -826,7 +846,10 @@ mod tests {
 
     fn layout_of(project: &Project) -> PatternLayout {
         let tag = pattern_layer(project).camera_pattern.unwrap();
-        PatternLayout::from_grid(tag.pitch_mm, tag.cols, tag.rows).unwrap()
+        PatternLayout::from_grid(tag.pitch_mm, tag.cols, tag.rows)
+            .unwrap()
+            .with_key_count(tag.key_count.unwrap_or(3))
+            .unwrap()
     }
 
     /// Canvas centres of the outer circles, the keys' found by their inner circle.
@@ -1073,7 +1096,8 @@ mod tests {
         assert_eq!(entry.speed_mm_min, fresh.primary_entry().speed_mm_min);
 
         let circles = circles(&project);
-        assert_eq!(circles.len(), 13 * 9 + 3);
+        assert_eq!(tag.key_count, Some(6));
+        assert_eq!(circles.len(), 13 * 9 + 6);
         let outer: Vec<_> = circles
             .iter()
             .filter(|(_, d)| (d - 6.4).abs() < 1e-6)
@@ -1082,7 +1106,7 @@ mod tests {
             .iter()
             .filter(|(_, d)| (d - 3.2).abs() < 1e-6)
             .collect();
-        assert_eq!((outer.len(), inner.len()), (13 * 9, 3));
+        assert_eq!((outer.len(), inner.len()), (13 * 9, 6));
         for (centre, _) in &inner {
             assert!(
                 outer
@@ -1121,7 +1145,7 @@ mod tests {
             ),
             (320.0, 240.0)
         );
-        assert_eq!(circles(&project).len(), 13 * 9 + 3);
+        assert_eq!(circles(&project).len(), 13 * 9 + 6);
     }
 
     #[test]
@@ -1242,6 +1266,7 @@ mod tests {
         assert!(worst < 0.25, "{worst}");
         // Field coordinates, centred on the work area as the outline line-up does.
         assert_eq!(alignment.centered_bed_mm, Some([170.0, 170.0]));
+        assert_eq!(fit.constant_working_distance, Some(true));
         let [x, y, w, h] = fit.measured_area_mm;
         assert!(x >= 0.0 && y >= 0.0 && x + w <= 170.0 && y + h <= 170.0);
         assert!(((x + w / 2.0) - 85.0).abs() < 1e-9 && ((y + h / 2.0) - 85.0).abs() < 1e-9);
@@ -1445,6 +1470,66 @@ mod tests {
         let restored = project(&bench.ctx);
         assert_eq!(restored.layers, with_pattern.layers);
         assert_eq!(restored.objects, with_pattern.objects);
+    }
+
+    #[test]
+    fn reopens_and_solves_an_original_three_key_project_without_upgrading_it() {
+        let bench = gantry();
+        let placed = place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+        let mut old = project(&bench.ctx);
+        let layout = layout_of(&old);
+        let (_, positions) = rings_on_canvas(&old).unwrap();
+        // Recreate a pre-six-key layer, with only the central L.
+        old.objects.retain(|object| {
+            let b = object.bounds;
+            let centre = ((b.min.x + b.max.x) / 2., (b.min.y + b.max.y) / 2.);
+            object.layer_id != placed.layer_id
+                || (b.width() - layout.key_inner_diameter_mm).abs() > 0.01
+                || layout.keys()[..3].iter().any(|index| {
+                    let (x, y) = positions[index];
+                    (x - centre.0).hypot(y - centre.1) < 0.01
+                })
+        });
+        assert_eq!(key_centres(&old).len(), 3);
+        // Losing the backups from a tagged six-key layer is an edit.
+        assert_eq!(rings_on_canvas(&old).unwrap_err().message, PATTERN_EDITED);
+        old.layers
+            .iter_mut()
+            .find_map(|l| l.camera_pattern.as_mut())
+            .unwrap()
+            .key_count = None;
+        let json = serde_json::to_string(&old).unwrap();
+        assert!(!json.contains("key_count"));
+        let bytes = beambench_project::persistence::save_project_to_bytes(&old).unwrap();
+        let loaded = beambench_project::persistence::load_project_from_bytes(&bytes).unwrap();
+        assert_eq!(rings_on_canvas(&loaded).unwrap().0.keys().len(), 3);
+        *bench.ctx.project.lock().unwrap() = Some(loaded);
+        let alignment = line_up(&bench, CAMERA).unwrap();
+        assert!(worst_overlay_error(&bench, &alignment) < 0.25);
+    }
+
+    #[test]
+    fn rejects_a_backup_ring_moved_to_another_grid_cell() {
+        let bench = gantry();
+        place_camera_pattern(&bench.ctx, None, 220.0, 150.0).unwrap();
+        let mut edited = project(&bench.ctx);
+        let (layout, positions) = rings_on_canvas(&edited).unwrap();
+        let (x, y) = positions[&layout.keys()[3]];
+        let backup = edited
+            .objects
+            .iter_mut()
+            .find(|o| {
+                let b = o.bounds;
+                (b.width() - layout.key_inner_diameter_mm).abs() < 0.01
+                    && (x - (b.min.x + b.max.x) / 2.).hypot(y - (b.min.y + b.max.y) / 2.) < 0.01
+            })
+            .unwrap();
+        backup.bounds.min.x += layout.pitch_mm;
+        backup.bounds.max.x += layout.pitch_mm;
+        assert_eq!(
+            rings_on_canvas(&edited).unwrap_err().message,
+            PATTERN_EDITED
+        );
     }
 
     #[test]

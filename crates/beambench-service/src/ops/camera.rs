@@ -1224,6 +1224,14 @@ pub fn save_camera_alignment(
         alignment.image_width_px = Some(width_px);
         alignment.image_height_px = Some(height_px);
     }
+    // Verify shows the board. Save the fixed camera at bare-bed zero in
+    // one operation, with the original measurement available for later jobs.
+    if alignment.source == CameraAlignmentSource::Pattern
+        && let Some(fit) = alignment.pattern_fit.as_ref()
+        && fit.calibration_thickness_mm != 0.0
+    {
+        alignment = redraw_pattern(ctx, &profile, &alignment, fit.surface_height_mm)?;
+    }
     validate_camera_alignment(&alignment)?;
     store_alignment(ctx, &profile, &camera_id, alignment)
 }
@@ -1306,6 +1314,18 @@ pub fn set_camera_material_thickness(
         .as_ref()
         .filter(|alignment| alignment.pattern_fit.is_some())
         .ok_or_else(|| ServiceError::invalid_state(THICKNESS_NEEDS_PATTERN))?;
+    let alignment = redraw_pattern(ctx, &profile, saved, thickness_mm)?;
+    validate_camera_alignment(&alignment)
+        .map_err(|_| ServiceError::invalid_input(THICKNESS_TOO_THICK))?;
+    store_alignment(ctx, &profile, &camera_id, alignment)
+}
+
+fn redraw_pattern(
+    ctx: &ServiceContext,
+    profile: &beambench_core::MachineProfile,
+    saved: &CameraAlignment,
+    thickness_mm: f64,
+) -> ServiceResult<CameraAlignment> {
     // The line-up was solved in the field on a centred-field laser, and in
     // the work area on any other. A drawing opened since may be smaller than
     // the area the pattern covered, so never solve in less than that.
@@ -1331,15 +1351,12 @@ pub fn set_camera_material_thickness(
         .map_or(workspace, |[x, y, width, height]| {
             (workspace.0.max(x + width), workspace.1.max(y + height))
         });
-    let alignment =
-        camera_backend::pattern_alignment::alignment_at_height(saved, thickness_mm, workspace)
-            .map_err(|reason| {
-                tracing::warn!(thickness_mm, %reason, "Camera material thickness refused");
-                ServiceError::invalid_input(THICKNESS_TOO_THICK)
-            })?;
-    validate_camera_alignment(&alignment)
-        .map_err(|_| ServiceError::invalid_input(THICKNESS_TOO_THICK))?;
-    store_alignment(ctx, &profile, &camera_id, alignment)
+    camera_backend::pattern_alignment::alignment_at_height(saved, thickness_mm, workspace).map_err(
+        |reason| {
+            tracing::warn!(thickness_mm, %reason, "Camera material thickness refused");
+            ServiceError::invalid_input(THICKNESS_TOO_THICK)
+        },
+    )
 }
 
 pub fn reset_camera_alignment(
@@ -2181,6 +2198,35 @@ mod tests {
         let area = [bed.0 * 0.25, bed.1 * 0.25, bed.0 * 0.5, bed.1 * 0.5];
         camera_backend::pattern_alignment::alignment_from_fit(&fit, area, 81, (640, 480), bed)
             .unwrap()
+    }
+
+    #[test]
+    fn material_thickness_starts_at_the_bare_bed_and_respects_the_camera_mount() {
+        let ctx = ctx_with_active_profile();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        let mut board = pattern_alignment(&ctx);
+        board.pattern_fit.as_mut().unwrap().calibration_thickness_mm = 12.7;
+        let zero = save_camera_alignment(&ctx, None, board.clone()).unwrap();
+        assert_ne!(zero.image_warp, board.image_warp);
+        assert_eq!(zero.pattern_fit, board.pattern_fit);
+        assert_eq!(get_camera_alignment(&ctx).unwrap(), Some(zero.clone()));
+        let original = set_camera_material_thickness(&ctx, 12.7).unwrap();
+        assert_eq!(original.image_warp, board.image_warp);
+        assert_eq!(set_camera_material_thickness(&ctx, 0.0).unwrap(), zero);
+        board
+            .pattern_fit
+            .as_mut()
+            .unwrap()
+            .constant_working_distance = Some(true);
+        assert!(save_camera_alignment(&ctx, None, board.clone()).is_err());
+        assert_eq!(get_camera_alignment(&ctx).unwrap(), Some(zero));
+        board.pattern_fit.as_mut().unwrap().calibration_thickness_mm = 0.0;
+        assert_eq!(
+            save_camera_alignment(&ctx, None, board.clone()).unwrap(),
+            board
+        );
+        assert!(set_camera_material_thickness(&ctx, 6.35).is_err());
+        assert_eq!(get_camera_alignment(&ctx).unwrap(), Some(board));
     }
 
     #[test]

@@ -277,6 +277,14 @@ describe('CameraOverlayControls', () => {
     expect(screen.getByText('Fit to Bed')).toBeDefined();
     expect(screen.getByText('Save Alignment')).toBeDefined();
     expect(screen.getByText('Discard Preview')).toBeDefined();
+    act(() => useCameraStore.setState({
+      alignmentPreview: { frameId: frame.handle_id, alignment: manualAlignment },
+    }));
+    for (const name of ['Adjust Overlay', 'Fit to Bed', 'Save Alignment', 'Discard Preview']) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+    }
+    act(() => useCameraStore.setState({ alignmentPreview: null }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Adjust Overlay' }).disabled).toBe(false);
 
     act(() => {
       useCameraStore.setState({
@@ -403,6 +411,20 @@ describe('Material thickness', () => {
     expect(screen.queryByRole('spinbutton')).toBeNull();
   });
 
+  it('uses the camera distance setting independently of the field origin', () => {
+    const alignment = patternAlignment();
+    act(() => useCameraStore.setState({ alignment: {
+      ...alignment, centered_bed_mm: [110, 110],
+      pattern_fit: { ...alignment.pattern_fit, constant_working_distance: false },
+    } as never }));
+    render(<CameraOverlayControls />);
+    expect(screen.getByRole('spinbutton')).toBeTruthy();
+    act(() => useCameraStore.setState({ alignment: {
+      ...alignment, pattern_fit: { ...alignment.pattern_fit, constant_working_distance: true },
+    } as never }));
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+  });
+
   it('shows the saved thickness and says it is an estimate', () => {
     const setMaterialThickness = vi.fn().mockResolvedValue(true);
     act(() => useCameraStore.setState({ alignment: patternAlignment(12.5) as never, setMaterialThickness }));
@@ -430,11 +452,18 @@ describe('CameraStillPreview', () => {
       alignment: { ...manualAlignment, image_width_px: 100, image_height_px: 50 },
     } });
     render(<CameraStillPreview frame={frame} />);
-    fireEvent.load(screen.getByRole('img', { hidden: true, name: 'Latest camera capture' }));
+    const photo = screen.getByRole('img', { hidden: true, name: 'Latest camera capture' });
+    Object.defineProperties(photo, { complete: { value: true }, naturalWidth: { value: 100 } });
+    fireEvent.load(photo);
     const picture = screen.getByRole('img', { name: 'Latest camera capture' }) as HTMLCanvasElement;
     expect(picture.tagName).toBe('CANVAS');
     expect(picture.width / picture.height).toBeCloseTo(2);
     expect(drawImage.mock.calls[0].slice(1)).toEqual([0, 0, 100, 50]);
+    act(() => useCameraStore.setState({ alignmentPreview: {
+      frameId: frame.handle_id,
+      alignment: { ...manualAlignment, transform: { ...manualAlignment.transform, translation_x: 42 } },
+    } }));
+    expect(context.translate).toHaveBeenCalledWith(42, 0);
     vi.restoreAllMocks();
   });
 

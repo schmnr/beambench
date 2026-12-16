@@ -39,9 +39,12 @@ and where the camera sits, and tells you how accurate the result is.
    The result shows the number of rings used, typical and worst errors,
    and the lens correction applied. Fisheye measurement is experimental.
    Outside the measured area the picture is estimated.
-8. Select **Save**, or **Line up again** to take a new picture and try once
-   more. You do not need to place the pattern again: while the Camera pattern
-   layer is on the canvas, **Line up** is offered, even after a restart.
+8. Check whether the camera stays the same distance from the surface when
+   focusing. For a fixed camera over a stationary bed, leave this off and
+   enter the measured **Calibration board thickness** in your selected units.
+9. Select **Save**, or **Line up again** to take a new picture and try once
+   more. While the Camera pattern layer is on the canvas, **Line up** is
+   available even after a restart.
 
 When you save, Beam Bench removes the Camera pattern layer from the canvas, so
 it does not burn with your next design. **Undo** brings it back. A dashed
@@ -56,43 +59,67 @@ estimate of lens distortion at the edges. In that case Beam Bench can keep
 the factory lens correction and use the rings to measure the camera's
 position and angle. **Factory lens correction applied** identifies this result.
 
-#### If the three double rings are hard to see
+#### How Beam Bench reads the double rings
 
-If the center is obscured but the grid spans the full pattern, Beam Bench
-can use the two other double rings to determine which way the grid faces.
-It asks for help if more than one orientation fits.
+New patterns have six double rings. Three form a small L in the center
+and three sit farther out. Any three clear double rings can identify the
+orientation, even if the camera crops the edges. If competing matches are
+too close, Beam Bench asks for help.
+
+Older projects keep the original three double rings. Open the project
+with its **Camera pattern** layer and use **Line up** to reuse the board.
+You do not need to place or burn a new pattern.
+
+On an older pattern, if glare hides the center, Beam Bench can use the other
+two double rings to determine which way the grid faces. It can also check
+both possible positions when an outside row or column is missing. If more
+than one orientation fits, it asks for help.
 
 Keep the sheet in place. Check that the entire grid is visible and evenly
 lit. **Line up again** takes a fresh picture without another burn.
 
-If Beam Bench finds enough of the grid, **Mark rings manually** opens a
-close-up of the same picture. The three double rings form an L, which may be
-turned or mirrored. Click the corner first, the double ring one space away
-second, then the one two spaces from the corner. **Undo** backs up one click.
+If Beam Bench finds enough rings, **Mark rings manually** opens the same
+picture. On either pattern, use only the three double rings in the central L.
+The L may be turned or mirrored. Click the corner first, then the double
+ring one space away, then the one two spaces from the corner. **Undo**
+backs up one click.
+
+If several edges are cropped, Beam Bench may open the full picture.
+Your first click identifies the center. You can then zoom in to mark
+the other two rings.
+
 Select **Solve** to check the order and fit the camera using the detected
 rings. Your clicks tell Beam Bench which way the grid faces. Check the preview
 before saving.
 
-#### Thick material
-
-A pattern line-up is exact on the surface the pattern was burned on. For a box
-or a thick board, type its thickness in **Material thickness** in the Camera
-panel. Beam Bench redraws the picture for the top of the material, with no new
-burn. Set it back to 0 when the material comes off.
-
-This is an estimate: thick material can be about 1 mm off near the edges of
-the picture. The box is switched off for an alignment made another way,
-because only a pattern line-up measures where the camera sits. Saving a new
-pattern line-up sets the thickness back to 0.
-
 If the three clicks do not identify the reference rings, check the order
-and try again. If the grid center is lost, choose **Line up again** to take
-a new photo without burning another pattern. Recovery of broken double
-rings has been tested offline with saved photos.
+and try again. If the central L is outside the picture, choose
+**Line up again** to take a new photo without burning another pattern.
+Recovery of broken double rings has been tested offline with saved photos.
 
-A Gweike G3 has no **Material thickness** box. Its camera moves with the
-head when the laser focuses, so the top of the material stays where the
-pattern was.
+#### Calibration boards and material thickness
+
+**Fixed camera over a stationary bed.** Measure from the bare bed to the
+surface of the calibration board, including any support under it. Enter
+that height in **Verify**. The preview shows the board so you can check
+the rings. **Save** sets the overlay to the bare bed. The board in the
+last photo may then appear shifted, especially at the edges.
+
+In the Camera panel, set **Material thickness** to the height of the
+current workpiece above the bed. For example, after calibrating on a
+½-inch (12.7 mm) board, enter ¼ inch (6.35 mm) for ¼-inch stock. Enter
+zero for the empty bed. To check the original board again, enter its
+thickness. Beam Bench keeps the original measurement for each calculation.
+Check placement near the edges, where estimates can be about 1 mm off.
+
+**Constant working distance.** Leave the distance setting on if the camera
+moves with the focusing head, as on the Gweike G3, or if focusing moves
+the bed to bring the surface back to the same distance from the camera.
+Beam Bench hides both thickness fields and keeps the measured alignment.
+
+Only a pattern alignment measures the camera position needed for this
+correction. Older alignments assume the calibration board was zero thick.
+To account for a thicker board, repeat pattern alignment.
 
 The point-by-point steps below still work, under **Click points**, and so
 does automatic alignment on a Gweike G3.

@@ -76,14 +76,16 @@ pub fn alignment_from_fit(
         typical_error_mm: fit.typical_error_mm,
         worst_error_mm: fit.worst_error_mm,
         point_count,
+        calibration_thickness_mm: 0.0,
+        constant_working_distance: None,
         surface_height_mm: 0.0,
     });
     Ok(alignment)
 }
 
 /// The saved pattern alignment redrawn for a surface `height_mm` above the
-/// one the pattern was burned on. Only the picture correction changes; the
-/// measured lens and pose stay, so any height can be worked out again later.
+/// bare bed, even if the pattern was burned on thick stock. The measured
+/// lens and pose stay, so any height can be worked out again later.
 /// An error is the technical reason, for the log.
 pub fn alignment_at_height(
     saved: &CameraAlignment,
@@ -94,13 +96,19 @@ pub fn alignment_at_height(
         .pattern_fit
         .as_ref()
         .ok_or("Alignment has no camera model")?;
+    if measured
+        .constant_working_distance
+        .unwrap_or(saved.centered_bed_mm.is_some())
+    {
+        return Err("Camera stays at a constant working distance".into());
+    }
     let image_size = saved
         .image_width_px
         .zip(saved.image_height_px)
         .ok_or("Alignment has no picture size")?;
     let pose = measured
         .pose
-        .raised(height_mm)
+        .at_material_height(measured.calibration_thickness_mm, height_mm)
         .ok_or("Surface height is out of the camera's range")?;
     let fit = CameraFit {
         lens: measured.lens,
@@ -348,6 +356,28 @@ mod tests {
         assert_eq!(saved.lens, fit.lens);
         assert_eq!(raised.source, CameraAlignmentSource::Pattern);
         assert_eq!(raised.solved_at, on_bed.solved_at);
+    }
+
+    #[test]
+    fn a_board_above_the_bed_supports_thinner_and_thicker_material() {
+        let truth = pinhole_fit();
+        let measured = CameraFit {
+            pose: truth.pose.raised(12.7).unwrap(),
+            ..truth
+        };
+        let mut saved = alignment_from_fit(&measured, AREA, 81, IMAGE, BED).unwrap();
+        saved.pattern_fit.as_mut().unwrap().calibration_thickness_mm = 12.7;
+        for thickness in [0.0, 6.35, 12.7, 19.05, 0.0] {
+            saved = alignment_at_height(&saved, thickness, BED).unwrap();
+            assert!(worst_error_at_height(&saved, &truth, thickness) < 0.25);
+            let fit = saved.pattern_fit.as_ref().unwrap();
+            assert_eq!(fit.pose, measured.pose);
+            assert_eq!(fit.surface_height_mm, thickness);
+        }
+        for bad in [-1.0, f64::NAN, f64::INFINITY] {
+            saved.pattern_fit.as_mut().unwrap().calibration_thickness_mm = bad;
+            assert!(alignment_at_height(&saved, 0.0, BED).is_err());
+        }
     }
 
     #[test]

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CameraDeviceInfo } from '../../types/camera';
 import { openBrowserCameraMonitor } from '../../services/browserCameraCapture';
-import { useCameraStore } from '../../stores/cameraStore';
+import { selectAlignmentPreview, useCameraStore } from '../../stores/cameraStore';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { drawCameraWorkArea, drawCorrectedCameraImage } from '../../canvas/cameraOverlay';
 import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
@@ -44,7 +44,7 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
   const correction = useCameraStore((s) => {
     const overlay = s.overlayState;
     if (overlay?.selected_camera_id && overlay.selected_camera_id !== device.camera_id) return null;
-    const saved = overlay?.alignment ?? s.alignment;
+    const saved = selectAlignmentPreview(s) ?? overlay?.alignment ?? s.alignment;
     return saved?.image_warp && saved.image_width_px && saved.image_height_px ? saved : null;
   });
   // Where the canvas places this camera's picture on the work area, if anywhere.
@@ -57,6 +57,50 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
   const busy = useCameraStore(s => s.loading || s.autofocusing);
 
   useEffect(() => () => owner.current?.abort(), [remote]);
+  // A new alignment can be previewed and dismissed while video keeps
+  // playing. Replace just the drawing loop, leaving the camera open.
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    const player = video.current;
+    const canvas = corrected.current;
+    const signal = owner.current?.signal;
+    if (!playing || !player || !canvas || !signal) return;
+    const warp = correction?.image_warp;
+    const sourceWidth = correction?.image_width_px ?? 0;
+    const sourceHeight = correction?.image_height_px ?? 0;
+    const sameShape = warp && player.videoWidth > 0 && player.videoHeight > 0 && Math.abs(
+      player.videoWidth / player.videoHeight - sourceWidth / sourceHeight,
+    ) < 0.01 * sourceWidth / sourceHeight;
+    const area = placement && fitsCameraWorkArea(placement, player.videoWidth, player.videoHeight) ? placement : null;
+    const context = area || sameShape ? canvas.getContext('2d') : null;
+    if (!context || (!area && !warp)) {
+      setShowCorrected(false);
+      return;
+    }
+    const width = area ? area.bedWidthMm : warp!.output_width_px;
+    const height = area ? area.bedHeightMm : warp!.output_height_px;
+    const scale = area ? CORRECTED_VIEW_MAX_WIDTH_PX / width : Math.min(1, CORRECTED_VIEW_MAX_WIDTH_PX / width);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    let cancelled = false;
+    const draw = () => {
+      if (cancelled || signal.aborted) return;
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      if (area) {
+        drawCameraWorkArea(context, player, area, scale, 24);
+      } else if (warp) {
+        context.setTransform(scale, 0, 0, scale, 0, 0);
+        drawCorrectedCameraImage(context, player, sourceWidth, sourceHeight, warp, 24);
+      }
+      if (typeof player.requestVideoFrameCallback === 'function') player.requestVideoFrameCallback(draw);
+      else setTimeout(draw, 66);
+    };
+    draw();
+    setShowCorrected(true);
+    return () => { cancelled = true; };
+  }, [playing, placement, correction]);
+
   if (remote) return null;
 
   async function start() {
@@ -71,6 +115,7 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
       player.srcObject = null;
       owner.current = null;
       setWatching(false);
+      setPlaying(false);
       setShowCorrected(false);
       setFps(null);
     }, { once: true });
@@ -97,51 +142,7 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
       }
       await player.play();
       controller.signal.throwIfAborted();
-      const canvas = corrected.current;
-      // The correction fits only video shaped like the pictures it was made for.
-      const sameShape = warp && player.videoWidth > 0 && player.videoHeight > 0 && Math.abs(
-        player.videoWidth / player.videoHeight - sourceWidth / sourceHeight,
-      ) < 0.01 * sourceWidth / sourceHeight;
-      const onWorkArea = placement && fitsCameraWorkArea(placement, player.videoWidth, player.videoHeight);
-      const context = onWorkArea || (warp && sameShape) ? canvas?.getContext('2d') : null;
-      const frameVideo = player as HTMLVideoElement & {
-        requestVideoFrameCallback?: (callback: () => void) => number;
-      };
-      const nextFrame = (draw: () => void) => {
-        if (typeof frameVideo.requestVideoFrameCallback === 'function') {
-          frameVideo.requestVideoFrameCallback(draw);
-        } else {
-          setTimeout(draw, 66);
-        }
-      };
-      if (onWorkArea && placement && canvas && context) {
-        // The same picture as the canvas: placed on the work area and cut to it.
-        const pxPerMm = CORRECTED_VIEW_MAX_WIDTH_PX / placement.bedWidthMm;
-        canvas.width = CORRECTED_VIEW_MAX_WIDTH_PX;
-        canvas.height = Math.round(placement.bedHeightMm * pxPerMm);
-        const draw = () => {
-          if (controller.signal.aborted) return;
-          context.setTransform(1, 0, 0, 1, 0, 0);
-          context.clearRect(0, 0, canvas.width, canvas.height);
-          drawCameraWorkArea(context, player, placement, pxPerMm, 24);
-          nextFrame(draw);
-        };
-        draw();
-        setShowCorrected(true);
-      } else if (warp && canvas && context) {
-        const scale = Math.min(1, CORRECTED_VIEW_MAX_WIDTH_PX / warp.output_width_px);
-        canvas.width = Math.round(warp.output_width_px * scale);
-        canvas.height = Math.round(warp.output_height_px * scale);
-        const draw = () => {
-          if (controller.signal.aborted) return;
-          context.setTransform(scale, 0, 0, scale, 0, 0);
-          context.clearRect(0, 0, warp.output_width_px, warp.output_height_px);
-          drawCorrectedCameraImage(context, player, sourceWidth, sourceHeight, warp, 24);
-          nextFrame(draw);
-        };
-        draw();
-        setShowCorrected(true);
-      }
+      setPlaying(true);
       const shown = frameCounter(player, controller.signal);
       let previousFrames = shown();
       let previousTime = performance.now();

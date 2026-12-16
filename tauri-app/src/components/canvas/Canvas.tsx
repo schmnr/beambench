@@ -281,7 +281,7 @@ export function Canvas() {
   const cameraAlignment = useCameraStore((s) => s.alignment);
   const preview = useCameraStore(selectAlignmentPreview);
   const cameraDraftOverlayTransform = useCameraStore((s) => s.draftOverlayTransform);
-  const cameraOverlayAdjustMode = useCameraStore((s) => s.overlayAdjustMode);
+  const cameraOverlayAdjustMode = useCameraStore((s) => s.overlayAdjustMode) && !preview;
   const cameraOverlayDraftDirty = useCameraStore((s) => s.overlayDraftDirty);
   const cameraMeasuredAreaMm = useCameraStore((s) => s.measuredArea);
   const cameraMeasuredAreaField = useCameraStore((s) => s.measuredAreaField);
@@ -1883,7 +1883,7 @@ export function Canvas() {
         return;
       }
 
-      if (e.key === 'Escape' && useCameraStore.getState().overlayAdjustMode) {
+      if (e.key === 'Escape' && useCameraStore.getState().overlayAdjustMode && !selectAlignmentPreview(useCameraStore.getState())) {
         const cameraDrag = cameraOverlayAdjustDragRef.current;
         if (cameraDrag) {
           useCameraStore

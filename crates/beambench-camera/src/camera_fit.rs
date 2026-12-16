@@ -65,7 +65,7 @@ pub struct CameraFit {
 /// `bed_mm`. Tries a standard and a fisheye lens and keeps the better one;
 /// the standard lens wins unless the fisheye is clearly better. Below
 /// `FULL_MODEL_POINTS` rings only a standard lens with k1 and k2 is fitted.
-/// With `start_lens` (a factory lens) the standard lens starts from it and
+/// With `start_lens` (a calibrated pinhole), skip fisheye selection. The fit
 /// keeps its focal aspect. If changing the lens makes the correction unstable
 /// at the edges, also try just fitting the pose with the factory lens held
 /// fixed. Up to a tenth of the rings that do not fit the
@@ -156,7 +156,9 @@ pub fn fit_camera(
         fixed.lens = LensModel::Pinhole(factory);
         pinhole = Some(fixed);
     }
-    let fisheye = if full {
+    // A flexible fisheye can win on the central patch by fitting noise
+    // even though the camera is already known to use a pinhole model.
+    let fisheye = if full && start_lens.is_none() {
         let fisheye_starts: Vec<Start> = starts
             .iter()
             .map(|start| Start {

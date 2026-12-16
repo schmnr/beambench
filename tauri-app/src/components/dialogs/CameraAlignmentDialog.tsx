@@ -11,6 +11,7 @@ import type { Point2D, Project, Workspace } from '../../types/project';
 import { mapCameraPixelThroughWarp, mapCameraPixelToWorkspace } from '../../canvas/cameraOverlay';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
 import { canvasToMachinePoint, machineToCanvasPoint } from '../../utils/workspaceCoordinates';
+import { Toggle } from '../shared/Toggle';
 import { NumberInput } from '../shared/NumberInput';
 import { Button } from '../shared/Button';
 import { SegmentedControl } from '../shared/SegmentedControl';
@@ -54,6 +55,11 @@ interface PatternProgress {
 
 const patternProgress = new Map<string, PatternProgress>();
 
+/** Older camera services used the zoom target to signal manual picking. */
+function canMarkRings(solution: Extract<PatternSolution, { found: number }>) {
+  return solution.can_mark ?? Boolean(solution.centre);
+}
+
 /** How the camera is lined up: from a lasered pattern, by clicking points, or on the laser by itself. */
 type LineUpMode = 'pattern' | 'points' | 'auto';
 
@@ -88,24 +94,30 @@ function patternGrid(project: Project | null, workspace: Workspace | null) {
   const layers = project.layers.filter((layer) => layer.camera_pattern);
   if (layers.length !== 1) return null;
   const { pitch_mm: pitch, cols, rows } = layers[0].camera_pattern!;
-  const xs = new Set<number>();
-  const ys = new Set<number>();
+  // Concentric rings can differ by a tiny amount after a move. Match by
+  // distance so a rounding boundary cannot split a single grid cell.
+  const coordinate = (axis: number[], value: number) => {
+    const match = axis.find((v) => Math.abs(v - value) <= 0.002);
+    if (match !== undefined) return match;
+    axis.push(value);
+    return value;
+  };
+  const xs: number[] = [];
+  const ys: number[] = [];
   const cells = new Set<string>();
   for (const obj of project.objects) {
     if (obj.layer_id !== layers[0].id || obj.data.type === 'group') continue;
     if (obj.data.type !== 'shape' || obj.data.kind !== 'ellipse') return null;
     const { min, max } = obj.bounds;
     // Object transforms act around the centre. Only translation moves it.
-    const x = Math.round(((min.x + max.x) / 2 + obj.transform.tx) * 1000) / 1000;
-    const y = Math.round(((min.y + max.y) / 2 + obj.transform.ty) * 1000) / 1000;
-    xs.add(x);
-    ys.add(y);
+    const x = coordinate(xs, (min.x + max.x) / 2 + obj.transform.tx);
+    const y = coordinate(ys, (min.y + max.y) / 2 + obj.transform.ty);
     cells.add(`${x},${y}`);
   }
-  if (cells.size !== rows * cols || cells.size !== xs.size * ys.size) return null;
-  if (xs.size !== cols && xs.size !== rows) return null;
-  const axis = (values: Set<number>, field: number, drawing: number) => {
-    const sorted = [...values].map((v) => v + (field - drawing) / 2).sort((a, b) => a - b);
+  if (cells.size !== rows * cols || cells.size !== xs.length * ys.length) return null;
+  if (xs.length !== cols && xs.length !== rows) return null;
+  const axis = (values: number[], field: number, drawing: number) => {
+    const sorted = values.map((v) => v + (field - drawing) / 2).sort((a, b) => a - b);
     if (sorted.length < 3 || sorted.length % 2 === 0 || sorted.some((v, i) =>
       v < 0 || v > field || Math.abs(v - sorted[0] - i * pitch) > 0.002)) return null;
     return sorted;
@@ -202,7 +214,15 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const [beforeFrameId, setBeforeFrameId] = useState<string | null>(savedPattern?.beforeFrameId ?? null);
   const [review, setReview] = useState<{ frame: CameraFrameHandle; solution: PatternSolution } | null>(null);
   const patternResult = review && 'alignment' in review.solution ? review.solution.alignment : null;
+  // Verification always uses the actual board surface. Only Save asks
+  // the backend to redraw for the bare bed, keeping the measured pose.
+  const [boardMm, setBoardMm] = useState(0);
+  const [mountOverride, setMountOverride] = useState(alignment?.pattern_fit?.constant_working_distance);
+  const constantDistance = mountOverride ?? patternResult?.pattern_fit?.constant_working_distance
+    ?? Boolean(patternResult?.centered_bed_mm);
+  const validThickness = constantDistance || (Number.isFinite(boardMm) && boardMm >= 0);
   const recovery = review && 'found' in review.solution ? review.solution : null;
+  const canMark = recovery && canMarkRings(recovery);
   const [marks, setMarks] = useState<PatternPixel[] | null>(null);
   const [justPlaced, setJustPlaced] = useState(false);
   const phases = ['prepare', 'burn', 'capture', 'verify'];
@@ -532,7 +552,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
         setMarks(null);
         showMeasuredArea(solution.alignment);
       } else if (picks) {
-        setMarks(solution.centre ? [] : null);
+        setMarks(canMarkRings(solution) ? [] : null);
         setPatternError(t('dialog.camera_alignment.mark_mismatch'));
       }
     } catch (error) {
@@ -546,8 +566,17 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   };
 
   const handleSavePattern = async () => {
-    if (!patternResult || patternSaving.current) return;
-    const saved = patternResult;
+    if (!patternResult || patternSaving.current || !validThickness) return;
+    const fit = patternResult.pattern_fit;
+    if (!fit) return;
+    const saved = {
+      ...patternResult,
+      pattern_fit: {
+        ...fit,
+        ...(mountOverride === undefined ? {} : { constant_working_distance: mountOverride }),
+        ...(!constantDistance && boardMm > 0 ? { calibration_thickness_mm: boardMm } : {}),
+      },
+    };
     patternSaving.current = true;
     setPatternSavingNow(true);
     try {
@@ -731,7 +760,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   <Button tone={justPlaced ? 'default' : 'primary'} disabled={patternBusy} onClick={() => void handlePatternLineUp()}>
                     {t(recovery ? 'dialog.camera_alignment.pattern_again' : 'dialog.camera_alignment.pattern_line_up')}
                   </Button>
-                  {recovery?.centre && (
+                  {canMark && (
                     <Button onClick={() => { setMarks([]); setPatternError(null); }}>
                       {t('dialog.camera_alignment.mark_manually')}
                     </Button>
@@ -739,9 +768,9 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                 </div>
               </>
             )}
-            {review && recovery?.centre && marks && (
+            {review && recovery && marks && (
               <>
-                <PatternPhoto frame={review.frame} pixels={marks} centre={recovery.centre} busy={patternBusy}
+                <PatternPhoto frame={review.frame} pixels={marks} centre={recovery.centre ?? undefined} busy={patternBusy}
                   onPick={(p) => { setMarks((prev) => prev && prev.length < 3 ? [...prev, p] : prev); setPatternError(null); }} />
                 <div className="flex flex-wrap gap-2">
                   <Button tone="primary"
@@ -783,8 +812,29 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   </p>
                   <p>{t('dialog.camera_alignment.pattern_estimated')}</p>
                   {lensDescriptionKey(patternResult) && <p>{t(lensDescriptionKey(patternResult)!)}</p>}
+                  <div className="max-w-xl space-y-1 py-1">
+                    <Toggle
+                      label={t('dialog.camera_alignment.constant_distance')}
+                      checked={constantDistance}
+                      onChange={setMountOverride}
+                      disabled={patternSavingNow}
+                    />
+                    {!constantDistance && (
+                      <>
+                        <NumberInput
+                          label={labelWithUnit(t('dialog.camera_alignment.board_thickness'), lengthUnitLabel(displayUnit))}
+                          value={roundDisplayLength(mmToDisplay(boardMm, displayUnit), displayUnit)}
+                          onChange={(value) => setBoardMm(displayToMm(value, displayUnit))}
+                          min={0}
+                          step={lengthStep(displayUnit, 0.1, 0.01)}
+                          disabled={patternSavingNow}
+                        />
+                        <p className="text-hint text-bb-text-muted">{t('dialog.camera_alignment.board_zero')}</p>
+                      </>
+                    )}
+                  </div>
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <Button tone="primary" disabled={patternSavingNow} onClick={() => void handleSavePattern()}>
+                    <Button tone="primary" disabled={patternSavingNow || !validThickness} onClick={() => void handleSavePattern()}>
                       {t('common.save')}
                     </Button>
                     <Button disabled={patternBusy || patternSavingNow} onClick={() => void handlePatternLineUp()}>

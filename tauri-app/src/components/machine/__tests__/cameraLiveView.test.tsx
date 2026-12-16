@@ -159,6 +159,7 @@ it('shows the work area the way the canvas does when the camera has a saved plac
       },
     } as never,
   });
+  const previous = useCameraStore.getState();
   try {
     await start();
     const picture = screen.getByRole('img', { name: 'Made-up camera' }) as HTMLCanvasElement;
@@ -166,8 +167,17 @@ it('shows the work area the way the canvas does when the camera has a saved plac
     expect([picture.width, picture.height]).toEqual([1280, 853]);
     expect(rect).toHaveBeenCalledWith(0, 0, 1280, 1280 * 100 / 150);
     expect(drawImage.mock.calls[0].slice(1)).toEqual([0, 0, 3200, 2400]);
+    const proposed = { ...previous.alignment!, transform: { ...previous.alignment!.transform, translation_x: 43 } };
+    act(() => useCameraStore.setState({
+      overlayState: { selected_camera_id: device.camera_id, frame: { handle_id: 'current' } } as never,
+      alignmentPreview: { frameId: 'current', alignment: proposed },
+    }));
+    expect(context.translate).toHaveBeenCalledWith(43, proposed.transform.translation_y);
+    act(() => useCameraStore.setState({ alignmentPreview: null }));
+    expect(context.translate).toHaveBeenLastCalledWith(previous.alignment!.transform.translation_x, previous.alignment!.transform.translation_y);
   } finally {
     cleanup();
+    useCameraStore.setState({ alignmentPreview: previous.alignmentPreview, overlayState: previous.overlayState });
     useCameraStore.setState({ alignment: before.camera });
     useProjectStore.setState({ project: before.project });
   }
