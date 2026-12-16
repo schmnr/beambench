@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
-            "advisory": "{width} x {height} mm，原点位于左前方，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。"
+            "advisory": "{width} x {height} mm，原点位于左前方，S{scale} (USB {baud} bit/s)。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。"
+          },
+          "neje_master_2_usb": {
+            "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
+            "advisory": "{width} x {height} mm，原点位于左前方，S{scale} (USB {baud} bit/s)。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。 在 GRBL 模式下，加速度传感器不工作。"
+          },
+          "usb_flatbed_rear": {
+            "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
+            "advisory": "{width} x {height} mm，左后方原点，S1000。请核对 $30 和激光模式 $32=1。回零和自动气辅已关闭。"
           },
           "usb_flatbed_m7": {
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",

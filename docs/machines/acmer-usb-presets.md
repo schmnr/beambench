@@ -135,24 +135,13 @@ controller command/interface configuration. Configure the pump separately only
 after verifying its documented control path. The presets do not claim automatic
 pump, network, focus or accessory compatibility.
 
-## Other ACMER candidates reviewed
+## Other ACMER models
 
-- P1 S Pro 20W/36W/48W: ACMER publishes module-specific parameter sheets, but
-  the inspected setup guide explicitly covers the 6W/10W configuration.
-  Establish the larger modules' usable X/Y travel before copying dimensions.
-- P1: its [separate software setup guide](https://drive.google.com/file/d/19KMmr51HAlTWslKghUjyGafR1uwKPksD/view)
-  describes rear-left origin and 400 x 410 mm. Do not apply P1 S Pro's front-left
-  defaults to this different model. Reconcile the exact stock revision and
-  coordinate conventions before adding it.
-- S1: the manufacturer's currently linked
-  [English manual](https://drive.google.com/file/d/1owTeh_uJkgfUMpDTB3CmTOk8lb7etuHU/view)
-  describes a 130 x 130 mm mini engraver with 2.5W/3.5W modules. That does not
-  establish defaults for the separately reported S1 6W configuration.
-- K1, the single-source P3 models and X1 need their own control, module and
-  geometry review. GE1 and other
-  fiber/galvo models must not be represented by a generic GRBL diode preset.
-- The older ACMER S2 entry is retained unchanged. Its existing defaults do not
-  establish new-model compatibility.
+See the [additional ACMER presets](acmer-usb-expansion.md) for the S1
+including 6W, K1, original rear-left P1, P1 S Pro 20W, single-source P3
+and X1 series. Travel for P1 S Pro 36W and 48W remains unconfirmed. GE1
+and other galvos require separate controller support. The older ACMER S2
+entry is unchanged.
 
 ## Verification
 

@@ -223,6 +223,8 @@ export function MachinePresetPanel({
               defaultValue: selectedPreset.advisory_text,
               width: selectedPreset.bed_width_mm,
               height: selectedPreset.bed_height_mm,
+              scale: String(selectedPreset.s_value_max),
+              baud: String(selectedPreset.default_baud_rate),
             })}
           </div>
         )}

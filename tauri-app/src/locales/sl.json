@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
-            "advisory": "{width} x {height} mm, izhodišče spredaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena."
+            "advisory": "{width} x {height} mm, izhodišče spredaj levo, S{scale} (USB {baud} bit/s). Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena."
+          },
+          "neje_master_2_usb": {
+            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "{width} x {height} mm, izhodišče spredaj levo, S{scale} (USB {baud} bit/s). Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. V načinu GRBL senzor pospeška ne deluje."
+          },
+          "usb_flatbed_rear": {
+            "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "{width} x {height} mm, izhodišče zadaj levo, S1000. Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena."
           },
           "usb_flatbed_m7": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",

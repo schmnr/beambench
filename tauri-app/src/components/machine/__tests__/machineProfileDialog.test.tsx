@@ -8,7 +8,7 @@ import type { MachineProfile } from '../../../types/machine';
 import { MachinePresetPanel } from '../MachinePresetPanel';
 import { FEEDBACK_REPORT_OPEN_EVENT } from '../../../feedbackEvents';
 import { atomstackPresetCases } from '../../../test-utils/atomstackPresets';
-import { algolaserMecpowPresetCases } from '../../../test-utils/algolaserMecpowPresets';
+import { usbFlatbedPresetCases } from '../../../test-utils/usbFlatbedPresets';
 import { artilumePresetCases } from '../../../test-utils/artilumePresets';
 import { monportPresetCases } from '../../../test-utils/monportPresets';
 import { chooseOption, selectedOptionLabel } from '../../../test-utils/selectHelpers';
@@ -628,7 +628,7 @@ describe('MachineProfileDialog', () => {
     { presetId: 'aufero_laser_1', name: 'Aufero Laser 1 (LU2-2 / LU2-4)', airOn: '', width: 180, height: 180, homing: false, constantPower: false, usbEvidence: true },
     { presetId: 'aufero_laser_2', name: 'Aufero Laser 2 (LU2-2 / LU2-4)', airOn: '', width: 390, height: 390, homing: false, constantPower: false, usbEvidence: true },
     ...atomstackPresetCases,
-    ...algolaserMecpowPresetCases,
+    ...usbFlatbedPresetCases,
     ...artilumePresetCases,
     ...monportPresetCases,
     ...longerNanoPresetCases,
@@ -669,7 +669,7 @@ describe('MachineProfileDialog', () => {
     { presetId: 'twotrees_ts2_20w_max', name: 'Two Trees TS2 20W Max', airOn: '', width: 450, height: 900, homing: false, constantPower: true, usbEvidence: true },
     { presetId: 'twotrees_ts2_40w_max', name: 'Two Trees TS2 40W Max', airOn: '', width: 450, height: 900, homing: false, constantPower: true, usbEvidence: true },
     { presetId: 'twotrees_ts3_10w', name: 'Two Trees TS3 10W (front-left flatbed)', airOn: '', width: 300, height: 200, homing: false, constantPower: true, usbEvidence: true },
-  ].map((preset) => ({ baud: 115200, maxSpeed: 6000, origin: 'bottom_left' as const, ...preset })))('previews and applies $presetId with explicit confirmation', async ({ presetId, name, airOn, width, height, homing, constantPower, usbEvidence, baud, maxSpeed, origin }) => {
+  ].map((preset) => ({ baud: 115200, maxSpeed: 6000, scale: 1000, guidanceKey: undefined as string | undefined, origin: 'bottom_left' as const, ...preset })))('previews and applies $presetId with explicit confirmation', async ({ presetId, name, airOn, width, height, homing, constantPower, usbEvidence, baud, maxSpeed, origin, scale, guidanceKey }) => {
     const profile = makeProfile({ id: 'prof-preset', name: 'Preset Profile' });
     const appliedProfile = {
       ...profile,
@@ -682,6 +682,7 @@ describe('MachineProfileDialog', () => {
       homing_enabled: homing,
       use_constant_power: constantPower,
       default_baud_rate: baud,
+      s_value_max: scale,
       max_speed_mm_min: maxSpeed,
       origin,
     };
@@ -695,8 +696,7 @@ describe('MachineProfileDialog', () => {
             version: 1,
             name,
             description: 'Documented stock defaults',
-            guidance_key: algolaserMecpowPresetCases.some((item) => item.presetId === presetId)
-              ? (airOn ? 'usb_flatbed_m7' : 'usb_flatbed') : undefined,
+            guidance_key: guidanceKey,
             advisory_text: 'Use a wall outlet if air assist resets the controller.',
             origin,
             firmware_type: 'grbl',
@@ -705,7 +705,7 @@ describe('MachineProfileDialog', () => {
             bed_height_mm: height,
             max_speed_mm_min: maxSpeed,
             max_power_percent: 100,
-            s_value_max: 1000,
+            s_value_max: scale,
             homing_enabled: homing,
             use_constant_power: constantPower,
             emit_s_every_g1: false,
@@ -716,7 +716,7 @@ describe('MachineProfileDialog', () => {
             job_header_gcode: '',
             job_footer_gcode: '',
             transfer_mode: 'buffered',
-            preferred_default_origin: 'bottom_left',
+            preferred_default_origin: origin,
           },
         ]);
       }
@@ -787,8 +787,11 @@ describe('MachineProfileDialog', () => {
         expect(screen.getByText(/rear-left work origin/).textContent).toMatch(/negative after homing/);
       } else if (presetId === 'algolaser_alpha_mk2_20w') {
         expect(screen.getByText(/Stock 20W frame, front-left origin/).textContent).toContain('M8/M9');
-      } else if (algolaserMecpowPresetCases.some((item) => item.presetId === presetId)) {
-        const advisory = screen.getByText(/front-left origin, S1000/).textContent;
+      } else if (guidanceKey) {
+        const advisory = screen.getByText(/(?:rear|front)-left origin, S[0-9]+/).textContent;
+        expect(advisory).toContain(`${origin === 'top_left' ? 'rear' : 'front'}-left origin, S${scale}`);
+        if (guidanceKey === 'neje_master_2_usb') expect(advisory).toContain('acceleration sensor is inactive');
+        if (guidanceKey === 'usb_flatbed' || guidanceKey === 'neje_master_2_usb') expect(advisory).toContain(`USB ${baud} baud`);
         expect(advisory).toContain(`${width} x ${height} mm`);
         expect(advisory).toContain(airOn ? 'M7/M9' : 'Homing and automatic air assist are off');
       } else if (presetId.startsWith('monport_')) {

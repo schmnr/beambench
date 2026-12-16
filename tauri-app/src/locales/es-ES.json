@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
-            "advisory": "{width} x {height} mm, origen delantero izquierdo, S1000. Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados."
+            "advisory": "{width} x {height} mm, origen delantero izquierdo, S{scale} (USB {baud} bit/s). Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados."
+          },
+          "neje_master_2_usb": {
+            "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
+            "advisory": "{width} x {height} mm, origen delantero izquierdo, S{scale} (USB {baud} bit/s). Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados. El sensor de aceleración está inactivo en modo GRBL."
+          },
+          "usb_flatbed_rear": {
+            "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
+            "advisory": "{width} x {height} mm, origen atrás a la izquierda, S1000. Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados."
           },
           "usb_flatbed_m7": {
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",

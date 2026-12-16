@@ -52,7 +52,11 @@ function words(text: string) {
     text
       .normalize('NFKC')
       .toLowerCase()
-      .match(/[\p{L}\p{N}]+/gu) ?? []
+      // Keep 2.5W distinct from 5W and V2+ distinct from V2.
+      .replace(/(\d),(?=\d)/g, '$1.')
+      .replace(/(\d)\s+w\b/g, '$1w')
+      .replace(/(\S)\+(?=\s|$)/g, '$1 plus ')
+      .match(/\d+\.\d+w\b|[\p{L}\p{N}]+/gu) ?? []
   );
 }
 

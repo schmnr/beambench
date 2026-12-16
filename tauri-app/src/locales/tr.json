@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
-            "advisory": "{width} x {height} mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır."
+            "advisory": "{width} x {height} mm, sol ön başlangıç noktası, S{scale} (USB {baud} bit/s). $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır."
+          },
+          "neje_master_2_usb": {
+            "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "{width} x {height} mm, sol ön başlangıç noktası, S{scale} (USB {baud} bit/s). $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. GRBL modunda ivme sensörü çalışmaz."
+          },
+          "usb_flatbed_rear": {
+            "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "advisory": "{width} x {height} mm, arka sol başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır."
           },
           "usb_flatbed_m7": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",

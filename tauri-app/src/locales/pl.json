@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
-            "advisory": "{width} x {height} mm, początek z przodu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone."
+            "advisory": "{width} x {height} mm, początek z przodu po lewej, S{scale} (USB {baud} bit/s). Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone."
+          },
+          "neje_master_2_usb": {
+            "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "{width} x {height} mm, początek z przodu po lewej, S{scale} (USB {baud} bit/s). Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone. W trybie GRBL czujnik przyspieszenia nie działa."
+          },
+          "usb_flatbed_rear": {
+            "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "{width} x {height} mm, początek z tyłu po lewej, S1000. Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone."
           },
           "usb_flatbed_m7": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",

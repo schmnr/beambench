@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
-            "advisory": "{width} x {height} mm, origine anteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."
+            "advisory": "{width} x {height} mm, origine anteriore sinistra, S{scale} (USB {baud} bit/s). Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."
+          },
+          "neje_master_2_usb": {
+            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "advisory": "{width} x {height} mm, origine anteriore sinistra, S{scale} (USB {baud} bit/s). Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati. Il sensore di accelerazione è inattivo in modalità GRBL."
+          },
+          "usb_flatbed_rear": {
+            "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
+            "advisory": "{width} x {height} mm, origine posteriore sinistra, S1000. Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."
           },
           "usb_flatbed_m7": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",

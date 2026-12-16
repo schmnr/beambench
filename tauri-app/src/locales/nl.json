@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
-            "advisory": "{width} x {height} mm, oorsprong linksvoor, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit."
+            "advisory": "{width} x {height} mm, oorsprong linksvoor, S{scale} (USB {baud} bit/s). Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit."
+          },
+          "neje_master_2_usb": {
+            "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "{width} x {height} mm, oorsprong linksvoor, S{scale} (USB {baud} bit/s). Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit. De versnellingssensor is inactief in de GRBL-modus."
+          },
+          "usb_flatbed_rear": {
+            "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
+            "advisory": "{width} x {height} mm, oorsprong linksachter, S1000. Controleer $30 en lasermodus $32=1. Homen en automatische luchtondersteuning staan uit."
           },
           "usb_flatbed_m7": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",

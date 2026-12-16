@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "資料に基づくGRBL 1.1 USB用プリセットです。実機でのテストは未実施です。",
-            "advisory": "{width} x {height} mm、原点は左手前、S1000。$30とレーザーモード$32=1を確認してください。原点復帰と自動エアアシストは無効です。"
+            "advisory": "{width} x {height} mm、原点は左手前、S{scale} (USB {baud} bit/s)。$30とレーザーモード$32=1を確認してください。原点復帰と自動エアアシストは無効です。"
+          },
+          "neje_master_2_usb": {
+            "description": "資料に基づくGRBL 1.1 USB用プリセットです。実機でのテストは未実施です。",
+            "advisory": "{width} x {height} mm、原点は左手前、S{scale} (USB {baud} bit/s)。$30とレーザーモード$32=1を確認してください。原点復帰と自動エアアシストは無効です。 GRBL モードでは加速度センサーが作動しません。"
+          },
+          "usb_flatbed_rear": {
+            "description": "資料に基づくGRBL 1.1 USB用プリセットです。実機でのテストは未実施です。",
+            "advisory": "{width} x {height} mm、原点は左奥、S1000。$30とレーザーモード$32=1を確認してください。原点復帰と自動エアアシストは無効です。"
           },
           "usb_flatbed_m7": {
             "description": "資料に基づくGRBL 1.1 USB用プリセットです。実機でのテストは未実施です。",

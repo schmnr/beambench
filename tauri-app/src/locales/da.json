@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
-            "advisory": "{width} x {height} mm, nulpunkt forrest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra."
+            "advisory": "{width} x {height} mm, nulpunkt forrest til venstre, S{scale} (USB {baud} bit/s). Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra."
+          },
+          "neje_master_2_usb": {
+            "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "advisory": "{width} x {height} mm, nulpunkt forrest til venstre, S{scale} (USB {baud} bit/s). Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra. Accelerationssensoren er inaktiv i GRBL-tilstand."
+          },
+          "usb_flatbed_rear": {
+            "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
+            "advisory": "{width} x {height} mm, nulpunkt bagest til venstre, S1000. Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra."
           },
           "usb_flatbed_m7": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",

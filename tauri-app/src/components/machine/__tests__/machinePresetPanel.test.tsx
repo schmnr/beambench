@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MachinePresetPanel } from '../MachinePresetPanel';
+import { usbFlatbedPresetCases } from '../../../test-utils/usbFlatbedPresets';
 import i18n from '../../../i18n';
 import { machineService } from '../../../services/machineService';
 import { onboardingService } from '../../../services/onboardingService';
@@ -184,5 +185,22 @@ it('finds the requested MK3 wattage without applying a similar model', async () 
   });
   fireEvent.click(await screen.findByRole('button', { name: /MK3 15W/ }));
   expect(trigger().textContent).toContain('AlgoLaser DIY KIT MK3 15W');
+  expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Genmitsu Kiosk 5W', 'Genmitsu Kiosk 5W'],
+  ['Kiosk 2,5 W', 'Genmitsu Kiosk 2.5W'],
+  ['NEJE Max 4 V2+', 'NEJE Max 4 V2+ Extended (720 x 1030 mm)'],
+  ['ACMER S1 6W', 'ACMER S1 6W'],
+  ['ELIDOR Z6 12W', 'ELIDOR Z6 12W'],
+])('finds only the requested variant for %s', async (query, name) => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue(
+    usbFlatbedPresetCases.map((item) => preset(item.presetId, item.name)),
+  );
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Search by brand or model'), { target: { value: query } });
+  expect(await screen.findByText(name)).toBeDefined();
+  expect(screen.getAllByText(i18n.t('dialog.onboarding.motion_gantry'))).toHaveLength(1);
   expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
 });

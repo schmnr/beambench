@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
-            "advisory": "{width} x {height} mm, počátek vpředu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."
+            "advisory": "{width} x {height} mm, počátek vpředu vlevo, S{scale} (USB {baud} bit/s). Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."
+          },
+          "neje_master_2_usb": {
+            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "advisory": "{width} x {height} mm, počátek vpředu vlevo, S{scale} (USB {baud} bit/s). Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté. V režimu GRBL je snímač zrychlení neaktivní."
+          },
+          "usb_flatbed_rear": {
+            "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
+            "advisory": "{width} x {height} mm, počátek vzadu vlevo, S1000. Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."
           },
           "usb_flatbed_m7": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",

@@ -3915,7 +3915,15 @@
           },
           "usb_flatbed": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
-            "advisory": "{width} x {height} mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off."
+            "advisory": "{width} x {height} mm, front-left origin, S{scale} (USB {baud} baud). Verify $30 and laser mode $32=1. Homing and automatic air assist are off."
+          },
+          "neje_master_2_usb": {
+            "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            "advisory": "{width} x {height} mm, front-left origin, S{scale} (USB {baud} baud). Verify $30 and laser mode $32=1. Homing and automatic air assist are off. The acceleration sensor is inactive in GRBL mode."
+          },
+          "usb_flatbed_rear": {
+            "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
+            "advisory": "{width} x {height} mm, rear-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off."
           },
           "usb_flatbed_m7": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",

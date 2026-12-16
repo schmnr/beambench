@@ -579,13 +579,34 @@ fn xtool_f1_preset(
 // with an explicit pump command in their setup guide use the M7 variant.
 macro_rules! usb_flatbed {
     ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal) => {
+        usb_flatbed!($id, $name, $x, $y, $speed, baud = 115200, scale = 1000)
+    };
+    ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, baud = $baud:literal, scale = $scale:literal) => {
         MachineProfilePreset {
             guidance_key: Some("usb_flatbed"),
+            default_baud_rate: $baud,
+            s_value_max: $scale,
             max_speed_mm_min: $speed as f64,
             ..documented_grbl_usb_preset(
                 $id, $name, $x as f64, $y as f64,
-                concat!($x, " x ", $y, " mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off."),
+                concat!($x, " x ", $y, " mm, front-left origin, S", $scale, ". USB ", $baud, " baud. Verify $30 and laser mode $32=1. Homing and automatic air assist are off."),
             )
+        }
+    };
+    ($id:literal, $name:literal, neje_master_2, baud = $baud:literal) => {
+        MachineProfilePreset {
+            guidance_key: Some("neje_master_2_usb"),
+            advisory_text: Some(concat!("170 x 170 mm, front-left origin, S1000. USB ", $baud, " baud. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. The acceleration sensor is inactive in GRBL mode.")),
+            ..usb_flatbed!($id, $name, 170, 170, 6000, baud = $baud, scale = 1000)
+        }
+    };
+    ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, rear_left) => {
+        MachineProfilePreset {
+            origin: WorkspaceOrigin::TopLeft,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+            guidance_key: Some("usb_flatbed_rear"),
+            advisory_text: Some(concat!($x, " x ", $y, " mm, rear-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off.")),
+            ..usb_flatbed!($id, $name, $x, $y, $speed)
         }
     };
     ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, M7) => {
@@ -659,6 +680,173 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             390.0,
             "400 x 390 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Choose the diode or the infrared laser with the switch on the laser head before each job. Beam Bench does not switch it. The infrared beam is invisible. Wear eye protection rated for both lasers.",
         ),
+        // Scope and settings: docs/machines/acmer-usb-expansion.md.
+        usb_flatbed!("acmer_s1_2_5w", "ACMER S1 2.5W", 130, 130, 10000),
+        usb_flatbed!("acmer_s1_3_5w", "ACMER S1 3.5W", 130, 130, 10000),
+        usb_flatbed!("acmer_s1_6w", "ACMER S1 6W", 130, 130, 10000),
+        usb_flatbed!("acmer_k1_2_5w", "ACMER K1 2.5W", 150, 150, 10000),
+        usb_flatbed!("acmer_k1_3_5w", "ACMER K1 3.5W", 150, 150, 10000),
+        usb_flatbed!("acmer_k1_7w", "ACMER K1 7W", 150, 150, 10000),
+        usb_flatbed!("acmer_k1_12w", "ACMER K1 12W", 150, 150, 10000),
+        usb_flatbed!("acmer_p1_10w", "ACMER P1 10W", 400, 410, 10000, rear_left),
+        usb_flatbed!("acmer_p1_20w", "ACMER P1 20W", 390, 385, 10000, rear_left),
+        usb_flatbed!(
+            "acmer_p1_10w_l60_extended",
+            "ACMER P1 10W L60 Extended (400 x 800 mm)",
+            400,
+            800,
+            10000,
+            rear_left
+        ),
+        usb_flatbed!(
+            "acmer_p1_20w_l60_extended",
+            "ACMER P1 20W L60 Extended (390 x 775 mm)",
+            390,
+            775,
+            10000,
+            rear_left
+        ),
+        usb_flatbed!("acmer_p1_s_pro_20w", "ACMER P1 S Pro 20W", 380, 350, 10000),
+        usb_flatbed!("acmer_p3_24w", "ACMER P3 24W", 400, 400, 6000),
+        usb_flatbed!("acmer_p3_48w", "ACMER P3 48W", 400, 390, 6000),
+        usb_flatbed!("acmer_p3_ir_2w", "ACMER P3 IR 2W (1064 nm)", 400, 400, 6000),
+        usb_flatbed!("acmer_x1_120w", "ACMER X1 120W", 800, 800, 6000),
+        usb_flatbed!("acmer_x1_plus_120w", "ACMER X1 Plus 120W", 1250, 1250, 6000),
+        usb_flatbed!(
+            "acmer_x1_ultra_120w",
+            "ACMER X1 Ultra 120W",
+            1250,
+            2450,
+            6000
+        ),
+        // Scope and settings: docs/machines/elidor-usb-presets.md.
+        usb_flatbed!("elidor_z6_6w", "ELIDOR Z6 6W", 300, 300, 10000),
+        usb_flatbed!("elidor_z6_12w", "ELIDOR Z6 12W", 300, 300, 10000),
+        // Scope and settings: docs/machines/genmitsu-usb-presets.md.
+        usb_flatbed!(
+            "genmitsu_kiosk_2_5w",
+            "Genmitsu Kiosk 2.5W",
+            100,
+            100,
+            12000
+        ),
+        usb_flatbed!("genmitsu_kiosk_5w", "Genmitsu Kiosk 5W", 100, 100, 12000),
+        usb_flatbed!("genmitsu_kiosk_10w", "Genmitsu Kiosk 10W", 100, 100, 12000),
+        usb_flatbed!(
+            "genmitsu_kortek_2_5w",
+            "Genmitsu Kortek 2.5W (150 x 150 mm)",
+            150,
+            150,
+            7000
+        ),
+        usb_flatbed!(
+            "genmitsu_kortek_5w",
+            "Genmitsu Kortek 5W (150 x 150 mm)",
+            150,
+            150,
+            7000
+        ),
+        usb_flatbed!(
+            "genmitsu_kortek_10w",
+            "Genmitsu Kortek 10W (150 x 150 mm)",
+            150,
+            150,
+            7000
+        ),
+        usb_flatbed!("genmitsu_l8_20w", "Genmitsu L8 20W", 400, 400, 40000),
+        usb_flatbed!("genmitsu_l8_40w", "Genmitsu L8 40W", 390, 390, 40000),
+        usb_flatbed!(
+            "genmitsu_le5040_5_5w",
+            "Genmitsu LE5040 5.5W",
+            500,
+            400,
+            6000
+        ),
+        usb_flatbed!(
+            "genmitsu_jinsoku_lc_40_5_5w",
+            "Genmitsu Jinsoku LC-40 5.5W (GRBL)",
+            395,
+            365,
+            6000,
+            baud = 115200,
+            scale = 10000
+        ),
+        usb_flatbed!(
+            "genmitsu_jinsoku_lc_40_10w",
+            "Genmitsu Jinsoku LC-40 10W (GRBL)",
+            395,
+            365,
+            6000,
+            baud = 115200,
+            scale = 10000
+        ),
+        usb_flatbed!(
+            "genmitsu_jinsoku_lc_50_plus_10w",
+            "Genmitsu Jinsoku LC-50 Plus 10W",
+            500,
+            400,
+            20000,
+            baud = 115200,
+            scale = 10000
+        ),
+        usb_flatbed!(
+            "genmitsu_jinsoku_lc_60a_5_5w",
+            "Genmitsu Jinsoku LC-60A 5.5W",
+            600,
+            600,
+            10000,
+            baud = 115200,
+            scale = 10000
+        ),
+        // Scope and settings: docs/machines/neje-usb-presets.md.
+        usb_flatbed!(
+            "neje_master_2",
+            "NEJE Master 2 (170 x 170 mm)",
+            neje_master_2,
+            baud = 38400
+        ),
+        usb_flatbed!(
+            "neje_master_2_plus",
+            "NEJE Master 2 Plus",
+            255,
+            420,
+            6000,
+            baud = 38400,
+            scale = 1000
+        ),
+        usb_flatbed!(
+            "neje_master_2_max",
+            "NEJE Master 2 Max",
+            810,
+            460,
+            6000,
+            baud = 38400,
+            scale = 1000
+        ),
+        usb_flatbed!(
+            "neje_master_2s",
+            "NEJE Master 2S (170 x 170 mm)",
+            neje_master_2,
+            baud = 115200
+        ),
+        usb_flatbed!("neje_master_2s_plus", "NEJE Master 2S Plus", 255, 420, 6000),
+        usb_flatbed!("neje_master_2s_max", "NEJE Master 2S Max", 810, 460, 6000),
+        usb_flatbed!("neje_3", "NEJE 3", 170, 170, 6000),
+        usb_flatbed!("neje_3_plus", "NEJE 3 Plus", 255, 420, 6000),
+        usb_flatbed!("neje_3_pro", "NEJE 3 Pro", 400, 410, 6000),
+        usb_flatbed!("neje_3_max", "NEJE 3 Max", 810, 460, 6000),
+        usb_flatbed!("neje_max_4", "NEJE Max 4", 750, 460, 6000),
+        usb_flatbed!("neje_max_4_v2", "NEJE Max 4 V2", 720, 450, 6000),
+        usb_flatbed!(
+            "neje_max_4_v2_plus_extended",
+            "NEJE Max 4 V2+ Extended (720 x 1030 mm)",
+            720,
+            1030,
+            6000
+        ),
+        usb_flatbed!("neje_5", "NEJE 5", 170, 170, 6000),
+        usb_flatbed!("neje_5_plus", "NEJE 5 Plus", 260, 400, 6000),
+        usb_flatbed!("neje_5_pro", "NEJE 5 Pro", 360, 360, 6000),
         // Exact models, USB settings and sources: docs/machines/ortur-usb-presets.md.
         MachineProfilePreset {
             max_speed_mm_min: 3000.0,
@@ -3958,6 +4146,243 @@ mod tests {
 
     use crate::test_support::PersistTestGuard;
 
+    // Model, X, Y, speed, serial baud, full-scale S, rear-left origin.
+    const USB_FRAME_CASES: &[(&str, f64, f64, f64, u32, u32, bool)] = &[
+        ("acmer_s1_2_5w", 130.0, 130.0, 10000.0, 115200, 1000, false),
+        ("acmer_s1_3_5w", 130.0, 130.0, 10000.0, 115200, 1000, false),
+        ("acmer_s1_6w", 130.0, 130.0, 10000.0, 115200, 1000, false),
+        ("acmer_k1_2_5w", 150.0, 150.0, 10000.0, 115200, 1000, false),
+        ("acmer_k1_3_5w", 150.0, 150.0, 10000.0, 115200, 1000, false),
+        ("acmer_k1_7w", 150.0, 150.0, 10000.0, 115200, 1000, false),
+        ("acmer_k1_12w", 150.0, 150.0, 10000.0, 115200, 1000, false),
+        ("acmer_p1_10w", 400.0, 410.0, 10000.0, 115200, 1000, true),
+        ("acmer_p1_20w", 390.0, 385.0, 10000.0, 115200, 1000, true),
+        (
+            "acmer_p1_10w_l60_extended",
+            400.0,
+            800.0,
+            10000.0,
+            115200,
+            1000,
+            true,
+        ),
+        (
+            "acmer_p1_20w_l60_extended",
+            390.0,
+            775.0,
+            10000.0,
+            115200,
+            1000,
+            true,
+        ),
+        (
+            "acmer_p1_s_pro_20w",
+            380.0,
+            350.0,
+            10000.0,
+            115200,
+            1000,
+            false,
+        ),
+        ("acmer_p3_24w", 400.0, 400.0, 6000.0, 115200, 1000, false),
+        ("acmer_p3_48w", 400.0, 390.0, 6000.0, 115200, 1000, false),
+        ("acmer_p3_ir_2w", 400.0, 400.0, 6000.0, 115200, 1000, false),
+        ("acmer_x1_120w", 800.0, 800.0, 6000.0, 115200, 1000, false),
+        (
+            "acmer_x1_plus_120w",
+            1250.0,
+            1250.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "acmer_x1_ultra_120w",
+            1250.0,
+            2450.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        ("elidor_z6_6w", 300.0, 300.0, 10000.0, 115200, 1000, false),
+        ("elidor_z6_12w", 300.0, 300.0, 10000.0, 115200, 1000, false),
+        (
+            "genmitsu_kiosk_2_5w",
+            100.0,
+            100.0,
+            12000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_kiosk_5w",
+            100.0,
+            100.0,
+            12000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_kiosk_10w",
+            100.0,
+            100.0,
+            12000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_kortek_2_5w",
+            150.0,
+            150.0,
+            7000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_kortek_5w",
+            150.0,
+            150.0,
+            7000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_kortek_10w",
+            150.0,
+            150.0,
+            7000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_l8_20w",
+            400.0,
+            400.0,
+            40000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_l8_40w",
+            390.0,
+            390.0,
+            40000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_le5040_5_5w",
+            500.0,
+            400.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_jinsoku_lc_40_5_5w",
+            395.0,
+            365.0,
+            6000.0,
+            115200,
+            10000,
+            false,
+        ),
+        (
+            "genmitsu_jinsoku_lc_40_10w",
+            395.0,
+            365.0,
+            6000.0,
+            115200,
+            10000,
+            false,
+        ),
+        (
+            "genmitsu_jinsoku_lc_50_plus_10w",
+            500.0,
+            400.0,
+            20000.0,
+            115200,
+            10000,
+            false,
+        ),
+        (
+            "genmitsu_jinsoku_lc_60a_5_5w",
+            600.0,
+            600.0,
+            10000.0,
+            115200,
+            10000,
+            false,
+        ),
+        ("neje_master_2", 170.0, 170.0, 6000.0, 38400, 1000, false),
+        (
+            "neje_master_2_plus",
+            255.0,
+            420.0,
+            6000.0,
+            38400,
+            1000,
+            false,
+        ),
+        (
+            "neje_master_2_max",
+            810.0,
+            460.0,
+            6000.0,
+            38400,
+            1000,
+            false,
+        ),
+        ("neje_master_2s", 170.0, 170.0, 6000.0, 115200, 1000, false),
+        (
+            "neje_master_2s_plus",
+            255.0,
+            420.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "neje_master_2s_max",
+            810.0,
+            460.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        ("neje_3", 170.0, 170.0, 6000.0, 115200, 1000, false),
+        ("neje_3_plus", 255.0, 420.0, 6000.0, 115200, 1000, false),
+        ("neje_3_pro", 400.0, 410.0, 6000.0, 115200, 1000, false),
+        ("neje_3_max", 810.0, 460.0, 6000.0, 115200, 1000, false),
+        ("neje_max_4", 750.0, 460.0, 6000.0, 115200, 1000, false),
+        ("neje_max_4_v2", 720.0, 450.0, 6000.0, 115200, 1000, false),
+        (
+            "neje_max_4_v2_plus_extended",
+            720.0,
+            1030.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        ("neje_5", 170.0, 170.0, 6000.0, 115200, 1000, false),
+        ("neje_5_plus", 260.0, 400.0, 6000.0, 115200, 1000, false),
+        ("neje_5_pro", 360.0, 360.0, 6000.0, 115200, 1000, false),
+    ];
+
     const ALGOLASER_MECPOW_CASES: &[(&str, f64, f64, f64, &str)] = &[
         ("algolaser_alpha_22w", 400.0, 400.0, 20000.0, ""),
         ("algolaser_alpha_22w_extended", 400.0, 850.0, 20000.0, ""),
@@ -5284,7 +5709,47 @@ mod tests {
                 WorkspaceOrigin::TopLeft,
             ),
         ]);
-        for (id, baud, width, height, speed, air_on, constant_power, homing, origin) in cases {
+        let cases =
+            cases
+                .map(|case| (case, 1000))
+                .chain(USB_FRAME_CASES.iter().map(
+                    |&(id, width, height, speed, baud, scale, rear)| {
+                        let origin = if rear {
+                            WorkspaceOrigin::TopLeft
+                        } else {
+                            WorkspaceOrigin::BottomLeft
+                        };
+                        let preset = catalog.iter().find(|p| p.id == id).unwrap();
+                        let key = if matches!(id, "neje_master_2" | "neje_master_2s") {
+                            assert!(
+                                preset
+                                    .advisory_text
+                                    .unwrap()
+                                    .contains("acceleration sensor")
+                            );
+                            "neje_master_2_usb"
+                        } else if rear {
+                            "usb_flatbed_rear"
+                        } else {
+                            "usb_flatbed"
+                        };
+                        assert_eq!(preset.guidance_key, Some(key), "{id}");
+                        assert!(
+                            preset
+                                .advisory_text
+                                .unwrap()
+                                .contains(&format!("S{scale}.")),
+                            "{id}"
+                        );
+                        (
+                            (id, baud, width, height, speed, "", false, false, origin),
+                            scale,
+                        )
+                    },
+                ));
+        for ((id, baud, width, height, speed, air_on, constant_power, homing, origin), scale) in
+            cases
+        {
             let ctx = ServiceContext::with_settings(AppSettings::default());
             let mut input = sample_input();
             input.connection_preference = Some(MachineConnectionPreference::Serial {
@@ -5347,7 +5812,7 @@ mod tests {
                 "{id}"
             );
             assert_eq!(profile.max_speed_mm_min, speed, "{id}");
-            assert_eq!(profile.s_value_max, 1000, "{id}");
+            assert_eq!(profile.s_value_max, scale, "{id}");
             assert_eq!(profile.firmware_type, "grbl", "{id}");
             assert_eq!(profile.origin, origin, "{id}");
             assert_eq!(profile.preferred_default_origin, Some(origin), "{id}");
@@ -5442,10 +5907,11 @@ mod tests {
                     gcode.iter().any(|line| line.starts_with(mode)),
                     "{id}: {gcode:?}"
                 );
+                let quarter_power = format!("S{}", scale / 4);
                 assert!(
                     gcode
                         .iter()
-                        .any(|line| line.split_whitespace().any(|word| word == "S250")),
+                        .any(|line| line.split_whitespace().any(|word| word == quarter_power)),
                     "{id}: {gcode:?}"
                 );
                 assert!(gcode.iter().any(|line| line == "M5"), "{id}");
@@ -5713,6 +6179,7 @@ mod tests {
         .chain(ATOMSTACK_PRESET_CASES.iter().map(|case| case.0))
         .chain(ARTILUME_PRESET_CASES.iter().map(|case| case.0))
         .chain(MONPORT_PRESET_IDS.iter().copied())
+        .chain(USB_FRAME_CASES.iter().map(|&(id, ..)| id))
         .chain(ALGOLASER_MECPOW_CASES.iter().map(|&(id, ..)| id))
         .chain(ORTUR_PRESET_CASES.iter().map(|&(id, ..)| id))
         {

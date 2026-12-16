@@ -7,13 +7,21 @@ type Locale = {
 const locales = import.meta.glob<Locale>('../locales/*.json', { eager: true, import: 'default' });
 
 it.each(Object.entries(locales))('keeps USB workspace and pump guidance in %s', (_path, locale) => {
-  const { usb_flatbed: basic, usb_flatbed_m7: pump } = locale.panels.machine.preset.catalog;
-  for (const entry of [basic, pump]) {
+  const { usb_flatbed: basic, usb_flatbed_rear: rear, usb_flatbed_m7: pump } = locale.panels.machine.preset.catalog;
+  const master = locale.panels.machine.preset.catalog.neje_master_2_usb;
+  expect(master.advisory).toContain(basic.advisory);
+  expect(master.advisory.slice(basic.advisory.length)).toContain('GRBL');
+  for (const entry of [basic, rear, pump, master]) {
     expect(entry.description.trim()).not.toBe('');
-    for (const setting of ['{width} x {height}', 'S1000', '$30', '$32=1']) {
+    for (const setting of ['{width} x {height}', '$30', '$32=1']) {
       expect(entry.advisory).toContain(setting);
     }
   }
+  expect(basic.advisory).toContain('S{scale}');
+  expect(basic.advisory).toContain('{baud}');
+  expect(rear.advisory).toContain('S1000');
+  expect(pump.advisory).toContain('S1000');
+  expect(rear.advisory).not.toMatch(/M[789]/);
   expect(basic.advisory).not.toMatch(/M[789]/);
   expect(pump.advisory).toContain('M7/M9');
 });

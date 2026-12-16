@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
-            "advisory": "{width} x {height} mm, origo edessä vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä."
+            "advisory": "{width} x {height} mm, origo edessä vasemmalla, S{scale} (USB {baud} bit/s). Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä."
+          },
+          "neje_master_2_usb": {
+            "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "{width} x {height} mm, origo edessä vasemmalla, S{scale} (USB {baud} bit/s). Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Kiihtyvyysanturi ei toimi GRBL-tilassa."
+          },
+          "usb_flatbed_rear": {
+            "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "{width} x {height} mm, alkupiste takana vasemmalla, S1000. Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä."
           },
           "usb_flatbed_m7": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",

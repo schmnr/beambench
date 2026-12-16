@@ -138,6 +138,16 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 
 ## Evidence records
 
+- [18 more ACMER presets](machines/acmer-usb-expansion.md) cover S1, K1,
+  P1 with and without L60, P1 S Pro 20W, single-source P3 and X1.
+- [13 Genmitsu presets](machines/genmitsu-usb-presets.md) cover Kiosk,
+  Kortek, L8, LE5040 and Jinsoku LC models.
+- [Two ELIDOR Z6 presets](machines/elidor-usb-presets.md) cover 6W and 12W.
+- [16 NEJE frame presets](machines/neje-usb-presets.md) cover Master 2,
+  Master 2S, 3, Max 4 and 5.
+
+These four groups are documentation-based and await physical testing.
+
 - [AlgoLaser Alpha MK2 20W](machines/algolaser-alpha-mk2-20w.md) with stock frame and USB controller.
 - [31 additional AlgoLaser USB presets](machines/algolaser-usb-presets.md)
   cover DIY KIT including MK3 15W, Alpha, Delta, Pixi, T150 Pro and selected

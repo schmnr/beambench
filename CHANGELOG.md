@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add 49 USB presets for ACMER, Genmitsu, ELIDOR and NEJE, including
+  the ACMER S1 6W and ELIDOR Z6. Physical testing is pending.
+- Show model-specific power scales and USB speeds during setup. Keep
+  fractional wattages and Plus variants distinct in preset search.
 - Add 46 USB machine presets for AlgoLaser and Mecpow, including the
   AlgoLaser DIY KIT MK3 15W. Extended frames have separate choices.
   These presets are based on documentation and await physical testing.

@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
-            "advisory": "{width} x {height} mm, Ursprung vorne links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus."
+            "advisory": "{width} x {height} mm, Ursprung vorne links, S{scale} (USB {baud} bit/s). $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus."
+          },
+          "neje_master_2_usb": {
+            "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "advisory": "{width} x {height} mm, Ursprung vorne links, S{scale} (USB {baud} bit/s). $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus. Im GRBL-Modus ist der Beschleunigungssensor inaktiv."
+          },
+          "usb_flatbed_rear": {
+            "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
+            "advisory": "{width} x {height} mm, Ursprung hinten links, S1000. $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus."
           },
           "usb_flatbed_m7": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",

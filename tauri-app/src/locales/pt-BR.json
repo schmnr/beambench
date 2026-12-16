@@ -3689,7 +3689,15 @@
           },
           "usb_flatbed": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
-            "advisory": "{width} x {height} mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas."
+            "advisory": "{width} x {height} mm, origem frontal esquerda, S{scale} (USB {baud} bit/s). Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas."
+          },
+          "neje_master_2_usb": {
+            "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
+            "advisory": "{width} x {height} mm, origem frontal esquerda, S{scale} (USB {baud} bit/s). Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. O sensor de aceleração fica inativo no modo GRBL."
+          },
+          "usb_flatbed_rear": {
+            "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
+            "advisory": "{width} x {height} mm, origem traseira esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas."
           },
           "usb_flatbed_m7": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
