@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.55
+
 - Use the new baud rate for the next serial connection when you change
   it in a machine profile. Other edits keep the last working rate.
 - Add 21 presets for Carverall, Genmitsu Jinsoku LE-1620, LaserPecker
