@@ -1,3 +1,4 @@
+import type { ControllerSetup } from '../../types/onboarding';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import { useOnboardingHost } from '../dialogs/LaserOnboardingDialog';
@@ -36,6 +37,8 @@ export function GalvoConnectionSetup({
   fieldWidthMm,
   fieldHeightMm,
   needsFirmware,
+  onSetup,
+  onScan,
   usbPath = '',
   disabled = false,
 }: {
@@ -44,6 +47,8 @@ export function GalvoConnectionSetup({
   fieldWidthMm: number;
   fieldHeightMm: number;
   needsFirmware: boolean;
+  onSetup?: (target: ControllerSetup) => void;
+  onScan?: () => void;
   usbPath?: string;
   disabled?: boolean;
 }) {
@@ -55,8 +60,8 @@ export function GalvoConnectionSetup({
     ...blankDossier(),
     motion_kind: 'galvo',
     laser_sources: options.source_kind ?? '',
-    workspace_mm: fieldWidthMm > 0 && fieldHeightMm > 0 ? [fieldWidthMm, fieldHeightMm] : null,
-  }, usbPath);
+    workspace_mm: usbPath && fieldWidthMm > 0 && fieldHeightMm > 0 ? [fieldWidthMm, fieldHeightMm] : null,
+  }, usbPath, onSetup);
 
   const chooseCorrectionFile = async () => {
     const path = await open({
@@ -84,6 +89,7 @@ export function GalvoConnectionSetup({
       >
         {t('controller_choice.galvo_untested_notice')}
       </p>
+      {onScan && <DialogButton onClick={onScan}>{t('dialog.onboarding.title_scan')}</DialogButton>}
       <DialogButton onClick={reportLaser}>{t('dialog.device_settings.bsl_setup_send_details')}</DialogButton>
       {needsFirmware && (
         <p

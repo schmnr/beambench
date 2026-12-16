@@ -17,6 +17,7 @@ import type { LaserFingerprint, OnboardingDossierInput, OnboardingTriageResult }
 
 vi.mock('../../../services/onboardingService', () => ({
   onboardingService: {
+    catalogPresets: vi.fn(async () => []),
     captureBaseline: vi.fn(),
     createDraftProfile: vi.fn(),
     captureAttached: vi.fn(),
@@ -199,6 +200,98 @@ describe('LaserOnboardingDialog', () => {
     await act(async () => {});
     expect(onboardingService.refreshLaserCatalog).toHaveBeenCalledOnce();
     expect(screen.getByTestId('onboarding-scan-before-btn')).toBeTruthy();
+  });
+
+  it('carries a brand-only search through a manual report and offers a scan without losing the form', async () => {
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={vi.fn()} />);
+    const search = () => screen.getByLabelText('Search by brand or model') as HTMLInputElement;
+    await act(async () => { fireEvent.change(search(), { target: { value: 'Mecpow' } }); });
+    expect(screen.getByText(/Add the model number/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByText('Report a laser without a scan')); });
+    expect((screen.getByTestId('onboarding-model-input') as HTMLInputElement).value).toBe('Mecpow');
+    fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'New machine' } });
+    fireEvent.click(screen.getByTestId('onboarding-willing-to-test'));
+    expect(screen.getByText(/Add an email/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+    await screen.findByTestId('onboarding-review-step');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Find your laser' })); });
+    expect(search().value).toBe('Mecpow');
+    expect(useOnboardingStore.getState().dossier).toMatchObject({ notes: 'New machine', willing_to_test: true });
+    expect(onboardingService.captureBaseline).not.toHaveBeenCalled();
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  it.each(['manual', 'no_device_detected', 'scan_failed', 'none_selected'])(
+    'distinguishes %s without including an excluded device or a raw error', async scan => {
+      render(<LaserOnboardingDialog onClose={vi.fn()} />);
+      if (scan === 'scan_failed') {
+        vi.mocked(onboardingService.captureBaseline).mockRejectedValueOnce(new Error('private port'));
+        fireEvent.click(screen.getByTestId('onboarding-scan-before-btn'));
+        await screen.findByTestId('onboarding-error');
+      } else if (scan !== 'manual') {
+        vi.mocked(onboardingService.captureAttached).mockResolvedValueOnce(emptyTriage);
+        fireEvent.click(screen.getByTestId('onboarding-scan-before-btn'));
+        fireEvent.click(await screen.findByTestId('onboarding-scan-after-btn'));
+        await screen.findByTestId('onboarding-found-step');
+        if (scan === 'none_selected') act(() => useOnboardingStore.setState({
+          excludedItemKeys: ['serial:private port'], rawDiff: serialDiffTriage.diff,
+        }));
+      }
+      fireEvent.click(screen.getByText(/Report (scan result|a laser without a scan)/));
+      fireEvent.change(screen.getByTestId('onboarding-model-input'), { target: { value: 'AlgoLaser MK3 15W' } });
+      fireEvent.click(screen.getByTestId('onboarding-willing-to-test'));
+      fireEvent.click(screen.getByRole('combobox', { name: 'What happened? (optional)' }));
+      fireEvent.click(screen.getByRole('option', { name: 'Laser not detected' }));
+      fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+      fireEvent.click(await screen.findByTestId('onboarding-submit-btn'));
+      await screen.findByTestId('onboarding-sent-step');
+      const input = vi.mocked(feedbackService.submitReport).mock.calls[0][0];
+      expect(JSON.parse(input.description!)).toMatchObject({ scan, problem: 'not_found' });
+      expect(input.reply_to_email).toBeNull();
+      expect(input.notes).toContain('Willing to test');
+      expect(JSON.stringify(input)).not.toContain('private port');
+      expect(useOnboardingStore.getState().rawDiff).toBeNull();
+      expect(onboardingService.clearSession).toHaveBeenCalled();
+      expect(onboardingService.rememberLaser).not.toHaveBeenCalled();
+    });
+
+  it.each([['jcz_lmc', 'galvo'], ['bsl', 'galvo'], ['lihuiyu_m2_nano', 'gantry'], ['grbl', 'unknown']] as const)(
+    'keeps the CO2 source independent of motion for %s', async (adapter, motion) => {
+      useOnboardingStore.setState({ step: 'dossier', triage: {
+        ...unknownUsbTriage, tier: 'known_protocol', matched_adapter: adapter,
+      } });
+      render(<LaserOnboardingDialog onClose={vi.fn()} />);
+      fireEvent.change(screen.getByTestId('onboarding-model-input'), { target: { value: 'Bench 40W' } });
+      fireEvent.change(screen.getByTestId('onboarding-sources-input'), { target: { value: 'CO2' } });
+      fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+      fireEvent.click(await screen.findByTestId('onboarding-submit-btn'));
+      await screen.findByTestId('onboarding-sent-step');
+      expect(onboardingService.stageDossier).toHaveBeenCalledWith(expect.objectContaining({
+        laser_sources: 'CO2', motion_kind: motion,
+      }));
+      const report = vi.mocked(feedbackService.submitReport).mock.calls[0][0];
+      expect(report.notes).toContain('Sources: CO2');
+      expect(report.notes).toContain('Motion: ' + motion);
+      expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+    });
+
+  it('can leave an unidentified JCZ report for the matching S9 preset without applying it', async () => {
+    const setup = vi.fn();
+    vi.mocked(onboardingService.stageJczReview).mockResolvedValueOnce(null);
+    await useOnboardingStore.getState().startReview({
+      ...useOnboardingStore.getState().dossier, motion_kind: 'galvo',
+    }, null, '');
+    vi.mocked(invoke).mockResolvedValueOnce([{ name: 'Sculpfun S9 (5.5W)', id: 'sculpfun_s9' }]);
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={setup} />);
+    fireEvent.change(screen.getByLabelText('Brand and model'), { target: { value: 'sculpfun s9' } });
+    await screen.findByText(/These presets are for moving heads/);
+    expect(useOnboardingStore.getState().dossier.motion_kind).toBe('unknown');
+    expect(setup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Sculpfun S9/ }));
+    expect(setup).toHaveBeenCalledExactlyOnceWith({
+      kind: 'preset', name: 'Sculpfun S9 (5.5W)', id: 'sculpfun_s9', galvo: false,
+    });
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
   });
 
   it('walks the full flow for a known serial controller', async () => {
@@ -1389,6 +1482,25 @@ describe('Send laser details from galvo setup', () => {
     fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
     await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(jcz, expect.objectContaining({brand_and_model:'My JCZ'}), true));
     expect(onboardingService.stageGalvoReview).not.toHaveBeenCalled();
+  });
+
+  it('keeps CO2 and the identified galvo together when adding a problem to a JCZ report', async () => {
+    const board = { ...fingerprint, key: 'usb:9588:9899', vendor_id: 0x9588, product_id: 0x9899 };
+    vi.mocked(onboardingService.stageJczReview).mockResolvedValueOnce(board);
+    await useOnboardingStore.getState().startReview({
+      ...details, brand_and_model: 'CO2 marker', laser_sources: 'CO2',
+    }, null, '1 / 3');
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('combobox', { name: 'What happened? (optional)' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Connection failed' }));
+    expect(screen.queryByRole('button', { name: 'Find your laser' })).toBeNull();
+    fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
+    await screen.findByTestId('onboarding-sent-step');
+    const report = vi.mocked(feedbackService.submitReport).mock.calls[0][0];
+    expect(report.notes).toContain('Sources: CO2');
+    expect(report.notes).toContain('Motion: galvo');
+    expect(JSON.parse(report.description!)).toMatchObject({ setup: 'jcz', problem: 'connection' });
+    expect(onboardingService.rememberLaser).toHaveBeenCalledWith(board, expect.objectContaining({ laser_sources: 'CO2' }), true);
   });
 
   it('describes a JCZ report without a unique USB match and skips remembering it', async () => {

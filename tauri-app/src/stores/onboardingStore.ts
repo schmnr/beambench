@@ -6,6 +6,7 @@ import type { Settings } from '../services/laserEvidenceAnalysis';
 import { fromFrames, hexLog, type Frame } from '../services/laserEvidenceFrames';
 import { invoke } from '../services/invoke';
 import type { Action, Evidence, Mode, Trace } from '../services/laserEvidence';
+import { useShallow } from 'zustand/react/shallow';
 import { create } from 'zustand';
 import { usbDeviceItemKey, cameraDeviceItemKey } from '../types/onboarding';
 import { onboardingService } from '../services/onboardingService';
@@ -37,7 +38,14 @@ const INITIAL_DOSSIER: OnboardingDossierInput = {
   notes: '',
 };
 
+export type ReportProblem = '' | 'preset' | 'not_found' | 'connection' | 'disconnect' | 'other';
+type ScanOutcome = 'scan_failed' | 'no_device_detected' | 'none_selected';
+
 interface OnboardingStoreState {
+  motionEdited: boolean;
+  problem: ReportProblem;
+  scanOutcome?: ScanOutcome;
+  retryScan: () => void;
   evidence: Evidence;
   updateEvidence: (patch: Partial<Evidence>) => void;
   readSettings: (suggest: boolean) => Promise<boolean>;
@@ -124,10 +132,30 @@ export function accessoryKeys(diff: HardwareDiff): string[] {
   return keys;
 }
 
+// A controller can tell us how the machine moves, but not which source is fitted.
+// Keep the hint separate so a new device selection drops it and the user can correct it.
+function reportDossier({ dossier, triage, motionEdited }: OnboardingStoreState): OnboardingDossierInput {
+  if (motionEdited || dossier.motion_kind !== 'unknown' || triage?.tier !== 'known_protocol') return dossier;
+  switch (triage.matched_adapter) {
+    case 'bsl':
+    case 'jcz_lmc':
+      return { ...dossier, motion_kind: 'galvo' };
+    case 'lihuiyu_m2_nano':
+      return { ...dossier, motion_kind: 'gantry' };
+    default:
+      return dossier;
+  }
+}
+
+export function useReportDossier() {
+  return useOnboardingStore(useShallow(reportDossier));
+}
+
 function initialScan() {
   return {
     evidence: {} as Evidence,
     manual: false,
+    scanOutcome: undefined,
     step: 'scan' as const,
     scanPhase: 'before' as const,
     baselineCount: null,
@@ -144,7 +172,7 @@ function initialScan() {
 export function scanFailure(error: unknown) {
   const message = String(error);
   return {
-    ...(message.includes('[onboarding_no_baseline]') ? initialScan() : {}),
+    ...(message.includes('[onboarding_no_baseline]') ? { ...initialScan(), scanOutcome: 'scan_failed' as const } : {}),
     error: message,
   };
 }
@@ -158,6 +186,8 @@ function initialState() {
   return {
     ...initialScan(),
     dossier: blankDossier(),
+    motionEdited: false,
+    problem: '' as ReportProblem,
     replyToEmail: '',
     busy: false,
     delivering: false,
@@ -214,7 +244,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
         evidence: get().evidence.unknown ? { unknown: true } : {},
         baselineCount: await onboardingService.captureBaseline(),
         scanPhase: 'after',
-      }));
+      }), {}, { scanOutcome: 'scan_failed' });
     },
 
     captureAttached: async () => {
@@ -226,8 +256,8 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
         const excludedItemKeys = accessoryKeys(rawDiff);
         const triage = excludedItemKeys.length ? await onboardingService.setExcludedDevices(excludedItemKeys) : scanned;
         return { evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { unknown:true } : {},
-          rawDiff, triage, probedPort: null, excludedItemKeys, networkOnly: false, step: 'found' };
-      });
+          rawDiff, triage, probedPort: null, excludedItemKeys, networkOnly: false, scanOutcome: undefined, step: 'found' };
+      }, {}, { scanOutcome: 'scan_failed' });
     },
 
     toggleItemIncluded: async (itemKey) => {
@@ -249,7 +279,20 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     },
 
     manualReport: () => {
-      if (!get().busy) set({ ...initialScan(), manual: true, step: 'dossier', error: null });
+      const { busy, triage, scanOutcome, excludedItemKeys } = get();
+      if (busy) return;
+      // Keep only the outcome. A manual report must never revive excluded devices.
+      const outcome = scanOutcome ?? (triage?.tier === 'no_device_detected'
+        ? (excludedItemKeys.length ? 'none_selected' : 'no_device_detected') : undefined);
+      set({ ...initialScan(), manual: true, scanOutcome: outcome, step: 'dossier', error: null });
+    },
+
+    retryScan: () => {
+      const { busy, delivering, galvoReview, manual, fingerprintOverride } = get();
+      if (busy || delivering || (!manual && (galvoReview !== 'jcz' || fingerprintOverride))) return;
+      clearing = clearing.then(() => onboardingService.clearSession()).catch(() => {});
+      set({ ...initialScan(), scanOutcome: get().scanOutcome, galvoReview: null,
+        galvoStaged: false, fingerprintOverride: null, error: null });
     },
 
     updateEvidence: (patch) => {
@@ -316,6 +359,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     updateDossier: (patch) => {
       set((state) => ({
         dossier: { ...state.dossier, ...patch },
+        motionEdited: state.motionEdited || 'motion_kind' in patch,
         ...("brand_and_model" in patch ? { evidence: { ...state.evidence, baseline: undefined } } : {}),
         error: null,
       }));
@@ -342,14 +386,18 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
         let identity = fingerprint;
         if (jczPort === undefined) await onboardingService.stageGalvoReview(dossier);
         else identity = await onboardingService.stageJczReview(dossier, jczPort);
-        if (session === get().session) set({ busy: false, galvoStaged: true, fingerprintOverride: identity });
+        if (session === get().session) {
+          set({ busy: false, galvoStaged: true, fingerprintOverride: identity,
+            ...(jczPort !== undefined && !identity ? { dossier: { ...dossier, motion_kind: 'unknown' } } : {}) });
+        }
       } catch (err) {
         if (session === get().session) set({ busy: false, error: String(err) });
       }
     },
 
     stageAndReview: () => run(async () => {
-      const { dossier, networkOnly } = get();
+      const { networkOnly } = get();
+      const dossier = reportDossier(get());
       if (networkOnly || get().manual) await onboardingService.clearSession();
       await onboardingService.stageDossier(dossier);
       return { step: 'review' };

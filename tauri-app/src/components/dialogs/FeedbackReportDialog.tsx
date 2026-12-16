@@ -1,3 +1,4 @@
+import { PresetMatches } from '../machine/PresetMatches';
 import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -359,6 +360,7 @@ export function FeedbackReportDialog({
           maxLength={MAX_FEEDBACK_TITLE_CHARS}
           onChange={setTitle}
         />
+        {presentation === 'machine_request' && <PresetMatches query={title} />}
 
         <TextArea
           label={isMachineReport

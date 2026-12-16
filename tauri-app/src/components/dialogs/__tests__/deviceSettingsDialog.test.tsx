@@ -2361,6 +2361,31 @@ describe('DeviceSettingsDialog', () => {
     }
   });
 
+  it('offers detection and manual reporting for a missing JCZ board and can review a CO2 preset', async () => {
+    const profile = makeProfile({ name: 'Existing machine' });
+    const preset = { id: 'monport_k40', name: 'Monport K40 (GRBL 2.0 controller)', description: 'CO2' };
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected' });
+    mockInvoke.mockImplementation(async command => {
+      if (command === 'get_machine_profiles') return [profile];
+      if (command === 'get_machine_profile_presets') return [preset];
+      return [];
+    });
+    render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} /></OnboardingHost>);
+    await chooseOptionByValue('Connection', 'usb_packet');
+    await chooseOptionByValue('Controller', 'jcz_galvo');
+    const card = within(await screen.findByTestId('galvo-connection-setup'));
+    expect(await screen.findByText(/If your GRBL laser plugs in/)).toBeTruthy();
+    expect(card.getByRole('button', { name: 'Send laser details' })).toBeTruthy();
+    fireEvent.click(await card.findByRole('button', { name: 'Find your laser' }));
+    const wizard = within(await screen.findByTestId('laser-onboarding-dialog'));
+    fireEvent.change(wizard.getByLabelText('Search by brand or model'), { target: { value: 'k40' } });
+    fireEvent.click(await wizard.findByRole('button', { name: /Monport K40/ }));
+    expect(await screen.findByText('Choose or create a profile to review this preset.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Existing machine/ }));
+    await waitFor(() => expect(screen.getByTestId('machine-preset-select').textContent).toContain('Monport K40'));
+    expect(mockInvoke.mock.calls.some(([cmd]) => ['apply_machine_profile_preset', 'begin_usb_controller_connection'].includes(cmd))).toBe(false);
+  });
+
   it('connects a galvo board only after a source is chosen and the first-use warning is accepted', async () => {
     const profile = makeProfile({ name: 'Galvo', bed_width_mm: 110, bed_height_mm: 110 });
     const board = {

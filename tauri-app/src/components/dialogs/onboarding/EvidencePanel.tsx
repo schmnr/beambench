@@ -143,7 +143,6 @@ export function EvidencePanel() {
   };
   return (
     <section className="space-y-3 rounded-bb-panel border border-bb-border p-3 text-label text-bb-text" data-testid="laser-evidence">
-      <strong>{t('dialog.onboarding.evidence.title')}</strong>
       <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.privacy')}</p>
 
       {data.request && <p>{t('dialog.onboarding.evidence.request', { id: data.request })}</p>}
@@ -168,7 +167,7 @@ export function EvidencePanel() {
         {t('dialog.onboarding.evidence.neutralMode')}
       </label>}
       <p>{text(`guide_${transport}`)}</p>
-      {target && /Windows/i.test(navigator.userAgent) && '__TAURI_INTERNALS__' in window &&
+      {advanced && target && /Windows/i.test(navigator.userAgent) && '__TAURI_INTERNALS__' in window &&
         <DiscoverySetup key={target.vendor_id+'-'+target.product_id} vid={target.vendor_id} pid={target.product_id} />}
       {mode === 'network' && <div className="flex flex-wrap items-center gap-2">
         <Button busy={searching} disabled={busy || searching} onClick={() => void discover()}>{t('dialog.onboarding.evidence.findNetwork')}</Button>
@@ -177,7 +176,9 @@ export function EvidencePanel() {
         }}>{ip}</Button>)}
         {hosts?.length === 0 && <span role="status">{t('dialog.onboarding.evidence.noNetwork')}</span>}
       </div>}
-      {(advanced || mode === 'network' || data.request || !!target || !!current) && <>
+      {!advanced && !data.request && mode === 'network' && !remote &&
+        <TextInput stacked label={t('dialog.onboarding.evidence.local_network')} autoComplete="off" value={selector} disabled={busy} onChange={select} />}
+      {(advanced || data.request) && <>
       <div data-evidence-actions className="flex flex-wrap gap-2 border-t border-bb-border pt-3">
         {actions.filter((key) => transport !== 'file' || key === 'connect').map((key) => <Button key={key} disabled={busy} aria-pressed={key === action}
           tone={key === action ? 'primary' : 'default'} onClick={() => { setInvalid(false); setFileError(false); setAction(key); }}>

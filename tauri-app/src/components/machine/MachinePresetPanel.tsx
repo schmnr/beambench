@@ -2,19 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { wrapBackendError } from '../../i18n/errors';
 import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
-import { onboardingService } from '../../services/onboardingService';
-import { LASER_CATALOG_UPDATED } from '../../services/laserCatalog';
+import { MatchList, useGalvoPresets, type GalvoOption } from './PresetMatches';
+import { TextInput } from '../shared/TextInput';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { openFeedbackReport } from '../../feedbackEvents';
 import type { MachineProfile, MachineProfilePreset, ProfileFieldDiff } from '../../types/machine';
-import type { CatalogPreset } from '../../types/onboarding';
 import { Select } from '../shared/Select';
 import { DIALOG_TONE, DialogButton } from '../shared/DialogPrimitives';
 import { catalogText } from '../../utils/catalogText';
 
 interface MachinePresetPanelProps {
-  onOnboard?: () => void;
+  onOnboard?: (model: string, select: (id: string) => void) => void;
+  initialPresetId?: string;
   profile: MachineProfile;
   profileExists: boolean;
   dirty: boolean;
@@ -30,20 +30,6 @@ interface MachinePresetPanelProps {
    * given, the list also offers the galvo lasers that setup adds.
    */
   onGalvoSetup?: (name: string) => void;
-}
-
-/**
- * Galvo lasers added by reading the laser's own settings, never by applying
- * preset values. Each is listed after the other machines of its make.
- */
-const GALVO_SETUP_PRESETS = [{ id: 'acmer_pm', name: 'ACMER PM', after: 'acmer_' }] as const;
-
-interface GalvoOption {
-  id: string;
-  name: string;
-  after?: string | null;
-  /** Set for a preset from the laser catalog, which brings its own text. */
-  description?: Record<string, string>;
 }
 
 /**
@@ -68,6 +54,7 @@ export function MachinePresetPanel({
   dirty,
   onApplied,
   onOnboard,
+  initialPresetId,
   inSection = false,
   onGalvoSetup,
 }: MachinePresetPanelProps) {
@@ -76,29 +63,12 @@ export function MachinePresetPanel({
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const canShareTest = profileExists && !dirty && activeProfileId === profile.id;
   const [presets, setPresets] = useState<MachineProfilePreset[]>([]);
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('');
+  const [selectedPresetId, setSelectedPresetId] = useState(initialPresetId ?? '');
   const [diff, setDiff] = useState<ProfileFieldDiff[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [published, setPublished] = useState<CatalogPreset[]>([]);
-  const offersGalvo = !!onGalvoSetup;
-
-  // Galvo lasers published in the laser catalog since this release.
-  useEffect(() => {
-    if (!offersGalvo) return undefined;
-    let cancelled = false;
-    const load = () => {
-      void onboardingService.catalogPresets()
-        .then((items) => { if (!cancelled && Array.isArray(items)) setPublished(items); })
-        .catch(() => {});
-    };
-    load();
-    window.addEventListener(LASER_CATALOG_UPDATED, load);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(LASER_CATALOG_UPDATED, load);
-    };
-  }, [offersGalvo]);
+  const [query, setQuery] = useState('');
+  const galvoPresets = useGalvoPresets(!!onGalvoSetup, presets);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,12 +98,6 @@ export function MachinePresetPanel({
     [presets, selectedPresetId],
   );
 
-  // A catalog preset never replaces one this release knows.
-  const galvoPresets = useMemo<GalvoOption[]>(() => {
-    if (!offersGalvo) return [];
-    const known = new Set<string>([...presets.map((preset) => preset.id), ...GALVO_SETUP_PRESETS.map((galvo) => galvo.id)]);
-    return [...GALVO_SETUP_PRESETS, ...published.filter((preset) => !known.has(preset.id))];
-  }, [offersGalvo, presets, published]);
   const selectedGalvo = galvoPresets.find((preset) => preset.id === selectedPresetId) ?? null;
   const options = useMemo(() => {
     const list = presets.map((preset) => ({ value: preset.id, label: preset.name }));
@@ -192,6 +156,11 @@ export function MachinePresetPanel({
 
   return (
     <div className={inSection ? 'space-y-2' : 'space-y-2 border-t border-bb-border pt-3'} data-testid="machine-preset-panel">
+      <TextInput stacked label={t('dialog.onboarding.search_preset')} value={query} onChange={setQuery}
+        maxLength={200} disabled={loading} placeholder={t('dialog.onboarding.field_brand_model_placeholder')} />
+      {query.trim() && <MatchList search query={query} presets={presets} galvos={galvoPresets}
+        disabled={loading} onChoose={p => { setSelectedPresetId(p.id); setQuery(''); }} />}
+      {!query.trim() && <>
       {/* Outside a section, the panel's heading is the preset picker's own label. */}
       <Select
         label={t('panels.machine.preset.title')}
@@ -255,17 +224,23 @@ export function MachinePresetPanel({
           </div>
         )}
         {disabledReason && !selectedGalvo && <div className="text-hint text-bb-warning-fg">{disabledReason}</div>}
+      </div>
+      </>}
+      <div className="space-y-2">
         <div className="space-y-1 border-t border-bb-border pt-2">
           <p className="text-hint text-bb-text-muted">{t('panels.machine.preset.community_help')}</p>
           <div className="flex flex-wrap gap-1.5">
             <DialogButton
-              onClick={onOnboard}
+              tone={DIALOG_TONE.primary}
+              onClick={() => onOnboard?.(query.trim(), id => { setSelectedPresetId(id); setQuery(''); })}
               data-testid="machine-preset-laser-not-listed"
             >
-              {t('panels.machine.preset.laser_not_listed')}
+              {t('dialog.onboarding.title_scan')}
             </DialogButton>
             <DialogButton
+              tone={DIALOG_TONE.quiet}
               onClick={() => openFeedbackReport({
+                ...(query.trim() ? { title: query.trim() } : {}),
                 kind: 'connectivity',
                 presentation: 'machine_request',
                 sourceContext: { source: 'machine_preset_panel', feature: 'machine_preset_request' },
@@ -291,7 +266,7 @@ export function MachinePresetPanel({
           {!canShareTest && <p className="text-hint text-bb-text-muted">{t('panels.machine.preset.report_active_profile')}</p>}
         </div>
         {error && <div className="text-hint text-bb-error-fg">{error}</div>}
-        {diff && (
+        {!query.trim() && diff && (
           <div className="max-h-32 overflow-y-auto rounded-bb-control border border-bb-border">
             {diff.length === 0 ? (
               <div className="px-2 py-1 text-hint text-bb-text-muted">

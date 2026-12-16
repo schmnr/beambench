@@ -143,3 +143,31 @@ it('uses the base language, then English, for the description', async () => {
     await act(async () => { await i18n.changeLanguage('en'); });
   }
 });
+
+it('searches the galvo catalog by model and waits for explicit setup', async () => {
+  vi.mocked(onboardingService.catalogPresets).mockResolvedValue([published('test_galvo', 'Test Galvo M50', null)]);
+  const open = vi.fn();
+  show(open);
+  const search = screen.getByLabelText('Search by brand or model');
+  fireEvent.change(search, { target: { value: 'm50' } });
+  fireEvent.click(await screen.findByRole('button', { name: /Test Galvo M50/ }));
+  expect(open).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('machine-preset-apply')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Set up this laser' }));
+  expect(open).toHaveBeenCalledExactlyOnceWith('Test Galvo M50');
+});
+
+it('matches a CO₂ model without suggesting an unrelated variant or applying settings', async () => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([
+    preset('hurricane', 'AtomStack Hurricane 55W CO2'), preset('s9', 'Sculpfun S9 (5.5W)'),
+  ]);
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  const search = screen.getByLabelText('Search by brand or model');
+  fireEvent.change(search, { target: { value: 'CO₂' } });
+  fireEvent.click(await screen.findByRole('button', { name: /Hurricane/ }));
+  expect(trigger().textContent).toContain('Hurricane');
+  expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
+  fireEvent.change(search, { target: { value: 'Sculpfun S9 Pro' } });
+  expect(screen.getByText('No matching preset')).toBeTruthy();
+  expect(screen.queryByTestId('machine-preset-apply')).toBeNull();
+});

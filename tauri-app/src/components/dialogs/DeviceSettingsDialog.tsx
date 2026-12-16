@@ -149,7 +149,7 @@ function normalizeStringRecord(payload: unknown): Record<string, string> {
 /** The tab a setup hand-over from the laser setup wizard opens. */
 function setupTab(target?: ControllerSetup): TabId {
   if (target?.kind === 'discovery') return 'discovery';
-  return target?.kind === 'bsl_setup' ? 'profiles' : 'connection';
+  return target?.kind === 'bsl_setup' || target?.kind === 'preset' ? 'profiles' : 'connection';
 }
 
 export function DeviceSettingsDialog({
@@ -300,7 +300,7 @@ export function DeviceSettingsDialog({
           {/* Sections sit directly on the dialog surface, one column. The tab names the panel. */}
           <div className="mx-auto max-w-3xl">
             <div className="pb-2">
-              <ConnectionTab key={setup.revision} initialSetup={setup.target} onOnboard={openOnboarding} active={activeTab === 'connection' && !onboarding.active} />
+              <ConnectionTab onSetup={connect} key={setup.revision} initialSetup={setup.target} onOnboard={openOnboarding} active={activeTab === 'connection' && !onboarding.active} />
               <MachineTab
                 active={activeTab === 'machine'}
                 onCloseGuardChange={setMachineCloseGuard}
@@ -308,7 +308,7 @@ export function DeviceSettingsDialog({
               {activeTab === 'grbl' && <GrblTab />}
               {activeTab === 'controller' && <ControllerTab />}
               {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onBslAdded={connect} />}
-              {activeTab === 'profiles' && <ProfilesTab onConnect={connect} onOnboard={onboarding.open}
+              {activeTab === 'profiles' && <ProfilesTab preset={setup.target?.kind === 'preset' ? setup.target : undefined} onConnect={connect} onOnboard={onboarding.open}
                 bslSetupRequest={bslSetupRequest} onBslSetupShown={setBslSetupShown} />}
             </div>
           </div>
@@ -319,7 +319,8 @@ export function DeviceSettingsDialog({
   );
 }
 
-function ConnectionTab({ active, onOnboard, initialSetup }: {
+function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
+  onSetup: (target: ControllerSetup) => void;
   active: boolean; onOnboard: () => void; initialSetup?: ControllerSetup;
 }) {
   const remoteEnabled = useRemoteHostStore((s) => s.enabled);
@@ -357,7 +358,7 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
   // endpoint over it or silently select another device if it disappears.
   const [setup, setSetup] = useState(() =>
     ACTIVE_CONNECTION_STATES.includes(sessionState) || initialSetup?.kind === 'discovery'
-      || initialSetup?.kind === 'bsl_setup' ? undefined : initialSetup);
+      || initialSetup?.kind === 'bsl_setup' || initialSetup?.kind === 'preset' ? undefined : initialSetup);
   const serialSetup = setup?.kind === 'serial' ? setup : undefined;
   const usbSetup = setup?.kind === 'usb' ? setup : undefined;
   const [selectedPort, setSelectedPort] = useState(serialSetup?.port.port_name ?? '');
@@ -585,6 +586,8 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
 
   const isConnected = ACTIVE_CONNECTION_STATES.includes(sessionState);
   const connectionPending = controllerConnectionChallenge !== null;
+  const offerGalvoScan = transportKind === USB_TRANSPORT && galvoSelected &&
+    !loading && !isConnected && !connectionPending && !availableJczUsbDevices.length;
   const endpointMissing = connectionEndpointMissing(
     transportKind,
     normalizedNetworkEndpoint.host,
@@ -868,7 +871,7 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
               disabled={isConnected || connectionPending || loading}
             />
           </div>
-          {!loading && !galvoSelected && availableLihuiyuUsbDevices.length === 0 && (
+          {!loading && (galvoSelected ? availableJczUsbDevices : availableLihuiyuUsbDevices).length === 0 && (
             <p className="text-hint text-bb-text-muted">
               {t('controller_choice.usb_serial_hint', {
                 serial: t('controller_choice.transport_serial'),
@@ -892,6 +895,8 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
 
       {transportKind === USB_TRANSPORT && galvoSelected && (
         <GalvoConnectionSetup
+          onSetup={onSetup}
+          onScan={offerGalvoScan ? onOnboard : undefined}
           options={galvoOptions}
           onChange={setGalvoOptions}
           fieldWidthMm={activeProfile?.bed_width_mm ?? 0}
@@ -936,14 +941,15 @@ function ConnectionTab({ active, onOnboard, initialSetup }: {
         />
       )}
 
-      {!isConnected && (
+      {!isConnected && !offerGalvoScan && (
         <div className="border-t border-bb-border pt-2">
           <Button
-            tone="quiet"
+            tone="default"
             onClick={onOnboard}
+            disabled={connectionPending}
             data-testid="connection-tab-laser-not-listed"
           >
-            {t('panels.machine.preset.laser_not_listed')}
+            {t('dialog.onboarding.title_scan')}
           </Button>
         </div>
       )}
@@ -1990,12 +1996,13 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
   );
 }
 
-function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown }: {
+function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, preset }: {
+  preset?: Extract<ControllerSetup, { kind: 'preset' }>;
   onConnect: (target: ControllerSetup) => void;
   /** Set by a hand-over of a galvo laser, which opens galvo setup. */
   bslSetupRequest?: number;
   onBslSetupShown?: (request: number) => void;
-  onOnboard: (setup: (target: ControllerSetup) => void) => void;
+  onOnboard: ReturnType<typeof useOnboardingHost>['open'];
 }) {
   const { t } = useTranslation();
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';
@@ -2160,7 +2167,11 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown }:
     setPendingDiscardAction(action);
   };
 
-  const onboardFromProfile = () => onOnboard((target) => requestDiscardableAction({ type: 'connect', target }));
+  const onboardFromProfile = (model: string, select: (id: string) => void) =>
+    onOnboard(target => {
+      if (target.kind === 'preset') select(target.id);
+      else requestDiscardableAction({ type: 'connect', target });
+    }, undefined, model);
 
   const handleNewProfile = () => {
     requestDiscardableAction({ type: 'new' });
@@ -2273,6 +2284,14 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown }:
 
   return (
     <div className="px-3" data-testid="profiles-tab">
+      {preset && !editingProfile && !bslSetupOpen && (
+        <div className="mb-3 space-y-2 text-label">
+          <strong>{preset.name}</strong>
+          {preset.galvo
+            ? <DialogButton onClick={() => openGalvoSetup(preset.name)}>{t('dialog.device_settings.bsl_setup_this_laser')}</DialogButton>
+            : <p>{t('dialog.onboarding.choose_profile')}</p>}
+        </div>
+      )}
       {bslSetupOpen && <div ref={bslSetupCard} className="pb-3">
         <BslSetup presetName={galvoPresetName} onClose={() => setBslSetupOpen(false)} />
       </div>}
@@ -2439,6 +2458,7 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown }:
               <DeviceSection testId="machine-preset-section" title={t('panels.machine.preset.title')}>
                 <MachinePresetPanel
                   inSection
+                  initialPresetId={preset?.id}
                   onOnboard={onboardFromProfile}
                   profile={editingProfile}
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}

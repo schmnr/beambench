@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Search by brand or model during laser setup and review matching machine
+  presets before applying changes. Galvo setup and moving-head presets are
+  labeled separately, including when a USB board could not be identified.
+- Laser reports keep the result of an empty or failed scan and let you
+  describe a connection problem or volunteer for testing. Additional
+  machine details and recording tools are optional.
+
 ## 0.2.54
 
 - New camera patterns have six double rings. Any three can identify the

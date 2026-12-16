@@ -166,6 +166,8 @@ export function networkInterfaceItemKey(iface: ObservedNetworkInterface): string
 
 /** Only pass the confirmed connection details out of the wizard. */
 export type ControllerSetup =
+  // Navigation only. This never selects a driver or applies a profile.
+  | { kind: 'preset'; id: string; name: string; galvo: boolean }
   | { kind: 'serial'; port: ObservedSerialPort; baud: number;
       driver: 'grbl' | 'fluid_nc' | 'grbl_hal' | 'marlin' | 'snapmaker' | 'smoothieware' }
   | { kind: 'usb'; driver: 'lihuiyu' | 'jcz_galvo'; device?: ObservedUsbDevice }

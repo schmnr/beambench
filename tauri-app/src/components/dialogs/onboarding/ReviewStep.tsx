@@ -1,3 +1,5 @@
+import { PresetMatches, type SetupHandler } from '../../machine/PresetMatches';
+import { ReportQuestion } from './ReportQuestion';
 import { TextArea } from '../../shared/TextArea';
 import { TextInput } from '../../shared/TextInput';
 import { invoke } from '../../../services/invoke';
@@ -11,14 +13,17 @@ import { Button } from '../../shared/Button';
 import { DIALOG_TONE, DialogButton } from '../../shared/DialogPrimitives';
 import { feedbackService } from '../../../services/feedbackService';
 import { onboardingService } from '../../../services/onboardingService';
-import { useOnboardingStore } from '../../../stores/onboardingStore';
+import { useReportDossier, useOnboardingStore } from '../../../stores/onboardingStore';
 import { isUserCancel } from '../../../utils/userCancel';
 import type { FeedbackReportInput } from '../../../types/feedback';
 
-export function ReviewStep() {
+export function ReviewStep({ setup }: { setup?: SetupHandler }) {
   const { t } = useTranslation();
+  const problem = useOnboardingStore(s => s.problem);
+  const scanOutcome = useOnboardingStore(s => s.scanOutcome);
+  const retryScan = useOnboardingStore(s => s.retryScan);
   const triage = useOnboardingStore((s) => s.triage);
-  const dossier = useOnboardingStore((s) => s.dossier);
+  const dossier = useReportDossier();
   const replyToEmail = useOnboardingStore((s) => s.replyToEmail);
   const networkOnly = useOnboardingStore((s) => s.networkOnly);
   const goToStep = useOnboardingStore((s) => s.goToStep);
@@ -52,6 +57,8 @@ export function ReviewStep() {
       findings.traces.some((r) => r.offlineCheck && r.statusRequests >= 2 && selected?.recordings.some(c => c.action === r.action))
       || (withSessions && evidence.sessions?.some(({trace}) => trace.offlineCheck && traceStats(trace.frames ?? []).statusRequests >= 2))
     ));
+  const canRetryScan = (manual || (galvoSource === 'jcz' && !fingerprintOverride)) &&
+    !Object.values(evidence).some(Boolean);
   const hasTrace = Boolean(packet.idle || packet.connect || (withSessions && evidence.sessions?.length));
   const needsConsent = !!selected || hasTrace;
   const [approval, approve] = useState<unknown>(null);
@@ -77,13 +84,16 @@ export function ReviewStep() {
   }, [dossier, networkOnly]);
 
   const description = useMemo(() => {
-    if (!manual && !Object.values(evidence).some(Boolean)) return null;
-    const summary = JSON.stringify(packet, (key, value) => selected && key === 'prefixHex' ? undefined : value);
+    if (!manual && !problem && !Object.values(evidence).some(Boolean)) return null;
+    if (galvoSource) return JSON.stringify({ schema: packet.schema, setup: galvoSource, problem });
+    const report = { ...packet, problem: problem || undefined, scan: scanOutcome ??
+      (networkOnly ? 'network' : packet.scan) };
+    const summary = JSON.stringify(report, (key, value) => selected && key === 'prefixHex' ? undefined : value);
     if (summary.length <= 10_000) return summary;
-    const compact = JSON.stringify(packet, (key, value) =>
+    const compact = JSON.stringify(report, (key, value) =>
       ['samples', 'priorComparison', 'featureFeedback'].includes(key) ? undefined : value);
-    return compact.length <= 10_000 ? compact : JSON.stringify({ schema: packet.schema, transport: packet.transport, truncated: true });
-  }, [manual, evidence, packet, selected]);
+    return compact.length <= 10_000 ? compact : JSON.stringify({ schema: packet.schema, transport: packet.transport, scan: report.scan, problem: report.problem, truncated: true });
+  }, [manual, evidence, packet, selected, problem, scanOutcome, galvoSource, networkOnly]);
 
   const reportInput = useMemo<FeedbackReportInput>(
     () => ({
@@ -183,6 +193,7 @@ export function ReviewStep() {
         : t('dialog.onboarding.review_jcz_no_usb');
     }
     if (galvoSource === 'bsl') return t('dialog.onboarding.review_galvo_setup_included');
+    if (scanOutcome) return t(`dialog.onboarding.${scanOutcome}`);
     if (manual) return t('dialog.onboarding.evidence.manualSummary');
     if (networkOnly) return t('dialog.onboarding.review_network_only');
     const diff = triage?.diff;
@@ -199,10 +210,24 @@ export function ReviewStep() {
           <TextInput label={t('dialog.onboarding.field_brand_model')} value={dossier.brand_and_model}
             maxLength={200} disabled={!!busyAction} onChange={brand_and_model => { updateDossier({brand_and_model}); setPreviewOpen(false); }} />
           {invalidName && <p className="text-hint text-bb-warning-fg">{t('dialog.onboarding.validation_model_required')}</p>}
+          <PresetMatches query={dossier.brand_and_model} setup={setup} galvo disabled={!!busyAction} />
+          <ReportQuestion disabled={!!busyAction} onChange={() => setPreviewOpen(false)} />
           <TextArea label={t('dialog.onboarding.field_notes')} value={dossier.notes} rows={3} maxLength={8000}
             disabled={!!busyAction} onChange={notes => { updateDossier({notes}); setPreviewOpen(false); }} />
         </> : <div className="font-semibold">{dossier.brand_and_model}</div>}
+        {!galvoReview && problem && <ReportQuestion readOnly />}
         <div className="text-bb-text-muted">{reportSummary()}</div>
+        {dossier.laser_sources && <p>{dossier.laser_sources}</p>}
+        {packet.transport !== 'other' && !galvoReview && !networkOnly &&
+          <p>{t(`dialog.onboarding.evidence.${packet.transport}`)}</p>}
+        {dossier.motion_kind !== 'unknown' && <p>{t(`dialog.onboarding.motion_${dossier.motion_kind}`)}</p>}
+        {triage && <p>{triage.tier === 'known_protocol' ? t('dialog.onboarding.found_known')
+          : t('controller_choice.unknown_controller')}</p>}
+        {canRetryScan && (
+          <Button disabled={!!busyAction || saving} onClick={retryScan}>{t('dialog.onboarding.title_scan')}</Button>
+        )}
+        {dossier.willing_to_test && !replyToEmail.trim() &&
+          <p className="text-hint text-bb-warning-fg">{t('dialog.onboarding.email_hint')}</p>}
         {triage && triage.probe_transcript.length > 0 && (
           <div className="text-bb-text-muted">
             {t('dialog.onboarding.review_probe_included', {

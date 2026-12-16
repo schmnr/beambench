@@ -1,0 +1,204 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Button } from '../shared/Button';
+import { useTranslation } from 'react-i18next';
+import { LASER_CATALOG_UPDATED } from '../../services/laserCatalog';
+import { machineService } from '../../services/machineService';
+import { onboardingService } from '../../services/onboardingService';
+import type { MachineProfilePreset } from '../../types/machine';
+import type { CatalogPreset, ControllerSetup } from '../../types/onboarding';
+
+const builtInGalvos = [{ id: 'acmer_pm', name: 'ACMER PM', after: 'acmer_' }];
+
+export interface GalvoOption {
+  id: string;
+  name: string;
+  after?: string | null;
+  description?: Record<string, string>;
+}
+
+type Model = Pick<MachineProfilePreset, 'name' | 'id'>;
+type PresetChoice = Model & { galvo: boolean };
+
+export function useGalvoPresets(enabled: boolean, presets: Model[]): GalvoOption[] {
+  const [published, setPublished] = useState<CatalogPreset[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    let revision = 0;
+    const load = async () => {
+      const request = ++revision;
+      try {
+        const items = await onboardingService.catalogPresets();
+        if (revision === request && Array.isArray(items)) setPublished(items);
+      } catch {
+        /* The bundled presets remain available offline. */
+      }
+    };
+    void load();
+    window.addEventListener(LASER_CATALOG_UPDATED, load);
+    return () => {
+      revision++;
+      window.removeEventListener(LASER_CATALOG_UPDATED, load);
+    };
+  }, [enabled]);
+  return useMemo(() => {
+    if (!enabled) return [];
+    const known = new Set([...presets, ...builtInGalvos].map((p) => p.id));
+    return [...builtInGalvos, ...published.filter((p) => !known.has(p.id))];
+  }, [enabled, presets, published]);
+}
+
+function words(text: string) {
+  return (
+    text
+      .normalize('NFKC')
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+// Search by parts of a name. Never infer a controller from a name, or drop
+// variant tokens such as "Pro" or "15W" to force a match.
+function matchPresets(query: string, presets: Model[], galvos: Model[]) {
+  const tokens = words(query);
+  const key = tokens.join('');
+  if (key.length < 2) return [];
+  const matchesName = (name: string) => {
+    const parts = words(name);
+    return (
+      parts.some((_, i) => parts.slice(0, i + 1).join('') === key) ||
+      tokens.every((token) =>
+        parts.some((part) => part === token || (!/\d/.test(token) && part.startsWith(token))),
+      )
+    );
+  };
+  return [
+    ...presets.map((p) => ({ id: p.id, name: p.name, galvo: false })),
+    ...galvos.map((p) => ({ id: p.id, name: p.name, galvo: true })),
+  ]
+    .filter((p) => matchesName(p.name))
+    .sort(
+      (a, b) => Number(words(b.name).join('') === key) - Number(words(a.name).join('') === key),
+    );
+}
+
+export function MatchList({
+  query,
+  presets,
+  galvos,
+  onChoose,
+  disabled,
+  galvo,
+  search,
+}: {
+  query: string;
+  presets: Model[];
+  galvos: Model[];
+  onChoose?: (preset: PresetChoice) => void;
+  disabled?: boolean;
+  galvo?: boolean;
+  search?: boolean;
+}) {
+  const { t } = useTranslation();
+  const style = 'flex w-full items-center justify-between gap-2 px-2 py-1.5 text-left';
+  const matches = matchPresets(query, presets, galvos);
+  const brandOnly =
+    /^[\p{L}]{2,}$/u.test(query.trim()) &&
+    !matches.some((p) => words(p.name).join('') === words(query).join(''));
+  if (!matches.length && !brandOnly && !search) return null;
+  return (
+    <div className="space-y-1 text-label" aria-live="polite">
+      {brandOnly && (
+        <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.model_hint')}</p>
+      )}
+      {!matches.length && !brandOnly && (
+        <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.no_preset')}</p>
+      )}
+      {matches.length > 0 && (
+        <>
+          <p className="text-hint text-bb-text-soft">{t('panels.machine.preset.title')}</p>
+          {galvo && matches.every((p) => !p.galvo) && (
+            <p className="text-hint text-bb-warning-fg">{t('dialog.onboarding.check_motion')}</p>
+          )}
+          <div className="max-h-28 divide-y divide-bb-border overflow-y-auto rounded-bb-control bg-bb-bg">
+            {matches.map((p) => {
+              const row = (
+                <>
+                  <span>{p.name}</span>
+                  <span className="text-hint text-bb-text-muted">
+                    {t(
+                      p.galvo
+                        ? 'dialog.onboarding.motion_galvo'
+                        : 'dialog.onboarding.motion_gantry',
+                    )}
+                  </span>
+                </>
+              );
+              return onChoose ? (
+                <Button tone="quiet" wrap
+                  key={p.id}
+                  type="button"
+                  className="w-full"
+                  disabled={disabled}
+                  onClick={() => onChoose(p)}
+                >
+                  <span className="flex w-full items-center justify-between gap-2 text-left text-bb-accent">{row}</span>
+                </Button>
+              ) : (
+                <div key={p.id} className={style}>
+                  {row}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export type SetupHandler = (target: ControllerSetup) => void;
+
+export function PresetMatches({
+  query,
+  setup,
+  galvo,
+  disabled,
+}: {
+  query: string;
+  setup?: SetupHandler;
+  galvo?: boolean;
+  disabled?: boolean;
+}) {
+  const [presets, setPresets] = useState<MachineProfilePreset[]>();
+  const active = query.trim().length >= 2;
+  const galvos = useGalvoPresets(active, presets ?? []);
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    async function load() {
+      try {
+        const items = await machineService.getMachineProfilePresets();
+        if (!cancelled && Array.isArray(items)) setPresets(items);
+      } catch {
+        /* Lookup is optional. Scanning and reporting still work. */
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [active]);
+  if (!active) return null;
+  const choose = setup && ((p: PresetChoice) => setup({ kind: 'preset', ...p }));
+  return (
+    <MatchList
+      query={query}
+      presets={presets ?? []}
+      search={!!presets?.length}
+      galvos={galvos}
+      galvo={galvo}
+      disabled={disabled}
+      onChoose={choose}
+    />
+  );
+}

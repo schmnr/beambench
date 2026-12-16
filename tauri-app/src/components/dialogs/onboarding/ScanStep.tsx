@@ -1,17 +1,22 @@
+import { PresetMatches, type SetupHandler } from '../../machine/PresetMatches';
+import { TextInput } from '../../shared/TextInput';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
 import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 
-export function ScanStep({ resuming = false }: { resuming?: boolean }) {
+export function ScanStep({ resuming = false, setup }: { resuming?: boolean; setup?: SetupHandler }) {
   const { t } = useTranslation();
+  const model = useOnboardingStore(s => s.dossier.brand_and_model);
+  const updateDossier = useOnboardingStore(s => s.updateDossier);
   const remoteMode = useRemoteHostStore((s) => s.enabled);
   const goToStep = useOnboardingStore((s) => s.goToStep);
   const scanPhase = useOnboardingStore((s) => s.scanPhase);
   const advanced = useOnboardingStore((s) => s.advancedCapture);
   const blind = useOnboardingStore((s) => !!s.evidence.unknown);
   const update = useOnboardingStore((s) => s.updateEvidence);
+  const scanFailed = useOnboardingStore(s => s.scanOutcome === 'scan_failed');
   const manual = useOnboardingStore((s) => s.manualReport);
   const busy = useOnboardingStore((s) => s.busy);
   const captureBaseline = useOnboardingStore((s) => s.captureBaseline);
@@ -27,21 +32,13 @@ export function ScanStep({ resuming = false }: { resuming?: boolean }) {
       )}
 
       {!resuming && scanPhase === 'before' && (
-        <p className="text-label text-bb-text-muted">{t('dialog.onboarding.evidence.start')}</p>
-      )}
-      {!resuming && (
-        <label className="flex items-center gap-2 text-label">
-          <input type="checkbox" checked={advanced} disabled={busy || blind}
-            onChange={event => useOnboardingStore.setState({ advancedCapture: event.target.checked })} />
-          {t('dialog.onboarding.evidence.advancedCapture')}
-        </label>
-      )}
-      {advanced && !remoteMode && !resuming && (
-        <label className="block text-label">
-          <input type="checkbox" checked={blind} disabled={busy}
-            onChange={event => update({ unknown: event.target.checked })} />
-          {t('dialog.onboarding.evidence.neutralMode')}
-        </label>
+        <div className="space-y-2 border-b border-bb-border pb-3">
+          <TextInput stacked label={t('dialog.onboarding.search_preset')} value={model} disabled={busy}
+            onChange={brand_and_model => updateDossier({ brand_and_model })} maxLength={200}
+            placeholder={t('dialog.onboarding.field_brand_model_placeholder')} />
+          <PresetMatches query={model} setup={setup} disabled={busy} />
+          <p className="text-label text-bb-text-muted">{t('dialog.onboarding.evidence.start')}</p>
+        </div>
       )}
       {scanPhase === 'before' ? (
         <div className="space-y-3">
@@ -90,7 +87,7 @@ export function ScanStep({ resuming = false }: { resuming?: boolean }) {
 
       {!resuming && (
         <div className="flex flex-wrap gap-2 border-t border-bb-border pt-3">
-          <Button disabled={busy} wrap onClick={manual}>{t('dialog.onboarding.evidence.manual')}</Button>
+          <Button tone="quiet" disabled={busy} wrap onClick={manual}>{t(scanFailed ? 'dialog.onboarding.report_scan' : 'dialog.onboarding.evidence.manual')}</Button>
           <Button
             tone="quiet"
             wrap
@@ -101,6 +98,20 @@ export function ScanStep({ resuming = false }: { resuming?: boolean }) {
             {t('dialog.onboarding.network_laser_link')}
           </Button>
         </div>
+      )}
+      {!resuming && (
+        <label className="flex items-center gap-2 text-label">
+          <input type="checkbox" checked={advanced} disabled={busy || blind}
+            onChange={event => useOnboardingStore.setState({ advancedCapture: event.target.checked })} />
+          {t('dialog.onboarding.evidence.advancedCapture')}
+        </label>
+      )}
+      {advanced && !remoteMode && !resuming && (
+        <label className="block text-label">
+          <input type="checkbox" checked={blind} disabled={busy}
+            onChange={event => update({ unknown: event.target.checked })} />
+          {t('dialog.onboarding.evidence.neutralMode')}
+        </label>
       )}
     </div>
   );

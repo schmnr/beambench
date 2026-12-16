@@ -531,11 +531,15 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                   onChange={(v) => updateField('notes', v)}
                 />
                 <MachinePresetPanel
-                  onOnboard={() => onboarding.open((target) => {
+                  onOnboard={(model, select) => onboarding.open((target) => {
+                    if (target.kind === 'preset' && !target.galvo) {
+                      select(target.id);
+                      return;
+                    }
                     if (isDirty) setConnectAfterClose(target);
                     else onConnect?.(target);
                     handleRequestClose();
-                  })}
+                  }, undefined, model)}
                   profile={editingProfile}
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}
                   dirty={isDirty}

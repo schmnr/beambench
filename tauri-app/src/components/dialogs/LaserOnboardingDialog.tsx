@@ -25,8 +25,8 @@ type SetupHandler = (target: ControllerSetup) => void;
 
 const OnboardingContext = createContext<{
   active: boolean;
-  openJcz: (dossier: OnboardingDossierInput, port: string) => void;
-  open: (setup: SetupHandler, notice?: StartupNotice) => void;
+  openJcz: (dossier: OnboardingDossierInput, port: string, setup?: SetupHandler) => void;
+  open: (setup: SetupHandler, notice?: StartupNotice, model?: string) => void;
   /** Opens the wizard on Review, to send what galvo laser setup read. */
   openReview: (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => void;
 }>({
@@ -43,13 +43,14 @@ export function useOnboardingHost() {
 // The wizard and its backend session are shared by every launch point.
 export function OnboardingHost({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<{ setup?: SetupHandler; notice?: StartupNotice } | null>(null);
-  const open = (setup: SetupHandler, notice?: StartupNotice) => {
+  const open = (setup: SetupHandler, notice?: StartupNotice, model?: string) => {
+    if (!request && model) useOnboardingStore.getState().updateDossier({ brand_and_model: model });
     setRequest((current) => current ?? { setup, notice });
   };
-  const openJcz = (dossier: OnboardingDossierInput, port: string) => {
+  const openJcz = (dossier: OnboardingDossierInput, port: string, setup?: SetupHandler) => {
     if (request) return;
     void useOnboardingStore.getState().startReview(dossier, null, port);
-    setRequest({});
+    setRequest({ setup });
   };
   const openReview = (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => {
     if (request) return;
@@ -127,6 +128,12 @@ export function LaserOnboardingDialog({
     reset();
     onClose();
   };
+
+  const choosePreset = !resumeLaser && onSetupKnownController ? (target: ControllerSetup) => {
+    if (target.kind !== 'preset' || busy || delivering) return;
+    handleClose();
+    onSetupKnownController(target);
+  } : undefined;
 
   const handleSetupKnown = () => {
     const { triage, probedPort } = useOnboardingStore.getState();
@@ -242,7 +249,7 @@ export function LaserOnboardingDialog({
                 store.goToStep('dossier');
               }}>{t('dialog.onboarding.evidence.respond')}</Button>
             )}
-            {step === 'scan' && <ScanStep resuming={!!resumeLaser} />}
+            {step === 'scan' && <ScanStep setup={choosePreset} resuming={!!resumeLaser} />}
             {step === 'draft' && <DraftStep onClose={handleClose} />}
             {step === 'simulate' && <TryStep />}
             {step === 'found' && (
@@ -252,11 +259,11 @@ export function LaserOnboardingDialog({
                 onSetupKnownController={onSetupKnownController && handleSetupKnown}
               />
             )}
-            {step === 'dossier' && <DossierStep />}
+            {step === 'dossier' && <DossierStep setup={choosePreset} />}
             {step === 'review' && galvoReview && !galvoStaged && busy && (
               <p role="status" className="text-label text-bb-text-muted">{t('dialog.feedback.loading')}</p>
             )}
-            {step === 'review' && (!galvoReview || galvoStaged) && <ReviewStep />}
+            {step === 'review' && (!galvoReview || galvoStaged) && <ReviewStep setup={choosePreset} />}
             {step === 'sent' && <SentStep onDone={handleClose} />}
           </div>
         </section>

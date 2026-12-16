@@ -1,3 +1,5 @@
+import { PresetMatches, type SetupHandler } from '../../machine/PresetMatches';
+import { ReportQuestion } from './ReportQuestion';
 import { EvidencePanel } from './EvidencePanel';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +9,7 @@ import { TextInput } from '../../shared/TextInput';
 import { TextArea } from '../../shared/TextArea';
 import { dialogControlClassName } from '../../shared/DialogPrimitives';
 import { SegmentedControl } from '../../shared/SegmentedControl';
-import { useOnboardingStore } from '../../../stores/onboardingStore';
+import { useReportDossier, useOnboardingStore } from '../../../stores/onboardingStore';
 import type { MotionKind, OnboardingPeripherals } from '../../../types/onboarding';
 
 const PERIPHERAL_KEYS: ReadonlyArray<keyof OnboardingPeripherals> = [
@@ -19,11 +21,12 @@ const PERIPHERAL_KEYS: ReadonlyArray<keyof OnboardingPeripherals> = [
   'rotary',
 ];
 
-export function DossierStep() {
+export function DossierStep({ setup }: { setup?: SetupHandler }) {
   const { t } = useTranslation();
-  const dossier = useOnboardingStore((s) => s.dossier);
+  const dossier = useReportDossier();
   const hasEvidence = useOnboardingStore((s) => !!(s.evidence.configuration?.length || s.evidence.connect?.trace.frames ||
     s.evidence.idle?.trace.frames || s.evidence.supplements?.length || s.evidence.trials?.length));
+  const advanced = useOnboardingStore(s => s.advancedCapture || !!s.evidence.request);
   const replyToEmail = useOnboardingStore((s) => s.replyToEmail);
   const networkOnly = useOnboardingStore((s) => s.networkOnly);
   const manual = useOnboardingStore((s) => s.manual);
@@ -87,7 +90,8 @@ export function DossierStep() {
         />
       </Field>
 
-      {!galvoReview && <EvidencePanel />}
+      {setup && !advanced && !hasEvidence && <PresetMatches query={dossier.brand_and_model} setup={setup} galvo={dossier.motion_kind === 'galvo'} disabled={busy} />}
+      {!galvoReview && <ReportQuestion />}
       {hasEvidence && <div className="flex items-center justify-between gap-2">
         <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.shortPath')}</p>
         <Button tone="primary" disabled={busy} onClick={() => void handleReview()}>
@@ -96,7 +100,7 @@ export function DossierStep() {
       </div>}
 
       <details className="space-y-3" open={galvoReview || undefined}>
-        <summary className="cursor-pointer">{t('dialog.onboarding.evidence.moreDetails')}</summary>
+        <summary className="cursor-pointer text-label">{t('dialog.onboarding.field_laser_sources')} · {t('dialog.onboarding.field_work_area')} · {t('dialog.onboarding.field_extras')}</summary>
       <Field label={t('dialog.onboarding.field_laser_sources')}>
         <TextInput
           label={t('dialog.onboarding.field_laser_sources')}
@@ -171,10 +175,16 @@ export function DossierStep() {
           inputWidthClassName="w-64"
         />
       </Field>
-
-
-
       </details>
+      <label className="flex cursor-pointer items-center gap-2 text-label text-bb-text">
+        <input type="checkbox"
+          checked={dossier.willing_to_test}
+          onChange={(e) => updateDossier({ willing_to_test: e.target.checked })}
+          data-testid="onboarding-willing-to-test"
+        />
+        <span>{t('dialog.onboarding.field_willing_to_test')}</span>
+      </label>
+
       <Field label={t('dialog.onboarding.field_optional_email')}>
         <TextInput
           label={t('dialog.onboarding.field_optional_email')}
@@ -186,14 +196,8 @@ export function DossierStep() {
         />
       </Field>
 
-      <label className="flex cursor-pointer items-center gap-2 text-label text-bb-text">
-        <input type="checkbox"
-          checked={dossier.willing_to_test}
-          onChange={(e) => updateDossier({ willing_to_test: e.target.checked })}
-          data-testid="onboarding-willing-to-test"
-        />
-        <span>{t('dialog.onboarding.field_willing_to_test')}</span>
-      </label>
+      {dossier.willing_to_test && !replyToEmail.trim() &&
+        <p role="status" className="text-hint text-bb-warning-fg">{t('dialog.onboarding.email_hint')}</p>}
 
       <TextArea
         label={t('dialog.onboarding.field_notes')}
@@ -202,6 +206,13 @@ export function DossierStep() {
         onChange={(value) => updateDossier({ notes: value })}
         placeholder={t('dialog.onboarding.field_notes_placeholder')}
       />
+
+      {!galvoReview && (
+        <details className="space-y-2" open={advanced || hasEvidence || undefined}>
+          <summary className="cursor-pointer text-label">{t('dialog.onboarding.evidence.moreDetails')}</summary>
+          <EvidencePanel />
+        </details>
+      )}
 
       <div className="flex justify-between pt-2">
         {!galvoReview && <Button
