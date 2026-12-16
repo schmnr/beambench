@@ -135,6 +135,49 @@ describe('Double-clicking a canvas image', () => {
   });
 });
 
+describe('Clicking an object on another layer', () => {
+  it('switches the active layer to the clicked object so Cuts / Layers follows canvas selection', () => {
+    const blackLayer = makeLayer({ id: 'black', operation: 'image', color_tag: '#000000' });
+    const greenLayer = makeLayer({ id: 'green', operation: 'image', color_tag: '#00ff00' });
+    const blackImage = makeProjectObject({
+      id: 'img-black',
+      layer_id: 'black',
+      bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } },
+      data: { type: 'raster_image', asset_key: 'photo', original_width_px: 100, original_height_px: 100 },
+    });
+    const greenImage = makeProjectObject({
+      id: 'img-green',
+      layer_id: 'green',
+      bounds: { min: { x: 20, y: 0 }, max: { x: 30, y: 10 } },
+      data: { type: 'raster_image', asset_key: 'photo', original_width_px: 100, original_height_px: 100 },
+    });
+    useProjectStore.setState({
+      project: makeProject({ layers: [blackLayer, greenLayer], objects: [blackImage, greenImage] }),
+      selectedLayerId: 'black',
+      selectedObjectIds: ['img-black'],
+      loadAssetData: vi.fn().mockResolvedValue('blob:photo'),
+    });
+    useUiStore.setState({ activeTool: 'select' });
+    const { container } = render(<Canvas />);
+    act(() => useUiStore.setState({ viewportOffset: { x: 0, y: 0 }, zoom: 100 }));
+    const overlay = container.querySelectorAll('canvas')[1];
+
+    // At zoom=100 (2 px/mm) with origin at (400, 300), world (25, 5) is at (450, 310).
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 450, clientY: 310 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 450, clientY: 310 });
+
+    expect(useProjectStore.getState().selectedObjectIds).toEqual(['img-green']);
+    expect(useProjectStore.getState().selectedLayerId).toBe('green');
+
+    // Clicking back to the black image at world (5, 5) -> (410, 310) switches back to black.
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 410, clientY: 310 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 410, clientY: 310 });
+
+    expect(useProjectStore.getState().selectedObjectIds).toEqual(['img-black']);
+    expect(useProjectStore.getState().selectedLayerId).toBe('black');
+  });
+});
+
 describe('Canvas interrupted gestures', () => {
   it.each(['pointercancel', 'lostpointercapture', 'blur'])('ends panning on %s', (end) => {
     const { container } = render(<Canvas />);

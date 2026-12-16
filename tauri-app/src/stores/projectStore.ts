@@ -745,6 +745,16 @@ function resolveSelectedLayerForObjects(
   return selectedLayers[0];
 }
 
+function resolveLayerForSelection(
+  project: ProjectStoreState['project'],
+  selectedObjectIds: string[],
+  currentLayerId: string | null,
+): string | null {
+  return project && selectedObjectIds.length > 0
+    ? resolveSelectedLayerForObjects(project, selectedObjectIds, currentLayerId)
+    : currentLayerId;
+}
+
 export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors((set, get) => ({
   project: null,
   projectPath: null,
@@ -1781,14 +1791,18 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
   selectObjects: (objectIds) => {
     const isolationPath = useUiStore.getState().selectionIsolationPath;
     const isolationRootId = isolationPath[isolationPath.length - 1] ?? null;
-    set((state) => ({
-      selectedObjectIds: mergeSelectionAddOrder(
+    set((state) => {
+      const selectedObjectIds = mergeSelectionAddOrder(
         state.selectedObjectIds,
         state.project
           ? normalizeSelectionMembersWithinIsolation(state.project, objectIds, isolationRootId)
           : objectIds,
-      ),
-    }));
+      );
+      return {
+        selectedObjectIds,
+        selectedLayerId: resolveLayerForSelection(state.project, selectedObjectIds, state.selectedLayerId),
+      };
+    });
   },
 
   selectAllObjects: () => {
@@ -1800,9 +1814,13 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
         normalizeSelectionMembersWithinIsolation(project, project.objects.map((o) => o.id), isolationRootId),
         project.objects,
       );
-      set((state) => ({
-        selectedObjectIds: mergeSelectionAddOrder(state.selectedObjectIds, objectIds),
-      }));
+      set((state) => {
+        const selectedObjectIds = mergeSelectionAddOrder(state.selectedObjectIds, objectIds);
+        return {
+          selectedObjectIds,
+          selectedLayerId: resolveLayerForSelection(state.project, selectedObjectIds, state.selectedLayerId),
+        };
+      });
     }
   },
 
@@ -1817,7 +1835,11 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       normalizeSelectionMembersWithinIsolation(project, project.objects.map((object) => object.id), isolationRootId),
       project.objects,
     );
-    set({ selectedObjectIds: selectableIds.filter((id) => !selected.has(id)) });
+    const nextSelectedObjectIds = selectableIds.filter((id) => !selected.has(id));
+    set((state) => ({
+      selectedObjectIds: nextSelectedObjectIds,
+      selectedLayerId: resolveLayerForSelection(state.project, nextSelectedObjectIds, state.selectedLayerId),
+    }));
   },
 
   toggleObjectSelection: (objectId) => {
@@ -1827,12 +1849,15 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     const selectableId = project
       ? normalizeSelectionMembersWithinIsolation(project, [objectId], isolationRootId)[0] ?? objectId
       : objectId;
-    const { selectedObjectIds } = get();
-    if (selectedObjectIds.includes(selectableId)) {
-      set({ selectedObjectIds: selectedObjectIds.filter((id) => id !== selectableId) });
-    } else {
-      set({ selectedObjectIds: [...selectedObjectIds, selectableId] });
-    }
+    set((state) => {
+      const selectedObjectIds = state.selectedObjectIds.includes(selectableId)
+        ? state.selectedObjectIds.filter((id) => id !== selectableId)
+        : [...state.selectedObjectIds, selectableId];
+      return {
+        selectedObjectIds,
+        selectedLayerId: resolveLayerForSelection(state.project, selectedObjectIds, state.selectedLayerId),
+      };
+    });
   },
 
   selectSimilar: (kind) => {
@@ -1843,7 +1868,11 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     const isolationRootId = isolationPath[isolationPath.length - 1] ?? null;
     const objectIds = selectSimilarObjectIds(project, anchorId, kind, isolationRootId);
     if (objectIds.length === 0) return;
-    set({ selectedObjectIds: mergeSelectionAddOrder(selectedObjectIds, objectIds) });
+    const nextSelectedObjectIds = mergeSelectionAddOrder(selectedObjectIds, objectIds);
+    set((state) => ({
+      selectedObjectIds: nextSelectedObjectIds,
+      selectedLayerId: resolveLayerForSelection(state.project, nextSelectedObjectIds, state.selectedLayerId),
+    }));
   },
 
   duplicateObject: async (objectId) => {

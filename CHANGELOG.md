@@ -4,6 +4,8 @@
 
 - Keep the current sidebar tab open when you select a different object
   or clear the selection.
+- Switch the active layer in Cuts / Layers when you select an object on
+  another layer on the canvas.
 - Double-click an image on the canvas with the Select tool to open Adjust Image.
 
 ## 0.2.55

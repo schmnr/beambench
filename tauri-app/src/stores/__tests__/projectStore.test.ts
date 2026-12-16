@@ -347,6 +347,49 @@ describe('projectStore — new actions', () => {
     expect(useProjectStore.getState().selectedObjectIds).toEqual(['tool-obj', 'obj1']);
   });
 
+  it('syncs selectedLayerId when selecting, toggling, or inverting objects across layers', () => {
+    const project = makeProject({
+      layers: [
+        makeLayer({ id: 'black', color_tag: '#000000' }),
+        makeLayer({ id: 'red', color_tag: '#ff0000' }),
+        makeLayer({ id: 'green', color_tag: '#00ff00' }),
+      ],
+      objects: [
+        makeProjectObject({ id: 'img-black', layer_id: 'black' }),
+        makeProjectObject({ id: 'img-red', layer_id: 'red' }),
+        makeProjectObject({ id: 'img-green', layer_id: 'green' }),
+      ],
+    });
+    useProjectStore.setState({ project, selectedLayerId: 'black', selectedObjectIds: [] });
+
+    useProjectStore.getState().selectObjects(['img-green']);
+    expect(useProjectStore.getState().selectedLayerId).toBe('green');
+
+    useProjectStore.getState().selectObjects(['img-red']);
+    expect(useProjectStore.getState().selectedLayerId).toBe('red');
+
+    // Multi-select keeps the current layer when one of the selected objects belongs to it.
+    useProjectStore.getState().toggleObjectSelection('img-green');
+    expect(useProjectStore.getState().selectedLayerId).toBe('red');
+
+    // Deselecting the red object narrows selection to green and switches to green.
+    useProjectStore.getState().toggleObjectSelection('img-red');
+    expect(useProjectStore.getState().selectedLayerId).toBe('green');
+
+    // Selecting objects on layers other than the current layer switches to the first selected object's layer.
+    useProjectStore.getState().selectObjects(['img-black', 'img-red']);
+    expect(useProjectStore.getState().selectedLayerId).toBe('black');
+
+    // Inverting selection to the remaining green object switches to green.
+    useProjectStore.getState().invertObjectSelection();
+    expect(useProjectStore.getState().selectedObjectIds).toEqual(['img-green']);
+    expect(useProjectStore.getState().selectedLayerId).toBe('green');
+
+    // Clearing selection keeps the active layer.
+    useProjectStore.getState().selectObjects([]);
+    expect(useProjectStore.getState().selectedLayerId).toBe('green');
+  });
+
   it('selectAllObjects orders a multi-add batch so the first draw-order object is the anchor', () => {
     useProjectStore.setState({ selectedObjectIds: [] });
     useProjectStore.getState().selectAllObjects();
