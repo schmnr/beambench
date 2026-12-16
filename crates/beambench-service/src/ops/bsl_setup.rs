@@ -312,7 +312,11 @@ fn power_curve_notices(galvo: &GalvoProfileSettings) -> Vec<BslSetupNotice> {
             };
             match &source.fiber_power_map_percent {
                 None => Some(BslSetupNotice::PowerCurveMissing { source: name }),
-                Some(map) if !beambench_galvo::bsl::pulses::is_plain_power_curve(map) => {
+                Some(map)
+                    if !beambench_galvo::bsl::pulses::is_plain_power_curve(map)
+                        && beambench_galvo::bsl::pulses::MopaPowerCurve::for_source(source)
+                            .is_none() =>
+                {
                     Some(BslSetupNotice::PowerCurveNotPlain { source: name })
                 }
                 Some(_) => None,

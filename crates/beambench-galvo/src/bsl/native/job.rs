@@ -121,7 +121,7 @@ pub(super) fn encode(
             let setup = ListSetup {
                 map,
                 mode: group.source.mode(),
-                switched: group.source.output().is_switched(),
+                curve: group.source.mopa_curve(),
                 delay: group.delay,
                 oscillator_start_us: fiber_start_us,
             };

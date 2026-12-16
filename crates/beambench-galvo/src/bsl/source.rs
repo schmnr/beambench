@@ -46,6 +46,7 @@ pub struct SourceSetup {
     kind: GalvoSourceKind,
     mode: u32,
     output: BslSourceOutput,
+    curve: super::pulses::MopaPowerCurve,
 }
 
 impl SourceSetup {
@@ -78,7 +79,21 @@ impl SourceSetup {
                 "The selector requires a single output bit and matching masked value.".into(),
             );
         }
-        Ok(Self { kind, mode, output })
+        Ok(Self {
+            kind,
+            mode,
+            output,
+            curve: Default::default(),
+        })
+    }
+
+    pub fn with_mopa_curve(mut self, curve: super::pulses::MopaPowerCurve) -> Self {
+        self.curve = curve;
+        self
+    }
+
+    pub fn mopa_curve(&self) -> super::pulses::MopaPowerCurve {
+        self.curve
     }
 
     /// A fiber without a MOPA oscillator: power and frequency, no pulse width.

@@ -1,6 +1,7 @@
 //! File-only galvo job preparation. Geometric list instructions use LCS2 units.
 //! Source-output levels describe the factory software's ordinary marking mode. This planner
 //! has no hardware transport.
+use beambench_galvo::bsl::pulses::MopaPowerCurve;
 mod native;
 mod staging;
 pub use staging::{PreparedBslGroup, PreparedBslRun, prepare_bsl_staging_group};
@@ -244,6 +245,8 @@ pub struct BslJobGroup<Op = BslJobStep> {
     pub operations: Vec<Op>,
     #[serde(skip)]
     pen_pulses: Option<BslPenPulseDefaults>,
+    #[serde(skip)]
+    mopa_curve: Option<MopaPowerCurve>,
 }
 
 fn is_zero_lift(pulses: &i32) -> bool {
@@ -252,9 +255,11 @@ fn is_zero_lift(pulses: &i32) -> bool {
 
 impl<Op> BslJobGroup<Op> {
     pub fn source_setup(&self) -> ServiceResult<SourceSetup> {
-        SourceSetup::new(self.source_kind, self.g3_laser_mode, self.source_output).map_err(
-            |error| ServiceError::invalid_input(format!("Source '{}': {error}", self.source_id)),
-        )
+        SourceSetup::new(self.source_kind, self.g3_laser_mode, self.source_output)
+            .map(|setup| setup.with_mopa_curve(self.mopa_curve.unwrap_or_default()))
+            .map_err(|error| {
+                ServiceError::invalid_input(format!("Source '{}': {error}", self.source_id))
+            })
     }
 }
 
@@ -747,6 +752,7 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             .map(|(_, source)| source);
         groups.push(BslJobGroup {
             lift_pulses: g.lift_pulses,
+            mopa_curve: source.and_then(MopaPowerCurve::for_source),
             pen_pulses: source.and_then(|source| source.g3_pen_pulses),
             g3_laser_mode: source.and_then(|source| source.g3_laser_mode),
             g3_mo_timing: source
@@ -906,6 +912,45 @@ mod tests {
             })
             .collect();
         assert_eq!(widths, [u32::from(saved)].into());
+    }
+
+    #[test]
+    fn saved_mopa_curve_reaches_the_native_source_and_unknown_curves_fail() {
+        use beambench_core::{MaterialTestSettings, QualityTestRequest};
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_bsl(temp.path());
+        let source = &mut profile.galvo.as_mut().unwrap().sources[0];
+        source.g3_mo_timing = Some(BslMasterOscillatorTiming {
+            open_us: 8000,
+            close_us: 0,
+            leak_type: Some(0),
+        });
+        let mut settings = MaterialTestSettings::default();
+        settings.sample_entry.speed_mm_min = 60_000.0;
+        let request = QualityTestRequest::Material(settings);
+        for (start, expected) in [
+            (0., Some(MopaPowerCurve::Linear)),
+            (10., Some(MopaPowerCurve::HalfSlopeBelow20)),
+            (9., None),
+        ] {
+            let map = profile.galvo.as_mut().unwrap().sources[0]
+                .fiber_power_map_percent
+                .as_mut()
+                .unwrap();
+            map[0] = start;
+            map[1] = 10. + start / 2.;
+            let (plan, project) = crate::ops::quality_test::offline_galvo_test(&request, &profile);
+            let result = check_bsl_job_instructions(&plan, &project, &profile, Some(area.clone()));
+            if let Some(curve) = expected {
+                let (_, prepared) = result.unwrap();
+                assert_eq!(
+                    prepared.job.groups[0].source_setup().unwrap().mopa_curve(),
+                    curve
+                );
+            } else {
+                assert!(result.is_err());
+            }
+        }
     }
 
     #[test]

@@ -15,6 +15,43 @@ pub enum ControllerPower {
     DiodePwm { period_ticks: u32, high_ticks: u32 },
 }
 
+/// Native MOPA encoding is selected from the saved profile, never from
+/// the presence of a selector or a particular machine name.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MopaPowerCurve {
+    #[default]
+    Linear,
+    HalfSlopeBelow20,
+}
+
+impl MopaPowerCurve {
+    pub fn for_source(source: &GalvoSource) -> Option<Self> {
+        if source.kind != GalvoSourceKind::Fiber || source.g3_laser_mode != Some(3) {
+            return None;
+        }
+        let map = source.fiber_power_map_percent.as_ref()?;
+        if map.iter().enumerate().all(|(i, &value)| {
+            let input = (i * 10) as f64;
+            value == input.max(10.0 + input / 2.0)
+        }) {
+            Some(Self::HalfSlopeBelow20)
+        } else {
+            is_plain_power_curve(map).then_some(Self::Linear)
+        }
+    }
+
+    /// GLASER 2.0.65 uses only the high byte. A zero request must remain
+    /// off even when the saved curve starts above zero.
+    pub fn level(self, percent: u8) -> u8 {
+        let p = u16::from(percent);
+        let doubled = match (self, percent) {
+            (Self::HalfSlopeBelow20, 1..=19) => 20 + p,
+            _ => 2 * p,
+        };
+        (doubled * 255 / 200) as u8
+    }
+}
+
 /// Whether a direct USB job can follow this fiber power curve: true exactly
 /// when it gives every whole percent from 0 to 100 unchanged.
 pub fn is_plain_power_curve(map: &[f64; 11]) -> bool {
@@ -30,8 +67,7 @@ pub fn is_plain_power_curve(map: &[f64; 11]) -> bool {
 }
 
 impl ControllerPower {
-    /// Whether this is a fiber power that gives `percent` unchanged, the
-    /// only fiber power a direct USB job sends.
+    /// Whether this is a fiber power that gives `percent` unchanged.
     pub fn is_plain_fiber_power(&self, percent: u8) -> bool {
         matches!(
             *self,

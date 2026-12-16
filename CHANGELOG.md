@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Match GLASER pen order, oscillator restarts and power encoding on BSL MOPA
-  jobs. Switched MOPA sources now use higher power codes at 14-17%.
+  jobs. Use the saved MOPA power curve for low settings and keep zero off.
 
 - Keep the current sidebar tab open when you select a different object
   or clear the selection.

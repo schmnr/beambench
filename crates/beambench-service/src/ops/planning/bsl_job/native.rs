@@ -69,7 +69,16 @@ impl BslJobGroup {
                                 return Err(invalid("the saved fiber power curve is missing"));
                             };
                             // Setup checks the whole curve the same way.
-                            if !power.is_plain_fiber_power(percent) {
+                            if self.g3_laser_mode == Some(3) {
+                                let curve = self.mopa_curve.ok_or_else(|| invalid("native fiber power for this saved curve has not been verified"))?;
+                                if percent != 0
+                                    && !matches!(power,ControllerPower::Fiber {level_2_0_65,..} if curve.level(percent)==level_2_0_65)
+                                {
+                                    return Err(invalid(
+                                        "the saved MOPA curve disagrees with the planned power",
+                                    ));
+                                }
+                            } else if !power.is_plain_fiber_power(percent) {
                                 return Err(invalid(
                                     "native fiber power for this saved curve has not been verified",
                                 ));
@@ -123,6 +132,7 @@ impl BslJobGroup {
             source_output: self.source_output,
             delay_mode: self.delay_mode,
             pen_pulses: self.pen_pulses,
+            mopa_curve: self.mopa_curve,
             g3_laser_mode: self.g3_laser_mode,
             g3_mo_timing: self.g3_mo_timing,
             operations: calls,

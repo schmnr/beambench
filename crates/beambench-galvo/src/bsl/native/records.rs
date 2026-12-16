@@ -9,7 +9,7 @@
 use crate::bsl::{
     lens_map::LensMap,
     mark_list::ListCall,
-    pulses::{MAX_PULSE_US, MIN_PULSE_US},
+    pulses::{MAX_PULSE_US, MIN_PULSE_US, MopaPowerCurve},
     staging::BslDelayMode,
 };
 
@@ -29,7 +29,7 @@ pub(super) struct ListSetup<'a> {
     pub map: &'a LensMap,
     /// The saved controller mode of the source: 3 is the MOPA fiber, 0 the diode.
     pub mode: u32,
-    pub switched: bool,
+    pub curve: MopaPowerCurve,
     pub delay: BslDelayMode,
     /// Switch the fiber's oscillator on at the start, this long before the
     /// first record that follows.
@@ -47,18 +47,6 @@ const MO_OFF: [u8; 8] = [0x02, 0x10, 8, 0, 0, 0, 0, 0];
 fn oscillator_on(start_us: u16) -> Vec<u8> {
     let [high, low] = start_us.to_be_bytes();
     vec![0x02, 0x10, 8, 0, 1, 0, high, low]
-}
-
-// GLASER uses the high byte only. The switched G3 MOPA sent 43 and 44
-// at 14% and 15%. Preserve those two observations without extrapolating
-// below them. Hold 44 until the linear level catches up to avoid a dip.
-fn mopa_level(percent: u8, switched: bool) -> u8 {
-    let linear = (u16::from(percent) * 255 / 100) as u8;
-    match (switched, percent) {
-        (true, 14) => 43,
-        (true, 15..) => linear.max(44),
-        _ => linear,
-    }
 }
 
 struct MopaPen {
@@ -243,7 +231,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 }
                 let mut power = vec![0x02, 0x14, 10, 0];
                 if self.setup.mode == 3 {
-                    power.extend([mopa_level(percent, self.setup.switched), 0]);
+                    power.extend([self.setup.curve.level(percent), 0]);
                 } else {
                     power.extend((u32::from(percent) * 65_535 / 100).to_be_bytes()[2..].iter());
                 }
@@ -592,7 +580,7 @@ mod tests {
         let setup = ListSetup {
             map: &map,
             mode,
-            switched: true,
+            curve: MopaPowerCurve::HalfSlopeBelow20,
             delay: BslDelayMode::default(),
             oscillator_start_us: oscillator,
         };
@@ -881,22 +869,18 @@ mod tests {
 
     #[test]
     fn mopa_power_is_monotone_and_uses_the_high_byte() {
-        assert_eq!(mopa_level(0, true), 0);
-        assert_eq!(mopa_level(100, true), 255);
-        for percent in 1..=100 {
-            assert!(mopa_level(percent, true) >= mopa_level(percent - 1, true));
-        }
+        // Offline GLASER 2.0.65 calcPower results for the nonlinear
+        // portion. Zero is deliberately overridden to keep output off.
+        let low = [
+            0, 26, 28, 29, 30, 31, 33, 34, 35, 36, 38, 39, 40, 42, 43, 44, 45, 47, 48, 49,
+        ];
         for percent in 0..=100 {
             let linear = (u16::from(percent) * 255 / 100) as u8;
-            assert_eq!(mopa_level(percent, false), linear);
-            if !(14..=17).contains(&percent) {
-                assert_eq!(mopa_level(percent, true), linear);
-            }
+            assert_eq!(MopaPowerCurve::Linear.level(percent), linear);
+            let expected = low.get(usize::from(percent)).copied().unwrap_or(linear);
+            let record = encode_with(3, Some(8000), &[ListCall::NSetLaserPower { percent }]);
+            assert_eq!(record[1], format!("02140a00{expected:02x}0001000014"));
         }
-        assert_eq!(
-            [14, 15, 16, 17].map(|p| mopa_level(p, true)),
-            [43, 44, 44, 44]
-        );
         // Capture 05, 15% at 30 kHz.
         assert_eq!(
             encode_with(3, Some(8000), &[ListCall::NSetLaserPower { percent: 15 }])[1],
@@ -980,7 +964,7 @@ mod tests {
         assert_eq!(records[10], step("0245", 5000, 250, 30068, 32768));
         assert_eq!(records[12], "02130c0001e00001e0000000");
         assert_eq!(records[17], "02160800a5010032");
-        assert_eq!(records[13], "02140a00110001000014");
+        assert_eq!(records[13], "02140a00220001000014");
         assert_eq!(records[20], step("0245", 5000, 100, 30064, 32486));
     }
 
@@ -1102,7 +1086,7 @@ mod tests {
         let setup = |mode, delay| ListSetup {
             map: &map,
             mode,
-            switched: false,
+            curve: MopaPowerCurve::Linear,
             delay,
             oscillator_start_us: None,
         };
@@ -1237,7 +1221,7 @@ mod tests {
         let setup = ListSetup {
             map: &map,
             mode: 0,
-            switched: false,
+            curve: MopaPowerCurve::Linear,
             delay: BslDelayMode::default(),
             oscillator_start_us: None,
         };
