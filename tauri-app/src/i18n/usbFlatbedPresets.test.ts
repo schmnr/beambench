@@ -8,6 +8,10 @@ const locales = import.meta.glob<Locale>('../locales/*.json', { eager: true, imp
 
 it.each(Object.entries(locales))('keeps USB workspace and pump guidance in %s', (_path, locale) => {
   const { usb_flatbed: basic, usb_flatbed_rear: rear, usb_flatbed_m7: pump } = locale.panels.machine.preset.catalog;
+  const nano = locale.panels.machine.preset.catalog.k40_nano;
+  expect(nano.description).toContain('M2/M3');
+  expect(nano.advisory).toContain('{width} x {height}');
+  expect(nano.advisory).not.toMatch(/GRBL|S1000|\$3[02]|baud/);
   const master = locale.panels.machine.preset.catalog.neje_master_2_usb;
   expect(master.advisory).toContain(basic.advisory);
   expect(master.advisory.slice(basic.advisory.length)).toContain('GRBL');

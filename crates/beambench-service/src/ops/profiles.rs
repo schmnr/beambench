@@ -620,6 +620,40 @@ macro_rules! usb_flatbed {
     };
 }
 
+// The Nano uses EGV packets and panel power. The required serial and
+// G-code defaults are inactive for this driver.
+fn k40_nano_preset(id: &'static str, name: &'static str) -> MachineProfilePreset {
+    MachineProfilePreset {
+        id,
+        version: 1,
+        name,
+        description: "Experimental Lihuiyu Direct USB preset. Physical testing pending.",
+        guidance_key: Some("k40_nano"),
+        advisory_text: Some(
+            "300 x 200 mm, rear-left origin. Set power on the machine panel. Beam Bench sends on/off only. Check cooling and frame with the laser off.",
+        ),
+        firmware_type: "lihuiyu",
+        default_baud_rate: 115_200,
+        bed_width_mm: 300.0,
+        bed_height_mm: 200.0,
+        max_speed_mm_min: 6000.0,
+        max_power_percent: 100.0,
+        s_value_max: 1000,
+        homing_enabled: false,
+        origin: WorkspaceOrigin::TopLeft,
+        use_constant_power: false,
+        emit_s_every_g1: false,
+        use_g0_for_overscan: false,
+        air_assist_on_gcode: "",
+        air_assist_off_gcode: "",
+        air_assist_on_delay_ms: 0,
+        job_header_gcode: "",
+        job_footer_gcode: "",
+        transfer_mode: TransferMode::Buffered,
+        preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+    }
+}
+
 pub fn profile_presets() -> Vec<MachineProfilePreset> {
     vec![
         // Exact models and control sources: docs/machines/acmer-usb-presets.md.
@@ -722,6 +756,149 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
         // Scope and settings: docs/machines/elidor-usb-presets.md.
         usb_flatbed!("elidor_z6_6w", "ELIDOR Z6 6W", 300, 300, 10000),
         usb_flatbed!("elidor_z6_12w", "ELIDOR Z6 12W", 300, 300, 10000),
+        // Scope and settings: docs/machines/genmitsu-laser-modules.md.
+        usb_flatbed!(
+            "genmitsu_kiosk_1w_ir",
+            "Genmitsu Kiosk 1W IR",
+            100,
+            100,
+            7000
+        ),
+        usb_flatbed!(
+            "genmitsu_kortek_1w_ir",
+            "Genmitsu Kortek 1W IR",
+            150,
+            150,
+            7000
+        ),
+        usb_flatbed!(
+            "genmitsu_jinsoku_lc_60a_10w",
+            "Genmitsu Jinsoku LC-60A 10W",
+            600,
+            600,
+            10000,
+            baud = 115200,
+            scale = 10000
+        ),
+        usb_flatbed!(
+            "genmitsu_3018_pro_5_5w",
+            "Genmitsu 3018-PRO (5.5W laser)",
+            300,
+            180,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_3018_prover_v1_5_5w",
+            "Genmitsu 3018-PROVer V1 (5.5W laser)",
+            260,
+            155,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_3018_prover_v2_5_5w",
+            "Genmitsu 3018-PROVer V2 (5.5W laser)",
+            290,
+            180,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_3020_pro_max_5_5w",
+            "Genmitsu 3020-PRO MAX (5.5W laser)",
+            300,
+            200,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_3020_pro_max_v2_5_5w",
+            "Genmitsu 3020-PRO MAX V2 (5.5W laser)",
+            300,
+            205,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_3020_pro_max_v2_10w",
+            "Genmitsu 3020-PRO MAX V2 (10W laser)",
+            300,
+            205,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_3030_prover_max_5_5w",
+            "Genmitsu 3030-PROVer MAX (5.5W laser)",
+            300,
+            300,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_3030_prover_max_10w",
+            "Genmitsu 3030-PROVer MAX (10W laser)",
+            300,
+            300,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_proverxl_4030_v1_5_5w",
+            "Genmitsu PROVerXL 4030 V1 (5.5W laser)",
+            400,
+            300,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_proverxl_4030_v2_5_5w",
+            "Genmitsu PROVerXL 4030 V2 (5.5W laser)",
+            400,
+            300,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_proverxl_4030_v2_10w",
+            "Genmitsu PROVerXL 4030 V2 (10W laser)",
+            400,
+            300,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_proverxl_6050_plus_5_5w",
+            "Genmitsu PROVerXL 6050 Plus (5.5W laser)",
+            600,
+            500,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_proverxl_6050_plus_10w",
+            "Genmitsu PROVerXL 6050 Plus (10W laser)",
+            600,
+            500,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_4040_pro_5_5w",
+            "Genmitsu 4040-PRO (5.5W laser)",
+            400,
+            400,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_4040_pro_10w",
+            "Genmitsu 4040-PRO (10W laser)",
+            400,
+            400,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_4040_reno_5_5w",
+            "Genmitsu 4040-RENO (5.5W laser)",
+            400,
+            380,
+            1000
+        ),
+        usb_flatbed!(
+            "genmitsu_4040_pro_max_10w",
+            "Genmitsu 4040-PRO MAX (10W laser)",
+            400,
+            400,
+            1000
+        ),
         // Scope and settings: docs/machines/genmitsu-usb-presets.md.
         usb_flatbed!(
             "genmitsu_kiosk_2_5w",
@@ -1427,6 +1604,43 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "Verify the rear-left work origin and frame with the laser off. Machine coordinates can be negative after homing. Check $22=1, $30=1000 and $32=1.",
             )
         },
+        // Scope and settings: docs/machines/k40-controller-presets.md.
+        k40_nano_preset("k40_lihuiyu_m2_nano", "K40 CO2 40W (Lihuiyu M2 Nano)"),
+        k40_nano_preset("k40_lihuiyu_m3_nano", "K40 CO2 40W (Lihuiyu M3 Nano)"),
+        usb_flatbed!(
+            "k40_co2_40w_vms_tech_lx2b",
+            "K40 CO2 40W (VMS Tech LX2b)",
+            300,
+            200,
+            6000,
+            baud = 921600,
+            scale = 1000
+        ),
+        usb_flatbed!(
+            "k40_co2_40w_vms_tech_lx4s",
+            "K40 CO2 40W (VMS Tech LX4s)",
+            300,
+            200,
+            6000,
+            baud = 921600,
+            scale = 1000
+        ),
+        usb_flatbed!(
+            "k40_co2_40w_awesome_tech_mini_gerbil_2_mg2",
+            "K40 CO2 40W (Awesome Tech Mini Gerbil 2, MG2)",
+            300,
+            200,
+            5000,
+            rear_left
+        ),
+        usb_flatbed!(
+            "k40_co2_40w_awesome_tech_mini_gerbil_3_mg3",
+            "K40 CO2 40W (Awesome Tech Mini Gerbil 3, MG3)",
+            300,
+            200,
+            8000,
+            rear_left
+        ),
         // Stock K40 XY setup only; retrofit wiring must be checked separately.
         // Sources and exclusions: docs/machines/monport-usb-presets.md.
         MachineProfilePreset {
@@ -2797,6 +3011,29 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
+        // Scope and settings: docs/machines/blazex-usb-presets.md.
+        usb_flatbed!("blazex_m3_3w", "BlazeX M3 (3W)", 200, 150, 7000),
+        usb_flatbed!("blazex_m3_5w", "BlazeX M3 (5W)", 200, 150, 7000),
+        usb_flatbed!("blazex_m3_1w_ir", "BlazeX M3 (1W IR)", 200, 150, 7000),
+        usb_flatbed!("blazex_m3_pro_5w", "BlazeX M3 Pro (5W)", 200, 150, 7000),
+        usb_flatbed!("blazex_m3_pro_10w", "BlazeX M3 Pro (10W)", 200, 150, 7000),
+        usb_flatbed!(
+            "blazex_m3_pro_1w_ir",
+            "BlazeX M3 Pro (1W IR)",
+            200,
+            150,
+            7000
+        ),
+        usb_flatbed!("blazex_m2_pro_5w", "BlazeX M2 Pro (5W)", 300, 300, 6000),
+        usb_flatbed!("blazex_m2_pro_10w", "BlazeX M2 Pro (10W)", 300, 300, 6000),
+        usb_flatbed!("blazex_m2_pro_20w", "BlazeX M2 Pro (20W)", 300, 300, 6000),
+        usb_flatbed!(
+            "blazex_m2_pro_1w_ir",
+            "BlazeX M2 Pro (1W IR)",
+            300,
+            300,
+            6000
+        ),
         // Manufacturer manual and owner configuration: docs/machines/blazex-m3.md.
         MachineProfilePreset {
             id: "blazex_m3_10w",
@@ -3444,8 +3681,9 @@ fn diff_for_profile(
         &profile.default_baud_rate,
         &preset.default_baud_rate,
     );
-    if let Some(MachineConnectionPreference::Serial { baud_rate, .. }) =
-        &profile.connection_preference
+    if preset.firmware_type != "lihuiyu"
+        && let Some(MachineConnectionPreference::Serial { baud_rate, .. }) =
+            &profile.connection_preference
     {
         push_diff(
             &mut diff,
@@ -3521,7 +3759,7 @@ fn diff_for_profile(
         &profile.preferred_default_origin,
         &preset.preferred_default_origin,
     );
-    if preset.firmware_type == "xtool_d1" {
+    if matches!(preset.firmware_type, "xtool_d1" | "lihuiyu") {
         push_diff(
             &mut diff,
             "enable_laser_offset",
@@ -3552,7 +3790,7 @@ fn diff_for_profile(
 }
 
 fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePreset) {
-    if preset.firmware_type == "xtool_d1" {
+    if matches!(preset.firmware_type, "xtool_d1" | "lihuiyu") {
         profile.enable_laser_offset = false;
         profile.enable_scanning_offset = false;
         profile.rotary_enabled = false;
@@ -3570,8 +3808,9 @@ fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePres
     profile.default_baud_rate = preset.default_baud_rate;
     // Connection settings restore this saved rate when the dialog reopens.
     // Keep the selected port and controller while applying the reviewed baud change.
-    if let Some(MachineConnectionPreference::Serial { baud_rate, .. }) =
-        &mut profile.connection_preference
+    if preset.firmware_type != "lihuiyu"
+        && let Some(MachineConnectionPreference::Serial { baud_rate, .. }) =
+            &mut profile.connection_preference
     {
         *baud_rate = preset.default_baud_rate;
     }
@@ -4148,6 +4387,288 @@ mod tests {
 
     // Model, X, Y, speed, serial baud, full-scale S, rear-left origin.
     const USB_FRAME_CASES: &[(&str, f64, f64, f64, u32, u32, bool)] = &[
+        (
+            "genmitsu_kiosk_1w_ir",
+            100.0,
+            100.0,
+            7000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_kortek_1w_ir",
+            150.0,
+            150.0,
+            7000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_jinsoku_lc_60a_10w",
+            600.0,
+            600.0,
+            10000.0,
+            115200,
+            10000,
+            false,
+        ),
+        (
+            "genmitsu_3018_pro_5_5w",
+            300.0,
+            180.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_3018_prover_v1_5_5w",
+            260.0,
+            155.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_3018_prover_v2_5_5w",
+            290.0,
+            180.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_3020_pro_max_5_5w",
+            300.0,
+            200.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_3020_pro_max_v2_5_5w",
+            300.0,
+            205.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_3020_pro_max_v2_10w",
+            300.0,
+            205.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_3030_prover_max_5_5w",
+            300.0,
+            300.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_3030_prover_max_10w",
+            300.0,
+            300.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_proverxl_4030_v1_5_5w",
+            400.0,
+            300.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_proverxl_4030_v2_5_5w",
+            400.0,
+            300.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_proverxl_4030_v2_10w",
+            400.0,
+            300.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_proverxl_6050_plus_5_5w",
+            600.0,
+            500.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_proverxl_6050_plus_10w",
+            600.0,
+            500.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_4040_pro_5_5w",
+            400.0,
+            400.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_4040_pro_10w",
+            400.0,
+            400.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_4040_reno_5_5w",
+            400.0,
+            380.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "genmitsu_4040_pro_max_10w",
+            400.0,
+            400.0,
+            1000.0,
+            115200,
+            1000,
+            false,
+        ),
+        ("blazex_m3_3w", 200.0, 150.0, 7000.0, 115200, 1000, false),
+        ("blazex_m3_5w", 200.0, 150.0, 7000.0, 115200, 1000, false),
+        ("blazex_m3_1w_ir", 200.0, 150.0, 7000.0, 115200, 1000, false),
+        (
+            "blazex_m3_pro_5w",
+            200.0,
+            150.0,
+            7000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "blazex_m3_pro_10w",
+            200.0,
+            150.0,
+            7000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "blazex_m3_pro_1w_ir",
+            200.0,
+            150.0,
+            7000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "blazex_m2_pro_5w",
+            300.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "blazex_m2_pro_10w",
+            300.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "blazex_m2_pro_20w",
+            300.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "blazex_m2_pro_1w_ir",
+            300.0,
+            300.0,
+            6000.0,
+            115200,
+            1000,
+            false,
+        ),
+        (
+            "k40_co2_40w_vms_tech_lx2b",
+            300.0,
+            200.0,
+            6000.0,
+            921600,
+            1000,
+            false,
+        ),
+        (
+            "k40_co2_40w_vms_tech_lx4s",
+            300.0,
+            200.0,
+            6000.0,
+            921600,
+            1000,
+            false,
+        ),
+        (
+            "k40_co2_40w_awesome_tech_mini_gerbil_2_mg2",
+            300.0,
+            200.0,
+            5000.0,
+            115200,
+            1000,
+            true,
+        ),
+        (
+            "k40_co2_40w_awesome_tech_mini_gerbil_3_mg3",
+            300.0,
+            200.0,
+            8000.0,
+            115200,
+            1000,
+            true,
+        ),
         ("acmer_s1_2_5w", 130.0, 130.0, 10000.0, 115200, 1000, false),
         ("acmer_s1_3_5w", 130.0, 130.0, 10000.0, 115200, 1000, false),
         ("acmer_s1_6w", 130.0, 130.0, 10000.0, 115200, 1000, false),
@@ -5708,6 +6229,28 @@ mod tests {
                 true,
                 WorkspaceOrigin::TopLeft,
             ),
+            (
+                "k40_lihuiyu_m2_nano",
+                115200,
+                300.,
+                200.,
+                6000.,
+                "",
+                false,
+                false,
+                WorkspaceOrigin::TopLeft,
+            ),
+            (
+                "k40_lihuiyu_m3_nano",
+                115200,
+                300.,
+                200.,
+                6000.,
+                "",
+                false,
+                false,
+                WorkspaceOrigin::TopLeft,
+            ),
         ]);
         let cases =
             cases
@@ -5750,6 +6293,7 @@ mod tests {
         for ((id, baud, width, height, speed, air_on, constant_power, homing, origin), scale) in
             cases
         {
+            let nano = id.starts_with("k40_lihuiyu_");
             let ctx = ServiceContext::with_settings(AppSettings::default());
             let mut input = sample_input();
             input.connection_preference = Some(MachineConnectionPreference::Serial {
@@ -5798,7 +6342,7 @@ mod tests {
                 profile.connection_preference,
                 Some(MachineConnectionPreference::Serial {
                     port_name: "COM3".into(),
-                    baud_rate: baud,
+                    baud_rate: if nano { 9600 } else { baud },
                     controller_selection: beambench_common::ControllerSelection::KnownDriver {
                         driver: beambench_common::ControllerDriverId::Grbl,
                     },
@@ -5813,7 +6357,11 @@ mod tests {
             );
             assert_eq!(profile.max_speed_mm_min, speed, "{id}");
             assert_eq!(profile.s_value_max, scale, "{id}");
-            assert_eq!(profile.firmware_type, "grbl", "{id}");
+            assert_eq!(
+                profile.firmware_type,
+                if nano { "lihuiyu" } else { "grbl" },
+                "{id}"
+            );
             assert_eq!(profile.origin, origin, "{id}");
             assert_eq!(profile.preferred_default_origin, Some(origin), "{id}");
             assert_eq!(profile.use_constant_power, constant_power, "{id}");
@@ -5898,6 +6446,18 @@ mod tests {
                     }),
                     "{id}: expected actual engraving segments"
                 );
+                if nano {
+                    let job = super::super::machine::compile_lihuiyu_execution_plan(
+                        &plan, &project, &profile,
+                    )
+                    .unwrap();
+                    assert!(
+                        job.summary.hardware_set_power && job.summary.uses_beam,
+                        "{id}"
+                    );
+                    assert!(!job.packets.is_empty(), "{id}");
+                    continue;
+                }
                 let mut config =
                     super::super::output::build_gcode_config(&project.optimization, &profile);
                 super::super::output::apply_project_gcode_metadata(&mut config, &project);

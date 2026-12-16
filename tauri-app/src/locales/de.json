@@ -3687,6 +3687,10 @@
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "Standardrahmen mit 20 W, Ursprung vorne links. $30=1000 und $32=1 prüfen. Die Luftunterstützung verwendet M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Experimentell) · Direktes USB. Tests am Gerät stehen noch aus.",
+            "advisory": "{width} x {height} mm, Ursprung hinten links. Leistung am Bedienfeld einstellen. Die Software schaltet den Strahl nur ein und aus. Kühlung prüfen und den Rahmen bei ausgeschaltetem Laser abfahren."
+          },
           "usb_flatbed": {
             "description": "USB-Voreinstellung für GRBL 1.1 auf Grundlage der Dokumentation. Tests am Gerät stehen noch aus.",
             "advisory": "{width} x {height} mm, Ursprung vorne links, S{scale} (USB {baud} bit/s). $30 und Lasermodus $32=1 prüfen. Referenzfahrt und automatische Luftunterstützung sind aus."

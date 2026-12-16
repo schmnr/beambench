@@ -226,7 +226,24 @@ it('matches a bare wattage exactly without expanding it to larger or fractional 
   expect(screen.getAllByRole('button', { name: /Sample/ })).toHaveLength(1);
 });
 
+it.each(['M2', 'M3'])('explains panel power for the K40 %s Nano', async (board) => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([{
+    ...preset(`k40_lihuiyu_${board.toLowerCase()}_nano`, `K40 CO2 40W (Lihuiyu ${board} Nano)`),
+    guidance_key: 'k40_nano', firmware_type: 'lihuiyu', advisory_text: 'fallback',
+    bed_width_mm: 300, bed_height_mm: 200,
+  }]);
+  render(<MachinePresetPanel profile={profile} profileExists dirty={false} onApplied={vi.fn()} />);
+  expect(await screen.findByText(/300 x 200 mm, rear-left origin.*power on the machine panel/)).toBeTruthy();
+  expect(screen.getByText(/Direct USB/)).toBeTruthy();
+  expect(screen.queryByText(/S1000|GRBL/)).toBeNull();
+});
+
 it.each([
+  ['BlazeX M3 Pro 10', 'BlazeX M3 Pro (10W)'],
+  ['BlazeX M2 IR', 'BlazeX M2 Pro (1W IR)'],
+  ['VMS Tech LX2b', 'K40 CO2 40W (VMS Tech LX2b)'],
+  ['K40 CO₂ MG3', 'K40 CO2 40W (Awesome Tech Mini Gerbil 3, MG3)'],
+  ['Genmitsu 3020 V2 5.5', 'Genmitsu 3020-PRO MAX V2 (5.5W laser)'],
   ['AlgoLaser MK3 15', 'AlgoLaser DIY KIT MK3 15W'],
   ['Mecpow X4 Pro 22', 'Mecpow X4 Pro 22W'],
   ['Genmitsu Kiosk 5', 'Genmitsu Kiosk 5W'],

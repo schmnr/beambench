@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add 36 presets for BlazeX, Genmitsu and K40 CO2 machines, including
+  VMS Tech LX2b and LX4s upgrades. Lihuiyu M2 and M3 Nano presets select
+  experimental Direct USB with panel power. Physical testing is pending.
 - Allow bed dimensions up to 3,000 mm in Machine Profiles and Device Settings.
   Adjusting the ACMER X1 Ultra height by one step now preserves its full range.
 - Keep the preset picker visible until you enter two searchable characters.

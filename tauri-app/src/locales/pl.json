@@ -3687,6 +3687,10 @@
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "Fabryczna rama 20 W, początek układu współrzędnych z przodu po lewej. Sprawdź $30=1000 i $32=1. Nadmuchem sterują polecenia M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Eksperymentalny) · Bezpośrednie USB. Testy na maszynie nie zostały jeszcze wykonane.",
+            "advisory": "{width} x {height} mm, początek z tyłu po lewej. Ustaw moc na panelu maszyny. Program tylko włącza i wyłącza wiązkę. Sprawdź chłodzenie i przejedź po obrysie z wyłączonym laserem."
+          },
           "usb_flatbed": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "{width} x {height} mm, początek z przodu po lewej, S{scale} (USB {baud} bit/s). Sprawdź $30 i tryb lasera $32=1. Bazowanie i automatyczny nadmuch są wyłączone."

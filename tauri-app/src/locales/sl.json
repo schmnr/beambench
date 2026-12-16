@@ -3687,6 +3687,10 @@
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "Standardni okvir 20 W, izhodišče spredaj levo. Preverite $30=1000 in $32=1. Zračni vpih krmilita ukaza M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Poskusno) · Neposredni USB. Preizkusi na napravi še niso opravljeni.",
+            "advisory": "{width} x {height} mm, izhodišče zadaj levo. Moč nastavite na plošči stroja. Program žarek le vklopi in izklopi. Preverite hlajenje in se pomaknite po obrisu z izklopljenim laserjem."
+          },
           "usb_flatbed": {
             "description": "Prednastavitev USB za GRBL 1.1 na podlagi dokumentacije. Preizkusi na napravi še niso opravljeni.",
             "advisory": "{width} x {height} mm, izhodišče spredaj levo, S{scale} (USB {baud} bit/s). Preverite $30 in laserski način $32=1. Iskanje izhodišča in samodejni vpih zraka sta izklopljena."

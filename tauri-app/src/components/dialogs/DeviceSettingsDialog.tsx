@@ -454,6 +454,13 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
   useEffect(() => {
     if (setup || !activeProfile || restoredProfileId.current === activeProfile.id) return;
     restoredProfileId.current = activeProfile.id;
+    // Direct USB has no persistent endpoint. A serial or network preference
+    // from a previous preset belongs to that other controller.
+    if (activeProfile.firmware_type === 'lihuiyu') {
+      setTransportKind(USB_TRANSPORT);
+      setControllerSelection({ mode: 'known_driver', driver: 'lihuiyu' });
+      return;
+    }
     const preference = activeProfile.connection_preference;
     if (!preference) {
       previousNetworkController.current = 'gcode';

@@ -3687,6 +3687,10 @@
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "Standardramme til 20 W, nulpunkt forrest til venstre. Kontrollér $30=1000 og $32=1. Luftassistenten bruger M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Eksperimentel) · Direkte USB. Test på maskinen mangler.",
+            "advisory": "{width} x {height} mm, nulpunkt bagest til venstre. Indstil effekten på maskinens panel. Softwaren tænder og slukker kun strålen. Kontrollér kølingen, og kør rammen med laseren slukket."
+          },
           "usb_flatbed": {
             "description": "USB-forudindstilling til GRBL 1.1 baseret på dokumentation. Test på maskinen mangler.",
             "advisory": "{width} x {height} mm, nulpunkt forrest til venstre, S{scale} (USB {baud} bit/s). Kontrollér $30 og lasertilstand $32=1. Referencesøgning og automatisk luftassistance er slået fra."

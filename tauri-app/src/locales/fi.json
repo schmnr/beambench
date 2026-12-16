@@ -3687,6 +3687,10 @@
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "20 W:n vakiokehys, origo vasemmassa etukulmassa. Tarkista $30=1000 ja $32=1. Ilma-avustus käyttää komentoja M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Kokeellinen) · Suora USB. Testaus fyysisellä koneella on tekemättä.",
+            "advisory": "{width} x {height} mm, alkupiste takana vasemmalla. Aseta teho laitteen paneelista. Ohjelma vain kytkee säteen päälle ja pois. Tarkista jäähdytys ja aja rajaus laser sammutettuna."
+          },
           "usb_flatbed": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, origo edessä vasemmalla, S{scale} (USB {baud} bit/s). Tarkista $30 ja lasertila $32=1. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä."

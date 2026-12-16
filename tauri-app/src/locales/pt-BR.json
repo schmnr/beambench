@@ -3687,6 +3687,10 @@
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "Estrutura original de 20 W, origem no canto dianteiro esquerdo. Verifique $30=1000 e $32=1. A assistência de ar usa M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Experimental) · USB direto. Testes na máquina pendentes.",
+            "advisory": "{width} x {height} mm, origem traseira esquerda. Ajuste a potência no painel da máquina. O programa apenas liga e desliga o feixe. Confira a refrigeração e percorra o contorno com o laser desligado."
+          },
           "usb_flatbed": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "{width} x {height} mm, origem frontal esquerda, S{scale} (USB {baud} bit/s). Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas."

@@ -3687,6 +3687,10 @@
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "Standardní rám 20 W, počátek vlevo vpředu. Zkontrolujte $30=1000 a $32=1. Ofuk používá M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Experimentální) · Přímé USB. Testování na stroji zatím neproběhlo.",
+            "advisory": "{width} x {height} mm, počátek vzadu vlevo. Výkon nastavte na panelu stroje. Software paprsek pouze zapíná a vypíná. Zkontrolujte chlazení a projeďte obrys s vypnutým laserem."
+          },
           "usb_flatbed": {
             "description": "Předvolba USB pro GRBL 1.1 podle dokumentace. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vpředu vlevo, S{scale} (USB {baud} bit/s). Ověřte $30 a režim laseru $32=1. Referování a automatický ofuk jsou vypnuté."

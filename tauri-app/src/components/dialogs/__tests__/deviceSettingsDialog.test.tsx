@@ -1400,6 +1400,32 @@ describe('DeviceSettingsDialog', () => {
     });
   });
 
+  it.each(['m2', 'm3'])('opens Direct USB for a K40 %s Nano over a previous serial choice', async (board) => {
+    const profile = makeProfile({
+      firmware_type: 'lihuiyu', preset_id: `k40_lihuiyu_${board}_nano`,
+      connection_preference: {
+        type: 'serial', port_name: 'COM3', baud_rate: 9600,
+        controller_selection: { mode: 'known_driver', driver: 'grbl' },
+      },
+    });
+    const connectUsb = vi.fn();
+    const refreshLihuiyuUsbDevices = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected',
+      connectedPort: null, availablePorts: [], loading: false, availableLihuiyuUsbDevices: [],
+      controllerConnectionChallenge: null, controllerSelection: { mode: 'known_driver', driver: 'grbl' },
+      refreshPorts: vi.fn().mockResolvedValue(undefined), refreshLihuiyuUsbDevices, connectUsb,
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    await waitFor(() => {
+      expect(selectedOptionValue('Connection')).toBe('usb_packet');
+      expect(selectedOptionValue('Controller')).toBe('lihuiyu');
+      expect(refreshLihuiyuUsbDevices).toHaveBeenCalled();
+    });
+    expect(screen.queryByText('GRBL')).toBeNull();
+    expect(connectUsb).not.toHaveBeenCalled();
+  });
+
   it.each(['usb', 'wifi'])('selects the native D1 adapter for a new %s preset', async (transport) => {
     const profile = makeProfile({ firmware_type: 'xtool_d1', preset_id: `xtool_d1_pro_20w_${transport}`, default_baud_rate: 230400 });
     useMachineStore.setState({

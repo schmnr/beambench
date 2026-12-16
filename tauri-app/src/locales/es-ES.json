@@ -3687,6 +3687,10 @@
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "Bastidor original de 20 W, origen delante a la izquierda. Compruebe $30=1000 y $32=1. La asistencia de aire usa M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Experimental) · USB directo. Pendiente de pruebas con la máquina.",
+            "advisory": "{width} x {height} mm, origen atrás a la izquierda. Ajusta la potencia en el panel de la máquina. El programa solo enciende y apaga el haz. Comprueba la refrigeración y recorre el marco con el láser apagado."
+          },
           "usb_flatbed": {
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "{width} x {height} mm, origen delantero izquierdo, S{scale} (USB {baud} bit/s). Comprueba $30 y el modo láser $32=1. El retorno al origen y el aire asistido automático están desactivados."

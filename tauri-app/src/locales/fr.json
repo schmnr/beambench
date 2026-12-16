@@ -3687,6 +3687,10 @@
             "description": "Préréglage USB GRBL 1.1 basé sur la documentation. Tests sur machine en attente.",
             "advisory": "Châssis 20 W d’origine, origine à l’avant gauche. Vérifiez $30=1000 et $32=1. L’assistance d’air utilise M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Expérimental) · USB direct. Tests sur machine en attente.",
+            "advisory": "{width} x {height} mm, origine arrière gauche. Réglez la puissance sur le panneau de la machine. Le logiciel peut seulement activer et couper le faisceau. Vérifiez le refroidissement et parcourez le cadre avec le laser éteint."
+          },
           "usb_flatbed": {
             "description": "Préréglage USB GRBL 1.1 basé sur la documentation. Tests sur machine en attente.",
             "advisory": "{width} x {height} mm, origine à l'avant gauche, S{scale} (USB {baud} bit/s). Vérifiez $30 et le mode laser $32=1. La prise d'origine et l'assistance d'air automatique sont désactivées."

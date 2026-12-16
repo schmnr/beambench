@@ -3687,6 +3687,10 @@
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "Telaio originale da 20 W, origine nell’angolo anteriore sinistro. Verificare $30=1000 e $32=1. L’assistenza aria usa M8/M9."
           },
+          "k40_nano": {
+            "description": "Lihuiyu M2/M3 Nano (Sperimentale) · USB diretto. Test sulla macchina ancora da eseguire.",
+            "advisory": "{width} x {height} mm, origine posteriore sinistra. Regola la potenza sul pannello della macchina. Il software può solo accendere e spegnere il fascio. Controlla il raffreddamento e percorri il perimetro a laser spento."
+          },
           "usb_flatbed": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "{width} x {height} mm, origine anteriore sinistra, S{scale} (USB {baud} bit/s). Verificare $30 e la modalità laser $32=1. Homing e assistenza aria automatica sono disattivati."

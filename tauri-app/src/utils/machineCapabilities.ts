@@ -19,7 +19,8 @@ export function machineCapabilities(
     : selection?.mode === 'generic_grbl_compatible' ? 'grbl' : undefined;
   // Generic sessions without an identified model report 'unknown'. Prefer
   // an explicit profile in that case, while keeping unidentified devices unknown.
-  const driver = model && model !== 'unknown' ? model : savedDriver ?? firmware ?? model ?? undefined;
+  const profileDriver = firmware === 'lihuiyu' ? firmware : savedDriver ?? firmware;
+  const driver = model && model !== 'unknown' ? model : profileDriver ?? model ?? undefined;
   const bsl = driver === 'bsl' || firmware === 'bsl';
   const galvo = bsl || !!profile?.galvo ||
     ['jcz', 'jcz_galvo', 'jcz_lmc', 'ezcad2', 'ezcad2_lite'].includes(driver ?? '');

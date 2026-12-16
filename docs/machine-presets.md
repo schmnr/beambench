@@ -138,6 +138,16 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 
 ## Evidence records
 
+- [10 BlazeX USB presets](machines/blazex-usb-presets.md) cover additional
+  M3 heads, M3 Pro and M2 Pro.
+- [Six K40 CO2 presets](machines/k40-controller-presets.md) cover the VMS
+  Tech LX2b and LX4s, Mini Gerbil 2 and 3, and experimental Lihuiyu M2
+  and M3 Nano Direct USB.
+- [20 Genmitsu module presets](machines/genmitsu-laser-modules.md) cover
+  Kiosk and Kortek IR, LC-60A 10W and laser-equipped CNC frames.
+
+These three groups are documentation-based and await physical testing.
+
 - [18 more ACMER presets](machines/acmer-usb-expansion.md) cover S1, K1,
   P1 with and without L60, P1 S Pro 20W, single-source P3 and X1.
 - [13 Genmitsu presets](machines/genmitsu-usb-presets.md) cover Kiosk,
