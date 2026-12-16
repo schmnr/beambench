@@ -33,7 +33,6 @@ import {
 
 const LEFT_COLUMN = 'left' as const;
 const RIGHT_COLUMN = 'right' as const;
-const LAYERS_PANEL_ID = 'cuts_layers';
 const PROPERTIES_PANEL_ID = 'properties';
 const DESIGN_WORKSPACE = 'design';
 
@@ -126,19 +125,6 @@ export function AppShell() {
   const effectiveLeftWidth = runMode && leftPanelWidth === DEFAULT_LEFT_PANEL_WIDTH
     ? DEFAULT_RUN_LEFT_PANEL_WIDTH
     : leftPanelWidth;
-
-  useEffect(() => {
-    if (workspaceMode !== DESIGN_WORKSPACE) return;
-    const ui = useUiStore.getState();
-    const workspace = getWorkspacePanelLayout(ui.panelLayout, ui.workspaceMode);
-    const targetPanelId = selectionKey.length > 0 ? PROPERTIES_PANEL_ID : LAYERS_PANEL_ID;
-    const panelIsPlaced = Object.values(workspace.zones).some(
-      (zone) => zone.panelIds.includes(targetPanelId),
-    ) || workspace.floatingPanels.some((panel) => panel.panelId === targetPanelId);
-    if (panelIsPlaced && !workspace.hiddenPanelIds.includes(targetPanelId)) {
-      ui.showPanel(targetPanelId);
-    }
-  }, [selectionKey, workspaceMode]);
 
   useEffect(() => {
     if (workspaceMode !== DESIGN_WORKSPACE || !['text', 'node', 'radius', 'warp', 'measure'].includes(activeTool)) return;

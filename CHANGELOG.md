@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep the current sidebar tab open when you select a different object
+  or clear the selection.
+- Double-click an image on the canvas with the Select tool to open Adjust Image.
+
 ## 0.2.55
 
 - Use the new baud rate for the next serial connection when you change

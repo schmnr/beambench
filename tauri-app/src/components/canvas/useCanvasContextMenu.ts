@@ -85,5 +85,9 @@ export function useCanvasContextMenu() {
   const closeTraceDialog = useCallback(() => setTraceImageObjectId(null), []);
   const closeAdjustDialog = useCallback(() => setAdjustImageObjectId(null), []);
 
-  return { menuState, handleContextMenu, closeMenu, traceImageObjectId, closeTraceDialog, adjustImageObjectId, closeAdjustDialog };
+  return {
+    menuState, handleContextMenu, closeMenu,
+    traceImageObjectId, closeTraceDialog,
+    adjustImageObjectId, openAdjustImage: setAdjustImageObjectId, closeAdjustDialog,
+  };
 }

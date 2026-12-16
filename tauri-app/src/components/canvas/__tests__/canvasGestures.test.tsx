@@ -1,7 +1,7 @@
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../Canvas';
-import { makeProject } from '../../../test-utils/projectFixtures';
+import { makeLayer, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -17,6 +17,8 @@ vi.mock('../../../canvas/CanvasRenderer', () => ({
     ensureCameraOverlayImage() {}
     clearPreviewBitmapCache() {}
     clearImageCache() {}
+    clearImageLoadError() {}
+    ensureImage() {}
     dispose() {}
   },
 }));
@@ -90,6 +92,49 @@ it('drags and cancels a bed-aligned camera image in a larger drawing', () => {
   expect(useCameraStore.getState().overlayDraftDirty).toBe(false);
 });
 
+describe('Double-clicking a canvas image', () => {
+  async function doubleClickImage(locked = false) {
+    const image = makeProjectObject({
+      id: 'image', z_index: 1, locked,
+      data: { type: 'raster_image', asset_key: 'photo', original_width_px: 100, original_height_px: 100 },
+    });
+    const behind = makeProjectObject({ id: 'behind', data: image.data });
+    useProjectStore.setState({
+      project: makeProject({ objects: [behind, image], layers: [makeLayer({ operation: 'image' })] }),
+      selectedLayerId: null,
+      loadAssetData: vi.fn().mockResolvedValue('blob:photo'),
+    });
+    useUiStore.setState({ activeTool: 'select', sidePanelsVisible: false });
+    const { container } = render(<Canvas />);
+    act(() => useUiStore.setState({ viewportOffset: { x: 0, y: 0 }, zoom: 100 }));
+    const overlay = container.querySelectorAll('canvas')[1];
+    await act(async () => {
+      fireEvent.doubleClick(overlay, { clientX: 410, clientY: 310 });
+    });
+    return image;
+  }
+
+  it('opens Adjust Image for the clicked image without revealing the sidebar', async () => {
+    const image = await doubleClickImage();
+    expect(screen.getByTestId('adjust-image-dialog')).toBeDefined();
+    expect(useProjectStore.getState().selectedObjectIds).toEqual([image.id]);
+    expect(useProjectStore.getState().selectedLayerId).toBe(image.layer_id);
+    expect(useUiStore.getState().sidePanelsVisible).toBe(false);
+    expect(useUiStore.getState().panelLayout.zones['top-right'].activeTab).toBe('cuts_layers');
+  });
+
+  it('does not open an image underneath a locked image', async () => {
+    await doubleClickImage(true);
+    expect(screen.queryByTestId('adjust-image-dialog')).toBeNull();
+  });
+
+  it('does not open Adjust Image in Run', async () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    await doubleClickImage();
+    expect(screen.queryByTestId('adjust-image-dialog')).toBeNull();
+  });
+});
+
 describe('Canvas interrupted gestures', () => {
   it.each(['pointercancel', 'lostpointercapture', 'blur'])('ends panning on %s', (end) => {
     const { container } = render(<Canvas />);
@@ -123,7 +168,6 @@ describe('Canvas interrupted gestures', () => {
 
 describe('cancelled canvas gestures', () => {
   async function setup(activeTool: 'select' | 'two_point_rotate_scale', selected: boolean) {
-    const { makeProject, makeProjectObject, makeLayer } = await import('../../../test-utils/projectFixtures');
     const obj = makeProjectObject({ id: 'gesture-obj', layer_id: 'layer1', bounds: { min: { x: 10, y: 10 }, max: { x: 20, y: 20 } }, data: { type: 'shape', kind: 'rectangle', width: 10, height: 10, corner_radius: 0 } });
     useProjectStore.setState({ project: makeProject({ objects: [obj], layers: [makeLayer({ id: 'layer1' })] }), selectedObjectIds: selected ? [obj.id] : [] });
     useUiStore.setState({ activeTool, zoom: 100, gridVisible: false, snapToGrid: false, snapToObjects: false });

@@ -62,6 +62,7 @@ export interface ToolContext {
   /** Repaint transient handles/guides without redrawing project geometry. */
   requestOverlayRender?: () => void;
   setSelectionIsolationPath?: (path: string[]) => void;
+  openAdjustImage?: (objectId: string) => void;
   openSelectionPicker?: (screen: Point2D, objectIds: string[]) => void;
   closeSelectionPicker?: () => void;
 }

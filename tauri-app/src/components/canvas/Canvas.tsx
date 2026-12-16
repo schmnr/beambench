@@ -590,6 +590,7 @@ export function Canvas() {
     traceImageObjectId,
     closeTraceDialog,
     adjustImageObjectId,
+    openAdjustImage,
     closeAdjustDialog,
   } = useCanvasContextMenu();
 
@@ -1185,6 +1186,7 @@ export function Canvas() {
       requestRender,
       requestOverlayRender,
       setSelectionIsolationPath,
+      openAdjustImage,
       openSelectionPicker: (screen, objectIds) => setSelectionPicker({ x: screen.x, y: screen.y, objectIds }),
       closeSelectionPicker: () => setSelectionPicker(null),
     };
@@ -1213,6 +1215,7 @@ export function Canvas() {
     requestOverlayRender,
     selectionIsolationPath,
     setSelectionIsolationPath,
+    openAdjustImage,
   ]);
 
   const cancelPointerGesture = useCallback(() => {

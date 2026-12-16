@@ -1044,11 +1044,12 @@ export class SelectTool implements CanvasTool {
 
       const isolationRootId = ctx.selectionIsolationPath?.[ctx.selectionIsolationPath.length - 1] ?? null;
       const hit = normalizeHitObjects(
-        hitTestPointAll(screenPt, ctx.objects, ctx.vp, false, ctx.layers),
+        hitTestPointAll(screenPt, ctx.objects, ctx.vp, true, ctx.layers),
         ctx.objects,
         isolationRootId,
       )[0];
-      if (hit?.data.type === 'group') {
+      if (!hit || hit.locked) return;
+      if (hit.data.type === 'group') {
         const nextPath = [...(ctx.selectionIsolationPath ?? []), hit.id];
         ctx.setSelectionIsolationPath?.(nextPath);
         ctx.selectObjects([]);
@@ -1056,22 +1057,10 @@ export class SelectTool implements CanvasTool {
         ctx.requestRender();
         return;
       }
-      if (hit && hit.data.type === 'raster_image') {
+      if (hit.data.type === 'raster_image') {
         ctx.selectObjects([hit.id]);
-        const obj = ctx.objects.find((o) => o.id === hit.id);
-        if (obj) {
-          useProjectStore.getState().selectLayer(obj.layer_id);
-          const ui = useUiStore.getState();
-          // Ensure side panels are globally visible — user may have collapsed them
-          if (!ui.sidePanelsVisible) {
-            ui.toggleSidePanels();
-          }
-          // Ensure Properties panel itself is not individually hidden
-          if (useUiStore.getState().panelLayout.hiddenPanelIds.includes('properties')) {
-            useUiStore.getState().togglePanelVisibility('properties');
-          }
-          useUiStore.getState().setZoneActiveTab('top-right', 'properties');
-        }
+        useProjectStore.getState().selectLayer(hit.layer_id);
+        ctx.openAdjustImage?.(hit.id);
       }
     })();
   }
