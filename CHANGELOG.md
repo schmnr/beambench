@@ -4,7 +4,6 @@
 
 - Match GLASER pen order, oscillator restarts and power encoding on BSL MOPA
   jobs. Use the saved MOPA power curve for low settings and keep zero off.
-
 - Keep the current sidebar tab open when you select a different object
   or clear the selection.
 - Switch the active layer in Cuts / Layers when you select an object on

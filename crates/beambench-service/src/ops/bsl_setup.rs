@@ -2187,6 +2187,24 @@ mod tests {
     const BENT: [f64; 11] = [0., 5., 12., 20., 30., 41., 53., 66., 79., 90., 100.];
 
     #[test]
+    fn the_verified_half_slope_curve_is_accepted_only_for_mopa() {
+        let mut galvo = basic_galvo();
+        let fiber = &mut galvo.sources[0];
+        fiber.g3_laser_mode = Some(3);
+        fiber.fiber_power_map_percent =
+            Some([10., 15., 20., 30., 40., 50., 60., 70., 80., 90., 100.]);
+        assert!(power_curve_notices(&galvo).is_empty());
+
+        galvo.sources[0].g3_laser_mode = Some(5);
+        assert_eq!(
+            power_curve_notices(&galvo),
+            [BslSetupNotice::PowerCurveNotPlain {
+                source: "Fiber".to_owned()
+            }]
+        );
+    }
+
+    #[test]
     fn a_fiber_curve_that_is_not_plain_is_noted_at_setup() {
         let read = read_with_curves(Some(BENT), Some(PLAIN));
         assert_eq!(
