@@ -47,7 +47,7 @@ import {
   speedStepForUnit,
   speedUnitLabel,
 } from '../../utils/speedUnits';
-import { displayLineInterval, lineIntervalToMm, mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
+import { GALVO_MIN_INTERVAL_MM, displayLineInterval, lineIntervalToMm, mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 
 const OPERATION_TOOL = 'tool' as const;
 const OPERATION_IMAGE = 'image' as const;
@@ -170,25 +170,26 @@ function lineIntervalToLinesPerInch(lineIntervalMm: number): number {
 }
 
 /** The line interval of a lines-per-inch value, kept inside what Line Interval allows. */
-function linesPerInchToLineInterval(linesPerInch: number): number {
+function linesPerInchToLineInterval(linesPerInch: number, minIntervalMm: number): number {
   if (!(linesPerInch > 0)) return defaultRasterSettings().line_interval_mm;
   // Six decimals keeps 254 at 0.1 mm instead of 0.09999999999999999.
-  return Math.min(10, Math.max(0.01, Number((25.4 / linesPerInch).toFixed(6))));
+  return Math.min(10, Math.max(minIntervalMm, Number((25.4 / linesPerInch).toFixed(6))));
 }
 
 /** The same spacing as Line Interval, as lines per inch. Editing either sets the other. */
-function LinesPerInchInput({ label, lineIntervalMm, onChange }: {
+function LinesPerInchInput({ label, lineIntervalMm, minIntervalMm = 0.01, onChange }: {
   label: string;
   lineIntervalMm: number;
+  minIntervalMm?: number;
   onChange: (lineIntervalMm: number) => void;
 }) {
   return (
     <NumberInput commit="blur"
       label={label}
       value={lineIntervalToLinesPerInch(lineIntervalMm)}
-      onChange={(linesPerInch) => onChange(linesPerInchToLineInterval(linesPerInch))}
+      onChange={(linesPerInch) => onChange(linesPerInchToLineInterval(linesPerInch, minIntervalMm))}
       min={2.54}
-      max={2540}
+      max={25.4 / minIntervalMm}
       step={1}
       inputWidthClassName={CORE_FIELD_WIDTH}
     />
@@ -549,6 +550,8 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
         if (!expanded) return null;
         const passes = getPasses(entry);
         const displaySpeed = speedInputValue(entry.speed_mm_min, displayUnit, speedTimeUnit);
+        const fineFill = features.galvo && entry.operation === OPERATION_FILL;
+        const minInterval = fineFill ? GALVO_MIN_INTERVAL_MM : 0.01;
         const lineInterval = effectiveLineIntervalMm(entry.raster_settings);
         const showsRasterSettings = entry.operation === OPERATION_IMAGE || entry.operation === OPERATION_FILL || entry.operation === OPERATION_OFFSET_FILL;
         const isOffsetFill = entry.operation === OPERATION_OFFSET_FILL;
@@ -853,12 +856,12 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                         void updateCutEntry(
                           layer.id,
                           entry.id,
-                          buildLineIntervalPatch(entry, lineIntervalToMm(v, displayUnit)),
+                          buildLineIntervalPatch(entry, lineIntervalToMm(v, displayUnit, minInterval)),
                         )
                       }
-                      min={displayLineInterval(0.01, displayUnit)}
+                      min={displayLineInterval(minInterval, displayUnit)}
                       max={displayLineInterval(10, displayUnit)}
-                      step={lengthStep(displayUnit, 0.001, 0.00004)}
+                      step={fineFill ? lengthStep(displayUnit, 0.0001, 0.000004) : lengthStep(displayUnit, 0.001, 0.00004)}
                       inputWidthClassName={CORE_FIELD_WIDTH}
                     />
                     <LinesPerInchInput
@@ -866,6 +869,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                         ? 'dialog.adjust_image.dpi'
                         : 'panels.sub_layer_stack.lines_per_inch')}
                       lineIntervalMm={lineInterval}
+                      minIntervalMm={minInterval}
                       onChange={(mm) => void updateCutEntry(layer.id, entry.id, buildLineIntervalPatch(entry, mm))}
                     />
                     <NumberInput commit="blur"

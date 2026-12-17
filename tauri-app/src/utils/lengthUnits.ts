@@ -26,9 +26,12 @@ export function roundDisplayLength(value: number, unit: DisplayUnit = 'mm'): num
   return Math.round(value * f) / f;
 }
 
+export const GALVO_MIN_INTERVAL_MM = 0.001;
+
 /** Scan intervals are finer than ordinary dimensions. */
 export function displayLineInterval(mm: number, unit: DisplayUnit): number {
-  return Number(mmToDisplay(mm, unit).toFixed(unit === 'inches' ? 5 : 3));
+  const decimals = (unit === 'inches' ? 5 : 3) + (mm < 0.01 ? 1 : 0);
+  return Number(mmToDisplay(mm, unit).toFixed(decimals));
 }
 
 // The displayed inch endpoints can fall just outside the exact mm bounds.

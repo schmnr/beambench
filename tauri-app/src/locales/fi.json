@@ -1029,6 +1029,7 @@
       "galvo_frequency": "Taajuus (kHz)",
       "reset_galvo_frequency": "Käytä profiilin taajuutta",
       "galvo_pulse_width": "Pulssin leveys (ns)",
+      "galvo_width_list_hint": "Laser voi tukea muitakin pulssinleveyksiä kuin tässä profiilissa on lueteltu.",
       "shade_by_power": "Sävytä tehon mukaan",
       "invert": "Käänteinen",
       "generating": "Luodaan esikatselua...",

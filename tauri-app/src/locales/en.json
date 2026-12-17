@@ -1185,6 +1185,7 @@
       "galvo_frequency": "Frequency (kHz)",
       "reset_galvo_frequency": "Use the profile frequency",
       "galvo_pulse_width": "Pulse width (ns)",
+      "galvo_width_list_hint": "Your laser may support other pulse widths beyond this profile’s presets.",
       "shade_by_power": "Shade by Power",
       "invert": "Invert",
       "generating": "Generating preview...",

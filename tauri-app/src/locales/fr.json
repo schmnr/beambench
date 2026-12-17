@@ -1029,6 +1029,7 @@
       "galvo_frequency": "Fréquence (kHz)",
       "reset_galvo_frequency": "Utiliser la fréquence du profil",
       "galvo_pulse_width": "Durée d’impulsion (ns)",
+      "galvo_width_list_hint": "Votre laser peut prendre en charge d’autres largeurs d’impulsion que celles de ce profil.",
       "shade_by_power": "Ombre par puissance",
       "invert": "Inverser",
       "generating": "Génération d'un aperçu...",

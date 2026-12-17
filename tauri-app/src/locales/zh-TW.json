@@ -1029,6 +1029,7 @@
       "galvo_frequency": "頻率 (kHz)",
       "reset_galvo_frequency": "使用設定檔的頻率",
       "galvo_pulse_width": "脈衝寬度 (ns)",
+      "galvo_width_list_hint": "雷射可能還支援此設定檔預設值以外的其他脈寬。",
       "shade_by_power": "電源遮陽",
       "invert": "反轉",
       "generating": "正在生成預覽...",

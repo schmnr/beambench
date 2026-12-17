@@ -1029,6 +1029,7 @@
       "galvo_frequency": "주파수 (kHz)",
       "reset_galvo_frequency": "프로필 주파수 사용",
       "galvo_pulse_width": "펄스 폭 (ns)",
+      "galvo_width_list_hint": "레이저가 이 프로필에 없는 다른 펄스 폭도 지원할 수 있습니다.",
       "shade_by_power": "셰이드 바이 파워",
       "invert": "반전",
       "generating": "미리보기 생성 중...",

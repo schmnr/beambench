@@ -414,6 +414,7 @@ fn generate_material_test(
 ) -> (Vec<Layer>, Vec<ProjectObject>, Vec<ProjectObject>) {
     let source = test_source(galvo, settings.sample_entry.galvo.as_ref());
     let shared_galvo = galvo.and(settings.sample_entry.galvo.clone());
+    let min_interval = test_interval_minimum(galvo, settings.sample_entry.operation);
     let mut sample_layers = Vec::new();
     let mut sample_objects = Vec::new();
     let mut label_objects = Vec::new();
@@ -485,8 +486,8 @@ fn generate_material_test(
 
             let mut entry = normalize_material_sample_entry(settings.sample_entry.clone());
             entry.galvo = shared_galvo.clone();
-            apply_material_axis_value(&mut entry, y_axis.param, y_value);
-            apply_material_axis_value(&mut entry, x_axis.param, x_value);
+            apply_material_axis_value(&mut entry, y_axis.param, y_value, min_interval);
+            apply_material_axis_value(&mut entry, x_axis.param, x_value, min_interval);
             let grid_index = row * cols + col;
             cells.push(MaterialCell {
                 row,
@@ -719,7 +720,20 @@ fn normalize_material_sample_entry(mut entry: CutEntry) -> CutEntry {
     entry
 }
 
-fn apply_material_axis_value(entry: &mut CutEntry, param: MaterialTestAxisParam, value: f64) {
+fn test_interval_minimum(galvo: Option<&GalvoProfileSettings>, operation: OperationType) -> f64 {
+    if galvo.is_some() && matches!(operation, OperationType::Fill | OperationType::Image) {
+        0.001
+    } else {
+        0.01
+    }
+}
+
+fn apply_material_axis_value(
+    entry: &mut CutEntry,
+    param: MaterialTestAxisParam,
+    value: f64,
+    min_interval: f64,
+) {
     match param {
         MaterialTestAxisParam::Speed => {
             entry.speed_mm_min = value.max(1.0);
@@ -728,7 +742,7 @@ fn apply_material_axis_value(entry: &mut CutEntry, param: MaterialTestAxisParam,
             entry.power_percent = value.clamp(0.0, 100.0);
         }
         MaterialTestAxisParam::Interval => {
-            let interval = value.max(0.01);
+            let interval = value.max(min_interval);
             let rs = entry
                 .raster_settings
                 .get_or_insert_with(RasterSettings::default);
@@ -835,6 +849,7 @@ fn format_material_axis_label(
     match param {
         MaterialTestAxisParam::Speed => format!("S{value:.0}"),
         MaterialTestAxisParam::Power => format!("P{value:.0}"),
+        MaterialTestAxisParam::Interval if value < 0.01 => format!("I{value:.4}"),
         MaterialTestAxisParam::Interval => format!("I{value:.3}"),
         MaterialTestAxisParam::Passes => format!("Pass{:.0}", value.round().max(1.0)),
         MaterialTestAxisParam::Frequency if (value - value.round()).abs() < 0.05 => {
@@ -943,7 +958,8 @@ fn generate_interval_test(
 
     for i in 0..steps {
         let t = i as f64 / (steps - 1) as f64;
-        let interval = lerp(settings.interval_min_mm, settings.interval_max_mm, t);
+        let interval = lerp(settings.interval_min_mm, settings.interval_max_mm, t)
+            .max(test_interval_minimum(galvo, OperationType::Fill));
         let x = (i as f64) * (cw + gap);
         let y = grid_y;
 
@@ -963,7 +979,11 @@ fn generate_interval_test(
         let layer_id = LayerRef::new();
         sample_layers.push(Layer {
             id: layer_id,
-            name: format!("{}/i{:.3}", SAMPLES_LAYER_PREFIX, interval),
+            name: format!(
+                "{}/i{interval:.precision$}",
+                SAMPLES_LAYER_PREFIX,
+                precision = if interval < 0.01 { 4 } else { 3 }
+            ),
             enabled: true,
             order_index: i,
             color_tag: ColorTag(SAMPLE_COLOR.to_string()),
@@ -979,7 +999,10 @@ fn generate_interval_test(
         label_objects.push(make_text_label(
             x + cw * 0.5,
             y - LABEL_GAP_MM,
-            &format!("{:.2}", interval),
+            &format!(
+                "{interval:.precision$}",
+                precision = if interval < 0.01 { 4 } else { 2 }
+            ),
             TextAlignment::Center,
             TextAlignmentV::Bottom,
         ));
@@ -2262,6 +2285,30 @@ mod tests {
     }
 
     #[test]
+    fn fine_material_intervals_survive_galvo_planning_only() {
+        let profile = galvo_profile();
+        let mut settings =
+            galvo_material_settings(MaterialTestAxisParam::Interval, 0.003, 0.0039, 2);
+        settings.enable_border = false;
+        settings.sample_entry.operation = OperationType::Fill;
+        let intervals = |galvo: Option<&GalvoProfileSettings>| {
+            let (layers, _, _) = generate_material_test(&settings, galvo);
+            layers
+                .iter()
+                .map(|l| {
+                    let rs = l.entries[0].raster_settings.as_ref().unwrap();
+                    (rs.line_interval_mm, rs.dpi)
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            intervals(profile.galvo.as_ref()),
+            vec![(0.003, 8467), (0.0039, 6513)]
+        );
+        assert_eq!(intervals(None), vec![(0.01, 2540); 2]);
+    }
+
+    #[test]
     fn unsupported_ranges_and_fixed_width_axes_are_refused() {
         let mut profile = galvo_profile();
         let g = profile.galvo.as_mut().unwrap();
@@ -2940,10 +2987,10 @@ mod tests {
     #[test]
     fn material_axes_mutate_operation_specific_fields() {
         let mut raster = CutEntry::new(OperationType::Fill);
-        apply_material_axis_value(&mut raster, MaterialTestAxisParam::Speed, 2222.0);
-        apply_material_axis_value(&mut raster, MaterialTestAxisParam::Power, 77.0);
-        apply_material_axis_value(&mut raster, MaterialTestAxisParam::Interval, 0.125);
-        apply_material_axis_value(&mut raster, MaterialTestAxisParam::Passes, 3.0);
+        apply_material_axis_value(&mut raster, MaterialTestAxisParam::Speed, 2222.0, 0.01);
+        apply_material_axis_value(&mut raster, MaterialTestAxisParam::Power, 77.0, 0.01);
+        apply_material_axis_value(&mut raster, MaterialTestAxisParam::Interval, 0.125, 0.01);
+        apply_material_axis_value(&mut raster, MaterialTestAxisParam::Passes, 3.0, 0.01);
         assert_eq!(raster.speed_mm_min, 2222.0);
         assert_eq!(raster.power_percent, 77.0);
         assert_eq!(
@@ -2955,7 +3002,7 @@ mod tests {
         assert_eq!(raster.vector_settings.as_ref().map(|v| v.passes), None);
 
         let mut vector = CutEntry::new(OperationType::Line);
-        apply_material_axis_value(&mut vector, MaterialTestAxisParam::Passes, 4.0);
+        apply_material_axis_value(&mut vector, MaterialTestAxisParam::Passes, 4.0, 0.01);
         assert_eq!(vector.vector_settings.as_ref().map(|v| v.passes), Some(4));
         assert_eq!(vector.raster_settings, None);
     }

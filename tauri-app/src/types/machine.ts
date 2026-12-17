@@ -337,7 +337,7 @@ export interface GalvoProfileSource {
   frequency_khz_min?: number;
   frequency_khz_max?: number;
   default_frequency_khz?: number;
-  /** Pulse widths in nanoseconds the source accepts. Empty when it cannot be changed. */
+  /** Pulse widths offered by the profile in ns. Empty disables selection. */
   pulse_widths_ns?: number[];
   pwm_duty_map_percent?: number[];
   fiber_power_map_percent?: number[];

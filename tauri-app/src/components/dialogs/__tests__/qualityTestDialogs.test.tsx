@@ -980,6 +980,57 @@ describe('Tests on a galvo laser', () => {
     expect(screen.queryByTestId('qt-material-save')).toBeNull();
   });
 
+  it('offers the 5 ns G3 sample without treating the menu as a hardware limit', async () => {
+    const profile = galvoProfile('bsl');
+    const galvo = profile.galvo!;
+    galvo.g3_import = {
+      schema_version: 1, imported_at: '', provenance: [],
+      unresolved: ['sources.fiber.pulse_widths_ns (hardware range)'],
+    };
+    galvo.sources[0].pulse_widths_ns = [10, 100, 5];
+    seedActiveProfile(profile);
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    expect(screen.getByText(/may support other pulse widths/i)).toBeDefined();
+    chooseOptionByValueSync('Pulse width (ns)', '5');
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    const request = await lastRequest('quality_test_preview');
+    expect(request.sample_entry.galvo).toMatchObject({ pulse_width_ns: 5 });
+  });
+
+  it('keeps fine galvo fill intervals in the base pen and the axis range', async () => {
+    seedActiveProfile(galvoProfile('bsl'));
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    const base = screen.getByLabelText('Base interval (mm)');
+    fireEvent.change(base, { target: { value: '0.0030' } });
+    fireEvent.blur(base);
+    expect((base as HTMLInputElement).valueAsNumber).toBe(0.003);
+    chooseByTestId('qt-material-x_axis-param', 'interval');
+    const low = screen.getByLabelText(/^Min \(mm\)$/);
+    fireEvent.change(low, { target: { value: '0' } });
+    fireEvent.change(low, { target: { value: '0.0039' } });
+    fireEvent.blur(low);
+    expect((low as HTMLInputElement).value).toBe('0.0039');
+    fireEvent.click(screen.getByTestId('qt-material-preview'));
+    const request = await lastRequest('quality_test_preview');
+    expect(request.sample_entry.raster_settings).toMatchObject({ line_interval_mm: 0.003, dpi: 8467 });
+    expect(request.x_axis).toMatchObject({ param: 'interval', min: 0.0039 });
+  });
+
+  it('preserves sub-hundredth intervals in a galvo Interval Test', async () => {
+    seedActiveProfile(galvoProfile('bsl'));
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<IntervalTestDialog onClose={vi.fn()} />);
+    const low = screen.getByLabelText(/^Min interval/i);
+    fireEvent.change(low, { target: { value: '0.003' } });
+    fireEvent.blur(low);
+    expect((low as HTMLInputElement).value).toBe('0.003');
+    fireEvent.click(screen.getByTestId('qt-interval-preview'));
+    const request = await lastRequest('quality_test_preview');
+    expect(request.interval_min_mm).toBe(0.003);
+  });
+
   it('starts a never-used galvo test from galvo speeds', async () => {
     seedActiveProfile(galvoProfile());
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });

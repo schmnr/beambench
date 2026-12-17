@@ -1113,6 +1113,7 @@ pub fn apply_bsl_import(
         provenance: draft.provenance,
         unresolved: draft.unresolved,
     });
+    galvo.include_g3_color_pulse();
     install(
         ctx,
         &name,

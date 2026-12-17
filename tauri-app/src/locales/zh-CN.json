@@ -1029,6 +1029,7 @@
       "galvo_frequency": "频率 (kHz)",
       "reset_galvo_frequency": "使用配置文件的频率",
       "galvo_pulse_width": "脉冲宽度 (ns)",
+      "galvo_width_list_hint": "激光器可能还支持此配置文件预设值以外的其他脉宽。",
       "shade_by_power": "电源遮阳",
       "invert": "反转",
       "generating": "正在生成预览...",

@@ -889,6 +889,21 @@ mod tests {
     }
 
     #[test]
+    fn mopa_color_pen_keeps_five_ns_at_400_khz() {
+        let records = encode_with(
+            3,
+            Some(8000),
+            &[ListCall::NSetLaserPulses {
+                period_us: 2.5,
+                pulse_length_us: 1.0,
+                mopa_width_ns: 5,
+            }],
+        );
+        assert!(records.iter().any(|r| r == "02130c000078000078000000"));
+        assert!(records.iter().any(|r| r == "02160800a5010005"));
+    }
+
+    #[test]
     fn mopa_restarts_with_saved_delay_and_no_cross_list_cache() {
         let pulse = ListCall::NSetLaserPulses {
             period_us: 12.5,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Enter galvo fill intervals down to 0.001 mm in Material Test, Interval
+  Test and layer settings.
+- Offer 5 ns on imported Gweike G3 MOPA profiles with the standard pulse
+  list. Explain that the profile may omit other supported widths.
 - Match GLASER pen order, oscillator restarts and power encoding on BSL MOPA
   jobs. Use the saved MOPA power curve for low settings and keep zero off.
 - Keep the current sidebar tab open when you select a different object

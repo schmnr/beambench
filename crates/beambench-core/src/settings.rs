@@ -253,7 +253,7 @@ pub enum ArtworkExportFormat {
 }
 
 /// Bump when a one-time settings migration is needed; see `migrate_settings`.
-pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
+pub const SETTINGS_SCHEMA_VERSION: u32 = 3;
 
 /// Application-level settings stored locally outside project files.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -410,6 +410,15 @@ pub fn migrate_settings(settings: &mut AppSettings) {
                 && profile.max_speed_mm_min == OLD_BSL_MAX_SPEED_MM_MIN
             {
                 profile.max_speed_mm_min = BSL_MAX_SPEED_MM_MIN;
+            }
+        }
+    }
+    if settings.settings_schema_version < 3 {
+        for profile in &mut settings.machine_profiles {
+            if profile.firmware_type == "bsl"
+                && let Some(galvo) = &mut profile.galvo
+            {
+                galvo.include_g3_color_pulse();
             }
         }
     }
@@ -847,6 +856,67 @@ mod tests {
 
         assert!(settings.api_enabled);
         assert!(!settings.api_localhost_only);
+    }
+
+    #[test]
+    fn only_imported_g3_mopa_examples_gain_the_color_width() {
+        use crate::galvo::{
+            BslImportRecord, BslPenPulseDefaults, GalvoProfileSettings, GalvoSource,
+        };
+        let original = vec![10, 100, 30, 50, 150, 170, 180, 200];
+        let profile = |other, mode, widths| MachineProfile {
+            firmware_type: "bsl".into(),
+            galvo: Some(GalvoProfileSettings {
+                other_bsl_machine: other,
+                g3_import: Some(BslImportRecord {
+                    schema_version: 1,
+                    imported_at: String::new(),
+                    provenance: vec![],
+                    unresolved: vec![],
+                }),
+                sources: vec![GalvoSource {
+                    g3_laser_mode: Some(mode),
+                    g3_pen_pulses: Some(BslPenPulseDefaults {
+                        pulse_width_us: 1.,
+                        mopa_width_ns: 10,
+                    }),
+                    pulse_widths_ns: widths,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut settings = AppSettings {
+            settings_schema_version: 2,
+            machine_profiles: vec![
+                profile(false, 3, original.clone()),
+                profile(true, 3, original.clone()),
+                profile(false, 5, original.clone()),
+                profile(false, 3, vec![10, 30]),
+                profile(false, 3, vec![]),
+            ],
+            ..Default::default()
+        };
+        migrate_settings(&mut settings);
+        migrate_settings(&mut settings);
+        let widths = |i: usize| {
+            &settings.machine_profiles[i].galvo.as_ref().unwrap().sources[0].pulse_widths_ns
+        };
+        assert_eq!(widths(0), &[10, 100, 30, 50, 150, 170, 180, 200, 5]);
+        let import = settings.machine_profiles[0]
+            .galvo
+            .as_ref()
+            .unwrap()
+            .g3_import
+            .as_ref()
+            .unwrap();
+        assert_eq!(import.provenance.len(), 1);
+        assert_eq!(import.provenance[0].key, "Q-Pulse 5.00");
+        assert_eq!(widths(1), &original);
+        assert_eq!(widths(2), &original);
+        assert_eq!(widths(3), &[10, 30]);
+        assert!(widths(4).is_empty());
     }
 
     #[test]

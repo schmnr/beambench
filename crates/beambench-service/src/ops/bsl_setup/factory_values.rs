@@ -351,13 +351,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
             }
             let adjustable = value::<bool>(limits, "/bPulseWidthEnable")?;
             if adjustable {
-                let saved = u32::from(defaults.mopa_width_ns);
-                s.pulse_widths_ns = vec![saved];
-                s.pulse_widths_ns.extend(
-                    [100, 10, 30, 50, 150, 170, 180, 200]
-                        .into_iter()
-                        .filter(|width| *width != saved),
-                );
+                s.pulse_widths_ns = GalvoSource::bsl_pen_widths(defaults.mopa_width_ns);
             }
             for (field, key, unit) in [
                 (

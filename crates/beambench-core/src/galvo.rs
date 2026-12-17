@@ -52,8 +52,8 @@ pub struct GalvoSource {
     pub frequency_khz_min: f64,
     pub frequency_khz_max: f64,
     pub default_frequency_khz: f64,
-    /// Pulse widths in nanoseconds that the source accepts. Empty means the
-    /// pulse width cannot be changed for this source.
+    /// Pulse widths in nanoseconds offered by this profile. The hardware may
+    /// support others. An empty list disables pulse width selection.
     pub pulse_widths_ns: Vec<u32>,
     /// Saved PWM duty percentages at requested powers 0%, 10%, ..., 100%.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -71,6 +71,19 @@ pub struct GalvoSource {
 }
 
 impl GalvoSource {
+    /// Setup starts with the saved pen, followed by the G3 manual's examples.
+    /// Keep this order stable so we can recognize profiles created by setup.
+    pub fn bsl_pen_widths(saved: u16) -> Vec<u32> {
+        let saved = u32::from(saved);
+        std::iter::once(saved)
+            .chain(
+                [100, 10, 30, 50, 150, 170, 180, 200]
+                    .into_iter()
+                    .filter(|&w| w != saved),
+            )
+            .collect()
+    }
+
     /// Keep the imported range intact. Native lists also require the
     /// saved fiber pen duration to fit in one repetition period.
     pub fn max_job_frequency_khz(&self) -> f64 {
@@ -373,6 +386,34 @@ impl Default for GalvoProfileSettings {
 }
 
 impl GalvoProfileSettings {
+    /// The G3 stainless color sample uses 5 ns. Extend only the generated
+    /// MOPA list. Its first element remains the default for existing jobs.
+    pub fn include_g3_color_pulse(&mut self) {
+        let Some(import) = &mut self.g3_import else {
+            return;
+        };
+        if self.other_bsl_machine {
+            return;
+        }
+        for source in &mut self.sources {
+            if source.kind == GalvoSourceKind::Fiber
+                && source.g3_laser_mode == Some(3)
+                && let Some(pen) = source.g3_pen_pulses
+                && source.pulse_widths_ns == GalvoSource::bsl_pen_widths(pen.mopa_width_ns)
+                && !source.pulse_widths_ns.contains(&5)
+            {
+                source.pulse_widths_ns.push(5);
+                import.provenance.push(BslFieldProvenance {
+                    field: format!("sources.{}.pulse_widths_ns", source.id),
+                    file: "G3 stainless steel color sample".into(),
+                    key: "Q-Pulse 5.00".into(),
+                    units: Some("ns".into()),
+                    kind: BslProvenanceKind::Copied,
+                });
+            }
+        }
+    }
+
     /// The mirror distance to plan with: the saved one, or an estimate from
     /// the lens field (2.4 times its longer side) when none was entered.
     pub fn mirror_distance_or_estimate_mm(&self) -> f64 {

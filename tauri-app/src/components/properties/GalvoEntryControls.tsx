@@ -49,6 +49,8 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
   const source = sourceFor(settings?.source_id);
   const widths = source?.pulse_widths_ns;
   const width = settings?.pulse_width_ns;
+  const widthRangeUnknown = source?.kind === 'fiber' &&
+    profile?.g3_import?.unresolved.includes('sources.fiber.pulse_widths_ns (hardware range)');
   const frequency = settings?.frequency_khz;
   const sourceLabel = (option: (typeof sources)[number]) =>
     `${option.name || t(sourceLabels[option.kind])}${!option.name && option.id !== option.kind ? ` (${option.id})` : ''}`;
@@ -80,7 +82,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
   const widthOptions: SelectOption[] = [
     ...(!widths?.length ? [{ value: '', label: t('dialog.preview.source_default') }] : []),
     ...(width != null && !widths?.includes(width) ? [{ value: String(width), label: String(width) }] : []),
-    ...(widths ?? []).map(ns => ({ value: String(ns), label: String(ns) })),
+    ...[...(widths ?? [])].sort((a, b) => a - b).map(ns => ({ value: String(ns), label: String(ns) })),
   ];
 
   const wobble = { ...DEFAULT_GALVO_WOBBLE, ...settings?.wobble };
@@ -135,6 +137,9 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
           options={widthOptions}
           onChange={value => onChange({ ...settings, pulse_width_ns: value ? Number(value) : null })}
         />
+      )}
+      {bsl && !!widths?.length && widthRangeUnknown && (
+        <p className="text-hint text-bb-text-muted">{t('dialog.preview.galvo_width_list_hint')}</p>
       )}
       {offerWobble && (
         <>

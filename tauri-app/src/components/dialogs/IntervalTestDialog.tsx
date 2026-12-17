@@ -15,6 +15,8 @@ import {
 import {
   mmToDisplay,
   displayToMm,
+  displayLineInterval,
+  GALVO_MIN_INTERVAL_MM,
   roundDisplayLength,
   lengthStep,
   lengthUnitLabel,
@@ -48,12 +50,14 @@ function RasterIntervalInput({
   label,
   value,
   dpiUnit,
+  minInterval,
   displayUnit,
   onChange,
 }: {
   label: string;
   value: number;
   dpiUnit: string;
+  minInterval: number;
   displayUnit: DisplayUnit;
   onChange: (value: number) => void;
 }) {
@@ -65,10 +69,11 @@ function RasterIntervalInput({
       <span className="flex flex-col items-end gap-1">
         <NumberStepper
           aria-label={fieldLabel}
-          value={roundDisplayLength(mmToDisplay(value, displayUnit), displayUnit)}
+          value={displayLineInterval(value, displayUnit)}
           onChange={(e) => onChange(displayToMm(Number(e.target.value), displayUnit))}
-          min={mmToDisplay(0.01, displayUnit)}
-          step={lengthStep(displayUnit, 0.01, 0.001)}
+          min={displayLineInterval(minInterval, displayUnit)}
+          onBlur={() => { if (value < minInterval) onChange(minInterval); }}
+          step={minInterval < 0.01 ? lengthStep(displayUnit, 0.0001, 0.000004) : lengthStep(displayUnit, 0.01, 0.001)}
           className="h-bb-control w-24 rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-right text-label tabular-nums text-bb-text transition-colors hover:border-bb-text-muted"
         />
         <span className="text-hint leading-none text-bb-text-dim">
@@ -97,6 +102,7 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
     [profiles, activeProfileId],
   );
   const galvo = activeProfile?.galvo ?? null;
+  const minInterval = galvo ? GALVO_MIN_INTERVAL_MM : 0.01;
   const persisted = useMemo(
     () =>
       fitIntervalSettingsToMachine(
@@ -134,8 +140,8 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
       ...(interval == null || !(interval > 0)
         ? {}
         : {
-            interval_min_mm: Math.max(0.01, +(interval * 0.5).toFixed(3)),
-            interval_max_mm: +(interval * 1.5).toFixed(3),
+            interval_min_mm: Math.max(minInterval, +(interval * 0.5).toFixed(4)),
+            interval_max_mm: Math.max(minInterval, +(interval * 1.5).toFixed(4)),
           }),
     }));
   };
@@ -161,8 +167,8 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
         </div>
       )}
       <div className={QUALITY_TEST_FIELD_GRID}>
-        <RasterIntervalInput label={t('dialog.interval_test.min_interval')} dpiUnit={dpiUnit} displayUnit={displayUnit} value={settings.interval_min_mm} onChange={(v) => update('interval_min_mm', v)} />
-        <RasterIntervalInput label={t('dialog.interval_test.max_interval')} dpiUnit={dpiUnit} displayUnit={displayUnit} value={settings.interval_max_mm} onChange={(v) => update('interval_max_mm', v)} />
+        <RasterIntervalInput minInterval={minInterval} label={t('dialog.interval_test.min_interval')} dpiUnit={dpiUnit} displayUnit={displayUnit} value={settings.interval_min_mm} onChange={(v) => update('interval_min_mm', v)} />
+        <RasterIntervalInput minInterval={minInterval} label={t('dialog.interval_test.max_interval')} dpiUnit={dpiUnit} displayUnit={displayUnit} value={settings.interval_max_mm} onChange={(v) => update('interval_max_mm', v)} />
         <NumberInput label={labelWithUnit(t('dialog.interval_test.speed'), speedUnitLabel(displayUnit, speedTimeUnit))} value={speedInputValue(settings.speed_mm_min, displayUnit, speedTimeUnit)} onChange={(v) => update('speed_mm_min', Math.max(1, displaySpeedToMmMin(v, displayUnit, speedTimeUnit)))} min={speedInputValue(1, displayUnit, speedTimeUnit)} step={speedStepForUnit(displayUnit, speedTimeUnit)} />
         <NumberInput label={t('dialog.interval_test.power')} value={settings.power_percent} onChange={(v) => update('power_percent', Math.max(0, Math.min(100, v)))} min={0} max={100} step={1} />
         <NumberInput label={t('dialog.interval_test.samples')} value={settings.steps} onChange={(v) => update('steps', Math.max(2, Math.round(v)))} min={2} max={20} step={1} />

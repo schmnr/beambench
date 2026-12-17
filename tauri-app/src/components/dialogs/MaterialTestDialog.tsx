@@ -54,6 +54,9 @@ import {
 import {
   mmToDisplay,
   displayToMm,
+  displayLineInterval,
+  GALVO_MIN_INTERVAL_MM,
+  lineIntervalToMm,
   roundDisplayLength,
   lengthStep,
   lengthUnitLabel,
@@ -120,7 +123,7 @@ function axisDisplayValue(
     return speedInputValue(axis[field], displayUnit, speedTimeUnit);
   }
   if (axis.param === 'interval') {
-    return roundDisplayLength(mmToDisplay(axis[field], displayUnit), displayUnit);
+    return displayLineInterval(axis[field], displayUnit);
   }
   return axis[field];
 }
@@ -130,6 +133,7 @@ function axisValueFromDisplay(
   value: number,
   displayUnit: 'mm' | 'inches',
   speedTimeUnit: 'minutes' | 'seconds',
+  minInterval: number,
 ): number {
   if (axis.param === 'speed') {
     return displaySpeedToMmMin(value, displayUnit, speedTimeUnit);
@@ -138,7 +142,7 @@ function axisValueFromDisplay(
     return Math.max(1, Math.round(value));
   }
   if (axis.param === 'interval') {
-    return Math.max(0.01, displayToMm(value, displayUnit));
+    return lineIntervalToMm(value, displayUnit, minInterval);
   }
   if (axis.param === 'frequency') {
     return Math.max(0.1, value);
@@ -183,6 +187,9 @@ function AxisNumberField({
   choices?: number[];
   clampOnBlur?: boolean;
 }) {
+  // Keep a leading zero while the operator types a fractional interval.
+  const [draft, setDraft] = useState<string | null>(null);
+  useEffect(() => setDraft(null), [value, label]);
   // The label may be cut short in a narrow column; its tooltip shows it whole.
   const visibleLabel = (
     <Tooltip label={label}>
@@ -210,9 +217,20 @@ function AxisNumberField({
     <label className="min-w-0 space-y-1 text-label">
       {visibleLabel}
       <NumberStepper
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        value={draft ?? value}
+        onChange={(e) => {
+          if (!clampOnBlur && min && min < 1 && Number(e.target.value) < min) {
+            setDraft(e.target.value);
+          } else {
+            setDraft(null);
+            onChange(Number(e.target.value));
+          }
+        }}
         onBlur={() => {
+          if (draft !== null) {
+            if (draft !== '' && min !== undefined) onChange(min);
+            setDraft(null);
+          }
           if (clampOnBlur && min !== undefined && max !== undefined) {
             onChange(Math.max(min, Math.min(max, value)));
           }
@@ -274,6 +292,9 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
   const recipes = activeProfile?.quality_test_settings?.material_recipes ?? [];
 
   const [settings, setSettings] = useState<MaterialTestSettings>(persisted);
+  const fineFill = galvo && settings.sample_entry.operation === 'fill';
+  const minInterval = fineFill ? GALVO_MIN_INTERVAL_MM : 0.01;
+  const intervalStep = fineFill ? lengthStep(displayUnit, 0.0001, 0.000004) : lengthStep(displayUnit, 0.01, 0.001);
   const [selectedRecipeId, setSelectedRecipeId] = useState(
     activeProfile?.quality_test_settings?.active_material_recipe_id ?? '',
   );
@@ -473,7 +494,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
       axis.param === 'speed'
         ? minDisplaySpeed
         : axis.param === 'interval'
-          ? mmToDisplay(0.01, displayUnit)
+          ? displayLineInterval(minInterval, displayUnit)
           : axis.param === 'passes'
             ? 1
             : axis.param === 'frequency'
@@ -491,7 +512,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
       axis.param === 'speed'
         ? speedStep
         : axis.param === 'interval'
-          ? lengthStep(displayUnit, 0.01, 0.001)
+          ? intervalStep
           : axis.param === 'passes' || axis.param === 'pulse_width'
             ? 1
             : 5;
@@ -531,7 +552,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
               value={axisDisplayValue(axis, 'min', displayUnit, speedTimeUnit)}
               onChange={(v) =>
                 updateAxis(axisKey, {
-                  min: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
+                  min: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit, minInterval),
                 })
               }
               choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
@@ -545,7 +566,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
               value={axisDisplayValue(axis, 'max', displayUnit, speedTimeUnit)}
               onChange={(v) =>
                 updateAxis(axisKey, {
-                  max: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit),
+                  max: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit, minInterval),
                 })
               }
               choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
@@ -700,9 +721,10 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
         {raster && (
           <NumberInput
             label={labelWithUnit(t('dialog.material_test.base_interval'), lengthUnitLabel(displayUnit))}
-            value={roundDisplayLength(mmToDisplay(raster.line_interval_mm, displayUnit), displayUnit)}
+            value={displayLineInterval(raster.line_interval_mm, displayUnit)}
+            commit={galvo ? 'blur' : 'change'}
             onChange={(v) => {
-              const mm = Math.max(0.01, displayToMm(v, displayUnit));
+              const mm = lineIntervalToMm(v, displayUnit, minInterval);
               updateSampleEntry({
                 raster_settings: {
                   ...raster,
@@ -711,8 +733,8 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
                 },
               });
             }}
-            min={mmToDisplay(0.01, displayUnit)}
-            step={lengthStep(displayUnit, 0.01, 0.001)}
+            min={displayLineInterval(minInterval, displayUnit)}
+            step={intervalStep}
           />
         )}
         {raster && settings.sample_entry.operation === 'fill' && <>
