@@ -13,6 +13,11 @@
 - Switch the active layer in Cuts / Layers when you select an object on
   another layer on the canvas.
 - Double-click an image on the canvas with the Select tool to open Adjust Image.
+- **Return to origin** now returns to the saved User Origin or the head
+  position captured at the start of a Current Position job. Jobs using
+  Absolute Coordinates still return to zero.
+- G-code export now accounts for the connected controller's verified work
+  offset when checking relative jobs and their finish moves against the bed.
 
 ## 0.2.55
 

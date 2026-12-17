@@ -6,6 +6,33 @@ use crate::{
 };
 use beambench_common::geometry::Point2D;
 
+/// Validate a completed job in machine coordinates. Raster overscan can
+/// extend the approach to a scan, but never the final parking destination.
+pub fn validate_job_bounds(
+    segments: &[PlanSegment],
+    width: f64,
+    height: f64,
+) -> Result<(), PlannerError> {
+    validate_bounds(segments, width, height)?;
+    if let Some(PlanSegment::Travel { end, .. }) = segments.last() {
+        let mut violation = None;
+        record_point_violations(
+            &mut violation,
+            end,
+            width,
+            height,
+            0.0,
+            segments.len() - 1,
+            "finish position",
+            None,
+        );
+        if let Some(violation) = violation {
+            return Err(PlannerError::BoundsExceeded(violation));
+        }
+    }
+    Ok(())
+}
+
 /// Validate that all segments fall within workspace bounds.
 ///
 /// Travel segments are allowed to extend beyond bed bounds by the maximum
@@ -879,6 +906,8 @@ mod tests {
 
         let result = validate_bounds(&segments, 400.0, 300.0);
         assert!(result.is_ok());
+        // This travel would be invalid as the final parking move.
+        assert!(validate_job_bounds(&segments, 400.0, 300.0).is_err());
     }
 
     #[test]

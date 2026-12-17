@@ -4655,19 +4655,12 @@ fn build_plan_inner(
     //     AFTER the workspace transform: the target (live head position /
     //     stored user origin) is a controller work coordinate, and a
     //     canvas-space rebase would be displaced by the Y flip.
-    if project.start_from == StartFromMode::UserOrigin && project.user_origin.is_none() {
-        warnings.push(PlanWarning {
-            message: "User Origin mode selected but no origin has been set. Coordinates will not be offset.".to_string(),
-        });
-        // Skip offset entirely — do NOT fall back to (0,0)
-    } else if project.start_from == StartFromMode::CurrentPosition
-        && runtime_current_position.is_none()
-    {
-        warnings.push(PlanWarning {
-            message: "Current Position mode selected but no machine is connected. Coordinates will not be offset.".to_string(),
-        });
-        // Skip offset entirely — do NOT fall back to (0,0)
-    } else if project.start_from != StartFromMode::AbsoluteCoords {
+    let relative_target = match project.start_from {
+        StartFromMode::AbsoluteCoords => None,
+        StartFromMode::CurrentPosition => runtime_current_position,
+        StartFromMode::UserOrigin => project.user_origin,
+    };
+    if let Some(target) = relative_target {
         let y_flipped = project.workspace.origin != WorkspaceOrigin::TopLeft;
         // Frame and output must use the same object bounds for placement.
         // Emitted raster runs may omit white or transparent margins, so their
@@ -4683,11 +4676,6 @@ fn build_plan_inner(
                 }
             })
             .unwrap_or_else(|| calculate_plan_bounds(&all_segments));
-        // Guaranteed Some by the guards above for their respective modes.
-        let target = match project.start_from {
-            StartFromMode::CurrentPosition => runtime_current_position.unwrap_or((0.0, 0.0)),
-            _ => project.user_origin.unwrap_or((0.0, 0.0)),
-        };
         anchor_segments_to_target(
             &mut all_segments,
             project.job_origin,
@@ -4695,6 +4683,14 @@ fn build_plan_inner(
             y_flipped,
             target,
         );
+    } else if project.start_from == StartFromMode::UserOrigin {
+        warnings.push(PlanWarning {
+            message: "User Origin mode selected but no origin has been set. Coordinates will not be offset.".to_string(),
+        });
+    } else if project.start_from == StartFromMode::CurrentPosition {
+        warnings.push(PlanWarning {
+            message: "Current Position mode selected but no machine is connected. Coordinates will not be offset.".to_string(),
+        });
     }
 
     // 6d. Travel optimization: reorder segments to minimize travel distance
@@ -4772,37 +4768,14 @@ fn build_plan_inner(
     // 8. Calculate overall bounds (work area, before finish travel)
     let bounds = calculate_plan_bounds(&segments);
 
-    // 8b. Append finish position travel (after bounds so return-to-origin doesn't skew work bounds)
-    match optimization.finish_position {
-        FinishPosition::Origin => {
-            if let Some(last) = get_last_point(&segments) {
-                let origin = Point2D::new(0.0, 0.0);
-                if (last.x - origin.x).abs() > f64::EPSILON
-                    || (last.y - origin.y).abs() > f64::EPSILON
-                {
-                    segments.push(PlanSegment::Travel {
-                        start: last,
-                        end: origin,
-                    });
-                }
-            }
-        }
-        FinishPosition::CustomXY => {
-            if let (Some(fx), Some(fy)) = (optimization.finish_x, optimization.finish_y)
-                && let Some(last) = get_last_point(&segments)
-            {
-                let target = Point2D::new(fx, fy);
-                if (last.x - target.x).abs() > f64::EPSILON
-                    || (last.y - target.y).abs() > f64::EPSILON
-                {
-                    segments.push(PlanSegment::Travel {
-                        start: last,
-                        end: target,
-                    });
-                }
-            }
-        }
-        FinishPosition::DontMove => { /* no travel appended */ }
+    // 8b. Relative jobs return to the same work coordinate used for placement
+    // and framing. A missing target must never turn into a move to work zero.
+    let origin = match project.start_from {
+        StartFromMode::AbsoluteCoords => Some((0.0, 0.0)),
+        _ => relative_target,
+    };
+    if let Some(travel) = finish_travel(&segments, optimization, origin) {
+        segments.push(travel);
     }
 
     if calibration.max_speed_mm_min.is_finite() && calibration.max_speed_mm_min > 0.0 {
@@ -5077,9 +5050,26 @@ fn find_asset_data(
     None
 }
 
-/// Get the last point in a sequence of plan segments (for appending finish travel).
 fn get_last_point(segments: &[PlanSegment]) -> Option<Point2D> {
     segments.iter().rev().find_map(PlanSegment::motion_end)
+}
+
+/// Resolve finish travel after placement. The origin and any explicit
+/// finish coordinates are already in the output coordinate system.
+pub fn finish_travel(
+    segments: &[PlanSegment],
+    optimization: &ProjectOptimization,
+    origin: Option<(f64, f64)>,
+) -> Option<PlanSegment> {
+    let (x, y) = match optimization.finish_position {
+        FinishPosition::Origin => origin?,
+        FinishPosition::CustomXY => optimization.finish_x.zip(optimization.finish_y)?,
+        FinishPosition::DontMove => return None,
+    };
+    let start = get_last_point(segments)?;
+    let end = Point2D::new(x, y);
+    ((start.x - x).abs() > f64::EPSILON || (start.y - y).abs() > f64::EPSILON)
+        .then_some(PlanSegment::Travel { start, end })
 }
 
 /// Calculate bounding box for all segments.
@@ -8971,71 +8961,63 @@ mod tests {
     }
 
     #[test]
-    fn finish_position_origin_adds_return_travel() {
-        let project = create_multi_object_project();
+    fn finish_position_uses_the_placement_target_without_changing_work_bounds() {
+        let mut project = create_multi_object_project();
+        project.workspace.origin = WorkspaceOrigin::BottomLeft;
+        project.user_origin = Some((164.57, 9.737));
+        project.job_origin = beambench_common::AnchorPoint::Center;
+        for (mode, expected) in [
+            (StartFromMode::AbsoluteCoords, (0.0, 0.0)),
+            (StartFromMode::UserOrigin, (164.57, 9.737)),
+            (StartFromMode::CurrentPosition, (-15.0, 88.0)),
+        ] {
+            project.start_from = mode;
+            let mut input = default_plan_input();
+            input.runtime.current_position = Some((-15.0, 88.0));
+            input.optimization.finish_position = FinishPosition::DontMove;
+            let stationary = build_plan_with_input(&project, &input).unwrap();
+            assert!(matches!(
+                stationary.segments.last(),
+                Some(PlanSegment::Vector { .. })
+            ));
 
-        let origin_finish = plan_input_with(ProjectOptimization {
-            finish_position: FinishPosition::Origin,
-            ..Default::default()
-        });
-        let plan = build_plan_with_input(&project, &origin_finish).unwrap();
-
-        // Last segment should be a Travel to (0,0)
-        if let Some(PlanSegment::Travel { end, .. }) = plan.segments.last() {
-            assert!(
-                end.x.abs() < 0.1 && end.y.abs() < 0.1,
-                "FinishPosition::Origin should end at (0,0), got ({}, {})",
-                end.x,
-                end.y
-            );
-        }
-    }
-
-    #[test]
-    fn finish_position_dont_move_no_trailing_travel() {
-        let project = create_multi_object_project();
-
-        let dont_move = plan_input_with(ProjectOptimization {
-            finish_position: FinishPosition::DontMove,
-            ..Default::default()
-        });
-        let plan = build_plan_with_input(&project, &dont_move).unwrap();
-
-        // Last segment should NOT be a travel to origin
-        if let Some(PlanSegment::Travel { end, .. }) = plan.segments.last() {
-            // If it's a travel, it shouldn't be to (0,0) — it should be an inter-object travel
-            let is_origin = end.x.abs() < 0.1 && end.y.abs() < 0.1;
-            // This is a weak assertion — the last segment might legitimately be a travel
-            // between objects, so we just check it's not explicitly returning to origin
-            if is_origin {
-                // Check that the plan doesn't have an extra "return to origin" segment
-                // by verifying the second-to-last is also a travel (inter-object) or vector
-                assert!(plan.segments.len() >= 2);
+            input.optimization.finish_x = Some(50.0);
+            input.optimization.finish_y = Some(60.0);
+            for (finish, target) in [
+                (FinishPosition::Origin, expected),
+                (FinishPosition::CustomXY, (50.0, 60.0)),
+            ] {
+                input.optimization.finish_position = finish;
+                let plan = build_plan_with_input(&project, &input).unwrap();
+                assert_eq!(plan.bounds, stationary.bounds);
+                assert_eq!(plan.segments.len(), stationary.segments.len() + 1);
+                let Some(PlanSegment::Travel { start, end }) = plan.segments.last() else {
+                    panic!("missing finish travel for {mode:?} / {finish:?}");
+                };
+                assert_eq!(
+                    Some(*start),
+                    stationary.segments.last().unwrap().motion_end()
+                );
+                assert_eq!((end.x, end.y), target, "{mode:?} / {finish:?}");
             }
         }
-        // If last segment is a Vector, that's correct for DontMove
     }
 
     #[test]
-    fn finish_position_custom_xy_adds_travel_to_custom_point() {
-        let project = create_multi_object_project();
-
-        let custom = plan_input_with(ProjectOptimization {
-            finish_position: FinishPosition::CustomXY,
-            finish_x: Some(50.0),
-            finish_y: Some(50.0),
-            ..Default::default()
-        });
-        let plan = build_plan_with_input(&project, &custom).unwrap();
-
-        // Last segment should be a Travel to (50,50)
-        if let Some(PlanSegment::Travel { end, .. }) = plan.segments.last() {
+    fn missing_relative_origin_never_adds_a_return_to_zero() {
+        let mut project = create_multi_object_project();
+        for mode in [StartFromMode::CurrentPosition, StartFromMode::UserOrigin] {
+            project.start_from = mode;
+            let plan = build_plan_with_input(&project, &default_plan_input()).unwrap();
             assert!(
-                (end.x - 50.0).abs() < 0.1 && (end.y - 50.0).abs() < 0.1,
-                "FinishPosition::CustomXY(50,50) should end at (50,50), got ({}, {})",
-                end.x,
-                end.y
+                plan.warnings
+                    .iter()
+                    .any(|w| w.message.contains("will not be offset"))
             );
+            assert!(matches!(
+                plan.segments.last(),
+                Some(PlanSegment::Vector { .. })
+            ));
         }
     }
 

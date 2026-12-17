@@ -1328,6 +1328,7 @@ fn apply_project_transforms(
     plan: &mut ExecutionPlan,
     synthetic: &Project,
     ctx: &ServiceContext,
+    profile: &MachineProfile,
 ) -> ServiceResult<()> {
     let target = match synthetic.start_from {
         StartFromMode::AbsoluteCoords => None,
@@ -1363,6 +1364,22 @@ fn apply_project_transforms(
             y_flipped,
             target,
         );
+        // Translating an existing return move would shift its destination
+        // along with the artwork. Resolve it only after live placement.
+        if let Some(travel) = beambench_planner::builder::finish_travel(
+            &plan.segments,
+            &synthetic.optimization,
+            Some(target),
+        ) {
+            plan.total_distance_mm +=
+                beambench_planner::stats::calculate_distance(std::slice::from_ref(&travel));
+            plan.estimated_duration_secs +=
+                beambench_planner::stats::segment_duration_with_calibration(
+                    &travel,
+                    &output::build_planner_calibration(profile),
+                );
+            plan.segments.push(travel);
+        }
     }
     plan.bounds = calculate_work_bounds(&plan.segments);
     Ok(())
@@ -1501,6 +1518,12 @@ fn neutral_placement_project(synthetic: &Project) -> Project {
     project.job_origin = AnchorPoint::TopLeft;
     project.user_origin = None;
     project.start_from = StartFromMode::AbsoluteCoords;
+    // Neutral previews and exports have no relative placement target.
+    if synthetic.start_from != StartFromMode::AbsoluteCoords
+        && project.optimization.finish_position == beambench_core::FinishPosition::Origin
+    {
+        project.optimization.finish_position = beambench_core::FinishPosition::DontMove;
+    }
     project
 }
 
@@ -1535,10 +1558,15 @@ fn build_live_quality_test_plan(
     // Build once in physical machine space, then apply the live placement anchor.
     // Frame and Start must use this same positioned plan or bottom-left workspaces
     // and Current Position jobs can target different parts of the bed.
-    let mut plan = build_placed_transient_plan(synthetic, profile, request, false)?;
-    if material_center(request, profile).is_none() {
-        apply_project_transforms(&mut plan, synthetic, ctx)?;
+    if material_center(request, profile).is_some() {
+        return build_placed_transient_plan(synthetic, profile, request, false);
     }
+    let mut neutral = neutral_placement_project(synthetic);
+    if synthetic.start_from != StartFromMode::AbsoluteCoords {
+        neutral.optimization.finish_position = beambench_core::FinishPosition::DontMove;
+    }
+    let mut plan = build_transient_plan(&neutral, profile)?;
+    apply_project_transforms(&mut plan, synthetic, ctx, profile)?;
     Ok(plan)
 }
 
@@ -3218,6 +3246,22 @@ mod tests {
                     .expect("frame plan");
 
             assert_eq!(frame_plan.bounds, start_plan.bounds);
+            let end = start_plan.segments.last().unwrap().motion_end().unwrap();
+            assert_eq!((end.x, end.y), expected_target);
+            let offline =
+                build_placed_transient_plan(&synthetic, &profile, &request, false).unwrap();
+            assert!(!matches!(
+                offline.segments.last(),
+                Some(PlanSegment::Travel { .. })
+            ));
+            let mut custom = synthetic.clone();
+            custom.optimization.finish_position = beambench_core::FinishPosition::CustomXY;
+            custom.optimization.finish_x = Some(18.0);
+            custom.optimization.finish_y = Some(42.0);
+            let custom_plan =
+                build_live_quality_test_plan(&custom, &profile, &ctx, &request).unwrap();
+            let end = custom_plan.segments.last().unwrap().motion_end().unwrap();
+            assert_eq!((end.x, end.y), (18.0, 42.0));
             let anchor =
                 beambench_planner::job_anchor_point(synthetic.job_origin, &start_plan.bounds, true);
             assert!(

@@ -38,8 +38,7 @@ use crate::plan::PlannerCalibration;
 pub struct OptimizationRuntime {
     /// Live machine position captured at plan time.
     ///
-    /// `None` means unknown (treat as `(0, 0)` at the planner boundary,
-    /// matching pre-M1 behavior).
+    /// With `None`, Current Position has no placement or return target.
     pub current_position: Option<(f64, f64)>,
     /// Whether the live work-coordinate frame is tied to the physical bed.
     ///

@@ -5669,7 +5669,7 @@ fn run_preflight_for_snapshot(
     // motion against the machine as a second, independent safety boundary.
     let (machine_width_mm, machine_height_mm) = profile.workspace_dimensions_mm();
     if !relative_untrusted
-        && let Err(error) = beambench_planner::validate::validate_bounds(
+        && let Err(error) = beambench_planner::validate::validate_job_bounds(
             &plan_for_checks.segments,
             machine_width_mm,
             machine_height_mm,
@@ -14670,6 +14670,27 @@ pub(crate) mod tests {
         })
     }
 
+    fn acknowledge_until_idle(
+        ctx: &ServiceContext,
+        transport: &Arc<Mutex<RecordingTransportState>>,
+        status: &str,
+        mut progress: JobProgress,
+    ) {
+        for _ in 0..50 {
+            let mut wire = transport.lock().unwrap();
+            wire.rx
+                .extend((progress.acknowledged_lines..progress.sent_lines).map(|_| "ok".into()));
+            wire.rx.push_back(status.into());
+            drop(wire);
+            progress = tick_job(ctx).unwrap().unwrap();
+            if progress.state == JobState::Completed {
+                break;
+            }
+        }
+        assert_eq!(progress.state, JobState::Completed, "{progress:?}");
+        assert!(tick_job(ctx).unwrap().is_none());
+    }
+
     fn finish_recorded_job(ctx: &ServiceContext, transport: &Arc<Mutex<RecordingTransportState>>) {
         transport
             .lock()
@@ -16236,24 +16257,8 @@ pub(crate) mod tests {
                     .status_on_query
                     .push_back(status.into());
 
-                let finish = |mut progress: JobProgress| {
-                    for _ in 0..50 {
-                        let mut wire = transport.lock().unwrap();
-                        wire.rx.extend(
-                            (progress.acknowledged_lines..progress.sent_lines).map(|_| "ok".into()),
-                        );
-                        wire.rx.push_back(status.into());
-                        drop(wire);
-                        progress = tick_job(&ctx).unwrap().unwrap();
-                        if progress.state == JobState::Completed {
-                            break;
-                        }
-                    }
-                    assert_eq!(progress.state, JobState::Completed, "{progress:?}");
-                    assert!(tick_job(&ctx).unwrap().is_none());
-                };
                 let framed = frame_job(&ctx, "rectangular", &[], false, Some(1000.0)).unwrap();
-                finish(framed.clone());
+                acknowledge_until_idle(&ctx, &transport, status, framed.clone());
                 let frame_lines = sent_lines(&transport);
                 let corners = if start_from == StartFromMode::AbsoluteCoords {
                     [(10.0, 20.0), (10.0, 30.0), (20.0, 20.0), (20.0, 30.0)]
@@ -16294,7 +16299,7 @@ pub(crate) mod tests {
                     true,
                 )
                 .unwrap();
-                finish(burning);
+                acknowledge_until_idle(&ctx, &transport, status, burning);
                 let lines = sent_lines(&transport);
                 let burn_lines = &lines[frame_count..];
                 for (x, y) in corners {
@@ -16418,6 +16423,84 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn unhomed_user_origin_job_returns_to_the_framed_point() {
+        use beambench_common::AnchorPoint;
+        // The rectangle closes at its top left. Only a different anchor
+        // should need a separate rapid after the last cut.
+        for (anchor, expected_move) in [
+            (AnchorPoint::TopLeft, "G1 X164.500 Y9.750"),
+            (AnchorPoint::TopCenter, "G0 X164.500 Y9.750"),
+        ] {
+            let status = "<Idle|MPos:164.500,9.750,0|WCO:0,0,0|FS:0,0>";
+            let (ctx, transport) =
+                ready_grbl_context_with_status(MachineProfile::default(), status);
+            let mut project = relative_frame_project(StartFromMode::UserOrigin);
+            project.user_origin = Some((164.5, 9.75));
+            project.job_origin = anchor;
+            *ctx.project.lock().unwrap() = Some(project);
+            assert!(!machine_coordinates_valid(&ctx));
+            let frame = frame_job(&ctx, "rectangular", &[], false, None).unwrap();
+            acknowledge_until_idle(&ctx, &transport, status, frame);
+            let frame_count = sent_lines(&transport).len();
+            let burn = start_job_with_options_confirming_advisories(
+                &ctx,
+                &planning::SessionJobOptions::default(),
+                true,
+            )
+            .unwrap();
+            acknowledge_until_idle(&ctx, &transport, status, burn);
+            let lines = sent_lines(&transport);
+            let job = &lines[frame_count..];
+            assert!(!contains_xy(job, 0.0, 0.0));
+            let last_move = job
+                .iter()
+                .rev()
+                .find(|line| line.contains(" X") && line.contains(" Y"))
+                .unwrap();
+            assert!(last_move.starts_with(expected_move), "{job:?}");
+        }
+    }
+
+    #[test]
+    fn preflight_and_export_check_custom_finish_in_machine_coordinates() {
+        let status = "<Idle|MPos:150,140,0|WPos:80,80,0|WCO:70,60,0|FS:0,0>";
+        for (mode, finish_x, allowed) in [
+            (StartFromMode::AbsoluteCoords, 301.0, false),
+            // Work X250 is machine X320, while work X-10 is machine X60.
+            (StartFromMode::UserOrigin, 250.0, false),
+            (StartFromMode::UserOrigin, -10.0, true),
+        ] {
+            let profile = MachineProfile {
+                bed_width_mm: 300.0,
+                bed_height_mm: 300.0,
+                ..MachineProfile::default()
+            };
+            let (ctx, _) = ready_grbl_context_with_status(profile, status);
+            ctx.machine_coordinates_valid.store(true, Ordering::Release);
+            let mut project = relative_frame_project(mode);
+            project.optimization.finish_position = beambench_core::FinishPosition::CustomXY;
+            project.optimization.finish_x = Some(finish_x);
+            project.optimization.finish_y = Some(50.0);
+            *ctx.project.lock().unwrap() = Some(project);
+            let report = run_preflight_check(&ctx).unwrap();
+            assert_eq!(
+                report.outcome == PreflightOutcome::Fail,
+                !allowed,
+                "{report:?}"
+            );
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("finish.gcode");
+            let result = planning::export_gcode_to_path(&ctx, &path);
+            assert_eq!(result.is_ok(), allowed, "{mode:?} / {finish_x}: {result:?}");
+            assert_eq!(path.exists(), allowed);
+            if allowed {
+                let gcode = std::fs::read_to_string(path).unwrap();
+                assert!(gcode.lines().any(|l| l.starts_with("G0 X-10.000 Y50.000")));
+            }
+        }
+    }
+
+    #[test]
     fn current_position_preview_uses_physical_machine_coordinates() {
         let profile = MachineProfile {
             bed_width_mm: 300.0,
@@ -16513,6 +16596,20 @@ pub(crate) mod tests {
                 .unwrap();
                 finish_recorded_job(&burn_ctx, &burn_transport);
                 let burn_lines = sent_lines(&burn_transport);
+
+                if start_from != StartFromMode::AbsoluteCoords {
+                    for lines in [&frame_lines, &burn_lines] {
+                        let last_move = lines
+                            .iter()
+                            .rev()
+                            .find(|line| line.contains(" X") && line.contains(" Y"))
+                            .unwrap();
+                        assert!(
+                            contains_xy(std::slice::from_ref(last_move), 80.707, 49.646),
+                            "wrong return for {start_from:?}/{origin:?}: {last_move}"
+                        );
+                    }
+                }
 
                 for (x, y) in corners {
                     assert!(

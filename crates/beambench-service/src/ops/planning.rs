@@ -1070,7 +1070,11 @@ pub fn prepare_gcode_export(
             "Cannot export G-code: one or more operations failed planning. Correct the reported mask or layer errors first.",
         ).with_details(json!({ "failed_entries": plan.failed_entries })));
     }
-    let raster_bounds = beambench_streamer::check_raster_motion_bounds(&plan, &profile);
+    // Check the entire path, including finish travel, in the physical bed
+    // frame. Keep the original work coordinates for relative G-code output.
+    let offset = trusted_grbl_work_to_machine_offset(ctx)?;
+    let machine_plan = plan_in_machine_coordinates(&plan, &project, offset);
+    let raster_bounds = beambench_streamer::check_raster_motion_bounds(&machine_plan, &profile);
     if let Some(check) = raster_bounds
         && !check.passed
     {
@@ -1081,11 +1085,12 @@ pub fn prepare_gcode_export(
         )));
     }
     let (width, height) = profile.workspace_dimensions_mm();
-    beambench_planner::validate::validate_bounds(&plan.segments, width, height).map_err(|err| {
-        ServiceError::invalid_state(format!(
-            "Cannot export G-code outside the machine workspace: {err}"
-        ))
-    })?;
+    beambench_planner::validate::validate_job_bounds(&machine_plan.segments, width, height)
+        .map_err(|err| {
+            ServiceError::invalid_state(format!(
+                "Cannot export G-code outside the machine workspace: {err}"
+            ))
+        })?;
     let mut gcode_config = output::build_gcode_config(&project.optimization, &profile);
     output::apply_project_gcode_metadata(&mut gcode_config, &project);
     if profile.rotary_enabled {
@@ -1110,7 +1115,6 @@ pub fn prepare_gcode_export(
             .map_err(ServiceError::invalid_state)?;
     }
     output::validate_rotary_feed_limit(&plan, &profile).map_err(ServiceError::invalid_state)?;
-    let offset = trusted_grbl_work_to_machine_offset(ctx)?;
     let output_plan = plan_in_grbl_coordinates(&plan, &project, offset);
     let gcode_lines = GcodeSpool::generate_for_file(&output_plan, &gcode_config)
         .map_err(|e| ServiceError::invalid_state(format!("G-code generation failed: {e}")))?;
