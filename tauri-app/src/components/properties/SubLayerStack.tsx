@@ -4,6 +4,7 @@ import { projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSour
 import { GalvoEntryControls } from './GalvoEntryControls';
 import { useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { PerforationFields } from './PerforationFields';
 import { FillAngles } from './FillAngles';
 import { DepthMapFields } from './DepthMapFields';
 import { useTranslation } from 'react-i18next';
@@ -1046,60 +1047,18 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     {isLineSurface && !features.perforation && entry.vector_settings?.perforation_enabled && (
                       <Button tone="caution" wrap className="self-start"
                         onClick={() => void updateCutEntry(layer.id, entry.id, {
-                          vector_settings: { ...defaultVectorSettings(), ...entry.vector_settings, perforation_enabled: false },
+                          vector_settings: { ...(entry.vector_settings ?? defaultVectorSettings()), perforation_enabled: false },
                         })}>
                         {t('common.disable')} {t('panels.sub_layer_stack.perforation')} · {t('common.machine_unsupported')}
                       </Button>
                     )}
                     {isLineSurface && features.perforation && (
-                      <>
-                        <Toggle
-                          label={t('panels.sub_layer_stack.perforation')}
-                          checked={entry.vector_settings?.perforation_enabled ?? false}
-                          onChange={(perforation_enabled) =>
-                            void updateCutEntry(layer.id, entry.id, {
-                              vector_settings: {
-                                ...(entry.vector_settings ?? defaultVectorSettings()),
-                                perforation_enabled,
-                              },
-                            })
-                          }
-                        />
-                        {(entry.vector_settings?.perforation_enabled ?? false) && (
-                          <div className="grid grid-cols-2 gap-x-3 gap-y-[7px]">
-                            <NumberInput commit="blur"
-                              label={t('panels.layers.quick_edit.on_ms')}
-                              value={entry.vector_settings?.perforation_on_ms ?? 10}
-                              onChange={(perforation_on_ms) =>
-                                void updateCutEntry(layer.id, entry.id, {
-                                  vector_settings: {
-                                    ...(entry.vector_settings ?? defaultVectorSettings()),
-                                    perforation_on_ms,
-                                  },
-                                })
-                              }
-                              min={1}
-                              max={1000}
-                              step={1}
-                            />
-                            <NumberInput commit="blur"
-                              label={t('panels.layers.quick_edit.off_ms')}
-                              value={entry.vector_settings?.perforation_off_ms ?? 10}
-                              onChange={(perforation_off_ms) =>
-                                void updateCutEntry(layer.id, entry.id, {
-                                  vector_settings: {
-                                    ...(entry.vector_settings ?? defaultVectorSettings()),
-                                    perforation_off_ms,
-                                  },
-                                })
-                              }
-                              min={1}
-                              max={1000}
-                              step={1}
-                            />
-                          </div>
-                        )}
-                      </>
+                      <PerforationFields
+                        settings={entry.vector_settings ?? defaultVectorSettings()}
+                        speedMmMin={entry.speed_mm_min}
+                        displayUnit={displayUnit}
+                        onChange={(vector_settings) => void updateCutEntry(layer.id, entry.id, { vector_settings })}
+                      />
                     )}
                     <NumberInput commit="blur"
                       label={labelWithUnit(t('panels.sub_layer_stack.kerf_offset_mm'), lengthUnitLabel(displayUnit))}

@@ -45,8 +45,9 @@ export function defaultVectorSettings(): VectorSettings {
   return {
     passes: 1,
     perforation_enabled: false,
-    perforation_on_ms: 10,
-    perforation_off_ms: 10,
+    perforation_on_ms: 60,
+    perforation_off_ms: 60,
+    perforation_lengths_mm: { on: 1, off: 1 },
     kerf_offset_mm: 0,
     tab_count: 0,
     tab_width_mm: 3,

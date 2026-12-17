@@ -164,6 +164,8 @@ export interface VectorSettings {
   perforation_enabled: boolean;
   perforation_on_ms: number;
   perforation_off_ms: number;
+  /** Physical lengths take precedence. Omitted on timed cuts and older projects. */
+  perforation_lengths_mm?: { on: number; off: number } | null;
   kerf_offset_mm?: number;
   tab_count?: number;
   tab_width_mm?: number;

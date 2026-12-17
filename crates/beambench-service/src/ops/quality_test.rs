@@ -331,6 +331,10 @@ fn focus_label_entry(seed: &CutEntry, perforated: bool) -> CutEntry {
     e.power_percent = seed.power_percent.clamp(0.0, 100.0);
     let mut vs = VectorSettings::default();
     if perforated {
+        // Focus labels use the original 10 ms pulses at the test speed.
+        vs.perforation_lengths_mm = None;
+        vs.perforation_on_ms = 10.0;
+        vs.perforation_off_ms = 10.0;
         vs.perforation_enabled = true;
     }
     e.vector_settings = Some(vs);
@@ -3797,6 +3801,8 @@ mod tests {
             vs.perforation_enabled,
             "label entry must enable perforation when perforated_labels is on"
         );
+        assert_eq!(vs.perforation_lengths_mm, None);
+        assert_eq!((vs.perforation_on_ms, vs.perforation_off_ms), (10.0, 10.0));
         assert_eq!(label_layer.entries[0].power_percent, s.power_percent);
         assert_eq!(label_layer.entries[0].speed_mm_min, s.speed_mm_min);
     }

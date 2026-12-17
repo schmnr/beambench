@@ -14,6 +14,7 @@ import { useAppStore } from '../../../stores/appStore';
 import { useMachineStore } from '../../../stores/machineStore';
 import { useProjectStore } from '../../../stores/projectStore';
 import { makeAppSettings, makeMachineProfile, makeRasterSettings, makeVectorSettings } from '../../../test-utils/projectFixtures';
+import { defaultVectorSettings } from '../../../types/cutEntryDefaults';
 import type { MachineProfile } from '../../../types/machine';
 import type { Layer } from '../../../types/project';
 import {
@@ -360,6 +361,61 @@ describe('Vector block', () => {
     expect(lastPatch(update).vector_settings.perforation_on_ms).toBe(20);
     type(screen.getByRole('spinbutton', { name: 'Off (ms)' }), '2000');
     expect(lastPatch(update).vector_settings.perforation_off_ms).toBe(1000);
+  });
+
+  it('starts new perforations in length units and edits the two lengths independently', async () => {
+    const update = await show(withEntry(lineLayer, (e) => {
+      e.vector_settings = { ...defaultVectorSettings(), perforation_enabled: true, kerf_offset_mm: 0.2 };
+    }));
+    const on = within(vector()).getByRole('spinbutton', { name: 'On (mm)' });
+    expect(on).toHaveValue(1);
+    type(on, '1.25', 'enter');
+    expect(lastPatch(update).vector_settings).toMatchObject({
+      perforation_lengths_mm: { on: 1.25, off: 1 }, kerf_offset_mm: 0.2,
+    });
+    type(within(vector()).getByRole('spinbutton', { name: 'Off (mm)' }), '0');
+    expect(lastPatch(update).vector_settings.perforation_lengths_mm).toEqual({ on: 1, off: 0.001 });
+  });
+
+  it('edits inches in mm and switches to timing at the current speed without display rounding', async () => {
+    const update = await show(withEntry(lineLayer, (e) => {
+      e.speed_mm_min = 3000;
+      e.vector_settings = makeVectorSettings({
+        perforation_enabled: true, perforation_lengths_mm: { on: 2.54, off: 0.5 },
+      });
+    }), INCHES);
+    expect(within(vector()).getByRole('spinbutton', { name: 'On (in)' })).toHaveValue(0.1);
+    const off = within(vector()).getByRole('spinbutton', { name: 'Off (in)' });
+    expect(off).toHaveValue(0.01969);
+    type(off, '0.05');
+    expect(lastPatch(update).vector_settings.perforation_lengths_mm).toEqual({ on: 2.54, off: 1.27 });
+    pick(vector(), 'Perforation · Display Unit', 'ms');
+    expect(lastPatch(update).vector_settings).toMatchObject({
+      perforation_lengths_mm: null, perforation_on_ms: 50.8, perforation_off_ms: 10,
+    });
+  });
+
+  it('converts both saved timings to physical lengths in one edit', async () => {
+    const update = await show(withEntry(lineLayer, (e) => {
+      e.speed_mm_min = 600;
+      e.vector_settings = makeVectorSettings({
+        perforation_enabled: true, perforation_on_ms: 100, perforation_off_ms: 25,
+      });
+    }), INCHES);
+    expect(within(vector()).getByRole('spinbutton', { name: 'On (ms)' })).toHaveValue(100);
+    pick(vector(), 'Perforation · Display Unit', 'in');
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(lastPatch(update).vector_settings.perforation_lengths_mm).toEqual({ on: 1, off: 0.25 });
+  });
+
+  it('keeps tiny timed cuts editable when their lengths fall below the input resolution', async () => {
+    const update = await show(withEntry(lineLayer, (e) => {
+      e.speed_mm_min = 30;
+      e.vector_settings = makeVectorSettings({ perforation_enabled: true, perforation_on_ms: 1 });
+    }));
+    expect(within(vector()).getByRole('combobox', { name: 'Perforation · Display Unit' })).toBeDisabled();
+    type(within(vector()).getByRole('spinbutton', { name: 'On (ms)' }), '2');
+    expect(lastPatch(update).vector_settings.perforation_on_ms).toBe(2);
   });
 
   it('offset fill: Offset Overlap in mm and inches, Offset Outward', async () => {

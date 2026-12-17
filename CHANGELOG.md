@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Set perforation cut and gap lengths in millimeters or inches on each
+  sub-layer. Changing speed keeps those lengths fixed. Older projects keep
+  their timing in milliseconds, and you can switch units at the current speed.
+
 ## 0.2.56
 
 - Keep preset search available after an empty scan and show matches when

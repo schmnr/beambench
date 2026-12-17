@@ -4475,13 +4475,18 @@ fn build_plan_inner(
                             tail_position(&all_segments, resolved_start_pos(optimization));
                         let ordered = apply_start_point_pass(ordered, optimization, current_pos);
 
-                        let perf_enabled = vector_settings
-                            .map(|s| s.perforation_enabled)
-                            .unwrap_or(false);
-                        let perf_on_ms =
-                            vector_settings.map(|s| s.perforation_on_ms).unwrap_or(0.0);
-                        let perf_off_ms =
-                            vector_settings.map(|s| s.perforation_off_ms).unwrap_or(0.0);
+                        let speed_mm_min = layer.primary_entry().speed_mm_min;
+                        let perf_enabled = vector_settings.is_some_and(|s| s.perforation_enabled);
+                        let (perf_on_ms, perf_off_ms) =
+                            match vector_settings {
+                                Some(settings) => match settings.perforation_lengths_mm {
+                                    Some(lengths) if perf_enabled => lengths
+                                        .timings_ms(speed_mm_min)
+                                        .map_err(PlannerError::InvalidSettings)?,
+                                    _ => (settings.perforation_on_ms, settings.perforation_off_ms),
+                                },
+                                None => (0.0, 0.0),
+                            };
 
                         for tagged in ordered {
                             all_segments.push(PlanSegment::Vector {
@@ -4490,7 +4495,7 @@ fn build_plan_inner(
                                 closed: tagged.inner.closed,
                                 power_percent: layer.primary_entry().power_percent
                                     * tagged.power_scale,
-                                speed_mm_min: layer.primary_entry().speed_mm_min,
+                                speed_mm_min,
                                 layer_id: layer.id.to_string(),
                                 cut_entry_id: layer.primary_entry().id.to_string(),
                                 perforation_enabled: perf_enabled,
@@ -5918,6 +5923,69 @@ mod tests {
         p4.user_origin = Some((10.0, 20.0));
         let p4_json = serde_json::to_string(&p4).unwrap();
         assert_ne!(base_json, p4_json, "user_origin change should change JSON");
+    }
+
+    #[test]
+    fn perforation_uses_the_final_feed_for_lengths_and_keeps_legacy_times() {
+        use beambench_core::layer::PerforationLengths;
+        let mut project = anchoring_test_project(Bounds::new(
+            Point2D::new(10.0, 10.0),
+            Point2D::new(50.0, 50.0),
+        ));
+        let timings = |project: &Project| {
+            build_plan(project)
+                .unwrap()
+                .segments
+                .into_iter()
+                .find_map(|segment| match segment {
+                    PlanSegment::Vector {
+                        perforation_enabled: true,
+                        perforation_on_ms,
+                        perforation_off_ms,
+                        ..
+                    } => Some((perforation_on_ms, perforation_off_ms)),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let entry = project.layers[0].primary_entry_mut();
+        entry.speed_mm_min = 600.0;
+        let settings = entry.vector_settings.as_mut().unwrap();
+        settings.perforation_enabled = true;
+        settings.perforation_lengths_mm = Some(PerforationLengths { on: 1.5, off: 0.25 });
+        settings.perforation_on_ms = 11.0;
+        settings.perforation_off_ms = 7.0;
+        assert_eq!(timings(&project), (150.0, 25.0));
+        project.layers[0].primary_entry_mut().speed_mm_min = 3000.0;
+        assert_eq!(timings(&project), (30.0, 5.0));
+        project.layers[0]
+            .primary_entry_mut()
+            .vector_settings
+            .as_mut()
+            .unwrap()
+            .perforation_lengths_mm = None;
+        assert_eq!(timings(&project), (11.0, 7.0));
+        project.layers[0].primary_entry_mut().speed_mm_min = 600.0;
+        assert_eq!(timings(&project), (11.0, 7.0));
+    }
+
+    #[test]
+    fn invalid_perforation_lengths_cannot_fall_back_to_continuous_cutting() {
+        let mut project = anchoring_test_project(Bounds::new(
+            Point2D::new(10.0, 10.0),
+            Point2D::new(50.0, 50.0),
+        ));
+        let settings = project.layers[0]
+            .primary_entry_mut()
+            .vector_settings
+            .as_mut()
+            .unwrap();
+        settings.perforation_enabled = true;
+        settings.perforation_lengths_mm.as_mut().unwrap().off = 0.0;
+        assert!(matches!(
+            build_plan(&project),
+            Err(PlannerError::InvalidSettings(_))
+        ));
     }
 
     #[test]

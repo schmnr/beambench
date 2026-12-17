@@ -2,6 +2,7 @@ import { invoke } from './invoke';
 import { open, save } from '@tauri-apps/plugin-dialog';
 
 import i18n from '../i18n';
+import { defaultRasterSettings, defaultVectorSettings } from '../types/cutEntryDefaults';
 import { localizeBackendMessage } from '../i18n/errors';
 import type { PreviewData } from '../types/preview';
 import type { CutEntry, Project, Layer } from '../types/project';
@@ -150,46 +151,6 @@ export function makeSeedCutEntry(
     gcode_prefix: '',
     gcode_suffix: '',
     output_enabled: true,
-  };
-}
-
-/** Mirrors Rust `RasterSettings::default()` so apply_material_to_entry has a bag to mutate. */
-function defaultRasterSettings(): NonNullable<CutEntry['raster_settings']> {
-  return {
-    dpi: 254,
-    mode: 'floyd_steinberg',
-    scan_angle: 0,
-    bidirectional: true,
-    overscan_mm: 2.5,
-    passes: 1,
-    line_interval_mm: 0.1,
-    crosshatch: false,
-    flood_fill: false,
-    angle_passes: 1,
-    angle_increment_deg: 90,
-    pass_through: false,
-    halftone_cells_per_inch: 10,
-    halftone_angle_deg: 0,
-    newsprint_angle_deg: 45,
-    newsprint_frequency: 10,
-    invert: false,
-    dot_width_correction_mm: 0,
-    ramp_length_mm: 0,
-  };
-}
-
-function defaultVectorSettings(): NonNullable<CutEntry['vector_settings']> {
-  return {
-    passes: 1,
-    perforation_enabled: false,
-    perforation_on_ms: 10,
-    perforation_off_ms: 10,
-    kerf_offset_mm: 0,
-    tab_count: 0,
-    tab_width_mm: 3,
-    offset_overlap_mm: 0,
-    offset_outward: false,
-    offset_fill_grouping_mode: 'all_shapes_at_once',
   };
 }
 

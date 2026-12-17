@@ -369,12 +369,36 @@ impl RasterSettings {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PerforationLengths {
+    pub on: f64,
+    pub off: f64,
+}
+
+impl PerforationLengths {
+    pub fn timings_ms(self, speed_mm_min: f64) -> Result<(f64, f64), String> {
+        if !speed_mm_min.is_finite() || speed_mm_min <= 0.0 {
+            return Err("Perforation needs a positive cutting speed.".into());
+        }
+        let mm_per_ms = speed_mm_min / 60_000.0;
+        let on = self.on / mm_per_ms;
+        let off = self.off / mm_per_ms;
+        if self.on < 0.001 || self.off < 0.001 || !on.is_finite() || !off.is_finite() {
+            return Err("Perforation on and off lengths must each be at least 0.001 mm.".into());
+        }
+        Ok((on, off))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VectorSettings {
     pub passes: u32,
     pub perforation_enabled: bool,
     pub perforation_on_ms: f64,
     pub perforation_off_ms: f64,
+    /// Authoritative when present. Older projects and timed cuts omit this pair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub perforation_lengths_mm: Option<PerforationLengths>,
     /// Signed path offset for closed Line/Cut/Score contours. Positive expands
     /// outer contours and contracts holes; zero disables kerf compensation.
     #[serde(default)]
@@ -405,8 +429,9 @@ impl Default for VectorSettings {
         Self {
             passes: 1,
             perforation_enabled: false,
-            perforation_on_ms: 10.0,
-            perforation_off_ms: 10.0,
+            perforation_on_ms: 60.0,
+            perforation_off_ms: 60.0,
+            perforation_lengths_mm: Some(PerforationLengths { on: 1.0, off: 1.0 }),
             kerf_offset_mm: 0.0,
             tab_count: 0,
             tab_width_mm: 3.0,
@@ -675,6 +700,18 @@ impl CutEntry {
                     next.vector_settings = Some(VectorSettings::default());
                 }
             }
+        }
+
+        // Keep a timing equivalent for older readers. Planning always resolves
+        // lengths again because speeds can also change outside the editor.
+        if (patch.speed_mm_min.is_some() || patch.vector_settings.is_some())
+            && let Some(settings) = next.vector_settings.as_mut()
+            && settings.perforation_enabled
+            && let Some(lengths) = settings.perforation_lengths_mm
+            && let Ok((on, off)) = lengths.timings_ms(next.speed_mm_min)
+        {
+            settings.perforation_on_ms = on;
+            settings.perforation_off_ms = off;
         }
 
         if *self == next {
@@ -1054,6 +1091,46 @@ mod tests {
         let json = serde_json::to_string(&layer).unwrap();
         let restored: Layer = serde_json::from_str(&json).unwrap();
         assert_eq!(layer, restored);
+    }
+
+    #[test]
+    fn perforation_speed_edits_preserve_the_saved_unit() {
+        let mut entry = CutEntry::new(OperationType::Line);
+        let settings = entry.vector_settings.as_mut().unwrap();
+        settings.perforation_enabled = true;
+        settings.perforation_lengths_mm = Some(PerforationLengths { on: 1.25, off: 0.5 });
+        let patch = CutEntryPatch {
+            speed_mm_min: Some(3000.0),
+            ..Default::default()
+        };
+        entry.apply_patch(&patch);
+        let mut saved = serde_json::to_value(&entry).unwrap();
+        assert_eq!(
+            serde_json::from_value::<CutEntry>(saved.clone()).unwrap(),
+            entry
+        );
+        let vector = saved["vector_settings"].as_object_mut().unwrap();
+        assert_eq!(vector["perforation_on_ms"], 25.0);
+        assert_eq!(vector["perforation_off_ms"], 10.0);
+
+        vector.remove("perforation_lengths_mm");
+        let mut legacy: CutEntry = serde_json::from_value(saved).unwrap();
+        legacy.apply_patch(&CutEntryPatch {
+            speed_mm_min: Some(600.0),
+            ..Default::default()
+        });
+        let timed = legacy.vector_settings.unwrap();
+        assert_eq!(timed.perforation_lengths_mm, None);
+        assert_eq!(
+            (timed.perforation_on_ms, timed.perforation_off_ms),
+            (25.0, 10.0)
+        );
+        assert!(
+            serde_json::to_value(timed)
+                .unwrap()
+                .get("perforation_lengths_mm")
+                .is_none()
+        );
     }
 
     #[test]

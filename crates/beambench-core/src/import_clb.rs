@@ -1,5 +1,6 @@
 //! CLB material-library XML import. No machine or library state is changed here.
 
+use crate::layer::PerforationLengths;
 use crate::{CutEntry, CutEntryTemplate, MaterialPreset, OperationType};
 use beambench_common::RasterMode;
 use roxmltree::Node;
@@ -268,8 +269,6 @@ fn parse_preset(
     if let Some(vs) = cut.vector_settings.as_mut() {
         vs.passes = passes as u32;
         vs.kerf_offset_mm = number(setting, "kerf", 0.0)?;
-        // CLB stores cut/skip distances; Beam Bench stores dwell times.
-        // At the imported constant feed, distance / speed gives milliseconds.
         vs.perforation_enabled = boolean(setting, "perforate", false)?;
         if vs.perforation_enabled {
             let on = number(setting, "perfLen", 0.1)?;
@@ -277,6 +276,9 @@ fn parse_preset(
             if on <= 0.0 || off < 0.0 {
                 return Err("Invalid perforation distance".into());
             }
+            // Retain the old timing representation for zero-gap recipes.
+            vs.perforation_lengths_mm =
+                (on >= 0.001 && off >= 0.001).then_some(PerforationLengths { on, off });
             vs.perforation_on_ms = on / speed * 60_000.0;
             vs.perforation_off_ms = off / speed * 60_000.0;
             if !vs.perforation_on_ms.is_finite() || !vs.perforation_off_ms.is_finite() {
@@ -381,6 +383,10 @@ mod tests {
         assert_eq!(vector.kerf_offset_mm, 0.15);
         assert!(!p.notes.contains("does not apply kerf compensation"));
         assert!(vector.perforation_enabled);
+        assert_eq!(
+            vector.perforation_lengths_mm,
+            Some(PerforationLengths { on: 0.4, off: 0.2 })
+        );
         assert!((vector.perforation_on_ms - 40.0).abs() < 1e-10);
         assert!((vector.perforation_off_ms - 20.0).abs() < 1e-10);
         assert!(p.entries[1].air_assist);
