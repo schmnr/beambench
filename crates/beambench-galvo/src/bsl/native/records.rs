@@ -102,8 +102,8 @@ struct Encoder<'a, F> {
     polygon_us: [u8; 2],
     /// The library holds a jump back until it knows what follows it.
     held_jump: Option<Move>,
-    /// The last mark of a stroke carries the laser-off delay, every mark
-    /// before it the polygon delay. Which one a mark is shows only later.
+    /// Only the planned endpoint waits for the next call to determine
+    /// whether it gets a polygon delay or the laser-off delay.
     held_mark: Option<Move>,
     pending_pen: Option<MopaPen>,
     // Never assume the controller retained a width across independent lists.
@@ -301,24 +301,24 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 let pieces = mark_pieces(distance, speed)?;
                 let microseconds = (distance / f64::from(pieces) / speed * 1e6) as u16;
                 let (from_x, from_y) = self.position;
-                for piece in 1..=pieces {
-                    self.release_mark(false)?;
+                // Lens correction and timer limits can split one straight move.
+                // A corner delay at these internal points leaves stripes in fills.
+                for piece in 1..pieces {
                     let part = f64::from(piece) / f64::from(pieces);
-                    self.held_mark = Some(Move {
+                    let intermediate = Move {
                         kind: MARK,
                         microseconds,
-                        x_mm: if part == 1.0 {
-                            x_mm
-                        } else {
-                            from_x + (x_mm - from_x) * part
-                        },
-                        y_mm: if part == 1.0 {
-                            y_mm
-                        } else {
-                            from_y + (y_mm - from_y) * part
-                        },
-                    });
+                        x_mm: from_x + (x_mm - from_x) * part,
+                        y_mm: from_y + (y_mm - from_y) * part,
+                    };
+                    self.push_move(intermediate, [0, 0])?;
                 }
+                self.held_mark = Some(Move {
+                    kind: MARK,
+                    microseconds,
+                    x_mm,
+                    y_mm,
+                });
                 self.position = (x_mm, y_mm);
             }
         }
@@ -335,8 +335,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
     }
 }
 
-/// A long or slow move needs intermediate records. Each intermediate
-/// endpoint also incurs the polygon delay in the duration estimate.
+/// Number of controller records for one straight move, with no delay between pieces.
 pub fn mark_pieces(distance: f64, speed: f64) -> Result<u32, String> {
     let pieces = (distance / MARK_PIECE_MM)
         .max(distance / speed * 1e6 / MAX_MOVE_US)
@@ -427,10 +426,6 @@ pub(super) fn plan_progress_checkpoints(calls: &[ListCall]) -> Vec<usize> {
             ListCall::NMarkAbs { x_mm, y_mm } => {
                 elapsed_us += if marking { polygon } else { on };
                 marking = true;
-                let distance = (x_mm - at.0).hypot(y_mm - at.1);
-                if let Ok(pieces) = mark_pieces(distance, mark_speed) {
-                    elapsed_us += f64::from(pieces - 1) * polygon;
-                }
                 elapsed_us += travel(at, (x_mm, y_mm), mark_speed);
                 at = (x_mm, y_mm);
             }
@@ -1012,6 +1007,30 @@ mod tests {
     }
 
     #[test]
+    fn split_marks_keep_only_the_planned_corner_and_laser_off_delays() {
+        // Each 2.4 mm leg needs two records. Only the turn between legs
+        // should get the configured polygon delay.
+        let mut body = STROKE[..4].to_vec();
+        body.extend([
+            ListCall::NMarkAbs {
+                x_mm: 2.4,
+                y_mm: 0.0,
+            },
+            ListCall::NMarkAbs {
+                x_mm: 2.4,
+                y_mm: 2.4,
+            },
+        ]);
+        let records = encode_with(3, Some(8000), &body);
+        let delays: Vec<_> = records
+            .iter()
+            .filter(|record| record.starts_with("0245"))
+            .map(|record| u16::from_str_radix(&record[12..16], 16).unwrap())
+            .collect();
+        assert_eq!(delays, [0, 60, 0, 250]);
+    }
+
+    #[test]
     fn a_long_mark_is_cut_into_pieces_and_a_long_jump_is_not() {
         let records = encode_with(
             0,
@@ -1043,7 +1062,7 @@ mod tests {
             step("0241", 50_000, 0, 29768, 32768),
         ];
         expected.extend((1..=10).map(|piece| {
-            let delay = if piece == 10 { 150 } else { 100 };
+            let delay = if piece == 10 { 150 } else { 0 };
             step("0245", 10_000, delay, 29768 + 600 * piece, 32768)
         }));
         expected.push("02050400".to_owned());
@@ -1088,7 +1107,7 @@ mod tests {
         assert_eq!(
             records,
             [
-                step("0245", 50_000, 100, 32918, 32768),
+                step("0245", 50_000, 0, 32918, 32768),
                 step("0245", 50_000, 100, 33068, 32768),
                 "02050400".to_owned()
             ]
@@ -1163,6 +1182,35 @@ mod tests {
             "Unsupported source mode."
         );
         assert!(encode(&list(&[]), &oscillator(3)).is_ok());
+    }
+
+    #[test]
+    fn straight_stroke_splits_do_not_advance_progress_checkpoints() {
+        // Each stroke takes just under 100 ms. Counting four artificial
+        // 300 µs delays would put the first one over the checkpoint threshold.
+        let calls = list(&[
+            STROKE[0],
+            ListCall::NSetMarkSpeed {
+                mm_per_second: 101.0,
+            },
+            ListCall::NSetScannerDelays {
+                mark_us: 300,
+                polygon_us: 300,
+            },
+            ListCall::NMarkAbs {
+                x_mm: 10.0,
+                y_mm: 0.0,
+            },
+            ListCall::NJumpAbs {
+                x_mm: 10.0,
+                y_mm: 1.0,
+            },
+            ListCall::NMarkAbs {
+                x_mm: 0.0,
+                y_mm: 1.0,
+            },
+        ]);
+        assert!(plan_progress_checkpoints(&calls).is_empty());
     }
 
     #[test]

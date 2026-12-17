@@ -89,12 +89,6 @@ impl BslJobPlan {
                         micros += if marking { polygon } else { on };
                         marking = true;
                         let to = Point2D::new(x_mm, y_mm);
-                        if let Ok(pieces) = beambench_galvo::bsl::native::mark_pieces(
-                            at.distance_to(&to),
-                            mark_speed,
-                        ) {
-                            micros += f64::from(pieces - 1) * polygon;
-                        }
                         micros += travel(at, to, mark_speed);
                         at = to;
                     }
@@ -1311,7 +1305,7 @@ mod tests {
     }
 
     #[test]
-    fn long_marks_include_the_delay_at_each_intermediate_piece() {
+    fn straight_hatch_lines_take_the_same_time_at_any_corner_delay() {
         let mut layer = depth_layer();
         let duration = |layer: &beambench_core::Layer| {
             prepared(layer, vec![hatch(layer, None)]).estimated_secs()
@@ -1329,8 +1323,8 @@ mod tests {
         timing.polygon_delay_us = 100;
         settings.timing = Some(timing);
         layer.entries[0].galvo = Some(settings);
-        // Five 10 mm lines each have four internal 2 mm boundaries.
-        assert!((duration(&layer) - without - 0.002).abs() < 1e-9);
+        // Five 10 mm lines have no corners, even though each needs five records.
+        assert_eq!(duration(&layer), without);
     }
 
     #[test]

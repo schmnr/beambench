@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prevent stripes in BSL galvo fills by skipping corner delays where the
+  controller needs multiple moves for a single straight line.
 - Keep rejected G3 pulse widths visible for correction. Show conflicts as
   soon as a frequency changes, including Material Test sweeps.
 - Type whole nanoseconds for adjustable G3 MOPA pulse widths, including
