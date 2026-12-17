@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.56
+
 - Keep BSL Stop responsive to stale replies. Block motion and wait lists
   until fiber shutdown is confirmed, and end framing without restarting the
   controller to recenter the mirrors.
@@ -30,7 +32,7 @@
   curved artwork and wobble paths. Keep pauses at sharp turns.
 - Use the imported MOPA frequency range independently of the saved PWM duration.
   Check the selected nanosecond pulse against the requested and encoded periods.
-- Prevent stripes in BSL galvo fills by skipping corner delays where the
+- Remove a cause of stripes in BSL fills by skipping corner delays where the
   controller needs multiple moves for a single straight line.
 - Keep rejected G3 pulse widths visible for correction. Show conflicts as
   soon as a frequency changes, including Material Test sweeps.
