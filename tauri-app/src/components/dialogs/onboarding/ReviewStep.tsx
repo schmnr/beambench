@@ -216,6 +216,10 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
             disabled={!!busyAction} onChange={notes => { updateDossier({notes}); setPreviewOpen(false); }} />
         </> : <div className="font-semibold">{dossier.brand_and_model}</div>}
         {!galvoReview && problem && <ReportQuestion readOnly />}
+        {setup && manual && !galvoReview && problem === 'preset' && !advanced && canRetryScan && (
+          <PresetMatches query={dossier.brand_and_model} setup={setup}
+            galvo={dossier.motion_kind === 'galvo'} disabled={!!busyAction || saving} />
+        )}
         <div className="text-bb-text-muted">{reportSummary()}</div>
         {dossier.laser_sources && <p>{dossier.laser_sources}</p>}
         {packet.transport !== 'other' && !galvoReview && !networkOnly &&

@@ -221,6 +221,58 @@ describe('LaserOnboardingDialog', () => {
     expect(feedbackService.submitReport).not.toHaveBeenCalled();
   });
 
+  const s2Presets = [
+    { id: 'acmer_s2_pro_36w', name: 'ACMER S2 Pro 36W' },
+    { id: 'acmer_s2_pro_48w', name: 'ACMER S2 Pro 48W' },
+    { id: 'acmer_s2', name: 'ACMER S2 (4W / 7W / 12W / 20W)' },
+  ];
+
+  it('keeps preset search available after an empty scan without treating a name as a connection', async () => {
+    const setup = vi.fn();
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={setup} />);
+    vi.mocked(onboardingService.captureAttached).mockResolvedValueOnce(emptyTriage);
+    fireEvent.click(screen.getByTestId('onboarding-scan-before-btn'));
+    fireEvent.click(await screen.findByTestId('onboarding-scan-after-btn'));
+    await screen.findByTestId('onboarding-found-step');
+    vi.mocked(invoke).mockResolvedValueOnce(s2Presets);
+    fireEvent.change(screen.getByLabelText('Search by brand or model'), { target: { value: 'acmer s2' } });
+    const matches = await screen.findAllByRole('button', { name: /ACMER S2/ });
+    expect(matches).toHaveLength(3);
+    expect(matches[0].textContent).toContain(s2Presets[2].name);
+    expect(useOnboardingStore.getState().triage?.tier).toBe('no_device_detected');
+    const search = screen.getByLabelText('Search by brand or model');
+    fireEvent.change(search, { target: { value: 'ACMER S2 Pro 48W' } });
+    expect(screen.getAllByRole('button', { name: /ACMER S2/ })).toHaveLength(1);
+    expect(screen.getByText(s2Presets[1].name)).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'S2' } });
+    const byModel = screen.getAllByRole('button', { name: /ACMER S2/ });
+    expect(byModel[0].textContent).toContain(s2Presets[2].name);
+    expect(setup).not.toHaveBeenCalled();
+    fireEvent.click(byModel[0]);
+    expect(setup).toHaveBeenCalledExactlyOnceWith({ kind: 'preset', ...s2Presets[2], galvo: false });
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
+  it('offers the base model before Pro variants on a missing preset report and its review', async () => {
+    const setup = vi.fn();
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={setup} />);
+    fireEvent.click(screen.getByText('Report a laser without a scan'));
+    vi.mocked(invoke).mockResolvedValueOnce(s2Presets);
+    fireEvent.change(screen.getByTestId('onboarding-model-input'), { target: { value: 'acmer s2' } });
+    const matches = await screen.findAllByRole('button', { name: /ACMER S2/ });
+    expect(matches[0].textContent).toContain(s2Presets[2].name);
+    fireEvent.click(screen.getByRole('combobox', { name: 'What happened? (optional)' }));
+    fireEvent.click(screen.getByRole('option', { name: 'My laser is not listed' }));
+    vi.mocked(invoke).mockResolvedValueOnce(s2Presets);
+    fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+    const review = within(await screen.findByTestId('onboarding-review-step'));
+    const base = await review.findByRole('button', { name: /ACMER S2 \(4W/ });
+    expect(setup).not.toHaveBeenCalled();
+    fireEvent.click(base);
+    expect(setup).toHaveBeenCalledExactlyOnceWith({ kind: 'preset', ...s2Presets[2], galvo: false });
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
   it.each(['manual', 'no_device_detected', 'scan_failed', 'none_selected'])(
     'distinguishes %s without including an excluded device or a raw error', async scan => {
       render(<LaserOnboardingDialog onClose={vi.fn()} />);

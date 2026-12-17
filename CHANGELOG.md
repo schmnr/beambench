@@ -4,6 +4,9 @@
 
 ## 0.2.56
 
+- Keep preset search available after an empty scan and show matches when
+  reviewing a missing preset report. Put a matching base model such as
+  ACMER S2 ahead of its Pro variants.
 - Keep BSL Stop responsive to stale replies. Block motion and wait lists
   until fiber shutdown is confirmed, and end framing without restarting the
   controller to recenter the mirrors.

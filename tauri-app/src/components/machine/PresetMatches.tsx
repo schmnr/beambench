@@ -87,14 +87,20 @@ function matchPresets(query: string, presets: Model[], galvos: Model[]) {
       })
     );
   };
+  // Some base models list their supported wattages in parentheses.
+  // Rank them ahead of variants without removing any search constraints.
+  const rank = ({ name }: Model) => {
+    if (words(name).join('') === key) return 0;
+    const model = words(name.split('(', 1)[0]);
+    if (model.join('') === key || model.slice(1).join('') === key) return 1;
+    return 2;
+  };
   return [
     ...presets.map((p) => ({ id: p.id, name: p.name, galvo: false })),
     ...galvos.map((p) => ({ id: p.id, name: p.name, galvo: true })),
   ]
     .filter((p) => matchesName(p.name))
-    .sort(
-      (a, b) => Number(words(b.name).join('') === key) - Number(words(a.name).join('') === key),
-    );
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 export function MatchList({

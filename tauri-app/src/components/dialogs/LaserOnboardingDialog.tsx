@@ -254,6 +254,7 @@ export function LaserOnboardingDialog({
             {step === 'simulate' && <TryStep />}
             {step === 'found' && (
               <FoundStep
+                setup={choosePreset}
                 resumeLaser={resumeLaser}
                 match={match}
                 onSetupKnownController={onSetupKnownController && handleSetupKnown}

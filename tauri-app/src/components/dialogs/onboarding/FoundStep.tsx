@@ -1,3 +1,5 @@
+import { OnboardingPresetSearch } from './ScanStep';
+import type { SetupHandler } from '../../machine/PresetMatches';
 import { canProbeSerial, matchesLaserPort, type ResumeMatch } from '../../../services/onboardingNews';
 import { simulationController } from '../../../services/onboardingSimulation';
 import { canDraft } from './DraftStep';
@@ -21,6 +23,7 @@ interface FoundStepProps {
   resumeLaser?: RememberedLaser;
   match?: ResumeMatch;
   onSetupKnownController?: () => void;
+  setup?: SetupHandler;
 }
 
 interface DisplayDiffItem {
@@ -77,7 +80,7 @@ function collectDisplayItems(
   return items;
 }
 
-export function FoundStep({ resumeLaser, match, onSetupKnownController }: FoundStepProps) {
+export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }: FoundStepProps) {
   const { t } = useTranslation();
   const advanced = useOnboardingStore((s) => s.advancedCapture);
   const rawDiff = useOnboardingStore((s) => s.rawDiff);
@@ -163,6 +166,9 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController }: FoundS
           <p className="text-label text-bb-text">
             {t('dialog.onboarding.found_nothing')}
           </p>
+          {setup && !resumeLaser && !advanced && !items.length && (
+            <OnboardingPresetSearch setup={setup} />
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               tone="primary"

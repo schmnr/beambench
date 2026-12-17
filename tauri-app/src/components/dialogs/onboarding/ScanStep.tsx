@@ -6,10 +6,23 @@ import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 
-export function ScanStep({ resuming = false, setup }: { resuming?: boolean; setup?: SetupHandler }) {
+export function OnboardingPresetSearch({ setup }: { setup?: SetupHandler }) {
   const { t } = useTranslation();
   const model = useOnboardingStore(s => s.dossier.brand_and_model);
   const updateDossier = useOnboardingStore(s => s.updateDossier);
+  const busy = useOnboardingStore((s) => s.busy);
+  return (
+    <>
+      <TextInput stacked label={t('dialog.onboarding.search_preset')} value={model} disabled={busy}
+        onChange={brand_and_model => updateDossier({ brand_and_model })} maxLength={200}
+        placeholder={t('dialog.onboarding.field_brand_model_placeholder')} />
+      <PresetMatches query={model} setup={setup} disabled={busy} />
+    </>
+  );
+}
+
+export function ScanStep({ resuming = false, setup }: { resuming?: boolean; setup?: SetupHandler }) {
+  const { t } = useTranslation();
   const remoteMode = useRemoteHostStore((s) => s.enabled);
   const goToStep = useOnboardingStore((s) => s.goToStep);
   const scanPhase = useOnboardingStore((s) => s.scanPhase);
@@ -33,10 +46,7 @@ export function ScanStep({ resuming = false, setup }: { resuming?: boolean; setu
 
       {!resuming && scanPhase === 'before' && (
         <div className="space-y-2 border-b border-bb-border pb-3">
-          <TextInput stacked label={t('dialog.onboarding.search_preset')} value={model} disabled={busy}
-            onChange={brand_and_model => updateDossier({ brand_and_model })} maxLength={200}
-            placeholder={t('dialog.onboarding.field_brand_model_placeholder')} />
-          <PresetMatches query={model} setup={setup} disabled={busy} />
+          <OnboardingPresetSearch setup={setup} />
           <p className="text-label text-bb-text-muted">{t('dialog.onboarding.evidence.start')}</p>
         </div>
       )}
