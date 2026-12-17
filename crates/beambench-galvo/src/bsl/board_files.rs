@@ -33,7 +33,7 @@ pub const NAMES: [&str; 8] = [
 /// The largest file Beam Bench accepts, before and after unpacking. The
 /// largest seen on a Gweike G3 was 64 KiB unpacked. The cap bounds how long a read
 /// can hold the connection.
-pub const MAX_FILE_BYTES: usize = 256 * 1024;
+pub const MAX_FILE_BYTES: usize = 512 * 1024; // Includes a 129 × 129 correction table.
 
 const CLOSE: u8 = 0x15;
 const OPEN: u8 = 0x11;

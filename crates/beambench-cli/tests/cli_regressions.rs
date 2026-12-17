@@ -1178,7 +1178,7 @@ fn bsl_job_prepares_oriented_marking_strokes_and_preserves_parameter_changes() {
             jump_speed_mm_min: 1200.,
             jump_delay_short_us: 0,
             jump_delay_long_us: 610,
-            laser_on_delay_us: -42,
+            laser_on_delay_us: 65_535,
             ..Default::default()
         }),
         wobble: None,
@@ -1222,9 +1222,9 @@ fn bsl_job_prepares_oriented_marking_strokes_and_preserves_parameter_changes() {
             })
             .collect();
         // First jump has an unknown origin. The blue group repeats a closed
-        // shape, then changes timing. Its zero-duration wait is omitted.
+        // shape, then changes timing. No settling wait at coincident endpoints.
         let expected = if source == "blue" {
-            vec![200, 8, 610]
+            vec![200, 610]
         } else {
             vec![200, 200]
         };
@@ -1296,7 +1296,7 @@ fn bsl_job_prepares_oriented_marking_strokes_and_preserves_parameter_changes() {
         blue[i + 2],
         json!({"operation":"set_mark_speed","mm_per_second":4.})
     );
-    assert_eq!(blue[i + 3]["on_us"], -42);
+    assert_eq!(blue[i + 3]["on_us"], 65_535);
     assert_eq!(blue[i + 5]["operation"], "jump_absolute");
     assert_eq!(blue[i + 6]["operation"], "mark_absolute");
     let summary = sandbox.run(&args[..args.len() - 1]);
@@ -1758,7 +1758,8 @@ fn bsl_job_rejects_unrepresentable_timing_and_excess_machine_power() {
     profile.max_power_percent = 1.;
     export_test_galvo_profile(&sandbox, &profile);
     for (delay, jump_speed, error) in [
-        (32768, 600., "instruction range"),
+        (-1, 600., "instruction range"),
+        (65_536, 600., "instruction range"),
         (0, -1., "jump_speed_mm_min"),
     ] {
         project.layers.last_mut().unwrap().entries[0]

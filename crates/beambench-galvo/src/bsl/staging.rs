@@ -90,6 +90,7 @@ enum SourceOutputKind {
 impl<'a> CalibratedList<'a> {
     fn validate_parameters(&self, kind: SourceOutputKind) -> Result<(), String> {
         let fiber = kind != SourceOutputKind::Diode;
+        let mut positioned = false;
         let (mut pulses, mut speed, mut power) = (false, false, false);
         for call in self.calls {
             match *call {
@@ -113,6 +114,11 @@ impl<'a> CalibratedList<'a> {
                     }
                     pulses = true;
                 }
+                ListCall::NSetLaserDelays { on_us, off_us }
+                    if u16::try_from(on_us).is_err() || u16::try_from(off_us).is_err() =>
+                {
+                    return Err("Invalid laser delay. BSL requires 0 to 65535 microseconds.".into());
+                }
                 ListCall::NSetMarkSpeed { mm_per_second } => {
                     if !mm_per_second.is_finite() || mm_per_second <= 0. {
                         return Err("Invalid marking speed.".into());
@@ -122,6 +128,10 @@ impl<'a> CalibratedList<'a> {
                 ListCall::NSetLaserPower { percent } if fiber && percent <= 100 => power = true,
                 ListCall::NSetLaserPower { .. } => {
                     return Err("Invalid power command for the selected source.".into());
+                }
+                ListCall::NJumpAbs { .. } => positioned = true,
+                ListCall::NMarkAbs { .. } if !positioned => {
+                    return Err("The first mark must follow an explicit positioning jump.".into());
                 }
                 ListCall::NMarkAbs { .. } if !(speed && pulses && (!fiber || power)) => {
                     return Err(
@@ -242,6 +252,30 @@ mod tests {
             ListCall::NSetEndOfList,
         ]);
         calls
+    }
+
+    #[test]
+    fn an_unpositioned_mark_or_negative_laser_delay_cannot_be_staged() {
+        let mut list = calls(5, true);
+        list.retain(|call| !matches!(call, ListCall::NJumpAbs { .. }));
+        assert!(
+            check(fiber(3), &list, Some(8000))
+                .unwrap_err()
+                .contains("positioning")
+        );
+        let mut list = calls(5, true);
+        list.insert(
+            1,
+            ListCall::NSetLaserDelays {
+                on_us: -1,
+                off_us: 100,
+            },
+        );
+        assert!(
+            check(fiber(3), &list, Some(8000))
+                .unwrap_err()
+                .contains("delay")
+        );
     }
 
     fn check(source: SourceSetup, calls: &[ListCall], start: Option<u16>) -> Result<(), String> {

@@ -51,11 +51,21 @@ impl LensMap {
         grid_sha256: String,
         scanner: ScannerSettings,
         field_mm: f64,
+        counts: impl FnMut(f64, f64) -> (u32, u32),
+    ) -> Self {
+        Self::sample_cells(grid_sha256, scanner, field_mm, CELLS, counts)
+    }
+
+    pub(super) fn sample_cells(
+        grid_sha256: String,
+        scanner: ScannerSettings,
+        field_mm: f64,
+        cells: usize,
         mut counts: impl FnMut(f64, f64) -> (u32, u32),
     ) -> Self {
         let origin_mm = -field_mm / 2.0;
-        let step_mm = field_mm / CELLS as f64;
-        let points = CELLS + 1;
+        let step_mm = field_mm / cells as f64;
+        let points = cells + 1;
         let (mut x, mut y) = (
             Vec::with_capacity(points * points),
             Vec::with_capacity(points * points),
@@ -92,7 +102,7 @@ impl LensMap {
 
     fn validate(&self) -> Result<(), String> {
         let n = self.points_per_axis;
-        if self.format != FORMAT || self.version != 1 {
+        if self.format != FORMAT || !matches!(self.version, 1 | 2) {
             return Err("Unrecognized lens map.".into());
         }
         if !(2..=MAX_POINTS_PER_AXIS).contains(&n)
@@ -233,7 +243,7 @@ pub(crate) mod tests {
             change(&mut copy);
             LensMap::parse(&serde_json::to_vec(&copy).unwrap()).unwrap_err()
         };
-        assert_eq!(damaged(&|m| m.version = 2), "Unrecognized lens map.");
+        assert_eq!(damaged(&|m| m.version = 3), "Unrecognized lens map.");
         assert_eq!(
             damaged(&|m| m.format = "other".into()),
             "Unrecognized lens map."

@@ -126,6 +126,10 @@ impl AreaProfile {
                         "The lens map was made for another grid or other scanner settings.".into(),
                     );
                 }
+                // The affected native sampler always used 64 cells per axis.
+                if map.version == 1 && map.points_per_axis == 65 && self.work_area_mm < table_work_area_mm {
+                    return Err("This lens map predates the correction for cropped work areas. Run galvo setup again to rebuild the map.".into());
+                }
                 if !map.covers(self.work_area_mm) {
                     return Err("The lens map does not cover the configured work area.".into());
                 }
@@ -236,6 +240,22 @@ mod tests {
             grid_sha256: format!("{:x}", Sha256::digest(grid_file())),
             ..made_up(9, 5.0)
         }
+    }
+
+    #[test]
+    fn an_old_map_for_a_cropped_work_area_requires_regeneration() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut map = LensMap {
+            grid_sha256: map_for_grid().grid_sha256,
+            ..made_up(65, 0.625)
+        };
+        let mut area = profile(folder.path(), Some(&map));
+        area.work_area_mm = 30.;
+        assert!(matches!(area.load(folder.path()),Err(error) if error.contains("cropped")));
+        map.version = 2;
+        let mut area = profile(folder.path(), Some(&map));
+        area.work_area_mm = 30.;
+        assert!(area.load(folder.path()).is_ok());
     }
 
     #[test]

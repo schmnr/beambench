@@ -166,12 +166,13 @@ pub fn step_lift_at(
     port: &str,
     index: u8,
     pulses: i32,
+    cover: &super::cover::DoorInput,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<AxisReadback, String> {
     if index > 1 || !(1..=6400).contains(&pulses.unsigned_abs()) {
         return Err("Invalid focus lift axis or step size.".into());
     }
-    super::native::step_lift_session(port, index, pulses, cancelled)
+    super::native::step_lift_session(port, index, pulses, cover, cancelled)
 }
 
 /// Move the calibrated lift by `pulses`, in as many steps as that takes.
@@ -179,9 +180,10 @@ pub fn step_lift_at(
 pub fn move_lift_at(
     port: &str,
     pulses: i32,
+    cover: &super::cover::DoorInput,
     cancelled: &dyn Fn() -> bool,
 ) -> super::native::LiftMove {
-    super::native::move_lift_session(port, pulses, cancelled)
+    super::native::move_lift_session(port, pulses, cover, cancelled)
 }
 
 /// Poll only the board on the selected USB port. A concurrent operation owns

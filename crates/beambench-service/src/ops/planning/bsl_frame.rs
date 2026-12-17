@@ -343,6 +343,16 @@ pub(crate) fn bed_field_point(
     beambench_galvo::compiler::oriented_centered_mm(centered, settings)
 }
 
+/// The offset is specified in drawing axes. The frame points are already in
+/// scanner axes, so rotate/reflect the offset exactly as the artwork was.
+fn aim_pointer(settings: &GalvoProfileSettings, point: Point2D) -> Point2D {
+    let offset = beambench_galvo::compiler::oriented_centered_mm(
+        Point2D::new(settings.pointer_offset_x_mm, settings.pointer_offset_y_mm),
+        settings,
+    );
+    Point2D::new(point.x - offset.x, point.y - offset.y)
+}
+
 /// The mirror moves that draw a closed four-sided outline with the
 /// positioning light, and this laser's lens tables. The corners are in field
 /// millimeters from the field center.
@@ -353,8 +363,8 @@ pub(crate) fn outline_preview(
 ) -> ServiceResult<(MirrorList, SourceGrids)> {
     let area = super::bsl_artwork::artwork_area(None, profile)?;
     let grids = read_source_grids(&area)?;
-    let mut outline = corners.to_vec();
-    outline.push(corners[0]);
+    let mut outline = corners.map(|p| aim_pointer(settings, p)).to_vec();
+    outline.push(outline[0]);
     let list =
         MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
             .map_err(ServiceError::invalid_input)?;
@@ -452,7 +462,10 @@ fn prepare_frame(
     };
     let mut jumps_from_center_mm: Vec<_> = path
         .iter()
-        .map(|p| super::bsl_artwork::field_destination(*p, center, settings).map(|(_, mm)| mm))
+        .map(|p| {
+            super::bsl_artwork::field_destination(*p, center, settings)
+                .map(|(_, mm)| aim_pointer(settings, mm))
+        })
         .collect::<ServiceResult<_>>()?;
     let outline = jumps_from_center_mm
         .iter()
@@ -625,6 +638,28 @@ mod tests {
         let (_, outline) = corners.split_last().unwrap();
         MirrorList::preview_outline(110., 110., outline).unwrap();
         assert!(!list.destinations().is_empty());
+    }
+
+    #[test]
+    fn pointer_offset_moves_only_the_outline_and_is_bounds_checked() {
+        let project = ellipse_project();
+        let mut settings = GalvoProfileSettings {
+            field_width_mm: project.workspace.bed_width_mm,
+            field_height_mm: project.workspace.bed_height_mm,
+            ..Default::default()
+        };
+        let frame = |s: &GalvoProfileSettings| {
+            prepare_frame(project.clone(), None, Some(s), FrameShape::Box, &[])
+        };
+        let base = frame(&settings).unwrap().0;
+        settings.pointer_offset_x_mm = 2.;
+        settings.pointer_offset_y_mm = -1.;
+        let shifted = frame(&settings).unwrap().0;
+        assert_eq!(shifted.outline_center_mm.x, base.outline_center_mm.x - 2.);
+        assert_eq!(shifted.outline_center_mm.y, base.outline_center_mm.y + 1.);
+        assert_eq!(shifted.jumps_from_center_mm.last(), Some(&Point2D::zero()));
+        settings.pointer_offset_x_mm = -50.;
+        assert!(frame(&settings).is_err());
     }
 
     #[test]

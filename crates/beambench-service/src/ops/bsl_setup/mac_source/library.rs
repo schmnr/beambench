@@ -253,7 +253,11 @@ impl SettingsReader for Installed {
         // Saving the profile reads the map back and checks it against the table.
         Ok(Some(LensMap {
             format: FORMAT.to_owned(),
-            version: 1,
+            version: if table.work_area_mm < table.table_work_area_mm {
+                2
+            } else {
+                1
+            },
             grid_sha256: table.grid_sha256.clone(),
             scanner: table.scanner,
             origin_mm,

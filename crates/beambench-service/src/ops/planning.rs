@@ -992,12 +992,11 @@ pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceR
             profile.max_power_percent,
             &mut warnings,
         )?;
-        program.strokes.retain(|stroke| match stroke.kind {
-            beambench_planner::GalvoStrokeKind::Mark { params_index } => {
-                program.params[params_index].power_percent > 0.
-            }
-            beambench_planner::GalvoStrokeKind::Trace => true,
-        });
+        let center = beambench_common::geometry::Point2D::new(
+            project.workspace.bed_width_mm / 2.,
+            project.workspace.bed_height_mm / 2.,
+        );
+        bsl_artwork::compact_strokes(&mut program, settings, center, &mut warnings)?;
     }
     let mut board = VirtualGalvoBoard::new(settings.sources.len());
     match compile_galvo_program(&program, settings, &Default::default()) {

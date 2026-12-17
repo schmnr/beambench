@@ -296,6 +296,7 @@ fn checked_table(bytes: Vec<u8>) -> ServiceResult<String> {
 
 /// The idle laser, held for one focus run. Stop and disconnect end the run.
 struct Run<'a> {
+    cover: beambench_galvo::bsl::cover::DoorInput,
     ctx: &'a ServiceContext,
     setup: &'a Setup,
     port: String,
@@ -374,6 +375,7 @@ impl<'a> Run<'a> {
             leave_lift: Arc::default(),
         });
         let run = Self {
+            cover,
             ctx,
             epoch,
             setup,
@@ -388,7 +390,7 @@ impl<'a> Run<'a> {
         drop(guard);
         drop(job);
         run.prepare(|run| {
-            sdk::center_mirrors_at(&run.port, grid, &cover, &|| run.cancelled()).map(|_| ())
+            sdk::center_mirrors_at(&run.port, grid, &run.cover, &|| run.cancelled()).map(|_| ())
         })
     }
 
@@ -549,8 +551,10 @@ pub fn autofocus_bsl(
             -delta
         };
         let pulses = (signed * 2. * f64::from(setup.half_mm)).round() as i32;
-        sdk::step_lift_at(&run.port, setup.axis, pulses, &|| run.cancelled())
-            .map_err(|e| format!("Focus lift step ({pulses} pulses): {e}"))?;
+        sdk::step_lift_at(&run.port, setup.axis, pulses, &run.cover, &|| {
+            run.cancelled()
+        })
+        .map_err(|e| format!("Focus lift step ({pulses} pulses): {e}"))?;
         Ok(())
     };
     let max_step_mm = (3200. / f64::from(setup.half_mm.unsigned_abs())).min(2.);
@@ -795,6 +799,8 @@ mod tests {
         let (_cancel, requests) = mpsc::channel();
         let (release, released) = mpsc::channel();
         let run = Run {
+            cover: beambench_galvo::bsl::cover::DoorInput::controller_only(&"a".repeat(64))
+                .unwrap(),
             ctx: &ctx,
             setup: &setup,
             port: "test".into(),
@@ -817,6 +823,8 @@ mod tests {
             let (_cancel, requests) = mpsc::channel();
             let (release, _released) = mpsc::channel();
             let run = Run {
+                cover: beambench_galvo::bsl::cover::DoorInput::controller_only(&"a".repeat(64))
+                    .unwrap(),
                 ctx: &ctx,
                 setup: &setup,
                 port: "test".into(),

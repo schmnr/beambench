@@ -221,12 +221,14 @@ pub(super) fn field_destination(
     project_center: Point2D,
     settings: &beambench_core::galvo::GalvoProfileSettings,
 ) -> ServiceResult<(beambench_galvo::FieldPoint, Point2D)> {
-    let centered = Point2D::new(p.x - project_center.x, p.y - project_center.y);
-    if centered.x.abs() > project_center.x || centered.y.abs() > project_center.y {
+    let mut centered = Point2D::new(p.x - project_center.x, p.y - project_center.y);
+    if centered.x.abs() > project_center.x + 1e-6 || centered.y.abs() > project_center.y + 1e-6 {
         return Err(ServiceError::invalid_input(
             "A destination is outside the project field.",
         ));
     }
+    centered.x = centered.x.clamp(-project_center.x, project_center.x);
+    centered.y = centered.y.clamp(-project_center.y, project_center.y);
     let on_field = Point2D::new(
         centered.x + settings.field_width_mm / 2.,
         centered.y + settings.field_height_mm / 2.,
@@ -307,6 +309,140 @@ pub(in crate::ops) fn fiber_percent(power: f64, machine_limit: f64, source_limit
     power.round().min(machine_limit.min(source_limit).floor())
 }
 
+pub(super) const HIGHLIGHT_NOTICE: &str =
+    "Diode grayscale highlights below the minimum PWM pulse are omitted.";
+
+fn below_minimum(p: &GalvoMarkParams, source: &beambench_core::galvo::GalvoSource) -> bool {
+    use beambench_galvo::bsl::pulses::{ControllerPower, SourceSignal};
+    if source.kind != GalvoSourceKind::Diode {
+        return false;
+    }
+    let Some(map) = &source.pwm_duty_map_percent else {
+        return false;
+    };
+    let Some(target) = ControllerPower::for_source(source, p.power_percent, p.frequency_khz) else {
+        return false;
+    };
+    target.is_zero_in_2_0_65()
+        || SourceSignal::from_request(source.kind, p.frequency_khz, None, p.power_percent)
+            .ok()
+            .and_then(|signal| signal.estimate_pwm(p.power_percent, map))
+            .is_some_and(|estimate| estimate.below_sdk_minimum())
+}
+
+/// Only spans on the same scanline may be joined. In particular do not bridge
+/// a highlight, reverse direction, or turn a cylinder bend into a chord.
+fn join_spans(
+    left: &mut beambench_planner::GalvoStroke,
+    right: &beambench_planner::GalvoStroke,
+) -> bool {
+    if left.kind != right.kind
+        || left.z_offset_mm != right.z_offset_mm
+        || left.focus_drop_mm != right.focus_drop_mm
+    {
+        return false;
+    }
+    let ([a, b], [c, d]) = (left.points.as_slice(), right.points.as_slice()) else {
+        return false;
+    };
+    let (x, y, u, v) = (b.x - a.x, b.y - a.y, d.x - c.x, d.y - c.y);
+    let dot = x * u + y * v;
+    if b != c || dot <= 0. || (x * v - y * u).abs() > 1e-8 * dot {
+        return false;
+    }
+    left.points[1] = *d;
+    true
+}
+
+/// Filter before grouping and lift hysteresis. Keep every stroke-indexed
+/// annotation attached to the same surviving geometry, including in Dry Run.
+pub(super) fn compact_strokes(
+    program: &mut beambench_planner::GalvoProgram,
+    settings: &beambench_core::galvo::GalvoProfileSettings,
+    center: Point2D,
+    warnings: &mut Vec<PlanWarning>,
+) -> ServiceResult<()> {
+    let omit: Vec<_> = program
+        .params
+        .iter()
+        .map(|p| below_minimum(p, &settings.sources[p.source_index]))
+        .collect();
+    let mut highlights = false;
+    let mut ranges = std::mem::take(&mut program.grayscale_ranges)
+        .into_iter()
+        .peekable();
+    let mut kept = 0;
+    let mut waits = program.waits.iter_mut().peekable();
+    let mut markers = program.pass_markers.iter_mut().peekable();
+    let mut may_join = false;
+    for i in 0..=program.strokes.len() {
+        while let Some(wait) = waits.next_if(|w| w.before_stroke == i) {
+            wait.before_stroke = kept;
+            may_join = false;
+        }
+        while let Some(marker) = markers.next_if(|m| m.first_stroke == i) {
+            marker.first_stroke = kept;
+            may_join = false;
+        }
+        if i == program.strokes.len() {
+            break;
+        }
+        while ranges.next_if(|r| r.end <= i).is_some() {
+            may_join = false;
+        }
+        let raster = ranges.peek().is_some_and(|r| r.contains(&i));
+        let stroke = &program.strokes[i];
+        if let GalvoStrokeKind::Mark { params_index } = stroke.kind {
+            if program.params[params_index].power_percent == 0. {
+                may_join = false;
+                continue;
+            }
+            if raster && omit[params_index] {
+                highlights = true;
+                may_join = false;
+                continue;
+            }
+        }
+        let mut first = None;
+        let mut distinct = false;
+        for &pt in &stroke.points {
+            let unit = field_destination(pt, center, settings)?.0;
+            if first.is_some_and(|u| u != unit) {
+                distinct = true;
+                break;
+            }
+            first = Some(unit);
+        }
+        if !distinct {
+            may_join = false;
+            continue;
+        }
+        if raster && may_join {
+            let (prev, next) = program.strokes.split_at_mut(i);
+            if join_spans(&mut prev[kept - 1], &next[0]) {
+                continue;
+            }
+        }
+        may_join = raster;
+        program.strokes.swap(i, kept);
+        if i < program.smooth_points.len() {
+            program.smooth_points.swap(i, kept);
+        } else if let Some(flags) = program.smooth_points.get_mut(kept) {
+            flags.clear();
+        }
+        kept += 1;
+    }
+    program.strokes.truncate(kept);
+    program.smooth_points.truncate(kept);
+    program.pass_markers.retain(|m| m.first_stroke < kept);
+    if highlights {
+        warnings.push(PlanWarning {
+            message: HIGHLIGHT_NOTICE.into(),
+        });
+    }
+    Ok(())
+}
+
 /// Normalize after grayscale and object scaling, before deriving *any* power
 /// curves or list settings. Never round an out-of-range request into range.
 pub(super) fn prepare_power(
@@ -332,11 +468,116 @@ pub(super) fn prepare_power(
         }
     }
     if changed {
+        // A grayscale palette has at most 255 entries per raster. Match on
+        // all pen settings so identical percentages on different pens stay distinct.
+        let mut canonical = Vec::new();
+        let remap: Vec<_> = program
+            .params
+            .drain(..)
+            .map(|p| {
+                if let Some(existing) = canonical.iter().position(|v| *v == p) {
+                    existing
+                } else {
+                    canonical.push(p);
+                    canonical.len() - 1
+                }
+            })
+            .collect();
+        program.params = canonical;
+        for stroke in &mut program.strokes {
+            if let GalvoStrokeKind::Mark { params_index } = &mut stroke.kind {
+                *params_index = remap[*params_index];
+            }
+        }
         warnings.push(PlanWarning {
             message: POWER_NOTICE.into(),
         });
     }
     Ok(())
+}
+
+#[test]
+fn only_adjacent_equal_raster_shades_merge_and_omissions_preserve_indices() {
+    use beambench_core::galvo::{GalvoProfileSettings, GalvoSource};
+    use beambench_planner::{GalvoPassMarker, GalvoProgram, GalvoStroke, GalvoWait};
+    let settings = GalvoProfileSettings {
+        sources: vec![
+            GalvoSource::default(),
+            GalvoSource {
+                kind: GalvoSourceKind::Diode,
+                pwm_duty_map_percent: Some(std::array::from_fn(|i| (10 * i) as f64)),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut program = GalvoProgram::default();
+    for (i, (source_index, power_percent, start, end, drop)) in [
+        (0, 20.1, 5., 6., 0.),
+        (0, 20.2, 6., 7., 0.),
+        (0, 0.1, 7., 8., 1.),
+        (1, 100. / 255., 8., 9., 1.),
+        (0, 20.1, 9., 9., 1.),
+        (0, 20.2, 9., 10., 0.03),
+        (1, 100. / 255., 10., 11., 0.03),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        program.params.push(GalvoMarkParams {
+            source_index,
+            power_percent,
+            speed_mm_min: 60000.,
+            frequency_khz: 200.,
+            pulse_width_ns: None,
+            timing: Default::default(),
+        });
+        program.strokes.push(GalvoStroke {
+            kind: GalvoStrokeKind::Mark { params_index: i },
+            z_offset_mm: 0.,
+            focus_drop_mm: drop,
+            points: vec![Point2D::new(start, 5.), Point2D::new(end, 5.)],
+        });
+        program.smooth_points.push(vec![i == 5, false]);
+    }
+    program.grayscale_ranges.push(0..6);
+    program.waits.push(GalvoWait {
+        before_stroke: 2,
+        seconds: 2.,
+    });
+    program.pass_markers.push(GalvoPassMarker {
+        first_stroke: 3,
+        pass: 1,
+        total: 1,
+        round: None,
+    });
+    let mut warnings = vec![];
+    prepare_power(&mut program, &settings, 100., &mut warnings).unwrap();
+    compact_strokes(
+        &mut program,
+        &settings,
+        Point2D::new(20., 20.),
+        &mut warnings,
+    )
+    .unwrap();
+    assert_eq!(program.strokes.len(), 3);
+    assert_eq!(program.strokes[0].points[1].x, 7.);
+    assert_eq!(program.strokes[1].points[0].x, 9.);
+    assert_eq!(program.strokes[0].kind, program.strokes[1].kind);
+    assert!(program.is_smooth(1, 0));
+    assert_eq!(program.wait_before(1), 2.);
+    assert_eq!(program.pass_markers[0].first_stroke, 1);
+    assert_eq!(
+        lift_positions(program.strokes.iter().map(|s| s.focus_drop_mm), Some(6400.)),
+        [0, 0, 0]
+    );
+    assert_eq!(
+        warnings
+            .iter()
+            .filter(|w| w.message == HIGHLIGHT_NOTICE)
+            .count(),
+        1
+    );
 }
 
 #[test]
@@ -408,6 +649,7 @@ pub(super) fn paths_from_plan(
     }
     let mut warnings = plan.warnings.clone();
     prepare_power(&mut program, settings, machine_limit, &mut warnings)?;
+    compact_strokes(&mut program, settings, project_center, &mut warnings)?;
     let mut groups = Vec::new();
     let mut total_calls = 0usize;
     let limit = GalvoCompileConfig::default().max_commands;
@@ -462,10 +704,6 @@ pub(super) fn paths_from_plan(
                     "A pointer trace cannot be prepared as marking artwork.",
                 ));
             };
-            // Consume pass markers first so progress follows the next visible stroke.
-            if program.params[params_index].power_percent == 0.0 {
-                continue;
-            }
             let start = points.len();
             let mut previous = None;
             for (i, p) in stroke.points.iter().enumerate() {

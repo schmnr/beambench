@@ -529,11 +529,11 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         }
         let axis = &doc["extMarkerPar"]["axisZParExt"]["setting"];
         // A laser without a lift may not have these settings at all.
-        let signature = if axis.is_null() {
+        let signature = if axis.is_null() || !value::<bool>(axis, "/axisEnable")? {
             (false, 0, 0.0, 0.0, false, false)
         } else {
             (
-                value::<bool>(axis, "/axisEnable")?,
+                true,
                 value::<u8>(axis, "/axisId")?,
                 value::<f64>(axis, "/pitchPulse")?,
                 value::<f64>(axis, "/screwPitch")?,
@@ -559,7 +559,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
                 && pulses > 0.0
                 && pitch > 0.0
                 && step.fract() == 0.0
-                && (1.0..=f64::from(i32::MAX)).contains(&step)
+                && (400.0..=6400.0).contains(&step)
             {
                 draft.galvo.g3_lift_half_mm_pulses = Some(-(step as i32));
                 trace(

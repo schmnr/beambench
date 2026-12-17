@@ -13,6 +13,7 @@ enum Path {
 
 pub(super) struct Curves {
     paths: HashMap<String, Path>,
+    offset_fill: HashSet<String>,
     wobble: HashSet<String>,
     default_wobble: HashSet<String>,
 }
@@ -23,7 +24,13 @@ impl Curves {
             .objects
             .iter()
             .filter_map(|object| {
-                let path = match &object.data {
+                let resolved = project.resolve_clone(object);
+                let path = match &resolved.as_ref().unwrap_or(object).data {
+                    ObjectData::Star {
+                        bulge,
+                        corner_radius,
+                        ..
+                    } if *bulge != 0. || *corner_radius > 0. => Path::Mixed,
                     ObjectData::Shape {
                         kind: ShapeKind::Ellipse,
                         ..
@@ -42,10 +49,17 @@ impl Curves {
                 Some((object.id.to_string(), path))
             })
             .collect();
+        let mut offset_fill = HashSet::new();
         let mut wobble = HashSet::new();
         let mut default_wobble = HashSet::new();
         for layer in &project.layers {
             for (index, entry) in layer.entries.iter().enumerate() {
+                if entry.operation == beambench_core::OperationType::OffsetFill {
+                    offset_fill.insert(entry.id.to_string());
+                    if index == 0 {
+                        offset_fill.insert(layer.id.to_string());
+                    }
+                }
                 if entry
                     .galvo
                     .as_ref()
@@ -61,6 +75,7 @@ impl Curves {
         }
         Self {
             paths,
+            offset_fill,
             wobble,
             default_wobble,
         }
@@ -81,6 +96,12 @@ impl Curves {
             || (entry.is_empty() && self.default_wobble.contains(layer))
         {
             Some(Path::Loop)
+        } else if object.is_none()
+            && self
+                .offset_fill
+                .contains(if entry.is_empty() { layer } else { entry })
+        {
+            Some(Path::Mixed)
         } else {
             object.and_then(|id| self.paths.get(id).copied())
         };
@@ -131,6 +152,7 @@ mod tests {
     fn mixed_outlines_keep_isolated_corners_and_reversals() {
         let paths = Curves {
             paths: HashMap::from([("text".into(), Path::Mixed)]),
+            offset_fill: HashSet::new(),
             wobble: HashSet::new(),
             default_wobble: HashSet::new(),
         };

@@ -310,6 +310,7 @@ fn staged(list: &MirrorList) -> Result<(f64, Vec<(f64, f64)>), String> {
 pub struct LiveOutline(Mutex<Live>);
 
 struct Live {
+    speed: f64,
     /// The outline the frame traces, or will once it takes `next`.
     points: Vec<(f64, f64)>,
     /// Where the mirrors stand between two batches.
@@ -328,9 +329,10 @@ struct Swap {
 impl LiveOutline {
     /// For a frame that is about to trace `list`.
     pub fn new(list: &MirrorList) -> Result<Self, String> {
-        let (_, points) = staged(list)?;
+        let (speed, points) = staged(list)?;
         let at = points[points.len() - 1];
         Ok(Self(Mutex::new(Live {
+            speed,
             points,
             at,
             next: None,
@@ -350,7 +352,7 @@ impl LiveOutline {
         if live.over {
             return Err("Framing has stopped.".into());
         }
-        if live.points == points {
+        if live.points == points && live.speed == speed {
             return Ok(false);
         }
         let first = points[0];
@@ -358,6 +360,7 @@ impl LiveOutline {
         let onto = batch_closing_at(map, speed, Some(live.at), Some(first), false, &points)?;
         let laps = batch(map, speed, Some(last), &points[1..])?;
         live.points = points;
+        live.speed = speed;
         live.next = Some(Swap {
             onto,
             laps,
@@ -380,8 +383,8 @@ impl LiveOutline {
     }
 }
 
-/// Trace `list` until `cancelled`, then stop and send the mirrors back to the
-/// centre. Every ending sends Stop, which also switches laser output off.
+/// Trace until stopped. Cancellation includes emergency stop and shutdown.
+/// Never restart the list executor for cleanup.
 pub(super) fn preview(
     controller: &mut impl Controller,
     list: &MirrorList,
@@ -414,7 +417,6 @@ pub(super) fn preview_live(
     // from the centre, every later one from the corner the last one ended on.
     let opening = batch(map, speed, None, &points)?;
     let mut laps = batch(map, speed, points.last().copied(), &points[1..])?;
-    let park = center_batch(map)?;
     if cancelled() {
         return idle(controller)?.board();
     }
@@ -436,12 +438,8 @@ pub(super) fn preview_live(
             }
         }
     })();
-    let stopped = controller
-        .stop()
-        .and_then(|()| confirm_idle(controller).map(drop));
-    // The mirrors stand wherever Stop found them.
-    let parked = stopped.and_then(|()| park_mirrors(controller, &park, &|| false, None));
-    match (run, parked) {
+    let stopped = controller.stop().and_then(|()| confirm_idle(controller));
+    match (run, stopped) {
         (Ok(()), Ok(board)) => Ok(board),
         (Ok(()), Err(cleanup)) => Err(format!("Frame cleanup failed: {cleanup}")),
         (Err(error), Ok(_)) => Err(format!(
@@ -632,7 +630,7 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_runs_in_batches_until_stop_and_then_returns_to_the_centre() {
+    fn a_frame_stops_without_restarting_the_executor() {
         let map = made_up(9, 10.0);
         let mut board = Board::new();
         // Stop once the third batch has been started.
@@ -641,12 +639,10 @@ mod tests {
         let idle = result.unwrap();
         assert!(idle.cache_ready);
         // Output off ahead of every batch: two whole ones and a third that
-        // Stop ended. Output off, the return to the centre, output off.
+        // Stop ended. No new list may run after that.
         assert_eq!(
             board.log,
-            [
-                "stop", "run", "stop", "run", "stop", "run", "stop", "stop", "run", "stop"
-            ]
+            ["stop", "run", "stop", "run", "stop", "run", "stop"]
         );
         let opening = [
             "0208080000000000",
@@ -679,10 +675,7 @@ mod tests {
         assert_eq!(second[12][4..8], [0x02, 0x9a, 0, 80]);
         assert!(is_opening(&second[43..46]));
         assert_eq!(second[second.len() - 2][4..8], [0x02, 0x9a, 0, 100]);
-        // The return to the centre holds one jump and its mark.
-        let park = board.lists.last().unwrap();
-        assert_eq!(park.len(), 2);
-        assert_eq!(hex(&park[0]), centre);
+        assert_eq!(board.lists.len(), 3);
     }
 
     #[test]

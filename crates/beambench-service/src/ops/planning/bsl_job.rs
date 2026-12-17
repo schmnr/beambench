@@ -56,6 +56,13 @@ impl BslJobPlan {
             let mut at = Point2D::zero();
             let (mut jump_speed, mut mark_speed) = (0.0, 0.0);
             let (mut on, mut off, mut polygon) = (0.0, 0.0, 0.0);
+            let mut positioned = false;
+            let mut active_width = None;
+            let opening = match self.fiber_oscillator.as_ref().map(|p| &p.job_ready) {
+                Some(OscillatorCommand::NEnableLaser { delay_us }) => f64::from(*delay_us),
+                _ => 0.,
+            };
+            micros += opening;
             let mut marking = false;
             let mut smooth_end = false;
             for op in &group.operations {
@@ -65,10 +72,16 @@ impl BslJobPlan {
                     marking = false;
                 }
                 match *op {
+                    RequireSourceSettings { pulse_width_ns, .. } => {
+                        if active_width != Some(pulse_width_ns) {
+                            micros += opening;
+                            active_width = Some(pulse_width_ns);
+                        }
+                    }
                     SetJumpSpeed { mm_per_second } => jump_speed = mm_per_second,
                     SetMarkSpeed { mm_per_second } => mark_speed = mm_per_second,
                     SetLaserDelays { on_us, off_us } => {
-                        on = f64::from(on_us.max(0));
+                        on = f64::from(on_us);
                         off = f64::from(off_us);
                     }
                     // The controller is never sent the mark delay, so it
@@ -79,7 +92,11 @@ impl BslJobPlan {
                             micros += off;
                         }
                         let to = Point2D::new(x_mm, y_mm);
-                        micros += f64::from(jump_duration_us(at.distance_to(&to), jump_speed));
+                        micros += f64::from(
+                            jump_duration_us(at.distance_to(&to), jump_speed)
+                                .max(u16::from(!positioned)),
+                        );
+                        positioned = true;
                         at = to;
                     }
                     LongDelay { microseconds } => micros += f64::from(microseconds),
@@ -99,14 +116,14 @@ impl BslJobPlan {
                         }
                         at = to;
                     }
-                    BeginList | RequireSourceSettings { .. } | PassStart { .. } | EndList => {}
+                    BeginList | PassStart { .. } | EndList => {}
                 }
             }
             if marking {
                 micros += off;
             }
         }
-        micros / 1.0e6 + lift_secs(self.groups.iter().map(|group| group.lift_pulses))
+        micros / 1.0e6 + lift_secs(self.groups.iter().map(|group| group.lift_pulses).chain([0]))
     }
 }
 
@@ -311,7 +328,7 @@ pub enum BslJobStep {
         mm_per_second: f64,
     },
     SetLaserDelays {
-        on_us: i16,
+        on_us: u16,
         off_us: u16,
     },
     SetScannerDelays {
@@ -385,6 +402,7 @@ fn append_jump(
     remaining: &mut usize,
 ) -> ServiceResult<()> {
     let wait = match from {
+        Some(previous) if previous == to => 0,
         Some(previous) => timing.jump_delay_us(previous.distance_to(&to)),
         None => timing.jump_delay_short_us.max(timing.jump_delay_long_us),
     };
@@ -529,6 +547,12 @@ pub(in crate::ops) fn check_bsl_job_instructions(
         message
             .push_str(" This job specifies focus settings. Automatic Z movement is unavailable.");
     }
+    if let Some(first) = job.groups.first().filter(|g| g.lift_pulses != 0)
+        && let Some(per_mm) = profile.focus_step_pulses_per_mm()
+    {
+        let drop = f64::from(first.lift_pulses) / per_mm;
+        message.push_str(&format!(" Before the first mark the lift will move {drop:.3} mm from its current focus reference. Verify the original starting height and clearance, especially after an interrupted job."));
+    }
     let source_selection = planned_sources(&job.groups);
     let calibrated_staging = source_selection.is_ok().then(|| {
         prepared.calibrated_lists().try_for_each(|group| group.map(|_| ()))?;
@@ -566,7 +590,12 @@ pub(in crate::ops) fn check_bsl_job_instructions(
             power_notice: job
                 .warnings
                 .iter()
-                .find(|w| w.message == super::bsl_artwork::POWER_NOTICE)
+                .find(|w| {
+                    matches!(
+                        w.message.as_str(),
+                        super::bsl_artwork::POWER_NOTICE | super::bsl_artwork::HIGHLIGHT_NOTICE
+                    )
+                })
                 .map(|w| w.message.clone()),
             fixed_focus: prepared.fixed_focus(),
             source_selection,
@@ -607,7 +636,16 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             .filter(|stroke| stroke.pass.is_some())
             .count();
         let length = 2 + g.list.destinations().len() + 5 * changes + passes;
-        charge_commands(&mut remaining, length)?;
+        // Fiber expands each pen to separate frequency and power calls.
+        charge_commands(
+            &mut remaining,
+            length
+                + if g.source_kind == GalvoSourceKind::Fiber {
+                    changes
+                } else {
+                    0
+                },
+        )?;
         let mut operations = Vec::with_capacity(length);
         operations.push(BeginList);
         let mut points = g.list.destinations();
@@ -740,6 +778,15 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             // the beam is off and the mirrors have arrived.
             append_wait(&mut operations, stroke.wait_before_s, &mut remaining)?;
             operations.extend(pass_start);
+            // A single mark can occupy thousands of controller records.
+            for pair in stroke_points.windows(2) {
+                let pieces = beambench_galvo::bsl::native::mark_pieces(
+                    pair[0].distance_to(&pair[1]),
+                    p.speed_mm_min / 60.,
+                )
+                .map_err(ServiceError::invalid_input)?;
+                charge_commands(&mut remaining, pieces as usize - 1)?;
+            }
             previous = stroke_points.last().copied();
             let (flags, rest) = smooth_points.split_at(stroke.count);
             smooth_points = rest;

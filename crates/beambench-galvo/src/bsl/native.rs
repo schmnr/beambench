@@ -217,7 +217,7 @@ impl StatusReply {
     fn parse(frame: &[u8]) -> Option<Self> {
         if frame.len() != STATUS_REPLY
             || frame[..8] != STATUS_REPLY_HEADER
-            || frame[STATUS_REPLY - 1] != STATUS_REQUEST[FRAME - 1]
+            || frame[STATUS_REPLY - 1] != check_byte(frame)
             || frame[18] > 1
         {
             return None;
@@ -264,13 +264,18 @@ impl StatusReply {
 /// A reply left over from an earlier request that timed out must not be taken
 /// for the answer to the next one.
 fn discard_old_replies(pipe: &mut impl ControlPipe) -> Result<(), String> {
-    loop {
-        match pipe.receive() {
+    drain(|| pipe.receive())
+}
+
+fn drain(mut receive: impl FnMut() -> io::Result<Vec<u8>>) -> Result<(), String> {
+    for _ in 0..8 {
+        match receive() {
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::TimedOut => return Ok(()),
             Err(error) => return Err(format!("Reading the laser over USB failed: {error}")),
         }
     }
+    Err("The laser keeps sending old USB replies.".into())
 }
 
 fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
@@ -327,9 +332,18 @@ fn acknowledged_with(
     name: &str,
 ) -> Result<(), String> {
     // A fault while clearing old replies must not keep a stop from going out.
-    let _ = discard_old_replies(pipe);
+    let drained = discard_old_replies(pipe);
+    if request != &STOP_REQUEST
+        && let Err(error) = &drained
+    {
+        return Err(error.clone());
+    }
     pipe.send(request)
         .map_err(|error| format!("Sending {name} to the laser failed: {error}"))?;
+    // A matching reply may belong to an old command if draining failed.
+    // This leaves the pipe unsettled for a fresh check on the next exchange.
+    drained
+        .map_err(|error| format!("Stop was sent but its acknowledgement is uncertain. {error}"))?;
     for _ in 0..REPLY_ATTEMPTS {
         let frame = pipe
             .receive()
@@ -417,13 +431,17 @@ trait Controller {
 /// After an acknowledged stop the controller must report that it is idle and
 /// ready. A read that fails ends the wait: the stop is then unconfirmed.
 fn confirm_idle(controller: &mut impl Controller) -> Result<BoardStatus, String> {
+    idle_reply(controller)?.board()
+}
+
+fn idle_reply(controller: &mut impl Controller) -> Result<StatusReply, String> {
     for attempt in 0..IDLE_READS {
         if attempt > 0 {
             controller.pause(Duration::from_millis(20));
         }
         let reply = controller.status()?;
         if reply.ready && reply.list_state() == Ok(ListState::Idle) {
-            return reply.board();
+            return Ok(reply);
         }
     }
     Err("The laser did not confirm idle after stop.".into())
@@ -1047,6 +1065,7 @@ mod usb {
         sent: bool,
         /// The last exchange ended with its reply read, so nothing is pending.
         settled: bool,
+        list_settled: bool,
         /// A transfer failed. The pipe must be reopened.
         broken: bool,
     }
@@ -1096,6 +1115,11 @@ mod usb {
 
         fn send_list(&mut self, transfer: &[u8]) -> io::Result<()> {
             self.broken = true;
+            if !self.list_settled {
+                super::drain(|| self.link.read(Pipe::List, DRAIN_TIMEOUT))
+                    .map_err(io::Error::other)?;
+            }
+            self.list_settled = false;
             self.link.write(Pipe::List, transfer)?;
             super::diagnostics::observe(true, true, transfer);
             self.broken = false;
@@ -1237,6 +1261,7 @@ mod usb {
                 fingerprint,
                 sent: false,
                 settled: false,
+                list_settled: false,
                 broken: false,
             }
         }
@@ -1376,7 +1401,11 @@ mod usb {
             self.session.exchange(|pipe| hold_with(pipe, on))
         }
         fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
-            self.session.exchange(|pipe| send_list_with(pipe, transfer))
+            self.session.exchange(|pipe| {
+                send_list_with(pipe, transfer)?;
+                pipe.list_settled = true;
+                Ok(())
+            })
         }
         fn write_outputs(&mut self, value: u32, mask: u32) -> Result<(), String> {
             self.session
@@ -1524,16 +1553,31 @@ mod usb {
         }
     }
 
+    // Hold CONTROLLER through the check and the operation. Stop and the
+    // dedicated oscillator-off list must remain available while latched.
+    fn checked(mut link: Link<'_>) -> Result<Link<'_>, String> {
+        crate::bsl::sdk::check_fiber_shutdown(&link.fingerprint()?)?;
+        Ok(link)
+    }
+
     /// Move the focus lift by one step on the desktop's connection, which it
     /// keeps until the lift is at rest and the controller is idle again.
     pub fn step_lift_session(
         port: &str,
         index: u8,
         pulses: i32,
+        cover: &DoorInput,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<AxisReadback, String> {
         let mut controller = wait_lock()?;
-        lift::step(&mut held(&mut controller, port)?, index, pulses, cancelled)
+        lift::step(
+            &mut checked(held(&mut controller, port)?)?,
+            index,
+            pulses,
+            cover,
+            cancelled,
+        )
+        .map_err(|e| e.to_string())
     }
 
     /// Move the focus lift by `pulses` on the desktop's connection, in as
@@ -1542,13 +1586,15 @@ mod usb {
     pub fn move_lift_session(
         port: &str,
         pulses: i32,
+        cover: &DoorInput,
         cancelled: &dyn Fn() -> bool,
     ) -> super::LiftMove {
         let run = || {
             let mut controller = wait_lock()?;
-            let mut link = held(&mut controller, port)?;
+            let mut link = checked(held(&mut controller, port)?)?;
             let before = lift::position(&mut link)?;
-            let left = lift::move_by(&mut link, pulses, cancelled);
+            let left =
+                lift::move_by(&mut link, pulses, cover, cancelled).map_err(|e| e.to_string());
             // Where the lift is now, whatever became of the move.
             let moved = lift::position(&mut link)
                 .ok()
@@ -1590,7 +1636,12 @@ mod usb {
             "This machine's profile has no lens map yet. Beam Bench needs one to frame from this computer.",
         )?;
         let mut controller = wait_lock()?;
-        frame::preview(&mut held(&mut controller, port)?, list, map, cancelled)
+        frame::preview(
+            &mut checked(held(&mut controller, port)?)?,
+            list,
+            map,
+            cancelled,
+        )
     }
 
     /// The same, for a frame whose outline can be replaced while it runs.
@@ -1606,7 +1657,7 @@ mod usb {
         )?;
         let mut controller = wait_lock()?;
         frame::preview_live(
-            &mut held(&mut controller, port)?,
+            &mut checked(held(&mut controller, port)?)?,
             list,
             map,
             cancelled,
@@ -1654,11 +1705,10 @@ mod usb {
         on_lift: &dyn Fn(i32),
     ) -> Result<JobRun, String> {
         let id = cover.controller_fingerprint();
-        if fiber_shutdown_pending(id) {
-            return Err("Fiber shutdown is unconfirmed. Press Stop to retry shutdown before starting another job.".into());
-        }
         let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
-        let mut link = held(&mut controller, port)?;
+        let mut link = checked(held(&mut controller, port)?)?;
+        crate::bsl::sdk::check_fiber_shutdown(id)?;
+        let needs_shutdown = std::cell::Cell::new(false);
         if encoded.is_fiber() {
             pending().get_or_insert_default().insert(id.to_owned());
         }
@@ -1676,12 +1726,11 @@ mod usb {
                 on_progress,
                 on_pass,
                 on_lift,
+                needs_shutdown: &needs_shutdown,
                 lift_fault: &lift_fault,
             },
         );
-        // A lift that fails does so between two lists, after the oscillator
-        // was confirmed off.
-        if result.is_ok() || lift_fault.get() {
+        if encoded.is_fiber() && !needs_shutdown.get() {
             pending().get_or_insert_default().remove(id);
         }
         result
@@ -1697,7 +1746,7 @@ mod usb {
     ) -> Result<WaitRun, String> {
         let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
         run_wait(
-            &mut held(&mut controller, port)?,
+            &mut checked(held(&mut controller, port)?)?,
             wait_ms,
             cancelled,
             on_busy,
@@ -1714,7 +1763,7 @@ mod usb {
             port: String::new(),
             pipe: Some(open(None)?),
         };
-        check_pause(&mut Link::new(&mut session))
+        check_pause(&mut checked(Link::new(&mut session))?)
     }
 
     /// The same outside a connection, on the only connected controller.
@@ -1729,7 +1778,12 @@ mod usb {
             port: String::new(),
             pipe: Some(open(None)?),
         };
-        run_wait(&mut Link::new(&mut session), wait_ms, &|| false, &|| {})
+        run_wait(
+            &mut checked(Link::new(&mut session))?,
+            wait_ms,
+            &|| false,
+            &|| {},
+        )
     }
 }
 
@@ -1772,6 +1826,21 @@ mod tests {
                 ..Self::default()
             }
         }
+    }
+
+    #[test]
+    fn endless_stale_replies_fail_closed_but_stop_is_still_sent() {
+        let noisy = || FakePipe {
+            stale: (0..20).map(|_| Ok(COMMAND_ACK.to_vec())).collect(),
+            ..FakePipe::answering([COMMAND_ACK.to_vec()])
+        };
+        let mut pipe = noisy();
+        assert!(allow_run_with(&mut pipe).is_err());
+        assert!(pipe.sent.is_empty());
+        let mut pipe = noisy();
+        assert!(stop_with(&mut pipe).is_err());
+        assert_eq!(pipe.sent, [STOP_REQUEST]);
+        assert!(!pipe.stale.is_empty());
     }
 
     impl ControlPipe for FakePipe {
@@ -1983,7 +2052,7 @@ mod tests {
     fn stop_goes_out_even_when_old_replies_cannot_be_cleared() {
         let mut pipe = FakePipe::answering([COMMAND_ACK.to_vec()]);
         pipe.stale.push_back(Err(io::Error::other("pipe stalled")));
-        stop_with(&mut pipe).unwrap();
+        assert!(stop_with(&mut pipe).is_err());
         assert_eq!(pipe.sent, [STOP_REQUEST]);
     }
 

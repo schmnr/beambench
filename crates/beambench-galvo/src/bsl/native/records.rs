@@ -18,9 +18,6 @@ use crate::bsl::{
 const MARK_PIECE_MM: f64 = 2.0;
 /// The time of one move is two bytes of microseconds.
 const MAX_MOVE_US: f64 = 65_535.0;
-/// Timer counts per microsecond in the diode's pulse record.
-const PULSE_COUNTS_PER_US: f64 = 48.0;
-
 const JUMP: [u8; 2] = [0x02, 0x41];
 const MARK: [u8; 2] = [0x02, 0x45];
 
@@ -57,8 +54,9 @@ struct MopaPen {
 
 /// The controller counts each of these it runs. The count is how the end of
 /// a list is confirmed.
+pub(super) const COMPLETION_MARK: [u8; 4] = [0x02, 0x05, 4, 0];
 fn completion_mark() -> Vec<u8> {
-    vec![0x02, 0x05, 4, 0]
+    COMPLETION_MARK.to_vec()
 }
 
 /// Mode 3 carries the repetition period separately from the empty PWM record.
@@ -93,6 +91,7 @@ struct Encoder<'a, F> {
     setup: &'a ListSetup<'a>,
     emit: F,
     position: (f64, f64),
+    positioned: bool,
     jump_speed: Option<f64>,
     mark_speed: Option<f64>,
     laser_off_us: [u8; 2],
@@ -208,16 +207,16 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                     (self.emit)(fiber_repetition_rate(period_us)?);
                     pulses.resize(30, 0);
                 } else {
-                    let counts = |us: f64| {
-                        if !us.is_finite() || us < 0.0 {
-                            return Err("Invalid source pulse timing.".to_owned());
-                        }
-                        two_bytes((us * PULSE_COUNTS_PER_US) as i64, "pulse timing")
-                    };
+                    use crate::bsl::pulses::{sdk_high_ticks, sdk_period_ticks};
+                    let period = sdk_period_ticks(period_us);
+                    let high = sdk_high_ticks(pulse_length_us);
+                    if high == 0 || high > period || pulse_length_us > period_us {
+                        return Err("Invalid source pulse timing.".into());
+                    }
                     pulses.extend([1, 0, 0, 0]);
-                    pulses.extend(counts(period_us)?);
+                    pulses.extend(two_bytes(period.into(), "pulse timing")?);
                     pulses.extend([0; 6]);
-                    pulses.extend(counts(pulse_length_us)?);
+                    pulses.extend(two_bytes(high.into(), "pulse timing")?);
                     pulses.resize(30, 0);
                 }
                 (self.emit)(pulses);
@@ -282,12 +281,13 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 self.release_jump()?;
                 let speed = self.jump_speed.ok_or("The jump has no jump speed.")?;
                 let distance = self.distance_to(x_mm, y_mm)?;
-                // A jump to where the mirrors already are sends nothing.
-                if distance > 0.0 {
+                // A preceding stop or source change can leave the mirrors anywhere.
+                if !self.positioned || distance > 0.0 {
+                    self.positioned = true;
                     self.held_jump = Some(Move {
                         kind: JUMP,
                         // The library caps a long jump's time. It does not split it.
-                        microseconds: jump_duration_us(distance, speed),
+                        microseconds: jump_duration_us(distance, speed).max(1),
                         x_mm,
                         y_mm,
                     });
@@ -300,6 +300,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 let speed = self.mark_speed.ok_or("The mark has no marking speed.")?;
                 let distance = self.distance_to(x_mm, y_mm)?;
                 let (pieces, microseconds) = mark_timing(distance, speed)?;
+                self.positioned = true;
                 let (from_x, from_y) = self.position;
                 // Lens correction and timer limits can split one straight move.
                 // A corner delay at these internal points leaves stripes in fills.
@@ -340,6 +341,9 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
 
 /// Number of controller records for one straight move, with no delay between pieces.
 pub fn mark_pieces(distance: f64, speed: f64) -> Result<u32, String> {
+    if !distance.is_finite() || !speed.is_finite() || speed <= 0. || distance < 0. {
+        return Err("Invalid marking distance or speed.".into());
+    }
     let pieces = (distance / MARK_PIECE_MM)
         .max(distance / speed * 1e6 / MAX_MOVE_US)
         .ceil()
@@ -546,6 +550,7 @@ pub(super) fn encode_into_with_checkpoints(
         setup,
         emit,
         position: (0.0, 0.0),
+        positioned: false,
         jump_speed: None,
         mark_speed: None,
         // The library's own values until the list sets them.
@@ -571,9 +576,9 @@ pub(super) fn encode_into_with_checkpoints(
     }
     encoder.flush_pen()?;
     encoder.release_mark(true)?;
-    (encoder.emit)(completion_mark());
-    // The library sends a closing jump after the mark that ends the list.
+    // Never let the controller count completion before the final transfer.
     encoder.release_jump()?;
+    (encoder.emit)(completion_mark());
     Ok(())
 }
 
@@ -656,6 +661,21 @@ mod tests {
     }
 
     #[test]
+    fn diode_pwm_uses_the_same_rounded_clock_as_staging() {
+        let records = encode_with(
+            0,
+            None,
+            &[ListCall::NSetLaserPulses {
+                period_us: 1000.0 / 70.0,
+                pulse_length_us: 1.8 / 48.,
+                mopa_width_ns: 0,
+            }],
+        );
+        assert_eq!(&records[0][16..20], "02ae");
+        assert_eq!(&records[0][32..36], "0002");
+    }
+
+    #[test]
     fn a_standard_fiber_list_sets_rate_and_power_without_a_mopa_width() {
         let records = encode_with(
             5,
@@ -706,10 +726,8 @@ mod tests {
                 step("0245", 5000, 60, 30068, 32768),
                 // The last mark of the stroke: laser-off delay 250.
                 step("0245", 5000, 250, 30064, 32486),
-                // The mark that confirms the end, then the closing jump:
-                // 9.055 mm at 2000 mm/s, rounded down.
-                "02050400".to_owned(),
                 step("0241", 4527, 0, 32768, 32768),
+                "02050400".to_owned(),
             ]
         );
     }
@@ -755,6 +773,7 @@ mod tests {
     fn short_moves_keep_one_tick_and_coincident_jumps_stay_omitted() {
         // A minimum timer value must never turn a stationary mark into a dwell.
         assert!(mark_timing(0., 5000.).is_err());
+        assert!(mark_timing(f64::NAN, 5000.).is_err());
         let records = encode_with(
             0,
             None,
@@ -765,6 +784,7 @@ mod tests {
                 ListCall::NSetMarkSpeed {
                     mm_per_second: 5000.,
                 },
+                ListCall::NJumpAbs { x_mm: 0., y_mm: 0. },
                 ListCall::NJumpAbs { x_mm: 0., y_mm: 0. },
                 ListCall::NJumpAbs {
                     x_mm: 0.003,
@@ -781,6 +801,7 @@ mod tests {
         assert_eq!(
             records,
             [
+                step("0241", 1, 0, 32768, 32768),
                 step("0241", 1, 0, 32769, 32768),
                 "0a00080000000010".to_owned(),
                 step("0245", 1, 100, 32770, 32768),
@@ -1233,7 +1254,7 @@ mod tests {
         );
         assert_eq!(
             slow,
-            ["02050400".to_owned(), step("0241", 65_535, 0, 38768, 32768)]
+            [step("0241", 65_535, 0, 38768, 32768), "02050400".to_owned()]
         );
     }
 
@@ -1456,7 +1477,9 @@ mod tests {
             .collect();
         // One mark per planned checkpoint plus the final end-of-list mark.
         assert_eq!(mark_positions.len(), planned.len() + 1);
-        for &pos in &mark_positions {
+        assert_eq!(mark_positions.last(), Some(&(records.len() - 1)));
+        assert_eq!(&records[records.len() - 2][..2], &JUMP);
+        for &pos in &mark_positions[..planned.len()] {
             // Every completion mark follows a completed stroke with laser_off_us (120 = 0x0078).
             let prev = &records[pos - 1];
             assert_eq!(&prev[..2], &MARK);

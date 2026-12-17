@@ -78,7 +78,9 @@ pub fn bsl_fiber_period_ticks(frequency_khz: f64) -> u32 {
 
 /// A MOPA pulse must end before both the requested and encoded next pulse.
 pub fn bsl_mopa_width_fits(width_ns: u32, frequency_khz: f64) -> bool {
-    (1..=u32::from(u16::MAX)).contains(&width_ns)
+    frequency_khz.is_finite()
+        && frequency_khz > 0.
+        && (1..=u32::from(u16::MAX)).contains(&width_ns)
         && f64::from(width_ns) * frequency_khz < 1_000_000.0
         && u64::from(width_ns) * 48 < u64::from(bsl_fiber_period_ticks(frequency_khz)) * 1000
 }

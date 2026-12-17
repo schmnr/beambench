@@ -85,6 +85,8 @@ pub struct GalvoProgram {
     /// Interior points that bend a line without forming a corner. The outer
     /// index is the stroke and the inner index the point. Missing flags are false.
     pub smooth_points: Vec<Vec<bool>>,
+    /// Stroke ranges of individual grayscale rasters, before BSL power normalization.
+    pub grayscale_ranges: Vec<std::ops::Range<usize>>,
 }
 
 /// Hold still with the beam off before a stroke starts.
@@ -441,6 +443,10 @@ fn lower_plan(
                     points.push(points[0]);
                 }
                 if let Some(curves) = curves {
+                    points.dedup();
+                    if points.len() < 2 {
+                        continue;
+                    }
                     curves.flag(
                         &mut program,
                         &points,
@@ -553,6 +559,11 @@ fn lower_plan(
                         Ok(())
                     },
                 )?;
+                if grayscale && program.strokes.len() > first_stroke {
+                    program
+                        .grayscale_ranges
+                        .push(first_stroke..program.strokes.len());
+                }
                 if program.strokes.len() > first_stroke
                     && let Some(DepthPassTag {
                         pass,
@@ -2018,6 +2029,7 @@ mod tests {
             waits: Vec::new(),
             focus_step_problem: None,
             smooth_points: Vec::new(),
+            grayscale_ranges: Vec::new(),
             params: Vec::new(),
             strokes: vec![GalvoStroke {
                 kind: GalvoStrokeKind::Trace,

@@ -43,7 +43,8 @@ pub(super) fn read_with(
                     .filter(|name| !files.iter().any(|file| file.path == **name))
                     .map(|name| format!("not on the laser: {name}")),
             );
-            stage(data, &named_as_settings_say(files))
+            named_as_settings_say(files)
+                .and_then(|files| stage(data, &files))
                 .and_then(|root| read_folder(&root, &NativeReader))
                 .map(|mut draft| {
                     draft.findings.splice(0..0, listed.iter().cloned());
@@ -57,7 +58,7 @@ pub(super) fn read_with(
 
 /// The board keeps each lens table under a fixed name. Settings that name
 /// their table differently get a copy under that name, so setup finds it.
-fn named_as_settings_say(mut files: Vec<BoardFile>) -> Vec<BoardFile> {
+fn named_as_settings_say(mut files: Vec<BoardFile>) -> ServiceResult<Vec<BoardFile>> {
     for (settings, table) in [
         ("config/lcsparam.cfg", "lcsparam.cor"),
         ("config/lcsparam_red.cfg", "lcsparam_red.cor"),
@@ -78,7 +79,7 @@ fn named_as_settings_say(mut files: Vec<BoardFile>) -> Vec<BoardFile> {
             matches!(
                 Path::new(name).components().collect::<Vec<_>>().as_slice(),
                 [std::path::Component::Normal(_)]
-            ) && !files.iter().any(|file| file.path == *name)
+            )
         }) else {
             continue;
         };
@@ -87,10 +88,18 @@ fn named_as_settings_say(mut files: Vec<BoardFile>) -> Vec<BoardFile> {
             .find(|file| file.path == table)
             .map(|file| file.bytes.clone())
         {
-            files.push(BoardFile { path: named, bytes });
+            if let Some(known) = files.iter().find(|f| f.path.eq_ignore_ascii_case(&named)) {
+                if known.bytes != bytes {
+                    return Err(ServiceError::invalid_input(
+                        "Two different controller files share the same lens filename. Import the separate lens folders to verify each calibration.",
+                    ));
+                }
+            } else {
+                files.push(BoardFile { path: named, bytes });
+            }
         }
     }
-    files
+    Ok(files)
 }
 
 /// `error` with `first` in front of what it already noted.
@@ -197,6 +206,15 @@ mod tests {
 
     fn ctx() -> ServiceContext {
         ServiceContext::with_settings(AppSettings::default())
+    }
+
+    #[test]
+    fn different_calibrations_cannot_share_an_alias() {
+        let mut files = board();
+        files[3].bytes.push(1);
+        files[4] = file("config/lcsparam.cfg", settings_file(0, "blue/lens.cor"));
+        files[5] = file("config/lcsparam_red.cfg", settings_file(3, "red/LENS.cor"));
+        assert!(named_as_settings_say(files).is_err());
     }
 
     #[test]

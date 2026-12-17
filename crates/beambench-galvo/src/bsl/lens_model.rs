@@ -293,6 +293,45 @@ impl LensModel {
         })
     }
 
+    /// Sample a full table even when the active working area is smaller.
+    /// Align with the finest regular lattice and retain at least 64 cells.
+    pub fn sample(
+        &self,
+        setup: &super::calibration::CorrectionSetup,
+    ) -> Result<super::lens_map::LensMap, String> {
+        let finest = self
+            .table
+            .lattices
+            .iter()
+            .map(|l| l.n.saturating_sub(1))
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        let cells = super::lens_map::CELLS.div_ceil(finest) * finest;
+        let mut complete = true;
+        let mut map = super::lens_map::LensMap::sample_cells(
+            setup.grid_sha256.clone(),
+            setup.scanner,
+            setup.table_work_area_mm,
+            cells,
+            |x, y| {
+                self.counts(x, y).unwrap_or_else(|| {
+                    complete = false;
+                    (0, 0)
+                })
+            },
+        );
+        if !complete {
+            return Err("Beam Bench cannot work out this laser's lens correction yet: its table gives no position for part of the field.".into());
+        }
+        // Only cropped fields require a new version to distinguish older maps
+        // whose lattice spacing was calculated from the active area.
+        if setup.work_area_mm < setup.table_work_area_mm {
+            map.version = 2;
+        }
+        Ok(map)
+    }
+
     /// The controller counts for a requested position, or `None` where the
     /// table gives no position at all.
     pub fn counts(&self, x_mm: f64, y_mm: f64) -> Option<(u32, u32)> {
@@ -448,15 +487,10 @@ impl Lattice {
             }
         };
         let (px, py) = (clamp(x), clamp(y));
-        let cell = (span / (n - 1) as f64) as f32;
-        let along = |start: f32, end: f32, part: f32, keep_flat: bool| {
-            let step = end - start;
-            if keep_flat && step == 0.0 {
-                start
-            } else {
-                step * part / cell + start
-            }
-        };
+        // The active field can be a crop of the correction table. Interpolate
+        // over the actual ideal coordinates of each edge, never the crop size.
+        let along =
+            |start: f32, end: f32, part: f32, cell: f32| (end - start) * part / cell + start;
         for i in 1..n {
             for j in 1..n {
                 let a = self.points[(i - 1) * n + j - 1];
@@ -471,20 +505,20 @@ impl Lattice {
                 let y_left = (py - a[1]).abs();
                 let y_right = (py - b[1]).abs();
                 let top = (
-                    along(a[2], b[2], x_top, false),
-                    along(a[3], b[3], x_top, true),
+                    along(a[2], b[2], x_top, (b[0] - a[0]).abs()),
+                    along(a[3], b[3], x_top, (b[0] - a[0]).abs()),
                 );
                 let bottom = (
-                    along(c[2], d[2], x_bottom, false),
-                    along(c[3], d[3], x_bottom, true),
+                    along(c[2], d[2], x_bottom, (d[0] - c[0]).abs()),
+                    along(c[3], d[3], x_bottom, (d[0] - c[0]).abs()),
                 );
                 let left = (
-                    along(a[2], c[2], y_left, true),
-                    along(a[3], c[3], y_left, false),
+                    along(a[2], c[2], y_left, (c[1] - a[1]).abs()),
+                    along(a[3], c[3], y_left, (c[1] - a[1]).abs()),
                 );
                 let right = (
-                    along(b[2], d[2], y_right, true),
-                    along(b[3], d[3], y_right, false),
+                    along(b[2], d[2], y_right, (d[1] - b[1]).abs()),
+                    along(b[3], d[3], y_right, (d[1] - b[1]).abs()),
                 );
                 let (cx, cy) = cross(line(top, bottom), line(left, right));
                 let t = top.0 - px;
@@ -689,6 +723,21 @@ mod tests {
                 (10043, 36313)
             ]
         );
+    }
+
+    #[test]
+    fn cropping_the_work_area_does_not_rescale_lattice_cells() {
+        let table = CorrectionTable::parse(&made_up([0, 0, 1], b'4', true)).unwrap();
+        let original = LensModel::new(&table, &settings()).unwrap();
+        let mut cropped = settings();
+        cropped.work_size = Pair { x: 110., y: 110. };
+        let small = LensModel::new(&table, &cropped).unwrap();
+        for y in [-34., 0., 21.24, 21.25, 21.26] {
+            for x in -500..=500 {
+                let x = f64::from(x) / 10.;
+                assert_eq!(original.counts(x, y), small.counts(x, y));
+            }
+        }
     }
 
     #[test]

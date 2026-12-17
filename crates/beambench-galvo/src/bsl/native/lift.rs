@@ -6,6 +6,7 @@
 //! lift on axis 1, and steps large enough for the acceleration the record
 //! names.
 use super::{Controller, FRAME, LIST_TRAILER, check_byte, confirm_idle, list_transfers};
+use crate::bsl::cover::DoorInput;
 use crate::bsl::sdk::{AxisCounter, AxisReadback, ListState};
 use std::time::Duration;
 
@@ -149,6 +150,43 @@ fn move_record(pulses: i32) -> Vec<u8> {
     record
 }
 
+#[derive(Debug, thiserror::Error)]
+pub(super) enum MoveError {
+    #[error("Focus lift step interrupted.")]
+    Cancelled,
+    #[error("{0}")]
+    Fault(String),
+}
+
+impl From<String> for MoveError {
+    fn from(error: String) -> Self {
+        Self::Fault(error)
+    }
+}
+
+impl From<&str> for MoveError {
+    fn from(error: &str) -> Self {
+        Self::Fault(error.into())
+    }
+}
+
+fn check_cover(controller: &mut impl Controller, cover: &DoorInput) -> Result<(), String> {
+    super::job::same_board(controller, cover)?;
+    super::job::door(cover, controller.status()?.inputs)
+}
+
+fn stop_lift(controller: &mut impl LiftController) -> Result<crate::bsl::sdk::BoardStatus, String> {
+    controller.stop()?;
+    let board = confirm_idle(controller)?;
+    for _ in 0..super::IDLE_READS {
+        if controller.axes()?.lift_stopped()? {
+            return Ok(board);
+        }
+        controller.pause(Duration::from_millis(10));
+    }
+    Err("The lift did not confirm it stopped.".into())
+}
+
 /// Move the lift by `pulses` and confirm the step on its counter. The list
 /// holds the one move and nothing else, and laser output is switched off
 /// before and after it.
@@ -156,8 +194,9 @@ pub(super) fn step(
     controller: &mut impl LiftController,
     index: u8,
     pulses: i32,
+    cover: &DoorInput,
     cancelled: &dyn Fn() -> bool,
-) -> Result<AxisReadback, String> {
+) -> Result<AxisReadback, MoveError> {
     if index != LIFT_AXIS {
         return Err("From this computer Beam Bench can only move a lift on axis 1.".into());
     }
@@ -169,6 +208,7 @@ pub(super) fn step(
         return Err("A lift step this small cannot be sent from this computer yet.".into());
     }
     idle(controller)?;
+    check_cover(controller, cover)?;
     let before = controller.axes()?;
     if !before.lift_stopped()? {
         return Err("The lift is moving.".into());
@@ -177,9 +217,9 @@ pub(super) fn step(
     let target = before.positions[lift]
         .checked_add_signed(pulses)
         .ok_or("Focus lift position would overflow its counter.")?;
-    let interrupted = || -> Result<(), String> {
+    let interrupted = || -> Result<(), MoveError> {
         if cancelled() {
-            Err("Focus lift step interrupted.".into())
+            Err(MoveError::Cancelled)
         } else {
             Ok(())
         }
@@ -190,13 +230,16 @@ pub(super) fn step(
     let started = controller.elapsed();
     // Time for the step at full speed, both ramps and a margin.
     let timeout = Duration::from_millis(u64::from(size) * 1000 / u64::from(RUN_SPEED) + 2000);
-    let mut run = || -> Result<AxisReply, String> {
+    let mut run = || -> Result<AxisReply, MoveError> {
+        check_cover(controller, cover)?;
         interrupted()?;
         controller.allow_run()?;
         for transfer in &transfers {
+            interrupted()?;
             controller.send_list(transfer)?;
         }
         loop {
+            check_cover(controller, cover)?;
             interrupted()?;
             let now = controller.axes()?;
             if now.positions[1 - lift] != before.positions[1 - lift] {
@@ -213,12 +256,12 @@ pub(super) fn step(
     };
     let run = run();
     // Every ending sends Stop, which also switches laser output off.
-    let stopped = controller.stop().and_then(|()| confirm_idle(controller));
+    let stopped = stop_lift(controller);
     match (run, stopped) {
-        (Ok(reply), Ok(board)) => reply.readback(Some(index), board),
-        (Ok(_), Err(stop)) => Err(format!("Lift stop unconfirmed: {stop}")),
+        (Ok(reply), Ok(board)) => reply.readback(Some(index), board).map_err(Into::into),
+        (Ok(_), Err(stop)) => Err(format!("Lift stop unconfirmed: {stop}").into()),
         (Err(error), Ok(_)) => Err(error),
-        (Err(error), Err(stop)) => Err(format!("{error} Lift stop unconfirmed: {stop}")),
+        (Err(error), Err(stop)) => Err(format!("{error} Lift stop unconfirmed: {stop}").into()),
     }
 }
 
@@ -241,8 +284,9 @@ pub(super) fn position(controller: &mut impl LiftController) -> Result<u32, Stri
 pub(super) fn move_to(
     controller: &mut impl LiftController,
     target: u32,
+    cover: &DoorInput,
     cancelled: &dyn Fn() -> bool,
-) -> Result<i32, String> {
+) -> Result<i32, MoveError> {
     loop {
         let now = position(controller)?;
         let left = i32::try_from(i64::from(target) - i64::from(now))
@@ -253,7 +297,7 @@ pub(super) fn move_to(
         }
         let steps = size.div_ceil(LARGEST_STEP);
         let pulses = (size / steps) as i32 * left.signum();
-        step(controller, LIFT_AXIS, pulses, cancelled)?;
+        step(controller, LIFT_AXIS, pulses, cover, cancelled)?;
     }
 }
 
@@ -261,12 +305,13 @@ pub(super) fn move_to(
 pub(super) fn move_by(
     controller: &mut impl LiftController,
     pulses: i32,
+    cover: &DoorInput,
     cancelled: &dyn Fn() -> bool,
-) -> Result<i32, String> {
+) -> Result<i32, MoveError> {
     let target = position(controller)?
         .checked_add_signed(pulses)
         .ok_or("Focus lift position would overflow its counter.")?;
-    move_to(controller, target, cancelled)
+    move_to(controller, target, cover, cancelled)
 }
 
 #[cfg(test)]
@@ -274,6 +319,10 @@ mod tests {
     use super::super::StatusReply;
     use super::*;
     use std::cell::Cell;
+
+    fn cover() -> DoorInput {
+        DoorInput::from_alarm(&"a".repeat(64), 0, false).unwrap()
+    }
 
     fn hex(bytes: &[u8]) -> String {
         bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -299,6 +348,8 @@ mod tests {
         allowed: bool,
         clock: Duration,
         stuck: bool,
+        open_at: Option<Duration>,
+        coasting: usize,
         flags: Option<(u8, u8)>,
     }
 
@@ -311,6 +362,8 @@ mod tests {
                 allowed: false,
                 clock: Duration::ZERO,
                 stuck: false,
+                open_at: None,
+                coasting: 0,
                 flags: None,
             }
         }
@@ -322,7 +375,11 @@ mod tests {
                 ready: true,
                 activity: 1,
                 free_4k_blocks: 255,
-                inputs: u32::MAX,
+                inputs: if self.open_at.is_some_and(|t| self.clock >= t) {
+                    0
+                } else {
+                    u32::MAX
+                },
                 outputs: 1,
                 mark_count: 0,
             })
@@ -355,7 +412,7 @@ mod tests {
             unreachable!()
         }
         fn fingerprint(&mut self) -> Result<String, String> {
-            unreachable!()
+            Ok("a".repeat(64))
         }
         fn elapsed(&self) -> Duration {
             self.clock
@@ -368,7 +425,11 @@ mod tests {
     impl LiftController for Board {
         fn axes(&mut self) -> Result<AxisReply, String> {
             let now = self.positions[1];
-            let moving = now != self.target;
+            let coasting = !self.allowed && self.clock > Duration::ZERO && self.coasting > 0;
+            if coasting {
+                self.coasting -= 1;
+            }
+            let moving = now != self.target || coasting;
             self.positions[1] = if self.target > now {
                 now + (self.target - now).min(160)
             } else {
@@ -397,7 +458,7 @@ mod tests {
             ),
         ] {
             let mut board = Board::new();
-            let after = step(&mut board, 1, pulses, &|| false).unwrap();
+            let after = step(&mut board, 1, pulses, &cover(), &|| false).unwrap();
             assert_eq!(board.log, ["stop", "run", transfer, "stop"]);
             assert_eq!(after.axes[1].pulses_from_sdk_default, i64::from(pulses));
             assert_eq!(after.axes[0].pulses_from_sdk_default, 0);
@@ -410,12 +471,27 @@ mod tests {
     fn a_step_that_the_counter_does_not_confirm_is_an_error_and_ends_with_stop() {
         let mut board = Board::new();
         board.stuck = true;
-        let error = step(&mut board, 1, 3200, &|| false).unwrap_err();
+        let error = step(&mut board, 1, 3200, &cover(), &|| false).unwrap_err();
         assert_eq!(
-            error,
+            error.to_string(),
             "Focus lift counter did not confirm the requested step."
         );
         assert_eq!(board.log.last().unwrap(), "stop");
+    }
+
+    #[test]
+    fn a_door_trip_stops_the_lift_and_waits_for_the_axis_to_settle() {
+        let mut board = Board::new();
+        board.open_at = Some(Duration::from_millis(20));
+        board.coasting = 3;
+        let result = step(&mut board, 1, 6400, &cover(), &|| false);
+        assert!(matches!(result, Err(MoveError::Fault(e)) if e.contains("blocking level")));
+        assert_eq!(board.coasting, 0);
+        assert_eq!(board.log.last().unwrap(), "stop");
+        assert!(board.positions[1] < 0x4000_0000 + 6400);
+        let before = board.log.len();
+        assert!(step(&mut board, 1, 640, &cover(), &|| false).is_err());
+        assert_eq!(board.log.len(), before);
     }
 
     #[test]
@@ -424,10 +500,10 @@ mod tests {
         let reads = Cell::new(0);
         let cancelled = || {
             reads.set(reads.get() + 1);
-            reads.get() > 3
+            reads.get() > 4
         };
-        let error = step(&mut board, 1, 6400, &cancelled).unwrap_err();
-        assert_eq!(error, "Focus lift step interrupted.");
+        let error = step(&mut board, 1, 6400, &cover(), &cancelled).unwrap_err();
+        assert!(matches!(error, MoveError::Cancelled));
         assert_eq!(board.log.last().unwrap(), "stop");
         // The lift stayed where Stop found it.
         assert_ne!(board.positions[1], 0x4000_0000 + 6400);
@@ -462,7 +538,7 @@ mod tests {
             (64000, vec![6400; 10]),
         ] {
             let mut board = Board::new();
-            let left = move_by(&mut board, pulses, &|| false).unwrap();
+            let left = move_by(&mut board, pulses, &cover(), &|| false).unwrap();
             assert_eq!(steps(&board), expected, "{pulses}");
             assert_eq!(left, 0);
             assert_eq!(
@@ -481,7 +557,10 @@ mod tests {
     fn a_distance_too_small_to_send_is_left_and_reported() {
         for pulses in [0, 399, -399] {
             let mut board = Board::new();
-            assert_eq!(move_by(&mut board, pulses, &|| false).unwrap(), pulses);
+            assert_eq!(
+                move_by(&mut board, pulses, &cover(), &|| false).unwrap(),
+                pulses
+            );
             assert!(board.log.is_empty());
         }
         // A move that was stopped part way is finished from where it is.
@@ -489,12 +568,12 @@ mod tests {
         let reads = Cell::new(0);
         let stopped = || {
             reads.set(reads.get() + 1);
-            reads.get() > 3
+            reads.get() > 4
         };
-        assert!(move_by(&mut board, 6400, &stopped).is_err());
+        assert!(move_by(&mut board, 6400, &cover(), &stopped).is_err());
         let moved = board.positions[1] - 0x4000_0000;
         assert!(moved > 0 && moved < 6400, "{moved}");
-        let left = move_to(&mut board, 0x4000_0000, &|| false).unwrap();
+        let left = move_to(&mut board, 0x4000_0000, &cover(), &|| false).unwrap();
         assert!(left.unsigned_abs() < SMALLEST_STEP);
         assert_eq!(i64::from(board.positions[1]) + i64::from(left), 0x4000_0000);
     }
@@ -503,13 +582,13 @@ mod tests {
     fn what_was_never_recorded_is_refused_before_anything_is_sent() {
         for (index, pulses) in [(0, 3200), (1, 399), (1, -32), (1, 6401), (2, 640)] {
             let mut board = Board::new();
-            assert!(step(&mut board, index, pulses, &|| false).is_err());
+            assert!(step(&mut board, index, pulses, &cover(), &|| false).is_err());
             assert!(board.log.is_empty());
         }
         let mut board = Board::new();
         board.flags = Some((0xc6, 0x02));
-        let error = step(&mut board, 1, 640, &|| false).unwrap_err();
-        assert!(error.contains("does not know yet"), "{error}");
+        let error = step(&mut board, 1, 640, &cover(), &|| false).unwrap_err();
+        assert!(error.to_string().contains("does not know yet"), "{error}");
         assert!(board.log.is_empty());
         assert!(read(&mut board, Some(1)).is_err());
     }

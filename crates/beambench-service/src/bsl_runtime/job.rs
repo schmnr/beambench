@@ -197,7 +197,7 @@ impl BslStatusSession {
                         },
                         &|| lift_left.load(Ordering::Acquire),
                         &lift_returning,
-                        &|pulses, cancelled| sdk::move_lift_at(&port, pulses, cancelled),
+                        &|pulses, cancelled| sdk::move_lift_at(&port, pulses, &cover, cancelled),
                         &emit,
                     );
                 }

@@ -61,22 +61,7 @@ pub(super) fn native_lens_map(
         );
     }
     let model = LensModel::new(&CorrectionTable::parse(&bytes)?, &settings)?;
-    let mut complete = true;
-    let map = LensMap::sample(
-        table.grid_sha256.clone(),
-        table.scanner,
-        table.table_work_area_mm,
-        |x, y| {
-            model.counts(x, y).unwrap_or_else(|| {
-                complete = false;
-                (0, 0)
-            })
-        },
-    );
-    if !complete {
-        return Err("Beam Bench cannot work out this laser's lens correction yet: its table gives no position for part of the field.".into());
-    }
-    Ok(map)
+    model.sample(table)
 }
 
 #[cfg(test)]

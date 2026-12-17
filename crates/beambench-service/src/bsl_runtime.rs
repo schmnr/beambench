@@ -259,10 +259,12 @@ pub fn step_lift(
         ctx.shutting_down.load(Ordering::Acquire)
             || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
     };
+    let (_, cover) = session.cover_preflight(&profile)?;
     sdk::step_lift_at(
         &session.port_path,
         index,
         if up { up_step } else { -up_step },
+        &cover,
         &cancelled,
     )
     .map_err(ServiceError::machine)

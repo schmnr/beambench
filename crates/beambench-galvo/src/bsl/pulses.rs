@@ -43,6 +43,9 @@ impl MopaPowerCurve {
     /// GLASER 2.0.65 uses only the high byte. A zero request must remain
     /// off even when the saved curve starts above zero.
     pub fn level(self, percent: u8) -> u8 {
+        if percent > 100 {
+            return 0;
+        }
         let p = u16::from(percent);
         let doubled = match (self, percent) {
             (Self::HalfSlopeBelow20, 1..=19) => 20 + p,
@@ -108,9 +111,14 @@ impl ControllerPower {
             return None;
         }
         let high_us = f64::from(period_us) * (f64::from(mapped) / 100.0);
+        if !(0.0..=100.).contains(&mapped) {
+            return None;
+        }
+        let period_ticks = (48_000.0 / f64::from(frequency)).round() as u32;
+        let high_ticks = (48.0 * high_us).round() as u32;
         Some(Self::DiodePwm {
-            period_ticks: (48_000.0 / f64::from(frequency)).round() as u32,
-            high_ticks: (48.0 * high_us).round() as u32,
+            period_ticks,
+            high_ticks: high_ticks.min(period_ticks),
         })
     }
 
@@ -150,12 +158,12 @@ pub struct Lcs2PwmTiming {
 
 // The SDK stores a float frequency derived from a float period in its list.
 // Executor7 converts that frequency and the stored float high time to 48 MHz ticks.
-fn sdk_period_ticks(period_us: f64) -> u32 {
+pub(super) fn sdk_period_ticks(period_us: f64) -> u32 {
     let frequency_khz = (1000.0 / f64::from(period_us as f32)) as f32;
     (48_000.0 / f64::from(frequency_khz)).round() as u32
 }
 
-fn sdk_high_ticks(high_us: f64) -> u32 {
+pub(super) fn sdk_high_ticks(high_us: f64) -> u32 {
     (48.0 * f64::from(high_us as f32)).round() as u32
 }
 
@@ -412,7 +420,7 @@ mod tests {
             (30., 60., 1600, 960, 1600, 960, true),
             (199.58420041407152, 15., 241, 36, 240, 36, true),
             (190.09901065385748, 60., 252, 151, 252, 152, true),
-            (198.7577647981688, 100., 241, 242, 241, 242, false),
+            (198.7577647981688, 100., 241, 241, 241, 242, true),
             (200., 0.4, 240, 1, 240, 1, false), // 0.020 µs is below the SDK minimum.
             (200., 0.42, 240, 1, 240, 1, true),
             (200., 0., 240, 0, 240, 0, false),

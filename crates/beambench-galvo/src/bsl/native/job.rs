@@ -69,6 +69,8 @@ pub(super) struct Job<'a> {
     /// Where the focus lift stands, in pulses from where it stood when the
     /// job started, after every move the job made or tried.
     pub on_lift: &'a dyn Fn(i32),
+    /// Set before enabling a fiber list and cleared only by confirmed shutdown.
+    pub needs_shutdown: &'a Cell<bool>,
     /// Set when the job ended because the lift did not do as asked. That
     /// happens between two lists, with laser output off.
     pub lift_fault: &'a Cell<bool>,
@@ -104,6 +106,8 @@ struct EncodedGroup {
     checkpoints: Vec<MarkCheckpoint>,
     instructions: usize,
     transfers: Vec<Vec<u8>>,
+    /// Cumulative number of hardware marks through each USB transfer.
+    sent_marks: Vec<usize>,
 }
 
 pub(super) fn encode(
@@ -127,14 +131,28 @@ pub(super) fn encode(
             };
             let progress_indices = records::plan_progress_checkpoints(group.calls);
             let mut transfers = super::ListTransfers::default();
+            let mut sent_marks = Vec::new();
+            let mut count = 0;
             records::encode_into_with_checkpoints(
                 group.calls,
                 &setup,
                 &progress_indices,
-                |record| transfers.push(&record),
+                |record| {
+                    transfers.push(&record);
+                    if sent_marks.len() < transfers.0.len() {
+                        sent_marks.push(count);
+                    }
+                    if record == records::COMPLETION_MARK {
+                        count += 1;
+                        *sent_marks.last_mut().unwrap() = count;
+                    }
+                },
             )
             .map_err(|error| format!("Group {}: {error}", index + 1))?;
             let (checkpoints, passes) = group_checkpoints(group.calls, &progress_indices);
+            if count != checkpoints.len()+1 {
+                return Err("The encoded list disagrees with its progress checkpoints.".to_owned());
+            }
             Ok(EncodedGroup {
                 lift_pulses: group.lift_pulses,
                 source: group.source,
@@ -142,6 +160,7 @@ pub(super) fn encode(
                 checkpoints,
                 instructions: group.calls.len(),
                 transfers: transfers.finish(),
+                sent_marks,
             })
         })
         .collect::<Result<_, String>>()?;
@@ -160,7 +179,10 @@ fn idle(controller: &mut impl Controller) -> Result<StatusReply, String> {
     }
 }
 
-fn same_board(controller: &mut impl Controller, cover: &DoorInput) -> Result<(), String> {
+pub(super) fn same_board(
+    controller: &mut impl Controller,
+    cover: &DoorInput,
+) -> Result<(), String> {
     if controller.fingerprint()? == cover.controller_fingerprint() {
         Ok(())
     } else {
@@ -168,7 +190,7 @@ fn same_board(controller: &mut impl Controller, cover: &DoorInput) -> Result<(),
     }
 }
 
-fn door(cover: &DoorInput, inputs: u32) -> Result<(), String> {
+pub(super) fn door(cover: &DoorInput, inputs: u32) -> Result<(), String> {
     if cover.matches_input(inputs) {
         Ok(())
     } else {
@@ -189,7 +211,7 @@ fn stop(controller: &mut impl Controller) -> Result<(), String> {
 /// the mark that confirms it ran.
 pub(super) fn oscillator_shutdown(controller: &mut impl Controller) -> Result<(), String> {
     controller.stop()?;
-    let expected = idle(controller)?.mark_count.wrapping_add(1);
+    let expected = super::idle_reply(controller)?.mark_count.wrapping_add(1);
     let started = controller.elapsed();
     let run = (|| {
         controller.allow_run()?;
@@ -358,7 +380,7 @@ fn run_group(
     let needed = marks + 1;
     let expected = selected.mark_count.wrapping_add(needed as u8);
     let mut last_count = selected.mark_count;
-    let mut counted = 0;
+    let counted = Cell::new(0usize);
     let mut reported = 0;
     let mut reported_passes = 0;
     if (job.cancelled)() {
@@ -390,9 +412,9 @@ fn run_group(
                 }
                 _ => {}
             }
-            counted += usize::from(reply.mark_count.wrapping_sub(last_count));
+            counted.set(counted.get() + usize::from(reply.mark_count.wrapping_sub(last_count)));
             last_count = reply.mark_count;
-            let reached = counted.min(marks);
+            let reached = counted.get().min(marks);
             if reached > reported {
                 reported = reached;
                 let checkpoint = group.checkpoints[reached - 1];
@@ -402,7 +424,7 @@ fn run_group(
                     (job.on_pass)(passes_before + checkpoint.passes);
                 }
             }
-            Ok(reply.ready && counted == needed)
+            Ok(reply.ready && counted.get() == needed)
         };
         // Time spent paused does not count towards the list's time limit.
         let mut paused = Duration::ZERO;
@@ -430,10 +452,14 @@ fn run_group(
             || Err("The laser reported the list finished before all of it was sent.".into());
         // A pause asked for before the list starts holds it back unsent.
         pause_point!(false, early());
+        job.needs_shutdown.set(job.encoded.fiber);
         controller.allow_run()?;
         for (sent, transfer) in group.transfers.iter().enumerate() {
             pause_point!(sent > 0, early());
-            if sent % TRANSFERS_PER_CHECK == 0 {
+            // Even a pause or a burst of tiny passes cannot wrap the byte
+            // counter between observations. One transfer holds at most 124 marks.
+            let room = || group.sent_marks[sent] <= counted.get() + usize::from(u8::MAX);
+            if sent % TRANSFERS_PER_CHECK == 0 || !room() {
                 loop {
                     if (job.cancelled)() {
                         return Ok(false);
@@ -443,7 +469,7 @@ fn run_group(
                     if observe(reply)? {
                         return early();
                     }
-                    if reply.free_4k_blocks >= LOW_BLOCKS {
+                    if room() && reply.free_4k_blocks >= LOW_BLOCKS {
                         break;
                     }
                     if let Some(error) = timed_out(controller.elapsed(), paused) {
@@ -498,6 +524,9 @@ fn run_group(
     } else {
         Ok(())
     };
+    if fiber_off.is_ok() {
+        job.needs_shutdown.set(false);
+    }
     let finished = match (run, stopped, fiber_off) {
         (Ok(finished), Ok(()), Ok(())) => finished,
         (Ok(_), Err(stop), Ok(())) => return Err(format!("Stop unconfirmed: {stop}")),
@@ -588,22 +617,21 @@ fn lift_to(
         let target = start
             .checked_add_signed(offset)
             .ok_or("Focus lift position would overflow its counter.")?;
-        lift::move_to(controller, target, job.cancelled)
+        lift::move_to(controller, target, job.cover, job.cancelled)
     })();
     // Where the lift is now, whatever became of the move.
     let at = lift::position(controller);
     if let Ok(at) = at {
         (job.on_lift)((i64::from(at) - i64::from(start)) as i32);
     }
-    match moved {
-        Ok(_) => Ok(true),
-        // The lift is at rest and the controller idle.
-        Err(_) if (job.cancelled)() && at.is_ok() => Ok(false),
-        Err(error) => {
-            job.lift_fault.set(true);
-            Err(format!("{LIFT_FAILED} {error}"))
-        }
-    }
+    let error = match (moved, at) {
+        (Ok(0), Ok(actual)) if start.checked_add_signed(offset) == Some(actual) => return Ok(true),
+        (Err(lift::MoveError::Cancelled), Ok(_)) => return Ok(false),
+        (Err(lift::MoveError::Fault(error)), _) | (_, Err(error)) => error,
+        _ => "The lift did not reach the requested focus height.".to_owned(),
+    };
+    job.lift_fault.set(true);
+    Err(format!("{LIFT_FAILED} {error}"))
 }
 
 pub(super) fn run_job(
@@ -996,6 +1024,7 @@ mod tests {
         /// Every lift position the job reported, in order.
         lifts: Vec<i32>,
         lift_fault: bool,
+        needs_shutdown: bool,
     }
 
     /// A diode list of `passes` sliced depth passes, each a mark of
@@ -1137,6 +1166,7 @@ mod tests {
             .collect();
         let lifted = RefCell::new(Vec::new());
         let lift_fault = Cell::new(false);
+        let needs_shutdown = Cell::new(false);
         let busy = Cell::new(0);
         let instructions = RefCell::new(Vec::new());
         let passes = RefCell::new(Vec::new());
@@ -1154,6 +1184,7 @@ mod tests {
                     on_progress: &|count| instructions.borrow_mut().push(count),
                     on_pass: &|count| passes.borrow_mut().push(count),
                     on_lift: &|at| lifted.borrow_mut().push(at),
+                    needs_shutdown: &needs_shutdown,
                     lift_fault: &lift_fault,
                 },
             )
@@ -1165,6 +1196,7 @@ mod tests {
             passes: passes.into_inner(),
             lifts: lifted.into_inner(),
             lift_fault: lift_fault.get(),
+            needs_shutdown: needs_shutdown.get(),
         }
     }
 
@@ -1393,6 +1425,34 @@ mod tests {
     }
 
     #[test]
+    fn a_burst_of_pass_markers_cannot_wrap_between_status_reads() {
+        let mut calls = depth_list(1, 0.1);
+        let i = calls
+            .iter()
+            .position(|c| matches!(c, ListCall::PassStart { .. }))
+            .unwrap();
+        calls.splice(
+            i..=i,
+            (1..=700).map(|pass| ListCall::PassStart {
+                pass,
+                total: 700,
+                round: None,
+            }),
+        );
+        let mut board = Board::new();
+        let result = run_calls(
+            &mut board,
+            source(GalvoSourceKind::Diode),
+            &calls,
+            1,
+            &door_on_input_8(),
+            &|| false,
+        );
+        assert_eq!(result.result, Ok(JobRun::Completed));
+        assert_eq!(result.passes.last(), Some(&700));
+    }
+
+    #[test]
     fn a_job_with_more_passes_than_the_mark_counter_holds_completes() {
         let mut board = Board::new();
         // A 1 ms mark per pass. The counter wraps past 255 on the way.
@@ -1617,6 +1677,20 @@ mod tests {
     }
 
     #[test]
+    fn an_unreachable_substep_never_starts_the_next_marking_list() {
+        let mut board = Board::new();
+        let failed = lifted(&mut board, false, &[0, 120], &|| false);
+        assert!(
+            failed
+                .result
+                .unwrap_err()
+                .contains("requested focus height")
+        );
+        assert!(failed.lift_fault);
+        assert_eq!(failed.instructions.len(), 1);
+    }
+
+    #[test]
     fn a_lift_that_does_not_move_ends_the_job_with_the_laser_off() {
         for fiber in [false, true] {
             let mut board = Board::new();
@@ -1691,6 +1765,7 @@ mod tests {
                 on_progress: &|_| moving.set(true),
                 on_pass: &|_| {},
                 on_lift: &|at| lift.set(LIFT_START.checked_add_signed(at).unwrap()),
+                needs_shutdown: &Cell::new(false),
                 lift_fault: &fault,
             },
         );
@@ -1765,6 +1840,22 @@ mod tests {
             ))
         );
         assert!(untouched.log.is_empty());
+    }
+
+    #[test]
+    fn fiber_shutdown_is_tracked_independently_of_the_job_result() {
+        let mut board = Board::new();
+        board.door_opens_at = Some(Duration::from_millis(100));
+        let tripped = run(&mut board, true, 1, &door_on_input_8(), &|| false);
+        assert!(tripped.result.unwrap_err().contains("Cover input"));
+        assert!(!tripped.needs_shutdown);
+        assert_eq!(board.oscillator_states.last(), Some(&0));
+
+        let mut board = Board::new();
+        board.lose_marks = true;
+        let lost = run(&mut board, true, 1, &door_on_input_8(), &|| false);
+        assert!(lost.result.unwrap_err().contains("shutdown unconfirmed"));
+        assert!(lost.needs_shutdown);
     }
 
     #[test]
