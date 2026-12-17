@@ -49,10 +49,7 @@ impl BslJobPlan {
     /// the time, so a figure from travel alone runs far short.
     pub(super) fn estimated_secs(&self) -> f64 {
         use BslJobStep::*;
-        let travel = |from: Point2D, to: Point2D, mm_per_second: f64| {
-            let micros = from.distance_to(&to) / mm_per_second * 1.0e6;
-            if micros.is_finite() { micros } else { 0.0 }
-        };
+        use beambench_galvo::bsl::native::{jump_duration_us, mark_timing};
         let mut micros = 0.0;
         for group in &self.groups {
             // As when the list is prepared, the first approach is from field center.
@@ -60,6 +57,7 @@ impl BslJobPlan {
             let (mut jump_speed, mut mark_speed) = (0.0, 0.0);
             let (mut on, mut off, mut polygon) = (0.0, 0.0, 0.0);
             let mut marking = false;
+            let mut smooth_end = false;
             for op in &group.operations {
                 // A new pen or pass finishes the held mark using its old delays.
                 if marking && matches!(op, RequireSourceSettings { .. } | PassStart { .. }) {
@@ -81,15 +79,24 @@ impl BslJobPlan {
                             micros += off;
                         }
                         let to = Point2D::new(x_mm, y_mm);
-                        micros += travel(at, to, jump_speed);
+                        micros += f64::from(jump_duration_us(at.distance_to(&to), jump_speed));
                         at = to;
                     }
                     LongDelay { microseconds } => micros += f64::from(microseconds),
-                    MarkAbsolute { x_mm, y_mm } => {
-                        micros += if marking { polygon } else { on };
+                    MarkAbsolute { x_mm, y_mm, smooth } => {
+                        micros += if !marking {
+                            on
+                        } else if smooth_end {
+                            0.0
+                        } else {
+                            polygon
+                        };
+                        smooth_end = smooth;
                         marking = true;
                         let to = Point2D::new(x_mm, y_mm);
-                        micros += travel(at, to, mark_speed);
+                        if let Ok((pieces, us)) = mark_timing(at.distance_to(&to), mark_speed) {
+                            micros += f64::from(pieces) * f64::from(us);
+                        }
                         at = to;
                     }
                     BeginList | RequireSourceSettings { .. } | PassStart { .. } | EndList => {}
@@ -322,6 +329,9 @@ pub enum BslJobStep {
     MarkAbsolute {
         x_mm: f64,
         y_mm: f64,
+        /// Pass through this endpoint without settling if the stroke continues.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        smooth: bool,
     },
     /// A sliced depth pass starts here. Sent as a mark the controller counts.
     PassStart {
@@ -601,6 +611,7 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
         let mut operations = Vec::with_capacity(length);
         operations.push(BeginList);
         let mut points = g.list.destinations();
+        let mut smooth_points = g.smooth.as_slice();
         let mut active = None;
         let mut previous = None;
         for stroke in &g.strokes {
@@ -730,10 +741,18 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             append_wait(&mut operations, stroke.wait_before_s, &mut remaining)?;
             operations.extend(pass_start);
             previous = stroke_points.last().copied();
-            operations.extend(stroke_points[1..].iter().map(|p| MarkAbsolute {
-                x_mm: p.x,
-                y_mm: p.y,
-            }));
+            let (flags, rest) = smooth_points.split_at(stroke.count);
+            smooth_points = rest;
+            operations.extend(
+                stroke_points[1..]
+                    .iter()
+                    .zip(&flags[1..])
+                    .map(|(p, &smooth)| MarkAbsolute {
+                        x_mm: p.x,
+                        y_mm: p.y,
+                        smooth,
+                    }),
+            );
         }
         // MirrorList guarantees the last destination is the park at field center.
         let last = g
@@ -958,7 +977,7 @@ mod tests {
     }
 
     #[test]
-    fn a_material_test_is_one_fiber_group_with_a_setting_per_square() {
+    fn a_material_test_is_one_fiber_group_across_the_mopa_frequency_range() {
         use beambench_core::{
             MaterialTestAxis, MaterialTestAxisParam, MaterialTestSettings, QualityTestRequest,
         };
@@ -969,12 +988,13 @@ mod tests {
             close_us: 0,
             leak_type: Some(0),
         });
+        profile.galvo.as_mut().unwrap().sources[0].frequency_khz_max = 4000.;
         let mut settings = MaterialTestSettings {
             x_axis: MaterialTestAxis {
                 param: MaterialTestAxisParam::Frequency,
                 count: 3,
                 min: 20.0,
-                max: 60.0,
+                max: 4000.0,
             },
             y_axis: MaterialTestAxis {
                 param: MaterialTestAxisParam::Power,
@@ -1015,6 +1035,7 @@ mod tests {
             })
             .collect();
         assert!(periods.len() >= 3, "{periods:?}");
+        assert!(periods.contains(&250), "{periods:?}");
     }
 
     /// One pass of a sliced depth stack, five hatch lines, or the same lines
@@ -1100,6 +1121,84 @@ mod tests {
         let (profile, area) = fiber_bsl(temp.path());
         let (project, plan) = depth_plan(layer, segments);
         PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap()
+    }
+
+    #[test]
+    fn bsl_keeps_curve_flags_through_planning_and_field_deduplication() {
+        use beambench_common::geometry::Bounds;
+        use beambench_core::galvo::{GalvoEntrySettings, GalvoWobble};
+        use beambench_core::{Layer, ObjectData, OperationType, ProjectObject, ShapeKind};
+        use beambench_planner::PlanSegment;
+        let temp = tempfile::tempdir().unwrap();
+        let (profile, area) = fiber_bsl(temp.path());
+        let layer = Layer::new("Line", OperationType::Line);
+        let object = ProjectObject::new(
+            "Arc",
+            layer.id,
+            Bounds::new(Point2D::new(0., 0.), Point2D::new(20., 20.)),
+            ObjectData::Shape {
+                kind: ShapeKind::Ellipse,
+                width: 20.,
+                height: 20.,
+                corner_radius: 0.,
+            },
+        );
+        let run = |curved: bool, wobble: bool, duplicate: bool| {
+            let mut layer = layer.clone();
+            if wobble {
+                layer.entries[0].galvo = Some(GalvoEntrySettings {
+                    wobble: Some(GalvoWobble {
+                        enabled: true,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                });
+            }
+            let mut polyline = vec![Point2D::new(40., 40.), Point2D::new(41., 40.)];
+            if duplicate {
+                // The real corner immediately after this smooth point shares its field unit.
+                polyline.push(Point2D::new(41.000001, 40.000001));
+            }
+            polyline.extend([Point2D::new(42., 40.5), Point2D::new(41., 41.)]);
+            if duplicate {
+                polyline[3] = Point2D::new(41., 39.);
+            }
+            let segment = PlanSegment::Vector {
+                wait: Default::default(),
+                polyline,
+                closed: false,
+                power_percent: 20.,
+                speed_mm_min: 60_000.,
+                layer_id: layer.id.to_string(),
+                cut_entry_id: layer.primary_entry().id.to_string(),
+                perforation_enabled: false,
+                perforation_on_ms: 0.,
+                perforation_off_ms: 0.,
+                source_object_id: curved.then(|| object.id.to_string()),
+                source_subpath_index: None,
+            };
+            let (mut project, plan) = depth_plan(&layer, vec![segment]);
+            project.objects.push(object.clone());
+            let prepared =
+                PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area.clone()))
+                    .unwrap();
+            let flags: Vec<_> = prepared.job.groups[0]
+                .operations
+                .iter()
+                .filter_map(|op| match op {
+                    ListCall::NMarkAbs { smooth, .. } => Some(*smooth),
+                    _ => None,
+                })
+                .collect();
+            (flags, prepared.estimated_secs())
+        };
+        let (polygon, full) = run(false, false, false);
+        assert_eq!(polygon, [false, false, false]);
+        let (curve, shorter) = run(true, false, false);
+        assert_eq!(curve, [true, false, false]);
+        assert!((full - shorter - 0.0001).abs() < 1e-9);
+        assert_eq!(run(false, true, false).0, curve);
+        assert_eq!(run(true, false, true).0, [false, false, false]);
     }
 
     #[test]

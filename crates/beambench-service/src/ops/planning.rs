@@ -852,12 +852,7 @@ fn lower_galvo_artwork(
     let mut program = if grayscale {
         // A BSL stroke needs at least one jump and one marked segment.
         let limit = beambench_galvo::GalvoCompileConfig::default().max_commands / 2;
-        beambench_planner::lower_plan_to_galvo_with_grayscale(
-            plan,
-            &project.layers,
-            settings,
-            limit,
-        )
+        beambench_planner::galvo::lower_plan_to_bsl(plan, project, settings, limit)
     } else {
         beambench_planner::lower_plan_to_galvo(plan, &project.layers, settings)
     }

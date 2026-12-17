@@ -66,10 +66,7 @@ fn fiber_repetition_rate(period_us: f64) -> Result<Vec<u8>, String> {
     if !(MIN_PULSE_US..=MAX_PULSE_US).contains(&period_us) {
         return Err("Invalid source pulse timing.".into());
     }
-    // The controller software rounds the frequency to single precision
-    // before converting to 48 MHz ticks. This matters near half ticks.
-    let frequency_khz = (1000.0 / period_us) as f32;
-    let ticks = (48_000.0 / f64::from(frequency_khz)).round() as u32;
+    let ticks = beambench_core::galvo::bsl_fiber_period_ticks(1000.0 / period_us);
     // Both the 16-bit and 24-bit fields fit throughout the supported range.
     let short = u16::try_from(ticks).map_err(|_| "Invalid fiber repetition period.")?;
     let mut record = vec![0x02, 0x13, 12, 0];
@@ -104,7 +101,7 @@ struct Encoder<'a, F> {
     held_jump: Option<Move>,
     /// Only the planned endpoint waits for the next call to determine
     /// whether it gets a polygon delay or the laser-off delay.
-    held_mark: Option<Move>,
+    held_mark: Option<(Move, bool)>,
     pending_pen: Option<MopaPen>,
     // Never assume the controller retained a width across independent lists.
     active_width_ns: Option<u16>,
@@ -129,8 +126,9 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
 
     fn release_mark(&mut self, ends_stroke: bool) -> Result<(), String> {
         match self.held_mark.take() {
-            Some(mark) if ends_stroke => self.push_move(mark, self.laser_off_us),
-            Some(mark) => self.push_move(mark, self.polygon_us),
+            Some((mark, _)) if ends_stroke => self.push_move(mark, self.laser_off_us),
+            Some((mark, true)) => self.push_move(mark, [0, 0]),
+            Some((mark, false)) => self.push_move(mark, self.polygon_us),
             None => Ok(()),
         }
     }
@@ -269,6 +267,9 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
             }
             ListCall::NLongDelay { microseconds } => {
                 self.release_mark(true)?;
+                // A settling or layer wait belongs at the destination. Leaving
+                // the last jump buffered here would wait at the departure point.
+                self.release_jump()?;
                 let ticks = microseconds
                     .checked_mul(2)
                     .ok_or("The laser cannot take this wait.")?;
@@ -286,20 +287,19 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                     self.held_jump = Some(Move {
                         kind: JUMP,
                         // The library caps a long jump's time. It does not split it.
-                        microseconds: (distance / speed * 1e6).min(MAX_MOVE_US) as u16,
+                        microseconds: jump_duration_us(distance, speed),
                         x_mm,
                         y_mm,
                     });
                     self.position = (x_mm, y_mm);
                 }
             }
-            ListCall::NMarkAbs { x_mm, y_mm } => {
+            ListCall::NMarkAbs { x_mm, y_mm, smooth } => {
                 self.release_jump()?;
                 self.release_mark(false)?;
                 let speed = self.mark_speed.ok_or("The mark has no marking speed.")?;
                 let distance = self.distance_to(x_mm, y_mm)?;
-                let pieces = mark_pieces(distance, speed)?;
-                let microseconds = (distance / f64::from(pieces) / speed * 1e6) as u16;
+                let (pieces, microseconds) = mark_timing(distance, speed)?;
                 let (from_x, from_y) = self.position;
                 // Lens correction and timer limits can split one straight move.
                 // A corner delay at these internal points leaves stripes in fills.
@@ -313,12 +313,15 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                     };
                     self.push_move(intermediate, [0, 0])?;
                 }
-                self.held_mark = Some(Move {
-                    kind: MARK,
-                    microseconds,
-                    x_mm,
-                    y_mm,
-                });
+                self.held_mark = Some((
+                    Move {
+                        kind: MARK,
+                        microseconds,
+                        x_mm,
+                        y_mm,
+                    },
+                    smooth,
+                ));
                 self.position = (x_mm, y_mm);
             }
         }
@@ -345,6 +348,25 @@ pub fn mark_pieces(distance: f64, speed: f64) -> Result<u32, String> {
         return Err("A mark is too slow for its length.".into());
     }
     Ok(pieces as u32)
+}
+
+/// A coincident jump is omitted. Every actual move needs at least one timer tick.
+/// Retain the controller library's whole-microsecond truncation above that floor.
+pub fn jump_duration_us(distance: f64, speed: f64) -> u16 {
+    if distance == 0.0 {
+        return 0;
+    }
+    (distance / speed * 1e6).clamp(1.0, MAX_MOVE_US) as u16
+}
+
+/// Record count and duration of each piece, shared by marking and time estimates.
+pub fn mark_timing(distance: f64, speed: f64) -> Result<(u32, u16), String> {
+    if distance == 0.0 {
+        return Err("A marking move must have a nonzero length.".into());
+    }
+    let pieces = mark_pieces(distance, speed)?;
+    let us = (distance / f64::from(pieces) / speed * 1e6).clamp(1.0, MAX_MOVE_US);
+    Ok((pieces, us as u16))
 }
 
 fn speed(mm_per_second: f64) -> Result<f64, String> {
@@ -379,14 +401,11 @@ pub(super) fn plan_progress_checkpoints(calls: &[ListCall]) -> Vec<usize> {
     else {
         return Vec::new();
     };
-    let travel = |from: (f64, f64), to: (f64, f64), mm_per_second: f64| {
-        let micros = (to.0 - from.0).hypot(to.1 - from.1) / mm_per_second * 1.0e6;
-        if micros.is_finite() { micros } else { 0.0 }
-    };
     let mut at = (0.0_f64, 0.0_f64);
     let (mut jump_speed, mut mark_speed) = (0.0_f64, 0.0_f64);
     let (mut on, mut off, mut polygon) = (0.0_f64, 100.0_f64, 100.0_f64);
     let mut marking = false;
+    let mut smooth_end = false;
     let mut elapsed_us = 0.0_f64;
     let mut pass_times = Vec::new();
     let mut candidates = Vec::new();
@@ -420,13 +439,26 @@ pub(super) fn plan_progress_checkpoints(calls: &[ListCall]) -> Vec<usize> {
             ListCall::PassStart { .. } => pass_times.push(elapsed_us),
             ListCall::NLongDelay { microseconds } => elapsed_us += f64::from(microseconds),
             ListCall::NJumpAbs { x_mm, y_mm } => {
-                elapsed_us += travel(at, (x_mm, y_mm), jump_speed);
+                elapsed_us += f64::from(jump_duration_us(
+                    (x_mm - at.0).hypot(y_mm - at.1),
+                    jump_speed,
+                ));
                 at = (x_mm, y_mm);
             }
-            ListCall::NMarkAbs { x_mm, y_mm } => {
-                elapsed_us += if marking { polygon } else { on };
+            ListCall::NMarkAbs { x_mm, y_mm, smooth } => {
+                elapsed_us += if !marking {
+                    on
+                } else if smooth_end {
+                    0.0
+                } else {
+                    polygon
+                };
+                smooth_end = smooth;
                 marking = true;
-                elapsed_us += travel(at, (x_mm, y_mm), mark_speed);
+                if let Ok((pieces, us)) = mark_timing((x_mm - at.0).hypot(y_mm - at.1), mark_speed)
+                {
+                    elapsed_us += f64::from(pieces) * f64::from(us);
+                }
                 at = (x_mm, y_mm);
             }
             ListCall::NSetStartList { .. }
@@ -605,10 +637,12 @@ mod tests {
         ListCall::NMarkAbs {
             x_mm: -9.0,
             y_mm: 0.0,
+            smooth: false,
         },
         ListCall::NMarkAbs {
             x_mm: -9.0,
             y_mm: 1.0,
+            smooth: false,
         },
         ListCall::NJumpAbs {
             x_mm: 0.0,
@@ -659,16 +693,15 @@ mod tests {
     }
 
     #[test]
-    fn a_stroke_is_sent_in_the_order_and_with_the_delays_the_library_uses() {
+    fn the_jump_settles_at_its_destination_before_the_first_mark() {
         assert_eq!(
             encode_with(0, None, &STROKE),
             [
                 // Laser-on delay 40.
                 "0208080000000028".to_owned(),
-                // The wait goes out ahead of the jump it follows.
-                "0a00080000000190".to_owned(),
-                // 10 mm at 2000 mm/s: 5000 µs, no delay.
+                // 10 mm at 2000 mm/s, followed by one 200 µs wait.
                 step("0241", 5000, 0, 29768, 32768),
+                "0a00080000000190".to_owned(),
                 // 1 mm at 200 mm/s. Another mark follows: polygon delay 60.
                 step("0245", 5000, 60, 30068, 32768),
                 // The last mark of the stroke: laser-off delay 250.
@@ -677,6 +710,81 @@ mod tests {
                 // 9.055 mm at 2000 mm/s, rounded down.
                 "02050400".to_owned(),
                 step("0241", 4527, 0, 32768, 32768),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_last_jump_precedes_all_wait_chunks_and_the_pass_marker() {
+        let records = encode_with(
+            0,
+            None,
+            &[
+                STROKE[0],
+                STROKE[1],
+                STROKE[4],
+                ListCall::NJumpAbs {
+                    x_mm: -9.,
+                    y_mm: 0.,
+                },
+                STROKE[5],
+                ListCall::NLongDelay { microseconds: 8 },
+                ListCall::PassStart {
+                    pass: 2,
+                    total: 2,
+                    round: None,
+                },
+                STROKE[7],
+            ],
+        );
+        assert_eq!(
+            records,
+            [
+                step("0241", 5000, 0, 29768, 32768),
+                step("0241", 500, 0, 30068, 32768),
+                "0a00080000000190".to_owned(),
+                "0a00080000000010".to_owned(),
+                "02050400".to_owned(),
+                step("0245", 5000, 100, 30064, 32486),
+                "02050400".to_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn short_moves_keep_one_tick_and_coincident_jumps_stay_omitted() {
+        // A minimum timer value must never turn a stationary mark into a dwell.
+        assert!(mark_timing(0., 5000.).is_err());
+        let records = encode_with(
+            0,
+            None,
+            &[
+                ListCall::NSetJumpSpeed {
+                    mm_per_second: 5000.,
+                },
+                ListCall::NSetMarkSpeed {
+                    mm_per_second: 5000.,
+                },
+                ListCall::NJumpAbs { x_mm: 0., y_mm: 0. },
+                ListCall::NJumpAbs {
+                    x_mm: 0.003,
+                    y_mm: 0.,
+                },
+                ListCall::NLongDelay { microseconds: 8 },
+                ListCall::NMarkAbs {
+                    x_mm: 0.006,
+                    y_mm: 0.,
+                    smooth: false,
+                },
+            ],
+        );
+        assert_eq!(
+            records,
+            [
+                step("0241", 1, 0, 32769, 32768),
+                "0a00080000000010".to_owned(),
+                step("0245", 1, 100, 32770, 32768),
+                "02050400".to_owned()
             ]
         );
     }
@@ -695,6 +803,7 @@ mod tests {
             ListCall::NMarkAbs {
                 x_mm: -9.0,
                 y_mm: 0.0,
+                smooth: false,
             },
             ListCall::PassStart {
                 round: None,
@@ -708,6 +817,7 @@ mod tests {
             ListCall::NMarkAbs {
                 x_mm: -9.0,
                 y_mm: 0.0,
+                smooth: false,
             },
         ];
         assert_eq!(
@@ -863,6 +973,26 @@ mod tests {
     }
 
     #[test]
+    fn mopa_four_mhz_encodes_twelve_ticks_and_no_pwm() {
+        let records = encode_with(
+            3,
+            Some(8000),
+            &[
+                ListCall::NSetLaserPulses {
+                    period_us: 0.25,
+                    pulse_length_us: 1.0,
+                    mopa_width_ns: 5,
+                },
+                ListCall::NSetLaserPower { percent: 25 },
+                STROKE[2],
+            ],
+        );
+        assert!(records.iter().any(|r| r == "02130c00000c00000c000000"));
+        assert!(records.iter().any(|r| r == "02160800a5010005"));
+        assert!(records.contains(&format!("02181e00{}", "00".repeat(26))));
+    }
+
+    #[test]
     fn mopa_power_is_monotone_and_uses_the_high_byte() {
         // Offline GLASER 2.0.65 calcPower results for the nonlinear
         // portion. Zero is deliberately overridden to keep output off.
@@ -966,6 +1096,7 @@ mod tests {
                 ListCall::NMarkAbs {
                     x_mm: -9.0,
                     y_mm: y,
+                    smooth: false,
                 },
             ]);
         }
@@ -1015,10 +1146,12 @@ mod tests {
             ListCall::NMarkAbs {
                 x_mm: 2.4,
                 y_mm: 0.0,
+                smooth: false,
             },
             ListCall::NMarkAbs {
                 x_mm: 2.4,
                 y_mm: 2.4,
+                smooth: false,
             },
         ]);
         let records = encode_with(3, Some(8000), &body);
@@ -1028,6 +1161,21 @@ mod tests {
             .map(|record| u16::from_str_radix(&record[12..16], 16).unwrap())
             .collect();
         assert_eq!(delays, [0, 60, 0, 250]);
+    }
+
+    #[test]
+    fn smooth_points_preserve_the_next_corner_and_stroke_end() {
+        let mut body = STROKE[..4].to_vec();
+        for (x_mm, y_mm, smooth) in [(1., 0., true), (2., 0., false), (2., 1., true)] {
+            body.push(ListCall::NMarkAbs { x_mm, y_mm, smooth });
+        }
+        let records = encode_with(3, Some(8000), &body);
+        let delays: Vec<_> = records
+            .iter()
+            .filter(|record| record.starts_with("0245"))
+            .map(|record| u16::from_str_radix(&record[12..16], 16).unwrap())
+            .collect();
+        assert_eq!(delays, [0, 60, 250]);
     }
 
     #[test]
@@ -1053,6 +1201,7 @@ mod tests {
                 ListCall::NMarkAbs {
                     x_mm: 10.0,
                     y_mm: 0.0,
+                    smooth: false,
                 },
             ],
         );
@@ -1101,6 +1250,7 @@ mod tests {
                 ListCall::NMarkAbs {
                     x_mm: 1.0,
                     y_mm: 0.0,
+                    smooth: false,
                 },
             ],
         );
@@ -1136,7 +1286,8 @@ mod tests {
         assert_eq!(
             error(&[ListCall::NMarkAbs {
                 x_mm: 1.0,
-                y_mm: 0.0
+                y_mm: 0.0,
+                smooth: false
             }]),
             "The mark has no marking speed."
         );
@@ -1200,6 +1351,7 @@ mod tests {
             ListCall::NMarkAbs {
                 x_mm: 10.0,
                 y_mm: 0.0,
+                smooth: false,
             },
             ListCall::NJumpAbs {
                 x_mm: 10.0,
@@ -1208,6 +1360,7 @@ mod tests {
             ListCall::NMarkAbs {
                 x_mm: 0.0,
                 y_mm: 1.0,
+                smooth: false,
             },
         ]);
         assert!(plan_progress_checkpoints(&calls).is_empty());
@@ -1245,10 +1398,15 @@ mod tests {
                     x_mm: -10.0,
                     y_mm: y,
                 },
-                ListCall::NMarkAbs { x_mm: 0.0, y_mm: y },
+                ListCall::NMarkAbs {
+                    x_mm: 0.0,
+                    y_mm: y,
+                    smooth: false,
+                },
                 ListCall::NMarkAbs {
                     x_mm: 10.0,
                     y_mm: y,
+                    smooth: false,
                 },
             ]);
         }
@@ -1314,7 +1472,11 @@ mod tests {
                     x_mm: -5.0,
                     y_mm: y,
                 },
-                ListCall::NMarkAbs { x_mm: 5.0, y_mm: y },
+                ListCall::NMarkAbs {
+                    x_mm: 5.0,
+                    y_mm: y,
+                    smooth: false,
+                },
             ]);
         }
         dense.extend([

@@ -82,9 +82,8 @@ pub struct GalvoProgram {
     /// would have followed it. Lasers without a focus lift ignore the step
     /// and this with it.
     pub focus_step_problem: Option<String>,
-    /// Points that cylinder correction added to bend a line, so a driver can
-    /// pass through them without the pause it makes at a corner. Empty, or
-    /// one list per stroke with one flag per point.
+    /// Interior points that bend a line without forming a corner. The outer
+    /// index is the stroke and the inner index the point. Missing flags are false.
     pub smooth_points: Vec<Vec<bool>>,
 }
 
@@ -225,7 +224,7 @@ pub fn lower_plan_to_galvo(
     layers: &[Layer],
     settings: &GalvoProfileSettings,
 ) -> Result<GalvoProgram, GalvoPlanError> {
-    lower_plan(plan, layers, settings, None)
+    lower_plan(plan, layers, settings, None, None)
 }
 
 /// Lower tonal spans for a backend that can plan a change in power between
@@ -236,7 +235,27 @@ pub fn lower_plan_to_galvo_with_grayscale(
     settings: &GalvoProfileSettings,
     max_strokes: usize,
 ) -> Result<GalvoProgram, GalvoPlanError> {
-    lower_plan(plan, layers, settings, Some(max_strokes))
+    lower_plan(plan, layers, settings, Some(max_strokes), None)
+}
+
+mod bsl_curves;
+
+/// Lower BSL artwork while the original objects and entry settings are
+/// available to distinguish curve samples from polygon vertices.
+pub fn lower_plan_to_bsl(
+    plan: &ExecutionPlan,
+    project: &beambench_core::Project,
+    settings: &GalvoProfileSettings,
+    max_strokes: usize,
+) -> Result<GalvoProgram, GalvoPlanError> {
+    let curves = bsl_curves::Curves::new(project);
+    lower_plan(
+        plan,
+        &project.layers,
+        settings,
+        Some(max_strokes),
+        Some(&curves),
+    )
 }
 
 /// How far below its starting focus each plan segment is marked: a layer may
@@ -368,6 +387,7 @@ fn lower_plan(
     layers: &[Layer],
     settings: &GalvoProfileSettings,
     grayscale_stroke_limit: Option<usize>,
+    curves: Option<&bsl_curves::Curves>,
 ) -> Result<GalvoProgram, GalvoPlanError> {
     settings.validate()?;
     let mut program = GalvoProgram::default();
@@ -393,6 +413,7 @@ fn lower_plan(
                 speed_mm_min,
                 layer_id,
                 cut_entry_id,
+                source_object_id,
                 perforation_enabled,
                 ..
             } => {
@@ -418,6 +439,15 @@ fn lower_plan(
                 let mut points = polyline.clone();
                 if *closed && points.last() != points.first() {
                     points.push(points[0]);
+                }
+                if let Some(curves) = curves {
+                    curves.flag(
+                        &mut program,
+                        &points,
+                        source_object_id.as_deref(),
+                        layer_id,
+                        cut_entry_id,
+                    );
                 }
                 program.strokes.push(GalvoStroke {
                     kind: GalvoStrokeKind::Mark { params_index },
@@ -816,16 +846,21 @@ fn mark_params(
     // The first preset is the saved default even when a layer accepts typed widths.
     let pulse_width_ns =
         requested_pulse_width_ns.or_else(|| source.pulse_widths_ns.first().copied());
-    if let Some(requested_ns) = pulse_width_ns {
-        let allowed = if settings.numeric_mopa_width(source) {
-            // These are protocol and repetition period limits. The laser's
-            // actual range is not reported in the imported configuration.
-            (1..=u32::from(u16::MAX)).contains(&requested_ns)
-                && f64::from(requested_ns) * frequency_khz < 1_000_000.0
-        } else {
-            source.pulse_widths_ns.contains(&requested_ns)
-        };
-        if !allowed {
+    let mopa = source.kind == beambench_core::galvo::GalvoSourceKind::Fiber
+        && source.g3_laser_mode == Some(3);
+    // A fixed-width MOPA source with no selectable widths still fires the
+    // saved pen width. Check that fallback without making it selectable.
+    let inherited = source
+        .g3_pen_pulses
+        .filter(|_| mopa)
+        .map(|pen| u32::from(pen.mopa_width_ns));
+    if let Some(requested_ns) = pulse_width_ns.or(inherited) {
+        let selectable = pulse_width_ns.is_none()
+            || settings.numeric_mopa_width(source)
+            || source.pulse_widths_ns.contains(&requested_ns);
+        if !selectable
+            || (mopa && !beambench_core::galvo::bsl_mopa_width_fits(requested_ns, frequency_khz))
+        {
             return Err(GalvoPlanError::PulseWidthNotAllowed {
                 layer_id: layer_id.to_owned(),
                 source_id: source.id.clone(),
@@ -1522,6 +1557,9 @@ mod tests {
                 .map(|p| p.params[0].pulse_width_ns)
         };
         assert_eq!(lower(&profile, Some(37), 400.).unwrap(), Some(37));
+        assert_eq!(lower(&profile, Some(5), 4000.).unwrap(), Some(5));
+        assert!(lower(&profile, Some(5), 4001.).is_err());
+        assert!(lower(&profile, Some(251), 3900.).is_err());
         assert_eq!(lower(&profile, None, 400.).unwrap(), Some(100));
         for (width, khz) in [(0, 400.), (2500, 400.), (65536, 1.)] {
             assert!(matches!(
@@ -1534,6 +1572,14 @@ mod tests {
         profile.other_bsl_machine = false;
         profile.sources[0].pulse_widths_ns.truncate(1);
         assert!(lower(&profile, Some(37), 400.).is_err());
+        profile.sources[0].pulse_widths_ns.clear();
+        profile.sources[0]
+            .g3_pen_pulses
+            .as_mut()
+            .unwrap()
+            .mopa_width_ns = 250;
+        assert!(lower(&profile, None, 4000.).is_err());
+        assert_eq!(lower(&profile, None, 2000.).unwrap(), None);
     }
 
     #[test]

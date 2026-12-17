@@ -42,7 +42,7 @@ pub const SMALLEST_LIFT_MOVE: u32 = lift::SMALLEST_STEP;
 /// covers in a second at full speed.
 pub const LARGEST_LIFT_STEP: u32 = lift::LARGEST_STEP;
 pub const LIFT_PULSES_PER_SECOND: u32 = lift::RUN_SPEED as u32;
-pub use records::mark_pieces;
+pub use records::{jump_duration_us, mark_pieces, mark_timing};
 
 /// Whether a prepared job can be sent from here: every group needs the lens
 /// map of its source, and settings this encoder knows.

@@ -34,6 +34,21 @@ describe('machine capabilities', () => {
     expect(machineCapabilities(makeMachineProfile({ firmware_type: ' ' })).driver).toBeUndefined();
   });
 
+  it('uses the imported MOPA range and checks the encoded nanosecond period', () => {
+    const source = { ...galvo.galvo!.sources[0], frequency_khz_max: 4000, g3_laser_mode: 3,
+      pulse_widths_ns: [5, 249, 250, 251], g3_pen_pulses: { pulse_width_us: 1, mopa_width_ns: 5 } };
+    const capabilities = machineCapabilities({ ...galvo, galvo: { ...galvo.galvo!, sources: [source] } });
+    expect(capabilities.source()!.frequency_khz_max).toBe(4000);
+    expect(capabilities.acceptsRecipe({ frequency_khz: 4000, pulse_width_ns: 5 })).toBe(true);
+    expect(capabilities.acceptsRecipe({ frequency_khz: 4001, pulse_width_ns: 5 })).toBe(false);
+    expect(capabilities.acceptsRecipe({ frequency_khz: 3900, pulse_width_ns: 249 })).toBe(true);
+    expect(capabilities.acceptsRecipe({ frequency_khz: 3900, pulse_width_ns: 251 })).toBe(false);
+    const fixed = { ...source, pulse_widths_ns: [], g3_pen_pulses: { pulse_width_us: 1, mopa_width_ns: 250 } };
+    const inherited = machineCapabilities({ ...galvo, galvo: { ...galvo.galvo!, sources: [fixed] } });
+    expect(inherited.acceptsRecipe({ frequency_khz: 4000 })).toBe(false);
+    expect(inherited.acceptsRecipe({ frequency_khz: 2000 })).toBe(true);
+  });
+
   it('advertises a fiber frequency that fits the pulse after converting back to a period', () => {
     const source = { ...galvo.galvo!.sources[0], frequency_khz_max: 1000,
       g3_pen_pulses: { pulse_width_us: 1.9, mopa_width_ns: 100 } };

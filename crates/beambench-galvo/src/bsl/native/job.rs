@@ -971,7 +971,11 @@ mod tests {
             },
         ]);
         for (x_mm, y_mm) in [(5.0, -5.0), (5.0, 5.0), (-5.0, 5.0), (-5.0, -5.0)] {
-            calls.push(ListCall::NMarkAbs { x_mm, y_mm });
+            calls.push(ListCall::NMarkAbs {
+                x_mm,
+                y_mm,
+                smooth: false,
+            });
         }
         calls.extend([
             ListCall::NJumpAbs {
@@ -1025,6 +1029,7 @@ mod tests {
                 ListCall::NMarkAbs {
                     x_mm: length_mm - 1.0,
                     y_mm: 0.0,
+                    smooth: false,
                 },
             ]);
         }
@@ -1916,6 +1921,7 @@ mod tests {
                 ListCall::NMarkAbs {
                     x_mm: 10.0,
                     y_mm: y,
+                    smooth: false,
                 },
             ]);
         }
@@ -1984,6 +1990,7 @@ mod tests {
                     ListCall::NMarkAbs {
                         x_mm: 10.0,
                         y_mm: y,
+                        smooth: false,
                     },
                 ]);
             }

@@ -202,6 +202,8 @@ pub(super) struct SourcePaths {
     /// stood at the start of the job.
     pub lift_pulses: i32,
     pub strokes: Vec<StrokeSpan>,
+    /// One flag per retained artwork point, excluding the final park jump.
+    pub smooth: Vec<bool>,
     pub list: MirrorList,
     pub calibration: CorrectionSetup,
 }
@@ -441,6 +443,7 @@ pub(super) fn paths_from_plan(
         let grid = source_grid(grids, source.kind, &source.id)?;
         let mut points = Vec::new();
         let mut spans = Vec::new();
+        let mut smooth = Vec::new();
         for stroke in strokes {
             while let Some(wait) = waits.next_if(|wait| wait.before_stroke <= stroke_index) {
                 wait_s += wait.seconds;
@@ -452,6 +455,7 @@ pub(super) fn paths_from_plan(
                     round: marker.round,
                 });
             }
+            let index = stroke_index;
             stroke_index += 1;
             let GalvoStrokeKind::Mark { params_index } = stroke.kind else {
                 return Err(ServiceError::invalid_input(
@@ -464,9 +468,13 @@ pub(super) fn paths_from_plan(
             }
             let start = points.len();
             let mut previous = None;
-            for p in &stroke.points {
+            for (i, p) in stroke.points.iter().enumerate() {
                 let (unit, destination) = field_destination(*p, project_center, settings)?;
-                if previous != Some(unit) {
+                let pass_through = program.is_smooth(index, i);
+                if previous == Some(unit) {
+                    // A real corner wins when it shares a field unit with a smooth point.
+                    *smooth.last_mut().expect("previous point") &= pass_through;
+                } else {
                     // Disable output, open, speed, return to center, close.
                     if total_calls + points.len() + 6 > limit {
                         return Err(ServiceError::invalid_input(
@@ -474,12 +482,14 @@ pub(super) fn paths_from_plan(
                         ));
                     }
                     points.push(destination);
+                    smooth.push(pass_through);
                     previous = Some(unit);
                 }
             }
             let count = points.len() - start;
             if count < 2 {
                 points.truncate(start);
+                smooth.truncate(start);
             } else {
                 spans.push(StrokeSpan {
                     count,
@@ -514,6 +524,7 @@ pub(super) fn paths_from_plan(
             ),
             source_kind: source.kind,
             strokes: spans,
+            smooth,
             calibration,
             list,
         });

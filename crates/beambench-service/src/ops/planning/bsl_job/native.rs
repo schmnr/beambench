@@ -52,7 +52,7 @@ impl BslJobGroup {
                             mopa_width_ns,
                             power_percent_u8,
                         } => {
-                            if saved.pulse_width_us > period_us {
+                            if self.g3_laser_mode != Some(3) && saved.pulse_width_us > period_us {
                                 return Err(invalid(&format!(
                                     "the saved fiber pulse timing limits this source to {} kHz",
                                     1000.0 / saved.pulse_width_us
@@ -71,6 +71,14 @@ impl BslJobGroup {
                             };
                             // Setup checks the whole curve the same way.
                             if self.g3_laser_mode == Some(3) {
+                                if !beambench_core::galvo::bsl_mopa_width_fits(
+                                    u32::from(width),
+                                    frequency_khz,
+                                ) {
+                                    return Err(invalid(
+                                        "the MOPA pulse must be shorter than the repetition period",
+                                    ));
+                                }
                                 let curve = self.mopa_curve.ok_or_else(|| {
                                     invalid("native fiber power for this saved curve has not been verified")
                                 })?;
@@ -117,7 +125,7 @@ impl BslJobGroup {
                 },
                 JumpAbsolute { x_mm, y_mm } => NJumpAbs { x_mm, y_mm },
                 LongDelay { microseconds } => NLongDelay { microseconds },
-                MarkAbsolute { x_mm, y_mm } => NMarkAbs { x_mm, y_mm },
+                MarkAbsolute { x_mm, y_mm, smooth } => NMarkAbs { x_mm, y_mm, smooth },
                 BslJobStep::PassStart { pass, total, round } => {
                     ListCall::PassStart { pass, total, round }
                 }

@@ -98,11 +98,17 @@ impl<'a> CalibratedList<'a> {
                     pulse_length_us,
                     mopa_width_ns,
                 } => {
-                    if !(super::pulses::MIN_PULSE_US..=super::pulses::MAX_PULSE_US)
-                        .contains(&period_us)
-                        || !(super::pulses::MIN_PULSE_US..=period_us).contains(&pulse_length_us)
-                        || (kind == SourceOutputKind::MopaFiber && mopa_width_ns == 0)
-                    {
+                    let range = super::pulses::MIN_PULSE_US..=super::pulses::MAX_PULSE_US;
+                    let fits = match kind {
+                        SourceOutputKind::MopaFiber => beambench_core::galvo::bsl_mopa_width_fits(
+                            u32::from(mopa_width_ns),
+                            1000.0 / period_us,
+                        ),
+                        SourceOutputKind::StandardFiber | SourceOutputKind::Diode => {
+                            pulse_length_us <= period_us
+                        }
+                    };
+                    if !range.contains(&period_us) || !range.contains(&pulse_length_us) || !fits {
                         return Err("Invalid source pulse timing.".into());
                     }
                     pulses = true;
@@ -159,7 +165,7 @@ impl<'a> CalibratedList<'a> {
         let mut has_mark = false;
         for call in body {
             match *call {
-                ListCall::NMarkAbs { x_mm, y_mm } | ListCall::NJumpAbs { x_mm, y_mm } => {
+                ListCall::NMarkAbs { x_mm, y_mm, .. } | ListCall::NJumpAbs { x_mm, y_mm } => {
                     if !(-limit..=limit).contains(&x_mm) || !(-limit..=limit).contains(&y_mm) {
                         return Err(
                             "A marking list destination is outside the calibrated field.".into(),
@@ -231,6 +237,7 @@ mod tests {
             ListCall::NMarkAbs {
                 x_mm: 1.0,
                 y_mm: 0.0,
+                smooth: false,
             },
             ListCall::NSetEndOfList,
         ]);
@@ -266,6 +273,20 @@ mod tests {
         check(fiber(3), &calls(100, true), Some(500)).unwrap();
         let error = check(fiber(3), &calls(0, true), Some(500)).unwrap_err();
         assert_eq!(error, "Invalid source pulse timing.");
+    }
+
+    #[test]
+    fn only_mopa_uses_the_nanosecond_width_in_place_of_pwm() {
+        let mut list = calls(5, true);
+        for (width, allowed) in [(5, true), (249, true), (250, false), (0, false)] {
+            list[2] = ListCall::NSetLaserPulses {
+                period_us: 0.25,
+                pulse_length_us: 1.0,
+                mopa_width_ns: width,
+            };
+            assert_eq!(check(fiber(3), &list, Some(8000)).is_ok(), allowed);
+            assert!(check(fiber(5), &list, None).is_err());
+        }
     }
 
     #[test]

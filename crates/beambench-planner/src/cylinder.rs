@@ -262,12 +262,18 @@ impl CylinderWarp {
     /// as they are, so pass markers and waits still point at the right ones.
     pub fn apply(&self, program: &mut GalvoProgram) -> Result<(), CylinderError> {
         let mut smooth = Vec::with_capacity(program.strokes.len());
-        for stroke in &mut program.strokes {
+        for (index, stroke) in program.strokes.iter_mut().enumerate() {
             let tolerance = match stroke.kind {
                 GalvoStrokeKind::Mark { .. } => MARK_TOLERANCE_MM,
                 GalvoStrokeKind::Trace => FRAME_TOLERANCE_MM,
             };
-            let (points, added) = self.bend(&stroke.points, tolerance)?;
+            let (points, mut added) = self.bend(&stroke.points, tolerance)?;
+            // The original vertices occur in order between the new bend points.
+            if let Some(flags) = program.smooth_points.get(index) {
+                for (flag, original) in added.iter_mut().filter(|new| !**new).zip(flags) {
+                    *flag = *original;
+                }
+            }
             stroke.points = points;
             smooth.push(added);
         }
@@ -660,6 +666,16 @@ mod tests {
             ],
             ..GalvoProgram::default()
         };
+        let mut curved = program.clone();
+        curved.smooth_points = vec![vec![false, true, false]];
+        warp.apply(&mut curved).unwrap();
+        assert_eq!(
+            curved.smooth_points[0]
+                .iter()
+                .filter(|flag| !**flag)
+                .count(),
+            2
+        );
         warp.apply(&mut program).unwrap();
         assert_eq!(program.strokes.len(), 2);
         assert_eq!(program.smooth_points.len(), 2);

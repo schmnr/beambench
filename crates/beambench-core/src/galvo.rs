@@ -70,6 +70,19 @@ pub struct GalvoSource {
     pub g3_mo_timing: Option<BslMasterOscillatorTiming>,
 }
 
+/// The BSL fiber period uses a 48 MHz clock. Match the controller library's
+/// single-precision frequency conversion before rounding to whole ticks.
+pub fn bsl_fiber_period_ticks(frequency_khz: f64) -> u32 {
+    (48_000.0 / f64::from(frequency_khz as f32)).round() as u32
+}
+
+/// A MOPA pulse must end before both the requested and encoded next pulse.
+pub fn bsl_mopa_width_fits(width_ns: u32, frequency_khz: f64) -> bool {
+    (1..=u32::from(u16::MAX)).contains(&width_ns)
+        && f64::from(width_ns) * frequency_khz < 1_000_000.0
+        && u64::from(width_ns) * 48 < u64::from(bsl_fiber_period_ticks(frequency_khz)) * 1000
+}
+
 impl GalvoSource {
     /// Setup starts with the saved pen, followed by the G3 manual's examples.
     /// Keep this order stable so we can recognize profiles created by setup.
@@ -84,10 +97,11 @@ impl GalvoSource {
             .collect()
     }
 
-    /// Keep the imported range intact. Native lists also require the
-    /// saved fiber pen duration to fit in one repetition period.
+    /// Mode 3 uses the selected nanosecond width, not the saved PWM field.
+    /// Keep the pen duration limit for other fiber modes.
     pub fn max_job_frequency_khz(&self) -> f64 {
         if self.kind == GalvoSourceKind::Fiber
+            && self.g3_laser_mode != Some(3)
             && let Some(pen) = self.g3_pen_pulses
         {
             let limit = self.frequency_khz_max.min(1000.0 / pen.pulse_width_us);
@@ -767,6 +781,17 @@ mod tests {
         assert!(1000. / limit.next_up() < 1.9);
         source.frequency_khz_max = 500.;
         assert_eq!(source.max_job_frequency_khz(), 500.);
+    }
+
+    #[test]
+    fn mopa_width_fits_both_requested_and_encoded_periods() {
+        assert_eq!(bsl_fiber_period_ticks(4000.), 12);
+        assert!(bsl_mopa_width_fits(249, 4000.));
+        assert!(!bsl_mopa_width_fits(250, 4000.));
+        // 3900 kHz rounds to 12 ticks, a shorter period than requested.
+        assert!(!bsl_mopa_width_fits(251, 3900.));
+        // 3700 kHz rounds up to 13 ticks. The requested period still applies.
+        assert!(!bsl_mopa_width_fits(271, 3700.));
     }
 
     #[test]

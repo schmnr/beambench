@@ -42,6 +42,9 @@ pub enum ListCall {
     NMarkAbs {
         x_mm: f64,
         y_mm: f64,
+        /// Pass through this endpoint without settling if the stroke continues.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        smooth: bool,
     },
     /// Not an SDK export. Where a pass of a sliced depth engraving starts,
     /// sent as the counted mark that otherwise only ends a list, so a running

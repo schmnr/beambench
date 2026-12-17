@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Apply BSL jump settling and layer waits after arriving at the destination.
+  Give short moves at least one microsecond and include those timings in progress estimates.
+- Skip BSL corner pauses on cylinder correction points and smooth portions of
+  curved artwork and wobble paths. Keep pauses at sharp turns.
+- Use the imported MOPA frequency range independently of the saved PWM duration.
+  Check the selected nanosecond pulse against the requested and encoded periods.
 - Prevent stripes in BSL galvo fills by skipping corner delays where the
   controller needs multiple moves for a single straight line.
 - Keep rejected G3 pulse widths visible for correction. Show conflicts as
