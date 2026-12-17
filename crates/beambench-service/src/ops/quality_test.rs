@@ -413,6 +413,9 @@ fn generate_material_test(
     galvo: Option<&GalvoProfileSettings>,
 ) -> (Vec<Layer>, Vec<ProjectObject>, Vec<ProjectObject>) {
     let source = test_source(galvo, settings.sample_entry.galvo.as_ref());
+    let numeric_width = galvo
+        .zip(source)
+        .is_some_and(|(g, s)| g.numeric_mopa_width(s));
     let shared_galvo = galvo.and(settings.sample_entry.galvo.clone());
     let min_interval = test_interval_minimum(galvo, settings.sample_entry.operation);
     let mut sample_layers = Vec::new();
@@ -422,8 +425,18 @@ fn generate_material_test(
     let cw = settings.cell_w_mm.max(1.0);
     let ch = settings.cell_h_mm.max(1.0);
     let gap = settings.cell_spacing_mm.max(0.0);
-    let x_axis = normalize_material_axis(&settings.x_axis, &settings.sample_entry, source);
-    let y_axis = normalize_material_axis(&settings.y_axis, &settings.sample_entry, source);
+    let x_axis = normalize_material_axis(
+        &settings.x_axis,
+        &settings.sample_entry,
+        source,
+        numeric_width,
+    );
+    let y_axis = normalize_material_axis(
+        &settings.y_axis,
+        &settings.sample_entry,
+        source,
+        numeric_width,
+    );
     let label = |param, value| format_material_axis_label(param, value, settings.label_units);
     let axis_name = |param| match (param, settings.label_units) {
         (MaterialTestAxisParam::Speed, Some((distance, time))) => {
@@ -458,7 +471,7 @@ fn generate_material_test(
     let mut cells = Vec::new();
 
     for row in 0..rows {
-        let y_value = material_axis_value(&y_axis, row, source);
+        let y_value = material_axis_value(&y_axis, row, source, numeric_width);
         let row_y = grid_y + (row as f64) * (ch + gap);
         if settings.enable_text {
             label_objects.push(make_text_label(
@@ -471,7 +484,7 @@ fn generate_material_test(
         }
 
         for col in 0..cols {
-            let x_value = material_axis_value(&x_axis, col, source);
+            let x_value = material_axis_value(&x_axis, col, source, numeric_width);
             let col_x = grid_x + (col as f64) * (cw + gap);
 
             if settings.enable_text && row == 0 {
@@ -588,13 +601,18 @@ fn validate_material_axes(
     galvo: Option<&GalvoProfileSettings>,
 ) -> ServiceResult<()> {
     let source = test_source(galvo, settings.sample_entry.galvo.as_ref());
+    let numeric_width = galvo
+        .zip(source)
+        .is_some_and(|(g, s)| g.numeric_mopa_width(s));
     if settings.x_axis.param == settings.y_axis.param {
         return Err(ServiceError::invalid_input(
             "Choose two different Material Test axes.",
         ));
     }
     for axis in [&settings.x_axis, &settings.y_axis] {
-        if normalize_material_axis(axis, &settings.sample_entry, source).param != axis.param {
+        if normalize_material_axis(axis, &settings.sample_entry, source, numeric_width).param
+            != axis.param
+        {
             return Err(ServiceError::invalid_input(
                 "Choose a Material Test axis supported by this operation and source.",
             ));
@@ -604,6 +622,9 @@ fn validate_material_axes(
                 && match (axis.param, source) {
                     (MaterialTestAxisParam::Frequency, Some(src)) => {
                         (src.frequency_khz_min..=src.max_job_frequency_khz()).contains(&v)
+                    }
+                    (MaterialTestAxisParam::PulseWidth, _) if numeric_width => {
+                        v.fract() == 0. && (1.0..=f64::from(u16::MAX)).contains(&v)
                     }
                     (MaterialTestAxisParam::PulseWidth, Some(src)) => {
                         src.pulse_widths_ns.iter().any(|&w| f64::from(w) == v)
@@ -626,6 +647,7 @@ fn normalize_material_axis(
     axis: &MaterialTestAxis,
     sample_entry: &CutEntry,
     source: Option<&GalvoSource>,
+    numeric_width: bool,
 ) -> MaterialTestAxis {
     let mut axis = axis.clone();
     axis.count = axis.count.clamp(1, 10);
@@ -643,6 +665,9 @@ fn normalize_material_axis(
         axis.param = MaterialTestAxisParam::Speed;
         axis.min = sample_entry.speed_mm_min;
         axis.max = sample_entry.speed_mm_min;
+    } else if numeric_width && axis.param == MaterialTestAxisParam::PulseWidth {
+        let span = (axis.max - axis.min).abs().min(9.0) as u32;
+        axis.count = axis.count.min(span + 1);
     } else if let (MaterialTestAxisParam::PulseWidth, Some(source)) = (axis.param, source) {
         axis.count = axis
             .count
@@ -669,7 +694,12 @@ fn pulse_steps(axis: &MaterialTestAxis, source: &GalvoSource) -> Vec<f64> {
 
 /// The value a step of a side uses, as the machine will run it: a frequency
 /// stays inside the source's range and a pulse width is one the source has.
-fn material_axis_value(axis: &MaterialTestAxis, index: u32, source: Option<&GalvoSource>) -> f64 {
+fn material_axis_value(
+    axis: &MaterialTestAxis,
+    index: u32,
+    source: Option<&GalvoSource>,
+    numeric_width: bool,
+) -> f64 {
     let value = if axis.count > 1 {
         let t = index as f64 / (axis.count - 1) as f64;
         lerp(axis.min, axis.max, t)
@@ -682,6 +712,7 @@ fn material_axis_value(axis: &MaterialTestAxis, index: u32, source: Option<&Galv
         {
             value.clamp(source.frequency_khz_min, source.max_job_frequency_khz())
         }
+        (MaterialTestAxisParam::PulseWidth, _) if numeric_width => value.round(),
         (MaterialTestAxisParam::PulseWidth, Some(source)) => {
             let widths = pulse_steps(axis, source);
             let fraction = if axis.count > 1 {
@@ -1193,7 +1224,12 @@ pub fn quality_test_preview(
     );
     let cell_columns = match request {
         QualityTestRequest::Material(s) => {
-            normalize_material_axis(&s.x_axis, &s.sample_entry, source).count
+            let numeric_width = profile
+                .galvo
+                .as_ref()
+                .zip(source)
+                .is_some_and(|(g, s)| g.numeric_mopa_width(s));
+            normalize_material_axis(&s.x_axis, &s.sample_entry, source, numeric_width).count
         }
         QualityTestRequest::Interval(s) => s.steps.max(2),
         QualityTestRequest::Focus(_) => 0,
@@ -2367,6 +2403,33 @@ mod tests {
             text.iter().any(|label| label.contains("Frequency")),
             "{text:?}"
         );
+    }
+
+    #[test]
+    fn mopa_width_axis_uses_typed_endpoints_and_distinct_whole_ns() {
+        use beambench_core::galvo::{BslImportRecord, BslPenPulseDefaults};
+        let mut profile = galvo_profile();
+        let g = profile.galvo.as_mut().unwrap();
+        g.g3_import = Some(BslImportRecord {
+            schema_version: 1,
+            imported_at: String::new(),
+            provenance: vec![],
+            unresolved: vec![],
+        });
+        g.sources[0].g3_laser_mode = Some(3);
+        g.sources[0].g3_pen_pulses = Some(BslPenPulseDefaults {
+            pulse_width_us: 1.0,
+            mopa_width_ns: 100,
+        });
+        let mut settings = galvo_material_settings(MaterialTestAxisParam::PulseWidth, 17., 19., 9);
+        validate_material_axes(&settings, Some(g)).unwrap();
+        let (layers, _, _) = generate_material_test(&settings, Some(g));
+        let widths: Vec<_> = sample_galvo_values(&layers).iter().map(|v| v.1).collect();
+        assert_eq!(widths, vec![Some(17), Some(18), Some(19)]);
+        for bad in [0., 1.5, 65536.] {
+            settings.x_axis.min = bad;
+            assert!(validate_material_axes(&settings, Some(g)).is_err());
+        }
     }
 
     #[test]

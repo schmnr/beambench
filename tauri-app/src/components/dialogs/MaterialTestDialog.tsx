@@ -1,3 +1,4 @@
+import { maxPulseWidthNs, numericMopaWidth } from '../../utils/galvoSource';
 import { pinSource } from '../../utils/marking';
 import { machineCapabilities } from '../../utils/machineCapabilities';
 import { FillAngles } from '../properties/FillAngles';
@@ -147,9 +148,7 @@ function axisValueFromDisplay(
   if (axis.param === 'frequency') {
     return Math.max(0.1, value);
   }
-  if (axis.param === 'pulse_width') {
-    return Math.max(1, Math.round(value));
-  }
+  if (axis.param === 'pulse_width') return value;
   return Math.max(0, Math.min(100, value));
 }
 
@@ -177,6 +176,7 @@ function AxisNumberField({
   step,
   choices,
   clampOnBlur,
+  wholeWidth,
 }: {
   label: string;
   value: number;
@@ -186,6 +186,7 @@ function AxisNumberField({
   step?: number;
   choices?: number[];
   clampOnBlur?: boolean;
+  wholeWidth?: boolean;
 }) {
   // Keep a leading zero while the operator types a fractional interval.
   const [draft, setDraft] = useState<string | null>(null);
@@ -219,14 +220,26 @@ function AxisNumberField({
       <NumberStepper
         value={draft ?? value}
         onChange={(e) => {
-          if (!clampOnBlur && min && min < 1 && Number(e.target.value) < min) {
+          if (wholeWidth && e.target.dataset.stepping !== 'true') {
+            setDraft(e.target.value);
+          } else if (!clampOnBlur && min && min < 1 && Number(e.target.value) < min) {
             setDraft(e.target.value);
           } else {
             setDraft(null);
             onChange(Number(e.target.value));
           }
         }}
+        onKeyDown={event => {
+          if (!wholeWidth) return;
+          if (event.key === 'Enter') event.currentTarget.blur();
+          if (event.key === 'Escape') setDraft(null);
+        }}
         onBlur={() => {
+          if (wholeWidth && draft !== null) {
+            if (draft !== '') onChange(Number(draft));
+            setDraft(null);
+            return;
+          }
           if (draft !== null) {
             if (draft !== '' && min !== undefined) onChange(min);
             setDraft(null);
@@ -329,11 +342,16 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
           patch.count === undefined
             ? s[axisKey].count
             : Math.max(1, Math.min(10, Math.round(patch.count))),
-      }, galvoTestSource(galvo, s.sample_entry.galvo)),
+      }, galvoTestSource(galvo, s.sample_entry.galvo), galvo),
     }));
   };
 
   const source = galvoTestSource(galvo, settings.sample_entry.galvo);
+  const numericWidth = numericMopaWidth(galvo, source);
+  const frequencyAxis = [settings.x_axis, settings.y_axis].find(a => a.param === 'frequency');
+  const widthLimit = maxPulseWidthNs(frequencyAxis
+    ? Math.max(frequencyAxis.min, frequencyAxis.max)
+    : settings.sample_entry.galvo?.frequency_khz ?? source?.default_frequency_khz);
 
   // Another source has its own frequency range and pulse widths: a side that
   // varies one of them follows the new source when available.
@@ -507,7 +525,7 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
         ? 100
         : axis.param === 'frequency'
           ? (source?.frequency_khz_max ?? 100)
-          : undefined;
+          : axis.param === 'pulse_width' && numericWidth ? widthLimit : undefined;
     const step =
       axis.param === 'speed'
         ? speedStep
@@ -555,7 +573,8 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
                   min: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit, minInterval),
                 })
               }
-              choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
+              choices={axis.param === 'pulse_width' && !numericWidth ? pulseWidths(source) : undefined}
+              wholeWidth={axis.param === 'pulse_width' && numericWidth}
               clampOnBlur={axis.param === 'frequency'}
               min={min}
               max={max}
@@ -569,7 +588,8 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
                   max: axisValueFromDisplay(axis, v, displayUnit, speedTimeUnit, minInterval),
                 })
               }
-              choices={axis.param === 'pulse_width' ? pulseWidths(source) : undefined}
+              choices={axis.param === 'pulse_width' && !numericWidth ? pulseWidths(source) : undefined}
+              wholeWidth={axis.param === 'pulse_width' && numericWidth}
               clampOnBlur={axis.param === 'frequency'}
               min={min}
               max={max}
@@ -593,6 +613,10 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
       toolKind="material"
       outputActionsGateReason={() => {
         if (!source) return null;
+        if (numericWidth && [settings.x_axis, settings.y_axis].some(axis => axis.param === 'pulse_width' &&
+          [axis.min, axis.max].some(v => !Number.isInteger(v) || v < 1 || v > widthLimit))) {
+          return [galvoAxisOptions[1].label, [1, widthLimit].join('–')].join(' ');
+        }
         const { frequency_khz_min: min = 20, frequency_khz_max: max = 100 } = source;
         return [settings.x_axis, settings.y_axis].some((axis) => axis.param === 'frequency' &&
           [axis.min, axis.max].some((v) => !(min <= v && v <= max)))

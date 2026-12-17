@@ -386,6 +386,17 @@ impl Default for GalvoProfileSettings {
 }
 
 impl GalvoProfileSettings {
+    /// Imported adjustable G3 MOPA pens carry example widths. Other machines
+    /// and fixed-width sources retain their discrete selection rules.
+    pub fn numeric_mopa_width(&self, source: &GalvoSource) -> bool {
+        self.g3_import.is_some()
+            && !self.other_bsl_machine
+            && source.kind == GalvoSourceKind::Fiber
+            && source.g3_laser_mode == Some(3)
+            && source.g3_pen_pulses.is_some()
+            && source.pulse_widths_ns.len() > 1
+    }
+
     /// The G3 stainless color sample uses 5 ns. Extend only the generated
     /// MOPA list. Its first element remains the default for existing jobs.
     pub fn include_g3_color_pulse(&mut self) {

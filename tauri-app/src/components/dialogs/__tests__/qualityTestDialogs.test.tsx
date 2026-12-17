@@ -980,7 +980,7 @@ describe('Tests on a galvo laser', () => {
     expect(screen.queryByTestId('qt-material-save')).toBeNull();
   });
 
-  it('offers the 5 ns G3 sample without treating the menu as a hardware limit', async () => {
+  function g3Profile() {
     const profile = galvoProfile('bsl');
     const galvo = profile.galvo!;
     galvo.g3_import = {
@@ -988,14 +988,52 @@ describe('Tests on a galvo laser', () => {
       unresolved: ['sources.fiber.pulse_widths_ns (hardware range)'],
     };
     galvo.sources[0].pulse_widths_ns = [10, 100, 5];
-    seedActiveProfile(profile);
+    galvo.sources[0].g3_laser_mode = 3;
+    galvo.sources[0].g3_pen_pulses = { pulse_width_us: 1, mopa_width_ns: 10 };
+    return profile;
+  }
+
+  it('uses a typed MOPA width outside the presets for the base pen and sweep', async () => {
+    seedActiveProfile(g3Profile());
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
     render(<MaterialTestDialog onClose={vi.fn()} />);
     expect(screen.getByText(/may support other pulse widths/i)).toBeDefined();
-    chooseOptionByValueSync('Pulse width (ns)', '5');
+    const width = screen.getByLabelText('Pulse width (ns)') as HTMLInputElement;
+    expect(width.valueAsNumber).toBe(10);
+    fireEvent.change(width, { target: { value: '37' } });
+    fireEvent.keyDown(width, { key: 'Enter' });
+    chooseByTestId('qt-material-x_axis-param', 'pulse_width');
+    const low = screen.getByLabelText('Min');
+    fireEvent.change(low, { target: { value: '17' } });
+    fireEvent.blur(low);
+    const high = screen.getByLabelText('Max');
+    fireEvent.change(high, { target: { value: '19' } });
+    fireEvent.blur(high);
     fireEvent.click(screen.getByTestId('qt-material-preview'));
     const request = await lastRequest('quality_test_preview');
-    expect(request.sample_entry.galvo).toMatchObject({ pulse_width_ns: 5 });
+    expect(request.sample_entry.galvo).toMatchObject({ pulse_width_ns: 37 });
+    expect(request.x_axis).toMatchObject({ param: 'pulse_width', min: 17, max: 19, count: 3 });
+  });
+
+  it('rejects invalid widths and lets a cleared G3 pen inherit its default', async () => {
+    seedActiveProfile(g3Profile());
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+    render(<IntervalTestDialog onClose={vi.fn()} />);
+    const width = screen.getByLabelText('Pulse width (ns)') as HTMLInputElement;
+    for (const value of ['0', '5.5', '65536', '33334']) {
+      fireEvent.change(width, { target: { value } });
+      fireEvent.blur(width);
+      expect(width.valueAsNumber).toBe(10);
+      expect(width.getAttribute('aria-invalid')).toBe('true');
+    }
+    fireEvent.change(width, { target: { value: '5.00' } });
+    fireEvent.blur(width);
+    expect(width.valueAsNumber).toBe(5);
+    fireEvent.change(width, { target: { value: '' } });
+    fireEvent.blur(width);
+    expect(width.valueAsNumber).toBe(10);
+    fireEvent.click(screen.getByTestId('qt-interval-preview'));
+    expect((await lastRequest('quality_test_preview')).galvo?.pulse_width_ns).toBeNull();
   });
 
   it('keeps fine galvo fill intervals in the base pen and the axis range', async () => {

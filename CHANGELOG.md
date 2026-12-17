@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Type whole nanoseconds for adjustable G3 MOPA pulse widths, including
+  Material Test ranges and depth cleanup. Check custom widths against the
+  laser source specifications.
 - Enter galvo fill intervals down to 0.001 mm in Material Test, Interval
   Test and layer settings.
 - Offer 5 ns on imported Gweike G3 MOPA profiles with the standard pulse

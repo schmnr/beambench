@@ -578,6 +578,7 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
     let mut groups = Vec::new();
     let mut warnings = paths.warnings;
     let mut short_pwm_sources = std::collections::HashSet::new();
+    let mut unlisted_width_sources = std::collections::HashSet::new();
     let mut zero_power_sources = std::collections::HashSet::new();
     let mut unmatched_pwm_sources = std::collections::HashSet::new();
     let mut remaining = GalvoCompileConfig::default().max_commands;
@@ -633,6 +634,15 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
                     .galvo
                     .as_ref()
                     .and_then(|s| s.sources.get(p.source_index));
+                if let (Some(source), Some(ns)) = (source, p.pulse_width_ns)
+                    && !source.pulse_widths_ns.contains(&ns)
+                    && unlisted_width_sources.insert(p.source_index)
+                {
+                    warnings.push(PlanWarning { message: format!(
+                        "Source {} uses a pulse width of {ns} ns outside its presets. Verify all custom widths against your laser source specifications.",
+                        g.source_id
+                    ) });
+                }
                 let controller_power = source
                     .and_then(|s| ControllerPower::for_source(s, p.power_percent, p.frequency_khz));
                 if p.power_percent > 0.0

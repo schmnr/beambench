@@ -13,7 +13,7 @@ import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { DialogNotice } from '../shared/DialogPrimitives';
 import { Field } from '../shared/Field';
 import { Select } from '../shared/Select';
-import { NULLABLE_NUMBER_CLASS } from './GalvoCutFields';
+import { MopaWidthInput, NULLABLE_NUMBER_CLASS } from './GalvoCutFields';
 import {
   displaySpeedToMmMin,
   speedInputValue,
@@ -44,6 +44,7 @@ export function defaultDepthCleanup(): DepthCleanup {
 export function DepthMapFields({
   settings,
   source,
+  numericWidth,
   gantry,
   displayUnit,
   speedTimeUnit,
@@ -54,6 +55,7 @@ export function DepthMapFields({
   settings: RasterSettings;
   /** The laser source this entry resolves to, when the active machine knows it. */
   source: GalvoProfileSource | undefined;
+  numericWidth?: { layerFrequency?: number | null };
   gantry?: Pick<DepthCleanup, 'speed_mm_min' | 'line_interval_mm' | 'power_percent'>;
   displayUnit: AppSettings['display_unit'];
   speedTimeUnit: AppSettings['speed_time_unit'];
@@ -227,11 +229,22 @@ export function DepthMapFields({
                 source={jobSource(source)}
                 onChange={(frequency_khz) => setCleanup({ frequency_khz })}
               />
-              <CleanupPulseWidth
-                saved={cleanup.pulse_width_ns ?? null}
-                source={source}
-                onChange={(pulse_width_ns) => setCleanup({ pulse_width_ns })}
-              />
+              {numericWidth ? (
+                <MopaWidthInput
+                  label={t('panels.sub_layer_stack.depth_cleanup_pulse_width')}
+                  saved={cleanup.pulse_width_ns}
+                  placeholder={t('panels.sub_layer_stack.depth_cleanup_same_as_layer')}
+                  frequency={cleanup.frequency_khz ?? numericWidth.layerFrequency ?? source?.default_frequency_khz}
+                  fieldWidthClassName={fieldWidthClassName}
+                  onChange={(pulse_width_ns) => setCleanup({ pulse_width_ns })}
+                />
+              ) : (
+                <CleanupPulseWidth
+                  saved={cleanup.pulse_width_ns ?? null}
+                  source={source}
+                  onChange={(pulse_width_ns) => setCleanup({ pulse_width_ns })}
+                />
+              )}
             </>
           )}
           <NumberInput

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GalvoProfileSource } from '../../types/machine';
 import type { GalvoEntrySettings } from '../../types/project';
+import { maxPulseWidthNs } from '../../utils/galvoSource';
+import { NumberStepper } from '../shared/NumberStepper';
 import { Field } from '../shared/Field';
 import { Select } from '../shared/Select';
 import type { SelectOption } from '../shared/Select';
@@ -93,5 +95,55 @@ export function GalvoCutFields({
         </div>
       )}
     </>
+  );
+}
+
+/** A blank marks the inherited width. Never round or clamp a typed laser setting. */
+export function MopaWidthInput({
+  label, saved, defaultWidth, placeholder, frequency, fieldWidthClassName = 'w-24', onChange,
+}: {
+  label: string;
+  saved?: number | null;
+  defaultWidth?: number;
+  placeholder?: string;
+  frequency?: number | null;
+  fieldWidthClassName?: string;
+  onChange: (value: number | null) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { setDraft(null); setError(''); }, [saved, defaultWidth, frequency]);
+  function commit(input: HTMLInputElement) {
+    if (draft === null && input.dataset.stepping !== 'true') return;
+    setDraft(null);
+    if (!input.validity.valid) {
+      setError(input.validationMessage);
+      return;
+    }
+    const next = input.value === '' ? null : input.valueAsNumber;
+    if (next !== (saved ?? null)) onChange(next);
+  }
+  return (
+    <Field label={label} error={error}>
+      <NumberStepper min={1} max={maxPulseWidthNs(frequency)} step={1} aria-label={label}
+        className={`${NULLABLE_NUMBER_CLASS} ${fieldWidthClassName}`}
+        value={draft ?? String(saved ?? defaultWidth ?? '')}
+        placeholder={placeholder}
+        onChange={(event) => {
+          setError('');
+          if (event.target.dataset.stepping === 'true') commit(event.target);
+          else setDraft(event.target.value);
+        }}
+        onBlur={(event) => commit(event.currentTarget)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' || event.key === 'Enter') {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.key === 'Escape') { setDraft(null); setError(''); }
+            else commit(event.currentTarget);
+          }
+        }}
+      />
+    </Field>
   );
 }

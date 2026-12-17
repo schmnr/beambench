@@ -1,4 +1,4 @@
-import { jobSource } from '../../utils/galvoSource';
+import { acceptsPulseWidth, jobSource, numericMopaWidth } from '../../utils/galvoSource';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from '../../icons';
 import { offlineSources, sourceLabels } from '../../canvas/previewSources';
@@ -8,7 +8,7 @@ import type { DisplayUnit } from '../../utils/lengthUnits';
 import type { SpeedTimeUnit } from '../../utils/speedUnits';
 import { displayToMm, labelWithUnit, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { Toggle } from '../shared/Toggle';
-import { GalvoCutFields } from './GalvoCutFields';
+import { GalvoCutFields, MopaWidthInput } from './GalvoCutFields';
 import { GalvoTimingFields } from './GalvoTimingFields';
 import { NumberInput } from '../shared/NumberInput';
 import { IconButton } from '../shared/IconButton';
@@ -60,7 +60,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
   function selectSource(id: string) {
     const next = sourceFor(id);
     const updated = { ...settings, source_id: id || null };
-    if (width != null && profile && next && !next.pulse_widths_ns?.includes(width)) {
+    if (width != null && profile && next && !acceptsPulseWidth(profile, next, width, frequency)) {
       updated.pulse_width_ns = null;
     }
     if (frequency != null && next && (
@@ -130,7 +130,16 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
           )}
         </div>
       )}
-      {bsl && (Boolean(widths?.length) || width != null) && (
+      {bsl && numericMopaWidth(profile, source) ? (
+        <MopaWidthInput
+          label={t('dialog.preview.galvo_pulse_width')}
+          saved={width}
+          defaultWidth={widths?.[0]}
+          frequency={frequency ?? source?.default_frequency_khz}
+          fieldWidthClassName={fieldWidthClassName}
+          onChange={pulse_width_ns => onChange({ ...settings, pulse_width_ns })}
+        />
+      ) : bsl && (Boolean(widths?.length) || width != null) && (
         <Select wrapLabel
           label={t('dialog.preview.galvo_pulse_width')}
           value={widthValue}

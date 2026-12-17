@@ -1,4 +1,4 @@
-import { jobSource } from '../../utils/galvoSource';
+import { jobSource, numericMopaWidth } from '../../utils/galvoSource';
 import {
   DEFAULT_INTERVAL_TEST_SETTINGS,
   DEFAULT_MATERIAL_TEST_SETTINGS,
@@ -81,8 +81,13 @@ export function pulseWidths(source?: GalvoProfileSource): number[] {
   return [...new Set(source?.pulse_widths_ns)].sort((a, b) => a - b);
 }
 
-export function fitPulseAxis(axis: MaterialTestAxis, source?: GalvoProfileSource): MaterialTestAxis {
+export function fitPulseAxis(axis: MaterialTestAxis, source?: GalvoProfileSource, galvo?: GalvoProfileSettings | null): MaterialTestAxis {
   if (axis.param !== 'pulse_width') return axis;
+  if (numericMopaWidth(galvo, source)) {
+    if (![axis.min, axis.max].every(v => Number.isInteger(v) && v >= 1 && v <= 65535)) return axis;
+    const steps = Math.abs(axis.max - axis.min) + 1;
+    return { ...axis, count: Math.min(axis.count, steps) };
+  }
   const widths = pulseWidths(source);
   const min = widths.includes(axis.min) ? axis.min : widths[0];
   const max = widths.includes(axis.max) ? axis.max : widths[widths.length - 1];
@@ -124,7 +129,7 @@ export function fitMaterialSettingsToMachine(
       const clamp = (v: number) => Math.min(source.frequency_khz_max ?? 100, Math.max(source.frequency_khz_min ?? 20, v));
       return { ...axis, min: clamp(axis.min), max: clamp(axis.max) };
     }
-    return fitPulseAxis(axis, source);
+    return fitPulseAxis(axis, source, galvo);
   };
   // Older recipes could store an interval as the second speed range.
   // Reset both ranges when we cannot tell which one had the original units.

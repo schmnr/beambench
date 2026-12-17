@@ -813,19 +813,26 @@ fn mark_params(
     let requested_pulse_width_ns = cleanup
         .and_then(|cleanup| cleanup.pulse_width_ns)
         .or(entry_settings.pulse_width_ns);
-    let pulse_width_ns = match requested_pulse_width_ns {
-        Some(requested_ns) if !source.pulse_widths_ns.contains(&requested_ns) => {
+    // The first preset is the saved default even when a layer accepts typed widths.
+    let pulse_width_ns =
+        requested_pulse_width_ns.or_else(|| source.pulse_widths_ns.first().copied());
+    if let Some(requested_ns) = pulse_width_ns {
+        let allowed = if settings.numeric_mopa_width(source) {
+            // These are protocol and repetition period limits. The laser's
+            // actual range is not reported in the imported configuration.
+            (1..=u32::from(u16::MAX)).contains(&requested_ns)
+                && f64::from(requested_ns) * frequency_khz < 1_000_000.0
+        } else {
+            source.pulse_widths_ns.contains(&requested_ns)
+        };
+        if !allowed {
             return Err(GalvoPlanError::PulseWidthNotAllowed {
                 layer_id: layer_id.to_owned(),
                 source_id: source.id.clone(),
                 requested_ns,
             });
         }
-        Some(requested_ns) => Some(requested_ns),
-        // An adjustable source needs a definite pulse width; its first
-        // listed value is the default.
-        None => source.pulse_widths_ns.first().copied(),
-    };
+    }
 
     let timing = entry_settings.timing.unwrap_or(settings.timing);
     timing.validate()?;
@@ -1481,6 +1488,52 @@ mod tests {
                 "{error:?}"
             );
         }
+    }
+
+    #[test]
+    fn imported_mopa_accepts_whole_ns_beyond_presets_within_one_period() {
+        use beambench_core::galvo::{BslImportRecord, BslPenPulseDefaults};
+        let mut profile = settings();
+        profile.g3_import = Some(BslImportRecord {
+            schema_version: 1,
+            imported_at: String::new(),
+            provenance: vec![],
+            unresolved: vec![],
+        });
+        let fiber = &mut profile.sources[0];
+        fiber.g3_laser_mode = Some(3);
+        fiber.g3_pen_pulses = Some(BslPenPulseDefaults {
+            pulse_width_us: 1.0,
+            mopa_width_ns: 100,
+        });
+        fiber.frequency_khz_max = 4000.;
+        fiber.frequency_khz_min = 1.;
+        let lower = |profile: &GalvoProfileSettings, width, freq| {
+            let layer = with_galvo(
+                line_layer(),
+                GalvoEntrySettings {
+                    pulse_width_ns: width,
+                    frequency_khz: Some(freq),
+                    ..Default::default()
+                },
+            );
+            let segment = vector(&layer, &[(0., 0.), (5., 0.)], false);
+            lower_plan_to_galvo(&plan(vec![segment]), &[layer], profile)
+                .map(|p| p.params[0].pulse_width_ns)
+        };
+        assert_eq!(lower(&profile, Some(37), 400.).unwrap(), Some(37));
+        assert_eq!(lower(&profile, None, 400.).unwrap(), Some(100));
+        for (width, khz) in [(0, 400.), (2500, 400.), (65536, 1.)] {
+            assert!(matches!(
+                lower(&profile, Some(width), khz),
+                Err(GalvoPlanError::PulseWidthNotAllowed { .. })
+            ));
+        }
+        profile.other_bsl_machine = true;
+        assert!(lower(&profile, Some(37), 400.).is_err());
+        profile.other_bsl_machine = false;
+        profile.sources[0].pulse_widths_ns.truncate(1);
+        assert!(lower(&profile, Some(37), 400.).is_err());
     }
 
     #[test]

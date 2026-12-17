@@ -1,7 +1,7 @@
 import type { JobProgress, ControllerModel, DeviceCapabilities, MachineProfile } from '../types/machine';
 import type { GalvoEntrySettings } from '../types/project';
 import type { useMachineStore } from '../stores/machineStore';
-import { jobSource } from './galvoSource';
+import { acceptsPulseWidth, jobSource } from './galvoSource';
 
 // Only GRBL supplies a pause substate. Other drivers own their resume rules.
 export function jobCanResume(progress: JobProgress | null | undefined): boolean {
@@ -74,7 +74,7 @@ export function machineCapabilities(
       const { frequency_khz: frequency, pulse_width_ns: width } = settings;
       return (frequency == null || (frequency >= (selected.frequency_khz_min ?? 0)
         && frequency <= (selected.frequency_khz_max ?? Infinity)))
-        && (width == null || !!selected.pulse_widths_ns?.includes(width));
+        && (width == null || acceptsPulseWidth(profile.galvo, selected, width, frequency));
     },
   };
 }

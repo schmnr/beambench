@@ -1,3 +1,4 @@
+import { numericMopaWidth } from '../../utils/galvoSource';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSources';
 import { GalvoEntryControls } from './GalvoEntryControls';
@@ -831,6 +832,8 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                           <DepthMapFields
                             settings={entry.raster_settings ?? defaultRasterSettings()}
                             source={entrySource}
+                            numericWidth={numericMopaWidth(activeProfile?.galvo, entrySource)
+                              ? { layerFrequency: entry.galvo?.frequency_khz } : undefined}
                             gantry={features.galvo ? undefined : {
                               speed_mm_min: entry.speed_mm_min,
                               line_interval_mm: lineInterval,

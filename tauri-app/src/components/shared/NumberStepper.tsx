@@ -2,6 +2,9 @@ import { useRef, useCallback, useEffect, useState, useId } from 'react';
 import { ChevronUp, ChevronDown } from '../../icons';
 
 interface NumberStepperProps {
+  id?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
   value: number | string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onBlur?: (e: React.FocusEvent<HTMLInputElement>) => void;
@@ -18,6 +21,9 @@ interface NumberStepperProps {
 }
 
 export function NumberStepper({
+  id,
+  'aria-invalid': invalid,
+  'aria-describedby': describedBy,
   value,
   onChange,
   onBlur,
@@ -32,7 +38,8 @@ export function NumberStepper({
   'data-testid': testId,
   'aria-label': explicitLabel,
 }: NumberStepperProps) {
-  const inputId = useId();
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
   // Numeric parents cannot represent an empty edit. Keep it local until the
   // user types a number or leaves the field; string parents own their drafts.
   const [empty, setEmpty] = useState(false);
@@ -115,6 +122,8 @@ export function NumberStepper({
         ref={inputRef}
         id={inputId}
         aria-label={explicitLabel ?? fieldLabel}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
         type="number"
         value={empty && typeof value === 'number' ? '' : value}
         onChange={(event) => {
