@@ -170,3 +170,12 @@ describe('PreflightDialog', () => {
     useAppStore.setState({ settings: null });
   });
 });
+
+it('translates planner tags in preflight failures', () => {
+  const report = makeReport('fail');
+  report.checks[0].passed = false;
+  report.checks[0].message = 'Invalid settings: [galvo_wobble_too_long] Wobble exceeds the job preparation budget.';
+  render(<PreflightDialog report={report} onClose={vi.fn()} />);
+  expect(screen.getByText(/increase step/i)).toBeTruthy();
+  expect(screen.queryByText(/galvo_wobble_too_long/)).toBeNull();
+});

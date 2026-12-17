@@ -973,9 +973,8 @@ pub(crate) fn cylinder_warp(
     .map_err(|err| ServiceError::invalid_input(err.to_string()))
 }
 
-/// Count marking segments after field quantization on a virtual board.
+/// Count marking segments after field quantization without sending output.
 pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceResult<GalvoDryRun> {
-    use beambench_galvo::{GalvoCompileError, VirtualGalvoBoard, compile_galvo_program};
     let (settings, plan) = offline_galvo_plan(&mut project, profile)?;
     let mut program = lower_galvo_artwork(
         &plan,
@@ -998,32 +997,21 @@ pub fn dry_run_galvo(mut project: Project, profile: &MachineProfile) -> ServiceR
         );
         bsl_artwork::compact_strokes(&mut program, settings, center, &mut warnings)?;
     }
-    let mut board = VirtualGalvoBoard::new(settings.sources.len());
-    match compile_galvo_program(&program, settings, &Default::default()) {
-        Ok(list) => {
-            board.load(list);
-            board
-                .run_to_end()
-                .map_err(|err| ServiceError::internal(err.to_string()))?;
-        }
-        Err(GalvoCompileError::EmptyJob) => {}
-        Err(err) => return Err(ServiceError::invalid_state(err.to_string())),
-    }
-    let mut sources: Vec<_> = settings
+    let counts = beambench_galvo::compiler::mark_counts(&program, settings)
+        .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
+    let sources: Vec<_> = settings
         .sources
         .iter()
-        .map(|source| GalvoSourceMarks {
+        .zip(counts)
+        .map(|(source, mark_segments)| GalvoSourceMarks {
             id: source.id.clone(),
             kind: source.kind,
-            mark_segments: 0,
+            mark_segments,
         })
         .collect();
-    for mark in board.marks() {
-        sources[mark.source_index].mark_segments += 1;
-    }
     Ok(GalvoDryRun {
         mode: "offline_galvo",
-        mark_segments: board.marks().len(),
+        mark_segments: sources.iter().map(|s| s.mark_segments).sum(),
         sources,
         warnings,
     })

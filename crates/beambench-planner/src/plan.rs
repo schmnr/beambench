@@ -60,6 +60,18 @@ pub enum PlanSegment {
         #[serde(default, skip_serializing_if = "PlanWait::is_none")]
         wait: PlanWait,
     },
+    /// A scheduled galvo stroke. Repeated occurrences own only a placement,
+    /// power and waits, and share the ordered contour and exact metrics.
+    GalvoPath {
+        path: crate::wobble::MotionPath,
+        power_percent: f64,
+        speed_mm_min: f64,
+        layer_id: String,
+        cut_entry_id: String,
+        source_object_id: Option<String>,
+        #[serde(default, skip_serializing_if = "PlanWait::is_none")]
+        wait: PlanWait,
+    },
     Raster {
         scanlines: Vec<Scanline>,
         line_interval_mm: f64,
@@ -268,7 +280,9 @@ impl PlanSegment {
     /// The galvo wait this segment carries. None for segments that mark nothing.
     pub fn wait(&self) -> PlanWait {
         match self {
-            Self::Vector { wait, .. } | Self::Raster { wait, .. } => *wait,
+            Self::GalvoPath { wait, .. }
+            | Self::Vector { wait, .. }
+            | Self::Raster { wait, .. } => *wait,
             Self::Travel { .. } | Self::Frame { .. } | Self::OffsetFill { .. } => {
                 PlanWait::default()
             }
@@ -278,7 +292,9 @@ impl PlanSegment {
     /// The wait of a segment that can carry one.
     pub fn wait_mut(&mut self) -> Option<&mut PlanWait> {
         match self {
-            Self::Vector { wait, .. } | Self::Raster { wait, .. } => Some(wait),
+            Self::GalvoPath { wait, .. }
+            | Self::Vector { wait, .. }
+            | Self::Raster { wait, .. } => Some(wait),
             Self::Travel { .. } | Self::Frame { .. } | Self::OffsetFill { .. } => None,
         }
     }
@@ -286,6 +302,7 @@ impl PlanSegment {
     /// Whether a galvo would switch the beam on for this segment.
     pub fn marks_something(&self) -> bool {
         match self {
+            Self::GalvoPath { power_percent, .. } => *power_percent > 0.,
             Self::Vector {
                 polyline,
                 power_percent,
@@ -317,6 +334,7 @@ impl PlanSegment {
     pub fn motion_start(&self) -> Option<Point2D> {
         match self {
             Self::Travel { start, .. } => Some(*start),
+            Self::GalvoPath { path, .. } => Some(path.ends()[0]),
             Self::Vector { polyline, .. } => polyline.first().copied(),
             Self::Frame { path, .. } => path.first().copied(),
             Self::Raster {
@@ -344,6 +362,7 @@ impl PlanSegment {
     pub fn motion_end(&self) -> Option<Point2D> {
         match self {
             Self::Travel { end, .. } => Some(*end),
+            Self::GalvoPath { path, .. } => Some(path.ends()[3]),
             // The emitter closes a closed contour back to its first point.
             Self::Vector {
                 polyline, closed, ..

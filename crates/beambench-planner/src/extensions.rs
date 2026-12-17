@@ -492,6 +492,7 @@ pub fn translate_segments(segments: &mut [PlanSegment], dx: f64, dy: f64) {
                 end.x += dx;
                 end.y += dy;
             }
+            PlanSegment::GalvoPath { path, .. } => path.translate(dx, dy),
             PlanSegment::Vector { polyline, .. } => {
                 for point in polyline.iter_mut() {
                     point.x += dx;
@@ -566,6 +567,7 @@ pub fn apply_workspace_origin_transform(
                 flip_point_y(start, bed_height_mm);
                 flip_point_y(end, bed_height_mm);
             }
+            PlanSegment::GalvoPath { path, .. } => path.reflect(bed_height_mm),
             PlanSegment::Vector { polyline, .. } => {
                 for point in polyline.iter_mut() {
                     flip_point_y(point, bed_height_mm);

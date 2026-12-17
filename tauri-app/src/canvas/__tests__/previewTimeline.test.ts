@@ -635,3 +635,21 @@ describe('restartTimesFor', () => {
   });
 });
 
+
+it('interleaves shared wobble visits and times each by the sampled distance', () => {
+  const path = makeVectorPreview({
+    sequence: 0, repeats: [2, 4],
+    wobble: { radius: 0.1, count: 1001, per_loop: 10, distance: 65, reflected: false },
+  });
+  const data = makePreviewData({
+    layers: [{ layer_id: 'L', vector_paths: [path], raster_regions: [] }],
+    travel_moves: [makeTravelMove({ sequence: 1 }), makeTravelMove({ sequence: 3 })],
+  });
+  const { segments } = buildTimeline(data, []);
+  expect(segments.map(s => s.type)).toEqual(['vector', 'travel', 'vector', 'travel', 'vector']);
+  for (const seg of segments) {
+    if (seg.type !== 'vector') continue;
+    expect(seg.points).toBe(path.points);
+    expect(seg.endTime - seg.startTime).toBeCloseTo(6.5);
+  }
+});

@@ -1654,6 +1654,7 @@ fn translate_segment(segment: &mut PlanSegment, dx: f64, dy: f64) {
             translate_point(start, dx, dy);
             translate_point(end, dx, dy);
         }
+        PlanSegment::GalvoPath { path, .. } => path.translate(dx, dy),
         PlanSegment::Vector { polyline, .. } => {
             for point in polyline.iter_mut() {
                 translate_point(point, dx, dy);
@@ -2104,7 +2105,8 @@ fn stream_job(
             if event_name == "job.frame.started" {
                 for segment in &mut plan.segments {
                     match segment {
-                        PlanSegment::Vector { power_percent, .. }
+                        PlanSegment::GalvoPath { power_percent, .. }
+                        | PlanSegment::Vector { power_percent, .. }
                         | PlanSegment::Frame { power_percent, .. } => *power_percent = 0.0,
                         PlanSegment::Raster {
                             power_max_percent,
@@ -2133,7 +2135,8 @@ fn stream_job(
             if event_name == "job.frame.started" {
                 for segment in &mut plan.segments {
                     match segment {
-                        PlanSegment::Vector { power_percent, .. }
+                        PlanSegment::GalvoPath { power_percent, .. }
+                        | PlanSegment::Vector { power_percent, .. }
                         | PlanSegment::Frame { power_percent, .. } => *power_percent = 0.0,
                         PlanSegment::Raster {
                             power_max_percent,

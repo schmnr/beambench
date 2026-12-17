@@ -137,42 +137,50 @@ fn wait_record(microseconds: u32) -> [u8; 8] {
 /// Pack whole records into numbered transfers, in order. A record is never
 /// cut in two, and a transfer is never shorter than a command frame.
 fn list_transfers<R: AsRef<[u8]>>(records: impl IntoIterator<Item = R>) -> Vec<Vec<u8>> {
-    let mut transfers = ListTransfers::default();
+    let mut pack = ListTransfers::default();
+    let mut out = Vec::new();
     for record in records {
-        transfers.push(record.as_ref());
+        if let Some(frame) = pack.push(record.as_ref()) {
+            out.push(frame);
+        }
     }
-    transfers.finish()
+    out.extend(pack.finish());
+    out
 }
 
-/// Pack records as they are produced, so a large image never holds a
-/// second, separately allocated copy of every mark and jump.
+/// Hold at most one incomplete transfer. Numbering belongs to the list,
+/// including across all passes and progress checkpoints.
 #[derive(Default)]
-struct ListTransfers(Vec<Vec<u8>>);
-
+struct ListTransfers {
+    frame: Vec<u8>,
+    number: usize,
+}
 impl ListTransfers {
-    fn push(&mut self, record: &[u8]) {
+    fn push(&mut self, record: &[u8]) -> Option<Vec<u8>> {
         debug_assert!(record.len() <= LIST_TRANSFER - LIST_HEADER - LIST_TRAILER);
-        if self
-            .0
-            .last()
-            .is_none_or(|frame| frame.len() + record.len() + LIST_TRAILER > LIST_TRANSFER)
-        {
-            let number = (self.0.len() % LIST_NUMBERS + 1) as u8;
-            let mut frame = Vec::with_capacity(LIST_TRANSFER);
-            frame.extend([0xfe, 0xff, 0, 0, number, 0]);
-            self.0.push(frame);
+        let ready = if self.frame.len() + record.len() + LIST_TRAILER > LIST_TRANSFER {
+            self.finish()
+        } else {
+            None
+        };
+        if self.frame.is_empty() {
+            self.number = self.number % LIST_NUMBERS + 1;
+            self.frame.reserve(LIST_TRANSFER);
+            self.frame.extend([0xfe, 0xff, 0, 0, self.number as u8, 0]);
         }
-        self.0.last_mut().unwrap().extend(record);
+        self.frame.extend(record);
+        ready
     }
-
-    fn finish(mut self) -> Vec<Vec<u8>> {
-        for frame in &mut self.0 {
-            let size = (frame.len() + LIST_TRAILER).max(FRAME);
-            frame[2..4].copy_from_slice(&(size as u16).to_be_bytes());
-            frame.resize(size, 0);
-            frame[size - 1] = check_byte(frame);
+    fn finish(&mut self) -> Option<Vec<u8>> {
+        if self.frame.is_empty() {
+            return None;
         }
-        self.0
+        let mut frame = std::mem::take(&mut self.frame);
+        let size = (frame.len() + LIST_TRAILER).max(FRAME);
+        frame[2..4].copy_from_slice(&(size as u16).to_be_bytes());
+        frame.resize(size, 0);
+        frame[size - 1] = check_byte(&frame);
+        Some(frame)
     }
 }
 

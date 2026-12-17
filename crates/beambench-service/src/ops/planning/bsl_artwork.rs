@@ -11,7 +11,6 @@ use beambench_galvo::{
         calibration::{CorrectionSetup, GridCorrection},
         mirror::{MirrorCall, MirrorList},
     },
-    field_point,
 };
 use beambench_planner::{GalvoMarkParams, GalvoStrokeKind, PlanWarning};
 use serde::{Deserialize, Serialize};
@@ -182,6 +181,7 @@ pub(super) fn source_grid<'a>(
 }
 
 pub(super) struct StrokeSpan {
+    pub motion: Option<std::sync::Arc<beambench_galvo::bsl::mark_list::MarkPath>>,
     pub count: usize,
     pub params_index: usize,
     /// The sliced depth pass this stroke starts, if it is the first one of
@@ -221,24 +221,8 @@ pub(super) fn field_destination(
     project_center: Point2D,
     settings: &beambench_core::galvo::GalvoProfileSettings,
 ) -> ServiceResult<(beambench_galvo::FieldPoint, Point2D)> {
-    let mut centered = Point2D::new(p.x - project_center.x, p.y - project_center.y);
-    if centered.x.abs() > project_center.x + 1e-6 || centered.y.abs() > project_center.y + 1e-6 {
-        return Err(ServiceError::invalid_input(
-            "A destination is outside the project field.",
-        ));
-    }
-    centered.x = centered.x.clamp(-project_center.x, project_center.x);
-    centered.y = centered.y.clamp(-project_center.y, project_center.y);
-    let on_field = Point2D::new(
-        centered.x + settings.field_width_mm / 2.,
-        centered.y + settings.field_height_mm / 2.,
-    );
-    let unit =
-        field_point(on_field, settings).map_err(|e| ServiceError::invalid_input(e.to_string()))?;
-    Ok((
-        unit,
-        beambench_galvo::compiler::oriented_centered_mm(centered, settings),
-    ))
+    beambench_galvo::bsl::mark_list::destination(p, project_center, settings)
+        .map_err(ServiceError::invalid_input)
 }
 
 pub(super) fn plan_paths(
@@ -254,6 +238,7 @@ pub(super) fn plan_paths(
         grids,
         profile.max_power_percent,
         profile.focus_step_pulses_per_mm(),
+        false,
     )
 }
 
@@ -405,7 +390,7 @@ pub(super) fn compact_strokes(
         }
         let mut first = None;
         let mut distinct = false;
-        for &pt in &stroke.points {
+        for (pt, _) in stroke.samples(&[]) {
             let unit = field_destination(pt, center, settings)?.0;
             if first.is_some_and(|u| u != unit) {
                 distinct = true;
@@ -533,6 +518,7 @@ fn only_adjacent_equal_raster_shades_merge_and_omissions_preserve_indices() {
             timing: Default::default(),
         });
         program.strokes.push(GalvoStroke {
+            motion: None,
             kind: GalvoStrokeKind::Mark { params_index: i },
             z_offset_mm: 0.,
             focus_drop_mm: drop,
@@ -626,6 +612,7 @@ pub(super) fn paths_from_plan(
     grids: &SourceGrids,
     machine_limit: f64,
     lift_pulses_per_mm: Option<f64>,
+    compact: bool,
 ) -> ServiceResult<ArtworkPaths> {
     let width = project.workspace.bed_width_mm;
     let height = project.workspace.bed_height_mm;
@@ -651,6 +638,9 @@ pub(super) fn paths_from_plan(
     prepare_power(&mut program, settings, machine_limit, &mut warnings)?;
     compact_strokes(&mut program, settings, project_center, &mut warnings)?;
     let mut groups = Vec::new();
+    let shared_settings = std::sync::Arc::new(settings.clone());
+    let mut contours = std::collections::HashMap::new();
+    let mut pieces = 0u64;
     let mut total_calls = 0usize;
     let limit = GalvoCompileConfig::default().max_commands;
     // A pass whose first stroke is too short to send starts at the next one.
@@ -706,22 +696,59 @@ pub(super) fn paths_from_plan(
             };
             let start = points.len();
             let mut previous = None;
-            for (i, p) in stroke.points.iter().enumerate() {
-                let (unit, destination) = field_destination(*p, project_center, settings)?;
-                let pass_through = program.is_smooth(index, i);
-                if previous == Some(unit) {
-                    // A real corner wins when it shares a field unit with a smooth point.
-                    *smooth.last_mut().expect("previous point") &= pass_through;
-                } else {
-                    // Disable output, open, speed, return to center, close.
-                    if total_calls + points.len() + 6 > limit {
-                        return Err(ServiceError::invalid_input(
-                            "The artwork exceeds the galvo command limit.",
-                        ));
+            let mut motion = None;
+            if let Some(m) = stroke.motion.as_ref().filter(|_| compact) {
+                use std::collections::hash_map::Entry;
+                let speed = program.params[params_index].speed_mm_min / 60.;
+                let path = match contours.entry((m.identity(), speed.to_bits())) {
+                    Entry::Occupied(entry) => entry.into_mut(),
+                    Entry::Vacant(entry) => entry.insert(std::sync::Arc::new(
+                        beambench_galvo::bsl::mark_list::MarkPath::new(
+                            *m.clone(),
+                            shared_settings.clone(),
+                            project_center,
+                            speed,
+                        )
+                        .map_err(ServiceError::invalid_input)?,
+                    )),
+                };
+                if !path.fits_work_area(grid.work_area_mm()) {
+                    return Err(ServiceError::invalid_input(
+                        "The mirror path extends beyond the calibrated work area.",
+                    ));
+                }
+                pieces = pieces.saturating_add(path.pieces());
+                if pieces > beambench_planner::wobble::MAX_SCHEDULED_SAMPLES as u64 {
+                    return Err(ServiceError::invalid_input(
+                        "Too many controller moves for one job.",
+                    ));
+                }
+                // Keep distinct reference points for MirrorList field and
+                // calibration checks. Only the compact path drives marking.
+                points.extend(path.anchors());
+                smooth.extend([false; 3]);
+                motion = Some(path.clone());
+            } else {
+                let flags = program
+                    .smooth_points
+                    .get(index)
+                    .map_or(&[][..], Vec::as_slice);
+                for (p, pass_through) in stroke.samples(flags) {
+                    let (unit, destination) = field_destination(p, project_center, settings)?;
+                    if previous == Some(unit) {
+                        // A real corner wins when it shares a field unit with a smooth point.
+                        *smooth.last_mut().expect("previous point") &= pass_through;
+                    } else {
+                        // Disable output, open, speed, return to center, close.
+                        if total_calls + points.len() + 6 > limit {
+                            return Err(ServiceError::invalid_input(
+                                "The artwork exceeds the galvo command limit.",
+                            ));
+                        }
+                        points.push(destination);
+                        smooth.push(pass_through);
+                        previous = Some(unit);
                     }
-                    points.push(destination);
-                    smooth.push(pass_through);
-                    previous = Some(unit);
                 }
             }
             let count = points.len() - start;
@@ -730,6 +757,7 @@ pub(super) fn paths_from_plan(
                 smooth.truncate(start);
             } else {
                 spans.push(StrokeSpan {
+                    motion,
                     count,
                     params_index,
                     pass: pass.take(),

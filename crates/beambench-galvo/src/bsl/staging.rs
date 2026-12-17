@@ -130,10 +130,12 @@ impl<'a> CalibratedList<'a> {
                     return Err("Invalid power command for the selected source.".into());
                 }
                 ListCall::NJumpAbs { .. } => positioned = true,
-                ListCall::NMarkAbs { .. } if !positioned => {
+                ListCall::Contour(_) | ListCall::NMarkAbs { .. } if !positioned => {
                     return Err("The first mark must follow an explicit positioning jump.".into());
                 }
-                ListCall::NMarkAbs { .. } if !(speed && pulses && (!fiber || power)) => {
+                ListCall::Contour(_) | ListCall::NMarkAbs { .. }
+                    if !(speed && pulses && (!fiber || power)) =>
+                {
                     return Err(
                         "The mark is missing explicit source settings or marking speed.".into(),
                     );
@@ -175,6 +177,14 @@ impl<'a> CalibratedList<'a> {
         let mut has_mark = false;
         for call in body {
             match *call {
+                ListCall::Contour(ref path) => {
+                    if !path.fits_work_area(grid.work_area_mm()) {
+                        return Err(
+                            "A marking list destination is outside the calibrated field.".into(),
+                        );
+                    }
+                    has_mark = true;
+                }
                 ListCall::NMarkAbs { x_mm, y_mm, .. } | ListCall::NJumpAbs { x_mm, y_mm } => {
                     if !(-limit..=limit).contains(&x_mm) || !(-limit..=limit).contains(&y_mm) {
                         return Err(

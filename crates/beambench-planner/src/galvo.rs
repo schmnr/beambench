@@ -52,7 +52,76 @@ pub struct GalvoStroke {
     /// How far below the job's starting focus this stroke is marked, for a
     /// layer that steps the focus between rounds. 0 without a focus step.
     pub focus_drop_mm: f64,
+    /// Inline strokes use points. Scheduled contours use motion instead.
     pub points: Vec<Point2D>,
+    pub motion: Option<Box<MotionStroke>>,
+}
+
+/// A contour after ordering. BSL distinguishes smooth points before the
+/// cylinder warp. Splitting a chord must never introduce a corner delay.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MotionStroke {
+    pub path: crate::wobble::MotionPath,
+    pub(crate) cylinder: Option<crate::CylinderWarp>,
+    bsl: bool,
+    flags: std::sync::Arc<Vec<bool>>,
+}
+
+impl MotionStroke {
+    /// Geometry and smoothing are shared within one lowered program.
+    pub fn identity(&self) -> impl Eq + std::hash::Hash + use<> {
+        (
+            self.path.identity(),
+            self.cylinder.map(|w| w.projection_key()),
+            self.bsl,
+            std::sync::Arc::as_ptr(&self.flags) as usize,
+        )
+    }
+    pub fn samples(&self) -> impl Iterator<Item = (Point2D, bool)> + '_ {
+        let mut input = self.path.points().enumerate().peekable();
+        let mut previous = None;
+        let mut pending = Vec::new();
+        let mut added = Vec::new();
+        std::iter::from_fn(move || {
+            if let Some(p) = pending.pop() {
+                return Some(p);
+            }
+            let (i, p) = input.next()?;
+            let smooth = if self.bsl && self.path.per_loop() > 0 {
+                match (previous, input.peek()) {
+                    (Some(a), Some((_, c))) => bsl_curves::smooth_loop(a, p, *c),
+                    _ => false,
+                }
+            } else {
+                self.flags.get(i).copied().unwrap_or(false)
+            };
+            let from = previous.replace(p);
+            if let Some(warp) = self.cylinder {
+                if let Some(a) = from {
+                    warp.insert_samples(a, p, &mut added);
+                }
+                pending.push((warp.map(p), smooth));
+                pending.extend(added.drain(..).rev().map(|p| (p, true)));
+                pending.pop()
+            } else {
+                Some((p, smooth))
+            }
+        })
+    }
+}
+impl GalvoStroke {
+    pub fn samples<'a>(&'a self, flags: &'a [bool]) -> impl Iterator<Item = (Point2D, bool)> + 'a {
+        let inline = if self.motion.is_some() {
+            &[][..]
+        } else {
+            self.points.as_slice()
+        };
+        inline
+            .iter()
+            .enumerate()
+            .map(|(i, &p)| (p, flags.get(i).copied().unwrap_or(false)))
+            .chain(self.motion.iter().flat_map(|motion| motion.samples()))
+    }
 }
 
 /// Where one pass of a sliced depth engraving starts, so a running job can
@@ -131,9 +200,12 @@ impl GalvoProgram {
 
     /// Bounds of every point the mirrors visit.
     pub fn bounds(&self) -> Option<Bounds> {
-        let mut points = self.strokes.iter().flat_map(|stroke| stroke.points.iter());
+        let mut points = self
+            .strokes
+            .iter()
+            .flat_map(|stroke| stroke.samples(&[]).map(|(p, _)| p));
         let first = points.next()?;
-        let mut bounds = Bounds::new(*first, *first);
+        let mut bounds = Bounds::new(first, first);
         for point in points {
             bounds.min.x = bounds.min.x.min(point.x);
             bounds.min.y = bounds.min.y.min(point.y);
@@ -377,9 +449,9 @@ impl FocusSteps {
 
 fn segment_layer(segment: &PlanSegment) -> Option<&str> {
     match segment {
-        PlanSegment::Vector { layer_id, .. } | PlanSegment::Raster { layer_id, .. } => {
-            Some(layer_id)
-        }
+        PlanSegment::GalvoPath { layer_id, .. }
+        | PlanSegment::Vector { layer_id, .. }
+        | PlanSegment::Raster { layer_id, .. } => Some(layer_id),
         _ => None,
     }
 }
@@ -399,6 +471,7 @@ fn lower_plan(
     let (focus_steps, focus_step_problem) = FocusSteps::new(plan, layers);
     program.focus_step_problem = focus_step_problem;
 
+    let mut curve_flags = std::collections::HashMap::new();
     for segment in &plan.segments {
         let focus_drop_mm = focus_steps.drop_mm(segment);
         program.wait_here(wait_after_previous);
@@ -408,6 +481,60 @@ fn lower_plan(
         match segment {
             // Jumps between strokes are implicit and cost almost nothing.
             PlanSegment::Travel { .. } => {}
+            PlanSegment::GalvoPath {
+                path,
+                layer_id,
+                cut_entry_id,
+                source_object_id,
+                power_percent,
+                speed_mm_min,
+                ..
+            } => {
+                if *power_percent == 0. {
+                    continue;
+                }
+                let (params_index, z_offset_mm) = mark_params(
+                    &mut program,
+                    layers,
+                    settings,
+                    layer_id,
+                    cut_entry_id,
+                    *power_percent,
+                    *speed_mm_min,
+                    false,
+                )?;
+                let flags = curve_flags
+                    .entry((path.identity(), layer_id, source_object_id, cut_entry_id))
+                    .or_insert_with(|| {
+                        let mut temp = GalvoProgram::default();
+                        if let Some(curves) = curves
+                            && path.per_loop() == 0
+                        {
+                            curves.flag(
+                                &mut temp,
+                                &path.points().collect::<Vec<_>>(),
+                                source_object_id.as_deref(),
+                                layer_id,
+                                cut_entry_id,
+                            );
+                        }
+                        std::sync::Arc::new(temp.smooth_points.pop().unwrap_or_default())
+                    })
+                    .clone();
+                let motion = MotionStroke {
+                    path: path.clone(),
+                    cylinder: None,
+                    bsl: curves.is_some(),
+                    flags,
+                };
+                program.strokes.push(GalvoStroke {
+                    motion: Some(Box::new(motion)),
+                    points: Vec::new(),
+                    kind: GalvoStrokeKind::Mark { params_index },
+                    z_offset_mm,
+                    focus_drop_mm,
+                });
+            }
             PlanSegment::Vector {
                 polyline,
                 closed,
@@ -456,6 +583,7 @@ fn lower_plan(
                     );
                 }
                 program.strokes.push(GalvoStroke {
+                    motion: None,
                     kind: GalvoStrokeKind::Mark { params_index },
                     z_offset_mm,
                     focus_drop_mm,
@@ -551,6 +679,7 @@ fn lower_plan(
                             return Err(GalvoPlanError::GrayscaleStrokeLimit);
                         }
                         program.strokes.push(GalvoStroke {
+                            motion: None,
                             kind: GalvoStrokeKind::Mark { params_index },
                             z_offset_mm,
                             focus_drop_mm,
@@ -594,6 +723,7 @@ fn lower_plan(
                     continue;
                 }
                 program.strokes.push(GalvoStroke {
+                    motion: None,
                     kind: GalvoStrokeKind::Trace,
                     z_offset_mm: 0.0,
                     focus_drop_mm: 0.0,
@@ -626,9 +756,16 @@ pub fn estimate_galvo_duration_secs(
     let mut micros = 0.0;
     // The list waits once after its last mark, with that mark's timing.
     let mut list_end_micros = 0.0;
+    let mut metrics = std::collections::HashMap::new();
     let mut position = start;
     for (stroke_index, stroke) in program.strokes.iter().enumerate() {
-        let Some(first) = stroke.points.first() else {
+        let mut iter = stroke.samples(
+            program
+                .smooth_points
+                .get(stroke_index)
+                .map_or(&[], Vec::as_slice),
+        );
+        let Some((first, _)) = iter.next() else {
             continue;
         };
         match stroke.kind {
@@ -643,21 +780,40 @@ pub fn estimate_galvo_duration_secs(
                     continue;
                 };
                 let timing = &params.timing;
-                micros += jump_micros(position.distance_to(first), timing);
+                micros += jump_micros(position.distance_to(&first), timing);
                 micros += f64::from(timing.laser_on_delay_us.max(0));
-                let mut length = 0.0;
-                for pair in stroke.points.windows(2) {
-                    length += pair[0].distance_to(&pair[1]);
-                }
+                let (length, corners, last) = if let Some(m) = &stroke.motion
+                    && m.cylinder.is_none()
+                    && !m.bsl
+                {
+                    (m.path.distance(), m.path.count() - 2, m.path.ends()[3])
+                } else {
+                    let measure = || {
+                        let mut length = 0.;
+                        let mut corners = 0;
+                        let mut at = first;
+                        let mut iter = iter.peekable();
+                        while let Some((p, smooth)) = iter.next() {
+                            length += at.distance_to(&p);
+                            if !smooth && iter.peek().is_some() {
+                                corners += 1;
+                            }
+                            at = p;
+                        }
+                        (length, corners, at)
+                    };
+                    if let Some(m) = &stroke.motion {
+                        *metrics.entry(m.identity()).or_insert_with(measure)
+                    } else {
+                        measure()
+                    }
+                };
                 micros += length / params.speed_mm_min * 60.0e6;
-                let corners = (1..stroke.points.len().saturating_sub(1))
-                    .filter(|point| !program.is_smooth(stroke_index, *point))
-                    .count();
                 micros += f64::from(timing.polygon_delay_us) * corners as f64;
                 micros += f64::from(timing.laser_off_delay_us);
                 micros += f64::from(timing.stroke_end_delay_us);
                 list_end_micros = f64::from(timing.mark_end_delay_us);
-                position = *stroke.points.last().unwrap_or(first);
+                position = last;
             }
         }
     }
@@ -2032,6 +2188,7 @@ mod tests {
             grayscale_ranges: Vec::new(),
             params: Vec::new(),
             strokes: vec![GalvoStroke {
+                motion: None,
                 kind: GalvoStrokeKind::Trace,
                 z_offset_mm: 0.0,
                 focus_drop_mm: 0.0,

@@ -185,3 +185,149 @@ mod tests {
         assert!(matches!(progress.state, JobState::Completed));
     }
 }
+
+#[cfg(test)]
+fn wobble_fixture(
+    passes: u32,
+    rounds: u32,
+    step_mm: f64,
+) -> (
+    beambench_core::Project,
+    ExecutionPlan,
+    beambench_core::galvo::GalvoProfileSettings,
+) {
+    use beambench_common::geometry::{Bounds, Point2D};
+    use beambench_core::{
+        Layer, ObjectData, OperationType, Project, ProjectObject, ShapeKind, galvo::*,
+    };
+    use beambench_planner::{DepthMapOutput, PlannerInput, build_plan_with_input};
+    let mut project = Project::new("Contours");
+    project.workspace.bed_width_mm = 100.;
+    project.workspace.bed_height_mm = 100.;
+    let mut layer = Layer::new("Line", OperationType::Line);
+    layer.global_passes = rounds;
+    let entry = layer.primary_entry_mut();
+    entry.vector_settings.as_mut().unwrap().passes = passes;
+    entry.galvo = Some(GalvoEntrySettings {
+        wobble: Some(GalvoWobble {
+            enabled: true,
+            diameter_mm: 0.2,
+            step_mm,
+        }),
+        ..Default::default()
+    });
+    project.objects.push(ProjectObject::new(
+        "Square",
+        layer.id,
+        Bounds::new(Point2D::new(45., 45.), Point2D::new(55., 55.)),
+        ObjectData::Shape {
+            kind: ShapeKind::Rectangle,
+            width: 10.,
+            height: 10.,
+            corner_radius: 0.,
+        },
+    ));
+    project.layers = vec![layer];
+    let input = PlannerInput::new(Default::default(), Default::default(), Default::default())
+        .with_depth_map_output(DepthMapOutput::Galvo);
+    let plan = build_plan_with_input(&project, &input).unwrap();
+    let settings = GalvoProfileSettings {
+        field_width_mm: 100.,
+        field_height_mm: 100.,
+        sources: vec![GalvoSource::default()],
+        ..Default::default()
+    };
+    (project, plan, settings)
+}
+
+#[test]
+fn warped_wobble_preserves_turns_and_duration_across_sub_layers() {
+    use beambench_common::geometry::Point2D;
+    use beambench_core::galvo::{CylinderAxis, CylinderCorrection};
+    use beambench_planner::{
+        CylinderWarp, PlanSegment, estimate_galvo_duration_secs, galvo::lower_plan_to_bsl,
+    };
+    let (mut project, mut plan, settings) = wobble_fixture(1, 2, 0.2);
+    let mut second = project.layers[0].clone();
+    let new_layer = beambench_core::Layer::new("Second", beambench_core::OperationType::Line);
+    second.id = new_layer.id;
+    second.entries[0].id = new_layer.primary_entry().id;
+    let mut other = plan.segments.clone();
+    for segment in &mut other {
+        if let PlanSegment::GalvoPath {
+            path,
+            layer_id,
+            cut_entry_id,
+            wait,
+            ..
+        } = segment
+        {
+            *layer_id = second.id.to_string();
+            *cut_entry_id = second.primary_entry().id.to_string();
+            path.translate(2., 0.);
+            wait.before_s = 0.2;
+        }
+    }
+    project.layers.push(second);
+    plan.segments.extend(other);
+    let mut materialized = plan.clone();
+    for segment in &mut materialized.segments {
+        if let PlanSegment::GalvoPath {
+            path,
+            layer_id,
+            cut_entry_id,
+            source_object_id,
+            wait,
+            power_percent,
+            speed_mm_min,
+        } = segment
+        {
+            *segment = PlanSegment::Vector {
+                polyline: path.points().collect(),
+                closed: false,
+                power_percent: *power_percent,
+                speed_mm_min: *speed_mm_min,
+                layer_id: layer_id.clone(),
+                cut_entry_id: cut_entry_id.clone(),
+                source_object_id: source_object_id.clone(),
+                source_subpath_index: None,
+                perforation_enabled: false,
+                perforation_on_ms: 0.,
+                perforation_off_ms: 0.,
+                wait: *wait,
+            };
+        }
+    }
+    let center = Point2D::new(50., 50.);
+    let warp = CylinderWarp::new(
+        &CylinderCorrection {
+            enabled: true,
+            diameter_mm: 75.,
+            axis: CylinderAxis::X,
+            concave: false,
+        },
+        250.,
+        center,
+        50.,
+    )
+    .unwrap();
+    let lower = |plan: &ExecutionPlan| {
+        warp.check_plan(plan).unwrap();
+        let mut program = lower_plan_to_bsl(plan, &project, &settings, 1000).unwrap();
+        warp.apply(&mut program).unwrap();
+        program
+    };
+    let compact = lower(&plan);
+    let expanded = lower(&materialized);
+    assert_eq!(compact.strokes.len(), 4);
+    assert_eq!(compact.waits, expanded.waits);
+    assert_eq!(compact.bounds(), expanded.bounds());
+    assert_eq!(
+        estimate_galvo_duration_secs(&compact, &settings.timing, center),
+        estimate_galvo_duration_secs(&expanded, &settings.timing, center)
+    );
+    assert_eq!(
+        compile_galvo_program(&compact, &settings, &Default::default()).unwrap(),
+        compile_galvo_program(&expanded, &settings, &Default::default()).unwrap()
+    );
+}

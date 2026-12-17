@@ -107,6 +107,25 @@ pub fn validate_bounds(
                     None,
                 );
             }
+            PlanSegment::GalvoPath {
+                path,
+                source_object_id,
+                ..
+            } => {
+                let bounds = path.bounds();
+                for point in [bounds.min, bounds.max] {
+                    record_point_violations(
+                        &mut worst_violation,
+                        &point,
+                        bed_width_mm,
+                        bed_height_mm,
+                        FP_TOLERANCE_MM,
+                        idx,
+                        "galvo path",
+                        source_object_id.as_deref(),
+                    );
+                }
+            }
             PlanSegment::Vector {
                 polyline,
                 source_object_id,

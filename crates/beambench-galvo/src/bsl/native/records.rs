@@ -80,6 +80,7 @@ fn two_bytes(value: i64, what: &str) -> Result<[u8; 2], String> {
         .map_err(|_| format!("The laser cannot take this {what}."))
 }
 
+#[derive(Clone, Copy)]
 struct Move {
     kind: [u8; 2],
     microseconds: u16,
@@ -106,7 +107,7 @@ struct Encoder<'a, F> {
     active_width_ns: Option<u16>,
 }
 
-impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
+impl<F: FnMut(Vec<u8>) -> Result<(), String>> Encoder<'_, F> {
     fn push_move(&mut self, step: Move, delay: [u8; 2]) -> Result<(), String> {
         let (x, y) = self
             .setup
@@ -119,7 +120,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
         record.extend(&x.to_be_bytes()[1..]);
         record.extend(&y.to_be_bytes()[1..]);
         record.extend([0; 4]);
-        (self.emit)(record);
+        (self.emit)(record)?;
         Ok(())
     }
 
@@ -150,22 +151,22 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
             .setup
             .oscillator_start_us
             .ok_or("Missing MOPA startup timing.")?;
-        (self.emit)(pen.rate);
+        (self.emit)(pen.rate)?;
         if let Some(power) = pen.power {
-            (self.emit)(power);
+            (self.emit)(power)?;
         }
         let mut pwm = vec![0x02, 0x18, 30, 0];
         pwm.resize(30, 0);
-        (self.emit)(pwm);
+        (self.emit)(pwm)?;
         let mut auxiliary = vec![0x02, 0x1a, 20, 0];
         auxiliary.resize(20, 0);
-        (self.emit)(auxiliary);
+        (self.emit)(auxiliary)?;
         if self.active_width_ns != Some(pen.width_ns) {
-            (self.emit)(MO_OFF.to_vec());
+            (self.emit)(MO_OFF.to_vec())?;
             let mut width = vec![0x02, 0x16, 8, 0, 0xa5, 0x01];
             width.extend(pen.width_ns.to_be_bytes());
-            (self.emit)(width);
-            (self.emit)(oscillator_on(start_us));
+            (self.emit)(width)?;
+            (self.emit)(oscillator_on(start_us))?;
             self.active_width_ns = Some(pen.width_ns);
         }
         Ok(())
@@ -204,7 +205,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 }
                 let mut pulses = vec![0x02, 0x18, 30, 0];
                 if self.setup.mode != 0 {
-                    (self.emit)(fiber_repetition_rate(period_us)?);
+                    (self.emit)(fiber_repetition_rate(period_us)?)?;
                     pulses.resize(30, 0);
                 } else {
                     use crate::bsl::pulses::{sdk_high_ticks, sdk_period_ticks};
@@ -219,7 +220,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                     pulses.extend(two_bytes(high.into(), "pulse timing")?);
                     pulses.resize(30, 0);
                 }
-                (self.emit)(pulses);
+                (self.emit)(pulses)?;
             }
             ListCall::NSetLaserPower { percent } => {
                 self.release_mark(true)?;
@@ -239,7 +240,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                     pen.power = Some(power);
                 } else {
                     self.flush_pen()?;
-                    (self.emit)(power);
+                    (self.emit)(power)?;
                 }
             }
             ListCall::NSetJumpSpeed { mm_per_second } => {
@@ -252,7 +253,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 self.release_mark(true)?;
                 let mut delays = vec![0x02, 0x08, 8, 0, 0, 0];
                 delays.extend(two_bytes(on_us.into(), "laser-on delay")?);
-                (self.emit)(delays);
+                (self.emit)(delays)?;
                 self.laser_off_us = two_bytes(off_us.into(), "laser-off delay")?;
             }
             ListCall::NSetScannerDelays { polygon_us, .. } => {
@@ -262,7 +263,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                 // In the order a list ends: the stroke before, then the mark.
                 self.release_mark(true)?;
                 self.release_jump()?;
-                (self.emit)(completion_mark());
+                (self.emit)(completion_mark())?;
             }
             ListCall::NLongDelay { microseconds } => {
                 self.release_mark(true)?;
@@ -274,7 +275,7 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                     .ok_or("The laser cannot take this wait.")?;
                 let mut wait = vec![0x0a, 0, 8, 0];
                 wait.extend(ticks.to_be_bytes());
-                (self.emit)(wait);
+                (self.emit)(wait)?;
             }
             ListCall::NJumpAbs { x_mm, y_mm } => {
                 self.release_mark(true)?;
@@ -293,6 +294,24 @@ impl<F: FnMut(Vec<u8>)> Encoder<'_, F> {
                     });
                     self.position = (x_mm, y_mm);
                 }
+            }
+            ListCall::Contour(ref path) => {
+                let mut initial = true;
+                path.visit(|p, smooth| {
+                    if std::mem::take(&mut initial) {
+                        if self.position != (p.x, p.y) {
+                            return Err(
+                                "Contour does not begin at the current mirror position.".into()
+                            );
+                        }
+                        return Ok(());
+                    }
+                    self.call(&ListCall::NMarkAbs {
+                        x_mm: p.x,
+                        y_mm: p.y,
+                        smooth,
+                    })
+                })?;
             }
             ListCall::NMarkAbs { x_mm, y_mm, smooth } => {
                 self.release_jump()?;
@@ -401,7 +420,7 @@ pub(super) fn plan_progress_checkpoints(calls: &[ListCall]) -> Vec<usize> {
     };
     let Some(last_mark) = body
         .iter()
-        .rposition(|call| matches!(call, ListCall::NMarkAbs { .. }))
+        .rposition(|call| matches!(call, ListCall::Contour(_) | ListCall::NMarkAbs { .. }))
     else {
         return Vec::new();
     };
@@ -448,6 +467,20 @@ pub(super) fn plan_progress_checkpoints(calls: &[ListCall]) -> Vec<usize> {
                     jump_speed,
                 ));
                 at = (x_mm, y_mm);
+            }
+            ListCall::Contour(ref path) => {
+                elapsed_us += if !marking {
+                    on
+                } else if smooth_end {
+                    0.
+                } else {
+                    polygon
+                };
+                elapsed_us += path.duration_us(polygon);
+                let last = path.anchors()[2];
+                at = (last.x, last.y);
+                smooth_end = path.smooth_end();
+                marking = true;
             }
             ListCall::NMarkAbs { x_mm, y_mm, smooth } => {
                 elapsed_us += if !marking {
@@ -514,7 +547,19 @@ pub(super) fn encode_into(
     setup: &ListSetup<'_>,
     emit: impl FnMut(Vec<u8>),
 ) -> Result<(), String> {
-    encode_into_with_checkpoints(calls, setup, &[], emit)
+    let mut emit = emit;
+    encode_into_with_checkpoints(calls, setup, &[], None, |r| {
+        emit(r);
+        Ok(())
+    })
+}
+
+/// Only used by preflight. Each contour has already been quantized and
+/// measured. Validate all its interpolated coordinates against each lens
+/// map and speed once. Keep the held endpoint for the next stroke boundary.
+#[derive(Default)]
+pub(super) struct CheckedContours {
+    endpoints: std::collections::HashMap<(usize, usize, u64), (Move, bool)>,
 }
 
 /// Encode a marking list, emitting an extra `completion_mark` right before
@@ -524,7 +569,8 @@ pub(super) fn encode_into_with_checkpoints(
     calls: &[ListCall],
     setup: &ListSetup<'_>,
     progress_checkpoints: &[usize],
-    emit: impl FnMut(Vec<u8>),
+    mut checked: Option<&mut CheckedContours>,
+    emit: impl FnMut(Vec<u8>) -> Result<(), String>,
 ) -> Result<(), String> {
     let [
         ListCall::NSetStartList { .. },
@@ -562,7 +608,7 @@ pub(super) fn encode_into_with_checkpoints(
         active_width_ns: None,
     };
     if let Some(start_us) = setup.oscillator_start_us {
-        (encoder.emit)(oscillator_on(start_us));
+        (encoder.emit)(oscillator_on(start_us))?;
     }
     let mut checkpoints = progress_checkpoints.iter().copied().peekable();
     for (index, call) in body.iter().enumerate() {
@@ -570,15 +616,41 @@ pub(super) fn encode_into_with_checkpoints(
             encoder.flush_pen()?;
             encoder.release_mark(true)?;
             encoder.release_jump()?;
-            (encoder.emit)(completion_mark());
+            (encoder.emit)(completion_mark())?;
         }
-        encoder.call(call)?;
+        if let (ListCall::Contour(path), Some(cache)) = (call, checked.as_deref_mut()) {
+            let speed = encoder.mark_speed.ok_or("The mark has no marking speed.")?;
+            let key = (
+                std::ptr::from_ref(setup.map) as usize,
+                std::sync::Arc::as_ptr(path) as usize,
+                speed.to_bits(),
+            );
+            let start = path.anchors()[0];
+            if encoder.position != (start.x, start.y) {
+                return Err("Contour does not begin at the current mirror position.".into());
+            }
+            if let Some(&(last, smooth)) = cache.endpoints.get(&key) {
+                encoder.flush_pen()?;
+                encoder.release_jump()?;
+                encoder.release_mark(false)?;
+                encoder.held_mark = Some((last, smooth));
+                encoder.position = (last.x_mm, last.y_mm);
+                encoder.positioned = true;
+            } else {
+                encoder.call(call)?;
+                cache
+                    .endpoints
+                    .insert(key, encoder.held_mark.ok_or("Empty marking contour.")?);
+            }
+        } else {
+            encoder.call(call)?;
+        }
     }
     encoder.flush_pen()?;
     encoder.release_mark(true)?;
     // Never let the controller count completion before the final transfer.
     encoder.release_jump()?;
-    (encoder.emit)(completion_mark());
+    (encoder.emit)(completion_mark())?;
     Ok(())
 }
 
@@ -617,6 +689,77 @@ mod tests {
             oscillator_start_us: oscillator,
         };
         hex(&encode(&list(body), &setup).unwrap())
+    }
+
+    #[test]
+    fn repeated_contours_match_explicit_marks_and_completion_records() {
+        use crate::bsl::mark_list::MarkPath;
+        use std::sync::Arc;
+        let (project, plan, settings) = crate::wobble_fixture(1, 1, 0.2);
+        let mut program =
+            beambench_planner::galvo::lower_plan_to_bsl(&plan, &project, &settings, 1000).unwrap();
+        let motion = *program.strokes.pop().unwrap().motion.unwrap();
+        let path = Arc::new(
+            MarkPath::new(
+                motion,
+                Arc::new(settings),
+                beambench_common::geometry::Point2D::new(50., 50.),
+                200.,
+            )
+            .unwrap(),
+        );
+        let mut compact = STROKE[..4].to_vec();
+        let mut full = compact.clone();
+        let first = path.anchors()[0];
+        for pass in 1..=3 {
+            let before = [
+                ListCall::NJumpAbs {
+                    x_mm: first.x,
+                    y_mm: first.y,
+                },
+                ListCall::NLongDelay { microseconds: 700 },
+                ListCall::PassStart {
+                    pass,
+                    total: 3,
+                    round: None,
+                },
+            ];
+            compact.extend_from_slice(&before);
+            full.extend_from_slice(&before);
+            compact.push(ListCall::Contour(path.clone()));
+            let mut start = true;
+            path.visit(|p, smooth| {
+                if !std::mem::take(&mut start) {
+                    full.push(ListCall::NMarkAbs {
+                        x_mm: p.x,
+                        y_mm: p.y,
+                        smooth,
+                    });
+                }
+                Ok(())
+            })
+            .unwrap();
+        }
+        let map = made_up(9, 5.);
+        let setup = ListSetup {
+            map: &map,
+            mode: 0,
+            curve: MopaPowerCurve::HalfSlopeBelow20,
+            delay: Default::default(),
+            oscillator_start_us: None,
+        };
+        let compact = list(&compact);
+        let actual = encode(&compact, &setup).unwrap();
+        assert_eq!(actual, encode(&list(&full), &setup).unwrap());
+        let mut checked = CheckedContours::default();
+        let mut marks = 0;
+        encode_into_with_checkpoints(&compact, &setup, &[], Some(&mut checked), |record| {
+            marks += usize::from(record == COMPLETION_MARK);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(marks, 4);
+        assert_eq!(checked.endpoints.len(), 1);
     }
 
     const STROKE: [ListCall; 9] = [
@@ -738,21 +881,21 @@ mod tests {
             0,
             None,
             &[
-                STROKE[0],
-                STROKE[1],
-                STROKE[4],
+                STROKE[0].clone(),
+                STROKE[1].clone(),
+                STROKE[4].clone(),
                 ListCall::NJumpAbs {
                     x_mm: -9.,
                     y_mm: 0.,
                 },
-                STROKE[5],
+                STROKE[5].clone(),
                 ListCall::NLongDelay { microseconds: 8 },
                 ListCall::PassStart {
                     pass: 2,
                     total: 2,
                     round: None,
                 },
-                STROKE[7],
+                STROKE[7].clone(),
             ],
         );
         assert_eq!(
@@ -813,10 +956,10 @@ mod tests {
     #[test]
     fn a_pass_start_is_a_counted_mark_between_two_strokes() {
         let body = [
-            STROKE[0],
-            STROKE[1],
-            STROKE[2],
-            STROKE[3],
+            STROKE[0].clone(),
+            STROKE[1].clone(),
+            STROKE[2].clone(),
+            STROKE[3].clone(),
             ListCall::NJumpAbs {
                 x_mm: -10.0,
                 y_mm: 0.0,
@@ -964,15 +1107,15 @@ mod tests {
                     mopa_width_ns: 100,
                 },
                 ListCall::NSetLaserPower { percent: 20 },
-                STROKE[0],
-                STROKE[1],
+                STROKE[0].clone(),
+                STROKE[1].clone(),
                 ListCall::NSetLaserDelays {
                     on_us: 120,
                     off_us: 250,
                 },
-                STROKE[3],
-                STROKE[4],
-                STROKE[6],
+                STROKE[3].clone(),
+                STROKE[4].clone(),
+                STROKE[6].clone(),
             ],
         );
         assert_eq!(
@@ -1005,7 +1148,7 @@ mod tests {
                     mopa_width_ns: 5,
                 },
                 ListCall::NSetLaserPower { percent: 25 },
-                STROKE[2],
+                STROKE[2].clone(),
             ],
         );
         assert!(records.iter().any(|r| r == "02130c00000c00000c000000"));
@@ -1057,7 +1200,7 @@ mod tests {
             mopa_width_ns: 50,
         };
         for _ in 0..2 {
-            let records = encode_with(3, Some(500), &[pulse, pulse]);
+            let records = encode_with(3, Some(500), &[pulse.clone(), pulse.clone()]);
             assert_eq!(
                 records
                     .iter()
@@ -1361,7 +1504,7 @@ mod tests {
         // Each stroke takes just under 100 ms. Counting four artificial
         // 300 µs delays would put the first one over the checkpoint threshold.
         let calls = list(&[
-            STROKE[0],
+            STROKE[0].clone(),
             ListCall::NSetMarkSpeed {
                 mm_per_second: 101.0,
             },
@@ -1468,8 +1611,11 @@ mod tests {
             oscillator_start_us: None,
         };
         let mut records = Vec::new();
-        encode_into_with_checkpoints(&calls, &setup, &planned, |record| records.push(record))
-            .unwrap();
+        encode_into_with_checkpoints(&calls, &setup, &planned, None, |record| {
+            records.push(record);
+            Ok(())
+        })
+        .unwrap();
         let mark_positions: Vec<usize> = records
             .iter()
             .enumerate()

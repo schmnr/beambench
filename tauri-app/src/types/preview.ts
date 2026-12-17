@@ -21,7 +21,17 @@ export interface PreviewLayer {
   raster_regions: RasterPreview[];
 }
 
+export interface WobblePreview {
+  radius: number;
+  per_loop: number;
+  count: number;
+  distance: number;
+  reflected: boolean;
+}
+
 export interface VectorPreview {
+  wobble?: WobblePreview;
+  repeats?: number[];
   cut_entry_id?: string;
   points: Point2D[];
   closed: boolean;

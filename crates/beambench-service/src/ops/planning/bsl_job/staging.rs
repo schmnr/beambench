@@ -54,6 +54,7 @@ impl PreparedBslRun {
             &grids,
             profile.max_power_percent,
             profile.focus_step_pulses_per_mm(),
+            true,
         )?;
         let job = job_from_paths(paths, profile)?;
         let estimated_secs = job.estimated_secs();
@@ -167,12 +168,12 @@ impl PreparedBslRun {
         }
     }
 
-    #[cfg_attr(not(all(windows, target_arch = "x86_64")), allow(dead_code))]
     pub(crate) fn instruction_count(&self) -> usize {
         self.job
             .groups
             .iter()
-            .map(|group| group.operations.len())
+            .flat_map(|g| &g.operations)
+            .map(ListCall::instruction_count)
             .sum()
     }
 
@@ -182,11 +183,14 @@ impl PreparedBslRun {
             .groups
             .iter()
             .flat_map(|group| &group.operations)
-            .enumerate()
+            .scan(0, |index, call| {
+                *index += call.instruction_count();
+                Some((*index, call))
+            })
             .filter_map(|(index, call)| match *call {
                 ListCall::PassStart { pass, total, round } => Some((
                     beambench_common::DepthPassProgress { pass, total, round },
-                    index + 1,
+                    index,
                 )),
                 _ => None,
             })

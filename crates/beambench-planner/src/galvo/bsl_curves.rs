@@ -5,6 +5,14 @@ use beambench_common::geometry::Point2D;
 use beambench_core::{ObjectData, Project, ShapeKind};
 use std::collections::{HashMap, HashSet};
 
+pub(super) fn smooth_loop(a: Point2D, b: Point2D, c: Point2D) -> bool {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let (ex, ey) = (c.x - b.x, c.y - b.y);
+    let dot = dx * ex + dy * ey;
+    let cross = dx * ey - dy * ex;
+    dot > 0. && cross * cross <= 3. * dot * dot
+}
+
 #[derive(Clone, Copy)]
 enum Path {
     Loop,

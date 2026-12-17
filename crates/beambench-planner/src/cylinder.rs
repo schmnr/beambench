@@ -126,6 +126,20 @@ impl CylinderWarp {
         Ok(warp)
     }
 
+    pub(crate) fn projection_key(self) -> (bool, bool, [u64; 4]) {
+        (
+            self.concave,
+            matches!(self.axis, CylinderAxis::X),
+            [
+                self.radius_mm,
+                self.mirror_distance_mm,
+                self.centre.x,
+                self.centre.y,
+            ]
+            .map(f64::to_bits),
+        )
+    }
+
     /// The point the object's centre line passes under.
     pub fn centre(&self) -> Point2D {
         self.centre
@@ -258,11 +272,22 @@ impl CylinderWarp {
         self.bend_piece(middle, to, tolerance_mm, depth + 1, bent, added);
     }
 
+    pub(crate) fn insert_samples(&self, a: Point2D, b: Point2D, out: &mut Vec<Point2D>) {
+        self.bend_piece(a, b, MARK_TOLERANCE_MM, 0, out, &mut Vec::new());
+    }
+
     /// Bend every stroke of a program. The number and order of strokes stay
     /// as they are, so pass markers and waits still point at the right ones.
     pub fn apply(&self, program: &mut GalvoProgram) -> Result<(), CylinderError> {
         let mut smooth = Vec::with_capacity(program.strokes.len());
         for (index, stroke) in program.strokes.iter_mut().enumerate() {
+            if let Some(m) = &mut stroke.motion {
+                let bounds = m.path.bounds();
+                self.check_reach(self.reach_of(&[bounds.min, bounds.max]))?;
+                m.cylinder = Some(*self);
+                smooth.push(Vec::new());
+                continue;
+            }
             let tolerance = match stroke.kind {
                 GalvoStrokeKind::Mark { .. } => MARK_TOLERANCE_MM,
                 GalvoStrokeKind::Trace => FRAME_TOLERANCE_MM,
@@ -309,8 +334,17 @@ impl CylinderWarp {
                 }
             }
         };
+        let mut seen = std::collections::HashSet::new();
         for segment in &plan.segments {
             match segment {
+                PlanSegment::GalvoPath { path, .. } => {
+                    if !seen.insert(path.identity()) {
+                        continue;
+                    }
+                    for p in path.points() {
+                        include(std::slice::from_ref(&p));
+                    }
+                }
                 PlanSegment::Vector { polyline, .. } => {
                     include(polyline);
                 }
@@ -653,6 +687,7 @@ mod tests {
     fn a_program_keeps_its_strokes_and_marks_the_points_it_adds() {
         let warp = warp(250.0);
         let stroke = |kind, points: &[(f64, f64)]| GalvoStroke {
+            motion: None,
             kind,
             z_offset_mm: 0.0,
             focus_drop_mm: 0.0,

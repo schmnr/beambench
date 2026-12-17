@@ -1151,6 +1151,11 @@ fn generate_segment(
     config: &GcodeConfig,
 ) -> Result<(), GrblError> {
     match segment {
+        PlanSegment::GalvoPath { .. } => {
+            return Err(GrblError::GcodeError(
+                "Cannot send a galvo path as G-code.".into(),
+            ));
+        }
         PlanSegment::Travel { end, .. } => {
             if let Some(feed) = lines.frame_travel_feed {
                 emit_frame_approach(lines, *end, feed, config);

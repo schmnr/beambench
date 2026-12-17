@@ -154,6 +154,7 @@ fn framing_a_job_outline_never_fires() {
         grayscale_ranges: Vec::new(),
         params: Vec::new(),
         strokes: vec![GalvoStroke {
+            motion: None,
             kind: GalvoStrokeKind::Trace,
             z_offset_mm: 0.0,
             focus_drop_mm: 0.0,

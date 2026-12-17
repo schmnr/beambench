@@ -136,6 +136,10 @@ const ANGLE_PENALTY_MM_PER_RAD: f64 = 10.0;
 /// Returns `None` when no interior point exists to define a direction.
 fn entry_heading(segment: &PlanSegment) -> Option<Point2D> {
     match segment {
+        PlanSegment::GalvoPath { path, .. } => {
+            let ends = path.ends();
+            unit_vector(ends[0], ends[1])
+        }
         PlanSegment::Vector { polyline, .. } if polyline.len() >= 2 => {
             let a = polyline[0];
             let b = polyline[1];
@@ -157,6 +161,10 @@ fn entry_heading(segment: &PlanSegment) -> Option<Point2D> {
 /// when the segment has no defined exit direction.
 fn exit_heading(segment: &PlanSegment) -> Option<Point2D> {
     match segment {
+        PlanSegment::GalvoPath { path, .. } => {
+            let ends = path.ends();
+            unit_vector(ends[2], ends[3])
+        }
         PlanSegment::Vector { polyline, .. } if polyline.len() >= 2 => {
             let n = polyline.len();
             unit_vector(polyline[n - 2], polyline[n - 1])

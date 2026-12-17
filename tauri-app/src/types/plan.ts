@@ -48,6 +48,30 @@ export interface VectorSegment {
   source_subpath_index?: number;
 }
 
+export interface GalvoPathSegment {
+  type: 'galvo_path';
+  cut_entry_id: string;
+  layer_id: string;
+  source_object_id: string | null;
+  power_percent: number;
+  speed_mm_min: number;
+  wait?: { before_s: number; after_s: number; round?: number };
+  path: {
+    geometry: {
+      centre: Point2D[];
+      length: number;
+      radius: number;
+      per_loop: number;
+      count: number;
+      distance: number;
+      bounds: Bounds;
+      ends: Point2D[];
+    };
+    flip_y: number | null;
+    offset: Point2D;
+  };
+}
+
 export interface RasterSegment {
   type: 'raster';
   cut_entry_id: string;
@@ -87,6 +111,7 @@ export interface OffsetFillSegment {
 export type PlanSegment =
   | TravelSegment
   | VectorSegment
+  | GalvoPathSegment
   | RasterSegment
   | FrameSegment
   | OffsetFillSegment;

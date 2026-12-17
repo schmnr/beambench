@@ -302,6 +302,11 @@ pub fn compile_lihuiyu_job(
                     summary.binary_power_conversion_count += 1;
                 }
             }
+            PlanSegment::GalvoPath { .. } => {
+                return Err(LihuiyuCompilationError::UnsupportedSegment {
+                    segment: "galvo path",
+                });
+            }
             PlanSegment::OffsetFill { .. } => {
                 return Err(LihuiyuCompilationError::UnsupportedSegment {
                     segment: "unresolved offset-fill",

@@ -1,3 +1,4 @@
+import { drawWobble } from './drawWobble';
 import type { Point2D } from '../types/project';
 import type { RasterRunExtent } from '../types/preview';
 import type { ViewportParams } from './ViewportTransform';
@@ -309,6 +310,7 @@ export function drawAnimatedPreview(
   // --- Draw segments based on current time ---
   let headPos: Point2D | null = null;
 
+  const drawn = new Set<number[]>();
   for (const seg of timeline.segments) {
     if (seg.startTime > currentTime) {
       // Future segment — skip
@@ -320,6 +322,14 @@ export function drawAnimatedPreview(
 
     switch (seg.type) {
       case 'vector':
+        if (seg.repeats && seg.endTime <= currentTime) {
+          if (drawn.has(seg.repeats)) {
+            const end = seg.points[seg.points.length - 1];
+            headPos = seg.wobble ? { x: end.x + seg.wobble.radius, y: end.y } : end;
+            break;
+          }
+          drawn.add(seg.repeats);
+        }
         drawVectorSegment(ctx, seg, currentTime, vp, options, (pos) => {
           headPos = pos;
         });
@@ -518,7 +528,12 @@ function drawVectorSegment(
   }
   ctx.lineWidth = 1.5;
 
-  if (isComplete) {
+  if (seg.wobble) {
+    const partial = isInProgress && options.showBurnProgress;
+    const fraction = partial ? (currentTime - seg.startTime) / (seg.endTime - seg.startTime) : 1;
+    const head = drawWobble(ctx, seg.points, seg.wobble, vp, fraction);
+    if (isComplete || partial) setHead(head);
+  } else if (isComplete) {
     // Draw full path
     ctx.beginPath();
     const first = worldToScreen(seg.points[0], vp);

@@ -2,6 +2,7 @@ import type { PreviewSource } from './previewSources';
 import type { Point2D, Bounds } from '../types/project';
 import type { DirectionMode } from '../types/plan';
 import type {
+  WobblePreview,
   PreviewData,
   PreviewStats,
   RasterPreviewBitmap,
@@ -16,6 +17,8 @@ export const DEFAULT_RAPID_SPEED_MM_MIN = 10000;
 // --- Segment types: vector, raster, travel, and frame are structurally distinct ---
 
 export interface VectorSegment {
+  wobble?: WobblePreview;
+  repeats?: number[];
   type: 'vector';
   layerIndex: number;
   layerColor: string;
@@ -222,7 +225,9 @@ export function buildTimeline(
     const color = layerColors[li % layerColors.length] ?? '#000000';
 
     for (const vec of layer.vector_paths) {
-      ordered.push({ kind: 'vector', seq: vec.sequence ?? 0, layerIndex: li, color, data: vec });
+      for (const seq of [vec.sequence ?? 0, ...(vec.repeats ?? [])]) {
+        ordered.push({ kind: 'vector', seq, layerIndex: li, color, data: vec });
+      }
     }
 
     for (const raster of layer.raster_regions) {
@@ -250,7 +255,7 @@ export function buildTimeline(
       });
       cursor += duration;
     } else if (item.kind === 'vector') {
-      const len = polylineLength(item.data.points);
+      const len = item.data.wobble?.distance ?? polylineLength(item.data.points);
       const speed = item.data.speed_mm_min;
       const duration = speed > 0 ? (len / speed) * 60 : 0;
       segments.push({
@@ -259,6 +264,8 @@ export function buildTimeline(
         layerColor: item.color,
         source: sourceFor?.(data.layers[item.layerIndex].layer_id, item.data.cut_entry_id),
         points: item.data.points,
+        wobble: item.data.wobble,
+        repeats: item.data.repeats,
         closed: item.data.closed,
         startTime: cursor,
         endTime: cursor + duration,

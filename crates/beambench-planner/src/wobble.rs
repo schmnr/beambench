@@ -1,18 +1,26 @@
 //! Wobble for galvo Line entries: small overlapping circles traced along a
 //! vector path, so the mark is wider than the beam.
 //!
-//! The artwork is never changed. The planner replaces the polyline of a
-//! vector segment with the looping path built here, so the preview, the time
-//! estimate, the bounds checks and every galvo driver see the same geometry.
+//! Store the ordered centre line once. Bounds, distance and controller output
+//! use the same sampled trajectory, independent of preview zoom.
 
-use std::f64::consts::{PI, TAU};
-
-use beambench_common::geometry::Point2D;
+use beambench_common::geometry::{Bounds, Point2D};
 use beambench_core::galvo::GalvoWobble;
 
-/// Most wobble points one job may hold, over all layers and passes. A tiny
-/// step on a long path is refused before anything is allocated.
-pub const MAX_WOBBLE_POINTS_PER_JOB: usize = 2_000_000;
+use crate::{PlanSegment, PlannerCancellation, PlannerError};
+
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    f64::consts::{PI, TAU},
+    hash::{DefaultHasher, Hasher},
+    sync::Arc,
+};
+
+/// Work guard, independent of the resident geometry budget. Includes all
+/// repetitions. Stop pathological step/path combinations before iterating.
+pub const MAX_SCHEDULED_SAMPLES: usize = 1_000_000_000;
+const MAX_UNIQUE_SAMPLES: usize = 64_000_000;
 
 /// Largest distance between a true circle and the straight pieces that
 /// stand in for it.
@@ -48,14 +56,279 @@ pub fn wobble_point_count(length_mm: f64, wobble: &GalvoWobble) -> usize {
     points as usize
 }
 
-/// Build the wobble of a path. The centre of the circle travels the path at
-/// one `step_mm` per turn, so corners and curves need no special handling.
-///
-/// The result is always an open polyline. For a closed path it ends exactly
-/// where it began. Returns `None` when the path has no length; the caller
-/// keeps the original points.
-///
-/// The caller validates `wobble` and checks `wobble_point_count` first.
+/// One ordered contour shared by pass and round occurrences. Placement is
+/// applied after sampling, including the reflection of the circles themselves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MotionPath {
+    geometry: Arc<Geometry>,
+    flip_y: Option<f64>,
+    offset: Point2D,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Geometry {
+    centre: Vec<Point2D>,
+    length: f64,
+    radius: f64,
+    per_loop: usize,
+    count: usize,
+    distance: f64,
+    bounds: Bounds,
+    ends: [Point2D; 4],
+}
+
+impl Geometry {
+    fn samples(&self) -> impl ExactSizeIterator<Item = Point2D> + '_ {
+        let mut piece = 0;
+        let mut piece_start = 0.;
+        let mut piece_length = self.centre[0].distance_to(&self.centre[1]);
+        (0..self.count).map(move |index| {
+            if self.per_loop == 0 {
+                return self.centre[index];
+            }
+            let travelled = self.length * index as f64 / (self.count - 1) as f64;
+            while travelled > piece_start + piece_length && piece + 2 < self.centre.len() {
+                piece_start += piece_length;
+                piece += 1;
+                piece_length = self.centre[piece].distance_to(&self.centre[piece + 1]);
+            }
+            let along = ((travelled - piece_start) / piece_length).clamp(0., 1.);
+            let from = self.centre[piece];
+            let to = self.centre[piece + 1];
+            let angle = TAU * (index % self.per_loop) as f64 / self.per_loop as f64;
+            Point2D::new(
+                from.x + (to.x - from.x) * along + self.radius * angle.cos(),
+                from.y + (to.y - from.y) * along + self.radius * angle.sin(),
+            )
+        })
+    }
+}
+
+impl MotionPath {
+    pub fn points(&self) -> impl ExactSizeIterator<Item = Point2D> + '_ {
+        self.geometry.samples().map(|p| self.place(p))
+    }
+    pub fn centre(&self) -> impl Iterator<Item = Point2D> + '_ {
+        self.geometry.centre.iter().map(|&p| self.place(p))
+    }
+    pub fn distance(&self) -> f64 {
+        self.geometry.distance
+    }
+    pub fn count(&self) -> usize {
+        self.geometry.count
+    }
+    pub fn radius(&self) -> f64 {
+        self.geometry.radius
+    }
+    pub fn per_loop(&self) -> usize {
+        self.geometry.per_loop
+    }
+    pub fn reflected(&self) -> bool {
+        self.flip_y.is_some()
+    }
+    pub fn ends(&self) -> [Point2D; 4] {
+        self.geometry.ends.map(|p| self.place(p))
+    }
+    pub fn bounds(&self) -> Bounds {
+        let a = self.place(self.geometry.bounds.min);
+        let b = self.place(self.geometry.bounds.max);
+        Bounds::new(
+            Point2D::new(a.x, a.y.min(b.y)),
+            Point2D::new(b.x, a.y.max(b.y)),
+        )
+    }
+    /// Valid while the owning plan lives. Includes placement for field checks.
+    pub fn identity(&self) -> (usize, Option<u64>, u64, u64) {
+        (
+            Arc::as_ptr(&self.geometry) as usize,
+            self.flip_y.map(f64::to_bits),
+            self.offset.x.to_bits(),
+            self.offset.y.to_bits(),
+        )
+    }
+    fn place(&self, p: Point2D) -> Point2D {
+        Point2D::new(
+            p.x + self.offset.x,
+            self.flip_y.map_or(p.y, |h| h - p.y) + self.offset.y,
+        )
+    }
+    pub fn translate(&mut self, dx: f64, dy: f64) {
+        self.offset.x += dx;
+        self.offset.y += dy;
+    }
+    pub(crate) fn reflect(&mut self, height: f64) {
+        if let Some(previous) = self.flip_y.take() {
+            self.offset.y = height - previous - self.offset.y;
+        } else {
+            self.flip_y = Some(height);
+            self.offset.y = -self.offset.y;
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct PathCache {
+    paths: HashMap<u64, Vec<Arc<Geometry>>>,
+    samples: usize,
+}
+
+fn too_large() -> PlannerError {
+    PlannerError::InvalidSettings(
+        "[galvo_wobble_too_long] Wobble exceeds the job preparation budget.".into(),
+    )
+}
+
+impl PathCache {
+    fn intern(
+        &mut self,
+        mut centre: Vec<Point2D>,
+        closed: bool,
+        wobble: Option<&GalvoWobble>,
+        cancel: &PlannerCancellation,
+    ) -> Result<Option<MotionPath>, PlannerError> {
+        centre.dedup();
+        if centre.len() < 2 {
+            return Ok(None);
+        }
+        if closed && centre.last() != centre.first() {
+            centre.push(centre[0]);
+        }
+        let length = crate::plan::vector_path_length(&centre, false);
+        if !length.is_finite() || length <= 0. {
+            return Err(PlannerError::InvalidSettings(
+                "Invalid galvo path length.".into(),
+            ));
+        }
+        let (radius, per_loop, count) = wobble.map_or((0., 0, centre.len()), |w| {
+            (
+                w.diameter_mm / 2.,
+                points_per_loop(w.diameter_mm),
+                wobble_point_count(length, w),
+            )
+        });
+        let mut key = DefaultHasher::new();
+        key.write_usize(count);
+        for p in &centre {
+            key.write_u64(p.x.to_bits());
+            key.write_u64(p.y.to_bits());
+        }
+        let bucket = self.paths.entry(key.finish()).or_default();
+        let geometry = if let Some(old) = bucket
+            .iter()
+            .find(|g| g.count == count && g.radius == radius && g.centre == centre)
+        {
+            old.clone()
+        } else {
+            self.samples = self.samples.saturating_add(count);
+            if self.samples > MAX_UNIQUE_SAMPLES {
+                return Err(too_large());
+            }
+            let zero = Point2D::zero();
+            let mut g = Geometry {
+                centre,
+                length,
+                radius,
+                per_loop,
+                count,
+                distance: 0.,
+                bounds: Bounds::new(zero, zero),
+                ends: [zero; 4],
+            };
+            let mut distance = 0.;
+            let mut ends = [zero; 4];
+            let mut last = zero;
+            let mut bounds = Bounds::new(zero, zero);
+            for (i, p) in g.samples().enumerate() {
+                if i % 8192 == 0 && cancel.should_cancel() {
+                    return Err(PlannerError::Cancelled);
+                }
+                if i == 0 {
+                    bounds = Bounds::new(p, p);
+                } else {
+                    distance += last.distance_to(&p);
+                }
+                if i < 2 {
+                    ends[i] = p;
+                }
+                if i >= count - 2 {
+                    ends[i - (count - 2) + 2] = p;
+                }
+                bounds.min.x = bounds.min.x.min(p.x);
+                bounds.max.x = bounds.max.x.max(p.x);
+                bounds.min.y = bounds.min.y.min(p.y);
+                bounds.max.y = bounds.max.y.max(p.y);
+                last = p;
+            }
+            g.distance = distance;
+            g.ends = ends;
+            g.bounds = bounds;
+            let g = Arc::new(g);
+            bucket.push(g.clone());
+            g
+        };
+        Ok(Some(MotionPath {
+            geometry,
+            flip_y: None,
+            offset: Point2D::zero(),
+        }))
+    }
+
+    pub fn compact(
+        &mut self,
+        segments: &mut [PlanSegment],
+        wobble: Option<&GalvoWobble>,
+        used: &mut usize,
+        cancel: &PlannerCancellation,
+    ) -> Result<(), PlannerError> {
+        if wobble.is_some_and(|w| w.validate().is_err()) {
+            return Err(PlannerError::InvalidSettings(
+                "[galvo_wobble_invalid] The wobble diameter or step is outside the allowed range."
+                    .into(),
+            ));
+        }
+        for segment in segments {
+            let PlanSegment::Vector {
+                polyline,
+                closed,
+                power_percent,
+                speed_mm_min,
+                layer_id,
+                cut_entry_id,
+                source_object_id,
+                perforation_enabled,
+                wait,
+                ..
+            } = segment
+            else {
+                continue;
+            };
+            // Keep perforation intact for normal galvo validation to reject.
+            if polyline.iter().all(|p| Some(p) == polyline.first()) || *perforation_enabled {
+                continue;
+            }
+            let Some(path) = self.intern(std::mem::take(polyline), *closed, wobble, cancel)? else {
+                continue;
+            };
+            *used = used.saturating_add(path.count());
+            if *used > MAX_SCHEDULED_SAMPLES {
+                return Err(too_large());
+            }
+            *segment = PlanSegment::GalvoPath {
+                path,
+                power_percent: *power_percent,
+                speed_mm_min: *speed_mm_min,
+                layer_id: std::mem::take(layer_id),
+                cut_entry_id: std::mem::take(cut_entry_id),
+                source_object_id: source_object_id.take(),
+                wait: *wait,
+            };
+        }
+        Ok(())
+    }
+}
+
+// Original expanded implementation serves as an independent reference.
+#[cfg(test)]
 pub fn wobble_polyline(
     points: &[Point2D],
     closed: bool,
@@ -159,6 +432,28 @@ mod tests {
     }
 
     #[test]
+    fn sampled_points_and_metrics_match_the_expanded_reference() {
+        let mut cache = PathCache::default();
+        for closed in [false, true] {
+            for setting in [wobble(0.2, 0.005), wobble(0.6, 0.37), wobble(0.03, 0.2)] {
+                let original = points(&[(0., 0.), (3., 1.), (3., 1.), (3.005, 1.3), (1., 2.)]);
+                let old = wobble_polyline(&original, closed, &setting).unwrap();
+                let path = cache
+                    .intern(original, closed, Some(&setting), &Default::default())
+                    .unwrap()
+                    .unwrap();
+                assert!(path.points().eq(old.iter().copied()));
+                assert_eq!(
+                    path.distance(),
+                    crate::plan::vector_path_length(&old, false)
+                );
+                let b = path.bounds();
+                assert_eq!(extent(&old), extent(&[b.min, b.max]));
+            }
+        }
+    }
+
+    #[test]
     fn a_straight_line_widens_by_the_radius_on_every_side() {
         let line = points(&[(10.0, 10.0), (20.0, 10.0)]);
         let path = wobble_polyline(&line, false, &wobble(0.2, 0.05)).unwrap();
@@ -258,7 +553,7 @@ mod tests {
             usize::MAX
         );
         // 100 m at the smallest step is far past the job limit.
-        assert!(wobble_point_count(100_000.0, &wobble(0.2, 0.005)) > MAX_WOBBLE_POINTS_PER_JOB);
+        assert!(wobble_point_count(100_000.0, &wobble(0.2, 0.005)) > MAX_UNIQUE_SAMPLES);
     }
 
     #[test]

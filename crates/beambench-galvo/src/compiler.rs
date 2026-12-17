@@ -21,7 +21,7 @@ const EDGE_TOLERANCE_MM: f64 = 1.0e-6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GalvoCompileConfig {
-    /// Refuse lists longer than this instead of building them.
+    /// Limit for a materialized list. Streaming uses the planner work budget.
     pub max_commands: usize,
 }
 
@@ -36,6 +36,8 @@ impl Default for GalvoCompileConfig {
 
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum GalvoCompileError {
+    #[error("{0}")]
+    Output(String),
     #[error(transparent)]
     Settings(#[from] GalvoSettingsError),
     #[error(
@@ -149,12 +151,87 @@ pub fn compile_galvo_program_with_pass_starts(
     settings: &GalvoProfileSettings,
     config: &GalvoCompileConfig,
 ) -> Result<(GalvoCommandList, Vec<usize>), GalvoCompileError> {
+    let mut commands = Vec::new();
+    let starts = visit_program(program, settings, config, |command, _| {
+        commands.push(command);
+        Ok(())
+    })?;
+    Ok((GalvoCommandList { commands }, starts))
+}
+
+/// Count the actual marks after field quantization without recording a
+/// copy of every mark on a virtual board.
+pub fn mark_counts(
+    program: &GalvoProgram,
+    settings: &GalvoProfileSettings,
+) -> Result<Vec<usize>, GalvoCompileError> {
+    let mut counts = vec![0; settings.sources.len()];
+    let mut active = None;
+    let result = visit_runs(
+        program,
+        settings,
+        &GalvoCompileConfig {
+            max_commands: usize::MAX,
+        },
+        true,
+        |command, _, run| {
+            match command {
+                GalvoCommand::SetParameters(params) => active = Some(params.source_index),
+                GalvoCommand::Mark(_) | GalvoCommand::SmoothMark(_) => {
+                    counts[active.ok_or(GalvoCompileError::UnknownParameters)?] +=
+                        run.map_or(1, |r| r.count);
+                }
+                _ => {}
+            }
+            Ok(())
+        },
+    );
+    match result {
+        Ok(_) | Err(GalvoCompileError::EmptyJob) => Ok(counts),
+        Err(e) => Err(e),
+    }
+}
+
+/// Compile in execution order with one pending destination. The second
+/// argument to emit is the cumulative number of passes started.
+pub fn visit_program(
+    program: &GalvoProgram,
+    settings: &GalvoProfileSettings,
+    config: &GalvoCompileConfig,
+    mut emit: impl FnMut(GalvoCommand, usize) -> Result<(), GalvoCompileError>,
+) -> Result<Vec<usize>, GalvoCompileError> {
+    visit_runs(program, settings, config, false, |command, n, _| {
+        emit(command, n)
+    })
+}
+
+/// A run follows a positioning jump. All destinations are distinct from
+/// their predecessor. JCZ needs one MarkTo each, plus changes of delay.
+#[derive(Clone, Copy)]
+pub(crate) struct MarkRun {
+    first: (FieldPoint, bool),
+    pub last: (FieldPoint, bool),
+    pub changes: usize,
+    pub count: usize,
+}
+
+type Emit<'a> =
+    dyn FnMut(GalvoCommand, usize, Option<MarkRun>) -> Result<(), GalvoCompileError> + 'a;
+
+pub(crate) fn visit_runs(
+    program: &GalvoProgram,
+    settings: &GalvoProfileSettings,
+    config: &GalvoCompileConfig,
+    summarize: bool,
+    mut emit: impl FnMut(GalvoCommand, usize, Option<MarkRun>) -> Result<(), GalvoCompileError>,
+) -> Result<Vec<usize>, GalvoCompileError> {
+    let mut checked = std::collections::HashMap::new();
     settings.validate()?;
     let strokes = program
         .strokes
         .iter()
         .enumerate()
-        .filter(|(_, stroke)| stroke.points.len() >= 2)
+        .filter(|(_, stroke)| stroke.motion.is_some() || stroke.points.len() >= 2)
         .collect::<Vec<_>>();
     if strokes.is_empty() {
         return Err(GalvoCompileError::EmptyJob);
@@ -171,7 +248,9 @@ pub fn compile_galvo_program_with_pass_starts(
     }
 
     let mut list = Builder {
-        commands: Vec::new(),
+        count: 0,
+        passes: 0,
+        emit: &mut emit,
         limit: config.max_commands,
     };
     let mut pass_starts = Vec::with_capacity(program.pass_markers.len());
@@ -179,7 +258,7 @@ pub fn compile_galvo_program_with_pass_starts(
         list.push(GalvoCommand::Pointer { on: true })?;
         for (_, stroke) in &strokes {
             let mut last = None;
-            for point in &stroke.points {
+            for (point, _) in stroke.samples(&[]) {
                 // The pointer sits beside the beam. Shift the mirrors so the
                 // pointer, not the beam path, lands on the outline.
                 let aimed = Point2D::new(
@@ -207,25 +286,32 @@ pub fn compile_galvo_program_with_pass_starts(
             while let Some(marker) = program.pass_markers.get(pass_starts.len())
                 && marker.first_stroke <= *stroke_index
             {
-                pass_starts.push(list.commands.len());
+                pass_starts.push(list.count);
+                list.passes += 1;
             }
             let GalvoStrokeKind::Mark { params_index } = stroke.kind else {
                 continue;
             };
-            let mut points: Vec<(FieldPoint, bool)> = Vec::with_capacity(stroke.points.len());
-            for (point_index, point) in stroke.points.iter().enumerate() {
-                let target = field_point(*point, settings)?;
-                let smooth = program.is_smooth(*stroke_index, point_index);
-                match points.last_mut() {
-                    // A mark of zero length would hold the beam on one spot.
-                    // A corner that lands on an added point stays a corner.
-                    Some((last, last_smooth)) if *last == target => *last_smooth &= smooth,
-                    _ => points.push((target, smooth)),
+            let flags = program
+                .smooth_points
+                .get(*stroke_index)
+                .map_or(&[][..], Vec::as_slice);
+            let mut samples = stroke.samples(flags);
+            let Some((first, _)) = samples.next() else {
+                continue;
+            };
+            let first = field_point(first, settings)?;
+            let mut pending = None;
+            for (point, smooth) in &mut samples {
+                let target = field_point(point, settings)?;
+                if target != first {
+                    pending = Some((target, smooth));
+                    break;
                 }
             }
-            if points.len() < 2 {
+            let Some((mut at, mut smooth)) = pending else {
                 continue;
-            }
+            };
             if active != Some(params_index) {
                 let params = program
                     .params
@@ -244,13 +330,55 @@ pub fn compile_galvo_program_with_pass_starts(
                 }))?;
                 active = Some(params_index);
             }
-            list.push(GalvoCommand::Jump(points[0].0))?;
-            for (point, smooth) in &points[1..] {
-                list.push(if *smooth {
-                    GalvoCommand::SmoothMark(*point)
+            list.push(GalvoCommand::Jump(first))?;
+            let mark = |p, s| {
+                if s {
+                    GalvoCommand::SmoothMark(p)
                 } else {
-                    GalvoCommand::Mark(*point)
-                })?;
+                    GalvoCommand::Mark(p)
+                }
+            };
+            let key = stroke
+                .motion
+                .as_ref()
+                .filter(|_| summarize)
+                .map(|m| m.identity());
+            if let Some(key) = &key
+                && let Some(&run) = checked.get(key)
+            {
+                list.run(run)?;
+                continue;
+            }
+            let mut run = None::<MarkRun>;
+            let mut destination = |target, flag| -> Result<(), GalvoCompileError> {
+                if key.is_none() {
+                    return list.push(mark(target, flag));
+                }
+                let r = run.get_or_insert(MarkRun {
+                    first: (target, flag),
+                    last: (target, flag),
+                    changes: 0,
+                    count: 0,
+                });
+                r.changes += usize::from(r.last.1 != flag);
+                r.last = (target, flag);
+                r.count += 1;
+                Ok(())
+            };
+            for (point, flag) in samples {
+                let target = field_point(point, settings)?;
+                if target == at {
+                    smooth &= flag;
+                } else {
+                    destination(at, smooth)?;
+                    at = target;
+                    smooth = flag;
+                }
+            }
+            destination(at, smooth)?;
+            if let (Some(key), Some(run)) = (key, run) {
+                checked.insert(key, run);
+                list.run(run)?;
             }
         }
         if active.is_none() {
@@ -261,28 +389,38 @@ pub fn compile_galvo_program_with_pass_starts(
         }
     }
     // A pass whose strokes all came out empty begins where the job ends.
-    pass_starts.resize(program.pass_markers.len(), list.commands.len());
+    pass_starts.resize(program.pass_markers.len(), list.count);
+    list.passes = pass_starts.len();
     list.push(GalvoCommand::End)?;
-    Ok((
-        GalvoCommandList {
-            commands: list.commands,
-        },
-        pass_starts,
-    ))
+    Ok(pass_starts)
 }
 
-struct Builder {
-    commands: Vec<GalvoCommand>,
+struct Builder<'a> {
+    count: usize,
+    passes: usize,
+    emit: &'a mut Emit<'a>,
     limit: usize,
 }
-
-impl Builder {
+impl Builder<'_> {
     fn push(&mut self, command: GalvoCommand) -> Result<(), GalvoCompileError> {
-        if self.commands.len() >= self.limit {
+        if self.count >= self.limit {
             return Err(GalvoCompileError::CommandLimit { limit: self.limit });
         }
-        self.commands.push(command);
-        Ok(())
+        self.count += 1;
+        (self.emit)(command, self.passes, None)
+    }
+
+    fn run(&mut self, run: MarkRun) -> Result<(), GalvoCompileError> {
+        if run.count > self.limit - self.count {
+            return Err(GalvoCompileError::CommandLimit { limit: self.limit });
+        }
+        self.count += run.count;
+        let command = if run.first.1 {
+            GalvoCommand::SmoothMark(run.first.0)
+        } else {
+            GalvoCommand::Mark(run.first.0)
+        };
+        (self.emit)(command, self.passes, Some(run))
     }
 
     /// Hold still with the laser off for `seconds`.
@@ -323,6 +461,7 @@ mod tests {
 
     fn mark(params_index: usize, points: &[(f64, f64)]) -> GalvoStroke {
         GalvoStroke {
+            motion: None,
             kind: GalvoStrokeKind::Mark { params_index },
             z_offset_mm: 0.0,
             focus_drop_mm: 0.0,
@@ -332,6 +471,7 @@ mod tests {
 
     fn trace(points: &[(f64, f64)]) -> GalvoStroke {
         GalvoStroke {
+            motion: None,
             kind: GalvoStrokeKind::Trace,
             z_offset_mm: 0.0,
             focus_drop_mm: 0.0,

@@ -27,6 +27,7 @@ pub fn calculate_duration_with_calibration(
 
 fn segment_distance(segment: &PlanSegment) -> f64 {
     match segment {
+        PlanSegment::GalvoPath { path, .. } => path.distance(),
         PlanSegment::Travel { start, end } => start.distance_to(end),
         PlanSegment::Vector {
             polyline, closed, ..
@@ -103,6 +104,13 @@ pub fn segment_duration_with_calibration(
     let acceleration = positive(calibration.acceleration_mm_s2);
     segment.wait().total_secs()
         + match segment {
+            PlanSegment::GalvoPath {
+                path, speed_mm_min, ..
+            } => move_duration_secs(
+                path.distance(),
+                effective_speed(*speed_mm_min, calibration),
+                acceleration,
+            ),
             PlanSegment::Travel { start, end } => {
                 let dist = start.distance_to(end);
                 move_duration_secs(dist, rapid_speed, acceleration)

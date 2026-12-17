@@ -125,6 +125,7 @@ impl BslJobGroup {
                 },
                 JumpAbsolute { x_mm, y_mm } => NJumpAbs { x_mm, y_mm },
                 LongDelay { microseconds } => NLongDelay { microseconds },
+                MarkContour(path) => Contour(path),
                 MarkAbsolute { x_mm, y_mm, smooth } => NMarkAbs { x_mm, y_mm, smooth },
                 BslJobStep::PassStart { pass, total, round } => {
                     ListCall::PassStart { pass, total, round }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Run larger galvo line jobs with wobble. Repeated passes share the same
+  geometry, and JCZ and BSL controllers receive the job in small batches.
+  Zoom in to see individual loops in Preview. Preflight now translates
+  wobble errors into instructions.
+
 - Set perforation cut and gap lengths in millimeters or inches on each
   sub-layer. Changing speed keeps those lengths fixed. Older projects keep
   their timing in milliseconds, and you can switch units at the current speed.

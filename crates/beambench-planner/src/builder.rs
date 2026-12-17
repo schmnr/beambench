@@ -2622,10 +2622,9 @@ fn apply_flood_fill(processed: &mut beambench_raster::ProcessedRaster) {
     }
 }
 
-/// Most work the repeated rounds of a job may hold: one unit per vector
-/// point and two per scan run, which the galvo compiler turns into a jump
-/// and a mark. Kept under the compiler's command limit, so an oversized job
-/// is refused when it is prepared and not when it is started.
+/// Limit resident round data. An indexed path costs one schedule entry,
+/// independent of its sampled point count. Inline vectors and raster runs
+/// still consume memory in the plan and during lowering.
 pub const MAX_GLOBAL_PASS_UNITS_PER_JOB: usize = 8_000_000;
 
 /// The work `segments` add to a job whose layers repeat in rounds.
@@ -2633,6 +2632,7 @@ fn global_pass_units(segments: &[PlanSegment]) -> usize {
     segments
         .iter()
         .map(|segment| match segment {
+            PlanSegment::GalvoPath { .. } => 1,
             PlanSegment::Vector { polyline, .. } => polyline.len(),
             PlanSegment::Raster { scanlines, .. } => {
                 2 * scanlines.iter().map(|row| row.runs.len()).sum::<usize>()
@@ -2789,7 +2789,7 @@ impl TurningRounds {
             }
         }
         *wobble_points_used = wobble_points_used.saturating_add(source.wobble_points);
-        if *wobble_points_used > crate::wobble::MAX_WOBBLE_POINTS_PER_JOB {
+        if *wobble_points_used > crate::wobble::MAX_SCHEDULED_SAMPLES {
             return Err(global_passes_too_large());
         }
         let start = segments.len();
@@ -2836,7 +2836,7 @@ fn repeat_layer_rounds(
     }
     *wobble_points_used =
         wobble_points_used.saturating_add(wobble_points_in_round.saturating_mul(copies));
-    if *wobble_points_used > crate::wobble::MAX_WOBBLE_POINTS_PER_JOB {
+    if *wobble_points_used > crate::wobble::MAX_SCHEDULED_SAMPLES {
         return Err(too_large());
     }
     for segment in round {
@@ -2928,45 +2928,6 @@ fn stamp_entry_waits(segments: &mut [PlanSegment], entries: &[EntryWait]) {
             wait.after_s = entry.wait.after_s;
         }
     }
-}
-
-/// Replace the path of each vector segment with its wobble. `used` counts
-/// the wobble points of the whole job: a job that would pass the limit is
-/// refused before its points are built.
-fn apply_galvo_wobble(
-    segments: &mut [PlanSegment],
-    wobble: &beambench_core::galvo::GalvoWobble,
-    used: &mut usize,
-) -> Result<(), PlannerError> {
-    use crate::wobble::{MAX_WOBBLE_POINTS_PER_JOB, wobble_point_count, wobble_polyline};
-    if wobble.validate().is_err() {
-        return Err(PlannerError::InvalidSettings(
-            "[galvo_wobble_invalid] The wobble diameter or step is outside the allowed range."
-                .into(),
-        ));
-    }
-    for segment in segments {
-        let PlanSegment::Vector {
-            polyline, closed, ..
-        } = segment
-        else {
-            continue;
-        };
-        let length = crate::plan::vector_path_length(polyline, *closed);
-        *used = used.saturating_add(wobble_point_count(length, wobble));
-        if *used > MAX_WOBBLE_POINTS_PER_JOB {
-            return Err(PlannerError::InvalidSettings(
-                "[galvo_wobble_too_long] Wobble would make this job too large. Increase the step, reduce the passes, or shorten the path."
-                    .into(),
-            ));
-        }
-        if let Some(path) = wobble_polyline(polyline, *closed, wobble) {
-            *polyline = path;
-            // The wobble of a closed path already returns to its start.
-            *closed = false;
-        }
-    }
-    Ok(())
 }
 
 /// Build an execution plan from a project.
@@ -3201,6 +3162,7 @@ fn build_plan_inner(
 
     let mut all_segments = Vec::new();
     let mut wobble_points_used = 0usize;
+    let mut path_cache = crate::wobble::PathCache::default();
     let mut global_pass_units = 0usize;
     // Start index of every layer entry and every pass. Travel optimization
     // may reorder only within one of these runs: across them it would change
@@ -4564,21 +4526,21 @@ fn build_plan_inner(
                             all_segments.extend(layer_segments);
                         }
 
-                        // 5g. Galvo wobble. Runs last, so kerf offset, ordering
-                        // and tabs all work on the clean geometry.
-                        if input.depth_map_output == crate::DepthMapOutput::Galvo
-                            && let Some(wobble) = layer
-                                .primary_entry()
+                        // Compact only after ordering, kerf and both kinds of tabs.
+                        if input.depth_map_output == crate::DepthMapOutput::Galvo {
+                            let wobble = entry
                                 .galvo
                                 .as_ref()
-                                .and_then(|galvo| galvo.wobble.as_ref())
-                            && wobble.enabled
-                        {
-                            apply_galvo_wobble(
-                                &mut all_segments[pre_vector_count..],
-                                wobble,
-                                &mut wobble_points_used,
-                            )?;
+                                .and_then(|g| g.wobble.as_ref())
+                                .filter(|w| w.enabled);
+                            if wobble.is_some() || passes > 1 || rounds > 1 {
+                                path_cache.compact(
+                                    &mut all_segments[pre_vector_count..],
+                                    wobble,
+                                    &mut wobble_points_used,
+                                    &input.cancellation,
+                                )?;
+                            }
                         }
                     }
                 }
@@ -4590,7 +4552,8 @@ fn build_plan_inner(
 
             for segment in &mut all_segments[entry_segment_start..] {
                 match segment {
-                    PlanSegment::Vector { cut_entry_id, .. }
+                    PlanSegment::GalvoPath { cut_entry_id, .. }
+                    | PlanSegment::Vector { cut_entry_id, .. }
                     | PlanSegment::Raster { cut_entry_id, .. } => {
                         *cut_entry_id = entry.id.to_string();
                     }
@@ -4787,7 +4750,8 @@ fn build_plan_inner(
         let requested_max = segments
             .iter()
             .filter_map(|segment| match segment {
-                PlanSegment::Vector { speed_mm_min, .. }
+                PlanSegment::GalvoPath { speed_mm_min, .. }
+                | PlanSegment::Vector { speed_mm_min, .. }
                 | PlanSegment::Raster { speed_mm_min, .. }
                 | PlanSegment::Frame { speed_mm_min, .. } => Some(*speed_mm_min),
                 _ => None,
@@ -5140,6 +5104,11 @@ fn calculate_bounds(segments: &[PlanSegment], include_travel: bool) -> Bounds {
                 update_bounds(&mut min_x, &mut min_y, &mut max_x, &mut max_y, end);
             }
             PlanSegment::Travel { .. } => {}
+            PlanSegment::GalvoPath { path, .. } => {
+                let b = path.bounds();
+                update_bounds(&mut min_x, &mut min_y, &mut max_x, &mut max_y, &b.min);
+                update_bounds(&mut min_x, &mut min_y, &mut max_x, &mut max_y, &b.max);
+            }
             PlanSegment::Vector { polyline, .. } => {
                 for point in polyline {
                     update_bounds(&mut min_x, &mut min_y, &mut max_x, &mut max_y, point);
@@ -11775,6 +11744,7 @@ mod tests {
                 PlanSegment::Vector {
                     polyline, closed, ..
                 } => Some((polyline.clone(), *closed)),
+                PlanSegment::GalvoPath { path, .. } => Some((path.points().collect(), false)),
                 _ => None,
             })
             .collect()
@@ -11841,21 +11811,27 @@ mod tests {
     }
 
     #[test]
-    fn wobble_outside_its_range_or_too_large_for_one_job_is_refused() {
+    fn invalid_wobble_is_refused_and_five_hundred_passes_share_one_contour() {
         let error = depth_plan(&wobble_project(wobble_on(0.0, 0.05), |_| {})).unwrap_err();
         assert!(
             error.to_string().contains("[galvo_wobble_invalid]"),
             "{error}"
         );
-        // 160 mm at 0.005 mm per turn is 32,000 turns a pass.
-        let error =
-            depth_plan(&wobble_project(wobble_on(0.2, 0.005), |s| s.passes = 10)).unwrap_err();
-        assert!(
-            error.to_string().contains("[galvo_wobble_too_long]"),
-            "{error}"
-        );
-        // One pass of the same job fits.
-        depth_plan(&wobble_project(wobble_on(0.2, 0.005), |_| {})).unwrap();
+        let mut project = wobble_project(wobble_on(0.2, 0.005), |s| s.passes = 10);
+        project.layers[0].global_passes = 50;
+        let plan = depth_plan(&project).unwrap();
+        let paths: Vec<_> = plan
+            .segments
+            .iter()
+            .filter_map(|s| match s {
+                PlanSegment::GalvoPath { path, .. } => Some(path),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(paths.len(), 500);
+        assert!(paths.iter().all(|p| p.identity() == paths[0].identity()));
+        assert_eq!(paths[0].count(), 320001);
+        assert!(plan.total_distance_mm >= paths[0].distance() * 499.99);
     }
 
     // ---- Galvo global passes ----
@@ -11876,7 +11852,8 @@ mod tests {
         plan.segments
             .iter()
             .filter_map(|segment| match segment {
-                PlanSegment::Vector { cut_entry_id, .. }
+                PlanSegment::GalvoPath { cut_entry_id, .. }
+                | PlanSegment::Vector { cut_entry_id, .. }
                 | PlanSegment::Raster { cut_entry_id, .. } => Some(cut_entry_id.clone()),
                 _ => None,
             })
@@ -11954,7 +11931,7 @@ mod tests {
         for index in 0..3 {
             assert!(marks[index].marks_the_same_as(marks[index + 3]));
         }
-        assert!(matches!(marks[0], PlanSegment::Vector { polyline, .. } if polyline.len() > 100));
+        assert!(matches!(marks[0], PlanSegment::GalvoPath { path, .. } if path.count() > 100));
         // A copy still reads the rows of the round it repeats, so comparing
         // the two never has to decode them.
         for index in 1..3 {
@@ -12007,7 +11984,7 @@ mod tests {
     }
 
     #[test]
-    fn global_passes_that_make_the_job_too_large_are_refused_across_layers() {
+    fn global_passes_share_geometry_but_limit_scheduled_work_across_layers() {
         // A wobbled 160 mm outline at 0.01 mm a turn is 16,000 turns a round.
         let heavy = |project: &mut Project, global_passes: u32| {
             let mut extra = wobble_project(wobble_on(0.2, 0.01), |_| {});
@@ -12022,6 +11999,33 @@ mod tests {
 
         let mut too_many_rounds = create_test_project();
         heavy(&mut too_many_rounds, 100);
+        let plan = depth_plan(&too_many_rounds).unwrap();
+        assert_eq!(
+            plan.segments
+                .iter()
+                .filter(|s| matches!(s, PlanSegment::GalvoPath { .. }))
+                .count(),
+            100
+        );
+        too_many_rounds
+            .layers
+            .last_mut()
+            .unwrap()
+            .primary_entry_mut()
+            .vector_settings
+            .as_mut()
+            .unwrap()
+            .passes = 32;
+        heavy(&mut too_many_rounds, 100);
+        too_many_rounds
+            .layers
+            .last_mut()
+            .unwrap()
+            .primary_entry_mut()
+            .vector_settings
+            .as_mut()
+            .unwrap()
+            .passes = 32;
         let error = depth_plan(&too_many_rounds)
             .map(|plan| plan.segments.len())
             .unwrap_err();
@@ -12122,7 +12126,7 @@ mod tests {
             .iter()
             .filter_map(|segment| match segment {
                 PlanSegment::Raster { depth_pass, .. } => Some(*depth_pass),
-                PlanSegment::Vector { .. } => Some(None),
+                PlanSegment::GalvoPath { .. } | PlanSegment::Vector { .. } => Some(None),
                 _ => None,
             })
             .collect()
@@ -12357,7 +12361,12 @@ mod tests {
         let lines: Vec<&PlanSegment> = turned
             .segments
             .iter()
-            .filter(|segment| matches!(segment, PlanSegment::Vector { .. }))
+            .filter(|segment| {
+                matches!(
+                    segment,
+                    PlanSegment::GalvoPath { .. } | PlanSegment::Vector { .. }
+                )
+            })
             .collect();
         assert!(lines.iter().all(|line| line.marks_the_same_as(lines[0])));
         // A square takes as long to hatch one way as the other.
@@ -12453,7 +12462,7 @@ mod tests {
     }
 
     #[test]
-    fn turning_rounds_that_make_the_job_too_large_are_refused() {
+    fn turning_rounds_share_wobble_and_still_limit_scheduled_work() {
         // A wobbled 160 mm outline at 0.01 mm a turn is 16,000 turns a round.
         let mut project = wobble_project(wobble_on(0.2, 0.01), |_| {});
         let layer = project.layers.last_mut().unwrap();
@@ -12465,6 +12474,23 @@ mod tests {
         layer.global_passes = 2;
         depth_plan(&project).unwrap();
         project.layers.last_mut().unwrap().global_passes = 100;
+        let plan = depth_plan(&project).unwrap();
+        assert_eq!(
+            plan.segments
+                .iter()
+                .filter(|s| matches!(s, PlanSegment::GalvoPath { .. }))
+                .count(),
+            100
+        );
+        project
+            .layers
+            .last_mut()
+            .unwrap()
+            .primary_entry_mut()
+            .vector_settings
+            .as_mut()
+            .unwrap()
+            .passes = 64;
         let error = depth_plan(&project)
             .map(|plan| plan.segments.len())
             .unwrap_err();

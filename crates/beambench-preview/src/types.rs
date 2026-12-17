@@ -32,9 +32,22 @@ pub struct PreviewLayer {
     pub raster_regions: Vec<RasterPreview>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WobblePreview {
+    pub radius: f64,
+    pub per_loop: usize,
+    pub count: usize,
+    pub distance: f64,
+    pub reflected: bool,
+}
+
 /// A distilled vector path for preview rendering.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VectorPreview {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wobble: Option<WobblePreview>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repeats: Vec<usize>,
     #[serde(default)]
     pub cut_entry_id: String,
     pub points: Vec<Point2D>,

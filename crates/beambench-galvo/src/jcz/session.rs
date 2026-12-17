@@ -193,6 +193,8 @@ enum Step {
 #[derive(Debug)]
 struct Run {
     packets: Vec<Vec<u8>>,
+    stream: Option<std::sync::mpsc::Receiver<Vec<u8>>>,
+    packet_count: usize,
     /// How long the delay commands in each packet hold the board.
     packet_delays: Vec<Duration>,
     steps: Vec<Step>,
@@ -208,12 +210,32 @@ struct Run {
 const QUEUED_PACKETS: usize = 8;
 
 impl Run {
-    /// The wait time held in the packets most recently sent.
     fn queued_delay(&self) -> Duration {
-        let sent = self.packets_sent.min(self.packet_delays.len());
-        self.packet_delays[sent.saturating_sub(QUEUED_PACKETS)..sent]
-            .iter()
-            .sum()
+        self.packet_delays.iter().sum()
+    }
+
+    fn extra_steps(&self) -> usize {
+        self.packet_count.saturating_sub(3) * 3
+    }
+    fn step_count(&self) -> usize {
+        self.steps.len() + self.extra_steps()
+    }
+    /// The first three packets precede ExecuteList. Feed every remaining
+    /// packet between ExecuteList and WaitIdle without expanding the schedule.
+    fn step(&self) -> Option<Step> {
+        let tail = self.steps.iter().position(|s| *s == Step::WaitIdle)?;
+        if self.cursor < tail {
+            return self.steps.get(self.cursor).copied();
+        }
+        let offset = self.cursor - tail;
+        if offset >= self.extra_steps() {
+            return self.steps.get(self.cursor - self.extra_steps()).copied();
+        }
+        Some(match offset % 3 {
+            0 => Step::WaitReady,
+            1 => Step::Packet(3 + offset / 3),
+            _ => Step::Single(SingleCommand::SetEndOfList, 0),
+        })
     }
 }
 
@@ -354,16 +376,51 @@ impl<Io: JczUsbIo> JczSession<Io> {
                 session: self.config.source,
             });
         }
-        if job.packets.is_empty() {
+        let packet_count = job.packet_count();
+        if packet_count == 0 {
             return Err(JczError::EmptyJob);
         }
-        let steps = job_steps(job.kind, job.source, job.packets.len());
+        let steps = job_steps(job.kind, job.source, packet_count.min(3));
+        let stream = if let Some(stream) = job.stream {
+            let (tx, rx) = std::sync::mpsc::sync_channel(QUEUED_PACKETS);
+            std::thread::Builder::new()
+                .name("jcz-list".into())
+                .spawn(move || {
+                    // Dropping the receiver on stop also stops the encoder.
+                    // Retain the final packet until the regenerated list
+                    // agrees with preflight. Any mismatch disconnects the
+                    // receiver and takes the normal job failure path.
+                    let mut final_packet = None;
+                    let mut sent = 0;
+                    let result = stream.encode(false, &mut |packet| {
+                        sent += 1;
+                        if sent == packet_count {
+                            final_packet = Some(packet);
+                            true
+                        } else {
+                            sent < packet_count && tx.send(packet).is_ok()
+                        }
+                    });
+                    if let Ok((words, end, _)) = result
+                        && words == job.command_count
+                        && end == job.final_position
+                        && let Some(packet) = final_packet
+                    {
+                        let _ = tx.send(packet);
+                    }
+                })
+                .map_err(|source| JczError::Write {
+                    what: "list encoder",
+                    source,
+                })?;
+            Some(rx)
+        } else {
+            None
+        };
         self.run = Some(Run {
-            packet_delays: job
-                .packets
-                .iter()
-                .map(|packet| super::list::packet_delay(packet))
-                .collect(),
+            stream,
+            packet_count,
+            packet_delays: Vec::with_capacity(QUEUED_PACKETS),
             packets: job.packets,
             steps,
             cursor: 0,
@@ -396,7 +453,7 @@ impl<Io: JczUsbIo> JczSession<Io> {
         let finished = self
             .run
             .as_ref()
-            .is_some_and(|run| run.cursor >= run.steps.len());
+            .is_some_and(|run| run.cursor >= run.step_count());
         if finished {
             let progress = JczProgress {
                 phase: JczPhase::Ready,
@@ -420,7 +477,7 @@ impl<Io: JczUsbIo> JczSession<Io> {
         let Some(run) = self.run.as_mut() else {
             return Ok(());
         };
-        let Some(step) = run.steps.get(run.cursor).copied() else {
+        let Some(step) = run.step() else {
             return Ok(());
         };
         match step {
@@ -444,8 +501,36 @@ impl<Io: JczUsbIo> JczSession<Io> {
                 }
             }
             Step::Packet(index) => {
+                let streamed;
+                let packet = if let Some(rx) = &run.stream {
+                    streamed = match rx.recv_timeout(Duration::from_millis(5).min(packet_timeout)) {
+                        Ok(packet) => {
+                            run.waiting_since = None;
+                            packet
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                            if run.waiting_since.get_or_insert_with(Instant::now).elapsed()
+                                < packet_timeout =>
+                        {
+                            return Ok(());
+                        }
+                        Err(e) => {
+                            return Err(JczError::Write {
+                                what: "list encoder",
+                                source: io::Error::other(e),
+                            });
+                        }
+                    };
+                    &streamed
+                } else {
+                    &run.packets[index]
+                };
+                if run.packet_delays.len() == QUEUED_PACKETS {
+                    run.packet_delays.remove(0);
+                }
+                run.packet_delays.push(super::list::packet_delay(packet));
                 self.io
-                    .write(&run.packets[index], packet_timeout)
+                    .write(packet, packet_timeout)
                     .map_err(|source| JczError::Write {
                         what: "a list packet",
                         source,
@@ -620,10 +705,10 @@ impl<Io: JczUsbIo> JczSession<Io> {
     fn progress(&self, completed: bool) -> JczProgress {
         let (steps_done, steps_total, packets_sent, packets_total) = match &self.run {
             Some(run) => (
-                run.cursor.min(run.steps.len()),
-                run.steps.len(),
+                run.cursor.min(run.step_count()),
+                run.step_count(),
                 run.packets_sent,
-                run.packets.len(),
+                run.packet_count,
             ),
             None => (0, 0, 0, 0),
         };
@@ -819,6 +904,91 @@ mod tests {
                 return ticks;
             }
         }
+    }
+
+    #[test]
+    fn streamed_contours_match_every_packet_and_pass_boundary() {
+        use super::super::list::{build_jcz_job_with_marks, prepare_mark_job};
+        use beambench_planner::{GalvoPassMarker, GalvoWait, lower_plan_to_galvo};
+        let (project, plan, settings) = crate::wobble_fixture(2, 2, 0.08);
+        let mut program = lower_plan_to_galvo(&plan, &project.layers, &settings).unwrap();
+        assert_eq!(program.strokes.len(), 4);
+        program.waits = vec![
+            GalvoWait {
+                before_stroke: 0,
+                seconds: 0.1,
+            },
+            GalvoWait {
+                before_stroke: 2,
+                seconds: 1.3,
+            },
+        ];
+        program.pass_markers = (0..4)
+            .map(|i| GalvoPassMarker {
+                first_stroke: i,
+                pass: i as u32 + 1,
+                total: 4,
+                round: None,
+            })
+            .collect();
+        let config = list_config(JczSourceMode::Fiber);
+        let (list, starts) =
+            crate::compile_galvo_program_with_pass_starts(&program, &settings, &Default::default())
+                .unwrap();
+        let (expected, boundaries) = build_jcz_job_with_marks(&list, &config, &starts).unwrap();
+        let (job, actual) = prepare_mark_job(program, &settings, config).unwrap();
+        assert_eq!(boundaries, actual);
+        assert_eq!(job.packet_count(), expected.packets.len());
+        assert_eq!(job.final_position, expected.final_position);
+        assert_eq!(job.command_count, expected.command_count);
+        assert!(job.packets.is_empty());
+        let mut packets = Vec::new();
+        job.stream
+            .as_ref()
+            .unwrap()
+            .encode(false, &mut |p| {
+                packets.push(p);
+                true
+            })
+            .unwrap();
+        assert_eq!(packets, expected.packets);
+        let mut session = ready_session(job.source);
+        session.start(job).unwrap();
+        run_to_completion(&mut session);
+        assert_eq!(session.io().packets_received(), packets.len());
+        assert!(session.io().is_dark());
+    }
+
+    #[test]
+    fn validates_five_hundred_passes_and_checks_the_final_destination() {
+        let (project, plan, settings) = crate::wobble_fixture(10, 50, 0.005);
+        let mut program =
+            beambench_planner::lower_plan_to_galvo(&plan, &project.layers, &settings).unwrap();
+        let config = list_config(JczSourceMode::Fiber);
+        let (job, _) =
+            super::super::list::prepare_mark_job(program.clone(), &settings, config.clone())
+                .unwrap();
+        assert!(job.command_count >= 40_000_000);
+        assert!(job.packets.is_empty());
+        assert_eq!(
+            crate::compiler::mark_counts(&program, &settings).unwrap(),
+            [40_000_000]
+        );
+        let mut session = ready_session(job.source);
+        session.start(job).unwrap();
+        for _ in 0..50 {
+            session.advance().unwrap();
+        }
+        assert!(session.io().packets_received() > 3);
+        assert_eq!(session.stop(), JczStopOutcome::Stopped);
+        assert!(session.io().is_dark());
+        let last = program.strokes.last_mut().unwrap().motion.as_mut().unwrap();
+        last.path.translate(45., 0.);
+        assert!(
+            super::super::list::prepare_mark_job(program, &settings, config)
+                .unwrap_err()
+                .contains("outside")
+        );
     }
 
     #[test]

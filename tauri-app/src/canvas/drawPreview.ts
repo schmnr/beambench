@@ -1,3 +1,4 @@
+import { drawWobble } from './drawWobble';
 import type {
   VectorPreview,
   RasterPreview,
@@ -80,6 +81,10 @@ export function drawVectorPreview(
 
   for (const vec of vectors) {
     if (vec.points.length < 2) continue;
+    if (vec.wobble) {
+      drawWobble(ctx, vec.points, vec.wobble, vp);
+      continue;
+    }
 
     ctx.beginPath();
     const first = worldToScreen(vec.points[0], vp);

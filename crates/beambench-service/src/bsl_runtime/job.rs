@@ -144,7 +144,7 @@ impl BslStatusSession {
         let pass_markers = prepared.pass_markers();
         let total_lines = prepared.instruction_count();
         let planned_laser_source = prepared.planned_source();
-        // Only the validated packets and progress metadata are needed while running.
+        // The encoder owns the validated contours, lens maps and progress metadata.
         drop(prepared);
         let observer = crate::job_diagnostics::current();
         std::thread::Builder::new()

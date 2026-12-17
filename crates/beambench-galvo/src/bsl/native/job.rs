@@ -25,7 +25,11 @@ use crate::bsl::{
     sdk::ListState,
     staging::{CalibratedList, validate_marking_job},
 };
-use std::{cell::Cell, time::Duration};
+use std::{
+    cell::Cell,
+    sync::{Arc, mpsc},
+    time::Duration,
+};
 
 /// No transfer is sent while the controller has fewer free buffer blocks.
 const LOW_BLOCKS: u8 = 32;
@@ -76,8 +80,8 @@ pub(super) struct Job<'a> {
     pub lift_fault: &'a Cell<bool>,
 }
 
-/// Immutable output of validation and encoding. Keep the selector, startup
-/// mode and progress counts together with the exact transfers they describe.
+/// Immutable output of preflight. The runtime uses the same encoder and
+/// lens maps with a bounded queue for each controller list.
 pub struct EncodedJob {
     groups: Vec<EncodedGroup>,
     fiber: bool,
@@ -105,9 +109,72 @@ struct EncodedGroup {
     passes: usize,
     checkpoints: Vec<MarkCheckpoint>,
     instructions: usize,
-    transfers: Vec<Vec<u8>>,
-    /// Cumulative number of hardware marks through each USB transfer.
-    sent_marks: Vec<usize>,
+    input: Arc<ListInput>,
+}
+
+/// Immutable inputs shared between full offline validation and each
+/// fresh encoder. No controller state or USB bytes are cached across runs.
+struct ListInput {
+    map: Arc<crate::bsl::lens_map::LensMap>,
+    source: crate::bsl::source::SourceSetup,
+    delay: crate::bsl::staging::BslDelayMode,
+    fiber_start_us: Option<u16>,
+    calls: Vec<ListCall>,
+    progress: Vec<usize>,
+}
+
+type Transfer = Result<Option<(Vec<u8>, usize)>, String>;
+impl ListInput {
+    fn encode(
+        &self,
+        checked: Option<&mut records::CheckedContours>,
+        mut send: impl FnMut(Vec<u8>, usize) -> Result<(), String>,
+    ) -> Result<usize, String> {
+        let setup = ListSetup {
+            map: &self.map,
+            mode: self.source.mode(),
+            curve: self.source.mopa_curve(),
+            delay: self.delay,
+            oscillator_start_us: self.fiber_start_us,
+        };
+        let validating = checked.is_some();
+        let mut pack = super::ListTransfers::default();
+        let mut count = 0;
+        records::encode_into_with_checkpoints(
+            &self.calls,
+            &setup,
+            &self.progress,
+            checked,
+            |record| {
+                if !validating && let Some(ready) = pack.push(&record) {
+                    send(ready, count)?;
+                }
+                if record == records::COMPLETION_MARK {
+                    count += 1;
+                }
+                Ok(())
+            },
+        )?;
+        if let Some(last) = pack.finish() {
+            send(last, count)?;
+        }
+        Ok(count)
+    }
+
+    fn stream(self: Arc<Self>) -> Result<mpsc::Receiver<Transfer>, String> {
+        let (tx, rx) = mpsc::sync_channel(16);
+        std::thread::Builder::new()
+            .name("bsl-list".into())
+            .spawn(move || {
+                let result = self.encode(None, |packet, n| {
+                    tx.send(Ok(Some((packet, n))))
+                        .map_err(|_| "List receiver closed.".to_string())
+                });
+                let _ = tx.send(result.map(|_| None));
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(rx)
+    }
 }
 
 pub(super) fn encode(
@@ -115,6 +182,8 @@ pub(super) fn encode(
     fiber_start_us: Option<u16>,
 ) -> Result<EncodedJob, String> {
     validate_marking_job(groups, fiber_start_us)?;
+    let mut maps = std::collections::HashMap::new();
+    let mut checked = records::CheckedContours::default();
     let groups = groups
         .iter()
         .enumerate()
@@ -122,35 +191,17 @@ pub(super) fn encode(
             let map = group.grid.lens_map().ok_or(
                 "This machine's profile has no lens map yet. Beam Bench needs one to run a galvo job from this computer.",
             )?;
-            let setup = ListSetup {
-                map,
-                mode: group.source.mode(),
-                curve: group.source.mopa_curve(),
-                delay: group.delay,
-                oscillator_start_us: fiber_start_us,
-            };
-            let progress_indices = records::plan_progress_checkpoints(group.calls);
-            let mut transfers = super::ListTransfers::default();
-            let mut sent_marks = Vec::new();
-            let mut count = 0;
-            records::encode_into_with_checkpoints(
-                group.calls,
-                &setup,
-                &progress_indices,
-                |record| {
-                    transfers.push(&record);
-                    if sent_marks.len() < transfers.0.len() {
-                        sent_marks.push(count);
-                    }
-                    if record == records::COMPLETION_MARK {
-                        count += 1;
-                        *sent_marks.last_mut().unwrap() = count;
-                    }
-                },
-            )
-            .map_err(|error| format!("Group {}: {error}", index + 1))?;
-            let (checkpoints, passes) = group_checkpoints(group.calls, &progress_indices);
-            if count != checkpoints.len()+1 {
+            let map = maps.entry(std::ptr::from_ref(map))
+                .or_insert_with(|| Arc::new(map.clone())).clone();
+            let progress = records::plan_progress_checkpoints(group.calls);
+            let (checkpoints, passes) = group_checkpoints(group.calls, &progress);
+            let input = Arc::new(ListInput {
+                map, source: group.source, delay: group.delay, fiber_start_us,
+                calls: group.calls.to_vec(), progress,
+            });
+            let count = input.encode(Some(&mut checked), |_, _| Ok(()))
+                .map_err(|error| format!("Group {}: {error}", index + 1))?;
+            if count != checkpoints.len() + 1 {
                 return Err("The encoded list disagrees with its progress checkpoints.".to_owned());
             }
             Ok(EncodedGroup {
@@ -158,9 +209,8 @@ pub(super) fn encode(
                 source: group.source,
                 passes,
                 checkpoints,
-                instructions: group.calls.len(),
-                transfers: transfers.finish(),
-                sent_marks,
+                instructions: group.calls.iter().map(ListCall::instruction_count).sum(),
+                input,
             })
         })
         .collect::<Result<_, String>>()?;
@@ -452,13 +502,33 @@ fn run_group(
             || Err("The laser reported the list finished before all of it was sent.".into());
         // A pause asked for before the list starts holds it back unsent.
         pause_point!(false, early());
+        let stream = group.input.clone().stream()?;
         job.needs_shutdown.set(job.encoded.fiber);
         controller.allow_run()?;
-        for (sent, transfer) in group.transfers.iter().enumerate() {
+        for sent in 0usize.. {
+            // Poll cancellation even if the next transfer takes time to
+            // compute. A disconnected producer never means completion.
+            let since = std::time::Instant::now();
+            let next = loop {
+                match stream.recv_timeout(Duration::from_millis(5)) {
+                    Ok(result) => break result?,
+                    Err(mpsc::RecvTimeoutError::Timeout)
+                        if since.elapsed() < Duration::from_secs(1) =>
+                    {
+                        if (job.cancelled)() {
+                            return Ok(false);
+                        }
+                    }
+                    Err(e) => return Err(format!("List encoder stopped: {e}")),
+                }
+            };
+            let Some((transfer, sent_marks)) = next else {
+                break;
+            };
             pause_point!(sent > 0, early());
             // Even a pause or a burst of tiny passes cannot wrap the byte
             // counter between observations. One transfer holds at most 124 marks.
-            let room = || group.sent_marks[sent] <= counted.get() + usize::from(u8::MAX);
+            let room = || sent_marks <= counted.get() + usize::from(u8::MAX);
             if sent % TRANSFERS_PER_CHECK == 0 || !room() {
                 loop {
                     if (job.cancelled)() {
@@ -480,7 +550,7 @@ fn run_group(
             } else if (job.cancelled)() {
                 return Ok(false);
             }
-            controller.send_list(transfer)?;
+            controller.send_list(&transfer)?;
         }
         let mut idle_since = None;
         loop {
@@ -575,17 +645,19 @@ fn group_checkpoints(
     let mut checkpoints = Vec::with_capacity(progress_indices.len());
     let mut progress = progress_indices.iter().copied().peekable();
     let mut passes = 0;
+    let mut instructions = 1;
     for (body_index, call) in body.iter().enumerate() {
         if progress.next_if_eq(&body_index).is_some() {
             checkpoints.push(MarkCheckpoint {
-                instructions: body_index + 1,
+                instructions,
                 passes,
             });
         }
+        instructions += call.instruction_count();
         if matches!(call, ListCall::PassStart { .. }) {
             passes += 1;
             checkpoints.push(MarkCheckpoint {
-                instructions: body_index + 2,
+                instructions,
                 passes,
             });
         }
@@ -1499,6 +1571,70 @@ mod tests {
 
     fn door_on_input_8() -> DoorInput {
         DoorInput::from_alarm(&"a".repeat(64), 7, false).unwrap()
+    }
+
+    #[test]
+    fn a_streamed_contour_crosses_transfer_boundaries_and_stops_mid_pass() {
+        use crate::bsl::mark_list::MarkPath;
+        use beambench_common::geometry::Point2D;
+        let (project, plan, settings) = crate::wobble_fixture(1, 1, 0.2);
+        let mut program =
+            beambench_planner::galvo::lower_plan_to_bsl(&plan, &project, &settings, 1000).unwrap();
+        let motion = *program.strokes.pop().unwrap().motion.unwrap();
+        let path = Arc::new(
+            MarkPath::new(motion, Arc::new(settings), Point2D::new(50., 50.), 100.).unwrap(),
+        );
+        let first = path.anchors()[0];
+        let mut calls = square(false);
+        calls.truncate(4);
+        for pass in 1..=2 {
+            calls.extend([
+                ListCall::NJumpAbs {
+                    x_mm: first.x,
+                    y_mm: first.y,
+                },
+                ListCall::NLongDelay { microseconds: 500 },
+                ListCall::PassStart {
+                    pass,
+                    total: 2,
+                    round: None,
+                },
+                ListCall::Contour(path.clone()),
+            ]);
+        }
+        calls.extend([
+            ListCall::NJumpAbs { x_mm: 0., y_mm: 0. },
+            ListCall::NSetEndOfList,
+        ]);
+        let run = |board: &mut Board, stop: &dyn Fn() -> bool| {
+            run_calls(
+                board,
+                source(GalvoSourceKind::Diode),
+                &calls,
+                1,
+                &door_on_input_8(),
+                stop,
+            )
+        };
+        let mut board = Board::new();
+        let done = run(&mut board, &|| false);
+        assert_eq!(done.result, Ok(JobRun::Completed));
+        assert_eq!(done.passes.last(), Some(&2));
+        assert_eq!(
+            done.instructions.last(),
+            Some(&calls.iter().map(ListCall::instruction_count).sum::<usize>())
+        );
+        assert!(board.numbers.len() > 100);
+        assert!(!board.run_allowed);
+        let mut cancelled = Board::new();
+        let polls = Cell::new(0);
+        let stopped = run(&mut cancelled, &|| {
+            polls.set(polls.get() + 1);
+            polls.get() >= 30
+        });
+        assert!(matches!(stopped.result, Ok(JobRun::Stopped(_))));
+        assert!(!cancelled.numbers.is_empty() && cancelled.numbers.len() < board.numbers.len());
+        assert!(!cancelled.run_allowed);
     }
 
     #[test]

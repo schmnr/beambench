@@ -119,7 +119,9 @@ fn depth_pass_is_skipped(
 /// placeholders are never drawn, nor is a raster with nothing to burn.
 fn segment_is_drawn(segment: &PlanSegment, first_passes: &BTreeMap<(u32, bool), u32>) -> bool {
     match segment {
-        PlanSegment::Travel { .. } | PlanSegment::Vector { .. } => true,
+        PlanSegment::Travel { .. } | PlanSegment::GalvoPath { .. } | PlanSegment::Vector { .. } => {
+            true
+        }
         PlanSegment::Raster {
             scanlines,
             depth_pass,
@@ -242,6 +244,7 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
     let mut repeat_distances: std::collections::HashMap<usize, (f64, f64)> =
         std::collections::HashMap::new();
 
+    let mut visits = std::collections::HashMap::new();
     for ((segment, drawn_sequence), repeated) in plan.segments.iter().zip(sequences).zip(repeated) {
         let seg_duration_secs = segment_duration(segment);
         match segment {
@@ -255,6 +258,47 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 }
                 travel_distance_mm += start.distance_to(end);
             }
+            PlanSegment::GalvoPath {
+                path,
+                power_percent,
+                speed_mm_min,
+                layer_id,
+                cut_entry_id,
+                ..
+            } => {
+                if let Some(sequence) = drawn_sequence {
+                    let paths = &mut layer_map.entry(layer_id.clone()).or_default().0;
+                    let key = (
+                        layer_id,
+                        cut_entry_id,
+                        path.identity(),
+                        power_percent.to_bits(),
+                        speed_mm_min.to_bits(),
+                    );
+                    let index: usize = *visits.entry(key).or_insert(paths.len());
+                    if index < paths.len() {
+                        paths[index].repeats.push(sequence);
+                    } else {
+                        paths.push(VectorPreview {
+                            cut_entry_id: cut_entry_id.clone(),
+                            points: path.centre().collect(),
+                            closed: false,
+                            power_percent: *power_percent,
+                            speed_mm_min: *speed_mm_min,
+                            sequence,
+                            repeats: Vec::new(),
+                            wobble: (path.per_loop() > 0).then(|| crate::types::WobblePreview {
+                                radius: path.radius(),
+                                per_loop: path.per_loop(),
+                                count: path.count(),
+                                distance: path.distance(),
+                                reflected: path.reflected(),
+                            }),
+                        });
+                    }
+                }
+                burn_distance_mm += path.distance();
+            }
             PlanSegment::Vector {
                 polyline,
                 closed,
@@ -267,6 +311,8 @@ pub fn distill_preview(plan: &ExecutionPlan) -> PreviewData {
                 if let Some(sequence) = drawn_sequence {
                     let entry = layer_map.entry(layer_id.clone()).or_default();
                     entry.0.push(VectorPreview {
+                        wobble: None,
+                        repeats: Vec::new(),
                         cut_entry_id: cut_entry_id.clone(),
                         points: polyline.clone(),
                         closed: *closed,

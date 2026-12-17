@@ -100,6 +100,19 @@ impl BslJobPlan {
                         at = to;
                     }
                     LongDelay { microseconds } => micros += f64::from(microseconds),
+                    MarkContour(ref path) => {
+                        micros += if !marking {
+                            on
+                        } else if smooth_end {
+                            0.
+                        } else {
+                            polygon
+                        };
+                        micros += path.duration_us(polygon);
+                        at = path.anchors()[2];
+                        smooth_end = path.smooth_end();
+                        marking = true;
+                    }
                     MarkAbsolute { x_mm, y_mm, smooth } => {
                         micros += if !marking {
                             on
@@ -300,6 +313,8 @@ impl BslJobGroup {
 #[derive(Debug, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 pub enum BslJobStep {
+    #[serde(skip)]
+    MarkContour(std::sync::Arc<beambench_galvo::bsl::mark_list::MarkPath>),
     BeginList,
     /// Requested source parameters and the jump timing used to prepare this list.
     RequireSourceSettings {
@@ -374,7 +389,12 @@ pub(super) fn depth_preview_seconds(
             .any(|layer| layer.enabled && layer.focus_step_mm != 0.0 && layer.global_passes > 1);
     if !profile.firmware_type.eq_ignore_ascii_case("bsl")
         || !plan.failed_entries.is_empty()
-        || !(plan.has_depth_passes() || steps_focus)
+        || !(plan.has_depth_passes()
+            || steps_focus
+            || plan
+                .segments
+                .iter()
+                .any(|s| matches!(s, beambench_planner::PlanSegment::GalvoPath { .. })))
     {
         return Ok(None);
     }
@@ -536,7 +556,7 @@ pub(in crate::ops) fn check_bsl_job_instructions(
     let prepared = PreparedBslRun::from_execution_plan(plan, project, profile, area)?;
     let job = &prepared.job;
     let groups = job.groups.len();
-    let instructions: usize = job.groups.iter().map(|g| g.operations.len()).sum();
+    let instructions = prepared.instruction_count();
     let noun = if groups == 1 { "group" } else { "groups" };
     let mut message =
         format!("Prepared {instructions} list instructions offline for {groups} galvo job {noun}.");
@@ -778,6 +798,12 @@ fn job_from_paths(paths: ArtworkPaths, profile: &MachineProfile) -> ServiceResul
             // the beam is off and the mirrors have arrived.
             append_wait(&mut operations, stroke.wait_before_s, &mut remaining)?;
             operations.extend(pass_start);
+            if let Some(path) = &stroke.motion {
+                previous = stroke_points.last().copied();
+                smooth_points = &smooth_points[stroke.count..];
+                operations.push(MarkContour(path.clone()));
+                continue;
+            }
             // A single mark can occupy thousands of controller records.
             for pair in stroke_points.windows(2) {
                 let pieces = beambench_galvo::bsl::native::mark_pieces(
@@ -1168,6 +1194,68 @@ mod tests {
         let (profile, area) = fiber_bsl(temp.path());
         let (project, plan) = depth_plan(layer, segments);
         PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap()
+    }
+
+    #[test]
+    fn bsl_preflight_counts_repeated_marks_and_preview_shares_the_contour() {
+        use beambench_common::geometry::Bounds;
+        use beambench_core::galvo::{GalvoEntrySettings, GalvoWobble};
+        use beambench_core::{Layer, ObjectData, OperationType, ProjectObject, ShapeKind};
+        use beambench_planner::{DepthMapOutput, PlannerInput, build_plan_with_input};
+        let temp = tempfile::tempdir().unwrap();
+        let (profile, area) = fiber_bsl(temp.path());
+        let mut layer = Layer::new("Line", OperationType::Line);
+        layer.global_passes = 50;
+        let entry = layer.primary_entry_mut();
+        entry.vector_settings.as_mut().unwrap().passes = 10;
+        entry.galvo = Some(GalvoEntrySettings {
+            wobble: Some(GalvoWobble {
+                enabled: true,
+                diameter_mm: 0.2,
+                step_mm: 0.005,
+            }),
+            ..Default::default()
+        });
+        let (mut project, _) = depth_plan(&layer, Vec::new());
+        project.objects.push(ProjectObject::new(
+            "Square",
+            layer.id,
+            Bounds::new(Point2D::new(45., 45.), Point2D::new(55., 55.)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.,
+                height: 10.,
+                corner_radius: 0.,
+            },
+        ));
+        let input = PlannerInput::new(Default::default(), Default::default(), Default::default())
+            .with_depth_map_output(DepthMapOutput::Galvo);
+        let plan = build_plan_with_input(&project, &input).unwrap();
+        let preview = beambench_preview::distill_preview(&plan);
+        let paths = &preview.layers[0].vector_paths;
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0].repeats.len(), 499);
+        assert_eq!(paths[0].points.len(), 5);
+        assert_eq!(paths[0].wobble.as_ref().unwrap().count, 80001);
+        let prepared =
+            PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap();
+        assert_eq!(prepared.sequence().unwrap().len(), 1);
+        assert!(prepared.instruction_count() >= 40_000_000);
+        let calls = &prepared.job.groups[0].operations;
+        assert!(calls.len() < 2000);
+        let contours: Vec<_> = calls
+            .iter()
+            .filter_map(|c| match c {
+                ListCall::Contour(m) => Some(m),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(contours.len(), 500);
+        assert!(
+            contours
+                .iter()
+                .all(|c| std::sync::Arc::ptr_eq(c, contours[0]))
+        );
     }
 
     #[test]

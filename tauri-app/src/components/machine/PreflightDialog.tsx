@@ -1,3 +1,4 @@
+import { localizeBackendMessage } from '../../i18n/errors';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -97,7 +98,7 @@ export function PreflightDialog({
         'frame_required',
     };
     const key = keyByMessage[message];
-    return key ? t(`dialog.preflight.messages.${key}`, { defaultValue: message }) : message;
+    return key ? t(`dialog.preflight.messages.${key}`, { defaultValue: message }) : localizeBackendMessage(message);
   };
 
   const warnings = report.outcome === 'pass_with_warnings';

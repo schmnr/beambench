@@ -5,7 +5,10 @@
 //! would build for the same job. Two deliberate differences are noted where
 //! they occur.
 
+use crate::compiler::{GalvoCompileConfig, GalvoCompileError, visit_runs};
 use beambench_core::galvo::{GalvoProfileSettings, GalvoSourceKind, GalvoTiming};
+use beambench_planner::GalvoProgram;
+use std::sync::Arc;
 use thiserror::Error;
 
 use crate::command::{FieldPoint, GalvoCommand, GalvoCommandList, GalvoListParams};
@@ -127,10 +130,150 @@ pub enum JczListError {
 pub struct JczJob {
     pub kind: JczJobKind,
     pub source: JczSourceMode,
+    /// Small lists and pointer frames are kept inline.
     pub packets: Vec<Vec<u8>>,
+    pub(super) stream: Option<Arc<MarkStream>>,
     /// Number of list commands before padding.
     pub command_count: usize,
     pub final_position: FieldPoint,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct MarkStream {
+    program: GalvoProgram,
+    settings: GalvoProfileSettings,
+    config: JczListConfig,
+}
+
+impl JczJob {
+    pub fn packet_count(&self) -> usize {
+        if self.stream.is_some() {
+            self.command_count.div_ceil(COMMANDS_PER_PACKET)
+        } else {
+            self.packets.len()
+        }
+    }
+}
+
+const INLINE_PACKETS: usize = 16;
+/// Validate the entire program before a session can start. A large job keeps
+/// only immutable inputs, so each run gets a fresh encoder and board state.
+pub fn prepare_mark_job(
+    program: GalvoProgram,
+    settings: &GalvoProfileSettings,
+    config: JczListConfig,
+) -> Result<(JczJob, Vec<usize>), String> {
+    if config.pointer_port_bit == PORT_BIT_MARKING || config.pointer_port_bit > 15 {
+        return Err(JczListError::InvalidPointerBit.to_string());
+    }
+    let stream = MarkStream {
+        program,
+        settings: settings.clone(),
+        config,
+    };
+    let mut packets = Vec::new();
+    let summarize = stream.program.strokes.iter().any(|s| s.motion.is_some());
+    let (command_count, final_position, marks) = stream.encode(summarize, &mut |packet| {
+        if !summarize && packets.len() < INLINE_PACKETS {
+            packets.push(packet);
+        }
+        true
+    })?;
+    let source = stream.config.source;
+    let stream = if summarize || command_count > INLINE_PACKETS * COMMANDS_PER_PACKET {
+        packets.clear();
+        Some(Arc::new(stream))
+    } else {
+        None
+    };
+    Ok((
+        JczJob {
+            kind: JczJobKind::Mark,
+            source,
+            packets,
+            stream,
+            command_count,
+            final_position,
+        },
+        marks,
+    ))
+}
+
+impl MarkStream {
+    pub(super) fn encode(
+        &self,
+        summarize: bool,
+        send: &mut dyn FnMut(Vec<u8>) -> bool,
+    ) -> Result<(usize, FieldPoint, Vec<usize>), String> {
+        let mut builder = Builder::new(&self.config);
+        builder.send = Some(send);
+        builder.push(ListCommand::ReadyMark, &[]);
+        let mut marks = Vec::new();
+        // The first jump speed precedes any leading waits. Delay those
+        // waits until the first non-degenerate stroke selects parameters.
+        let mut leading = Some(Vec::new());
+        let output = |e: JczListError| GalvoCompileError::Output(e.to_string());
+        visit_runs(
+            &self.program,
+            &self.settings,
+            &GalvoCompileConfig {
+                max_commands: usize::MAX,
+            },
+            summarize,
+            |command, passes, run| {
+                if let Some(waits) = &mut leading {
+                    match &command {
+                        GalvoCommand::Delay { .. } => {
+                            waits.push((command, passes));
+                            return Ok(());
+                        }
+                        GalvoCommand::SetParameters(params) => {
+                            builder.open_mark(Some(**params)).map_err(output)?
+                        }
+                        _ => return Err(output(JczListError::MarkWithoutParameters)),
+                    }
+                    for (wait, n) in leading.take().unwrap() {
+                        builder.mark_command(&wait, n, &mut marks).map_err(output)?;
+                    }
+                }
+                builder
+                    .mark_command(&command, passes, &mut marks)
+                    .map_err(output)?;
+                if let Some(run) = run {
+                    // Only during validation. The first mark above accounts
+                    // for the delay inherited from the preceding stroke.
+                    let polygon = polygon_delay(
+                        builder
+                            .timing
+                            .ok_or_else(|| output(JczListError::MarkWithoutParameters))?
+                            .polygon_delay_us,
+                    );
+                    builder.count += run.count - 1;
+                    if polygon != 0 {
+                        builder.count += run.changes;
+                    }
+                    builder.position = run.last.0;
+                    builder.polygon_delay = Some(if run.last.1 { 0 } else { polygon });
+                }
+                if builder.closed {
+                    return Err(GalvoCompileError::Output("Packet receiver closed.".into()));
+                }
+                Ok(())
+            },
+        )
+        .map_err(|e| e.to_string())?;
+        if !builder.words.is_empty() {
+            builder.flush();
+        }
+        if builder.closed {
+            return Err("Packet receiver closed.".into());
+        }
+        Ok((
+            builder.count,
+            builder.position,
+            marks.into_iter().map(|i| i / COMMANDS_PER_PACKET).collect(),
+        ))
+    }
 }
 
 pub fn build_jcz_job(
@@ -190,6 +333,7 @@ pub fn build_jcz_job_with_marks(
             kind,
             source: config.source,
             packets,
+            stream: None,
             command_count,
             final_position: builder.position,
         },
@@ -200,6 +344,10 @@ pub fn build_jcz_job_with_marks(
 struct Builder<'a> {
     config: &'a JczListConfig,
     words: Vec<[u8; COMMAND_SIZE]>,
+    count: usize,
+    send: Option<&'a mut dyn FnMut(Vec<u8>) -> bool>,
+    closed: bool,
+    stroke_marked: bool,
     position: FieldPoint,
     port_bits: u16,
     timing: Option<GalvoTiming>,
@@ -221,6 +369,10 @@ impl<'a> Builder<'a> {
         Self {
             config,
             words: Vec::new(),
+            count: 0,
+            send: None,
+            closed: false,
+            stroke_marked: false,
             position: config.start,
             port_bits: 0,
             timing: None,
@@ -239,6 +391,21 @@ impl<'a> Builder<'a> {
 
     fn push(&mut self, command: ListCommand, arguments: &[u16]) {
         self.words.push(encode_list(command, arguments));
+        self.count += 1;
+        if self.send.is_some() && self.words.len() == COMMANDS_PER_PACKET {
+            self.flush();
+        }
+    }
+
+    fn flush(&mut self) {
+        self.words.resize(
+            COMMANDS_PER_PACKET,
+            encode_list(ListCommand::EndOfList, &[]),
+        );
+        if let Some(send) = &mut self.send {
+            self.closed |= !send(self.words.as_flattened().to_vec());
+        }
+        self.words.clear();
     }
 
     /// Returns, for each of `marks`, how many list commands come before it.
@@ -248,6 +415,25 @@ impl<'a> Builder<'a> {
         marks: &[usize],
     ) -> Result<Vec<usize>, JczListError> {
         let mut mark_words = Vec::with_capacity(marks.len());
+        let first = list.commands.iter().find_map(|command| match command {
+            GalvoCommand::SetParameters(params) => Some(**params),
+            _ => None,
+        });
+        self.open_mark(first)?;
+        for (index, command) in list.commands.iter().enumerate() {
+            self.mark_command(
+                command,
+                marks.partition_point(|&m| m <= index),
+                &mut mark_words,
+            )?;
+            if matches!(command, GalvoCommand::End) {
+                mark_words.resize(marks.len(), self.count - 1);
+                return Ok(mark_words);
+            }
+        }
+        Err(JczListError::MissingEnd)
+    }
+    fn open_mark(&mut self, first: Option<GalvoListParams>) -> Result<(), JczListError> {
         if self.config.source == JczSourceMode::Fiber {
             self.delay(self.config.open_mo_delay_us);
         }
@@ -255,63 +441,59 @@ impl<'a> Builder<'a> {
         self.push(ListCommand::WritePort, &[self.port_bits]);
         // The jump speed of the first parameter set opens the list, as the
         // reference's default rapid speed does.
-        let first = list.commands.iter().find_map(|command| match command {
-            GalvoCommand::SetParameters(params) => Some(**params),
-            _ => None,
-        });
         if let Some(first) = first {
             self.set_jump_speed(&first.timing)?;
         }
 
-        // Whether the stroke being written has sent a mark yet.
-        let mut stroke_marked = false;
-        for (index, command) in list.commands.iter().enumerate() {
-            // A stroke ends at the first command after its marks. Its end
-            // delay goes out here, with the stroke's own timing and ahead of
-            // the next pass, so a pass still starts where its index says.
-            if stroke_marked
-                && !matches!(command, GalvoCommand::Mark(_) | GalvoCommand::SmoothMark(_))
-            {
-                stroke_marked = false;
-                if let Some(timing) = self.timing {
-                    self.delay(timing.stroke_end_delay_us);
-                }
-            }
-            while mark_words.len() < marks.len() && marks[mark_words.len()] <= index {
-                mark_words.push(self.words.len());
-            }
-            match command {
-                GalvoCommand::SetParameters(params) => self.set_parameters(params)?,
-                GalvoCommand::Jump(to) => {
-                    let timing = self.timing.ok_or(JczListError::MarkWithoutParameters)?;
-                    self.jump(*to, &timing);
-                }
-                GalvoCommand::Mark(to) => {
-                    let timing = self.timing.ok_or(JczListError::MarkWithoutParameters)?;
-                    stroke_marked |= self.mark(*to, polygon_delay(timing.polygon_delay_us));
-                }
-                // No pause at a point that only bends a line.
-                GalvoCommand::SmoothMark(to) => {
-                    if self.timing.is_none() {
-                        return Err(JczListError::MarkWithoutParameters);
-                    }
-                    stroke_marked |= self.mark(*to, 0);
-                }
-                GalvoCommand::Delay { micros } => self.delay(*micros),
-                GalvoCommand::Pointer { .. } => return Err(JczListError::PointerInMarkList),
-                GalvoCommand::End => {
-                    // One wait at the very end lets the last mark finish
-                    // before the list closes.
-                    if let Some(timing) = self.timing {
-                        self.delay(timing.mark_end_delay_us);
-                    }
-                    self.push(ListCommand::EndOfList, &[]);
-                    mark_words.resize(marks.len(), self.words.len() - 1);
-                    return Ok(mark_words);
-                }
+        Ok(())
+    }
+    fn mark_command(
+        &mut self,
+        command: &GalvoCommand,
+        passes: usize,
+        mark_words: &mut Vec<usize>,
+    ) -> Result<(), JczListError> {
+        // A stroke ends at the first command after its marks. Its end
+        // delay goes out here, with the stroke's own timing and ahead of
+        // the next pass, so a pass still starts where its index says.
+        if self.stroke_marked
+            && !matches!(command, GalvoCommand::Mark(_) | GalvoCommand::SmoothMark(_))
+        {
+            self.stroke_marked = false;
+            if let Some(timing) = self.timing {
+                self.delay(timing.stroke_end_delay_us);
             }
         }
-        Err(JczListError::MissingEnd)
+        mark_words.resize(passes, self.count);
+        match command {
+            GalvoCommand::SetParameters(params) => self.set_parameters(params)?,
+            GalvoCommand::Jump(to) => {
+                let timing = self.timing.ok_or(JczListError::MarkWithoutParameters)?;
+                self.jump(*to, &timing);
+            }
+            GalvoCommand::Mark(to) => {
+                let timing = self.timing.ok_or(JczListError::MarkWithoutParameters)?;
+                self.stroke_marked |= self.mark(*to, polygon_delay(timing.polygon_delay_us));
+            }
+            // No pause at a point that only bends a line.
+            GalvoCommand::SmoothMark(to) => {
+                if self.timing.is_none() {
+                    return Err(JczListError::MarkWithoutParameters);
+                }
+                self.stroke_marked |= self.mark(*to, 0);
+            }
+            GalvoCommand::Delay { micros } => self.delay(*micros),
+            GalvoCommand::Pointer { .. } => return Err(JczListError::PointerInMarkList),
+            GalvoCommand::End => {
+                // One wait at the very end lets the last mark finish
+                // before the list closes.
+                if let Some(timing) = self.timing {
+                    self.delay(timing.mark_end_delay_us);
+                }
+                self.push(ListCommand::EndOfList, &[]);
+            }
+        }
+        Ok(())
     }
 
     fn frame_list(&mut self, list: &GalvoCommandList) -> Result<(), JczListError> {

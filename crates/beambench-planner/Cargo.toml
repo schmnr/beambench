@@ -9,7 +9,7 @@ repository.workspace = true
 beambench-common = { path = "../beambench-common" }
 beambench-core = { path = "../beambench-core" }
 beambench-raster = { path = "../beambench-raster" }
-serde = { workspace = true }
+serde = { workspace = true, features = ["rc"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }

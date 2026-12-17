@@ -20,11 +20,8 @@ use beambench_core::layer::Layer;
 use beambench_galvo::jcz::{
     JczCorrectionTable, JczIdentity, JczJob, JczJobKind, JczListConfig, JczPhase, JczSession,
     JczSessionConfig, JczSourceMode, JczStopOutcome, JczUsbDeviceInfo, JczUsbIo, build_jcz_job,
-    build_jcz_job_with_marks,
 };
-use beambench_galvo::{
-    FieldPoint, GalvoCompileConfig, compile_galvo_program, compile_galvo_program_with_pass_starts,
-};
+use beambench_galvo::{FieldPoint, GalvoCompileConfig, compile_galvo_program};
 use beambench_planner::{
     CylinderWarp, ExecutionPlan, estimate_galvo_duration_secs, lower_plan_to_galvo,
 };
@@ -207,20 +204,10 @@ pub fn build_jcz_mark_job(
             round: marker.round,
         })
         .collect();
-    let (list, pass_commands) = compile_galvo_program_with_pass_starts(
-        &program,
-        &inputs.settings,
-        &GalvoCompileConfig::default(),
-    )
-    .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
-    // A many-pass job is large in every form. Let go of each one as soon as
-    // the next exists.
-    drop(program);
-    let config = JczListConfig::from_profile(&inputs.settings, inputs.start)
-        .map_err(|error| error.to_string())?;
-    let (job, pass_packets) = build_jcz_job_with_marks(&list, &config, &pass_commands)
-        .map_err(|error| error.to_string())?;
-    drop(list);
+    let config =
+        JczListConfig::from_profile(&inputs.settings, inputs.start).map_err(|e| e.to_string())?;
+    let (job, pass_packets) =
+        beambench_galvo::jcz::list::prepare_mark_job(program, &inputs.settings, config)?;
     let pass_starts = pass_packets.into_iter().zip(passes).collect();
     if job.kind != JczJobKind::Mark {
         return Err("The job has nothing to mark".to_string());

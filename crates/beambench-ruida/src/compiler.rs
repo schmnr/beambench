@@ -526,6 +526,11 @@ pub fn compile_ruida_job(
                     air_assist.contains(cut_entry_id.as_str()),
                 )?;
             }
+            PlanSegment::GalvoPath { .. } => {
+                return Err(RuidaCompilationError::UnsupportedSegment {
+                    segment: "galvo path",
+                });
+            }
             PlanSegment::OffsetFill { .. } => {
                 return Err(RuidaCompilationError::UnsupportedSegment {
                     segment: "unresolved offset-fill",

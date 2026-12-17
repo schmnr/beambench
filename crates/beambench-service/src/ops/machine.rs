@@ -657,7 +657,7 @@ fn run_jcz_preflight(
         description: "Plan compiles for the JCZ galvo board".to_string(),
         passed: compilation_ok,
         message: compilation
-            .map(|built| format!("Compiled {} list packets", built.job.packets.len()))
+            .map(|built| format!("Compiled {} list packets", built.job.packet_count()))
             .unwrap_or_else(|error| error),
         detail: None,
     });
