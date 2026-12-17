@@ -5,6 +5,8 @@
 - Keep BSL Stop responsive to stale replies. Block motion and wait lists
   until fiber shutdown is confirmed, and end framing without restarting the
   controller to recenter the mirrors.
+- Let BSL CLI wait and pause checks retry Stop on the original USB port
+  after a timeout. Reject a changed controller fingerprint on reconnect.
 - Monitor the configured door input during BSL lift travel, verify the axis
   has stopped, and preserve motion faults during cancellation. Show planned
   lift travel before the first mark in preflight.
@@ -13,14 +15,15 @@
 - Round BSL diode timing to the controller clock and omit unsupported grayscale
   highlights with a warning. Join adjacent equal-power fiber shades and skip
   empty strokes before choosing focus heights.
-- Preserve smooth BSL motion on cloned curves, rounded stars and offset fills.
-  Apply pointer offsets when framing and reject unsupported laser delays earlier.
-- Correct BSL calibration for cropped fields, reject ambiguous correction
-  filenames and sample finer correction tables. Older cropped profiles need
+- Preserve smooth BSL motion on cloned curves, stars with individually
+  rounded vertices and offset fills. Apply pointer offsets when framing and
+  reject unsupported laser delays earlier.
+- Correct BSL calibration across cropped field edges, including rotated and
+  offset jobs. Reject ambiguous correction filenames and malformed grids,
+  and sample finer correction tables. Older cropped profiles need
   galvo setup again to rebuild their lens maps.
 - Account for oscillator startup, return lift travel and split marks in BSL
   estimates and command limits. Skip unusable lift step sizes during import.
-
 - Apply BSL jump settling and layer waits after arriving at the destination.
   Give short moves at least one microsecond and include those timings in progress estimates.
 - Skip BSL corner pauses on cylinder correction points and smooth portions of

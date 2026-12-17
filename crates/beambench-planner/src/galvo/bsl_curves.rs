@@ -29,8 +29,14 @@ impl Curves {
                     ObjectData::Star {
                         bulge,
                         corner_radius,
+                        corner_radii,
                         ..
-                    } if *bulge != 0. || *corner_radius > 0. => Path::Mixed,
+                    } if *bulge != 0.
+                        || *corner_radius > 0.
+                        || corner_radii.iter().any(|&r| r > 0.) =>
+                    {
+                        Path::Mixed
+                    }
                     ObjectData::Shape {
                         kind: ShapeKind::Ellipse,
                         ..
@@ -147,6 +153,35 @@ impl Curves {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn star_with_only_one_rounded_vertex_preserves_sharp_tips() {
+        use beambench_common::geometry::Bounds;
+        use beambench_core::{Layer, OperationType, ProjectObject};
+        let mut project = Project::new("Star");
+        let star = ProjectObject::new(
+            "Star",
+            Layer::new("Star", OperationType::Line).id,
+            Bounds::new(Point2D::zero(), Point2D::new(20., 20.)),
+            ObjectData::Star {
+                points: 5,
+                bulge: 0.,
+                ratio: 0.5,
+                dual_radius: false,
+                ratio2: None,
+                corner_radius: 0.,
+                corner_radii: vec![1., 0., 0., 0., 0., 0., 0., 0., 0., 0.],
+            },
+        );
+        let id = star.id.to_string();
+        project.objects.push(star);
+        let mut program = GalvoProgram::default();
+        let points =
+            [(0., 0.), (1., 0.), (2., 0.2), (3., 0.6), (2., 2.)].map(|(x, y)| Point2D::new(x, y));
+        Curves::new(&project).flag(&mut program, &points, Some(&id), "", "");
+        assert!(program.is_smooth(0, 1) && program.is_smooth(0, 2));
+        assert!(!program.is_smooth(0, 3));
+    }
 
     #[test]
     fn mixed_outlines_keep_isolated_corners_and_reversals() {

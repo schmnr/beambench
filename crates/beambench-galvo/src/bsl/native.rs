@@ -898,9 +898,10 @@ mod usb {
     const DRAIN_TIMEOUT: Duration = Duration::from_millis(30);
     const BUSY: &str = "Another read is in progress.";
 
-    /// The connection the desktop holds, or none between one-off reads.
+    /// A desktop connection or one CLI operation, including its cleanup.
     struct Session {
         port: String,
+        fingerprint: String,
         /// Dropped after a USB failure and reopened by the next read, so a
         /// controller that is plugged back into the same port is found again.
         pipe: Option<UsbPipe>,
@@ -1146,6 +1147,31 @@ mod usb {
 
     /// Open the controller on `port`, or the only connected one.
     fn open(port: Option<&str>) -> Result<UsbPipe, String> {
+        open_identified(port, None).map(|(_, pipe)| pipe)
+    }
+
+    fn controller_fingerprint(
+        port: &str,
+        serial: Option<&str>,
+        expected: Option<&str>,
+    ) -> Result<String, String> {
+        let identity = match serial.filter(|s| !s.is_empty()) {
+            Some(serial) => format!("usb serial {serial}"),
+            None => format!("usb port {port}"),
+        };
+        let fingerprint = format!("{:x}", Sha256::digest(identity.as_bytes()));
+        if expected.is_some_and(|expected| expected != fingerprint) {
+            return Err("The galvo controller changed. Reconnect the original laser.".into());
+        }
+        Ok(fingerprint)
+    }
+
+    /// Save the exact port selected during enumeration, even for one-off
+    /// commands. A retry must never select a new default controller.
+    fn open_identified(
+        port: Option<&str>,
+        expected: Option<&str>,
+    ) -> Result<(String, UsbPipe), String> {
         let mut boards: Vec<_> = nusb::list_devices()
             .wait()
             .map_err(|error| format!("USB enumeration failed: {error}"))?
@@ -1164,21 +1190,13 @@ mod usb {
                 ));
             }
         };
-        let fingerprint = {
-            let identity = match info.serial_number().filter(|serial| !serial.is_empty()) {
-                Some(serial) => format!("usb serial {serial}"),
-                None => format!(
-                    "usb port {}",
-                    native_identity(&info, GalvoUsbBoardHint::Bsl).port_path()
-                ),
-            };
-            format!("{:x}", Sha256::digest(identity.as_bytes()))
-        };
+        let selected = native_identity(&info, GalvoUsbBoardHint::Bsl).port_path();
+        let fingerprint = controller_fingerprint(&selected, info.serial_number(), expected)?;
         // On Windows the board answers through whichever driver Windows bound
         // to it. WinUSB is the system's own; anything else may be the maker's.
         #[cfg(windows)]
         if !super::windows_driver::is_winusb(info.driver()) {
-            return open_cypress(&info, fingerprint);
+            return open_cypress(&info, fingerprint).map(|pipe| (selected, pipe));
         }
         let device = info.open().wait().map_err(|error| {
             format!(
@@ -1239,18 +1257,21 @@ mod usb {
             )
         })?;
         let endpoint = |error: nusb::Error| format!("Opening the control pipe failed: {error}");
-        Ok(UsbPipe::new(
-            Transport::Usb {
-                out: interface
-                    .endpoint::<Bulk, Out>(COMMAND_OUT)
-                    .map_err(endpoint)?,
-                input: interface
-                    .endpoint::<Bulk, In>(STATUS_IN)
-                    .map_err(endpoint)?,
-                interface,
-                list: None,
-            },
-            fingerprint,
+        Ok((
+            selected,
+            UsbPipe::new(
+                Transport::Usb {
+                    out: interface
+                        .endpoint::<Bulk, Out>(COMMAND_OUT)
+                        .map_err(endpoint)?,
+                    input: interface
+                        .endpoint::<Bulk, In>(STATUS_IN)
+                        .map_err(endpoint)?,
+                    interface,
+                    list: None,
+                },
+                fingerprint,
+            ),
         ))
     }
 
@@ -1288,13 +1309,25 @@ mod usb {
     }
 
     impl Session {
+        fn open(port: Option<&str>) -> Result<Self, String> {
+            let (port, pipe) = open_identified(port, None)?;
+            Ok(Self {
+                port,
+                fingerprint: pipe.fingerprint.clone(),
+                pipe: Some(pipe),
+            })
+        }
+
         fn exchange<T>(
             &mut self,
             read: impl FnOnce(&mut UsbPipe) -> Result<T, String>,
         ) -> Result<T, String> {
             let pipe = match &mut self.pipe {
                 Some(pipe) => pipe,
-                closed => closed.insert(open(Some(&self.port))?),
+                closed => {
+                    let (_, pipe) = open_identified(Some(&self.port), Some(&self.fingerprint))?;
+                    closed.insert(pipe)
+                }
             };
             let result = exchange(pipe, read);
             if pipe.broken {
@@ -1343,13 +1376,10 @@ mod usb {
         if controller.is_some() {
             return Err("Another session owns the controller.".into());
         }
-        let mut pipe = open(Some(port))?;
-        let board = exchange(&mut pipe, status_with)?;
-        *SESSION_PORT.lock().unwrap_or_else(|e| e.into_inner()) = Some(port.to_owned());
-        *controller = Some(Session {
-            port: port.to_owned(),
-            pipe: Some(pipe),
-        });
+        let mut session = Session::open(Some(port))?;
+        let board = session.exchange(status_with)?;
+        *SESSION_PORT.lock().unwrap_or_else(|e| e.into_inner()) = Some(session.port.clone());
+        *controller = Some(session);
         Ok(board)
     }
 
@@ -1467,10 +1497,7 @@ mod usb {
             (Some(session), _) => lift::read(&mut Link::new(session), z_axis),
             (None, Some(_)) => Err("The connection is closed.".into()),
             (None, None) => {
-                let mut session = Session {
-                    port: String::new(),
-                    pipe: Some(open(None)?),
-                };
+                let mut session = Session::open(None)?;
                 lift::read(&mut Link::new(&mut session), z_axis)
             }
         }
@@ -1544,10 +1571,7 @@ mod usb {
             (Some(session), _) => on(session, level),
             (None, Some(_)) => Err("The connection is closed.".into()),
             (None, None) => {
-                let mut session = Session {
-                    port: String::new(),
-                    pipe: Some(open(None)?),
-                };
+                let mut session = Session::open(None)?;
                 on(&mut session, level)
             }
         }
@@ -1753,16 +1777,26 @@ mod usb {
         )
     }
 
+    #[test]
+    fn reopening_checks_the_serial_or_falls_back_to_the_selected_port() {
+        let fingerprint = controller_fingerprint("a", Some("original"), None).unwrap();
+        let expected = Some(fingerprint.as_str());
+        assert!(controller_fingerprint("a", Some("original"), expected).is_ok());
+        assert!(controller_fingerprint("a", Some("other"), expected).is_err());
+        assert!(controller_fingerprint("a", None, expected).is_err());
+
+        let fallback = controller_fingerprint("a", None, None).unwrap();
+        assert!(controller_fingerprint("a", Some(""), Some(&fallback)).is_ok());
+        assert!(controller_fingerprint("b", None, Some(&fallback)).is_err());
+    }
+
     /// The pause check, on the only connected controller.
     pub fn run_pause_check_once() -> Result<PauseCheck, String> {
         let held = lock().ok_or(BUSY)?;
         if held.is_some() {
             return Err("Another session owns the controller.".into());
         }
-        let mut session = Session {
-            port: String::new(),
-            pipe: Some(open(None)?),
-        };
+        let mut session = Session::open(None)?;
         check_pause(&mut checked(Link::new(&mut session))?)
     }
 
@@ -1772,12 +1806,7 @@ mod usb {
         if held.is_some() {
             return Err("Another session owns the controller.".into());
         }
-        // A lost connection is not found again here: with no port there is no
-        // telling which controller it was.
-        let mut session = Session {
-            port: String::new(),
-            pipe: Some(open(None)?),
-        };
+        let mut session = Session::open(None)?;
         run_wait(
             &mut checked(Link::new(&mut session))?,
             wait_ms,

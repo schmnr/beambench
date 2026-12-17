@@ -225,8 +225,6 @@ pub struct LensModel {
     offset: Pair,
     angle: f32,
     rotate_center: Pair,
-    /// The larger side of the work area: the lattice lookup stays inside it.
-    span: f64,
 }
 
 impl LensModel {
@@ -271,12 +269,7 @@ impl LensModel {
             || settings.work_size.y <= 0.0
             || !(1..=MAX_RESOLUTION).contains(&settings.resolution)
             || references.contains(&0.0)
-            || table
-                .lattices
-                .iter()
-                .flat_map(|l| &l.points)
-                .flatten()
-                .any(|v| !v.is_finite())
+            || table.lattices.iter().any(|grid| !grid.valid())
         {
             return not_yet("its settings are out of range");
         }
@@ -289,7 +282,6 @@ impl LensModel {
             offset: settings.offset,
             angle: settings.rotate_angle as f32,
             rotate_center: settings.rotate_center,
-            span: settings.work_size.x.max(settings.work_size.y),
         })
     }
 
@@ -394,7 +386,7 @@ impl LensModel {
         let (px, py) = t.flagged(x, y);
         let (mut dx, mut dy) = (0f32, 0f32);
         for lattice in &t.lattices {
-            let (ddx, ddy) = lattice.residual(px, py, self.span);
+            let (ddx, ddy) = lattice.residual(px, py);
             dx += ddx;
             dy += ddy;
         }
@@ -470,25 +462,25 @@ fn cross(l: (f32, f32, f32), m: (f32, f32, f32)) -> (f32, f32) {
 }
 
 impl Lattice {
-    /// Measured minus ideal at a requested point, kept inside the work area.
-    fn residual(&self, x: f32, y: f32, span: f64) -> (f32, f32) {
+    // The lookup walks left to right and top to bottom. Validate ideal
+    // coordinates before using them for clamp bounds and edge lengths.
+    fn valid(&self) -> bool {
+        let n = self.n;
+        self.points.iter().enumerate().all(|(i, point)| {
+            point.iter().all(|v| v.is_finite())
+                && (i % n == 0 || self.points[i - 1][0] < point[0])
+                && (i < n || self.points[i - n][1] > point[1])
+        })
+    }
+
+    /// Measured minus ideal, bounded by this lattice even on a cropped field.
+    fn residual(&self, x: f32, y: f32) -> (f32, f32) {
         let n = self.n;
         if n < 2 {
             return (0.0, 0.0);
         }
-        let half = 0.5 * span;
-        let clamp = |v: f32| {
-            if -half > f64::from(v) {
-                -half as f32
-            } else if f64::from(v) > half {
-                half as f32
-            } else {
-                v
-            }
-        };
-        let (px, py) = (clamp(x), clamp(y));
-        // The active field can be a crop of the correction table. Interpolate
-        // over the actual ideal coordinates of each edge, never the crop size.
+        let px = x.clamp(self.points[0][0], self.points[n - 1][0]);
+        let py = y.clamp(self.points[(n - 1) * n][1], self.points[0][1]);
         let along =
             |start: f32, end: f32, part: f32, cell: f32| (end - start) * part / cell + start;
         for i in 1..n {
@@ -737,6 +729,67 @@ mod tests {
                 let x = f64::from(x) / 10.;
                 assert_eq!(original.counts(x, y), small.counts(x, y));
             }
+        }
+    }
+
+    #[test]
+    fn invalid_ideal_lattice_edges_are_rejected_before_sampling() {
+        let table = CorrectionTable::parse(&made_up([0, 0, 1], b'4', true)).unwrap();
+        for (index, axis) in [(1, 0), (table.lattices[0].n, 1)] {
+            let mut invalid = table.clone();
+            let grid = &mut invalid.lattices[0];
+            grid.points[index][axis] = grid.points[0][axis];
+            assert!(LensModel::new(&invalid, &settings()).is_err());
+        }
+    }
+
+    #[test]
+    fn sampled_crop_matches_the_full_map_across_edges_and_after_placement() {
+        use crate::bsl::{calibration::CorrectionSetup, lens_map::tests::scanner};
+        let table = CorrectionTable::parse(&made_up([0, 0, 1], b'4', true)).unwrap();
+        for (offset, angle) in [(0., 0.), (4.5, 0.), (-3., 17.)] {
+            let sample = |size| {
+                let mut config = settings();
+                config.work_size = Pair { x: size, y: size };
+                config.offset = Pair {
+                    x: offset,
+                    y: -offset,
+                };
+                config.rotate_angle = angle;
+                let shape = CorrectionSetup {
+                    scanner: super::super::calibration::ScannerSettings {
+                        offset_x_mm: offset,
+                        offset_y_mm: -offset,
+                        rotation_deg: angle,
+                        galvo_size_mm: config.galvo_size,
+                        ..scanner()
+                    },
+                    grid_sha256: "a".repeat(64),
+                    grid_bytes: 0,
+                    work_area_mm: size,
+                    table_galvo_size_mm: config.galvo_size,
+                    table_work_area_mm: 170.,
+                };
+                LensModel::new(&table, &config)
+                    .unwrap()
+                    .sample(&shape)
+                    .unwrap()
+            };
+            let full = sample(170.);
+            let crop = sample(110.);
+            assert_eq!(crop.version, 2);
+            for edge in [-55.01, -55., -54.99, 54.99, 55., 55.01] {
+                for other in [-55., -27., 0., 27., 55.] {
+                    for (x, y) in [(edge, other), (other, edge)] {
+                        assert_eq!(
+                            crop.at(x, y),
+                            full.at(x, y),
+                            "at {x},{y} offset {offset} angle {angle}"
+                        );
+                    }
+                }
+            }
+            assert!(crop.x == full.x && crop.y == full.y);
         }
     }
 
