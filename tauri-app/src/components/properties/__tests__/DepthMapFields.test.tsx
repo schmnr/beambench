@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { DepthMapFields } from '../DepthMapFields';
+import { defaultDepthCleanup, DepthMapFields } from '../DepthMapFields';
 import type { RasterSettings } from '../../../types/project';
 import type { GalvoProfileSource } from '../../../types/machine';
 import { makeRasterSettings } from '../../../test-utils/projectFixtures';
@@ -151,6 +151,30 @@ describe('DepthMapFields', () => {
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ depth_cleanup: expect.objectContaining({ frequency_khz: 80 }) }),
     );
+  });
+
+  it('checks the inherited pulse width at the cleanup frequency without saving an override', () => {
+    const onChange = vi.fn();
+    const fields = (layerWidth: number) => (
+      <DepthMapFields
+        settings={makeRasterSettings({
+          mode: 'depth_map', depth_cleanup: { ...defaultDepthCleanup(), frequency_khz: 1000 },
+        })}
+        source={{ id: 'fiber', kind: 'fiber', pulse_widths_ns: [10, 100] }}
+        numericWidth={{ layerFrequency: 100, layerWidth }}
+        displayUnit="mm"
+        speedTimeUnit="seconds"
+        onChange={onChange}
+      />
+    );
+    const { rerender } = render(fields(1000));
+    const width = screen.getByLabelText('Cleanup pulse width (ns)') as HTMLInputElement;
+    expect(width.value).toBe('');
+    expect(width.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toContain('999 ns');
+    rerender(fields(999));
+    expect(width.hasAttribute('aria-invalid')).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('limits cleanup to the saved fiber timing and flags whole-image coverage', () => {

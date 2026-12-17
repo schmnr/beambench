@@ -55,7 +55,7 @@ export function DepthMapFields({
   settings: RasterSettings;
   /** The laser source this entry resolves to, when the active machine knows it. */
   source: GalvoProfileSource | undefined;
-  numericWidth?: { layerFrequency?: number | null };
+  numericWidth?: { layerFrequency?: number | null; layerWidth?: number | null };
   gantry?: Pick<DepthCleanup, 'speed_mm_min' | 'line_interval_mm' | 'power_percent'>;
   displayUnit: AppSettings['display_unit'];
   speedTimeUnit: AppSettings['speed_time_unit'];
@@ -233,6 +233,7 @@ export function DepthMapFields({
                 <MopaWidthInput
                   label={t('panels.sub_layer_stack.depth_cleanup_pulse_width')}
                   saved={cleanup.pulse_width_ns}
+                  inheritedWidth={numericWidth.layerWidth ?? source?.pulse_widths_ns?.[0]}
                   placeholder={t('panels.sub_layer_stack.depth_cleanup_same_as_layer')}
                   frequency={cleanup.frequency_khz ?? numericWidth.layerFrequency ?? source?.default_frequency_khz}
                   fieldWidthClassName={fieldWidthClassName}

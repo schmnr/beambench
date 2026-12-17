@@ -146,12 +146,14 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
     }));
   };
 
+  const [widthError, setWidthError] = useState<string | null>(null);
   const dpiUnit = t('dialog.interval_test.dpi_unit');
 
   return (
     <QualityTestShell
       title={t('dialog.interval_test.title')}
       toolKind="interval"
+      outputActionsGateReason={() => widthError}
       buildRequest={buildRequest}
       onClose={onClose}
     >
@@ -162,6 +164,7 @@ export function IntervalTestDialog({ onClose }: IntervalTestDialogProps) {
             bsl={activeProfile?.firmware_type?.toLowerCase() === 'bsl'}
             profile={galvo}
             settings={settings.galvo}
+            onWidthError={setWidthError}
             onChange={(next) => update('galvo', next)}
           />
         </div>

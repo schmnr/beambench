@@ -348,10 +348,21 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
 
   const source = galvoTestSource(galvo, settings.sample_entry.galvo);
   const numericWidth = numericMopaWidth(galvo, source);
-  const frequencyAxis = [settings.x_axis, settings.y_axis].find(a => a.param === 'frequency');
-  const widthLimit = maxPulseWidthNs(frequencyAxis
-    ? Math.max(frequencyAxis.min, frequencyAxis.max)
-    : settings.sample_entry.galvo?.frequency_khz ?? source?.default_frequency_khz);
+  const [widthError, setWidthError] = useState<string | null>(null);
+  const axes = [settings.x_axis, settings.y_axis];
+  const frequencyAxis = axes.find(a => a.param === 'frequency');
+  const widthAxis = axes.find(a => a.param === 'pulse_width');
+  // A one-cell axis uses its midpoint, and ranges can run in either direction.
+  const sweepFrequency = frequencyAxis && (frequencyAxis.count === 1
+    ? (frequencyAxis.min + frequencyAxis.max) / 2
+    : Math.max(frequencyAxis.min, frequencyAxis.max));
+  const baseFrequency = settings.sample_entry.galvo?.frequency_khz ?? source?.default_frequency_khz;
+  const widthLimit = maxPulseWidthNs(sweepFrequency ?? baseFrequency);
+  // Labels and borders use the base pen rather than the axis values.
+  const usesBasePen = settings.enable_text || settings.enable_border;
+  const fixedWidthFrequency = !widthAxis && sweepFrequency != null
+    ? Math.max(sweepFrequency, usesBasePen ? baseFrequency ?? 0 : 0)
+    : undefined;
 
   // Another source has its own frequency range and pulse widths: a side that
   // varies one of them follows the new source when available.
@@ -613,9 +624,11 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
       toolKind="material"
       outputActionsGateReason={() => {
         if (!source) return null;
-        if (numericWidth && [settings.x_axis, settings.y_axis].some(axis => axis.param === 'pulse_width' &&
-          [axis.min, axis.max].some(v => !Number.isInteger(v) || v < 1 || v > widthLimit))) {
-          return [galvoAxisOptions[1].label, [1, widthLimit].join('–')].join(' ');
+        if (widthError && (!widthAxis || usesBasePen)) return widthError;
+        if (numericWidth && widthAxis && [widthAxis.min, widthAxis.max].some(
+          v => !Number.isInteger(v) || v < 1 || v > widthLimit,
+        )) {
+          return t('dialog.preview.galvo_width_range', { max: widthLimit });
         }
         const { frequency_khz_min: min = 20, frequency_khz_max: max = 100 } = source;
         return [settings.x_axis, settings.y_axis].some((axis) => axis.param === 'frequency' &&
@@ -695,6 +708,8 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
             bsl={isBslGalvo}
             profile={galvo}
             settings={settings.sample_entry.galvo}
+            widthFrequencyKhz={fixedWidthFrequency}
+            onWidthError={setWidthError}
             onChange={setSampleGalvo}
           />
         </div>

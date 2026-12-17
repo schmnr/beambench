@@ -997,7 +997,8 @@ describe('Tests on a galvo laser', () => {
     seedActiveProfile(g3Profile());
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
     render(<MaterialTestDialog onClose={vi.fn()} />);
-    expect(screen.getByText(/may support other pulse widths/i)).toBeDefined();
+    expect(screen.getByText(/check custom pulse widths/i)).toBeDefined();
+    expect(screen.queryByText(/may support other pulse widths/i)).toBeNull();
     const width = screen.getByLabelText('Pulse width (ns)') as HTMLInputElement;
     expect(width.valueAsNumber).toBe(10);
     fireEvent.change(width, { target: { value: '37' } });
@@ -1023,9 +1024,14 @@ describe('Tests on a galvo laser', () => {
     for (const value of ['0', '5.5', '65536', '33334']) {
       fireEvent.change(width, { target: { value } });
       fireEvent.blur(width);
-      expect(width.valueAsNumber).toBe(10);
+      expect(width.valueAsNumber).toBe(Number(value));
       expect(width.getAttribute('aria-invalid')).toBe('true');
+      expect((screen.getByTestId('qt-interval-preview') as HTMLButtonElement).disabled).toBe(true);
     }
+    fireEvent.keyDown(width, { key: 'Escape' });
+    expect(width.valueAsNumber).toBe(10);
+    expect(width.hasAttribute('aria-invalid')).toBe(false);
+    expect((screen.getByTestId('qt-interval-preview') as HTMLButtonElement).disabled).toBe(false);
     fireEvent.change(width, { target: { value: '5.00' } });
     fireEvent.blur(width);
     expect(width.valueAsNumber).toBe(5);
@@ -1034,6 +1040,77 @@ describe('Tests on a galvo laser', () => {
     expect(width.valueAsNumber).toBe(10);
     fireEvent.click(screen.getByTestId('qt-interval-preview'));
     expect((await lastRequest('quality_test_preview')).galvo?.pulse_width_ns).toBeNull();
+  });
+
+  function setupFastMopa() {
+    const profile = g3Profile();
+    const source = profile.galvo!.sources[0];
+    source.frequency_khz_max = 4000;
+    source.g3_pen_pulses!.pulse_width_us = 0.2;
+    seedActiveProfile(profile);
+    setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
+  }
+
+  function enterValue(input: HTMLElement, value: string) {
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+  }
+
+  it('rechecks a saved MOPA width as frequency changes without changing the width', async () => {
+    setupFastMopa();
+    render(<IntervalTestDialog onClose={vi.fn()} />);
+    const width = screen.getByLabelText('Pulse width (ns)') as HTMLInputElement;
+    const frequency = screen.getByLabelText('Frequency (kHz)');
+    const preview = screen.getByTestId('qt-interval-preview') as HTMLButtonElement;
+    enterValue(width, '500');
+    enterValue(frequency, '4000');
+    expect(width.valueAsNumber).toBe(500);
+    expect(width.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toContain('249 ns');
+    expect(preview.disabled).toBe(true);
+    enterValue(frequency, '100');
+    expect(width.hasAttribute('aria-invalid')).toBe(false);
+    expect(preview.disabled).toBe(false);
+    fireEvent.click(preview);
+    expect((await lastRequest('quality_test_preview')).galvo).toMatchObject({
+      pulse_width_ns: 500, frequency_khz: 100,
+    });
+  });
+
+  it('requires confirmation when a rejected draft becomes possible after lowering frequency', async () => {
+    setupFastMopa();
+    render(<IntervalTestDialog onClose={vi.fn()} />);
+    const width = screen.getByLabelText('Pulse width (ns)');
+    const frequency = screen.getByLabelText('Frequency (kHz)');
+    enterValue(frequency, '4000');
+    enterValue(width, '500');
+    enterValue(frequency, '100');
+    expect(screen.getByRole('alert').textContent).toContain('Press Enter');
+    fireEvent.keyDown(width, { key: 'Enter' });
+    fireEvent.click(screen.getByTestId('qt-interval-preview'));
+    expect((await lastRequest('quality_test_preview')).galvo?.pulse_width_ns).toBe(500);
+  });
+
+  it('checks a fixed width against the highest frequency in either sweep direction', () => {
+    setupFastMopa();
+    render(<MaterialTestDialog onClose={vi.fn()} />);
+    const width = screen.getByLabelText('Pulse width (ns)') as HTMLInputElement;
+    const preview = screen.getByTestId('qt-material-preview') as HTMLButtonElement;
+    enterValue(width, '500');
+    chooseByTestId('qt-material-x_axis-param', 'frequency');
+    expect(width.max).toBe('249');
+    expect(width.getAttribute('aria-invalid')).toBe('true');
+    expect(preview.disabled).toBe(true);
+    enterValue(screen.getByLabelText('Max'), '1000');
+    expect(preview.disabled).toBe(false);
+    enterValue(screen.getByLabelText('Min'), '2000');
+    expect(width.max).toBe('499');
+    expect(preview.disabled).toBe(true);
+    enterValue(width, '499');
+    expect(preview.disabled).toBe(false);
+    enterValue(screen.getByLabelText('Min'), '4000');
+    chooseByTestId('qt-material-x_axis-param', 'power');
+    expect(preview.disabled).toBe(false);
   });
 
   it('keeps fine galvo fill intervals in the base pen and the axis range', async () => {

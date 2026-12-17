@@ -100,37 +100,61 @@ export function GalvoCutFields({
 
 /** A blank marks the inherited width. Never round or clamp a typed laser setting. */
 export function MopaWidthInput({
-  label, saved, defaultWidth, placeholder, frequency, fieldWidthClassName = 'w-24', onChange,
+  label, saved, defaultWidth, inheritedWidth, placeholder, frequency,
+  fieldWidthClassName = 'w-24', onChange, onErrorChange,
 }: {
   label: string;
   saved?: number | null;
   defaultWidth?: number;
+  /** Cleanup inherits the layer width while displaying "Same as layer". */
+  inheritedWidth?: number;
   placeholder?: string;
   frequency?: number | null;
   fieldWidthClassName?: string;
   onChange: (value: number | null) => void;
+  onErrorChange?: (message: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => { setDraft(null); setError(''); }, [saved, defaultWidth, frequency]);
+  const [rejected, setRejected] = useState(false);
+  const max = maxPulseWidthNs(frequency);
+  const fallback = defaultWidth ?? inheritedWidth;
+  const value = draft === null ? saved ?? fallback : draft === '' ? fallback : Number(draft);
+  // Recheck the displayed width even when only the repetition rate changed.
+  const invalid = value != null && (!Number.isInteger(value) || value < 1 || value > max);
+  const error = invalid
+    ? t('dialog.preview.galvo_width_range', { max })
+    : rejected ? t('dialog.preview.galvo_width_pending') : null;
+
+  function cancel() {
+    setDraft(null);
+    setRejected(false);
+  }
+  useEffect(cancel, [saved, defaultWidth]);
+  useEffect(() => {
+    onErrorChange?.(error);
+    return () => onErrorChange?.(null);
+  }, [error, onErrorChange]);
+
   function commit(input: HTMLInputElement) {
     if (draft === null && input.dataset.stepping !== 'true') return;
-    setDraft(null);
     if (!input.validity.valid) {
-      setError(input.validationMessage);
+      setDraft(input.value);
+      setRejected(true);
       return;
     }
     const next = input.value === '' ? null : input.valueAsNumber;
+    cancel();
     if (next !== (saved ?? null)) onChange(next);
   }
   return (
-    <Field label={label} error={error}>
-      <NumberStepper min={1} max={maxPulseWidthNs(frequency)} step={1} aria-label={label}
+    <Field label={label} error={error ?? undefined}>
+      <NumberStepper min={1} max={max} step={1} aria-label={label}
         className={`${NULLABLE_NUMBER_CLASS} ${fieldWidthClassName}`}
         value={draft ?? String(saved ?? defaultWidth ?? '')}
         placeholder={placeholder}
         onChange={(event) => {
-          setError('');
+          setRejected(false);
           if (event.target.dataset.stepping === 'true') commit(event.target);
           else setDraft(event.target.value);
         }}
@@ -139,7 +163,7 @@ export function MopaWidthInput({
           if (event.key === 'Escape' || event.key === 'Enter') {
             event.preventDefault();
             event.stopPropagation();
-            if (event.key === 'Escape') { setDraft(null); setError(''); }
+            if (event.key === 'Escape') cancel();
             else commit(event.currentTarget);
           }
         }}

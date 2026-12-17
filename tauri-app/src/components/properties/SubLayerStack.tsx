@@ -833,7 +833,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                             settings={entry.raster_settings ?? defaultRasterSettings()}
                             source={entrySource}
                             numericWidth={numericMopaWidth(activeProfile?.galvo, entrySource)
-                              ? { layerFrequency: entry.galvo?.frequency_khz } : undefined}
+                              ? { layerFrequency: entry.galvo?.frequency_khz, layerWidth: entry.galvo?.pulse_width_ns } : undefined}
                             gantry={features.galvo ? undefined : {
                               speed_mm_min: entry.speed_mm_min,
                               line_interval_mm: lineInterval,

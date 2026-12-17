@@ -637,9 +637,13 @@ Limits to know about:
   on your PC, and only one version of it is recognised so far. With any other
   version setup says so and reads nothing. The laser can still be added with
   standard values.
-- The diode's frequency range and the full range of fiber pulse widths are not
-  in the saved settings. Setup uses standard values for them and lists them
-  under "Could not find".
+- The saved settings omit the diode frequency range and the full range of
+  fiber pulse widths. Setup lists both under "Could not find". On an imported
+  G3 with adjustable MOPA pulse width, enter whole nanoseconds. Clear the
+  field to use the saved pen or press Escape to cancel an edit. Check the
+  source specifications for supported widths. Beam Bench checks that a pulse
+  fits within one repetition period, including at the highest frequency of
+  a Material Test sweep.
 - The import has been run on one Gweike G3, where the imported machine framed, moved
   the lift and marked with both sources.
 - Jobs go directly over USB once setup has worked out the lens correction

@@ -19,6 +19,9 @@ import { CUT_BLOCK_SECTION_CLASS } from '../shared/panelAppearance';
 
 interface Props {
   bsl?: boolean;
+  /** Highest rate applied to a fixed pen during a Material Test. */
+  widthFrequencyKhz?: number;
+  onWidthError?: (message: string | null) => void;
   /** Heading for the group (the Layers panel shows one; the test dialogs do not). */
   title?: string;
   /** Width of the number boxes, to line up with the rows around the group. */
@@ -41,7 +44,7 @@ export const DEFAULT_GALVO_WOBBLE: GalvoWobble = { enabled: false, diameter_mm: 
 const WOBBLE_DIAMETER_MM = { min: 0.01, max: 5 };
 const WOBBLE_STEP_MM = { min: 0.005, max: 5 };
 
-export function GalvoEntryControls({ profile, settings, onChange, bsl = false, title, fieldWidthClassName, wobble: offerWobble = false, timing: offerTiming = false, waits: offerWaits = false, displayUnit = 'mm', speedTimeUnit = 'minutes' }: Props) {
+export function GalvoEntryControls({ profile, settings, onChange, widthFrequencyKhz, onWidthError, bsl = false, title, fieldWidthClassName, wobble: offerWobble = false, timing: offerTiming = false, waits: offerWaits = false, displayUnit = 'mm', speedTimeUnit = 'minutes' }: Props) {
   const { t } = useTranslation();
   const sources = profile?.sources ?? offlineSources;
   const sourceFor = (id?: string | null) =>
@@ -49,6 +52,7 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
   const source = sourceFor(settings?.source_id);
   const widths = source?.pulse_widths_ns;
   const width = settings?.pulse_width_ns;
+  const numericWidth = bsl && numericMopaWidth(profile, source);
   const widthRangeUnknown = source?.kind === 'fiber' &&
     profile?.g3_import?.unresolved.includes('sources.fiber.pulse_widths_ns (hardware range)');
   const frequency = settings?.frequency_khz;
@@ -130,12 +134,14 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
           )}
         </div>
       )}
-      {bsl && numericMopaWidth(profile, source) ? (
+      {numericWidth ? (
         <MopaWidthInput
           label={t('dialog.preview.galvo_pulse_width')}
           saved={width}
           defaultWidth={widths?.[0]}
-          frequency={frequency ?? source?.default_frequency_khz}
+          key={sourceValue}
+          frequency={widthFrequencyKhz ?? frequency ?? source?.default_frequency_khz}
+          onErrorChange={onWidthError}
           fieldWidthClassName={fieldWidthClassName}
           onChange={pulse_width_ns => onChange({ ...settings, pulse_width_ns })}
         />
@@ -147,7 +153,9 @@ export function GalvoEntryControls({ profile, settings, onChange, bsl = false, t
           onChange={value => onChange({ ...settings, pulse_width_ns: value ? Number(value) : null })}
         />
       )}
-      {bsl && !!widths?.length && widthRangeUnknown && (
+      {numericWidth ? (
+        <p className="text-hint text-bb-text-muted">{t('dialog.preview.galvo_width_numeric_hint')}</p>
+      ) : bsl && !!widths?.length && widthRangeUnknown && (
         <p className="text-hint text-bb-text-muted">{t('dialog.preview.galvo_width_list_hint')}</p>
       )}
       {offerWobble && (
