@@ -54,7 +54,7 @@ impl PreparedBslRun {
             &grids,
             profile.max_power_percent,
             profile.focus_step_pulses_per_mm(),
-            true,
+            PathMode::Compact,
         )?;
         let job = job_from_paths(paths, profile)?;
         let estimated_secs = job.estimated_secs();
@@ -266,8 +266,42 @@ pub fn prepare_bsl_staging_group(
     area: Option<PathBuf>,
     group: NonZeroUsize,
 ) -> ServiceResult<PreparedBslGroup> {
+    staging_group(project, profile, area, group, PathMode::Explicit)
+}
+
+pub struct BslStagingSummary {
+    pub source_id: String,
+    pub focus: Option<BslFocusSetting>,
+    pub instructions: usize,
+}
+
+pub fn summarize_bsl_staging_group(
+    project: Project,
+    profile: &MachineProfile,
+    area: Option<PathBuf>,
+    group: NonZeroUsize,
+) -> ServiceResult<BslStagingSummary> {
+    let plan = staging_group(project, profile, area, group, PathMode::Compact)?.plan;
+    Ok(BslStagingSummary {
+        source_id: plan.source_id,
+        focus: plan.focus,
+        instructions: plan
+            .operations
+            .iter()
+            .map(ListCall::instruction_count)
+            .sum(),
+    })
+}
+
+fn staging_group(
+    project: Project,
+    profile: &MachineProfile,
+    area: Option<PathBuf>,
+    group: NonZeroUsize,
+    mode: PathMode,
+) -> ServiceResult<PreparedBslGroup> {
     let grids = read_source_grids(&artwork_area(area, profile)?)?;
-    let mut artwork = plan_paths(project, profile, &grids)?;
+    let mut artwork = plan_paths(project, profile, &grids, mode)?;
     let count = artwork.groups.len();
     let selected = artwork
         .groups

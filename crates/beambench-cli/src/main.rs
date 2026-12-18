@@ -2313,15 +2313,19 @@ fn handle_machine(
         } => {
             let project = beambench_service::ops::persistence::load_project_from_path(&input)?;
             let profile = bsl_artwork_profile(galvo_profile)?;
-            let result = beambench_service::ops::planning::rehearse_bsl_artwork_for_profile(
-                project,
-                &profile,
-                area_profile,
-            )?;
             if json {
+                let result = beambench_service::ops::planning::rehearse_bsl_artwork_for_profile(
+                    project,
+                    &profile,
+                    area_profile,
+                )?;
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
-                let summary = result.into_summary();
+                let summary = beambench_service::ops::planning::summarize_bsl_artwork_for_profile(
+                    project,
+                    &profile,
+                    area_profile,
+                )?;
                 if summary.groups.is_empty() {
                     println!("No marking paths in the enabled artwork.");
                 }
@@ -2347,39 +2351,49 @@ fn handle_machine(
             let project = beambench_service::ops::persistence::load_project_from_path(&input)?;
             let profile = bsl_artwork_profile(galvo_profile)?;
             if let Some(group) = staging_group {
-                let checked = beambench_service::ops::planning::prepare_bsl_staging_group(
-                    project,
-                    &profile,
-                    area_profile,
-                    group,
-                )?;
                 if json {
+                    let checked = beambench_service::ops::planning::prepare_bsl_staging_group(
+                        project,
+                        &profile,
+                        area_profile,
+                        group,
+                    )?;
                     println!("{}", serde_json::to_string_pretty(&checked)?);
                 } else {
+                    let checked = beambench_service::ops::planning::summarize_bsl_staging_group(
+                        project,
+                        &profile,
+                        area_profile,
+                        group,
+                    )?;
                     println!(
                         "Prepared group {} for {} with its scanner correction and {} list instructions offline.",
-                        group,
-                        checked.plan.source_id,
-                        checked.plan.operations.len()
+                        group, checked.source_id, checked.instructions
                     );
-                    print_bsl_focus(checked.plan.focus);
+                    print_bsl_focus(checked.focus);
                 }
                 return Ok(());
             }
-            let result = beambench_service::ops::planning::prepare_bsl_job_for_profile(
-                project,
-                &profile,
-                area_profile,
-            )?;
-            if sdk_calls {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&result.into_sdk_calls()?)?
-                );
-            } else if json {
-                println!("{}", serde_json::to_string_pretty(&result)?);
+            if sdk_calls || json {
+                let result = beambench_service::ops::planning::prepare_bsl_job_for_profile(
+                    project,
+                    &profile,
+                    area_profile,
+                )?;
+                if sdk_calls {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&result.into_sdk_calls()?)?
+                    );
+                } else {
+                    println!("{}", serde_json::to_string_pretty(&result)?);
+                }
             } else {
-                let summary = result.into_summary();
+                let summary = beambench_service::ops::planning::summarize_bsl_job_for_profile(
+                    project,
+                    &profile,
+                    area_profile,
+                )?;
                 if summary.groups.is_empty() {
                     println!("No marking paths in the enabled artwork.");
                 }

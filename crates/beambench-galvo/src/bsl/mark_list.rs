@@ -67,7 +67,7 @@ impl ListCall {
     /// Number of logical instructions before lens-correction splits.
     pub fn instruction_count(&self) -> usize {
         match self {
-            Self::Contour(path) => path.marks,
+            Self::Contour(path) => path.marks(),
             _ => 1,
         }
     }
@@ -174,6 +174,10 @@ impl MarkPath {
     }
     pub fn anchors(&self) -> [Point2D; 3] {
         self.anchors
+    }
+    /// Logical marking segments after merging coincident field destinations.
+    pub fn marks(&self) -> usize {
+        self.marks
     }
     pub fn pieces(&self) -> u64 {
         self.pieces

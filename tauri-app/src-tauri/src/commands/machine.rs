@@ -279,9 +279,8 @@ pub async fn rehearse_bsl_artwork(
     tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         let project =
             beambench_service::ops::project::require_project(&svc).map_err(String::from)?;
-        let result = beambench_service::ops::planning::prepare_active_bsl_job(&svc, project)
-            .map_err(String::from)?;
-        Ok(result.into_summary())
+        beambench_service::ops::planning::summarize_active_bsl_job(&svc, project)
+            .map_err(String::from)
     })
     .await
     .map_err(|error| error.to_string())?

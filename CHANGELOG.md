@@ -7,6 +7,10 @@
   Zoom in to see individual loops in Preview. Preflight now translates
   wobble errors into instructions.
 
+- Rehearse large BSL wobble jobs without expanding every pass. Galvo bounds
+  checks reuse repeated paths. BSL jobs tolerate longer delays while preparing
+  the next batch of moves and respond to Pause and Stop during the wait.
+
 - Set perforation cut and gap lengths in millimeters or inches on each
   sub-layer. Changing speed keeps those lengths fixed. Older projects keep
   their timing in milliseconds, and you can switch units at the current speed.

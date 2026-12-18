@@ -22,26 +22,34 @@ pub struct BslArtworkRehearsal {
     pub warnings: Vec<PlanWarning>,
 }
 
-impl BslArtworkRehearsal {
-    /// The desktop only needs a summary. Large jobs keep their points out of IPC.
-    pub fn into_summary(self) -> BslArtworkSummary {
-        let groups = self
-            .groups
-            .into_iter()
-            .map(|g| ArtworkGroupSummary {
-                source_id: g.source_id,
-                focus: g.focus,
-                strokes: g.stroke_point_counts.len(),
-                segments: g.stroke_point_counts.iter().map(|n| n - 1).sum(),
-                estimated_pwm_high_us: None,
-                source_output: None,
-            })
-            .collect();
-        BslArtworkSummary {
-            groups,
-            warnings: self.warnings,
-        }
-    }
+/// Summarize the mirror-only rehearsal without building individual SDK calls.
+pub fn summarize_bsl_artwork_for_profile(
+    project: Project,
+    profile: &MachineProfile,
+    area: Option<PathBuf>,
+) -> ServiceResult<BslArtworkSummary> {
+    let grids = read_source_grids(&artwork_area(area, profile)?)?;
+    let artwork = plan_paths(project, profile, &grids, PathMode::Compact)?;
+    let groups = artwork
+        .groups
+        .into_iter()
+        .map(|g| ArtworkGroupSummary {
+            source_id: g.source_id,
+            focus: g.focus,
+            strokes: g.strokes.len(),
+            segments: g
+                .strokes
+                .iter()
+                .map(|s| s.motion.as_ref().map_or(s.count - 1, |path| path.marks()))
+                .sum(),
+            estimated_pwm_high_us: None,
+            source_output: None,
+        })
+        .collect();
+    Ok(BslArtworkSummary {
+        groups,
+        warnings: artwork.warnings,
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -145,7 +153,7 @@ pub fn rehearse_bsl_artwork_for_profile(
     area_path: Option<PathBuf>,
 ) -> ServiceResult<BslArtworkRehearsal> {
     let grids = read_source_grids(&artwork_area(area_path, profile)?)?;
-    let artwork = plan_paths(project, profile, &grids)?;
+    let artwork = plan_paths(project, profile, &grids, PathMode::Explicit)?;
     let mut groups = Vec::new();
     for g in artwork.groups {
         let mut sdk_calls = Vec::new();
@@ -225,10 +233,18 @@ pub(super) fn field_destination(
         .map_err(ServiceError::invalid_input)
 }
 
+/// Only exports of individual moves need to materialize every destination.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PathMode {
+    Explicit,
+    Compact,
+}
+
 pub(super) fn plan_paths(
     mut project: Project,
     profile: &MachineProfile,
     grids: &SourceGrids,
+    mode: PathMode,
 ) -> ServiceResult<ArtworkPaths> {
     let (settings, plan) = offline_galvo_plan(&mut project, profile)?;
     paths_from_plan(
@@ -238,7 +254,7 @@ pub(super) fn plan_paths(
         grids,
         profile.max_power_percent,
         profile.focus_step_pulses_per_mm(),
-        false,
+        mode,
     )
 }
 
@@ -612,7 +628,7 @@ pub(super) fn paths_from_plan(
     grids: &SourceGrids,
     machine_limit: f64,
     lift_pulses_per_mm: Option<f64>,
-    compact: bool,
+    mode: PathMode,
 ) -> ServiceResult<ArtworkPaths> {
     let width = project.workspace.bed_width_mm;
     let height = project.workspace.bed_height_mm;
@@ -697,7 +713,7 @@ pub(super) fn paths_from_plan(
             let start = points.len();
             let mut previous = None;
             let mut motion = None;
-            if let Some(m) = stroke.motion.as_ref().filter(|_| compact) {
+            if let Some(m) = stroke.motion.as_ref().filter(|_| mode == PathMode::Compact) {
                 use std::collections::hash_map::Entry;
                 let speed = program.params[params_index].speed_mm_min / 60.;
                 let path = match contours.entry((m.identity(), speed.to_bits())) {

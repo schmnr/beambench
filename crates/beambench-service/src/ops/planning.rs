@@ -5,7 +5,7 @@ mod contour_frame;
 pub(super) use bsl_artwork::fiber_percent;
 pub use bsl_artwork::{
     BslArtworkSummary, BslFocusSetting, active_bsl_area, rehearse_bsl_artwork_for_profile,
-    rehearse_configured_bsl_artwork,
+    rehearse_configured_bsl_artwork, summarize_bsl_artwork_for_profile,
 };
 pub use bsl_frame::{
     BslFramePlanner, BslFrameRehearsal, FrameShape, preview_bsl_frame, rehearse_bsl_frame,
@@ -14,8 +14,9 @@ pub use bsl_frame::{
 pub(crate) use bsl_frame::{LiveFrame, bed_field_point, outline_preview, preview_bsl_frame_of};
 pub(super) use bsl_job::check_bsl_job_instructions;
 pub use bsl_job::{
-    PreparedBslGroup, PreparedBslRun, prepare_active_bsl_job, prepare_bsl_job,
-    prepare_bsl_job_for_profile, prepare_bsl_staging_group,
+    BslStagingSummary, PreparedBslGroup, PreparedBslRun, prepare_bsl_job,
+    prepare_bsl_job_for_profile, prepare_bsl_staging_group, summarize_active_bsl_job,
+    summarize_bsl_job_for_profile, summarize_bsl_staging_group,
 };
 pub(crate) use contour_frame::contour_loop;
 

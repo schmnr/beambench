@@ -4,15 +4,18 @@
 use beambench_galvo::bsl::pulses::MopaPowerCurve;
 mod native;
 mod staging;
-pub use staging::{PreparedBslGroup, PreparedBslRun, prepare_bsl_staging_group};
+pub use staging::{
+    BslStagingSummary, PreparedBslGroup, PreparedBslRun, prepare_bsl_staging_group,
+    summarize_bsl_staging_group,
+};
 
 pub use beambench_galvo::bsl::source::BslSourceOutput;
 use beambench_galvo::bsl::source::SourceSetup;
 use beambench_galvo::bsl::staging::BslDelayMode;
 
 use super::bsl_artwork::{
-    ArtworkGroupSummary, ArtworkPaths, BslArtworkSummary, BslFocusSetting, active_artwork_profile,
-    artwork_area, artwork_profile, paths_from_plan, plan_paths,
+    ArtworkGroupSummary, ArtworkPaths, BslArtworkSummary, BslFocusSetting, PathMode,
+    active_artwork_profile, artwork_area, artwork_profile, paths_from_plan, plan_paths,
 };
 use crate::error::{ServiceError, ServiceResult};
 use crate::ops::bsl_calibration::read_source_grids;
@@ -221,28 +224,36 @@ fn fiber_oscillator_plan(
 impl BslJobPlan {
     /// Summarize the actual prepared movements for desktop IPC.
     pub fn into_summary(self) -> BslArtworkSummary {
-        use BslJobStep::MarkAbsolute;
+        use BslJobStep::{MarkAbsolute, MarkContour};
         let groups = self
             .groups
             .into_iter()
-            .map(|g| ArtworkGroupSummary {
-                estimated_pwm_high_us: g.pwm_high_times(),
-                source_output: g.source_output,
-                source_id: g.source_id,
-                focus: g.focus,
-                strokes: g
-                    .operations
-                    .windows(2)
-                    .filter(|pair| {
-                        !matches!(pair[0], MarkAbsolute { .. })
-                            && matches!(pair[1], MarkAbsolute { .. })
-                    })
-                    .count(),
-                segments: g
-                    .operations
-                    .iter()
-                    .filter(|step| matches!(step, MarkAbsolute { .. }))
-                    .count(),
+            .map(|g| {
+                let mut strokes = 0;
+                let mut segments = 0;
+                let mut inline = false;
+                for step in &g.operations {
+                    match step {
+                        MarkAbsolute { .. } => {
+                            strokes += usize::from(!inline);
+                            segments += 1;
+                        }
+                        MarkContour(path) => {
+                            strokes += 1;
+                            segments += path.marks();
+                        }
+                        _ => {}
+                    }
+                    inline = matches!(step, MarkAbsolute { .. });
+                }
+                ArtworkGroupSummary {
+                    estimated_pwm_high_us: g.pwm_high_times(),
+                    source_output: g.source_output,
+                    source_id: g.source_id,
+                    focus: g.focus,
+                    strokes,
+                    segments,
+                }
             })
             .collect();
         BslArtworkSummary {
@@ -470,11 +481,21 @@ pub fn prepare_bsl_job(
 }
 
 /// The desktop uses the same source settings the layer editor displays.
-pub fn prepare_active_bsl_job(
+pub fn summarize_active_bsl_job(
     ctx: &crate::ServiceContext,
     project: Project,
-) -> ServiceResult<BslJobPlan> {
-    prepare_bsl_job_for_profile(project, &active_artwork_profile(ctx)?, None)
+) -> ServiceResult<BslArtworkSummary> {
+    summarize_bsl_job_for_profile(project, &active_artwork_profile(ctx)?, None)
+}
+
+pub fn summarize_bsl_job_for_profile(
+    project: Project,
+    profile: &MachineProfile,
+    area: Option<PathBuf>,
+) -> ServiceResult<BslArtworkSummary> {
+    let grids = read_source_grids(&artwork_area(area, profile)?)?;
+    let paths = plan_paths(project, profile, &grids, PathMode::Compact)?;
+    Ok(job_from_paths(paths, profile)?.into_summary())
 }
 
 pub fn prepare_bsl_job_for_profile(
@@ -483,7 +504,10 @@ pub fn prepare_bsl_job_for_profile(
     area: Option<PathBuf>,
 ) -> ServiceResult<BslJobPlan> {
     let grids = read_source_grids(&artwork_area(area, profile)?)?;
-    job_from_paths(plan_paths(project, profile, &grids)?, profile)
+    job_from_paths(
+        plan_paths(project, profile, &grids, PathMode::Explicit)?,
+        profile,
+    )
 }
 
 #[derive(Debug)]
@@ -1196,23 +1220,19 @@ mod tests {
         PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap()
     }
 
-    #[test]
-    fn bsl_preflight_counts_repeated_marks_and_preview_shares_the_contour() {
+    fn wobble_project(passes: u32, rounds: u32, step_mm: f64) -> Project {
         use beambench_common::geometry::Bounds;
         use beambench_core::galvo::{GalvoEntrySettings, GalvoWobble};
         use beambench_core::{Layer, ObjectData, OperationType, ProjectObject, ShapeKind};
-        use beambench_planner::{DepthMapOutput, PlannerInput, build_plan_with_input};
-        let temp = tempfile::tempdir().unwrap();
-        let (profile, area) = fiber_bsl(temp.path());
         let mut layer = Layer::new("Line", OperationType::Line);
-        layer.global_passes = 50;
+        layer.global_passes = rounds;
         let entry = layer.primary_entry_mut();
-        entry.vector_settings.as_mut().unwrap().passes = 10;
+        entry.vector_settings.as_mut().unwrap().passes = passes;
         entry.galvo = Some(GalvoEntrySettings {
             wobble: Some(GalvoWobble {
                 enabled: true,
                 diameter_mm: 0.2,
-                step_mm: 0.005,
+                step_mm,
             }),
             ..Default::default()
         });
@@ -1228,6 +1248,36 @@ mod tests {
                 corner_radius: 0.,
             },
         ));
+        project
+    }
+
+    #[test]
+    fn bsl_wobble_summary_matches_individual_exported_moves() {
+        let temp = tempfile::tempdir().unwrap();
+        let (profile, area) = fiber_bsl(temp.path());
+        let small = wobble_project(2, 1, 0.2);
+        let summary =
+            summarize_bsl_job_for_profile(small.clone(), &profile, Some(area.clone())).unwrap();
+        let export = prepare_bsl_job_for_profile(small, &profile, Some(area)).unwrap();
+        assert!(
+            export.groups[0]
+                .operations
+                .iter()
+                .any(|step| matches!(step, BslJobStep::MarkAbsolute { .. }))
+        );
+        serde_json::to_string(&export).unwrap();
+        assert_eq!(
+            serde_json::to_value(summary).unwrap(),
+            serde_json::to_value(export.into_summary()).unwrap()
+        );
+    }
+
+    #[test]
+    fn bsl_preview_rehearsal_and_preflight_share_repeated_contours() {
+        use beambench_planner::{DepthMapOutput, PlannerInput, build_plan_with_input};
+        let temp = tempfile::tempdir().unwrap();
+        let (profile, area) = fiber_bsl(temp.path());
+        let project = wobble_project(10, 50, 0.005);
         let input = PlannerInput::new(Default::default(), Default::default(), Default::default())
             .with_depth_map_output(DepthMapOutput::Galvo);
         let plan = build_plan_with_input(&project, &input).unwrap();
@@ -1237,10 +1287,33 @@ mod tests {
         assert_eq!(paths[0].repeats.len(), 499);
         assert_eq!(paths[0].points.len(), 5);
         assert_eq!(paths[0].wobble.as_ref().unwrap().count, 80001);
+        let summary =
+            summarize_bsl_job_for_profile(project.clone(), &profile, Some(area.clone())).unwrap();
+        assert_eq!(summary.groups.len(), 1);
+        assert_eq!(summary.groups[0].strokes, 500);
+        assert_eq!(summary.groups[0].segments, 40_000_000);
+
+        let mirror = crate::ops::planning::summarize_bsl_artwork_for_profile(
+            project.clone(),
+            &profile,
+            Some(area.clone()),
+        )
+        .unwrap();
+        assert_eq!(mirror.groups[0].strokes, 500);
+        assert_eq!(mirror.groups[0].segments, 40_000_000);
+        let staged = summarize_bsl_staging_group(
+            project.clone(),
+            &profile,
+            Some(area.clone()),
+            std::num::NonZeroUsize::MIN,
+        )
+        .unwrap();
+
         let prepared =
             PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap();
         assert_eq!(prepared.sequence().unwrap().len(), 1);
         assert!(prepared.instruction_count() >= 40_000_000);
+        assert_eq!(staged.instructions, prepared.instruction_count());
         let calls = &prepared.job.groups[0].operations;
         assert!(calls.len() < 2000);
         let contours: Vec<_> = calls

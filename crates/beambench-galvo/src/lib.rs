@@ -317,6 +317,8 @@ fn warped_wobble_preserves_turns_and_duration_across_sub_layers() {
         warp.apply(&mut program).unwrap();
         program
     };
+    let flat = |plan| lower_plan_to_bsl(plan, &project, &settings, 1000).unwrap();
+    assert_eq!(flat(&plan).bounds(), flat(&materialized).bounds());
     let compact = lower(&plan);
     let expanded = lower(&materialized);
     assert_eq!(compact.strokes.len(), 4);

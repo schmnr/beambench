@@ -36,6 +36,9 @@ const LOW_BLOCKS: u8 = 32;
 /// Transfers between two status reads while a list is being sent. Eight
 /// transfers fill about one buffer block.
 const TRANSFERS_PER_CHECK: usize = 8;
+/// Allow for scheduling stalls while continuing to check the board and job controls.
+const ENCODER_TIMEOUT: Duration = Duration::from_secs(5);
+const ENCODER_POLL: Duration = Duration::from_millis(5);
 /// A list that has been sent whole and has stopped running must show its
 /// completion mark within this time.
 const MARK_GRACE: Duration = Duration::from_secs(2);
@@ -123,12 +126,20 @@ struct ListInput {
     progress: Vec<usize>,
 }
 
-type Transfer = Result<Option<(Vec<u8>, usize)>, String>;
+struct Transfer {
+    packet: Vec<u8>,
+    marks: usize,
+    // Identify the end on the packet itself. A pause after sending it may
+    // already observe normal completion, even if the encoder is descheduled.
+    last: bool,
+}
+type Stream = mpsc::Receiver<Result<Transfer, String>>;
+
 impl ListInput {
     fn encode(
         &self,
         checked: Option<&mut records::CheckedContours>,
-        mut send: impl FnMut(Vec<u8>, usize) -> Result<(), String>,
+        mut send: impl FnMut(Transfer) -> Result<(), String>,
     ) -> Result<usize, String> {
         let setup = ListSetup {
             map: &self.map,
@@ -147,7 +158,11 @@ impl ListInput {
             checked,
             |record| {
                 if !validating && let Some(ready) = pack.push(&record) {
-                    send(ready, count)?;
+                    send(Transfer {
+                        packet: ready,
+                        marks: count,
+                        last: false,
+                    })?;
                 }
                 if record == records::COMPLETION_MARK {
                     count += 1;
@@ -156,21 +171,27 @@ impl ListInput {
             },
         )?;
         if let Some(last) = pack.finish() {
-            send(last, count)?;
+            send(Transfer {
+                packet: last,
+                marks: count,
+                last: true,
+            })?;
         }
         Ok(count)
     }
 
-    fn stream(self: Arc<Self>) -> Result<mpsc::Receiver<Transfer>, String> {
+    fn stream(self: Arc<Self>) -> Result<Stream, String> {
         let (tx, rx) = mpsc::sync_channel(16);
         std::thread::Builder::new()
             .name("bsl-list".into())
             .spawn(move || {
-                let result = self.encode(None, |packet, n| {
-                    tx.send(Ok(Some((packet, n))))
+                let result = self.encode(None, |transfer| {
+                    tx.send(Ok(transfer))
                         .map_err(|_| "List receiver closed.".to_string())
                 });
-                let _ = tx.send(result.map(|_| None));
+                if let Err(error) = result {
+                    let _ = tx.send(Err(error));
+                }
             })
             .map_err(|e| e.to_string())?;
         Ok(rx)
@@ -199,7 +220,7 @@ pub(super) fn encode(
                 map, source: group.source, delay: group.delay, fiber_start_us,
                 calls: group.calls.to_vec(), progress,
             });
-            let count = input.encode(Some(&mut checked), |_, _| Ok(()))
+            let count = input.encode(Some(&mut checked), |_| Ok(()))
                 .map_err(|error| format!("Group {}: {error}", index + 1))?;
             if count != checkpoints.len() + 1 {
                 return Err("The encoded list disagrees with its progress checkpoints.".to_owned());
@@ -404,6 +425,7 @@ fn run_group(
     job: &Job<'_>,
     instructions_before: usize,
     passes_before: usize,
+    start_stream: impl FnOnce(Arc<ListInput>) -> Result<Stream, String>,
 ) -> Result<Option<()>, String> {
     same_board(controller, job.cover)?;
     door(job.cover, idle(controller)?.inputs)?;
@@ -441,7 +463,7 @@ fn run_group(
     // Set while a pause the job asked for is in force.
     let held = Cell::new(false);
     // `false` is a cancelled run.
-    let mut run = || -> Result<bool, String> {
+    let run = || -> Result<bool, String> {
         // One status reply: the door and the source line are checked on every
         // one. `true` once the controller has counted the list's last mark.
         let mut observe = |reply: StatusReply| -> Result<bool, String> {
@@ -502,33 +524,39 @@ fn run_group(
             || Err("The laser reported the list finished before all of it was sent.".into());
         // A pause asked for before the list starts holds it back unsent.
         pause_point!(false, early());
-        let stream = group.input.clone().stream()?;
+        let stream = start_stream(group.input.clone())?;
         job.needs_shutdown.set(job.encoded.fiber);
         controller.allow_run()?;
         for sent in 0usize.. {
-            // Poll cancellation even if the next transfer takes time to
-            // compute. A disconnected producer never means completion.
-            let since = std::time::Instant::now();
-            let next = loop {
-                match stream.recv_timeout(Duration::from_millis(5)) {
+            let waiting_from = controller.elapsed() - paused;
+            let transfer = loop {
+                match stream.recv_timeout(ENCODER_POLL) {
                     Ok(result) => break result?,
-                    Err(mpsc::RecvTimeoutError::Timeout)
-                        if since.elapsed() < Duration::from_secs(1) =>
-                    {
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        return Err("List encoder stopped before the last transfer.".into());
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
                         if (job.cancelled)() {
                             return Ok(false);
                         }
+                        pause_point!(sent > 0, early());
+                        if observe(controller.status()?)? {
+                            return early();
+                        }
+                        let now = controller.elapsed();
+                        if let Some(error) = timed_out(now, paused) {
+                            return Err(error);
+                        }
+                        if now - paused - waiting_from >= ENCODER_TIMEOUT {
+                            return Err("Timed out waiting for the next list transfer.".into());
+                        }
                     }
-                    Err(e) => return Err(format!("List encoder stopped: {e}")),
                 }
-            };
-            let Some((transfer, sent_marks)) = next else {
-                break;
             };
             pause_point!(sent > 0, early());
             // Even a pause or a burst of tiny passes cannot wrap the byte
             // counter between observations. One transfer holds at most 124 marks.
-            let room = || sent_marks <= counted.get() + usize::from(u8::MAX);
+            let room = || transfer.marks <= counted.get() + usize::from(u8::MAX);
             if sent % TRANSFERS_PER_CHECK == 0 || !room() {
                 loop {
                     if (job.cancelled)() {
@@ -550,7 +578,10 @@ fn run_group(
             } else if (job.cancelled)() {
                 return Ok(false);
             }
-            controller.send_list(&transfer)?;
+            controller.send_list(&transfer.packet)?;
+            if transfer.last {
+                break;
+            }
         }
         let mut idle_since = None;
         loop {
@@ -761,6 +792,7 @@ pub(super) fn run_job(
                     job,
                     instructions_before,
                     passes_before,
+                    ListInput::stream,
                 )
                 .map_err(|error| format!("Group {}: {error}", index + 1))?
                 {
@@ -803,6 +835,7 @@ mod tests {
     /// A controller that runs the lists it is sent on a clock of its own.
     struct Board {
         now: Duration,
+        status_delay: Duration,
         run_allowed: bool,
         busy_until: Duration,
         /// When each completion mark that was sent is counted.
@@ -845,6 +878,7 @@ mod tests {
         fn new() -> Self {
             Self {
                 now: Duration::ZERO,
+                status_delay: Duration::from_millis(1),
                 run_allowed: false,
                 busy_until: Duration::ZERO,
                 marks: Vec::new(),
@@ -890,7 +924,7 @@ mod tests {
 
     impl Controller for Board {
         fn status(&mut self) -> Result<StatusReply, String> {
-            self.now += Duration::from_millis(1);
+            self.now += self.status_delay;
             let now = self.now;
             if self.door_opens_at.is_some_and(|at| at <= now) {
                 self.inputs &= !(1 << 7);
@@ -1270,6 +1304,101 @@ mod tests {
             lift_fault: lift_fault.get(),
             needs_shutdown: needs_shutdown.get(),
         }
+    }
+
+    #[test]
+    fn a_stalled_encoder_still_checks_pause_stop_and_the_list_deadline() {
+        let grid = GridCorrection::for_test(Some(made_up(9, 5.0)), 40.0);
+        let encoded = encode(
+            &[CalibratedList {
+                source: source(GalvoSourceKind::Diode),
+                grid: &grid,
+                delay: BslDelayMode::default(),
+                calls: &depth_list(20, 10.0),
+                lift_pulses: 0,
+            }],
+            None,
+        )
+        .unwrap();
+        let group = &encoded.groups[0];
+        // Send one real packet, then leave the channel open and empty.
+        // Only a status read during the stall can trigger on_busy.
+        let stalled = || {
+            let (tx, rx) = mpsc::channel();
+            let first = group
+                .input
+                .clone()
+                .stream()
+                .unwrap()
+                .recv()
+                .unwrap()
+                .unwrap();
+            assert!(!first.last);
+            tx.send(Ok(first)).unwrap();
+            (tx, rx)
+        };
+        let busy = Cell::new(false);
+        let pauses = Cell::new(0);
+        let resumed = Cell::new(false);
+        let mut job = Job {
+            encoded: &encoded,
+            cover: &door_on_input_8(),
+            group_timeout: Duration::from_millis(10),
+            cancelled: &|| resumed.get(),
+            pause_wanted: &|| {
+                if !busy.get() {
+                    return false;
+                }
+                pauses.set(pauses.get() + 1);
+                pauses.get() <= 120
+            },
+            on_paused: &|on| resumed.set(!on),
+            on_busy: &|| busy.set(true),
+            on_progress: &|_| {},
+            on_pass: &|_| {},
+            on_lift: &|_| {},
+            needs_shutdown: &Cell::new(false),
+            lift_fault: &Cell::new(false),
+        };
+        let mut board = Board::new();
+        let (_tx, rx) = stalled();
+        assert_eq!(
+            run_group(&mut board, group, &job, 0, 0, |_| Ok(rx)),
+            Ok(None)
+        );
+        assert!(board.now > ENCODER_TIMEOUT);
+        assert!(
+            board
+                .log()
+                .windows(2)
+                .any(|pair| pair == ["pause", "resume"])
+        );
+        assert_eq!(board.numbers.len(), 1);
+        assert!(!board.run_allowed);
+
+        job.cancelled = &|| false;
+        job.pause_wanted = &|| false;
+        let (_tx, rx) = stalled();
+        let error = run_group(&mut board, group, &job, 0, 0, |_| Ok(rx)).unwrap_err();
+        assert!(error.contains("time limit"), "{error}");
+        assert!(!board.run_allowed);
+
+        // The encoder has its own deadline even on a long list. Advance
+        // the board clock by a second per check to exercise it quickly.
+        job.group_timeout = Duration::from_secs(60);
+        board.status_delay = Duration::from_secs(1);
+        let (_tx, rx) = stalled();
+        let before = board.now;
+        let error = run_group(&mut board, group, &job, 0, 0, |_| Ok(rx)).unwrap_err();
+        assert!(error.contains("next list transfer"), "{error}");
+        assert!(board.now - before >= ENCODER_TIMEOUT);
+        assert!(!board.run_allowed);
+
+        let (tx, rx) = stalled();
+        drop(tx);
+        let error = run_group(&mut board, group, &job, 0, 0, |_| Ok(rx)).unwrap_err();
+        assert!(error.contains("before the last transfer"), "{error}");
+        assert!(!board.run_allowed);
     }
 
     /// A diode job of two squares that is paused from the `from`th time it

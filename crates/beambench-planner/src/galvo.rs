@@ -200,19 +200,25 @@ impl GalvoProgram {
 
     /// Bounds of every point the mirrors visit.
     pub fn bounds(&self) -> Option<Bounds> {
-        let mut points = self
-            .strokes
+        let mut warped = std::collections::HashSet::new();
+        self.strokes
             .iter()
-            .flat_map(|stroke| stroke.samples(&[]).map(|(p, _)| p));
-        let first = points.next()?;
-        let mut bounds = Bounds::new(first, first);
-        for point in points {
-            bounds.min.x = bounds.min.x.min(point.x);
-            bounds.min.y = bounds.min.y.min(point.y);
-            bounds.max.x = bounds.max.x.max(point.x);
-            bounds.max.y = bounds.max.y.max(point.y);
-        }
-        Some(bounds)
+            .filter_map(|stroke| {
+                if let Some(motion) = &stroke.motion {
+                    if motion.cylinder.is_none() {
+                        return Some(motion.path.bounds());
+                    }
+                    // Projection adds samples, so measure each placed contour once.
+                    if !warped.insert(motion.identity()) {
+                        return None;
+                    }
+                }
+                stroke
+                    .samples(&[])
+                    .map(|(p, _)| Bounds::new(p, p))
+                    .reduce(|a, b| a.union(&b))
+            })
+            .reduce(|a, b| a.union(&b))
     }
 
     /// Whether a point was added to bend a line and is no corner.
