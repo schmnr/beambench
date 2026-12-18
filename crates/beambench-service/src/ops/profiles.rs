@@ -4544,6 +4544,77 @@ pub fn set_galvo_source_limits(
     Ok(result)
 }
 
+pub(super) fn validate_bsl_timing(
+    timing: &beambench_core::galvo::GalvoTiming,
+) -> ServiceResult<()> {
+    if !(3000.0..=1200000.0).contains(&timing.jump_speed_mm_min)
+        || !(0.0..=500.0).contains(&timing.jump_delay_long_distance_mm)
+        || !(0..=10000).contains(&timing.laser_on_delay_us)
+        || [
+            timing.jump_delay_short_us,
+            timing.jump_delay_long_us,
+            timing.laser_off_delay_us,
+            timing.polygon_delay_us,
+        ]
+        .iter()
+        .any(|n| *n > 10000)
+    {
+        return Err(ServiceError::invalid_input(
+            "Invalid BSL jump speed, distance or delay.",
+        ));
+    }
+    Ok(())
+}
+
+/// Change only the timing fields encoded by the BSL driver.
+pub fn set_bsl_timing(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    timing: beambench_core::galvo::GalvoTiming,
+) -> ServiceResult<MachineProfile> {
+    let edit = ctx.lock_settings_edits();
+    let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let mut next = settings.clone();
+    let profile = next
+        .machine_profiles
+        .iter_mut()
+        .find(|p| p.id == profile_id)
+        .ok_or_else(|| ServiceError::not_found("Profile not found"))?;
+    let galvo = profile
+        .galvo
+        .as_mut()
+        .filter(|g| profile.firmware_type == "bsl" && g.g3_import.is_some())
+        .ok_or_else(|| ServiceError::invalid_state("Choose an imported BSL laser."))?;
+    if ctx
+        .session
+        .lock()
+        .map_err(|e| lock_err("session", e))?
+        .is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "Disconnect before changing machine timing.",
+        ));
+    }
+    validate_bsl_timing(&timing)?;
+    galvo.timing = beambench_core::galvo::GalvoTiming {
+        mark_end_delay_us: galvo.timing.mark_end_delay_us,
+        stroke_end_delay_us: galvo.timing.stroke_end_delay_us,
+        ..timing
+    };
+    let result = profile.clone();
+    crate::persist::save_settings(&next)
+        .map_err(|e| ServiceError::persistence(format!("Saving timing failed: {e}")))?;
+    *settings = next;
+    drop(settings);
+    drop(edit);
+    super::planning::invalidate_plan_cache(ctx)?;
+    ctx.emit_event(
+        "profile.saved",
+        json!({"profile":events::profile_summary(&result)}),
+    );
+    Ok(result)
+}
+
 /// Turn the door check on or off for a profile. The job check reads the
 /// profile each time it runs, so this is allowed while connected and applies
 /// from the next job.

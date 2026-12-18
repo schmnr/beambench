@@ -13,7 +13,7 @@
 //! software does them, so the numbers agree with it to the count. Branches of
 //! that software this does not reproduce are refused by name.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 const MAGIC: &[u8; 7] = b"BSLCLDT";
 /// Tables with this version byte use the older formula without the quadratic
@@ -189,14 +189,14 @@ impl CorrectionTable {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Pair {
     pub x: f64,
     pub y: f64,
 }
 
 /// The scanner settings of one laser source, as its settings file names them.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GalvoSettings {
     #[serde(rename = "galvoSize")]
     pub galvo_size: f64,

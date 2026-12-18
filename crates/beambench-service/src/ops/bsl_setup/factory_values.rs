@@ -224,11 +224,34 @@ fn standard_fiber_values(
     Ok(copied)
 }
 
+// A single machine default can only represent matching pens on all sources.
+fn pen_timing(pen: &Value) -> Option<beambench_core::galvo::GalvoTiming> {
+    let delay = |key: &str| -> Option<u32> {
+        let v = pen.get(key)?.as_f64()?;
+        (v.fract() == 0.0 && (0.0..=10000.0).contains(&v)).then_some(v as u32)
+    };
+    let timing = beambench_core::galvo::GalvoTiming {
+        jump_speed_mm_min: pen.get("jumpSpeed")?.as_f64()? * 60.0,
+        jump_delay_short_us: delay("jumpMinDelay")?,
+        jump_delay_long_us: delay("jumpMaxDelay")?,
+        jump_delay_long_distance_mm: pen.get("jumpMaxDist")?.as_f64()?,
+        laser_on_delay_us: delay("openDelay")? as i32,
+        laser_off_delay_us: delay("shutDelay")?,
+        polygon_delay_us: delay("cornerDelay")?,
+        ..Default::default()
+    };
+    super::super::profiles::validate_bsl_timing(&timing).ok()?;
+    Some(timing)
+}
+
 fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSetupDraft> {
     if !root.is_absolute() {
         return Err(fail("Select an absolute installation folder."));
     }
+    let mut times = Vec::new();
     let mut draft = BslSetupDraft {
+        pen_timing: None,
+        use_pen_timing: false,
         schema_version: SCHEMA_VERSION,
         galvo: basic_galvo(),
         area: None,
@@ -294,6 +317,11 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
             .pointer("/penPars/params")
             .and_then(Value::as_array)
             .ok_or_else(|| fail("Missing saved pens."))?;
+        if pens.is_empty() {
+            times.push(None);
+        } else {
+            times.extend(pens.iter().map(pen_timing));
+        }
         let mut common = None;
         for pen in pens {
             let defaults = BslPenPulseDefaults {
@@ -578,11 +606,18 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
             kind: Derived,
         });
         areas[idx] = Some(BslAreaDraft {
+            scanner_input: serde_json::from_value(g.clone()).ok(),
+            alignment: None,
             profile,
             grid_path: grid_path.to_string_lossy().into_owned(),
             lens_map,
         });
     }
+    draft.pen_timing = times
+        .first()
+        .copied()
+        .flatten()
+        .filter(|v| times.iter().all(|t| t.as_ref() == Some(v)));
     let [red, blue] = areas;
     let only = match (&red, &blue) {
         (None, None) => return Err(fail("No settings file was found in this folder.")),

@@ -130,6 +130,73 @@ mod tests {
     }
 
     #[test]
+    fn saved_timing_requires_agreement_across_pens_and_sources() {
+        let root = folder();
+        plain_table(root.path());
+        let doc = |kind, delay| {
+            let mut source = whole_source(kind, 0);
+            let pen = &mut source["penPars"]["params"][0];
+            for (k,v) in json!({"jumpSpeed":1500.0,"jumpMinDelay":delay,"jumpMaxDelay":55,"jumpMaxDist":25.0,"openDelay":0,"shutDelay":20,"cornerDelay":30}).as_object().unwrap(){
+                pen[k]=v.clone();
+            }
+            source
+        };
+        write(root.path(), "lcsparam.cfg", &doc(0, 15));
+        write(root.path(), "lcsparam_red.cfg", &doc(3, 15));
+        let read = || read_folder(root.path(), &NativeReader).unwrap();
+        let draft = read();
+        assert!(!draft.use_pen_timing);
+        let timing = draft.pen_timing.unwrap();
+        assert_eq!(timing.jump_speed_mm_min, 90000.);
+        assert_eq!(timing.jump_delay_short_us, 15);
+        assert_ne!(timing, draft.galvo.timing);
+        write(root.path(), "lcsparam_red.cfg", &doc(3, 16));
+        assert!(read().pen_timing.is_none());
+        let mut mixed = doc(3, 15);
+        mixed["penPars"]["params"]
+            .as_array_mut()
+            .unwrap()
+            .push(doc(3, 16)["penPars"]["params"][0].clone());
+        write(root.path(), "lcsparam_red.cfg", &mixed);
+        assert!(read().pen_timing.is_none());
+    }
+
+    #[test]
+    fn local_alignment_rebuilds_only_a_verified_map() {
+        let root = folder();
+        plain_table(root.path());
+        write(root.path(), "lcsparam.cfg", &whole_source(0, 0));
+        write(root.path(), "lcsparam_red.cfg", &whole_source(3, 0));
+        let draft = read_folder(root.path(), &NativeReader).unwrap();
+        let mut side = draft.area.unwrap().blue.unwrap();
+        let original = side.clone();
+        let change = BslAlignment {
+            offset_x_mm: 0.3,
+            offset_y_mm: -0.1,
+            rotation_deg: 0.2,
+        };
+        assert!(
+            align_source(
+                &mut side,
+                BslAlignment {
+                    offset_x_mm: 3.0,
+                    ..change.clone()
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(side, original);
+        align_source(&mut side, change.clone()).unwrap();
+        assert_ne!(
+            side.lens_map.as_ref().unwrap().at(0., 0.),
+            original.lens_map.as_ref().unwrap().at(0., 0.)
+        );
+        assert_eq!(side.lens_map.as_ref().unwrap().scanner.offset_x_mm, 0.3);
+        side.lens_map = None;
+        assert!(align_source(&mut side, change).is_err());
+    }
+
+    #[test]
     fn a_laser_read_without_its_software_gets_lens_maps() {
         let root = folder();
         plain_table(root.path());

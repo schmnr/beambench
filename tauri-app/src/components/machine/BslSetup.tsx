@@ -1,3 +1,4 @@
+import { Toggle } from '../shared/Toggle';
 import { BslParameters } from './BslParameters';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -285,7 +286,16 @@ export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
           <dd>{value}</dd>
         </div>)}
       </dl>
-      <BslParameters galvo={draft.galvo} area={draft.area} />
+      {draft.pen_timing && <Toggle label={t('dialog.device_settings.bsl_use_pen_timing')}
+        checked={!!draft.use_pen_timing} disabled={busy !== null}
+        onChange={use_pen_timing => setDraft({ ...draft, use_pen_timing })} />}
+      <BslParameters galvo={draft.use_pen_timing && draft.pen_timing ? { ...draft.galvo, timing: draft.pen_timing } : draft.galvo} area={draft.area} onAlign={(key, alignment) => {
+        setDraft(current => {
+          const side = current?.area?.[key];
+          if (!current || !side) return current;
+          return { ...current, area: { ...current.area, [key]: { ...side, alignment } } };
+        });
+      }} />
       {draft.unresolved.length > 0 && <div>
         <p className="font-medium">{t(k('missing'))}</p>
         <ul className="font-mono text-bb-text-muted">

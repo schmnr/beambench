@@ -130,7 +130,18 @@ pub struct BslSetupSelection {
 
 /// Lens settings of one source and where its correction table is now.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BslAlignment {
+    pub offset_x_mm: f64,
+    pub offset_y_mm: f64,
+    pub rotation_deg: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BslAreaDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scanner_input: Option<beambench_galvo::bsl::lens_model::GalvoSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<BslAlignment>,
     pub profile: AreaProfile,
     /// Absolute path of the correction table. The draft never carries the
     /// table itself.
@@ -192,6 +203,10 @@ impl BslAreaDrafts {
 /// not found is left out and named in `unresolved`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BslSetupDraft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pen_timing: Option<beambench_core::galvo::GalvoTiming>,
+    #[serde(default)]
+    pub use_pen_timing: bool,
     pub schema_version: u32,
     pub galvo: GalvoProfileSettings,
     #[serde(default)]
@@ -914,6 +929,15 @@ fn matches_import(profile: &MachineProfile, files: &FactoryFiles) -> bool {
     let Some(galvo) = profile.galvo.as_ref().filter(|g| g.g3_import.is_some()) else {
         return false;
     };
+    // A local calibration is a separate variant. A later catalog correction
+    // must not silently replace it with the original alignment.
+    if galvo.g3_import.as_ref().is_some_and(|r| {
+        r.provenance
+            .iter()
+            .any(|p| p.field == "area.local_alignment")
+    }) {
+        return false;
+    }
     let Ok(dir) = bsl_dir(profile.id) else {
         return false;
     };
@@ -1082,6 +1106,66 @@ fn install(
     Ok(profile)
 }
 
+// Build a new local map only from a table that reproduces the reviewed map.
+// An unavailable or refused map must never become usable through an edit.
+fn align_source(side: &mut BslAreaDraft, change: BslAlignment) -> ServiceResult<()> {
+    use beambench_galvo::bsl::lens_model::{CorrectionTable, LensModel};
+    let err = ServiceError::invalid_input;
+    let mut input = side
+        .scanner_input
+        .clone()
+        .ok_or_else(|| err("Missing lens inputs.".to_owned()))?;
+    let mut profile = side.profile.clone();
+    let path = Path::new(&side.grid_path);
+    let dir = path
+        .parent()
+        .ok_or_else(|| err("Missing table folder.".to_owned()))?;
+    profile.grid_file = PathBuf::from(
+        path.file_name()
+            .ok_or_else(|| err("Missing table name.".to_owned()))?,
+    );
+    let setup = profile.load(dir).map_err(err)?.setup();
+    let bytes = fs::read(path)?;
+    if format!("{:x}", Sha256::digest(&bytes)) != setup.grid_sha256 {
+        return Err(err("The correction table changed.".to_owned()));
+    }
+    let table = CorrectionTable::parse(&bytes).map_err(err)?;
+    let original = LensModel::new(&table, &input)
+        .and_then(|m| m.sample(&setup))
+        .map_err(err)?;
+    if side.lens_map.as_ref() != Some(&original)
+        || input.offset.x != profile.offset_x_mm
+        || input.offset.y != profile.offset_y_mm
+        || input.rotate_angle != profile.rotation_deg
+    {
+        return Err(err(
+            "The original lens map cannot be verified. Read the settings again.".to_owned(),
+        ));
+    }
+    if ![change.offset_x_mm, change.offset_y_mm, change.rotation_deg]
+        .iter()
+        .all(|v| v.is_finite())
+        || (change.offset_x_mm - input.offset.x).hypot(change.offset_y_mm - input.offset.y) > 2.0
+        || (change.rotation_deg - input.rotate_angle).abs() > 2.0
+    {
+        return Err(err("Local alignment is limited to 2 mm translation and 2 degrees from the imported values.".to_owned()));
+    }
+    input.offset.x = change.offset_x_mm;
+    input.offset.y = change.offset_y_mm;
+    input.rotate_angle = change.rotation_deg;
+    profile.offset_x_mm = input.offset.x;
+    profile.offset_y_mm = input.offset.y;
+    profile.rotation_deg = input.rotate_angle;
+    let updated = profile.load(dir).map_err(err)?.setup();
+    let map = LensModel::new(&table, &input)
+        .and_then(|m| m.sample(&updated))
+        .map_err(err)?;
+    side.profile = profile;
+    side.lens_map = Some(map);
+    side.scanner_input = Some(input);
+    Ok(())
+}
+
 /// Save a reviewed draft as a new machine profile and make it active.
 ///
 /// `other_machine` records that the owner said the laser is not a Gweike G3.
@@ -1092,6 +1176,61 @@ pub fn apply_bsl_import(
     other_machine: bool,
 ) -> ServiceResult<MachineProfile> {
     check_draft(&draft)?;
+    let mut draft = draft;
+    let mut notes = String::from("Added by galvo setup from this laser's own saved settings.");
+    let mut adjusted = false;
+    if let Some(area) = draft.area.as_mut() {
+        for (color, side) in [("red", &mut area.red), ("blue", &mut area.blue)] {
+            if let Some(side) = side
+                && let Some(change) = side.alignment.take()
+            {
+                align_source(side, change)?;
+                adjusted = true;
+                draft.provenance.retain(|p| {
+                    !["offset_x_mm", "offset_y_mm", "rotation_deg"]
+                        .iter()
+                        .any(|key| p.field == format!("area.{color}.{key}"))
+                });
+                notes.push_str(&format!(
+                    " Local {color} alignment (X mm, Y mm, degrees) = {}, {}, {}.",
+                    side.profile.offset_x_mm, side.profile.offset_y_mm, side.profile.rotation_deg
+                ));
+            }
+        }
+    }
+    if adjusted {
+        draft.provenance.push(BslFieldProvenance {
+            field: "area.local_alignment".into(),
+            file: AREA_FILE.into(),
+            key: "offset_x_mm, offset_y_mm, rotation_deg".into(),
+            units: None,
+            kind: beambench_core::galvo::BslProvenanceKind::Derived,
+        });
+    }
+    if draft.use_pen_timing {
+        let timing = draft
+            .pen_timing
+            .ok_or_else(|| ServiceError::invalid_input("No common saved timing."))?;
+        super::profiles::validate_bsl_timing(&timing)?;
+        draft.galvo.timing = beambench_core::galvo::GalvoTiming {
+            mark_end_delay_us: draft.galvo.timing.mark_end_delay_us,
+            stroke_end_delay_us: draft.galvo.timing.stroke_end_delay_us,
+            ..timing
+        };
+        adjusted = true;
+        notes.push_str(" Scanner timing taken from the common saved pens.");
+    }
+    if adjusted
+        && ctx
+            .session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "Disconnect before changing laser parameters.",
+        ));
+    }
     let shape = draft.shape.clone();
     let facts = draft.catalog_facts.clone();
     let mut galvo = draft.galvo;
@@ -1123,8 +1262,8 @@ pub fn apply_bsl_import(
             height_table: draft.height_table.as_ref(),
             camera_calibration: draft.camera_calibration.as_ref(),
         }),
-        !facts.is_empty(),
-        "Added by galvo setup from this laser's own saved settings.",
+        !adjusted && !facts.is_empty(),
+        &notes,
     )
     .inspect(|profile| name_remembered(ctx, shape.as_ref(), &profile.name, &facts))
 }
@@ -1226,6 +1365,8 @@ mod tests {
         let path = dir.join(file);
         fs::write(&path, &bytes).unwrap();
         BslAreaDraft {
+            scanner_input: None,
+            alignment: None,
             profile: AreaProfile {
                 work_area_mm,
                 galvo_size_mm: 185.0,
@@ -1248,6 +1389,8 @@ mod tests {
 
     fn draft(dir: &Path) -> BslSetupDraft {
         BslSetupDraft {
+            pen_timing: None,
+            use_pen_timing: false,
             schema_version: SCHEMA_VERSION,
             galvo: GalvoProfileSettings {
                 field_width_mm: 110.0,
@@ -1385,6 +1528,45 @@ mod tests {
         assert!(error.to_string().contains("another grid"), "{error}");
         assert!(bsl_folders().is_empty());
         assert!(ctx.settings.lock().unwrap().machine_profiles.is_empty());
+    }
+
+    #[test]
+    fn timing_import_is_explicit_and_does_not_replace_the_original() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let root = tempfile::tempdir().unwrap();
+        let mut draft = draft(root.path());
+        draft.pen_timing = Some(beambench_core::galvo::GalvoTiming {
+            jump_delay_short_us: 55,
+            ..Default::default()
+        });
+        let base = apply_bsl_import(&ctx, draft.clone(), "test".into(), false).unwrap();
+        assert_ne!(base.galvo.unwrap().timing.jump_delay_short_us, 55);
+        draft.use_pen_timing = true;
+        let edited = apply_bsl_import(&ctx, draft, "test".into(), false).unwrap();
+        assert_ne!(base.id, edited.id);
+        assert_eq!(edited.galvo.unwrap().timing.jump_delay_short_us, 55);
+    }
+
+    #[test]
+    fn bsl_timing_saves_only_supported_parameters() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let root = tempfile::tempdir().unwrap();
+        let profile = apply_bsl_import(&ctx, draft(root.path()), "test".into(), false).unwrap();
+        let mut timing = profile.galvo.as_ref().unwrap().timing;
+        timing.laser_on_delay_us = -1;
+        assert!(super::super::profiles::set_bsl_timing(&ctx, profile.id, timing).is_err());
+        timing.laser_on_delay_us = 71;
+        let original = timing.mark_end_delay_us;
+        timing.mark_end_delay_us = 99;
+        let saved = super::super::profiles::set_bsl_timing(&ctx, profile.id, timing)
+            .unwrap()
+            .galvo
+            .unwrap();
+        assert_eq!(saved.timing.laser_on_delay_us, 71);
+        assert_eq!(saved.timing.mark_end_delay_us, original);
+        assert_eq!(saved.sources, profile.galvo.unwrap().sources);
     }
 
     #[test]

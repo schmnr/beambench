@@ -144,6 +144,10 @@ export const machineService = {
     return invoke<JczUsbDeviceInfo[]>('list_jcz_usb_devices');
   },
 
+  async setBslTiming(profileId: string, timing: import('../types/project').GalvoTiming): Promise<MachineProfile> {
+    return invoke<MachineProfile>('set_bsl_timing', { profileId, timing });
+  },
+
   async setGalvoSourceLimits(
     profileId: string,
     sources: GalvoSourceLimitsInput[],

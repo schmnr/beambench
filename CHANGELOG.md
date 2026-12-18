@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Back up BSL controller files, inspect advanced source parameters, adjust the camera light and archive labeled USB recordings locally.
+- Fit translation and rotation from nine measured points and save per-source lens alignment in a new local galvo profile. Review shared pen timing during setup and edit machine timing while disconnected.
+
 - Let owners add source limits, focus offsets and control behavior to the private laser support bundle, even without a recording.
 
 - Show clear, translated instructions when click-to-move or absolute

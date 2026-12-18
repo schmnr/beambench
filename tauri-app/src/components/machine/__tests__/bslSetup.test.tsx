@@ -1,3 +1,5 @@
+import { DEFAULT_GALVO_TIMING } from '../../properties/GalvoTimingFields';
+import { BslParameters } from '../BslParameters';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BslImportedValues, BslSetup } from '../BslSetup';
@@ -8,7 +10,7 @@ import type { BslSetupCandidates, BslSetupDraft, MachineProfile } from '../../..
 
 vi.mock('../../../services/machineService', () => ({
   machineService: {
-    discoverBslSetup: vi.fn(), inspectBslImport: vi.fn(),
+    setBslTiming: vi.fn(), discoverBslSetup: vi.fn(), inspectBslImport: vi.fn(),
     applyBslImport: vi.fn(), addBasicBsl: vi.fn(), pickFolder: vi.fn(), backupBslBoard: vi.fn(), readBslFromBoard: vi.fn(),
   },
 }));
@@ -490,4 +492,64 @@ it('backs up to a new folder without applying a profile or losing the draft', as
   expect(machineService.backupBslBoard).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(screen.getByTestId('bsl-setup-values')).toBeTruthy();
   expect(machineService.applyBslImport).not.toHaveBeenCalled();
+});
+
+it('keeps the imported geometry and submits an independent source correction', async () => {
+  const profile = { work_area_mm: 110, galvo_size_mm: 150, rotation_deg: 0, offset_x_mm: 0.4, offset_y_mm: -0.1,
+    reverse_x: false, reverse_y: false, swap_xy: false, grid_sha256: 'abc' };
+  const red = { profile, scanner_input: {}, lens_map: {} };
+  vi.mocked(machineService.inspectBslImport).mockResolvedValue({ ...draft, pen_timing: DEFAULT_GALVO_TIMING, area: { red, blue: {} } });
+  vi.mocked(machineService.applyBslImport).mockResolvedValue(saved);
+  show({ ...nothing, import_supported: true, parameter_roots: [{ dir: 'settings', sources: [] }] });
+  const option = await screen.findByLabelText('Use timing shared by all saved pens');
+  expect((option as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(option);
+  const input = await screen.findByLabelText('Offset X (mm)');
+  fireEvent.change(input, { target: { value: '0.53' } });
+  fireEvent.blur(input);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(machineService.applyBslImport).toHaveBeenCalled());
+  expect(vi.mocked(machineService.applyBslImport).mock.calls[0][0].use_pen_timing).toBe(true);
+  expect(vi.mocked(machineService.applyBslImport).mock.calls[0][0].area).toEqual({
+    red: { ...red, alignment: { offset_x_mm: 0.53, offset_y_mm: -0.1, rotation_deg: 0 } }, blue: {},
+  });
+});
+
+it('saves scanner timing for just the selected profile', async () => {
+  const reload = vi.fn();
+  const old = useMachineStore.getState();
+  useMachineStore.setState({ sessionState: 'disconnected', loadProfiles: reload });
+  try {
+    render(<BslParameters galvo={{ ...draft.galvo, timing: { polygon_delay_us: 51 } }} profileId="abc" />);
+    fireEvent.click(screen.getByText('Advanced laser parameters'));
+    fireEvent.click(screen.getByRole('button', { name: 'Timing' }));
+    const input = screen.getByLabelText('Jump delay (µs)');
+    fireEvent.change(input, { target: { value: '45' } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(machineService.setBslTiming).toHaveBeenCalledWith('abc', expect.objectContaining({
+      jump_delay_short_us: 45, polygon_delay_us: 51,
+    }));
+  } finally {
+    cleanup();
+    useMachineStore.setState(old);
+  }
+});
+
+it('only applies the nine-point fit after review', () => {
+  const profile = { work_area_mm: 110, galvo_size_mm: 150, rotation_deg: 0, offset_x_mm: 0, offset_y_mm: 0,
+    reverse_x: false, reverse_y: false, swap_xy: false, grid_sha256: 'abc' };
+  const red = { profile, scanner_input: { rotateCenter: { x: 0, y: 0 } }, lens_map: {} };
+  const apply = vi.fn();
+  render(<BslParameters galvo={draft.galvo} area={{ red }} onAlign={apply} />);
+  for (const title of ['Advanced laser parameters', 'Local alignment', 'Nine-point alignment']) {
+    fireEvent.click(screen.getByText(title));
+  }
+  const box = screen.getByLabelText(/Paste nine rows/);
+  const value = [-20,0,20].flatMap(x => [-20,0,20].map(y => [x,y,x+0.5,y].join(' '))).join('\n');
+  fireEvent.change(box, { target: { value } });
+  expect(apply).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(apply).toHaveBeenCalledWith('red', { offset_x_mm: -0.5, offset_y_mm: 0, rotation_deg: 0 });
 });

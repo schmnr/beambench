@@ -435,7 +435,15 @@ export interface BslFocusReference {
 }
 
 /** One source's lens settings in a draft. Only whether it has a lens map is read here. */
+export interface BslAlignment {
+  offset_x_mm: number;
+  offset_y_mm: number;
+  rotation_deg: number;
+}
+
 export interface BslAreaSourceDraft {
+  scanner_input?: { rotateCenter?: { x: number; y: number } };
+  alignment?: BslAlignment;
   profile?: {
     work_area_mm: number; galvo_size_mm: number; rotation_deg: number;
     offset_x_mm: number; offset_y_mm: number; reverse_x: boolean; reverse_y: boolean;
@@ -446,6 +454,8 @@ export interface BslAreaSourceDraft {
 
 /** Everything setup read for one laser, before it is saved. */
 export interface BslSetupDraft {
+  pen_timing?: GalvoTiming;
+  use_pen_timing?: boolean;
   schema_version: number;
   galvo: GalvoProfileSettings;
   /** Lens settings per source. Passed back unchanged when saving. */

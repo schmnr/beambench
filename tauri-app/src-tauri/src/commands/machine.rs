@@ -1052,6 +1052,20 @@ pub async fn set_galvo_source_limits(
 }
 
 #[tauri::command]
+pub async fn set_bsl_timing(
+    profile_id: MachineProfileId,
+    timing: beambench_core::galvo::GalvoTiming,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        profiles::set_bsl_timing(&svc, profile_id, timing).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Saving scanner timing failed: {e}"))?
+}
+
+#[tauri::command]
 pub fn get_machine_profile_presets() -> Vec<profiles::MachineProfilePreset> {
     profiles::profile_presets()
 }

@@ -765,7 +765,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
       <div className="space-y-2 px-3" data-testid="connection-tab">
         <LaserConnectionMode />
         {profileControl}
-        {activeProfile.galvo?.g3_import && <BslParameters galvo={activeProfile.galvo} />}
+        {activeProfile.galvo?.g3_import && <BslParameters key={activeProfile.id} galvo={activeProfile.galvo} profileId={activeProfile.id} />}
         {activeProfile.galvo?.g3_import && <BslImportedValues record={activeProfile.galvo.g3_import} />}
         {isConnected ? (
           <div className="flex flex-wrap items-center justify-between gap-2">

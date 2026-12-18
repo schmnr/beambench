@@ -668,6 +668,7 @@ fn main() {
             commands::machine::update_bsl_frame,
             commands::machine::rehearse_bsl_artwork,
             commands::machine::set_galvo_source_limits,
+            commands::machine::set_bsl_timing,
             commands::machine::set_bsl_door_check,
             commands::machine::discover_bsl_setup,
             commands::machine::inspect_bsl_import,
