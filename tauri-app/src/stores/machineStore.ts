@@ -285,6 +285,7 @@ interface MachineStoreState {
   controllerConnectionChallenge: ControllerConnectionChallenge | null;
   /** Capabilities of the connected controller; null while unknown (UI gates fail closed). */
   capabilities: DeviceCapabilities | null;
+  controllerSettings: Record<string, string> | null;
   runtimeControllerModel: ControllerModel | null;
   firstUseRuntime?: MachineRuntimeState;
 
@@ -405,6 +406,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   controllerSelection: { mode: 'known_driver', driver: 'grbl' },
   controllerConnectionChallenge: null,
   capabilities: null,
+  controllerSettings: null,
   runtimeControllerModel: null,
   jobProgress: null,
   activeJobPurpose: null,
@@ -849,6 +851,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         connectedPort: null,
         controllerConnectionChallenge: null,
         capabilities: null,
+        controllerSettings: null,
         runtimeControllerModel: null,
         jobProgress: null,
         error: null,
@@ -865,6 +868,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         connectedPort: null,
         controllerConnectionChallenge: null,
         capabilities: null,
+        controllerSettings: null,
         runtimeControllerModel: null,
         jobProgress: null,
         error: null,
@@ -879,7 +883,11 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
 
   loadRuntimeCapabilities: async () => {
     if (get().connectionPreview) {
-      set({ capabilities: PREVIEW_CAPABILITIES, runtimeControllerModel: 'grbl' });
+      set({
+        capabilities: PREVIEW_CAPABILITIES,
+        controllerSettings: null,
+        runtimeControllerModel: 'grbl',
+      });
       return;
     }
     const generation = connectionGeneration;
@@ -887,12 +895,17 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       const runtime = await machineService.getMachineRuntimeState();
       if (isCurrentConnection(generation)) set({
         capabilities: runtime.capabilities ?? null,
+        controllerSettings: runtime.controller_settings ?? null,
         runtimeControllerModel: runtime.controller_model ?? null,
-          firstUseRuntime: runtime,
+        firstUseRuntime: runtime,
       });
     } catch {
       // Fail closed: unknown capabilities keep capability-gated controls off.
-      if (isCurrentConnection(generation)) set({ capabilities: null, runtimeControllerModel: null });
+      if (isCurrentConnection(generation)) set({
+        capabilities: null,
+        controllerSettings: null,
+        runtimeControllerModel: null,
+      });
     }
   },
 
@@ -906,6 +919,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         connectedPort: PREVIEW_CONNECTED_PORT,
         controllerConnectionChallenge: null,
         capabilities: PREVIEW_CAPABILITIES,
+        controllerSettings: null,
         runtimeControllerModel: 'grbl',
         jobProgress: null,
         loading: false,
@@ -922,6 +936,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       connectedPort: null,
       controllerConnectionChallenge: null,
       capabilities: null,
+      controllerSettings: null,
       runtimeControllerModel: null,
       jobProgress: null,
       error: null,
@@ -1008,6 +1023,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         connectedPort: activeStates.includes(sessionState) ? get().connectedPort : null,
         jobProgress: activeStates.includes(sessionState) ? get().jobProgress : null,
         capabilities: activeStates.includes(sessionState) ? get().capabilities : null,
+        controllerSettings: activeStates.includes(sessionState) ? get().controllerSettings : null,
         runtimeControllerModel: activeStates.includes(sessionState) ? get().runtimeControllerModel : null,
         error: null,
       });
@@ -1547,6 +1563,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
           machineStatus: null,
           connectedPort: null,
           capabilities: null,
+          controllerSettings: null,
           runtimeControllerModel: null,
           jobProgress: null,
           activeJobPurpose: null,
@@ -1575,6 +1592,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
               machineStatus: null,
               connectedPort: null,
               capabilities: null,
+              controllerSettings: null,
               runtimeControllerModel: null,
               jobProgress: null,
               activeJobPurpose: null,

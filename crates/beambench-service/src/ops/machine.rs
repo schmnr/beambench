@@ -8585,7 +8585,9 @@ pub fn move_laser_to_project_point(
 
     if project.start_from != StartFromMode::AbsoluteCoords {
         let canvas_bounds = calculate_job_origin_bounds(&project).ok_or_else(|| {
-            ServiceError::invalid_state("The project has no enabled output to position")
+            ServiceError::invalid_state(
+                "[no_enabled_output_to_position] The project has no enabled output to position",
+            )
         })?;
         let machine_bounds = if y_flipped {
             flip_bounds_y(&canvas_bounds, project.workspace.bed_height_mm)
@@ -8771,6 +8773,19 @@ pub fn move_laser_to_machine(ctx: &ServiceContext, input: MoveLaserInput) -> Ser
     }
     validate_optional_z(&profile, input.z, "Absolute machine move")?;
     if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
+        let controller_homing_disabled = ctx
+            .session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .as_ref()
+            .is_some_and(|session| {
+                matches!(session, MachineSessionHandle::Grbl(grbl) if grbl.settings().get(22) == Some(0.0))
+            });
+        if controller_homing_disabled {
+            return Err(ServiceError::invalid_state(
+                "[absolute_move_homing_disabled] Absolute machine-coordinate moves require homing, but controller homing is disabled ($22=0)",
+            ));
+        }
         return Err(ServiceError::invalid_state(
             "[absolute_move_requires_home] Absolute machine-coordinate moves require homing in the current session first",
         ));
@@ -10682,6 +10697,52 @@ pub(crate) mod tests {
                 .starts_with("[absolute_move_requires_home] "),
             "{project_point_error}"
         );
+
+        _transport.lock().unwrap().rx.push_back("$22=0".into());
+        machine_status(&ctx).unwrap();
+        let homing_disabled_error = move_laser_to_project_point(
+            &ctx,
+            MoveLaserInput {
+                x: 10.0,
+                y: 10.0,
+                z: None,
+                feed_rate: 1000.0,
+            },
+        )
+        .unwrap_err();
+        assert!(
+            homing_disabled_error
+                .message
+                .starts_with("[absolute_move_homing_disabled] "),
+            "{homing_disabled_error}"
+        );
+
+        for mode in [StartFromMode::CurrentPosition, StartFromMode::UserOrigin] {
+            _transport
+                .lock()
+                .unwrap()
+                .status_on_query
+                .push_back("<Idle|MPos:0.000,0.000,0.000|WCO:0.000,0.000,0.000|FS:0,0>".into());
+            let mut empty_project = Project::new("Empty");
+            empty_project.start_from = mode;
+            *ctx.project.lock().unwrap() = Some(empty_project);
+            let empty_error = move_laser_to_project_point(
+                &ctx,
+                MoveLaserInput {
+                    x: 10.0,
+                    y: 10.0,
+                    z: None,
+                    feed_rate: 1000.0,
+                },
+            )
+            .unwrap_err();
+            assert!(
+                empty_error
+                    .message
+                    .starts_with("[no_enabled_output_to_position] "),
+                "{mode:?}: {empty_error}"
+            );
+        }
     }
 
     #[test]

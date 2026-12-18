@@ -548,6 +548,7 @@ export interface MachineRuntimeState {
   transport_kind: TransportKind | null;
   capabilities: DeviceCapabilities | null;
   session_state: SessionState;
+  controller_settings?: Record<string, string> | null;
 }
 
 export interface DiscoveryCandidate {

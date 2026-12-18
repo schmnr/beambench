@@ -187,10 +187,16 @@ describe('wrapBackendError', () => {
     ).toBe('Home the machine first to return to homed XY.');
     expect(
       wrapBackendError('[absolute_move_requires_home] Absolute machine-coordinate moves require homing in the current session first'),
-    ).toBe('Home the machine first to move to an absolute position, or switch Start From to Current Position or User Origin.');
+    ).toBe('Home the machine first to move to an absolute position.');
     expect(
       wrapBackendError('Error: [absolute_move_requires_home] Absolute machine-coordinate moves require homing in the current session first'),
-    ).toBe('Home the machine first to move to an absolute position, or switch Start From to Current Position or User Origin.');
+    ).toBe('Home the machine first to move to an absolute position.');
+    expect(
+      wrapBackendError('[absolute_move_homing_disabled] Absolute machine-coordinate moves require homing, but controller homing is disabled ($22=0)'),
+    ).toBe('Absolute positioning requires homing, but controller homing is disabled ($22=0).');
+    expect(
+      wrapBackendError('[no_enabled_output_to_position] The project has no enabled output to position'),
+    ).toBe('Add or enable artwork before positioning relative to the job.');
   });
 
   it('keeps unknown backend errors wrapped with their original detail', () => {
@@ -382,6 +388,8 @@ const REPORTED_MESSAGE_CODES = [
   'images_need_image_layer',
   'machine_zero_requires_home',
   'absolute_move_requires_home',
+  'absolute_move_homing_disabled',
+  'no_enabled_output_to_position',
   'user_origin_not_set',
   'current_position_unavailable',
   'frame_trace_too_many_shapes',
@@ -452,6 +460,8 @@ describe('instructions and faults', () => {
       '[images_need_image_layer] Raster objects can only live on image layers',
       '[machine_zero_requires_home] Home the machine again to establish a verified return position',
       '[absolute_move_requires_home] Absolute machine-coordinate moves require homing in the current session first',
+      '[absolute_move_homing_disabled] Absolute machine-coordinate moves require homing, but controller homing is disabled ($22=0)',
+      '[no_enabled_output_to_position] The project has no enabled output to position',
       '[user_origin_not_set] User Origin is selected, but no user origin has been set.',
       '[current_position_unavailable] Current Position requires a connected machine with a reported work position.',
       '[machine_not_idle] Jog requires an idle machine. Current run state is Jog.',

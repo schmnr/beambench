@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-- Show a clear, translated instruction with a one-click Home action when
-  click-to-move or absolute positioning requires homing first, instead of a
-  raw error code with a bug-report button. Translate Warp/Mesh tool backend
-  errors the same way, and record the active serial baud rate in diagnostics
-  even without a saved machine profile.
+- Show clear, translated instructions when click-to-move or absolute
+  positioning requires homing first, when controller homing is disabled
+  (`$22=0`), or when relative positioning has no enabled artwork, instead of a
+  raw error code with a bug-report button. Offer a one-click Home action on
+  homing-required toasts only when homing is available. Translate Warp/Mesh
+  tool backend errors the same way, and record the active serial baud rate in
+  diagnostics even without a saved machine profile.
 
 - Run larger galvo line jobs with wobble. Repeated passes share the same
   geometry, and JCZ and BSL controllers receive the job in small batches.

@@ -96,6 +96,7 @@ describe('homing recovery action', () => {
         can_manual_fire: true,
         reports_absolute_position: true,
       } as never,
+      controllerSettings: { $22: '1' },
       jobProgress: null,
       profiles: [],
       activeProfileId: null,
@@ -136,6 +137,27 @@ describe('homing recovery action', () => {
       <Toast
         notification={{
           id: 'rotary-home',
+          message: i18n.t('errors.absolute_move_requires_home'),
+          type: 'error',
+          createdAt: Date.now(),
+          reportable: false,
+        }}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: i18n.t('panels.machine.jog.home') })).toBeNull();
+  });
+
+  it('hides the Home button when GRBL reports homing disabled ($22=0)', () => {
+    readyHomingMachine();
+    useMachineStore.setState({
+      controllerSettings: { $22: '0' },
+    });
+    render(
+      <Toast
+        notification={{
+          id: 'grbl-no-home',
           message: i18n.t('errors.absolute_move_requires_home'),
           type: 'error',
           createdAt: Date.now(),

@@ -89,6 +89,8 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   images_need_image_layer: { instruction: true },
   machine_zero_requires_home: { instruction: true },
   absolute_move_requires_home: { instruction: true },
+  absolute_move_homing_disabled: { instruction: true },
+  no_enabled_output_to_position: { instruction: true },
   user_origin_not_set: { instruction: true },
   current_position_unavailable: { instruction: true },
   frame_trace_too_many_shapes: { instruction: true },

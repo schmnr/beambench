@@ -26,6 +26,15 @@ const ICONS: Record<NotificationType, FC<IconProps>> = {
 
 const STATUS_ICON_WEIGHT: IconWeight = 'fill';
 
+function isControllerHomingDisabled(
+  controllerSettings: Record<string, string> | null | undefined,
+): boolean {
+  const raw = controllerSettings?.['$22'];
+  if (raw === undefined) return false;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed === 0;
+}
+
 export function Toast({
   notification,
   onDismiss,
@@ -59,8 +68,12 @@ export function Toast({
       jobState === 'ready_to_run' ||
       jobState === 'running' ||
       jobState === 'paused';
+    const controllerHomingDisabled = isControllerHomingDisabled(
+      s.controllerSettings ?? s.firstUseRuntime?.controller_settings,
+    );
     return (
       s.capabilities?.can_home === true &&
+      !controllerHomingDisabled &&
       !jobActive &&
       activeProfile?.rotary_enabled !== true &&
       ((s.sessionState === 'ready' && runState === 'idle') ||

@@ -1552,7 +1552,9 @@ function GrblTab() {
       .getGrblSettings()
       .then((s) => {
         if (cancelled) return;
-        setSettings(normalizeStringRecord(s));
+        const normalized = normalizeStringRecord(s);
+        setSettings(normalized);
+        useMachineStore.setState({ controllerSettings: normalized });
         setLoading(false);
       })
       .catch((err) => {
@@ -1588,6 +1590,12 @@ function GrblTab() {
     try {
       await machineService.setGrblSetting(numKey, numValue);
       setSettings((prev) => ({ ...prev, [editKey]: editValue }));
+      useMachineStore.setState((state) => ({
+        controllerSettings: {
+          ...(state.controllerSettings ?? state.firstUseRuntime?.controller_settings ?? {}),
+          [editKey]: String(numValue),
+        },
+      }));
       setSaveError(null);
       setEditKey(null);
       setEditValue('');
