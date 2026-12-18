@@ -899,7 +899,8 @@ describe('CameraAlignmentDialog: Laser a pattern', () => {
     const result = render(<CameraAlignmentDialog onClose={vi.fn()} />);
     await placeAndLineUp();
     expect(screen.getByText('Factory lens correction applied')).toBeTruthy();
-    expect(useCameraStore.getState().alignmentPreview).toEqual({ frameId: 'frame-after', alignment });
+    // The verification text renders before the effect publishes the frame to the canvas.
+    await waitFor(() => expect(useCameraStore.getState().alignmentPreview).toEqual({ frameId: 'frame-after', alignment }));
     expect(useCameraStore.getState().alignment).toBe(oldAlignment);
     result.unmount();
     expect(useCameraStore.getState().alignmentPreview).toBeNull();
