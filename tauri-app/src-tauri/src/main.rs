@@ -672,6 +672,7 @@ fn main() {
             commands::machine::discover_bsl_setup,
             commands::machine::inspect_bsl_import,
             commands::machine::read_bsl_from_board,
+            commands::machine::backup_bsl_board,
             commands::machine::apply_bsl_import,
             commands::machine::add_basic_bsl,
             commands::machine::begin_usb_controller_connection,

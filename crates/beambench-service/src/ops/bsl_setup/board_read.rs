@@ -20,6 +20,43 @@ pub fn read_bsl_from_board(
     })
 }
 
+/// Read the selected board again rather than copying a possibly stale draft.
+/// A backup is a new, private settings folder. No parameters are sent to the board.
+pub fn backup_bsl_board(
+    ctx: &ServiceContext,
+    selected: Option<&str>,
+    destination: &Path,
+) -> ServiceResult<PathBuf> {
+    let files = crate::bsl_runtime::read_board_files(ctx, selected)?;
+    save_backup(destination, &files).map_err(|err| {
+        ServiceError::persistence(format!("Could not back up the laser settings: {err}"))
+    })
+}
+
+fn save_backup(destination: &Path, files: &[BoardFile]) -> std::io::Result<PathBuf> {
+    use beambench_galvo::bsl::board_files::{MAX_FILE_BYTES, NAMES};
+    let mut seen = std::collections::HashSet::new();
+    if files.is_empty()
+        || files.iter().any(|file| {
+            !NAMES.contains(&file.path.as_str())
+                || !seen.insert(&file.path)
+                || file.bytes.len() > MAX_FILE_BYTES
+        })
+    {
+        return Err(std::io::Error::other("unexpected controller file set"));
+    }
+    let dir = tempfile::Builder::new()
+        .prefix("Beam-Bench-galvo-")
+        .tempdir_in(destination)?;
+    write_files(dir.path(), files)?;
+    for file in files {
+        if fs::read(dir.path().join(&file.path))? != file.bytes {
+            return Err(std::io::Error::other("settings verification failed"));
+        }
+    }
+    Ok(dir.keep())
+}
+
 pub(super) fn read_with(
     ctx: &ServiceContext,
     data: &Path,
@@ -202,6 +239,30 @@ mod tests {
                 settings_file(3, "lcsparam_red.cor"),
             ),
         ]
+    }
+
+    #[test]
+    fn backups_are_independent_and_readable_without_factory_software() {
+        let data = tempfile::tempdir().unwrap();
+        let files = board();
+        let first = save_backup(data.path(), &files).unwrap();
+        let second = save_backup(data.path(), &files).unwrap();
+        assert_ne!(first, second);
+        for f in &files {
+            assert_eq!(fs::read(first.join(&f.path)).unwrap(), f.bytes);
+        }
+        assert_eq!(
+            read_folder(&first, &NativeReader)
+                .unwrap()
+                .galvo
+                .sources
+                .len(),
+            2
+        );
+        assert!(save_backup(data.path(), &[]).is_err());
+        assert!(save_backup(data.path(), &[file("../bad", vec![1])]).is_err());
+        assert!(save_backup(data.path(), &[files[0].clone(), files[0].clone()]).is_err());
+        assert_eq!(fs::read_dir(data.path()).unwrap().count(), 2);
     }
 
     fn ctx() -> ServiceContext {

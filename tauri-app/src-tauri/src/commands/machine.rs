@@ -949,6 +949,27 @@ pub async fn inspect_bsl_import(
     .await
 }
 
+/// The user chooses the destination in a native dialog before any USB read.
+#[tauri::command]
+pub async fn backup_bsl_board(
+    window: tauri::Window,
+    usb_path: Option<String>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    bsl_setup_task(&svc, move |ctx| {
+        let Some(folder) = window.dialog().file().blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let path = folder
+            .into_path()
+            .map_err(|_| ServiceError::invalid_input("Choose a local folder."))?;
+        let backup = bsl_setup::backup_bsl_board(ctx, usb_path.as_deref(), &path)?;
+        Ok(Some(backup.to_string_lossy().into_owned()))
+    })
+    .await
+}
+
 /// Read the connected laser's own settings from the laser into a draft. Nothing
 /// is saved.
 #[tauri::command]

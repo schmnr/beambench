@@ -1,3 +1,4 @@
+import { BslParameters } from './BslParameters';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
@@ -88,6 +89,16 @@ export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
       setBusy(null);
       void checkSendable();
     }
+  }
+
+  const [backup, setBackup] = useState<string | null>(null);
+  async function backupBoard() {
+    setBusy('read');
+    setBackup(null);
+    setError('');
+    try { setBackup(await machineService.backupBslBoard(usbPath)); }
+    catch (e) { setError(failure(e)); }
+    finally { setBusy(null); }
   }
 
   async function readLaser() {
@@ -234,11 +245,13 @@ export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
     {busy === 'look' && <p role="status">{t(k('looking'))}</p>}
     {busy === 'read' && <p role="status">{t(k('reading'))}</p>}
 
-    {found && !draft && busy !== 'read' && <>
-      {fromLaser && <div className="space-y-1">
-        <Button tone="primary" wrap onClick={() => void readLaser()}>{t(k('read_laser'))}</Button>
+    {fromLaser && busy === null && <div className="space-y-1">
+        <Button tone={draft ? 'default' : 'primary'} wrap onClick={() => void readLaser()}>{t(k('read_laser'))}</Button>
         <p className="text-bb-text-muted">{t(k('read_laser_hint'))}</p>
-      </div>}
+        <Button wrap onClick={() => void backupBoard()}>{t(k('backup_board'))}</Button>
+        {backup && <p role="status" className="break-all">{t('dialog.onboarding.evidence.draftResult_save')} {backup}</p>}
+    </div>}
+    {found && !draft && busy !== 'read' && <>
       {!found.import_supported && !fromLaser && <p className="text-bb-text-muted">{t(k('status_only'))}</p>}
       {found.import_supported && roots.length === 0 && <>
         {!fromLaser && <p className="text-bb-text-muted">{t(k('none_found'))}</p>}
@@ -272,6 +285,7 @@ export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
           <dd>{value}</dd>
         </div>)}
       </dl>
+      <BslParameters galvo={draft.galvo} area={draft.area} />
       {draft.unresolved.length > 0 && <div>
         <p className="font-medium">{t(k('missing'))}</p>
         <ul className="font-mono text-bb-text-muted">

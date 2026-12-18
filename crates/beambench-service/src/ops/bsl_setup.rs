@@ -86,7 +86,7 @@ pub(crate) fn evidence_draft(root: &Path) -> ServiceResult<BslSetupDraft> {
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows_source;
 
-pub use board_read::read_bsl_from_board;
+pub use board_read::{backup_bsl_board, read_bsl_from_board};
 #[cfg(target_os = "macos")]
 pub use mac_source::handle_reader_invocation;
 #[cfg(all(windows, target_arch = "x86_64"))]
@@ -2369,4 +2369,31 @@ mod tests {
         assert_eq!(remembered.len(), 1);
         assert_eq!(remembered[0].brand_and_model, profile.name);
     }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires a private, unpacked G3 Ultra board capture"]
+fn g3_ultra_offline_setup() {
+    let root = std::path::PathBuf::from(std::env::var_os("BB_G3_CAPTURE").unwrap());
+    let draft = evidence_draft(&root).unwrap();
+    println!(
+        "unresolved {:?}, notices {:?}, warnings {:?}",
+        draft.unresolved, draft.notices, draft.warnings
+    );
+    println!(
+        "z {:?} half mm {:?} camera {} table {} area {}",
+        draft.galvo.g3_z_axis_index,
+        draft.galvo.g3_lift_half_mm_pulses,
+        draft.camera_calibration.is_some(),
+        draft.height_table.is_some(),
+        draft.area.is_some()
+    );
+    assert_eq!(draft.galvo.sources.len(), 2);
+    assert!(draft.area.is_some());
+    assert!(draft.height_table.is_some());
+    assert!(draft.camera_calibration.is_some());
+    assert_eq!(draft.galvo.g3_z_axis_index, Some(1));
+    assert_eq!(draft.galvo.g3_lift_half_mm_pulses, Some(-3200));
+    assert!(draft.galvo.g3_source_selector.is_some());
 }

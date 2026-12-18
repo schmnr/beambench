@@ -9,7 +9,7 @@ import type { BslSetupCandidates, BslSetupDraft, MachineProfile } from '../../..
 vi.mock('../../../services/machineService', () => ({
   machineService: {
     discoverBslSetup: vi.fn(), inspectBslImport: vi.fn(),
-    applyBslImport: vi.fn(), addBasicBsl: vi.fn(), pickFolder: vi.fn(), readBslFromBoard: vi.fn(),
+    applyBslImport: vi.fn(), addBasicBsl: vi.fn(), pickFolder: vi.fn(), backupBslBoard: vi.fn(), readBslFromBoard: vi.fn(),
   },
 }));
 const { openReview, galvoSetup } = vi.hoisted(() => ({ openReview: vi.fn(), galvoSetup: vi.fn() }));
@@ -463,4 +463,31 @@ it.each([true, false])('offers Send laser details after a read, worked or failed
   expect(openReview).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     brand_and_model: 'ACMER PM', motion_kind: 'galvo', laser_sources: worked ? 'Fiber, Diode' : '',
   }), fingerprint);
+});
+
+it('can replace a local draft with settings from the board without applying either', async () => {
+  vi.mocked(machineService.inspectBslImport).mockResolvedValue(draft);
+  vi.mocked(machineService.readBslFromBoard).mockResolvedValue({ ...draft, warnings: ['New board draft'] });
+  show({ import_supported: true, board_read_supported: true, parameter_roots: [{ dir: 'saved', sources: [] }] });
+  await screen.findByTestId('bsl-setup-values');
+  expect(machineService.readBslFromBoard).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Read from the laser' }));
+  await screen.findByText('New board draft');
+  expect(machineService.applyBslImport).not.toHaveBeenCalled();
+});
+
+it('backs up to a new folder without applying a profile or losing the draft', async () => {
+  vi.mocked(machineService.readBslFromBoard).mockResolvedValue({
+    ...draft, area: { red: { profile: { offset_x_mm: 0, offset_y_mm: 0.1, galvo_size_mm: 185, work_area_mm: 170,
+      rotation_deg: 0, reverse_x: false, reverse_y: true, swap_xy: false, grid_sha256: 'abcd1234' } } },
+  });
+  vi.mocked(machineService.backupBslBoard).mockResolvedValue('folder/backup-example');
+  show({ ...nothing, board_read_supported: true });
+  await screen.findByTestId('bsl-setup-values');
+  expect(screen.getByTestId('bsl-parameters').textContent).toContain('0 / 0.1 mm');
+  fireEvent.click(screen.getByRole('button', { name: /Back up settings from the laser/ }));
+  await screen.findByText(/folder\/backup-example/);
+  expect(machineService.backupBslBoard).toHaveBeenCalledExactlyOnceWith(undefined);
+  expect(screen.getByTestId('bsl-setup-values')).toBeTruthy();
+  expect(machineService.applyBslImport).not.toHaveBeenCalled();
 });

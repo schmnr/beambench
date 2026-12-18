@@ -42,6 +42,7 @@ const localMachineCommands = new Set([
   'set_work_origin',
   'check_bsl_stop',
   'read_bsl_inputs',
+  'backup_bsl_board',
   'observe_bsl_cover',
   'read_bsl_axes',
   'start_job',

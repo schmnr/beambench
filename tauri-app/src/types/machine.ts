@@ -436,6 +436,11 @@ export interface BslFocusReference {
 
 /** One source's lens settings in a draft. Only whether it has a lens map is read here. */
 export interface BslAreaSourceDraft {
+  profile?: {
+    work_area_mm: number; galvo_size_mm: number; rotation_deg: number;
+    offset_x_mm: number; offset_y_mm: number; reverse_x: boolean; reverse_y: boolean;
+    swap_xy: boolean; grid_sha256: string;
+  };
   lens_map?: unknown;
 }
 

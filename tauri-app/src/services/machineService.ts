@@ -166,6 +166,10 @@ export const machineService = {
   },
 
   /** Read the connected laser's own settings from the laser into a draft. Nothing is saved. */
+  async backupBslBoard(usbPath?: string): Promise<string | null> {
+    return invoke<string | null>('backup_bsl_board', { usbPath });
+  },
+
   async readBslFromBoard(usbPath?: string): Promise<BslSetupDraft> {
     return invoke<BslSetupDraft>('read_bsl_from_board', { usbPath });
   },
@@ -201,7 +205,7 @@ export const machineService = {
     return invoke<boolean>('bsl_work_light_configured');
   },
 
-  async setBslWorkLight(level: 'on' | 'off'): Promise<void> {
+  async setBslWorkLight(level: 'on' | 'off' | `level${number}`): Promise<void> {
     return invoke<void>('set_bsl_work_light', { level });
   },
 

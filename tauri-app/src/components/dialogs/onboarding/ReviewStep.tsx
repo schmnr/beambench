@@ -1,3 +1,4 @@
+import { PrivateArchive } from './PrivateArchive';
 import { PresetMatches, type SetupHandler } from '../../machine/PresetMatches';
 import { ReportQuestion } from './ReportQuestion';
 import { TextArea } from '../../shared/TextArea';
@@ -251,6 +252,7 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
         <pre className="max-h-48 overflow-auto text-hint">{JSON.stringify(findings, null, 2)}</pre>
       </details>}
       {!completed && <p>{t('dialog.onboarding.evidence.candidateMissing')}</p>}
+      <PrivateArchive disabled={!!busyAction || saving} />
       {!galvoReview && controls}
       {!galvoReview && triage && (triage.diff.usb_devices.length === 1 || triage.probe_transcript.some(s => s.reply_hex)) &&
         <div className="space-y-2">

@@ -1,18 +1,23 @@
+import { Button } from '../shared/Button';
+import { Select } from '../shared/Select';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 
+const brightness = [8, 9, 10, 20, 21, 22, 23, 30, 40, 50, 60, 70, 80] as const;
+type Level = 'on' | 'off' | `level${number}`;
 const levels = ['on', 'off'] as const;
 
 /**
  * On and off for the laser's own camera work light. The machine does not report its state.
  * It is switched on the laser's connection, so it shows once a galvo laser is connected.
  */
-export function BslWorkLight({ connected, ready }: { connected: boolean; ready: boolean }) {
+export function BslWorkLight({ connected, ready, adjustable }: { adjustable?: boolean; connected: boolean; ready: boolean }) {
   const { t } = useTranslation();
   const [usb, setUsb] = useState(false);
-  const [light, setLight] = useState<'on' | 'off' | null>(null);
+  const [light, setLight] = useState<Level | null>(null);
+  const [choice, choose] = useState(23);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -25,14 +30,15 @@ export function BslWorkLight({ connected, ready }: { connected: boolean; ready: 
     return () => { current = false; };
   }, []);
 
-  async function change(level: 'on' | 'off') {
-    if (pending) return;
+  async function change(level: Level) {
+    if (pending || !ready || !connected) return;
     setPending(true);
     setError('');
     setLight(null);
     try {
       await machineService.setBslWorkLight(level);
-      setLight(level);
+      setLight(level === 'off' ? 'off' : 'on');
+      if (level === 'on') choose(23);
     } catch (e) {
       setError(localizeBackendMessage(backendErrorMessage(e)));
     } finally {
@@ -53,6 +59,14 @@ export function BslWorkLight({ connected, ready }: { connected: boolean; ready: 
           {t(level === 'on' ? 'common.on' : 'common.off')}
         </button>)}
       </span>
+      {adjustable && <div className="clear-both flex items-center gap-2 pt-1">
+        <div className="min-w-0 grow">
+          <Select label={t('dialog.adjust_image.brightness')} disabled={pending || !ready}
+            value={String(choice)} onChange={value => choose(Number(value))}
+            options={brightness.map(n => ({ value: String(n), label: String(n) }))} />
+        </div>
+        <Button disabled={pending || !ready} onClick={() => void change(`level${choice}`)}>{t('common.apply')}</Button>
+      </div>}
     </fieldset>
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
   </div>;
