@@ -1084,6 +1084,13 @@ fn build_machine_diagnostics(
     let port = port_name
         .as_deref()
         .and_then(|active| ports.iter().find(|port| port.name == active));
+    let active_port_baud_rate = connection_events
+        .iter()
+        .rev()
+        .find(|event| {
+            event.baud_rate.is_some() && (port_name.is_none() || event.port_name == port_name)
+        })
+        .and_then(|event| event.baud_rate);
     let state = session_state_to_diagnostic(session.session_state());
     let status = session.machine_status();
     let controller_settings = session.controller_settings().unwrap_or_default();
@@ -1133,7 +1140,7 @@ fn build_machine_diagnostics(
             .load(std::sync::atomic::Ordering::Acquire),
         firmware_version,
         baud_rate: (session.transport_kind() == beambench_common::machine::TransportKind::Serial)
-            .then_some(profile_baud_rate)
+            .then(|| active_port_baud_rate.or(profile_baud_rate))
             .flatten(),
         port_name,
         port_vendor_id: port.and_then(|port| port.vendor_id.clone()),
@@ -3869,5 +3876,30 @@ mod tests {
         for entry in transport.bundle.recent_logs {
             serde_json::from_str::<serde_json::Value>(&entry.message).unwrap();
         }
+    }
+
+    #[test]
+    fn connected_serial_diagnostics_use_connection_event_baud_rate_without_active_profile() {
+        let ctx = ServiceContext::with_settings(beambench_core::AppSettings::default());
+        let mut transport = beambench_serial::MockSerialTransport::new("COM3");
+        transport.enqueue_response("Grbl 1.1h ['$' for help]");
+        let mut session = beambench_grbl::GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.poll().unwrap();
+        session.mark_ready().unwrap();
+        *ctx.session.lock().unwrap() =
+            Some(crate::runtime::MachineSessionHandle::Grbl(session.into()));
+        ctx.push_connection_event(
+            "connected",
+            Some("COM3".to_owned()),
+            Some(115_200),
+            Some("Controller handshake succeeded".to_owned()),
+            None,
+        );
+
+        let snapshot = get_connection_diagnostics(&ctx).unwrap();
+        assert!(snapshot.machine.connected);
+        assert_eq!(snapshot.machine.port_name.as_deref(), Some("COM3"));
+        assert_eq!(snapshot.machine.baud_rate, Some(115_200));
     }
 }

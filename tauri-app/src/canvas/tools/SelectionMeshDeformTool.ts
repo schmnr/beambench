@@ -5,6 +5,7 @@ import { worldToScreen } from '../ViewportTransform';
 import { computeVisualBoundsWorld } from '../alignment';
 import { vectorService } from '../../services/vectorService';
 import { useNotificationStore } from '../../stores/notificationStore';
+import { backendErrorMessage, wrapBackendError } from '../../i18n/errors';
 import { usePreviewStore } from '../../stores/previewStore';
 import { getDocumentGeneration, useProjectStore } from '../../stores/projectStore';
 import { useUndoStore } from '../../stores/undoStore';
@@ -466,7 +467,7 @@ export class SelectionMeshDeformTool implements CanvasTool {
     } catch (error) {
       if (documentGeneration !== getDocumentGeneration()
         || projectId !== useProjectStore.getState().project?.metadata.project_id) return;
-      const message = String(error);
+      const message = wrapBackendError(backendErrorMessage(error));
       if (generation === this.generation) {
         this.livePreviewActive = false;
         this.applying = false;

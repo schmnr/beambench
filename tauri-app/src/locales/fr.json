@@ -4467,6 +4467,7 @@
     "focus_step_too_far": "La mise au point se déplacerait de plus de 10 mm au total. Utilisez un pas de mise au point plus petit ou moins de passes globales.",
     "focus_lift_failed": "L’élévateur de mise au point n’a pas terminé son déplacement, le travail a donc été arrêté. Le laser est éteint.",
     "machine_zero_requires_home": "Effectuez d’abord la prise d’origine pour revenir à la position XY de référence.",
+    "absolute_move_requires_home": "Effectuez d’abord la prise d’origine pour déplacer le laser vers une position absolue, ou passez à Position actuelle ou Origine utilisateur.",
     "serial_port_unavailable": "Impossible d’ouvrir {port}. Une autre application utilise peut-être ce port, ou le contrôleur a été déconnecté. Fermez les autres logiciels laser ou série, reconnectez le contrôleur, puis réessayez.",
     "lihuiyu_incompatible_windows_driver": "Ce contrôleur Lihuiyu utilise un pilote USB Windows incompatible. Beam Bench nécessite WinUSB pour l’appareil 1a86:5512. Changez le pilote, reconnectez le contrôleur, puis actualisez la liste USB. Le changement de pilote peut empêcher le logiciel du fabricant d’utiliser le contrôleur jusqu’à la restauration du pilote d’origine.",
     "galvo_first_use_acknowledgement_required": "Lisez et acceptez l'avertissement de première utilisation de cette carte galvo avant de connecter.",

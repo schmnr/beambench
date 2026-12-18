@@ -172,7 +172,7 @@ describe('wrapBackendError', () => {
     ).toBe(i18n.t('errors.project_invalid_value'));
   });
 
-  it('translates the machine-zero homing gate into a direct instruction', () => {
+  it('translates the machine-zero and absolute-move homing gates into direct instructions', () => {
     expect(
       wrapBackendError('[machine_zero_requires_home] Home the machine again to establish a verified return position'),
     ).toBe('Home the machine first to return to homed XY.');
@@ -185,6 +185,12 @@ describe('wrapBackendError', () => {
     expect(
       wrapBackendError('Operation failed: Error: [machine_zero_requires_home] Machine-zero moves require homing in the current session first'),
     ).toBe('Home the machine first to return to homed XY.');
+    expect(
+      wrapBackendError('[absolute_move_requires_home] Absolute machine-coordinate moves require homing in the current session first'),
+    ).toBe('Home the machine first to move to an absolute position, or switch Start From to Current Position or User Origin.');
+    expect(
+      wrapBackendError('Error: [absolute_move_requires_home] Absolute machine-coordinate moves require homing in the current session first'),
+    ).toBe('Home the machine first to move to an absolute position, or switch Start From to Current Position or User Origin.');
   });
 
   it('keeps unknown backend errors wrapped with their original detail', () => {
@@ -375,6 +381,7 @@ const REPORTED_MESSAGE_CODES = [
   'image_layer_images_only',
   'images_need_image_layer',
   'machine_zero_requires_home',
+  'absolute_move_requires_home',
   'user_origin_not_set',
   'current_position_unavailable',
   'frame_trace_too_many_shapes',
@@ -443,7 +450,8 @@ describe('instructions and faults', () => {
       '[no_active_machine_profile] No active machine profile',
       '[image_layer_images_only] Image layers hold only raster objects',
       '[images_need_image_layer] Raster objects can only live on image layers',
-      '[machine_zero_requires_home] Machine-zero moves require homing in the current session first',
+      '[machine_zero_requires_home] Home the machine again to establish a verified return position',
+      '[absolute_move_requires_home] Absolute machine-coordinate moves require homing in the current session first',
       '[user_origin_not_set] User Origin is selected, but no user origin has been set.',
       '[current_position_unavailable] Current Position requires a connected machine with a reported work position.',
       '[machine_not_idle] Jog requires an idle machine. Current run state is Jog.',

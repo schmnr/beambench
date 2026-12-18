@@ -4459,6 +4459,7 @@
     "focus_step_too_far": "Tarkennus siirtyisi yhteensä yli 10 mm. Käytä pienempää tarkennusaskelta tai vähemmän yleisiä ajoja.",
     "focus_lift_failed": "Tarkennusnosto ei saanut liikettään valmiiksi, joten työ pysäytettiin. Laser on pois päältä.",
     "machine_zero_requires_home": "Suorita ensin kotiajo, jotta voit palata XY-kotiasemaan.",
+    "absolute_move_requires_home": "Suorita ensin kotiajo siirtyäksesi absoluuttiseen sijaintiin, tai vaihda asetukseksi Nykyinen sijainti tai Käyttäjän origo.",
     "serial_port_unavailable": "Porttia {port} ei voitu avata. Toinen sovellus saattaa käyttää porttia, tai ohjaimen yhteys on voinut katketa. Sulje muut laser- tai sarjaporttiohjelmat, liitä ohjain uudelleen ja yritä uudelleen.",
     "lihuiyu_incompatible_windows_driver": "Tämä Lihuiyu-ohjain käyttää yhteensopimatonta Windowsin USB-ajuria. Beam Bench tarvitsee WinUSB-ajurin laitteelle 1a86:5512. Vaihda ajuri, liitä ohjain uudelleen ja päivitä sitten USB-luettelo. Ajurin vaihtaminen voi estää valmistajan ohjelmistoa käyttämästä ohjainta, kunnes alkuperäinen ajuri palautetaan.",
     "galvo_first_use_acknowledgement_required": "Lue ja hyväksy tämän galvokortin ensikäytön varoitus ennen yhdistämistä.",

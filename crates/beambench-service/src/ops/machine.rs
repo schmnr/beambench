@@ -8769,20 +8769,20 @@ pub fn move_laser_to_machine(ctx: &ServiceContext, input: MoveLaserInput) -> Ser
             "Machine-coordinate positioning is disabled while rotary mode is active",
         ));
     }
-    validate_optional_z(&profile, input.z, "Machine-zero move")?;
+    validate_optional_z(&profile, input.z, "Absolute machine move")?;
     if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
         return Err(ServiceError::invalid_state(
-            "[machine_zero_requires_home] Machine-zero moves require homing in the current session first",
+            "[absolute_move_requires_home] Absolute machine-coordinate moves require homing in the current session first",
         ));
     }
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let session = session_lock
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
-    require_idle_ready_for_motion(session, "Machine-zero move")?;
+    require_idle_ready_for_motion(session, "Absolute machine move")?;
     let MachineSessionHandle::Grbl(session) = session else {
         return Err(ServiceError::invalid_state(
-            "Machine-zero moves are only supported on GCode/GRBL controllers",
+            "Absolute machine-coordinate moves are only supported on GCode/GRBL controllers",
         ));
     };
     session
@@ -10637,8 +10637,19 @@ pub(crate) mod tests {
     #[test]
     fn a_move_to_machine_zero_before_homing_is_refused_with_a_stable_code() {
         let (ctx, _transport) = ready_grbl_context(MachineProfile::default());
+        let mut project = frame_project();
+        project.start_from = StartFromMode::AbsoluteCoords;
+        *ctx.project.lock().unwrap() = Some(project);
 
-        let error = move_laser_to_machine(
+        let return_error = return_to_homed_xy(&ctx, 1000.0).unwrap_err();
+        assert!(
+            return_error
+                .message
+                .starts_with("[machine_zero_requires_home] "),
+            "{return_error}"
+        );
+
+        let machine_move_error = move_laser_to_machine(
             &ctx,
             MoveLaserInput {
                 x: 10.0,
@@ -10648,10 +10659,28 @@ pub(crate) mod tests {
             },
         )
         .unwrap_err();
-
         assert!(
-            error.message.starts_with("[machine_zero_requires_home] "),
-            "{error}"
+            machine_move_error
+                .message
+                .starts_with("[absolute_move_requires_home] "),
+            "{machine_move_error}"
+        );
+
+        let project_point_error = move_laser_to_project_point(
+            &ctx,
+            MoveLaserInput {
+                x: 10.0,
+                y: 10.0,
+                z: None,
+                feed_rate: 1000.0,
+            },
+        )
+        .unwrap_err();
+        assert!(
+            project_point_error
+                .message
+                .starts_with("[absolute_move_requires_home] "),
+            "{project_point_error}"
         );
     }
 

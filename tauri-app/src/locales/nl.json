@@ -4459,6 +4459,7 @@
     "focus_step_too_far": "De focus zou in totaal meer dan 10 mm verplaatsen. Gebruik een kleinere focusstap of minder globale passages.",
     "focus_lift_failed": "De focuslift heeft zijn beweging niet afgemaakt, dus de taak is gestopt. De laser is uit.",
     "machine_zero_requires_home": "Voer eerst een referentierit uit om terug te keren naar de XY-referentiepositie.",
+    "absolute_move_requires_home": "Voer eerst een referentierit uit om naar een absolute positie te bewegen, of schakel Begin vanaf over op Huidige positie of Oorsprong van gebruiker.",
     "serial_port_unavailable": "{port} kon niet worden geopend. Misschien gebruikt een andere toepassing deze poort, of is de controller losgekoppeld. Sluit andere laser- of seriële software, sluit de controller opnieuw aan en probeer het nogmaals.",
     "lihuiyu_incompatible_windows_driver": "Deze Lihuiyu-controller gebruikt een niet-compatibel Windows-USB-stuurprogramma. Beam Bench heeft WinUSB nodig voor apparaat 1a86:5512. Wijzig het stuurprogramma, sluit de controller opnieuw aan en vernieuw daarna de USB-lijst. Na het wijzigen van het stuurprogramma kan de software van de fabrikant de controller mogelijk niet meer gebruiken totdat het oorspronkelijke stuurprogramma is hersteld.",
     "galvo_first_use_acknowledgement_required": "Lees en accepteer de waarschuwing voor eerste gebruik van deze galvokaart voordat u verbindt.",

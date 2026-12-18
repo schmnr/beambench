@@ -2,9 +2,15 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { MACHINE_PROFILES_OPEN_EVENT } from '../../feedbackEvents';
+import { useMachineStore } from '../../stores/machineStore';
 import { Toast } from './Toast';
 
-afterEach(cleanup);
+const initialMachineState = useMachineStore.getState();
+
+afterEach(() => {
+  cleanup();
+  useMachineStore.setState(initialMachineState, true);
+});
 
 describe('missing profile recovery', () => {
   const notification = () => ({
@@ -70,6 +76,76 @@ describe('report button', () => {
       />,
     );
     expect(reportButton()).toBeNull();
+  });
+});
+
+describe('homing recovery action', () => {
+  const readyHomingMachine = (home = vi.fn().mockResolvedValue(undefined)) => {
+    useMachineStore.setState({
+      sessionState: 'ready',
+      machineStatus: {
+        run_state: 'idle',
+        machine_position: { x: 0, y: 0, z: 0 },
+        work_position: { x: 0, y: 0, z: 0 },
+      } as never,
+      capabilities: {
+        can_home: true,
+        can_jog: true,
+        can_jog_continuous: true,
+        can_unlock: true,
+        can_manual_fire: true,
+        reports_absolute_position: true,
+      } as never,
+      jobProgress: null,
+      profiles: [],
+      activeProfileId: null,
+      home,
+    });
+    return home;
+  };
+
+  it('offers a Home button on absolute-move homing instructions and starts homing on click', () => {
+    const home = readyHomingMachine();
+    const onDismiss = vi.fn();
+    render(
+      <Toast
+        notification={{
+          id: 'abs-home',
+          message: i18n.t('errors.absolute_move_requires_home'),
+          type: 'error',
+          createdAt: Date.now(),
+          reportable: false,
+        }}
+        onDismiss={onDismiss}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: i18n.t('notifications.report') })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('panels.machine.jog.home') }));
+    expect(home).toHaveBeenCalledOnce();
+    expect(onDismiss).toHaveBeenCalledWith('abs-home');
+  });
+
+  it('hides the Home button when homing is unavailable or rotary mode is active', () => {
+    readyHomingMachine();
+    useMachineStore.setState({
+      profiles: [{ id: 'p1', rotary_enabled: true } as never],
+      activeProfileId: 'p1',
+    });
+    render(
+      <Toast
+        notification={{
+          id: 'rotary-home',
+          message: i18n.t('errors.absolute_move_requires_home'),
+          type: 'error',
+          createdAt: Date.now(),
+          reportable: false,
+        }}
+        onDismiss={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: i18n.t('panels.machine.jog.home') })).toBeNull();
   });
 });
 

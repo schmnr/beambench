@@ -3,6 +3,9 @@ import { LaserPositionTool } from '../LaserPositionTool';
 import type { CanvasMouseEvent, ToolContext } from '../types';
 import type { ViewportParams } from '../../ViewportTransform';
 import { useNotificationStore } from '../../../stores/notificationStore';
+import i18n from '../../../i18n';
+
+const initialNotificationState = useNotificationStore.getState();
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -87,6 +90,7 @@ describe('LaserPositionTool', () => {
 
   beforeEach(() => {
     tool = new LaserPositionTool();
+    useNotificationStore.setState(initialNotificationState, true);
     vi.clearAllMocks();
   });
 
@@ -116,8 +120,27 @@ describe('LaserPositionTool', () => {
     tool.onMouseDown(makeMouseEvent({ worldX: 50, worldY: 75 }), makeToolContext({ setStatusMessage }));
 
     await vi.waitFor(() => {
-      expect(setStatusMessage).toHaveBeenCalledWith('Error: move failed');
-      expect(push).toHaveBeenCalledWith('Error: move failed', 'error');
+      expect(setStatusMessage).toHaveBeenCalledWith('Operation failed: move failed');
+      expect(push).toHaveBeenCalledWith('Operation failed: move failed', 'error');
+    });
+  });
+
+  it('localizes homing instructions and marks them non-reportable', async () => {
+    const { invoke } = await import('@tauri-apps/api/core');
+    vi.mocked(invoke).mockRejectedValueOnce(
+      '[absolute_move_requires_home] Absolute machine-coordinate moves require homing in the current session first',
+    );
+
+    const setStatusMessage = vi.fn();
+    tool.onMouseDown(makeMouseEvent({ worldX: 50, worldY: 75 }), makeToolContext({ setStatusMessage }));
+
+    const expected = i18n.t('errors.absolute_move_requires_home');
+    await vi.waitFor(() => {
+      expect(setStatusMessage).toHaveBeenCalledWith(expected);
+      const notifications = useNotificationStore.getState().notifications;
+      expect(notifications).toHaveLength(1);
+      expect(notifications[0].message).toBe(expected);
+      expect(notifications[0].reportable).toBe(false);
     });
   });
 

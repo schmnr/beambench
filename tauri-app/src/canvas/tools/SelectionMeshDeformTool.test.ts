@@ -3,6 +3,7 @@ import { WarpTool } from './SelectionMeshDeformTool';
 import type { CanvasMouseEvent, ToolContext } from './types';
 import { vectorService } from '../../services/vectorService';
 import { useProjectStore } from '../../stores/projectStore';
+import { useNotificationStore } from '../../stores/notificationStore';
 import { useUndoStore } from '../../stores/undoStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { ViewportParams } from '../ViewportTransform';
@@ -16,6 +17,7 @@ vi.mock('../../services/vectorService', () => ({
 }));
 
 const initialProjectState = useProjectStore.getState();
+const initialNotificationState = useNotificationStore.getState();
 const initialUndoState = useUndoStore.getState();
 const initialUiState = useUiStore.getState();
 
@@ -82,6 +84,7 @@ async function flushToolPromises(): Promise<void> {
 afterEach(() => {
   vi.restoreAllMocks();
   useProjectStore.setState(initialProjectState, true);
+  useNotificationStore.setState(initialNotificationState, true);
   useUndoStore.setState(initialUndoState, true);
   useUiStore.setState(initialUiState, true);
 });
@@ -463,4 +466,33 @@ it('an old warp cannot overwrite matching object ids in another document', async
   expect(useProjectStore.getState().project?.objects[0].bounds).toEqual(
     newer.bounds,
   );
+});
+
+it('localizes backend errors and keeps instruction codes non-reportable', async () => {
+  const ctx = makeToolContext();
+  useProjectStore.setState({
+    project: makeProject({ objects: ctx.objects }),
+    selectedObjectIds: ['obj'],
+  });
+  useUiStore.setState({ meshDeformMode: 'warp' });
+  useNotificationStore.setState({ notifications: [] });
+  vi.mocked(vectorService.meshDeformSelection).mockRejectedValueOnce(
+    '[object_not_vector] Object is not a vector type',
+  );
+
+  const tool = new WarpTool();
+  const start = makeMouseEvent({ screenX: 420, screenY: 300, snappedX: 10 });
+  const end = makeMouseEvent({ screenX: 440, screenY: 300, snappedX: 20 });
+  tool.onMouseMove(makeMouseEvent(), ctx);
+  tool.onMouseDown(start, ctx);
+  tool.onMouseMove(end, ctx);
+  tool.onMouseUp(end, ctx);
+  await flushToolPromises();
+  await flushToolPromises();
+
+  const notifications = useNotificationStore.getState().notifications;
+  expect(notifications).toHaveLength(1);
+  expect(notifications[0].message).not.toContain('[object_not_vector]');
+  expect(notifications[0].reportable).toBe(false);
+  expect(ctx.setStatusMessage).toHaveBeenCalledWith(notifications[0].message);
 });

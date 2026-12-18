@@ -2,6 +2,7 @@ import type { FC } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Notification, NotificationType } from '../../stores/notificationStore';
 import { MACHINE_PROFILES_OPEN_EVENT, openFeedbackReport } from '../../feedbackEvents';
+import { useMachineStore } from '../../stores/machineStore';
 import { useUiStore } from '../../stores/uiStore';
 import { CircleCheck, CircleX, Info, TriangleAlert, X } from '../../icons';
 import { Button } from './Button';
@@ -40,6 +41,32 @@ export function Toast({
   const isConnectionError =
     notification.type === 'error' &&
     /\b(connect|connection|serial|port|grbl|baud|usb)\b/i.test(notification.message);
+  const needsHomeAction =
+    !notification.actionLabel &&
+    !notification.onAction &&
+    (notification.type === 'error' || notification.type === 'warning') &&
+    (notification.message === t('errors.absolute_move_requires_home') ||
+      notification.message === t('errors.machine_zero_requires_home'));
+  const homingAllowed = useMachineStore((s) => {
+    if (!needsHomeAction) return false;
+    const profiles = Array.isArray(s.profiles) ? s.profiles : [];
+    const activeProfile =
+      profiles.find((profile) => profile.id === s.activeProfileId) ?? profiles[0];
+    const runState = s.machineStatus?.run_state;
+    const jobState = s.jobProgress?.state;
+    const jobActive =
+      jobState === 'preparing' ||
+      jobState === 'ready_to_run' ||
+      jobState === 'running' ||
+      jobState === 'paused';
+    return (
+      s.capabilities?.can_home === true &&
+      !jobActive &&
+      activeProfile?.rotary_enabled !== true &&
+      ((s.sessionState === 'ready' && runState === 'idle') ||
+        (s.sessionState === 'alarm' && runState === 'alarm'))
+    );
+  });
 
   const StatusIcon = ICONS[notification.type];
 
@@ -68,6 +95,15 @@ export function Toast({
           }}
         >
           {t('dialog.machine_profile.title')}
+        </Button>
+      ) : needsHomeAction && homingAllowed ? (
+        <Button
+          onClick={() => {
+            void useMachineStore.getState().home();
+            onDismiss(notification.id);
+          }}
+        >
+          {t('panels.machine.jog.home')}
         </Button>
       ) : null}
       {notification.type === 'error' && notification.reportable !== false ? (

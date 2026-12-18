@@ -6,6 +6,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import i18n from '../../i18n';
+import { backendErrorMessage, wrapBackendError } from '../../i18n/errors';
 
 export class LaserPositionTool implements CanvasTool {
   name = 'laser_position';
@@ -40,7 +41,7 @@ export class LaserPositionTool implements CanvasTool {
       try {
         await machineService.moveLaserToProjectPoint(clickedPoint.x, clickedPoint.y, feedRate);
       } catch (error) {
-        const message = String(error);
+        const message = wrapBackendError(backendErrorMessage(error));
         ctx.setStatusMessage(message);
         useNotificationStore.getState().push(message, 'error');
       }
