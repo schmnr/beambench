@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Let owners add source limits, focus offsets and control behavior to the private laser support bundle, even without a recording.
+
 - Show clear, translated instructions when click-to-move or absolute
   positioning requires homing first, when controller homing is disabled
   (`$22=0`), or when relative positioning has no enabled artwork, instead of a

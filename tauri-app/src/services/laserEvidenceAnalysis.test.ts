@@ -11,6 +11,14 @@ const e: Evidence = { transport: 'serial', connect: { share: [], source: 'hexLog
 const before = JSON.stringify(driverBundle(e, d, null, false, ['connect']));
 
 describe('driver review', () => {
+  it('keeps reported specifications in the private bundle even without recordings', () => {
+    const data = { ownerSpecs: { pulseLimits: '  Example limit  ', focusOffsets: ' ', extra: 'secret' } };
+    const bundle = driverBundle(data, d, null, false, []);
+    expect(bundle.ownerReported).toEqual({ pulseLimits: 'Example limit' });
+    expect(bundle.recordings).toEqual([]);
+    expect(JSON.stringify(supportReport(data, null, false))).not.toContain('Example limit');
+    expect(JSON.stringify(driverBundle({}, d, null, false, []))).not.toContain('ownerReported');
+  });
   it('groups repeated traffic and measures adjacent response timing', () => {
     const report = plan(e,d,null,'serial');
     expect(report.traces[0].adjacentPairs).toEqual([{ sentIndex: 0, replyIndex: 1, count: 2, minUs: 1000, maxUs: 3000 }]);

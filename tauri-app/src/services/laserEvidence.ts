@@ -17,7 +17,20 @@ export type Mode = 'serial' | 'network' | 'file' | 'bluetooth';
 export type Attachment = {
   source: 'usbpcap' | 'csv' | 'hexLog' | 'fileData' | 'lanData' | Mode; trace: Trace; share: number[];
 };
+export const specFields = ['sourceRatings', 'pulseLimits', 'focusOffsets', 'auxControls', 'portAssignments', 'axisCalibration', 'sourceSwitch', 'delayModes', 'stopRecovery'] as const;
+export type OwnerSpecs = Partial<Record<typeof specFields[number], string>>;
+
+export function ownerSpecs(values?: OwnerSpecs): OwnerSpecs | undefined {
+  const result: OwnerSpecs = {};
+  for (const key of specFields) {
+    const value = values?.[key]?.trim();
+    if (value) result[key] = value.slice(0, 600);
+  }
+  return Object.keys(result).length ? result : undefined;
+}
+
 export type Evidence = {
+  ownerSpecs?: OwnerSpecs;
   sessions?: import('./laserEvidenceSessions').Session[];
   projects?: import('./laserEvidenceSessions').ProjectSample[];
   unknown?: boolean;

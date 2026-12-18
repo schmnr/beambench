@@ -1,3 +1,4 @@
+import { ownerSpecs } from './laserEvidence';
 import { discovery } from './laserEvidenceDashboard';
 import { cleanSetting } from './laserEvidenceSweep';
 import { emissionStudy } from './laserEvidenceEmission';
@@ -201,6 +202,7 @@ export function driverBundle(e: Evidence, d: OnboardingDossierInput, triage: Onb
   const development={...findings,discovery:discovery(inputs,findings,e.configuration,transport,device?{vendor:device.vendor_id,product:device.product_id}:undefined,e.unknown)};
   return {
     development,
+    ownerReported: ownerSpecs(e.ownerSpecs),
     schema: 'beam-bench-transfers-v1', transport,
     analysis: plan(e, d, triage, transport, include),
     coverage:coverage({...e,idle:include.includes('idle')?e.idle:undefined,connect:include.includes('connect')?e.connect:undefined},d,transport),

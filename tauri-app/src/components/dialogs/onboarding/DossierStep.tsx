@@ -1,5 +1,6 @@
 import { PresetMatches, type SetupHandler } from '../../machine/PresetMatches';
 import { ReportQuestion } from './ReportQuestion';
+import { specFields } from '../../../services/laserEvidence';
 import { EvidencePanel } from './EvidencePanel';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +25,8 @@ const PERIPHERAL_KEYS: ReadonlyArray<keyof OnboardingPeripherals> = [
 export function DossierStep({ setup }: { setup?: SetupHandler }) {
   const { t } = useTranslation();
   const dossier = useReportDossier();
+  const specs = useOnboardingStore(s => s.evidence.ownerSpecs);
+  const updateEvidence = useOnboardingStore(s => s.updateEvidence);
   const hasEvidence = useOnboardingStore((s) => !!(s.evidence.configuration?.length || s.evidence.connect?.trace.frames ||
     s.evidence.idle?.trace.frames || s.evidence.supplements?.length || s.evidence.trials?.length));
   const advanced = useOnboardingStore(s => s.advancedCapture || !!s.evidence.request);
@@ -206,6 +209,21 @@ export function DossierStep({ setup }: { setup?: SetupHandler }) {
         onChange={(value) => updateDossier({ notes: value })}
         placeholder={t('dialog.onboarding.field_notes_placeholder')}
       />
+
+      {!galvoReview && (
+        <details>
+          <summary className="cursor-pointer">{t('dialog.onboarding.evidence.ownerSpecs')}</summary>
+          <p className="my-2 text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.specHint')}</p>
+          {specFields.map(key => (
+            <label key={key} className="mb-2 block">
+              {t('dialog.onboarding.evidence.' + key)}
+              <textarea className="block w-full rounded-bb-control border border-bb-border bg-bb-bg p-2"
+                rows={2} maxLength={600} disabled={busy} value={specs?.[key] ?? ''}
+                onChange={event => updateEvidence({ ownerSpecs: { ...specs, [key]: event.target.value } })} />
+            </label>
+          ))}
+        </details>
+      )}
 
       {!galvoReview && (
         <details className="space-y-2" open={advanced || hasEvidence || undefined}>

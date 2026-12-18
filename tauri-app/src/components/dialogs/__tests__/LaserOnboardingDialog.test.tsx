@@ -1114,6 +1114,28 @@ describe('LaserOnboardingDialog', () => {
     expect(approve.checked).toBe(false);
   });
 
+  it('exports owner details without a recording and clears approval when excluded', async () => {
+    useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', manual: true, evidence: {} });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Machine details (optional)'));
+    fireEvent.change(screen.getByLabelText(/Input and output ports/), { target: { value: 'Example port' } });
+    act(() => useOnboardingStore.setState({ step: 'review' }));
+    const approve = screen.getByRole('checkbox', { name: /Save this private evidence/ });
+    const include = screen.getByRole('checkbox', { name: /Machine details/ });
+    fireEvent.click(approve);
+    fireEvent.click(include);
+    expect((approve as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(include);
+    fireEvent.click(approve);
+    vi.mocked(invoke).mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole('button', { name: /Save driver bundle/ }));
+    await screen.findByText(/Saved locally/);
+    expect(invoke).toHaveBeenCalledWith('onboarding_save_payload', {
+      trace: expect.objectContaining({ ownerReported: { portAssignments: 'Example port' }, recordings: [] }),
+    });
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
   it('includes settings only in an approved private bundle and revokes consent on removal', async () => {
     useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', manual: true, evidence: { transport: 'file' } });
     vi.mocked(invoke).mockResolvedValueOnce([{ kind: 'settings', fields: { widthMm: 275 }, unresolved: [] }]);

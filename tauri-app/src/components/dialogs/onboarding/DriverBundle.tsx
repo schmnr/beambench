@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { onboardingService } from '../../../services/onboardingService';
 import { invoke } from '../../../services/invoke';
 import { driverBundle } from '../../../services/laserEvidenceFrames';
-import type { Action } from '../../../services/laserEvidence';
+import { ownerSpecs, type Action } from '../../../services/laserEvidence';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { Button } from '../../shared/Button';
 
@@ -40,17 +40,20 @@ export function useDriverBundle(disabled: boolean) {
   const available = actions.filter((a) => evidence[a]?.trace.frames?.length);
   const settings = !!evidence.configuration?.length;
   const extra = !!evidence.supplements?.length;
-  const availableData = !!(sessions || projects.length || hasTrials || available.length || settings || extra || evidence.validation || evidence.outcomes);
-  const selected = (withSessions && sessions>0) || (withProjects && !!projects.length) || (includeTrials && hasTrials) || (settings && config) || (extra && samples) || available.some((a) => include.includes(a))
+  const hasSpecs = !!ownerSpecs(evidence.ownerSpecs);
+  const [includeSpecs, setIncludeSpecs] = useState(true);
+  const availableData = !!(hasSpecs || sessions || projects.length || hasTrials || available.length || settings || extra || evidence.validation || evidence.outcomes);
+  const selected = (hasSpecs && includeSpecs) || (withSessions && sessions>0) || (withProjects && !!projects.length) || (includeTrials && hasTrials) || (settings && config) || (extra && samples) || available.some((a) => include.includes(a))
     || !!evidence.validation || !!evidence.outcomes;
   const reset = () => { approve(false); setSaved(false); setNotice(''); };
   const bundle = useMemo(() => !availableData ? null : driverBundle({ ...evidence,
+    ownerSpecs: includeSpecs ? evidence.ownerSpecs : undefined,
     idle: include.includes('idle') ? evidence.idle : undefined,
     connect: include.includes('connect') ? evidence.connect : undefined,
     trials: includeTrials ? evidence.trials : undefined, configuration: config ? evidence.configuration : undefined,
     sessions: withSessions ? evidence.sessions : undefined, projects: withProjects ? projects : undefined,
     supplements: samples ? evidence.supplements : undefined }, dossier, triage, network, include, config ? consents : [], withProjects ? approvedProjects : []),
-    [availableData, evidence, includeTrials, config, withSessions, withProjects, projects, samples, dossier, triage, network, include, consents, approvedProjects]);
+    [availableData, evidence, includeTrials, config, withSessions, withProjects, projects, samples, dossier, triage, network, include, consents, approvedProjects, includeSpecs]);
   if (!bundle) return { controls: null, selected: null, withSessions: false, saving: false, include };
 
   const save = async () => {
@@ -78,6 +81,11 @@ export function useDriverBundle(disabled: boolean) {
     <fieldset disabled={disabled || saving} className="min-w-0 space-y-2 rounded-bb-control border border-bb-border p-3 text-label text-bb-text">
       <strong>{t('dialog.onboarding.evidence.bundle')}</strong>
       <p>{t('dialog.onboarding.evidence.bundleInfo')}</p>
+      {hasSpecs && <label className="block">
+        <input type="checkbox" checked={includeSpecs}
+          onChange={ev => { setIncludeSpecs(ev.target.checked); reset(); }} />
+        {t('dialog.onboarding.evidence.ownerSpecs')}
+      </label>}
       {available.map((action) => {
         const trace = evidence[action]!.trace;
         return <label className="block" key={action}>
