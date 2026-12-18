@@ -5,6 +5,7 @@ import { addFiles, type ArchiveItem, type FileKind } from '../../../services/las
 import { ownerSpecs, specFields, type OwnerSpecs } from '../../../services/laserEvidence';
 import { observations } from '../../../services/laserEvidenceSessions';
 import { useOnboardingStore, useReportDossier } from '../../../stores/onboardingStore';
+import { Select } from '../../shared/Select';
 import { Button } from '../../shared/Button';
 
 const identityFields = ['controller', 'firmware', 'software'] as const;
@@ -98,17 +99,15 @@ export function PrivateArchive({ disabled }: { disabled: boolean }) {
           {!file.role && <p className="break-all">{names[file.sha256]}</p>}
           <code className="block break-all text-hint">{file.sha256}</code>
           {file.stats && <>
-            <label className="block">{t('dialog.onboarding.evidence.sessionObserved')}
-              <select className="block w-full bg-bb-bg" value={file.event} onChange={ev => patch({ event: ev.target.value })}>
-                {events.map(k => <option value={k} key={k}>{label(k)}</option>)}
-              </select>
-            </label>
-            {!!projects.length && <label className="block">{t('dialog.onboarding.evidence.linkProject')}
-              <select className="block w-full bg-bb-bg" value={file.projectHash} onChange={ev => patch({ projectHash: ev.target.value })}>
-                <option value="">{t('dialog.onboarding.evidence.log_unspecified')}</option>
-                {projects.map(p => <option key={p.sha256} value={p.sha256}>{names[p.sha256]} · {p.sha256.slice(0, 12)}</option>)}
-              </select>
-            </label>}
+            <Select label={t('dialog.onboarding.evidence.sessionObserved')} value={file.event}
+              options={events.map(k => ({ value: k, label: label(k) }))}
+              onChange={event => patch({ event })} />
+            {!!projects.length && <Select label={t('dialog.onboarding.evidence.linkProject')} value={file.projectHash}
+              options={[
+                { value: '', label: t('dialog.onboarding.evidence.log_unspecified') },
+                ...projects.map(p => ({ value: p.sha256, label: names[p.sha256] + ' · ' + p.sha256.slice(0, 12) })),
+              ]}
+              onChange={projectHash => patch({ projectHash })} />}
           </>}
           <label className="block">{t('dialog.onboarding.field_notes')}
             <textarea className="block w-full bg-bb-bg" rows={2} value={file.notes} maxLength={600}
