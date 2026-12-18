@@ -1,3 +1,4 @@
+import { BslCalibration } from './BslCalibration';
 import { fitNinePoints } from '../../services/bslAlignment';
 import { useState } from 'react';
 import { useMachineStore } from '../../stores/machineStore';
@@ -142,6 +143,7 @@ export function BslParameters({ galvo, area, onAlign, profileId }: Props) {
         </details>}
       </section>;
     })}
+    {profileId && <BslCalibration key={profileId} profileId={profileId} galvo={galvo} />}
     {profileId && <MachineTiming profileId={profileId} timing={timing} />}
     {!profileId && timing && <section className="space-y-1 border-t border-bb-border pt-1">
       <strong>{t('panels.sub_layer_stack.galvo_timing')}</strong>

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Require an idle reply after the final BSL Stop. Passive recording analysis distinguishes ready between lists from stopped.
+
+- Adjust the framing pointer, inspect the imported autofocus table, and isolate one source of a mixed galvo project with a single undoable edit.
+
 - Back up BSL controller files, inspect advanced source parameters, adjust the camera light and archive labeled USB recordings locally.
 - Fit translation and rotation from nine measured points and save per-source lens alignment in a new local galvo profile. Review shared pen timing during setup and edit machine timing while disconnected.
 

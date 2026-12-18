@@ -1052,6 +1052,29 @@ pub async fn set_galvo_source_limits(
 }
 
 #[tauri::command]
+pub async fn set_bsl_pointer(
+    profile_id: MachineProfileId,
+    offset: [f64; 2],
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        profiles::set_bsl_pointer(&svc, profile_id, offset).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Saving pointer offset failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn bsl_height_points(profile_id: MachineProfileId) -> Result<Vec<[f64; 3]>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        bsl_setup::bsl_height_points(profile_id).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Reading height calibration failed: {e}"))?
+}
+
+#[tauri::command]
 pub async fn set_bsl_timing(
     profile_id: MachineProfileId,
     timing: beambench_core::galvo::GalvoTiming,

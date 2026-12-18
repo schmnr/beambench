@@ -358,6 +358,8 @@ export interface GalvoSourceLimitsInput {
 
 /** Galvo settings remembered on a machine profile. */
 export interface GalvoProfileSettings {
+  pointer_offset_x_mm?: number;
+  pointer_offset_y_mm?: number;
   cover_input_bit?: number | null;
   cover_alarm_high?: boolean | null;
   /** The owner turned the door check off. Absent means the check is on. */

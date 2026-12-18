@@ -144,6 +144,14 @@ export const machineService = {
     return invoke<JczUsbDeviceInfo[]>('list_jcz_usb_devices');
   },
 
+  async setBslPointer(profileId: string, offset: [number, number]): Promise<MachineProfile> {
+    return invoke<MachineProfile>('set_bsl_pointer', { profileId, offset });
+  },
+
+  async bslHeightPoints(profileId: string): Promise<[number, number, number][]> {
+    return invoke<[number, number, number][]>('bsl_height_points', { profileId });
+  },
+
   async setBslTiming(profileId: string, timing: import('../types/project').GalvoTiming): Promise<MachineProfile> {
     return invoke<MachineProfile>('set_bsl_timing', { profileId, timing });
   },

@@ -20,6 +20,18 @@ The fit corrects a uniform shift and rotation. RMS and Max show the remaining di
 
 For an imported profile, open **Advanced laser parameters** in connection settings, then **Machine profile timing** and **Timing**. Disconnect first. Save to change the default for layers without their own timing override. Retain a record of the previous values. This does not change the backup or write to the controller.
 
+## Pointer and height
+
+In the saved profile, expand **Advanced laser parameters**. **Pointer offset** stores the measured difference between the pointer and a corresponding mark in drawing axes. Use the original uncorrected measurement. Enter pointer minus mark, in mm. The total offset is limited to 5 mm by this editor. Disconnect to edit. Framing subtracts this offset and checks field bounds. Marking geometry and the correction tables are unchanged. Enter zero on both axes to remove compensation.
+
+Open **Autofocus height table** to inspect the imported camera calibration. The graph shows camera row against table height. Enter a Y pixel row for its interpolated X and table height. This does not move the lift. Table height is a calibration value, not a movement command or a measurement of available travel. The existing Focus card saves separate camera references for the sources. The table viewer cannot rebuild a factory table.
+
+## Working with two sources
+
+When a project has enabled entries for both sources, the Laser panel offers one button per source. Selecting one disables other outputs, including sub-layers, in the current project. It does not start a job. Keep a copy of the mixed project and check the enabled entries, source, focus, placement and preview for each separate job. Undo the selection to restore the original entries before selecting the second source. If you have made other edits since selection, reopen the original mixed copy instead. Do not overwrite the original with the filtered version.
+
+An interrupted run is not a completed run. A ready reply with activity 3 can occur between lists. Beam Bench waits for a separate idle state after the final Stop. Treat a missing confirmation as unresolved. Stop and a new start were tested on a simulated controller only. There is no automatic restart, no promise of resuming at the stopped position, and no verified rapid restart interval.
+
 ## Where the controls are
 
 | Task | Beam Bench | Difference to check |
@@ -27,12 +39,12 @@ For an imported profile, open **Advanced laser parameters** in connection settin
 | Area and correction | Galvo setup shows each imported field, X/Y offsets, rotation, mirror settings and correction fingerprint. | Inspect the source-specific values in the draft. No new nine-point calibration writer. |
 | Laser | Source limits in device settings. Power, frequency and pulse width in layer settings. | The inspector shows the imported source data. It does not rewrite the board's power curves or verify permitted frequency and pulse combinations. |
 | Ports | Setup shows the door input and source output. The Laser panel has board checks. | No reassignment of external start, autofocus, auxiliary or safety signals. |
-| Indicator | Framing has rectangle, hull and contour options. Camera work light has separate brightness presets and Apply on G3 profiles with a selector. | The camera lamp is separate from the positioning pointer. On uses 23. Off and thirteen measured nonzero levels are available. No new pointer calibration controls. |
+| Indicator | Framing has rectangle, hull and contour options. Camera work light has separate brightness presets and Apply on G3 profiles with a selector. | The camera lamp is separate from the positioning pointer. On uses 23. Off and thirteen measured nonzero levels are available. Pointer offset is separate from source alignment. No pointer scale or speed editor. |
 | Height | Lift and autofocus on the Laser panel use the imported calibration. | No new absolute travel, limit tests or visual height calibration routine. |
 | Timing | Machine and sub-layer timing controls include jump speed and settling, laser on/off and corner delay. | The direct BSL encoder does not apply the separate scanner mark-end field. Timing options from another controller may have a different meaning. |
 | Materials | Use Beam Bench's material library and material tests. | Attaching a factory project for analysis does not import its artwork or convert its presets. |
 | Parameter | Read from USB, inspect, back up, reopen a folder, save a local machine profile. | No board writes or factory reset. |
-| Other equipment | Existing camera, positioning and rotary features have their own controls. | Fan, purifier, slide, embossing, source changes within a job and rapid restart are not verified by this update. Keep the vendor software available for remaining tasks. |
+| Other equipment | Existing camera, positioning and rotary features have their own controls. | Fan, purifier, slide, embossing, automatic MOPA/diode switching within one job and rapid restart remain unverified. Keep the vendor software available for remaining tasks. |
 
 ## Private evidence for other machines
 

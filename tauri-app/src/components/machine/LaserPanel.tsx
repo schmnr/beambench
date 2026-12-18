@@ -1,3 +1,4 @@
+import { BslSourcePass } from './BslSourcePass';
 import { ControllerInputs, GrblPauseNotice } from './ControllerStatus';
 import { MarkingSummary } from './MarkingSummary';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
@@ -794,6 +795,8 @@ function LocalLaserPanel() {
         {/* The galvo controls in the order a job is set up: focus, where the job lands, then the machine's switches. */}
         {bslProfile?.galvo && (
           <div className="flex flex-col gap-2" data-testid="bsl-console">
+            {project && bslProfile.galvo.sources.length > 1 && <BslSourcePass project={project} profileId={bslProfile.id}
+              sources={bslProfile.galvo.sources} disabled={isJobActive || startInFlight || loading} />}
             {bslControls && focus.method === 'saved_camera_height' && (
               <BslFocusCard key={`focus-${bslProfile.id}-${bslProfile.selected_camera_id ?? ''}-${stopCount}`}
                 canCenter={focus.preparation === 'center_mirrors'}

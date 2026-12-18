@@ -724,6 +724,24 @@ fn bsl_dir(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
         .join(profile_id.to_string()))
 }
 
+/// Read the imported table for offline review. No focus reference is changed.
+pub fn bsl_height_points(profile_id: MachineProfileId) -> ServiceResult<Vec<[f64; 3]>> {
+    let path = height_table_path(profile_id)?;
+    if !path.try_exists()? {
+        return Ok(Vec::new());
+    }
+    use std::io::Read;
+    let mut text = String::new();
+    fs::File::open(path)?
+        .take(1024 * 1024 + 1)
+        .read_to_string(&mut text)?;
+    if text.len() > 1024 * 1024 {
+        return Err(ServiceError::invalid_input("Height table exceeds 1 MiB."));
+    }
+    super::camera::bsl_height::check_table(&text).map_err(ServiceError::invalid_input)?;
+    super::camera::bsl_height::parse_points(&text).map_err(ServiceError::invalid_input)
+}
+
 /// Where setup keeps a profile's autofocus height table.
 pub(crate) fn height_table_path(profile_id: MachineProfileId) -> ServiceResult<PathBuf> {
     Ok(bsl_dir(profile_id)?.join(HEIGHT_TABLE))
@@ -1546,6 +1564,36 @@ mod tests {
         let edited = apply_bsl_import(&ctx, draft, "test".into(), false).unwrap();
         assert_ne!(base.id, edited.id);
         assert_eq!(edited.galvo.unwrap().timing.jump_delay_short_us, 55);
+    }
+
+    #[test]
+    fn local_pointer_only_changes_framing_and_height_review_checks_monotonicity() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let root = tempfile::tempdir().unwrap();
+        let profile = apply_bsl_import(&ctx, draft(root.path()), "test".into(), false).unwrap();
+        let mut expected = profile.galvo.unwrap();
+        expected.pointer_offset_x_mm = 0.7;
+        expected.pointer_offset_y_mm = -0.2;
+        for offset in [[f64::NAN, 0.], [4., 4.]] {
+            assert!(super::super::profiles::set_bsl_pointer(&ctx, profile.id, offset).is_err());
+        }
+        let updated =
+            super::super::profiles::set_bsl_pointer(&ctx, profile.id, [0.7, -0.2]).unwrap();
+        assert_eq!(updated.galvo.unwrap(), expected);
+        let table = height_table_path(profile.id).unwrap();
+        fs::write(
+            &table,
+            "[HCALIB]\nPointCount=2\nPoint0=1,500,0\nPoint1=2,490,1",
+        )
+        .unwrap();
+        assert_eq!(bsl_height_points(profile.id).unwrap().len(), 2);
+        fs::write(
+            &table,
+            "[HCALIB]\nPointCount=2\nPoint0=1,500,0\nPoint1=2,500,1",
+        )
+        .unwrap();
+        assert!(bsl_height_points(profile.id).is_err());
     }
 
     #[test]

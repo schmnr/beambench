@@ -212,7 +212,11 @@ pub fn recorded_status(request: &[u8], reply: &[u8]) -> Option<&'static str> {
     if request != STATUS_REQUEST {
         return None;
     }
-    Some(match StatusReply::parse(reply).map(|s| s.list_state()) {
+    let parsed = StatusReply::parse(reply);
+    if parsed.as_ref().is_some_and(|s| s.ready && s.activity == 3) {
+        return Some("ready_between_lists");
+    }
+    Some(match parsed.map(|s| s.list_state()) {
         None => "unrecognized",
         Some(Ok(ListState::Idle)) => "idle",
         Some(Ok(ListState::Running)) => "running",
@@ -439,16 +443,22 @@ trait Controller {
 /// After an acknowledged stop the controller must report that it is idle and
 /// ready. A read that fails ends the wait: the stop is then unconfirmed.
 fn confirm_idle(controller: &mut impl Controller) -> Result<BoardStatus, String> {
-    idle_reply(controller)?.board()
+    idle_reply(controller, true)?.board()
 }
 
-fn idle_reply(controller: &mut impl Controller) -> Result<StatusReply, String> {
+// The ready bit with activity 3 also occurs between Run and the first
+// transfer. It suffices to read a counter before a shutdown list, but it
+// does not acknowledge the final Stop.
+fn idle_reply(controller: &mut impl Controller, final_stop: bool) -> Result<StatusReply, String> {
     for attempt in 0..IDLE_READS {
         if attempt > 0 {
             controller.pause(Duration::from_millis(20));
         }
         let reply = controller.status()?;
-        if reply.ready && reply.list_state() == Ok(ListState::Idle) {
+        if reply.ready
+            && reply.list_state() == Ok(ListState::Idle)
+            && (!final_stop || reply.activity != 3)
+        {
             return Ok(reply);
         }
     }
@@ -2191,6 +2201,21 @@ mod tests {
         fn pause(&mut self, time: Duration) {
             self.now += time;
         }
+    }
+
+    #[test]
+    fn between_lists_does_not_confirm_the_final_stop() {
+        let mut board = Board {
+            scripted: [status(1, 3), status(1, 1)].into(),
+            ..Board::default()
+        };
+        confirm_idle(&mut board).unwrap();
+        assert!(board.scripted.is_empty());
+        let mut stuck = Board {
+            scripted: (0..IDLE_READS).map(|_| status(1, 3)).collect(),
+            ..Board::default()
+        };
+        assert!(confirm_idle(&mut stuck).is_err());
     }
 
     #[test]

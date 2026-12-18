@@ -246,7 +246,8 @@ export type LayerBatchToggle =
   | { kind: 'all_on' }
   | { kind: 'all_off' }
   | { kind: 'invert' }
-  | { kind: 'only_this_on'; keep: string };
+  | { kind: 'only_this_on'; keep: string }
+  | { kind: 'only_galvo_source'; project_id: string; profile_id: string; source_id: string };
 
 export interface CutEntry {
   galvo?: GalvoEntrySettings | null;

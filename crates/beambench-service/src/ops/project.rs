@@ -2049,7 +2049,73 @@ fn apply_batch_toggle(current: bool, layer_id: LayerId, mode: &LayerBatchToggle)
         LayerBatchToggle::AllOff => false,
         LayerBatchToggle::Invert => !current,
         LayerBatchToggle::OnlyThisOn { keep } => layer_id == *keep,
+        LayerBatchToggle::OnlyGalvoSource { .. } => current,
     }
+}
+
+/// Filter only entries already enabled. Never revive an excluded layer,
+/// entry or tool. One undo restores the entire mixed project.
+fn isolate_source(
+    ctx: &ServiceContext,
+    project_id: &str,
+    source_id: &str,
+    sources: &[&str],
+) -> ServiceResult<Vec<Layer>> {
+    let Some(&default) = sources.first() else {
+        return Err(ServiceError::invalid_input("No galvo sources."));
+    };
+    ctx.atomic_edit(|| {
+        let mut guard = ctx.project.lock().map_err(|e| lock_err("project", e))?;
+        let project = guard
+            .as_mut()
+            .ok_or_else(|| ServiceError::not_found("No project open"))?;
+        if project.metadata.project_id.to_string() != project_id {
+            return Err(ServiceError::invalid_state("The active project changed."));
+        }
+        let mut layers = project.layers.clone();
+        let mut kept = false;
+        let mut removed = false;
+        for layer in layers.iter_mut().filter(|l| l.enabled && !l.is_tool_layer) {
+            let mut remaining = false;
+            let had_output = layer.entries.iter().any(|e| e.output_enabled);
+            for entry in layer.entries.iter_mut().filter(|e| e.output_enabled) {
+                let id = entry
+                    .galvo
+                    .as_ref()
+                    .and_then(|g| g.source_id.as_deref())
+                    .unwrap_or(default);
+                if !sources.contains(&id) {
+                    return Err(ServiceError::invalid_input(
+                        "Unknown galvo source in this project.",
+                    ));
+                }
+                if id == source_id {
+                    kept = true;
+                    remaining = true;
+                } else {
+                    entry.output_enabled = false;
+                    removed = true;
+                }
+            }
+            if had_output && !remaining {
+                layer.enabled = false;
+            }
+        }
+        if !kept || !removed {
+            return Err(ServiceError::invalid_input(
+                "Choose a source in a mixed project.",
+            ));
+        }
+        ctx.push_project_undo_snapshot(project)
+            .map_err(ServiceError::internal)?;
+        project.layers.clone_from(&layers);
+        project.dirty = true;
+        drop(guard);
+        invalidate_plan(ctx)?;
+        let layer_ids: Vec<_> = layers.iter().map(|l| l.id.to_string()).collect();
+        ctx.emit_event("project.layers.updated", json!({"layer_ids":layer_ids}));
+        Ok(layers)
+    })
 }
 
 /// Generic atomic batch toggle for either `enabled` or `visible`. Pulls/pushes via the supplied
@@ -2183,6 +2249,20 @@ pub fn set_all_layers_enabled(
     ctx: &ServiceContext,
     mode: LayerBatchToggle,
 ) -> ServiceResult<Vec<Layer>> {
+    if let LayerBatchToggle::OnlyGalvoSource {
+        project_id,
+        profile_id,
+        source_id,
+    } = &mode
+    {
+        let profile = super::machine::active_profile(ctx)?;
+        let galvo = profile
+            .galvo
+            .filter(|_| profile.id.to_string() == *profile_id && profile.firmware_type == "bsl")
+            .ok_or_else(|| ServiceError::invalid_state("Choose the original galvo profile."))?;
+        let sources: Vec<_> = galvo.sources.iter().map(|s| s.id.as_str()).collect();
+        return isolate_source(ctx, project_id, source_id, &sources);
+    }
     apply_layer_batch_toggle(
         ctx,
         mode,
@@ -7536,6 +7616,36 @@ pub(crate) mod tests {
         let _ = set_all_layers_enabled(&ctx, LayerBatchToggle::AllOff).unwrap();
         let after_invert = set_all_layers_enabled(&ctx, LayerBatchToggle::Invert).unwrap();
         assert!(after_invert.iter().all(|l| l.enabled));
+    }
+
+    #[test]
+    fn isolate_mixed_sources_in_both_orders_with_one_undo() {
+        for first in ["fiber", "diode"] {
+            let mut project = project_with_layers(&[
+                (OperationType::Cut, 900., 10., 1),
+                (OperationType::Line, 900., 10., 1),
+                (OperationType::Line, 900., 10., 1),
+            ]);
+            project.layers[1].entries[0].galvo = Some(beambench_core::galvo::GalvoEntrySettings {
+                source_id: Some("diode".into()),
+                ..Default::default()
+            });
+            let extra = project.layers[1].entries[0].clone();
+            project.layers[0].entries.push(extra);
+            project.layers[2].enabled = false;
+            let id = project.metadata.project_id.to_string();
+            let original = project.layers.clone();
+            let ctx = ctx_with(project);
+            let sources = ["fiber", "diode"];
+            assert!(isolate_source(&ctx, "stale", first, &sources).is_err());
+            assert!(isolate_source(&ctx, &id, "unknown", &sources).is_err());
+            let result = isolate_source(&ctx, &id, first, &sources).unwrap();
+            assert_eq!(result[0].entries[0].output_enabled, first == "fiber");
+            assert_eq!(result[0].entries[1].output_enabled, first == "diode");
+            assert_eq!(result[1].enabled, first == "diode");
+            assert!(!result[2].enabled);
+            assert_eq!(undo_project(&ctx).unwrap().layers, original);
+        }
     }
 
     #[test]

@@ -282,7 +282,9 @@ fn stop(controller: &mut impl Controller) -> Result<(), String> {
 /// the mark that confirms it ran.
 pub(super) fn oscillator_shutdown(controller: &mut impl Controller) -> Result<(), String> {
     controller.stop()?;
-    let expected = super::idle_reply(controller)?.mark_count.wrapping_add(1);
+    let expected = super::idle_reply(controller, false)?
+        .mark_count
+        .wrapping_add(1);
     let started = controller.elapsed();
     let run = (|| {
         controller.allow_run()?;
@@ -2105,6 +2107,30 @@ mod tests {
             ))
         );
         assert!(untouched.log.is_empty());
+    }
+
+    #[test]
+    fn interrupted_fiber_then_an_explicit_fresh_job_on_the_same_controller() {
+        let mut board = Board::new();
+        let polls = Cell::new(0);
+        let interrupted = run(&mut board, true, 1, &door_on_input_8(), &|| {
+            polls.set(polls.get() + 1);
+            polls.get() > 30
+        });
+        assert!(matches!(interrupted.result, Ok(JobRun::Stopped(_))));
+        assert!(!interrupted.needs_shutdown);
+        assert!(interrupted.instructions.is_empty());
+        assert_eq!(board.oscillator_states.last(), Some(&0));
+        let previous = board.mark_count;
+        let boundary = board.log().len();
+        let states = board.oscillator_states.len();
+        // The prior shutdown marker is not completion of the next job.
+        let again = run(&mut board, true, 1, &door_on_input_8(), &|| false);
+        assert_eq!(again.result, Ok(JobRun::Completed));
+        assert!(!again.needs_shutdown);
+        assert_eq!(board.log()[boundary], "stop");
+        assert_eq!(&board.oscillator_states[states..], &[1, 0, 1, 0]);
+        assert_eq!(board.mark_count, previous + 2);
     }
 
     #[test]

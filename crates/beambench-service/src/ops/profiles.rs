@@ -4572,6 +4572,41 @@ pub fn set_bsl_timing(
     profile_id: MachineProfileId,
     timing: beambench_core::galvo::GalvoTiming,
 ) -> ServiceResult<MachineProfile> {
+    edit_bsl_profile(ctx, profile_id, |galvo| {
+        validate_bsl_timing(&timing)?;
+        galvo.timing = beambench_core::galvo::GalvoTiming {
+            mark_end_delay_us: galvo.timing.mark_end_delay_us,
+            stroke_end_delay_us: galvo.timing.stroke_end_delay_us,
+            ..timing
+        };
+        Ok(())
+    })
+}
+
+/// The framing pointer is measured relative to the mark in drawing axes.
+/// The planner subtracts the transformed offset from framing only.
+pub fn set_bsl_pointer(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    offset: [f64; 2],
+) -> ServiceResult<MachineProfile> {
+    edit_bsl_profile(ctx, profile_id, |galvo| {
+        if !offset.iter().all(|n| n.is_finite()) || offset[0].hypot(offset[1]) > 5.0 {
+            return Err(ServiceError::invalid_input(
+                "The framing pointer offset must be within 5 mm.",
+            ));
+        }
+        galvo.pointer_offset_x_mm = offset[0];
+        galvo.pointer_offset_y_mm = offset[1];
+        Ok(())
+    })
+}
+
+fn edit_bsl_profile(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    update: impl FnOnce(&mut beambench_core::galvo::GalvoProfileSettings) -> ServiceResult<()>,
+) -> ServiceResult<MachineProfile> {
     let edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     let mut next = settings.clone();
@@ -4592,18 +4627,13 @@ pub fn set_bsl_timing(
         .is_some()
     {
         return Err(ServiceError::invalid_state(
-            "Disconnect before changing machine timing.",
+            "Disconnect before changing machine parameters.",
         ));
     }
-    validate_bsl_timing(&timing)?;
-    galvo.timing = beambench_core::galvo::GalvoTiming {
-        mark_end_delay_us: galvo.timing.mark_end_delay_us,
-        stroke_end_delay_us: galvo.timing.stroke_end_delay_us,
-        ..timing
-    };
+    update(galvo)?;
     let result = profile.clone();
     crate::persist::save_settings(&next)
-        .map_err(|e| ServiceError::persistence(format!("Saving timing failed: {e}")))?;
+        .map_err(|e| ServiceError::persistence(format!("Saving machine parameters failed: {e}")))?;
     *settings = next;
     drop(settings);
     drop(edit);

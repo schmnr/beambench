@@ -453,7 +453,14 @@ pub enum LayerBatchToggle {
     AllOn,
     AllOff,
     Invert,
-    OnlyThisOn { keep: LayerId },
+    OnlyThisOn {
+        keep: LayerId,
+    },
+    OnlyGalvoSource {
+        project_id: String,
+        profile_id: String,
+        source_id: String,
+    },
 }
 
 /// M4: clipboard payload shape for `paste_layer_entries` — mirrors `CutEntry` minus `id`.
