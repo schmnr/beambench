@@ -1800,7 +1800,7 @@ function isBslUsbCandidate({ identity, transport_kind }: Pick<DiscoveryCandidate
 }
 
 function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
-  bslProfile?: boolean; onBslAdded?: () => void; onSetup?: (target: ControllerSetup) => void; onOnboard: () => void;
+  bslProfile?: boolean; onBslAdded?: () => void; onSetup: (target: ControllerSetup) => void; onOnboard: () => void;
 }) {
   const { t } = useTranslation();
   const discoveryState = useMachineStore((s) => s.discoveryState) ?? {
@@ -1894,22 +1894,12 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
   const openBslHandshakeReview = () => {
     if (!bslConnectFailure?.sendable) return;
     const dossier = { ...blankDossier(), brand_and_model: '', motion_kind: 'galvo' as const };
-    if (onSetup) {
-      onboarding.openReview(
-        dossier,
-        bslConnectFailure.sendable.fingerprint ?? null,
-        bslConnectFailure.sendable.record_id ?? null,
-        onSetup,
-      );
-    } else if (bslConnectFailure.sendable.record_id) {
-      onboarding.openReview(
-        dossier,
-        bslConnectFailure.sendable.fingerprint ?? null,
-        bslConnectFailure.sendable.record_id,
-      );
-    } else {
-      onboarding.openReview(dossier, bslConnectFailure.sendable.fingerprint ?? null);
-    }
+    onboarding.openReview(
+      dossier,
+      bslConnectFailure.sendable.fingerprint ?? null,
+      bslConnectFailure.sendable.record_id ?? null,
+      onSetup,
+    );
   };
 
   return (
@@ -2094,8 +2084,8 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
                 <BslSetup
                   key={boardKey(candidate)}
                   usbPath={candidate.identity.usb_path || undefined}
-                  onOnboard={onOnboard}
-                  onSetup={onSetup ? (target) => { setBslSetupFor(null); onSetup(target); } : undefined}
+                  onOnboard={(model) => onboarding.open(onSetup, undefined, model)}
+                  onSetup={(target) => { setBslSetupFor(null); onSetup(target); }}
                   onClose={() => setBslSetupFor(null)}
                   onAdded={onBslAdded}
                 />
@@ -2266,15 +2256,12 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
   };
 
   const runDiscardAction = (action: PendingProfileAction) => {
-    if (action.type === 'connect') {
-      onConnect(action.target);
-      return;
-    }
     if (action.type === 'new') {
       createNewProfile();
       return;
     }
-    if (action.type === 'import') {
+    if (action.type === 'import' || action.type === 'connect') {
+      // A preset handover can leave this editor mounted after Discard.
       if (isDirty) {
         const savedProfile = editingProfile
           ? profiles.find((profile) => profile.id === editingProfile.id)
@@ -2282,7 +2269,8 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
         setEditingProfile(savedProfile ? cloneProfile(savedProfile) : null);
         setIsDirty(false);
       }
-      void importProfileFromPath(action.path);
+      if (action.type === 'connect') onConnect(action.target);
+      else void importProfileFromPath(action.path);
       return;
     }
     setEditingProfile(cloneProfile(action.profile));
@@ -2636,7 +2624,7 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
               <DeviceSection testId="machine-preset-section" title={t('panels.machine.preset.title')}>
                 <MachinePresetPanel
                   inSection
-                  initialPresetId={preset?.id}
+                  presetRequest={preset}
                   onOnboard={onboardFromProfile}
                   profile={editingProfile}
                   profileExists={profiles.some((profile) => profile.id === editingProfile.id)}

@@ -2884,6 +2884,85 @@ describe('DeviceSettingsDialog', () => {
     );
   });
 
+  it('restores the saved profile after confirming Discard for a BSL preset', async () => {
+    const profile = makeProfile({ name: 'Saved machine' });
+    useMachineStore.setState({
+      profiles: [profile], loadProfiles: vi.fn().mockResolvedValue(undefined),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === 'get_machine_profile_presets') return [
+        { id: 'acmer_p2', name: 'ACMER P2' }, { id: 'acmer_s2', name: 'ACMER S2' },
+      ];
+      if (cmd === 'discover_bsl_setup') {
+        return { import_supported: false, board_read_supported: false, parameter_roots: [] };
+      }
+      return [];
+    });
+    render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} initialTab="profiles" /></OnboardingHost>);
+    fireEvent.click(await screen.findByRole('button', { name: /Saved machine/ }));
+    const name = () => screen.getByLabelText('Name') as HTMLInputElement;
+    fireEvent.change(name(), { target: { value: 'Unsaved machine' } });
+    const selectS2 = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Set up galvo laser' }));
+      const card = within(await screen.findByTestId('bsl-setup'));
+      fireEvent.change(await card.findByLabelText('Name'), { target: { value: 'acmer s2' } });
+      fireEvent.click(await card.findByRole('button', { name: /ACMER S2/ }));
+    };
+    await selectS2();
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep Editing' }));
+    expect(name().value).toBe('Unsaved machine');
+    expect(screen.getByTestId('machine-preset-select').textContent).toContain('ACMER P2');
+    await selectS2();
+    const discard = await screen.findByRole('button', { name: 'Discard' });
+    await act(async () => { fireEvent.click(discard); });
+    expect(name().value).toBe('Saved machine');
+    expect(screen.getByTestId('machine-preset-select').textContent).toContain('ACMER S2');
+    expect((screen.getByTestId('machine-preset-preview') as HTMLButtonElement).disabled).toBe(false);
+    // The same preset can be requested again after starting another search.
+    fireEvent.change(screen.getByLabelText('Search by brand or model'), { target: { value: 'P2' } });
+    await selectS2();
+    expect((screen.getByLabelText('Search by brand or model') as HTMLInputElement).value).toBe('');
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'apply_machine_profile_preset')).toBe(false);
+  });
+
+  it('passes the model typed in Discovery to the Windows capture wizard after a BSL read failure', async () => {
+    const originalPlatform = navigator.platform;
+    const originalUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true });
+    Object.defineProperty(navigator, 'userAgent', { value: 'Windows NT 10.0', configurable: true });
+    try {
+      mockInvoke.mockImplementation(async (cmd) => {
+        if (cmd === 'discover_bsl_setup') {
+          return { import_supported: true, board_read_supported: true, parameter_roots: [] };
+        }
+        if (cmd === 'read_bsl_from_board') throw new Error('Could not read the board.');
+        return null;
+      });
+      useMachineStore.setState({
+        loading: false, refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+        discoveryState: {
+          phase: 'completed', status_text: '', started_at: null, completed_at: null,
+          scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 1,
+          candidates: [bslCandidate('board', 'test / 3.2')],
+        },
+      });
+      render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} initialTab="discovery" /></OnboardingHost>);
+      fireEvent.click(await screen.findByRole('button', { name: 'Set up this laser' }));
+      const card = within(await screen.findByTestId('bsl-setup'));
+      fireEvent.change(await card.findByLabelText('Name'), { target: { value: ' acmer s2 ' } });
+      const capture = await card.findByTestId('bsl-setup-open-capture');
+      await act(async () => { fireEvent.click(capture); });
+      const scan = within(await screen.findByTestId('onboarding-scan-step'));
+      expect((scan.getByLabelText('Search by brand or model') as HTMLInputElement).value).toBe('acmer s2');
+    } finally {
+      cleanup();
+      useOnboardingStore.getState().reset();
+      Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true });
+      Object.defineProperty(navigator, 'userAgent', { value: originalUserAgent, configurable: true });
+    }
+  });
+
   it('lets a user leave unidentified BSL galvo setup via the matching ACMER S2 preset in review without applying it', async () => {
     const profile = makeProfile({ name: 'Existing machine' });
     const s2Preset = { id: 'acmer_s2', name: 'ACMER S2 (4W / 7W / 12W / 20W)', description: 'GRBL' };

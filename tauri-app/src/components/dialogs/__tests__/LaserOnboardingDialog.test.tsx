@@ -1725,6 +1725,25 @@ describe('Send laser details from galvo setup', () => {
     expect(await screen.findByTestId('onboarding-scan-step')).toBeTruthy();
   });
 
+  it.each([false, true])('rechecks BSL motion after a gantry rescan unless explicitly edited (edited=%s)', async (edited) => {
+    const store = useOnboardingStore.getState();
+    // A USB path or failed handshake can imply galvo motion without a fingerprint.
+    await store.startReview(details, null, undefined, 'failed-handshake');
+    if (edited) store.updateDossier({ motion_kind: 'galvo' });
+    store.retryScan();
+    expect(useOnboardingStore.getState().step).toBe('scan');
+    vi.mocked(onboardingService.captureBaseline).mockResolvedValueOnce(0);
+    vi.mocked(onboardingService.captureAttached).mockResolvedValueOnce({
+      ...emptyTriage, tier: 'known_protocol', matched_adapter: 'lihuiyu_m2_nano',
+    });
+    await store.captureBaseline();
+    await store.captureAttached();
+    await store.stageAndReview();
+    expect(onboardingService.stageDossier).toHaveBeenCalledWith(expect.objectContaining({
+      brand_and_model: details.brand_and_model, motion_kind: edited ? 'galvo' : 'gantry',
+    }));
+  });
+
   it('does not offer Find your laser on an identified BSL galvo review', async () => {
     render(<OnboardingHost><SendDetails /></OnboardingHost>);
     await open();

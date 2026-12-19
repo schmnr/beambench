@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { wrapBackendError } from '../../i18n/errors';
 import { useTranslation } from 'react-i18next';
 import { machineService } from '../../services/machineService';
@@ -14,7 +14,8 @@ import { catalogText } from '../../utils/catalogText';
 
 interface MachinePresetPanelProps {
   onOnboard?: (model: string, select: (id: string) => void) => void;
-  initialPresetId?: string;
+  /** Each setup request can repeat the same preset after a different search. */
+  presetRequest?: Pick<MachineProfilePreset, 'id'>;
   profile: MachineProfile;
   profileExists: boolean;
   dirty: boolean;
@@ -54,7 +55,7 @@ export function MachinePresetPanel({
   dirty,
   onApplied,
   onOnboard,
-  initialPresetId,
+  presetRequest,
   inSection = false,
   onGalvoSetup,
 }: MachinePresetPanelProps) {
@@ -63,17 +64,20 @@ export function MachinePresetPanel({
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const canShareTest = profileExists && !dirty && activeProfileId === profile.id;
   const [presets, setPresets] = useState<MachineProfilePreset[]>([]);
-  const [selectedPresetId, setSelectedPresetId] = useState(initialPresetId ?? '');
-
-  useEffect(() => {
-    if (initialPresetId) setSelectedPresetId(initialPresetId);
-  }, [initialPresetId]);
+  const [selectedPresetId, setSelectedPresetId] = useState(presetRequest?.id ?? '');
+  const selectionRevision = useRef(0);
   const [diff, setDiff] = useState<ProfileFieldDiff[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const searching = isPresetSearchActive(query);
   const galvoPresets = useGalvoPresets(!!onGalvoSetup, presets);
+
+  useEffect(() => {
+    if (!presetRequest) return;
+    setSelectedPresetId(presetRequest.id);
+    setQuery('');
+  }, [presetRequest]);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,9 +97,12 @@ export function MachinePresetPanel({
     };
   }, [profile.preset_id]);
 
-  useEffect(() => {
+  // Setup can change the selection even while the picker's controls are disabled.
+  // Invalidate pending results before the next selection can be applied.
+  useLayoutEffect(() => {
     setDiff(null);
     setError(null);
+    return () => { selectionRevision.current += 1; };
   }, [profile.id, selectedPresetId]);
 
   const selectedPreset = useMemo(
@@ -119,6 +126,7 @@ export function MachinePresetPanel({
 
   const loadDiff = async () => {
     if (!selectedPresetId || disabledReason) return null;
+    const revision = selectionRevision.current;
     setLoading(true);
     setError(null);
     try {
@@ -126,9 +134,11 @@ export function MachinePresetPanel({
         profile.id,
         selectedPresetId,
       );
+      if (revision !== selectionRevision.current) return null;
       setDiff(nextDiff);
       return nextDiff;
     } catch (e) {
+      if (revision !== selectionRevision.current) return null;
       const msg = String(e);
       setError(msg);
       pushNotification(t('panels.machine.preset.failed_to_preview', { detail: msg }), 'error');
@@ -140,6 +150,7 @@ export function MachinePresetPanel({
 
   const applyPreset = async () => {
     if (!selectedPresetId || disabledReason || diff === null) return;
+    const revision = selectionRevision.current;
     setLoading(true);
     setError(null);
     try {
@@ -148,7 +159,7 @@ export function MachinePresetPanel({
         selectedPresetId,
         true,
       );
-      setDiff(result.diff);
+      if (revision === selectionRevision.current) setDiff(result.diff);
       onApplied(result.profile);
       pushNotification(t('panels.machine.preset.applied'), 'success');
     } catch (e) {

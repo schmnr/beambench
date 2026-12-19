@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Require a fresh preview after switching presets or profiles, even if an
+  earlier preview finishes late.
+- Restore saved profile settings when you choose **Discard** during galvo
+  setup and clear the previous search so you can review the selected preset.
+- Keep the model name when opening the Windows capture wizard from Discovery.
+  When you scan again, use the newly detected controller's motion type unless
+  you chose one yourself.
 - Show matching machine presets and moving-head warnings inside BSL galvo setup
   when no galvo board was read, make matching presets clickable from galvo
   review reports, allow returning to **Find your laser** when no galvo board

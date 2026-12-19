@@ -63,6 +63,51 @@ it('does not list the ACMER PM where no setup can be opened', async () => {
   expect(await optionNames()).toEqual(['ACMER P2 10W', 'ACMER S2 Pro 36W', 'Ortur LM1']);
 });
 
+it.each(['preset', 'profile'])('rejects a late preview after switching the %s', async (change) => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([
+    preset('acmer_p2', 'ACMER P2'), preset('acmer_s2', 'ACMER S2'),
+  ]);
+  let finishPreview!: () => void;
+  vi.mocked(machineService.getMachineProfilePresetDiff).mockReturnValueOnce(new Promise(resolve => {
+    finishPreview = () => resolve([{ field: 'bed_width_mm', old: '300', new: '420' }]);
+  }));
+  const props = { profile, profileExists: true, dirty: false, onApplied: vi.fn(), presetRequest: { id: 'acmer_p2' } };
+  const { rerender } = render(<MachinePresetPanel {...props} />);
+  await waitFor(() => expect(trigger().disabled).toBe(false));
+  fireEvent.click(screen.getByTestId('machine-preset-preview'));
+  expect(machineService.getMachineProfilePresetDiff).toHaveBeenCalledWith('p1', 'acmer_p2');
+
+  const next = change === 'preset' ? { presetRequest: { id: 'acmer_s2' } } : { profile: { ...profile, id: 'p2' } };
+  rerender(<MachinePresetPanel {...props} {...next} />);
+  await act(async () => finishPreview());
+  expect(screen.queryByText('bed_width_mm')).toBeNull();
+  const apply = screen.getByTestId('machine-preset-apply') as HTMLButtonElement;
+  expect(apply.disabled).toBe(true);
+  fireEvent.click(apply);
+  expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
+  vi.mocked(machineService.getMachineProfilePresetDiff).mockResolvedValueOnce([]);
+  fireEvent.click(screen.getByTestId('machine-preset-preview'));
+  await waitFor(() => expect(apply.disabled).toBe(false));
+  expect(machineService.getMachineProfilePresetDiff).toHaveBeenLastCalledWith(
+    change === 'profile' ? 'p2' : 'p1', change === 'preset' ? 'acmer_s2' : 'acmer_p2',
+  );
+});
+
+it('reveals the incoming preset and its preview controls over an existing search', async () => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([
+    preset('acmer_p2', 'ACMER P2'), preset('acmer_s2', 'ACMER S2'),
+  ]);
+  const props = { profile, profileExists: true, dirty: false, onApplied: vi.fn() };
+  const { rerender } = render(<MachinePresetPanel {...props} />);
+  const search = screen.getByLabelText('Search by brand or model') as HTMLInputElement;
+  fireEvent.change(search, { target: { value: 'P2' } });
+  await screen.findByRole('button', { name: /ACMER P2/ });
+  rerender(<MachinePresetPanel {...props} presetRequest={{ id: 'acmer_s2' }} />);
+  expect(search.value).toBe('');
+  expect(trigger().textContent).toContain('ACMER S2');
+  expect((screen.getByTestId('machine-preset-preview') as HTMLButtonElement).disabled).toBe(false);
+});
+
 it('opens the laser setup for the ACMER PM instead of previewing a preset', async () => {
   const onGalvoSetup = vi.fn();
   show(onGalvoSetup);
