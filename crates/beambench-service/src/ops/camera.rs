@@ -219,17 +219,25 @@ fn find_and_migrate_saved_camera_config(
         return Some(config.clone());
     }
 
-    // Check if an archived entry exists under one of this device's legacy IDs or macOS UVC VID/PID.
-    let device_uvc = camera_backend::extract_canonical_uvc_vid_pid(&device.camera_id);
-    let legacy_key = profile
+    // Check if an archived entry exists under one of this device's direct legacy IDs first.
+    let direct_legacy_key = profile
         .camera_configs
         .keys()
-        .find(|key| {
-            device.legacy_camera_ids.iter().any(|legacy| legacy == *key)
-                || (device_uvc.is_some()
-                    && camera_backend::extract_macos_legacy_uvc_vid_pid(key) == device_uvc)
-        })
+        .find(|key| device.legacy_camera_ids.iter().any(|legacy| legacy == *key))
         .cloned();
+
+    // Only fall back to macOS UVC VID/PID matching when there is a single matching archived entry,
+    // so two identical macOS UVC cameras never steal each other's archived config.
+    let legacy_key = direct_legacy_key.or_else(|| {
+        let device_uvc = camera_backend::extract_canonical_uvc_vid_pid(&device.camera_id)?;
+        let matches: Vec<String> = profile
+            .camera_configs
+            .keys()
+            .filter(|key| camera_backend::extract_macos_legacy_uvc_vid_pid(key) == Some(device_uvc))
+            .cloned()
+            .collect();
+        (matches.len() == 1).then(|| matches.into_iter().next().unwrap())
+    });
 
     if let Some(old_key) = legacy_key
         && let Some(mut config) = profile.camera_configs.remove(&old_key)
@@ -361,6 +369,12 @@ where
     }
     drop(settings_edit);
     persist_settings_to_disk(ctx);
+    ctx.emit_event(
+        "profile.saved",
+        json!({
+            "profile": crate::events::profile_summary(&profile),
+        }),
+    );
     Ok(profile)
 }
 
@@ -877,16 +891,20 @@ fn frame_matches_saved_mapping(
     alignment: Option<&CameraAlignment>,
     calibration: Option<&CameraCalibration>,
 ) -> bool {
-    let calibration_matches = calibration
-        .is_none_or(|c| c.image_width_px == frame.width_px && c.image_height_px == frame.height_px);
-    let alignment_matches = alignment.is_none_or(|a| match (a.image_width_px, a.image_height_px) {
-        (Some(width_px), Some(height_px)) => {
-            width_px == frame.width_px && height_px == frame.height_px
-        }
-        (None, None) => true,
-        _ => false,
-    });
-    calibration_matches && alignment_matches
+    if let Some(alignment) = alignment {
+        return match (alignment.image_width_px, alignment.image_height_px) {
+            (Some(width_px), Some(height_px)) => {
+                width_px == frame.width_px && height_px == frame.height_px
+            }
+            (None, None) => true,
+            _ => false,
+        };
+    }
+    if let Some(calibration) = calibration {
+        return calibration.image_width_px == frame.width_px
+            && calibration.image_height_px == frame.height_px;
+    }
+    false
 }
 
 fn saved_mapping_expected_dimensions(
@@ -894,12 +912,12 @@ fn saved_mapping_expected_dimensions(
     calibration: Option<&CameraCalibration>,
 ) -> Option<(u32, u32)> {
     if let Some(alignment) = alignment {
-        match (alignment.image_width_px, alignment.image_height_px) {
-            (Some(width_px), Some(height_px)) => return Some((width_px, height_px)),
-            (Some(width_px), None) => return Some((width_px, 0)),
-            (None, Some(height_px)) => return Some((0, height_px)),
-            (None, None) => {}
-        }
+        return match (alignment.image_width_px, alignment.image_height_px) {
+            (Some(width_px), Some(height_px)) => Some((width_px, height_px)),
+            (Some(width_px), None) => Some((width_px, 0)),
+            (None, Some(height_px)) => Some((0, height_px)),
+            (None, None) => None,
+        };
     }
     calibration.map(|c| (c.image_width_px, c.image_height_px))
 }
@@ -3528,5 +3546,51 @@ mod tests {
                 .and_then(|cfg| cfg.alignment.as_ref()),
             Some(&align_a)
         );
+    }
+
+    #[test]
+    fn saving_manual_alignment_at_new_resolution_with_older_calibration_keeps_overlay_ready() {
+        let ctx = ctx_with_active_profile();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        capture_camera_frame(&ctx, None).unwrap();
+        save_camera_calibration(
+            &ctx,
+            SaveCameraCalibrationInput {
+                camera_id: "cam-a".to_string(),
+                calibration: test_calibration(), // 640x480
+            },
+        )
+        .unwrap();
+        save_camera_alignment(&ctx, Some("cam-a".to_string()), test_alignment()).unwrap();
+
+        // Capture a 2x2 frame -> mismatched against the 640x480 alignment.
+        save_camera_frame_bytes(
+            &ctx,
+            SaveCameraFrameBytesInput {
+                camera_id: "cam-a".to_string(),
+                image_data: test_png(2, 2),
+                width_px: 2,
+                height_px: 2,
+                media_type: "image/png".to_string(),
+            },
+        )
+        .unwrap();
+        let mismatched = get_camera_state(&ctx).unwrap();
+        assert!(!mismatched.overlay_ready);
+        assert_eq!(
+            mismatched.display.status,
+            CameraOverlayStatus::PreviewFittedToBed
+        );
+
+        // Saving a new manual alignment for the 2x2 frame keeps overlay_ready = true
+        // even though an older 640x480 calibration is still stored on the profile.
+        let saved = save_overlay_draft_alignment(&ctx).unwrap();
+        assert!(saved.overlay_ready);
+        assert_eq!(saved.display.status, CameraOverlayStatus::SavedAlignment);
+        assert!(saved.display.effective_transform.is_some());
+        let new_alignment = saved.alignment.expect("alignment should be saved");
+        assert_eq!(new_alignment.image_width_px, Some(2));
+        assert_eq!(new_alignment.image_height_px, Some(2));
+        assert!(saved.calibration.is_some());
     }
 }

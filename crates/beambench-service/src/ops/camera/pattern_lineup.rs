@@ -216,9 +216,16 @@ fn camera_mm_per_px(
     workspace: &Workspace,
 ) -> Option<f64> {
     let selected = profile.selected_camera_id.as_deref();
-    let camera = camera_id.or(selected)?;
+    let resolved_camera = camera_id.map(|id| {
+        super::ensure_device(ctx, id)
+            .map(|device| device.camera_id)
+            .unwrap_or_else(|_| id.to_string())
+    });
+    let camera = resolved_camera.as_deref().or(selected)?;
     let usable = |value: f64| (value.is_finite() && value > 0.0).then_some(value);
-    if camera_id.is_none_or(|id| Some(id) == selected)
+    if resolved_camera
+        .as_deref()
+        .is_none_or(|id| Some(id) == selected)
         && let Some(alignment) = profile.camera_alignment.as_ref()
     {
         let scale = alignment.transform.scale;

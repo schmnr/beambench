@@ -4470,23 +4470,41 @@ pub fn save_profile(
                 );
             }
             if let Some(new_id) = profile.selected_camera_id.as_deref() {
-                if profile.selected_camera_name.is_none() {
-                    profile.selected_camera_name = camera_configs
-                        .get(new_id)
-                        .and_then(|cfg| cfg.display_name.clone());
+                let archived = camera_configs.get(new_id).cloned();
+                if profile.selected_camera_name.is_none()
+                    || profile.selected_camera_name == existing.selected_camera_name
+                {
+                    profile.selected_camera_name =
+                        archived.as_ref().and_then(|cfg| cfg.display_name.clone());
+                }
+                if profile.camera_calibration == existing.camera_calibration {
+                    profile.camera_calibration =
+                        archived.as_ref().and_then(|cfg| cfg.calibration.clone());
+                }
+                if profile.camera_alignment == existing.camera_alignment {
+                    profile.camera_alignment =
+                        archived.as_ref().and_then(|cfg| cfg.alignment.clone());
                 }
                 if profile.camera_calibration.is_some() || profile.camera_alignment.is_some() {
+                    let display_name = profile
+                        .selected_camera_name
+                        .clone()
+                        .or_else(|| archived.as_ref().and_then(|cfg| cfg.display_name.clone()));
                     camera_configs.insert(
                         new_id.to_string(),
                         SavedCameraConfig {
-                            display_name: profile.selected_camera_name.clone(),
+                            display_name,
                             calibration: profile.camera_calibration.clone(),
                             alignment: profile.camera_alignment.clone(),
                         },
                     );
+                } else {
+                    camera_configs.remove(new_id);
                 }
             } else {
                 profile.selected_camera_name = None;
+                profile.camera_calibration = None;
+                profile.camera_alignment = None;
             }
         }
         profile.camera_configs = camera_configs;
@@ -8886,6 +8904,105 @@ mod tests {
         delete_profile(&ctx, inactive.id).unwrap();
 
         assert!(ctx.plan_cache.lock().unwrap().is_some());
+    }
+
+    #[test]
+    fn save_profile_clearing_or_changing_selected_camera_archives_old_without_copying_onto_new() {
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let cal_a = sample_camera_calibration();
+        let align_a = sample_camera_alignment();
+        let mut align_b = sample_camera_alignment();
+        align_b.transform.translation_x = 99.0;
+
+        let mut initial = sample_input();
+        initial.selected_camera_id = Some("cam-a".to_string());
+        initial.selected_camera_name = Some("Camera A".to_string());
+        initial.camera_calibration = Some(cal_a.clone());
+        initial.camera_alignment = Some(align_a.clone());
+        let created = save_profile(&ctx, initial).unwrap();
+
+        // Clearing selected_camera_id to None archives cam-a and clears top-level camera fields.
+        let mut cleared_input = sample_input();
+        cleared_input.profile_id = Some(created.id);
+        cleared_input.selected_camera_id = None;
+        cleared_input.selected_camera_name = Some("Camera A".to_string());
+        cleared_input.camera_calibration = Some(cal_a.clone());
+        cleared_input.camera_alignment = Some(align_a.clone());
+        let cleared = save_profile(&ctx, cleared_input).unwrap();
+        assert!(cleared.selected_camera_id.is_none());
+        assert!(cleared.selected_camera_name.is_none());
+        assert!(cleared.camera_calibration.is_none());
+        assert!(cleared.camera_alignment.is_none());
+        assert_eq!(
+            cleared
+                .camera_configs
+                .get("cam-a")
+                .and_then(|cfg| cfg.alignment.as_ref()),
+            Some(&align_a)
+        );
+
+        // Re-select cam-a via save_profile (simulating dialog submit) -> restores archived cam-a config.
+        let mut back_to_a = sample_input();
+        back_to_a.profile_id = Some(created.id);
+        back_to_a.selected_camera_id = Some("cam-a".to_string());
+        let restored_a = save_profile(&ctx, back_to_a).unwrap();
+        assert_eq!(restored_a.selected_camera_name.as_deref(), Some("Camera A"));
+        assert_eq!(restored_a.camera_calibration, Some(cal_a.clone()));
+        assert_eq!(restored_a.camera_alignment, Some(align_a.clone()));
+
+        // Changing selected_camera_id from cam-a -> cam-b while form still carries cam-a's
+        // name/calibration/alignment must archive cam-a and NOT copy cam-a's data onto cam-b.
+        let mut switch_to_b = sample_input();
+        switch_to_b.profile_id = Some(created.id);
+        switch_to_b.selected_camera_id = Some("cam-b".to_string());
+        switch_to_b.selected_camera_name = Some("Camera A".to_string());
+        switch_to_b.camera_calibration = Some(cal_a.clone());
+        switch_to_b.camera_alignment = Some(align_a.clone());
+        let switched_b = save_profile(&ctx, switch_to_b).unwrap();
+        assert_eq!(switched_b.selected_camera_id.as_deref(), Some("cam-b"));
+        assert!(switched_b.selected_camera_name.is_none());
+        assert!(switched_b.camera_calibration.is_none());
+        assert!(switched_b.camera_alignment.is_none());
+        assert!(!switched_b.camera_configs.contains_key("cam-b"));
+        assert_eq!(
+            switched_b
+                .camera_configs
+                .get("cam-a")
+                .and_then(|cfg| cfg.alignment.as_ref()),
+            Some(&align_a)
+        );
+
+        // Give cam-b its own archived config, then switch cam-b -> cam-a -> cam-b via save_profile.
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let stored = settings
+                .machine_profiles
+                .iter_mut()
+                .find(|p| p.id == created.id)
+                .unwrap();
+            stored.camera_configs.insert(
+                "cam-b".to_string(),
+                SavedCameraConfig {
+                    display_name: Some("Camera B".to_string()),
+                    calibration: None,
+                    alignment: Some(align_b.clone()),
+                },
+            );
+            stored.selected_camera_id = Some("cam-a".to_string());
+            stored.selected_camera_name = Some("Camera A".to_string());
+            stored.camera_calibration = Some(cal_a.clone());
+            stored.camera_alignment = Some(align_a.clone());
+        }
+        let mut switch_to_archived_b = sample_input();
+        switch_to_archived_b.profile_id = Some(created.id);
+        switch_to_archived_b.selected_camera_id = Some("cam-b".to_string());
+        switch_to_archived_b.selected_camera_name = Some("Camera A".to_string());
+        switch_to_archived_b.camera_calibration = Some(cal_a);
+        switch_to_archived_b.camera_alignment = Some(align_a);
+        let restored_b = save_profile(&ctx, switch_to_archived_b).unwrap();
+        assert_eq!(restored_b.selected_camera_name.as_deref(), Some("Camera B"));
+        assert!(restored_b.camera_calibration.is_none());
+        assert_eq!(restored_b.camera_alignment, Some(align_b));
     }
 }
 
