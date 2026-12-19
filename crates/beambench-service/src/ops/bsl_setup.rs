@@ -947,12 +947,13 @@ fn matches_import(profile: &MachineProfile, files: &FactoryFiles) -> bool {
     let Some(galvo) = profile.galvo.as_ref().filter(|g| g.g3_import.is_some()) else {
         return false;
     };
-    // A local calibration is a separate variant. A later catalog correction
-    // must not silently replace it with the original alignment.
+    // A local calibration or pen-timing variant is a separate profile. A later
+    // catalog correction must not silently replace it or collide with the
+    // original import.
     if galvo.g3_import.as_ref().is_some_and(|r| {
         r.provenance
             .iter()
-            .any(|p| p.field == "area.local_alignment")
+            .any(|p| p.field == "area.local_alignment" || p.field == "timing.pen_import")
     }) {
         return false;
     }
@@ -1235,6 +1236,13 @@ pub fn apply_bsl_import(
             stroke_end_delay_us: draft.galvo.timing.stroke_end_delay_us,
             ..timing
         };
+        draft.provenance.push(BslFieldProvenance {
+            field: "timing.pen_import".into(),
+            file: "lcsparam.cfg".into(),
+            key: "penPars.params".into(),
+            units: None,
+            kind: beambench_core::galvo::BslProvenanceKind::Derived,
+        });
         adjusted = true;
         notes.push_str(" Scanner timing taken from the common saved pens.");
     }
@@ -1561,9 +1569,16 @@ mod tests {
         let base = apply_bsl_import(&ctx, draft.clone(), "test".into(), false).unwrap();
         assert_ne!(base.galvo.unwrap().timing.jump_delay_short_us, 55);
         draft.use_pen_timing = true;
-        let edited = apply_bsl_import(&ctx, draft, "test".into(), false).unwrap();
+        let edited = apply_bsl_import(&ctx, draft.clone(), "test".into(), false).unwrap();
         assert_ne!(base.id, edited.id);
         assert_eq!(edited.galvo.unwrap().timing.jump_delay_short_us, 55);
+        // A later catalog correction updates the base profile without colliding
+        // with the separate timing-import variant.
+        draft.use_pen_timing = false;
+        draft.catalog_facts = vec!["fact-1".into()];
+        let corrected = apply_bsl_import(&ctx, draft, "test".into(), false).unwrap();
+        assert_eq!(corrected.id, base.id);
+        assert_ne!(corrected.galvo.unwrap().timing.jump_delay_short_us, 55);
     }
 
     #[test]

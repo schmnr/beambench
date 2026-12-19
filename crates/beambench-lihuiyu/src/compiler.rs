@@ -12,6 +12,9 @@ use crate::protocol::{
 
 const DEFAULT_GRAYSCALE_THRESHOLD: u8 = 128;
 const DEFAULT_MAX_MOTION_COMMANDS: usize = 2_000_000;
+/// Relative tolerance for reconstructing a 1-step (0.0254 mm) perforation
+/// distance after a mm -> ms -> mm conversion at arbitrary feed rates.
+const PERFORATION_STEP_TOLERANCE_MM: f64 = M2_MILLIMETRES_PER_STEP * 1e-9;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LihuiyuCoordinateTransform {
@@ -500,9 +503,12 @@ impl JobBuilder {
         }
         let on_distance = speed_mm_s / 1_000.0 * on_ms;
         let off_distance = speed_mm_s / 1_000.0 * off_ms;
-        if on_distance < M2_MILLIMETRES_PER_STEP || off_distance < M2_MILLIMETRES_PER_STEP {
+        let min_distance = M2_MILLIMETRES_PER_STEP - PERFORATION_STEP_TOLERANCE_MM;
+        if on_distance < min_distance || off_distance < min_distance {
             return Err(LihuiyuCompilationError::PerforationBelowNativeResolution);
         }
+        let on_distance = on_distance.max(M2_MILLIMETRES_PER_STEP);
+        let off_distance = off_distance.max(M2_MILLIMETRES_PER_STEP);
         let mut phase_on = true;
         let mut remaining = on_distance;
         for &point in points.iter().skip(1) {
@@ -1183,6 +1189,61 @@ mod tests {
         assert!(job.controller_bytes.contains(&b'D'));
         assert!(job.controller_bytes.contains(&b'U'));
         assert_eq!(job.summary.perforation_path_count, 1);
+    }
+
+    #[test]
+    fn one_step_perforation_survives_speed_roundtrip_and_sub_step_still_fails() {
+        for feed_mm_min in [1200.0_f64, 1500.0, 1800.0, 3000.0] {
+            let speed_mm_s = feed_mm_min / 60.0;
+            let phase_ms = M2_MILLIMETRES_PER_STEP / speed_mm_s * 1_000.0;
+            let mut segment = vector(
+                vec![Point2D::new(1.0, 1.0), Point2D::new(20.0, 1.0)],
+                false,
+                100.0,
+            );
+            if let PlanSegment::Vector {
+                speed_mm_min,
+                perforation_enabled,
+                perforation_on_ms,
+                perforation_off_ms,
+                ..
+            } = &mut segment
+            {
+                *speed_mm_min = feed_mm_min;
+                *perforation_enabled = true;
+                *perforation_on_ms = phase_ms;
+                *perforation_off_ms = phase_ms;
+            }
+            let job = compile_lihuiyu_job(&plan(vec![segment]), &Default::default())
+                .unwrap_or_else(|e| panic!("feed {feed_mm_min} failed: {e}"));
+            assert_eq!(job.summary.perforation_path_count, 1);
+        }
+
+        // An actually sub-step phase (0.0253 mm < 0.0254 mm) must still fail.
+        let feed_mm_min = 1500.0_f64;
+        let sub_step_ms = 0.0253 / (feed_mm_min / 60.0) * 1_000.0;
+        let mut segment = vector(
+            vec![Point2D::new(1.0, 1.0), Point2D::new(20.0, 1.0)],
+            false,
+            100.0,
+        );
+        if let PlanSegment::Vector {
+            speed_mm_min,
+            perforation_enabled,
+            perforation_on_ms,
+            perforation_off_ms,
+            ..
+        } = &mut segment
+        {
+            *speed_mm_min = feed_mm_min;
+            *perforation_enabled = true;
+            *perforation_on_ms = sub_step_ms;
+            *perforation_off_ms = sub_step_ms;
+        }
+        assert!(matches!(
+            compile_lihuiyu_job(&plan(vec![segment]), &Default::default()),
+            Err(LihuiyuCompilationError::PerforationBelowNativeResolution)
+        ));
     }
 
     #[test]

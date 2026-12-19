@@ -266,7 +266,7 @@ interface NativeMenuCommandPayload {
   filePath?: string;
 }
 
-function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogActions }) {
+export function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogActions }) {
   const galvo = useActiveMachineIsGalvo();
   const hasLaserPosition = useMachineStore((s) => reportedPosition(s, 'machine_position') !== null);
   const project = useProjectStore((s) => s.project);
@@ -307,13 +307,26 @@ function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogAc
   }, []);
 
   // Apply persisted display_language to i18next when settings hydrate or
-  // change. The pseudo-locale 'en-XA' is set via direct i18n.changeLanguage
-  // calls elsewhere (dev only) and intentionally never persisted, so this
-  // effect only ever sees the 23 production locales.
+  // change. Never skip solely because i18n.language already matches once a
+  // switch has started: an earlier lazy-loaded locale import could still be in
+  // flight and otherwise finish last, leaving the app in the stale language.
+  const languageRequestIdRef = useRef(0);
   useEffect(() => {
     if (!displayLanguage) return;
-    if (i18n.language === displayLanguage) return;
-    void i18n.changeLanguage(displayLanguage);
+    if (languageRequestIdRef.current === 0 && i18n.language === displayLanguage) return;
+    const requestId = ++languageRequestIdRef.current;
+    const target = displayLanguage;
+    void (async () => {
+      try {
+        await ensureLocaleLoaded(target);
+        if (languageRequestIdRef.current !== requestId) return;
+        await i18n.changeLanguage(target);
+      } catch (error) {
+        if (languageRequestIdRef.current === requestId) {
+          console.error('[Beam Bench] Failed to change display language', error);
+        }
+      }
+    })();
   }, [displayLanguage]);
 
   // When language changes, rebuild the native menu so section/submenu
@@ -321,29 +334,34 @@ function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogAc
   // language check item state in sync, but it cannot update top-level
   // submenu titles (File, Edit, …) — those require a menu rebuild.
   //
-  // Race-safety: use `i18n.getFixedT(displayLanguage)` rather than the
-  // global `i18n.t`. The previous effect kicks off `i18n.changeLanguage`
-  // asynchronously, and React fires both effects in the same paint —
-  // `i18n.t` may still be bound to the old locale here. `getFixedT`
-  // returns a locale-bound translator that resolves against the requested
-  // bundle regardless of which language is active globally.
+  // Race-safety: ensure the target bundle is loaded, cancel stale in-flight
+  // rebuilds when displayLanguage changes again, and use `getFixedT` so the
+  // menu always renders the requested locale.
   useEffect(() => {
     if (!isNativeMenuActive()) return;
     if (!displayLanguage) return;
+    let cancelled = false;
     void (async () => {
       const { buildNativeMenuLabels } = await import('./services/nativeMenuLabels');
       await ensureLocaleLoaded(displayLanguage);
+      if (cancelled) return;
       const fixedT = i18n.getFixedT(displayLanguage);
       const labels = buildNativeMenuLabels(fixedT);
+      if (cancelled) return;
       try {
         await invoke('rebuild_native_menu', {
           labels,
           state: getAppCommandState(),
         });
       } catch (error) {
-        console.error('[Beam Bench] Failed to rebuild native menu for locale', error);
+        if (!cancelled) {
+          console.error('[Beam Bench] Failed to rebuild native menu for locale', error);
+        }
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [displayLanguage]);
   const objectStateKey = useMemo(
     () => project?.objects

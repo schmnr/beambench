@@ -273,6 +273,34 @@ describe('LaserOnboardingDialog', () => {
     expect(feedbackService.submitReport).not.toHaveBeenCalled();
   });
 
+  it('keeps preset matches and scan retry on review after typing and clearing optional machine details', async () => {
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={vi.fn()} />);
+    fireEvent.click(screen.getByText('Report a laser without a scan'));
+    vi.mocked(invoke).mockResolvedValueOnce(s2Presets);
+    fireEvent.change(screen.getByTestId('onboarding-model-input'), { target: { value: 'acmer s2' } });
+    await screen.findAllByRole('button', { name: /ACMER S2/ });
+    fireEvent.click(screen.getByRole('combobox', { name: 'What happened? (optional)' }));
+    fireEvent.click(screen.getByRole('option', { name: 'My laser is not listed' }));
+
+    fireEvent.click(screen.getByText('Machine details (optional)'));
+    const ports = screen.getByLabelText(/Input and output ports/);
+    fireEvent.change(ports, { target: { value: 'IN8 door' } });
+    fireEvent.change(ports, { target: { value: '   ' } });
+
+    vi.mocked(invoke).mockResolvedValueOnce(s2Presets);
+    fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+    const review = within(await screen.findByTestId('onboarding-review-step'));
+    expect(await review.findByRole('button', { name: /ACMER S2 \(4W/ })).toBeTruthy();
+    expect(review.getByRole('button', { name: 'Find your laser' })).toBeTruthy();
+
+    // Non-empty optional details still hide the retry path so actual evidence is not discarded.
+    fireEvent.click(review.getByRole('button', { name: 'Back' }));
+    fireEvent.change(screen.getByLabelText(/Input and output ports/), { target: { value: 'IN8 door' } });
+    fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+    const keptReview = within(await screen.findByTestId('onboarding-review-step'));
+    expect(keptReview.queryByRole('button', { name: 'Find your laser' })).toBeNull();
+  });
+
   it.each(['manual', 'no_device_detected', 'scan_failed', 'none_selected'])(
     'distinguishes %s without including an excluded device or a raw error', async scan => {
       render(<LaserOnboardingDialog onClose={vi.fn()} />);

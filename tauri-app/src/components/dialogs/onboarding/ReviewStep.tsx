@@ -6,7 +6,7 @@ import { TextInput } from '../../shared/TextInput';
 import { invoke } from '../../../services/invoke';
 import { plan, traceStats } from '../../../services/laserEvidenceAnalysis';
 import { useDriverBundle } from './DriverBundle';
-import { supportReport } from '../../../services/laserEvidence';
+import { ownerSpecs, supportReport, type Evidence } from '../../../services/laserEvidence';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff, Save, Send } from '../../../icons';
@@ -58,8 +58,10 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
       findings.traces.some((r) => r.offlineCheck && r.statusRequests >= 2 && selected?.recordings.some(c => c.action === r.action))
       || (withSessions && evidence.sessions?.some(({trace}) => trace.offlineCheck && traceStats(trace.frames ?? []).statusRequests >= 2))
     ));
-  const canRetryScan = (manual || (galvoSource === 'jcz' && !fingerprintOverride)) &&
-    !Object.values(evidence).some(Boolean);
+  const hasEvidence = Object.entries(evidence).some(([key, value]) =>
+    key === 'ownerSpecs' ? Boolean(ownerSpecs(value as Evidence['ownerSpecs'])) : Boolean(value),
+  );
+  const canRetryScan = (manual || (galvoSource === 'jcz' && !fingerprintOverride)) && !hasEvidence;
   const hasTrace = Boolean(packet.idle || packet.connect || (withSessions && evidence.sessions?.length));
   const needsConsent = !!selected || hasTrace;
   const [approval, approve] = useState<unknown>(null);
@@ -85,7 +87,7 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
   }, [dossier, networkOnly]);
 
   const description = useMemo(() => {
-    if (!manual && !problem && !Object.values(evidence).some(Boolean)) return null;
+    if (!manual && !problem && !hasEvidence) return null;
     if (galvoSource) return JSON.stringify({ schema: packet.schema, setup: galvoSource, problem });
     const report = { ...packet, problem: problem || undefined, scan: scanOutcome ??
       (networkOnly ? 'network' : packet.scan) };
@@ -94,7 +96,7 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
     const compact = JSON.stringify(report, (key, value) =>
       ['samples', 'priorComparison', 'featureFeedback'].includes(key) ? undefined : value);
     return compact.length <= 10_000 ? compact : JSON.stringify({ schema: packet.schema, transport: packet.transport, scan: report.scan, problem: report.problem, truncated: true });
-  }, [manual, evidence, packet, selected, problem, scanOutcome, galvoSource, networkOnly]);
+  }, [manual, hasEvidence, packet, selected, problem, scanOutcome, galvoSource, networkOnly]);
 
   const reportInput = useMemo<FeedbackReportInput>(
     () => ({

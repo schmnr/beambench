@@ -927,20 +927,30 @@ export function Canvas() {
     buildEffectiveOverlay,
   ]);
 
+  const overlayDirtyRef = useRef(false);
+  const renderToolOverlayRef = useRef(renderToolOverlay);
+  renderToolOverlayRef.current = renderToolOverlay;
+
   const renderScene = useCallback(() => {
     renderBaseScene();
+    overlayDirtyRef.current = false;
     renderToolOverlay();
   }, [renderBaseScene, renderToolOverlay]);
 
   useEffect(() => {
     cancelAnimationFrame(sceneRafRef.current);
+    sceneRafRef.current = 0;
     cancelAnimationFrame(overlayRafRef.current);
+    overlayRafRef.current = 0;
     renderScene();
   }, [renderScene]);
 
   const requestRender = useCallback(() => {
     cancelAnimationFrame(sceneRafRef.current);
-    sceneRafRef.current = requestAnimationFrame(() => renderScene());
+    sceneRafRef.current = requestAnimationFrame(() => {
+      sceneRafRef.current = 0;
+      renderScene();
+    });
   }, [renderScene]);
 
   useEffect(() => {
@@ -977,7 +987,8 @@ export function Canvas() {
   }, [cameraFrame, cameraOverlayAssetUrl]);
 
   const requestOverlayRender = useCallback(() => {
-    cancelAnimationFrame(overlayRafRef.current);
+    overlayDirtyRef.current = true;
+    if (overlayRafRef.current) return;
     const renderWhenReady = (timestamp: number) => {
       const interval = meshPreviewFrameIntervalRef.current;
       if (interval > 0 && timestamp - overlayLastRenderAtRef.current < interval) {
@@ -985,21 +996,27 @@ export function Canvas() {
         return;
       }
       overlayRafRef.current = 0;
-      renderToolOverlay();
+      if (!overlayDirtyRef.current) return;
+      overlayDirtyRef.current = false;
+      renderToolOverlayRef.current();
     };
     overlayRafRef.current = requestAnimationFrame(renderWhenReady);
-  }, [renderToolOverlay]);
+  }, []);
 
   useEffect(
     () => useMeasurementStore.subscribe(() => requestOverlayRender()),
     [requestOverlayRender],
   );
 
-  const [windowActive, setWindowActive] = useState(() => (typeof document === 'undefined' ? true : !document.hidden));
+  const isWindowActive = () =>
+    typeof document === 'undefined'
+      ? true
+      : !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
+  const [windowActive, setWindowActive] = useState(isWindowActive);
   useEffect(() => {
     const onFocus = () => setWindowActive(typeof document === 'undefined' ? true : !document.hidden);
     const onBlur = () => setWindowActive(false);
-    const onVisibility = () => setWindowActive(!document.hidden);
+    const onVisibility = () => setWindowActive(isWindowActive());
     window.addEventListener('focus', onFocus);
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVisibility);
@@ -1010,10 +1027,9 @@ export function Canvas() {
     };
   }, []);
 
-  // Selection dash animation (marching ants), throttled to ~20 fps and paused
-  // while the window is hidden or unfocused.
-  const renderToolOverlayRef = useRef(renderToolOverlay);
-  renderToolOverlayRef.current = renderToolOverlay;
+  // Selection dash animation (marching ants), throttled to ~20 fps, paused
+  // while the window is hidden or unfocused, and coalesced with other overlay
+  // paint requests so at most one overlay draw runs per frame.
   useEffect(() => {
     const shouldAnimate = shouldAnimateSelectionDashes({
       selectedObjectCount: selectedObjectIds.length,
@@ -1025,6 +1041,7 @@ export function Canvas() {
     });
     if (!shouldAnimate) {
       cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = 0;
       dashOffsetRef.current = 0;
       requestOverlayRender();
       return;
@@ -1040,13 +1057,16 @@ export function Canvas() {
           const step = Math.min(elapsed, 250) * SELECTION_DASH_PX_PER_MS;
           dashOffsetRef.current = (dashOffsetRef.current + step) % SELECTION_DASH_CYCLE;
           lastTick = timestamp;
-          renderToolOverlayRef.current();
+          requestOverlayRender();
         }
       }
       animFrameRef.current = requestAnimationFrame(animate);
     };
     animFrameRef.current = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animFrameRef.current);
+    return () => {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = 0;
+    };
   }, [
     hasHeavySelection,
     interactionState.active,

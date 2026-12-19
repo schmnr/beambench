@@ -1,8 +1,8 @@
 import { Profiler } from 'react';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Canvas } from '../Canvas';
-import { makeAppSettings, makeProject } from '../../../test-utils/projectFixtures';
+import { makeAppSettings, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -19,6 +19,7 @@ import {
 import type { RenderParams } from '../../../canvas/CanvasRenderer';
 
 const baseRenders: RenderParams[] = [];
+const overlayRenders: RenderParams[] = [];
 const invalidations = { count: 0 };
 
 vi.mock('../../../hooks/useCanvasSize', () => ({ useCanvasSize: () => ({ width: 800, height: 600 }) }));
@@ -26,7 +27,7 @@ vi.mock('../../../canvas/CanvasRenderer', () => ({
   CanvasRenderer: class {
     invalidateBaseScene() { invalidations.count += 1; }
     renderBaseScene(params: RenderParams) { baseRenders.push(params); }
-    renderToolOverlay() {}
+    renderToolOverlay(params: RenderParams) { overlayRenders.push(params); }
     setRenderCallback() {}
     ensureCameraOverlayImage() {}
     clearPreviewBitmapCache() {}
@@ -45,6 +46,7 @@ const initialTheme = useResolvedUiThemeStore.getState();
 
 beforeEach(() => {
   baseRenders.length = 0;
+  overlayRenders.length = 0;
   invalidations.count = 0;
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('cancelAnimationFrame', () => {});
@@ -157,4 +159,92 @@ it('loads the ruler font and repaints the base scene once it is available', asyn
 it('tolerates a document without the font loading API', () => {
   expect('fonts' in document).toBe(false);
   expect(() => render(<Canvas />)).not.toThrow();
+});
+
+it('coalesces selection animation and continuous pointer hover to at most one overlay draw per frame', () => {
+  let id = 0;
+  const pending = new Map<number, FrameRequestCallback>();
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    pending.set(++id, cb);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (n: number) => {
+    pending.delete(n);
+  });
+  const stepFrame = (ms: number) => {
+    overlayRenders.length = 0;
+    for (const [n, cb] of [...pending]) {
+      if (pending.delete(n)) cb(ms);
+    }
+    return [...overlayRenders];
+  };
+
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  useProjectStore.setState({
+    project: makeProject({ objects: [makeProjectObject({ id: 'selected' })] }),
+    selectedObjectIds: ['selected'],
+  });
+  render(<Canvas />);
+  act(() => useUiStore.setState({ viewportOffset: { x: 0, y: 0 }, zoom: 100 }));
+
+  const counts: number[] = [];
+  const dashOffsets: number[] = [];
+  const overlayCanvas = document.querySelectorAll('canvas')[1];
+  for (let i = 1; i <= 60; i++) {
+    const event = new MouseEvent('pointermove', { bubbles: true, buttons: 0, clientX: 400 + (i % 16), clientY: 300 });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    fireEvent(overlayCanvas, event);
+    act(() => {
+      const draws = stepFrame((i * 1000) / 60);
+      counts.push(draws.length);
+      for (const draw of draws) dashOffsets.push(draw.selectionDashOffset ?? 0);
+    });
+  }
+
+  expect(Math.max(...counts)).toBeLessThanOrEqual(1);
+  // Continuous hover updates must still be delivered (not starved by animation).
+  expect(counts.reduce((sum, n) => sum + n, 0)).toBeGreaterThanOrEqual(45);
+  // Selection dashes still advance across frames.
+  expect(dashOffsets.some((offset) => offset > 0)).toBe(true);
+});
+
+it('keeps selection animation paused when a blurred window becomes visible again without focus', () => {
+  let id = 0;
+  const pending = new Map<number, FrameRequestCallback>();
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    pending.set(++id, cb);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (n: number) => {
+    pending.delete(n);
+  });
+  const stepFrame = (ms: number) => {
+    overlayRenders.length = 0;
+    for (const [n, cb] of [...pending]) {
+      if (pending.delete(n)) cb(ms);
+    }
+    return overlayRenders.map((draw) => draw.selectionDashOffset ?? 0);
+  };
+
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+  useProjectStore.setState({
+    project: makeProject({ objects: [makeProjectObject({ id: 'selected' })] }),
+    selectedObjectIds: ['selected'],
+  });
+  render(<Canvas />);
+  act(() => window.dispatchEvent(new Event('blur')));
+  Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  act(() => document.dispatchEvent(new Event('visibilitychange')));
+
+  const offsets: number[] = [];
+  for (let i = 1; i <= 60; i++) {
+    act(() => {
+      offsets.push(...stepFrame((i * 1000) / 60));
+    });
+  }
+  expect(offsets.filter((offset) => offset > 0)).toHaveLength(0);
 });

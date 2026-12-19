@@ -94,9 +94,34 @@ const lazyLocaleBackend = {
   },
 };
 
+const inFlightLocaleLoads = new Map<string, Promise<void>>();
+
 export async function ensureLocaleLoaded(code: string): Promise<void> {
-  if (!code || i18next.hasResourceBundle(code, 'translation')) return;
-  await i18next.loadLanguages(code);
+  if (!code) return;
+  await i18nReady;
+  if (i18next.hasResourceBundle(code, 'translation')) return;
+
+  const existing = inFlightLocaleLoads.get(code);
+  if (existing) {
+    await existing;
+    return;
+  }
+
+  const loader = localeLoaders[code as SupportedLocale];
+  if (!loader) return;
+
+  const pending = loader()
+    .then((mod) => {
+      if (!i18next.hasResourceBundle(code, 'translation')) {
+        i18next.addResourceBundle(code, 'translation', mod.default, true, true);
+      }
+    })
+    .finally(() => {
+      inFlightLocaleLoads.delete(code);
+    });
+
+  inFlightLocaleLoads.set(code, pending);
+  await pending;
 }
 
 // Pseudo-locale: registered only in dev builds, never persisted.

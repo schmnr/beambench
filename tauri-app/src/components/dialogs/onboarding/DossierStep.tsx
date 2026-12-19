@@ -1,6 +1,6 @@
 import { PresetMatches, type SetupHandler } from '../../machine/PresetMatches';
 import { ReportQuestion } from './ReportQuestion';
-import { specFields } from '../../../services/laserEvidence';
+import { ownerSpecs, specFields } from '../../../services/laserEvidence';
 import { EvidencePanel } from './EvidencePanel';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -219,7 +219,10 @@ export function DossierStep({ setup }: { setup?: SetupHandler }) {
               {t('dialog.onboarding.evidence.' + key)}
               <textarea className="block w-full rounded-bb-control border border-bb-border bg-bb-bg p-2"
                 rows={2} maxLength={600} disabled={busy} value={specs?.[key] ?? ''}
-                onChange={event => updateEvidence({ ownerSpecs: { ...specs, [key]: event.target.value } })} />
+                onChange={event => {
+                  const next = { ...specs, [key]: event.target.value };
+                  updateEvidence({ ownerSpecs: ownerSpecs(next) ? next : undefined });
+                }} />
             </label>
           ))}
         </details>

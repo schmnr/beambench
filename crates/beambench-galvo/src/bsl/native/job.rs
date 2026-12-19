@@ -620,8 +620,16 @@ fn run_group(
         }
     };
     let run = run();
-    // Every ending switches output off and waits for idle.
-    let stopped = stop(controller).map(drop);
+    // Every ending switches output off and waits for idle. For fiber jobs,
+    // oscillator_shutdown runs a final Stop that enforces strict idle
+    // (activity != 3), so the intermediate Stop accepts ready-between-lists.
+    let stopped = if job.encoded.fiber {
+        controller
+            .stop()
+            .and_then(|()| super::idle_reply(controller, false).map(drop))
+    } else {
+        stop(controller).map(drop)
+    };
     let fiber_off = if job.encoded.fiber {
         same_board(controller, job.cover)
             .and_then(|()| oscillator_shutdown(controller).map(drop))
@@ -876,6 +884,11 @@ mod tests {
         lift_stuck: bool,
         /// Every reading of the lift counter fails.
         lift_silent: bool,
+        /// Stay at ready-between-lists (activity 3) after Stop until the
+        /// oscillator shutdown list runs.
+        stay_between_lists_until_shutdown: bool,
+        /// Stay at ready-between-lists (activity 3) even after final Stop.
+        stay_between_lists_after_final_stop: bool,
     }
 
     impl Board {
@@ -908,6 +921,8 @@ mod tests {
                 lift_target: LIFT_START,
                 lift_stuck: false,
                 lift_silent: false,
+                stay_between_lists_until_shutdown: false,
+                stay_between_lists_after_final_stop: false,
             }
         }
 
@@ -952,9 +967,13 @@ mod tests {
             self.marks.retain(|at| *at > now);
             self.mark_count = self.mark_count.wrapping_add(counted as u8);
             let busy = self.busy_until > now && now >= self.starts_at;
+            let between_lists = self.run_allowed
+                || self.stay_between_lists_after_final_stop
+                || (self.stay_between_lists_until_shutdown
+                    && self.oscillator_states.last() == Some(&1));
             Ok(StatusReply {
                 ready: !busy,
-                activity: match (busy, self.run_allowed) {
+                activity: match (busy, between_lists) {
                     (true, _) => 4,
                     (false, true) => 3,
                     (false, false) => 1,
@@ -2133,6 +2152,41 @@ mod tests {
         assert_eq!(board.log()[boundary], "stop");
         assert_eq!(&board.oscillator_states[states..], &[1, 0, 1, 0]);
         assert_eq!(board.mark_count, previous + 2);
+    }
+
+    #[test]
+    fn fiber_job_tolerates_ready_between_lists_before_shutdown_but_not_after_final_stop() {
+        // Normal completion: activity 3 after marking Stop, activity 1 after final Stop.
+        let mut board = Board::new();
+        board.stay_between_lists_until_shutdown = true;
+        let completed = run(&mut board, true, 1, &door_on_input_8(), &|| false);
+        assert_eq!(completed.result, Ok(JobRun::Completed));
+        assert!(!completed.needs_shutdown);
+        assert_eq!(board.oscillator_states.last(), Some(&0));
+
+        // Cancelled mid-run with the same between-lists state before shutdown.
+        let mut board = Board::new();
+        board.stay_between_lists_until_shutdown = true;
+        let polls = Cell::new(0);
+        let cancelled = run(&mut board, true, 1, &door_on_input_8(), &|| {
+            polls.set(polls.get() + 1);
+            polls.get() > 30
+        });
+        assert!(matches!(cancelled.result, Ok(JobRun::Stopped(_))));
+        assert!(!cancelled.needs_shutdown);
+        assert_eq!(board.oscillator_states.last(), Some(&0));
+
+        // Stuck at activity 3 even after the final Stop of oscillator shutdown must fail.
+        let mut stuck = Board::new();
+        stuck.stay_between_lists_after_final_stop = true;
+        let failed = run(&mut stuck, true, 1, &door_on_input_8(), &|| false);
+        assert!(
+            failed
+                .result
+                .unwrap_err()
+                .contains("Fiber oscillator shutdown unconfirmed")
+        );
+        assert!(failed.needs_shutdown);
     }
 
     #[test]
