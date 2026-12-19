@@ -1,4 +1,4 @@
-import type { CameraAlignment, CameraCalibration } from './camera';
+import type { CameraAlignment, CameraCalibration, CameraProfileConfig } from './camera';
 import type { CutEntry, GalvoEntrySettings, GalvoTiming } from './project';
 import { defaultRasterSettings, defaultVectorSettings } from './cutEntryDefaults';
 
@@ -705,8 +705,10 @@ export interface MachineProfile {
   enable_laser_offset: boolean;
   swap_xy: boolean;
   selected_camera_id: string | null;
+  selected_camera_name?: string | null;
   camera_calibration: CameraCalibration | null;
   camera_alignment: CameraAlignment | null;
+  camera_configs?: Record<string, CameraProfileConfig>;
   job_checklist: boolean;
   frame_continuously: boolean;
   laser_on_when_framing: boolean;

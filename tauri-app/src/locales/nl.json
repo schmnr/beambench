@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Overlay aanpassen",
           "preview_fitted_to_bed": "Voorbeeld gemonteerd op bed",
           "saved_alignment": "Opgeslagen uitlijning",
-          "no_alignment": "Geen uitlijning"
+          "no_alignment": "Geen uitlijning",
+          "camera_disconnected": "De opgeslagen camera is niet verbonden. Sluit deze opnieuw aan en klik op Camera’s opnieuw zoeken — je uitlijning blijft bewaard."
         },
         "alignment": {
           "manual": "Handmatig",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Overlay aanpassen",
         "fit_to_bed": "Geschikt voor bed",
         "save_alignment": "Uitlijning opslaan",
-        "discard_preview": "Voorbeeld weggooien"
+        "discard_preview": "Voorbeeld weggooien",
+        "disconnected_option": "{name} (Niet verbonden)",
+        "saved_camera_fallback": "Opgeslagen camera"
       },
       "console": {
         "gcode_placeholder": "G-code...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Cameratoewijzing opgeslagen",
       "mapping_reset": "Cameratoewijzing teruggezet",
       "alignment_solved": "Camera-uitlijning berekend",
-      "alignment_reset": "Camera-uitlijning teruggezet"
+      "alignment_reset": "Camera-uitlijning teruggezet",
+      "dimension_mismatch": "De vastgelegde afbeelding ({frameWidth}×{frameHeight}) komt niet overeen met je opgeslagen camera-uitlijning ({expectedWidth}×{expectedHeight}). Je opgeslagen uitlijning is behouden."
     },
     "variable_text": {
       "serial_outside_mode": "Het sjabloon gebruikt {placeholder}-plaatshouders, maar de tekstmodus is niet Serienummer.",

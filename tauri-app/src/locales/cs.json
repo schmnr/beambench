@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Úprava překrytí",
           "preview_fitted_to_bed": "Náhled namontován na postel",
           "saved_alignment": "Uložené zarovnání",
-          "no_alignment": "Žádné zarovnání"
+          "no_alignment": "Žádné zarovnání",
+          "camera_disconnected": "Uložená kamera není připojena. Znovu ji připojte a klikněte na Znovu vyhledat kamery — vaše zarovnání zůstane zachováno."
         },
         "alignment": {
           "manual": "Manuál",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Upravit překrytí",
         "fit_to_bed": "Vhodné do postele",
         "save_alignment": "Uložit zarovnání",
-        "discard_preview": "Zahodit náhled"
+        "discard_preview": "Zahodit náhled",
+        "disconnected_option": "{name} (Odpojeno)",
+        "saved_camera_fallback": "Uložená kamera"
       },
       "console": {
         "gcode_placeholder": "G-kód...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Mapování kamery uloženo",
       "mapping_reset": "Mapování kamery obnoveno",
       "alignment_solved": "Zarovnání kamery vypočteno",
-      "alignment_reset": "Zarovnání kamery obnoveno"
+      "alignment_reset": "Zarovnání kamery obnoveno",
+      "dimension_mismatch": "Pořízený snímek ({frameWidth}×{frameHeight}) neodpovídá uloženému zarovnání kamery ({expectedWidth}×{expectedHeight}). Uložené zarovnání bylo zachováno."
     },
     "variable_text": {
       "serial_outside_mode": "Šablona používá zástupné symboly {placeholder}, ale režim textu není Sériové číslo.",

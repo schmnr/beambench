@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Kaplamayı ayarlama",
           "preview_fitted_to_bed": "Yatağa monte edilmiş önizleme",
           "saved_alignment": "Hizalama kaydedildi",
-          "no_alignment": "Hizalama yok"
+          "no_alignment": "Hizalama yok",
+          "camera_disconnected": "Kayıtlı kamera bağlı değil. Yeniden bağlayın ve Kameraları yeniden tara düğmesine tıklayın — hizalamanız korunur."
         },
         "alignment": {
           "manual": "Manuel",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Kaplamayı Ayarla",
         "fit_to_bed": "Yatağa Sığdır",
         "save_alignment": "Hizalamayı Kaydet",
-        "discard_preview": "Önizlemeyi Sil"
+        "discard_preview": "Önizlemeyi Sil",
+        "disconnected_option": "{name} (Bağlı değil)",
+        "saved_camera_fallback": "Kayıtlı kamera"
       },
       "console": {
         "gcode_placeholder": "G kodu...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Kamera eşlemesi kaydedildi",
       "mapping_reset": "Kamera eşlemesi sıfırlandı",
       "alignment_solved": "Kamera hizalaması hesaplandı",
-      "alignment_reset": "Kamera hizalaması sıfırlandı"
+      "alignment_reset": "Kamera hizalaması sıfırlandı",
+      "dimension_mismatch": "Yakalanan görüntü ({frameWidth}×{frameHeight}), kayıtlı kamera hizalamanızla ({expectedWidth}×{expectedHeight}) eşleşmiyor. Kayıtlı hizalamanız korundu."
     },
     "variable_text": {
       "serial_outside_mode": "Şablon {placeholder} yer tutucularını kullanıyor, ancak metin modu Seri Numarası değil.",

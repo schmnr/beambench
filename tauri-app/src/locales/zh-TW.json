@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "調整疊加",
           "preview_fitted_to_bed": "預覽 適合床上",
           "saved_alignment": "保存的對齊方式",
-          "no_alignment": "沒有對齊"
+          "no_alignment": "沒有對齊",
+          "camera_disconnected": "已儲存的相機未連線。請重新連線並點擊「重新掃描相機」——您的對齊設定已保留。"
         },
         "alignment": {
           "manual": "手動的",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "調整疊加",
         "fit_to_bed": "適合床上",
         "save_alignment": "保存對齊方式",
-        "discard_preview": "放棄預覽"
+        "discard_preview": "放棄預覽",
+        "disconnected_option": "{name}（已中斷連線）",
+        "saved_camera_fallback": "已儲存的相機"
       },
       "console": {
         "gcode_placeholder": "G代碼...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "相機對應已儲存",
       "mapping_reset": "相機對應已重設",
       "alignment_solved": "相機對齊已計算",
-      "alignment_reset": "相機對齊已重設"
+      "alignment_reset": "相機對齊已重設",
+      "dimension_mismatch": "擷取的影像（{frameWidth}×{frameHeight}）與已儲存的相機對齊設定（{expectedWidth}×{expectedHeight}）不相符。已保留您儲存的對齊設定。"
     },
     "variable_text": {
       "serial_outside_mode": "範本使用了 {placeholder} 預留位置，但文字模式不是序號。",

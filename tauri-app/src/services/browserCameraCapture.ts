@@ -324,7 +324,16 @@ const createBrowserCameraSession = async (
   onStage?: (stage: BrowserCameraCaptureStage) => void,
 ): Promise<BrowserCameraSession> => {
   onStage?.('opening');
-  const stream = await requestCameraStream(deviceId, size);
+  let stream: MediaStream;
+  try {
+    stream = await requestCameraStream(deviceId, size);
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    if (!size || size.native || cameraErrorName(cause) !== 'OverconstrainedError') {
+      throw error;
+    }
+    stream = await requestCameraStream(deviceId);
+  }
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -469,7 +478,7 @@ export const captureBrowserCameraFrame = async (
         throw new Error(i18n.t('errors.camera.empty_frame'));
       }
 
-      if (options.size && (widthPx !== options.size.width || heightPx !== options.size.height)) {
+      if (options.size?.native && (widthPx !== options.size.width || heightPx !== options.size.height)) {
         throw new Error(i18n.t('errors.camera.size_unavailable', { width: options.size.width, height: options.size.height }));
       }
 

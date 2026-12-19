@@ -29,6 +29,14 @@ const BSL_FACTORY_CAMERA_SIZE = { width: 3264, height: 2448, native: true };
 
 export const BSL_FACTORY_CAMERA_NAME = 'LP-OCM-G160U2C-J';
 
+export function matchesCameraDevice(
+  device: Pick<CameraDeviceInfo, 'camera_id' | 'legacy_camera_ids'>,
+  cameraId: string | null | undefined,
+): boolean {
+  if (!cameraId) return false;
+  return device.camera_id === cameraId || Boolean(device.legacy_camera_ids?.includes(cameraId));
+}
+
 export async function captureProfileCameraFrame(
   device: CameraDeviceInfo,
   devices: CameraDeviceInfo[],
@@ -36,20 +44,28 @@ export async function captureProfileCameraFrame(
 ) {
   const { profiles, activeProfileId } = useMachineStore.getState();
   const profile = profiles.find((candidate) => candidate.id === activeProfileId);
+  const isBslFactoryCamera = profile?.firmware_type === 'bsl' && device.display_name === BSL_FACTORY_CAMERA_NAME;
+  const overlay = await cameraService.getOverlayState();
+  const matchesDevice = matchesCameraDevice(device, overlay?.selected_camera_id);
+  const savedAlignment = matchesDevice ? overlay?.alignment ?? null : null;
+  const savedCalibration = matchesDevice ? overlay?.calibration ?? null : null;
+  const sized = (savedAlignment?.image_width_px && savedAlignment?.image_height_px ? savedAlignment : null)
+    ?? (savedCalibration?.image_width_px && savedCalibration?.image_height_px ? savedCalibration : null);
+  const width = sized?.image_width_px;
+  const height = sized?.image_height_px;
   let size: CameraCaptureSize | undefined;
-  if (profile?.firmware_type === 'bsl' && device.display_name === BSL_FACTORY_CAMERA_NAME) {
+  if (width && height) {
+    size = {
+      width,
+      height,
+      native: isBslFactoryCamera
+        && width === BSL_FACTORY_CAMERA_SIZE.width
+        && height === BSL_FACTORY_CAMERA_SIZE.height,
+    };
+  } else if (isBslFactoryCamera && !savedAlignment && !savedCalibration) {
     // The laser's factory lens calibration uses this native 4:3 sensor mode.
     // Preserve a user's existing alignment, including older un-sized overlays.
-    const overlay = await cameraService.getOverlayState();
-    const saved = overlay.selected_camera_id === device.camera_id
-      ? overlay.calibration ?? overlay.alignment : null;
-    const width = saved?.image_width_px;
-    const height = saved?.image_height_px;
-    if (width && height) {
-      size = { width, height, native: width === BSL_FACTORY_CAMERA_SIZE.width && height === BSL_FACTORY_CAMERA_SIZE.height };
-    } else if (!saved) {
-      size = BSL_FACTORY_CAMERA_SIZE;
-    }
+    size = BSL_FACTORY_CAMERA_SIZE;
   }
   return captureBrowserCameraFrame(device, devices, { size, onStage });
 }
@@ -394,7 +410,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
     try {
       const selectedCameraId = get().selectedCameraId;
       const devices = get().devices;
-      const selectedDevice = devices.find((device) => device.camera_id === selectedCameraId);
+      const selectedDevice = devices.find((device) => matchesCameraDevice(device, selectedCameraId));
       // Linux already enumerates these devices through V4L2. Capture through
       // the same backend instead of opening a second WebKit/PipeWire portal.
       if (selectedCameraId && selectedDevice?.backend_kind === 'native' && !isLinuxPlatform()) {

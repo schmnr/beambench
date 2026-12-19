@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "调整叠加",
           "preview_fitted_to_bed": "预览 适合床上",
           "saved_alignment": "保存的对齐方式",
-          "no_alignment": "没有对齐"
+          "no_alignment": "没有对齐",
+          "camera_disconnected": "已保存的相机未连接。请重新连接并点击“重新扫描相机”——您的对齐设置已保留。"
         },
         "alignment": {
           "manual": "手动的",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "调整叠加",
         "fit_to_bed": "适合床上",
         "save_alignment": "保存对齐方式",
-        "discard_preview": "放弃预览"
+        "discard_preview": "放弃预览",
+        "disconnected_option": "{name}（已断开）",
+        "saved_camera_fallback": "已保存的相机"
       },
       "console": {
         "gcode_placeholder": "G代码...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "相机映射已保存",
       "mapping_reset": "相机映射已重置",
       "alignment_solved": "相机对齐已计算",
-      "alignment_reset": "相机对齐已重置"
+      "alignment_reset": "相机对齐已重置",
+      "dimension_mismatch": "拍摄的图像（{frameWidth}×{frameHeight}）与已保存的相机对齐设置（{expectedWidth}×{expectedHeight}）不匹配。已保留您保存的对齐设置。"
     },
     "variable_text": {
       "serial_outside_mode": "模板使用了 {placeholder} 占位符，但文本模式不是序列号。",

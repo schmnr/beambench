@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Justering af overlejring",
           "preview_fitted_to_bed": "Forhåndsvisning monteret i seng",
           "saved_alignment": "Gemt justering",
-          "no_alignment": "Ingen justering"
+          "no_alignment": "Ingen justering",
+          "camera_disconnected": "Det gemte kamera er ikke tilsluttet. Tilslut det igen og klik på Søg efter kameraer igen — din justering er bevaret."
         },
         "alignment": {
           "manual": "Manuel",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Juster Overlay",
         "fit_to_bed": "Tilpas i seng",
         "save_alignment": "Gem justering",
-        "discard_preview": "Kasser forhåndsvisning"
+        "discard_preview": "Kasser forhåndsvisning",
+        "disconnected_option": "{name} (Afbrudt)",
+        "saved_camera_fallback": "Gemt kamera"
       },
       "console": {
         "gcode_placeholder": "G-kode...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Kamerakortlægning gemt",
       "mapping_reset": "Kamerakortlægning nulstillet",
       "alignment_solved": "Kamerajustering beregnet",
-      "alignment_reset": "Kamerajustering nulstillet"
+      "alignment_reset": "Kamerajustering nulstillet",
+      "dimension_mismatch": "Det optagne billede ({frameWidth}×{frameHeight}) matcher ikke din gemte kamerajustering ({expectedWidth}×{expectedHeight}). Din gemte justering blev beholdt."
     },
     "variable_text": {
       "serial_outside_mode": "Skabelonen bruger {placeholder}-pladsholdere, men teksttilstanden er ikke Serienummer.",

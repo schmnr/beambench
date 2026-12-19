@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Justering av overlegg",
           "preview_fitted_to_bed": "Forhåndsvisning montert i sengen",
           "saved_alignment": "Lagret justering",
-          "no_alignment": "Ingen justering"
+          "no_alignment": "Ingen justering",
+          "camera_disconnected": "Det lagrede kameraet er ikke tilkoblet. Koble det til igjen og klikk på Søk etter kameraer på nytt — justeringen din er bevart."
         },
         "alignment": {
           "manual": "Håndbok",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Juster overlegg",
         "fit_to_bed": "Tilpass til sengen",
         "save_alignment": "Lagre justering",
-        "discard_preview": "Forkast forhåndsvisning"
+        "discard_preview": "Forkast forhåndsvisning",
+        "disconnected_option": "{name} (Frakoblet)",
+        "saved_camera_fallback": "Lagret kamera"
       },
       "console": {
         "gcode_placeholder": "G-kode...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Kamerakartlegging lagret",
       "mapping_reset": "Kamerakartlegging tilbakestilt",
       "alignment_solved": "Kamerajustering beregnet",
-      "alignment_reset": "Kamerajustering tilbakestilt"
+      "alignment_reset": "Kamerajustering tilbakestilt",
+      "dimension_mismatch": "Det fangede bildet ({frameWidth}×{frameHeight}) samsvarer ikke med den lagrede kamerajusteringen ({expectedWidth}×{expectedHeight}). Den lagrede justeringen ble beholdt."
     },
     "variable_text": {
       "serial_outside_mode": "Malen bruker {placeholder}-plassholdere, men tekstmodusen er ikke Serienummer.",

@@ -10,6 +10,13 @@ export interface CameraDeviceInfo {
   width_px: number;
   height_px: number;
   status_text: string;
+  legacy_camera_ids?: string[];
+}
+
+export interface CameraProfileConfig {
+  display_name?: string | null;
+  calibration?: CameraCalibration | null;
+  alignment?: CameraAlignment | null;
 }
 
 export interface SimilarityTransform {

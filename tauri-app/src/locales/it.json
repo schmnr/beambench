@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Regolazione della sovrapposizione",
           "preview_fitted_to_bed": "Anteprima montata sul letto",
           "saved_alignment": "Allineamento salvato",
-          "no_alignment": "Nessun allineamento"
+          "no_alignment": "Nessun allineamento",
+          "camera_disconnected": "La fotocamera salvata non è collegata. Ricollegala e fai clic su Cerca di nuovo le fotocamere: il tuo allineamento è conservato."
         },
         "alignment": {
           "manual": "Manuale",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Regola la sovrapposizione",
         "fit_to_bed": "Adatta al letto",
         "save_alignment": "Salva allineamento",
-        "discard_preview": "Elimina anteprima"
+        "discard_preview": "Elimina anteprima",
+        "disconnected_option": "{name} (Disconnessa)",
+        "saved_camera_fallback": "Fotocamera salvata"
       },
       "console": {
         "gcode_placeholder": "Codice G...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Mappatura della fotocamera salvata",
       "mapping_reset": "Mappatura della fotocamera reimpostata",
       "alignment_solved": "Allineamento della fotocamera calcolato",
-      "alignment_reset": "Allineamento della fotocamera reimpostato"
+      "alignment_reset": "Allineamento della fotocamera reimpostato",
+      "dimension_mismatch": "L’immagine acquisita ({frameWidth}×{frameHeight}) non corrisponde all’allineamento salvato della fotocamera ({expectedWidth}×{expectedHeight}). L’allineamento salvato è stato mantenuto."
     },
     "variable_text": {
       "serial_outside_mode": "Il modello usa segnaposto {placeholder}, ma la modalità testo non è Numero di serie.",

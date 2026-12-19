@@ -27,6 +27,7 @@ import { CameraOff } from '../../icons';
 export function CameraContent() {
   const { t } = useTranslation();
   const { orientation } = usePanelHost();
+  const profiles = useMachineStore((s) => s.profiles) ?? [];
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const project = useProjectStore((s) => s.project);
   const devices = useCameraStore((s) => s.devices) ?? [];
@@ -56,11 +57,19 @@ export function CameraContent() {
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const activeProfile = profiles.find((profile) => profile.id === activeProfileId) ?? null;
   const selectedDevice = devices.find((device) => device.camera_id === selectedCameraId);
   const hasActiveProfile = activeProfileId !== null;
   const cameraControlsEnabled = hasActiveProfile && !!selectedCameraId;
+  const isSelectedCameraOffline = Boolean(hasActiveProfile && selectedCameraId && !selectedDevice);
+  const captureEnabled = cameraControlsEnabled && Boolean(selectedDevice?.available);
   const canAlignCamera = cameraControlsEnabled && Boolean(overlayState?.frame) && !loading;
-  const statusOverride = selectedDevice?.status_text ?? overlayState?.frame?.captured_at;
+  const offlineCameraName = activeProfile?.selected_camera_name?.trim()
+    || (selectedCameraId ? activeProfile?.camera_configs?.[selectedCameraId]?.display_name?.trim() : undefined)
+    || t('panels.machine.camera.saved_camera_fallback');
+  const statusOverride = isSelectedCameraOffline
+    ? t('panels.machine.camera.status.camera_disconnected')
+    : (selectedDevice?.status_text ?? overlayState?.frame?.captured_at);
   // The case that reads "No cameras found": shown as an empty state with Rescan.
   const noCamerasFound = statusOverride == null && devices.length === 0;
   const cameraStatusText = statusOverride
@@ -70,6 +79,16 @@ export function CameraContent() {
   const emptyDeviceLabel = devices.length > 0
     ? t('panels.machine.camera.choose_camera')
     : t('panels.machine.camera.no_camera');
+  const deviceOptions = [
+    { value: '', label: emptyDeviceLabel },
+    ...(selectedCameraId && !selectedDevice
+      ? [{
+          value: selectedCameraId,
+          label: t('panels.machine.camera.disconnected_option', { name: offlineCameraName }),
+        }]
+      : []),
+    ...devices.map((device) => ({ value: device.camera_id, label: device.display_name })),
+  ];
 
   const rescan = () => void refreshDevices();
   const capture = () => void captureFrame(project?.workspace ?? null);
@@ -91,7 +110,7 @@ export function CameraContent() {
             action={<RescanCamerasButton onRescan={rescan} />}
           />
           <CameraCaptureActions
-            controlsEnabled={cameraControlsEnabled}
+            controlsEnabled={captureEnabled}
             onRescan={rescan}
             onCapture={capture}
             showRescan={false}
@@ -103,7 +122,7 @@ export function CameraContent() {
             {cameraStatusText}
           </div>
           <CameraCaptureActions
-            controlsEnabled={cameraControlsEnabled}
+            controlsEnabled={captureEnabled}
             onRescan={rescan}
             onCapture={capture}
           />
@@ -114,10 +133,7 @@ export function CameraContent() {
       <Select
         label={t('panels.machine.camera.device')}
         value={selectedCameraId ?? ''}
-        options={[
-          { value: '', label: emptyDeviceLabel },
-          ...devices.map((device) => ({ value: device.camera_id, label: device.display_name })),
-        ]}
+        options={deviceOptions}
         onChange={(value) => void selectCamera(value || null)}
         disabled={!hasActiveProfile || loading}
       />

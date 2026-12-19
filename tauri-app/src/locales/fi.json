@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Päällystyksen säätäminen",
           "preview_fitted_to_bed": "Esikatselu asennettuna sänkyyn",
           "saved_alignment": "Tasaus tallennettu",
-          "no_alignment": "Ei tasausta"
+          "no_alignment": "Ei tasausta",
+          "camera_disconnected": "Tallennettu kamera ei ole yhdistetty. Yhdistä se uudelleen ja napsauta Etsi kamerat uudelleen — kohdistuksesi on tallessa."
         },
         "alignment": {
           "manual": "Manuaalinen",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Säädä peittokuvaa",
         "fit_to_bed": "Sopii sänkyyn",
         "save_alignment": "Tallenna kohdistus",
-        "discard_preview": "Hylkää esikatselu"
+        "discard_preview": "Hylkää esikatselu",
+        "disconnected_option": "{name} (Ei yhdistetty)",
+        "saved_camera_fallback": "Tallennettu kamera"
       },
       "console": {
         "gcode_placeholder": "G-koodi...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Kameran kartoitus tallennettu",
       "mapping_reset": "Kameran kartoitus palautettu",
       "alignment_solved": "Kameran kohdistus laskettu",
-      "alignment_reset": "Kameran kohdistus palautettu"
+      "alignment_reset": "Kameran kohdistus palautettu",
+      "dimension_mismatch": "Otettu kuva ({frameWidth}×{frameHeight}) ei vastaa tallennettua kameran kohdistusta ({expectedWidth}×{expectedHeight}). Tallennettu kohdistus säilytettiin."
     },
     "variable_text": {
       "serial_outside_mode": "Mallissa on {placeholder}-paikkamerkkejä, mutta tekstitila ei ole Sarjanumero.",

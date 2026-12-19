@@ -48,7 +48,12 @@ import { useMachineStore } from './stores/machineStore';
 import { useJobRecoveryStore } from './stores/jobRecoveryStore';
 import { reportedPosition } from './utils/workspaceCoordinates';
 import { bumpJobLifecycleGeneration, consumeSuppressedProfileEvent } from './stores/machineStore';
-import { captureBslFocusFrame, captureProfileCameraFrame, useCameraStore } from './stores/cameraStore';
+import {
+  captureBslFocusFrame,
+  captureProfileCameraFrame,
+  matchesCameraDevice,
+  useCameraStore,
+} from './stores/cameraStore';
 import { useUpdateStore } from './stores/updateStore';
 import { useWelcomeStore, shouldShowWelcome, hasActivePaidConnection } from './stores/welcomeStore';
 import { useMacroStore } from './stores/macroStore';
@@ -166,6 +171,15 @@ interface CameraOverlayRenderRequestedPayload {
     view?: 'fit' | 'current';
     format?: string;
   };
+}
+
+interface CameraFrameDimensionMismatchPayload {
+  profile_id?: string;
+  camera_id?: string | null;
+  frame_width_px?: number;
+  frame_height_px?: number;
+  expected_width_px?: number;
+  expected_height_px?: number;
 }
 
 function isExportCancelledError(error: unknown): boolean {
@@ -1090,11 +1104,11 @@ function App() {
 
   const resolveCameraDevice = useCallback(async (cameraId: string): Promise<CameraDeviceInfo> => {
     let devices = useCameraStore.getState().devices;
-    let device = devices.find((candidate) => candidate.camera_id === cameraId);
+    let device = devices.find((candidate) => matchesCameraDevice(candidate, cameraId));
     if (!device) {
       await useCameraStore.getState().refreshDevices();
       devices = useCameraStore.getState().devices;
-      device = devices.find((candidate) => candidate.camera_id === cameraId);
+      device = devices.find((candidate) => matchesCameraDevice(candidate, cameraId));
     }
     if (!device) {
       throw new Error(`Camera '${cameraId}' not found`);
@@ -1579,6 +1593,22 @@ function App() {
     if (event.type === 'camera.overlay.render.requested') {
       void handleCameraOverlayRenderBridgeRequest(
         event.payload as CameraOverlayRenderRequestedPayload,
+      );
+    }
+    if (event.type === 'camera.frame.dimension_mismatch') {
+      const p = event.payload as CameraFrameDimensionMismatchPayload | undefined;
+      const frameWidth = typeof p?.frame_width_px === 'number' ? p.frame_width_px : 0;
+      const frameHeight = typeof p?.frame_height_px === 'number' ? p.frame_height_px : 0;
+      const expectedWidth = typeof p?.expected_width_px === 'number' ? p.expected_width_px : 0;
+      const expectedHeight = typeof p?.expected_height_px === 'number' ? p.expected_height_px : 0;
+      useNotificationStore.getState().push(
+        i18n.t('notifications.camera.dimension_mismatch', {
+          frameWidth,
+          frameHeight,
+          expectedWidth,
+          expectedHeight,
+        }),
+        'warning',
       );
     }
     if (event.type === 'app.close_requested') {

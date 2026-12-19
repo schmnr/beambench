@@ -2737,4 +2737,30 @@ describe('Job completion and failure cues', () => {
       }
     },
   );
+
+  it('shows a warning notification when camera.frame.dimension_mismatch is emitted', async () => {
+    await renderApp();
+    const appEventListener = getAppEventListener();
+
+    await act(async () => {
+      await appEventListener({
+        payload: makeAppEvent('camera.frame.dimension_mismatch', {
+          profile_id: 'profile-1',
+          camera_id: 'camera-native:uvc-0c45-636d',
+          frame_width_px: 1280,
+          frame_height_px: 720,
+          expected_width_px: 3264,
+          expected_height_px: 2448,
+        }),
+      });
+    });
+
+    const notifications = useNotificationStore.getState().notifications;
+    expect(notifications).toContainEqual(
+      expect.objectContaining({
+        type: 'warning',
+        message: 'Captured image (1280×720) does not match your saved camera alignment (3264×2448). Your saved alignment was kept.',
+      }),
+    );
+  });
 });

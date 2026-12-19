@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Ajustement de la superposition",
           "preview_fitted_to_bed": "Aperçu installé sur le lit",
           "saved_alignment": "Alignement enregistré",
-          "no_alignment": "Aucun alignement"
+          "no_alignment": "Aucun alignement",
+          "camera_disconnected": "La caméra enregistrée n’est pas connectée. Rebranchez-la et cliquez sur Rechercher à nouveau les caméras — votre alignement est conservé."
         },
         "alignment": {
           "manual": "Manuel",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Ajuster la superposition",
         "fit_to_bed": "Se mettre au lit",
         "save_alignment": "Enregistrer l'alignement",
-        "discard_preview": "Supprimer l'aperçu"
+        "discard_preview": "Supprimer l'aperçu",
+        "disconnected_option": "{name} (Déconnectée)",
+        "saved_camera_fallback": "Caméra enregistrée"
       },
       "console": {
         "gcode_placeholder": "Code G...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Correspondance de la caméra enregistrée",
       "mapping_reset": "Correspondance de la caméra réinitialisée",
       "alignment_solved": "Alignement de la caméra calculé",
-      "alignment_reset": "Alignement de la caméra réinitialisé"
+      "alignment_reset": "Alignement de la caméra réinitialisé",
+      "dimension_mismatch": "L’image capturée ({frameWidth}×{frameHeight}) ne correspond pas à l’alignement enregistré de la caméra ({expectedWidth}×{expectedHeight}). Votre alignement enregistré a été conservé."
     },
     "variable_text": {
       "serial_outside_mode": "Le modèle utilise des espaces réservés {placeholder}, mais le mode texte n'est pas Numéro de série.",

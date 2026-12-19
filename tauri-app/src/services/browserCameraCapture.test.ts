@@ -286,6 +286,50 @@ describe('browserCameraCapture', () => {
     expect(stop).toHaveBeenCalledTimes(2);
   });
 
+  it('rejects native BSL sensor mode when OverconstrainedError occurs without falling back', async () => {
+    const device = cameraDevice('LP-OCM-G160U2C-J');
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice(device.display_name, 'bsl')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValueOnce(
+      Object.assign(new Error('overconstrained'), { name: 'OverconstrainedError' }),
+    );
+    await expect(
+      captureBrowserCameraFrame(device, [device], { size: { width: 3264, height: 2448, native: true } }),
+    ).rejects.toThrow(/3264/);
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to default constraints on OverconstrainedError for non-native saved sizes', async () => {
+    const device = cameraDevice('C922 Pro Stream Webcam');
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([
+      mediaDevice('C922 Pro Stream Webcam', 'c922'),
+    ]);
+    vi.mocked(navigator.mediaDevices.getUserMedia)
+      .mockRejectedValueOnce(Object.assign(new Error('exact rejected'), { name: 'OverconstrainedError' }))
+      .mockResolvedValueOnce(mediaStream());
+
+    const result = await captureBrowserCameraFrame(device, [device], {
+      size: { width: 1920, height: 1080, native: false },
+    });
+
+    expect(result).toMatchObject({ widthPx: 1280, heightPx: 720, mediaType: 'image/png' });
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenNthCalledWith(1, {
+      audio: false,
+      video: {
+        deviceId: { exact: 'c922' },
+        width: { exact: 1920 },
+        height: { exact: 1080 },
+      },
+    });
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenNthCalledWith(2, {
+      audio: false,
+      video: {
+        deviceId: { exact: 'c922' },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
+    });
+  });
+
   it('retries once when a camera is temporarily busy', async () => {
     vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([
       mediaDevice('C922 Pro Stream Webcam', 'c922'),

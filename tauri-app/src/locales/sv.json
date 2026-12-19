@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Justerar överlägg",
           "preview_fitted_to_bed": "Förhandsvisning monterad i sängen",
           "saved_alignment": "Sparad justering",
-          "no_alignment": "Ingen justering"
+          "no_alignment": "Ingen justering",
+          "camera_disconnected": "Den sparade kameran är inte ansluten. Anslut den igen och klicka på Sök efter kameror igen — din justering är bevarad."
         },
         "alignment": {
           "manual": "Manuell",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Justera överlägg",
         "fit_to_bed": "Anpassad till sängen",
         "save_alignment": "Spara justering",
-        "discard_preview": "Släng förhandsgranskning"
+        "discard_preview": "Släng förhandsgranskning",
+        "disconnected_option": "{name} (Frånkopplad)",
+        "saved_camera_fallback": "Sparad kamera"
       },
       "console": {
         "gcode_placeholder": "G-kod...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Kameramappning sparad",
       "mapping_reset": "Kameramappning återställd",
       "alignment_solved": "Kamerajustering beräknad",
-      "alignment_reset": "Kamerajustering återställd"
+      "alignment_reset": "Kamerajustering återställd",
+      "dimension_mismatch": "Den tagna bilden ({frameWidth}×{frameHeight}) matchar inte din sparade kamerajustering ({expectedWidth}×{expectedHeight}). Din sparade justering behölls."
     },
     "variable_text": {
       "serial_outside_mode": "Mallen använder {placeholder}-platshållare, men textläget är inte Serienummer.",

@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Prilagoditev prekrivanja",
           "preview_fitted_to_bed": "Predogled vgrajen v posteljo",
           "saved_alignment": "Shranjena poravnava",
-          "no_alignment": "Brez poravnave"
+          "no_alignment": "Brez poravnave",
+          "camera_disconnected": "Shranjena kamera ni povezana. Znova jo priključite in kliknite Znova poišči kamere — vaša poravnava je ohranjena."
         },
         "alignment": {
           "manual": "Priročnik",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Prilagodite prekrivanje",
         "fit_to_bed": "Primeren za posteljo",
         "save_alignment": "Shrani poravnavo",
-        "discard_preview": "Zavrzi predogled"
+        "discard_preview": "Zavrzi predogled",
+        "disconnected_option": "{name} (Odklopljena)",
+        "saved_camera_fallback": "Shranjena kamera"
       },
       "console": {
         "gcode_placeholder": "G-koda...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Preslikava kamere shranjena",
       "mapping_reset": "Preslikava kamere ponastavljena",
       "alignment_solved": "Poravnava kamere izračunana",
-      "alignment_reset": "Poravnava kamere ponastavljena"
+      "alignment_reset": "Poravnava kamere ponastavljena",
+      "dimension_mismatch": "Zajeta slika ({frameWidth}×{frameHeight}) se ne ujema s shranjeno poravnavo kamere ({expectedWidth}×{expectedHeight}). Vaša shranjena poravnava je bila ohranjena."
     },
     "variable_text": {
       "serial_outside_mode": "Predloga uporablja nadomestne oznake {placeholder}, vendar način besedila ni Serijska številka.",

@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Ajuste de superposición",
           "preview_fitted_to_bed": "Vista previa ajustada a la cama",
           "saved_alignment": "Alineación guardada",
-          "no_alignment": "Sin alineación"
+          "no_alignment": "Sin alineación",
+          "camera_disconnected": "La cámara guardada no está conectada. Vuelve a conectarla y haz clic en Volver a buscar cámaras — tu alineación se conserva."
         },
         "alignment": {
           "manual": "Manual",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Ajustar superposición",
         "fit_to_bed": "Apto para cama",
         "save_alignment": "Guardar alineación",
-        "discard_preview": "Descartar vista previa"
+        "discard_preview": "Descartar vista previa",
+        "disconnected_option": "{name} (Desconectada)",
+        "saved_camera_fallback": "Cámara guardada"
       },
       "console": {
         "gcode_placeholder": "Código G...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Correspondencia de la cámara guardada",
       "mapping_reset": "Correspondencia de la cámara restablecida",
       "alignment_solved": "Alineación de la cámara calculada",
-      "alignment_reset": "Alineación de la cámara restablecida"
+      "alignment_reset": "Alineación de la cámara restablecida",
+      "dimension_mismatch": "La imagen capturada ({frameWidth}×{frameHeight}) no coincide con la alineación guardada de la cámara ({expectedWidth}×{expectedHeight}). Se conservó la alineación guardada."
     },
     "variable_text": {
       "serial_outside_mode": "La plantilla usa marcadores {placeholder}, pero el modo de texto no es Número de serie.",

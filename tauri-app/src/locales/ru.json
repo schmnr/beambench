@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Настройка наложения",
           "preview_fitted_to_bed": "Предварительный просмотр на кровати",
           "saved_alignment": "Сохраненное выравнивание",
-          "no_alignment": "Нет выравнивания"
+          "no_alignment": "Нет выравнивания",
+          "camera_disconnected": "Сохранённая камера не подключена. Подключите её снова и нажмите «Повторно найти камеры» — ваше выравнивание сохранено."
         },
         "alignment": {
           "manual": "Руководство",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Настроить наложение",
         "fit_to_bed": "Подходит для кровати",
         "save_alignment": "Сохранить выравнивание",
-        "discard_preview": "Отменить предварительный просмотр"
+        "discard_preview": "Отменить предварительный просмотр",
+        "disconnected_option": "{name} (Отключена)",
+        "saved_camera_fallback": "Сохранённая камера"
       },
       "console": {
         "gcode_placeholder": "G-код...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Сопоставление камеры сохранено",
       "mapping_reset": "Сопоставление камеры сброшено",
       "alignment_solved": "Выравнивание камеры рассчитано",
-      "alignment_reset": "Выравнивание камеры сброшено"
+      "alignment_reset": "Выравнивание камеры сброшено",
+      "dimension_mismatch": "Снятое изображение ({frameWidth}×{frameHeight}) не соответствует сохранённому выравниванию камеры ({expectedWidth}×{expectedHeight}). Ваше выравнивание оставлено без изменений."
     },
     "variable_text": {
       "serial_outside_mode": "В шаблоне используются подстановки {placeholder}, но режим текста не Серийный номер.",

@@ -5,6 +5,8 @@ import { useMachineStore } from '../../../stores/machineStore';
 import { CameraWindow } from '../CameraWindow';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useUiStore } from '../../../stores/uiStore';
+import { makeMachineProfile } from '../../../test-utils/projectFixtures';
+import { selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
 const initialCameraState = useCameraStore.getState();
 const initialMachineState = useMachineStore.getState();
@@ -55,6 +57,50 @@ describe('CameraWindow', () => {
       expect(refreshCalibration).toHaveBeenCalled();
       expect(refreshAlignment).toHaveBeenCalled();
     });
+  });
+
+  it('shows friendly disconnected camera option, disables Capture, and keeps alignment intact when offline', async () => {
+    const profile = makeMachineProfile({
+      selected_camera_id: 'camera-native:uvc-0c45-636d',
+      selected_camera_name: 'LP-OCM-G160U2C-J',
+    });
+    const refreshAlignment = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useCameraStore.setState({
+      devices: [],
+      selectedCameraId: 'camera-native:uvc-0c45-636d',
+      overlayState: null,
+      calibration: null,
+      alignment: {
+        transform: { scale: 0.5, rotation_deg: 0, translation_x: 0, translation_y: 0 },
+        rmse_mm: 0.1,
+        quality_score: 0.96,
+        solved_at: '2026-12-19T10:00:00Z',
+        source: 'solved_points',
+      },
+      loading: false,
+      error: null,
+      refreshDevices: vi.fn().mockResolvedValue(undefined),
+      selectCamera: vi.fn().mockResolvedValue(undefined),
+      refreshOverlayState: vi.fn().mockResolvedValue(undefined),
+      refreshCalibration: vi.fn().mockResolvedValue(undefined),
+      refreshAlignment,
+      captureFrame: vi.fn().mockResolvedValue(undefined),
+    });
+    useUiStore.setState({ toggleCameraWindow: vi.fn() });
+
+    render(<CameraWindow />);
+
+    await waitFor(() => expect(refreshAlignment).toHaveBeenCalled());
+    expect(selectedOptionLabel('Device')).toBe('LP-OCM-G160U2C-J (Disconnected)');
+    expect(screen.queryByText(/camera-native:/)).toBeNull();
+    expect(
+      screen.getByText('Saved camera is not connected. Reconnect it and click Rescan — your alignment is preserved.'),
+    ).toBeDefined();
+    expect((screen.getByRole('button', { name: 'Capture New Image' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Rescan Cameras' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('combobox', { name: /Device/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText('Alignment: 96%')).toBeDefined();
   });
 });
 

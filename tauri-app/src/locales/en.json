@@ -4225,7 +4225,8 @@
           "adjusting_overlay": "Adjusting overlay",
           "preview_fitted_to_bed": "Preview fitted to bed",
           "saved_alignment": "Saved alignment",
-          "no_alignment": "No alignment"
+          "no_alignment": "No alignment",
+          "camera_disconnected": "Saved camera is not connected. Reconnect it and click Rescan — your alignment is preserved."
         },
         "alignment": {
           "manual": "Manual",
@@ -4300,7 +4301,9 @@
         "adjust_overlay": "Adjust Overlay",
         "fit_to_bed": "Fit to Bed",
         "save_alignment": "Save Alignment",
-        "discard_preview": "Discard Preview"
+        "discard_preview": "Discard Preview",
+        "disconnected_option": "{name} (Disconnected)",
+        "saved_camera_fallback": "Saved camera"
       },
       "console": {
         "gcode_placeholder": "G-code...",
@@ -4516,7 +4519,8 @@
       "mapping_saved": "Camera mapping saved",
       "mapping_reset": "Camera mapping reset",
       "alignment_solved": "Camera alignment solved",
-      "alignment_reset": "Camera alignment reset"
+      "alignment_reset": "Camera alignment reset",
+      "dimension_mismatch": "Captured image ({frameWidth}×{frameHeight}) does not match your saved camera alignment ({expectedWidth}×{expectedHeight}). Your saved alignment was kept."
     },
     "variable_text": {
       "serial_outside_mode": "The template uses {placeholder} placeholders, but the text mode is not Serial Number.",

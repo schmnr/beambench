@@ -94,4 +94,43 @@ describe('CameraContent', () => {
     await chooseOptionByValue('Device', 'cam-1');
     expect(actions.selectCamera).toHaveBeenCalledWith('cam-1');
   });
+
+  it('shows friendly disconnected label, status, and disabled Capture when saved camera is offline', async () => {
+    const actions = setUp([], 'camera-native:uvc-0c45-636d');
+    const profile = makeMachineProfile({
+      selected_camera_id: 'camera-native:uvc-0c45-636d',
+      selected_camera_name: 'LP-OCM-G160U2C-J',
+    });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+    useCameraStore.setState({
+      alignment: {
+        transform: { scale: 0.5, rotation_deg: 0, translation_x: 0, translation_y: 0 },
+        rmse_mm: 0.1,
+        quality_score: 0.98,
+        solved_at: '2026-12-19T10:00:00Z',
+        source: 'solved_points',
+      },
+    });
+    render(<CameraContent />);
+    await waitFor(() => expect(actions.refreshAlignment).toHaveBeenCalled());
+
+    expect(selectedOptionLabel('Device')).toBe('LP-OCM-G160U2C-J (Disconnected)');
+    expect(screen.queryByText(/camera-native:/)).toBeNull();
+    expect(
+      screen.getByText('Saved camera is not connected. Reconnect it and click Rescan — your alignment is preserved.'),
+    ).toBeDefined();
+    expect((screen.getByRole('button', { name: 'Capture New Image' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Rescan Cameras' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('combobox', { name: /Device/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText('Alignment: 98%')).toBeDefined();
+  });
+
+  it('falls back to "Saved camera (Disconnected)" when no camera display name is saved', async () => {
+    const actions = setUp([], 'camera-native:uvc-0c45-636d');
+    render(<CameraContent />);
+    await waitFor(() => expect(actions.refreshAlignment).toHaveBeenCalled());
+
+    expect(selectedOptionLabel('Device')).toBe('Saved camera (Disconnected)');
+    expect(screen.queryByText(/camera-native:/)).toBeNull();
+  });
 });

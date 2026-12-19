@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "オーバーレイの調整",
           "preview_fitted_to_bed": "ベッドに取り付けたプレビュー",
           "saved_alignment": "保存された配置",
-          "no_alignment": "アライメントなし"
+          "no_alignment": "アライメントなし",
+          "camera_disconnected": "保存済みのカメラが接続されていません。再接続して「カメラを再検索」をクリックしてください。位置合わせは保持されます。"
         },
         "alignment": {
           "manual": "マニュアル",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "オーバーレイの調整",
         "fit_to_bed": "ベッドにフィット",
         "save_alignment": "位置合わせの保存",
-        "discard_preview": "プレビューを破棄"
+        "discard_preview": "プレビューを破棄",
+        "disconnected_option": "{name}（未接続）",
+        "saved_camera_fallback": "保存済みカメラ"
       },
       "console": {
         "gcode_placeholder": "Gコード...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "カメラのマッピングを保存しました",
       "mapping_reset": "カメラのマッピングをリセットしました",
       "alignment_solved": "カメラの位置合わせを計算しました",
-      "alignment_reset": "カメラの位置合わせをリセットしました"
+      "alignment_reset": "カメラの位置合わせをリセットしました",
+      "dimension_mismatch": "撮影した画像（{frameWidth}×{frameHeight}）は保存済みのカメラの位置合わせ（{expectedWidth}×{expectedHeight}）と一致しません。保存済みの位置合わせは保持されました。"
     },
     "variable_text": {
       "serial_outside_mode": "テンプレートに {placeholder} プレースホルダーがありますが、テキストモードがシリアル番号ではありません。",

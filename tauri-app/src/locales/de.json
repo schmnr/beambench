@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Anpassen des Overlays",
           "preview_fitted_to_bed": "Vorschau ans Bett angepasst",
           "saved_alignment": "Ausrichtung gespeichert",
-          "no_alignment": "Keine Ausrichtung"
+          "no_alignment": "Keine Ausrichtung",
+          "camera_disconnected": "Die gespeicherte Kamera ist nicht verbunden. Schließen Sie sie wieder an und klicken Sie auf „Kameras erneut suchen“ — Ihre Ausrichtung bleibt erhalten."
         },
         "alignment": {
           "manual": "Handbuch",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Überlagerung anpassen",
         "fit_to_bed": "Passt ins Bett",
         "save_alignment": "Ausrichtung speichern",
-        "discard_preview": "Vorschau verwerfen"
+        "discard_preview": "Vorschau verwerfen",
+        "disconnected_option": "{name} (Nicht verbunden)",
+        "saved_camera_fallback": "Gespeicherte Kamera"
       },
       "console": {
         "gcode_placeholder": "G-Code...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Kamerazuordnung gespeichert",
       "mapping_reset": "Kamerazuordnung zurückgesetzt",
       "alignment_solved": "Kameraausrichtung berechnet",
-      "alignment_reset": "Kameraausrichtung zurückgesetzt"
+      "alignment_reset": "Kameraausrichtung zurückgesetzt",
+      "dimension_mismatch": "Das aufgenommene Bild ({frameWidth}×{frameHeight}) entspricht nicht der gespeicherten Kameraausrichtung ({expectedWidth}×{expectedHeight}). Ihre gespeicherte Ausrichtung wurde beibehalten."
     },
     "variable_text": {
       "serial_outside_mode": "Die Vorlage verwendet {placeholder}-Platzhalter, aber der Textmodus ist nicht Seriennummer.",

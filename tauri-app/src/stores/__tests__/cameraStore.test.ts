@@ -298,6 +298,54 @@ describe('cameraStore overlay display state', () => {
     expect(await capture()).toBeUndefined();
   });
 
+  it('requests saved alignment or calibration dimensions for non-BSL cameras and legacy camera IDs', async () => {
+    const grblProfile = makeMachineProfile({ id: 'profile-1', firmware_type: 'grbl' });
+    useMachineStore.setState({ profiles: [grblProfile] });
+    const webcam = {
+      camera_id: 'camera-native:uvc-046d-085c',
+      legacy_camera_ids: ['camera-native:0x142220046d085c'],
+      display_name: 'Logitech C922',
+      backend_kind: 'native' as const,
+      available: true,
+      width_px: 0,
+      height_px: 0,
+      status_text: 'Ready',
+    };
+    const capture = async () => {
+      await captureProfileCameraFrame(webcam, [webcam]);
+      return vi.mocked(captureBrowserCameraFrame).mock.lastCall?.[2]?.size;
+    };
+
+    // Saved alignment dimensions on a non-BSL camera request non-native size
+    vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState({
+      selected_camera_id: webcam.camera_id,
+      alignment: { ...solvedAlignment, image_width_px: 1920, image_height_px: 1080 },
+    }));
+    expect(await capture()).toEqual({ width: 1920, height: 1080, native: false });
+
+    // Even 3264x2448 on a non-BSL camera stays non-native so OverconstrainedError can fall back
+    vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState({
+      selected_camera_id: webcam.camera_id,
+      alignment: { ...solvedAlignment, image_width_px: 3264, image_height_px: 2448 },
+    }));
+    expect(await capture()).toEqual({ width: 3264, height: 2448, native: false });
+
+    // Saved calibration dimensions when overlay still references a legacy_camera_id
+    vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState({
+      selected_camera_id: 'camera-native:0x142220046d085c',
+      calibration: { ...savedCalibration, image_width_px: 1280, image_height_px: 960 },
+    }));
+    expect(await capture()).toEqual({ width: 1280, height: 960, native: false });
+
+    // No saved calibration or alignment on a non-BSL camera uses default capture size
+    vi.mocked(cameraService.getOverlayState).mockResolvedValue(agentState({
+      selected_camera_id: webcam.camera_id,
+      calibration: null,
+      alignment: null,
+    }));
+    expect(await capture()).toBeUndefined();
+  });
+
   it('reports native capture stages while saving a new image', async () => {
     vi.mocked(captureBrowserCameraFrame).mockImplementation(async (_device, _devices, options) => {
       options?.onStage?.('opening');

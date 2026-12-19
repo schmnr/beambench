@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Átfedés beállítása",
           "preview_fitted_to_bed": "Előnézet ágyba szerelve",
           "saved_alignment": "Mentett igazítás",
-          "no_alignment": "Nincs igazítás"
+          "no_alignment": "Nincs igazítás",
+          "camera_disconnected": "A mentett kamera nincs csatlakoztatva. Csatlakoztassa újra, majd kattintson a Kamerák újbóli keresése gombra — az igazítása megmarad."
         },
         "alignment": {
           "manual": "Kézikönyv",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Sablon beállítása",
         "fit_to_bed": "Alkalmazható",
         "save_alignment": "Igazítás mentése",
-        "discard_preview": "Előnézet elvetése"
+        "discard_preview": "Előnézet elvetése",
+        "disconnected_option": "{name} (Leválasztva)",
+        "saved_camera_fallback": "Mentett kamera"
       },
       "console": {
         "gcode_placeholder": "G-kód...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Kameraleképezés mentve",
       "mapping_reset": "Kameraleképezés visszaállítva",
       "alignment_solved": "Kamera-igazítás kiszámítva",
-      "alignment_reset": "Kamera-igazítás visszaállítva"
+      "alignment_reset": "Kamera-igazítás visszaállítva",
+      "dimension_mismatch": "A rögzített kép ({frameWidth}×{frameHeight}) nem egyezik a mentett kamera-igazítással ({expectedWidth}×{expectedHeight}). A mentett igazítás megmaradt."
     },
     "variable_text": {
       "serial_outside_mode": "A sablon {placeholder} helyőrzőket használ, de a szövegmód nem Sorozatszám.",

@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Dostosowanie nakładki",
           "preview_fitted_to_bed": "Podgląd zamontowany do łóżka",
           "saved_alignment": "Zapisane wyrównanie",
-          "no_alignment": "Brak wyrównania"
+          "no_alignment": "Brak wyrównania",
+          "camera_disconnected": "Zapisana kamera nie jest podłączona. Podłącz ją ponownie i kliknij „Wyszukaj kamery ponownie” — zapisane wyrównanie zostało zachowane."
         },
         "alignment": {
           "manual": "Podręcznik",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Dostosuj nakładkę",
         "fit_to_bed": "Dopasuj do łóżka",
         "save_alignment": "Zapisz wyrównanie",
-        "discard_preview": "Odrzuć podgląd"
+        "discard_preview": "Odrzuć podgląd",
+        "disconnected_option": "{name} (Odłączona)",
+        "saved_camera_fallback": "Zapisana kamera"
       },
       "console": {
         "gcode_placeholder": "Kod G...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Zapisano mapowanie kamery",
       "mapping_reset": "Zresetowano mapowanie kamery",
       "alignment_solved": "Obliczono wyrównanie kamery",
-      "alignment_reset": "Zresetowano wyrównanie kamery"
+      "alignment_reset": "Zresetowano wyrównanie kamery",
+      "dimension_mismatch": "Przechwycony obraz ({frameWidth}×{frameHeight}) nie odpowiada zapisanemu wyrównaniu kamery ({expectedWidth}×{expectedHeight}). Zapisane wyrównanie zostało zachowane."
     },
     "variable_text": {
       "serial_outside_mode": "Szablon używa symboli {placeholder}, ale tryb tekstu to nie Numer seryjny.",

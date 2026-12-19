@@ -4000,7 +4000,8 @@
           "adjusting_overlay": "Ajustando a sobreposição",
           "preview_fitted_to_bed": "Visualização montada na cama",
           "saved_alignment": "Alinhamento salvo",
-          "no_alignment": "Sem alinhamento"
+          "no_alignment": "Sem alinhamento",
+          "camera_disconnected": "A câmera salva não está conectada. Reconecte-a e clique em Procurar câmeras novamente — seu alinhamento está preservado."
         },
         "alignment": {
           "manual": "Manual",
@@ -4075,7 +4076,9 @@
         "adjust_overlay": "Ajustar sobreposição",
         "fit_to_bed": "Adequado para cama",
         "save_alignment": "Salvar alinhamento",
-        "discard_preview": "Descartar visualização"
+        "discard_preview": "Descartar visualização",
+        "disconnected_option": "{name} (Desconectada)",
+        "saved_camera_fallback": "Câmera salva"
       },
       "console": {
         "gcode_placeholder": "Código G...",
@@ -4447,7 +4450,8 @@
       "mapping_saved": "Mapeamento da câmera salvo",
       "mapping_reset": "Mapeamento da câmera redefinido",
       "alignment_solved": "Alinhamento da câmera calculado",
-      "alignment_reset": "Alinhamento da câmera redefinido"
+      "alignment_reset": "Alinhamento da câmera redefinido",
+      "dimension_mismatch": "A imagem capturada ({frameWidth}×{frameHeight}) não corresponde ao alinhamento salvo da câmera ({expectedWidth}×{expectedHeight}). O alinhamento salvo foi mantido."
     },
     "variable_text": {
       "serial_outside_mode": "O modelo usa marcadores {placeholder}, mas o modo de texto não é Número de série.",
