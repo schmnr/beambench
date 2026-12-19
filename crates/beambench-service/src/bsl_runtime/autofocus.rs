@@ -409,6 +409,34 @@ fn checked_table(bytes: Vec<u8>) -> ServiceResult<String> {
     Ok(table)
 }
 
+fn connected_bsl_board_count() -> Result<usize, ()> {
+    let boards = beambench_galvo::usb_identity::list_galvo_usb_identities().map_err(|_| ())?;
+    Ok(boards.into_iter().filter(|b| b.is_bsl_board()).count())
+}
+
+fn check_controller_port(
+    expected_port: Option<&str>,
+    current_port: &str,
+    connected_bsl_boards: impl FnOnce() -> Result<usize, ()>,
+) -> ServiceResult<()> {
+    let Some(expected) = expected_port.filter(|port| !port.is_empty()) else {
+        return Ok(());
+    };
+    if expected == current_port {
+        return Ok(());
+    }
+    // Moving the same laser to another USB port or hub changes its OS port path.
+    // Allow autofocus when only this one BSL laser is connected, while still
+    // refusing if multiple BSL boards are attached (or enumeration fails) so one
+    // machine's saved focus position is never applied to a different laser.
+    if matches!(connected_bsl_boards(), Ok(1)) {
+        return Ok(());
+    }
+    Err(ServiceError::invalid_state(
+        "The saved focus position belongs to a galvo laser on another USB port. Connect only one laser or save the focus position again.",
+    ))
+}
+
 /// The idle laser, held for one focus run. Stop and disconnect end the run.
 struct Run<'a> {
     cover: beambench_galvo::bsl::cover::DoorInput,
@@ -471,11 +499,7 @@ impl<'a> Run<'a> {
                 "The laser must be ready and idle to measure focus.",
             ));
         }
-        if expected_port.is_some_and(|port| port != board.port_path) {
-            return Err(ServiceError::invalid_state(
-                "The saved focus position belongs to a galvo laser on another USB port. Save the focus position again.",
-            ));
-        }
+        check_controller_port(expected_port, &board.port_path, connected_bsl_board_count)?;
         let (_, cover) = board.cover_preflight(&setup.profile)?;
         board.board = None;
         board.cover_trial = None;
@@ -600,7 +624,11 @@ pub fn autofocus_bsl(
     let config: Calibration =
         serde_json::from_slice(&std::fs::read(&setup.files.reference).map_err(read_error)?)
             .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
-    let bytes = std::fs::read(&setup.files.table).map_err(read_error)?;
+    let bytes = read_height_table(
+        crate::ops::bsl_setup::height_table_path(setup.profile.id).ok(),
+        &setup.files,
+    )
+    .map_err(read_error)?;
     if format!("{:x}", Sha256::digest(&bytes)) != config.table_sha256 {
         return Err(ServiceError::invalid_state(
             "The height table differs from its focus reference.",
@@ -695,10 +723,19 @@ pub fn autofocus_bsl(
 
 /// The height table of the active laser: the one already beside its focus
 /// reference, else the one setup imported.
+fn read_height_table(setup_table: Option<PathBuf>, files: &Files) -> std::io::Result<Vec<u8>> {
+    match std::fs::read(&files.table) {
+        Ok(bytes) => Ok(bytes),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => match setup_table {
+            Some(path) => std::fs::read(path),
+            None => Err(err),
+        },
+        Err(err) => Err(err),
+    }
+}
+
 fn height_table(setup_table: Option<PathBuf>, files: &Files) -> Option<Vec<u8>> {
-    std::fs::read(&files.table)
-        .ok()
-        .or_else(|| std::fs::read(setup_table?).ok())
+    read_height_table(setup_table, files).ok()
 }
 
 /// Which sources of the active laser have a saved focus position.
@@ -1309,5 +1346,64 @@ mod tests {
             ctx.emergency_stop_generation.load(Ordering::Acquire)
         );
         assert_eq!(ok.epoch, ctx.session_epoch.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn saved_focus_survives_usb_port_move_for_single_laser_but_refuses_multiple_boards() {
+        // Exact port match succeeds without enumerating USB boards.
+        check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.4.2.2.3", || {
+            panic!("exact port match should not enumerate USB boards")
+        })
+        .unwrap();
+
+        // Moving the only connected BSL laser to another USB port/hub is allowed.
+        check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.1.4.2.2.3", || Ok(1)).unwrap();
+
+        // When multiple BSL lasers are connected simultaneously, a port mismatch is refused.
+        let multi_err = check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.1.4.2.2.3", || Ok(2))
+            .expect_err("multiple connected BSL lasers must refuse mismatched port");
+        assert!(
+            multi_err.to_string().contains("another USB port"),
+            "{multi_err}"
+        );
+
+        // Enumeration failure or zero detected boards fails closed on a port mismatch.
+        assert!(
+            check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.1.4.2.2.3", || Err(())).is_err()
+        );
+        assert!(
+            check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.1.4.2.2.3", || Ok(0)).is_err()
+        );
+    }
+
+    #[test]
+    fn read_height_table_falls_back_to_setup_table_when_camera_copy_is_missing() {
+        let dir =
+            std::env::temp_dir().join(format!("beambench-autofocus-table-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let files = Files {
+            reference: dir.join("g3-uvc-0c45-636d-focus.json"),
+            table: dir.join("g3-uvc-0c45-636d-height.cfg"),
+        };
+        let setup_table = dir.join("setup-height.cfg");
+
+        // Missing both -> NotFound.
+        let err = read_height_table(Some(setup_table.clone()), &files).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+
+        // Present in setup only -> falls back to setup table (matching bsl_focus_reference).
+        std::fs::write(&setup_table, "setup-table").unwrap();
+        assert_eq!(
+            read_height_table(Some(setup_table.clone()), &files).unwrap(),
+            b"setup-table"
+        );
+
+        // Present beside reference -> prefers camera-specific copy.
+        std::fs::write(&files.table, "camera-table").unwrap();
+        assert_eq!(
+            read_height_table(Some(setup_table), &files).unwrap(),
+            b"camera-table"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

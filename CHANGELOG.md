@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep saved BSL autofocus positions working after moving a single galvo laser
+  to another USB port, and align autofocus height-table lookup with the Focus
+  card readiness check.
+
 ## 0.2.58
 
 - Restore camera alignment, calibration and BSL autofocus references after
