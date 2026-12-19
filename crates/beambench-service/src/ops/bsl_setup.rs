@@ -205,6 +205,8 @@ impl BslAreaDrafts {
 pub struct BslSetupDraft {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pen_timing: Option<beambench_core::galvo::GalvoTiming>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pen_timing_files: Vec<String>,
     #[serde(default)]
     pub use_pen_timing: bool,
     pub schema_version: u32,
@@ -1236,9 +1238,14 @@ pub fn apply_bsl_import(
             stroke_end_delay_us: draft.galvo.timing.stroke_end_delay_us,
             ..timing
         };
+        let timing_file = if draft.pen_timing_files.is_empty() {
+            "lcsparam.cfg".to_owned()
+        } else {
+            draft.pen_timing_files.join(", ")
+        };
         draft.provenance.push(BslFieldProvenance {
             field: "timing.pen_import".into(),
-            file: "lcsparam.cfg".into(),
+            file: timing_file,
             key: "penPars.params".into(),
             units: None,
             kind: beambench_core::galvo::BslProvenanceKind::Derived,
@@ -1416,6 +1423,7 @@ mod tests {
     fn draft(dir: &Path) -> BslSetupDraft {
         BslSetupDraft {
             pen_timing: None,
+            pen_timing_files: Vec::new(),
             use_pen_timing: false,
             schema_version: SCHEMA_VERSION,
             galvo: GalvoProfileSettings {
@@ -1566,12 +1574,23 @@ mod tests {
             jump_delay_short_us: 55,
             ..Default::default()
         });
+        draft.pen_timing_files = vec!["lcsparam_red.cfg".into()];
         let base = apply_bsl_import(&ctx, draft.clone(), "test".into(), false).unwrap();
         assert_ne!(base.galvo.unwrap().timing.jump_delay_short_us, 55);
         draft.use_pen_timing = true;
         let edited = apply_bsl_import(&ctx, draft.clone(), "test".into(), false).unwrap();
         assert_ne!(base.id, edited.id);
-        assert_eq!(edited.galvo.unwrap().timing.jump_delay_short_us, 55);
+        let edited_galvo = edited.galvo.unwrap();
+        assert_eq!(edited_galvo.timing.jump_delay_short_us, 55);
+        let timing_prov = edited_galvo
+            .g3_import
+            .as_ref()
+            .unwrap()
+            .provenance
+            .iter()
+            .find(|entry| entry.field == "timing.pen_import")
+            .unwrap();
+        assert_eq!(timing_prov.file, "lcsparam_red.cfg");
         // A later catalog correction updates the base profile without colliding
         // with the separate timing-import variant.
         draft.use_pen_timing = false;

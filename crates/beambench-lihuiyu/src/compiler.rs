@@ -507,8 +507,16 @@ impl JobBuilder {
         if on_distance < min_distance || off_distance < min_distance {
             return Err(LihuiyuCompilationError::PerforationBelowNativeResolution);
         }
-        let on_distance = on_distance.max(M2_MILLIMETRES_PER_STEP);
-        let off_distance = off_distance.max(M2_MILLIMETRES_PER_STEP);
+        let snap_step = |distance: f64| {
+            let nearest = (distance / M2_MILLIMETRES_PER_STEP).round() * M2_MILLIMETRES_PER_STEP;
+            if (distance - nearest).abs() <= distance * 1e-9 {
+                nearest
+            } else {
+                distance
+            }
+        };
+        let on_distance = snap_step(on_distance);
+        let off_distance = snap_step(off_distance);
         let mut phase_on = true;
         let mut remaining = on_distance;
         for &point in points.iter().skip(1) {
@@ -1193,6 +1201,7 @@ mod tests {
 
     #[test]
     fn one_step_perforation_survives_speed_roundtrip_and_sub_step_still_fails() {
+        let mut expected_pattern: Option<String> = None;
         for feed_mm_min in [1200.0_f64, 1500.0, 1800.0, 3000.0] {
             let speed_mm_s = feed_mm_min / 60.0;
             let phase_ms = M2_MILLIMETRES_PER_STEP / speed_mm_s * 1_000.0;
@@ -1217,6 +1226,22 @@ mod tests {
             let job = compile_lihuiyu_job(&plan(vec![segment]), &Default::default())
                 .unwrap_or_else(|e| panic!("feed {feed_mm_min} failed: {e}"));
             assert_eq!(job.summary.perforation_path_count, 1);
+            let stream = String::from_utf8(job.egv_bytes.clone()).unwrap();
+            let beam_start = stream
+                .find('D')
+                .unwrap_or_else(|| panic!("no beam-on command in stream for {feed_mm_min}"));
+            let pattern = stream[beam_start..].to_owned();
+            assert!(
+                pattern.starts_with("DaUaDaUa"),
+                "feed {feed_mm_min} shifted first step: {}",
+                &pattern[..pattern.len().min(24)]
+            );
+            assert_eq!(job.summary.motion_command_count, 748, "feed {feed_mm_min}");
+            if let Some(expected) = &expected_pattern {
+                assert_eq!(&pattern, expected, "feed {feed_mm_min} diverged");
+            } else {
+                expected_pattern = Some(pattern);
+            }
         }
 
         // An actually sub-step phase (0.0253 mm < 0.0254 mm) must still fail.

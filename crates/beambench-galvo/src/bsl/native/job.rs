@@ -646,12 +646,23 @@ fn run_group(
         (Ok(_), Ok(()), Err(off)) => return Err(off),
         (Ok(_), Err(stop), Err(off)) => return Err(format!("Stop unconfirmed: {stop} {off}")),
         (Err(error), stop, off) => {
-            let stop = match stop {
-                Ok(()) => "The stop request was accepted and the laser reported idle.".to_owned(),
-                Err(stop) => format!("Stop unconfirmed: {stop}"),
+            let stop = match (stop, &off) {
+                (Ok(()), Ok(())) => {
+                    Some("The stop request was accepted and the laser reported idle.".to_owned())
+                }
+                (Ok(()), Err(_)) => None,
+                (Err(stop), _) => Some(format!("Stop unconfirmed: {stop}")),
             };
-            let off = off.err().map(|off| format!(" {off}")).unwrap_or_default();
-            return Err(format!("{error} {stop}{off}"));
+            let mut message = error;
+            if let Some(stop) = stop {
+                message.push(' ');
+                message.push_str(&stop);
+            }
+            if let Err(off) = off {
+                message.push(' ');
+                message.push_str(&off);
+            }
+            return Err(message);
         }
     };
     if !finished {
@@ -2185,6 +2196,24 @@ mod tests {
                 .result
                 .unwrap_err()
                 .contains("Fiber oscillator shutdown unconfirmed")
+        );
+        assert!(failed.needs_shutdown);
+
+        // When the job itself errors AND final shutdown fails, do not report
+        // that the laser confirmed idle alongside the shutdown failure.
+        let mut error_and_stuck = Board::new();
+        error_and_stuck.door_opens_at = Some(Duration::from_millis(100));
+        error_and_stuck.stay_between_lists_after_final_stop = true;
+        let failed = run(&mut error_and_stuck, true, 1, &door_on_input_8(), &|| false);
+        let message = failed.result.unwrap_err();
+        assert!(message.contains("Cover input IN8"), "{message}");
+        assert!(
+            message.contains("Fiber oscillator shutdown unconfirmed"),
+            "{message}"
+        );
+        assert!(
+            !message.contains("reported idle"),
+            "contradictory idle message: {message}"
         );
         assert!(failed.needs_shutdown);
     }

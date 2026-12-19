@@ -248,3 +248,49 @@ it('keeps selection animation paused when a blurred window becomes visible again
   }
   expect(offsets.filter((offset) => offset > 0)).toHaveLength(0);
 });
+
+it('coalesces Measure tool hover and scene repaints to at most one overlay draw per frame', () => {
+  let id = 0;
+  const pending = new Map<number, FrameRequestCallback>();
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    pending.set(++id, cb);
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (n: number) => {
+    pending.delete(n);
+  });
+  const stepFrame = (ms: number) => {
+    overlayRenders.length = 0;
+    for (const [n, cb] of [...pending]) {
+      if (pending.delete(n)) cb(ms);
+    }
+    return [...overlayRenders];
+  };
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  useUiStore.setState({ activeTool: 'measure', workspaceMode: 'design' });
+  useProjectStore.setState({
+    project: makeProject({ objects: [makeProjectObject({ id: 'selected' })] }),
+    selectedObjectIds: ['selected'],
+  });
+  render(<Canvas />);
+  act(() => useUiStore.setState({ viewportOffset: { x: 0, y: 0 }, zoom: 100 }));
+
+  const counts: number[] = [];
+  for (let i = 1; i <= 60; i++) {
+    const event = new MouseEvent('pointermove', {
+      bubbles: true,
+      buttons: 0,
+      clientX: 400 + (i % 16),
+      clientY: 300,
+    });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    fireEvent(document.querySelectorAll('canvas')[1], event);
+    act(() => {
+      counts.push(stepFrame((i * 1000) / 60).length);
+    });
+  }
+
+  expect(Math.max(...counts)).toBeLessThanOrEqual(1);
+  expect(counts.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(45);
+});

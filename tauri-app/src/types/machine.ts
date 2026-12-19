@@ -457,6 +457,7 @@ export interface BslAreaSourceDraft {
 /** Everything setup read for one laser, before it is saved. */
 export interface BslSetupDraft {
   pen_timing?: GalvoTiming;
+  pen_timing_files?: string[];
   use_pen_timing?: boolean;
   schema_version: number;
   galvo: GalvoProfileSettings;

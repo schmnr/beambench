@@ -147,6 +147,10 @@ mod tests {
         let draft = read();
         assert!(!draft.use_pen_timing);
         let timing = draft.pen_timing.unwrap();
+        assert_eq!(
+            draft.pen_timing_files,
+            vec!["lcsparam.cfg", "lcsparam_red.cfg"]
+        );
         assert_eq!(timing.jump_speed_mm_min, 90000.);
         assert_eq!(timing.jump_delay_short_us, 15);
         assert_ne!(timing, draft.galvo.timing);

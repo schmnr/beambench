@@ -249,8 +249,10 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         return Err(fail("Select an absolute installation folder."));
     }
     let mut times = Vec::new();
+    let mut timing_files = Vec::new();
     let mut draft = BslSetupDraft {
         pen_timing: None,
+        pen_timing_files: Vec::new(),
         use_pen_timing: false,
         schema_version: SCHEMA_VERSION,
         galvo: basic_galvo(),
@@ -320,6 +322,7 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         if pens.is_empty() {
             times.push(None);
         } else {
+            timing_files.push(file.to_owned());
             times.extend(pens.iter().map(pen_timing));
         }
         let mut common = None;
@@ -618,6 +621,9 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
         .copied()
         .flatten()
         .filter(|v| times.iter().all(|t| t.as_ref() == Some(v)));
+    if draft.pen_timing.is_some() {
+        draft.pen_timing_files = timing_files;
+    }
     let [red, blue] = areas;
     let only = match (&red, &blue) {
         (None, None) => return Err(fail("No settings file was found in this folder.")),
@@ -864,6 +870,9 @@ pub(super) mod tests {
                 draft.unresolved
             );
             draft.galvo.validate().unwrap();
+            if draft.pen_timing.is_some() {
+                assert_eq!(draft.pen_timing_files, vec![file.to_owned()]);
+            }
         }
     }
 

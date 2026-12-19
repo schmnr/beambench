@@ -933,6 +933,10 @@ export function Canvas() {
 
   const renderScene = useCallback(() => {
     renderBaseScene();
+    if (overlayRafRef.current) {
+      cancelAnimationFrame(overlayRafRef.current);
+      overlayRafRef.current = 0;
+    }
     overlayDirtyRef.current = false;
     renderToolOverlay();
   }, [renderBaseScene, renderToolOverlay]);
@@ -946,6 +950,12 @@ export function Canvas() {
   }, [renderScene]);
 
   const requestRender = useCallback(() => {
+    // A full scene render also paints the overlay, so cancel any pending
+    // overlay-only frame to guarantee at most one overlay draw per frame.
+    if (overlayRafRef.current) {
+      cancelAnimationFrame(overlayRafRef.current);
+      overlayRafRef.current = 0;
+    }
     cancelAnimationFrame(sceneRafRef.current);
     sceneRafRef.current = requestAnimationFrame(() => {
       sceneRafRef.current = 0;
@@ -988,8 +998,14 @@ export function Canvas() {
 
   const requestOverlayRender = useCallback(() => {
     overlayDirtyRef.current = true;
-    if (overlayRafRef.current) return;
+    // A queued full scene frame already repaints the overlay; do not schedule a
+    // second overlay callback for the same frame.
+    if (sceneRafRef.current || overlayRafRef.current) return;
     const renderWhenReady = (timestamp: number) => {
+      if (sceneRafRef.current) {
+        overlayRafRef.current = 0;
+        return;
+      }
       const interval = meshPreviewFrameIntervalRef.current;
       if (interval > 0 && timestamp - overlayLastRenderAtRef.current < interval) {
         overlayRafRef.current = requestAnimationFrame(renderWhenReady);
