@@ -130,7 +130,7 @@ fn lock_err(name: &str, e: impl std::fmt::Display) -> ServiceError {
     ServiceError::internal(format!("Failed to lock {name}: {e}"))
 }
 
-fn current_devices(ctx: &ServiceContext) -> ServiceResult<Vec<CameraDeviceInfo>> {
+pub(super) fn current_devices(ctx: &ServiceContext) -> ServiceResult<Vec<CameraDeviceInfo>> {
     let override_guard = ctx
         .camera_devices_override
         .lock()
@@ -144,7 +144,14 @@ pub(crate) fn ensure_device(
     ctx: &ServiceContext,
     camera_id: &str,
 ) -> ServiceResult<CameraDeviceInfo> {
-    let devices = current_devices(ctx)?;
+    ensure_device_in(ctx, camera_id, &current_devices(ctx)?)
+}
+
+fn ensure_device_in(
+    ctx: &ServiceContext,
+    camera_id: &str,
+    devices: &[CameraDeviceInfo],
+) -> ServiceResult<CameraDeviceInfo> {
     if let Some(exact) = devices
         .iter()
         .find(|camera| camera.camera_id == camera_id)
@@ -171,11 +178,11 @@ pub(crate) fn ensure_device(
     let prefer_bsl_factory = profile.as_ref().is_some_and(|p| p.firmware_type == "bsl");
 
     if let Some(matched) =
-        camera_backend::match_camera_device(camera_id, saved_name, prefer_bsl_factory, &devices)
+        camera_backend::match_camera_device(camera_id, saved_name, prefer_bsl_factory, devices)
             .cloned()
     {
         if is_active_camera && matched.camera_id != camera_id {
-            let _ = reconcile_active_profile_camera_with_devices(ctx, &devices);
+            let _ = reconcile_active_profile_camera_with_devices(ctx, devices);
         }
         return Ok(matched);
     }
@@ -210,93 +217,34 @@ fn sync_camera_config_entry(
     );
 }
 
-fn numeric_legacy_config_matches_device(
-    profile: &beambench_core::MachineProfile,
-    cfg: &beambench_core::SavedCameraConfig,
-    device: &CameraDeviceInfo,
-) -> bool {
-    match cfg
-        .display_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-    {
-        Some(saved_name) => saved_name == device.display_name,
-        None => {
-            profile.firmware_type == "bsl"
-                && device.display_name == camera_backend::BSL_FOCUS_CAMERA
-        }
-    }
-}
-
-fn find_and_migrate_saved_camera_config(
-    profile: &mut beambench_core::MachineProfile,
-    device: &CameraDeviceInfo,
+/// Both the saved record and the physical device must be unambiguous.
+/// Keep unresolved archives intact until the camera can be identified.
+pub(super) fn restore_camera_config(
+    configs: &mut std::collections::BTreeMap<String, beambench_core::SavedCameraConfig>,
+    camera_id: &str,
+    bsl: bool,
+    devices: &[CameraDeviceInfo],
 ) -> Option<beambench_core::SavedCameraConfig> {
-    if let Some(config) = profile.camera_configs.get_mut(&device.camera_id) {
-        config.display_name = Some(device.display_name.clone());
+    let device = devices.iter().find(|device| device.camera_id == camera_id);
+    if let Some(config) = configs.get_mut(camera_id) {
+        if let Some(device) = device {
+            config.display_name = Some(device.display_name.clone());
+        }
         return Some(config.clone());
     }
-
-    // Check if an archived entry exists under one of this device's direct legacy IDs first.
-    // Numeric legacy indices carry no hardware identity, so require a matching archived
-    // display name (or an unnamed BSL factory camera config matched to the BSL factory camera).
-    let direct_legacy_key = profile
-        .camera_configs
-        .iter()
-        .find(|(key, cfg)| {
-            if !device.legacy_camera_ids.iter().any(|legacy| legacy == *key) {
-                return false;
-            }
-            if !camera_backend::is_legacy_numeric_camera_id(key) {
-                return true;
-            }
-            numeric_legacy_config_matches_device(profile, cfg, device)
-        })
-        .map(|(key, _)| key.clone());
-
-    // Only fall back to macOS UVC VID/PID matching when there is a single matching archived entry,
-    // so two identical macOS UVC cameras never steal each other's archived config.
-    let legacy_key = direct_legacy_key
-        .or_else(|| {
-            let device_uvc = camera_backend::extract_canonical_uvc_vid_pid(&device.camera_id)?;
-            let matches: Vec<String> = profile
-                .camera_configs
-                .keys()
-                .filter(|key| {
-                    camera_backend::extract_macos_legacy_uvc_vid_pid(key) == Some(device_uvc)
-                })
-                .cloned()
-                .collect();
-            (matches.len() == 1).then(|| matches.into_iter().next().unwrap())
-        })
-        // If a legacy numeric-indexed camera was archived before the user switched cameras and
-        // later reconnected at a different OS index, recover it only when there is a single
-        // archived numeric entry whose identity reliably matches this device.
-        .or_else(|| {
-            let matches: Vec<String> = profile
-                .camera_configs
-                .iter()
-                .filter(|(key, cfg)| {
-                    camera_backend::is_legacy_numeric_camera_id(key)
-                        && numeric_legacy_config_matches_device(profile, cfg, device)
-                })
-                .map(|(key, _)| key.clone())
-                .collect();
-            (matches.len() == 1).then(|| matches.into_iter().next().unwrap())
-        });
-
-    if let Some(old_key) = legacy_key
-        && let Some(mut config) = profile.camera_configs.remove(&old_key)
-    {
-        config.display_name = Some(device.display_name.clone());
-        profile
-            .camera_configs
-            .insert(device.camera_id.clone(), config.clone());
-        return Some(config);
+    let device = device?;
+    let mut matches = configs.iter().filter(|(id, config)| {
+        camera_backend::match_camera_device(id, config.display_name.as_deref(), bsl, devices)
+            .is_some_and(|matched| matched.camera_id == camera_id)
+    });
+    let old_id = matches.next()?.0.clone();
+    if matches.next().is_some() {
+        return None;
     }
-
-    None
+    let mut config = configs.remove(&old_id)?;
+    config.display_name = Some(device.display_name.clone());
+    configs.insert(camera_id.to_owned(), config.clone());
+    Some(config)
 }
 
 fn reconcile_active_profile_camera_with_devices(
@@ -429,8 +377,9 @@ fn set_selected_camera_id(
     ctx: &ServiceContext,
     camera_id: String,
 ) -> ServiceResult<beambench_core::MachineProfile> {
-    let _ = reconcile_active_profile_camera(ctx)?;
-    let device = ensure_device(ctx, &camera_id)?;
+    let devices = current_devices(ctx)?;
+    reconcile_active_profile_camera_with_devices(ctx, &devices)?;
+    let device = ensure_device_in(ctx, &camera_id, &devices)?;
     let canonical_id = device.camera_id.clone();
     let previous_profile = active_profile(ctx)?;
     let selection_changed =
@@ -447,7 +396,12 @@ fn set_selected_camera_id(
             }
             profile.selected_camera_id = Some(canonical_id.clone());
             profile.selected_camera_name = Some(device.display_name.clone());
-            if let Some(restored) = find_and_migrate_saved_camera_config(profile, &device) {
+            if let Some(restored) = restore_camera_config(
+                &mut profile.camera_configs,
+                &canonical_id,
+                profile.firmware_type == "bsl",
+                &devices,
+            ) {
                 profile.camera_calibration = restored.calibration;
                 profile.camera_alignment = restored.alignment;
             } else {
@@ -1377,8 +1331,9 @@ pub fn save_camera_calibration(
     ctx: &ServiceContext,
     input: SaveCameraCalibrationInput,
 ) -> ServiceResult<beambench_common::CameraCalibration> {
-    let _ = reconcile_active_profile_camera(ctx)?;
-    let device = ensure_device(ctx, &input.camera_id)?;
+    let devices = current_devices(ctx)?;
+    reconcile_active_profile_camera_with_devices(ctx, &devices)?;
+    let device = ensure_device_in(ctx, &input.camera_id, &devices)?;
     let canonical_id = device.camera_id.clone();
     validate_camera_calibration(&input.calibration)?;
     let previous_profile = active_profile(ctx)?;
@@ -1407,8 +1362,13 @@ pub fn save_camera_calibration(
                 let old_align = profile.camera_alignment.clone();
                 sync_camera_config_entry(profile, &old_id, old_name, old_cal, old_align);
             }
-            profile.camera_alignment = find_and_migrate_saved_camera_config(profile, &device)
-                .and_then(|cfg| cfg.alignment);
+            profile.camera_alignment = restore_camera_config(
+                &mut profile.camera_configs,
+                &canonical_id,
+                profile.firmware_type == "bsl",
+                &devices,
+            )
+            .and_then(|cfg| cfg.alignment);
         }
         profile.selected_camera_id = Some(canonical_id.clone());
         profile.selected_camera_name = Some(device.display_name.clone());
@@ -3782,6 +3742,53 @@ mod tests {
                 .camera_configs
                 .contains_key("camera-native:0")
         );
+
+        // Both selection paths must restore the archived settings, and neither
+        // may guess between cameras with the same name.
+        let mut second = factory.clone();
+        second.camera_id.push_str("-2");
+        second.legacy_camera_ids = vec!["camera-native:2".to_string()];
+        for via_settings in [false, true] {
+            for ambiguous in [false, true] {
+                let profile = after_select_webcam.clone();
+                let test_ctx = ServiceContext::with_settings(AppSettings {
+                    active_profile_id: Some(profile.id),
+                    machine_profiles: vec![profile.clone()],
+                    ..Default::default()
+                });
+                let mut connected = vec![webcam.clone(), factory.clone()];
+                if ambiguous {
+                    connected.push(second.clone());
+                }
+                *test_ctx.camera_devices_override.lock().unwrap() = Some(connected);
+                if via_settings {
+                    let mut edited = profile;
+                    edited.selected_camera_id = Some(factory.camera_id.clone());
+                    crate::ops::machine::save_profile(&test_ctx, edited).unwrap();
+                } else {
+                    select_camera(&test_ctx, Some(factory.camera_id.clone())).unwrap();
+                }
+                let restored = get_camera_state(&test_ctx).unwrap();
+                let stored = active_profile(&test_ctx).unwrap();
+                assert_eq!(
+                    restored.selected_camera_id.as_ref(),
+                    Some(&factory.camera_id)
+                );
+                assert_eq!(
+                    stored.camera_configs.contains_key("camera-native:0"),
+                    ambiguous
+                );
+                assert_eq!(
+                    stored.camera_configs.contains_key(&factory.camera_id),
+                    !ambiguous
+                );
+                if ambiguous {
+                    assert!(restored.alignment.is_none());
+                } else {
+                    assert_eq!(restored.alignment, after_webcam_only.camera_alignment);
+                }
+            }
+        }
 
         // 3. Reconnecting the factory camera at a different OS index (index 1) and selecting it
         // again recovers the archived camera-native:0 alignment and migrates it to the stable ID.

@@ -674,57 +674,18 @@ pub fn match_camera_device<'a>(
         return Some(exact);
     }
 
-    let is_numeric_legacy = is_legacy_numeric_camera_id(saved_id);
-
-    // 2. Direct legacy_camera_ids match.
-    let legacy_matches: Vec<&'a CameraDeviceInfo> = devices
-        .iter()
-        .filter(|device| device.legacy_camera_ids.iter().any(|id| id == saved_id))
-        .collect();
-    if !legacy_matches.is_empty() {
-        if let Some(name) = normalized_name {
-            let named: Vec<&'a CameraDeviceInfo> = legacy_matches
-                .iter()
-                .copied()
-                .filter(|device| device.display_name == name)
-                .collect();
-            if named.len() == 1 {
-                return Some(named[0]);
-            }
-            // For non-numeric legacy IDs (hardware-encoded), fall through to unique match even
-            // if the display name changed slightly; for numeric indices, a name mismatch means
-            // the index shifted to a different device, so fall through to step 4 instead.
-            if !is_numeric_legacy && legacy_matches.len() == 1 {
-                return Some(legacy_matches[0]);
-            }
-        } else if is_numeric_legacy && prefer_bsl_factory {
-            // Upgrading an older BSL profile without a saved display name: ONLY match
-            // the known factory camera — never fall back to an unrelated webcam at the
-            // old numeric index while the factory camera is disconnected.
-            let bsl_at_legacy: Vec<&'a CameraDeviceInfo> = legacy_matches
-                .iter()
-                .copied()
-                .filter(|device| device.display_name == BSL_FOCUS_CAMERA)
-                .collect();
-            if bsl_at_legacy.len() == 1 {
-                return Some(bsl_at_legacy[0]);
-            }
-            let bsl_anywhere: Vec<&'a CameraDeviceInfo> = devices
-                .iter()
-                .filter(|device| {
-                    device.backend_kind == CameraBackendKind::Native
-                        && device.display_name == BSL_FOCUS_CAMERA
-                })
-                .collect();
-            if bsl_anywhere.len() == 1 {
-                return Some(bsl_anywhere[0]);
-            }
-        } else if !is_numeric_legacy && legacy_matches.len() == 1 {
-            return Some(legacy_matches[0]);
-        }
+    // A USB port or enumeration index can be reused by another camera.
+    // Even a direct legacy alias must pass the same uniqueness check.
+    if is_legacy_numeric_camera_id(saved_id) {
+        let name = normalized_name.or_else(|| prefer_bsl_factory.then_some(BSL_FOCUS_CAMERA))?;
+        let mut matching = devices.iter().filter(|device| {
+            device.backend_kind == CameraBackendKind::Native && device.display_name == name
+        });
+        let unique = matching.next()?;
+        return matching.next().is_none().then_some(unique);
     }
 
-    // 3. macOS legacy UVC camera-native:0x<loc><vid><pid> matched against canonical uvc-<vid>-<pid>.
+    // macOS legacy UVC camera-native:0x<loc><vid><pid> matched against canonical uvc-<vid>-<pid>.
     if let Some((vid, pid)) = extract_macos_legacy_uvc_vid_pid(saved_id) {
         let vid_pid_matches: Vec<&'a CameraDeviceInfo> = devices
             .iter()
@@ -755,36 +716,15 @@ pub fn match_camera_device<'a>(
                 }
             }
         }
+        return None;
     }
 
-    // 4. Legacy Windows/Linux numeric camera-native:<N> when OS enumeration index shifted.
-    if is_numeric_legacy {
-        let native_devices: Vec<&'a CameraDeviceInfo> = devices
-            .iter()
-            .filter(|device| device.backend_kind == CameraBackendKind::Native)
-            .collect();
-        if let Some(name) = normalized_name {
-            let named: Vec<&'a CameraDeviceInfo> = native_devices
-                .iter()
-                .copied()
-                .filter(|device| device.display_name == name)
-                .collect();
-            if named.len() == 1 {
-                return Some(named[0]);
-            }
-        } else if prefer_bsl_factory {
-            let bsl: Vec<&'a CameraDeviceInfo> = native_devices
-                .iter()
-                .copied()
-                .filter(|device| device.display_name == BSL_FOCUS_CAMERA)
-                .collect();
-            if bsl.len() == 1 {
-                return Some(bsl[0]);
-            }
-        }
-    }
-
-    None
+    // Other legacy aliases carry a hardware identity.
+    let mut aliases = devices
+        .iter()
+        .filter(|device| device.legacy_camera_ids.iter().any(|id| id == saved_id));
+    let unique = aliases.next()?;
+    aliases.next().is_none().then_some(unique)
 }
 
 #[cfg(target_os = "macos")]
@@ -2377,6 +2317,21 @@ mod tests {
         // BSL profile upgrading from legacy numeric index without saved name still finds BSL camera.
         let shifted_bsl = match_camera_device("camera-native:0", None, true, win_devices).unwrap();
         assert_eq!(shifted_bsl.camera_id, "camera-native:usb-0c45-636d-mi00");
+
+        // The reused index cannot distinguish two physical cameras of the
+        // same model. A stable ID still selects the requested device.
+        let first = shifted_bsl.clone();
+        let mut second = first.clone();
+        second.camera_id.push_str("-2");
+        second.legacy_camera_ids = vec!["camera-native:2".to_owned()];
+        let pair = [first, second];
+        for name in [None, Some(BSL_FOCUS_CAMERA)] {
+            assert!(match_camera_device("camera-native:1", name, true, &pair).is_none());
+        }
+        assert_eq!(
+            match_camera_device(&pair[1].camera_id, None, true, &pair),
+            Some(&pair[1])
+        );
 
         // When the BSL factory camera is disconnected and a Logitech webcam occupies index 0,
         // the webcam must NOT inherit the saved legacy numeric camera ID.

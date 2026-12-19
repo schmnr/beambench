@@ -9,7 +9,9 @@ CLI archives, checksums, and corresponding source.
 1. Add the release notes to `CHANGELOG.md`.
 2. Set the same version in the workspace `Cargo.toml`, `tauri-app/package.json`,
    and `tauri-app/src-tauri/tauri.conf.json`.
-3. Refresh both lockfiles and run the project quality checks.
+3. Refresh both lockfiles, run `npm --prefix tauri-app run licenses:generate`,
+   and review any changes to `THIRD_PARTY_LICENSES.md` before committing.
+   Run the project quality checks.
    Changes land on `main` without waiting for GitHub's checks, so confirm
    that every check of the CI workflow is green on the release commit before
    going further. Fix a red check first; do not release around it.
@@ -23,9 +25,23 @@ CLI archives, checksums, and corresponding source.
 
 ## Build and publish
 
-Run the macOS, Windows, and Linux release workflows for the same tag. Verify the
-signatures, checksums, installers, CLI archives, and source archives before
-publishing the release or updating the application manifest.
+After CI passes and the matching tag is pushed, start both package builds
+without waiting for the first one to finish. Use the tag for both the workflow
+revision and the source. For example, from the clean tagged checkout:
+
+```sh
+tag=$(git describe --tags --exact-match HEAD)
+gh workflow run release-windows.yml --ref "$tag" -f tag="$tag" -f attach_to_release=false -f include_msi=false
+gh workflow run release-linux.yml --ref "$tag" -f tag="$tag" -f attach_to_release=false
+scripts/release-macos-local
+```
+
+These commands start independent builds. A successful dispatch only confirms
+that GitHub accepted the request. Record each run ID and verify that both
+build jobs succeeded for the tagged commit. If a job fails, retry only that
+platform for the same commit. Keep the successful artifacts and evidence
+separate by platform and run ID. Verify the signatures, checksums, installers,
+CLI archives, and source archives before publishing or updating the manifest.
 
 For package validation, use a prerelease version and matching tag. The Linux and
 Windows workflows save signed workflow artifacts without attaching them to a
@@ -116,8 +132,11 @@ coverage when changing either launcher. See
 [Linux AppImage relaunch](testing/linux-appimage-relaunch.md) for the scope and
 remaining native updater checks.
 
-Dispatch the platform workflows one at a time. They share a same-tag concurrency
-group, and GitHub retains at most one pending run in that group.
+Use a single publishing step after all packages pass. If uploading directly
+from workflows, dispatch those runs one at a time. Runs with
+`attach_to_release=true`, the macOS fallback, and connected-library validation
+share a per-tag concurrency group. Package-only runs have a separate group for
+each platform and tag. Older tags retain their original workflow rules.
 
 Upload immutable versioned assets before replacing the stable update manifest.
 Validate the finished manifest with:

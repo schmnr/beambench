@@ -45,13 +45,9 @@ on:
           - printcutcarve
 
 concurrency:
-  # Serialize expensive same-tag builds and release uploads. The shared asset
-  # uploader also enumerates drafts explicitly because GitHub's release-by-tag
-  # endpoint excludes them.
-  # NOTE: a concurrency group holds at most ONE pending run. Dispatch the three
-  # platform workflows one at a time, waiting for each to finish; dispatching
-  # all three together cancels the queued run (see docs/releasing.md).
-  group: beambench-release-${{ inputs.tag }}
+  # Package-only builds can overlap across platforms. Keep the shared tag
+  # lock for release writers and connected-account validation.
+  group: ${{ (inputs.attach_to_release || inputs.validate_connected_library_only) && 'beambench-release' || 'beambench-package-windows' }}-${{ inputs.tag }}
   cancel-in-progress: false
 
 env:

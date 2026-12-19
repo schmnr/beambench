@@ -2,10 +2,24 @@
 
 ## Unreleased
 
-- Keep saved camera alignments, calibrations, and BSL autofocus references across USB port or hub moves, OS camera re-enumeration, and camera switches on macOS, Windows, and Linux: use port-independent hardware camera IDs with automatic migration of older profiles and focus files, preserve per-camera saved settings when switching or disconnecting cameras, request the saved capture resolution for all cameras, and warn without deleting the alignment if a captured frame has different dimensions.
-- Replace the galvo camera work light's On/Off buttons and brightness dropdown with a standard toggle switch and brightness slider, remember the last light state and brightness per profile, and automatically sync known G3 controllers to the saved state on connect.
-- Add a five-step one-sitting Galvo Capture Checklist and a Missing-Feature Follow-Up mode to the laser onboarding wizard, with permanent access from Machine Profiles and Device Discovery even for supported lasers (preserving single-device USB scan safeguards, optional marking and accessory steps, partial submissions, and explicit distinction between recorded USB traffic and verified hardware support).
-- Improve BSL galvo handshake diagnostics and failure guidance: preserve unexpected USB replies and endpoint details across timeouts, carry scrubbed handshake failures in quick onboarding reports without USB port topology, isolate remembered lasers that share USB ID `04b4:1004`, and show platform-specific next steps (including a clear Windows-PC requirement on macOS and Linux for live USB recording).
+## 0.2.58
+
+- Restore camera alignment, calibration and BSL autofocus references after
+  switching cameras or moving to another USB port. The Camera panel and Device
+  Settings both keep older settings on file when more than one camera or saved
+  configuration matches.
+- Request the saved capture resolution and warn if the image dimensions change.
+  The saved alignment stays intact.
+- Adjust the camera work light with a switch and brightness slider. Beam Bench
+  remembers the settings per profile and restores them when a supported G3
+  connects and is idle.
+- Open the five-step galvo capture checklist from Machine Profiles or Device
+  Discovery. Use the missing-feature follow-up checklist to report a feature
+  on a laser you already use.
+- Include unexpected USB replies and endpoint details in BSL diagnostics.
+  Quick reports omit USB port locations. Beam Bench now distinguishes saved
+  lasers that share USB ID `04b4:1004` and explains when live capture needs
+  a Windows PC.
 
 ## 0.2.57
 

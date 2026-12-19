@@ -4416,6 +4416,22 @@ pub fn save_profile(
     };
     validate_profile(&profile)?;
     let mut profile = profile;
+    // Discovery can block. Only scan for a changed camera with a possible
+    // legacy archive, before entering the settings write section.
+    let needs_lookup = profile.selected_camera_id.as_ref().is_some_and(|id| {
+        get_profile(ctx, ProfileLookup::Id(profile.id)).is_ok_and(|old| {
+            old.selected_camera_id != profile.selected_camera_id
+                && !old.camera_configs.contains_key(id)
+                && (!old.camera_configs.is_empty()
+                    || old.camera_alignment.is_some()
+                    || old.camera_calibration.is_some())
+        })
+    });
+    let devices = if needs_lookup {
+        super::camera::current_devices(ctx)?
+    } else {
+        Vec::new()
+    };
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     let mut camera_selection_changed = false;
@@ -4472,7 +4488,12 @@ pub fn save_profile(
                 );
             }
             if let Some(new_id) = profile.selected_camera_id.as_deref() {
-                let archived = camera_configs.get(new_id).cloned();
+                let archived = super::camera::restore_camera_config(
+                    &mut camera_configs,
+                    new_id,
+                    profile.firmware_type == "bsl",
+                    &devices,
+                );
                 if profile.selected_camera_name.is_none()
                     || profile.selected_camera_name == existing.selected_camera_name
                 {
