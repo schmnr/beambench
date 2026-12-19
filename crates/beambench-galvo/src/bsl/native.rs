@@ -495,9 +495,11 @@ fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
     ))
 }
 
-/// The length of a reply and its first bytes, for an error message.
+/// The length of a reply and its bounded protocol header prefix (at most 8 bytes,
+/// covering magic, declared length, sequence byte, direction, and opcode without
+/// exposing trailing settings or calibration payload bytes).
 fn bytes_shown(frame: &[u8]) -> String {
-    const SHOWN: usize = 40;
+    const SHOWN: usize = 8;
     let bytes: Vec<String> = frame
         .iter()
         .take(SHOWN)
@@ -1386,6 +1388,34 @@ mod usb {
 
     /// Save the exact port selected during enumeration, even for one-off
     /// commands. A retry must never select a new default controller.
+    fn describe_interface0_endpoints(
+        config: &nusb::descriptors::ConfigurationDescriptor<'_>,
+    ) -> String {
+        config
+            .interface_alt_settings()
+            .find(|i| i.interface_number() == 0 && i.alternate_setting() == 0)
+            .map(|i| {
+                i.endpoints()
+                    .take(16)
+                    .map(|e| {
+                        let dir = if e.address() & 0x80 == 0 { "out" } else { "in" };
+                        format!("{:02x} {dir} {:?}", e.address(), e.transfer_type())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default()
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn endpoints_from_device(device: &nusb::Device) -> String {
+        device
+            .active_configuration()
+            .ok()
+            .map(|config| describe_interface0_endpoints(&config))
+            .unwrap_or_default()
+    }
+
     fn open_identified(
         port: Option<&str>,
         expected: Option<&str>,
@@ -1475,20 +1505,7 @@ mod usb {
             )
         })?;
         let endpoint = |error: nusb::Error| format!("Opening the control pipe failed: {error}");
-        let endpoints = config
-            .interface_alt_settings()
-            .find(|i| i.interface_number() == 0 && i.alternate_setting() == 0)
-            .map(|i| {
-                i.endpoints()
-                    .take(16)
-                    .map(|e| {
-                        let dir = if e.address() & 0x80 == 0 { "out" } else { "in" };
-                        format!("{:02x} {dir} {:?}", e.address(), e.transfer_type())
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            })
-            .unwrap_or_default();
+        let endpoints = describe_interface0_endpoints(&config);
         Ok((
             selected,
             UsbPipe::new(
@@ -1539,22 +1556,7 @@ mod usb {
         let endpoints = info
             .open()
             .wait()
-            .ok()
-            .and_then(|d| d.active_configuration().ok())
-            .and_then(|c| {
-                c.interface_alt_settings()
-                    .find(|i| i.interface_number() == 0 && i.alternate_setting() == 0)
-                    .map(|i| {
-                        i.endpoints()
-                            .take(16)
-                            .map(|e| {
-                                let dir = if e.address() & 0x80 == 0 { "out" } else { "in" };
-                                format!("{:02x} {dir} {:?}", e.address(), e.transfer_type())
-                            })
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    })
-            })
+            .map(|device| endpoints_from_device(&device))
             .unwrap_or_default();
         Ok(UsbPipe::new(
             Transport::Cypress(file),
@@ -2276,10 +2278,14 @@ mod tests {
             reply(1, 1),
         ]))
         .unwrap_err();
-        // The error shows what came back instead, with rejection reason, for a bug report.
-        let shown: Vec<String> = junk().iter().map(|byte| format!("{byte:02x}")).collect();
+        // The error shows the reply length and bounded 8-byte header with rejection reason.
+        let shown: Vec<String> = junk()
+            .iter()
+            .take(8)
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
         let expected_piece = format!(
-            "{} bytes: {} [reason: wrong_length]",
+            "{} bytes: {} ... [reason: wrong_length]",
             junk().len(),
             shown.join(" ")
         );
@@ -2293,8 +2299,15 @@ mod tests {
         assert_eq!(bytes_shown(&[]), "0 bytes: ");
         assert_eq!(
             bytes_shown(&[0xab; 41]),
-            format!("41 bytes: {} ...", ["ab"; 40].join(" "))
+            format!("41 bytes: {} ...", ["ab"; 8].join(" "))
         );
+        // Bytes past the 8-byte protocol header must never leak into diagnostic errors.
+        let mut with_payload = [0xfe, 0xff, 0x00, 0x28, 0x81, 0x01, 0xaa, 0xc1].to_vec();
+        with_payload.extend_from_slice(&[0xde, 0xad, 0xbe, 0xef, 0xca, 0xfe, 0xba, 0xbe]);
+        let preview = bytes_shown(&with_payload);
+        assert_eq!(preview, "16 bytes: fe ff 00 28 81 01 aa c1 ...");
+        assert!(!preview.contains("de ad"), "{preview}");
+        assert!(!preview.contains("ca fe"), "{preview}");
     }
 
     #[test]

@@ -352,6 +352,10 @@ pub struct BslSetupShape {
 /// its owner may send.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GalvoSetupRecord {
+    /// Stable identifier for this specific read/connect attempt so a later read
+    /// of another board cannot silently replace the record attached to a report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<String>,
     /// The remembered laser, when the read got far enough to tell which.
     pub fingerprint: Option<LaserFingerprint>,
     pub shape: Option<BslSetupShape>,

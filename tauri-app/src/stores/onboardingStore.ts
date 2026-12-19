@@ -92,7 +92,12 @@ interface OnboardingStoreState {
   fingerprintOverride: LaserFingerprint | null;
 
   reset: () => void;
-  startReview: (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null, jczPort?: string) => Promise<void>;
+  startReview: (
+    dossier: OnboardingDossierInput,
+    fingerprint: LaserFingerprint | null,
+    jczPort?: string,
+    recordId?: string | null,
+  ) => Promise<void>;
   captureBaseline: () => Promise<void>;
   captureAttached: () => Promise<void>;
   toggleItemIncluded: (itemKey: string) => Promise<void>;
@@ -439,7 +444,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
       if (!get().busy && !get().delivering) set({ step, error: null });
     },
 
-    startReview: async (dossier, fingerprint, jczPort) => {
+    startReview: async (dossier, fingerprint, jczPort, recordId) => {
       // Straight to Review: the scan step is never shown on the way.
       set({
         ...initialState(),
@@ -452,8 +457,13 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
         await clearing;
         if (session !== get().session) return;
         let identity = fingerprint;
-        if (jczPort === undefined) await onboardingService.stageGalvoReview(dossier);
-        else identity = await onboardingService.stageJczReview(dossier, jczPort);
+        if (jczPort === undefined) {
+          await (recordId
+            ? onboardingService.stageGalvoReview(dossier, recordId)
+            : onboardingService.stageGalvoReview(dossier));
+        } else {
+          identity = await onboardingService.stageJczReview(dossier, jczPort);
+        }
         if (session === get().session) {
           set({ busy: false, galvoStaged: true, fingerprintOverride: identity,
             ...(jczPort !== undefined && !identity ? { dossier: { ...dossier, motion_kind: 'unknown' } } : {}) });

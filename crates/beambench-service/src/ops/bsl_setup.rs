@@ -585,8 +585,23 @@ fn name_board(
     }
 }
 
-/// Keep the last read for Send laser details, outside the wizard's session.
-fn keep_record(ctx: &ServiceContext, record: GalvoSetupRecord) {
+/// Keep the last read for Send laser details, outside the wizard's session,
+/// with a unique `record_id` in bounded history so another board read cannot
+/// overwrite the diagnostics attached to a pending report.
+fn keep_record(ctx: &ServiceContext, mut record: GalvoSetupRecord) {
+    static NEXT_RECORD_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    const MAX_HISTORY: usize = 16;
+    if record.record_id.is_none() {
+        let id = NEXT_RECORD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        record.record_id = Some(format!("galvo-setup-{id}"));
+    }
+    if let Ok(mut history) = ctx.galvo_setup_history.lock() {
+        history.push(record.clone());
+        if history.len() > MAX_HISTORY {
+            let overflow = history.len() - MAX_HISTORY;
+            history.drain(0..overflow);
+        }
+    }
     if let Ok(mut last) = ctx.last_galvo_setup.lock() {
         *last = Some(record);
     }
@@ -606,6 +621,7 @@ pub(crate) fn record_connect_failure(ctx: &ServiceContext, selected: Option<&str
     keep_record(
         ctx,
         GalvoSetupRecord {
+            record_id: None,
             fingerprint: None,
             shape: None,
             findings,
@@ -702,6 +718,7 @@ fn record_read_with(
             keep_record(
                 ctx,
                 GalvoSetupRecord {
+                    record_id: None,
                     fingerprint,
                     shape: draft.shape.clone(),
                     findings: draft.findings.clone(),
@@ -730,6 +747,7 @@ fn record_read_with(
             keep_record(
                 ctx,
                 GalvoSetupRecord {
+                    record_id: None,
                     fingerprint,
                     shape: notes.shape,
                     findings: notes.findings,

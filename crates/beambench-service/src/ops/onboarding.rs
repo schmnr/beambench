@@ -454,8 +454,42 @@ pub fn stage_galvo_review(
     ctx: &ServiceContext,
     dossier: OnboardingDossierInput,
 ) -> ServiceResult<()> {
-    let record = galvo_setup_record(ctx)?
-        .ok_or_else(|| ServiceError::invalid_input("Run galvo laser setup first."))?;
+    stage_galvo_review_by_id(ctx, dossier, None)
+}
+
+/// Start a report bound to a specific galvo setup/handshake `record_id` when
+/// provided, refusing to silently substitute another board's record if missing.
+pub fn stage_galvo_review_by_id(
+    ctx: &ServiceContext,
+    dossier: OnboardingDossierInput,
+    record_id: Option<&str>,
+) -> ServiceResult<()> {
+    let record = match record_id.map(str::trim).filter(|id| !id.is_empty()) {
+        Some(wanted) => {
+            let from_history = ctx
+                .galvo_setup_history
+                .lock()
+                .map_err(|e| lock_err("galvo_setup_history", e))?
+                .iter()
+                .rev()
+                .find(|r| r.record_id.as_deref() == Some(wanted))
+                .cloned();
+            let found = from_history.or_else(|| {
+                ctx.last_galvo_setup
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.clone())
+                    .filter(|r| r.record_id.as_deref() == Some(wanted))
+            });
+            found.ok_or_else(|| {
+                ServiceError::invalid_input(
+                    "That laser setup read is no longer available. Read the laser again before sending details.",
+                )
+            })?
+        }
+        None => galvo_setup_record(ctx)?
+            .ok_or_else(|| ServiceError::invalid_input("Run galvo laser setup first."))?,
+    };
     stage_galvo_record(ctx, dossier, record)
 }
 
@@ -1134,8 +1168,39 @@ fn models_compatible(old_model: &str, new_model: &str) -> bool {
 
 fn is_known_g3_signature(signature: &str) -> bool {
     split_board(signature).is_some_and(|(board, files)| {
-        board == "SEA-LASER" && files.contains("t=0") && files.contains("t=3")
+        board == "SEA-LASER"
+            && files.split(';').any(|segment| segment.contains("=0:"))
+            && files.split(';').any(|segment| segment.contains("=3:"))
     })
+}
+
+fn looks_like_g3_model(model: &str) -> bool {
+    let lower = model.trim().to_ascii_lowercase();
+    lower.contains("g3") || lower.contains("gweike")
+}
+
+/// Whether a remembered BSL signature is compatible with a user-supplied model
+/// name on a shared VID:PID (such as `04b4:1004`). Prevents a Gweike G3 from
+/// ever matching an ACMER/Atomstack entry (or vice versa) in either direction.
+fn signature_compatible_with_model(signature: &str, model: &str) -> bool {
+    let trimmed = model.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    if is_known_g3_signature(signature) {
+        return looks_like_g3_model(trimmed);
+    }
+    if let Some((board, _)) = split_board(signature)
+        && board != "-"
+        && !board.eq_ignore_ascii_case("SEA-LASER")
+    {
+        let board_lower = board.to_ascii_lowercase();
+        let model_lower = trimmed.to_ascii_lowercase();
+        if !model_lower.contains(&board_lower) && !board_lower.contains(&model_lower) {
+            return false;
+        }
+    }
+    true
 }
 
 /// The remembered laser `new` is, for a USB identity many lasers share.
@@ -1167,29 +1232,38 @@ fn same_shared_board(
             })
             .or_else(|| {
                 // Only upgrade an unsigned shared-board entry when there is a single
-                // model-compatible candidate and a Gweike G3 read will not hijack a
-                // differently named non-G3 laser.
+                // model- and signature-compatible candidate.
                 only_one(lasers.iter().enumerate().filter(|(_, laser)| {
                     same_key(laser)
                         && unsigned(laser)
                         && compatible(laser)
-                        && !(is_known_g3_signature(signature)
-                            && !laser.brand_and_model.trim().is_empty()
-                            && !laser.brand_and_model.to_ascii_lowercase().contains("g3")
-                            && !laser
-                                .brand_and_model
-                                .to_ascii_lowercase()
-                                .contains("gweike"))
+                        && signature_compatible_with_model(signature, &laser.brand_and_model)
                 }))
                 .map(|(index, _)| index)
             }),
-        None => position(&|laser| unsigned(laser) && compatible(laser)).or_else(|| {
+        None => position(&|laser| {
+            !new_model.trim().is_empty()
+                && laser
+                    .brand_and_model
+                    .trim()
+                    .eq_ignore_ascii_case(new_model.trim())
+        })
+        .or_else(|| position(&|laser| unsigned(laser) && compatible(laser)))
+        .or_else(|| {
+            // An unsigned scan on a shared VID:PID can only attach to an
+            // existing signed laser when it is the sole remembered laser on
+            // that board key AND compatible with both model and signature.
             only_one(
                 lasers
                     .iter()
                     .enumerate()
-                    .filter(|(_, laser)| same_key(laser) && compatible(laser)),
+                    .filter(|(_, laser)| same_key(laser)),
             )
+            .filter(|(_, laser)| {
+                compatible(laser)
+                    && signature_of(&laser.fingerprint)
+                        .is_none_or(|sig| signature_compatible_with_model(sig, new_model))
+            })
             .map(|(index, _)| index)
         }),
     }
@@ -3789,6 +3863,7 @@ mod tests {
 
     fn galvo_record(findings: Vec<String>) -> beambench_common::onboarding::GalvoSetupRecord {
         beambench_common::onboarding::GalvoSetupRecord {
+            record_id: None,
             fingerprint: None,
             shape: Some(galvo_shape(Some("ACMER"))),
             findings,
@@ -3947,6 +4022,110 @@ mod tests {
         assert_ne!(g3.id, acmer.id);
         assert_ne!(g3.id, atomstack.id);
         assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_single_acmer_record_and_a_g3_never_match_each_other_in_either_order() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let unsigned_bsl = LaserFingerprint {
+            key: BSL_BOARD_KEY.to_owned(),
+            transport: FingerprintTransport::RawUsb,
+            vendor_id: Some(0x04b4),
+            product_id: Some(0x1004),
+            generic_bridge: false,
+            reply_signature: None,
+        };
+        let g3_shape = BslSetupShape {
+            board_name: Some("SEA-LASER".into()),
+            files: vec![
+                beambench_common::onboarding::BslShapeFile {
+                    name: "lcsparam.cfg".into(),
+                    laser_type: Some(0),
+                    groups: vec!["LmcPar".into()],
+                    serializer_info: None,
+                },
+                beambench_common::onboarding::BslShapeFile {
+                    name: "lcsparam_red.cfg".into(),
+                    laser_type: Some(3),
+                    groups: vec!["LmcPar".into()],
+                    serializer_info: None,
+                },
+            ],
+        };
+        // Direction 1: single existing ACMER record must NOT be overwritten by a G3 read.
+        let acmer = remember_laser(
+            &ctx,
+            unsigned_bsl.clone(),
+            &sample_dossier("ACMER PM 30W"),
+            true,
+        )
+        .unwrap();
+        let g3 = remember_galvo_laser(&ctx, &g3_shape).unwrap();
+        assert_ne!(g3.id, acmer.id);
+        let lasers = list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(lasers.len(), 2);
+        assert!(lasers.iter().any(|l| l.brand_and_model == "ACMER PM 30W"));
+
+        // Direction 2: single existing signed G3 (unnamed) must NOT be hijacked by an ACMER scan.
+        crate::persist::save_onboarding_lasers(&[]).unwrap();
+        let g3_first = remember_galvo_laser(&ctx, &g3_shape).unwrap();
+        let acmer_second =
+            remember_laser(&ctx, unsigned_bsl, &sample_dossier("ACMER PM 30W"), true).unwrap();
+        assert_ne!(acmer_second.id, g3_first.id);
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn quick_report_attaches_bound_record_id_even_after_reading_another_board() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        crate::ops::bsl_setup::record_connect_failure(
+            &ctx,
+            None,
+            "[bsl_unexpected_reply] board A detail",
+        );
+        let board_a = galvo_setup_record(&ctx).unwrap().unwrap();
+        let board_a_id = board_a.record_id.clone().expect("record_id assigned");
+
+        // A second board read overwrites the global last_galvo_setup.
+        crate::ops::bsl_setup::record_connect_failure(
+            &ctx,
+            None,
+            "[bsl_status_timeout] board B detail",
+        );
+        let board_b = galvo_setup_record(&ctx).unwrap().unwrap();
+        assert_ne!(board_b.record_id, Some(board_a_id.clone()));
+
+        // Staging with board A's record_id must attach board A, never board B.
+        stage_galvo_review_by_id(&ctx, sample_dossier("ACMER PM 30W"), Some(&board_a_id)).unwrap();
+        let staged = ctx
+            .onboarding_session
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .galvo_setup
+            .clone()
+            .unwrap();
+        assert!(
+            staged.outcome.contains("board A detail"),
+            "{}",
+            staged.outcome
+        );
+        assert!(
+            !staged.outcome.contains("board B detail"),
+            "{}",
+            staged.outcome
+        );
+
+        // An unknown record_id must fail instead of silently attaching board B.
+        let err = stage_galvo_review_by_id(
+            &ctx,
+            sample_dossier("ACMER PM 30W"),
+            Some("galvo-setup-nonexistent"),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("no longer available"), "{err}");
     }
 
     #[test]

@@ -289,6 +289,9 @@ pub struct ServiceContext {
     /// The last galvo setup read, kept outside the onboarding session so that
     /// closing the wizard cannot lose it before it is sent.
     pub last_galvo_setup: Mutex<Option<beambench_common::onboarding::GalvoSetupRecord>>,
+    /// Recent galvo setup/handshake records indexed by `record_id` (bounded) so
+    /// a report always attaches the exact board read the user clicked Send on.
+    pub galvo_setup_history: Mutex<Vec<beambench_common::onboarding::GalvoSetupRecord>>,
 }
 
 impl ServiceContext {
@@ -376,6 +379,7 @@ impl ServiceContext {
             agent_selection: Mutex::new(None),
             onboarding_session: Mutex::new(None),
             last_galvo_setup: Mutex::new(None),
+            galvo_setup_history: Mutex::new(Vec::new()),
         }
     }
 
@@ -453,6 +457,7 @@ impl ServiceContext {
             agent_selection: Mutex::new(None),
             onboarding_session: Mutex::new(None),
             last_galvo_setup: Mutex::new(None),
+            galvo_setup_history: Mutex::new(Vec::new()),
         }
     }
 

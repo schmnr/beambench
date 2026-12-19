@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isInstructionMessage,
+  localizeBackendMessage,
   localizeImportWarning,
   localizePdfImportError,
   wrapBackendError,
@@ -562,5 +563,39 @@ describe('BSL handshake diagnostic codes', () => {
     expect(shown).toBe(i18n.t(`errors.${code}`));
     expect(shown).not.toContain(`[${code}]`);
     expect(isInstructionMessage(shown)).toBe(false);
+  });
+
+  it.each([
+    'Stop unconfirmed: [bsl_status_timeout] The laser did not answer the status request: timed out',
+    'Stop unconfirmed: [bsl_unexpected_reply] The laser answered, but not with a status reply',
+    'Fiber oscillator shutdown unconfirmed: [bsl_status_timeout] The laser did not answer the status request: timed out',
+    'Fiber oscillator shutdown unconfirmed: [bsl_unexpected_reply] The laser answered, but not with a status reply',
+    'Stop was sent but its acknowledgement is uncertain. [bsl_status_timeout] timed out',
+  ])('never hides critical stop or oscillator warnings behind BSL USB advice: %s', (raw) => {
+    const wrapped = wrapBackendError(raw);
+    const localized = localizeBackendMessage(raw);
+    expect(wrapped).not.toBe(i18n.t('errors.bsl_status_timeout'));
+    expect(wrapped).not.toBe(i18n.t('errors.bsl_unexpected_reply'));
+    expect(localized).not.toBe(i18n.t('errors.bsl_status_timeout'));
+    expect(localized).not.toBe(i18n.t('errors.bsl_unexpected_reply'));
+    expect(wrapped).not.toContain('[bsl_');
+    expect(localized).not.toContain('[bsl_');
+    const prefix = raw.split(':')[0];
+    expect(wrapped).toContain(prefix.split(' [')[0]);
+    expect(localized).toContain(prefix.split(' [')[0]);
+  });
+
+  it('keeps galvo_output_may_be_active and emergency_stop_unconfirmed ahead of embedded BSL codes', () => {
+    const active = wrapBackendError(
+      '[galvo_output_may_be_active] The galvo job failed: [bsl_status_timeout] timed out',
+    );
+    expect(active).toBe(i18n.t('errors.galvo_output_may_be_active'));
+
+    const estop = wrapBackendError(
+      '[emergency_stop_unconfirmed] Stop unconfirmed: [bsl_status_timeout] timed out',
+    );
+    expect(estop).toContain('Stop unconfirmed');
+    expect(estop).not.toContain('[bsl_status_timeout]');
+    expect(estop).not.toBe(i18n.t('errors.bsl_status_timeout'));
   });
 });

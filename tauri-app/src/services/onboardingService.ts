@@ -44,8 +44,11 @@ export const onboardingService = {
   stageJczReview: (dossier: OnboardingDossierInput, jczPort: string) =>
     invoke<LaserFingerprint | null>('onboarding_stage_galvo_review', { dossier, jczPort }),
 
-  stageGalvoReview: (dossier: OnboardingDossierInput) =>
-    invoke<void>('onboarding_stage_galvo_review', { dossier }),
+  stageGalvoReview: (dossier: OnboardingDossierInput, recordId?: string | null) =>
+    invoke<void>(
+      'onboarding_stage_galvo_review',
+      recordId ? { dossier, recordId } : { dossier },
+    ),
 
   runSafeProbe: (portName: string) =>
     invoke<OnboardingTriageResult>('onboarding_run_safe_probe', { portName }),

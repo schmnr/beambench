@@ -1881,10 +1881,16 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
 
   const openBslHandshakeReview = () => {
     if (!bslConnectFailure?.sendable) return;
-    onboarding.openReview(
-      { ...blankDossier(), brand_and_model: '', motion_kind: 'galvo' },
-      bslConnectFailure.sendable.fingerprint ?? null,
-    );
+    const dossier = { ...blankDossier(), brand_and_model: '', motion_kind: 'galvo' as const };
+    if (bslConnectFailure.sendable.record_id) {
+      onboarding.openReview(
+        dossier,
+        bslConnectFailure.sendable.fingerprint ?? null,
+        bslConnectFailure.sendable.record_id,
+      );
+    } else {
+      onboarding.openReview(dossier, bslConnectFailure.sendable.fingerprint ?? null);
+    }
   };
 
   return (

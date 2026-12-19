@@ -34,7 +34,11 @@ const OnboardingContext = createContext<{
   openJcz: (dossier: OnboardingDossierInput, port: string, setup?: SetupHandler) => void;
   open: (setup: SetupHandler, notice?: StartupNotice, model?: string, options?: OnboardingOpenOptions) => void;
   /** Opens the wizard on Review, to send what galvo laser setup read. */
-  openReview: (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => void;
+  openReview: (
+    dossier: OnboardingDossierInput,
+    fingerprint: LaserFingerprint | null,
+    recordId?: string | null,
+  ) => void;
 }>({
   active: false,
   openJcz: () => { throw new Error('OnboardingHost is missing'); },
@@ -68,9 +72,13 @@ export function OnboardingHost({ children }: { children: ReactNode }) {
     void useOnboardingStore.getState().startReview(dossier, null, port);
     setRequest({ setup });
   };
-  const openReview = (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => {
+  const openReview = (
+    dossier: OnboardingDossierInput,
+    fingerprint: LaserFingerprint | null,
+    recordId?: string | null,
+  ) => {
     if (request) return;
-    void useOnboardingStore.getState().startReview(dossier, fingerprint);
+    void useOnboardingStore.getState().startReview(dossier, fingerprint, undefined, recordId);
     setRequest({});
   };
 

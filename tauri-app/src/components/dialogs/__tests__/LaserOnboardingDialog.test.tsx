@@ -1299,11 +1299,14 @@ describe('LaserOnboardingDialog', () => {
     expect(screen.queryByRole('checkbox', {name:/reviewed the recording/})).toBeNull();
   });
 
-  it('hides Windows-only live USB recording buttons on macOS and states the Windows PC requirement upfront', () => {
+  it.each([
+    ['macOS', 'MacIntel', 'Mozilla/5.0 (Mac OS X 14_0)'],
+    ['Linux', 'Linux x86_64', 'Mozilla/5.0 (X11; Linux x86_64)'],
+  ])('hides all Windows-only live USB recording buttons (including advanced panels) on %s', (_os, platform, userAgent) => {
     const originalPlatform = navigator.platform;
     const originalUserAgent = navigator.userAgent;
-    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
-    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Mac OS X 14_0)', configurable: true });
+    Object.defineProperty(navigator, 'platform', { value: platform, configurable: true });
+    Object.defineProperty(navigator, 'userAgent', { value: userAgent, configurable: true });
     try {
       useOnboardingStore.setState({
         advancedCapture: true,
@@ -1317,8 +1320,17 @@ describe('LaserOnboardingDialog', () => {
       render(<LaserOnboardingDialog onClose={vi.fn()} />);
       const notice = screen.getByTestId('usb-capture-windows-only');
       expect(notice.textContent).toMatch(/requires a Windows PC/i);
-      expect(screen.queryByRole('button', { name: 'Record driver data' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Record' })).toBeNull();
+      for (const label of [
+        'Record driver data',
+        'Record',
+        'Listen to USB for 30 seconds',
+        'Record normal use for up to 2 minutes',
+        'Record a settings series with app logs',
+        'Record this USB example',
+        'Record this example with app log matching',
+      ]) {
+        expect(screen.queryByRole('button', { name: label }), label).toBeNull();
+      }
     } finally {
       Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true });
       Object.defineProperty(navigator, 'userAgent', { value: originalUserAgent, configurable: true });

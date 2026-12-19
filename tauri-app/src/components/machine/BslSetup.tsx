@@ -170,12 +170,17 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
 
   function sendDetails() {
     if (!sendable || !name.trim()) return;
-    openReview({
+    const dossier = {
       ...blankDossier(),
       brand_and_model: name.trim() === t(k('default_name')) ? '' : name.trim(),
-      motion_kind: 'galvo',
+      motion_kind: 'galvo' as const,
       laser_sources: draft ? draft.galvo.sources.map((source) => source.name).join(', ') : '',
-    }, sendable.fingerprint ?? null);
+    };
+    if (sendable.record_id) {
+      openReview(dossier, sendable.fingerprint ?? null, sendable.record_id);
+    } else {
+      openReview(dossier, sendable.fingerprint ?? null);
+    }
   }
 
   async function save() {

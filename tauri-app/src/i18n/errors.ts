@@ -72,6 +72,15 @@ const MANUAL_CONNECT_POWER_SCALE_UNCONFIRMED = '[manual_connect_power_scale_unco
 const RASTER_MOTION_OFF_BED =
   /^\[raster_motion_off_bed\] Raster motion spans ([-\d.]+) to ([-\d.]+)mm on the 0 to ([\d.]+)mm ([XY]) axis \(([\d.]+)mm of overscan/u;
 const SAFETY_TAG = /^\[(controller_connection_lost|emergency_stop_unconfirmed)\]/u;
+/**
+ * BSL handshake codes only localize when they are the primary (leading) error,
+ * never when embedded inside a safety wrapper such as Stop unconfirmed or
+ * Fiber oscillator shutdown unconfirmed.
+ */
+const BSL_HANDSHAKE_CODE =
+  /^\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout)\]/u;
+const EMBEDDED_BSL_CODE =
+  /\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout)\]\s*/gu;
 /** Any leading `[code]` tag: meant for matching here, never for display. */
 const ERROR_CODE_TAG = /^\[[a-z_]+\]\s*/u;
 
@@ -121,11 +130,6 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   pdf_unsupported_operator: { instruction: false },
   pdf_page_geometry_unsupported: { instruction: false },
   pdf_encrypted: { instruction: false },
-  // BSL handshake failures stay reportable so protocol variants are captured cleanly.
-  bsl_status_timeout: { instruction: false },
-  bsl_unexpected_reply: { instruction: false },
-  bsl_setup_send_timeout: { instruction: false },
-  bsl_setup_receive_timeout: { instruction: false },
 };
 const MESSAGE_CODE = /\[([a-z0-9_]+)\]/u;
 const PDF_OPERATOR = /drawing operator '([^']+)'/u;
@@ -170,6 +174,13 @@ function localizeReportedMessage(normalized: string): string | undefined {
  */
 export function wrapBackendError(detail: string): string {
   const normalized = detail.replace(/^(?:Error:\s*|Operation failed:\s*)+/u, '');
+  if (normalized.includes(GALVO_OUTPUT_MAY_BE_ACTIVE)) {
+    return i18n.t('errors.galvo_output_may_be_active');
+  }
+  const bslHandshake = normalized.match(BSL_HANDSHAKE_CODE);
+  if (bslHandshake) {
+    return i18n.t(`errors.${bslHandshake[1]}`);
+  }
   const reported = localizeReportedMessage(normalized);
   if (reported) return reported;
   // Keep the original GRBL number for recovery, diagnostics and vendor lookups.
@@ -408,15 +419,20 @@ export function wrapBackendError(detail: string): string {
   }
   const pdfError = localizePdfImportError(normalized);
   if (pdfError) return pdfError;
+  const cleanedDetail = (
+    ERROR_CODE_TAG.test(normalized) ? normalized.replace(ERROR_CODE_TAG, '') : normalized
+  ).replace(EMBEDDED_BSL_CODE, '');
   const safety = normalized.match(SAFETY_TAG);
   if (safety) {
     // Safety guidance in the user's language, with the controller detail.
     return i18n.t('errors.operation_failed_with_detail', {
-      detail: i18n.t(`errors.${safety[1]}`, { detail: normalized.replace(ERROR_CODE_TAG, '') }),
+      detail: i18n.t(`errors.${safety[1]}`, { detail: cleanedDetail }),
     });
   }
   return i18n.t('errors.operation_failed_with_detail', {
-    detail: ERROR_CODE_TAG.test(normalized) ? normalized.replace(ERROR_CODE_TAG, '') : detail,
+    detail: ERROR_CODE_TAG.test(normalized) || EMBEDDED_BSL_CODE.test(normalized)
+      ? cleanedDetail
+      : detail,
   });
 }
 
@@ -430,7 +446,8 @@ export function localizeBackendMessage(detail: string): string {
   const wrapped = wrapBackendError(detail);
   const normalized = detail
     .replace(/^(?:Error:\s*|Operation failed:\s*)+/u, '')
-    .replace(ERROR_CODE_TAG, '');
+    .replace(ERROR_CODE_TAG, '')
+    .replace(EMBEDDED_BSL_CODE, '');
   const unknownFrames = [detail, normalized].map((value) =>
     i18n.t('errors.operation_failed_with_detail', { detail: value }),
   );

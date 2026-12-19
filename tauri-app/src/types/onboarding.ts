@@ -138,6 +138,7 @@ export interface RememberedLaser {
 
 /** The last time galvo setup read a laser, worked or failed. */
 export interface GalvoSetupRecord {
+  record_id?: string | null;
   fingerprint: LaserFingerprint | null;
   shape: BslSetupShape | null;
   findings: string[];

@@ -113,13 +113,14 @@ pub async fn onboarding_stage_galvo_review(
     svc: State<'_, Arc<ServiceContext>>,
     dossier: OnboardingDossierInput,
     jcz_port: Option<String>,
+    record_id: Option<String>,
 ) -> Result<Option<LaserFingerprint>, String> {
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || {
         if let Some(port) = jcz_port {
             onboarding::stage_jcz_review(&svc, dossier, &port).map_err(Into::into)
         } else {
-            onboarding::stage_galvo_review(&svc, dossier)
+            onboarding::stage_galvo_review_by_id(&svc, dossier, record_id.as_deref())
                 .map(|_| None)
                 .map_err(Into::into)
         }

@@ -321,8 +321,8 @@ export function EvidencePanel() {
           })}</p>)}
         </div>
       </details>}
-      {advanced && !remote && <SessionPanel usb={!!target} />}
-      {advanced && !remote && <ActionExamples usb={!!target} />}
+      {advanced && !remote && <SessionPanel usb={canRecordLiveUsb} />}
+      {advanced && !remote && <ActionExamples usb={canRecordLiveUsb} />}
       {(advanced || data.request) && <details data-evidence-more open={!!data.request}>
         <summary className="cursor-pointer">{t('dialog.onboarding.evidence.moreDetails')}</summary>
       <div className="grid grid-cols-2 gap-2">
