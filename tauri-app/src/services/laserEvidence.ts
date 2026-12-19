@@ -6,11 +6,27 @@ export const transports = ['usb', 'serial', 'network', 'bluetooth', 'file', 'oth
 export type Transport = typeof transports[number];
 export type Action = 'idle' | 'connect';
 export type Sample = { ms: number; endpoint: number; length: number; preview?: string };
+export const followupFeatures = [
+  'work_light',
+  'frame',
+  'rotary',
+  'focus',
+  'interlock',
+  'sources',
+  'camera',
+  'board_revision',
+] as const;
+export type FollowupFeature = typeof followupFeatures[number];
+export type CaptureMode = 'full' | 'followup';
+
 export type Trace = {
   markers?: import('./laserEvidenceCorrelation').Marker[];
   markersLimited?: boolean;
   repeat?: Trace;
   offlineCheck?: { reader: 'bsl'; version: string; accepted: number; states: Record<string, number> };
+  observedShapes?: Record<string, number>;
+  dataOut?: number;
+  dataIn?: number;
   count: number; inbound: number; bytes: number; elapsed: number; samples: Sample[]; frames?: import('./laserEvidenceFrames').Frame[];
 };
 export type Mode = 'serial' | 'network' | 'file' | 'bluetooth';
@@ -34,6 +50,8 @@ export type Evidence = {
   sessions?: import('./laserEvidenceSessions').Session[];
   projects?: import('./laserEvidenceSessions').ProjectSample[];
   unknown?: boolean;
+  captureMode?: CaptureMode;
+  followupFeatures?: FollowupFeature[];
   transport?: Transport; controller?: string; firmware?: string; software?: string;
   settings?: string; previous?: string; recordingId?: string; comparison?: string; request?: string; limit?: number;
   observed?: string; validation?: string; build?: string;
@@ -80,7 +98,8 @@ export function attachment(value?: Attachment) {
   const measure = { hexLog: 'diagnostic bytes', fileData: 'export bytes', lanData: 'network payload bytes', serial: 'requested bytes', network: 'network event bytes', bluetooth: 'paired connection state',
     file: 'observed file size', usbpcap: 'USB transfers', csv: 'imported transfers' }[source];
   return {
-    measure, source, offlineCheck: trace.offlineCheck, count: trace.count, inbound: state || file ? undefined : trace.inbound, totalBytes: state || file ? undefined : trace.bytes, spanMs: trace.elapsed,
+    measure, source, offlineCheck: trace.offlineCheck, observedShapes: trace.observedShapes,
+    dataOut: trace.dataOut, dataIn: trace.dataIn, count: trace.count, inbound: state || file ? undefined : trace.inbound, totalBytes: state || file ? undefined : trace.bytes, spanMs: trace.elapsed,
     loss: 'unknown', samples: trace.samples.slice(0, 16).map(({ ms, length, endpoint, preview }, index) => ({
       ms, length: state || file ? undefined : length,
       connected: state ? endpoint === 1 : undefined,
@@ -107,7 +126,9 @@ export function supportReport(e: Evidence, triage: OnboardingTriageResult | null
     !e.validation && 'owner validation',
   ].filter(Boolean);
   return {
-    schema: 'laser-evidence-v1', transport, priorReport: e.previous, previousScan: e.comparison, request: e.request,
+    schema: 'laser-evidence-v1', transport, captureMode: e.captureMode,
+    followupFeatures: e.followupFeatures?.length ? e.followupFeatures : undefined,
+    priorReport: e.previous, previousScan: e.comparison, request: e.request,
     controller: e.controller, firmware: e.firmware, software: e.software, connection: e.settings,
     status: e.observed, featureFeedback: e.outcomes, priorComparison: e.baseline, ownerTest: e.validation, testedBuild: e.build,
     scan: triage?.tier ?? 'manual', serialResponses: triage?.probe_transcript.length ?? 0,

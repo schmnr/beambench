@@ -50,3 +50,23 @@ it('suggests a unique embedded project and numeric fields only with known units'
   expect(projectHint(s,[item,item])).toBeUndefined();
   expect(settingHints(item)).toEqual([{parameter:'speed',unit:'mm/s',value:12}]);
 });
+
+it('tracks frame and work_light coverage while keeping verifiedSupport false',()=>{
+  const galvoDossier={...d,motion_kind:'galvo' as const};
+  const ev:Evidence={
+    captureMode:'followup',
+    followupFeatures:['work_light','frame'],
+    sessions:[
+      {source:'usb',observed:'frame',trace:hexLog('0,out,feff0014\n1,in,feff0028')},
+      {source:'usb',observed:'work_light',trace:hexLog('0,out,01020304\n1,in,05060708')},
+    ],
+  };
+  const cov=coverage(ev,galvoDossier,'usb');
+  expect(cov.verified).toBe(false);
+  expect(cov.rows).toContainEqual({area:'frame',state:'collected'});
+  expect(cov.rows).toContainEqual({area:'work_light',state:'collected'});
+  const report=supportReport(ev,null,false);
+  expect(report.captureMode).toBe('followup');
+  expect(report.followupFeatures).toEqual(['work_light','frame']);
+  expect(report.verifiedSupport).toBe(false);
+});

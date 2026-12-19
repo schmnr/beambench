@@ -2500,6 +2500,43 @@ describe('DeviceSettingsDialog', () => {
     expect((screen.getByRole('button', { name: 'Set up this laser' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('keeps the onboarding wizard accessible from Profiles even for an already-supported machine and starts on Scan', async () => {
+    const g3Profile = makeProfile({
+      id: 'g3-profile',
+      name: 'Gweike G3',
+      galvo: {
+        field_width_mm: 110,
+        field_height_mm: 110,
+        swap_xy: false,
+        flip_x: false,
+        flip_y: false,
+        sources: [],
+      },
+    });
+    useMachineStore.setState({
+      profiles: [g3Profile],
+      activeProfileId: g3Profile.id,
+      sessionState: 'disconnected',
+    });
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === 'get_machine_profiles') return [g3Profile];
+      if (cmd === 'get_active_machine_profile') return g3Profile;
+      return [];
+    });
+    try {
+      render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} initialTab="profiles" /></OnboardingHost>);
+      fireEvent.click(await screen.findByTestId('profiles-record-feature'));
+      const wizard = await screen.findByTestId('laser-onboarding-dialog');
+      expect(within(wizard).getByTestId('onboarding-scan-step')).toBeTruthy();
+      expect(useOnboardingStore.getState().captureMode).toBe('followup');
+      expect(useOnboardingStore.getState().dossier.brand_and_model).toBe('Gweike G3');
+      expect(useOnboardingStore.getState().dossier.motion_kind).toBe('galvo');
+    } finally {
+      cleanup();
+      useOnboardingStore.getState().reset();
+    }
+  });
+
   it('offers platform-specific escalation and quick handshake report when BSL connect fails', async () => {
     const originalPlatform = navigator.platform;
     const originalUserAgent = navigator.userAgent;

@@ -5,7 +5,7 @@ import { addTrial, type Phase } from '../services/laserEvidenceTrials';
 import type { Settings } from '../services/laserEvidenceAnalysis';
 import { fromFrames, hexLog, type Frame } from '../services/laserEvidenceFrames';
 import { invoke } from '../services/invoke';
-import type { Action, Evidence, Mode, Trace } from '../services/laserEvidence';
+import type { Action, CaptureMode, Evidence, FollowupFeature, Mode, Trace } from '../services/laserEvidence';
 import { useShallow } from 'zustand/react/shallow';
 import { create } from 'zustand';
 import { usbDeviceItemKey, cameraDeviceItemKey } from '../types/onboarding';
@@ -49,7 +49,11 @@ interface OnboardingStoreState {
   evidence: Evidence;
   updateEvidence: (patch: Partial<Evidence>) => void;
   readSettings: (suggest: boolean) => Promise<boolean>;
-  captureEvidence: (action: Action, local?: { mode: Mode; target: string } | { mode: 'rawUsb'; session?: boolean | 'normal'; trial?: Phase; visible?:boolean; correlate?: 'first'|'repeat' } | { mode: 'hexLog' } | { mode: "lanData"; target: string; adapter: string }) => Promise<boolean>;
+  captureMode: CaptureMode;
+  followupFeatures: FollowupFeature[];
+  setCaptureMode: (mode: CaptureMode) => void;
+  toggleFollowupFeature: (feature: FollowupFeature) => void;
+  captureEvidence: (action: Action, local?: { mode: Mode; target: string } | { mode: 'rawUsb'; session?: boolean | 'normal'; observed?: string; trial?: Phase; visible?:boolean; correlate?: 'first'|'repeat' } | { mode: 'hexLog' } | { mode: "lanData"; target: string; adapter: string }) => Promise<boolean>;
   manualReport: () => void;
   manual: boolean;
   step: OnboardingWizardStep;
@@ -197,6 +201,8 @@ function initialState() {
     savedReportPath: null,
     remembered: false,
     advancedCapture: false,
+    captureMode: 'full' as CaptureMode,
+    followupFeatures: [] as FollowupFeature[],
     galvoReview: null,
     galvoStaged: false,
     fingerprintOverride: null,
@@ -239,12 +245,19 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     },
 
     captureBaseline: async () => {
-      await run(async () => ({
-        ...initialScan(),
-        evidence: get().evidence.unknown ? { unknown: true } : {},
-        baselineCount: await onboardingService.captureBaseline(),
-        scanPhase: 'after',
-      }), {}, { scanOutcome: 'scan_failed' });
+      await run(async () => {
+        const current = get().evidence;
+        return {
+          ...initialScan(),
+          evidence: {
+            ...(current.unknown ? { unknown: true } : {}),
+            ...(current.captureMode ? { captureMode: current.captureMode } : {}),
+            ...(current.followupFeatures?.length ? { followupFeatures: current.followupFeatures } : {}),
+          },
+          baselineCount: await onboardingService.captureBaseline(),
+          scanPhase: 'after',
+        };
+      }, {}, { scanOutcome: 'scan_failed' });
     },
 
     captureAttached: async () => {
@@ -255,8 +268,15 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
         const rawDiff = scanned.diff;
         const excludedItemKeys = accessoryKeys(rawDiff);
         const triage = excludedItemKeys.length ? await onboardingService.setExcludedDevices(excludedItemKeys) : scanned;
-        return { evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { unknown:true } : {},
-          rawDiff, triage, probedPort: null, excludedItemKeys, networkOnly: false, scanOutcome: undefined, step: 'found' };
+        const current = get().evidence;
+        const kept = {
+          ...(current.captureMode ? { captureMode: current.captureMode } : {}),
+          ...(current.followupFeatures?.length ? { followupFeatures: current.followupFeatures } : {}),
+        };
+        return {
+          evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { ...kept, unknown: true } : kept,
+          rawDiff, triage, probedPort: null, excludedItemKeys, networkOnly: false, scanOutcome: undefined, step: 'found',
+        };
       }, {}, { scanOutcome: 'scan_failed' });
     },
 
@@ -268,7 +288,15 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
       await run(
         async () => {
           const triage = await onboardingService.setExcludedDevices(next);
-          return { evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { unknown:true } : {}, triage, probedPort: triage.probe_transcript.length ? get().probedPort : null };
+          const ev = get().evidence;
+          const kept = {
+            ...(ev.captureMode ? { captureMode: ev.captureMode } : {}),
+            ...(ev.followupFeatures?.length ? { followupFeatures: ev.followupFeatures } : {}),
+          };
+          return {
+            evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { ...kept, unknown: true } : kept,
+            triage, probedPort: triage.probe_transcript.length ? get().probedPort : null,
+          };
         },
         { excludedItemKeys: next }, { excludedItemKeys: current },
       );
@@ -279,12 +307,23 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     },
 
     manualReport: () => {
-      const { busy, triage, scanOutcome, excludedItemKeys } = get();
+      const { busy, triage, scanOutcome, excludedItemKeys, evidence } = get();
       if (busy) return;
       // Keep only the outcome. A manual report must never revive excluded devices.
       const outcome = scanOutcome ?? (triage?.tier === 'no_device_detected'
         ? (excludedItemKeys.length ? 'none_selected' : 'no_device_detected') : undefined);
-      set({ ...initialScan(), manual: true, scanOutcome: outcome, step: 'dossier', error: null });
+      set({
+        ...initialScan(),
+        evidence: {
+          ...(evidence.captureMode ? { captureMode: evidence.captureMode } : {}),
+          ...(evidence.followupFeatures?.length ? { followupFeatures: evidence.followupFeatures } : {}),
+          ...(evidence.previous ? { previous: evidence.previous } : {}),
+        },
+        manual: true,
+        scanOutcome: outcome,
+        step: 'dossier',
+        error: null,
+      });
     },
 
     retryScan: () => {
@@ -293,6 +332,29 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
       clearing = clearing.then(() => onboardingService.clearSession()).catch(() => {});
       set({ ...initialScan(), scanOutcome: get().scanOutcome, galvoReview: null,
         galvoStaged: false, fingerprintOverride: null, error: null });
+    },
+
+    setCaptureMode: (captureMode) => {
+      if (get().busy) return;
+      set((s) => ({
+        captureMode,
+        evidence: { ...s.evidence, captureMode: captureMode === 'followup' ? 'followup' : undefined },
+        error: null,
+      }));
+    },
+
+    toggleFollowupFeature: (feature) => {
+      if (get().busy) return;
+      set((s) => {
+        const next = s.followupFeatures.includes(feature)
+          ? s.followupFeatures.filter((item) => item !== feature)
+          : [...s.followupFeatures, feature];
+        return {
+          followupFeatures: next,
+          evidence: { ...s.evidence, followupFeatures: next.length ? next : undefined },
+          error: null,
+        };
+      });
     },
 
     updateEvidence: (patch) => {
@@ -329,7 +391,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
       });
       if (local?.mode==='rawUsb' && local.session) {
         try {
-          return { evidence: { ...evidence, sessions:addSession(evidence.sessions??[],{trace,source:'usb',observed:'unspecified'}) } };
+          return { evidence: { ...evidence, sessions:addSession(evidence.sessions??[],{trace,source:'usb',observed:local.observed??'unspecified'}) } };
         } catch { throw new Error('Session limit reached or no transfers recorded.'); }
       }
       if (local?.mode==='rawUsb' && local.correlate==='repeat') {
@@ -347,9 +409,15 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
     }),
 
     skipToNetworkDossier: () => {
-      if (get().busy) return;
+      const { busy, evidence } = get();
+      if (busy) return;
       set({
         ...initialScan(),
+        evidence: {
+          ...(evidence.captureMode ? { captureMode: evidence.captureMode } : {}),
+          ...(evidence.followupFeatures?.length ? { followupFeatures: evidence.followupFeatures } : {}),
+          ...(evidence.previous ? { previous: evidence.previous } : {}),
+        },
         networkOnly: true,
         step: 'dossier',
         error: null,

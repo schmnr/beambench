@@ -2072,17 +2072,25 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
             );
           })}
           </div>
-          {discoveryState.phase === 'completed' &&
-            !candidates.some((candidate) => candidate.controller_model !== 'unknown') && (
-              <div className="pt-2 text-center">
+          {discoveryState.phase === 'completed' && (
+            <div className="flex flex-wrap justify-center gap-2 pt-2">
+              {!candidates.some((candidate) => candidate.controller_model !== 'unknown') && (
                 <Button
                   onClick={onOnboard}
                   data-testid="discovery-tab-laser-not-listed"
                 >
                   {t('panels.machine.preset.laser_not_listed')}
                 </Button>
-              </div>
-            )}
+              )}
+              <Button
+                tone="quiet"
+                onClick={onOnboard}
+                data-testid="discovery-record-missing-feature"
+              >
+                {t('dialog.device_settings.record_laser_or_feature')}
+              </Button>
+            </div>
+          )}
         </div>
       )}
       </div>
@@ -2376,6 +2384,17 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
     { value: 'custom', label: t('dialog.device_settings.custom') },
   ];
 
+  const openRecordFeature = () => {
+    const targetProfile =
+      editingProfile ??
+      profiles.find((p) => p.id === activeProfileId) ??
+      (profiles.length === 1 ? profiles[0] : undefined);
+    onOnboard(onConnect, undefined, targetProfile?.name, {
+      mode: 'followup',
+      motionKind: targetProfile?.galvo ? 'galvo' : undefined,
+    });
+  };
+
   return (
     <div className="px-3" data-testid="profiles-tab">
       {preset && !editingProfile && !bslSetupOpen && (
@@ -2443,6 +2462,13 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
           </DialogButton>
           <DialogButton onClick={() => openGalvoSetup()} disabled={bslSetupOpen}>
             {t('dialog.device_settings.bsl_setup')}
+          </DialogButton>
+          <DialogButton
+            tone={DIALOG_TONE.quiet}
+            onClick={openRecordFeature}
+            data-testid="profiles-record-feature"
+          >
+            {t('dialog.device_settings.record_laser_or_feature')}
           </DialogButton>
           <div className="flex gap-1">
             <DialogButton onClick={() => void handleImport()} className="min-w-0 flex-1">

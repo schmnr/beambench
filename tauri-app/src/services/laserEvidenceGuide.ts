@@ -85,16 +85,22 @@ export function coverage(e:Evidence,d:OnboardingDossierInput,transport:Transport
     for(const label of ['upload','start','pause','resume','stop','complete','stateError','disconnected']){
       add(label,events.includes(label),has([label]));
     }
+    if(d.motion_kind==='galvo'||e.followupFeatures?.includes('frame')||has(['frame','preview'])||e.supplements?.some(s=>s.feature==='frame')){
+      const frameDuplex=usable.some(s=>s.observed==='frame'||s.observed==='preview')||events.includes('preview')||!!e.supplements?.some(s=>s.feature==='frame');
+      add('frame',frameDuplex,has(['frame','preview']));
+    }
   }
-  for(const k of ['camera','focus','rotary','sources','interlock'] as const){
+  for(const k of ['camera','focus','rotary','sources','interlock','work_light'] as const){
     const flag={camera:d.peripherals?.camera,focus:d.peripherals?.autofocus,rotary:d.peripherals?.rotary,
-      sources:d.motion_kind==='galvo',interlock:d.peripherals?.door_interlock}[k];
-    const field={camera:'cameraMatrices',focus:'pointTables',rotary:'rotaryDiameterMm',sources:'sourceProfiles',interlock:'coverSetting'}[k];
+      sources:d.motion_kind==='galvo',interlock:d.peripherals?.door_interlock,
+      work_light:Boolean(e.followupFeatures?.includes('work_light'))}[k];
+    const field={camera:'cameraMatrices',focus:'pointTables',rotary:'rotaryDiameterMm',sources:'sourceProfiles',interlock:'coverSetting',work_light:'workLight'}[k];
     const config=e.configuration?.some(c=>c.fields[field]);
     const owner=e.outcomes?.[k];
-    if(!flag&&!config&&!owner&&!e.supplements?.some(s=>s.feature===k))continue;
+    const sessionObserved=usable.some(s=>s.observed===k||(k==='sources'&&s.observed==='source'));
+    if(!flag&&!config&&!owner&&!sessionObserved&&!e.supplements?.some(s=>s.feature===k))continue;
     if(owner==='unavailable')rows.push({area:k,state:'unavailable'});
-    else add(k,!!e.supplements?.some(s=>s.feature===k),!!config||owner==='documented'||owner==='matches',owner==='different');
+    else add(k,sessionObserved||!!e.supplements?.some(s=>s.feature===k),!!config||owner==='documented'||owner==='matches',owner==='different');
   }
   add('validation',!!e.build&&e.validation==='statusMatches',!!e.validation||!!e.build,['statusDiffers','regression'].includes(e.validation??''));
   const pending=rows.filter(r=>r.state!=='collected'&&r.state!=='unavailable');

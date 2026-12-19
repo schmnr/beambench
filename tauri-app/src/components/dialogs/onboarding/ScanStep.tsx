@@ -3,8 +3,11 @@ import { TextInput } from '../../shared/TextInput';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
 import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
+import { SegmentedControl } from '../../shared/SegmentedControl';
+import type { CaptureMode } from '../../../services/laserEvidence';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
+import { isUsbCaptureUnsupportedPlatform } from '../../../utils/platform';
 
 export function OnboardingPresetSearch({ setup }: { setup?: SetupHandler }) {
   const { t } = useTranslation();
@@ -35,6 +38,14 @@ export function ScanStep({ resuming = false, setup }: { resuming?: boolean; setu
   const captureBaseline = useOnboardingStore((s) => s.captureBaseline);
   const captureAttached = useOnboardingStore((s) => s.captureAttached);
   const skipToNetworkDossier = useOnboardingStore((s) => s.skipToNetworkDossier);
+  const captureMode = useOnboardingStore((s) => s.captureMode);
+  const setCaptureMode = useOnboardingStore((s) => s.setCaptureMode);
+  const usbCaptureUnsupported = isUsbCaptureUnsupportedPlatform();
+
+  const captureModeOptions: ReadonlyArray<{ value: CaptureMode; label: string }> = [
+    { value: 'full', label: t('dialog.onboarding.checklist.mode_full') },
+    { value: 'followup', label: t('dialog.onboarding.checklist.mode_followup') },
+  ];
 
   return (
     <div className="space-y-4" data-testid="onboarding-scan-step">
@@ -46,6 +57,27 @@ export function ScanStep({ resuming = false, setup }: { resuming?: boolean; setu
 
       {!resuming && scanPhase === 'before' && (
         <div className="space-y-2 border-b border-bb-border pb-3">
+          <div className="space-y-1.5" data-testid="onboarding-capture-mode-picker">
+            <div className="text-label font-medium text-bb-text">
+              {t('dialog.onboarding.checklist.mode_label')}
+            </div>
+            <SegmentedControl
+              label={t('dialog.onboarding.checklist.mode_label')}
+              value={captureMode}
+              options={captureModeOptions}
+              onChange={setCaptureMode}
+            />
+            <p className="text-hint text-bb-text-muted">
+              {t(captureMode === 'followup'
+                ? 'dialog.onboarding.checklist.mode_followup_hint'
+                : 'dialog.onboarding.checklist.mode_full_hint')}
+            </p>
+            {usbCaptureUnsupported && (
+              <p className="text-hint text-bb-text-muted" data-testid="scan-windows-requirement-hint">
+                {t('dialog.onboarding.evidence.usbWindowsOnly')}
+              </p>
+            )}
+          </div>
           <OnboardingPresetSearch setup={setup} />
           <p className="text-label text-bb-text-muted">{t('dialog.onboarding.evidence.start')}</p>
         </div>

@@ -1,7 +1,8 @@
 import { PresetMatches, type SetupHandler } from '../../machine/PresetMatches';
 import { ReportQuestion } from './ReportQuestion';
-import { ownerSpecs, specFields } from '../../../services/laserEvidence';
+import { ownerSpecs, specFields, type CaptureMode } from '../../../services/laserEvidence';
 import { EvidencePanel } from './EvidencePanel';
+import { GalvoCaptureChecklist } from './GalvoCaptureChecklist';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
@@ -11,6 +12,7 @@ import { TextArea } from '../../shared/TextArea';
 import { dialogControlClassName } from '../../shared/DialogPrimitives';
 import { SegmentedControl } from '../../shared/SegmentedControl';
 import { useReportDossier, useOnboardingStore } from '../../../stores/onboardingStore';
+import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import type { MotionKind, OnboardingPeripherals } from '../../../types/onboarding';
 
 const PERIPHERAL_KEYS: ReadonlyArray<keyof OnboardingPeripherals> = [
@@ -39,6 +41,21 @@ export function DossierStep({ setup }: { setup?: SetupHandler }) {
   const goToStep = useOnboardingStore((s) => s.goToStep);
   const galvoReview = useOnboardingStore((s) => s.galvoReview !== null);
   const stageAndReview = useOnboardingStore((s) => s.stageAndReview);
+  const triage = useOnboardingStore((s) => s.triage);
+  const captureMode = useOnboardingStore((s) => s.captureMode);
+  const setCaptureMode = useOnboardingStore((s) => s.setCaptureMode);
+  const remote = useRemoteHostStore((s) => s.enabled);
+
+  const hasGalvoUsb = Boolean(triage?.diff.usb_devices.some(
+    (d) => (d.vendor_id === 0x04b4 && d.product_id === 0x1004) || (d.vendor_id === 0x9588 && d.product_id === 0x9899),
+  ));
+  const showGalvoChecklist = !galvoReview && !remote && (
+    dossier.motion_kind === 'galvo' || captureMode === 'followup' || hasGalvoUsb
+  );
+  const captureModeOptions: ReadonlyArray<{ value: CaptureMode; label: string }> = [
+    { value: 'full', label: t('dialog.onboarding.checklist.mode_full') },
+    { value: 'followup', label: t('dialog.onboarding.checklist.mode_followup') },
+  ];
 
   const [widthText, setWidthText] = useState(
     dossier.workspace_mm ? String(dossier.workspace_mm[0]) : '',
@@ -209,6 +226,27 @@ export function DossierStep({ setup }: { setup?: SetupHandler }) {
         onChange={(value) => updateDossier({ notes: value })}
         placeholder={t('dialog.onboarding.field_notes_placeholder')}
       />
+
+      {!galvoReview && (
+        <div className="space-y-1.5 rounded-bb-control border border-bb-border bg-bb-bg p-2.5" data-testid="dossier-capture-mode">
+          <div className="text-label font-medium text-bb-text">
+            {t('dialog.onboarding.checklist.mode_label')}
+          </div>
+          <SegmentedControl
+            label={t('dialog.onboarding.checklist.mode_label')}
+            value={captureMode}
+            options={captureModeOptions}
+            onChange={setCaptureMode}
+          />
+          <p className="text-hint text-bb-text-muted">
+            {t(captureMode === 'followup'
+              ? 'dialog.onboarding.checklist.mode_followup_hint'
+              : 'dialog.onboarding.checklist.mode_full_hint')}
+          </p>
+        </div>
+      )}
+
+      {showGalvoChecklist && <GalvoCaptureChecklist />}
 
       {!galvoReview && (
         <details>

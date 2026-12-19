@@ -235,6 +235,13 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
         )}
         {dossier.willing_to_test && !replyToEmail.trim() &&
           <p className="text-hint text-bb-warning-fg">{t('dialog.onboarding.email_hint')}</p>}
+        {!dossier.willing_to_test && !replyToEmail.trim() && (dossier.motion_kind === 'galvo' || evidence.captureMode === 'followup') &&
+          <p className="text-hint text-bb-text-muted" data-testid="review-optional-email-note">{t('dialog.onboarding.checklist.review_email_optional')}</p>}
+        {hasTrace && (
+          <p className="text-hint text-bb-text-muted" data-testid="review-traffic-vs-verified">
+            {t('dialog.onboarding.checklist.traffic_vs_verified_note')}
+          </p>
+        )}
         {triage && triage.probe_transcript.length > 0 && (
           <div className="text-bb-text-muted">
             {t('dialog.onboarding.review_probe_included', {

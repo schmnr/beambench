@@ -11,7 +11,7 @@ export type Settings = {
   unresolved: string[];
   warnings?: number;
 };
-export const features = ['jobFormat', 'coordinates', 'controls', 'faults', 'interlock', 'focus', 'camera', 'rotary', 'sources'] as const;
+export const features = ['jobFormat', 'coordinates', 'controls', 'faults', 'interlock', 'focus', 'camera', 'rotary', 'sources', 'frame', 'work_light'] as const;
 export type Feature = typeof features[number];
 export type Outcome = 'documented' | 'missing' | 'unavailable' | 'matches' | 'different';
 export type Supplement = { feature: Feature; format: 'export' | 'log'; frames: Frame[] };
@@ -117,6 +117,8 @@ export function plan(e: Evidence, d: OnboardingDossierInput, triage: OnboardingT
     if (k === 'focus') return d.peripherals?.autofocus || has('focus') || has('pointTables');
     if (k === 'rotary') return d.peripherals?.rotary || has('rotaryDiameterMm');
     if (k === 'sources') return d.motion_kind === 'galvo' || has('sourceProfiles');
+    if (k === 'frame') return d.motion_kind === 'galvo' || Boolean(e.followupFeatures?.includes('frame')) || has('frame');
+    if (k === 'work_light') return Boolean(e.followupFeatures?.includes('work_light')) || Boolean(e.outcomes?.work_light) || Boolean(e.supplements?.some((s) => s.feature === 'work_light')) || has('work_light');
     return true;
   });
   const featureReview = relevant.map((feature) => {

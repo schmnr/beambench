@@ -35,7 +35,7 @@ export function EvidenceGuide({transport,choose}:{transport:Transport;choose:(a:
   const next=(pending.find(r=>r.state==='review')??pending[0])?.area;
   const areaLabel=(k:string)=>t('dialog.onboarding.evidence.area_'+k);
   const path=(k:string)=>['idle','connect','settings','firmware','validation','projects'].includes(k)?k:
-    ['camera','focus','rotary','sources','interlock'].includes(k)?'accessory':
+    ['camera','focus','rotary','sources','interlock','work_light'].includes(k)?'accessory':
     ['power','geometry','frequency','pulse','speed'].includes(k)?'parameter':'sessions';
   const go=(k:string)=>{
     const dest=path(k);

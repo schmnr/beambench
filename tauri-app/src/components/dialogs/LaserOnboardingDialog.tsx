@@ -6,8 +6,9 @@ import { X } from '../../icons';
 import { wrapBackendError } from '../../i18n/errors';
 import { useOnboardingStore, type OnboardingWizardStep } from '../../stores/onboardingStore';
 import {
-  controllerSetup, type ControllerSetup, type LaserFingerprint, type OnboardingDossierInput, type RememberedLaser,
+  controllerSetup, type ControllerSetup, type LaserFingerprint, type MotionKind, type OnboardingDossierInput, type RememberedLaser,
 } from '../../types/onboarding';
+import type { CaptureMode } from '../../services/laserEvidence';
 import { resumeMatch, type LaserNews, type StartupNotice } from '../../services/onboardingNews';
 import { refreshLaserCatalog } from '../../services/laserCatalog';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
@@ -22,11 +23,16 @@ import { ScanStep } from './onboarding/ScanStep';
 import { SentStep } from './onboarding/SentStep';
 
 type SetupHandler = (target: ControllerSetup) => void;
+export interface OnboardingOpenOptions {
+  mode?: CaptureMode;
+  motionKind?: MotionKind;
+  previousReportId?: string;
+}
 
 const OnboardingContext = createContext<{
   active: boolean;
   openJcz: (dossier: OnboardingDossierInput, port: string, setup?: SetupHandler) => void;
-  open: (setup: SetupHandler, notice?: StartupNotice, model?: string) => void;
+  open: (setup: SetupHandler, notice?: StartupNotice, model?: string, options?: OnboardingOpenOptions) => void;
   /** Opens the wizard on Review, to send what galvo laser setup read. */
   openReview: (dossier: OnboardingDossierInput, fingerprint: LaserFingerprint | null) => void;
 }>({
@@ -43,8 +49,18 @@ export function useOnboardingHost() {
 // The wizard and its backend session are shared by every launch point.
 export function OnboardingHost({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<{ setup?: SetupHandler; notice?: StartupNotice } | null>(null);
-  const open = (setup: SetupHandler, notice?: StartupNotice, model?: string) => {
-    if (!request && model) useOnboardingStore.getState().updateDossier({ brand_and_model: model });
+  const open = (setup: SetupHandler, notice?: StartupNotice, model?: string, options?: OnboardingOpenOptions) => {
+    if (!request) {
+      const store = useOnboardingStore.getState();
+      if (model || options?.motionKind) {
+        store.updateDossier({
+          ...(model ? { brand_and_model: model } : {}),
+          ...(options?.motionKind ? { motion_kind: options.motionKind } : {}),
+        });
+      }
+      if (options?.mode) store.setCaptureMode(options.mode);
+      if (options?.previousReportId) store.updateEvidence({ previous: options.previousReportId });
+    }
     setRequest((current) => current ?? { setup, notice });
   };
   const openJcz = (dossier: OnboardingDossierInput, port: string, setup?: SetupHandler) => {
