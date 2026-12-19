@@ -325,12 +325,9 @@ export function QualityTestShell({
     setErrorText(null);
     setBusy('start');
     const launchGeneration = bumpJobLifecycleGeneration();
-    // Quality tests are never counted production jobs, so never set
-    // activeJobPurpose to 'job' (which authorizes Auto Start countdowns);
-    // clear any stale 'frame' tag instead.
-    if (useMachineStore.getState().activeJobPurpose === 'frame') {
-      useMachineStore.setState({ activeJobPurpose: null });
-    }
+    // Quality tests are never counted production jobs, so clear any previous
+    // activeJobPurpose rather than leaving 'job' or 'frame' in place.
+    useMachineStore.setState({ activeJobPurpose: null });
     try {
       const progress = await qualityTestService.start(buildRequest());
       const current = useMachineStore.getState();

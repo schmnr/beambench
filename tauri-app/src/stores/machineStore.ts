@@ -1564,7 +1564,8 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       ? useRemoteHostStore.getState().snapshot?.progress
       : get().jobProgress;
     const stoppedPass = progress?.state !== 'completed' ? progress?.depth_pass : undefined;
-    // Invalidate UI preparation before waiting for the backend stop request.
+    // Invalidate UI preparation and any in-flight job launch before waiting for the backend stop request.
+    bumpJobLifecycleGeneration();
     set({
       emergencyStopGeneration: get().emergencyStopGeneration + 1,
       showPreflightDialog: false,
@@ -1597,7 +1598,12 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
             'warning',
           );
       } else {
-        set({ jobProgress: null, machineCoordinatesValid: false, error: null });
+        set({
+          jobProgress: null,
+          activeJobPurpose: null,
+          machineCoordinatesValid: false,
+          error: null,
+        });
         notifySuccess(sent);
       }
       if (stoppedPass) notifyDepthPassStopped(stoppedPass);

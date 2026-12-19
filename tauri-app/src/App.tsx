@@ -1432,8 +1432,11 @@ function App() {
       event.type === 'job.completed'
       || event.type === 'job.failed'
       || event.type === 'job.cancelled'
+      || event.type === 'machine.emergency_stop'
     ) {
-      if (checkingDriver) finishDriverCheck(event.type==='job.completed' ? 'completed' : event.type==='job.failed' ? 'failed' : 'cancelled');
+      if (checkingDriver && event.type !== 'machine.emergency_stop') {
+        finishDriverCheck(event.type === 'job.completed' ? 'completed' : event.type === 'job.failed' ? 'failed' : 'cancelled');
+      }
       useMachineStore.setState({ activeJobPurpose: null });
     }
     if (event.type === 'job.sleep_protection_failed') {

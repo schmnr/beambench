@@ -2613,4 +2613,118 @@ describe('Job completion and failure cues', () => {
       act(() => useAutoStartStore.setState(initialAutoStart, true));
     }
   });
+
+  it.each([
+    'normal',
+    'stop',
+    'stop and rejected production start',
+    'stop and rejected quality start',
+  ] as const)(
+    'clears local-start Auto Start eligibility on connected Emergency Stop (%s)',
+    async (scenario) => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      vi.spyOn(machineService, 'getMachineRuntimeState').mockResolvedValue({} as never);
+      vi.spyOn(jobSound, 'playJobCompletedSound').mockReturnValue(true);
+      await renderApp();
+      const listener = getAppEventListener();
+      const emit = async (type: string, payload: unknown) => {
+        await listener({ payload: makeAppEvent(type, payload) });
+      };
+      const initialAutoStart = useAutoStartStore.getState();
+      act(() => {
+        useProjectStore.setState({
+          project: makeProject({ production: { parts_wanted: 5, parts_done: 1, laser_ms: 1000 } }),
+        });
+        useMachineStore.setState({
+          profiles: [{ id: 'p1', name: 'Test', firmware_type: 'grbl' } as MachineProfile],
+          activeProfileId: 'p1',
+          sessionState: 'ready',
+          machineStatus: { run_state: 'idle' } as never,
+          capabilities: { can_run_job: true } as never,
+          activeJobPurpose: null,
+          connectionPreview: false,
+          jobProgress: null,
+        });
+      });
+      act(() => useAutoStartStore.getState().setEnabled(true));
+
+      const part = { number: 2, wanted: 5 };
+      const running = makeJobProgress({ state: 'running', part });
+      const ended = makeJobProgress({ state: 'completed', part });
+      let rejectStart!: (error: unknown) => void;
+      let launch!: Promise<void>;
+      const pending = new Promise<JobProgress>((_, reject) => {
+        rejectStart = reject;
+      });
+      const delayed = scenario === 'stop and rejected production start';
+      const startSpy = vi
+        .spyOn(machineService, 'startJob')
+        .mockReturnValue(delayed ? pending : Promise.resolve(running));
+
+      try {
+        await act(async () => {
+          launch = useMachineStore.getState().startJob();
+          if (!delayed) {
+            await emit('job.started', running);
+            await launch;
+          }
+        });
+        expect(startSpy).toHaveBeenCalledOnce();
+        expect(useMachineStore.getState().activeJobPurpose).toBe('job');
+
+        if (scenario !== 'normal') {
+          vi.spyOn(machineService, 'getSessionState').mockResolvedValue('ready');
+          vi.spyOn(machineService, 'emergencyStop').mockImplementation(async () => {
+            await emit('machine.emergency_stop', { recovered_after_reopen: false });
+          });
+          await act(async () => {
+            await useMachineStore.getState().emergencyStop();
+          });
+          expect(useAutoStartStore.getState().enabled).toBe(false);
+          expect(useMachineStore.getState().activeJobPurpose).toBeNull();
+
+          if (delayed) {
+            await act(async () => {
+              rejectStart('Start cancelled by Emergency Stop');
+              await launch;
+            });
+          }
+          if (scenario === 'stop and rejected quality start') {
+            const qualitySpy = vi
+              .spyOn(qualityTestService, 'start')
+              .mockRejectedValue('Failed to start test');
+            const dialog = render(
+              <QualityTestShell title="Test" toolKind="focus" onClose={() => {}} buildRequest={() => ({} as never)}>
+                Test
+              </QualityTestShell>,
+            );
+            await act(async () => {
+              fireEvent.click(screen.getByTestId('qt-focus-start'));
+            });
+            expect(qualitySpy).toHaveBeenCalledOnce();
+            dialog.unmount();
+          }
+
+          expect(useMachineStore.getState().activeJobPurpose).toBeNull();
+          act(() => useAutoStartStore.getState().setEnabled(true));
+          await act(async () => {
+            await emit('job.started', running);
+          });
+        }
+
+        expect(useAutoStartStore.getState().enabled).toBe(true);
+        await act(async () => {
+          await emit('job.completed', ended);
+        });
+        const countdown = useAutoStartStore.getState().countdown;
+        if (scenario === 'normal') {
+          expect(countdown).toMatchObject({ number: 3, wanted: 5 });
+        } else {
+          expect(countdown).toBeNull();
+        }
+      } finally {
+        act(() => useAutoStartStore.setState(initialAutoStart, true));
+      }
+    },
+  );
 });
