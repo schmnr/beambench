@@ -57,6 +57,7 @@ import { localizeBackendMessage, localizeImportWarning, wrapBackendError } from 
 import { useEventListener } from './hooks/useEventListener';
 import { useAutosave } from './hooks/useAutosave';
 import { useMachinePolling } from './hooks/useMachinePolling';
+import { useBslWorkLightSync } from './hooks/useBslWorkLightSync';
 import { useLiveFraming } from './hooks/useLiveFraming';
 import { useRemoteHostPolling } from './hooks/useRemoteHostPolling';
 import { persistenceService } from './services/persistenceService';
@@ -631,6 +632,7 @@ function App() {
 
   useAutosave();
   useMachinePolling();
+  useBslWorkLightSync();
   useLiveFraming();
   useRemoteHostPolling();
 
