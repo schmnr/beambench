@@ -1805,6 +1805,11 @@ describe('Keyboard shortcuts', () => {
       .spyOn(useJobRecoveryStore.getState(), 'refresh')
       .mockResolvedValue(undefined);
     useJobRecoveryStore.setState({ refresh });
+    act(() => useMachineStore.setState({
+      activeJobPurpose: 'job',
+      jobProgress: makeJobProgress({ state: 'running' }),
+      machineCoordinatesValid: true,
+    }));
 
     await act(async () => {
       await appEventListener({
@@ -1813,6 +1818,11 @@ describe('Keyboard shortcuts', () => {
     });
 
     expect(refresh).toHaveBeenCalledTimes(1);
+    expect(useMachineStore.getState()).toMatchObject({
+      activeJobPurpose: null,
+      jobProgress: null,
+      machineCoordinatesValid: false,
+    });
   });
 
   it('surfaces backend job tick failures and clears stale running progress', async () => {

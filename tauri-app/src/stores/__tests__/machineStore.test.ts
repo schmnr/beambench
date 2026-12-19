@@ -289,6 +289,33 @@ describe('machineStore frame-selected toggle', () => {
     );
   });
 
+  it.each(['stop', 'status'] as const)(
+    'keeps a newer production job when the previous Emergency Stop has a late %s reply',
+    async (delay) => {
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => { release = resolve; });
+      mockedMachine.emergencyStop.mockResolvedValue(undefined);
+      mockedMachine.getSessionState.mockResolvedValue('running');
+      if (delay === 'stop') mockedMachine.emergencyStop.mockReturnValueOnce(pending);
+      else mockedMachine.getSessionState.mockReturnValueOnce(pending.then(() => 'running'));
+
+      useMachineStore.setState({ sessionState: 'ready', jobProgress: null });
+      const stop = useMachineStore.getState().emergencyStop();
+      await Promise.resolve();
+      if (delay === 'status') expect(mockedMachine.getSessionState).toHaveBeenCalled();
+
+      const running = makeJobProgress({ state: 'running', part: { number: 2, wanted: 5 } });
+      mockedMachine.startJob.mockResolvedValueOnce(running);
+      await useMachineStore.getState().startJob();
+      release();
+      await stop;
+      expect(useMachineStore.getState()).toMatchObject({
+        activeJobPurpose: 'job',
+        jobProgress: running,
+      });
+    },
+  );
+
   it('emergency stop reflects an automatic reopen recovery as disconnected', async () => {
     mockedMachine.emergencyStop.mockResolvedValue(undefined);
     mockedMachine.getSessionState.mockResolvedValue('disconnected');

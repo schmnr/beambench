@@ -1432,12 +1432,19 @@ function App() {
       event.type === 'job.completed'
       || event.type === 'job.failed'
       || event.type === 'job.cancelled'
-      || event.type === 'machine.emergency_stop'
     ) {
-      if (checkingDriver && event.type !== 'machine.emergency_stop') {
+      if (checkingDriver) {
         finishDriverCheck(event.type === 'job.completed' ? 'completed' : event.type === 'job.failed' ? 'failed' : 'cancelled');
       }
       useMachineStore.setState({ activeJobPurpose: null });
+    }
+    if (event.type === 'machine.emergency_stop') {
+      useMachineStore.setState({
+        jobProgress: null,
+        activeJobPurpose: null,
+        machineCoordinatesValid: false,
+        error: null,
+      });
     }
     if (event.type === 'job.sleep_protection_failed') {
       const payload = event.payload as { message?: unknown } | undefined;

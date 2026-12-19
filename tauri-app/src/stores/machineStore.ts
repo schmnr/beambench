@@ -1565,7 +1565,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       : get().jobProgress;
     const stoppedPass = progress?.state !== 'completed' ? progress?.depth_pass : undefined;
     // Invalidate UI preparation and any in-flight job launch before waiting for the backend stop request.
-    bumpJobLifecycleGeneration();
+    const stopGeneration = bumpJobLifecycleGeneration();
     set({
       emergencyStopGeneration: get().emergencyStopGeneration + 1,
       showPreflightDialog: false,
@@ -1598,12 +1598,16 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
             'warning',
           );
       } else {
-        set({
-          jobProgress: null,
-          activeJobPurpose: null,
-          machineCoordinatesValid: false,
-          error: null,
-        });
+        // The stop event normally clears the job first. Only apply this
+        // fallback if neither a new launch nor an event overtook either await.
+        if (get().jobLifecycleGeneration === stopGeneration) {
+          set({
+            jobProgress: null,
+            activeJobPurpose: null,
+            machineCoordinatesValid: false,
+            error: null,
+          });
+        }
         notifySuccess(sent);
       }
       if (stoppedPass) notifyDepthPassStopped(stoppedPass);

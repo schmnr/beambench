@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.2.57
+
+- Keep Auto Start limited to production jobs started in this window. After
+  Emergency Stop, a delayed reply can no longer clear a newer job or let an
+  API job start a countdown. Late Quality Test replies no longer bring back
+  stopped jobs.
+- Avoid duplicate Measure overlay redraws and correct rounding of perforation
+  lengths on Lihuiyu M2 controllers.
+- Report BSL idle status after a fiber job error only when the final shutdown
+  confirms it. Record the actual configuration filenames used for pen timing.
+
 - Play a short chime when a laser job finishes (and a distinct alert tone if it
   fails), show a completion notification with the machine name and elapsed time
   (held open until dismissed when the window is unfocused), and flash the
