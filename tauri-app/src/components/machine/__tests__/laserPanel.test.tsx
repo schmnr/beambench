@@ -376,23 +376,24 @@ describe('LaserPanel', () => {
     status.mockResolvedValue(true);
     configured.mockResolvedValue(true);
     try {
-      vi.mocked(machineService.setBslWorkLight).mockResolvedValueOnce(undefined);
+      vi.mocked(machineService.setBslWorkLight).mockResolvedValue(undefined);
       useBslProfile();
       useMachineStore.setState({ runtimeControllerModel: 'bsl', sessionState: 'disconnected', capabilities: null });
       render(<LaserPanel />);
       // The door check shares the card and is there from the start. The light needs the connection.
       await screen.findByTestId('bsl-console');
       await waitFor(() => expect(configured).toHaveBeenCalled());
-      expect(screen.queryByRole('group', { name: 'Camera work light' })).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'Camera work light' })).toBeNull();
       act(() => useMachineStore.setState({ sessionState: 'running' }));
-      const group = await screen.findByRole('group', { name: 'Camera work light' }) as HTMLFieldSetElement;
-      expect(group.disabled).toBe(true);
+      const lightSwitch = await screen.findByRole('switch', { name: 'Camera work light' }) as HTMLButtonElement;
+      expect(lightSwitch.disabled).toBe(true);
+      expect(machineService.setBslWorkLight).not.toHaveBeenCalled();
       act(() => useMachineStore.setState({ sessionState: 'ready' }));
-      expect(group.disabled).toBe(false);
-      const on = within(group).getByRole('button', { name: 'On' });
-      fireEvent.click(on);
-      await waitFor(() => expect(on.getAttribute('aria-pressed')).toBe('true'));
-      expect(machineService.setBslWorkLight).toHaveBeenCalledWith('on');
+      expect(lightSwitch.disabled).toBe(false);
+      await waitFor(() => expect(machineService.setBslWorkLight).toHaveBeenCalledWith('off'));
+      fireEvent.click(lightSwitch);
+      await waitFor(() => expect(lightSwitch.getAttribute('aria-checked')).toBe('true'));
+      expect(machineService.setBslWorkLight).toHaveBeenLastCalledWith('on');
       expect(machineService.startJob).not.toHaveBeenCalled();
     } finally {
       for (const check of access) vi.mocked(check).mockReset().mockResolvedValue(false);

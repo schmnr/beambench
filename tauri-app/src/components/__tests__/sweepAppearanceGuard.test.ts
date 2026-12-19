@@ -167,11 +167,6 @@ const ALLOWED: Record<string, string[]> = {
     // The collapsible service tools header (title, hint, caret, aria-expanded); no shared disclosure part.
     '<button type="button" aria-expanded={open} onClick={toggle}',
   ],
-  'BslWorkLight.tsx': [
-    // On and Off drawn as segments where neither may be pressed (the machine does not report the light);
-    // SegmentedControl always has one value.
-    '{levels.map(level => <button key={level} type="button" aria-pressed={light === level}',
-  ],
   'JogDial.tsx': [
     // Jog segments placed by measured coordinates with press-and-hold pointer handling.
     '<button type="button"',

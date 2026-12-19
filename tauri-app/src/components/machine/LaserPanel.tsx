@@ -821,7 +821,9 @@ function LocalLaserPanel() {
             )}
             <GalvoCard on title={t('panels.machine.laser.section_light_door')}>
               <BslWorkLight key={bslProfile.id + String(isConnected)}
+                profileId={bslProfile.id}
                 adjustable={!!bslProfile.galvo.g3_source_selector && !bslProfile.galvo.other_bsl_machine}
+                syncOnConnect={!bslProfile.galvo.other_bsl_machine}
                 connected={bslSession && isConnected}
                 ready={bslSession && effectiveSessionState === 'ready'} />
               <BslDoorCheck profileId={bslProfile.id} enabled={!bslProfile.galvo.cover_check_disabled}
