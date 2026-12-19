@@ -126,6 +126,7 @@ export interface AppSettings {
   export_settings: ExportSettings;
   allow_importing_to_tool_layers?: boolean;
   check_for_updates_on_startup?: boolean;
+  job_completion_sound?: boolean;
   update_snoozed_until?: string;
   skipped_update_version?: string;
   display_language?: string;

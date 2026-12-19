@@ -49,6 +49,7 @@ pub struct UpdateAppSettingsInput {
     pub export_settings: Option<ExportSettings>,
     pub allow_importing_to_tool_layers: Option<bool>,
     pub check_for_updates_on_startup: Option<bool>,
+    pub job_completion_sound: Option<bool>,
     pub update_snoozed_until: Option<String>,
     pub skipped_update_version: Option<String>,
     pub custom_hotkeys: Option<HashMap<String, String>>,
@@ -199,6 +200,9 @@ pub fn apply_app_settings_update(
     }
     if let Some(v) = input.check_for_updates_on_startup {
         next_settings.check_for_updates_on_startup = v;
+    }
+    if let Some(v) = input.job_completion_sound {
+        next_settings.job_completion_sound = v;
     }
     if let Some(v) = input.update_snoozed_until {
         next_settings.update_snoozed_until = v;

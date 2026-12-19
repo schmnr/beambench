@@ -32,6 +32,7 @@ import { notifyMachineError } from '../services/usbAccess';
 import { usePreviewStore } from './previewStore';
 import { useCameraStore } from './cameraStore';
 import { depthPassText } from '../utils/depthPass';
+import { unlockJobAudio } from '../utils/jobSound';
 import { useProjectStore } from './projectStore';
 import { useUiStore } from './uiStore';
 import { useAppStore } from './appStore';
@@ -1097,6 +1098,9 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   },
 
   startJob: async (allowAdvisories = false) => {
+    // Unlock Web Audio synchronously inside the Start click gesture so the
+    // completion/failure chime can play even when the window is in the background.
+    unlockJobAudio();
     firstUse.begin(get().activeProfileId,get().connectionPreview || get().sessionState!=='ready');
     set({ loading: true, error: null, activeJobPurpose: 'job', lastJobFailure: null });
     try {

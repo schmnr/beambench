@@ -47,6 +47,7 @@ export interface AppSettingsUpdate {
   export_settings?: AppSettings['export_settings'];
   allow_importing_to_tool_layers?: boolean;
   check_for_updates_on_startup?: boolean;
+  job_completion_sound?: boolean;
   update_snoozed_until?: string;
   skipped_update_version?: string;
   custom_hotkeys?: Record<string, string>;
@@ -112,6 +113,9 @@ function serializePanelLayout(layout: PanelLayoutState): Record<string, unknown>
 export const appService = {
   openLaserWindow() {
     return invoke<void>('open_laser_window');
+  },
+  requestWindowAttention(critical = false) {
+    return invoke<void>('request_window_attention', { critical });
   },
   async getStatus(): Promise<AppStatus> {
     return invoke<AppStatus>('get_app_status');

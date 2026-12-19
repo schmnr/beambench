@@ -102,6 +102,7 @@ function settings(overrides: Partial<AppSettings> = {}): AppSettings {
     nudge_step_coarse_mm: 20,
     scroll_zoom: true,
     check_for_updates_on_startup: true,
+    job_completion_sound: true,
     allow_importing_to_tool_layers: false,
     custom_hotkeys: {},
     ...overrides,
@@ -198,6 +199,7 @@ describe('Preferences: frame and dismissal', () => {
       nudge_step_coarse_mm: 20,
       scroll_zoom: true,
       check_for_updates_on_startup: true,
+      job_completion_sound: true,
       allow_importing_to_tool_layers: false,
       custom_hotkeys: {},
     });
@@ -313,6 +315,23 @@ describe('Preferences: General', () => {
     fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
       check_for_updates_on_startup: false,
+    })));
+  });
+
+  it('job completion sound defaults on, shows a Test sound button, and saves when toggled off', async () => {
+    const { save } = openSettings();
+    const sound = screen.getByTestId('toggle-job-completion-sound');
+    expect(sound).toBe(switchNamed(t('dialog.settings.job_completion_sound')));
+    expect(sound).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: t('dialog.settings.test_sound') })).toBeInTheDocument();
+
+    fireEvent.click(sound);
+    expect(sound).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('button', { name: t('dialog.settings.test_sound') })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      job_completion_sound: false,
     })));
   });
 });

@@ -79,6 +79,23 @@ pub fn set_window_title(window: WebviewWindow, title: String) -> Result<(), Stri
     .map_err(|e| e.to_string())
 }
 
+/// Flash the taskbar icon (Windows), bounce the Dock icon (macOS), or mark the
+/// window urgent (Linux) when a background laser job finishes or fails.
+#[tauri::command]
+pub fn request_window_attention(
+    window: WebviewWindow,
+    critical: Option<bool>,
+) -> Result<(), String> {
+    let attention = if critical.unwrap_or(false) {
+        tauri::UserAttentionType::Critical
+    } else {
+        tauri::UserAttentionType::Informational
+    };
+    window
+        .request_user_attention(Some(attention))
+        .map_err(|e| e.to_string())
+}
+
 /// Called by the frontend once React has mounted. Until this fires, the
 /// webview may have failed to boot (an old system WebKit that cannot run the
 /// bundled JS); the startup watchdog and the native Quit fallback key off
@@ -217,6 +234,7 @@ pub async fn update_app_settings(
     export_settings: Option<ExportSettings>,
     allow_importing_to_tool_layers: Option<bool>,
     check_for_updates_on_startup: Option<bool>,
+    job_completion_sound: Option<bool>,
     update_snoozed_until: Option<String>,
     skipped_update_version: Option<String>,
     custom_hotkeys: Option<HashMap<String, String>>,
@@ -253,6 +271,7 @@ pub async fn update_app_settings(
         export_settings,
         allow_importing_to_tool_layers,
         check_for_updates_on_startup,
+        job_completion_sound,
         update_snoozed_until,
         skipped_update_version,
         custom_hotkeys,

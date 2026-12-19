@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Play a short chime when a laser job finishes (and a distinct alert tone if it
+  fails), show a completion notification with the machine name and elapsed time
+  (held open until dismissed when the window is unfocused), and flash the
+  taskbar or Dock icon for background jobs. Toggle or test the sound in
+  Settings → General.
+
 - Improve canvas responsiveness and reduce memory use: replace the full-bed
   canvas `shadowBlur` pass with lightweight edge gradients (and skip it on
   in-bed partial redraws during object drags), throttle and pause the

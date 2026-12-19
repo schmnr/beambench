@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/appStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { appService, type KeptSettingsCopy } from '../../services/appService';
+import { playJobCompletedSound, unlockJobAudio } from '../../utils/jobSound';
 import { wrapBackendError } from '../../i18n/errors';
 import { NumberInput } from '../shared/NumberInput';
 import { Select } from '../shared/Select';
@@ -48,6 +49,7 @@ type SettingsDraft = {
   nudgeStepCoarse: number;
   scrollZoom: boolean;
   checkForUpdatesOnStartup: boolean;
+  jobCompletionSound: boolean;
   allowImportingToToolLayers: boolean;
   customHotkeys: CustomHotkeys;
 };
@@ -73,6 +75,7 @@ const SETTINGS_DRAFT_KEYS = [
   'nudgeStepCoarse',
   'scrollZoom',
   'checkForUpdatesOnStartup',
+  'jobCompletionSound',
   'allowImportingToToolLayers',
   'customHotkeys',
 ] as const;
@@ -104,6 +107,7 @@ function createDraft(settings: AppSettings): SettingsDraft {
     nudgeStepCoarse: settings.nudge_step_coarse_mm,
     scrollZoom: settings.scroll_zoom ?? true,
     checkForUpdatesOnStartup: settings.check_for_updates_on_startup ?? true,
+    jobCompletionSound: settings.job_completion_sound ?? true,
     allowImportingToToolLayers: settings.allow_importing_to_tool_layers ?? false,
     customHotkeys: { ...(settings.custom_hotkeys ?? {}) },
   };
@@ -130,6 +134,7 @@ const FALLBACK_DRAFT: SettingsDraft = {
   nudgeStepCoarse: 20,
   scrollZoom: true,
   checkForUpdatesOnStartup: true,
+  jobCompletionSound: true,
   allowImportingToToolLayers: false,
   customHotkeys: {},
 };
@@ -316,6 +321,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         nudge_step_coarse_mm: draft.nudgeStepCoarse,
         scroll_zoom: draft.scrollZoom,
         check_for_updates_on_startup: draft.checkForUpdatesOnStartup,
+        job_completion_sound: draft.jobCompletionSound,
         allow_importing_to_tool_layers: draft.allowImportingToToolLayers,
         custom_hotkeys: draft.customHotkeys,
       });
@@ -536,6 +542,26 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                         onChange={(v) => updateDraft('checkForUpdatesOnStartup', v)}
                         testId="toggle-startup-update-checks"
                       />
+                      <SwitchRow
+                        label={t('dialog.settings.job_completion_sound')}
+                        description={t('dialog.settings.job_completion_sound_help')}
+                        checked={content.jobCompletionSound}
+                        onChange={(v) => updateDraft('jobCompletionSound', v)}
+                        testId="toggle-job-completion-sound"
+                      />
+                      {content.jobCompletionSound && (
+                        <div className="flex justify-end">
+                          <DialogButton
+                            tone={DIALOG_TONE.secondary}
+                            onClick={() => {
+                              unlockJobAudio();
+                              playJobCompletedSound();
+                            }}
+                          >
+                            {t('dialog.settings.test_sound')}
+                          </DialogButton>
+                        </div>
+                      )}
                     </div>
                   )}
 

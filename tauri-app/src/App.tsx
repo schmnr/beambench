@@ -73,6 +73,8 @@ import {
 } from './utils/transformLocks';
 import { matchesHotkey } from './utils/hotkeyMatch';
 import { partDoneText } from './utils/partText';
+import { formatClock } from './utils/batchTime';
+import { playJobCompletedSound, playJobFailedSound } from './utils/jobSound';
 import { useAutoStartStore } from './stores/autoStartStore';
 import { shouldCanvasHandleTab } from './utils/canvasTabKey';
 import { createSelectionContext, isBooleanCompatible } from './commands/selectionContext';
@@ -1270,8 +1272,13 @@ function App() {
         );
       }
     }
+    const isWindowUnfocused = () =>
+      typeof document !== 'undefined'
+      && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
     if (event.type === 'job.completed' && isJobProgressPayload(event.payload)) {
       const machineState = useMachineStore.getState();
+      const appSettings = useAppStore.getState().settings;
+      const unfocused = isWindowUnfocused();
       if ((event.payload.resent_line_batches ?? 0) > 0 && !machineState.connectionPreview) {
         // Jobs run unattended: keep the note until the user has seen it.
         useNotificationStore.getState().push(
@@ -1281,11 +1288,35 @@ function App() {
         );
       }
       const part = event.payload.part;
+      const isRealJob = machineState.activeJobPurpose !== 'frame' && !machineState.connectionPreview;
       if (part && machineState.activeJobPurpose !== 'frame') {
         useNotificationStore.getState().push(
           partDoneText(i18n.t, part),
           'success',
+          unfocused ? { autoDismissMs: null } : undefined,
         );
+      } else if (isRealJob && !checkingDriver) {
+        const machineName = (
+          machineState.profiles?.find((profile) => profile.id === machineState.activeProfileId)
+          ?? appSettings?.machine_profiles?.find((profile) => profile.id === machineState.activeProfileId)
+        )?.name?.trim();
+        const time = formatClock(event.payload.elapsed_secs);
+        const message = machineName
+          ? i18n.t('notifications.job_completed_machine', { machine: machineName, time })
+          : i18n.t('notifications.job_completed', { time });
+        useNotificationStore.getState().push(
+          message,
+          'success',
+          unfocused ? { autoDismissMs: null } : undefined,
+        );
+      }
+      if (isRealJob && !checkingDriver) {
+        if (appSettings?.job_completion_sound !== false) {
+          playJobCompletedSound();
+        }
+        if (unfocused) {
+          void appService.requestWindowAttention(false).catch(() => {});
+        }
       }
       // Only a part started with this window's Start button can lead to the
       // next one starting by itself.
@@ -1338,6 +1369,17 @@ function App() {
       }
     }
     if (event.type === 'job.failed' && isJobProgressPayload(event.payload)) {
+      const machineState = useMachineStore.getState();
+      const appSettings = useAppStore.getState().settings;
+      const isRealJob = machineState.activeJobPurpose !== 'frame' && !machineState.connectionPreview;
+      if (isRealJob && !checkingDriver) {
+        if (appSettings?.job_completion_sound !== false) {
+          playJobFailedSound();
+        }
+        if (isWindowUnfocused()) {
+          void appService.requestWindowAttention(true).catch(() => {});
+        }
+      }
       const message = event.payload.error_message?.trim();
       if (message) {
         // Jobs run unattended: keep the reason until the user has seen it.

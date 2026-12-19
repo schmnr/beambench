@@ -333,6 +333,8 @@ pub struct AppSettings {
     pub allow_importing_to_tool_layers: bool,
     #[serde(default = "default_true_settings")]
     pub check_for_updates_on_startup: bool,
+    #[serde(default = "default_true_settings")]
+    pub job_completion_sound: bool,
     #[serde(default)]
     pub update_snoozed_until: String,
     #[serde(default)]
@@ -479,6 +481,7 @@ impl Default for AppSettings {
             export_settings: ExportSettings::default(),
             allow_importing_to_tool_layers: false,
             check_for_updates_on_startup: true,
+            job_completion_sound: true,
             update_snoozed_until: String::new(),
             skipped_update_version: String::new(),
             display_language: default_display_language(),
@@ -681,6 +684,7 @@ mod tests {
             "API must ship bound to localhost by default"
         );
         assert!(s.check_for_updates_on_startup);
+        assert!(s.job_completion_sound);
         assert!(s.update_snoozed_until.is_empty());
         assert!(s.skipped_update_version.is_empty());
         assert_eq!(s.ui_theme, UiTheme::Dark);
@@ -702,6 +706,7 @@ mod tests {
             ArtworkExportFormat::Svg
         );
         assert!(restored.check_for_updates_on_startup);
+        assert!(restored.job_completion_sound);
         assert_eq!(restored.ui_theme, UiTheme::Dark);
     }
 
@@ -714,6 +719,7 @@ mod tests {
         assert!(restored.active_profile_id.is_none());
         assert_eq!(restored.speed_time_unit, SpeedTimeUnit::Minutes);
         assert!(restored.check_for_updates_on_startup);
+        assert!(restored.job_completion_sound);
         assert!(restored.update_snoozed_until.is_empty());
         assert!(restored.skipped_update_version.is_empty());
         assert_eq!(restored.ui_theme, UiTheme::Dark);

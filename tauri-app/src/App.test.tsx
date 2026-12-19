@@ -25,6 +25,7 @@ import { machineService } from './services/machineService';
 import { APP_COMMANDS } from './commands/appCommandIds';
 import { executeAppCommand } from './commands/appCommands';
 import { clearClipboard, getClipboard } from './utils/clipboard';
+import * as jobSound from './utils/jobSound';
 import type { AppSettings } from './types/commands';
 import i18n from './i18n';
 import type { AppEvent } from './types/events';
@@ -2199,5 +2200,112 @@ describe('Closing the window with unsaved changes', () => {
     await waitFor(() => expect(closeCalls()).toHaveLength(1));
     expect(screen.queryByTestId('unsaved-changes-dialog')).toBeNull();
     expect(useProjectStore.getState().project?.dirty).toBe(false);
+  });
+});
+
+describe('Job completion and failure cues', () => {
+  it('plays the completion chime, shows machine name and duration, and flashes attention when unfocused', async () => {
+    vi.useFakeTimers();
+    const playDone = vi.spyOn(jobSound, 'playJobCompletedSound').mockReturnValue(true);
+    const attention = vi.spyOn(appService, 'requestWindowAttention').mockResolvedValue(undefined);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+    const profile = { id: 'p-k40', name: 'Workshop K40' } as MachineProfile;
+    await renderApp();
+    act(() => {
+      useAppStore.setState({ settings: makeSettings({ job_completion_sound: true }) });
+      useMachineStore.setState({
+        profiles: [profile],
+        activeProfileId: 'p-k40',
+        activeJobPurpose: 'job',
+        connectionPreview: false,
+      });
+    });
+
+    await act(async () => {
+      await getAppEventListener()({
+        payload: makeAppEvent('job.completed', makeJobProgress({ state: 'completed', elapsed_secs: 252 })),
+      });
+    });
+
+    expect(playDone).toHaveBeenCalledOnce();
+    expect(attention).toHaveBeenCalledWith(false);
+    const toast = useNotificationStore
+      .getState()
+      .notifications.find((notice) => notice.message === 'Workshop K40 finished (4:12)');
+    expect(toast?.type).toBe('success');
+
+    // Unfocused completion toast stays visible until dismissed.
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+      await Promise.resolve();
+    });
+    expect(
+      useNotificationStore
+        .getState()
+        .notifications.some((notice) => notice.message === 'Workshop K40 finished (4:12)'),
+    ).toBe(true);
+  });
+
+  it('plays a distinct failure tone and requests critical attention when a job fails unfocused', async () => {
+    const playFail = vi.spyOn(jobSound, 'playJobFailedSound').mockReturnValue(true);
+    const attention = vi.spyOn(appService, 'requestWindowAttention').mockResolvedValue(undefined);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+    await renderApp();
+    act(() => {
+      useAppStore.setState({ settings: makeSettings({ job_completion_sound: true }) });
+      useMachineStore.setState({ activeJobPurpose: 'job', connectionPreview: false });
+    });
+
+    await act(async () => {
+      await getAppEventListener()({
+        payload: makeAppEvent(
+          'job.failed',
+          makeJobProgress({ state: 'failed', error_message: 'Limit switch triggered' }),
+        ),
+      });
+    });
+
+    expect(playFail).toHaveBeenCalledOnce();
+    expect(attention).toHaveBeenCalledWith(true);
+  });
+
+  it('respects the sound setting and skips sounds and completion alerts for framing runs', async () => {
+    const playDone = vi.spyOn(jobSound, 'playJobCompletedSound').mockReturnValue(true);
+    const attention = vi.spyOn(appService, 'requestWindowAttention').mockResolvedValue(undefined);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+    await renderApp();
+    act(() => {
+      useAppStore.setState({ settings: makeSettings({ job_completion_sound: false }) });
+      useMachineStore.setState({ activeJobPurpose: 'job', connectionPreview: false });
+    });
+
+    await act(async () => {
+      await getAppEventListener()({
+        payload: makeAppEvent('job.completed', makeJobProgress({ state: 'completed', elapsed_secs: 42 })),
+      });
+    });
+    expect(playDone).not.toHaveBeenCalled();
+    expect(attention).toHaveBeenCalledWith(false);
+    expect(
+      useNotificationStore
+        .getState()
+        .notifications.some((notice) => notice.message === 'Job finished (0:42)'),
+    ).toBe(true);
+
+    attention.mockClear();
+    act(() => {
+      useAppStore.setState({ settings: makeSettings({ job_completion_sound: true }) });
+      useMachineStore.setState({ activeJobPurpose: 'frame', connectionPreview: false });
+    });
+    await act(async () => {
+      await getAppEventListener()({
+        payload: makeAppEvent('job.completed', makeJobProgress({ state: 'completed', elapsed_secs: 5 })),
+      });
+    });
+    expect(playDone).not.toHaveBeenCalled();
+    expect(attention).not.toHaveBeenCalled();
   });
 });

@@ -356,6 +356,7 @@ fn main() {
             commands::app::confirm_window_close,
             commands::app::request_window_close,
             commands::app::set_window_title,
+            commands::app::request_window_attention,
             commands::desktop_instance::open_laser_window,
             commands::desktop_instance::check_instance_update,
             commands::desktop_instance::get_laser_window_number,
