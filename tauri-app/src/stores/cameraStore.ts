@@ -11,7 +11,7 @@ import type {
   SimilarityTransform,
 } from '../types/camera';
 import type { Workspace } from '../types/project';
-import { fitCameraOverlayToWorkspace } from '../canvas/cameraOverlay';
+import { fitCameraOverlayToWorkspace, frameMatchesSavedMapping } from '../canvas/cameraOverlay';
 import { clampCameraTone, loadCameraTone, saveCameraTone, type CameraTone } from '../canvas/cameraTone';
 import {
   captureBrowserCameraFrame,
@@ -224,6 +224,30 @@ function captureCameraSelection(): () => boolean {
     && profileId === useMachineStore.getState().activeProfileId;
 }
 
+function syncActiveProfileFromBackend() {
+  if (useMachineStore.getState().activeProfileId === null) return;
+  void useMachineStore.getState().loadProfiles();
+}
+
+function activeSavedMappingForFrame(
+  state: Pick<CameraStoreState, 'overlayState' | 'alignment' | 'calibration'>,
+) {
+  const frame = state.overlayState?.frame ?? null;
+  const savedAlignment = state.alignment ?? state.overlayState?.alignment ?? null;
+  const savedCalibration = state.calibration ?? state.overlayState?.calibration ?? null;
+  const applies = Boolean(
+    frame
+    && state.overlayState?.overlay_ready !== false
+    && frameMatchesSavedMapping(frame, savedAlignment, savedCalibration),
+  );
+  return {
+    frame,
+    alignment: applies ? savedAlignment : null,
+    calibration: applies ? savedCalibration : null,
+    transform: applies ? (savedAlignment?.transform ?? savedCalibration?.transform ?? null) : null,
+  };
+}
+
 export const useCameraStore = create<CameraStoreState>((set, get) => ({
   devices: [],
   selectedCameraId: null,
@@ -272,9 +296,20 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   },
 
   refreshDevices: async () => {
+    const previousSelectedCameraId = get().selectedCameraId;
+    const activeProfileId = useMachineStore.getState().activeProfileId;
     try {
       const devices = await cameraService.listDevices();
       set({ devices, error: null });
+      if (useMachineStore.getState().activeProfileId !== null) {
+        await get().refreshOverlayState();
+        if (
+          useMachineStore.getState().activeProfileId === activeProfileId
+          && get().selectedCameraId !== previousSelectedCameraId
+        ) {
+          syncActiveProfileFromBackend();
+        }
+      }
     } catch (e) {
       const msg = String(e);
       set({ error: msg });
@@ -308,6 +343,8 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       await get().refreshCalibration();
       if (!isCurrent()) return;
       await get().refreshAlignment();
+      if (!isCurrent()) return;
+      syncActiveProfileFromBackend();
     } catch (e) {
       if (!isCurrent()) return;
       const msg = String(e);
@@ -448,13 +485,8 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   beginOverlayAdjust: (workspace) => {
     const isCurrent = captureCameraSelection();
     const state = get();
-    const frame = state.overlayState?.frame ?? null;
+    const { frame, transform: savedTransform } = activeSavedMappingForFrame(state);
     if (!frame) return;
-    const savedTransform = state.alignment?.transform
-      ?? state.overlayState?.alignment?.transform
-      ?? state.calibration?.transform
-      ?? state.overlayState?.calibration?.transform
-      ?? null;
     const field = state.overlayState?.centered_bed_mm;
     const fitWorkspace = field ? { bed_width_mm: field[0], bed_height_mm: field[1] } : workspace;
     const draft = state.draftOverlayTransform
@@ -494,11 +526,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   exitOverlayAdjust: () => {
     const isCurrent = captureCameraSelection();
     const state = get();
-    const savedTransform = state.alignment?.transform
-      ?? state.overlayState?.alignment?.transform
-      ?? state.calibration?.transform
-      ?? state.overlayState?.calibration?.transform
-      ?? null;
+    const { transform: savedTransform } = activeSavedMappingForFrame(state);
     if (savedTransform) {
       set({
         draftOverlayTransform: null,
@@ -534,14 +562,8 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   fitDraftOverlayToWorkspace: (workspace) => {
     const isCurrent = captureCameraSelection();
     const state = get();
-    const frame = state.overlayState?.frame ?? null;
+    const { frame, alignment, transform: savedTransform } = activeSavedMappingForFrame(state);
     if (!frame || !workspace) return;
-    const savedTransform = state.alignment?.transform
-      ?? state.overlayState?.alignment?.transform
-      ?? state.calibration?.transform
-      ?? state.overlayState?.calibration?.transform
-      ?? null;
-    const alignment = state.overlayState?.alignment ?? state.alignment;
     const field = state.overlayState?.centered_bed_mm ?? alignment?.centered_bed_mm;
     const fitted = fitCameraOverlayToWorkspace(
       alignment?.image_warp?.output_width_px ?? frame.width_px,
@@ -600,6 +622,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       const state = await cameraService.saveOverlayAlignment();
       if (!isCurrent()) return;
       set(applyAgentState(state));
+      syncActiveProfileFromBackend();
       notifySuccess(i18n.t('notifications.camera.alignment_saved'));
     } catch (e) {
       if (!isCurrent()) return;
@@ -612,7 +635,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
 
   discardDraftOverlay: () => {
     const isCurrent = captureCameraSelection();
-    if (get().alignment ?? get().overlayState?.alignment) return;
+    if (activeSavedMappingForFrame(get()).alignment) return;
     set({
       draftOverlayTransform: null,
       draftOverlayBaseTransform: null,
@@ -644,6 +667,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       set({ calibration: saved, error: null });
       await get().refreshOverlayState();
       if (!isCurrent()) return;
+      syncActiveProfileFromBackend();
       notifySuccess(i18n.t('notifications.camera.mapping_saved'));
     } catch (e) {
       if (!isCurrent()) return;
@@ -662,6 +686,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       set({ calibration: null, error: null });
       await get().refreshOverlayState();
       if (!isCurrent()) return false;
+      syncActiveProfileFromBackend();
       notifySuccess(i18n.t('notifications.camera.mapping_reset'));
       return true;
     } catch (e) {
@@ -695,6 +720,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       });
       await get().refreshOverlayState();
       if (!isCurrent()) return;
+      syncActiveProfileFromBackend();
       notifySuccess(i18n.t('notifications.camera.alignment_saved'));
     } catch (e) {
       if (!isCurrent()) return;
@@ -722,6 +748,9 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
         error: null,
       });
       await get().refreshOverlayState();
+      if (isCurrent() && mine === thicknessRequest) {
+        syncActiveProfileFromBackend();
+      }
       return true;
     } catch (e) {
       if (isCurrent() && mine === thicknessRequest) notifyError(String(e));
@@ -741,6 +770,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
     });
     await get().refreshOverlayState();
     if (!isCurrent()) return;
+    syncActiveProfileFromBackend();
     notifySuccess(i18n.t('notifications.camera.alignment_saved'));
   },
 
@@ -759,6 +789,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       });
       await get().refreshOverlayState();
       if (!isCurrent()) return false;
+      syncActiveProfileFromBackend();
       notifySuccess(i18n.t('notifications.camera.alignment_reset'));
       return true;
     } catch (e) {

@@ -102,6 +102,61 @@ it('previews the solved camera placement only on its own frame and restores the 
   expect(scale()).toBe(1);
 });
 
+it('suppresses mismatched alignment image_warp and renders preview-fit draft transform on dimension mismatch', () => {
+  const savedFor3264 = {
+    transform: { translation_x: 15, translation_y: 25, scale: 0.05, rotation_deg: 2 },
+    image_width_px: 3264,
+    image_height_px: 2448,
+    image_warp: {
+      output_width_px: 2000,
+      output_height_px: 1500,
+      homography: [1, 0, 0, 0, 1, 0, 0, 0, 1] as [number, number, number, number, number, number, number, number, number],
+      radial_coefficient: 0,
+      pinhole_lens: {
+        focal_px: [2400, 2400] as [number, number],
+        center_px: [1684, 1222] as [number, number],
+        distortion: [0, 0, 0, 0, 0] as [number, number, number, number, number],
+      },
+    },
+    quality_score: 0.99,
+    rmse_mm: 0.1,
+    solved_at: '2026-12-19T10:00:00Z',
+  };
+  const draftFit = { translation_x: 0, translation_y: 37.5, scale: 0.3125, rotation_deg: 0 };
+  const mismatchedFrame = {
+    handle_id: 'photo-1280',
+    file_path: '',
+    width_px: 1280,
+    height_px: 720,
+    media_type: 'image/png',
+    captured_at: '2026-12-19T10:01:00Z',
+  };
+  useCameraStore.setState({
+    refreshOverlayState: vi.fn(),
+    overlayVisible: true,
+    alignment: savedFor3264,
+    draftOverlayTransform: draftFit,
+    overlayAdjustMode: false,
+    overlayDraftDirty: false,
+    overlayState: {
+      frame: mismatchedFrame,
+      alignment: savedFor3264,
+      selected_camera_id: 'cam',
+      calibration: null,
+      overlay_ready: false,
+    },
+  });
+
+  render(<Canvas />);
+
+  const overlay = baseRenders[baseRenders.length - 1]?.cameraOverlay;
+  expect(overlay).toBeDefined();
+  expect(overlay?.imageWarp).toBeNull();
+  expect(overlay?.widthPx).toBe(1280);
+  expect(overlay?.heightPx).toBe(720);
+  expect(overlay?.transform).toEqual(draftFit);
+});
+
 it('takes the bed from the dark workspace background switch', () => {
   render(<Canvas />);
   const before = baseRenders.length;

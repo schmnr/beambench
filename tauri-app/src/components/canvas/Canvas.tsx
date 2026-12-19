@@ -19,6 +19,7 @@ import { CanvasRenderer, type CanvasInteractionState } from '../../canvas/Canvas
 import type { CameraOverlayHitTarget } from '../../canvas/cameraOverlay';
 import {
   cameraBedOffset,
+  frameMatchesSavedMapping,
   offsetCameraTransform,
   hitTestCameraOverlayControls,
   rotateCameraOverlayTransform,
@@ -387,7 +388,16 @@ export function Canvas() {
     return project && workPosition ? machineToCanvasPoint(workPosition, project.workspace) : null;
   }, [project, workPosition]);
   const cameraFrame = cameraOverlayState?.frame ?? null;
-  const cameraImageWarp = (preview ?? cameraOverlayState?.alignment ?? cameraAlignment)?.image_warp ?? null;
+  const savedCameraAlignment = cameraOverlayState?.alignment ?? cameraAlignment;
+  const savedCameraCalibration = cameraOverlayState?.calibration ?? cameraCalibration;
+  const savedMappingAppliesToFrame = Boolean(
+    cameraFrame
+    && cameraOverlayState?.overlay_ready !== false
+    && frameMatchesSavedMapping(cameraFrame, savedCameraAlignment, savedCameraCalibration),
+  );
+  const activeCameraAlignment = preview ?? (savedMappingAppliesToFrame ? savedCameraAlignment : null);
+  const activeCameraCalibration = savedMappingAppliesToFrame ? savedCameraCalibration : null;
+  const cameraImageWarp = activeCameraAlignment?.image_warp ?? null;
   const cameraOverlayWidthPx = cameraImageWarp?.output_width_px ?? cameraFrame?.width_px ?? 0;
   const cameraOverlayHeightPx = cameraImageWarp?.output_height_px ?? cameraFrame?.height_px ?? 0;
   const cameraOverlayAssetUrl = useMemo(() => {
@@ -396,12 +406,7 @@ export function Canvas() {
   }, [cameraFrame]);
   const cameraReferenceTransform = useMemo(() => {
     if (preview) return preview.transform;
-    const savedTransform = (
-      cameraOverlayState?.alignment
-      ?? cameraAlignment
-      ?? cameraOverlayState?.calibration
-      ?? cameraCalibration
-    )?.transform ?? null;
+    const savedTransform = (activeCameraAlignment ?? activeCameraCalibration)?.transform ?? null;
     if (
       cameraDraftOverlayTransform &&
       (cameraOverlayAdjustMode || cameraOverlayDraftDirty || !savedTransform)
@@ -411,16 +416,14 @@ export function Canvas() {
     return savedTransform ?? cameraDraftOverlayTransform;
   }, [
     preview,
-    cameraAlignment,
-    cameraCalibration,
+    activeCameraAlignment,
+    activeCameraCalibration,
     cameraOverlayDraftDirty,
     cameraDraftOverlayTransform,
     cameraOverlayAdjustMode,
-    cameraOverlayState?.alignment,
-    cameraOverlayState?.calibration,
   ]);
   const cameraField = preview ? preview.centered_bed_mm
-    : cameraOverlayState?.centered_bed_mm ?? (cameraOverlayState?.alignment ?? cameraAlignment)?.centered_bed_mm;
+    : cameraOverlayState?.centered_bed_mm ?? activeCameraAlignment?.centered_bed_mm;
   const bedOffset = useMemo(() => cameraBedOffset(cameraField, project?.workspace), [cameraField, project?.workspace]);
   const cameraOverlayTransform = useMemo(() => cameraReferenceTransform
     && offsetCameraTransform(cameraReferenceTransform, bedOffset.x, bedOffset.y), [cameraReferenceTransform, bedOffset]);

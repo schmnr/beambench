@@ -1339,6 +1339,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   loadProfiles: async () => {
     try {
       const profiles = await machineService.getMachineProfiles();
+      if (!Array.isArray(profiles)) return;
       let activeProfileId = get().activeProfileId;
       try {
         const settings = await appService.getSettings();

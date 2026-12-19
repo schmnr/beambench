@@ -3,6 +3,7 @@ import {
   cameraBedOffset,
   cameraWorkAreaPlacement,
   drawCameraWorkArea,
+  frameMatchesSavedMapping,
   offsetCameraTransform,
   cameraOverlayCanvasTransform,
   cameraOverlayScreenCorners,
@@ -303,5 +304,40 @@ describe('camera work area', () => {
       ['drawImage', image, 0, 0, 400, 300],
       ['restore'],
     ]);
+  });
+
+  it('checks whether a captured frame matches saved alignment or calibration dimensions', () => {
+    const frame1280 = { width_px: 1280, height_px: 720 };
+    const baseAlignment = {
+      transform: { scale: 0.1, rotation_deg: 0, translation_x: 0, translation_y: 0 },
+      rmse_mm: 0.1,
+      quality_score: 0.99,
+      solved_at: '2026-12-19T10:00:00Z',
+    };
+    const cal1280 = {
+      image_width_px: 1280,
+      image_height_px: 720,
+      transform: baseAlignment.transform,
+      rmse_px: 0.2,
+      quality_score: 0.98,
+      solved_at: '2026-12-19T10:00:00Z',
+    };
+
+    expect(frameMatchesSavedMapping(null, baseAlignment, cal1280)).toBe(false);
+    expect(frameMatchesSavedMapping(frame1280, null, null)).toBe(false);
+    // Legacy unsized alignment applies to any frame
+    expect(frameMatchesSavedMapping(frame1280, baseAlignment, null)).toBe(true);
+    // Alignment dimensions take precedence over calibration
+    expect(
+      frameMatchesSavedMapping(frame1280, { ...baseAlignment, image_width_px: 1280, image_height_px: 720 }, null),
+    ).toBe(true);
+    expect(
+      frameMatchesSavedMapping(frame1280, { ...baseAlignment, image_width_px: 3264, image_height_px: 2448 }, cal1280),
+    ).toBe(false);
+    // Falls back to calibration when alignment is absent
+    expect(frameMatchesSavedMapping(frame1280, null, cal1280)).toBe(true);
+    expect(
+      frameMatchesSavedMapping(frame1280, null, { ...cal1280, image_width_px: 640, image_height_px: 480 }),
+    ).toBe(false);
   });
 });

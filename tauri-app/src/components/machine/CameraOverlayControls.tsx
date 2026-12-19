@@ -6,7 +6,7 @@ import { BSL_FACTORY_CAMERA_NAME, selectAlignmentPreview, useCameraStore } from 
 import { useProjectStore } from '../../stores/projectStore';
 import type { CameraFrameHandle } from '../../types/camera';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
-import { drawCameraWorkArea } from '../../canvas/cameraOverlay';
+import { drawCameraWorkArea, frameMatchesSavedMapping } from '../../canvas/cameraOverlay';
 import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 import { useCameraToneFilter } from './CameraToneFilter';
 import { rangeTrackBackground } from '../shared/RangeInput';
@@ -348,20 +348,28 @@ export function CameraOverlayStatus() {
   const overlayDraftDirty = useCameraStore((s) => s.overlayDraftDirty);
 
   const preview = useCameraStore(selectAlignmentPreview);
-  const displayedAlignment = preview ?? alignment ?? overlayState?.alignment ?? null;
+  const savedAlignment = alignment ?? overlayState?.alignment ?? null;
   const savedMapping = calibration ?? overlayState?.calibration ?? null;
   const frame = overlayState?.frame ?? null;
+  const savedMappingApplies = Boolean(
+    frame
+    && overlayState?.overlay_ready !== false
+    && frameMatchesSavedMapping(frame, savedAlignment, savedMapping),
+  );
+  const displayedAlignment = preview ?? savedAlignment;
+  const activeAlignment = preview ?? (savedMappingApplies ? savedAlignment : null);
+  const activeMapping = savedMappingApplies ? savedMapping : null;
   const overlayStatus = !frame
     ? t('panels.machine.camera.status.no_frame')
     : preview || overlayDraftDirty
       ? t('panels.machine.camera.status.unsaved_changes')
       : overlayAdjustMode
         ? t('panels.machine.camera.status.adjusting_overlay')
-        : !displayedAlignment && draftOverlayTransform
+        : !activeAlignment && !activeMapping && draftOverlayTransform
           ? t('panels.machine.camera.status.preview_fitted_to_bed')
-          : displayedAlignment
+          : activeAlignment
             ? t('panels.machine.camera.status.saved_alignment')
-            : savedMapping
+            : activeMapping
               ? t('dialog.camera_calibration.title')
               : t('panels.machine.camera.status.no_alignment');
   const alignmentText = displayedAlignment
@@ -408,7 +416,12 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
   const frame = overlayState?.frame ?? null;
   const savedMapping = calibration ?? overlayState?.calibration ?? null;
   const savedAlignment = alignment ?? overlayState?.alignment ?? null;
-  const hasSavedTransform = savedAlignment !== null || savedMapping !== null;
+  const savedMappingApplies = Boolean(
+    frame
+    && overlayState?.overlay_ready !== false
+    && frameMatchesSavedMapping(frame, savedAlignment, savedMapping),
+  );
+  const hasSavedTransform = savedMappingApplies && (savedAlignment !== null || savedMapping !== null);
   const workspace = project?.workspace ?? null;
   const preview = useCameraStore(selectAlignmentPreview);
   const hasDraft = draftOverlayTransform !== null;

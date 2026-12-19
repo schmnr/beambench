@@ -302,6 +302,45 @@ describe('CameraOverlayControls', () => {
 
     expect(screen.queryByText('Discard Preview')).toBeNull();
   });
+
+  it('shows Preview fitted to bed and enables preview actions when frame dimensions mismatch saved alignment', () => {
+    const savedFor3264 = {
+      ...manualAlignment,
+      image_width_px: 3264,
+      image_height_px: 2448,
+    };
+    act(() => {
+      useProjectStore.setState({
+        project: makeProject({
+          workspace: { bed_width_mm: 200, bed_height_mm: 100, origin: 'top_left' },
+        }),
+      });
+      useCameraStore.setState({
+        alignment: savedFor3264,
+        overlayState: {
+          selected_camera_id: 'cam-1',
+          frame,
+          calibration: null,
+          alignment: savedFor3264,
+          overlay_ready: false,
+        },
+        draftOverlayTransform: { scale: 2, rotation_deg: 0, translation_x: 0, translation_y: 0 },
+        overlayAdjustMode: false,
+        overlayDraftDirty: false,
+      });
+    });
+
+    render(
+      <>
+        <CameraOverlayStatus />
+        <CameraOverlaySetupControls controlsEnabled />
+      </>,
+    );
+
+    expect(screen.getByText('Overlay: Preview fitted to bed')).toBeDefined();
+    expect((screen.getByRole('button', { name: 'Save Alignment' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Discard Preview' })).toBeDefined();
+  });
 });
 
 describe('Material thickness', () => {

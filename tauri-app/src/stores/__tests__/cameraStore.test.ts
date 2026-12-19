@@ -127,7 +127,10 @@ function agentState(overrides: Partial<CameraAgentState> = {}): CameraAgentState
 describe('cameraStore overlay display state', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useMachineStore.setState({ activeProfileId: 'profile-1' });
+    useMachineStore.setState({
+      activeProfileId: 'profile-1',
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+    });
     vi.mocked(cameraService.updateOverlayDisplay).mockResolvedValue(agentState());
     vi.mocked(cameraService.getAgentState).mockResolvedValue(agentState());
     vi.mocked(cameraService.fitOverlayToBed).mockResolvedValue(agentState());
@@ -779,6 +782,99 @@ describe('cameraStore overlay display state', () => {
       await saving;
       expect(useCameraStore.getState().calibration).toEqual(next);
     } finally {useMachineStore.setState({activeProfileId:initialProfile});}
+  });
+
+  it('refreshDevices syncs reconciled canonical selectedCameraId and reloads profiles when it changes', async () => {
+    const loadProfiles = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({ activeProfileId: 'profile-1', loadProfiles });
+    const reconciledDevice = {
+      camera_id: 'camera-native:uvc-0c45-636d',
+      legacy_camera_ids: ['camera-native:0x1422200c45636d'],
+      display_name: 'LP-OCM-G160U2C-J',
+      backend_kind: 'native' as const,
+      available: true,
+      width_px: 3264,
+      height_px: 2448,
+      status_text: 'Ready',
+    };
+    useCameraStore.setState({
+      selectedCameraId: 'camera-native:0x1422200c45636d',
+      devices: [],
+    });
+    vi.mocked(cameraService.listDevices).mockResolvedValueOnce([reconciledDevice]);
+    vi.mocked(cameraService.getAgentState).mockResolvedValueOnce(
+      agentState({ selected_camera_id: 'camera-native:uvc-0c45-636d' }),
+    );
+
+    await useCameraStore.getState().refreshDevices();
+
+    expect(useCameraStore.getState().devices).toEqual([reconciledDevice]);
+    expect(useCameraStore.getState().selectedCameraId).toBe('camera-native:uvc-0c45-636d');
+    expect(loadProfiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncs machineStore profiles after camera mutations', async () => {
+    const loadProfiles = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({ activeProfileId: 'profile-1', loadProfiles });
+    vi.mocked(cameraService.selectCamera).mockResolvedValue('cam-1');
+    vi.mocked(cameraService.getCalibration).mockResolvedValue(null);
+    vi.mocked(cameraService.getAlignment).mockResolvedValue(null);
+    vi.mocked(cameraService.updateAlignment).mockResolvedValue(solvedAlignment);
+    vi.mocked(cameraService.resetAlignment).mockResolvedValue(undefined);
+
+    await useCameraStore.getState().selectCamera('cam-1');
+    expect(loadProfiles).toHaveBeenCalledTimes(1);
+
+    await useCameraStore.getState().saveAlignment(solvedAlignment);
+    expect(loadProfiles).toHaveBeenCalledTimes(2);
+
+    await useCameraStore.getState().resetAlignment();
+    expect(loadProfiles).toHaveBeenCalledTimes(3);
+  });
+
+  it('uses raw frame dimensions and preview draft instead of mismatched saved alignment during adjust/fit/discard', () => {
+    const mismatchedAlignment: CameraAlignment = {
+      ...solvedAlignment,
+      image_width_px: 3264,
+      image_height_px: 2448,
+      image_warp: {
+        output_width_px: 2000,
+        output_height_px: 1500,
+        homography: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+        radial_coefficient: 0,
+      },
+    };
+    const previewDraft = { scale: 2, rotation_deg: 0, translation_x: 0, translation_y: 0 };
+    useCameraStore.setState({
+      selectedCameraId: 'cam-1',
+      alignment: mismatchedAlignment,
+      draftOverlayTransform: previewDraft,
+      draftOverlayBaseTransform: previewDraft,
+      overlayState: {
+        selected_camera_id: 'cam-1',
+        frame, // 100x50
+        calibration: null,
+        alignment: mismatchedAlignment,
+        overlay_ready: false,
+      },
+    });
+
+    useCameraStore.getState().fitDraftOverlayToWorkspace({
+      bed_width_mm: 200,
+      bed_height_mm: 100,
+      origin: 'top_left',
+    });
+    // Raw 100x50 frame fits 200x100 bed with scale 2 (not 2000x1500 warp scale 0.0667)
+    expect(useCameraStore.getState().draftOverlayTransform).toEqual({
+      scale: 2,
+      rotation_deg: 0,
+      translation_x: 0,
+      translation_y: 0,
+    });
+    expect(useCameraStore.getState().overlayDraftDirty).toBe(false);
+
+    useCameraStore.getState().discardDraftOverlay();
+    expect(useCameraStore.getState().draftOverlayTransform).toBeNull();
   });
 
 });

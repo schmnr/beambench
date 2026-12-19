@@ -164,6 +164,10 @@ export function DeviceSettingsDialog({
 }: DeviceSettingsDialogProps) {
   const { t } = useTranslation();
   const showGrbl = useMachineStore(s => activeCapabilities(s).grbl);
+  const loadProfiles = useMachineStore((s) => s.loadProfiles);
+  useEffect(() => {
+    void loadProfiles();
+  }, [loadProfiles]);
   const [selectedTab, setActiveTab] = useState<TabId>(initialTab);
   const onboarding = useOnboardingHost();
   const [setup, setSetup] = useState({ target: initialSetup, revision: 0 });
@@ -2159,10 +2163,6 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
   );
   const editingProfileExists =
     editingProfile !== null && profiles.some((profile) => profile.id === editingProfile.id);
-
-  useEffect(() => {
-    loadProfiles();
-  }, [loadProfiles]);
 
   useEffect(() => {
     if (!editingProfile) return;

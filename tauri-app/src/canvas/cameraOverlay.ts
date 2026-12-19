@@ -2,6 +2,7 @@ import type { CameraTone } from './cameraTone';
 import type {
   CameraAlignment,
   CameraCalibration,
+  CameraFrameHandle,
   CameraImageWarp,
   CameraOverlayState,
   SimilarityTransform,
@@ -326,6 +327,29 @@ export interface CameraWorkAreaPlacement {
   transform: SimilarityTransform;
   bedWidthMm: number;
   bedHeightMm: number;
+}
+
+/**
+ * True when a captured frame has the pixel dimensions the saved camera
+ * alignment (or, when absent, calibration) was solved for. Mirrors the
+ * backend check in `ops/camera.rs` (`frame_matches_saved_mapping`).
+ */
+export function frameMatchesSavedMapping(
+  frame: Pick<CameraFrameHandle, 'width_px' | 'height_px'> | null | undefined,
+  alignment: CameraAlignment | null | undefined,
+  calibration: CameraCalibration | null | undefined,
+): boolean {
+  if (!frame) return false;
+  if (alignment) {
+    if (alignment.image_width_px == null && alignment.image_height_px == null) {
+      return true;
+    }
+    return alignment.image_width_px === frame.width_px && alignment.image_height_px === frame.height_px;
+  }
+  if (calibration) {
+    return calibration.image_width_px === frame.width_px && calibration.image_height_px === frame.height_px;
+  }
+  return false;
 }
 
 /**

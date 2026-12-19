@@ -2829,4 +2829,58 @@ describe('DeviceSettingsDialog', () => {
     expect(useOnboardingStore.getState().captureMode).toBe('followup');
     expect(useOnboardingStore.getState().evidence.previous).toBeUndefined();
   });
+
+  it('refreshes profiles on open in Machine tab so saving unrelated fields preserves saved camera alignment', async () => {
+    const staleProfile = makeProfile({
+      id: 'prof-cam',
+      name: 'Laser With Camera',
+      selected_camera_id: null,
+      camera_alignment: null,
+      notes: 'before',
+    });
+    const savedAlignment = {
+      transform: { scale: 0.2, rotation_deg: 0, translation_x: 1, translation_y: 2 },
+      image_width_px: 1920,
+      image_height_px: 1080,
+      rmse_mm: 0.1,
+      quality_score: 0.98,
+      solved_at: '2026-12-19T11:00:00Z',
+    };
+    const freshProfile = makeProfile({
+      id: 'prof-cam',
+      name: 'Laser With Camera',
+      selected_camera_id: 'camera-native:uvc-046d-085c',
+      selected_camera_name: 'Logitech C922',
+      camera_alignment: savedAlignment,
+      notes: 'before',
+    });
+    const loadProfiles = vi.fn().mockImplementation(async () => {
+      useMachineStore.setState({ profiles: [freshProfile], activeProfileId: freshProfile.id });
+    });
+    const saveProfile = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      profiles: [staleProfile],
+      activeProfileId: staleProfile.id,
+      loadProfiles,
+      saveProfile,
+    });
+
+    render(<DeviceSettingsDialog initialTab="machine" onClose={vi.fn()} />);
+
+    await waitFor(() => expect(loadProfiles).toHaveBeenCalledTimes(1));
+    const widthInput = screen.getByLabelText('Bed Width (mm)') as HTMLInputElement;
+    fireEvent.change(widthInput, { target: { value: '450' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledTimes(1));
+    expect(saveProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'prof-cam',
+        bed_width_mm: 450,
+        selected_camera_id: 'camera-native:uvc-046d-085c',
+        selected_camera_name: 'Logitech C922',
+        camera_alignment: savedAlignment,
+      }),
+    );
+  });
 });
