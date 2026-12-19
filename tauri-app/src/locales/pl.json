@@ -2147,7 +2147,11 @@
         "feature_frame": "Ramka czerwonego światła",
         "feature_work_light": "Oświetlenie robocze LED",
         "need_frame": "Czy nagrano polecenia ramki czerwonego światła i zatrzymania?",
-        "need_work_light": "Czy nagrano polecenia włączania i wyłączania oświetlenia LED?"
+        "need_work_light": "Czy nagrano polecenia włączania i wyłączania oświetlenia LED?",
+        "log_rotary": "Przystawka obrotowa",
+        "log_interlock": "Czujnik drzwi / osłony",
+        "log_camera": "Wbudowana kamera",
+        "log_board_revision": "Rewizja płyty lub zachowanie firmware"
       },
       "checklist": {
         "mode_label": "Tryb nagrywania",

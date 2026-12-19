@@ -441,11 +441,42 @@ pub fn stage_dossier(ctx: &ServiceContext, dossier: OnboardingDossierInput) -> S
 
 /// What galvo laser setup last read, worked or failed, if it has read anything.
 pub fn galvo_setup_record(ctx: &ServiceContext) -> ServiceResult<Option<GalvoSetupRecord>> {
-    Ok(ctx
-        .last_galvo_setup
-        .lock()
-        .map_err(|e| lock_err("last_galvo_setup", e))?
-        .clone())
+    galvo_setup_record_by_id(ctx, None)
+}
+
+/// Look up a specific galvo setup/handshake record by `record_id`, or the most
+/// recent record when `record_id` is omitted. When a specific ID is requested
+/// and absent, returns `Ok(None)` rather than substituting another board's read.
+pub fn galvo_setup_record_by_id(
+    ctx: &ServiceContext,
+    record_id: Option<&str>,
+) -> ServiceResult<Option<GalvoSetupRecord>> {
+    match record_id.map(str::trim).filter(|id| !id.is_empty()) {
+        Some(wanted) => {
+            let from_history = ctx
+                .galvo_setup_history
+                .lock()
+                .map_err(|e| lock_err("galvo_setup_history", e))?
+                .iter()
+                .rev()
+                .find(|r| r.record_id.as_deref() == Some(wanted))
+                .cloned();
+            if from_history.is_some() {
+                return Ok(from_history);
+            }
+            Ok(ctx
+                .last_galvo_setup
+                .lock()
+                .map_err(|e| lock_err("last_galvo_setup", e))?
+                .clone()
+                .filter(|r| r.record_id.as_deref() == Some(wanted)))
+        }
+        None => Ok(ctx
+            .last_galvo_setup
+            .lock()
+            .map_err(|e| lock_err("last_galvo_setup", e))?
+            .clone()),
+    }
 }
 
 /// Start a report from galvo laser setup: a fresh session holding the
@@ -464,32 +495,16 @@ pub fn stage_galvo_review_by_id(
     dossier: OnboardingDossierInput,
     record_id: Option<&str>,
 ) -> ServiceResult<()> {
-    let record = match record_id.map(str::trim).filter(|id| !id.is_empty()) {
-        Some(wanted) => {
-            let from_history = ctx
-                .galvo_setup_history
-                .lock()
-                .map_err(|e| lock_err("galvo_setup_history", e))?
-                .iter()
-                .rev()
-                .find(|r| r.record_id.as_deref() == Some(wanted))
-                .cloned();
-            let found = from_history.or_else(|| {
-                ctx.last_galvo_setup
-                    .lock()
-                    .ok()
-                    .and_then(|g| g.clone())
-                    .filter(|r| r.record_id.as_deref() == Some(wanted))
-            });
-            found.ok_or_else(|| {
-                ServiceError::invalid_input(
-                    "That laser setup read is no longer available. Read the laser again before sending details.",
-                )
-            })?
+    let wanted = record_id.map(str::trim).filter(|id| !id.is_empty());
+    let record = galvo_setup_record_by_id(ctx, wanted)?.ok_or_else(|| {
+        if wanted.is_some() {
+            ServiceError::invalid_input(
+                "That laser setup read is no longer available. Read the laser again before sending details.",
+            )
+        } else {
+            ServiceError::invalid_input("Run galvo laser setup first.")
         }
-        None => galvo_setup_record(ctx)?
-            .ok_or_else(|| ServiceError::invalid_input("Run galvo laser setup first."))?,
-    };
+    })?;
     stage_galvo_record(ctx, dossier, record)
 }
 
@@ -1049,15 +1064,31 @@ fn draft_profile(
 
 /// Remember a laser across port moves. Shared bridges require matching model evidence.
 pub fn remember_laser(
-    _ctx: &ServiceContext,
+    ctx: &ServiceContext,
     fingerprint: LaserFingerprint,
     dossier: &OnboardingDossierInput,
     mark_report_sent: bool,
 ) -> ServiceResult<RememberedLaser> {
+    remember_laser_with_report(ctx, fingerprint, dossier, mark_report_sent, None)
+}
+
+/// Remember a laser and, when a report was just sent, record its report ID so
+/// follow-up captures can link back automatically.
+pub fn remember_laser_with_report(
+    _ctx: &ServiceContext,
+    fingerprint: LaserFingerprint,
+    dossier: &OnboardingDossierInput,
+    mark_report_sent: bool,
+    report_id: Option<&str>,
+) -> ServiceResult<RememberedLaser> {
+    let cleaned_report_id = report_id
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && id.len() <= 64);
     remember(
         fingerprint,
         dossier.brand_and_model.trim(),
         mark_report_sent,
+        cleaned_report_id,
         None,
     )
 }
@@ -1078,7 +1109,7 @@ pub fn remember_galvo_laser(
         generic_bridge: false,
         reply_signature: Some(shape.signature()),
     };
-    remember(fingerprint, "", false, Some(shape.clone()))
+    remember(fingerprint, "", false, None, Some(shape.clone()))
 }
 
 /// Give the remembered galvo laser with `signature` the name it was saved
@@ -1114,15 +1145,17 @@ fn galvo_laser_at(lasers: &[RememberedLaser], signature: &str) -> Option<usize> 
         .enumerate()
         .filter(|(_, laser)| laser.fingerprint.key == BSL_BOARD_KEY);
     let signed = |laser: &RememberedLaser| laser.fingerprint.reply_signature.clone();
-    galvo
-        .clone()
-        .find(|(_, laser)| signed(laser).as_deref() == Some(signature))
-        .or_else(|| {
-            only_one(galvo.filter(|(_, laser)| {
-                signed(laser).is_some_and(|old| signatures_agree(&old, signature))
-            }))
-        })
-        .map(|(index, _)| index)
+    only_one(
+        galvo
+            .clone()
+            .filter(|(_, laser)| signed(laser).as_deref() == Some(signature)),
+    )
+    .or_else(|| {
+        only_one(galvo.filter(|(_, laser)| {
+            signed(laser).is_some_and(|old| signatures_agree(&old, signature))
+        }))
+    })
+    .map(|(index, _)| index)
 }
 
 fn only_one<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
@@ -1220,27 +1253,64 @@ fn same_shared_board(
     };
     let unsigned = |laser: &RememberedLaser| signature_of(&laser.fingerprint).is_none();
     match signature_of(new) {
-        Some(signature) => position(&|laser| signature_of(&laser.fingerprint) == Some(signature))
-            .or_else(|| {
-                // The same laser read once without the board's name.
-                only_one(lasers.iter().enumerate().filter(|(_, laser)| {
-                    same_key(laser)
-                        && signature_of(&laser.fingerprint)
-                            .is_some_and(|old| signatures_agree(old, signature))
-                }))
-                .map(|(index, _)| index)
-            })
-            .or_else(|| {
-                // Only upgrade an unsigned shared-board entry when there is a single
-                // model- and signature-compatible candidate.
-                only_one(lasers.iter().enumerate().filter(|(_, laser)| {
-                    same_key(laser)
-                        && unsigned(laser)
-                        && compatible(laser)
-                        && signature_compatible_with_model(signature, &laser.brand_and_model)
-                }))
-                .map(|(index, _)| index)
-            }),
+        Some(signature) => {
+            let trimmed_model = new_model.trim();
+            let exact = if trimmed_model.is_empty() {
+                // An unnamed board read prefers an existing unnamed entry with
+                // the same signature, or a unique named entry — never picking
+                // arbitrarily between two differently-named models sharing a
+                // board signature (e.g. ACMER PM 30W vs PM 50W).
+                position(&|laser| {
+                    signature_of(&laser.fingerprint) == Some(signature)
+                        && laser.brand_and_model.trim().is_empty()
+                })
+                .or_else(|| {
+                    only_one(lasers.iter().enumerate().filter(|(_, laser)| {
+                        same_key(laser) && signature_of(&laser.fingerprint) == Some(signature)
+                    }))
+                    .map(|(index, _)| index)
+                })
+            } else {
+                position(&|laser| {
+                    signature_of(&laser.fingerprint) == Some(signature)
+                        && laser
+                            .brand_and_model
+                            .trim()
+                            .eq_ignore_ascii_case(trimmed_model)
+                })
+                .or_else(|| {
+                    only_one(lasers.iter().enumerate().filter(|(_, laser)| {
+                        same_key(laser)
+                            && signature_of(&laser.fingerprint) == Some(signature)
+                            && laser.brand_and_model.trim().is_empty()
+                    }))
+                    .map(|(index, _)| index)
+                })
+            };
+            exact
+                .or_else(|| {
+                    // The same laser read once without the board's name, still
+                    // requiring compatible model names.
+                    only_one(lasers.iter().enumerate().filter(|(_, laser)| {
+                        same_key(laser)
+                            && compatible(laser)
+                            && signature_of(&laser.fingerprint)
+                                .is_some_and(|old| signatures_agree(old, signature))
+                    }))
+                    .map(|(index, _)| index)
+                })
+                .or_else(|| {
+                    // Only upgrade an unsigned shared-board entry when there is a single
+                    // model- and signature-compatible candidate.
+                    only_one(lasers.iter().enumerate().filter(|(_, laser)| {
+                        same_key(laser)
+                            && unsigned(laser)
+                            && compatible(laser)
+                            && signature_compatible_with_model(signature, &laser.brand_and_model)
+                    }))
+                    .map(|(index, _)| index)
+                })
+        }
         None => position(&|laser| {
             !new_model.trim().is_empty()
                 && laser
@@ -1248,7 +1318,19 @@ fn same_shared_board(
                     .trim()
                     .eq_ignore_ascii_case(new_model.trim())
         })
-        .or_else(|| position(&|laser| unsigned(laser) && compatible(laser)))
+        .or_else(|| {
+            if new_model.trim().is_empty() {
+                only_one(
+                    lasers
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, laser)| same_key(laser) && unsigned(laser)),
+                )
+                .map(|(index, _)| index)
+            } else {
+                position(&|laser| unsigned(laser) && compatible(laser))
+            }
+        })
         .or_else(|| {
             // An unsigned scan on a shared VID:PID can only attach to an
             // existing signed laser when it is the sole remembered laser on
@@ -1299,6 +1381,7 @@ fn remember(
     fingerprint: LaserFingerprint,
     brand_and_model: &str,
     mark_report_sent: bool,
+    report_id: Option<&str>,
     galvo_shape: Option<BslSetupShape>,
 ) -> ServiceResult<RememberedLaser> {
     let mut lasers = persist::load_onboarding_lasers();
@@ -1344,6 +1427,9 @@ fn remember(
         }
         if mark_report_sent {
             existing.last_report_sent = Some(now);
+            if let Some(id) = report_id {
+                existing.last_report_id = Some(id.to_owned());
+            }
         }
         if galvo_shape.is_some() {
             existing.galvo_shape = galvo_shape;
@@ -1356,6 +1442,9 @@ fn remember(
             brand_and_model,
             first_seen: now.clone(),
             last_report_sent: mark_report_sent.then_some(now),
+            last_report_id: mark_report_sent
+                .then(|| report_id.map(str::to_owned))
+                .flatten(),
             dismissed_notice_version: None,
             wave_done: 0,
             recordings_sent: Vec::new(),
@@ -4169,5 +4258,80 @@ mod tests {
         assert!(joined.contains("step: connecting to the laser"), "{joined}");
         assert!(!joined.contains("bus "), "{joined}");
         assert!(!joined.contains("ports "), "{joined}");
+    }
+
+    #[test]
+    fn different_models_sharing_identical_board_signature_never_merge() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let shared_sig = "bsl1;board=SEA-LASER;lcsparam.cfg=3:mopaPar;";
+        let fp = LaserFingerprint {
+            key: BSL_BOARD_KEY.to_owned(),
+            transport: FingerprintTransport::RawUsb,
+            vendor_id: Some(0x04b4),
+            product_id: Some(0x1004),
+            generic_bridge: false,
+            reply_signature: Some(shared_sig.to_owned()),
+        };
+        let pm30 = remember_laser_with_report(
+            &ctx,
+            fp.clone(),
+            &sample_dossier("ACMER PM 30W"),
+            true,
+            Some("r-pm30"),
+        )
+        .unwrap();
+        let pm50 = remember_laser_with_report(
+            &ctx,
+            fp,
+            &sample_dossier("ACMER PM 50W"),
+            true,
+            Some("r-pm50"),
+        )
+        .unwrap();
+        assert_ne!(pm30.id, pm50.id);
+        assert_eq!(pm30.last_report_id.as_deref(), Some("r-pm30"));
+        assert_eq!(pm50.last_report_id.as_deref(), Some("r-pm50"));
+        let lasers = list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(lasers.len(), 2);
+        assert!(lasers.iter().any(|l| l.brand_and_model == "ACMER PM 30W"
+            && l.last_report_id.as_deref() == Some("r-pm30")));
+        assert!(lasers.iter().any(|l| l.brand_and_model == "ACMER PM 50W"
+            && l.last_report_id.as_deref() == Some("r-pm50")));
+    }
+
+    #[test]
+    fn galvo_setup_record_by_id_returns_exact_record_after_intervening_board_read() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        let id_a = crate::ops::bsl_setup::record_connect_failure_with_id(
+            &ctx,
+            None,
+            "[bsl_status_timeout] board A timeout",
+            Some("attempt-board-a"),
+        );
+        let id_b = crate::ops::bsl_setup::record_connect_failure_with_id(
+            &ctx,
+            None,
+            "[bsl_unexpected_reply] board B unexpected",
+            Some("attempt-board-b"),
+        );
+        assert_eq!(id_a, "attempt-board-a");
+        assert_eq!(id_b, "attempt-board-b");
+
+        let rec_a = galvo_setup_record_by_id(&ctx, Some("attempt-board-a"))
+            .unwrap()
+            .unwrap();
+        assert!(
+            rec_a.outcome.contains("board A timeout"),
+            "{}",
+            rec_a.outcome
+        );
+        assert!(!rec_a.outcome.contains("board B"), "{}", rec_a.outcome);
+
+        // Requesting an unknown record_id never silently returns board B.
+        assert_eq!(
+            galvo_setup_record_by_id(&ctx, Some("attempt-missing")).unwrap(),
+            None
+        );
     }
 }

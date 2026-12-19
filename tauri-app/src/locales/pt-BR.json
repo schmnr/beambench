@@ -2147,7 +2147,11 @@
         "feature_frame": "Moldura de luz vermelha",
         "feature_work_light": "Luz LED de trabalho",
         "need_frame": "Os comandos de moldura de luz vermelha e parada foram gravados?",
-        "need_work_light": "Os comandos de ligar/desligar a luz LED de trabalho foram gravados?"
+        "need_work_light": "Os comandos de ligar/desligar a luz LED de trabalho foram gravados?",
+        "log_rotary": "Acessório rotativo",
+        "log_interlock": "Trava de porta / tampa",
+        "log_camera": "Câmera integrada",
+        "log_board_revision": "Revisão da placa ou comportamento do firmware"
       },
       "checklist": {
         "mode_label": "Modo de captura",

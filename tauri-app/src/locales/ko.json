@@ -2147,7 +2147,11 @@
         "feature_frame": "적색광 프레임",
         "feature_work_light": "LED 작업등",
         "need_frame": "적색광 프레임 및 중지 명령이 기록되었습니까?",
-        "need_work_light": "LED 작업등 켜기/끄기 명령이 기록되었습니까?"
+        "need_work_light": "LED 작업등 켜기/끄기 명령이 기록되었습니까?",
+        "log_rotary": "로터리 장치",
+        "log_interlock": "도어 / 커버 인터록",
+        "log_camera": "내장 카메라",
+        "log_board_revision": "보드 리비전 또는 펌웨어 동작"
       },
       "checklist": {
         "mode_label": "기록 모드",

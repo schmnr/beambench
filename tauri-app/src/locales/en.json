@@ -2112,7 +2112,11 @@
         "feature_frame": "Red-light framing",
         "feature_work_light": "LED work light",
         "need_frame": "Are red-light framing and stop commands recorded?",
-        "need_work_light": "Are LED work light on/off commands recorded?"
+        "need_work_light": "Are LED work light on/off commands recorded?",
+        "log_rotary": "Rotary attachment",
+        "log_interlock": "Door / cover interlock",
+        "log_camera": "Built-in camera",
+        "log_board_revision": "Board revision or firmware behavior"
       },
       "search_preset": "Search by brand or model",
       "model_hint": "Add the model number from the label if you know it.",

@@ -26,15 +26,17 @@ const STEP = {
   step5: 'step5',
 } as const;
 
+type CaptureRunner = { (): Promise<boolean> };
+
 const OBSERVATION_BY_FEATURE: Record<FollowupFeature, string> = {
   work_light: 'work_light',
   frame: 'frame',
-  rotary: 'position',
+  rotary: 'rotary',
   focus: 'focus',
-  interlock: 'stateError',
+  interlock: 'interlock',
   sources: 'source',
-  camera: 'unspecified',
-  board_revision: 'unspecified',
+  camera: 'camera',
+  board_revision: 'board_revision',
 };
 
 function hasDuplex(trace?: Trace): boolean {
@@ -106,7 +108,9 @@ export function GalvoCaptureChecklist() {
   const frameSession = sessions.find((s) => s.observed === 'frame' || s.observed === 'preview');
   const step3Recorded = hasDuplex(frameSession?.trace);
 
-  const sweepSession = sessions.find((s) => s.observed === 'parameters' || hasDataPipeTraffic(s.trace));
+  const sweepSession = sessions.find(
+    (s) => s.observed === 'parameters' || (s.observed === 'unspecified' && hasDataPipeTraffic(s.trace)),
+  );
   const step4Recorded = hasDuplex(sweepSession?.trace);
   const step4HasDataPipe = hasDataPipeTraffic(sweepSession?.trace);
 
@@ -157,7 +161,7 @@ export function GalvoCaptureChecklist() {
 
   const runLiveRecord = async (
     taskId: string,
-    runCapture: () => Promise<boolean>,
+    runCapture: CaptureRunner,
   ) => {
     if (!canRecordLiveUsb || busy || activeTask) return;
     setActiveTask(taskId);
@@ -236,8 +240,7 @@ export function GalvoCaptureChecklist() {
         <div className="grid grid-cols-2 gap-1.5">
           {followupFeatures.map((feature) => (
             <label key={feature} className="flex cursor-pointer items-center gap-1.5 text-label text-bb-text">
-              <input
-                type="checkbox"
+              <input type="checkbox"
                 checked={selectedFollowups.includes(feature)}
                 disabled={busy || Boolean(activeTask)}
                 onChange={() => toggleFollowupFeature(feature)}
@@ -305,7 +308,11 @@ export function GalvoCaptureChecklist() {
         ) : (
           <div className="space-y-2">
             {selectedFollowups.map((feature) => (
-              <div key={feature} className="space-y-1 border-t border-bb-border pt-2 first:border-t-0 first:pt-0">
+              <div
+                key={feature}
+                className="space-y-1 border-t border-bb-border pt-2 first:border-t-0 first:pt-0"
+                data-testid={`followup-feature-row-${feature}`}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-label font-medium text-bb-text">{t(ck(`feature_${feature}`))}</span>
                   <span className="text-hint text-bb-text-muted">
@@ -480,8 +487,7 @@ export function GalvoCaptureChecklist() {
         <div className="grid grid-cols-2 gap-1.5">
           {ACCESSORY_KEYS.map((key) => (
             <label key={key} className="flex cursor-pointer items-center gap-1.5 text-label text-bb-text">
-              <input
-                type="checkbox"
+              <input type="checkbox"
                 checked={accessoryEnabled(key)}
                 disabled={busy || Boolean(activeTask)}
                 onChange={(ev) => toggleAccessory(key, ev.target.checked)}

@@ -13,9 +13,19 @@ pub fn read_bsl_from_board(
     ctx: &ServiceContext,
     selected: Option<&str>,
 ) -> ServiceResult<BslSetupDraft> {
+    read_bsl_from_board_with_record_id(ctx, selected, None)
+}
+
+/// Read the connected laser's own settings into a draft, tagging the recorded
+/// setup outcome with an optional caller-chosen `record_id` for correlation.
+pub fn read_bsl_from_board_with_record_id(
+    ctx: &ServiceContext,
+    selected: Option<&str>,
+    record_id: Option<&str>,
+) -> ServiceResult<BslSetupDraft> {
     let data = crate::persist::data_dir()
         .ok_or_else(|| ServiceError::persistence("Could not determine the app data folder"))?;
-    read_with(ctx, &data, selected, || {
+    read_with_record_id(ctx, &data, selected, record_id, || {
         crate::bsl_runtime::read_board_files(ctx, selected)
     })
 }
@@ -57,10 +67,21 @@ fn save_backup(destination: &Path, files: &[BoardFile]) -> std::io::Result<PathB
     Ok(dir.keep())
 }
 
+#[cfg(test)]
 pub(super) fn read_with(
     ctx: &ServiceContext,
     data: &Path,
     selected: Option<&str>,
+    read: impl FnOnce() -> ServiceResult<Vec<BoardFile>>,
+) -> ServiceResult<BslSetupDraft> {
+    read_with_record_id(ctx, data, selected, None, read)
+}
+
+fn read_with_record_id(
+    ctx: &ServiceContext,
+    data: &Path,
+    selected: Option<&str>,
+    record_id: Option<&str>,
     read: impl FnOnce() -> ServiceResult<Vec<BoardFile>>,
 ) -> ServiceResult<BslSetupDraft> {
     let draft = match read() {
@@ -90,7 +111,7 @@ pub(super) fn read_with(
                 .map_err(|error| with_findings(error, &listed))
         }
     };
-    record_read(ctx, draft, selected)
+    record_read_with_id(ctx, draft, selected, record_id)
 }
 
 /// The board keeps each lens table under a fixed name. Settings that name

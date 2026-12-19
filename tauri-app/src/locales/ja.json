@@ -2147,7 +2147,11 @@
         "feature_frame": "赤色光フレーミング",
         "feature_work_light": "LED作業灯",
         "need_frame": "赤色光フレーミングと停止のコマンドは記録されていますか？",
-        "need_work_light": "LED作業灯のオン/オフコマンドは記録されていますか？"
+        "need_work_light": "LED作業灯のオン/オフコマンドは記録されていますか？",
+        "log_rotary": "ロータリーアタッチメント",
+        "log_interlock": "ドア / カバーインターロック",
+        "log_camera": "内蔵カメラ",
+        "log_board_revision": "基板リビジョンまたはファームウェア挙動"
       },
       "checklist": {
         "mode_label": "記録モード",

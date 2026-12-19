@@ -137,13 +137,15 @@ pub fn connect_machine(
 #[tauri::command(async)]
 pub fn connect_machine_candidate(
     candidate_id: String,
+    record_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<SessionState, String> {
-    machine::connect_machine(
+    machine::connect_machine_with_record_id(
         &svc,
         machine::ConnectMachineInput {
             target: MachineConnectionTarget::DiscoveryCandidate { candidate_id },
         },
+        record_id.as_deref(),
     )
     .map_err(Into::into)
 }
@@ -941,10 +943,11 @@ pub async fn discover_bsl_setup(
 #[tauri::command]
 pub async fn inspect_bsl_import(
     selection: bsl_setup::BslSetupSelection,
+    record_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bsl_setup::BslSetupDraft, String> {
     bsl_setup_task(&svc, move |ctx| {
-        bsl_setup::inspect_bsl_import(ctx, selection)
+        bsl_setup::inspect_bsl_import_with_record_id(ctx, selection, record_id.as_deref())
     })
     .await
 }
@@ -975,10 +978,15 @@ pub async fn backup_bsl_board(
 #[tauri::command]
 pub async fn read_bsl_from_board(
     usb_path: Option<String>,
+    record_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bsl_setup::BslSetupDraft, String> {
     let read = bsl_setup_task(&svc, move |ctx| {
-        bsl_setup::read_bsl_from_board(ctx, usb_path.as_deref())
+        bsl_setup::read_bsl_from_board_with_record_id(
+            ctx,
+            usb_path.as_deref(),
+            record_id.as_deref(),
+        )
     })
     .await;
     match &read {

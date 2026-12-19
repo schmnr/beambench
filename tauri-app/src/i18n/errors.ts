@@ -73,9 +73,16 @@ const RASTER_MOTION_OFF_BED =
   /^\[raster_motion_off_bed\] Raster motion spans ([-\d.]+) to ([-\d.]+)mm on the 0 to ([\d.]+)mm ([XY]) axis \(([\d.]+)mm of overscan/u;
 const SAFETY_TAG = /^\[(controller_connection_lost|emergency_stop_unconfirmed)\]/u;
 /**
- * BSL handshake codes only localize when they are the primary (leading) error,
- * never when embedded inside a safety wrapper such as Stop unconfirmed or
- * Fiber oscillator shutdown unconfirmed.
+ * Safety phrases that must NEVER be replaced by generic USB troubleshooting
+ * text, even when the backend error begins with a BSL handshake code
+ * (for example `[bsl_status_timeout] ... Stop unconfirmed: ...`).
+ */
+const UNCONFIRMED_SAFETY_TEXT =
+  /\b(?:stop unconfirmed|stop was sent|oscillator shutdown unconfirmed|fiber shutdown is unconfirmed|work-light state is unconfirmed)\b/iu;
+/**
+ * BSL handshake codes only localize when they are the primary (leading) error
+ * and no unconfirmed stop/shutdown safety warning is present anywhere in the
+ * message.
  */
 const BSL_HANDSHAKE_CODE =
   /^\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout)\]/u;
@@ -177,9 +184,11 @@ export function wrapBackendError(detail: string): string {
   if (normalized.includes(GALVO_OUTPUT_MAY_BE_ACTIVE)) {
     return i18n.t('errors.galvo_output_may_be_active');
   }
-  const bslHandshake = normalized.match(BSL_HANDSHAKE_CODE);
-  if (bslHandshake) {
-    return i18n.t(`errors.${bslHandshake[1]}`);
+  if (!UNCONFIRMED_SAFETY_TEXT.test(normalized) && !SAFETY_TAG.test(normalized)) {
+    const bslHandshake = normalized.match(BSL_HANDSHAKE_CODE);
+    if (bslHandshake) {
+      return i18n.t(`errors.${bslHandshake[1]}`);
+    }
   }
   const reported = localizeReportedMessage(normalized);
   if (reported) return reported;

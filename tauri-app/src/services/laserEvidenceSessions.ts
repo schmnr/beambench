@@ -4,7 +4,7 @@ import type { Frame } from './laserEvidenceFrames';
 
 export type ProjectSample = { sha256:string; bytes:number; hex:string; copies:number };
 export type Session = { readings?:import('./laserEvidenceSweep').Reading[]; project?:string; setting?:import('./laserEvidenceGuide').Setting; trace:Trace; source:'usb'|'import'|'export'; observed:string };
-export const observations = ['unspecified','idle','upload','preview','frame','start','pause','resume','stop','complete','focus','source','work_light','position','parameters','stateError','disconnected'] as const;
+export const observations = ['unspecified','idle','upload','preview','frame','start','pause','resume','stop','complete','focus','source','work_light','rotary','interlock','camera','board_revision','position','parameters','stateError','disconnected'] as const;
 
 export async function projects(files: Pick<File,'size'|'arrayBuffer'>[]) {
   if (!files.length || files.length > 16 || files.some(f=>!f.size) || files.reduce((n,f)=>n+f.size,0)>2097152) throw Error('size');

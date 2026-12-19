@@ -2147,7 +2147,11 @@
         "feature_frame": "Encuadre de luz roja",
         "feature_work_light": "Luz LED de trabajo",
         "need_frame": "¿Están grabados los comandos de encuadre de luz roja y parada?",
-        "need_work_light": "¿Están grabados los comandos de encendido y apagado de la luz LED de trabajo?"
+        "need_work_light": "¿Están grabados los comandos de encendido y apagado de la luz LED de trabajo?",
+        "log_rotary": "Accesorio rotativo",
+        "log_interlock": "Interbloqueo de puerta / tapa",
+        "log_camera": "Cámara integrada",
+        "log_board_revision": "Revisión de placa o comportamiento del firmware"
       },
       "checklist": {
         "mode_label": "Modo de captura",

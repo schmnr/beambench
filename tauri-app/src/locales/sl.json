@@ -2147,7 +2147,11 @@
         "feature_frame": "Okvirjanje z rdečo svetlobo",
         "feature_work_light": "LED delovna luč",
         "need_frame": "Ali so posneti ukazi za okvirjanje z rdečo svetlobo in ustavitev?",
-        "need_work_light": "Ali so posneti ukazi za vklop/izklop LED delovne luči?"
+        "need_work_light": "Ali so posneti ukazi za vklop/izklop LED delovne luči?",
+        "log_rotary": "Rotacijski nastavek",
+        "log_interlock": "Stikalo vrat / pokrova",
+        "log_camera": "Vgrajena kamera",
+        "log_board_revision": "Revizija plošče ali vedenje vdelane opreme"
       },
       "checklist": {
         "mode_label": "Način zajema",

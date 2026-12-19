@@ -307,6 +307,8 @@ pub struct RememberedLaser {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_report_sent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_report_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dismissed_notice_version: Option<String>,
     #[serde(default)]
     pub wave_done: u8,

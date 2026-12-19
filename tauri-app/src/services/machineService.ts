@@ -173,8 +173,13 @@ export const machineService = {
   },
 
   /** Read one laser's saved settings into a draft. Nothing is saved. */
-  async inspectBslImport(parameterRoot: string): Promise<BslSetupDraft> {
-    return invoke<BslSetupDraft>('inspect_bsl_import', { selection: { parameter_root: parameterRoot } });
+  async inspectBslImport(parameterRoot: string, recordId?: string): Promise<BslSetupDraft> {
+    return invoke<BslSetupDraft>(
+      'inspect_bsl_import',
+      recordId
+        ? { selection: { parameter_root: parameterRoot }, recordId }
+        : { selection: { parameter_root: parameterRoot } },
+    );
   },
 
   /** Read the connected laser's own settings from the laser into a draft. Nothing is saved. */
@@ -182,8 +187,11 @@ export const machineService = {
     return invoke<string | null>('backup_bsl_board', { usbPath });
   },
 
-  async readBslFromBoard(usbPath?: string): Promise<BslSetupDraft> {
-    return invoke<BslSetupDraft>('read_bsl_from_board', { usbPath });
+  async readBslFromBoard(usbPath?: string, recordId?: string): Promise<BslSetupDraft> {
+    return invoke<BslSetupDraft>(
+      'read_bsl_from_board',
+      recordId ? { usbPath, recordId } : { usbPath },
+    );
   },
 
   /**

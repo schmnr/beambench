@@ -2147,7 +2147,11 @@
         "feature_frame": "Punavalokehys",
         "feature_work_light": "LED-työvalo",
         "need_frame": "Onko punavalokehyksen ja pysäytyksen komennot tallennettu?",
-        "need_work_light": "Onko LED-työvalon päälle/pois-komennot tallennettu?"
+        "need_work_light": "Onko LED-työvalon päälle/pois-komennot tallennettu?",
+        "log_rotary": "Pyörityslaite",
+        "log_interlock": "Oven / kannen turvakytkin",
+        "log_camera": "Sisäänrakennettu kamera",
+        "log_board_revision": "Korttiversio tai laiteohjelmiston toiminta"
       },
       "checklist": {
         "mode_label": "Tallennustila",

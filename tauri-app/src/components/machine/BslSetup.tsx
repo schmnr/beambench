@@ -71,9 +71,11 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
   // Galvo setup uses what is known about lasers: look for newer facts.
   useEffect(() => { refreshLaserCatalog(); }, []);
 
-  async function checkSendable() {
+  const makeRecordId = () => `bsl-setup-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+  async function checkSendable(recordId?: string) {
     try {
-      setSendable(await onboardingService.galvoSetup());
+      setSendable(await onboardingService.galvoSetup(recordId));
     } catch {
       // Nothing to offer: the read itself already said what went wrong.
     }
@@ -85,14 +87,18 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
     setSendable(null);
     setError('');
     setReadFailed(false);
+    const attemptId = makeRecordId();
+    let recordId: string | undefined = attemptId;
     try {
-      setDraft(await machineService.inspectBslImport(dir));
+      const result = await machineService.inspectBslImport(dir, attemptId);
+      recordId = result.record_id ?? attemptId;
+      setDraft(result);
     } catch (e) {
       setError(failure(e));
       setReadFailed(true);
     } finally {
       setBusy(null);
-      void checkSendable();
+      void checkSendable(recordId);
     }
   }
 
@@ -112,20 +118,25 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
     setSendable(null);
     setError('');
     setReadFailed(false);
+    const attemptId = makeRecordId();
+    let recordId: string | undefined = attemptId;
     try {
-      setDraft(await machineService.readBslFromBoard(usbPath));
+      const result = await machineService.readBslFromBoard(usbPath, attemptId);
+      recordId = result.record_id ?? attemptId;
+      setDraft(result);
     } catch (e) {
       setError(failure(e));
       setReadFailed(true);
     } finally {
       setBusy(null);
-      void checkSendable();
+      void checkSendable(recordId);
     }
   }
 
   useEffect(() => {
     let current = true;
     let tried = false;
+    let recordId: string | undefined;
     void (async () => {
       try {
         const candidates = await machineService.discoverBslSetup();
@@ -138,13 +149,19 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
         if (!notBsl && candidates.import_supported && candidates.parameter_roots.length === 1) {
           setBusy('read');
           tried = true;
-          const read = await machineService.inspectBslImport(candidates.parameter_roots[0].dir);
+          const attemptId = makeRecordId();
+          recordId = attemptId;
+          const read = await machineService.inspectBslImport(candidates.parameter_roots[0].dir, attemptId);
+          recordId = read.record_id ?? attemptId;
           if (current) setDraft(read);
         } else if ((notBsl || candidates.parameter_roots.length === 0) && candidates.board_read_supported) {
           // No saved settings to choose from: read the laser itself.
           setBusy('read');
           tried = true;
-          const read = await machineService.readBslFromBoard(usbPath);
+          const attemptId = makeRecordId();
+          recordId = attemptId;
+          const read = await machineService.readBslFromBoard(usbPath, attemptId);
+          recordId = read.record_id ?? attemptId;
           if (current) setDraft(read);
         }
       } catch (e) {
@@ -152,7 +169,7 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
         if (current) { setError(failure(e)); setReadFailed(true); }
       } finally {
         if (current) setBusy(null);
-        if (current && tried) void checkSendable();
+        if (current && tried) void checkSendable(recordId);
       }
     })();
     return () => { current = false; };

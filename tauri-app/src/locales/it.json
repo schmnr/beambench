@@ -2147,7 +2147,11 @@
         "feature_frame": "Inquadratura luce rossa",
         "feature_work_light": "Luce LED di lavoro",
         "need_frame": "Sono stati registrati i comandi di inquadratura luce rossa e stop?",
-        "need_work_light": "Sono stati registrati i comandi di accensione/spegnimento della luce LED di lavoro?"
+        "need_work_light": "Sono stati registrati i comandi di accensione/spegnimento della luce LED di lavoro?",
+        "log_rotary": "Accessorio rotante",
+        "log_interlock": "Blocco sportello / coperchio",
+        "log_camera": "Fotocamera integrata",
+        "log_board_revision": "Revisione scheda o comportamento firmware"
       },
       "checklist": {
         "mode_label": "Modalità di acquisizione",

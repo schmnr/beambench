@@ -598,4 +598,22 @@ describe('BSL handshake diagnostic codes', () => {
     expect(estop).not.toContain('[bsl_status_timeout]');
     expect(estop).not.toBe(i18n.t('errors.bsl_status_timeout'));
   });
+
+  it.each([
+    '[bsl_status_timeout] The laser did not answer the status request: timed out. Stop unconfirmed: [bsl_status_timeout] timed out',
+    '[bsl_unexpected_reply] The laser answered, but not with a status reply. Stop unconfirmed: usb error',
+    '[bsl_status_timeout] The laser did not answer the status request: timed out. Fiber oscillator shutdown unconfirmed: timed out',
+    '[bsl_unexpected_reply] The laser answered, but not with a status reply. Fiber oscillator shutdown unconfirmed: unexpected reply',
+  ])('never replaces trailing stop or oscillator shutdown warnings when BSL code comes first: %s', (raw) => {
+    const wrapped = wrapBackendError(raw);
+    const localized = localizeBackendMessage(raw);
+    expect(wrapped).not.toBe(i18n.t('errors.bsl_status_timeout'));
+    expect(wrapped).not.toBe(i18n.t('errors.bsl_unexpected_reply'));
+    expect(localized).not.toBe(i18n.t('errors.bsl_status_timeout'));
+    expect(localized).not.toBe(i18n.t('errors.bsl_unexpected_reply'));
+    expect(wrapped).not.toContain('[bsl_');
+    expect(localized).not.toContain('[bsl_');
+    expect(wrapped).toMatch(/Stop unconfirmed|Fiber oscillator shutdown unconfirmed/);
+    expect(localized).toMatch(/Stop unconfirmed|Fiber oscillator shutdown unconfirmed/);
+  });
 });

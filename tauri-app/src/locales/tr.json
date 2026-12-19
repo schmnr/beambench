@@ -2147,7 +2147,11 @@
         "feature_frame": "Kırmızı ışık çerçeveleme",
         "feature_work_light": "LED çalışma ışığı",
         "need_frame": "Kırmızı ışık çerçeveleme ve durdurma komutları kaydedildi mi?",
-        "need_work_light": "LED çalışma ışığı açma/kapama komutları kaydedildi mi?"
+        "need_work_light": "LED çalışma ışığı açma/kapama komutları kaydedildi mi?",
+        "log_rotary": "Döner eksen aparatı",
+        "log_interlock": "Kapak / güvenlik kilidi",
+        "log_camera": "Dahili kamera",
+        "log_board_revision": "Kart revizyonu veya yazılım davranışı"
       },
       "checklist": {
         "mode_label": "Kayıt modu",

@@ -1870,12 +1870,15 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
     if (isBslUsbCandidate(candidate)) setBslConnectFailure(null);
     await connectCandidate(candidate.id);
     if (!isBslUsbCandidate(candidate)) return;
-    const connectError = useMachineStore.getState().error;
+    const { error: connectError, lastConnectRecordId } = useMachineStore.getState();
     if (!connectError) {
       setBslConnectFailure(null);
       return;
     }
-    const sendable = await (onboardingService.galvoSetup?.().catch(() => null) ?? Promise.resolve(null));
+    const sendable = await (
+      onboardingService.galvoSetup?.(lastConnectRecordId ?? undefined).catch(() => null)
+      ?? Promise.resolve(null)
+    );
     setBslConnectFailure({ key, sendable });
   };
 
@@ -2395,10 +2398,30 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
       editingProfile ??
       profiles.find((p) => p.id === activeProfileId) ??
       (profiles.length === 1 ? profiles[0] : undefined);
-    onOnboard(onConnect, undefined, targetProfile?.name, {
-      mode: 'followup',
-      motionKind: targetProfile?.galvo ? 'galvo' : undefined,
-    });
+    const launch = (previousReportId?: string) => {
+      onOnboard(onConnect, undefined, targetProfile?.name, {
+        mode: 'followup',
+        motionKind: targetProfile?.galvo ? 'galvo' : undefined,
+        previousReportId,
+      });
+    };
+    const targetName = targetProfile?.name.trim().toLowerCase();
+    if (!targetName || !onboardingService.listLasers) {
+      launch();
+      return;
+    }
+    void onboardingService.listLasers()
+      .then((lasers) => {
+        const matches = lasers.filter(
+          (laser) =>
+            laser.brand_and_model.trim().toLowerCase() === targetName &&
+            Boolean(laser.last_report_id?.trim()),
+        );
+        launch(matches.length === 1 ? matches[0].last_report_id?.trim() || undefined : undefined);
+      })
+      .catch(() => {
+        launch();
+      });
   };
 
   return (

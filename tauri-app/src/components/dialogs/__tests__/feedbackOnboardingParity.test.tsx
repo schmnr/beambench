@@ -923,7 +923,7 @@ describe('Laser setup wizard parity', () => {
       expect(vi.mocked(feedbackService.submitReport).mock.calls[0][0]).toEqual(ONBOARDING_PAYLOAD);
       expect(feedbackService.saveReport).not.toHaveBeenCalled();
       expect(onboardingService.rememberLaser).toHaveBeenCalledWith(
-        severalPorts.fingerprint, useOnboardingStore.getState().dossier, true,
+        severalPorts.fingerprint, useOnboardingStore.getState().dossier, true, undefined, 'RPT-1234',
       );
     });
 

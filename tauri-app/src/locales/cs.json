@@ -2147,7 +2147,11 @@
         "feature_frame": "Červený rámeček",
         "feature_work_light": "LED pracovní světlo",
         "need_frame": "Jsou zaznamenány příkazy červeného rámečku a zastavení?",
-        "need_work_light": "Jsou zaznamenány příkazy zapnutí/vypnutí LED pracovního světla?"
+        "need_work_light": "Jsou zaznamenány příkazy zapnutí/vypnutí LED pracovního světla?",
+        "log_rotary": "Rotační nástavec",
+        "log_interlock": "Blokování dveří / krytu",
+        "log_camera": "Vestavěná kamera",
+        "log_board_revision": "Revize desky nebo chování firmwaru"
       },
       "checklist": {
         "mode_label": "Režim záznamu",

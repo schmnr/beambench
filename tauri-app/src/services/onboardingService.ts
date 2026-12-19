@@ -38,8 +38,12 @@ export const onboardingService = {
   stageDossier: (dossier: OnboardingDossierInput) =>
     invoke<void>('onboarding_stage_dossier', { dossier }),
 
-  /** What galvo laser setup last read, worked or failed; null before any read. */
-  galvoSetup: () => invoke<GalvoSetupRecord | null>('onboarding_galvo_setup'),
+  /** What galvo laser setup last read (or a specific read by `recordId`), worked or failed. */
+  galvoSetup: (recordId?: string | null) =>
+    invoke<GalvoSetupRecord | null>(
+      'onboarding_galvo_setup',
+      recordId ? { recordId } : undefined,
+    ),
 
   stageJczReview: (dossier: OnboardingDossierInput, jczPort: string) =>
     invoke<LaserFingerprint | null>('onboarding_stage_galvo_review', { dossier, jczPort }),
@@ -58,12 +62,14 @@ export const onboardingService = {
     dossier: OnboardingDossierInput,
     markReportSent: boolean,
     recordingId?: string,
+    reportId?: string,
   ) =>
     invoke<RememberedLaser>('onboarding_remember_laser', {
       fingerprint,
       dossier,
       markReportSent,
       ...(recordingId ? { recordingId } : {}),
+      ...(reportId ? { reportId } : {}),
     }),
 
   dismissNotice: (id: string, appVersion: string) =>

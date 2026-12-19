@@ -258,6 +258,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
             ...(current.unknown ? { unknown: true } : {}),
             ...(current.captureMode ? { captureMode: current.captureMode } : {}),
             ...(current.followupFeatures?.length ? { followupFeatures: current.followupFeatures } : {}),
+            ...(current.previous ? { previous: current.previous } : {}),
           },
           baselineCount: await onboardingService.captureBaseline(),
           scanPhase: 'after',
@@ -277,6 +278,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
         const kept = {
           ...(current.captureMode ? { captureMode: current.captureMode } : {}),
           ...(current.followupFeatures?.length ? { followupFeatures: current.followupFeatures } : {}),
+          ...(current.previous ? { previous: current.previous } : {}),
         };
         return {
           evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { ...kept, unknown: true } : kept,

@@ -265,7 +265,9 @@ export function LaserOnboardingDialog({
               <Button disabled={busy} onClick={() => {
                 const store = useOnboardingStore.getState();
                 store.updateEvidence({
-                  request: request?.id ?? next, recordingId: request?.id,
+                  request: request?.id ?? next,
+                  recordingId: request?.id,
+                  ...(resumeLaser.last_report_id ? { previous: resumeLaser.last_report_id } : {}),
                   limit: Math.max(1, Math.min(12, request?.max_seconds ?? 12)),
                 });
                 store.updateDossier({ brand_and_model: resumeLaser.brand_and_model });

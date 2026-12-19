@@ -26,8 +26,11 @@ export const discoveryService = {
     return invoke<DiscoveryScanState>('cancel_machine_discovery');
   },
 
-  async connectCandidate(candidateId: string): Promise<SessionState> {
-    return invoke<SessionState>('connect_machine_candidate', { candidateId });
+  async connectCandidate(candidateId: string, recordId?: string): Promise<SessionState> {
+    return invoke<SessionState>(
+      'connect_machine_candidate',
+      recordId ? { candidateId, recordId } : { candidateId },
+    );
   },
 
   async bootstrapProfile(

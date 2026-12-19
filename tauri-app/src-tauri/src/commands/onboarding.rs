@@ -99,12 +99,13 @@ pub async fn onboarding_stage_dossier(
     .map_err(|error| error.to_string())?
 }
 
-/// What galvo laser setup last read, so it can offer to send it.
+/// What galvo laser setup last read (or a specific read by `record_id`), so it can offer to send it.
 #[tauri::command]
 pub fn onboarding_galvo_setup(
     svc: State<'_, Arc<ServiceContext>>,
+    record_id: Option<String>,
 ) -> Result<Option<GalvoSetupRecord>, String> {
-    onboarding::galvo_setup_record(&svc).map_err(Into::into)
+    onboarding::galvo_setup_record_by_id(&svc, record_id.as_deref()).map_err(Into::into)
 }
 
 /// Start a laser details report from galvo laser setup.
@@ -149,11 +150,18 @@ pub async fn onboarding_remember_laser(
     dossier: OnboardingDossierInput,
     mark_report_sent: bool,
     recording_id: Option<String>,
+    report_id: Option<String>,
 ) -> Result<RememberedLaser, String> {
     let svc = Arc::clone(&svc);
     tokio::task::spawn_blocking(move || {
-        let laser = onboarding::remember_laser(&svc, fingerprint, &dossier, mark_report_sent)
-            .map_err(String::from)?;
+        let laser = onboarding::remember_laser_with_report(
+            &svc,
+            fingerprint,
+            &dossier,
+            mark_report_sent,
+            report_id.as_deref(),
+        )
+        .map_err(String::from)?;
         if mark_report_sent && let Some(id) = recording_id {
             return onboarding_progress::record_sent_sample(&laser.id, &id).map_err(Into::into);
         }

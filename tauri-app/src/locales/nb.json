@@ -2147,7 +2147,11 @@
         "feature_frame": "Rødlysramme",
         "feature_work_light": "LED-arbeidslys",
         "need_frame": "Er kommandoer for rødlysramme og stopp tatt opp?",
-        "need_work_light": "Er av/på-kommandoer for LED-arbeidslys tatt opp?"
+        "need_work_light": "Er av/på-kommandoer for LED-arbeidslys tatt opp?",
+        "log_rotary": "Roterende tilbehør",
+        "log_interlock": "Dør- / dekselbryter",
+        "log_camera": "Innebygd kamera",
+        "log_board_revision": "Kortrevisjon eller fastvareoppførsel"
       },
       "checklist": {
         "mode_label": "Opptaksmodus",

@@ -61,7 +61,7 @@ it('reads the selected USB board even with one local settings folder and keeps t
   vi.mocked(machineService.readBslFromBoard).mockResolvedValue(draft);
   render(<BslSetup onClose={onClose} usbPath="test / 3.2" />);
   await screen.findByTestId('bsl-setup-values');
-  expect(machineService.readBslFromBoard).toHaveBeenCalledExactlyOnceWith('test / 3.2');
+  expect(machineService.readBslFromBoard).toHaveBeenCalledExactlyOnceWith('test / 3.2', expect.any(String));
   expect(machineService.inspectBslImport).not.toHaveBeenCalled();
   expect(screen.getByRole('button', {name:'Choose folder...'})).toBeTruthy();
 });
@@ -159,7 +159,7 @@ it('shows what it read from the laser and saves it as a machine', async () => {
     parameter_roots: [{ dir: 'C:\\settings', modified: null, sources: ['fiber', 'diode'] }],
   });
   const values = await screen.findByTestId('bsl-setup-values');
-  expect(machineService.inspectBslImport).toHaveBeenCalledExactlyOnceWith('C:\\settings');
+  expect(machineService.inspectBslImport).toHaveBeenCalledExactlyOnceWith('C:\\settings', expect.any(String));
   expect(values.textContent).toContain('Lens field110 x 110 mm');
   expect(values.textContent).toContain('Lens correctionFound');
   // This made-up draft has no height table for autofocus.
@@ -302,7 +302,7 @@ it('asks which settings to read when it finds more than one set', async () => {
   expect((screen.getByRole('button', { name: 'Add laser (status only)' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: '/second' }));
   expect(await screen.findByTestId('bsl-setup-values')).toBeTruthy();
-  expect(machineService.inspectBslImport).toHaveBeenCalledExactlyOnceWith('/second');
+  expect(machineService.inspectBslImport).toHaveBeenCalledExactlyOnceWith('/second', expect.any(String));
 });
 
 it('still adds a laser whose settings could not be read', async () => {
@@ -336,7 +336,7 @@ it('lets a folder be chosen when no settings are found, and can still add a galv
   expect((screen.getByRole('button', { name: 'Add laser (status only)' }) as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Choose folder...' }));
   expect(await screen.findByTestId('bsl-setup-values')).toBeTruthy();
-  expect(machineService.inspectBslImport).toHaveBeenCalledExactlyOnceWith('/chosen');
+  expect(machineService.inspectBslImport).toHaveBeenCalledExactlyOnceWith('/chosen', expect.any(String));
 });
 
 it('shows why saving failed and stays open', async () => {

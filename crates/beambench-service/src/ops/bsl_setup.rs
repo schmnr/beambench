@@ -86,7 +86,7 @@ pub(crate) fn evidence_draft(root: &Path) -> ServiceResult<BslSetupDraft> {
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows_source;
 
-pub use board_read::{backup_bsl_board, read_bsl_from_board};
+pub use board_read::{backup_bsl_board, read_bsl_from_board, read_bsl_from_board_with_record_id};
 #[cfg(target_os = "macos")]
 pub use mac_source::handle_reader_invocation;
 #[cfg(all(windows, target_arch = "x86_64"))]
@@ -240,6 +240,10 @@ pub struct BslSetupDraft {
     /// The catalog facts that matched the files that were read.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub catalog_facts: Vec<String>,
+    /// Stable identifier of the galvo setup record stored for this read, so a
+    /// quick report stays bound to this exact board attempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<String>,
 }
 
 /// Something setup says about a laser before its first job.
@@ -494,16 +498,36 @@ pub fn inspect_bsl_import(
     ctx: &ServiceContext,
     selection: BslSetupSelection,
 ) -> ServiceResult<BslSetupDraft> {
-    inspect_with(ctx, reader().as_deref(), &selection)
+    inspect_bsl_import_with_record_id(ctx, selection, None)
+}
+
+/// Read one laser's saved settings into a draft, tagging the recorded setup
+/// outcome with an optional caller-chosen `record_id` for correlation.
+pub fn inspect_bsl_import_with_record_id(
+    ctx: &ServiceContext,
+    selection: BslSetupSelection,
+    record_id: Option<&str>,
+) -> ServiceResult<BslSetupDraft> {
+    inspect_with_record_id(ctx, reader().as_deref(), &selection, record_id)
 }
 
 /// Read saved settings with the software that came with the laser where it
 /// can, otherwise with Beam Bench's own reader: that software may be another
 /// build than the one Beam Bench knows, or not run on this computer at all.
+#[cfg(test)]
 fn inspect_with(
     ctx: &ServiceContext,
     reader: Option<&dyn BslFactorySource>,
     selection: &BslSetupSelection,
+) -> ServiceResult<BslSetupDraft> {
+    inspect_with_record_id(ctx, reader, selection, None)
+}
+
+fn inspect_with_record_id(
+    ctx: &ServiceContext,
+    reader: Option<&dyn BslFactorySource>,
+    selection: &BslSetupSelection,
+    record_id: Option<&str>,
 ) -> ServiceResult<BslSetupDraft> {
     let root = Path::new(&selection.parameter_root);
     let read = match reader {
@@ -512,7 +536,7 @@ fn inspect_with(
             .or_else(|error| read_natively(&[reader.data_dir(root), root.to_owned()], Some(error))),
         None => read_natively(&[root.to_owned()], None),
     };
-    record_read(ctx, read, None)
+    record_read_with_id(ctx, read, None, record_id)
 }
 
 /// The first of `dirs` that holds a settings file, read by Beam Bench.
@@ -585,16 +609,31 @@ fn name_board(
     }
 }
 
+fn sanitize_record_id(record_id: Option<&str>) -> Option<String> {
+    record_id
+        .map(str::trim)
+        .filter(|id| {
+            !id.is_empty()
+                && id.len() <= 64
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        })
+        .map(str::to_owned)
+}
+
 /// Keep the last read for Send laser details, outside the wizard's session,
 /// with a unique `record_id` in bounded history so another board read cannot
 /// overwrite the diagnostics attached to a pending report.
-fn keep_record(ctx: &ServiceContext, mut record: GalvoSetupRecord) {
+fn keep_record(ctx: &ServiceContext, mut record: GalvoSetupRecord) -> String {
     static NEXT_RECORD_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     const MAX_HISTORY: usize = 16;
-    if record.record_id.is_none() {
+    record.record_id = sanitize_record_id(record.record_id.as_deref());
+    let assigned = record.record_id.clone().unwrap_or_else(|| {
         let id = NEXT_RECORD_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        record.record_id = Some(format!("galvo-setup-{id}"));
-    }
+        format!("galvo-setup-{id}")
+    });
+    record.record_id = Some(assigned.clone());
     if let Ok(mut history) = ctx.galvo_setup_history.lock() {
         history.push(record.clone());
         if history.len() > MAX_HISTORY {
@@ -605,11 +644,26 @@ fn keep_record(ctx: &ServiceContext, mut record: GalvoSetupRecord) {
     if let Ok(mut last) = ctx.last_galvo_setup.lock() {
         *last = Some(record);
     }
+    assigned
 }
 
 /// Keep a scrubbed BSL connection handshake failure for quick onboarding reports.
 /// Never carries identifying USB bus/port topology or configuration contents.
-pub(crate) fn record_connect_failure(ctx: &ServiceContext, selected: Option<&str>, error: &str) {
+#[cfg(test)]
+pub(crate) fn record_connect_failure(
+    ctx: &ServiceContext,
+    selected: Option<&str>,
+    error: &str,
+) -> String {
+    record_connect_failure_with_id(ctx, selected, error, None)
+}
+
+pub(crate) fn record_connect_failure_with_id(
+    ctx: &ServiceContext,
+    selected: Option<&str>,
+    error: &str,
+    record_id: Option<&str>,
+) -> String {
     let mut findings = vec!["step: connecting to the laser".to_owned()];
     let mut board = selected_board(selected);
     if let Some(identity) = &mut board {
@@ -621,21 +675,22 @@ pub(crate) fn record_connect_failure(ctx: &ServiceContext, selected: Option<&str
     keep_record(
         ctx,
         GalvoSetupRecord {
-            record_id: None,
+            record_id: sanitize_record_id(record_id),
             fingerprint: None,
             shape: None,
             findings,
             outcome: format!("failed: {scrubbed}"),
         },
-    );
+    )
 }
 
 /// Check a read draft and keep what was found for a bug report, whether or
 /// not it could be read.
-fn record_read(
+fn record_read_with_id(
     ctx: &ServiceContext,
     mut read: ServiceResult<BslSetupDraft>,
     selected: Option<&str>,
+    record_id: Option<&str>,
 ) -> ServiceResult<BslSetupDraft> {
     let facts = super::laser_catalog::current_catalog().galvo_facts;
     let mut board = selected_board(selected);
@@ -647,14 +702,25 @@ fn record_read(
             Err(e) => *e = board_read::with_findings(e.clone(), &summary),
         }
     }
-    record_read_with(ctx, read, board_name(board.as_ref()), &facts)
+    record_read_with_record_id(ctx, read, board_name(board.as_ref()), &facts, record_id)
 }
 
+#[cfg(test)]
 fn record_read_with(
     ctx: &ServiceContext,
     read: ServiceResult<BslSetupDraft>,
     board_name: Option<String>,
     facts: &[GalvoFact],
+) -> ServiceResult<BslSetupDraft> {
+    record_read_with_record_id(ctx, read, board_name, facts, None)
+}
+
+fn record_read_with_record_id(
+    ctx: &ServiceContext,
+    read: ServiceResult<BslSetupDraft>,
+    board_name: Option<String>,
+    facts: &[GalvoFact],
+    record_id: Option<&str>,
 ) -> ServiceResult<BslSetupDraft> {
     let mut fingerprint = None;
     let mut named = false;
@@ -698,7 +764,7 @@ fn record_read_with(
         Ok(draft)
     });
     match read {
-        Ok(draft) => {
+        Ok(mut draft) => {
             ctx.record_support_diagnostic(
                 SETUP_LOG,
                 "read",
@@ -715,16 +781,17 @@ fn record_read_with(
                     "warnings": draft.warnings,
                 }),
             );
-            keep_record(
+            let assigned_id = keep_record(
                 ctx,
                 GalvoSetupRecord {
-                    record_id: None,
+                    record_id: sanitize_record_id(record_id),
                     fingerprint,
                     shape: draft.shape.clone(),
                     findings: draft.findings.clone(),
                     outcome: "read".to_owned(),
                 },
             );
+            draft.record_id = Some(assigned_id);
             Ok(draft)
         }
         Err(mut error) => {
@@ -747,7 +814,7 @@ fn record_read_with(
             keep_record(
                 ctx,
                 GalvoSetupRecord {
-                    record_id: None,
+                    record_id: sanitize_record_id(record_id),
                     fingerprint,
                     shape: notes.shape,
                     findings: notes.findings,
@@ -1494,6 +1561,7 @@ mod tests {
             shape: None,
             notices: Vec::new(),
             catalog_facts: Vec::new(),
+            record_id: None,
         }
     }
 

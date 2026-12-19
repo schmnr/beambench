@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '../../../services/invoke';
+import { onboardingService } from '../../../services/onboardingService';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import type { OnboardingTriageResult } from '../../../types/onboarding';
@@ -14,6 +15,8 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 vi.mock('../../../services/onboardingService', () => ({
   onboardingService: {
+    captureBaseline: vi.fn().mockResolvedValue(1),
+    captureAttached: vi.fn(),
     clearSession: vi.fn().mockResolvedValue(undefined),
     stageDossier: vi.fn().mockResolvedValue(undefined),
     refreshLaserCatalog: vi.fn().mockResolvedValue({ status: 'unchanged' }),
@@ -204,5 +207,97 @@ describe('GalvoCaptureChecklist and two-mode onboarding', () => {
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
     expect(screen.getByTestId('checklist-windows-only')).toBeTruthy();
     expect(screen.queryByTestId('checklist-record-connect-btn')).toBeNull();
+  });
+
+  it('does not mark Step 4 marking sweep recorded from a Step 3 framing recording with data-pipe traffic', () => {
+    useOnboardingStore.setState({
+      step: 'dossier',
+      triage: bslSingleUsbTriage,
+      dossier: {
+        ...useOnboardingStore.getState().dossier,
+        brand_and_model: 'ACMER PM 30W',
+        motion_kind: 'galvo',
+      },
+      evidence: {
+        sessions: [
+          {
+            source: 'usb',
+            observed: 'frame',
+            trace: {
+              count: 4,
+              inbound: 2,
+              elapsed: 1000,
+              bytes: 120,
+              dataOut: 1,
+              dataIn: 1,
+              samples: [],
+              frames: [
+                { direction: 'out', us: 0, endpoint: 0x02, hex: '01020304' },
+                { direction: 'in', us: 500, endpoint: 0x84, hex: '05060708' },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(screen.getByTestId('checklist-step-3').textContent).toContain('USB traffic recorded');
+    expect(screen.getByTestId('checklist-step-4').textContent).not.toContain('USB traffic recorded');
+  });
+
+  it('tracks camera and board_revision recordings independently in Missing-Feature Follow-Up mode', () => {
+    useOnboardingStore.setState({
+      step: 'dossier',
+      captureMode: 'followup',
+      followupFeatures: ['camera', 'board_revision'],
+      triage: bslSingleUsbTriage,
+      dossier: {
+        ...useOnboardingStore.getState().dossier,
+        brand_and_model: 'ACMER PM 30W',
+        motion_kind: 'galvo',
+      },
+      evidence: {
+        captureMode: 'followup',
+        followupFeatures: ['camera', 'board_revision'],
+        sessions: [
+          {
+            source: 'usb',
+            observed: 'camera',
+            trace: {
+              count: 2,
+              inbound: 1,
+              elapsed: 500,
+              bytes: 64,
+              samples: [],
+              frames: [
+                { direction: 'out', us: 0, endpoint: 0x06, hex: 'feff0014' },
+                { direction: 'in', us: 500, endpoint: 0x88, hex: 'feff0028' },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(screen.getByTestId('followup-feature-row-camera').textContent).toContain('USB traffic recorded');
+    expect(screen.getByTestId('followup-feature-row-board_revision').textContent).not.toContain('USB traffic recorded');
+  });
+
+  it('preserves previous report ID across a fresh baseline and attached scan', async () => {
+    vi.mocked(onboardingService.captureBaseline).mockResolvedValueOnce(1);
+    vi.mocked(onboardingService.captureAttached).mockResolvedValueOnce(bslSingleUsbTriage);
+
+    useOnboardingStore.setState({
+      captureMode: 'followup',
+      evidence: { captureMode: 'followup', previous: 'r-prev-9999' },
+    });
+
+    await useOnboardingStore.getState().captureBaseline();
+    expect(useOnboardingStore.getState().evidence.previous).toBe('r-prev-9999');
+
+    await useOnboardingStore.getState().captureAttached();
+    expect(useOnboardingStore.getState().evidence.previous).toBe('r-prev-9999');
   });
 });

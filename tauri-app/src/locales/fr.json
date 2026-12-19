@@ -2147,7 +2147,11 @@
         "feature_frame": "Cadrage lumière rouge",
         "feature_work_light": "Éclairage LED de travail",
         "need_frame": "Les commandes de cadrage lumière rouge et d'arrêt sont-elles enregistrées ?",
-        "need_work_light": "Les commandes marche/arrêt de l'éclairage LED de travail sont-elles enregistrées ?"
+        "need_work_light": "Les commandes marche/arrêt de l'éclairage LED de travail sont-elles enregistrées ?",
+        "log_rotary": "Accessoire rotatif",
+        "log_interlock": "Contact de porte / capot",
+        "log_camera": "Caméra intégrée",
+        "log_board_revision": "Révision de carte ou comportement firmware"
       },
       "checklist": {
         "mode_label": "Mode de capture",

@@ -42,7 +42,7 @@ export function EvidencePanel() {
   const devices = triage?.diff.usb_devices ?? [];
   const target = devices.length === 1 && !remote && (transport === 'usb' || transport === 'serial') ? devices[0] : null;
   const usbCaptureUnsupported = isUsbCaptureUnsupportedPlatform();
-  const canRecordLiveUsb = Boolean(target) && !(transport === 'usb' && usbCaptureUnsupported);
+  const canRecordLiveUsb = Boolean(target) && !usbCaptureUnsupported;
   const [selector, select] = useState(triage?.diff.serial_ports.length === 1 && transport === 'serial'
     ? triage.diff.serial_ports[0].port_name : '');
   const [hosts, setHosts] = useState<string[]>();
@@ -171,7 +171,7 @@ export function EvidencePanel() {
         {t('dialog.onboarding.evidence.neutralMode')}
       </label>}
       <p>{text(`guide_${transport}`)}</p>
-      {transport === 'usb' && !remote && usbCaptureUnsupported && (
+      {(transport === 'usb' || Boolean(target)) && !remote && usbCaptureUnsupported && (
         <DialogNotice tone={DIALOG_TONE.info} testId="usb-capture-windows-only">
           {t('dialog.onboarding.evidence.usbWindowsOnly')}
         </DialogNotice>
@@ -220,7 +220,7 @@ export function EvidencePanel() {
           const f = ev.target.files?.[0]; ev.target.value = ''; if (f) void readData(f);
         }} />
       </label>}
-      {mode && (advanced || !target) && (
+      {mode && (advanced || !canRecordLiveUsb) && (
         <div className="space-y-2">
           {mode === 'network' && <div className="flex flex-wrap items-center gap-2">
             <Button busy={searching} disabled={busy || watching || searching} onClick={() => void discover()}>

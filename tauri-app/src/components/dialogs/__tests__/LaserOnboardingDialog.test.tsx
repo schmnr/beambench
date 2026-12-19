@@ -690,7 +690,7 @@ describe('LaserOnboardingDialog', () => {
     fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
     expect(await screen.findByText('RPT-1234')).toBeTruthy();
     expect(screen.queryByText('local.json')).toBeNull();
-    if (!networkOnly) expect(onboardingService.rememberLaser).toHaveBeenLastCalledWith(serialDiffTriage.fingerprint, expect.anything(), true);
+    if (!networkOnly) expect(onboardingService.rememberLaser).toHaveBeenLastCalledWith(serialDiffTriage.fingerprint, expect.anything(), true, undefined, 'RPT-1234');
   });
 
   it.each(['save', 'submit'])('keeps the %s receipt when local persistence fails', async (action) => {
@@ -979,7 +979,7 @@ describe('LaserOnboardingDialog', () => {
     render(<LaserOnboardingDialog onClose={vi.fn()} />);
     fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
     await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(
-      fingerprint, expect.anything(), true));
+      fingerprint, expect.anything(), true, undefined, 'RPT-1234'));
   });
 
   it('finds a remembered serial port behind another adapter and still requires a matching probe', async () => {
@@ -1115,7 +1115,7 @@ describe('LaserOnboardingDialog', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /reviewed the recording/ }));
     fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
     await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(
-      unknownUsbTriage.fingerprint, expect.anything(), true, request));
+      unknownUsbTriage.fingerprint, expect.anything(), true, request, 'RPT-1234'));
     const report = vi.mocked(feedbackService.submitDiscoveryReport).mock.calls[0][0].description!;
     expect(report).toContain('statusMatches');
     expect(report).toContain('offlineCheck');
@@ -1602,7 +1602,7 @@ describe('Send laser details from galvo setup', () => {
     fireEvent.click(await screen.findByTestId('onboarding-submit-btn'));
     await screen.findByTestId('onboarding-sent-step');
     await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledExactlyOnceWith(
-      fingerprint, details, true,
+      fingerprint, details, true, undefined, 'r-1',
     ));
   });
 
@@ -1642,7 +1642,7 @@ describe('Send laser details from galvo setup', () => {
     expect((screen.getByTestId('onboarding-submit-btn') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Brand and model'), { target: { value: 'My JCZ' } });
     fireEvent.click(screen.getByTestId('onboarding-submit-btn'));
-    await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(jcz, expect.objectContaining({brand_and_model:'My JCZ'}), true));
+    await waitFor(() => expect(onboardingService.rememberLaser).toHaveBeenCalledWith(jcz, expect.objectContaining({brand_and_model:'My JCZ'}), true, undefined, 'r-1'));
     expect(onboardingService.stageGalvoReview).not.toHaveBeenCalled();
   });
 
@@ -1662,7 +1662,7 @@ describe('Send laser details from galvo setup', () => {
     expect(report.notes).toContain('Sources: CO2');
     expect(report.notes).toContain('Motion: galvo');
     expect(JSON.parse(report.description!)).toMatchObject({ setup: 'jcz', problem: 'connection' });
-    expect(onboardingService.rememberLaser).toHaveBeenCalledWith(board, expect.objectContaining({ laser_sources: 'CO2' }), true);
+    expect(onboardingService.rememberLaser).toHaveBeenCalledWith(board, expect.objectContaining({ laser_sources: 'CO2' }), true, undefined, 'r-1');
   });
 
   it('describes a JCZ report without a unique USB match and skips remembering it', async () => {
@@ -1683,5 +1683,42 @@ describe('Send laser details from galvo setup', () => {
     expect((await screen.findByTestId('onboarding-error')).textContent).toContain('Run galvo laser setup first.');
     expect(screen.queryByTestId('onboarding-review-step')).toBeNull();
     expect(screen.queryByTestId('onboarding-scan-before-btn')).toBeNull();
+  });
+
+  it('hides Windows-only USBPcap recording buttons during serial-mode onboarding on Linux', () => {
+    const originalPlatform = navigator.platform;
+    const originalUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64', configurable: true });
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (X11; Linux x86_64)', configurable: true });
+    try {
+      useOnboardingStore.setState({
+        step: 'dossier',
+        advancedCapture: true,
+        triage: {
+          ...serialDiffTriage,
+          diff: {
+            ...serialDiffTriage.diff,
+            usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),
+          },
+        },
+        evidence: { transport: 'serial' },
+      });
+      render(<LaserOnboardingDialog onClose={vi.fn()} />);
+      expect(screen.getByTestId('usb-capture-windows-only')).toBeTruthy();
+      for (const label of [
+        'Record driver data',
+        'Record',
+        'Listen to USB for 30 seconds',
+        'Record normal use for up to 2 minutes',
+        'Record a settings series with app logs',
+        'Record this USB example',
+        'Record this example with app log matching',
+      ]) {
+        expect(screen.queryByRole('button', { name: label }), label).toBeNull();
+      }
+    } finally {
+      Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true });
+      Object.defineProperty(navigator, 'userAgent', { value: originalUserAgent, configurable: true });
+    }
   });
 });

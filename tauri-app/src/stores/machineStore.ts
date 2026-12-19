@@ -384,6 +384,8 @@ interface MachineStoreState {
   startDiscovery: () => Promise<void>;
   cancelDiscovery: () => Promise<void>;
   connectCandidate: (candidateId: string) => Promise<void>;
+  /** Correlation ID for the latest failed discovery connect attempt (used to fetch its exact galvo setup record). */
+  lastConnectRecordId: string | null;
   bootstrapProfileFromCandidate: (candidateId: string, profileName?: string) => Promise<void>;
   /** Show a machine galvo setup just saved and made active. */
   adoptBslMachine: (profile: MachineProfile) => Promise<void>;
@@ -433,6 +435,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   frameSelectedOnly: false,
   frameMode: 'rectangular',
   bslFrame: null,
+  lastConnectRecordId: null,
   framed: null,
   frameNotice: null,
   bslFrameError: null,
@@ -1507,22 +1510,24 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
 
   connectCandidate: async (candidateId) => {
     beginConnectionChange();
-    set({ loading: true, error: null });
+    const recordId = `bsl-connect-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    set({ loading: true, error: null, lastConnectRecordId: null });
     try {
-      const state = await discoveryService.connectCandidate(candidateId);
+      const state = await discoveryService.connectCandidate(candidateId, recordId);
       const candidate = get().discoveryState.candidates.find((item) => item.id === candidateId);
       set({
         sessionState: state,
         connectedPort: candidate?.identity.port_name
           ?? (candidate?.identity.usb_path ? candidate.identity.display_name : null),
         machineCoordinatesValid: false,
+        lastConnectRecordId: null,
         loading: false,
       });
       void get().loadRuntimeCapabilities();
       notifySuccess(i18n.t('notifications.machine.connected_discovered'));
     } catch (e) {
       const msg = String(e);
-      set({ error: msg, loading: false });
+      set({ error: msg, loading: false, lastConnectRecordId: recordId });
       notifyError(msg);
     }
   },

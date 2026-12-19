@@ -478,6 +478,8 @@ export interface BslSetupDraft {
   notices?: BslSetupNotice[];
   /** The catalog facts that matched the files that were read. */
   catalog_facts?: string[];
+  /** Stable identifier of the setup record stored for this read. */
+  record_id?: string | null;
 }
 
 /** Something galvo laser setup says about a laser before its first job. */

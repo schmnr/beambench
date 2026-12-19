@@ -30,4 +30,13 @@ describe('platform helpers', () => {
     expect(isWindowsPlatform({ platform: 'Win32', userAgent: 'Windows NT 10.0' })).toBe(true);
     expect(isUsbCaptureUnsupportedPlatform({ platform: 'Win32', userAgent: 'Windows NT 10.0' })).toBe(false);
   });
+
+  it('does not treat Ubuntu jsdom user agents as Linux desktop browsers', () => {
+    const jsdomNav = {
+      platform: '',
+      userAgent: 'Mozilla/5.0 (linux) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/25.0.0',
+    };
+    expect(isLinuxPlatform(jsdomNav)).toBe(false);
+    expect(isUsbCaptureUnsupportedPlatform(jsdomNav)).toBe(false);
+  });
 });

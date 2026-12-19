@@ -2147,7 +2147,11 @@
         "feature_frame": "Rödljusram",
         "feature_work_light": "LED-arbetsbelysning",
         "need_frame": "Är kommandon för rödljusram och stopp inspelade?",
-        "need_work_light": "Är kommandon för att tända och släcka LED-arbetsbelysningen inspelade?"
+        "need_work_light": "Är kommandon för att tända och släcka LED-arbetsbelysningen inspelade?",
+        "log_rotary": "Roterande tillsats",
+        "log_interlock": "Luck- / skyddsbrytare",
+        "log_camera": "Inbyggd kamera",
+        "log_board_revision": "Kortrevision eller firmwarebeteende"
       },
       "checklist": {
         "mode_label": "Inspelningsläge",

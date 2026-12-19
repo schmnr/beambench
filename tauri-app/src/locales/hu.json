@@ -2147,7 +2147,11 @@
         "feature_frame": "Vörös fény keretezés",
         "feature_work_light": "LED munkalámpa",
         "need_frame": "Rögzítve vannak a vörös fény keretezési és leállítási parancsok?",
-        "need_work_light": "Rögzítve vannak a LED munkalámpa be/kikapcsolási parancsai?"
+        "need_work_light": "Rögzítve vannak a LED munkalámpa be/kikapcsolási parancsai?",
+        "log_rotary": "Forgató egység",
+        "log_interlock": "Ajtó- / fedélkapcsoló",
+        "log_camera": "Beépített kamera",
+        "log_board_revision": "Kártyaverzió vagy firmware működés"
       },
       "checklist": {
         "mode_label": "Rögzítési mód",

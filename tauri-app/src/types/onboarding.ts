@@ -129,6 +129,7 @@ export interface RememberedLaser {
   brand_and_model: string;
   first_seen: string;
   last_report_sent?: string | null;
+  last_report_id?: string | null;
   dismissed_notice_version?: string | null;
   wave_done: number;
   recordings_sent: string[];

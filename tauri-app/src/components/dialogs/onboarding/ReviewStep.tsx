@@ -159,8 +159,11 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
       const fingerprint = fingerprintOverride ?? triage?.fingerprint;
       if (fingerprint) {
         try {
+          const reportId = action === 'submit' && 'reportId' in receipt ? receipt.reportId : undefined;
           if (action === 'submit' && hasTrace && completed && evidence.recordingId) {
-            await onboardingService.rememberLaser(fingerprint, dossier, true, evidence.recordingId);
+            await onboardingService.rememberLaser(fingerprint, dossier, true, evidence.recordingId, reportId);
+          } else if (reportId) {
+            await onboardingService.rememberLaser(fingerprint, dossier, true, undefined, reportId);
           } else {
             await onboardingService.rememberLaser(fingerprint, dossier, action === 'submit');
           }

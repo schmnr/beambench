@@ -2147,7 +2147,11 @@
         "feature_frame": "Roodlicht-kader",
         "feature_work_light": "LED-werklamp",
         "need_frame": "Zijn de opdrachten voor roodlicht-kader en stoppen opgenomen?",
-        "need_work_light": "Zijn de aan/uit-opdrachten voor de LED-werklamp opgenomen?"
+        "need_work_light": "Zijn de aan/uit-opdrachten voor de LED-werklamp opgenomen?",
+        "log_rotary": "Rotatie-opzetstuk",
+        "log_interlock": "Deur- / kapvergrendeling",
+        "log_camera": "Ingebouwde camera",
+        "log_board_revision": "Kaartrevisie of firmwaregedrag"
       },
       "checklist": {
         "mode_label": "Opnamemodus",

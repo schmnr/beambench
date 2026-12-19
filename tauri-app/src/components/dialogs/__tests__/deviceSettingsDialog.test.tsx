@@ -2697,4 +2697,88 @@ describe('DeviceSettingsDialog', () => {
     );
     expect(screen.queryByTestId('galvo-first-use-warning')).toBeNull();
   });
+
+  it('auto-populates previous report ID only when a unique remembered laser matches the profile name', async () => {
+    const profile = makeProfile({ name: 'ACMER PM 30W', firmware_type: 'bsl', galvo: { field_width_mm: 110, field_height_mm: 110, sources: [] } as never });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected' });
+    mockInvoke.mockImplementation(async (command) => {
+      if (command === 'get_machine_profiles') return [profile];
+      if (command === 'onboarding_list_lasers') {
+        return [
+          {
+            id: 'laser-pm30',
+            fingerprint: { key: 'usb:04b4:1004', transport: 'raw_usb', vendor_id: 0x04b4, product_id: 0x1004, generic_bridge: false },
+            brand_and_model: 'ACMER PM 30W',
+            first_seen: '2026-01-01T00:00:00Z',
+            last_report_sent: '2026-01-01T00:00:00Z',
+            last_report_id: 'r-acmer-30w',
+            wave_done: 0,
+            recordings_sent: [],
+            steps_passed: [],
+          },
+          {
+            id: 'laser-pm50',
+            fingerprint: { key: 'usb:04b4:1004', transport: 'raw_usb', vendor_id: 0x04b4, product_id: 0x1004, generic_bridge: false },
+            brand_and_model: 'ACMER PM 50W',
+            first_seen: '2026-01-02T00:00:00Z',
+            last_report_sent: '2026-01-02T00:00:00Z',
+            last_report_id: 'r-acmer-50w',
+            wave_done: 0,
+            recordings_sent: [],
+            steps_passed: [],
+          },
+        ];
+      }
+      return [];
+    });
+
+    render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} /></OnboardingHost>);
+    fireEvent.click(screen.getByTestId('tab-profiles'));
+    fireEvent.click(await screen.findByTestId('profiles-record-feature'));
+    expect(await screen.findByTestId('laser-onboarding-dialog')).toBeTruthy();
+    await waitFor(() => expect(useOnboardingStore.getState().evidence.previous).toBe('r-acmer-30w'));
+    expect(useOnboardingStore.getState().captureMode).toBe('followup');
+  });
+
+  it('fetches the exact connect attempt record_id on failed BSL connect', async () => {
+    const galvoSetupArgs: unknown[] = [];
+    mockInvoke.mockImplementation(async (cmd, args) => {
+      if (cmd === 'onboarding_galvo_setup') {
+        galvoSetupArgs.push(args);
+        return {
+          record_id: args?.recordId ?? null,
+          fingerprint: null,
+          shape: null,
+          findings: ['step: connecting to the laser'],
+          outcome: 'failed: [bsl_status_timeout] timed out',
+        };
+      }
+      return null;
+    });
+    const connectCandidate = vi.fn().mockImplementation(async () => {
+      useMachineStore.setState({
+        error: '[bsl_status_timeout] timed out',
+        lastConnectRecordId: 'bsl-connect-exact-attempt',
+      });
+    });
+    useMachineStore.setState({
+      loading: false,
+      error: null,
+      lastConnectRecordId: null,
+      connectCandidate,
+      refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+      discoveryState: {
+        phase: 'completed', status_text: '', started_at: null, completed_at: null,
+        scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 1,
+        candidates: [bslCandidate('acmer-board', 'test / 3.2')],
+      },
+    });
+    render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} /></OnboardingHost>);
+    fireEvent.click(screen.getByTestId('tab-discovery'));
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    });
+    await screen.findByTestId('bsl-connect-escalation');
+    expect(galvoSetupArgs).toEqual([{ recordId: 'bsl-connect-exact-attempt' }]);
+  });
 });

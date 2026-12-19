@@ -2147,7 +2147,11 @@
         "feature_frame": "Rotlicht-Rahmen",
         "feature_work_light": "LED-Arbeitslicht",
         "need_frame": "Sind Befehle für Rotlicht-Rahmen und Stopp aufgezeichnet?",
-        "need_work_light": "Sind Ein-/Aus-Befehle für das LED-Arbeitslicht aufgezeichnet?"
+        "need_work_light": "Sind Ein-/Aus-Befehle für das LED-Arbeitslicht aufgezeichnet?",
+        "log_rotary": "Drehachse",
+        "log_interlock": "Tür- / Deckel-Interlock",
+        "log_camera": "Integrierte Kamera",
+        "log_board_revision": "Platinenrevision oder Firmware-Verhalten"
       },
       "checklist": {
         "mode_label": "Aufnahmemodus",

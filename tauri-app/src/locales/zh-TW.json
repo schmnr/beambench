@@ -2147,7 +2147,11 @@
         "feature_frame": "紅光邊框預覽",
         "feature_work_light": "LED 照明燈",
         "need_frame": "是否已錄製紅光邊框與停止命令？",
-        "need_work_light": "是否已錄製 LED 照明燈開關命令？"
+        "need_work_light": "是否已錄製 LED 照明燈開關命令？",
+        "log_rotary": "旋轉軸配件",
+        "log_interlock": "門禁 / 上蓋聯鎖",
+        "log_camera": "內建相機",
+        "log_board_revision": "控制板版本或韌體行為"
       },
       "checklist": {
         "mode_label": "錄製模式",

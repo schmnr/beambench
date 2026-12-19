@@ -2868,6 +2868,7 @@ fn finish_laserpecker_network_connection_attempt(
 fn connect_from_candidate(
     ctx: &ServiceContext,
     candidate_id: &str,
+    record_id: Option<&str>,
 ) -> ServiceResult<(MachineSessionHandle, Option<u32>)> {
     let candidate = discovery::find_candidate(ctx, candidate_id)?;
 
@@ -2907,7 +2908,12 @@ fn connect_from_candidate(
                         error_code,
                         Some(error.clone()),
                     );
-                    super::bsl_setup::record_connect_failure(ctx, Some(&path), &error);
+                    let _ = super::bsl_setup::record_connect_failure_with_id(
+                        ctx,
+                        Some(&path),
+                        &error,
+                        record_id,
+                    );
                     ServiceError::machine(error)
                 })?;
             apply_active_profile(ctx, &mut session);
@@ -4765,6 +4771,14 @@ pub fn connect_machine(
     ctx: &ServiceContext,
     input: ConnectMachineInput,
 ) -> ServiceResult<SessionState> {
+    connect_machine_with_record_id(ctx, input, None)
+}
+
+pub fn connect_machine_with_record_id(
+    ctx: &ServiceContext,
+    input: ConnectMachineInput,
+    record_id: Option<&str>,
+) -> ServiceResult<SessionState> {
     let _connection_gate = ctx
         .controller_connection_gate
         .lock()
@@ -4804,7 +4818,8 @@ pub fn connect_machine(
         }
         MachineConnectionTarget::DiscoveryCandidate { candidate_id } => {
             let candidate = discovery::find_candidate(ctx, &candidate_id)?;
-            let (session, baud_rate_for_profile) = connect_from_candidate(ctx, &candidate_id)?;
+            let (session, baud_rate_for_profile) =
+                connect_from_candidate(ctx, &candidate_id, record_id)?;
             (
                 session,
                 json!({

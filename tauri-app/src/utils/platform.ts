@@ -11,7 +11,7 @@ export function isNativeMenuActive(): boolean {
 export function isLinuxPlatform(navigatorLike: Pick<Navigator, 'platform' | 'userAgent'> = navigator): boolean {
   const platform = navigatorLike.platform.toLowerCase();
   const userAgent = navigatorLike.userAgent.toLowerCase();
-  return platform.includes('linux') || userAgent.includes('linux');
+  return platform.includes('linux') || (userAgent.includes('linux') && !userAgent.includes('jsdom'));
 }
 
 export function isWindowsPlatform(navigatorLike: Pick<Navigator, 'platform' | 'userAgent'> = navigator): boolean {
