@@ -1101,14 +1101,46 @@ pub fn remember_galvo_laser(
     _ctx: &ServiceContext,
     shape: &BslSetupShape,
 ) -> ServiceResult<RememberedLaser> {
+    let signature = shape.signature();
     let fingerprint = LaserFingerprint {
         key: BSL_BOARD_KEY.to_owned(),
         transport: FingerprintTransport::RawUsb,
         vendor_id: Some(0x04b4),
         product_id: Some(0x1004),
         generic_bridge: false,
-        reply_signature: Some(shape.signature()),
+        reply_signature: Some(signature.clone()),
     };
+    // When multiple distinct named lasers already share this exact board
+    // signature (e.g. ACMER PM 30W and PM 50W), an unnamed setup read cannot
+    // tell which one is plugged in; do not persist an orphaned third unnamed
+    // entry that would emit duplicate support notifications. Subsequent named
+    // saves or follow-up reports still match or create the right named entry.
+    let existing = persist::load_onboarding_lasers();
+    let named_matches = existing
+        .iter()
+        .filter(|laser| {
+            laser.fingerprint.key == BSL_BOARD_KEY
+                && !laser.brand_and_model.trim().is_empty()
+                && signature_of(&laser.fingerprint)
+                    .is_some_and(|old| old == signature || signatures_agree(old, &signature))
+        })
+        .count();
+    if named_matches >= 2 {
+        return Ok(RememberedLaser {
+            id: Uuid::new_v4().to_string(),
+            fingerprint,
+            brand_and_model: String::new(),
+            first_seen: Utc::now().to_rfc3339(),
+            last_report_sent: None,
+            last_report_id: None,
+            dismissed_notice_version: None,
+            wave_done: 0,
+            recordings_sent: Vec::new(),
+            steps_passed: Vec::new(),
+            galvo_shape: Some(shape.clone()),
+            galvo_facts_seen: Vec::new(),
+        });
+    }
     remember(fingerprint, "", false, None, Some(shape.clone()))
 }
 
@@ -4421,5 +4453,67 @@ mod tests {
             galvo_setup_record_by_id(&ctx, Some("attempt-missing")).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn rereading_shared_signature_and_submitting_followup_never_creates_unnamed_third_entry() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let shape = galvo_shape(Some("SEA-LASER"));
+        let fp = LaserFingerprint {
+            key: BSL_BOARD_KEY.to_owned(),
+            transport: FingerprintTransport::RawUsb,
+            vendor_id: Some(0x04b4),
+            product_id: Some(0x1004),
+            generic_bridge: false,
+            reply_signature: Some(shape.signature()),
+        };
+
+        // Remember two distinct models sharing the exact same board signature.
+        let pm30 = remember_laser_with_report(
+            &ctx,
+            fp.clone(),
+            &sample_dossier("ACMER PM 30W"),
+            true,
+            Some("r-pm30"),
+        )
+        .unwrap();
+        let pm50 = remember_laser_with_report(
+            &ctx,
+            fp,
+            &sample_dossier("ACMER PM 50W"),
+            true,
+            Some("r-pm50"),
+        )
+        .unwrap();
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 2);
+
+        // Reading one of them again must return a fingerprint without persisting an unnamed 3rd entry.
+        let reread = remember_galvo_laser(&ctx, &shape).unwrap();
+        assert_eq!(
+            reread.fingerprint.reply_signature.as_deref(),
+            Some(shape.signature().as_str())
+        );
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 2);
+
+        // Submitting a follow-up for ACMER PM 30W updates PM 30W in place and leaves only the 2 named entries.
+        let updated = remember_laser_with_report(
+            &ctx,
+            reread.fingerprint,
+            &sample_dossier("ACMER PM 30W"),
+            true,
+            Some("r-pm30-followup"),
+        )
+        .unwrap();
+        assert_eq!(updated.id, pm30.id);
+        let lasers = list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(lasers.len(), 2);
+        assert!(lasers.iter().all(|l| !l.brand_and_model.trim().is_empty()));
+        assert!(lasers.iter().any(|l| l.id == pm30.id
+            && l.brand_and_model == "ACMER PM 30W"
+            && l.last_report_id.as_deref() == Some("r-pm30-followup")));
+        assert!(lasers.iter().any(|l| l.id == pm50.id
+            && l.brand_and_model == "ACMER PM 50W"
+            && l.last_report_id.as_deref() == Some("r-pm50")));
     }
 }
