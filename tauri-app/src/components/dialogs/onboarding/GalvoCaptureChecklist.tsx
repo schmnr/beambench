@@ -105,12 +105,19 @@ export function GalvoCaptureChecklist() {
     evidence.configuration?.length,
   );
 
-  const frameSession = sessions.find((s) => s.observed === 'frame' || s.observed === 'preview');
+  const frameMatches = sessions.filter((s) => s.observed === 'frame' || s.observed === 'preview');
+  const frameSession =
+    [...frameMatches].reverse().find((s) => hasDuplex(s.trace)) ??
+    frameMatches[frameMatches.length - 1];
   const step3Recorded = hasDuplex(frameSession?.trace);
 
-  const sweepSession = sessions.find(
+  const sweepMatches = sessions.filter(
     (s) => s.observed === 'parameters' || (s.observed === 'unspecified' && hasDataPipeTraffic(s.trace)),
   );
+  const sweepSession =
+    [...sweepMatches].reverse().find((s) => hasDuplex(s.trace) && hasDataPipeTraffic(s.trace)) ??
+    [...sweepMatches].reverse().find((s) => hasDuplex(s.trace)) ??
+    sweepMatches[sweepMatches.length - 1];
   const step4Recorded = hasDuplex(sweepSession?.trace);
   const step4HasDataPipe = hasDataPipeTraffic(sweepSession?.trace);
 

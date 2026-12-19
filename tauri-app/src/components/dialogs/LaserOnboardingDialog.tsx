@@ -63,7 +63,9 @@ export function OnboardingHost({ children }: { children: ReactNode }) {
         });
       }
       if (options?.mode) store.setCaptureMode(options.mode);
-      if (options?.previousReportId) store.updateEvidence({ previous: options.previousReportId });
+      if (options && 'previousReportId' in options) {
+        store.updateEvidence({ previous: options.previousReportId });
+      }
     }
     setRequest((current) => current ?? { setup, notice });
   };

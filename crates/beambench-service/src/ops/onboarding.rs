@@ -1113,25 +1113,113 @@ pub fn remember_galvo_laser(
 }
 
 /// Give the remembered galvo laser with `signature` the name it was saved
-/// with. An empty name, or no such laser, changes nothing.
+/// with. An empty name, or no such laser, changes nothing. Never overwrites a
+/// differently-named remembered laser or carries its report history onto a
+/// second laser sharing the same board signature.
 pub fn name_galvo_laser(_ctx: &ServiceContext, signature: &str, name: &str) -> ServiceResult<()> {
     let name = name.trim();
     if name.is_empty() {
         return Ok(());
     }
     let mut lasers = persist::load_onboarding_lasers();
-    let Some(laser) = galvo_laser_at(&lasers, signature).map(|index| &mut lasers[index]) else {
+    let matches_sig = |laser: &RememberedLaser| {
+        laser.fingerprint.key == BSL_BOARD_KEY
+            && signature_of(&laser.fingerprint)
+                .is_some_and(|old| old == signature || signatures_agree(old, signature))
+    };
+
+    // 1. Already remembered under this same model name and signature: keep in place.
+    if let Some(existing) = lasers
+        .iter_mut()
+        .find(|laser| matches_sig(laser) && laser.brand_and_model.trim().eq_ignore_ascii_case(name))
+    {
+        name.clone_into(&mut existing.brand_and_model);
+        return persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence);
+    }
+
+    // 2. An unnamed setup read matching this signature: name it in place.
+    if let Some(index) = only_one(
+        lasers
+            .iter()
+            .enumerate()
+            .filter(|(_, laser)| matches_sig(laser) && laser.brand_and_model.trim().is_empty()),
+    )
+    .map(|(index, _)| index)
+    {
+        name.clone_into(&mut lasers[index].brand_and_model);
+        return persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence);
+    }
+
+    // 3. Another named laser already holds this signature (e.g. PM 30W vs PM 50W):
+    // leave the existing laser and its report history untouched, and create a
+    // clean remembered entry for this newly saved laser.
+    let template = lasers
+        .iter()
+        .find(|laser| {
+            laser.fingerprint.key == BSL_BOARD_KEY
+                && signature_of(&laser.fingerprint) == Some(signature)
+        })
+        .or_else(|| lasers.iter().find(|laser| matches_sig(laser)))
+        .cloned();
+    let Some(template) = template else {
         return Ok(());
     };
-    name.clone_into(&mut laser.brand_and_model);
+    let mut fingerprint = template.fingerprint;
+    if fingerprint
+        .reply_signature
+        .as_deref()
+        .is_none_or(board_unknown)
+        && !board_unknown(signature)
+    {
+        fingerprint.reply_signature = Some(signature.to_owned());
+    }
+    lasers.push(RememberedLaser {
+        id: Uuid::new_v4().to_string(),
+        fingerprint,
+        brand_and_model: name.to_owned(),
+        first_seen: Utc::now().to_rfc3339(),
+        last_report_sent: None,
+        last_report_id: None,
+        dismissed_notice_version: None,
+        wave_done: 0,
+        recordings_sent: Vec::new(),
+        steps_passed: Vec::new(),
+        galvo_shape: template.galvo_shape,
+        galvo_facts_seen: Vec::new(),
+    });
     persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence)
 }
 
 /// Galvo setup has just run with these catalog facts, so a later catalog
 /// that carries them again is not news for this laser.
 pub fn galvo_setup_ran(signature: &str, facts: &[String]) -> ServiceResult<()> {
+    galvo_setup_ran_for_name(signature, "", facts)
+}
+
+/// Record the catalog facts a named galvo setup save ran with, targeting only
+/// the matching `(signature, name)` laser when `name` is non-empty so another
+/// model sharing the same board signature is never touched.
+pub fn galvo_setup_ran_for_name(
+    signature: &str,
+    name: &str,
+    facts: &[String],
+) -> ServiceResult<()> {
     let mut lasers = persist::load_onboarding_lasers();
-    let Some(laser) = galvo_laser_at(&lasers, signature).map(|index| &mut lasers[index]) else {
+    let trimmed = name.trim();
+    let index = if trimmed.is_empty() {
+        galvo_laser_at(&lasers, signature)
+    } else {
+        lasers
+            .iter()
+            .position(|laser| {
+                laser.fingerprint.key == BSL_BOARD_KEY
+                    && laser.brand_and_model.trim().eq_ignore_ascii_case(trimmed)
+                    && signature_of(&laser.fingerprint)
+                        .is_some_and(|old| old == signature || signatures_agree(old, signature))
+            })
+            .or_else(|| galvo_laser_at(&lasers, signature))
+    };
+    let Some(laser) = index.map(|index| &mut lasers[index]) else {
         return Ok(());
     };
     laser.galvo_facts_seen = facts.to_vec();

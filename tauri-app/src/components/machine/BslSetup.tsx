@@ -71,17 +71,22 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
   // Galvo setup uses what is known about lasers: look for newer facts.
   useEffect(() => { refreshLaserCatalog(); }, []);
 
+  const readSeq = useRef(0);
   const makeRecordId = () => `bsl-setup-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
-  async function checkSendable(recordId?: string) {
+  async function checkSendable(recordId: string | undefined, seq: number) {
     try {
-      setSendable(await onboardingService.galvoSetup(recordId));
+      const record = await onboardingService.galvoSetup(recordId);
+      if (readSeq.current === seq) {
+        setSendable(record);
+      }
     } catch {
       // Nothing to offer: the read itself already said what went wrong.
     }
   }
 
   async function read(dir: string) {
+    const seq = ++readSeq.current;
     setBusy('read');
     setDraft(null);
     setSendable(null);
@@ -91,14 +96,18 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
     let recordId: string | undefined = attemptId;
     try {
       const result = await machineService.inspectBslImport(dir, attemptId);
+      if (readSeq.current !== seq) return;
       recordId = result.record_id ?? attemptId;
       setDraft(result);
     } catch (e) {
+      if (readSeq.current !== seq) return;
       setError(failure(e));
       setReadFailed(true);
     } finally {
-      setBusy(null);
-      void checkSendable(recordId);
+      if (readSeq.current === seq) {
+        setBusy(null);
+        void checkSendable(recordId, seq);
+      }
     }
   }
 
@@ -113,6 +122,7 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
   }
 
   async function readLaser() {
+    const seq = ++readSeq.current;
     setBusy('read');
     setDraft(null);
     setSendable(null);
@@ -122,25 +132,30 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
     let recordId: string | undefined = attemptId;
     try {
       const result = await machineService.readBslFromBoard(usbPath, attemptId);
+      if (readSeq.current !== seq) return;
       recordId = result.record_id ?? attemptId;
       setDraft(result);
     } catch (e) {
+      if (readSeq.current !== seq) return;
       setError(failure(e));
       setReadFailed(true);
     } finally {
-      setBusy(null);
-      void checkSendable(recordId);
+      if (readSeq.current === seq) {
+        setBusy(null);
+        void checkSendable(recordId, seq);
+      }
     }
   }
 
   useEffect(() => {
+    const seq = ++readSeq.current;
     let current = true;
     let tried = false;
     let recordId: string | undefined;
     void (async () => {
       try {
         const candidates = await machineService.discoverBslSetup();
-        if (!current) return;
+        if (!current || readSeq.current !== seq) return;
         setFound(candidates);
         // Saved settings on this computer may be another laser's, such as a
         // Gweike G3's: a laser known not to be a Gweike G3 is read itself.
@@ -153,7 +168,7 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
           recordId = attemptId;
           const read = await machineService.inspectBslImport(candidates.parameter_roots[0].dir, attemptId);
           recordId = read.record_id ?? attemptId;
-          if (current) setDraft(read);
+          if (current && readSeq.current === seq) setDraft(read);
         } else if ((notBsl || candidates.parameter_roots.length === 0) && candidates.board_read_supported) {
           // No saved settings to choose from: read the laser itself.
           setBusy('read');
@@ -162,17 +177,20 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
           recordId = attemptId;
           const read = await machineService.readBslFromBoard(usbPath, attemptId);
           recordId = read.record_id ?? attemptId;
-          if (current) setDraft(read);
+          if (current && readSeq.current === seq) setDraft(read);
         }
       } catch (e) {
         // Only reading can fail once the search has answered.
-        if (current) { setError(failure(e)); setReadFailed(true); }
+        if (current && readSeq.current === seq) { setError(failure(e)); setReadFailed(true); }
       } finally {
-        if (current) setBusy(null);
-        if (current && tried) void checkSendable(recordId);
+        if (current && readSeq.current === seq) setBusy(null);
+        if (current && tried && readSeq.current === seq) void checkSendable(recordId, seq);
       }
     })();
-    return () => { current = false; };
+    return () => {
+      current = false;
+      readSeq.current += 1;
+    };
   }, [usbPath]);
 
   async function chooseSettings() {

@@ -1848,6 +1848,8 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
     key: string;
     sendable: GalvoSetupRecord | null;
   } | null>(null);
+  const bslConnectSeqRef = useRef(0);
+  useEffect(() => () => { bslConnectSeqRef.current += 1; }, []);
   const onboarding = useOnboardingHost();
   const windowsCaptureUnavailable = isUsbCaptureUnsupportedPlatform();
   const boardKey = (candidate: DiscoveryCandidate) => candidate.identity.usb_path || candidate.id;
@@ -1866,9 +1868,11 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
   };
 
   const connectDiscoveryCandidate = async (candidate: DiscoveryCandidate) => {
+    const seq = ++bslConnectSeqRef.current;
     const key = boardKey(candidate);
     if (isBslUsbCandidate(candidate)) setBslConnectFailure(null);
     await connectCandidate(candidate.id);
+    if (bslConnectSeqRef.current !== seq) return;
     if (!isBslUsbCandidate(candidate)) return;
     const { error: connectError, lastConnectRecordId } = useMachineStore.getState();
     if (!connectError) {
@@ -1879,6 +1883,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
       onboardingService.galvoSetup?.(lastConnectRecordId ?? undefined).catch(() => null)
       ?? Promise.resolve(null)
     );
+    if (bslConnectSeqRef.current !== seq) return;
     setBslConnectFailure({ key, sendable });
   };
 
@@ -2412,12 +2417,12 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
     }
     void onboardingService.listLasers()
       .then((lasers) => {
-        const matches = lasers.filter(
-          (laser) =>
-            laser.brand_and_model.trim().toLowerCase() === targetName &&
-            Boolean(laser.last_report_id?.trim()),
+        const sameName = lasers.filter(
+          (laser) => laser.brand_and_model.trim().toLowerCase() === targetName,
         );
-        launch(matches.length === 1 ? matches[0].last_report_id?.trim() || undefined : undefined);
+        const uniqueReportId =
+          sameName.length === 1 ? sameName[0].last_report_id?.trim() || undefined : undefined;
+        launch(uniqueReportId);
       })
       .catch(() => {
         launch();

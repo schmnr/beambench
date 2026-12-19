@@ -141,6 +141,23 @@ export function accessoryKeys(diff: HardwareDiff): string[] {
   return keys;
 }
 
+function isAccessoryItemKey(rawDiff: HardwareDiff | null, itemKey: string): boolean {
+  if (!rawDiff) return false;
+  if (itemKey.startsWith('camera:')) return true;
+  const usb = rawDiff.usb_devices.find((d) => usbDeviceItemKey(d) === itemKey);
+  if (!usb) return false;
+  // Hub (9), Video/Camera (14), Audio (1), HID (3), or composite accessory interfaces.
+  if ([1, 3, 9, 14].includes(usb.device_class)) return true;
+  if (
+    [0, 239].includes(usb.device_class) &&
+    usb.interfaces.length > 0 &&
+    usb.interfaces.every((i) => [1, 3, 9, 14].includes(i.class))
+  ) {
+    return true;
+  }
+  return false;
+}
+
 // A controller can tell us how the machine moves, but not which source is fitted.
 // Keep the hint separate so a new device selection drops it and the user can correct it.
 function reportDossier({ dossier, triage, motionEdited }: OnboardingStoreState): OnboardingDossierInput {
@@ -294,11 +311,18 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
         : [...current, itemKey];
       await run(
         async () => {
+          const prevKey = get().triage?.fingerprint?.key;
           const triage = await onboardingService.setExcludedDevices(next);
           const ev = get().evidence;
+          const nextKey = triage.fingerprint?.key;
+          const keepPrevious =
+            Boolean(ev.previous) &&
+            (isAccessoryItemKey(get().rawDiff, itemKey) ||
+              (Boolean(prevKey) && prevKey === nextKey));
           const kept = {
             ...(ev.captureMode ? { captureMode: ev.captureMode } : {}),
             ...(ev.followupFeatures?.length ? { followupFeatures: ev.followupFeatures } : {}),
+            ...(keepPrevious ? { previous: ev.previous } : {}),
           };
           return {
             evidence: triage.tier === 'unknown_protocol' && !triage.matched_adapter ? { ...kept, unknown: true } : kept,

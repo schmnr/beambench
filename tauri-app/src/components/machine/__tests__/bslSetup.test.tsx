@@ -616,3 +616,42 @@ it('states upfront that Windows is required for recording when a BSL board read 
     Object.defineProperty(navigator, 'userAgent', { value: originalUserAgent, configurable: true });
   }
 });
+
+it('ignores a delayed galvoSetup lookup from an earlier setup attempt', async () => {
+  vi.mocked(machineService.discoverBslSetup).mockResolvedValue({ ...nothing, board_read_supported: true });
+  vi.mocked(machineService.readBslFromBoard)
+    .mockRejectedValueOnce(new Error('[bsl_status_timeout] first timeout'))
+    .mockRejectedValueOnce(new Error('[bsl_unexpected_reply] second reply'));
+
+  let resolveFirst!: (value: unknown) => void;
+  galvoSetup
+    .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+    .mockResolvedValueOnce({
+      record_id: 'rec-second',
+      fingerprint: null,
+      shape: null,
+      findings: ['step: second'],
+      outcome: 'failed: second reply',
+    });
+
+  render(<BslSetup onClose={onClose} presetName="ACMER PM" />);
+  const retryBtn = await screen.findByRole('button', { name: 'Read from the laser' });
+  fireEvent.click(retryBtn);
+
+  const sendBtn = await screen.findByRole('button', { name: 'Send laser details' });
+
+  // Now the delayed first lookup resolves — it must NOT overwrite rec-second.
+  resolveFirst({
+    record_id: 'rec-first-stale',
+    fingerprint: null,
+    shape: null,
+    findings: ['step: first'],
+    outcome: 'failed: first timeout',
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+
+  fireEvent.click(sendBtn);
+  expect(openReview).toHaveBeenCalledTimes(1);
+  expect(openReview).toHaveBeenCalledWith(expect.anything(), null, 'rec-second');
+});

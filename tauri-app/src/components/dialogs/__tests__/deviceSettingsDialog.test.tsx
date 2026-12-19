@@ -2738,6 +2738,8 @@ describe('DeviceSettingsDialog', () => {
     expect(await screen.findByTestId('laser-onboarding-dialog')).toBeTruthy();
     await waitFor(() => expect(useOnboardingStore.getState().evidence.previous).toBe('r-acmer-30w'));
     expect(useOnboardingStore.getState().captureMode).toBe('followup');
+    cleanup();
+    useOnboardingStore.getState().reset();
   });
 
   it('fetches the exact connect attempt record_id on failed BSL connect', async () => {
@@ -2780,5 +2782,51 @@ describe('DeviceSettingsDialog', () => {
     });
     await screen.findByTestId('bsl-connect-escalation');
     expect(galvoSetupArgs).toEqual([{ recordId: 'bsl-connect-exact-attempt' }]);
+  });
+
+  it('does not auto-populate previous report ID when two remembered lasers share the same name even if only one has a report', async () => {
+    const profile = makeProfile({
+      name: 'ACMER PM 30W',
+      firmware_type: 'bsl',
+      galvo: { field_width_mm: 110, field_height_mm: 110, sources: [] } as never,
+    });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected' });
+    mockInvoke.mockImplementation(async (command) => {
+      if (command === 'get_machine_profiles') return [profile];
+      if (command === 'onboarding_list_lasers') {
+        return [
+          {
+            id: 'laser-a',
+            fingerprint: { key: 'usb:04b4:1004', transport: 'raw_usb', vendor_id: 0x04b4, product_id: 0x1004, generic_bridge: false },
+            brand_and_model: 'ACMER PM 30W',
+            first_seen: '2026-01-01T00:00:00Z',
+            last_report_sent: '2026-01-01T00:00:00Z',
+            last_report_id: 'r-laser-a',
+            wave_done: 0,
+            recordings_sent: [],
+            steps_passed: [],
+          },
+          {
+            id: 'laser-b',
+            fingerprint: { key: 'usb:04b4:1004', transport: 'raw_usb', vendor_id: 0x04b4, product_id: 0x1004, generic_bridge: false },
+            brand_and_model: 'ACMER PM 30W',
+            first_seen: '2026-01-02T00:00:00Z',
+            last_report_sent: null,
+            last_report_id: null,
+            wave_done: 0,
+            recordings_sent: [],
+            steps_passed: [],
+          },
+        ];
+      }
+      return [];
+    });
+
+    render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} /></OnboardingHost>);
+    fireEvent.click(screen.getByTestId('tab-profiles'));
+    fireEvent.click(await screen.findByTestId('profiles-record-feature'));
+    expect(await screen.findByTestId('laser-onboarding-dialog')).toBeTruthy();
+    expect(useOnboardingStore.getState().captureMode).toBe('followup');
+    expect(useOnboardingStore.getState().evidence.previous).toBeUndefined();
   });
 });

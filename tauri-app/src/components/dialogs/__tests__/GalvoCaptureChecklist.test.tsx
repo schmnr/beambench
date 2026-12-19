@@ -17,6 +17,7 @@ vi.mock('../../../services/onboardingService', () => ({
   onboardingService: {
     captureBaseline: vi.fn().mockResolvedValue(1),
     captureAttached: vi.fn(),
+    setExcludedDevices: vi.fn(),
     clearSession: vi.fn().mockResolvedValue(undefined),
     stageDossier: vi.fn().mockResolvedValue(undefined),
     refreshLaserCatalog: vi.fn().mockResolvedValue({ status: 'unchanged' }),
@@ -299,5 +300,119 @@ describe('GalvoCaptureChecklist and two-mode onboarding', () => {
 
     await useOnboardingStore.getState().captureAttached();
     expect(useOnboardingStore.getState().evidence.previous).toBe('r-prev-9999');
+  });
+
+  it('preserves previous report ID when excluding a camera or USB hub accessory during scanning', async () => {
+    const hub = {
+      vendor_id: 0x05e3,
+      product_id: 0x0610,
+      device_class: 9,
+      device_subclass: 0,
+      device_protocol: 0,
+      manufacturer: 'Generic',
+      product: 'USB Hub',
+      interfaces: [{ number: 0, class: 9, subclass: 0, protocol: 0 }],
+      bus_id: '1',
+      port_numbers: [2],
+    };
+    const camera = { display_name: 'Laser Cam', backend_kind: 'avfoundation' };
+    const diffWithAccessories = {
+      ...bslSingleUsbTriage.diff,
+      usb_devices: [...bslSingleUsbTriage.diff.usb_devices, hub],
+      cameras: [camera],
+    };
+    vi.mocked(onboardingService.setExcludedDevices)
+      .mockResolvedValueOnce({ ...bslSingleUsbTriage, diff: { ...diffWithAccessories, cameras: [] } })
+      .mockResolvedValueOnce(bslSingleUsbTriage);
+
+    useOnboardingStore.setState({
+      step: 'found',
+      captureMode: 'followup',
+      rawDiff: diffWithAccessories,
+      triage: { ...bslSingleUsbTriage, diff: diffWithAccessories },
+      evidence: { captureMode: 'followup', previous: 'r-keep-prev' },
+    });
+
+    await useOnboardingStore.getState().toggleItemIncluded('camera:avfoundation:Laser Cam:0');
+    expect(useOnboardingStore.getState().evidence.previous).toBe('r-keep-prev');
+
+    await useOnboardingStore.getState().toggleItemIncluded('usb:1:2:05e3:0610');
+    expect(useOnboardingStore.getState().evidence.previous).toBe('r-keep-prev');
+  });
+
+  it('shows USB traffic recorded after a successful retry following an incomplete first attempt', () => {
+    useOnboardingStore.setState({
+      step: 'dossier',
+      triage: bslSingleUsbTriage,
+      dossier: {
+        ...useOnboardingStore.getState().dossier,
+        brand_and_model: 'ACMER PM 30W',
+        motion_kind: 'galvo',
+      },
+      evidence: {
+        sessions: [
+          {
+            source: 'usb',
+            observed: 'frame',
+            trace: {
+              count: 1,
+              inbound: 0,
+              elapsed: 500,
+              bytes: 32,
+              samples: [],
+              frames: [{ direction: 'out', us: 0, endpoint: 0x06, hex: 'feff0014' }],
+            },
+          },
+          {
+            source: 'usb',
+            observed: 'frame',
+            trace: {
+              count: 2,
+              inbound: 1,
+              elapsed: 500,
+              bytes: 64,
+              samples: [],
+              frames: [
+                { direction: 'out', us: 0, endpoint: 0x06, hex: 'feff0014' },
+                { direction: 'in', us: 250, endpoint: 0x88, hex: 'feff0028' },
+              ],
+            },
+          },
+          {
+            source: 'usb',
+            observed: 'parameters',
+            trace: {
+              count: 1,
+              inbound: 0,
+              elapsed: 500,
+              bytes: 32,
+              samples: [],
+              frames: [{ direction: 'out', us: 0, endpoint: 0x02, hex: '01020304' }],
+            },
+          },
+          {
+            source: 'usb',
+            observed: 'parameters',
+            trace: {
+              count: 2,
+              inbound: 1,
+              elapsed: 800,
+              bytes: 96,
+              dataOut: 1,
+              dataIn: 1,
+              samples: [],
+              frames: [
+                { direction: 'out', us: 0, endpoint: 0x02, hex: '01020304' },
+                { direction: 'in', us: 400, endpoint: 0x84, hex: '05060708' },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(screen.getByTestId('checklist-step-3').textContent).toContain('USB traffic recorded');
+    expect(screen.getByTestId('checklist-step-4').textContent).toContain('USB traffic recorded');
   });
 });

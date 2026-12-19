@@ -1468,7 +1468,7 @@ fn name_remembered(
     if let Err(error) = crate::ops::onboarding::name_galvo_laser(ctx, &signature, name) {
         tracing::warn!(%error, "Could not name the remembered galvo laser");
     }
-    if let Err(error) = crate::ops::onboarding::galvo_setup_ran(&signature, facts) {
+    if let Err(error) = crate::ops::onboarding::galvo_setup_ran_for_name(&signature, name, facts) {
         tracing::warn!(%error, "Could not note that galvo setup ran");
     }
 }
@@ -2748,6 +2748,67 @@ mod tests {
         let remembered = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
         assert_eq!(remembered.len(), 1);
         assert_eq!(remembered[0].brand_and_model, profile.name);
+    }
+
+    #[test]
+    fn saving_a_second_laser_with_identical_signature_keeps_first_lasers_name_and_report_id() {
+        let _guard = PersistTestGuard::new();
+        let source = tempfile::tempdir().unwrap();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let shape = acmer_shape();
+
+        // 1. Read, save, and submit a report for ACMER PM 30W.
+        let mut first_read = draft(source.path());
+        first_read.shape = Some(shape.clone());
+        let first_read = record_read_with(&ctx, Ok(first_read), Some("ACMER".into()), &[]).unwrap();
+        let first_profile =
+            apply_bsl_import(&ctx, first_read, "ACMER PM 30W".to_owned(), true).unwrap();
+        assert_eq!(first_profile.name, "ACMER PM 30W");
+
+        let remembered_first = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(remembered_first.len(), 1);
+        crate::ops::onboarding::remember_laser_with_report(
+            &ctx,
+            remembered_first[0].fingerprint.clone(),
+            &beambench_common::onboarding::OnboardingDossierInput {
+                brand_and_model: "ACMER PM 30W".into(),
+                laser_sources: "30W fiber".into(),
+                motion_kind: beambench_common::onboarding::MotionKind::Galvo,
+                workspace_mm: Some([110.0, 110.0]),
+                peripherals: Default::default(),
+                manual_url: None,
+                willing_to_test: true,
+                notes: String::new(),
+            },
+            true,
+            Some("r-pm30"),
+        )
+        .unwrap();
+
+        // 2. Read and save a second laser (ACMER PM 50W) with the exact same board signature.
+        let mut second_read = draft(source.path());
+        second_read.shape = Some(shape);
+        let second_read =
+            record_read_with(&ctx, Ok(second_read), Some("ACMER".into()), &[]).unwrap();
+        let second_profile =
+            apply_bsl_import(&ctx, second_read, "ACMER PM 50W".to_owned(), true).unwrap();
+        assert_eq!(second_profile.name, "ACMER PM 50W");
+
+        let remembered = crate::ops::onboarding::list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(remembered.len(), 2);
+        let pm30 = remembered
+            .iter()
+            .find(|l| l.brand_and_model == "ACMER PM 30W")
+            .expect("ACMER PM 30W must remain intact");
+        let pm50 = remembered
+            .iter()
+            .find(|l| l.brand_and_model == "ACMER PM 50W")
+            .expect("ACMER PM 50W must be stored as a separate remembered laser");
+        assert_ne!(pm30.id, pm50.id);
+        assert_eq!(pm30.last_report_id.as_deref(), Some("r-pm30"));
+        assert!(pm30.last_report_sent.is_some());
+        assert_eq!(pm50.last_report_id, None);
+        assert_eq!(pm50.last_report_sent, None);
     }
 }
 
