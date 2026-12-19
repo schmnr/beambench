@@ -513,4 +513,30 @@ describe('CameraStillPreview', () => {
     render(<CameraStillPreview frame={frame} />);
     expect(screen.getByRole('img', { name: 'Latest camera capture' }).tagName).toBe('IMG');
   });
+
+  it('rejects a saved alignment whose pixel dimensions differ from the captured frame even with matching aspect ratio', () => {
+    const drawImage = vi.fn();
+    const context = new Proxy({ drawImage } as Record<string, unknown>, {
+      get: (target, key: string) => target[key] ?? (target[key] = vi.fn()),
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    useProjectStore.setState({ project: makeProject({
+      workspace: { ...makeProject().workspace, bed_width_mm: 200, bed_height_mm: 100 },
+    }) });
+    const frame720 = { ...frame, width_px: 1280, height_px: 720 };
+    useCameraStore.setState({ overlayState: {
+      selected_camera_id: 'cam-1',
+      frame: frame720,
+      calibration: null,
+      overlay_ready: false,
+      alignment: { ...manualAlignment, image_width_px: 1920, image_height_px: 1080 },
+    } });
+    render(<CameraStillPreview frame={frame720} />);
+    const photo = screen.getByRole('img', { name: 'Latest camera capture' });
+    Object.defineProperties(photo, { complete: { value: true }, naturalWidth: { value: 1280 } });
+    fireEvent.load(photo);
+    expect(screen.getByRole('img', { name: 'Latest camera capture' }).tagName).toBe('IMG');
+    expect(drawImage).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
 });

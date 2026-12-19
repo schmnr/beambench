@@ -21,13 +21,23 @@ export interface WorkLightCommand {
   level: BslWorkLightLevel;
   canSend: () => boolean;
   rollbackOn?: boolean;
+  onSuccess?: () => void;
+  onSettled?: () => void;
   onError?: (error: unknown, confirmedOn?: boolean) => void;
+}
+
+interface QueuedEntry {
+  command: WorkLightCommand;
+  generation: number;
 }
 
 /** Connections already synced to the saved light state since last disconnect. */
 const syncedConnections = new Set<string>();
+/** Sync requests currently queued or in flight for the active connection. */
+const inFlightSyncKeys = new Set<string>();
+let connectionGeneration = 0;
 let inFlight = false;
-let queuedCommand: WorkLightCommand | null = null;
+let queuedEntry: QueuedEntry | null = null;
 let lastConfirmedLevel: BslWorkLightLevel | null = null;
 
 export function clampWorkLightBrightness(value: number): number {
@@ -97,39 +107,77 @@ function syncKeyFor(profileId?: string): string {
   return profileId ?? '';
 }
 
+function dropQueuedForGeneration(generation: number): void {
+  if (queuedEntry !== null && queuedEntry.generation === generation) {
+    const dropped = queuedEntry;
+    queuedEntry = null;
+    dropped.command.onSettled?.();
+  }
+}
+
 async function drainQueue(): Promise<void> {
   inFlight = true;
   try {
-    while (queuedCommand !== null) {
-      const command = queuedCommand;
-      queuedCommand = null;
-      if (!command.canSend()) continue;
-      if (command.level === lastConfirmedLevel) continue;
+    while (queuedEntry !== null) {
+      const { command, generation } = queuedEntry;
+      queuedEntry = null;
+      if (generation !== connectionGeneration || !command.canSend()) {
+        command.onSettled?.();
+        continue;
+      }
+      if (command.level === lastConfirmedLevel) {
+        command.onSuccess?.();
+        command.onSettled?.();
+        continue;
+      }
       try {
         await machineService.setBslWorkLight(command.level);
-        lastConfirmedLevel = command.level;
+        if (generation === connectionGeneration) {
+          lastConfirmedLevel = command.level;
+          command.onSuccess?.();
+        }
       } catch (error) {
-        const confirmedOn = lastConfirmedLevel !== null
-          ? lastConfirmedLevel !== 'off'
-          : command.rollbackOn;
-        command.onError?.(error, confirmedOn);
-        queuedCommand = null;
-        break;
+        if (generation === connectionGeneration) {
+          const confirmedOn = lastConfirmedLevel !== null
+            ? lastConfirmedLevel !== 'off'
+            : command.rollbackOn;
+          command.onError?.(error, confirmedOn);
+          dropQueuedForGeneration(generation);
+          command.onSettled?.();
+          break;
+        }
       }
+      command.onSettled?.();
     }
   } finally {
     inFlight = false;
-    if (queuedCommand !== null && queuedCommand.canSend()) {
-      void drainQueue();
+    const next = queuedEntry as QueuedEntry | null;
+    if (next !== null) {
+      if (next.generation === connectionGeneration && next.command.canSend()) {
+        void drainQueue();
+      } else {
+        queuedEntry = null;
+        next.command.onSettled?.();
+      }
     }
   }
 }
 
 /** Queue a work-light change, coalescing intermediate values while USB is busy. */
 export function enqueueBslWorkLight(command: WorkLightCommand): void {
-  if (!command.canSend()) return;
-  if (!inFlight && lastConfirmedLevel === command.level) return;
-  queuedCommand = command;
+  if (!command.canSend()) {
+    command.onSettled?.();
+    return;
+  }
+  if (!inFlight && lastConfirmedLevel === command.level) {
+    command.onSuccess?.();
+    command.onSettled?.();
+    return;
+  }
+  if (queuedEntry !== null) {
+    queuedEntry.command.onSettled?.();
+  }
+  queuedEntry = { command, generation: connectionGeneration };
   if (!inFlight) {
     void drainQueue();
   }
@@ -146,12 +194,23 @@ export function syncBslWorkLightOnConnect(opts: {
   onError?: (error: unknown) => void;
 }): boolean {
   const key = syncKeyFor(opts.profileId);
-  if (syncedConnections.has(key) || !opts.canSend()) return false;
-  syncedConnections.add(key);
+  if (syncedConnections.has(key) || inFlightSyncKeys.has(key) || !opts.canSend()) return false;
+  const syncGeneration = connectionGeneration;
+  inFlightSyncKeys.add(key);
   const stored = loadBslWorkLightState(opts.profileId);
   enqueueBslWorkLight({
     level: targetBslWorkLightLevel(stored.on, stored.brightness, opts.adjustable),
     canSend: opts.canSend,
+    onSuccess: () => {
+      if (syncGeneration === connectionGeneration) {
+        syncedConnections.add(key);
+      }
+    },
+    onSettled: () => {
+      if (syncGeneration === connectionGeneration) {
+        inFlightSyncKeys.delete(key);
+      }
+    },
     onError: opts.onError ? (error) => opts.onError?.(error) : undefined,
   });
   return true;
@@ -159,24 +218,36 @@ export function syncBslWorkLightOnConnect(opts: {
 
 /** Clear sync and confirmed state when a connection drops. */
 export function clearBslWorkLightConnection(profileId?: string): void {
+  connectionGeneration += 1;
   if (profileId === undefined) {
     syncedConnections.clear();
+    inFlightSyncKeys.clear();
   } else {
-    syncedConnections.delete(syncKeyFor(profileId));
+    const key = syncKeyFor(profileId);
+    syncedConnections.delete(key);
+    inFlightSyncKeys.delete(key);
   }
   lastConfirmedLevel = null;
-  queuedCommand = null;
+  if (queuedEntry !== null) {
+    queuedEntry.command.onSettled?.();
+    queuedEntry = null;
+  }
 }
 
 /** Drop any queued change that has not started yet (e.g. when a job begins). */
 export function cancelQueuedBslWorkLight(): void {
-  queuedCommand = null;
+  if (queuedEntry !== null) {
+    queuedEntry.command.onSettled?.();
+    queuedEntry = null;
+  }
 }
 
 /** Reset connect-sync and queue state between tests. */
 export function resetBslWorkLightSync(): void {
+  connectionGeneration += 1;
   syncedConnections.clear();
+  inFlightSyncKeys.clear();
   inFlight = false;
-  queuedCommand = null;
+  queuedEntry = null;
   lastConfirmedLevel = null;
 }

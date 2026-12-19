@@ -101,6 +101,10 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
     return cameraFrameAssetUrl(frame.file_path, frame.handle_id);
   }, [frame]);
   // Drawn the way the canvas shows it, where the camera has a saved placement.
+  const overlay = useCameraStore((s) => s.overlayState);
+  const alignment = useCameraStore((s) => s.alignment);
+  const calibration = useCameraStore((s) => s.calibration);
+  const preview = useCameraStore(selectAlignmentPreview);
   const placement = useCameraWorkArea();
   const tone = useCameraToneFilter();
   const image = useRef<HTMLImageElement>(null);
@@ -109,7 +113,12 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
   const drawWorkArea = useCallback(() => {
     const picture = image.current;
     const target = canvas.current;
-    const fits = placement && frame && fitsCameraWorkArea(placement, frame.width_px, frame.height_px);
+    const savedAlignment = preview ?? overlay?.alignment ?? alignment;
+    const savedCalibration = overlay?.calibration ?? calibration;
+    const fits = placement
+      && frame
+      && fitsCameraWorkArea(placement, frame.width_px, frame.height_px)
+      && frameMatchesSavedMapping(frame, savedAlignment, savedCalibration);
     const context = fits && picture && target ? target.getContext('2d') : null;
     if (!placement || !picture || !target || !context) {
       setOnWorkArea(false);
@@ -121,7 +130,7 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
     context.clearRect(0, 0, target.width, target.height);
     drawCameraWorkArea(context, picture, placement, pxPerMm);
     setOnWorkArea(true);
-  }, [frame, placement]);
+  }, [alignment, calibration, frame, overlay, placement, preview]);
   useEffect(() => {
     if (image.current?.complete && image.current.naturalWidth > 0) drawWorkArea();
     else setOnWorkArea(false);

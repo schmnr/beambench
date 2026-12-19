@@ -131,6 +131,7 @@ interface CameraStoreState {
   endLingeringMeasuredArea: () => void;
   refreshDevices: () => Promise<void>;
   selectCamera: (cameraId: string | null) => Promise<void>;
+  syncActiveProfileCamera: (nextCameraId?: string | null) => Promise<void>;
   refreshOverlayState: () => Promise<void>;
   setOverlayVisible: (visible: boolean) => void;
   toggleOverlayVisible: () => void;
@@ -351,6 +352,40 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       set({ error: msg });
       notifyError(msg);
     }
+  },
+
+  syncActiveProfileCamera: async (nextCameraId) => {
+    const generation = ++selectionGeneration;
+    const profileId = useMachineStore.getState().activeProfileId;
+    const isCurrent = () => generation === selectionGeneration
+      && profileId === useMachineStore.getState().activeProfileId;
+    if (nextCameraId !== undefined && nextCameraId !== get().selectedCameraId) {
+      disposeBrowserCameraSession();
+    }
+    stopMeasuredAreaTimer();
+    set({
+      selectedCameraId: nextCameraId !== undefined ? nextCameraId : null,
+      overlayState: null,
+      calibration: null,
+      alignment: null,
+      alignmentPreview: null,
+      draftOverlayTransform: null,
+      draftOverlayBaseTransform: null,
+      overlayAdjustMode: false,
+      overlayDraftDirty: false,
+      measuredArea: null,
+      measuredAreaField: null,
+      measuredAreaLingers: false,
+      captureStage: 'idle',
+      loading: false,
+      error: null,
+    });
+    await get().refreshOverlayState();
+    if (!isCurrent()) return;
+    await Promise.all([
+      get().refreshCalibration(),
+      get().refreshAlignment(),
+    ]);
   },
 
   refreshOverlayState: async () => {

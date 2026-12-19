@@ -4,7 +4,9 @@ import {
   clearBslWorkLightConnection,
   syncBslWorkLightOnConnect,
 } from '../services/bslWorkLight';
+import { backendErrorMessage } from '../i18n/errors';
 import { machineService } from '../services/machineService';
+import { notifyMachineError } from '../services/usbAccess';
 import { useMachineStore } from '../stores/machineStore';
 import { useRemoteHostStore } from '../stores/remoteHostStore';
 
@@ -63,6 +65,9 @@ export function useBslWorkLightSync(): void {
         profileId,
         adjustable,
         canSend: () => current && canSendRef.current,
+        onError: (error) => {
+          if (current) notifyMachineError(backendErrorMessage(error));
+        },
       });
     });
     return () => { current = false; };

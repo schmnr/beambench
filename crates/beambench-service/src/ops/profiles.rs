@@ -4418,6 +4418,7 @@ pub fn save_profile(
     let mut profile = profile;
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let mut camera_selection_changed = false;
     if let Some(existing) = settings
         .machine_profiles
         .iter_mut()
@@ -4452,6 +4453,7 @@ pub fn save_profile(
                 }
             }
         } else {
+            camera_selection_changed = true;
             if let Some(old_id) = existing.selected_camera_id.as_deref()
                 && (existing.camera_calibration.is_some() || existing.camera_alignment.is_some())
             {
@@ -4528,6 +4530,9 @@ pub fn save_profile(
     let result = profile;
     drop(settings);
     drop(settings_edit);
+    if camera_selection_changed {
+        super::camera::clear_cached_camera_state_for_profile(ctx, result.id)?;
+    }
     let project_workspace_synced = if should_invalidate {
         super::machine::sync_open_project_workspace_from_profile(ctx, &result, "profile_save")?
     } else {

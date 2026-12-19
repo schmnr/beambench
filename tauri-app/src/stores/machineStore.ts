@@ -1389,6 +1389,25 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         activeProfileId,
         error: null,
       });
+      const savedActiveProfile = activeProfileId
+        ? profiles.find((candidate) => candidate.id === activeProfileId) ?? null
+        : null;
+      const previousCameraId = previous?.selected_camera_id ?? null;
+      const nextCameraId = savedActiveProfile?.selected_camera_id ?? null;
+      const cameraStore = useCameraStore.getState();
+      const currentCameraId = cameraStore.selectedCameraId;
+      const hasLoadedCameraState =
+        currentCameraId !== null
+        || cameraStore.overlayState !== null
+        || cameraStore.calibration !== null
+        || cameraStore.alignment !== null;
+      const cameraChanged =
+        (previousActiveProfileId !== activeProfileId && (nextCameraId !== null || hasLoadedCameraState))
+        || (activeProfileId === profile.id && (
+          (previous !== undefined ? previousCameraId !== nextCameraId : nextCameraId !== currentCameraId)
+          || (currentCameraId !== null && currentCameraId !== nextCameraId)
+          || (cameraStore.overlayState !== null && (cameraStore.overlayState.selected_camera_id ?? null) !== nextCameraId)
+        ));
       if (
         previousActiveProfileId !== activeProfileId ||
         previousActiveProfileId === profile.id ||
@@ -1396,6 +1415,9 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       ) {
         if (activeProfileId === profile.id && useProjectStore.getState().project) {
           await useProjectStore.getState().bindMachineProfile();
+        }
+        if (cameraChanged) {
+          await useCameraStore.getState().syncActiveProfileCamera(nextCameraId);
         }
         invalidateMachinePreview();
       }
@@ -1429,6 +1451,21 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         error: null,
       });
       if (previousActiveProfileId !== activeProfileId || previousActiveProfileId === profileId) {
+        if (previousActiveProfileId !== activeProfileId) {
+          const nextActiveProfile = activeProfileId
+            ? profiles.find((candidate) => candidate.id === activeProfileId) ?? null
+            : null;
+          const nextCameraId = nextActiveProfile?.selected_camera_id ?? null;
+          const cameraStore = useCameraStore.getState();
+          const hasLoadedCameraState =
+            cameraStore.selectedCameraId !== null
+            || cameraStore.overlayState !== null
+            || cameraStore.calibration !== null
+            || cameraStore.alignment !== null;
+          if (nextCameraId !== null || hasLoadedCameraState) {
+            await useCameraStore.getState().syncActiveProfileCamera(nextCameraId);
+          }
+        }
         invalidateMachinePreview();
       }
     } catch (e) {

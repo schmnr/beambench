@@ -73,6 +73,7 @@ vi.mock('../../services/previewService', () => ({
 }));
 
 import { appService } from '../../services/appService';
+import { cameraService } from '../../services/cameraService';
 import { discoveryService } from '../../services/discoveryService';
 import { machineService } from '../../services/machineService';
 import { usePreviewStore } from '../previewStore';
@@ -1019,6 +1020,140 @@ describe('machineStore frame-selected toggle', () => {
 
     expect(useMachineStore.getState().activeProfileId).toBe('prof-active');
     expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('saveProfile refreshes camera store and clears stale frame when active profile camera changes', async () => {
+    const profileA = makeProfile({ id: 'prof-1', name: 'Laser', selected_camera_id: 'cam-a' });
+    const profileB = { ...profileA, selected_camera_id: 'cam-b' };
+    const alignA = {
+      transform: { scale: 0.2, rotation_deg: 0, translation_x: 10, translation_y: 20 },
+      image_width_px: 640,
+      image_height_px: 480,
+      rmse_mm: 0.1,
+      quality_score: 0.95,
+      solved_at: '2026-04-17T00:00:00Z',
+    };
+    const alignB = {
+      transform: { scale: 0.25, rotation_deg: 0, translation_x: 42, translation_y: 20 },
+      image_width_px: 800,
+      image_height_px: 600,
+      rmse_mm: 0.1,
+      quality_score: 0.98,
+      solved_at: '2026-04-17T00:01:00Z',
+    };
+    const frameA = {
+      handle_id: 'frame-cam-a',
+      camera_id: 'cam-a',
+      captured_at: '2026-04-17T00:00:00Z',
+      width_px: 640,
+      height_px: 480,
+      media_type: 'image/png',
+      file_path: '/tmp/frame-cam-a.png',
+      data_url: 'data:image/png;base64,AAAA',
+    };
+
+    useMachineStore.setState({ profiles: [profileA], activeProfileId: 'prof-1' });
+    useCameraStore.setState({
+      selectedCameraId: 'cam-a',
+      alignment: alignA,
+      overlayState: {
+        selected_camera_id: 'cam-a',
+        frame: frameA,
+        calibration: null,
+        alignment: alignA,
+        overlay_ready: true,
+      },
+      draftOverlayTransform: { scale: 0.2, rotation_deg: 0, translation_x: 25, translation_y: 20 },
+      overlayDraftDirty: true,
+    });
+
+    mockedMachine.saveMachineProfile.mockResolvedValue(profileB);
+    mockedMachine.getMachineProfiles.mockResolvedValue([profileB]);
+    mockedApp.getSettings.mockResolvedValue(makeSettings({ active_profile_id: 'prof-1' }));
+
+    const getAgentStateSpy = vi.spyOn(cameraService, 'getAgentState').mockResolvedValue({
+      schema_version: 1,
+      selected_camera_id: 'cam-b',
+      frame: null,
+      calibration: null,
+      alignment: alignB,
+      overlay_ready: false,
+      frontend_bridge_connected: true,
+      display: {
+        overlay_visible: true,
+        overlay_opacity: 0.65,
+        draft_overlay_transform: null,
+        draft_base_transform: null,
+        draft_dirty: false,
+        overlay_adjust_mode: false,
+        effective_transform: null,
+        status: 'no_frame',
+      },
+      latest_capture: null,
+      latest_render: null,
+    });
+    const getCalibrationSpy = vi.spyOn(cameraService, 'getCalibration').mockResolvedValue(null);
+    const getAlignmentSpy = vi.spyOn(cameraService, 'getAlignment').mockResolvedValue(alignB);
+
+    try {
+      await useMachineStore.getState().saveProfile(profileB);
+
+      const cameraState = useCameraStore.getState();
+      expect(cameraState.selectedCameraId).toBe('cam-b');
+      expect(cameraState.overlayState?.selected_camera_id).toBe('cam-b');
+      expect(cameraState.overlayState?.frame).toBeNull();
+      expect(cameraState.overlayState?.overlay_ready).toBe(false);
+      expect(cameraState.alignment).toEqual(alignB);
+      expect(cameraState.draftOverlayTransform).toBeNull();
+      expect(cameraState.overlayDraftDirty).toBe(false);
+      expect(getAgentStateSpy).toHaveBeenCalledTimes(1);
+      expect(getCalibrationSpy).toHaveBeenCalledTimes(1);
+      expect(getAlignmentSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      getAgentStateSpy.mockRestore();
+      getCalibrationSpy.mockRestore();
+      getAlignmentSpy.mockRestore();
+    }
+  });
+
+  it('saveProfile preserves cached camera frame when active profile camera is unchanged', async () => {
+    const profileA = makeProfile({ id: 'prof-1', name: 'Laser', selected_camera_id: 'cam-a' });
+    const renamed = { ...profileA, name: 'Laser Renamed' };
+    const frameA = {
+      handle_id: 'frame-cam-a',
+      camera_id: 'cam-a',
+      captured_at: '2026-04-17T00:00:00Z',
+      width_px: 640,
+      height_px: 480,
+      media_type: 'image/png',
+      file_path: '/tmp/frame-cam-a.png',
+      data_url: 'data:image/png;base64,AAAA',
+    };
+
+    useMachineStore.setState({ profiles: [profileA], activeProfileId: 'prof-1' });
+    useCameraStore.setState({
+      selectedCameraId: 'cam-a',
+      overlayState: {
+        selected_camera_id: 'cam-a',
+        frame: frameA,
+        calibration: null,
+        alignment: null,
+        overlay_ready: false,
+      },
+    });
+    mockedMachine.saveMachineProfile.mockResolvedValue(renamed);
+    mockedMachine.getMachineProfiles.mockResolvedValue([renamed]);
+    mockedApp.getSettings.mockResolvedValue(makeSettings({ active_profile_id: 'prof-1' }));
+    const getAgentStateSpy = vi.spyOn(cameraService, 'getAgentState');
+
+    try {
+      await useMachineStore.getState().saveProfile(renamed);
+
+      expect(getAgentStateSpy).not.toHaveBeenCalled();
+      expect(useCameraStore.getState().overlayState?.frame?.handle_id).toBe('frame-cam-a');
+    } finally {
+      getAgentStateSpy.mockRestore();
+    }
   });
 
   it('setActiveProfile invalidates preview', async () => {

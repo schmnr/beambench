@@ -233,7 +233,11 @@ fn safe_migrate_file(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn find_unique_legacy_focus_key(dir: &Path, canonical_key: &str) -> Option<String> {
+fn find_unique_legacy_focus_key(
+    dir: &Path,
+    canonical_key: &str,
+    allow_numeric_factory_migration: bool,
+) -> Option<String> {
     let (vid, pid) = beambench_camera::extract_canonical_usb_vid_pid(canonical_key)?;
     let entries = std::fs::read_dir(dir).ok()?;
     let mut macos_matches = Vec::new();
@@ -254,7 +258,7 @@ fn find_unique_legacy_focus_key(dir: &Path, canonical_key: &str) -> Option<Strin
         }
         if beambench_camera::extract_macos_legacy_uvc_vid_pid(candidate) == Some((vid, pid)) {
             macos_matches.push(candidate.to_owned());
-        } else if candidate.bytes().all(|b| b.is_ascii_digit()) {
+        } else if allow_numeric_factory_migration && candidate.bytes().all(|b| b.is_ascii_digit()) {
             numeric_matches.push(candidate.to_owned());
         }
     }
@@ -267,12 +271,17 @@ fn find_unique_legacy_focus_key(dir: &Path, canonical_key: &str) -> Option<Strin
     }
 }
 
-fn resolve_focus_files_in_dir(dir: &Path, key: &str) -> Files {
+fn resolve_focus_files_in_dir(
+    dir: &Path,
+    key: &str,
+    allow_numeric_factory_migration: bool,
+) -> Files {
     let reference = dir.join(format!("g3-{key}-focus.json"));
     let table = dir.join(format!("g3-{key}-height.cfg"));
     if !reference.exists()
         && dir.is_dir()
-        && let Some(legacy_key) = find_unique_legacy_focus_key(dir, key)
+        && let Some(legacy_key) =
+            find_unique_legacy_focus_key(dir, key, allow_numeric_factory_migration)
     {
         let legacy_ref = dir.join(format!("g3-{legacy_key}-focus.json"));
         let legacy_table = dir.join(format!("g3-{legacy_key}-height.cfg"));
@@ -310,7 +319,8 @@ fn files(profile: &MachineProfile) -> ServiceResult<Files> {
         .ok_or_else(|| ServiceError::invalid_state("Missing configuration directory."))?
         .join("camera-calibrations")
         .join(profile.id.to_string());
-    Ok(resolve_focus_files_in_dir(&dir, &key))
+    let is_factory_camera = profile.selected_camera_name.as_deref() == Some(FACTORY_CAMERA);
+    Ok(resolve_focus_files_in_dir(&dir, &key, is_factory_camera))
 }
 
 /// Snapshot before scheduling a blocking camera operation. A stop, reconnect,
@@ -323,10 +333,27 @@ pub struct FocusRequest {
 
 impl FocusRequest {
     pub fn capture(ctx: &ServiceContext) -> ServiceResult<Self> {
-        let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
+        Self::capture_with_reconcile(ctx, |ctx| {
+            let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
+        })
+    }
+
+    fn capture_with_reconcile(
+        ctx: &ServiceContext,
+        reconcile: impl FnOnce(&ServiceContext),
+    ) -> ServiceResult<Self> {
+        let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+        let epoch = ctx.session_epoch.load(Ordering::Acquire);
+        reconcile(ctx);
+        if ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+            || ctx.session_epoch.load(Ordering::Acquire) != epoch
+        {
+            return Err(ServiceError::invalid_state(STOPPED));
+        }
         Ok(Self {
-            generation: ctx.emergency_stop_generation.load(Ordering::Acquire),
-            epoch: ctx.session_epoch.load(Ordering::Acquire),
+            generation,
+            epoch,
             profile: active_profile(ctx)?,
         })
     }
@@ -1170,7 +1197,7 @@ mod tests {
         std::fs::write(&legacy_ref, "{\"test\":true}").unwrap();
         std::fs::write(&legacy_table, "height-table").unwrap();
 
-        let files = resolve_focus_files_in_dir(&dir, "uvc-0c45-636d");
+        let files = resolve_focus_files_in_dir(&dir, "uvc-0c45-636d", true);
         assert_eq!(files.reference, dir.join("g3-uvc-0c45-636d-focus.json"));
         assert_eq!(files.table, dir.join("g3-uvc-0c45-636d-height.cfg"));
         assert_eq!(
@@ -1185,7 +1212,7 @@ mod tests {
         assert!(!legacy_table.exists());
         let _ = std::fs::remove_dir_all(&dir);
 
-        // 2. Windows/Linux legacy numeric -> usb-<vid>-<pid>-mi00.
+        // 2. Windows/Linux legacy numeric -> usb-<vid>-<pid>-mi00 for the BSL factory camera.
         let dir = std::env::temp_dir().join(format!("beambench-autofocus-win-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let legacy_ref = dir.join("g3-0-focus.json");
@@ -1193,7 +1220,7 @@ mod tests {
         std::fs::write(&legacy_ref, "{\"source\":\"fiber\"}").unwrap();
         std::fs::write(&legacy_table, "win-table").unwrap();
 
-        let files = resolve_focus_files_in_dir(&dir, "usb-0c45-636d-mi00");
+        let files = resolve_focus_files_in_dir(&dir, "usb-0c45-636d-mi00", true);
         assert_eq!(
             files.reference,
             dir.join("g3-usb-0c45-636d-mi00-focus.json")
@@ -1214,8 +1241,73 @@ mod tests {
         std::fs::write(dir.join("g3-0-focus.json"), "a").unwrap();
         std::fs::write(dir.join("g3-2-focus.json"), "b").unwrap();
 
-        let files = resolve_focus_files_in_dir(&dir, "usb-0c45-636d-mi00");
+        let files = resolve_focus_files_in_dir(&dir, "usb-0c45-636d-mi00", true);
         assert!(!files.reference.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unrelated_usb_camera_does_not_claim_legacy_numeric_autofocus_files() {
+        let dir =
+            std::env::temp_dir().join(format!("beambench-autofocus-other-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let legacy_ref = dir.join("g3-0-focus.json");
+        let legacy_table = dir.join("g3-0-height.cfg");
+        std::fs::write(&legacy_ref, "{\"source\":\"fiber\"}").unwrap();
+        std::fs::write(&legacy_table, "factory-table").unwrap();
+
+        // An unrelated Logitech webcam (not FACTORY_CAMERA) must NOT claim legacy numeric files.
+        let webcam_files = resolve_focus_files_in_dir(&dir, "usb-046d-085e-mi00", false);
+        assert!(!webcam_files.reference.exists());
+        assert!(!webcam_files.table.exists());
+        assert!(legacy_ref.exists());
+        assert!(legacy_table.exists());
+
+        // When the factory camera is later identified, it claims the preserved legacy files.
+        let factory_files = resolve_focus_files_in_dir(&dir, "usb-0c45-636d-mi00", true);
+        assert!(factory_files.reference.exists());
+        assert!(factory_files.table.exists());
+        assert_eq!(
+            std::fs::read_to_string(&factory_files.table).unwrap(),
+            "factory-table"
+        );
+        assert!(!legacy_ref.exists());
+        assert!(!legacy_table.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn focus_request_capture_rejects_emergency_stop_or_reconnect_during_camera_discovery() {
+        let profile = MachineProfile::default();
+        let settings = beambench_core::AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..Default::default()
+        };
+        let ctx = ServiceContext::with_settings(settings);
+
+        // Emergency Stop fired during camera discovery must reject the FocusRequest.
+        let stop_err = FocusRequest::capture_with_reconcile(&ctx, |ctx| {
+            ctx.emergency_stop_generation.fetch_add(1, Ordering::AcqRel);
+        })
+        .err()
+        .expect("stop during camera discovery must cancel autofocus");
+        assert!(stop_err.to_string().contains(STOPPED), "{stop_err}");
+
+        // Session reconnect during camera discovery must also reject the FocusRequest.
+        let epoch_err = FocusRequest::capture_with_reconcile(&ctx, |ctx| {
+            ctx.session_epoch.fetch_add(1, Ordering::AcqRel);
+        })
+        .err()
+        .expect("session change during camera discovery must cancel autofocus");
+        assert!(epoch_err.to_string().contains(STOPPED), "{epoch_err}");
+
+        // With no stop or reconnect, capture succeeds with the pre-discovery counters.
+        let ok = FocusRequest::capture_with_reconcile(&ctx, |_| {}).unwrap();
+        assert_eq!(
+            ok.generation,
+            ctx.emergency_stop_generation.load(Ordering::Acquire)
+        );
+        assert_eq!(ok.epoch, ctx.session_epoch.load(Ordering::Acquire));
     }
 }

@@ -33,7 +33,7 @@ use uuid::Uuid;
 pub const NATIVE_CAMERA_PREFIX: &str = "camera-native:";
 const MAX_CAMERA_SUFFIX_LEN: usize = 64;
 /// The laser's own camera name (BSL factory camera).
-const BSL_FOCUS_CAMERA: &str = "LP-OCM-G160U2C-J";
+pub const BSL_FOCUS_CAMERA: &str = "LP-OCM-G160U2C-J";
 #[cfg(target_os = "macos")]
 const MACOS_NATIVE_DEVICE_CACHE_TTL: Duration = Duration::from_secs(2);
 const DEFAULT_CAMERAS: [(&str, &str, u32, u32); 2] = [
@@ -698,9 +698,9 @@ pub fn match_camera_device<'a>(
                 return Some(legacy_matches[0]);
             }
         } else if is_numeric_legacy && prefer_bsl_factory {
-            // Upgrading an older BSL profile without a saved display name: if the device at
-            // the old numeric index is the factory camera, use it; otherwise check if the
-            // factory camera moved to another index before falling back to the old index.
+            // Upgrading an older BSL profile without a saved display name: ONLY match
+            // the known factory camera — never fall back to an unrelated webcam at the
+            // old numeric index while the factory camera is disconnected.
             let bsl_at_legacy: Vec<&'a CameraDeviceInfo> = legacy_matches
                 .iter()
                 .copied()
@@ -719,10 +719,7 @@ pub fn match_camera_device<'a>(
             if bsl_anywhere.len() == 1 {
                 return Some(bsl_anywhere[0]);
             }
-            if legacy_matches.len() == 1 {
-                return Some(legacy_matches[0]);
-            }
-        } else if legacy_matches.len() == 1 {
+        } else if !is_numeric_legacy && legacy_matches.len() == 1 {
             return Some(legacy_matches[0]);
         }
     }
@@ -1042,10 +1039,26 @@ fn capture_mock_frame(camera: &CameraDeviceInfo) -> Result<CameraFrameHandle, St
     })
 }
 
-fn capture_native_frame(camera: &CameraDeviceInfo) -> Result<CameraFrameHandle, String> {
+/// Ordered list of native capture resolution requests: try the saved
+/// calibration/alignment resolution first when valid, then fall back to the
+/// camera's highest available resolution (`None`).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn native_capture_resolution_plan(
+    preferred_resolution: Option<(u32, u32)>,
+) -> Vec<Option<(u32, u32)>> {
+    match preferred_resolution {
+        Some((width, height)) if width > 0 && height > 0 => vec![Some((width, height)), None],
+        _ => vec![None],
+    }
+}
+
+fn capture_native_frame(
+    camera: &CameraDeviceInfo,
+    preferred_resolution: Option<(u32, u32)>,
+) -> Result<CameraFrameHandle, String> {
     #[cfg(target_os = "macos")]
     {
-        let _ = camera;
+        let _ = (camera, preferred_resolution);
         Err(
             "Native camera capture on macOS is handled by the in-app camera capture path"
                 .to_string(),
@@ -1054,37 +1067,100 @@ fn capture_native_frame(camera: &CameraDeviceInfo) -> Result<CameraFrameHandle, 
 
     #[cfg(not(target_os = "macos"))]
     {
+        use nokhwa::utils::Resolution;
         let info = native_camera_info_for_id(&camera.camera_id, false)?;
         let Some(backend) = nokhwa::native_api_backend() else {
             return Err("Native camera capture is not supported on this platform".to_string());
         };
-        let requested =
-            RequestedFormat::new::<RgbFormat>(RequestedFormatType::AbsoluteHighestResolution);
-        let native_camera = Camera::with_backend(info.index().clone(), requested, backend)
-            .map_err(|e| {
-                format!(
-                    "Failed to open native camera '{}': {e}",
-                    camera.display_name
-                )
-            })?;
-        #[cfg(target_os = "linux")]
-        let frame = capture_linux_frame(native_camera)?;
-        #[cfg(not(target_os = "linux"))]
-        let frame = {
-            let mut native_camera = native_camera;
-            native_camera.open_stream().map_err(|e| {
-                format!(
-                    "Failed to start native camera '{}': {e}",
-                    camera.display_name
-                )
-            })?;
-            native_camera
-                .frame()
-                .map_err(|e| format!("Failed to capture native camera frame: {e}"))?
-        };
-        let img = frame
-            .decode_image::<RgbFormat>()
-            .map_err(|e| format!("Failed to decode native camera frame: {e}"))?;
+        let plan = native_capture_resolution_plan(preferred_resolution);
+        let mut last_err = None;
+        let mut decoded_img = None;
+        for candidate in plan {
+            let requested = match candidate {
+                Some((width, height)) => RequestedFormat::new::<RgbFormat>(
+                    RequestedFormatType::HighestResolution(Resolution::new(width, height)),
+                ),
+                None => RequestedFormat::new::<RgbFormat>(
+                    RequestedFormatType::AbsoluteHighestResolution,
+                ),
+            };
+            let native_camera = match Camera::with_backend(info.index().clone(), requested, backend)
+            {
+                Ok(cam) => cam,
+                Err(e) => {
+                    if let Some((width, height)) = candidate {
+                        warn!(
+                            camera = %camera.display_name,
+                            width,
+                            height,
+                            error = %e,
+                            "Saved capture resolution unavailable on native camera; falling back to highest resolution",
+                        );
+                    }
+                    last_err = Some(format!(
+                        "Failed to open native camera '{}': {e}",
+                        camera.display_name
+                    ));
+                    continue;
+                }
+            };
+            #[cfg(target_os = "linux")]
+            let frame_res = capture_linux_frame(native_camera);
+            #[cfg(not(target_os = "linux"))]
+            let frame_res = {
+                let mut native_camera = native_camera;
+                native_camera
+                    .open_stream()
+                    .map_err(|e| {
+                        format!(
+                            "Failed to start native camera '{}': {e}",
+                            camera.display_name
+                        )
+                    })
+                    .and_then(|()| {
+                        native_camera
+                            .frame()
+                            .map_err(|e| format!("Failed to capture native camera frame: {e}"))
+                    })
+            };
+            let frame = match frame_res {
+                Ok(frame) => frame,
+                Err(e) => {
+                    if let Some((width, height)) = candidate {
+                        warn!(
+                            camera = %camera.display_name,
+                            width,
+                            height,
+                            error = %e,
+                            "Capture at saved resolution failed; falling back to highest resolution",
+                        );
+                    }
+                    last_err = Some(e);
+                    continue;
+                }
+            };
+            match frame.decode_image::<RgbFormat>() {
+                Ok(img) => {
+                    decoded_img = Some(img);
+                    break;
+                }
+                Err(e) => {
+                    if let Some((width, height)) = candidate {
+                        warn!(
+                            camera = %camera.display_name,
+                            width,
+                            height,
+                            error = %e,
+                            "Failed to decode frame at saved resolution; falling back to highest resolution",
+                        );
+                    }
+                    last_err = Some(format!("Failed to decode native camera frame: {e}"));
+                }
+            }
+        }
+        let img = decoded_img.ok_or_else(|| {
+            last_err.unwrap_or_else(|| "Failed to capture native camera frame".to_string())
+        })?;
 
         let dir = frame_dir();
         fs::create_dir_all(&dir).map_err(|e| format!("Failed to create frame directory: {e}"))?;
@@ -1158,9 +1234,16 @@ fn capture_linux_frame(camera: Camera) -> Result<nokhwa::Buffer, String> {
 }
 
 pub fn capture_frame_for_device(camera: &CameraDeviceInfo) -> Result<CameraFrameHandle, String> {
+    capture_frame_for_device_with_resolution(camera, None)
+}
+
+pub fn capture_frame_for_device_with_resolution(
+    camera: &CameraDeviceInfo,
+    preferred_resolution: Option<(u32, u32)>,
+) -> Result<CameraFrameHandle, String> {
     match camera.backend_kind {
         CameraBackendKind::MockSnapshot => capture_mock_frame(camera),
-        CameraBackendKind::Native => capture_native_frame(camera),
+        CameraBackendKind::Native => capture_native_frame(camera, preferred_resolution),
     }
 }
 
@@ -2295,10 +2378,25 @@ mod tests {
         let shifted_bsl = match_camera_device("camera-native:0", None, true, win_devices).unwrap();
         assert_eq!(shifted_bsl.camera_id, "camera-native:usb-0c45-636d-mi00");
 
-        // Non-BSL profile without saved name matches legacy index 0 directly.
-        let direct_legacy =
-            match_camera_device("camera-native:0", None, false, win_devices).unwrap();
-        assert_eq!(direct_legacy.camera_id, "camera-native:usb-046d-085e-mi00");
+        // When the BSL factory camera is disconnected and a Logitech webcam occupies index 0,
+        // the webcam must NOT inherit the saved legacy numeric camera ID.
+        let only_webcam = &devices[1..2];
+        assert!(match_camera_device("camera-native:0", None, true, only_webcam).is_none());
+
+        // Non-BSL profile with only a bare numeric index and no saved display name also requires
+        // reliable identity rather than blindly binding to whatever webcam is at index 0.
+        assert!(match_camera_device("camera-native:0", None, false, win_devices).is_none());
+    }
+
+    #[test]
+    fn native_capture_resolution_plan_prefers_saved_resolution_then_falls_back_to_highest() {
+        assert_eq!(
+            native_capture_resolution_plan(Some((1920, 1080))),
+            vec![Some((1920, 1080)), None]
+        );
+        assert_eq!(native_capture_resolution_plan(None), vec![None]);
+        assert_eq!(native_capture_resolution_plan(Some((0, 1080))), vec![None]);
+        assert_eq!(native_capture_resolution_plan(Some((1920, 0))), vec![None]);
     }
 
     #[test]
@@ -2311,16 +2409,19 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn native_capture_on_macos_is_handled_by_browser_path() {
-        let err = capture_native_frame(&CameraDeviceInfo {
-            camera_id: "camera-native:test".to_string(),
-            display_name: "Test Camera".to_string(),
-            backend_kind: CameraBackendKind::Native,
-            available: true,
-            width_px: 0,
-            height_px: 0,
-            status_text: "Ready".to_string(),
-            legacy_camera_ids: Vec::new(),
-        })
+        let err = capture_native_frame(
+            &CameraDeviceInfo {
+                camera_id: "camera-native:test".to_string(),
+                display_name: "Test Camera".to_string(),
+                backend_kind: CameraBackendKind::Native,
+                available: true,
+                width_px: 0,
+                height_px: 0,
+                status_text: "Ready".to_string(),
+                legacy_camera_ids: Vec::new(),
+            },
+            None,
+        )
         .unwrap_err();
 
         assert_eq!(

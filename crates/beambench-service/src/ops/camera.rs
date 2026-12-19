@@ -210,6 +210,25 @@ fn sync_camera_config_entry(
     );
 }
 
+fn numeric_legacy_config_matches_device(
+    profile: &beambench_core::MachineProfile,
+    cfg: &beambench_core::SavedCameraConfig,
+    device: &CameraDeviceInfo,
+) -> bool {
+    match cfg
+        .display_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+    {
+        Some(saved_name) => saved_name == device.display_name,
+        None => {
+            profile.firmware_type == "bsl"
+                && device.display_name == camera_backend::BSL_FOCUS_CAMERA
+        }
+    }
+}
+
 fn find_and_migrate_saved_camera_config(
     profile: &mut beambench_core::MachineProfile,
     device: &CameraDeviceInfo,
@@ -220,24 +239,52 @@ fn find_and_migrate_saved_camera_config(
     }
 
     // Check if an archived entry exists under one of this device's direct legacy IDs first.
+    // Numeric legacy indices carry no hardware identity, so require a matching archived
+    // display name (or an unnamed BSL factory camera config matched to the BSL factory camera).
     let direct_legacy_key = profile
         .camera_configs
-        .keys()
-        .find(|key| device.legacy_camera_ids.iter().any(|legacy| legacy == *key))
-        .cloned();
+        .iter()
+        .find(|(key, cfg)| {
+            if !device.legacy_camera_ids.iter().any(|legacy| legacy == *key) {
+                return false;
+            }
+            if !camera_backend::is_legacy_numeric_camera_id(key) {
+                return true;
+            }
+            numeric_legacy_config_matches_device(profile, cfg, device)
+        })
+        .map(|(key, _)| key.clone());
 
     // Only fall back to macOS UVC VID/PID matching when there is a single matching archived entry,
     // so two identical macOS UVC cameras never steal each other's archived config.
-    let legacy_key = direct_legacy_key.or_else(|| {
-        let device_uvc = camera_backend::extract_canonical_uvc_vid_pid(&device.camera_id)?;
-        let matches: Vec<String> = profile
-            .camera_configs
-            .keys()
-            .filter(|key| camera_backend::extract_macos_legacy_uvc_vid_pid(key) == Some(device_uvc))
-            .cloned()
-            .collect();
-        (matches.len() == 1).then(|| matches.into_iter().next().unwrap())
-    });
+    let legacy_key = direct_legacy_key
+        .or_else(|| {
+            let device_uvc = camera_backend::extract_canonical_uvc_vid_pid(&device.camera_id)?;
+            let matches: Vec<String> = profile
+                .camera_configs
+                .keys()
+                .filter(|key| {
+                    camera_backend::extract_macos_legacy_uvc_vid_pid(key) == Some(device_uvc)
+                })
+                .cloned()
+                .collect();
+            (matches.len() == 1).then(|| matches.into_iter().next().unwrap())
+        })
+        // If a legacy numeric-indexed camera was archived before the user switched cameras and
+        // later reconnected at a different OS index, recover it only when there is a single
+        // archived numeric entry whose identity reliably matches this device.
+        .or_else(|| {
+            let matches: Vec<String> = profile
+                .camera_configs
+                .iter()
+                .filter(|(key, cfg)| {
+                    camera_backend::is_legacy_numeric_camera_id(key)
+                        && numeric_legacy_config_matches_device(profile, cfg, device)
+                })
+                .map(|(key, _)| key.clone())
+                .collect();
+            (matches.len() == 1).then(|| matches.into_iter().next().unwrap())
+        });
 
     if let Some(old_key) = legacy_key
         && let Some(mut config) = profile.camera_configs.remove(&old_key)
@@ -417,12 +464,7 @@ fn set_selected_camera_id(
         Ok(())
     })?;
     if selection_changed {
-        clear_frame_for_profile(ctx, profile.id)?;
-        let mut runtime = ctx
-            .camera_overlay_runtime
-            .lock()
-            .map_err(|e| lock_err("camera_overlay_runtime", e))?;
-        runtime.remove(&profile.id);
+        clear_cached_camera_state_for_profile(ctx, profile.id)?;
     }
     Ok(profile)
 }
@@ -486,6 +528,19 @@ fn delete_frame_file(frame: &CameraFrameHandle) {
         return;
     }
     let _ = std::fs::remove_file(&frame.file_path);
+}
+
+pub(crate) fn clear_cached_camera_state_for_profile(
+    ctx: &ServiceContext,
+    profile_id: beambench_core::MachineProfileId,
+) -> ServiceResult<()> {
+    clear_frame_for_profile(ctx, profile_id)?;
+    let mut runtime = ctx
+        .camera_overlay_runtime
+        .lock()
+        .map_err(|e| lock_err("camera_overlay_runtime", e))?;
+    runtime.remove(&profile_id);
+    Ok(())
 }
 
 fn clear_frame_for_profile(
@@ -1260,12 +1315,7 @@ pub fn select_camera(
                 Ok(())
             })?;
             if selection_changed {
-                clear_frame_for_profile(ctx, profile.id)?;
-                let mut runtime = ctx
-                    .camera_overlay_runtime
-                    .lock()
-                    .map_err(|e| lock_err("camera_overlay_runtime", e))?;
-                runtime.remove(&profile.id);
+                clear_cached_camera_state_for_profile(ctx, profile.id)?;
             }
             ctx.emit_event(
                 "camera.devices.updated",
@@ -1710,10 +1760,17 @@ pub fn capture_camera_frame(
 ) -> ServiceResult<CameraFrameHandle> {
     let (profile, camera_id) = current_profile_and_camera_id(ctx, camera_id)?;
     let device = ensure_device(ctx, &camera_id)?;
-    let frame = camera_backend::capture_frame_for_device(&device).map_err(|error| {
-        tracing::warn!(%error, "Camera capture failed");
-        ServiceError::machine(error)
-    })?;
+    let preferred_resolution = saved_mapping_expected_dimensions(
+        profile.camera_alignment.as_ref(),
+        profile.camera_calibration.as_ref(),
+    )
+    .filter(|&(w, h)| w > 0 && h > 0);
+    let frame =
+        camera_backend::capture_frame_for_device_with_resolution(&device, preferred_resolution)
+            .map_err(|error| {
+                tracing::warn!(%error, "Camera capture failed");
+                ServiceError::machine(error)
+            })?;
     store_frame_for_profile(ctx, profile.id, frame.clone())?;
     apply_capture_overlay_defaults(ctx, &profile, &frame)?;
     ctx.emit_event(
@@ -3592,5 +3649,183 @@ mod tests {
         assert_eq!(new_alignment.image_width_px, Some(2));
         assert_eq!(new_alignment.image_height_px, Some(2));
         assert!(saved.calibration.is_some());
+    }
+
+    #[test]
+    fn saving_profile_with_different_camera_clears_cached_frame_and_overlay_draft() {
+        let ctx = ctx_with_active_profile();
+        let align_a = test_alignment();
+        let mut align_b = test_alignment();
+        align_b.image_width_px = Some(800);
+        align_b.image_height_px = Some(600);
+        align_b.transform.translation_x = 42.0;
+
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        save_camera_alignment(&ctx, Some("cam-a".to_string()), align_a).unwrap();
+        select_camera(&ctx, Some("cam-b".to_string())).unwrap();
+        save_camera_alignment(&ctx, Some("cam-b".to_string()), align_b.clone()).unwrap();
+
+        // Capture a frame on Camera A and create a dirty overlay draft.
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        let frame_a = capture_camera_frame(&ctx, None).unwrap();
+        let before = update_overlay_transform(
+            &ctx,
+            CameraOverlayTransformCommand {
+                nudge: Some(CameraOverlayNudge { dx: 15.0, dy: 0.0 }),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            before.frame.as_ref().map(|f| f.handle_id.as_str()),
+            Some(frame_a.handle_id.as_str())
+        );
+        assert!(before.overlay_ready);
+        assert!(before.display.draft_overlay_transform.is_some());
+        assert!(before.display.draft_dirty);
+
+        // Switch from Camera A to Camera B through machine::save_profile.
+        let mut current = active_profile(&ctx).unwrap();
+        current.selected_camera_id = Some("cam-b".to_string());
+        let saved = crate::ops::machine::save_profile(&ctx, current).unwrap();
+        assert_eq!(saved.selected_camera_id.as_deref(), Some("cam-b"));
+        assert_eq!(saved.camera_alignment, Some(align_b));
+
+        // Camera A's cached frame and overlay runtime draft MUST be cleared so
+        // Camera A's image is never shown with Camera B's alignment.
+        let after = get_camera_state(&ctx).unwrap();
+        assert_eq!(after.selected_camera_id.as_deref(), Some("cam-b"));
+        assert!(after.frame.is_none());
+        assert!(!after.overlay_ready);
+        assert!(after.display.draft_overlay_transform.is_none());
+        assert!(!after.display.draft_dirty);
+    }
+
+    #[test]
+    fn unrelated_camera_cannot_steal_archived_numeric_legacy_config_or_bsl_alignment() {
+        let mut profile = beambench_core::MachineProfile {
+            firmware_type: "bsl".to_string(),
+            selected_camera_id: Some("camera-native:0".to_string()),
+            selected_camera_name: None,
+            camera_alignment: Some(test_alignment()),
+            ..Default::default()
+        };
+        profile.camera_configs.insert(
+            "camera-native:0".to_string(),
+            beambench_core::SavedCameraConfig {
+                display_name: None,
+                calibration: None,
+                alignment: Some(test_alignment()),
+            },
+        );
+        let settings = beambench_core::AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..Default::default()
+        };
+        let ctx = ServiceContext::with_settings(settings);
+
+        let webcam = CameraDeviceInfo {
+            camera_id: "camera-native:usb-046d-085e-mi00".to_string(),
+            display_name: "Logitech Brio".to_string(),
+            backend_kind: beambench_common::CameraBackendKind::Native,
+            available: true,
+            width_px: 1920,
+            height_px: 1080,
+            status_text: "Ready".to_string(),
+            legacy_camera_ids: vec!["camera-native:0".to_string()],
+        };
+        let factory = CameraDeviceInfo {
+            camera_id: "camera-native:usb-0c45-636d-mi00".to_string(),
+            display_name: camera_backend::BSL_FOCUS_CAMERA.to_string(),
+            backend_kind: beambench_common::CameraBackendKind::Native,
+            available: true,
+            width_px: 3264,
+            height_px: 2448,
+            status_text: "Ready".to_string(),
+            legacy_camera_ids: vec!["camera-native:1".to_string()],
+        };
+
+        // 1. Factory camera disconnected, Logitech sits at index 0: reconciliation must preserve
+        // unresolved legacy camera-native:0 rather than assigning alignment to Logitech.
+        *ctx.camera_devices_override.lock().unwrap() = Some(vec![webcam.clone()]);
+        let after_webcam_only =
+            reconcile_active_profile_camera_with_devices(&ctx, &[webcam.clone()])
+                .unwrap()
+                .unwrap();
+        assert_eq!(
+            after_webcam_only.selected_camera_id.as_deref(),
+            Some("camera-native:0")
+        );
+        assert!(
+            after_webcam_only
+                .camera_configs
+                .contains_key("camera-native:0")
+        );
+        assert!(
+            !after_webcam_only
+                .camera_configs
+                .contains_key(&webcam.camera_id)
+        );
+
+        // 2. Selecting the Logitech webcam while the factory camera is disconnected must not
+        // steal the archived legacy alignment; it stays archived under camera-native:0.
+        select_camera(&ctx, Some(webcam.camera_id.clone())).unwrap();
+        let after_select_webcam = active_profile(&ctx).unwrap();
+        assert_eq!(
+            after_select_webcam.selected_camera_id.as_deref(),
+            Some(webcam.camera_id.as_str())
+        );
+        assert!(after_select_webcam.camera_alignment.is_none());
+        assert!(
+            after_select_webcam
+                .camera_configs
+                .contains_key("camera-native:0")
+        );
+
+        // 3. Reconnecting the factory camera at a different OS index (index 1) and selecting it
+        // again recovers the archived camera-native:0 alignment and migrates it to the stable ID.
+        *ctx.camera_devices_override.lock().unwrap() = Some(vec![webcam.clone(), factory.clone()]);
+        select_camera(&ctx, Some(factory.camera_id.clone())).unwrap();
+        let after_select_factory = active_profile(&ctx).unwrap();
+        assert_eq!(
+            after_select_factory.selected_camera_id.as_deref(),
+            Some(factory.camera_id.as_str())
+        );
+        assert!(after_select_factory.camera_alignment.is_some());
+        assert!(
+            after_select_factory
+                .camera_configs
+                .contains_key(&factory.camera_id)
+        );
+        assert!(
+            !after_select_factory
+                .camera_configs
+                .contains_key("camera-native:0")
+        );
+
+        // 4. Direct reconciliation when factory returns without switching away also migrates cleanly.
+        let unswitched_profile = after_webcam_only;
+        let unswitched_ctx = ServiceContext::with_settings(beambench_core::AppSettings {
+            active_profile_id: Some(unswitched_profile.id),
+            machine_profiles: vec![unswitched_profile],
+            ..Default::default()
+        });
+        let after_factory_returns = reconcile_active_profile_camera_with_devices(
+            &unswitched_ctx,
+            &[webcam, factory.clone()],
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            after_factory_returns.selected_camera_id.as_deref(),
+            Some(factory.camera_id.as_str())
+        );
+        assert!(after_factory_returns.camera_alignment.is_some());
+        assert!(
+            after_factory_returns
+                .camera_configs
+                .contains_key(&factory.camera_id)
+        );
     }
 }

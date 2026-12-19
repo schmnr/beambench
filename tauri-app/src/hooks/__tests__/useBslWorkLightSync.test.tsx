@@ -5,6 +5,7 @@ import { BslWorkLight } from '../../components/machine/BslWorkLight';
 import { resetBslWorkLightSync, saveBslWorkLightState } from '../../services/bslWorkLight';
 import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
+import { useNotificationStore } from '../../stores/notificationStore';
 import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { makeMachineProfile } from '../../test-utils/projectFixtures';
 import '../../i18n';
@@ -119,5 +120,78 @@ describe('useBslWorkLightSync', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('surfaces sync errors via notifications and retries instead of marking synced prematurely', async () => {
+    useNotificationStore.setState({ notifications: [] });
+    vi.spyOn(machineService, 'bslStatusAvailable').mockResolvedValue(true);
+    vi.spyOn(machineService, 'bslWorkLightConfigured').mockResolvedValue(true);
+    const send = vi.spyOn(machineService, 'setBslWorkLight')
+      .mockRejectedValueOnce(new Error('USB endpoint stalled'))
+      .mockResolvedValueOnce(undefined);
+
+    saveBslWorkLightState({ on: true, brightness: 44 }, 'g3');
+    setG3Profile();
+    useMachineStore.setState({ sessionState: 'ready' });
+
+    render(<Host showRunPanel={false} />);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    await waitFor(() => {
+      const notes = useNotificationStore.getState().notifications;
+      expect(notes.some((n) => n.type === 'error' && n.message.includes('USB endpoint stalled'))).toBe(true);
+    });
+
+    // Because the first sync failed, becoming ready again retries and succeeds.
+    act(() => useMachineStore.setState({ sessionState: 'running' }));
+    act(() => useMachineStore.setState({ sessionState: 'ready' }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send).toHaveBeenLastCalledWith('level40');
+  });
+
+  it('prevents an outstanding command from an earlier connection from skipping or cancelling a reconnect sync', async () => {
+    vi.spyOn(machineService, 'bslStatusAvailable').mockResolvedValue(true);
+    vi.spyOn(machineService, 'bslWorkLightConfigured').mockResolvedValue(true);
+    let resolveOld!: () => void;
+    let rejectOld2!: (err: unknown) => void;
+    const send = vi.spyOn(machineService, 'setBslWorkLight')
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { resolveOld = resolve; }))
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectOld2 = reject; }))
+      .mockResolvedValueOnce(undefined);
+
+    saveBslWorkLightState({ on: true, brightness: 44 }, 'g3');
+    setG3Profile();
+    useMachineStore.setState({ sessionState: 'ready' });
+
+    render(<Host showRunPanel={false} />);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+
+    // Disconnect and reconnect while Connection 1's command is still in flight.
+    act(() => useMachineStore.setState({ sessionState: 'disconnected' }));
+    act(() => useMachineStore.setState({ sessionState: 'ready' }));
+
+    // Let Connection 1's stale command resolve: Connection 2's sync MUST still run.
+    await act(async () => {
+      resolveOld();
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send).toHaveBeenLastCalledWith('level40');
+
+    // Now test the rejection case: Connection 3 starts a slow command, disconnects/reconnects to
+    // Connection 4, and Connection 3's command rejects — Connection 4's sync must still execute.
+    act(() => useMachineStore.setState({ sessionState: 'disconnected' }));
+    act(() => useMachineStore.setState({ sessionState: 'ready' }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+
+    act(() => useMachineStore.setState({ sessionState: 'disconnected' }));
+    act(() => useMachineStore.setState({ sessionState: 'ready' }));
+
+    await act(async () => {
+      rejectOld2(new Error('stale disconnect error'));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(4));
+    expect(send).toHaveBeenLastCalledWith('level40');
   });
 });
