@@ -47,7 +47,7 @@ import i18n, { ensureLocaleLoaded } from './i18n';
 import { useMachineStore } from './stores/machineStore';
 import { useJobRecoveryStore } from './stores/jobRecoveryStore';
 import { reportedPosition } from './utils/workspaceCoordinates';
-import { consumeSuppressedProfileEvent } from './stores/machineStore';
+import { bumpJobLifecycleGeneration, consumeSuppressedProfileEvent } from './stores/machineStore';
 import { captureBslFocusFrame, captureProfileCameraFrame, useCameraStore } from './stores/cameraStore';
 import { useUpdateStore } from './stores/updateStore';
 import { useWelcomeStore, shouldShowWelcome, hasActivePaidConnection } from './stores/welcomeStore';
@@ -1408,6 +1408,16 @@ function App() {
           autoDismissMs: null,
         });
       }
+    }
+    if (
+      event.type === 'job.completed'
+      || event.type === 'job.failed'
+      || event.type === 'job.cancelled'
+      || event.type === 'job.tick_failed'
+      || event.type === 'machine.emergency_stop'
+      || event.type === 'machine.disconnected'
+    ) {
+      bumpJobLifecycleGeneration();
     }
     if (
       event.type === 'job.failed'

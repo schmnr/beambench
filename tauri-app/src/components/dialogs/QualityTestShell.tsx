@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { GrblPauseNotice } from '../machine/ControllerStatus';
 import { activeCapabilities, jobCanResume, supportsPause } from '../../utils/machineCapabilities';
 import { unlockJobAudio } from '../../utils/jobSound';
-import { useMachineStore } from '../../stores/machineStore';
+import { bumpJobLifecycleGeneration, useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { materialService, type MaterialApplyWarning } from '../../services/materialService';
@@ -274,12 +274,19 @@ export function QualityTestShell({
   const runFrame = async () => {
     setErrorText(null);
     setBusy('frame');
+    const launchGeneration = bumpJobLifecycleGeneration();
     useMachineStore.setState({ activeJobPurpose: 'frame' });
     try {
       const progress = await qualityTestService.frame(buildRequest());
-      useMachineStore.setState({ jobProgress: progress, activeJobPurpose: 'frame' });
+      const current = useMachineStore.getState();
+      if (current.jobLifecycleGeneration === launchGeneration && current.activeJobPurpose === 'frame') {
+        useMachineStore.setState({ jobProgress: progress });
+      }
     } catch (e) {
-      useMachineStore.setState({ activeJobPurpose: null });
+      const current = useMachineStore.getState();
+      if (current.jobLifecycleGeneration === launchGeneration && current.activeJobPurpose === 'frame') {
+        useMachineStore.setState({ activeJobPurpose: null });
+      }
       setErrorText(formatQualityTestError(e as string));
     } finally {
       setBusy(null);
@@ -317,12 +324,20 @@ export function QualityTestShell({
     unlockJobAudio();
     setErrorText(null);
     setBusy('start');
-    useMachineStore.setState({ activeJobPurpose: 'job' });
+    const launchGeneration = bumpJobLifecycleGeneration();
+    // Quality tests are never counted production jobs, so never set
+    // activeJobPurpose to 'job' (which authorizes Auto Start countdowns);
+    // clear any stale 'frame' tag instead.
+    if (useMachineStore.getState().activeJobPurpose === 'frame') {
+      useMachineStore.setState({ activeJobPurpose: null });
+    }
     try {
       const progress = await qualityTestService.start(buildRequest());
-      useMachineStore.setState({ jobProgress: progress, activeJobPurpose: 'job' });
+      const current = useMachineStore.getState();
+      if (current.jobLifecycleGeneration === launchGeneration && current.activeJobPurpose !== 'frame') {
+        useMachineStore.setState({ jobProgress: progress });
+      }
     } catch (e) {
-      useMachineStore.setState({ activeJobPurpose: null });
       setErrorText(formatQualityTestError(e as string));
     } finally {
       setBusy(null);

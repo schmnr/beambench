@@ -26,6 +26,9 @@ import { APP_COMMANDS } from './commands/appCommandIds';
 import { executeAppCommand } from './commands/appCommands';
 import { clearClipboard, getClipboard } from './utils/clipboard';
 import * as jobSound from './utils/jobSound';
+import { QualityTestShell } from './components/dialogs/QualityTestShell';
+import { qualityTestService } from './services/qualityTestService';
+import { useAutoStartStore } from './stores/autoStartStore';
 import type { AppSettings } from './types/commands';
 import i18n from './i18n';
 import type { AppEvent } from './types/events';
@@ -2459,5 +2462,155 @@ describe('Job completion and failure cues', () => {
         .getState()
         .notifications.some((notice) => notice.message === 'Job finished (0:15)'),
     ).toBe(true);
+  });
+
+  it.each(['start', 'frame'] as const)(
+    'does not restore stale running state when a Quality Test %s reply arrives after failure and disconnect',
+    async (method) => {
+      const playFail = vi.spyOn(jobSound, 'playJobFailedSound').mockReturnValue(true);
+      const attention = vi.spyOn(appService, 'requestWindowAttention').mockResolvedValue(undefined);
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+      await renderApp();
+      const listener = getAppEventListener();
+      act(() => {
+        useAppStore.setState({ settings: makeSettings({ job_completion_sound: true }) });
+        useMachineStore.setState({
+          profiles: [{ id: 'p1', name: 'Test', firmware_type: 'grbl' } as MachineProfile],
+          activeProfileId: 'p1',
+          sessionState: 'ready',
+          machineStatus: { run_state: 'idle' } as never,
+          activeJobPurpose: null,
+          connectionPreview: false,
+          jobProgress: null,
+        });
+      });
+
+      let resolveLaunch!: (progress: JobProgress) => void;
+      const pending = new Promise<JobProgress>((resolve) => {
+        resolveLaunch = resolve;
+      });
+      const service = vi.spyOn(qualityTestService, method).mockReturnValue(pending);
+      render(
+        <QualityTestShell title="Test" toolKind="focus" onClose={() => {}} buildRequest={() => ({} as never)}>
+          Test
+        </QualityTestShell>,
+      );
+
+      fireEvent.click(screen.getByTestId(`qt-focus-${method}`));
+      expect(service).toHaveBeenCalledOnce();
+
+      const progress = makeJobProgress({ state: 'running' });
+      await act(async () => {
+        await listener({
+          payload: makeAppEvent(method === 'frame' ? 'job.frame.started' : 'job.started', progress),
+        });
+        await listener({
+          payload: makeAppEvent('job.tick_failed', {
+            message: 'Job streaming tick failed: serial error: injected read failure',
+          }),
+        });
+        await listener({
+          payload: makeAppEvent('machine.disconnected', { reason: 'job_tick_failed', stop_warning: null }),
+        });
+      });
+
+      expect(playFail).toHaveBeenCalledTimes(method === 'frame' ? 0 : 1);
+      expect(attention).toHaveBeenCalledTimes(method === 'frame' ? 0 : 1);
+      expect(useMachineStore.getState().activeJobPurpose).toBeNull();
+
+      await act(async () => {
+        resolveLaunch(progress);
+        await pending;
+      });
+
+      const state = useMachineStore.getState();
+      expect([state.sessionState, state.activeJobPurpose, state.jobProgress]).toEqual([
+        'disconnected',
+        null,
+        null,
+      ]);
+      expect(screen.queryByTestId('qt-focus-stop')).toBeNull();
+    },
+  );
+
+  it('does not let a late Quality Test start reply authorize Auto Start for a later API job', async () => {
+    const playFail = vi.spyOn(jobSound, 'playJobFailedSound').mockReturnValue(true);
+    const attention = vi.spyOn(appService, 'requestWindowAttention').mockResolvedValue(undefined);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+    await renderApp();
+    const listener = getAppEventListener();
+    act(() => {
+      useAppStore.setState({ settings: makeSettings({ job_completion_sound: true }) });
+      useMachineStore.setState({
+        profiles: [{ id: 'p1', name: 'Test', firmware_type: 'grbl' } as MachineProfile],
+        activeProfileId: 'p1',
+        sessionState: 'ready',
+        machineStatus: { run_state: 'idle' } as never,
+        activeJobPurpose: null,
+        connectionPreview: false,
+        jobProgress: null,
+      });
+    });
+
+    let resolveLaunch!: (progress: JobProgress) => void;
+    const pending = new Promise<JobProgress>((resolve) => {
+      resolveLaunch = resolve;
+    });
+    const service = vi.spyOn(qualityTestService, 'start').mockReturnValue(pending);
+    const dialog = render(
+      <QualityTestShell title="Test" toolKind="focus" onClose={() => {}} buildRequest={() => ({} as never)}>
+        Test
+      </QualityTestShell>,
+    );
+
+    fireEvent.click(screen.getByTestId('qt-focus-start'));
+    expect(service).toHaveBeenCalledOnce();
+
+    const running = makeJobProgress({ state: 'running' });
+    await act(async () => {
+      await listener({ payload: makeAppEvent('job.started', running) });
+      await listener({
+        payload: makeAppEvent('job.failed', makeJobProgress({ state: 'failed', error_message: 'Early failure' })),
+      });
+    });
+
+    expect(playFail).toHaveBeenCalledOnce();
+    expect(attention).toHaveBeenCalledWith(true);
+
+    await act(async () => {
+      resolveLaunch(running);
+      await pending;
+    });
+    expect(useMachineStore.getState().activeJobPurpose).toBeNull();
+    expect(useMachineStore.getState().jobProgress?.state).toBe('failed');
+
+    dialog.unmount();
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    act(() =>
+      useProjectStore.setState({
+        project: makeProject({ production: { parts_wanted: 5, parts_done: 1, laser_ms: 1000 } }),
+      }),
+    );
+
+    const initialAutoStart = useAutoStartStore.getState();
+    try {
+      act(() => useAutoStartStore.getState().setEnabled(true));
+      await act(async () => {
+        await listener({
+          payload: makeAppEvent('job.started', makeJobProgress({ state: 'running', part: { number: 2, wanted: 5 } })),
+        });
+        await listener({
+          payload: makeAppEvent(
+            'job.completed',
+            makeJobProgress({ state: 'completed', part: { number: 2, wanted: 5 } }),
+          ),
+        });
+      });
+      expect(useAutoStartStore.getState().countdown).toBeNull();
+    } finally {
+      act(() => useAutoStartStore.setState(initialAutoStart, true));
+    }
   });
 });

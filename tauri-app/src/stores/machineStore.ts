@@ -297,6 +297,8 @@ interface MachineStoreState {
   lastJobFailure: string | null;
   dismissJobFailure: () => void;
   emergencyStopGeneration: number;
+  /** Monotonic counter bumped on job launches and terminal/disconnect events so delayed IPC replies cannot overwrite newer state. */
+  jobLifecycleGeneration: number;
   preflightReport: PreflightReport | null;
 
   // Profiles
@@ -414,6 +416,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   lastJobFailure: null,
   dismissJobFailure: () => set({ lastJobFailure: null }),
   emergencyStopGeneration: 0,
+  jobLifecycleGeneration: 0,
   preflightReport: null,
   profiles: [],
   activeProfileId: null,
@@ -1101,6 +1104,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     // Unlock Web Audio synchronously inside the Start click gesture so the
     // completion/failure chime can play even when the window is in the background.
     unlockJobAudio();
+    const launchGeneration = bumpJobLifecycleGeneration();
     firstUse.begin(get().activeProfileId,get().connectionPreview || get().sessionState!=='ready');
     set({ loading: true, error: null, activeJobPurpose: 'job', lastJobFailure: null });
     try {
@@ -1114,11 +1118,19 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         allowAdvisories,
         ...firstUse.captureArgs(),
       );
-      set({ jobProgress: progress, loading: false });
+      if (get().jobLifecycleGeneration === launchGeneration) {
+        set({ jobProgress: progress, loading: false });
+      } else {
+        set({ loading: false });
+      }
     } catch (e) {
       const msg = String(e);
       firstUse.finish('startFailed',msg);
-      set({ error: msg, loading: false, activeJobPurpose: null });
+      set({
+        error: msg,
+        loading: false,
+        ...(get().jobLifecycleGeneration === launchGeneration ? { activeJobPurpose: null } : {}),
+      });
       notifyError(msg);
     }
   },
@@ -1127,6 +1139,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     const frameProject = useProjectStore.getState().project;
     const generation = connectionGeneration;
     const stopGeneration = get().emergencyStopGeneration;
+    const launchGeneration = bumpJobLifecycleGeneration();
     const speed = useUiStore.getState().moveWindowJogFeedRateMmMin;
     set({
       loading: true,
@@ -1151,7 +1164,10 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         speed,
       );
       if (!isCurrentConnection(generation)) return null;
-      if (get().emergencyStopGeneration !== stopGeneration) {
+      if (
+        get().emergencyStopGeneration !== stopGeneration
+        || get().jobLifecycleGeneration !== launchGeneration
+      ) {
         set({ loading: false });
         return null;
       }
@@ -1667,6 +1683,12 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   openPreflightDialog: () => set({ showPreflightDialog: true }),
   closePreflightDialog: () => set({ showPreflightDialog: false }),
 }));
+
+export function bumpJobLifecycleGeneration(): number {
+  const next = useMachineStore.getState().jobLifecycleGeneration + 1;
+  useMachineStore.setState({ jobLifecycleGeneration: next });
+  return next;
+}
 
 // Backend events and preview-mode changes also replace connection state.
 useMachineStore.subscribe((state, previous) => {
