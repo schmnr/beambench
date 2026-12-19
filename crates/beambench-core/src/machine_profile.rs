@@ -1,5 +1,7 @@
 //! Machine profile definitions for laser engravers.
 
+use std::collections::BTreeMap;
+
 use crate::galvo::GalvoProfileSettings;
 use crate::quality_test::QualityTestSettings;
 use crate::workspace::WorkspaceOrigin;
@@ -127,6 +129,17 @@ pub enum MachineConnectionPreference {
     },
 }
 
+/// Saved calibration and alignment for one camera on a machine profile.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SavedCameraConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibration: Option<CameraCalibration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<CameraAlignment>,
+}
+
 /// A machine profile describing a laser engraver's capabilities.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MachineProfile {
@@ -160,10 +173,14 @@ pub struct MachineProfile {
     pub connection_preference: Option<MachineConnectionPreference>,
     #[serde(default)]
     pub selected_camera_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected_camera_name: Option<String>,
     #[serde(default)]
     pub camera_calibration: Option<CameraCalibration>,
     #[serde(default)]
     pub camera_alignment: Option<CameraAlignment>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub camera_configs: BTreeMap<String, SavedCameraConfig>,
     #[serde(default)]
     pub origin: WorkspaceOrigin,
     #[serde(default)]
@@ -298,8 +315,10 @@ impl Default for MachineProfile {
             notes: String::new(),
             connection_preference: None,
             selected_camera_id: None,
+            selected_camera_name: None,
             camera_calibration: None,
             camera_alignment: None,
+            camera_configs: BTreeMap::new(),
             origin: WorkspaceOrigin::default(),
             laser_offset_x: 0.0,
             laser_offset_y: 0.0,
@@ -777,5 +796,29 @@ mod tests {
             serde_json::from_str::<MachineProfile>(&json).unwrap(),
             profile
         );
+    }
+
+    #[test]
+    fn machine_profile_camera_configs_and_name_roundtrip_and_omit_when_empty() {
+        let default_json = serde_json::to_value(MachineProfile::default()).unwrap();
+        assert!(default_json.get("selected_camera_name").is_none());
+        assert!(default_json.get("camera_configs").is_none());
+
+        let mut profile = MachineProfile {
+            selected_camera_id: Some("camera-native:uvc-0c45-636d".to_string()),
+            selected_camera_name: Some("LP-OCM-G160U2C-J".to_string()),
+            ..MachineProfile::default()
+        };
+        profile.camera_configs.insert(
+            "camera-native:uvc-0c45-636d".to_string(),
+            SavedCameraConfig {
+                display_name: Some("LP-OCM-G160U2C-J".to_string()),
+                calibration: None,
+                alignment: None,
+            },
+        );
+        let json = serde_json::to_string(&profile).unwrap();
+        let restored: MachineProfile = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, profile);
     }
 }

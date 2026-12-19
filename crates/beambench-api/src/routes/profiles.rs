@@ -81,6 +81,8 @@ struct SaveProfileRequest {
     #[serde(default)]
     selected_camera_id: Option<Option<String>>,
     #[serde(default)]
+    selected_camera_name: Option<Option<String>>,
+    #[serde(default)]
     camera_calibration: Option<Option<CameraCalibration>>,
     #[serde(default)]
     camera_alignment: Option<Option<CameraAlignment>>,
@@ -208,6 +210,7 @@ fn create_save_input(
         notes: body.notes.unwrap_or_default(),
         connection_preference: None,
         selected_camera_id: body.selected_camera_id.unwrap_or(None),
+        selected_camera_name: body.selected_camera_name.unwrap_or(None),
         camera_calibration: body.camera_calibration.unwrap_or(None),
         camera_alignment: body.camera_alignment.unwrap_or(None),
         origin: body.origin.unwrap_or(defaults.origin),
@@ -315,6 +318,9 @@ fn merge_save_input(
         selected_camera_id: body
             .selected_camera_id
             .unwrap_or(existing.selected_camera_id),
+        selected_camera_name: body
+            .selected_camera_name
+            .unwrap_or(existing.selected_camera_name),
         camera_calibration: body
             .camera_calibration
             .unwrap_or(existing.camera_calibration),

@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use std::{
     cell::Cell,
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicBool, mpsc},
     time::{Duration, Instant},
 };
@@ -212,6 +212,96 @@ struct Files {
     table: PathBuf,
 }
 
+fn safe_migrate_file(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if dst.exists() {
+        return Ok(());
+    }
+    let staged = dst.with_extension("migrate.tmp");
+    std::fs::copy(src, &staged)?;
+    if let Err(err) = std::fs::rename(&staged, dst) {
+        let _ = std::fs::remove_file(&staged);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::remove_file(src) {
+        tracing::warn!(
+            src = %src.display(),
+            dst = %dst.display(),
+            error = %err,
+            "Migrated legacy BSL autofocus file, but failed to remove old copy",
+        );
+    }
+    Ok(())
+}
+
+fn find_unique_legacy_focus_key(dir: &Path, canonical_key: &str) -> Option<String> {
+    let (vid, pid) = beambench_camera::extract_canonical_usb_vid_pid(canonical_key)?;
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut macos_matches = Vec::new();
+    let mut numeric_matches = Vec::new();
+    for entry in entries.flatten() {
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        let Some(candidate) = name
+            .strip_prefix("g3-")
+            .and_then(|rest| rest.strip_suffix("-focus.json"))
+        else {
+            continue;
+        };
+        if candidate == canonical_key || candidate.is_empty() {
+            continue;
+        }
+        if beambench_camera::extract_macos_legacy_uvc_vid_pid(candidate) == Some((vid, pid)) {
+            macos_matches.push(candidate.to_owned());
+        } else if candidate.bytes().all(|b| b.is_ascii_digit()) {
+            numeric_matches.push(candidate.to_owned());
+        }
+    }
+    if macos_matches.len() == 1 {
+        Some(macos_matches.swap_remove(0))
+    } else if macos_matches.is_empty() && numeric_matches.len() == 1 {
+        Some(numeric_matches.swap_remove(0))
+    } else {
+        None
+    }
+}
+
+fn resolve_focus_files_in_dir(dir: &Path, key: &str) -> Files {
+    let reference = dir.join(format!("g3-{key}-focus.json"));
+    let table = dir.join(format!("g3-{key}-height.cfg"));
+    if !reference.exists()
+        && dir.is_dir()
+        && let Some(legacy_key) = find_unique_legacy_focus_key(dir, key)
+    {
+        let legacy_ref = dir.join(format!("g3-{legacy_key}-focus.json"));
+        let legacy_table = dir.join(format!("g3-{legacy_key}-height.cfg"));
+        let table_ok = if legacy_table.exists() {
+            safe_migrate_file(&legacy_table, &table)
+        } else {
+            Ok(())
+        };
+        match table_ok.and_then(|()| safe_migrate_file(&legacy_ref, &reference)) {
+            Ok(()) => {
+                tracing::info!(
+                    from = %legacy_key,
+                    to = %key,
+                    "Migrated legacy BSL autofocus reference files to canonical camera key",
+                );
+            }
+            Err(err) => {
+                tracing::warn!(
+                    from = %legacy_key,
+                    to = %key,
+                    error = %err,
+                    "Failed to migrate legacy BSL autofocus reference files",
+                );
+            }
+        }
+    }
+    Files { reference, table }
+}
+
 fn files(profile: &MachineProfile) -> ServiceResult<Files> {
     let camera = profile.selected_camera_id.as_deref().unwrap_or("");
     let key = focus_key(camera)
@@ -220,10 +310,7 @@ fn files(profile: &MachineProfile) -> ServiceResult<Files> {
         .ok_or_else(|| ServiceError::invalid_state("Missing configuration directory."))?
         .join("camera-calibrations")
         .join(profile.id.to_string());
-    Ok(Files {
-        reference: dir.join(format!("g3-{key}-focus.json")),
-        table: dir.join(format!("g3-{key}-height.cfg")),
-    })
+    Ok(resolve_focus_files_in_dir(&dir, &key))
 }
 
 /// Snapshot before scheduling a blocking camera operation. A stop, reconnect,
@@ -236,6 +323,7 @@ pub struct FocusRequest {
 
 impl FocusRequest {
     pub fn capture(ctx: &ServiceContext) -> ServiceResult<Self> {
+        let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
         Ok(Self {
             generation: ctx.emergency_stop_generation.load(Ordering::Acquire),
             epoch: ctx.session_epoch.load(Ordering::Acquire),
@@ -588,6 +676,7 @@ fn height_table(setup_table: Option<PathBuf>, files: &Files) -> Option<Vec<u8>> 
 
 /// Which sources of the active laser have a saved focus position.
 pub fn bsl_focus_reference(ctx: &ServiceContext) -> ServiceResult<FocusReferenceStatus> {
+    let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
     let profile = active_profile(ctx)?;
     let files = files(&profile)?;
     let table = height_table(
@@ -1069,5 +1158,64 @@ mod tests {
         let mut frames = [92., 93.].into_iter();
         assert!(converge(0.25, 92., 2., || Ok(frames.next().unwrap()), |_| panic!()).is_err());
         assert!(converge(0.25, 92., 2., || Ok(97.), |_| Err("Stopped".into())).is_err());
+    }
+
+    #[test]
+    fn migrates_legacy_macos_and_numeric_focus_files_to_canonical_camera_key() {
+        // 1. macOS legacy 0x<loc><vid><pid> -> uvc-<vid>-<pid>.
+        let dir = std::env::temp_dir().join(format!("beambench-autofocus-mac-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let legacy_ref = dir.join("g3-0x1422200c45636d-focus.json");
+        let legacy_table = dir.join("g3-0x1422200c45636d-height.cfg");
+        std::fs::write(&legacy_ref, "{\"test\":true}").unwrap();
+        std::fs::write(&legacy_table, "height-table").unwrap();
+
+        let files = resolve_focus_files_in_dir(&dir, "uvc-0c45-636d");
+        assert_eq!(files.reference, dir.join("g3-uvc-0c45-636d-focus.json"));
+        assert_eq!(files.table, dir.join("g3-uvc-0c45-636d-height.cfg"));
+        assert_eq!(
+            std::fs::read_to_string(&files.reference).unwrap(),
+            "{\"test\":true}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&files.table).unwrap(),
+            "height-table"
+        );
+        assert!(!legacy_ref.exists());
+        assert!(!legacy_table.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // 2. Windows/Linux legacy numeric -> usb-<vid>-<pid>-mi00.
+        let dir = std::env::temp_dir().join(format!("beambench-autofocus-win-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let legacy_ref = dir.join("g3-0-focus.json");
+        let legacy_table = dir.join("g3-0-height.cfg");
+        std::fs::write(&legacy_ref, "{\"source\":\"fiber\"}").unwrap();
+        std::fs::write(&legacy_table, "win-table").unwrap();
+
+        let files = resolve_focus_files_in_dir(&dir, "usb-0c45-636d-mi00");
+        assert_eq!(
+            files.reference,
+            dir.join("g3-usb-0c45-636d-mi00-focus.json")
+        );
+        assert_eq!(
+            std::fs::read_to_string(&files.reference).unwrap(),
+            "{\"source\":\"fiber\"}"
+        );
+        assert_eq!(std::fs::read_to_string(&files.table).unwrap(), "win-table");
+        assert!(!legacy_ref.exists());
+        assert!(!legacy_table.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // 3. Ambiguous multiple numeric legacy files are not blindly migrated.
+        let dir =
+            std::env::temp_dir().join(format!("beambench-autofocus-ambig-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("g3-0-focus.json"), "a").unwrap();
+        std::fs::write(dir.join("g3-2-focus.json"), "b").unwrap();
+
+        let files = resolve_focus_files_in_dir(&dir, "usb-0c45-636d-mi00");
+        assert!(!files.reference.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

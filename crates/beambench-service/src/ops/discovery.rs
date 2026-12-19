@@ -400,6 +400,7 @@ pub fn bootstrap_profile(
             notes: profile_notes,
             connection_preference: connection_preference_for_candidate(&candidate),
             selected_camera_id: None,
+            selected_camera_name: None,
             camera_calibration: None,
             camera_alignment: None,
             origin: beambench_core::WorkspaceOrigin::default(),

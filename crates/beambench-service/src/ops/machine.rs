@@ -9854,6 +9854,7 @@ pub fn save_profile(
             notes: profile.notes,
             connection_preference: profile.connection_preference,
             selected_camera_id: profile.selected_camera_id,
+            selected_camera_name: profile.selected_camera_name,
             camera_calibration: profile.camera_calibration,
             camera_alignment: profile.camera_alignment,
             origin: profile.origin,

@@ -4,9 +4,10 @@ pub mod pattern_alignment;
 pub mod pattern_detect;
 #[cfg(any(test, feature = "test-render"))]
 pub mod test_render;
+use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(target_os = "macos")]
 use std::sync::{Mutex, OnceLock};
 #[cfg(target_os = "macos")]
@@ -29,7 +30,10 @@ use nokhwa::{
 use tracing::warn;
 use uuid::Uuid;
 
-const NATIVE_CAMERA_PREFIX: &str = "camera-native:";
+pub const NATIVE_CAMERA_PREFIX: &str = "camera-native:";
+const MAX_CAMERA_SUFFIX_LEN: usize = 64;
+/// The laser's own camera name (BSL factory camera).
+const BSL_FOCUS_CAMERA: &str = "LP-OCM-G160U2C-J";
 #[cfg(target_os = "macos")]
 const MACOS_NATIVE_DEVICE_CACHE_TTL: Duration = Duration::from_secs(2);
 const DEFAULT_CAMERAS: [(&str, &str, u32, u32); 2] = [
@@ -59,6 +63,7 @@ fn default_devices() -> Vec<CameraDeviceInfo> {
                 width_px,
                 height_px,
                 status_text: "Ready".to_string(),
+                legacy_camera_ids: Vec::new(),
             },
         )
         .collect()
@@ -73,15 +78,18 @@ fn mock_cameras_enabled() -> bool {
             })
 }
 
-#[cfg(not(target_os = "macos"))]
-fn native_camera_id(info: &nokhwa::utils::CameraInfo) -> String {
-    format!("{NATIVE_CAMERA_PREFIX}{}", info.index().as_string())
+fn fnv1a_32(bytes: &[u8]) -> u32 {
+    let mut hash: u32 = 0x811c_9dc5;
+    for &byte in bytes {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash
 }
 
-#[cfg(target_os = "macos")]
-fn native_camera_slug(display_name: &str) -> String {
+fn native_camera_slug(raw: &str) -> String {
     let mut slug = String::new();
-    for ch in display_name.chars() {
+    for ch in raw.chars() {
         if ch.is_ascii_alphanumeric() {
             slug.push(ch.to_ascii_lowercase());
         } else if !slug.ends_with('-') {
@@ -95,6 +103,691 @@ fn native_camera_slug(display_name: &str) -> String {
     } else {
         slug.to_string()
     }
+}
+
+fn sanitize_serial_slug(raw: &str) -> Option<String> {
+    let mut slug = String::new();
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+        } else if !slug.is_empty() && !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let slug = slug.trim_matches('-');
+    (!slug.is_empty()).then(|| slug.to_string())
+}
+
+fn sanitize_alnum_token(raw: &str) -> Option<String> {
+    let token: String = raw
+        .trim()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    (!token.is_empty()).then_some(token)
+}
+
+fn cap_camera_suffix(raw_suffix: &str, max_len: usize) -> String {
+    let normalized = native_camera_slug(raw_suffix);
+    if normalized.len() <= max_len {
+        return normalized;
+    }
+    let hash = format!("{:08x}", fnv1a_32(normalized.as_bytes()));
+    if max_len <= hash.len() {
+        return hash[..max_len].to_string();
+    }
+    let prefix_limit = max_len - hash.len() - 1;
+    let prefix = normalized[..prefix_limit].trim_end_matches('-');
+    if prefix.is_empty() {
+        hash
+    } else {
+        format!("{prefix}-{hash}")
+    }
+}
+
+fn deduplicate_suffix(base_suffix: &str, counts: &mut HashMap<String, usize>) -> String {
+    let base = cap_camera_suffix(base_suffix, MAX_CAMERA_SUFFIX_LEN);
+    let count = counts.entry(base.clone()).or_insert(0);
+    *count += 1;
+    if *count == 1 {
+        return base;
+    }
+    let dup_tag = format!("-{count}");
+    if base.len() + dup_tag.len() <= MAX_CAMERA_SUFFIX_LEN {
+        format!("{base}{dup_tag}")
+    } else {
+        let trimmed = cap_camera_suffix(&base, MAX_CAMERA_SUFFIX_LEN - dup_tag.len());
+        format!("{trimmed}{dup_tag}")
+    }
+}
+
+/// Returns `true` when a USB serial / Windows instance ID is empty, port-dependent
+/// (contains `&`), or a known generic factory placeholder rather than a per-unit serial.
+pub fn is_placeholder_serial(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.contains('&') {
+        return true;
+    }
+    let compact: String = trimmed
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    if compact.is_empty() {
+        return true;
+    }
+    if let Some(first) = compact.chars().next()
+        && compact.chars().all(|c| c == first)
+    {
+        return true;
+    }
+    if matches!(
+        compact.as_str(),
+        "0001"
+            | "000001"
+            | "00000001"
+            | "000000000001"
+            | "1234"
+            | "12345"
+            | "123456"
+            | "1234567"
+            | "12345678"
+            | "123456789"
+            | "1234567890"
+            | "01234567"
+            | "0123456789"
+            | "0123456789ab"
+            | "0123456789abcdef"
+            | "sn0000"
+            | "sn0001"
+            | "sn000001"
+            | "sn1234"
+            | "sn123456"
+            | "sn12345678"
+            | "serial"
+            | "serialnumber"
+            | "none"
+            | "null"
+            | "na"
+            | "unknown"
+            | "default"
+            | "generic"
+            | "usb"
+            | "camera"
+            | "webcam"
+            | "uvc"
+    ) {
+        return true;
+    }
+    if let Some(rest) = compact.strip_prefix("sn")
+        && !rest.is_empty()
+        && rest.bytes().all(|b| b == b'0')
+    {
+        return true;
+    }
+    false
+}
+
+fn parse_u16_dec_or_hex(token: &str) -> Option<u16> {
+    let token = token.trim();
+    if let Some(hex) = token
+        .strip_prefix("0x")
+        .or_else(|| token.strip_prefix("0X"))
+    {
+        u16::from_str_radix(hex, 16).ok()
+    } else {
+        token.parse::<u16>().ok()
+    }
+}
+
+/// Parse UVC USB VID/PID from macOS `spcamera_model-id`, such as
+/// `"UVC Camera VendorID_3141 ProductID_25453"`.
+pub fn parse_macos_model_id_uvc_vid_pid(model_id: &str) -> Option<(u16, u16)> {
+    let mut vid = None;
+    let mut pid = None;
+    for token in model_id.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
+        let lower = token.to_ascii_lowercase();
+        if let Some(rest) = lower.strip_prefix("vendorid_") {
+            vid = parse_u16_dec_or_hex(rest);
+        } else if let Some(rest) = lower.strip_prefix("productid_") {
+            pid = parse_u16_dec_or_hex(rest);
+        }
+    }
+    match (vid, pid) {
+        (Some(v), Some(p)) if !(v == 0 && p == 0) => Some((v, p)),
+        _ => None,
+    }
+}
+
+/// Extract `(vid, pid)` from a macOS legacy USB UVC camera ID or `spcamera_unique-id`
+/// shaped like `camera-native:0x<location><4-hex-vid><4-hex-pid>` (optionally with a
+/// trailing `-<N>` deduplication suffix) or raw `0x<location><vid><pid>`.
+pub fn extract_macos_legacy_uvc_vid_pid(camera_id: &str) -> Option<(u16, u16)> {
+    let raw = camera_id
+        .strip_prefix(NATIVE_CAMERA_PREFIX)
+        .unwrap_or(camera_id)
+        .trim();
+    let without_dup = match raw.rsplit_once('-') {
+        Some((head, tail)) if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) => head,
+        _ => raw,
+    };
+    let hex = without_dup
+        .strip_prefix("0x")
+        .or_else(|| without_dup.strip_prefix("0X"))?;
+    // At least 1 USB location hex digit + 4 VID hex digits + 4 PID hex digits.
+    if hex.len() < 9 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let split = hex.len() - 8;
+    let vid = u16::from_str_radix(&hex[split..split + 4], 16).ok()?;
+    let pid = u16::from_str_radix(&hex[split + 4..], 16).ok()?;
+    (!(vid == 0 && pid == 0)).then_some((vid, pid))
+}
+
+/// Extract `(vid, pid)` from a canonical `camera-native:uvc-<vid>-<pid>` (or `-<N>`) ID.
+pub fn extract_canonical_uvc_vid_pid(camera_id: &str) -> Option<(u16, u16)> {
+    let suffix = camera_id.strip_prefix(NATIVE_CAMERA_PREFIX)?;
+    let rest = suffix.strip_prefix("uvc-")?;
+    let mut parts = rest.split('-');
+    let vid_str = parts.next()?;
+    let pid_str = parts.next()?;
+    if vid_str.len() != 4 || pid_str.len() != 4 {
+        return None;
+    }
+    if let Some(extra) = parts.next()
+        && (extra.is_empty()
+            || !extra.bytes().all(|b| b.is_ascii_digit())
+            || parts.next().is_some())
+    {
+        return None;
+    }
+    let vid = u16::from_str_radix(vid_str, 16).ok()?;
+    let pid = u16::from_str_radix(pid_str, 16).ok()?;
+    (!(vid == 0 && pid == 0)).then_some((vid, pid))
+}
+
+/// Extract `(vid, pid)` from either a canonical `uvc-<vid>-<pid>*` or `usb-<vid>-<pid>*`
+/// camera ID or suffix.
+pub fn extract_canonical_usb_vid_pid(camera_id_or_suffix: &str) -> Option<(u16, u16)> {
+    let suffix = camera_id_or_suffix
+        .strip_prefix(NATIVE_CAMERA_PREFIX)
+        .unwrap_or(camera_id_or_suffix);
+    let rest = suffix
+        .strip_prefix("uvc-")
+        .or_else(|| suffix.strip_prefix("usb-"))?;
+    let mut parts = rest.split('-');
+    let vid_str = parts.next()?;
+    let pid_str = parts.next()?;
+    if vid_str.len() != 4 || pid_str.len() != 4 {
+        return None;
+    }
+    let vid = u16::from_str_radix(vid_str, 16).ok()?;
+    let pid = u16::from_str_radix(pid_str, 16).ok()?;
+    (!(vid == 0 && pid == 0)).then_some((vid, pid))
+}
+
+/// Returns `true` for legacy Windows/Linux numeric IDs like `camera-native:0` or `camera-native:2`.
+pub fn is_legacy_numeric_camera_id(camera_id: &str) -> bool {
+    camera_id
+        .strip_prefix(NATIVE_CAMERA_PREFIX)
+        .is_some_and(|suffix| !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Pure macOS `system_profiler -json SPCameraDataType` parser, compiled on all platforms
+/// so macOS camera ID derivation and legacy matching are tested everywhere.
+pub fn parse_macos_system_profiler_cameras(
+    value: &serde_json::Value,
+) -> Option<Vec<CameraDeviceInfo>> {
+    let devices = value
+        .get("SPCameraDataType")
+        .and_then(serde_json::Value::as_array)?;
+
+    let mut canonical_counts = HashMap::<String, usize>::new();
+    let mut legacy_counts = HashMap::<String, usize>::new();
+    Some(
+        devices
+            .iter()
+            .filter_map(|info| {
+                let display_name = info.get("_name")?.as_str()?.trim().to_string();
+                if display_name.is_empty() {
+                    return None;
+                }
+                let unique_id = info
+                    .get("spcamera_unique-id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty());
+                let model_id = info
+                    .get("spcamera_model-id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty());
+
+                let legacy_source = unique_id.unwrap_or(&display_name);
+                let legacy_suffix =
+                    deduplicate_suffix(&native_camera_slug(legacy_source), &mut legacy_counts);
+                let legacy_id = format!("{NATIVE_CAMERA_PREFIX}{legacy_suffix}");
+
+                let uvc_vid_pid = model_id
+                    .and_then(parse_macos_model_id_uvc_vid_pid)
+                    .or_else(|| unique_id.and_then(extract_macos_legacy_uvc_vid_pid));
+                let canonical_base = match uvc_vid_pid {
+                    Some((vid, pid)) => format!("uvc-{vid:04x}-{pid:04x}"),
+                    None => native_camera_slug(legacy_source),
+                };
+                let canonical_suffix = deduplicate_suffix(&canonical_base, &mut canonical_counts);
+                let camera_id = format!("{NATIVE_CAMERA_PREFIX}{canonical_suffix}");
+
+                let legacy_camera_ids = if legacy_id != camera_id {
+                    vec![legacy_id]
+                } else {
+                    Vec::new()
+                };
+
+                Some(CameraDeviceInfo {
+                    camera_id,
+                    display_name,
+                    backend_kind: CameraBackendKind::Native,
+                    available: true,
+                    width_px: 0,
+                    height_px: 0,
+                    status_text: "Ready".to_string(),
+                    legacy_camera_ids,
+                })
+            })
+            .collect(),
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowsCameraDescriptor {
+    pub human_name: String,
+    pub misc: String,
+    pub index_str: String,
+}
+
+/// Derive a stable, port-independent base suffix from a Windows Media Foundation
+/// symbolic link (`info.misc()`) and friendly name.
+pub fn windows_camera_base_suffix(misc: &str, human_name: &str) -> String {
+    let trimmed = misc.trim();
+    let parts: Vec<&str> = trimmed.split('#').collect();
+    if parts.len() >= 2 {
+        let prefix = parts[0].trim_start_matches(r"\\?\").to_ascii_lowercase();
+        let hw_id = parts[1];
+        if prefix == "usb" || prefix.ends_with("\\usb") {
+            let mut vid = None;
+            let mut pid = None;
+            let mut mi = None;
+            for token in hw_id.split('&') {
+                let lower = token.to_ascii_lowercase();
+                if let Some(hex) = lower.strip_prefix("vid_") {
+                    vid = u16::from_str_radix(hex, 16).ok();
+                } else if let Some(hex) = lower.strip_prefix("pid_") {
+                    pid = u16::from_str_radix(hex, 16).ok();
+                } else if let Some(iface) = lower.strip_prefix("mi_") {
+                    mi = sanitize_alnum_token(iface);
+                }
+            }
+            if let (Some(vid), Some(pid)) = (vid, pid)
+                && !(vid == 0 && pid == 0)
+            {
+                let mut suffix = format!("usb-{vid:04x}-{pid:04x}");
+                if let Some(mi) = mi {
+                    suffix.push_str("-mi");
+                    suffix.push_str(&mi);
+                }
+                if let Some(instance) = parts.get(2).copied()
+                    && !is_placeholder_serial(instance)
+                    && let Some(serial_slug) = sanitize_serial_slug(instance)
+                {
+                    suffix.push('-');
+                    suffix.push_str(&serial_slug);
+                }
+                return cap_camera_suffix(&suffix, MAX_CAMERA_SUFFIX_LEN);
+            }
+        }
+
+        // Non-USB Media Foundation symbolic link: keep only the non-volatile bus/hardware prefix
+        // combined with the display name, avoiding port-dependent instance IDs or GUIDs.
+        let mut tokens = Vec::new();
+        if let Some(bus) = sanitize_serial_slug(&prefix) {
+            tokens.push(bus);
+        }
+        if let Some(hw) = sanitize_serial_slug(hw_id) {
+            tokens.push(hw);
+        }
+        let cleaned_name = camera_display_name(human_name);
+        if let Some(name_slug) = sanitize_serial_slug(&cleaned_name)
+            && !tokens.contains(&name_slug)
+        {
+            tokens.push(name_slug);
+        }
+        if !tokens.is_empty() {
+            return cap_camera_suffix(&format!("win-{}", tokens.join("-")), MAX_CAMERA_SUFFIX_LEN);
+        }
+    }
+
+    let cleaned_name = camera_display_name(human_name);
+    cap_camera_suffix(
+        &format!("win-{}", native_camera_slug(&cleaned_name)),
+        MAX_CAMERA_SUFFIX_LEN,
+    )
+}
+
+/// Pure Windows camera device list builder, compiled on all platforms for cross-OS testing.
+pub fn build_windows_camera_devices(entries: &[WindowsCameraDescriptor]) -> Vec<CameraDeviceInfo> {
+    let mut counts = HashMap::<String, usize>::new();
+    entries
+        .iter()
+        .enumerate()
+        .map(|(idx, entry)| {
+            let human_name = camera_display_name(&entry.human_name);
+            let display_name = if human_name.is_empty() {
+                format!("Camera {}", idx + 1)
+            } else {
+                human_name
+            };
+            let base_suffix = windows_camera_base_suffix(&entry.misc, &display_name);
+            let suffix = deduplicate_suffix(&base_suffix, &mut counts);
+            let camera_id = format!("{NATIVE_CAMERA_PREFIX}{suffix}");
+            let index_trimmed = entry.index_str.trim();
+            let legacy_id = format!("{NATIVE_CAMERA_PREFIX}{index_trimmed}");
+            let legacy_camera_ids = if !index_trimmed.is_empty() && legacy_id != camera_id {
+                vec![legacy_id]
+            } else {
+                Vec::new()
+            };
+            CameraDeviceInfo {
+                camera_id,
+                display_name,
+                backend_kind: CameraBackendKind::Native,
+                available: true,
+                width_px: 0,
+                height_px: 0,
+                status_text: "Ready".to_string(),
+                legacy_camera_ids,
+            }
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LinuxV4lSysfsInfo {
+    pub video_index: u32,
+    pub node_index: Option<u32>,
+    pub usb_vid: Option<u16>,
+    pub usb_pid: Option<u16>,
+    pub usb_interface: Option<String>,
+    pub usb_serial: Option<String>,
+    pub modalias: Option<String>,
+}
+
+fn read_trimmed_file(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let trimmed = text.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
+}
+
+/// Read V4L2 and ancestor USB sysfs attributes from `<sysfs_video4linux_root>/video<N>/`.
+/// Takes the root directory as a parameter so sysfs traversal is unit-tested on all platforms.
+pub fn read_linux_v4l_sysfs_from(
+    sysfs_video4linux_root: &Path,
+    video_index: u32,
+) -> LinuxV4lSysfsInfo {
+    let mut info = LinuxV4lSysfsInfo {
+        video_index,
+        ..Default::default()
+    };
+    let base = sysfs_video4linux_root.join(format!("video{video_index}"));
+    info.node_index = read_trimmed_file(&base.join("index")).and_then(|s| s.parse::<u32>().ok());
+    let device_dir = base.join("device");
+    info.usb_interface = read_trimmed_file(&device_dir.join("bInterfaceNumber"));
+    info.modalias = read_trimmed_file(&device_dir.join("modalias"));
+
+    let canonical_device = fs::canonicalize(&device_dir).unwrap_or(device_dir);
+    let mut current: Option<&Path> = Some(canonical_device.as_path());
+    for _ in 0..8 {
+        let Some(dir) = current else {
+            break;
+        };
+        if let (Some(vid_str), Some(pid_str)) = (
+            read_trimmed_file(&dir.join("idVendor")),
+            read_trimmed_file(&dir.join("idProduct")),
+        ) && let (Ok(vid), Ok(pid)) = (
+            u16::from_str_radix(&vid_str, 16),
+            u16::from_str_radix(&pid_str, 16),
+        ) && !(vid == 0 && pid == 0)
+        {
+            info.usb_vid = Some(vid);
+            info.usb_pid = Some(pid);
+            info.usb_serial = read_trimmed_file(&dir.join("serial"));
+            break;
+        }
+        let parent = dir.parent();
+        if parent.is_none_or(|p| p == Path::new("/sys/devices") || p == Path::new("/sys")) {
+            break;
+        }
+        current = parent;
+    }
+
+    info
+}
+
+/// Derive a stable, port-independent base suffix from Linux V4L2/USB sysfs attributes.
+pub fn linux_camera_base_suffix(sysfs: &LinuxV4lSysfsInfo, human_name: &str) -> String {
+    if let (Some(vid), Some(pid)) = (sysfs.usb_vid, sysfs.usb_pid)
+        && !(vid == 0 && pid == 0)
+    {
+        let mut suffix = format!("usb-{vid:04x}-{pid:04x}");
+        if let Some(iface) = sysfs
+            .usb_interface
+            .as_deref()
+            .and_then(sanitize_alnum_token)
+        {
+            suffix.push_str("-if");
+            suffix.push_str(&iface);
+        }
+        if let Some(node_idx) = sysfs.node_index {
+            suffix.push_str(&format!("-v{node_idx}"));
+        }
+        if let Some(serial) = sysfs.usb_serial.as_deref()
+            && !is_placeholder_serial(serial)
+            && let Some(serial_slug) = sanitize_serial_slug(serial)
+        {
+            suffix.push('-');
+            suffix.push_str(&serial_slug);
+        }
+        return cap_camera_suffix(&suffix, MAX_CAMERA_SUFFIX_LEN);
+    }
+
+    let fallback_source = sysfs
+        .modalias
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| camera_display_name(human_name));
+    let mut suffix = format!("v4l-{}", native_camera_slug(&fallback_source));
+    if let Some(node_idx) = sysfs.node_index {
+        suffix.push_str(&format!("-v{node_idx}"));
+    }
+    cap_camera_suffix(&suffix, MAX_CAMERA_SUFFIX_LEN)
+}
+
+/// Pure Linux camera device list builder, sorting by V4L2 video index ascending before
+/// assigning deterministic `-2`, `-3`, ... deduplication suffixes.
+pub fn build_linux_camera_devices(
+    entries: &[(LinuxV4lSysfsInfo, String)],
+) -> Vec<CameraDeviceInfo> {
+    let mut ordered: Vec<usize> = (0..entries.len()).collect();
+    ordered.sort_by_key(|&idx| entries[idx].0.video_index);
+
+    let mut counts = HashMap::<String, usize>::new();
+    ordered
+        .into_iter()
+        .enumerate()
+        .map(|(pos, idx)| {
+            let (sysfs, raw_name) = &entries[idx];
+            let human_name = camera_display_name(raw_name);
+            let display_name = if human_name.is_empty() {
+                format!("Camera {}", pos + 1)
+            } else {
+                human_name
+            };
+            let base_suffix = linux_camera_base_suffix(sysfs, &display_name);
+            let suffix = deduplicate_suffix(&base_suffix, &mut counts);
+            let camera_id = format!("{NATIVE_CAMERA_PREFIX}{suffix}");
+            let legacy_id = format!("{NATIVE_CAMERA_PREFIX}{}", sysfs.video_index);
+            let legacy_camera_ids = if legacy_id != camera_id {
+                vec![legacy_id]
+            } else {
+                Vec::new()
+            };
+            CameraDeviceInfo {
+                camera_id,
+                display_name,
+                backend_kind: CameraBackendKind::Native,
+                available: true,
+                width_px: 0,
+                height_px: 0,
+                status_text: "Ready".to_string(),
+                legacy_camera_ids,
+            }
+        })
+        .collect()
+}
+
+/// Resolve a saved camera ID against the currently available camera devices, supporting
+/// exact matches, direct legacy ID aliases, macOS legacy UVC port-encoded IDs, and
+/// shifted Windows/Linux numeric indices.
+pub fn match_camera_device<'a>(
+    saved_id: &str,
+    saved_name: Option<&str>,
+    prefer_bsl_factory: bool,
+    devices: &'a [CameraDeviceInfo],
+) -> Option<&'a CameraDeviceInfo> {
+    let normalized_name = saved_name.map(str::trim).filter(|name| !name.is_empty());
+
+    // 1. Exact canonical camera_id match.
+    if let Some(exact) = devices.iter().find(|device| device.camera_id == saved_id) {
+        return Some(exact);
+    }
+
+    let is_numeric_legacy = is_legacy_numeric_camera_id(saved_id);
+
+    // 2. Direct legacy_camera_ids match.
+    let legacy_matches: Vec<&'a CameraDeviceInfo> = devices
+        .iter()
+        .filter(|device| device.legacy_camera_ids.iter().any(|id| id == saved_id))
+        .collect();
+    if !legacy_matches.is_empty() {
+        if let Some(name) = normalized_name {
+            let named: Vec<&'a CameraDeviceInfo> = legacy_matches
+                .iter()
+                .copied()
+                .filter(|device| device.display_name == name)
+                .collect();
+            if named.len() == 1 {
+                return Some(named[0]);
+            }
+            // For non-numeric legacy IDs (hardware-encoded), fall through to unique match even
+            // if the display name changed slightly; for numeric indices, a name mismatch means
+            // the index shifted to a different device, so fall through to step 4 instead.
+            if !is_numeric_legacy && legacy_matches.len() == 1 {
+                return Some(legacy_matches[0]);
+            }
+        } else if is_numeric_legacy && prefer_bsl_factory {
+            // Upgrading an older BSL profile without a saved display name: if the device at
+            // the old numeric index is the factory camera, use it; otherwise check if the
+            // factory camera moved to another index before falling back to the old index.
+            let bsl_at_legacy: Vec<&'a CameraDeviceInfo> = legacy_matches
+                .iter()
+                .copied()
+                .filter(|device| device.display_name == BSL_FOCUS_CAMERA)
+                .collect();
+            if bsl_at_legacy.len() == 1 {
+                return Some(bsl_at_legacy[0]);
+            }
+            let bsl_anywhere: Vec<&'a CameraDeviceInfo> = devices
+                .iter()
+                .filter(|device| {
+                    device.backend_kind == CameraBackendKind::Native
+                        && device.display_name == BSL_FOCUS_CAMERA
+                })
+                .collect();
+            if bsl_anywhere.len() == 1 {
+                return Some(bsl_anywhere[0]);
+            }
+            if legacy_matches.len() == 1 {
+                return Some(legacy_matches[0]);
+            }
+        } else if legacy_matches.len() == 1 {
+            return Some(legacy_matches[0]);
+        }
+    }
+
+    // 3. macOS legacy UVC camera-native:0x<loc><vid><pid> matched against canonical uvc-<vid>-<pid>.
+    if let Some((vid, pid)) = extract_macos_legacy_uvc_vid_pid(saved_id) {
+        let vid_pid_matches: Vec<&'a CameraDeviceInfo> = devices
+            .iter()
+            .filter(|device| extract_canonical_uvc_vid_pid(&device.camera_id) == Some((vid, pid)))
+            .collect();
+        if vid_pid_matches.len() == 1 {
+            return Some(vid_pid_matches[0]);
+        }
+        if vid_pid_matches.len() > 1 {
+            if let Some(name) = normalized_name {
+                let named: Vec<&'a CameraDeviceInfo> = vid_pid_matches
+                    .iter()
+                    .copied()
+                    .filter(|device| device.display_name == name)
+                    .collect();
+                if named.len() == 1 {
+                    return Some(named[0]);
+                }
+            }
+            if prefer_bsl_factory {
+                let bsl: Vec<&'a CameraDeviceInfo> = vid_pid_matches
+                    .iter()
+                    .copied()
+                    .filter(|device| device.display_name == BSL_FOCUS_CAMERA)
+                    .collect();
+                if bsl.len() == 1 {
+                    return Some(bsl[0]);
+                }
+            }
+        }
+    }
+
+    // 4. Legacy Windows/Linux numeric camera-native:<N> when OS enumeration index shifted.
+    if is_numeric_legacy {
+        let native_devices: Vec<&'a CameraDeviceInfo> = devices
+            .iter()
+            .filter(|device| device.backend_kind == CameraBackendKind::Native)
+            .collect();
+        if let Some(name) = normalized_name {
+            let named: Vec<&'a CameraDeviceInfo> = native_devices
+                .iter()
+                .copied()
+                .filter(|device| device.display_name == name)
+                .collect();
+            if named.len() == 1 {
+                return Some(named[0]);
+            }
+        } else if prefer_bsl_factory {
+            let bsl: Vec<&'a CameraDeviceInfo> = native_devices
+                .iter()
+                .copied()
+                .filter(|device| device.display_name == BSL_FOCUS_CAMERA)
+                .collect();
+            if bsl.len() == 1 {
+                return Some(bsl[0]);
+            }
+        }
+    }
+
+    None
 }
 
 #[cfg(target_os = "macos")]
@@ -122,48 +815,11 @@ fn query_macos_native_devices() -> Option<Vec<CameraDeviceInfo>> {
         warn!("system_profiler SPCameraDataType returned invalid JSON during camera discovery");
         return None;
     };
-    let Some(devices) = value
-        .get("SPCameraDataType")
-        .and_then(serde_json::Value::as_array)
-    else {
+    let parsed = parse_macos_system_profiler_cameras(&value);
+    if parsed.is_none() {
         warn!("system_profiler SPCameraDataType JSON did not contain a camera device array");
-        return None;
-    };
-
-    let mut counts = std::collections::HashMap::<String, usize>::new();
-    Some(
-        devices
-            .iter()
-            .filter_map(|info| {
-                let display_name = info.get("_name")?.as_str()?.trim().to_string();
-                if display_name.is_empty() {
-                    return None;
-                }
-                let stable_name = info
-                    .get("spcamera_unique-id")
-                    .and_then(serde_json::Value::as_str)
-                    .filter(|value| !value.trim().is_empty())
-                    .unwrap_or(&display_name);
-                let base_slug = native_camera_slug(stable_name);
-                let count = counts.entry(base_slug.clone()).or_insert(0);
-                *count += 1;
-                let camera_slug = if *count == 1 {
-                    base_slug
-                } else {
-                    format!("{base_slug}-{count}")
-                };
-                Some(CameraDeviceInfo {
-                    camera_id: format!("{NATIVE_CAMERA_PREFIX}{camera_slug}"),
-                    display_name: display_name.to_string(),
-                    backend_kind: CameraBackendKind::Native,
-                    available: true,
-                    width_px: 0,
-                    height_px: 0,
-                    status_text: "Ready".to_string(),
-                })
-            })
-            .collect(),
-    )
+    }
+    parsed
 }
 
 #[cfg(target_os = "macos")]
@@ -191,6 +847,61 @@ fn native_devices() -> Vec<CameraDeviceInfo> {
     query_native_devices().unwrap_or_default()
 }
 
+#[cfg(target_os = "linux")]
+fn linux_video_index_from_camera_index(index: &nokhwa::utils::CameraIndex) -> Option<u32> {
+    match index {
+        nokhwa::utils::CameraIndex::Index(n) => Some(*n),
+        nokhwa::utils::CameraIndex::String(path) => path
+            .rsplit("video")
+            .next()
+            .and_then(|digits| digits.parse::<u32>().ok()),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn resolve_native_camera_entries(
+    infos: Vec<nokhwa::utils::CameraInfo>,
+) -> Vec<(CameraDeviceInfo, nokhwa::utils::CameraInfo)> {
+    #[cfg(target_os = "linux")]
+    {
+        let sysfs_root = Path::new("/sys/class/video4linux");
+        let mut indexed: Vec<(LinuxV4lSysfsInfo, String, nokhwa::utils::CameraInfo)> = infos
+            .into_iter()
+            .enumerate()
+            .map(|(fallback_idx, info)| {
+                let video_index = linux_video_index_from_camera_index(info.index())
+                    .unwrap_or(fallback_idx as u32);
+                let sysfs = read_linux_v4l_sysfs_from(sysfs_root, video_index);
+                let human_name = info.human_name();
+                (sysfs, human_name, info)
+            })
+            .collect();
+        indexed.sort_by_key(|(sysfs, _, _)| sysfs.video_index);
+        let pure_entries: Vec<(LinuxV4lSysfsInfo, String)> = indexed
+            .iter()
+            .map(|(sysfs, name, _)| (sysfs.clone(), name.clone()))
+            .collect();
+        let devices = build_linux_camera_devices(&pure_entries);
+        devices
+            .into_iter()
+            .zip(indexed.into_iter().map(|(_, _, info)| info))
+            .collect()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let descriptors: Vec<WindowsCameraDescriptor> = infos
+            .iter()
+            .map(|info| WindowsCameraDescriptor {
+                human_name: info.human_name(),
+                misc: info.misc(),
+                index_str: info.index().as_string(),
+            })
+            .collect();
+        let devices = build_windows_camera_devices(&descriptors);
+        devices.into_iter().zip(infos).collect()
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 fn query_native_devices() -> Option<Vec<CameraDeviceInfo>> {
     let Some(backend) = nokhwa::native_api_backend() else {
@@ -206,26 +917,9 @@ fn query_native_devices() -> Option<Vec<CameraDeviceInfo>> {
     };
 
     Some(
-        devices
+        resolve_native_camera_entries(devices)
             .into_iter()
-            .enumerate()
-            .map(|(idx, info)| {
-                let human_name = camera_display_name(&info.human_name());
-                let display_name = if human_name.is_empty() {
-                    format!("Camera {}", idx + 1)
-                } else {
-                    human_name
-                };
-                CameraDeviceInfo {
-                    camera_id: native_camera_id(&info),
-                    display_name,
-                    backend_kind: CameraBackendKind::Native,
-                    available: true,
-                    width_px: 0,
-                    height_px: 0,
-                    status_text: "Ready".to_string(),
-                }
-            })
+            .map(|(device, _)| device)
             .collect(),
     )
 }
@@ -253,21 +947,31 @@ pub fn list_native_cameras_fresh() -> Option<Vec<CameraDeviceInfo>> {
 }
 
 pub fn get_camera(camera_id: &str) -> Result<CameraDeviceInfo, String> {
-    list_cameras()
-        .into_iter()
-        .find(|camera| camera.camera_id == camera_id)
+    let devices = list_cameras();
+    match_camera_device(camera_id, None, false, &devices)
+        .cloned()
         .ok_or_else(|| format!("Camera '{camera_id}' not found"))
 }
 
 #[cfg(not(target_os = "macos"))]
-fn native_camera_info_for_id(camera_id: &str) -> Result<nokhwa::utils::CameraInfo, String> {
+fn native_camera_info_for_id(
+    camera_id: &str,
+    prefer_bsl_factory: bool,
+) -> Result<nokhwa::utils::CameraInfo, String> {
     let Some(backend) = nokhwa::native_api_backend() else {
         return Err("Native camera capture is not supported on this platform".to_string());
     };
-    nokhwa::query(backend)
-        .map_err(|e| format!("Failed to list native cameras: {e}"))?
+    let infos =
+        nokhwa::query(backend).map_err(|e| format!("Failed to list native cameras: {e}"))?;
+    let entries = resolve_native_camera_entries(infos);
+    let devices: Vec<CameraDeviceInfo> = entries.iter().map(|(device, _)| device.clone()).collect();
+    let matched_id = match_camera_device(camera_id, None, prefer_bsl_factory, &devices)
+        .map(|device| device.camera_id.clone())
+        .ok_or_else(|| format!("Camera '{camera_id}' not found"))?;
+    entries
         .into_iter()
-        .find(|info| native_camera_id(info) == camera_id)
+        .find(|(device, _)| device.camera_id == matched_id)
+        .map(|(_, info)| info)
         .ok_or_else(|| format!("Camera '{camera_id}' not found"))
 }
 
@@ -350,7 +1054,7 @@ fn capture_native_frame(camera: &CameraDeviceInfo) -> Result<CameraFrameHandle, 
 
     #[cfg(not(target_os = "macos"))]
     {
-        let info = native_camera_info_for_id(&camera.camera_id)?;
+        let info = native_camera_info_for_id(&camera.camera_id, false)?;
         let Some(backend) = nokhwa::native_api_backend() else {
             return Err("Native camera capture is not supported on this platform".to_string());
         };
@@ -465,9 +1169,7 @@ pub fn capture_frame(camera_id: &str) -> Result<CameraFrameHandle, String> {
     capture_frame_for_device(&camera)
 }
 
-/// The laser's own camera, and the sensor mode its height table was made in.
-#[cfg(any(windows, target_os = "linux"))]
-const BSL_FOCUS_CAMERA: &str = "LP-OCM-G160U2C-J";
+/// The sensor mode the laser's height table was made in.
 #[cfg(any(windows, target_os = "linux"))]
 const BSL_FOCUS_SIZE: (u32, u32) = (3264, 2448);
 
@@ -498,7 +1200,7 @@ pub fn capture_bsl_focus_image(camera_id: &str) -> Result<image::RgbImage, Strin
         use nokhwa::utils::CameraIndex;
         use v4l::io::traits::CaptureStream;
         use v4l::video::Capture;
-        let info = native_camera_info_for_id(camera_id)?;
+        let info = native_camera_info_for_id(camera_id, true)?;
         if camera_display_name(&info.human_name()) != BSL_FOCUS_CAMERA {
             return Err("Select the laser's factory camera to autofocus.".into());
         }
@@ -532,8 +1234,8 @@ pub fn capture_bsl_focus_image(camera_id: &str) -> Result<image::RgbImage, Strin
     #[cfg(windows)]
     {
         use nokhwa::utils::{ApiBackend, CameraFormat, FrameFormat, Resolution};
-        let info = native_camera_info_for_id(camera_id)?;
-        if info.human_name() != BSL_FOCUS_CAMERA {
+        let info = native_camera_info_for_id(camera_id, true)?;
+        if camera_display_name(&info.human_name()) != BSL_FOCUS_CAMERA {
             return Err("Select the laser's factory camera to autofocus.".into());
         }
         let mode = CameraFormat::new(
@@ -1193,13 +1895,410 @@ mod tests {
         );
     }
 
-    #[cfg(target_os = "macos")]
+    fn assert_valid_native_suffix(camera_id: &str) {
+        let suffix = camera_id
+            .strip_prefix(NATIVE_CAMERA_PREFIX)
+            .expect("native camera id must start with camera-native:");
+        assert!(
+            (1..=MAX_CAMERA_SUFFIX_LEN).contains(&suffix.len()),
+            "suffix length out of bounds: {suffix}"
+        );
+        assert!(
+            suffix
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+            "suffix contains invalid characters: {suffix}"
+        );
+    }
+
     #[test]
     fn native_camera_slug_preserves_stable_unique_ids() {
         assert_eq!(
             native_camera_slug("6C707041-05AC-0010-0008-000000000001"),
             "6c707041-05ac-0010-0008-000000000001"
         );
+    }
+
+    #[test]
+    fn macos_uvc_id_survives_usb_port_move_and_preserves_non_uvc_uuids() {
+        let port_a = serde_json::json!({
+            "SPCameraDataType": [
+                {
+                    "_name": "LP-OCM-G160U2C-J",
+                    "spcamera_model-id": "UVC Camera VendorID_3141 ProductID_25453",
+                    "spcamera_unique-id": "0x1422200c45636d"
+                },
+                {
+                    "_name": "FaceTime HD Camera",
+                    "spcamera_model-id": "Apple Camera",
+                    "spcamera_unique-id": "6C707041-05AC-0010-0008-000000000001"
+                }
+            ]
+        });
+        let port_b = serde_json::json!({
+            "SPCameraDataType": [
+                {
+                    "_name": "LP-OCM-G160U2C-J",
+                    "spcamera_model-id": "UVC Camera VendorID_3141 ProductID_25453",
+                    "spcamera_unique-id": "0x11422200c45636d"
+                },
+                {
+                    "_name": "FaceTime HD Camera",
+                    "spcamera_model-id": "Apple Camera",
+                    "spcamera_unique-id": "6C707041-05AC-0010-0008-000000000001"
+                }
+            ]
+        });
+
+        let devices_a = parse_macos_system_profiler_cameras(&port_a).unwrap();
+        let devices_b = parse_macos_system_profiler_cameras(&port_b).unwrap();
+        assert_eq!(devices_a[0].camera_id, "camera-native:uvc-0c45-636d");
+        assert_eq!(devices_b[0].camera_id, "camera-native:uvc-0c45-636d");
+        assert_eq!(
+            devices_a[0].legacy_camera_ids,
+            vec!["camera-native:0x1422200c45636d"]
+        );
+        assert_eq!(
+            devices_b[0].legacy_camera_ids,
+            vec!["camera-native:0x11422200c45636d"]
+        );
+        assert_eq!(
+            devices_a[1].camera_id,
+            "camera-native:6c707041-05ac-0010-0008-000000000001"
+        );
+        assert!(devices_a[1].legacy_camera_ids.is_empty());
+        for device in devices_a.iter().chain(devices_b.iter()) {
+            assert_valid_native_suffix(&device.camera_id);
+        }
+
+        // Even when spcamera_model-id is absent, trailing 8 hex chars of 0x... unique-id yield VID/PID.
+        let unique_only = serde_json::json!({
+            "SPCameraDataType": [{
+                "_name": "USB Camera",
+                "spcamera_unique-id": "0x1422200c45636d"
+            }]
+        });
+        let parsed = parse_macos_system_profiler_cameras(&unique_only).unwrap();
+        assert_eq!(parsed[0].camera_id, "camera-native:uvc-0c45-636d");
+        assert_eq!(
+            parsed[0].legacy_camera_ids,
+            vec!["camera-native:0x1422200c45636d"]
+        );
+    }
+
+    #[test]
+    fn windows_symbolic_link_ids_omit_port_parent_prefix_and_keep_real_serials() {
+        let port_a = build_windows_camera_devices(&[
+            WindowsCameraDescriptor {
+                human_name: "LP-OCM-G160U2C-J".to_string(),
+                misc: r"\\?\usb#vid_0c45&pid_636d&mi_00#7&2b4a1c3d&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global".to_string(),
+                index_str: "0".to_string(),
+            },
+            WindowsCameraDescriptor {
+                human_name: "Logitech Brio".to_string(),
+                misc: r"\\?\usb#vid_046d&pid_085e&mi_00#A1B2C3D4#{e5323777-f976-4f5b-9b55-b94699c46e44}\global".to_string(),
+                index_str: "1".to_string(),
+            },
+            WindowsCameraDescriptor {
+                human_name: "Placeholder Cam".to_string(),
+                misc: r"\\?\usb#vid_1bcf&pid_28c4#SN0001#{e5323777-f976-4f5b-9b55-b94699c46e44}\global".to_string(),
+                index_str: "2".to_string(),
+            },
+            WindowsCameraDescriptor {
+                human_name: "Integrated IR Camera".to_string(),
+                misc: r"\\?\acpi#int3470#0#{e5323777-f976-4f5b-9b55-b94699c46e44}\global".to_string(),
+                index_str: "3".to_string(),
+            },
+        ]);
+        let port_b = build_windows_camera_devices(&[WindowsCameraDescriptor {
+            human_name: "LP-OCM-G160U2C-J".to_string(),
+            misc: r"\\?\USB#VID_0C45&PID_636D&MI_00#8&99aabbcc&1&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global".to_string(),
+            index_str: "2".to_string(),
+        }]);
+
+        assert_eq!(port_a[0].camera_id, "camera-native:usb-0c45-636d-mi00");
+        assert_eq!(port_b[0].camera_id, "camera-native:usb-0c45-636d-mi00");
+        assert_eq!(port_a[0].legacy_camera_ids, vec!["camera-native:0"]);
+        assert_eq!(port_b[0].legacy_camera_ids, vec!["camera-native:2"]);
+
+        assert_eq!(
+            port_a[1].camera_id,
+            "camera-native:usb-046d-085e-mi00-a1b2c3d4"
+        );
+        assert_eq!(port_a[2].camera_id, "camera-native:usb-1bcf-28c4");
+        assert_eq!(
+            port_a[3].camera_id,
+            "camera-native:win-acpi-int3470-integrated-ir-camera"
+        );
+
+        // Long serials are capped <= 64 chars with deterministic hash suffix.
+        let long_serial = build_windows_camera_devices(&[WindowsCameraDescriptor {
+            human_name: "Long Serial Cam".to_string(),
+            misc: format!(
+                r"\\?\usb#vid_0c45&pid_636d&mi_00#{}#{{guid}}\global",
+                "serialsegment9876543210".repeat(4)
+            ),
+            index_str: "0".to_string(),
+        }]);
+        assert_valid_native_suffix(&long_serial[0].camera_id);
+
+        for device in port_a.iter().chain(port_b.iter()) {
+            assert_valid_native_suffix(&device.camera_id);
+        }
+    }
+
+    #[test]
+    fn linux_sysfs_traversal_and_id_derivation_survive_video_index_reordering() {
+        let root = std::env::temp_dir().join(format!("beambench-linux-sysfs-{}", Uuid::new_v4()));
+        let usb_device = root.join("devices/pci0/usb1/1-2");
+        let usb_iface = usb_device.join("1-2:1.0");
+        let video2 = root.join("video4linux/video2");
+        fs::create_dir_all(&usb_iface).unwrap();
+        fs::create_dir_all(&video2).unwrap();
+        fs::write(usb_device.join("idVendor"), "0c45\n").unwrap();
+        fs::write(usb_device.join("idProduct"), "636d\n").unwrap();
+        fs::write(usb_device.join("serial"), "00000000\n").unwrap();
+        fs::write(usb_iface.join("bInterfaceNumber"), "00\n").unwrap();
+        fs::write(usb_iface.join("modalias"), "usb:v0C45p636Dd0100\n").unwrap();
+        fs::write(video2.join("index"), "0\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&usb_iface, video2.join("device")).unwrap();
+        #[cfg(not(unix))]
+        let _ = &usb_iface;
+
+        #[cfg(unix)]
+        {
+            let sysfs = read_linux_v4l_sysfs_from(&root.join("video4linux"), 2);
+            assert_eq!(sysfs.video_index, 2);
+            assert_eq!(sysfs.node_index, Some(0));
+            assert_eq!(sysfs.usb_vid, Some(0x0c45));
+            assert_eq!(sysfs.usb_pid, Some(0x636d));
+            assert_eq!(sysfs.usb_interface.as_deref(), Some("00"));
+            assert_eq!(sysfs.usb_serial.as_deref(), Some("00000000"));
+            assert_eq!(
+                linux_camera_base_suffix(&sysfs, "LP-OCM-G160U2C-J: LP-OCM-G160U2"),
+                "usb-0c45-636d-if00-v0"
+            );
+        }
+        let _ = fs::remove_dir_all(&root);
+
+        // Pure Linux builder tests: USB with real serial, placeholder serial, modalias fallback, name fallback.
+        let devices = build_linux_camera_devices(&[
+            (
+                LinuxV4lSysfsInfo {
+                    video_index: 4,
+                    node_index: Some(0),
+                    usb_vid: Some(0x046d),
+                    usb_pid: Some(0x085e),
+                    usb_interface: Some("00".to_string()),
+                    usb_serial: Some("REALSN9988".to_string()),
+                    modalias: None,
+                },
+                "Logitech Brio".to_string(),
+            ),
+            (
+                LinuxV4lSysfsInfo {
+                    video_index: 2,
+                    node_index: Some(0),
+                    usb_vid: Some(0x0c45),
+                    usb_pid: Some(0x636d),
+                    usb_interface: Some("00".to_string()),
+                    usb_serial: Some("12345678".to_string()),
+                    modalias: None,
+                },
+                "LP-OCM-G160U2C-J: LP-OCM-G160U2".to_string(),
+            ),
+            (
+                LinuxV4lSysfsInfo {
+                    video_index: 6,
+                    node_index: Some(1),
+                    modalias: Some("of:NcameraT<NULL>Covti,ov5647".to_string()),
+                    ..Default::default()
+                },
+                "CSI Camera".to_string(),
+            ),
+            (
+                LinuxV4lSysfsInfo {
+                    video_index: 8,
+                    node_index: Some(0),
+                    ..Default::default()
+                },
+                "Virtual Cam: Virtual C".to_string(),
+            ),
+        ]);
+
+        // Sorted by video_index ascending: 2, 4, 6, 8.
+        assert_eq!(devices[0].camera_id, "camera-native:usb-0c45-636d-if00-v0");
+        assert_eq!(devices[0].display_name, "LP-OCM-G160U2C-J");
+        assert_eq!(devices[0].legacy_camera_ids, vec!["camera-native:2"]);
+
+        assert_eq!(
+            devices[1].camera_id,
+            "camera-native:usb-046d-085e-if00-v0-realsn9988"
+        );
+        assert_eq!(devices[1].legacy_camera_ids, vec!["camera-native:4"]);
+
+        assert_eq!(
+            devices[2].camera_id,
+            "camera-native:v4l-of-ncamerat-null-covti-ov5647-v1"
+        );
+        assert_eq!(devices[3].camera_id, "camera-native:v4l-virtual-cam-v0");
+        for device in &devices {
+            assert_valid_native_suffix(&device.camera_id);
+        }
+    }
+
+    #[test]
+    fn duplicate_identical_cameras_are_deduplicated_deterministically() {
+        let macos = parse_macos_system_profiler_cameras(&serde_json::json!({
+            "SPCameraDataType": [
+                {
+                    "_name": "USB Camera",
+                    "spcamera_model-id": "UVC Camera VendorID_3141 ProductID_25453",
+                    "spcamera_unique-id": "0x1422200c45636d"
+                },
+                {
+                    "_name": "USB Camera",
+                    "spcamera_model-id": "UVC Camera VendorID_3141 ProductID_25453",
+                    "spcamera_unique-id": "0x11422200c45636d"
+                },
+                {
+                    "_name": "USB Camera",
+                    "spcamera_model-id": "UVC Camera VendorID_3141 ProductID_25453",
+                    "spcamera_unique-id": "0x12422200c45636d"
+                }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(macos[0].camera_id, "camera-native:uvc-0c45-636d");
+        assert_eq!(macos[1].camera_id, "camera-native:uvc-0c45-636d-2");
+        assert_eq!(macos[2].camera_id, "camera-native:uvc-0c45-636d-3");
+
+        let windows = build_windows_camera_devices(&[
+            WindowsCameraDescriptor {
+                human_name: "USB Camera".to_string(),
+                misc: r"\\?\usb#vid_0c45&pid_636d&mi_00#7&1111&0&0000#{guid}\global".to_string(),
+                index_str: "0".to_string(),
+            },
+            WindowsCameraDescriptor {
+                human_name: "USB Camera".to_string(),
+                misc: r"\\?\usb#vid_0c45&pid_636d&mi_00#7&2222&0&0000#{guid}\global".to_string(),
+                index_str: "1".to_string(),
+            },
+        ]);
+        assert_eq!(windows[0].camera_id, "camera-native:usb-0c45-636d-mi00");
+        assert_eq!(windows[1].camera_id, "camera-native:usb-0c45-636d-mi00-2");
+
+        // Linux sorts by video_index ascending before numbering -2, -3.
+        let linux_a = build_linux_camera_devices(&[
+            (
+                LinuxV4lSysfsInfo {
+                    video_index: 6,
+                    node_index: Some(0),
+                    usb_vid: Some(0x0c45),
+                    usb_pid: Some(0x636d),
+                    usb_interface: Some("00".to_string()),
+                    ..Default::default()
+                },
+                "USB Camera".to_string(),
+            ),
+            (
+                LinuxV4lSysfsInfo {
+                    video_index: 2,
+                    node_index: Some(0),
+                    usb_vid: Some(0x0c45),
+                    usb_pid: Some(0x636d),
+                    usb_interface: Some("00".to_string()),
+                    ..Default::default()
+                },
+                "USB Camera".to_string(),
+            ),
+        ]);
+        assert_eq!(linux_a[0].camera_id, "camera-native:usb-0c45-636d-if00-v0");
+        assert_eq!(linux_a[0].legacy_camera_ids, vec!["camera-native:2"]);
+        assert_eq!(
+            linux_a[1].camera_id,
+            "camera-native:usb-0c45-636d-if00-v0-2"
+        );
+        assert_eq!(linux_a[1].legacy_camera_ids, vec!["camera-native:6"]);
+    }
+
+    #[test]
+    fn extract_macos_legacy_uvc_vid_pid_and_match_camera_device_cover_all_fallbacks() {
+        assert_eq!(
+            extract_macos_legacy_uvc_vid_pid("camera-native:0x1422200c45636d"),
+            Some((0x0c45, 0x636d))
+        );
+        assert_eq!(
+            extract_macos_legacy_uvc_vid_pid("camera-native:0x11422200c45636d-2"),
+            Some((0x0c45, 0x636d))
+        );
+        assert_eq!(
+            extract_macos_legacy_uvc_vid_pid("camera-native:6c707041-05ac-0010-0008-000000000001"),
+            None
+        );
+
+        let devices = vec![
+            CameraDeviceInfo {
+                camera_id: "camera-native:uvc-0c45-636d".to_string(),
+                display_name: "LP-OCM-G160U2C-J".to_string(),
+                backend_kind: CameraBackendKind::Native,
+                available: true,
+                width_px: 0,
+                height_px: 0,
+                status_text: "Ready".to_string(),
+                legacy_camera_ids: vec!["camera-native:0x9999990c45636d".to_string()],
+            },
+            CameraDeviceInfo {
+                camera_id: "camera-native:usb-046d-085e-mi00".to_string(),
+                display_name: "Logitech Brio".to_string(),
+                backend_kind: CameraBackendKind::Native,
+                available: true,
+                width_px: 0,
+                height_px: 0,
+                status_text: "Ready".to_string(),
+                legacy_camera_ids: vec!["camera-native:0".to_string()],
+            },
+            CameraDeviceInfo {
+                camera_id: "camera-native:usb-0c45-636d-mi00".to_string(),
+                display_name: "LP-OCM-G160U2C-J".to_string(),
+                backend_kind: CameraBackendKind::Native,
+                available: true,
+                width_px: 0,
+                height_px: 0,
+                status_text: "Ready".to_string(),
+                legacy_camera_ids: vec!["camera-native:1".to_string()],
+            },
+        ];
+
+        // macOS port moved: old 0x1422200c45636d matches canonical uvc-0c45-636d.
+        let matched =
+            match_camera_device("camera-native:0x1422200c45636d", None, false, &devices).unwrap();
+        assert_eq!(matched.camera_id, "camera-native:uvc-0c45-636d");
+
+        // Windows/Linux index shifted: saved camera-native:0 with name LP-OCM-G160U2C-J
+        // must NOT bind to Logitech Brio at index 0; it matches when unique.
+        let win_devices = &devices[1..];
+        let shifted_by_name = match_camera_device(
+            "camera-native:0",
+            Some("LP-OCM-G160U2C-J"),
+            false,
+            win_devices,
+        )
+        .unwrap();
+        assert_eq!(
+            shifted_by_name.camera_id,
+            "camera-native:usb-0c45-636d-mi00"
+        );
+
+        // BSL profile upgrading from legacy numeric index without saved name still finds BSL camera.
+        let shifted_bsl = match_camera_device("camera-native:0", None, true, win_devices).unwrap();
+        assert_eq!(shifted_bsl.camera_id, "camera-native:usb-0c45-636d-mi00");
+
+        // Non-BSL profile without saved name matches legacy index 0 directly.
+        let direct_legacy =
+            match_camera_device("camera-native:0", None, false, win_devices).unwrap();
+        assert_eq!(direct_legacy.camera_id, "camera-native:usb-046d-085e-mi00");
     }
 
     #[test]
@@ -1220,6 +2319,7 @@ mod tests {
             width_px: 0,
             height_px: 0,
             status_text: "Ready".to_string(),
+            legacy_camera_ids: Vec::new(),
         })
         .unwrap_err();
 

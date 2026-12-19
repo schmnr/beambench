@@ -144,10 +144,190 @@ pub(crate) fn ensure_device(
     ctx: &ServiceContext,
     camera_id: &str,
 ) -> ServiceResult<CameraDeviceInfo> {
-    current_devices(ctx)?
-        .into_iter()
+    let devices = current_devices(ctx)?;
+    if let Some(exact) = devices
+        .iter()
         .find(|camera| camera.camera_id == camera_id)
-        .ok_or_else(|| ServiceError::not_found(format!("Camera '{camera_id}' not found")))
+        .cloned()
+    {
+        return Ok(exact);
+    }
+
+    let profile = active_profile(ctx).ok();
+    let is_active_camera = profile
+        .as_ref()
+        .and_then(|p| p.selected_camera_id.as_deref())
+        == Some(camera_id);
+    let saved_name = if is_active_camera {
+        profile
+            .as_ref()
+            .and_then(|p| p.selected_camera_name.as_deref())
+    } else {
+        profile
+            .as_ref()
+            .and_then(|p| p.camera_configs.get(camera_id))
+            .and_then(|cfg| cfg.display_name.as_deref())
+    };
+    let prefer_bsl_factory = profile.as_ref().is_some_and(|p| p.firmware_type == "bsl");
+
+    if let Some(matched) =
+        camera_backend::match_camera_device(camera_id, saved_name, prefer_bsl_factory, &devices)
+            .cloned()
+    {
+        if is_active_camera && matched.camera_id != camera_id {
+            let _ = reconcile_active_profile_camera_with_devices(ctx, &devices);
+        }
+        return Ok(matched);
+    }
+
+    Err(ServiceError::not_found(format!(
+        "Camera '{camera_id}' not found"
+    )))
+}
+
+fn sync_camera_config_entry(
+    profile: &mut beambench_core::MachineProfile,
+    camera_id: &str,
+    display_name: Option<String>,
+    calibration: Option<CameraCalibration>,
+    alignment: Option<CameraAlignment>,
+) {
+    if calibration.is_none() && alignment.is_none() {
+        profile.camera_configs.remove(camera_id);
+        return;
+    }
+    let existing_name = profile
+        .camera_configs
+        .get(camera_id)
+        .and_then(|cfg| cfg.display_name.clone());
+    profile.camera_configs.insert(
+        camera_id.to_string(),
+        beambench_core::SavedCameraConfig {
+            display_name: display_name.or(existing_name),
+            calibration,
+            alignment,
+        },
+    );
+}
+
+fn find_and_migrate_saved_camera_config(
+    profile: &mut beambench_core::MachineProfile,
+    device: &CameraDeviceInfo,
+) -> Option<beambench_core::SavedCameraConfig> {
+    if let Some(config) = profile.camera_configs.get_mut(&device.camera_id) {
+        config.display_name = Some(device.display_name.clone());
+        return Some(config.clone());
+    }
+
+    // Check if an archived entry exists under one of this device's legacy IDs or macOS UVC VID/PID.
+    let device_uvc = camera_backend::extract_canonical_uvc_vid_pid(&device.camera_id);
+    let legacy_key = profile
+        .camera_configs
+        .keys()
+        .find(|key| {
+            device.legacy_camera_ids.iter().any(|legacy| legacy == *key)
+                || (device_uvc.is_some()
+                    && camera_backend::extract_macos_legacy_uvc_vid_pid(key) == device_uvc)
+        })
+        .cloned();
+
+    if let Some(old_key) = legacy_key
+        && let Some(mut config) = profile.camera_configs.remove(&old_key)
+    {
+        config.display_name = Some(device.display_name.clone());
+        profile
+            .camera_configs
+            .insert(device.camera_id.clone(), config.clone());
+        return Some(config);
+    }
+
+    None
+}
+
+fn reconcile_active_profile_camera_with_devices(
+    ctx: &ServiceContext,
+    devices: &[CameraDeviceInfo],
+) -> ServiceResult<Option<beambench_core::MachineProfile>> {
+    let Ok(profile) = active_profile(ctx) else {
+        return Ok(None);
+    };
+    let Some(saved_id) = profile.selected_camera_id.as_deref() else {
+        return Ok(Some(profile));
+    };
+
+    if let Some(exact) = devices.iter().find(|device| device.camera_id == saved_id) {
+        if profile.selected_camera_name.is_none() {
+            let saved_id_owned = saved_id.to_string();
+            let display_name = exact.display_name.clone();
+            let updated = update_active_profile(ctx, |p| {
+                if p.selected_camera_id.as_deref() == Some(saved_id_owned.as_str())
+                    && p.selected_camera_name.is_none()
+                {
+                    p.selected_camera_name = Some(display_name.clone());
+                    if let Some(cfg) = p.camera_configs.get_mut(&saved_id_owned)
+                        && cfg.display_name.is_none()
+                    {
+                        cfg.display_name = Some(display_name.clone());
+                    }
+                }
+                Ok(())
+            })?;
+            return Ok(Some(updated));
+        }
+        return Ok(Some(profile));
+    }
+
+    let prefer_bsl_factory = profile.firmware_type == "bsl";
+    let Some(matched) = camera_backend::match_camera_device(
+        saved_id,
+        profile.selected_camera_name.as_deref(),
+        prefer_bsl_factory,
+        devices,
+    ) else {
+        return Ok(Some(profile));
+    };
+
+    if matched.camera_id == saved_id {
+        return Ok(Some(profile));
+    }
+
+    let old_id = saved_id.to_string();
+    let new_id = matched.camera_id.clone();
+    let new_name = matched.display_name.clone();
+    let updated = update_active_profile(ctx, |p| {
+        if p.selected_camera_id.as_deref() != Some(old_id.as_str()) {
+            return Ok(());
+        }
+        p.selected_camera_id = Some(new_id.clone());
+        p.selected_camera_name = Some(new_name.clone());
+        let moved = p.camera_configs.remove(&old_id);
+        if p.camera_calibration.is_some() || p.camera_alignment.is_some() {
+            sync_camera_config_entry(
+                p,
+                &new_id,
+                Some(new_name.clone()),
+                p.camera_calibration.clone(),
+                p.camera_alignment.clone(),
+            );
+        } else if let Some(mut cfg) = moved
+            && (cfg.calibration.is_some() || cfg.alignment.is_some())
+        {
+            cfg.display_name = Some(new_name.clone());
+            p.camera_configs.insert(new_id.clone(), cfg);
+        }
+        Ok(())
+    })?;
+    Ok(Some(updated))
+}
+
+pub(crate) fn reconcile_active_profile_camera(
+    ctx: &ServiceContext,
+) -> ServiceResult<Option<beambench_core::MachineProfile>> {
+    if active_profile(ctx).is_err() {
+        return Ok(None);
+    }
+    let devices = current_devices(ctx)?;
+    reconcile_active_profile_camera_with_devices(ctx, &devices)
 }
 
 fn active_profile(ctx: &ServiceContext) -> ServiceResult<beambench_core::MachineProfile> {
@@ -188,15 +368,37 @@ fn set_selected_camera_id(
     ctx: &ServiceContext,
     camera_id: String,
 ) -> ServiceResult<beambench_core::MachineProfile> {
-    let _ = ensure_device(ctx, &camera_id)?;
+    let _ = reconcile_active_profile_camera(ctx)?;
+    let device = ensure_device(ctx, &camera_id)?;
+    let canonical_id = device.camera_id.clone();
     let previous_profile = active_profile(ctx)?;
     let selection_changed =
-        previous_profile.selected_camera_id.as_deref() != Some(camera_id.as_str());
+        previous_profile.selected_camera_id.as_deref() != Some(canonical_id.as_str());
     let profile = update_active_profile(ctx, |profile| {
-        profile.selected_camera_id = Some(camera_id.clone());
         if selection_changed {
-            profile.camera_calibration = None;
-            profile.camera_alignment = None;
+            if let Some(old_id) = profile.selected_camera_id.clone()
+                && (profile.camera_calibration.is_some() || profile.camera_alignment.is_some())
+            {
+                let old_name = profile.selected_camera_name.clone();
+                let old_cal = profile.camera_calibration.clone();
+                let old_align = profile.camera_alignment.clone();
+                sync_camera_config_entry(profile, &old_id, old_name, old_cal, old_align);
+            }
+            profile.selected_camera_id = Some(canonical_id.clone());
+            profile.selected_camera_name = Some(device.display_name.clone());
+            if let Some(restored) = find_and_migrate_saved_camera_config(profile, &device) {
+                profile.camera_calibration = restored.calibration;
+                profile.camera_alignment = restored.alignment;
+            } else {
+                profile.camera_calibration = None;
+                profile.camera_alignment = None;
+            }
+        } else {
+            profile.selected_camera_id = Some(canonical_id.clone());
+            profile.selected_camera_name = Some(device.display_name.clone());
+            if let Some(cfg) = profile.camera_configs.get_mut(&canonical_id) {
+                cfg.display_name = Some(device.display_name.clone());
+            }
         }
         Ok(())
     })?;
@@ -217,16 +419,20 @@ fn current_profile_and_camera_id(
 ) -> ServiceResult<(beambench_core::MachineProfile, String)> {
     match requested_camera_id {
         Some(camera_id) => {
-            let profile = set_selected_camera_id(ctx, camera_id.clone())?;
-            Ok((profile, camera_id))
+            let profile = set_selected_camera_id(ctx, camera_id)?;
+            let selected_id = profile.selected_camera_id.clone().ok_or_else(|| {
+                ServiceError::invalid_state("No camera selected on the active profile")
+            })?;
+            Ok((profile, selected_id))
         }
         None => {
+            let _ = reconcile_active_profile_camera(ctx)?;
             let profile = active_profile(ctx)?;
             let camera_id = profile.selected_camera_id.clone().ok_or_else(|| {
                 ServiceError::invalid_state("No camera selected on the active profile")
             })?;
-            let _ = ensure_device(ctx, &camera_id)?;
-            Ok((profile, camera_id))
+            let device = ensure_device(ctx, &camera_id)?;
+            Ok((profile, device.camera_id))
         }
     }
 }
@@ -666,10 +872,63 @@ pub fn fit_camera_overlay_to_bed(
     }
 }
 
+fn frame_matches_saved_mapping(
+    frame: &CameraFrameHandle,
+    alignment: Option<&CameraAlignment>,
+    calibration: Option<&CameraCalibration>,
+) -> bool {
+    let calibration_matches = calibration
+        .is_none_or(|c| c.image_width_px == frame.width_px && c.image_height_px == frame.height_px);
+    let alignment_matches = alignment.is_none_or(|a| match (a.image_width_px, a.image_height_px) {
+        (Some(width_px), Some(height_px)) => {
+            width_px == frame.width_px && height_px == frame.height_px
+        }
+        (None, None) => true,
+        _ => false,
+    });
+    calibration_matches && alignment_matches
+}
+
+fn saved_mapping_expected_dimensions(
+    alignment: Option<&CameraAlignment>,
+    calibration: Option<&CameraCalibration>,
+) -> Option<(u32, u32)> {
+    if let Some(alignment) = alignment {
+        match (alignment.image_width_px, alignment.image_height_px) {
+            (Some(width_px), Some(height_px)) => return Some((width_px, height_px)),
+            (Some(width_px), None) => return Some((width_px, 0)),
+            (None, Some(height_px)) => return Some((0, height_px)),
+            (None, None) => {}
+        }
+    }
+    calibration.map(|c| (c.image_width_px, c.image_height_px))
+}
+
+fn saved_mapping_applies_to_overlay(overlay: &CameraOverlayState) -> bool {
+    let has_mapping = overlay.alignment.is_some() || overlay.calibration.is_some();
+    if !has_mapping {
+        return false;
+    }
+    overlay.frame.as_ref().is_none_or(|frame| {
+        frame_matches_saved_mapping(
+            frame,
+            overlay.alignment.as_ref(),
+            overlay.calibration.as_ref(),
+        )
+    })
+}
+
 fn effective_overlay_dimensions(
     profile: &beambench_core::MachineProfile,
     frame: &CameraFrameHandle,
 ) -> (u32, u32) {
+    if !frame_matches_saved_mapping(
+        frame,
+        profile.camera_alignment.as_ref(),
+        profile.camera_calibration.as_ref(),
+    ) {
+        return (frame.width_px, frame.height_px);
+    }
     profile
         .camera_alignment
         .as_ref()
@@ -764,17 +1023,19 @@ fn effective_transform(
     {
         return Some(transform);
     }
-    overlay
-        .alignment
-        .as_ref()
-        .map(|alignment| alignment.transform.clone())
-        .or_else(|| {
-            overlay
-                .calibration
-                .as_ref()
-                .map(|calibration| calibration.transform.clone())
-        })
-        .or_else(|| runtime.draft_overlay_transform.clone())
+    if saved_mapping_applies_to_overlay(overlay) {
+        return overlay
+            .alignment
+            .as_ref()
+            .map(|alignment| alignment.transform.clone())
+            .or_else(|| {
+                overlay
+                    .calibration
+                    .as_ref()
+                    .map(|calibration| calibration.transform.clone())
+            });
+    }
+    runtime.draft_overlay_transform.clone()
 }
 
 fn saved_profile_transform(
@@ -802,7 +1063,7 @@ fn display_status(
         CameraOverlayStatus::UnsavedChanges
     } else if runtime.overlay_adjust_mode {
         CameraOverlayStatus::AdjustingOverlay
-    } else if overlay.alignment.is_some() || overlay.calibration.is_some() {
+    } else if saved_mapping_applies_to_overlay(overlay) {
         CameraOverlayStatus::SavedAlignment
     } else if runtime.draft_overlay_transform.is_some() {
         CameraOverlayStatus::PreviewFittedToBed
@@ -842,74 +1103,60 @@ fn apply_capture_overlay_defaults(
     profile: &beambench_core::MachineProfile,
     frame: &CameraFrameHandle,
 ) -> ServiceResult<()> {
-    let calibration_is_stale = profile
-        .camera_calibration
-        .as_ref()
-        .is_some_and(|calibration| {
-            calibration.image_width_px != frame.width_px
-                || calibration.image_height_px != frame.height_px
+    let has_saved_mapping =
+        profile.camera_alignment.is_some() || profile.camera_calibration.is_some();
+    let dimensions_match = frame_matches_saved_mapping(
+        frame,
+        profile.camera_alignment.as_ref(),
+        profile.camera_calibration.as_ref(),
+    );
+    let alignment_needs_binding = dimensions_match
+        && profile.camera_alignment.as_ref().is_some_and(|alignment| {
+            alignment.image_width_px.is_none() && alignment.image_height_px.is_none()
         });
-    let alignment_is_stale = profile.camera_alignment.as_ref().is_some_and(|alignment| {
-        match (alignment.image_width_px, alignment.image_height_px) {
-            (Some(width_px), Some(height_px)) => {
-                width_px != frame.width_px || height_px != frame.height_px
-            }
-            (None, None) => false,
-            _ => true,
-        }
-    });
-    let alignment_needs_binding = profile.camera_alignment.as_ref().is_some_and(|alignment| {
-        alignment.image_width_px.is_none() && alignment.image_height_px.is_none()
-    });
-    let profile = if calibration_is_stale {
-        let updated = update_active_profile(ctx, |profile| {
-            profile.camera_calibration = None;
-            profile.camera_alignment = None;
-            Ok(())
-        })?;
-        ctx.emit_event(
-            "camera.calibration.invalidated",
-            json!({
-                "profile_id": updated.id,
-                "camera_id": updated.selected_camera_id.clone(),
-                "reason": "frame_dimensions_changed",
-                "frame_width_px": frame.width_px,
-                "frame_height_px": frame.height_px,
-            }),
-        );
-        updated
-    } else if alignment_is_stale {
-        let updated = update_active_profile(ctx, |profile| {
-            profile.camera_alignment = None;
-            Ok(())
-        })?;
-        ctx.emit_event(
-            "camera.alignment.invalidated",
-            json!({
-                "profile_id": updated.id,
-                "camera_id": updated.selected_camera_id.clone(),
-                "reason": "frame_dimensions_changed",
-                "frame_width_px": frame.width_px,
-                "frame_height_px": frame.height_px,
-            }),
-        );
-        updated
-    } else if alignment_needs_binding {
+
+    let profile = if alignment_needs_binding {
         update_active_profile(ctx, |profile| {
             if let Some(alignment) = profile.camera_alignment.as_mut() {
                 alignment.image_width_px = Some(frame.width_px);
                 alignment.image_height_px = Some(frame.height_px);
             }
+            if let Some(camera_id) = profile.selected_camera_id.clone() {
+                let name = profile.selected_camera_name.clone();
+                let cal = profile.camera_calibration.clone();
+                let align = profile.camera_alignment.clone();
+                sync_camera_config_entry(profile, &camera_id, name, cal, align);
+            }
             Ok(())
         })?
     } else {
+        if has_saved_mapping
+            && !dimensions_match
+            && let Some((expected_width_px, expected_height_px)) = saved_mapping_expected_dimensions(
+                profile.camera_alignment.as_ref(),
+                profile.camera_calibration.as_ref(),
+            )
+        {
+            ctx.emit_event(
+                "camera.frame.dimension_mismatch",
+                json!({
+                    "profile_id": profile.id,
+                    "camera_id": profile.selected_camera_id.clone(),
+                    "frame_width_px": frame.width_px,
+                    "frame_height_px": frame.height_px,
+                    "expected_width_px": expected_width_px,
+                    "expected_height_px": expected_height_px,
+                }),
+            );
+        }
         profile.clone()
     };
+
     let mut runtime = runtime_for_profile(ctx, profile.id)?;
     runtime.overlay_visible = true;
     runtime.overlay_adjust_mode = false;
     runtime.draft_dirty = false;
-    if profile.camera_alignment.is_some() || profile.camera_calibration.is_some() {
+    if has_saved_mapping && dimensions_match {
         runtime.draft_overlay_transform = None;
         runtime.draft_base_transform = None;
     } else {
@@ -949,6 +1196,7 @@ fn remember_render_artifact(
 
 pub fn list_devices(ctx: &ServiceContext) -> ServiceResult<Vec<CameraDeviceInfo>> {
     let devices = current_devices(ctx)?;
+    let _ = reconcile_active_profile_camera_with_devices(ctx, &devices);
     ctx.emit_event(
         "camera.devices.updated",
         json!({
@@ -965,7 +1213,7 @@ pub fn select_camera(
 ) -> ServiceResult<Option<String>> {
     let selected = match camera_id {
         Some(camera_id) => {
-            let profile = set_selected_camera_id(ctx, camera_id.clone())?;
+            let profile = set_selected_camera_id(ctx, camera_id)?;
             ctx.emit_event(
                 "camera.devices.updated",
                 json!({
@@ -975,10 +1223,20 @@ pub fn select_camera(
             profile.selected_camera_id
         }
         None => {
+            let _ = reconcile_active_profile_camera(ctx)?;
             let previous_profile = active_profile(ctx)?;
             let selection_changed = previous_profile.selected_camera_id.is_some();
             let profile = update_active_profile(ctx, |profile| {
+                if let Some(old_id) = profile.selected_camera_id.clone()
+                    && (profile.camera_calibration.is_some() || profile.camera_alignment.is_some())
+                {
+                    let old_name = profile.selected_camera_name.clone();
+                    let old_cal = profile.camera_calibration.clone();
+                    let old_align = profile.camera_alignment.clone();
+                    sync_camera_config_entry(profile, &old_id, old_name, old_cal, old_align);
+                }
                 profile.selected_camera_id = None;
+                profile.selected_camera_name = None;
                 profile.camera_calibration = None;
                 profile.camera_alignment = None;
                 Ok(())
@@ -1007,6 +1265,7 @@ pub fn get_camera_calibration(
     ctx: &ServiceContext,
     camera_id: Option<String>,
 ) -> ServiceResult<Option<beambench_common::CameraCalibration>> {
+    let _ = reconcile_active_profile_camera(ctx);
     let profile = match active_profile(ctx) {
         Ok(p) => p,
         Err(_) => return Ok(None),
@@ -1014,10 +1273,13 @@ pub fn get_camera_calibration(
     let Some(selected_camera_id) = profile.selected_camera_id.clone() else {
         return Ok(None);
     };
-    if let Some(camera_id) = camera_id
-        && camera_id != selected_camera_id
-    {
-        return Ok(None);
+    if let Some(camera_id) = camera_id {
+        let resolved_id = ensure_device(ctx, &camera_id)
+            .map(|d| d.camera_id)
+            .unwrap_or(camera_id);
+        if resolved_id != selected_camera_id {
+            return Ok(None);
+        }
     }
     Ok(profile.camera_calibration)
 }
@@ -1026,15 +1288,15 @@ pub fn solve_camera_calibration(
     ctx: &ServiceContext,
     input: CameraCalibrationInput,
 ) -> ServiceResult<CalibrationSolveResult> {
-    let _ = ensure_device(ctx, &input.camera_id)?;
+    let device = ensure_device(ctx, &input.camera_id)?;
     let result =
         camera_backend::solve_calibration(&input.points).map_err(ServiceError::invalid_input)?;
     validate_camera_calibration(&result.calibration)?;
-    let profile = set_selected_camera_id(ctx, input.camera_id.clone())?;
+    let profile = set_selected_camera_id(ctx, device.camera_id.clone())?;
     ctx.emit_event(
         "camera.calibration.solved",
         json!({
-            "camera_id": input.camera_id,
+            "camera_id": device.camera_id,
             "profile_id": profile.id,
             "quality_score": result.calibration.quality_score,
             "point_count": result.point_count,
@@ -1047,11 +1309,13 @@ pub fn save_camera_calibration(
     ctx: &ServiceContext,
     input: SaveCameraCalibrationInput,
 ) -> ServiceResult<beambench_common::CameraCalibration> {
-    let _ = ensure_device(ctx, &input.camera_id)?;
+    let _ = reconcile_active_profile_camera(ctx)?;
+    let device = ensure_device(ctx, &input.camera_id)?;
+    let canonical_id = device.camera_id.clone();
     validate_camera_calibration(&input.calibration)?;
     let previous_profile = active_profile(ctx)?;
     let selection_changed =
-        previous_profile.selected_camera_id.as_deref() != Some(input.camera_id.as_str());
+        previous_profile.selected_camera_id.as_deref() != Some(canonical_id.as_str());
     if !selection_changed
         && let Some(frame) = current_frame_for_profile(ctx, previous_profile.id)?
         && (frame.width_px != input.calibration.image_width_px
@@ -1066,11 +1330,29 @@ pub fn save_camera_calibration(
         )));
     }
     let profile = update_active_profile(ctx, |profile| {
-        profile.selected_camera_id = Some(input.camera_id.clone());
         if selection_changed {
-            profile.camera_alignment = None;
+            if let Some(old_id) = profile.selected_camera_id.clone()
+                && (profile.camera_calibration.is_some() || profile.camera_alignment.is_some())
+            {
+                let old_name = profile.selected_camera_name.clone();
+                let old_cal = profile.camera_calibration.clone();
+                let old_align = profile.camera_alignment.clone();
+                sync_camera_config_entry(profile, &old_id, old_name, old_cal, old_align);
+            }
+            profile.camera_alignment = find_and_migrate_saved_camera_config(profile, &device)
+                .and_then(|cfg| cfg.alignment);
         }
+        profile.selected_camera_id = Some(canonical_id.clone());
+        profile.selected_camera_name = Some(device.display_name.clone());
         profile.camera_calibration = Some(input.calibration.clone());
+        let align = profile.camera_alignment.clone();
+        sync_camera_config_entry(
+            profile,
+            &canonical_id,
+            Some(device.display_name.clone()),
+            Some(input.calibration.clone()),
+            align,
+        );
         Ok(())
     })?;
     if selection_changed {
@@ -1086,7 +1368,7 @@ pub fn save_camera_calibration(
     ctx.emit_event(
         "camera.calibration.saved",
         json!({
-            "camera_id": input.camera_id,
+            "camera_id": canonical_id,
             "profile_id": profile.id,
             "quality_score": input.calibration.quality_score,
         }),
@@ -1101,6 +1383,9 @@ pub fn reset_camera_calibration(
     let (_, camera_id) = current_profile_and_camera_id(ctx, camera_id)?;
     let profile = update_active_profile(ctx, |profile| {
         profile.camera_calibration = None;
+        let name = profile.selected_camera_name.clone();
+        let align = profile.camera_alignment.clone();
+        sync_camera_config_entry(profile, &camera_id, name, None, align);
         Ok(())
     })?;
     let frame = current_frame_for_profile(ctx, profile.id)?;
@@ -1135,6 +1420,7 @@ pub fn reset_camera_calibration(
 }
 
 pub fn get_camera_alignment(ctx: &ServiceContext) -> ServiceResult<Option<CameraAlignment>> {
+    let _ = reconcile_active_profile_camera(ctx);
     let profile = match active_profile(ctx) {
         Ok(p) => p,
         Err(_) => return Ok(None),
@@ -1244,6 +1530,9 @@ fn store_alignment(
 ) -> ServiceResult<CameraAlignment> {
     update_active_profile(ctx, |profile| {
         profile.camera_alignment = Some(alignment.clone());
+        let name = profile.selected_camera_name.clone();
+        let cal = profile.camera_calibration.clone();
+        sync_camera_config_entry(profile, camera_id, name, cal, Some(alignment.clone()));
         Ok(())
     })?;
     mutate_runtime_for_profile(ctx, profile.id, |runtime| {
@@ -1304,6 +1593,7 @@ pub fn set_camera_material_thickness(
     ctx: &ServiceContext,
     thickness_mm: f64,
 ) -> ServiceResult<CameraAlignment> {
+    let _ = reconcile_active_profile_camera(ctx)?;
     let profile = active_profile(ctx)?;
     let camera_id = profile
         .selected_camera_id
@@ -1363,9 +1653,12 @@ pub fn reset_camera_alignment(
     ctx: &ServiceContext,
     camera_id: Option<String>,
 ) -> ServiceResult<()> {
-    let (profile, camera_id) = current_profile_and_camera_id(ctx, camera_id)?;
-    update_active_profile(ctx, |profile| {
+    let (_, camera_id) = current_profile_and_camera_id(ctx, camera_id)?;
+    let profile = update_active_profile(ctx, |profile| {
         profile.camera_alignment = None;
+        let name = profile.selected_camera_name.clone();
+        let cal = profile.camera_calibration.clone();
+        sync_camera_config_entry(profile, &camera_id, name, cal, None);
         Ok(())
     })?;
     let frame = current_frame_for_profile(ctx, profile.id)?;
@@ -1455,6 +1748,7 @@ pub fn save_camera_frame_bytes(
 }
 
 pub fn get_overlay_state(ctx: &ServiceContext) -> ServiceResult<CameraOverlayState> {
+    let _ = reconcile_active_profile_camera(ctx);
     let profile = match active_profile(ctx) {
         Ok(p) => p,
         Err(_) => {
@@ -1473,6 +1767,13 @@ pub fn get_overlay_state(ctx: &ServiceContext) -> ServiceResult<CameraOverlaySta
     } else {
         None
     };
+    let dimensions_match = frame.as_ref().is_some_and(|frame| {
+        frame_matches_saved_mapping(
+            frame,
+            profile.camera_alignment.as_ref(),
+            profile.camera_calibration.as_ref(),
+        )
+    });
     Ok(CameraOverlayState {
         centered_bed_mm: centered_camera_bed(&profile),
         selected_camera_id: profile.selected_camera_id.clone(),
@@ -1481,7 +1782,8 @@ pub fn get_overlay_state(ctx: &ServiceContext) -> ServiceResult<CameraOverlaySta
         alignment: profile.camera_alignment.clone(),
         overlay_ready: profile.selected_camera_id.is_some()
             && frame.is_some()
-            && (profile.camera_alignment.is_some() || profile.camera_calibration.is_some()),
+            && (profile.camera_alignment.is_some() || profile.camera_calibration.is_some())
+            && dimensions_match,
     })
 }
 
@@ -1523,6 +1825,15 @@ pub fn update_overlay_display(
     input: CameraOverlayDisplayUpdate,
 ) -> ServiceResult<CameraAgentState> {
     let profile = active_profile(ctx)?;
+    let frame = current_frame_for_profile(ctx, profile.id)?;
+    let saved_applies = saved_profile_transform(&profile).is_some()
+        && frame.as_ref().is_none_or(|f| {
+            frame_matches_saved_mapping(
+                f,
+                profile.camera_alignment.as_ref(),
+                profile.camera_calibration.as_ref(),
+            )
+        });
     mutate_runtime_for_profile(ctx, profile.id, |runtime| {
         if let Some(visible) = input.overlay_visible {
             runtime.overlay_visible = visible;
@@ -1535,7 +1846,7 @@ pub fn update_overlay_display(
             if adjust_mode {
                 runtime.overlay_visible = true;
             }
-            if !adjust_mode && !runtime.draft_dirty && saved_profile_transform(&profile).is_some() {
+            if !adjust_mode && !runtime.draft_dirty && saved_applies {
                 runtime.draft_overlay_transform = None;
                 runtime.draft_base_transform = None;
             }
@@ -1552,7 +1863,14 @@ pub fn fit_overlay_to_bed(ctx: &ServiceContext) -> ServiceResult<CameraAgentStat
     let (overlay_width_px, overlay_height_px) = effective_overlay_dimensions(&profile, &frame);
     let fitted =
         fit_camera_overlay_to_bed(overlay_width_px, overlay_height_px, bed_width, bed_height);
-    let saved_transform = saved_profile_transform(&profile);
+    let saved_applies = frame_matches_saved_mapping(
+        &frame,
+        profile.camera_alignment.as_ref(),
+        profile.camera_calibration.as_ref(),
+    );
+    let saved_transform = saved_applies
+        .then(|| saved_profile_transform(&profile))
+        .flatten();
     mutate_runtime_for_profile(ctx, profile.id, |runtime| {
         runtime.overlay_visible = true;
         runtime.overlay_adjust_mode = true;
@@ -1565,10 +1883,19 @@ pub fn fit_overlay_to_bed(ctx: &ServiceContext) -> ServiceResult<CameraAgentStat
 
 pub fn discard_overlay_draft(ctx: &ServiceContext) -> ServiceResult<CameraAgentState> {
     let profile = active_profile(ctx)?;
+    let frame = current_frame_for_profile(ctx, profile.id)?;
+    let saved_applies = saved_profile_transform(&profile).is_some()
+        && frame.as_ref().is_none_or(|f| {
+            frame_matches_saved_mapping(
+                f,
+                profile.camera_alignment.as_ref(),
+                profile.camera_calibration.as_ref(),
+            )
+        });
     mutate_runtime_for_profile(ctx, profile.id, |runtime| {
         runtime.overlay_adjust_mode = false;
         runtime.draft_dirty = false;
-        if saved_profile_transform(&profile).is_some() {
+        if saved_applies {
             runtime.draft_overlay_transform = None;
             runtime.draft_base_transform = None;
         } else {
@@ -1579,6 +1906,7 @@ pub fn discard_overlay_draft(ctx: &ServiceContext) -> ServiceResult<CameraAgentS
 }
 
 pub fn save_overlay_draft_alignment(ctx: &ServiceContext) -> ServiceResult<CameraAgentState> {
+    let _ = reconcile_active_profile_camera(ctx)?;
     let profile = active_profile(ctx)?;
     let runtime = runtime_for_profile(ctx, profile.id)?;
     let transform = runtime
@@ -1589,7 +1917,12 @@ pub fn save_overlay_draft_alignment(ctx: &ServiceContext) -> ServiceResult<Camer
         .selected_camera_id
         .clone()
         .ok_or_else(|| ServiceError::invalid_state("No camera selected on the active profile"))?;
-    let saved_alignment = profile.camera_alignment.as_ref();
+    let frame = current_frame_for_profile(ctx, profile.id)?;
+    let saved_alignment = profile.camera_alignment.as_ref().filter(|alignment| {
+        frame
+            .as_ref()
+            .is_none_or(|f| frame_matches_saved_mapping(f, Some(alignment), None))
+    });
     let alignment = CameraAlignment {
         transform,
         image_warp: saved_alignment.and_then(|alignment| alignment.image_warp.clone()),
@@ -1968,6 +2301,7 @@ mod tests {
                 width_px: 640,
                 height_px: 480,
                 status_text: "Ready".to_string(),
+                legacy_camera_ids: Vec::new(),
             },
             CameraDeviceInfo {
                 camera_id: "cam-b".to_string(),
@@ -1977,6 +2311,7 @@ mod tests {
                 width_px: 800,
                 height_px: 600,
                 status_text: "Ready".to_string(),
+                legacy_camera_ids: Vec::new(),
             },
         ]);
         ctx
@@ -2385,19 +2720,23 @@ mod tests {
     }
 
     #[test]
-    fn capture_at_new_resolution_invalidates_saved_camera_mapping() {
+    fn capture_at_new_resolution_preserves_saved_camera_mapping_and_emits_mismatch() {
         let ctx = ctx_with_active_profile();
+        let mut events = ctx.events.subscribe();
         select_camera(&ctx, Some("cam-a".to_string())).unwrap();
         capture_camera_frame(&ctx, None).unwrap();
+        let calibration = test_calibration();
+        let alignment = test_alignment();
         save_camera_calibration(
             &ctx,
             SaveCameraCalibrationInput {
                 camera_id: "cam-a".to_string(),
-                calibration: test_calibration(),
+                calibration: calibration.clone(),
             },
         )
         .unwrap();
-        save_camera_alignment(&ctx, Some("cam-a".to_string()), test_alignment()).unwrap();
+        save_camera_alignment(&ctx, Some("cam-a".to_string()), alignment.clone()).unwrap();
+        while events.try_recv().is_ok() {}
 
         save_camera_frame_bytes(
             &ctx,
@@ -2412,20 +2751,47 @@ mod tests {
         .unwrap();
 
         let state = get_camera_state(&ctx).unwrap();
-        assert!(state.calibration.is_none());
-        assert!(state.alignment.is_none());
+        assert_eq!(state.calibration, Some(calibration.clone()));
+        assert_eq!(state.alignment, Some(alignment.clone()));
         assert!(!state.overlay_ready);
         assert_eq!(
             state.display.status,
             CameraOverlayStatus::PreviewFittedToBed
         );
+        let expected_preview = fit_camera_overlay_to_bed(2, 2, 200.0, 200.0);
+        assert_eq!(state.display.effective_transform, Some(expected_preview));
+
+        let mut mismatch_event = None;
+        while let Ok(raw) = events.try_recv() {
+            let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            if parsed["type"] == "camera.frame.dimension_mismatch" {
+                mismatch_event = Some(parsed["payload"].clone());
+            }
+        }
+        let payload = mismatch_event.expect("expected camera.frame.dimension_mismatch event");
+        assert_eq!(payload["camera_id"], "cam-a");
+        assert_eq!(payload["frame_width_px"], 2);
+        assert_eq!(payload["frame_height_px"], 2);
+        assert_eq!(payload["expected_width_px"], 640);
+        assert_eq!(payload["expected_height_px"], 480);
+
+        // Capturing again at the matching resolution restores SavedAlignment and overlay_ready.
+        capture_camera_frame(&ctx, None).unwrap();
+        let restored = get_camera_state(&ctx).unwrap();
+        assert!(restored.overlay_ready);
+        assert_eq!(restored.display.status, CameraOverlayStatus::SavedAlignment);
+        assert_eq!(
+            restored.display.effective_transform,
+            Some(alignment.transform)
+        );
     }
 
     #[test]
-    fn capture_at_new_resolution_invalidates_alignment_without_calibration() {
+    fn capture_at_new_resolution_preserves_alignment_without_calibration() {
         let ctx = ctx_with_active_profile();
         select_camera(&ctx, Some("cam-a".to_string())).unwrap();
-        save_camera_alignment(&ctx, Some("cam-a".to_string()), test_alignment()).unwrap();
+        let alignment = test_alignment();
+        save_camera_alignment(&ctx, Some("cam-a".to_string()), alignment.clone()).unwrap();
 
         save_camera_frame_bytes(
             &ctx,
@@ -2440,11 +2806,15 @@ mod tests {
         .unwrap();
 
         let state = get_camera_state(&ctx).unwrap();
-        assert!(state.alignment.is_none());
+        assert_eq!(state.alignment, Some(alignment));
         assert!(!state.overlay_ready);
         assert_eq!(
             state.display.status,
             CameraOverlayStatus::PreviewFittedToBed
+        );
+        assert_eq!(
+            state.display.effective_transform,
+            Some(fit_camera_overlay_to_bed(2, 2, 200.0, 200.0))
         );
     }
 
@@ -2974,5 +3344,189 @@ mod tests {
             .unwrap();
             validate_camera_alignment(&alignment).unwrap();
         }
+    }
+
+    #[test]
+    fn switching_cameras_and_deselecting_preserves_per_camera_alignment_and_calibration() {
+        let ctx = ctx_with_active_profile();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        let cal_a = test_calibration();
+        let align_a = test_alignment();
+        save_camera_calibration(
+            &ctx,
+            SaveCameraCalibrationInput {
+                camera_id: "cam-a".to_string(),
+                calibration: cal_a.clone(),
+            },
+        )
+        .unwrap();
+        save_camera_alignment(&ctx, Some("cam-a".to_string()), align_a.clone()).unwrap();
+
+        // Switch A -> B: B has no saved mapping, but A's mapping is archived.
+        select_camera(&ctx, Some("cam-b".to_string())).unwrap();
+        let state_b = get_overlay_state(&ctx).unwrap();
+        assert_eq!(state_b.selected_camera_id.as_deref(), Some("cam-b"));
+        assert!(state_b.calibration.is_none());
+        assert!(state_b.alignment.is_none());
+
+        // Switch B -> A: A's calibration & alignment are restored automatically.
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        let state_a = get_overlay_state(&ctx).unwrap();
+        assert_eq!(state_a.calibration, Some(cal_a.clone()));
+        assert_eq!(state_a.alignment, Some(align_a.clone()));
+
+        // Switch A -> None -> A: A's calibration & alignment survive deselection.
+        select_camera(&ctx, None).unwrap();
+        let state_none = get_overlay_state(&ctx).unwrap();
+        assert!(state_none.selected_camera_id.is_none());
+        assert!(state_none.calibration.is_none());
+        assert!(state_none.alignment.is_none());
+
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        let state_a_again = get_overlay_state(&ctx).unwrap();
+        assert_eq!(state_a_again.calibration, Some(cal_a.clone()));
+        assert_eq!(state_a_again.alignment, Some(align_a));
+
+        // Explicit Reset clears the archived entry so switching away and back does not resurrect it.
+        reset_camera_alignment(&ctx, Some("cam-a".to_string())).unwrap();
+        select_camera(&ctx, Some("cam-b".to_string())).unwrap();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        assert!(get_camera_alignment(&ctx).unwrap().is_none());
+        assert_eq!(get_camera_calibration(&ctx, None).unwrap(), Some(cal_a));
+
+        reset_camera_calibration(&ctx, Some("cam-a".to_string())).unwrap();
+        let profile = active_profile(&ctx).unwrap();
+        assert!(!profile.camera_configs.contains_key("cam-a"));
+    }
+
+    #[test]
+    fn reconcile_migrates_macos_and_windows_legacy_camera_ids_without_losing_alignment() {
+        // 1. macOS legacy UVC port ID -> canonical uvc-<vid>-<pid>.
+        let alignment = test_alignment();
+        let calibration = test_calibration();
+        let mut mac_profile = MachineProfile {
+            name: "Mac BSL".to_string(),
+            firmware_type: "bsl".to_string(),
+            selected_camera_id: Some("camera-native:0x1422200c45636d".to_string()),
+            camera_calibration: Some(calibration.clone()),
+            camera_alignment: Some(alignment.clone()),
+            ..Default::default()
+        };
+        mac_profile.camera_configs.insert(
+            "camera-native:0x1422200c45636d".to_string(),
+            beambench_core::SavedCameraConfig {
+                display_name: None,
+                calibration: Some(calibration.clone()),
+                alignment: Some(alignment.clone()),
+            },
+        );
+        let mut settings = AppSettings::default();
+        settings.active_profile_id = Some(mac_profile.id);
+        settings.machine_profiles.push(mac_profile);
+        let ctx = ServiceContext::with_settings(settings);
+        *ctx.camera_devices_override.lock().unwrap() = Some(vec![CameraDeviceInfo {
+            camera_id: "camera-native:uvc-0c45-636d".to_string(),
+            display_name: "LP-OCM-G160U2C-J".to_string(),
+            backend_kind: beambench_common::CameraBackendKind::Native,
+            available: true,
+            width_px: 0,
+            height_px: 0,
+            status_text: "Ready".to_string(),
+            legacy_camera_ids: vec!["camera-native:0x11422200c45636d".to_string()],
+        }]);
+
+        let devices = list_devices(&ctx).unwrap();
+        assert_eq!(devices.len(), 1);
+        let migrated = active_profile(&ctx).unwrap();
+        assert_eq!(
+            migrated.selected_camera_id.as_deref(),
+            Some("camera-native:uvc-0c45-636d")
+        );
+        assert_eq!(
+            migrated.selected_camera_name.as_deref(),
+            Some("LP-OCM-G160U2C-J")
+        );
+        assert_eq!(migrated.camera_calibration, Some(calibration.clone()));
+        assert_eq!(migrated.camera_alignment, Some(alignment.clone()));
+        assert!(
+            !migrated
+                .camera_configs
+                .contains_key("camera-native:0x1422200c45636d")
+        );
+        assert!(
+            migrated
+                .camera_configs
+                .contains_key("camera-native:uvc-0c45-636d")
+        );
+
+        // 2. Windows/Linux legacy numeric ID shifted from index 0 -> index 1 on a BSL profile.
+        let win_profile = MachineProfile {
+            name: "Win BSL".to_string(),
+            firmware_type: "bsl".to_string(),
+            selected_camera_id: Some("camera-native:0".to_string()),
+            camera_alignment: Some(alignment.clone()),
+            ..Default::default()
+        };
+        let mut settings = AppSettings::default();
+        settings.active_profile_id = Some(win_profile.id);
+        settings.machine_profiles.push(win_profile);
+        let ctx = ServiceContext::with_settings(settings);
+        *ctx.camera_devices_override.lock().unwrap() = Some(vec![
+            CameraDeviceInfo {
+                camera_id: "camera-native:usb-046d-085e-mi00".to_string(),
+                display_name: "Logitech Brio".to_string(),
+                backend_kind: beambench_common::CameraBackendKind::Native,
+                available: true,
+                width_px: 0,
+                height_px: 0,
+                status_text: "Ready".to_string(),
+                legacy_camera_ids: vec!["camera-native:0".to_string()],
+            },
+            CameraDeviceInfo {
+                camera_id: "camera-native:usb-0c45-636d-mi00".to_string(),
+                display_name: "LP-OCM-G160U2C-J".to_string(),
+                backend_kind: beambench_common::CameraBackendKind::Native,
+                available: true,
+                width_px: 0,
+                height_px: 0,
+                status_text: "Ready".to_string(),
+                legacy_camera_ids: vec!["camera-native:1".to_string()],
+            },
+        ]);
+
+        let overlay = get_overlay_state(&ctx).unwrap();
+        assert_eq!(
+            overlay.selected_camera_id.as_deref(),
+            Some("camera-native:usb-0c45-636d-mi00")
+        );
+        assert_eq!(overlay.alignment, Some(alignment));
+        assert_eq!(
+            active_profile(&ctx)
+                .unwrap()
+                .selected_camera_name
+                .as_deref(),
+            Some("LP-OCM-G160U2C-J")
+        );
+    }
+
+    #[test]
+    fn save_profile_preserves_camera_configs_and_selected_camera_name() {
+        let ctx = ctx_with_active_profile();
+        select_camera(&ctx, Some("cam-a".to_string())).unwrap();
+        let align_a = test_alignment();
+        save_camera_alignment(&ctx, Some("cam-a".to_string()), align_a.clone()).unwrap();
+        select_camera(&ctx, Some("cam-b".to_string())).unwrap();
+
+        let mut profile = active_profile(&ctx).unwrap();
+        profile.notes = "Updated notes".to_string();
+        let saved = crate::ops::machine::save_profile(&ctx, profile).unwrap();
+        assert_eq!(saved.selected_camera_name.as_deref(), Some("Camera B"));
+        assert_eq!(
+            saved
+                .camera_configs
+                .get("cam-a")
+                .and_then(|cfg| cfg.alignment.as_ref()),
+            Some(&align_a)
+        );
     }
 }

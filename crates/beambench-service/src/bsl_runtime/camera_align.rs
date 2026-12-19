@@ -190,6 +190,7 @@ fn solve(
 
 /// Align the active laser's camera by itself and save the result.
 pub fn align_bsl_camera(ctx: &ServiceContext, generation: u64) -> ServiceResult<CameraAlignment> {
+    let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
     let profile = active_profile(ctx)?;
     let settings = profile
         .galvo

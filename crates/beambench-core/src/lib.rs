@@ -80,7 +80,7 @@ pub use layer::{
 };
 pub use machine_profile::{
     MachineConnectionPreference, MachineProfile, MachineProfileId, MachineProfileSnapshot,
-    RotaryAxis, RotaryType, RuidaTableAxis, ScanningOffsetEntry, TransferMode,
+    RotaryAxis, RotaryType, RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, TransferMode,
 };
 pub use macros::MacroDefinition;
 pub use material::{CutSettings, MaterialPreset};

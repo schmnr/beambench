@@ -78,6 +78,7 @@ pub fn place_camera_pattern(
     width_mm: f64,
     height_mm: f64,
 ) -> ServiceResult<CameraPatternPlaced> {
+    let _ = super::reconcile_active_profile_camera(ctx);
     let profile = super::active_profile(ctx)?;
     let open_workspace = ctx
         .project
@@ -294,15 +295,19 @@ pub fn solve_pattern_alignment(
     before_frame_id: Option<String>,
     marks: Option<ReferenceMarks>,
 ) -> ServiceResult<PatternSolution> {
-    // Selecting another camera would drop the saved alignment, so the
-    // line-up only uses the camera already selected.
+    let _ = super::reconcile_active_profile_camera(ctx);
     let profile = super::active_profile(ctx)?;
     let selected = profile
         .selected_camera_id
         .clone()
         .ok_or_else(|| ServiceError::invalid_state("No camera selected on the active profile"))?;
-    if camera_id.is_some_and(|id| id != selected) {
-        return Err(ServiceError::invalid_state(CAMERA_NOT_SELECTED));
+    if let Some(id) = camera_id {
+        let resolved = super::ensure_device(ctx, &id)
+            .map(|device| device.camera_id)
+            .unwrap_or(id);
+        if resolved != selected {
+            return Err(ServiceError::invalid_state(CAMERA_NOT_SELECTED));
+        }
     }
     let camera_id = selected;
     super::ensure_device(ctx, &camera_id)?;
@@ -675,6 +680,7 @@ mod tests {
             width_px: SIZE.0,
             height_px: SIZE.1,
             status_text: "Ready".to_string(),
+            legacy_camera_ids: Vec::new(),
         }
     }
 

@@ -16,6 +16,8 @@ pub struct CameraDeviceInfo {
     pub width_px: u32,
     pub height_px: u32,
     pub status_text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub legacy_camera_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

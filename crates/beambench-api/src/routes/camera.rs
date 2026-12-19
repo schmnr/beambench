@@ -382,6 +382,7 @@ mod tests {
             width_px: 640,
             height_px: 480,
             status_text: "Ready".to_string(),
+            legacy_camera_ids: Vec::new(),
         }]);
         ctx
     }

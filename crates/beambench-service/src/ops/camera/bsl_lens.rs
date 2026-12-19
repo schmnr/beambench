@@ -3,7 +3,7 @@ use beambench_common::PinholeLens;
 use beambench_core::MachineProfile;
 use serde_json::Value;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::error::{ServiceError, ServiceResult};
 
@@ -106,24 +106,73 @@ fn read(path: &Path) -> ServiceResult<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
+fn safe_camera_key(camera: &str) -> Option<String> {
+    let key = camera.strip_prefix("camera-native:")?;
+    if let Ok(index) = key.parse::<u32>() {
+        return Some(index.to_string());
+    }
+    ((1..=64).contains(&key.len()) && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .then(|| key.to_owned())
+}
+
+fn manual_calibration_candidates_in_dir(dir: &Path, id: &str) -> Vec<PathBuf> {
+    let Some(key) = safe_camera_key(id) else {
+        return Vec::new();
+    };
+    let mut candidates = vec![dir.join(format!("g3-{key}.calib"))];
+    if let Some((vid, pid)) = beambench_camera::extract_canonical_usb_vid_pid(&key)
+        && let Ok(entries) = std::fs::read_dir(dir)
+    {
+        let mut macos_matches = Vec::new();
+        let mut numeric_matches = Vec::new();
+        for entry in entries.flatten() {
+            let file_name = entry.file_name();
+            let Some(name) = file_name.to_str() else {
+                continue;
+            };
+            let Some(candidate) = name
+                .strip_prefix("g3-")
+                .and_then(|rest| rest.strip_suffix(".calib"))
+            else {
+                continue;
+            };
+            if candidate == key || candidate.is_empty() {
+                continue;
+            }
+            if beambench_camera::extract_macos_legacy_uvc_vid_pid(candidate) == Some((vid, pid)) {
+                macos_matches.push(dir.join(name));
+            } else if candidate.bytes().all(|b| b.is_ascii_digit()) {
+                numeric_matches.push(dir.join(name));
+            }
+        }
+        if macos_matches.len() == 1 {
+            candidates.push(macos_matches.swap_remove(0));
+        } else if macos_matches.is_empty() && numeric_matches.len() == 1 {
+            candidates.push(numeric_matches.swap_remove(0));
+        }
+    }
+    candidates
+}
+
 /// The calibration file of one profile's camera: the one copied by hand
-/// for a numbered camera, else the one setup saved. With `fetch`, a profile
-/// that has neither takes it from this computer's installation.
+/// for this camera (or its legacy numbered/macOS override), else the one
+/// setup saved. With `fetch`, a profile that has neither takes it from
+/// this computer's installation.
 pub(crate) fn factory_camera(
     profile: &MachineProfile,
     id: &str,
     fetch: bool,
 ) -> ServiceResult<Option<FactoryCamera>> {
     let by_hand = crate::persist::config_dir()
-        .zip(
-            id.strip_prefix("camera-native:")
-                .and_then(|s| s.parse::<u32>().ok()),
-        )
-        .map(|(root, index)| {
-            root.join("camera-calibrations")
-                .join(profile.id.to_string())
-                .join(format!("g3-{index}.calib"))
-        });
+        .map(|root| {
+            manual_calibration_candidates_in_dir(
+                &root
+                    .join("camera-calibrations")
+                    .join(profile.id.to_string()),
+                id,
+            )
+        })
+        .unwrap_or_default();
     let saved = crate::ops::bsl_setup::camera_calibration_path(profile.id).ok();
     for path in by_hand.into_iter().chain(saved) {
         if let Some(bytes) = read(&path)? {
@@ -231,5 +280,38 @@ mod tests {
         doc["IsCalibrated"] = json!("true");
         doc["DistCoeffs"]["data"] = json!("$base64$MQ==");
         assert!(decode(&doc, (800, 600)).is_err());
+    }
+
+    #[test]
+    fn manual_calibration_candidates_support_canonical_keys_and_legacy_fallback() {
+        let dir = std::env::temp_dir().join(format!("beambench-bsl-lens-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("g3-0.calib"), b"legacy-num").unwrap();
+
+        let candidates =
+            manual_calibration_candidates_in_dir(&dir, "camera-native:usb-0c45-636d-mi00");
+        assert_eq!(
+            candidates,
+            vec![
+                dir.join("g3-usb-0c45-636d-mi00.calib"),
+                dir.join("g3-0.calib"),
+            ]
+        );
+
+        // macOS legacy VID/PID file takes precedence over unrelated numeric files.
+        std::fs::write(dir.join("g3-0x1422200c45636d.calib"), b"legacy-mac").unwrap();
+        let mac_candidates =
+            manual_calibration_candidates_in_dir(&dir, "camera-native:uvc-0c45-636d");
+        assert_eq!(
+            mac_candidates,
+            vec![
+                dir.join("g3-uvc-0c45-636d.calib"),
+                dir.join("g3-0x1422200c45636d.calib"),
+            ]
+        );
+
+        // Path traversal / invalid keys are rejected.
+        assert!(manual_calibration_candidates_in_dir(&dir, "camera-native:../etc").is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

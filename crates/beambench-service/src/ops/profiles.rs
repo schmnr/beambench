@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -5,7 +6,7 @@ use beambench_common::{CameraAlignment, CameraCalibration};
 use beambench_core::WorkspaceOrigin;
 use beambench_core::{
     MachineConnectionPreference, MachineProfile, MachineProfileId, QualityTestSettings, RotaryAxis,
-    RotaryType, RuidaTableAxis, ScanningOffsetEntry, TransferMode,
+    RotaryType, RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, TransferMode,
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -54,6 +55,7 @@ pub struct SaveProfileInput {
     pub notes: String,
     pub connection_preference: Option<MachineConnectionPreference>,
     pub selected_camera_id: Option<String>,
+    pub selected_camera_name: Option<String>,
     pub camera_calibration: Option<CameraCalibration>,
     pub camera_alignment: Option<CameraAlignment>,
     pub origin: WorkspaceOrigin,
@@ -162,8 +164,10 @@ fn portable_profile(mut profile: MachineProfile) -> MachineProfile {
     profile.connection_preference = None;
     profile.home_on_connect = false;
     profile.selected_camera_id = None;
+    profile.selected_camera_name = None;
     profile.camera_calibration = None;
     profile.camera_alignment = None;
+    profile.camera_configs.clear();
     // Paths on one computer mean nothing on another.
     if let Some(galvo) = profile.galvo.as_mut() {
         galvo.g3_area_profile = None;
@@ -4364,8 +4368,10 @@ pub fn save_profile(
         notes: input.notes,
         connection_preference: input.connection_preference,
         selected_camera_id: input.selected_camera_id,
+        selected_camera_name: input.selected_camera_name,
         camera_calibration: input.camera_calibration,
         camera_alignment: input.camera_alignment,
+        camera_configs: BTreeMap::new(),
         origin: input.origin,
         laser_offset_x: input.laser_offset_x,
         laser_offset_y: input.laser_offset_y,
@@ -4418,8 +4424,86 @@ pub fn save_profile(
         .find(|p| p.id == profile.id)
     {
         profile.galvo = existing.galvo.take();
+        let mut camera_configs = existing.camera_configs.clone();
+        if profile.selected_camera_id == existing.selected_camera_id {
+            if profile.selected_camera_name.is_none() {
+                profile.selected_camera_name = existing.selected_camera_name.clone();
+            }
+            if let Some(cam_id) = profile.selected_camera_id.as_deref()
+                && (profile.camera_calibration != existing.camera_calibration
+                    || profile.camera_alignment != existing.camera_alignment)
+            {
+                if profile.camera_calibration.is_none() && profile.camera_alignment.is_none() {
+                    camera_configs.remove(cam_id);
+                } else {
+                    let display_name = profile.selected_camera_name.clone().or_else(|| {
+                        camera_configs
+                            .get(cam_id)
+                            .and_then(|cfg| cfg.display_name.clone())
+                    });
+                    camera_configs.insert(
+                        cam_id.to_string(),
+                        SavedCameraConfig {
+                            display_name,
+                            calibration: profile.camera_calibration.clone(),
+                            alignment: profile.camera_alignment.clone(),
+                        },
+                    );
+                }
+            }
+        } else {
+            if let Some(old_id) = existing.selected_camera_id.as_deref()
+                && (existing.camera_calibration.is_some() || existing.camera_alignment.is_some())
+            {
+                let display_name = existing.selected_camera_name.clone().or_else(|| {
+                    camera_configs
+                        .get(old_id)
+                        .and_then(|cfg| cfg.display_name.clone())
+                });
+                camera_configs.insert(
+                    old_id.to_string(),
+                    SavedCameraConfig {
+                        display_name,
+                        calibration: existing.camera_calibration.clone(),
+                        alignment: existing.camera_alignment.clone(),
+                    },
+                );
+            }
+            if let Some(new_id) = profile.selected_camera_id.as_deref() {
+                if profile.selected_camera_name.is_none() {
+                    profile.selected_camera_name = camera_configs
+                        .get(new_id)
+                        .and_then(|cfg| cfg.display_name.clone());
+                }
+                if profile.camera_calibration.is_some() || profile.camera_alignment.is_some() {
+                    camera_configs.insert(
+                        new_id.to_string(),
+                        SavedCameraConfig {
+                            display_name: profile.selected_camera_name.clone(),
+                            calibration: profile.camera_calibration.clone(),
+                            alignment: profile.camera_alignment.clone(),
+                        },
+                    );
+                }
+            } else {
+                profile.selected_camera_name = None;
+            }
+        }
+        profile.camera_configs = camera_configs;
         *existing = profile.clone();
     } else {
+        if let Some(cam_id) = profile.selected_camera_id.as_deref()
+            && (profile.camera_calibration.is_some() || profile.camera_alignment.is_some())
+        {
+            profile.camera_configs.insert(
+                cam_id.to_string(),
+                SavedCameraConfig {
+                    display_name: profile.selected_camera_name.clone(),
+                    calibration: profile.camera_calibration.clone(),
+                    alignment: profile.camera_alignment.clone(),
+                },
+            );
+        }
         settings.machine_profiles.push(profile.clone());
     }
     let should_invalidate = settings.active_profile_id == Some(profile.id);
@@ -5804,6 +5888,7 @@ mod tests {
             notes: "notes".to_string(),
             connection_preference: None,
             selected_camera_id: None,
+            selected_camera_name: None,
             camera_calibration: None,
             camera_alignment: None,
             origin: WorkspaceOrigin::default(),
@@ -5922,8 +6007,17 @@ mod tests {
                 },
             }),
             selected_camera_id: Some("host-camera".to_string()),
+            selected_camera_name: Some("Host Camera".to_string()),
             camera_calibration: Some(sample_camera_calibration()),
             camera_alignment: Some(sample_camera_alignment()),
+            camera_configs: BTreeMap::from([(
+                "host-camera".to_string(),
+                SavedCameraConfig {
+                    display_name: Some("Host Camera".to_string()),
+                    calibration: Some(sample_camera_calibration()),
+                    alignment: Some(sample_camera_alignment()),
+                },
+            )]),
             ..MachineProfile::default()
         };
         original.scanning_offsets = vec![
@@ -5953,8 +6047,10 @@ mod tests {
         assert!(!payload.created_at.is_empty());
         assert!(payload.profile.connection_preference.is_none());
         assert!(payload.profile.selected_camera_id.is_none());
+        assert!(payload.profile.selected_camera_name.is_none());
         assert!(payload.profile.camera_calibration.is_none());
         assert!(payload.profile.camera_alignment.is_none());
+        assert!(payload.profile.camera_configs.is_empty());
 
         // A hand-edited/shared file may try to carry another host's connection
         // or camera state; import must strip it independently of export sanitization.
@@ -5964,8 +6060,17 @@ mod tests {
             controller_selection: beambench_common::ControllerSelection::AutoDetect,
         });
         payload.profile.selected_camera_id = Some("other-host-camera".to_string());
+        payload.profile.selected_camera_name = Some("Other Host Camera".to_string());
         payload.profile.camera_calibration = Some(sample_camera_calibration());
         payload.profile.camera_alignment = Some(sample_camera_alignment());
+        payload.profile.camera_configs.insert(
+            "other-host-camera".to_string(),
+            SavedCameraConfig {
+                display_name: Some("Other Host Camera".to_string()),
+                calibration: Some(sample_camera_calibration()),
+                alignment: Some(sample_camera_alignment()),
+            },
+        );
         write_test_profile_file(&path, &payload);
 
         let imported = import_machine_profile_from_path(&ctx, &path).unwrap();
@@ -5974,8 +6079,10 @@ mod tests {
         assert_eq!(imported.job_header_gcode, "T10M6");
         assert!(imported.connection_preference.is_none());
         assert!(imported.selected_camera_id.is_none());
+        assert!(imported.selected_camera_name.is_none());
         assert!(imported.camera_calibration.is_none());
         assert!(imported.camera_alignment.is_none());
+        assert!(imported.camera_configs.is_empty());
         assert_eq!(imported.scanning_offsets[0].speed_mm_min, 1000.0);
         assert_eq!(imported.scanning_offsets[1].speed_mm_min, 2000.0);
         assert_eq!(get_active_profile_id(&ctx).unwrap(), Some(original_id));
