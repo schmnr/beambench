@@ -1621,6 +1621,7 @@ export class CanvasRenderer {
     visibleObjects: ProjectObject[],
     theme: CanvasTheme,
     displayUnit: 'mm' | 'inches',
+    dirtyRect?: ScreenRect | null,
   ): void {
     const { ctx } = this;
     const {
@@ -1638,7 +1639,18 @@ export class CanvasRenderer {
     ctx.fillStyle = theme.canvasBg;
     ctx.fillRect(0, 0, vp.canvasWidth, vp.canvasHeight);
 
-    drawBed(ctx, workspace, vp, theme);
+    let skipBedShadow = false;
+    if (dirtyRect) {
+      const topLeft = worldToScreen({ x: 0, y: 0 }, vp);
+      const bedW = workspace.bed_width_mm * pxPerMm(vp.zoom);
+      const bedH = workspace.bed_height_mm * pxPerMm(vp.zoom);
+      skipBedShadow =
+        dirtyRect.minX >= topLeft.x &&
+        dirtyRect.minY >= topLeft.y &&
+        dirtyRect.maxX <= topLeft.x + bedW &&
+        dirtyRect.maxY <= topLeft.y + bedH;
+    }
+    drawBed(ctx, workspace, vp, theme, skipBedShadow ? { skipShadow: true } : undefined);
     if (gridVisible) {
       drawGrid(ctx, workspace, vp, gridSpacingMm, theme, displayUnit, params.centeredCoordinates === true);
     }
@@ -2377,7 +2389,7 @@ export class CanvasRenderer {
         // drawBaseSceneContents starts with an opaque canvas fill. Clearing the
         // visible canvas first is redundant and can expose a transparent frame
         // to the Windows compositor while objects are moving.
-        this.drawBaseSceneContents(params, visibleObjects, theme, displayUnit);
+        this.drawBaseSceneContents(params, visibleObjects, theme, displayUnit, dirtyRect);
         ctx.restore();
       } else {
         this.drawBaseSceneContents(params, visibleObjects, theme, displayUnit);
@@ -2397,7 +2409,14 @@ export class CanvasRenderer {
       const skipId = params.skipObjectId;
 
       if (clear) {
-        ctx.clearRect(0, 0, vp.canvasWidth, vp.canvasHeight);
+        if (ctx.canvas && (ctx.canvas.width > vp.canvasWidth || ctx.canvas.height > vp.canvasHeight)) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+          ctx.restore();
+        } else {
+          ctx.clearRect(0, 0, vp.canvasWidth, vp.canvasHeight);
+        }
       }
 
       const selectedObjects = toolOverlay.type === 'mesh-deform' && toolOverlay.previewActive

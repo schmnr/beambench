@@ -34,5 +34,6 @@ describe('shouldAnimateSelectionDashes', () => {
     expect(shouldAnimateSelectionDashes({ ...idleSelection, selectedObjectCount: 0 })).toBe(false);
     expect(shouldAnimateSelectionDashes({ ...idleSelection, reduceMotion: true })).toBe(false);
     expect(shouldAnimateSelectionDashes({ ...idleSelection, hasHeavySelection: true })).toBe(false);
+    expect(shouldAnimateSelectionDashes({ ...idleSelection, windowActive: false })).toBe(false);
   });
 });

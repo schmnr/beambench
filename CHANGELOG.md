@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Improve canvas responsiveness and reduce memory use: replace the full-bed
+  canvas `shadowBlur` pass with lightweight edge gradients (and skip it on
+  in-bed partial redraws during object drags), throttle and pause the
+  selection-outline animation when unfocused, and load non-English translation
+  bundles on demand.
+
 - Require an idle reply after the final BSL Stop. Passive recording analysis distinguishes ready between lists from stopped.
 
 - Adjust the framing pointer, inspect the imported autofocus table, and isolate one source of a mixed galvo project with a single undoable edit.

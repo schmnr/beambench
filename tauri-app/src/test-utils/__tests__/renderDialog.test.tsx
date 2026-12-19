@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { describe, expect, it, vi } from 'vitest';
-import i18n from '../../i18n';
+import i18n, { ensureLocaleLoaded } from '../../i18n';
 import { CutSettingsEditor } from '../../components/layers/CutSettingsEditor';
 import { useProjectStore } from '../../stores/projectStore';
 import { makeLayer, makeProject } from '../projectFixtures';
@@ -19,7 +19,8 @@ describe('renderDialog', () => {
     expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
-  it('switches to German and the light theme', () => {
+  it('switches to German and the light theme', async () => {
+    await ensureLocaleLoaded('de');
     const { dialog } = mountEditor({ locale: 'de', theme: 'light' });
     expect(dialog()).toHaveAccessibleName('Schnitteinstellungen');
     expect(document.documentElement.dataset.theme).toBe('light');

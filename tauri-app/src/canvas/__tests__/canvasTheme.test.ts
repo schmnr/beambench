@@ -28,6 +28,7 @@ function recordingCtx(options: { pixelScale?: number } = {}) {
   const returns: Record<string, (...args: unknown[]) => unknown> = {
     measureText: () => ({ width: 10 }),
     getTransform: () => ({ a: options.pixelScale ?? 1, b: 0, c: 0, d: options.pixelScale ?? 1, e: 0, f: 0 }),
+    createLinearGradient: () => ({ addColorStop: vi.fn() }),
     createRadialGradient: () => ({ addColorStop: vi.fn() }),
     getImageData: () => ({ data: new Uint8ClampedArray(4) }),
     getLineDash: () => [],
@@ -168,28 +169,24 @@ describe('canvas theme objects', () => {
 });
 
 describe('bed shadow', () => {
-  it('scales the shadow by the device pixel ratio and resets it straight after the bed fill', () => {
+  it('draws the soft drop shadow with gradients instead of slow canvas shadowBlur', () => {
     const { ctx, log, state } = recordingCtx({ pixelScale: 2 });
     drawBed(ctx, { bed_width_mm: 100, bed_height_mm: 100, origin: 'top_left' }, { offset: { x: 0, y: 0 }, zoom: 100, canvasWidth: 800, canvasHeight: 600 }, LIGHT_APP_WHITE_BED_THEME);
-    const fill = log.findIndex((entry) => entry.kind === 'call' && entry.name === 'fillRect');
-    const stroke = log.findIndex((entry) => entry.kind === 'call' && entry.name === 'strokeRect');
-    const before = log.slice(0, fill);
-    expect(before).toContainEqual({ kind: 'set', name: 'shadowBlur', value: 40 });
-    expect(before).toContainEqual({ kind: 'set', name: 'shadowOffsetY', value: 12 });
-    expect(before).toContainEqual({ kind: 'set', name: 'shadowColor', value: LIGHT_APP_WHITE_BED_THEME.bedShadowColor });
-    const between = log.slice(fill, stroke);
-    expect(between).toContainEqual({ kind: 'set', name: 'shadowBlur', value: 0 });
-    expect(between).toContainEqual({ kind: 'set', name: 'shadowColor', value: 'transparent' });
-    expect(state.shadowOffsetY).toBe(0);
-    expect(state.shadowOffsetX).toBe(0);
+    const linearGradients = log.filter((entry) => entry.kind === 'call' && entry.name === 'createLinearGradient');
+    const radialGradients = log.filter((entry) => entry.kind === 'call' && entry.name === 'createRadialGradient');
+    expect(linearGradients).toHaveLength(4);
+    expect(radialGradients).toHaveLength(4);
+    expect(state.shadowBlur).toBe(0);
+    expect(state.shadowColor).toBe('transparent');
   });
 
-  it('has no shadow left on when the grid and artwork draw in the base scene', () => {
-    const { ctx, log } = recordingCtx({ pixelScale: 2 });
+  it('skips drawing the bed shadow during dirty-rect redraws strictly inside the bed', () => {
+    const { ctx, log } = recordingCtx();
     const renderer = new CanvasRenderer(ctx);
     const layer = makeLayer({ id: 'l1' });
-    const object = makeProjectObject({ id: 'o1', layer_id: 'l1', bounds: { min: { x: 10, y: 10 }, max: { x: 50, y: 40 } } });
-    const params: RenderParams = {
+    const object = makeProjectObject({ id: 'o1', layer_id: 'l1', bounds: { min: { x: 40, y: 40 }, max: { x: 60, y: 60 } } });
+    const moved = makeProjectObject({ id: 'o1', layer_id: 'l1', bounds: { min: { x: 45, y: 45 }, max: { x: 65, y: 65 } } });
+    const base: RenderParams = {
       workspace: { bed_width_mm: 200, bed_height_mm: 150, origin: 'top_left' },
       objects: [object],
       layers: [layer],
@@ -200,34 +197,14 @@ describe('bed shadow', () => {
       toolOverlay: { type: 'none' },
       theme: DARK_APP_WHITE_BED_THEME,
     };
-    renderer.renderBaseScene(params);
+    renderer.renderBaseScene(base);
+    expect(log.some((entry) => entry.kind === 'call' && entry.name === 'createLinearGradient')).toBe(true);
 
-    // Walk the log tracking the shadow state; every draw after the bed fill
-    // must happen with the shadow off.
-    let blur = 0;
-    let color: unknown = 'transparent';
-    let bedFilled = false;
-    let drawsAfterBed = 0;
-    for (const entry of log) {
-      if (entry.kind === 'set' && entry.name === 'shadowBlur') blur = entry.value as number;
-      if (entry.kind === 'set' && entry.name === 'shadowColor') color = entry.value;
-      if (entry.kind !== 'call') continue;
-      if (!['fill', 'fillRect', 'stroke', 'strokeRect', 'fillText', 'drawImage'].includes(entry.name)) continue;
-      if (blur > 0) {
-        // Only the bed fill itself may carry the shadow.
-        expect(entry.name).toBe('fillRect');
-        expect(bedFilled).toBe(false);
-        bedFilled = true;
-        continue;
-      }
-      if (bedFilled) {
-        drawsAfterBed += 1;
-        expect(color).toBe('transparent');
-      }
-    }
-    expect(bedFilled).toBe(true);
-    // Grid lines, artwork and rulers all drew after it.
-    expect(drawsAfterBed).toBeGreaterThan(10);
+    log.length = 0;
+    renderer.renderBaseScene({ ...base, objects: [moved] });
+    expect(log.some((entry) => entry.kind === 'call' && entry.name === 'createLinearGradient')).toBe(false);
+    expect(log.some((entry) => entry.kind === 'call' && entry.name === 'createRadialGradient')).toBe(false);
+    expect(log.some((entry) => entry.kind === 'set' && entry.name === 'shadowBlur')).toBe(false);
   });
 });
 

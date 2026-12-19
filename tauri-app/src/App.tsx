@@ -43,7 +43,7 @@ import { useUiStore } from './stores/uiStore';
 import { useConnectedLibraryEvents, useConnectedLibraryStore, usePrintcutcarveLibraryStore } from './stores/connectedLibraryStore';
 import { useUndoStore } from './stores/undoStore';
 import { useUnsavedGuardStore } from './stores/unsavedGuardStore';
-import i18n from './i18n';
+import i18n, { ensureLocaleLoaded } from './i18n';
 import { useMachineStore } from './stores/machineStore';
 import { useJobRecoveryStore } from './stores/jobRecoveryStore';
 import { reportedPosition } from './utils/workspaceCoordinates';
@@ -332,6 +332,7 @@ function NativeMenuBridge({ dialogActions }: { dialogActions: AppCommandDialogAc
     if (!displayLanguage) return;
     void (async () => {
       const { buildNativeMenuLabels } = await import('./services/nativeMenuLabels');
+      await ensureLocaleLoaded(displayLanguage);
       const fixedT = i18n.getFixedT(displayLanguage);
       const labels = buildNativeMenuLabels(fixedT);
       try {

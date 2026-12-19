@@ -10,69 +10,49 @@ import {
 } from './localeManifest';
 
 import en from '../locales/en.json';
-import de from '../locales/de.json';
-import esES from '../locales/es-ES.json';
-import es419 from '../locales/es-419.json';
-import fr from '../locales/fr.json';
-import it from '../locales/it.json';
-import ptBR from '../locales/pt-BR.json';
-import nl from '../locales/nl.json';
-import pl from '../locales/pl.json';
-import cs from '../locales/cs.json';
-import sv from '../locales/sv.json';
-import nb from '../locales/nb.json';
-import da from '../locales/da.json';
-import fi from '../locales/fi.json';
-import hu from '../locales/hu.json';
-import tr from '../locales/tr.json';
-import el from '../locales/el.json';
-import ru from '../locales/ru.json';
-import sl from '../locales/sl.json';
-import ja from '../locales/ja.json';
-import ko from '../locales/ko.json';
-import zhCN from '../locales/zh-CN.json';
-import zhTW from '../locales/zh-TW.json';
 
 const ICU = (
   (ICUImport as unknown as { default?: typeof ICUImport }).default ?? ICUImport
 );
 
-const productionResources = {
-  en: { translation: en },
-  de: { translation: de },
-  'es-ES': { translation: esES },
-  'es-419': { translation: es419 },
-  fr: { translation: fr },
-  it: { translation: it },
-  'pt-BR': { translation: ptBR },
-  nl: { translation: nl },
-  pl: { translation: pl },
-  cs: { translation: cs },
-  sv: { translation: sv },
-  nb: { translation: nb },
-  da: { translation: da },
-  fi: { translation: fi },
-  hu: { translation: hu },
-  tr: { translation: tr },
-  el: { translation: el },
-  ru: { translation: ru },
-  sl: { translation: sl },
-  ja: { translation: ja },
-  ko: { translation: ko },
-  'zh-CN': { translation: zhCN },
-  'zh-TW': { translation: zhTW },
-} satisfies Record<string, { translation: Record<string, unknown> }>;
+type LocaleModule = { default: Record<string, unknown> };
 
-export type SupportedLocale = keyof typeof productionResources;
+const localeLoaders = {
+  en: async (): Promise<LocaleModule> => ({ default: en }),
+  de: () => import('../locales/de.json'),
+  'es-ES': () => import('../locales/es-ES.json'),
+  'es-419': () => import('../locales/es-419.json'),
+  fr: () => import('../locales/fr.json'),
+  it: () => import('../locales/it.json'),
+  'pt-BR': () => import('../locales/pt-BR.json'),
+  nl: () => import('../locales/nl.json'),
+  pl: () => import('../locales/pl.json'),
+  cs: () => import('../locales/cs.json'),
+  sv: () => import('../locales/sv.json'),
+  nb: () => import('../locales/nb.json'),
+  da: () => import('../locales/da.json'),
+  fi: () => import('../locales/fi.json'),
+  hu: () => import('../locales/hu.json'),
+  tr: () => import('../locales/tr.json'),
+  el: () => import('../locales/el.json'),
+  ru: () => import('../locales/ru.json'),
+  sl: () => import('../locales/sl.json'),
+  ja: () => import('../locales/ja.json'),
+  ko: () => import('../locales/ko.json'),
+  'zh-CN': () => import('../locales/zh-CN.json'),
+  'zh-TW': () => import('../locales/zh-TW.json'),
+} satisfies Record<string, () => Promise<LocaleModule>>;
+
+export type SupportedLocale = keyof typeof localeLoaders;
 
 const manifestLocaleCodes = LOCALE_DEFINITIONS.map((locale) => locale.code);
-const resourceLocaleCodes = Object.keys(productionResources) as SupportedLocale[];
+const resourceLocaleCodes = Object.keys(localeLoaders) as SupportedLocale[];
 const manifestMatchesResources =
   manifestLocaleCodes.length === resourceLocaleCodes.length
   && new Set(manifestLocaleCodes).size === resourceLocaleCodes.length
-  && manifestLocaleCodes.every((code) => code in productionResources)
+  && manifestLocaleCodes.every((code) => code in localeLoaders)
   && resourceLocaleCodes.every((code) => manifestLocaleCodes.includes(code))
-  && LOCALE_MANIFEST.defaultLocale in productionResources;
+  && LOCALE_MANIFEST.defaultLocale in localeLoaders;
 
 if (!manifestMatchesResources) {
   throw new Error('Locale manifest codes do not match the bundled translation resources');
@@ -89,9 +69,35 @@ export function getLocaleDisplayName(code: SupportedLocale): string {
   return formatLocaleDisplayName(locale);
 }
 
+// Keep English inline for synchronous first paint; load other locales on demand
+// so the main bundle does not parse and retain 22 unused translation trees.
 const resources: Record<string, { translation: Record<string, unknown> }> = {
-  ...productionResources,
+  en: { translation: en },
 };
+
+const lazyLocaleBackend = {
+  type: 'backend' as const,
+  init() {},
+  read(
+    language: string,
+    _namespace: string,
+    callback: (error: unknown, data?: Record<string, unknown>) => void,
+  ) {
+    const loader = localeLoaders[language as SupportedLocale];
+    if (!loader) {
+      callback(null, {});
+      return;
+    }
+    loader()
+      .then((mod) => callback(null, mod.default))
+      .catch((error: unknown) => callback(error));
+  },
+};
+
+export async function ensureLocaleLoaded(code: string): Promise<void> {
+  if (!code || i18next.hasResourceBundle(code, 'translation')) return;
+  await i18next.loadLanguages(code);
+}
 
 // Pseudo-locale: registered only in dev builds, never persisted.
 // Switching to 'en-XA' must go through i18n.changeLanguage() directly,
@@ -118,10 +124,12 @@ if (dev && typeof window !== 'undefined') {
 }
 
 export const i18nReady = i18next
+  .use(lazyLocaleBackend)
   .use(ICU)
   .use(initReactI18next)
   .init({
     resources,
+    partialBundledLanguages: true,
     lng: initialLanguage,
     fallbackLng: DEFAULT_LOCALE,
     supportedLngs: dev ? [...SUPPORTED_LOCALES, 'en-XA'] : SUPPORTED_LOCALES,

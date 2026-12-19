@@ -104,7 +104,11 @@ import {
   getVectorPathCommandCountForObject,
 } from '../../canvas/drawObjects';
 import { adaptiveMeshPreviewFrameInterval } from '../../canvas/meshDeformPreview';
-import { shouldAnimateSelectionDashes } from '../../canvas/selectionDashAnimation';
+import {
+  SELECTION_DASH_FRAME_INTERVAL_MS,
+  SELECTION_DASH_PX_PER_MS,
+  shouldAnimateSelectionDashes,
+} from '../../canvas/selectionDashAnimation';
 import { prepareCanvasSurface, presentCanvasBuffer } from '../../canvas/canvasSurface';
 import { offsetPreviewTranslation } from '../../canvas/offsetPreview';
 import { machineToCanvasPoint, reportedPosition } from '../../utils/workspaceCoordinates';
@@ -991,7 +995,25 @@ export function Canvas() {
     [requestOverlayRender],
   );
 
-  // Selection dash animation (marching ants).
+  const [windowActive, setWindowActive] = useState(() => (typeof document === 'undefined' ? true : !document.hidden));
+  useEffect(() => {
+    const onFocus = () => setWindowActive(typeof document === 'undefined' ? true : !document.hidden);
+    const onBlur = () => setWindowActive(false);
+    const onVisibility = () => setWindowActive(!document.hidden);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  // Selection dash animation (marching ants), throttled to ~20 fps and paused
+  // while the window is hidden or unfocused.
+  const renderToolOverlayRef = useRef(renderToolOverlay);
+  renderToolOverlayRef.current = renderToolOverlay;
   useEffect(() => {
     const shouldAnimate = shouldAnimateSelectionDashes({
       selectedObjectCount: selectedObjectIds.length,
@@ -999,6 +1021,7 @@ export function Canvas() {
       hasHeavySelection,
       interactionActive: interactionState.active,
       interactionKind: interactionState.kind,
+      windowActive,
     });
     if (!shouldAnimate) {
       cancelAnimationFrame(animFrameRef.current);
@@ -1006,9 +1029,20 @@ export function Canvas() {
       requestOverlayRender();
       return;
     }
-    const animate = () => {
-      dashOffsetRef.current = (dashOffsetRef.current + 0.3) % SELECTION_DASH_CYCLE;
-      requestOverlayRender();
+    let lastTick = 0;
+    const animate = (timestamp: number) => {
+      if (lastTick === 0) {
+        lastTick = timestamp;
+      } else {
+        const elapsed = timestamp - lastTick;
+        if (elapsed >= SELECTION_DASH_FRAME_INTERVAL_MS) {
+          // Clamp elapsed so a resumed frame does not jump by a large delta.
+          const step = Math.min(elapsed, 250) * SELECTION_DASH_PX_PER_MS;
+          dashOffsetRef.current = (dashOffsetRef.current + step) % SELECTION_DASH_CYCLE;
+          lastTick = timestamp;
+          renderToolOverlayRef.current();
+        }
+      }
       animFrameRef.current = requestAnimationFrame(animate);
     };
     animFrameRef.current = requestAnimationFrame(animate);
@@ -1019,6 +1053,7 @@ export function Canvas() {
     interactionState.kind,
     selectedObjectIds.length,
     settings?.reduce_motion,
+    windowActive,
     requestOverlayRender,
   ]);
 

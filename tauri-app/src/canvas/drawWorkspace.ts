@@ -41,20 +41,84 @@ export function chooseInchInterval(zoom: number): { spacingMm: number; majorEver
   return { spacingMm: last * MM_PER_INCH, majorEvery: 1 };
 }
 
-/** Device pixels per CSS pixel of the current transform (1 when unknown). */
-function canvasPixelScale(ctx: CanvasRenderingContext2D): number {
-  if (typeof ctx.getTransform !== 'function') return 1;
-  const transform = ctx.getTransform();
-  if (!transform) return 1;
-  const scale = Math.hypot(transform.a, transform.b);
-  return Number.isFinite(scale) && scale > 0 ? scale : 1;
+const RGBA_RE = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/;
+
+function parseShadowRgba(color: string): [number, number, number, number] | null {
+  const match = RGBA_RE.exec(color.trim());
+  if (!match) return null;
+  const r = Number(match[1]);
+  const g = Number(match[2]);
+  const b = Number(match[3]);
+  const a = match[4] === undefined ? 1 : Number(match[4]);
+  if (![r, g, b, a].every(Number.isFinite) || a <= 0) return null;
+  return [r, g, b, a];
 }
 
-function resetShadow(ctx: CanvasRenderingContext2D): void {
-  ctx.shadowColor = 'transparent';
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 0;
+function addShadowStops(gradient: CanvasGradient, rgba: [number, number, number, number]): void {
+  const [r, g, b, a] = rgba;
+  const at = (factor: number) => `rgba(${r}, ${g}, ${b}, ${+(a * factor).toFixed(4)})`;
+  gradient.addColorStop(0, at(0.5));
+  gradient.addColorStop(0.3, at(0.24));
+  gradient.addColorStop(0.65, at(0.06));
+  gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+}
+
+/**
+ * Draw a soft drop shadow around the bed rectangle using edge linear gradients
+ * and corner radial gradients instead of `ctx.shadowBlur`. On WebView2 / Skia
+ * Canvas2D, a large `shadowBlur` triggers a slow full-bed Gaussian blur filter
+ * pass on every drag, pan, and zoom frame.
+ */
+function drawBedShadow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  theme: CanvasTheme,
+): void {
+  const blur = theme.bedShadowBlur;
+  if (blur <= 0 || w <= 0 || h <= 0) return;
+  if (typeof ctx.createLinearGradient !== 'function' || typeof ctx.createRadialGradient !== 'function') return;
+  const rgba = parseShadowRgba(theme.bedShadowColor);
+  if (!rgba) return;
+
+  const sy = y + theme.bedShadowOffsetY;
+
+  // Fill the thin overhang strip between the bed bottom and the shifted shadow bottom.
+  if (theme.bedShadowOffsetY > 0) {
+    const [r, g, b, a] = rgba;
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${+(a * 0.5).toFixed(4)})`;
+    ctx.fillRect(x, y + h, w, Math.min(theme.bedShadowOffsetY, h));
+  }
+
+  // Four outer edge gradient strips.
+  const edges: [number, number, number, number, number, number, number, number][] = [
+    [x, sy, x, sy - blur, x, sy - blur, w, blur], // top
+    [x, sy + h, x, sy + h + blur, x, sy + h, w, blur], // bottom
+    [x, sy, x - blur, sy, x - blur, sy, blur, h], // left
+    [x + w, sy, x + w + blur, sy, x + w, sy, blur, h], // right
+  ];
+  for (const [gx0, gy0, gx1, gy1, rx, ry, rw, rh] of edges) {
+    const grad = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+    addShadowStops(grad, rgba);
+    ctx.fillStyle = grad;
+    ctx.fillRect(rx, ry, rw, rh);
+  }
+
+  // Four outer corner radial gradients.
+  const corners: [number, number, number, number][] = [
+    [x, sy, x - blur, sy - blur],
+    [x + w, sy, x + w, sy - blur],
+    [x, sy + h, x - blur, sy + h],
+    [x + w, sy + h, x + w, sy + h],
+  ];
+  for (const [cx, cy, rx, ry] of corners) {
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, blur);
+    addShadowStops(grad, rgba);
+    ctx.fillStyle = grad;
+    ctx.fillRect(rx, ry, blur, blur);
+  }
 }
 
 export function drawBed(
@@ -62,23 +126,18 @@ export function drawBed(
   workspace: Workspace,
   vp: ViewportParams,
   theme: CanvasTheme,
+  options?: { skipShadow?: boolean },
 ): void {
   const topLeft = worldToScreen({ x: 0, y: 0 }, vp);
   const bedW = worldToScreenDist(workspace.bed_width_mm, vp.zoom);
   const bedH = worldToScreenDist(workspace.bed_height_mm, vp.zoom);
 
-  // Soft drop shadow under the bed fill only. Shadow sizes ignore the canvas
-  // transform, so scale them by the device pixel ratio the surface applies.
-  const pixelScale = canvasPixelScale(ctx);
-  ctx.shadowColor = theme.bedShadowColor;
-  ctx.shadowBlur = theme.bedShadowBlur * pixelScale;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = theme.bedShadowOffsetY * pixelScale;
+  if (!options?.skipShadow) {
+    drawBedShadow(ctx, topLeft.x, topLeft.y, bedW, bedH, theme);
+  }
+
   ctx.fillStyle = theme.bedFill;
   ctx.fillRect(topLeft.x, topLeft.y, bedW, bedH);
-  // Reset before anything else draws: a lingering shadow would blur every
-  // grid line and object after it.
-  resetShadow(ctx);
 
   ctx.strokeStyle = theme.bedStroke;
   ctx.lineWidth = BED_LINE_WIDTH;
