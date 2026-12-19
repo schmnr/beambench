@@ -553,3 +553,19 @@ it('only applies the nine-point fit after review', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(apply).toHaveBeenCalledWith('red', { offset_x_mm: -0.5, offset_y_mm: 0, rotation_deg: 0 });
 });
+
+it('warns and disables Save when manual X and Y alignment exceeds 2 mm total translation', async () => {
+  const profile = { work_area_mm: 110, galvo_size_mm: 150, rotation_deg: 0, offset_x_mm: 0, offset_y_mm: 0,
+    reverse_x: false, reverse_y: false, swap_xy: false, grid_sha256: 'abc' };
+  const red = { profile, scanner_input: {}, lens_map: {} };
+  vi.mocked(machineService.inspectBslImport).mockResolvedValue({ ...draft, area: { red, blue: {} } });
+  show({ ...nothing, import_supported: true, parameter_roots: [{ dir: 'settings', sources: [] }] });
+  const xInput = await screen.findByLabelText('Offset X (mm)');
+  const yInput = screen.getByLabelText('Offset Y (mm)');
+  fireEvent.change(xInput, { target: { value: '1.5' } });
+  fireEvent.blur(xInput);
+  fireEvent.change(yInput, { target: { value: '1.5' } });
+  fireEvent.blur(yInput);
+  expect(screen.getByRole('alert').textContent).toMatch(/2 mm/);
+  expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+});

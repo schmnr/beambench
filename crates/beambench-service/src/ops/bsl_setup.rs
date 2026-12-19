@@ -1606,6 +1606,14 @@ mod tests {
         timing.laser_on_delay_us = -1;
         assert!(super::super::profiles::set_bsl_timing(&ctx, profile.id, timing).is_err());
         timing.laser_on_delay_us = 71;
+        let short_exceeds_long = beambench_core::galvo::GalvoTiming {
+            jump_delay_short_us: 300,
+            jump_delay_long_us: 200,
+            ..timing
+        };
+        assert!(
+            super::super::profiles::set_bsl_timing(&ctx, profile.id, short_exceeds_long).is_err()
+        );
         let original = timing.mark_end_delay_us;
         timing.mark_end_delay_us = 99;
         let saved = super::super::profiles::set_bsl_timing(&ctx, profile.id, timing)

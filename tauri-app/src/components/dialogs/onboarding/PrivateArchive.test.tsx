@@ -3,13 +3,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { PrivateArchive } from './PrivateArchive';
 import { invoke } from '../../../services/invoke';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
+import { addFiles } from '../../../services/laserEvidenceArchive';
 import '../../../i18n';
 
 vi.mock('../../../services/invoke', () => ({ invoke: vi.fn() }));
 vi.mock('../../../services/laserEvidenceArchive', () => ({
-  addFiles: async () => [{
+  addFiles: vi.fn(async () => [{
     sha256: 'abc123', kind: 'project', bytes: 12, gzipBase64: 'private', notes: '', projectHash: '',
-  }],
+  }]),
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -38,4 +39,14 @@ it('keeps the raw archive local, resets approval after edits and saves only on r
   }));
   expect(useOnboardingStore.getState().evidence).toBe(previous);
   expect(within(container).getByRole('status').textContent).toMatch(/Nothing was uploaded/);
+});
+
+it('shows a specific reason when an archive file is rejected', async () => {
+  vi.mocked(addFiles).mockRejectedValueOnce(new Error('pcapng'));
+  const { container } = render(<PrivateArchive disabled={false} />);
+  fireEvent.click(screen.getByText('Private USB archive on this computer'));
+  fireEvent.change(container.querySelectorAll('input[type=file]')[0], {
+    target: { files: [new File(['x'], 'session.pcap')] },
+  });
+  await waitFor(() => expect(within(container).getByRole('status').textContent).toMatch(/pcapng/i));
 });

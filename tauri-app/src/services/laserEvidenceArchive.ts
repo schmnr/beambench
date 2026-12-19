@@ -10,8 +10,10 @@ export function inspectCapture(buffer: ArrayBuffer) {
   const view = new DataView(buffer);
   const u32 = (p: number) => view.getUint32(p, true);
   const u16 = (p: number) => view.getUint16(p, true);
-  if (buffer.byteLength > maxRecording || buffer.byteLength < 24 ||
-      u32(0) !== 0xa1b2c3d4 || u16(4) !== 2 || u16(6) !== 4) throw Error('pcap');
+  if (buffer.byteLength > maxRecording || buffer.byteLength < 24) throw Error('pcap');
+  const magic = u32(0);
+  if (magic === 0x0a0d0d0a) throw Error('pcapng');
+  if (magic !== 0xa1b2c3d4 || u16(4) !== 2 || u16(6) !== 4) throw Error('pcap');
   const link = u32(20);
   if (![249, 189, 220].includes(link)) throw Error('USB only');
   let device: number | undefined, first: number | undefined;
@@ -21,23 +23,25 @@ export function inspectCapture(buffer: ArrayBuffer) {
   const liftCounts = new Set<number>();
   const outputs = new Set<number>();
   for (let p = 24; p < buffer.byteLength;) {
+    if (p + 16 > buffer.byteLength) throw Error('packet');
     const n = u32(p + 8), h = p + 16, time = u32(p) * 1000000 + u32(p + 4);
     if (++packets > 350000 || n !== u32(p + 12) || h + n > buffer.byteLength ||
-        u32(p + 4) >= 1000000 || time < last) throw Error('packet');
-    first ??= time;
-    last = time;
+        u32(p + 4) >= 1000000) throw Error('packet');
+    first = first === undefined ? time : Math.min(first, time);
+    last = Math.max(last, time);
     p = h + n;
     const windows = link === 249;
     const header = windows ? u16(h) : link === 189 ? 48 : 64;
-    if (header < 27 || header > n || n - header !== u32(h + (windows ? 23 : 36)) ||
-        (windows && u32(h + 10) !== 0)) throw Error('transfer');
+    if (header < 27 || header > n || n - header !== u32(h + (windows ? 23 : 36))) throw Error('transfer');
     const id = windows ? u32(h + 17) : u16(h + 12) * 256 + view.getUint8(h + 11);
     device ??= id;
     if (device !== id) throw Error('multiple devices');
     const endpoint = view.getUint8(h + (windows ? 21 : 10));
     const kind = view.getUint8(h + (windows ? 22 : 9));
     const length = n - header;
+    // Allow zero-length Windows status packets (e.g. cancelled or timed-out URBs) and control packets.
     if (!length || (kind !== 3 && kind !== 1)) continue;
+    if (windows && u32(h + 10) !== 0) throw Error('transfer');
     if (!windows && (view.getUint8(h + 15) || length !== u32(h + 32) ||
         view.getUint8(h + 8) !== (endpoint & 128 ? 67 : 83))) throw Error('incomplete');
     if (endpoint & 128) inbound++; else outbound++;
@@ -64,6 +68,9 @@ export function inspectCapture(buffer: ArrayBuffer) {
 
 const calibrationFiles = ['calib.calib', 'ccd.cfg', 'hcalib.cfg', 'lcsparam.cor', 'lcsparam_red.cor',
   'lcsparam.cfg', 'lcsparam_red.cfg', 'uiparam.cfg'];
+function isAllowedSettingsRole(role: string) {
+  return calibrationFiles.includes(role) || (/^[^/\\]{1,128}\.cor$/.test(role) && !role.startsWith('.'));
+}
 export type FileKind = 'pcap' | 'project' | 'settings';
 export type ArchiveItem = Awaited<ReturnType<typeof packFile>>;
 export async function packFile(file: File, kind: FileKind) {
@@ -71,7 +78,7 @@ export async function packFile(file: File, kind: FileKind) {
   const buffer = await file.arrayBuffer();
   if (buffer.byteLength !== file.size) throw Error('changed');
   const role = kind === 'settings' ? file.name.toLowerCase() : undefined;
-  if (kind === 'settings' && (!role || !calibrationFiles.includes(role))) throw Error('settings');
+  if (kind === 'settings' && (!role || !isAllowedSettingsRole(role))) throw Error('settings');
   // Never bypass single-device checks by picking a capture as a project.
   if (kind !== 'pcap' && (/\.(pcap|cap|pcapng)$/i.test(file.name) ||
       (buffer.byteLength >= 4 && [0xa1b2c3d4, 0x0a0d0d0a].includes(new DataView(buffer).getUint32(0, true)))))

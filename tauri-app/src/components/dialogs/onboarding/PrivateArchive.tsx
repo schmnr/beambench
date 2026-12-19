@@ -53,7 +53,15 @@ export function PrivateArchive({ disabled }: { disabled: boolean }) {
       setNames(localNames);
       setItems(next);
     }
-    catch { setNotice(t('dialog.onboarding.evidence.archiveError')); }
+    catch (err) {
+      const code = err instanceof Error ? err.message : '';
+      const key = code === 'pcapng' ? 'archiveError_pcapng'
+        : code === 'multiple devices' ? 'archiveError_devices'
+        : code === 'size' ? 'archiveError_size'
+        : code === 'settings' || code === 'conflicting settings' ? 'archiveError_settings'
+        : 'archiveError';
+      setNotice(t('dialog.onboarding.evidence.' + key));
+    }
     finally { setBusy(false); }
   };
   const save = async () => {

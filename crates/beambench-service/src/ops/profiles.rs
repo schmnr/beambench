@@ -4550,6 +4550,7 @@ pub(super) fn validate_bsl_timing(
     if !(3000.0..=1200000.0).contains(&timing.jump_speed_mm_min)
         || !(0.0..=500.0).contains(&timing.jump_delay_long_distance_mm)
         || !(0..=10000).contains(&timing.laser_on_delay_us)
+        || timing.jump_delay_short_us > timing.jump_delay_long_us
         || [
             timing.jump_delay_short_us,
             timing.jump_delay_long_us,
@@ -4618,7 +4619,7 @@ fn edit_bsl_profile(
     let galvo = profile
         .galvo
         .as_mut()
-        .filter(|g| profile.firmware_type == "bsl" && g.g3_import.is_some())
+        .filter(|g| profile.firmware_type.eq_ignore_ascii_case("bsl") && g.g3_import.is_some())
         .ok_or_else(|| ServiceError::invalid_state("Choose an imported BSL laser."))?;
     if ctx
         .session

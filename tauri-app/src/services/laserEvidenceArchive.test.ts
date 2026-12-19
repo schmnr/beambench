@@ -57,3 +57,43 @@ it('retains both calibration roles even when the lens files are identical', asyn
   await expect(addFiles([], [new File(['unknown'], 'secret.cfg')], 'settings')).rejects.toThrow();
   await expect(addFiles([], Array(25).fill(files[0]), 'project')).rejects.toThrow();
 });
+
+it('accepts zero-length cancelled Windows URBs, slightly reordered timestamps, custom .cor names and flags pcapng', async () => {
+  const base = capture([7, 7]);
+  const cancelled = new ArrayBuffer(base.byteLength + 43);
+  new Uint8Array(cancelled).set(new Uint8Array(base));
+  const v = new DataView(cancelled);
+  // Swap packet 1 timestamp slightly earlier than packet 0 (multi-core USBPcap).
+  v.setUint32(24, 2, true);
+  v.setUint32(24 + 63, 1, true);
+  // Append a zero-length USBPcap completion packet with STATUS_CANCELLED (0xc0000120).
+  const p = base.byteLength;
+  v.setUint32(p, 3, true);
+  v.setUint32(p + 8, 27, true);
+  v.setUint32(p + 12, 27, true);
+  v.setUint16(p + 16, 27, true);
+  v.setUint32(p + 26, 0xc0000120, true);
+  v.setUint32(p + 33, 7, true);
+  v.setUint8(p + 37, 136);
+  v.setUint8(p + 38, 3);
+  v.setUint32(p + 39, 0, true);
+  const stats = inspectCapture(cancelled);
+  expect(stats.packets).toBe(3);
+  expect(stats.outbound).toBe(2);
+  expect(stats.durationUs).toBe(2_000_000);
+
+  // Truncated packet header (< 16 trailing bytes) throws clean 'packet' error.
+  const tail = new ArrayBuffer(base.byteLength + 6);
+  new Uint8Array(tail).set(new Uint8Array(base));
+  expect(() => inspectCapture(tail)).toThrow('packet');
+
+  // pcapng magic is distinguished from generic pcap errors.
+  const pcapng = new ArrayBuffer(32);
+  new DataView(pcapng).setUint32(0, 0x0a0d0d0a, true);
+  expect(() => inspectCapture(pcapng)).toThrow('pcapng');
+
+  // Custom .cor filenames from other BSL machines are accepted, but hidden/path names are rejected.
+  const custom = await addFiles([], [new File(['lens'], 'F160_110x110.cor')], 'settings');
+  expect(custom[0].role).toBe('f160_110x110.cor');
+  await expect(addFiles([], [new File(['lens'], '.hidden.cor')], 'settings')).rejects.toThrow('settings');
+});

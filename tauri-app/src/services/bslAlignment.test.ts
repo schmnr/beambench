@@ -24,3 +24,11 @@ it('accepts decimal commas and rejects incomplete, duplicated and implausible me
   expect(fitNinePoints(rows(0,4),lens,center)?.allowed).toBe(false);
   expect(fitNinePoints(rows().replace('-29.7', '-28.7'),lens,center)?.allowed).toBe(false);
 });
+
+it('accepts boundary targets whose measured marks shift slightly past the field edge', () => {
+  const edge = [-50, 0, 50].flatMap(x => [-50, 0, 50].map(y => [x, y, x + 0.4, y - 0.3].join(' '))).join('\n');
+  const fit = fitNinePoints(edge, { work_area_mm: 100, offset_x_mm: 0, offset_y_mm: 0, rotation_deg: 0 }, { x: 0, y: 0 });
+  expect(fit?.allowed).toBe(true);
+  expect(fit?.correction.offset_x_mm).toBeCloseTo(-0.4);
+  expect(fit?.correction.offset_y_mm).toBeCloseTo(0.3);
+});

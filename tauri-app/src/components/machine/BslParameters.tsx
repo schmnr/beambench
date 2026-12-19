@@ -1,5 +1,5 @@
 import { BslCalibration } from './BslCalibration';
-import { fitNinePoints } from '../../services/bslAlignment';
+import { fitNinePoints, isAlignmentWithinLimits } from '../../services/bslAlignment';
 import { useState } from 'react';
 import { useMachineStore } from '../../stores/machineStore';
 import { machineService } from '../../services/machineService';
@@ -139,6 +139,9 @@ export function BslParameters({ galvo, area, onAlign, profileId }: Props) {
                   next.rotation_deg === lens.rotation_deg ? undefined : next);
               }} />
           ))}
+          {side.alignment && !isAlignmentWithinLimits(lens, side.alignment) && (
+            <p role="alert" className="text-bb-warning-fg">{t('dialog.device_settings.bsl_alignment_hint')}</p>
+          )}
           {side.alignment && <Button onClick={() => onAlign(key)}>{t('common.cancel')}</Button>}
         </details>}
       </section>;

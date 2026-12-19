@@ -1,5 +1,6 @@
 import { Toggle } from '../shared/Toggle';
 import { BslParameters } from './BslParameters';
+import { isAlignmentWithinLimits } from '../../services/bslAlignment';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
@@ -238,7 +239,11 @@ export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
   const otherBoard = boardName ? boardName !== 'SEA-LASER' : !!found?.other_board;
   const isOtherLaser = !!presetName || (!!draft && !bslSettings) || otherBoard;
   const name = typedName ?? presetName ?? (bslSettings && !isOtherLaser ? GWEIKE_G3_NAME : t(k('default_name')));
-  const canSave = !!found && busy === null && name.trim() !== '' && (!!draft || !found.import_supported || roots.length === 0 || readFailed);
+  const alignmentValid = areaSources.every((source) =>
+    !source.alignment || !source.profile || isAlignmentWithinLimits(source.profile, source.alignment),
+  );
+  const canSave = !!found && busy === null && name.trim() !== '' && alignmentValid &&
+    (!!draft || !found.import_supported || roots.length === 0 || readFailed);
   const addLabel = draft ? t('common.save') : t(k('add_status_only'));
 
   return <section ref={card} role="group" aria-labelledby={titleId} className={BSL_CARD} data-testid="bsl-setup">

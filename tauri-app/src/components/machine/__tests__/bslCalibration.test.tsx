@@ -48,6 +48,20 @@ it('sends only the pointer pair to the saved profile', async () => {
   expect(save).toHaveBeenCalledExactlyOnceWith('b', [-0.35, 0.25]);
 });
 
+it('warns when pointer X and Y exceed the 5 mm total limit', () => {
+  useMachineStore.setState({ sessionState: 'disconnected' });
+  render(<BslCalibration profileId="b" galvo={galvo} />);
+  fireEvent.click(screen.getByText('Pointer offset'));
+  const xInput = screen.getByLabelText('Pointer offset X (mm)');
+  const yInput = screen.getByLabelText('Pointer offset Y (mm)');
+  fireEvent.change(xInput, { target: { value: '4' } });
+  fireEvent.blur(xInput);
+  fireEvent.change(yInput, { target: { value: '4' } });
+  fireEvent.blur(yInput);
+  expect(screen.getByRole('alert').textContent).toMatch(/5 mm/);
+  expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
 it('picks one source without starting the laser and ignores muted entries', () => {
   const isolate = vi.fn();
   useProjectStore.setState({ setAllLayersEnabled: isolate });

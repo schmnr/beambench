@@ -273,14 +273,16 @@ pub(super) fn door(cover: &DoorInput, inputs: u32) -> Result<(), String> {
 }
 
 /// Output off, then idle confirmed.
-fn stop(controller: &mut impl Controller) -> Result<(), String> {
+fn stop(controller: &mut impl Controller) -> Result<super::BoardStatus, String> {
     controller.stop()?;
-    confirm_idle(controller).map(drop)
+    confirm_idle(controller)
 }
 
 /// Run one short list that switches the fiber's oscillator off and wait for
 /// the mark that confirms it ran.
-pub(super) fn oscillator_shutdown(controller: &mut impl Controller) -> Result<(), String> {
+pub(super) fn oscillator_shutdown(
+    controller: &mut impl Controller,
+) -> Result<super::BoardStatus, String> {
     controller.stop()?;
     let expected = super::idle_reply(controller, false)?
         .mark_count
@@ -304,7 +306,7 @@ pub(super) fn oscillator_shutdown(controller: &mut impl Controller) -> Result<()
         }
     })();
     match (run, stop(controller)) {
-        (Ok(()), Ok(())) => Ok(()),
+        (Ok(()), Ok(board)) => Ok(board),
         (Err(error), _) | (Ok(()), Err(error)) => Err(error),
     }
 }
@@ -619,10 +621,10 @@ fn run_group(
     };
     let run = run();
     // Every ending switches output off and waits for idle.
-    let stopped = stop(controller);
+    let stopped = stop(controller).map(drop);
     let fiber_off = if job.encoded.fiber {
         same_board(controller, job.cover)
-            .and_then(|()| oscillator_shutdown(controller))
+            .and_then(|()| oscillator_shutdown(controller).map(drop))
             .map_err(|error| format!("Fiber oscillator shutdown unconfirmed: {error}"))
     } else {
         Ok(())

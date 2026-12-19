@@ -446,6 +446,21 @@ fn confirm_idle(controller: &mut impl Controller) -> Result<BoardStatus, String>
     idle_reply(controller, true)?.board()
 }
 
+/// After an acknowledged stop, either run any pending fiber oscillator
+/// shutdown (which accepts ready-between-lists before the shutdown list and
+/// requires a final idle afterward) or directly confirm final idle.
+fn finish_stop(
+    controller: &mut impl Controller,
+    shutdown_pending: bool,
+) -> Result<BoardStatus, String> {
+    if shutdown_pending {
+        job::oscillator_shutdown(controller)
+            .map_err(|error| format!("Fiber oscillator shutdown unconfirmed: {error}"))
+    } else {
+        confirm_idle(controller)
+    }
+}
+
 // The ready bit with activity 3 also occurs between Run and the first
 // transfer. It suffices to read a counter before a shutdown list, but it
 // does not acknowledge the final Stop.
@@ -878,7 +893,7 @@ pub use usb::{
 mod usb {
     use super::{
         ControlPipe, Controller, FRAME, JobRun, PauseCheck, StatusReply, WaitRun, allow_run_with,
-        axes_with, check_pause, confirm_idle, frame, hold_with, idle_ports_with,
+        axes_with, check_pause, finish_stop, frame, hold_with, idle_ports_with,
         job::{self, Job},
         lift::{self, LiftController},
         ports_with, query_status, run_wait, send_list_with, status_with, stop_with,
@@ -1494,11 +1509,10 @@ mod usb {
         let mut controller = CONTROLLER.lock().unwrap_or_else(|e| e.into_inner());
         let mut link = held(&mut controller, port)?;
         link.stop()?;
-        let board = confirm_idle(&mut link)?;
         let id = link.fingerprint()?;
-        if fiber_shutdown_pending(&id) {
-            job::oscillator_shutdown(&mut link)
-                .map_err(|error| format!("Fiber oscillator shutdown unconfirmed: {error}"))?;
+        let shutdown = fiber_shutdown_pending(&id);
+        let board = finish_stop(&mut link, shutdown)?;
+        if shutdown {
             pending().get_or_insert_default().remove(&id);
         }
         Ok(board)
@@ -2216,6 +2230,56 @@ mod tests {
             ..Board::default()
         };
         assert!(confirm_idle(&mut stuck).is_err());
+    }
+
+    #[test]
+    fn pending_fiber_shutdown_runs_even_if_board_is_ready_between_lists() {
+        struct ShutdownBoard {
+            replies: VecDeque<Result<StatusReply, String>>,
+            log: Vec<&'static str>,
+            now: Duration,
+        }
+        impl Controller for ShutdownBoard {
+            fn status(&mut self) -> Result<StatusReply, String> {
+                self.replies.pop_front().unwrap()
+            }
+            fn stop(&mut self) -> Result<(), String> {
+                self.log.push("stop");
+                Ok(())
+            }
+            fn allow_run(&mut self) -> Result<(), String> {
+                self.log.push("run");
+                Ok(())
+            }
+            fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
+                assert_eq!(transfer[transfer.len() - 1], check_byte(transfer));
+                self.log.push("list");
+                Ok(())
+            }
+            fn write_outputs(&mut self, _value: u32, _mask: u32) -> Result<(), String> {
+                unreachable!()
+            }
+            fn fingerprint(&mut self) -> Result<String, String> {
+                unreachable!()
+            }
+            fn elapsed(&self) -> Duration {
+                self.now
+            }
+            fn pause(&mut self, time: Duration) {
+                self.now += time;
+            }
+        }
+        let mut marked = status(1, 1).unwrap();
+        marked.mark_count = 1;
+        let mut board = ShutdownBoard {
+            replies: [status(1, 3), Ok(marked), status(1, 3), status(1, 1)].into(),
+            log: Vec::new(),
+            now: Duration::ZERO,
+        };
+        let confirmed = finish_stop(&mut board, true).unwrap();
+        assert_eq!(confirmed.list_state, Some(ListState::Idle));
+        assert!(board.replies.is_empty());
+        assert_eq!(board.log, ["stop", "run", "list", "stop"]);
     }
 
     #[test]

@@ -2258,7 +2258,10 @@ pub fn set_all_layers_enabled(
         let profile = super::machine::active_profile(ctx)?;
         let galvo = profile
             .galvo
-            .filter(|_| profile.id.to_string() == *profile_id && profile.firmware_type == "bsl")
+            .filter(|_| {
+                profile.id.to_string() == *profile_id
+                    && profile.firmware_type.eq_ignore_ascii_case("bsl")
+            })
             .ok_or_else(|| ServiceError::invalid_state("Choose the original galvo profile."))?;
         let sources: Vec<_> = galvo.sources.iter().map(|s| s.id.as_str()).collect();
         return isolate_source(ctx, project_id, source_id, &sources);
@@ -2277,6 +2280,11 @@ pub fn set_all_layers_visible(
     ctx: &ServiceContext,
     mode: LayerBatchToggle,
 ) -> ServiceResult<Vec<Layer>> {
+    if matches!(mode, LayerBatchToggle::OnlyGalvoSource { .. }) {
+        return Err(ServiceError::invalid_input(
+            "Source isolation applies to layer output, not visibility.",
+        ));
+    }
     apply_layer_batch_toggle(
         ctx,
         mode,
@@ -7645,6 +7653,17 @@ pub(crate) mod tests {
             assert_eq!(result[1].enabled, first == "diode");
             assert!(!result[2].enabled);
             assert_eq!(undo_project(&ctx).unwrap().layers, original);
+            assert!(
+                set_all_layers_visible(
+                    &ctx,
+                    LayerBatchToggle::OnlyGalvoSource {
+                        project_id: id,
+                        profile_id: "profile".into(),
+                        source_id: first.into(),
+                    },
+                )
+                .is_err()
+            );
         }
     }
 

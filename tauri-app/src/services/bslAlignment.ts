@@ -6,13 +6,25 @@ function rotate(x: number, y: number, angle: number): Point {
   return { x: x * Math.cos(angle) - y * Math.sin(angle), y: x * Math.sin(angle) + y * Math.cos(angle) };
 }
 
+export function isAlignmentWithinLimits(lens: BslAlignment, candidate: BslAlignment): boolean {
+  return [candidate.offset_x_mm, candidate.offset_y_mm, candidate.rotation_deg].every(Number.isFinite) &&
+    Math.hypot(candidate.offset_x_mm - lens.offset_x_mm, candidate.offset_y_mm - lens.offset_y_mm) <= 2 &&
+    Math.abs(candidate.rotation_deg - lens.rotation_deg) <= 2;
+}
+
 // Rows are target X Y and observed X Y in the same centred scanner frame.
 // Estimate an orientation-preserving rigid pose. Do not fit scale or distort the lens grid.
 export function fitNinePoints(text: string, lens: BslAlignment & { work_area_mm: number }, center: Point) {
   const rows = text.trim().split(/\r?\n/).map(line => line.trim().split(/\s+/).map(token =>
     /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(token) ? Number(token.replace(',', '.')) : NaN));
   const half = lens.work_area_mm / 2;
-  if (rows.length !== 9 || rows.some(r => r.length !== 4 || r.some(v => !Number.isFinite(v) || Math.abs(v) > half))) return;
+  const observedLimit = half + 2;
+  if (rows.length !== 9 || rows.some(r =>
+    r.length !== 4 ||
+    r.some(v => !Number.isFinite(v)) ||
+    Math.abs(r[0]) > half || Math.abs(r[1]) > half ||
+    Math.abs(r[2]) > observedLimit || Math.abs(r[3]) > observedLimit
+  )) return;
   const xs = new Set(rows.map(r => r[0]));
   const ys = new Set(rows.map(r => r[1]));
   if (xs.size !== 3 || ys.size !== 3 || new Set(rows.map(([x,y]) => [x,y].join('/'))).size !== 9) return;

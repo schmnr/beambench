@@ -75,6 +75,7 @@ export function BslCalibration({ profileId, galvo }: { profileId: string; galvo:
             setMessage('');
             setEdit(i ? [values[0], v] : [v, values[1]]);
           }} />)}
+        {edit && !valid && <p role="alert" className="text-bb-warning-fg">{t('dialog.device_settings.bsl_pointer_help')}</p>}
         {edit && <div className="flex gap-1">
           <Button disabled={!valid} onClick={() => void save()}>{t('common.save')}</Button>
           <Button onClick={() => setEdit(undefined)}>{t('common.cancel')}</Button>
