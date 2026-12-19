@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { GrblPauseNotice } from '../machine/ControllerStatus';
 import { activeCapabilities, jobCanResume, supportsPause } from '../../utils/machineCapabilities';
+import { unlockJobAudio } from '../../utils/jobSound';
 import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -273,10 +274,12 @@ export function QualityTestShell({
   const runFrame = async () => {
     setErrorText(null);
     setBusy('frame');
+    useMachineStore.setState({ activeJobPurpose: 'frame' });
     try {
       const progress = await qualityTestService.frame(buildRequest());
-      useMachineStore.setState({ jobProgress: progress });
+      useMachineStore.setState({ jobProgress: progress, activeJobPurpose: 'frame' });
     } catch (e) {
+      useMachineStore.setState({ activeJobPurpose: null });
       setErrorText(formatQualityTestError(e as string));
     } finally {
       setBusy(null);
@@ -311,12 +314,15 @@ export function QualityTestShell({
   };
 
   const runStart = async () => {
+    unlockJobAudio();
     setErrorText(null);
     setBusy('start');
+    useMachineStore.setState({ activeJobPurpose: 'job' });
     try {
       const progress = await qualityTestService.start(buildRequest());
-      useMachineStore.setState({ jobProgress: progress });
+      useMachineStore.setState({ jobProgress: progress, activeJobPurpose: 'job' });
     } catch (e) {
+      useMachineStore.setState({ activeJobPurpose: null });
       setErrorText(formatQualityTestError(e as string));
     } finally {
       setBusy(null);

@@ -2204,6 +2204,31 @@ describe('Closing the window with unsaved changes', () => {
 });
 
 describe('Job completion and failure cues', () => {
+  beforeEach(() => {
+    mockListen.mockReset();
+    mockListen.mockResolvedValue(() => {});
+    useAppStore.setState({ fetchStatus: vi.fn(), fetchSettings: vi.fn() });
+    useMachineStore.setState({
+      refreshPorts: vi.fn(),
+      loadProfiles: vi.fn(),
+      hydrateSession: vi.fn().mockResolvedValue(undefined),
+      refreshStatus: vi.fn().mockResolvedValue(undefined),
+      refreshSessionState: vi.fn().mockResolvedValue(undefined),
+      refreshJobProgress: vi.fn().mockResolvedValue(undefined),
+    });
+    useProjectStore.setState({
+      project: makeProject({
+        metadata: { format_version: '1', app_version: '0.1.0', project_id: 'p-sound', project_name: 'Sound Test', created_at: '', modified_at: '' },
+        workspace: { bed_width_mm: 400, bed_height_mm: 400, origin: 'top_left' },
+        layers: [],
+        objects: [],
+      }),
+      loadProject: vi.fn().mockResolvedValue(undefined),
+      createProject: vi.fn(),
+    });
+    vi.spyOn(persistenceService, 'checkRecovery').mockResolvedValue([]);
+  });
+
   it('plays the completion chime, shows machine name and duration, and flashes attention when unfocused', async () => {
     vi.useFakeTimers();
     const playDone = vi.spyOn(jobSound, 'playJobCompletedSound').mockReturnValue(true);
@@ -2307,5 +2332,132 @@ describe('Job completion and failure cues', () => {
     });
     expect(playDone).not.toHaveBeenCalled();
     expect(attention).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['job', true, 1, [[true]]],
+    ['job', false, 0, [[true]]],
+    ['frame', true, 0, []],
+  ] as const)(
+    'alerts once on fatal job.tick_failed for %s (sound=%s) without duplicating on disconnect',
+    async (purpose, soundEnabled, expectedSoundCalls, expectedAttention) => {
+      const playFail = vi.spyOn(jobSound, 'playJobFailedSound').mockReturnValue(true);
+      const attention = vi.spyOn(appService, 'requestWindowAttention').mockResolvedValue(undefined);
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+      await renderApp();
+      act(() => {
+        useAppStore.setState({ settings: makeSettings({ job_completion_sound: soundEnabled }) });
+        useMachineStore.setState({
+          sessionState: 'running',
+          connectedPort: '/dev/ttyUSB0',
+          jobProgress: makeJobProgress({ state: 'running' }),
+          activeJobPurpose: purpose,
+          connectionPreview: false,
+        });
+      });
+
+      const listener = getAppEventListener();
+      await act(async () => {
+        await listener({
+          payload: makeAppEvent('job.tick_failed', {
+            message: 'Job streaming tick failed: serial error: injected read failure',
+          }),
+        });
+        await listener({
+          payload: makeAppEvent('machine.disconnected', {
+            reason: 'job_tick_failed',
+            stop_warning: null,
+          }),
+        });
+      });
+
+      expect(playFail).toHaveBeenCalledTimes(expectedSoundCalls);
+      expect(attention.mock.calls).toEqual(expectedAttention);
+      expect(
+        useNotificationStore
+          .getState()
+          .notifications.some((notice) => notice.type === 'error' && notice.message.includes('injected read failure')),
+      ).toBe(true);
+    },
+  );
+
+  it.each(['quality', 'api'] as const)(
+    'does not announce a finished job after %s framing started via job.frame.started',
+    async (via) => {
+      const playDone = vi.spyOn(jobSound, 'playJobCompletedSound').mockReturnValue(true);
+      const attention = vi.spyOn(appService, 'requestWindowAttention').mockResolvedValue(undefined);
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+      await renderApp();
+      act(() => {
+        useAppStore.setState({ settings: makeSettings({ job_completion_sound: true }) });
+        useMachineStore.setState({
+          sessionState: 'ready',
+          activeJobPurpose: null,
+          connectionPreview: false,
+          activeProfileId: null,
+        });
+      });
+
+      const listener = getAppEventListener();
+      const progress = makeJobProgress({ state: 'running' });
+      await act(async () => {
+        await listener({
+          payload: makeAppEvent('job.frame.started', via === 'quality' ? progress : { progress, bounds: {} }),
+        });
+        await listener({
+          payload: makeAppEvent('job.completed', makeJobProgress({ state: 'completed', elapsed_secs: 8 })),
+        });
+      });
+
+      expect(playDone).not.toHaveBeenCalled();
+      expect(attention).not.toHaveBeenCalled();
+      expect(
+        useNotificationStore
+          .getState()
+          .notifications.some((notice) => notice.message.includes('Job finished')),
+      ).toBe(false);
+      expect(
+        useNotificationStore
+          .getState()
+          .notifications.some((notice) => notice.message === i18n.t('notifications.framing_completed')),
+      ).toBe(true);
+    },
+  );
+
+  it('still announces an API-started job even if a previous frame did not clear purpose', async () => {
+    const playDone = vi.spyOn(jobSound, 'playJobCompletedSound').mockReturnValue(true);
+    const attention = vi.spyOn(appService, 'requestWindowAttention').mockResolvedValue(undefined);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+
+    await renderApp();
+    act(() => {
+      useAppStore.setState({ settings: makeSettings({ job_completion_sound: true }) });
+      useMachineStore.setState({
+        sessionState: 'ready',
+        activeJobPurpose: 'frame',
+        connectionPreview: false,
+        activeProfileId: null,
+      });
+    });
+
+    const listener = getAppEventListener();
+    await act(async () => {
+      await listener({
+        payload: makeAppEvent('job.started', makeJobProgress({ state: 'running' })),
+      });
+      await listener({
+        payload: makeAppEvent('job.completed', makeJobProgress({ state: 'completed', elapsed_secs: 15 })),
+      });
+    });
+
+    expect(playDone).toHaveBeenCalledOnce();
+    expect(attention).toHaveBeenCalledWith(false);
+    expect(
+      useNotificationStore
+        .getState()
+        .notifications.some((notice) => notice.message === 'Job finished (0:15)'),
+    ).toBe(true);
   });
 });

@@ -1251,6 +1251,24 @@ function App() {
     }
     const checkingDriver = !!useFirstUse.getState().current;
     if (event.type === 'job.tick_failed') finishDriverCheck('tickFailed');
+    if (event.type === 'job.frame.started') {
+      const payload = event.payload as { progress?: unknown } | undefined;
+      const frameProgress = isJobProgressPayload(event.payload)
+        ? event.payload
+        : isJobProgressPayload(payload?.progress)
+          ? payload.progress
+          : null;
+      useMachineStore.setState({
+        activeJobPurpose: 'frame',
+        ...(frameProgress ? { jobProgress: frameProgress, error: null } : {}),
+      });
+    } else if (event.type === 'job.started') {
+      // Clear any leftover frame tag without upgrading external/API jobs to a
+      // locally initiated Start (auto-start requires activeJobPurpose === 'job').
+      if (useMachineStore.getState().activeJobPurpose === 'frame') {
+        useMachineStore.setState({ activeJobPurpose: null });
+      }
+    }
     if (JOB_PROGRESS_EVENT_TYPES.has(event.type) && isJobProgressPayload(event.payload)) {
       useMachineStore.setState({ jobProgress: event.payload, error: null });
     }
@@ -1275,6 +1293,18 @@ function App() {
     const isWindowUnfocused = () =>
       typeof document !== 'undefined'
       && (document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus()));
+    const notifyJobFailedCue = () => {
+      const machineState = useMachineStore.getState();
+      const appSettings = useAppStore.getState().settings;
+      const isRealJob = machineState.activeJobPurpose !== 'frame' && !machineState.connectionPreview;
+      if (!isRealJob || checkingDriver) return;
+      if (appSettings?.job_completion_sound !== false) {
+        playJobFailedSound();
+      }
+      if (isWindowUnfocused()) {
+        void appService.requestWindowAttention(true).catch(() => {});
+      }
+    };
     if (event.type === 'job.completed' && isJobProgressPayload(event.payload)) {
       const machineState = useMachineStore.getState();
       const appSettings = useAppStore.getState().settings;
@@ -1369,17 +1399,7 @@ function App() {
       }
     }
     if (event.type === 'job.failed' && isJobProgressPayload(event.payload)) {
-      const machineState = useMachineStore.getState();
-      const appSettings = useAppStore.getState().settings;
-      const isRealJob = machineState.activeJobPurpose !== 'frame' && !machineState.connectionPreview;
-      if (isRealJob && !checkingDriver) {
-        if (appSettings?.job_completion_sound !== false) {
-          playJobFailedSound();
-        }
-        if (isWindowUnfocused()) {
-          void appService.requestWindowAttention(true).catch(() => {});
-        }
-      }
+      notifyJobFailedCue();
       const message = event.payload.error_message?.trim();
       if (message) {
         // Jobs run unattended: keep the reason until the user has seen it.
@@ -1413,6 +1433,7 @@ function App() {
       }
     }
     if (event.type === 'job.tick_failed') {
+      notifyJobFailedCue();
       const p = event.payload as { message?: unknown } | undefined;
       const message = typeof p?.message === 'string' && p.message.trim().length > 0
         ? p.message
