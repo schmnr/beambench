@@ -316,7 +316,7 @@ export function DeviceSettingsDialog({
               />
               {activeTab === 'grbl' && <GrblTab />}
               {activeTab === 'controller' && <ControllerTab />}
-              {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onBslAdded={connect} />}
+              {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onBslAdded={connect} onSetup={connect} />}
               {activeTab === 'profiles' && <ProfilesTab preset={setup.target?.kind === 'preset' ? setup.target : undefined} onConnect={connect} onOnboard={onboarding.open}
                 bslSetupRequest={bslSetupRequest} onBslSetupShown={setBslSetupShown} />}
             </div>
@@ -781,7 +781,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
               {t('dialog.device_settings.disconnect')}
             </DialogButton>
           </div>
-        ) : <DiscoveryTab bslProfile onOnboard={onOnboard} />}
+        ) : <DiscoveryTab bslProfile onOnboard={onOnboard} onSetup={onSetup} />}
         {error && <p role="alert" className="text-label text-bb-error-fg">{wrapBackendError(error)}</p>}
       </div>
     );
@@ -1799,8 +1799,8 @@ function isBslUsbCandidate({ identity, transport_kind }: Pick<DiscoveryCandidate
   return transport_kind === 'usb_packet' && identity.vendor_id === 0x04b4 && identity.product_id === 0x1004;
 }
 
-function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
-  bslProfile?: boolean; onBslAdded?: () => void; onOnboard: () => void;
+function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
+  bslProfile?: boolean; onBslAdded?: () => void; onSetup?: (target: ControllerSetup) => void; onOnboard: () => void;
 }) {
   const { t } = useTranslation();
   const discoveryState = useMachineStore((s) => s.discoveryState) ?? {
@@ -1894,7 +1894,14 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
   const openBslHandshakeReview = () => {
     if (!bslConnectFailure?.sendable) return;
     const dossier = { ...blankDossier(), brand_and_model: '', motion_kind: 'galvo' as const };
-    if (bslConnectFailure.sendable.record_id) {
+    if (onSetup) {
+      onboarding.openReview(
+        dossier,
+        bslConnectFailure.sendable.fingerprint ?? null,
+        bslConnectFailure.sendable.record_id ?? null,
+        onSetup,
+      );
+    } else if (bslConnectFailure.sendable.record_id) {
       onboarding.openReview(
         dossier,
         bslConnectFailure.sendable.fingerprint ?? null,
@@ -2084,7 +2091,14 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
               )}
               {/* Opens on the row that was clicked, so it cannot land out of view. */}
               {isBsl && bslSetupFor === boardKey(candidate) && <div className="pt-1">
-                <BslSetup key={boardKey(candidate)} usbPath={candidate.identity.usb_path || undefined} onOnboard={onOnboard} onClose={() => setBslSetupFor(null)} onAdded={onBslAdded} />
+                <BslSetup
+                  key={boardKey(candidate)}
+                  usbPath={candidate.identity.usb_path || undefined}
+                  onOnboard={onOnboard}
+                  onSetup={onSetup ? (target) => { setBslSetupFor(null); onSetup(target); } : undefined}
+                  onClose={() => setBslSetupFor(null)}
+                  onAdded={onBslAdded}
+                />
               </div>}
             </div>
             );
@@ -2398,6 +2412,11 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
     { value: 'custom', label: t('dialog.device_settings.custom') },
   ];
 
+  const handleBslSetupTarget = (target: ControllerSetup) => {
+    setBslSetupOpen(false);
+    requestDiscardableAction({ type: 'connect', target });
+  };
+
   const openRecordFeature = () => {
     const targetProfile =
       editingProfile ??
@@ -2442,7 +2461,8 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
       {bslSetupOpen && <div ref={bslSetupCard} className="pb-3">
         <BslSetup
           presetName={galvoPresetName}
-          onOnboard={() => onOnboard(onConnect, undefined, galvoPresetName)}
+          onSetup={handleBslSetupTarget}
+          onOnboard={(model) => onOnboard(onConnect, undefined, model ?? galvoPresetName)}
           onClose={() => setBslSetupOpen(false)}
         />
       </div>}

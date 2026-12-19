@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Show matching machine presets and moving-head warnings inside BSL galvo setup
+  when no galvo board was read, make matching presets clickable from galvo
+  review reports, allow returning to **Find your laser** when no galvo board
+  was identified, and avoid marking unidentified BSL setup reports as galvo
+  motion.
+
 ## 0.2.59
 
 - Recognize a saved G3 controller by its USB serial number when available.

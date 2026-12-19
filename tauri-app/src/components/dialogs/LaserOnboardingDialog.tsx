@@ -38,6 +38,7 @@ const OnboardingContext = createContext<{
     dossier: OnboardingDossierInput,
     fingerprint: LaserFingerprint | null,
     recordId?: string | null,
+    setup?: SetupHandler,
   ) => void;
 }>({
   active: false,
@@ -78,10 +79,11 @@ export function OnboardingHost({ children }: { children: ReactNode }) {
     dossier: OnboardingDossierInput,
     fingerprint: LaserFingerprint | null,
     recordId?: string | null,
+    setup?: SetupHandler,
   ) => {
     if (request) return;
     void useOnboardingStore.getState().startReview(dossier, fingerprint, undefined, recordId);
-    setRequest({});
+    setRequest({ setup });
   };
 
   return (

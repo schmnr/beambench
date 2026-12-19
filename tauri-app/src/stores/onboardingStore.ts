@@ -359,7 +359,7 @@ export const useOnboardingStore = create<OnboardingStoreState>((set, get) => {
 
     retryScan: () => {
       const { busy, delivering, galvoReview, manual, fingerprintOverride } = get();
-      if (busy || delivering || (!manual && (galvoReview !== 'jcz' || fingerprintOverride))) return;
+      if (busy || delivering || (!manual && (!galvoReview || fingerprintOverride))) return;
       clearing = clearing.then(() => onboardingService.clearSession()).catch(() => {});
       set({ ...initialScan(), scanOutcome: get().scanOutcome, galvoReview: null,
         galvoStaged: false, fingerprintOverride: null, error: null });

@@ -64,6 +64,10 @@ export function MachinePresetPanel({
   const canShareTest = profileExists && !dirty && activeProfileId === profile.id;
   const [presets, setPresets] = useState<MachineProfilePreset[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState(initialPresetId ?? '');
+
+  useEffect(() => {
+    if (initialPresetId) setSelectedPresetId(initialPresetId);
+  }, [initialPresetId]);
   const [diff, setDiff] = useState<ProfileFieldDiff[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

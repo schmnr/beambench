@@ -61,7 +61,7 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
   const hasEvidence = Object.entries(evidence).some(([key, value]) =>
     key === 'ownerSpecs' ? Boolean(ownerSpecs(value as Evidence['ownerSpecs'])) : Boolean(value),
   );
-  const canRetryScan = (manual || (galvoSource === 'jcz' && !fingerprintOverride)) && !hasEvidence;
+  const canRetryScan = (manual || (galvoReview && !fingerprintOverride)) && !hasEvidence;
   const hasTrace = Boolean(packet.idle || packet.connect || (withSessions && evidence.sessions?.length));
   const needsConsent = !!selected || hasTrace;
   const [approval, approve] = useState<unknown>(null);

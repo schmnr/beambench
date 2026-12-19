@@ -12,12 +12,17 @@ vi.mock('../../../services/machineService', () => ({
   machineService: {
     setBslTiming: vi.fn(), discoverBslSetup: vi.fn(), inspectBslImport: vi.fn(),
     applyBslImport: vi.fn(), addBasicBsl: vi.fn(), pickFolder: vi.fn(), backupBslBoard: vi.fn(), readBslFromBoard: vi.fn(),
+    getMachineProfilePresets: vi.fn(async () => []),
   },
 }));
 const { openReview, galvoSetup } = vi.hoisted(() => ({ openReview: vi.fn(), galvoSetup: vi.fn() }));
 vi.mock('../../dialogs/LaserOnboardingDialog', () => ({ useOnboardingHost: () => ({ openReview }) }));
 vi.mock('../../../services/onboardingService', () => ({
-  onboardingService: { galvoSetup, refreshLaserCatalog: vi.fn(async () => ({ status: 'unchanged' })) },
+  onboardingService: {
+    galvoSetup,
+    catalogPresets: vi.fn(async () => []),
+    refreshLaserCatalog: vi.fn(async () => ({ status: 'unchanged' })),
+  },
 }));
 const adoptBslMachine = vi.fn().mockResolvedValue(undefined);
 const onClose = vi.fn();
@@ -654,4 +659,45 @@ it('ignores a delayed galvoSetup lookup from an earlier setup attempt', async ()
   fireEvent.click(sendBtn);
   expect(openReview).toHaveBeenCalledTimes(1);
   expect(openReview).toHaveBeenCalledWith(expect.anything(), null, 'rec-second');
+});
+
+it('shows moving-head preset matches when typing a gantry model after a missing galvo read and sends unknown motion', async () => {
+  const onSetup = vi.fn();
+  vi.mocked(machineService.discoverBslSetup).mockResolvedValue({ ...nothing, board_read_supported: true });
+  vi.mocked(machineService.readBslFromBoard).mockRejectedValue('No galvo laser is connected over USB.');
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([
+    { id: 'acmer_s2', name: 'ACMER S2 (4W / 7W / 12W / 20W)' } as never,
+    { id: 'acmer_s2_pro_36w', name: 'ACMER S2 Pro 36W' } as never,
+  ]);
+  galvoSetup.mockResolvedValue({
+    record_id: 'rec-no-galvo',
+    fingerprint: null,
+    shape: null,
+    findings: ['step: reading from the laser'],
+    outcome: 'failed: No galvo laser is connected over USB.',
+  });
+
+  render(<BslSetup onClose={onClose} onSetup={onSetup} />);
+  const nameInput = await screen.findByLabelText('Name');
+  fireEvent.change(nameInput, { target: { value: 'acmer s2' } });
+
+  await screen.findByText(/These presets are for moving heads/);
+  const sendBtn = await screen.findByRole('button', { name: 'Send laser details' });
+  fireEvent.click(sendBtn);
+  expect(openReview).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ brand_and_model: 'acmer s2', motion_kind: 'unknown' }),
+    null,
+    'rec-no-galvo',
+    onSetup,
+  );
+
+  const basePreset = await screen.findByRole('button', { name: /ACMER S2 \(4W/ });
+  fireEvent.click(basePreset);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onSetup).toHaveBeenCalledExactlyOnceWith({
+    kind: 'preset',
+    id: 'acmer_s2',
+    name: 'ACMER S2 (4W / 7W / 12W / 20W)',
+    galvo: false,
+  });
 });

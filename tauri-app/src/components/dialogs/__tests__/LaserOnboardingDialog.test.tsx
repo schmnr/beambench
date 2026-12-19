@@ -1685,6 +1685,53 @@ describe('Send laser details from galvo setup', () => {
     expect(screen.queryByTestId('onboarding-scan-before-btn')).toBeNull();
   });
 
+  it('lets an unidentified BSL review switch to a matching moving-head preset or retry Find your laser', async () => {
+    const setup = vi.fn();
+    function SendUnidentifiedBsl() {
+      const { openReview } = useOnboardingHost();
+      return (
+        <button
+          type="button"
+          onClick={() => openReview({ ...details, brand_and_model: 'acmer s2', motion_kind: 'unknown' }, null, 'rec-bsl-none', setup)}
+        >
+          Send unidentified BSL
+        </button>
+      );
+    }
+    vi.mocked(invoke).mockResolvedValueOnce([
+      { id: 'acmer_s2_pro_36w', name: 'ACMER S2 Pro 36W' },
+      { id: 'acmer_s2', name: 'ACMER S2 (4W / 7W / 12W / 20W)' },
+    ]);
+    render(<OnboardingHost><SendUnidentifiedBsl /></OnboardingHost>);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send unidentified BSL' })); });
+    const review = within(await screen.findByTestId('onboarding-review-step'));
+    await review.findByText(/These presets are for moving heads/);
+    const presetButton = await review.findByRole('button', { name: /ACMER S2 \(4W/ });
+    const scanButton = review.getByRole('button', { name: 'Find your laser' });
+    fireEvent.click(presetButton);
+    expect(setup).toHaveBeenCalledExactlyOnceWith({
+      kind: 'preset',
+      id: 'acmer_s2',
+      name: 'ACMER S2 (4W / 7W / 12W / 20W)',
+      galvo: false,
+    });
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+
+    // Reopen and verify Find your laser returns to the scan step (and identified BSL reviews do not offer it).
+    expect(scanButton).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send unidentified BSL' })); });
+    const reviewAgain = within(await screen.findByTestId('onboarding-review-step'));
+    fireEvent.click(reviewAgain.getByRole('button', { name: 'Find your laser' }));
+    expect(await screen.findByTestId('onboarding-scan-step')).toBeTruthy();
+  });
+
+  it('does not offer Find your laser on an identified BSL galvo review', async () => {
+    render(<OnboardingHost><SendDetails /></OnboardingHost>);
+    await open();
+    const review = within(await screen.findByTestId('onboarding-review-step'));
+    expect(review.queryByRole('button', { name: 'Find your laser' })).toBeNull();
+  });
+
   it('hides Windows-only USBPcap recording buttons during serial-mode onboarding on Linux', () => {
     const originalPlatform = navigator.platform;
     const originalUserAgent = navigator.userAgent;

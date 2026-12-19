@@ -17,6 +17,7 @@ import type {
 import type { GalvoSetupRecord } from '../../types/onboarding';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
+import { PresetMatches, type SetupHandler } from './PresetMatches';
 import { Button } from '../shared/Button';
 import { DIALOG_TONE, DialogNotice } from '../shared/DialogPrimitives';
 import { TextInput } from '../shared/TextInput';
@@ -39,11 +40,12 @@ const GWEIKE_G3_NAME = 'Gweike G3';
  * is too. A laser picked from the machine presets (`presetName`) is another
  * laser as well. Another laser is saved as Experimental.
  */
-export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
+export function BslSetup({ onClose, onAdded, onOnboard, onSetup, presetName, usbPath }: {
   usbPath?: string;
   onClose: () => void;
   onAdded?: () => void;
-  onOnboard?: () => void;
+  onOnboard?: (model?: string) => void;
+  onSetup?: SetupHandler;
   /** The name of the laser chosen from the machine presets, when it was. */
   presetName?: string;
 }) {
@@ -208,10 +210,12 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
     const dossier = {
       ...blankDossier(),
       brand_and_model: name.trim() === t(k('default_name')) ? '' : name.trim(),
-      motion_kind: 'galvo' as const,
+      motion_kind: draft || sendable.fingerprint || usbPath ? ('galvo' as const) : ('unknown' as const),
       laser_sources: draft ? draft.galvo.sources.map((source) => source.name).join(', ') : '',
     };
-    if (sendable.record_id) {
+    if (onSetup) {
+      openReview(dossier, sendable.fingerprint ?? null, sendable.record_id ?? null, onSetup);
+    } else if (sendable.record_id) {
       openReview(dossier, sendable.fingerprint ?? null, sendable.record_id);
     } else {
       openReview(dossier, sendable.fingerprint ?? null);
@@ -292,11 +296,11 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
   const windowsCaptureUnavailable = isUsbCaptureUnsupportedPlatform();
   const canOpenCapture = !windowsCaptureUnavailable && (Boolean(onOnboard) || typeof openOnboarding === 'function');
   function openCaptureWizard() {
+    const model = name.trim() === t(k('default_name')) ? undefined : name.trim() || undefined;
     if (onOnboard) {
-      onOnboard();
+      onOnboard(model);
       return;
     }
-    const model = name.trim() === t(k('default_name')) ? undefined : name.trim() || undefined;
     openOnboarding?.(() => {}, undefined, model);
   }
 
@@ -379,6 +383,17 @@ export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
 
     {found && busy !== 'look' && <TextInput label={t(k('name'))} value={name} maxLength={80}
       onChange={setTypedName} inputWidthClassName="min-w-0 flex-1" />}
+    {found && busy !== 'look' && !draft && typedName !== null && (
+      <PresetMatches
+        query={typedName}
+        setup={onSetup ? (target) => {
+          onClose();
+          onSetup(target);
+        } : undefined}
+        galvo
+        disabled={busy !== null}
+      />
+    )}
 
     {error && <p role="alert" className="text-bb-error-fg">{error}</p>}
     {readFailed && busy === null && (

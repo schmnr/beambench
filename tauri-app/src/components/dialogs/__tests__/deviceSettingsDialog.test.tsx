@@ -2883,4 +2883,55 @@ describe('DeviceSettingsDialog', () => {
       }),
     );
   });
+
+  it('lets a user leave unidentified BSL galvo setup via the matching ACMER S2 preset in review without applying it', async () => {
+    const profile = makeProfile({ name: 'Existing machine' });
+    const s2Preset = { id: 'acmer_s2', name: 'ACMER S2 (4W / 7W / 12W / 20W)', description: 'GRBL' };
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected' });
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === 'get_machine_profiles') return [profile];
+      if (cmd === 'get_machine_profile_presets') return [s2Preset];
+      if (cmd === 'discover_bsl_setup') {
+        return { import_supported: false, board_read_supported: true, parameter_roots: [] };
+      }
+      if (cmd === 'read_bsl_from_board') {
+        throw new Error('No galvo laser is connected over USB.');
+      }
+      if (cmd === 'onboarding_galvo_setup') {
+        return {
+          record_id: 'rec-s2',
+          fingerprint: null,
+          shape: null,
+          findings: ['step: reading from the laser'],
+          outcome: 'failed: No galvo laser is connected over USB.',
+        };
+      }
+      if (cmd === 'onboarding_stage_galvo_review') return null;
+      return [];
+    });
+
+    try {
+      render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} initialTab="profiles" /></OnboardingHost>);
+      fireEvent.click(await screen.findByRole('button', { name: 'Set up galvo laser' }));
+      const card = within(await screen.findByTestId('bsl-setup'));
+      fireEvent.change(await card.findByLabelText('Name'), { target: { value: 'acmer s2' } });
+      await card.findByText(/These presets are for moving heads/);
+      fireEvent.click(await card.findByRole('button', { name: 'Send laser details' }));
+
+      const wizard = within(await screen.findByTestId('laser-onboarding-dialog'));
+      const presetBtn = await wizard.findByRole('button', { name: /ACMER S2 \(4W/ });
+      expect(wizard.getByRole('button', { name: 'Find your laser' })).toBeTruthy();
+      fireEvent.click(presetBtn);
+
+      await waitFor(() => expect(screen.queryByTestId('laser-onboarding-dialog')).toBeNull());
+      expect(screen.queryByTestId('bsl-setup')).toBeNull();
+      expect(await screen.findByText('Choose or create a profile to review this preset.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /Existing machine/ }));
+      await waitFor(() => expect(screen.getByTestId('machine-preset-select').textContent).toContain('ACMER S2'));
+      expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'apply_machine_profile_preset')).toBe(false);
+    } finally {
+      cleanup();
+      useOnboardingStore.getState().reset();
+    }
+  });
 });
