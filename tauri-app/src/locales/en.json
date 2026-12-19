@@ -1503,7 +1503,13 @@
       "rotary_z_note": "Z-axis rotary mode disables job Z offsets and focus-test motion.",
       "home_on_connect": "Home on connect",
       "home_on_connect_help": "For GRBL: moves to the endstops after connecting. Skipped in rotary mode.",
-      "homing_firmware_help": "The Homing profile setting does not configure switches. Use the GRBL tab ($22/$23)."
+      "homing_firmware_help": "The Homing profile setting does not configure switches. Use the GRBL tab ($22/$23).",
+      "bsl_setup_read_failed_windows": "This BSL board may use a different USB protocol than the Gweike G3. Send laser details now for a quick handshake report, or open the laser onboarding wizard to record your manufacturer's software on Windows.",
+      "bsl_setup_read_failed_non_windows": "This BSL board may use a different USB protocol than the Gweike G3. Recording the manufacturer's software requires a Windows PC once. You can still send laser details now so we can see how the board responded.",
+      "bsl_setup_open_capture_wizard": "Open capture wizard",
+      "bsl_connect_escalation_windows": "Beam Bench could not finish the BSL handshake with this board. Send handshake details now, or open the capture wizard to record your manufacturer's software on Windows so this variant can be supported.",
+      "bsl_connect_escalation_non_windows": "Beam Bench could not finish the BSL handshake with this board. Recording the manufacturer's software requires a Windows PC once. You can send handshake details from here now so we can inspect how the board responded.",
+      "bsl_connect_send_handshake": "Send handshake details"
     },
     "machine_profile": {
       "title": "Machine Profiles",
@@ -2096,7 +2102,8 @@
         "gaps": "Still unknown or missing — {gaps}. You can submit a partial report.",
         "unverified": "Details collected. Physical support still needs independent verification.",
         "reviewHint": "Review the recording details below. Only selected byte prefixes appear as prefixHex. Go back to remove any sample.",
-        "approve": "I reviewed the recording details and agree to include them in this report."
+        "approve": "I reviewed the recording details and agree to include them in this report.",
+        "usbWindowsOnly": "Live USB traffic recording requires a Windows PC running your laser's manufacturer software once. From this computer you can still send laser details or import an existing recording file."
       },
       "search_preset": "Search by brand or model",
       "model_hint": "Add the model number from the label if you know it.",
@@ -3821,7 +3828,7 @@
             "advisory": "400 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup."
           },
           "acmer_pm": {
-            "description": "Experimental. Fiber galvo laser with a BSL board. Setup reads the laser's own settings over USB. Not yet run on this laser."
+            "description": "Experimental. Fiber galvo laser with a BSL board. On-board setup is unverified on non-G3 BSL boards and may need a one-time Windows capture."
           },
           "atomstack_swift_7w": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
@@ -4639,7 +4646,11 @@
     "onboarding_draft_workspace": "Enter a work area between 20 and 3000 mm on each axis.",
     "onboarding_draft_power": "The controller did not report a usable power maximum.",
     "parts_wanted_invalid": "Parts wanted must be between 0 and 1,000,000.",
-    "serial_range_done": "The last serial number ({last}) is done. Set a new next number or last number to continue."
+    "serial_range_done": "The last serial number ({last}) is done. Set a new next number or last number to continue.",
+    "bsl_status_timeout": "The BSL galvo board did not answer the status request in time. Close any other laser software using this USB device, check the USB cable and power, or send laser details if this board uses a different BSL variant.",
+    "bsl_unexpected_reply": "The BSL galvo board answered, but not with the status reply Beam Bench expects. This laser likely uses a different BSL protocol variant. Send handshake details or record the manufacturer's software on Windows so support can be added.",
+    "bsl_setup_send_timeout": "Beam Bench could not send the settings request to the BSL galvo board in time. Close any other laser software, check the USB cable, and try again.",
+    "bsl_setup_receive_timeout": "The BSL galvo board accepted the request but did not send back its settings in time. This laser may use a different BSL protocol variant. Send laser details or record the manufacturer's software on Windows."
   },
   "import": {
     "drop_to_import": "Drop files to import",

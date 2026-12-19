@@ -1347,7 +1347,13 @@
       "rotary_z_note": "O modo rotativo no eixo Z desativa os deslocamentos Z do trabalho e o movimento do teste de foco.",
       "home_on_connect": "Referenciar ao conectar",
       "home_on_connect_help": "Para GRBL: move até os fins de curso após conectar. Ignorado no modo rotativo.",
-      "homing_firmware_help": "A opção de referência do perfil não configura os fins de curso. Use a aba GRBL ($22/$23)."
+      "homing_firmware_help": "A opção de referência do perfil não configura os fins de curso. Use a aba GRBL ($22/$23).",
+      "bsl_setup_read_failed_windows": "Esta placa BSL pode usar um protocolo USB diferente do Gweike G3. Envie os detalhes do laser agora para um relatório rápido do handshake, ou abra o assistente de captura para gravar o software do fabricante no Windows.",
+      "bsl_setup_read_failed_non_windows": "Esta placa BSL pode usar um protocolo USB diferente do Gweike G3. Gravar o software do fabricante exige um PC com Windows uma única vez. Você ainda pode enviar os detalhes do laser agora para vermos como a placa respondeu.",
+      "bsl_setup_open_capture_wizard": "Abrir assistente de captura",
+      "bsl_connect_escalation_windows": "O Beam Bench não conseguiu concluir o handshake BSL com esta placa. Envie os detalhes do handshake agora, ou abra o assistente de captura para gravar o software do fabricante no Windows e possibilitar suporte a esta variante.",
+      "bsl_connect_escalation_non_windows": "O Beam Bench não conseguiu concluir o handshake BSL com esta placa. Gravar o software do fabricante exige um PC com Windows uma única vez. Você pode enviar os detalhes do handshake daqui agora para analisarmos a resposta da placa.",
+      "bsl_connect_send_handshake": "Enviar detalhes do handshake"
     },
     "machine_profile": {
       "title": "Perfis de Máquina",
@@ -2131,7 +2137,8 @@
         "gaps": "Ainda desconhecido ou desaparecido - {gaps}. Você pode apresentar um relatório parcial.",
         "unverified": "Detalhes coletados. O apoio físico ainda precisa de verificação independente.",
         "reviewHint": "Veja os detalhes de gravação abaixo. Somente prefixos de byte selecionados aparecem como prefixoHex. Volte para remover qualquer amostra.",
-        "approve": "Revisei os detalhes de gravação e concordo em incluí-los neste relatório."
+        "approve": "Revisei os detalhes de gravação e concordo em incluí-los neste relatório.",
+        "usbWindowsOnly": "A gravação ao vivo do tráfego USB exige uma única vez um PC com Windows executando o software do fabricante do seu laser. Deste computador você ainda pode enviar os detalhes do laser ou importar um arquivo de gravação existente."
       }
     }
   },
@@ -3596,7 +3603,7 @@
             "advisory": "400 x 400 mm, origem frontal esquerda, S1000. Verifique $30 e o modo laser $32=1. A busca de origem e a assistência de ar automática estão desativadas. Outros firmwares e extensões precisam de configuração separada."
           },
           "acmer_pm": {
-            "description": "Experimental. Laser galvo de fibra com placa BSL. A configuração lê as configurações do próprio laser por USB. Ainda não executado neste laser."
+            "description": "Experimental. Laser galvo de fibra com placa BSL. A leitura direta na placa não foi verificada em placas BSL diferentes da G3 e pode exigir uma captura única no Windows."
           },
           "atomstack_swift_7w": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
@@ -4570,7 +4577,11 @@
     "onboarding_draft_workspace": "Insira uma medida entre 20 e 3000 mm para cada eixo da área de trabalho.",
     "onboarding_draft_power": "O controlador não informou um valor válido para a potência máxima.",
     "parts_wanted_invalid": "As peças desejadas devem estar entre 0 e 1.000.000.",
-    "serial_range_done": "O último número de série ({last}) já foi feito. Defina um novo próximo número ou um novo último número para continuar."
+    "serial_range_done": "O último número de série ({last}) já foi feito. Defina um novo próximo número ou um novo último número para continuar.",
+    "bsl_status_timeout": "A placa galvo BSL não respondeu a tempo à solicitação de status. Feche qualquer outro software de laser que esteja usando este dispositivo USB, verifique o cabo USB e a alimentação, ou envie os detalhes do laser se esta placa usar outra variante BSL.",
+    "bsl_unexpected_reply": "A placa galvo BSL respondeu, mas não com a resposta de status esperada pelo Beam Bench. Este laser provavelmente usa outra variante do protocolo BSL. Envie os detalhes do handshake ou grave o software do fabricante no Windows para que o suporte possa ser adicionado.",
+    "bsl_setup_send_timeout": "O Beam Bench não conseguiu enviar a tempo a solicitação de configurações para a placa galvo BSL. Feche qualquer outro software de laser, verifique o cabo USB e tente novamente.",
+    "bsl_setup_receive_timeout": "A placa galvo BSL aceitou a solicitação, mas não retornou suas configurações a tempo. Este laser pode usar outra variante do protocolo BSL. Envie os detalhes do laser ou grave o software do fabricante no Windows."
   },
   "import": {
     "drop_to_import": "Solte arquivos para importar",

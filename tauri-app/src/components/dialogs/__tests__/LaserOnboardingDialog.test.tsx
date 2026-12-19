@@ -1299,6 +1299,32 @@ describe('LaserOnboardingDialog', () => {
     expect(screen.queryByRole('checkbox', {name:/reviewed the recording/})).toBeNull();
   });
 
+  it('hides Windows-only live USB recording buttons on macOS and states the Windows PC requirement upfront', () => {
+    const originalPlatform = navigator.platform;
+    const originalUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Mac OS X 14_0)', configurable: true });
+    try {
+      useOnboardingStore.setState({
+        advancedCapture: true,
+        step: 'dossier',
+        triage: {
+          ...unknownUsbTriage,
+          diff: { ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1) },
+        },
+        evidence: {},
+      });
+      render(<LaserOnboardingDialog onClose={vi.fn()} />);
+      const notice = screen.getByTestId('usb-capture-windows-only');
+      expect(notice.textContent).toMatch(/requires a Windows PC/i);
+      expect(screen.queryByRole('button', { name: 'Record driver data' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Record' })).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true });
+      Object.defineProperty(navigator, 'userAgent', { value: originalUserAgent, configurable: true });
+    }
+  });
+
   it('records an unknown USB device and saves full data only to a separate approved bundle', async () => {
     useOnboardingStore.setState({ advancedCapture: true, step: 'dossier', triage: { ...unknownUsbTriage, diff: {
       ...unknownUsbTriage.diff, usb_devices: unknownUsbTriage.diff.usb_devices.slice(0, 1),

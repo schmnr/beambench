@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { OnboardingHost } from '../LaserOnboardingDialog';
+import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { DeviceSettingsDialog } from '../DeviceSettingsDialog';
 import { MachineProfileDialog } from '../../machine/MachineProfileDialog';
 import i18n from '../../../i18n';
@@ -2497,6 +2498,52 @@ describe('DeviceSettingsDialog', () => {
     act(() => useMachineStore.setState({ discoveryState: scan(bslCandidate('first-only', 'test / 3.1')) }));
     expect(screen.queryByTestId('bsl-setup')).toBeNull();
     expect((screen.getByRole('button', { name: 'Set up this laser' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('offers platform-specific escalation and quick handshake report when BSL connect fails', async () => {
+    const originalPlatform = navigator.platform;
+    const originalUserAgent = navigator.userAgent;
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Mac OS X 14_0)', configurable: true });
+    try {
+      mockInvoke.mockImplementation(async (cmd) => {
+        if (cmd === 'onboarding_galvo_setup') {
+          return { fingerprint: null, shape: null, findings: ['step: connecting to the laser'], outcome: 'failed: [bsl_status_timeout] timed out' };
+        }
+        if (cmd === 'onboarding_stage_galvo_review') return null;
+        return null;
+      });
+      const connectCandidate = vi.fn().mockImplementation(async () => {
+        useMachineStore.setState({ error: '[bsl_status_timeout] timed out' });
+      });
+      useMachineStore.setState({
+        loading: false,
+        error: null,
+        connectCandidate,
+        refreshDiscoveryState: vi.fn().mockResolvedValue(undefined),
+        discoveryState: {
+          phase: 'completed', status_text: '', started_at: null, completed_at: null,
+          scanned_serial_count: 0, scanned_tcp_count: 0, scanned_usb_count: 1,
+          candidates: [bslCandidate('acmer-board', 'test / 3.2')],
+        },
+      });
+      render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} /></OnboardingHost>);
+      fireEvent.click(screen.getByTestId('tab-discovery'));
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+      });
+      const escalation = await screen.findByTestId('bsl-connect-escalation');
+      expect(escalation.textContent).toMatch(/requires a Windows PC once/i);
+      expect(screen.queryByTestId('bsl-connect-open-capture')).toBeNull();
+      fireEvent.click(screen.getByTestId('bsl-connect-send-handshake'));
+      expect(await screen.findByTestId('laser-onboarding-dialog')).toBeTruthy();
+      expect(await screen.findByTestId('onboarding-review-step')).toBeTruthy();
+    } finally {
+      cleanup();
+      useOnboardingStore.getState().reset();
+      Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true });
+      Object.defineProperty(navigator, 'userAgent', { value: originalUserAgent, configurable: true });
+    }
   });
 
   it('names a readable galvo board in the app language, not the scanner\'s English', async () => {

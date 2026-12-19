@@ -16,6 +16,8 @@ import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
 import { compareReport, detected, importEvents, maxFile, transports, type Action, type Evidence, type Transport } from '../../../services/laserEvidence';
 import { Button } from '../../shared/Button';
+import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
+import { isUsbCaptureUnsupportedPlatform } from '../../../utils/platform';
 
 const fields = ['controller', 'firmware', 'software', 'settings', 'previous', 'build'] as const;
 const actions: Action[] = ['idle', 'connect'];
@@ -39,6 +41,8 @@ export function EvidencePanel() {
   const transport = data.transport ?? detected(triage, network);
   const devices = triage?.diff.usb_devices ?? [];
   const target = devices.length === 1 && !remote && (transport === 'usb' || transport === 'serial') ? devices[0] : null;
+  const usbCaptureUnsupported = isUsbCaptureUnsupportedPlatform();
+  const canRecordLiveUsb = Boolean(target) && !(transport === 'usb' && usbCaptureUnsupported);
   const [selector, select] = useState(triage?.diff.serial_ports.length === 1 && transport === 'serial'
     ? triage.diff.serial_ports[0].port_name : '');
   const [hosts, setHosts] = useState<string[]>();
@@ -167,7 +171,12 @@ export function EvidencePanel() {
         {t('dialog.onboarding.evidence.neutralMode')}
       </label>}
       <p>{text(`guide_${transport}`)}</p>
-      {advanced && target && /Windows/i.test(navigator.userAgent) && '__TAURI_INTERNALS__' in window &&
+      {transport === 'usb' && !remote && usbCaptureUnsupported && (
+        <DialogNotice tone={DIALOG_TONE.info} testId="usb-capture-windows-only">
+          {t('dialog.onboarding.evidence.usbWindowsOnly')}
+        </DialogNotice>
+      )}
+      {advanced && canRecordLiveUsb && target && /Windows/i.test(navigator.userAgent) && '__TAURI_INTERNALS__' in window &&
         <DiscoverySetup key={target.vendor_id+'-'+target.product_id} vid={target.vendor_id} pid={target.product_id} />}
       {(advanced || data.request) && <>
       <div data-evidence-actions className="flex flex-wrap gap-2 border-t border-bb-border pt-3">
@@ -178,7 +187,7 @@ export function EvidencePanel() {
       </div>
       <p>{transport === 'file' ? t('dialog.onboarding.evidence.fileAction') : t('dialog.onboarding.evidence.action_' + action)}</p>
       {!remote && <p className="text-hint text-bb-warning-fg">{t('dialog.onboarding.evidence.privateData')}</p>}
-      {target && <>
+      {canRecordLiveUsb && target && <>
           <p>{t('dialog.onboarding.evidence.target', {
             id: [target.vendor_id, target.product_id].map((v) => v.toString(16).padStart(4, '0')).join(':'),
             seconds: data.limit ?? 12,
@@ -244,12 +253,12 @@ export function EvidencePanel() {
 
         </div>
       )}
-      {advanced && (target ? (
+      {advanced && (canRecordLiveUsb ? (
         <>
           <Button disabled={busy || !!current?.trace.frames} onClick={() => void record()}>{t('dialog.onboarding.evidence.capture')}</Button>
 
         </>
-      ) : !mode && <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.alternative')}</p>)}
+      ) : !mode && !usbCaptureUnsupported && <p className="text-hint text-bb-text-muted">{t('dialog.onboarding.evidence.alternative')}</p>)}
       {advanced && !remote && transport !== 'file' && <details open={!target && (transport === 'serial' || transport === 'bluetooth')}>
         <summary className="cursor-pointer">{t('dialog.onboarding.evidence.logTitle')}</summary>
         <p>{t('dialog.onboarding.evidence.logFormat')}</p>

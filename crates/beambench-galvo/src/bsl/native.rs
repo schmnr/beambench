@@ -102,7 +102,6 @@ const LIST_TRAILER: usize = 2;
 /// Status reads after a stop, a short pause apart: about one second.
 const IDLE_READS: usize = 50;
 const STATUS_REPLY: usize = 40;
-const STATUS_REPLY_HEADER: [u8; 8] = [0xfe, 0xff, 0, 40, 0x80, 1, 0xaa, 0x05];
 /// A controller that has just been powered answers the first request with one
 /// unrelated frame before the status reply.
 const REPLY_ATTEMPTS: usize = 3;
@@ -225,23 +224,84 @@ pub fn recorded_status(request: &[u8], reply: &[u8]) -> Option<&'static str> {
     })
 }
 
+/// Offline classification of observed BSL control-pipe traffic shapes in
+/// passive recordings. This only labels observed packet shapes and never
+/// establishes device identity or hardware compatibility.
+pub fn observed_control_shape(request: Option<&[u8]>, reply: &[u8]) -> Option<&'static str> {
+    if let Some(req) = request {
+        if let Some(status) = recorded_status(req, reply) {
+            return Some(status);
+        }
+        if req.len() == 12 && reply.len() == 12 {
+            return match (req[0], req[1], reply[0], reply[1]) {
+                (0x01, 0x01, 0x01, 0x01) => Some("classic_12b_status_0101"),
+                (0x01, 0x10, 0x01, 0x10) => Some("classic_12b_version_0110"),
+                (0x01, 0x02, 0x01, 0x02) => Some("classic_12b_encrypt_0102"),
+                (0x01, 0x40, 0x01, 0x40) => Some("classic_12b_mode_0140"),
+                _ => None,
+            };
+        }
+        if req.len() == 20
+            && req[..4] == [0xfe, 0xff, 0, 20]
+            && (0x81..=0x8f).contains(&req[4])
+            && req[5] == 0
+        {
+            if req[6..8] == [0xaa, 0x05]
+                && reply.len() >= 8
+                && reply[..2] == [0xfe, 0xff]
+                && reply[5..8] == [1, 0xaa, 0x05]
+            {
+                return Some("numbered_framed_status");
+            }
+            if req[6..8] == [0xff, 0xf1]
+                && reply.len() >= 8
+                && reply[..2] == [0xfe, 0xff]
+                && reply[5] == 1
+            {
+                return Some("numbered_framed_mode_fff1");
+            }
+        }
+    }
+    None
+}
+
 impl StatusReply {
     fn parse(frame: &[u8]) -> Option<Self> {
-        if frame.len() != STATUS_REPLY
-            || frame[..8] != STATUS_REPLY_HEADER
-            || frame[STATUS_REPLY - 1] != check_byte(frame)
-            || frame[18] > 1
-        {
-            return None;
+        Self::parse_checked(frame).ok()
+    }
+
+    fn parse_checked(frame: &[u8]) -> Result<Self, &'static str> {
+        if frame.len() != STATUS_REPLY {
+            return Err("wrong_length");
+        }
+        if frame[..2] != [0xfe, 0xff] {
+            return Err("wrong_magic");
+        }
+        if frame[2..4] != [0, STATUS_REPLY as u8] {
+            return Err("wrong_declared_length");
+        }
+        if frame[4] != 0x80 {
+            return Err("unexpected_sequence_byte");
+        }
+        if frame[5..8] != [1, 0xaa, 0x05] {
+            return Err("wrong_direction_or_opcode");
+        }
+        if frame[STATUS_REPLY - 1] != check_byte(frame) {
+            return Err("bad_check_byte");
+        }
+        if frame[18] > 1 {
+            return Err("invalid_ready_flag");
         }
         let word = |at: usize| {
             u32::from_be_bytes([frame[at], frame[at + 1], frame[at + 2], frame[at + 3]])
         };
-        Some(Self {
+        let free_4k_blocks = u8::try_from(u16::from_be_bytes([frame[20], frame[21]]) >> 2)
+            .map_err(|_| "invalid_free_blocks")?;
+        Ok(Self {
             ready: frame[18] == 1,
             activity: frame[10],
             // Ten bits, of which the library reports the upper eight.
-            free_4k_blocks: u8::try_from(u16::from_be_bytes([frame[20], frame[21]]) >> 2).ok()?,
+            free_4k_blocks,
             inputs: word(22),
             outputs: word(26),
             mark_count: frame[35],
@@ -273,42 +333,165 @@ impl StatusReply {
     }
 }
 
+/// Bounded summary of pre-request frames drained from the control IN pipe,
+/// kept separate from replies that arrive after a request is sent.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct DrainSummary {
+    count: usize,
+    frames: Vec<String>,
+}
+
+impl DrainSummary {
+    fn note(&self) -> String {
+        if self.count == 0 {
+            return String::new();
+        }
+        format!(
+            " [drained {} pre-request frame(s): {}]",
+            self.count,
+            self.frames.join("; ")
+        )
+    }
+}
+
 /// A reply left over from an earlier request that timed out must not be taken
 /// for the answer to the next one.
-fn discard_old_replies(pipe: &mut impl ControlPipe) -> Result<(), String> {
+fn discard_old_replies(pipe: &mut impl ControlPipe) -> Result<DrainSummary, String> {
     drain(|| pipe.receive())
 }
 
-fn drain(mut receive: impl FnMut() -> io::Result<Vec<u8>>) -> Result<(), String> {
+fn drain(mut receive: impl FnMut() -> io::Result<Vec<u8>>) -> Result<DrainSummary, String> {
+    let mut summary = DrainSummary::default();
     for _ in 0..8 {
         match receive() {
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::TimedOut => return Ok(()),
+            Ok(frame) => {
+                summary.count += 1;
+                if summary.frames.len() < 4 {
+                    summary.frames.push(bytes_shown(&frame));
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => return Ok(summary),
             Err(error) => return Err(format!("Reading the laser over USB failed: {error}")),
         }
     }
-    Err("The laser keeps sending old USB replies.".into())
+    Err(format!(
+        "The laser keeps sending old USB replies.{}",
+        summary.note()
+    ))
+}
+
+fn format_rejected(rejected: &[(String, &'static str)]) -> String {
+    rejected
+        .iter()
+        .map(|(shown, reason)| format!("{shown} [reason: {reason}]"))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn file_reply_rejection(reply: &[u8]) -> Option<&'static str> {
+    if reply.len() < 8 {
+        return Some("wrong_length");
+    }
+    if reply[..2] != [0xfe, 0xff] {
+        return Some("wrong_magic");
+    }
+    if reply[4] != 0x80 {
+        return Some("unexpected_sequence_byte");
+    }
+    if reply[5..8] != [1, 0xaa, 0xc1] {
+        return Some("wrong_direction_or_opcode");
+    }
+    None
+}
+
+fn exchange_file_frame(
+    send_result: io::Result<()>,
+    mut receive: impl FnMut() -> io::Result<Vec<u8>>,
+) -> Result<Vec<u8>, String> {
+    send_result.map_err(|error| {
+        if error.kind() == io::ErrorKind::TimedOut {
+            format!(
+                "[bsl_setup_send_timeout] Sending the settings request to the laser failed: {error}"
+            )
+        } else {
+            format!("Sending the settings request to the laser failed: {error}")
+        }
+    })?;
+    let mut rejected = Vec::new();
+    for _ in 0..REPLY_ATTEMPTS {
+        let reply = match receive() {
+            Ok(reply) => reply,
+            Err(error) if !rejected.is_empty() => {
+                return Err(format!(
+                    "[bsl_unexpected_reply] The laser answered the settings request with an unexpected reply (received {}; then {error}).",
+                    format_rejected(&rejected)
+                ));
+            }
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => {
+                return Err(format!(
+                    "[bsl_setup_receive_timeout] Reading the settings reply from the laser failed: {error}"
+                ));
+            }
+            Err(error) => {
+                return Err(format!(
+                    "Reading the settings reply from the laser failed: {error}"
+                ));
+            }
+        };
+        match file_reply_rejection(&reply) {
+            None => return Ok(reply),
+            Some(reason) => rejected.push((bytes_shown(&reply), reason)),
+        }
+    }
+    Err(format!(
+        "[bsl_unexpected_reply] The laser answered, but not to the file request (received {}).",
+        format_rejected(&rejected)
+    ))
 }
 
 fn query_status(pipe: &mut impl ControlPipe) -> Result<StatusReply, String> {
-    discard_old_replies(pipe)?;
-    pipe.send(&STATUS_REQUEST)
-        .map_err(|error| format!("Sending the status request failed: {error}"))?;
-    let mut last = Vec::new();
+    let drained = discard_old_replies(pipe)?;
+    pipe.send(&STATUS_REQUEST).map_err(|error| {
+        format!(
+            "Sending the status request failed: {error}{}",
+            drained.note()
+        )
+    })?;
+    let mut rejected = Vec::new();
     for _ in 0..REPLY_ATTEMPTS {
-        let frame = pipe
-            .receive()
-            .map_err(|error| format!("The laser did not answer the status request: {error}"))?;
-        if let Some(reply) = StatusReply::parse(&frame) {
-            return Ok(reply);
+        let frame = match pipe.receive() {
+            Ok(frame) => frame,
+            Err(error) if !rejected.is_empty() => {
+                return Err(format!(
+                    "[bsl_unexpected_reply] The laser answered, but not with a status reply (it sent {}; then {error}).{}",
+                    format_rejected(&rejected),
+                    drained.note()
+                ));
+            }
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => {
+                return Err(format!(
+                    "[bsl_status_timeout] The laser did not answer the status request: {error}{}",
+                    drained.note()
+                ));
+            }
+            Err(error) => {
+                return Err(format!(
+                    "The laser did not answer the status request: {error}{}",
+                    drained.note()
+                ));
+            }
+        };
+        match StatusReply::parse_checked(&frame) {
+            Ok(reply) => return Ok(reply),
+            Err(reason) => rejected.push((bytes_shown(&frame), reason)),
         }
-        last = frame;
     }
     // What came back instead tells a board that speaks differently from one
     // that is faulty, and nobody has to be asked.
     Err(format!(
-        "The laser answered, but not with a status reply (it sent {}).",
-        bytes_shown(&last)
+        "[bsl_unexpected_reply] The laser answered, but not with a status reply (it sent {}).{}",
+        format_rejected(&rejected),
+        drained.note()
     ))
 }
 
@@ -1095,6 +1278,8 @@ mod usb {
         /// Which controller this is: a hash of its USB serial number, or of
         /// the USB port it is plugged into when it reports none.
         fingerprint: String,
+        /// Non-identifying endpoint layout of interface 0 alt 0, for failure diagnostics.
+        endpoints: String,
         /// A request was sent in this exchange, so a reply is due.
         sent: bool,
         /// The last exchange ended with its reply read, so nothing is pending.
@@ -1150,7 +1335,7 @@ mod usb {
         fn send_list(&mut self, transfer: &[u8]) -> io::Result<()> {
             self.broken = true;
             if !self.list_settled {
-                super::drain(|| self.link.read(Pipe::List, DRAIN_TIMEOUT))
+                let _ = super::drain(|| self.link.read(Pipe::List, DRAIN_TIMEOUT))
                     .map_err(io::Error::other)?;
             }
             self.list_settled = false;
@@ -1290,6 +1475,20 @@ mod usb {
             )
         })?;
         let endpoint = |error: nusb::Error| format!("Opening the control pipe failed: {error}");
+        let endpoints = config
+            .interface_alt_settings()
+            .find(|i| i.interface_number() == 0 && i.alternate_setting() == 0)
+            .map(|i| {
+                i.endpoints()
+                    .take(16)
+                    .map(|e| {
+                        let dir = if e.address() & 0x80 == 0 { "out" } else { "in" };
+                        format!("{:02x} {dir} {:?}", e.address(), e.transfer_type())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default();
         Ok((
             selected,
             UsbPipe::new(
@@ -1304,19 +1503,29 @@ mod usb {
                     list: None,
                 },
                 fingerprint,
+                endpoints,
             ),
         ))
     }
 
     impl UsbPipe {
-        fn new(link: Transport, fingerprint: String) -> Self {
+        fn new(link: Transport, fingerprint: String, endpoints: String) -> Self {
             Self {
                 link,
                 fingerprint,
+                endpoints,
                 sent: false,
                 settled: false,
                 list_settled: false,
                 broken: false,
+            }
+        }
+
+        fn with_endpoints(&self, error: String) -> String {
+            if self.endpoints.is_empty() || error.contains("[endpoints:") {
+                error
+            } else {
+                format!("{error} [endpoints: {}]", self.endpoints)
             }
         }
     }
@@ -1327,7 +1536,31 @@ mod usb {
     fn open_cypress(info: &nusb::DeviceInfo, fingerprint: String) -> Result<UsbPipe, String> {
         let file = crate::bsl::cypress::open(info)
             .map_err(|error| super::windows_driver::missing(info.driver(), &error))?;
-        Ok(UsbPipe::new(Transport::Cypress(file), fingerprint))
+        let endpoints = info
+            .open()
+            .wait()
+            .ok()
+            .and_then(|d| d.active_configuration().ok())
+            .and_then(|c| {
+                c.interface_alt_settings()
+                    .find(|i| i.interface_number() == 0 && i.alternate_setting() == 0)
+                    .map(|i| {
+                        i.endpoints()
+                            .take(16)
+                            .map(|e| {
+                                let dir = if e.address() & 0x80 == 0 { "out" } else { "in" };
+                                format!("{:02x} {dir} {:?}", e.address(), e.transfer_type())
+                            })
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
+            })
+            .unwrap_or_default();
+        Ok(UsbPipe::new(
+            Transport::Cypress(file),
+            fingerprint,
+            endpoints,
+        ))
     }
 
     fn exchange<T>(
@@ -1335,7 +1568,7 @@ mod usb {
         read: impl FnOnce(&mut UsbPipe) -> Result<T, String>,
     ) -> Result<T, String> {
         pipe.sent = false;
-        let result = read(pipe);
+        let result = read(pipe).map_err(|error| pipe.with_endpoints(error));
         // An exchange on the list pipe leaves the control pipe as it was.
         pipe.settled = result.is_ok() && (pipe.sent || pipe.settled);
         result
@@ -1540,17 +1773,8 @@ mod usb {
 
     impl crate::bsl::board_files::ControlLink for FileLink<'_> {
         fn exchange(&mut self, request: &[u8]) -> Result<Vec<u8>, String> {
-            let failed = |error: io::Error| format!("Reading from the laser failed: {error}");
-            self.0.send_frame(request).map_err(failed)?;
-            // A reply to a file request is an aac1 frame. Anything else that
-            // arrives first is left behind, as for the other requests.
-            for _ in 0..super::REPLY_ATTEMPTS {
-                let reply = self.0.receive().map_err(failed)?;
-                if reply.get(4..8) == Some(&[0x80, 1, 0xaa, 0xc1][..]) {
-                    return Ok(reply);
-                }
-            }
-            Err("The laser answered, but not to the file request.".into())
+            let sent = self.0.send_frame(request);
+            super::exchange_file_frame(sent, || self.0.receive())
         }
         fn pause(&mut self, time: Duration) {
             std::thread::sleep(time);
@@ -1565,8 +1789,9 @@ mod usb {
         let read = |pipe: &mut UsbPipe| {
             // An answer left from an earlier, interrupted read must not be
             // taken for the first answer of this one.
-            super::discard_old_replies(pipe)?;
+            let drained = super::discard_old_replies(pipe)?;
             crate::bsl::board_files::read_all(&mut FileLink(pipe))
+                .map_err(|error| format!("{error}{}", drained.note()))
         };
         let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
         let connected = SESSION_PORT
@@ -2051,20 +2276,148 @@ mod tests {
             reply(1, 1),
         ]))
         .unwrap_err();
-        // The error shows what came back instead, for a bug report.
+        // The error shows what came back instead, with rejection reason, for a bug report.
         let shown: Vec<String> = junk().iter().map(|byte| format!("{byte:02x}")).collect();
-        assert_eq!(
-            error,
-            format!(
-                "The laser answered, but not with a status reply (it sent {} bytes: {}).",
-                junk().len(),
-                shown.join(" ")
-            )
+        let expected_piece = format!(
+            "{} bytes: {} [reason: wrong_length]",
+            junk().len(),
+            shown.join(" ")
         );
+        assert!(
+            error.starts_with(
+                "[bsl_unexpected_reply] The laser answered, but not with a status reply"
+            ),
+            "{error}"
+        );
+        assert!(error.contains(&expected_piece), "{error}");
         assert_eq!(bytes_shown(&[]), "0 bytes: ");
         assert_eq!(
             bytes_shown(&[0xab; 41]),
             format!("41 bytes: {} ...", ["ab"; 40].join(" "))
+        );
+    }
+
+    #[test]
+    fn rejected_status_replies_are_preserved_when_a_later_read_times_out() {
+        // Single 12-byte classic BSL reply followed by silence: must NOT be masked as a plain timeout.
+        let classic = vec![0x01, 0x01, 0x20, 0x00, 0x12, 0x34, 0x5a, 0, 0, 0, 0, 0];
+        let error = status_with(&mut FakePipe::answering([classic])).unwrap_err();
+        assert!(error.starts_with("[bsl_unexpected_reply]"), "{error}");
+        assert!(error.contains("12 bytes: 01 01 20 00 12 34 5a"), "{error}");
+        assert!(error.contains("wrong_length"), "{error}");
+        assert!(error.contains("timed out"), "{error}");
+
+        // Single 40-byte numbered framed reply (offset 4 = 0x81 instead of 0x80) followed by silence.
+        let mut numbered = IDLE;
+        numbered[4] = 0x81;
+        let error = status_with(&mut FakePipe::answering([numbered.to_vec()])).unwrap_err();
+        assert!(error.starts_with("[bsl_unexpected_reply]"), "{error}");
+        assert!(
+            error.contains("40 bytes: fe ff 00 28 81 01 aa 05"),
+            "{error}"
+        );
+        assert!(error.contains("unexpected_sequence_byte"), "{error}");
+        assert!(error.contains("timed out"), "{error}");
+
+        // Startup-only 20-byte frame followed by silence.
+        let error = status_with(&mut FakePipe::answering([POWER_ON_FRAME.to_vec()])).unwrap_err();
+        assert!(error.starts_with("[bsl_unexpected_reply]"), "{error}");
+        assert!(error.contains("20 bytes:"), "{error}");
+        assert!(error.contains("wrong_length"), "{error}");
+
+        // Drained pre-request frames stay distinct from post-request replies.
+        let mut pipe = FakePipe::default();
+        pipe.stale.push_back(Ok(vec![0xde, 0xad, 0xbe, 0xef]));
+        let error = status_with(&mut pipe).unwrap_err();
+        assert!(error.starts_with("[bsl_status_timeout]"), "{error}");
+        assert!(
+            error.contains("drained 1 pre-request frame(s): 4 bytes: de ad be ef"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn file_exchange_separates_send_receive_and_preserves_rejected_replies() {
+        let send_err = exchange_file_frame(
+            Err(io::Error::new(io::ErrorKind::TimedOut, "timed out")),
+            || unreachable!(),
+        )
+        .unwrap_err();
+        assert!(
+            send_err.starts_with("[bsl_setup_send_timeout]"),
+            "{send_err}"
+        );
+        assert!(
+            send_err.contains("Sending the settings request"),
+            "{send_err}"
+        );
+
+        let recv_err = exchange_file_frame(Ok(()), || {
+            Err(io::Error::new(io::ErrorKind::TimedOut, "timed out"))
+        })
+        .unwrap_err();
+        assert!(
+            recv_err.starts_with("[bsl_setup_receive_timeout]"),
+            "{recv_err}"
+        );
+        assert!(
+            recv_err.contains("Reading the settings reply"),
+            "{recv_err}"
+        );
+
+        let mut replies = VecDeque::from([
+            Ok(vec![0xfe, 0xff, 0, 20, 0x81, 1, 0xaa, 0xc1]),
+            Err(io::Error::new(io::ErrorKind::TimedOut, "timed out")),
+        ]);
+        let rejected_err =
+            exchange_file_frame(Ok(()), || replies.pop_front().unwrap()).unwrap_err();
+        assert!(
+            rejected_err.starts_with("[bsl_unexpected_reply]"),
+            "{rejected_err}"
+        );
+        assert!(
+            rejected_err.contains("unexpected_sequence_byte"),
+            "{rejected_err}"
+        );
+        assert!(rejected_err.contains("timed out"), "{rejected_err}");
+    }
+
+    #[test]
+    fn observed_control_shape_classifies_g3_classic_and_numbered_frames() {
+        assert_eq!(
+            observed_control_shape(Some(&STATUS_REQUEST), &IDLE),
+            Some("idle")
+        );
+        let c_req = [0x01, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let c_rep = [0x01, 0x01, 0x20, 0, 0x12, 0x34, 0x5a, 0, 0, 0, 0, 0];
+        assert_eq!(
+            observed_control_shape(Some(&c_req), &c_rep),
+            Some("classic_12b_status_0101")
+        );
+        let v_req = [0x01, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let v_rep = [0x01, 0x10, 5, 18, 8, 13, 0, 0, 0, 0, 0, 0];
+        assert_eq!(
+            observed_control_shape(Some(&v_req), &v_rep),
+            Some("classic_12b_version_0110")
+        );
+        let mut n_req = STATUS_REQUEST;
+        n_req[4] = 0x81;
+        n_req[9] = 0x1c;
+        let mut n_rep = IDLE;
+        n_rep[4] = 0x81;
+        assert_eq!(
+            observed_control_shape(Some(&n_req), &n_rep),
+            Some("numbered_framed_status")
+        );
+        let m_req = [
+            0xfe, 0xff, 0, 20, 0x81, 0, 0xff, 0xf1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xf0,
+        ];
+        let m_rep = [
+            0xfe, 0xff, 0, 20, 0x81, 1, 0xff, 0xf1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xf0,
+        ];
+        assert_eq!(
+            observed_control_shape(Some(&m_req), &m_rep),
+            Some("numbered_framed_mode_fff1")
         );
     }
 
@@ -2711,7 +3064,7 @@ mod tests {
     fn a_silent_or_unplugged_controller_is_an_error() {
         let error = status_with(&mut FakePipe::default()).unwrap_err();
         assert!(
-            error.starts_with("The laser did not answer the status request"),
+            error.starts_with("[bsl_status_timeout] The laser did not answer the status request"),
             "{error}"
         );
         let mut unplugged = FakePipe {

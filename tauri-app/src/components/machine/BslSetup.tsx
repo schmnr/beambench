@@ -18,8 +18,10 @@ import type { GalvoSetupRecord } from '../../types/onboarding';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
 import { Button } from '../shared/Button';
+import { DIALOG_TONE, DialogNotice } from '../shared/DialogPrimitives';
 import { TextInput } from '../shared/TextInput';
 import { catalogText } from '../../utils/catalogText';
+import { isUsbCaptureUnsupportedPlatform } from '../../utils/platform';
 
 const failure = (error: unknown) => localizeBackendMessage(backendErrorMessage(error));
 const GWEIKE_G3_NAME = 'Gweike G3';
@@ -37,10 +39,11 @@ const GWEIKE_G3_NAME = 'Gweike G3';
  * is too. A laser picked from the machine presets (`presetName`) is another
  * laser as well. Another laser is saved as Experimental.
  */
-export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
+export function BslSetup({ onClose, onAdded, onOnboard, presetName, usbPath }: {
   usbPath?: string;
   onClose: () => void;
   onAdded?: () => void;
+  onOnboard?: () => void;
   /** The name of the laser chosen from the machine presets, when it was. */
   presetName?: string;
 }) {
@@ -57,7 +60,7 @@ export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
   const [readFailed, setReadFailed] = useState(false);
   // What the last read found, worked or failed, which can be sent to us.
   const [sendable, setSendable] = useState<GalvoSetupRecord | null>(null);
-  const { openReview } = useOnboardingHost();
+  const { open: openOnboarding, openReview } = useOnboardingHost();
   // Changing the suggested name must not start a second concurrent USB read.
   const initialPreset = useRef(presetName);
   const titleId = useId();
@@ -246,6 +249,17 @@ export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
     (!!draft || !found.import_supported || roots.length === 0 || readFailed);
   const addLabel = draft ? t('common.save') : t(k('add_status_only'));
 
+  const windowsCaptureUnavailable = isUsbCaptureUnsupportedPlatform();
+  const canOpenCapture = !windowsCaptureUnavailable && (Boolean(onOnboard) || typeof openOnboarding === 'function');
+  function openCaptureWizard() {
+    if (onOnboard) {
+      onOnboard();
+      return;
+    }
+    const model = name.trim() === t(k('default_name')) ? undefined : name.trim() || undefined;
+    openOnboarding?.(() => {}, undefined, model);
+  }
+
   return <section ref={card} role="group" aria-labelledby={titleId} className={BSL_CARD} data-testid="bsl-setup">
     <h3 id={titleId} className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_setup')}</h3>
     {busy === 'look' && <p role="status">{t(k('looking'))}</p>}
@@ -327,6 +341,20 @@ export function BslSetup({ onClose, onAdded, presetName, usbPath }: {
       onChange={setTypedName} inputWidthClassName="min-w-0 flex-1" />}
 
     {error && <p role="alert" className="text-bb-error-fg">{error}</p>}
+    {readFailed && busy === null && (
+      <DialogNotice tone={DIALOG_TONE.warning} testId="bsl-setup-escalation">
+        <div className="space-y-2">
+          <p>{t(k(windowsCaptureUnavailable ? 'read_failed_non_windows' : 'read_failed_windows'))}</p>
+          {canOpenCapture && (
+            <div className="flex flex-wrap gap-1.5">
+              <Button tone="primary" onClick={openCaptureWizard} data-testid="bsl-setup-open-capture">
+                {t(k('open_capture_wizard'))}
+              </Button>
+            </div>
+          )}
+        </div>
+      </DialogNotice>
+    )}
     <div className="flex flex-wrap justify-end gap-1.5">
       {sendable && busy === null && <Button className="mr-auto" disabled={!name.trim()} onClick={sendDetails}>
         {t('dialog.device_settings.bsl_setup_send_details')}

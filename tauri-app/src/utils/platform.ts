@@ -9,5 +9,20 @@ export function isNativeMenuActive(): boolean {
 }
 
 export function isLinuxPlatform(navigatorLike: Pick<Navigator, 'platform' | 'userAgent'> = navigator): boolean {
-  return navigatorLike.platform.toLowerCase().includes('linux');
+  const platform = navigatorLike.platform.toLowerCase();
+  const userAgent = navigatorLike.userAgent.toLowerCase();
+  return platform.includes('linux') || userAgent.includes('linux');
+}
+
+export function isWindowsPlatform(navigatorLike: Pick<Navigator, 'platform' | 'userAgent'> = navigator): boolean {
+  const platform = navigatorLike.platform.toLowerCase();
+  const userAgent = navigatorLike.userAgent.toLowerCase();
+  return platform.includes('win') || userAgent.includes('windows');
+}
+
+/** True on macOS or Linux desktop where Windows live USB capture is unavailable. */
+export function isUsbCaptureUnsupportedPlatform(
+  navigatorLike: Pick<Navigator, 'platform' | 'userAgent'> = navigator,
+): boolean {
+  return isMacPlatform(navigatorLike) || isLinuxPlatform(navigatorLike);
 }

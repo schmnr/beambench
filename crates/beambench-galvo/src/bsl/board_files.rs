@@ -62,10 +62,14 @@ pub fn read_all(link: &mut dyn ControlLink) -> Result<Vec<BoardFile>, String> {
         sequence: 0,
         stream: Vec::new(),
     };
-    board.clear()?;
+    board
+        .clear()
+        .map_err(|error| attach_stage(error, "clear"))?;
     let files = read_files(&mut board);
     // Leave no file open on the board, whatever happened.
-    let closed = board.call(CLOSE, &[]);
+    let closed = board
+        .call(CLOSE, &[])
+        .map_err(|error| attach_stage(error, "final close"));
     let files = files?;
     closed?;
     if files.is_empty() {
@@ -74,21 +78,37 @@ pub fn read_all(link: &mut dyn ControlLink) -> Result<Vec<BoardFile>, String> {
     Ok(files)
 }
 
+fn attach_stage(error: String, stage: &str) -> String {
+    if error.contains("[stage:") {
+        error
+    } else {
+        format!("{error} [stage: {stage}]")
+    }
+}
+
 fn read_files(board: &mut Board<'_>) -> Result<Vec<BoardFile>, String> {
     let mut files = Vec::new();
     for (index, name) in NAMES.iter().enumerate() {
         // The software closes before every open, whether or not a file is open.
-        board.call(CLOSE, &[])?;
+        board
+            .call(CLOSE, &[])
+            .map_err(|error| attach_stage(error, &format!("close before {name}")))?;
         // A laser without a camera, or with one source, lacks some files.
-        if !board.open(index)? {
+        if !board
+            .open(index)
+            .map_err(|error| attach_stage(error, &format!("open {name}")))?
+        {
             continue;
         }
-        let bytes = board.read_file().and_then(|data| unpack(&data)).map_err(|error| {
-            format!(
-                "Beam Bench could not read {name} from the laser: {}. Check the USB cable, then try again.",
-                error.trim_end_matches('.')
-            )
-        })?;
+        let bytes = board
+            .read_file()
+            .and_then(|data| unpack(&data))
+            .map_err(|error| {
+                format!(
+                    "Beam Bench could not read {name} from the laser: {}. Check the USB cable, then try again.",
+                    error.trim_end_matches('.')
+                )
+            })?;
         files.push(BoardFile {
             path: (*name).to_owned(),
             bytes,

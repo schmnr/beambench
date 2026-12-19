@@ -1347,7 +1347,13 @@
       "rotary_z_note": "A Z tengely forgató módja letiltja a feladat Z-eltolásait és a fókuszteszt mozgását.",
       "home_on_connect": "Alaphelyzet-keresés csatlakozáskor",
       "home_on_connect_help": "GRBL esetén: csatlakozás után a végálláskapcsolókhoz mozog. Forgató módban kimarad.",
-      "homing_firmware_help": "A profil alaphelyzet-beállítása nem konfigurálja a végálláskapcsolókat. Használja a GRBL lapot ($22/$23)."
+      "homing_firmware_help": "A profil alaphelyzet-beállítása nem konfigurálja a végálláskapcsolókat. Használja a GRBL lapot ($22/$23).",
+      "bsl_setup_read_failed_windows": "Ez a BSL-kártya eltérő USB-protokollt használhat, mint a Gweike G3. Küldje el most a lézer adatait egy gyors jelentéshez, vagy nyissa meg a rögzítés varázslót a gyártó szoftverének Windows alatti rögzítéséhez.",
+      "bsl_setup_read_failed_non_windows": "Ez a BSL-kártya eltérő USB-protokollt használhat, mint a Gweike G3. A gyártó szoftverének rögzítéséhez egyszer egy Windows PC szükséges. A lézer adatait ettől függetlenül most is elküldheti, hogy lássuk, hogyan válaszolt a kártya.",
+      "bsl_setup_open_capture_wizard": "Rögzítés varázsló megnyitása",
+      "bsl_connect_escalation_windows": "A Beam Bench nem tudta befejezni a BSL-kézfogást ezzel a kártyával. Küldje el most a kézfogási adatokat, vagy nyissa meg a rögzítés varázslót a gyártó szoftverének Windows alatti rögzítéséhez.",
+      "bsl_connect_escalation_non_windows": "A Beam Bench nem tudta befejezni a BSL-kézfogást ezzel a kártyával. A gyártó szoftverének rögzítéséhez egyszer egy Windows PC szükséges. A kézfogási adatokat innen is elküldheti most, hogy megvizsgálhassuk a kártya válaszát.",
+      "bsl_connect_send_handshake": "Kézfogási adatok küldése"
     },
     "machine_profile": {
       "title": "Gépprofilok",
@@ -2131,7 +2137,8 @@
         "gaps": "Még mindig ismeretlen vagy hiányzik - {gaps}. részleges jelentést is benyújthat.",
         "unverified": "A gyűjtött részletek. A fizikai támogatás még mindig független ellenőrzést igényel.",
         "reviewHint": "Tekintse meg az alábbi felvételi részleteket. Csak a kiválasztott byte előfizetések jelennek meg előfizetőkéntHex. Vissza kell menni, hogy eltávolítsa a mintát.",
-        "approve": "Megvizsgáltam a felvételi részleteket, és beleegyeztem, hogy belefoglalom őket a jelentésbe."
+        "approve": "Megvizsgáltam a felvételi részleteket, és beleegyeztem, hogy belefoglalom őket a jelentésbe.",
+        "usbWindowsOnly": "Az élő USB-forgalom rögzítéséhez egyszer egy Windows PC szükséges a lézer gyártói szoftverével. Erről a számítógépről továbbra is elküldheti a lézer adatait, vagy importálhat egy meglévő rögzítési fájlt."
       }
     }
   },
@@ -3596,7 +3603,7 @@
             "advisory": "400 x 400 mm, elöl bal oldali origó, S1000. Ellenőrizze a $30 értékét és a $32=1 lézermódot. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. Más firmware és bővítések külön beállítást igényelnek."
           },
           "acmer_pm": {
-            "description": "Experimental. Szálas galvo lézer BSL vezérlőkártyával. A beállítás USB-n keresztül olvassa be a lézer saját beállításait. Ezen a lézeren még nem futott."
+            "description": "Kísérleti. Szálas galvo lézer BSL-kártyával. A kártyáról történő beállítás-olvasás nem ellenőrzött nem G3 BSL-kártyákon, és egyszeri Windows-rögzítést igényelhet."
           },
           "atomstack_swift_7w": {
             "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
@@ -4570,7 +4577,11 @@
     "onboarding_draft_workspace": "Add meg a munkaterület méretét mindkét tengelyen 20 és 3000 mm között.",
     "onboarding_draft_power": "A vezérlő nem adott meg használható értéket a maximális teljesítményhez.",
     "parts_wanted_invalid": "A kívánt darabszám 0 és 1 000 000 között lehet.",
-    "serial_range_done": "Az utolsó sorozatszám ({last}) elkészült. A folytatáshoz adjon meg új következő számot vagy utolsó számot."
+    "serial_range_done": "Az utolsó sorozatszám ({last}) elkészült. A folytatáshoz adjon meg új következő számot vagy utolsó számot.",
+    "bsl_status_timeout": "A BSL galvo vezérlőkártya nem válaszolt időben az állapotlekérdezésre. Zárjon be minden más, ezt az USB-eszközt használó lézerszoftvert, ellenőrizze az USB-kábelt és a tápellátást, vagy küldje el a lézer adatait, ha ez a kártya másik BSL-változatot használ.",
+    "bsl_unexpected_reply": "A BSL galvo vezérlőkártya válaszolt, de nem a Beam Bench által várt állapotválasszal. Ez a lézer valószínűleg másik BSL-protokollváltozatot használ. Küldje el a kézfogási adatokat, vagy rögzítse a gyártó szoftverét Windows alatt, hogy támogatást adhassunk hozzá.",
+    "bsl_setup_send_timeout": "A Beam Bench nem tudta időben elküldeni a beállításkérést a BSL galvo kártyának. Zárja be a többi lézerszoftvert, ellenőrizze az USB-kábelt, és próbálja újra.",
+    "bsl_setup_receive_timeout": "A BSL galvo kártya elfogadta a kérést, de nem küldte vissza időben a beállításait. Ez a lézer valószínűleg másik BSL-protokollváltozatot használ. Küldje el a lézer adatait, vagy rögzítse a gyártó szoftverét Windows alatt."
   },
   "import": {
     "drop_to_import": "Húzd ide a fájlokat az importáláshoz",

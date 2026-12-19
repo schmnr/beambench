@@ -121,6 +121,11 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   pdf_unsupported_operator: { instruction: false },
   pdf_page_geometry_unsupported: { instruction: false },
   pdf_encrypted: { instruction: false },
+  // BSL handshake failures stay reportable so protocol variants are captured cleanly.
+  bsl_status_timeout: { instruction: false },
+  bsl_unexpected_reply: { instruction: false },
+  bsl_setup_send_timeout: { instruction: false },
+  bsl_setup_receive_timeout: { instruction: false },
 };
 const MESSAGE_CODE = /\[([a-z0-9_]+)\]/u;
 const PDF_OPERATOR = /drawing operator '([^']+)'/u;

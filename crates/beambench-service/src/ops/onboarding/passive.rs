@@ -358,9 +358,12 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
     let mut frames = Vec::new();
     let mut previous: Option<&[u8]> = None;
     let mut states = std::collections::BTreeMap::new();
+    let mut observed_shapes = std::collections::BTreeMap::new();
     let mut count = 0;
     let mut total = 0;
     let mut inbound = 0;
+    let mut data_out = 0;
+    let mut data_in = 0;
     let mut seen = HashSet::new();
     while !rest.is_empty() {
         if rest.len() < 16 {
@@ -409,14 +412,25 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
         count += 1;
         total += size - h;
         inbound += usize::from(ep >> 7);
+        if ep == 0x02 {
+            data_out += 1;
+        } else if ep == 0x84 {
+            data_in += 1;
+        }
         if full {
             use std::fmt::Write;
             if !unknown
                 && ep == 0x88
                 && let Some(request) = previous.take()
-                && let Some(state) = beambench_galvo::bsl::native::recorded_status(request, &p[h..])
             {
-                *states.entry(state).or_insert(0usize) += 1;
+                if let Some(state) = beambench_galvo::bsl::native::recorded_status(request, &p[h..])
+                {
+                    *states.entry(state).or_insert(0usize) += 1;
+                } else if let Some(shape) =
+                    beambench_galvo::bsl::native::observed_control_shape(Some(request), &p[h..])
+                {
+                    *observed_shapes.entry(shape).or_insert(0usize) += 1;
+                }
             }
             previous = (ep == 6).then_some(&p[h..]);
             if frames.len() >= 8192 {
@@ -440,8 +454,15 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
     if count == 0 {
         return Err("No supported USB data observed. Use the manual or import option.".into());
     }
-    let mut result =
-        json!({"count":count,"inbound":inbound,"bytes":total,"elapsed":elapsed,"samples":rows});
+    let mut result = json!({
+        "count": count,
+        "inbound": inbound,
+        "bytes": total,
+        "elapsed": elapsed,
+        "dataOut": data_out,
+        "dataIn": data_in,
+        "samples": rows
+    });
     if full {
         result["localOriginUs"] = json!(start);
         result["frames"] = Value::Array(frames);
@@ -452,6 +473,10 @@ fn parse_usb(raw: &[u8], bus: u16, addr: u16, full: bool, unknown: bool) -> Resu
                 .map(|(_, count)| *count)
                 .sum();
             result["offlineCheck"] = json!({"reader":"bsl","accepted":accepted,"states":states,"version":beambench_buildinfo::APP_VERSION});
+        }
+        if !observed_shapes.is_empty() {
+            // Traffic shapes observed on the wire; never implies verified hardware support.
+            result["observedShapes"] = json!(observed_shapes);
         }
     }
     Ok(result)
@@ -609,6 +634,68 @@ mod tests {
             data[index] ^= 1;
             assert!(decode(&data, 4, 7, false).is_err());
         }
+    }
+
+    #[test]
+    fn classic_and_numbered_bsl_traffic_shapes_are_counted_without_claiming_verification() {
+        let mut pcap = Vec::new();
+        pcap.extend([
+            212, 195, 178, 161, 2, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0,
+        ]);
+        pcap.extend(249u32.to_le_bytes());
+        let push_pkt = |out: &mut Vec<u8>, sec: u32, ep: u8, payload: &[u8]| {
+            let len = (27 + payload.len()) as u32;
+            out.extend(sec.to_le_bytes());
+            out.extend(0u32.to_le_bytes());
+            out.extend(len.to_le_bytes());
+            out.extend(len.to_le_bytes());
+            let mut hdr = [0u8; 27];
+            hdr[0..2].copy_from_slice(&27u16.to_le_bytes());
+            hdr[16] = ep >> 7;
+            hdr[17..19].copy_from_slice(&4u16.to_le_bytes());
+            hdr[19..21].copy_from_slice(&7u16.to_le_bytes());
+            hdr[21] = ep;
+            hdr[22] = 3;
+            hdr[23..27].copy_from_slice(&(payload.len() as u32).to_le_bytes());
+            out.extend(hdr);
+            out.extend(payload);
+        };
+        // Classic 12-byte status exchange on 0x06 / 0x88
+        push_pkt(
+            &mut pcap,
+            1,
+            0x06,
+            &[0x01, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        );
+        push_pkt(
+            &mut pcap,
+            2,
+            0x88,
+            &[0x01, 0x01, 0x20, 0, 0x12, 0x34, 0x5a, 0, 0, 0, 0, 0],
+        );
+        // Numbered framed status exchange on 0x06 / 0x88
+        let mut n_req = [0u8; 20];
+        n_req[..10].copy_from_slice(&[0xfe, 0xff, 0, 20, 0x81, 0, 0xaa, 0x05, 0, 0x1c]);
+        n_req[19] = 0xaf;
+        let mut n_rep = [0u8; 40];
+        n_rep[..8].copy_from_slice(&[0xfe, 0xff, 0, 40, 0x81, 1, 0xaa, 0x05]);
+        push_pkt(&mut pcap, 3, 0x06, &n_req);
+        push_pkt(&mut pcap, 4, 0x88, &n_rep);
+        // Data-pipe frames on 0x02 / 0x84
+        push_pkt(
+            &mut pcap,
+            5,
+            0x02,
+            &[0x02, 0x41, 0, 1, 0x80, 0, 0x80, 0, 0, 0, 0, 0],
+        );
+        push_pkt(&mut pcap, 6, 0x84, &[0xfe, 0xff, 0, 20, 1, 1, 0xfa, 1]);
+
+        let result = decode(&pcap, 4, 7, true).unwrap();
+        assert!(result.get("offlineCheck").is_none());
+        assert_eq!(result["observedShapes"]["classic_12b_status_0101"], 1);
+        assert_eq!(result["observedShapes"]["numbered_framed_status"], 1);
+        assert_eq!(result["dataOut"], 1);
+        assert_eq!(result["dataIn"], 1);
     }
     #[test]
     #[ignore = "requires a selected local USB device and explicit live-test setup"]

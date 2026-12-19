@@ -117,6 +117,43 @@ impl GalvoUsbIdentity {
     /// One bounded line for a diagnostic report. Device strings come from the
     /// attached hardware, so they are cleaned and shortened before use.
     pub fn summary_line(&self) -> String {
+        let line = self.summary_body();
+        let location = format!(
+            "; driver={}; bus {} ports {}",
+            quoted(self.driver.as_deref()),
+            clean(&self.bus_id),
+            if self.port_numbers.is_empty() {
+                "not reported".to_owned()
+            } else {
+                self.port_numbers
+                    .iter()
+                    .map(u8::to_string)
+                    .collect::<Vec<_>>()
+                    .join(".")
+            },
+        );
+        // Preserve the port so successive reports can still be compared when
+        // a board supplies many interfaces or long interface names.
+        let detail_budget = MAX_SUMMARY_CHARS.saturating_sub(location.chars().count());
+        line.chars()
+            .take(detail_budget)
+            .chain(location.chars())
+            .take(MAX_SUMMARY_CHARS)
+            .collect()
+    }
+
+    /// Bounded USB descriptor summary omitting host bus/port topology, for
+    /// automatic diagnostic attachments that must not carry identifying USB paths.
+    pub fn summary_line_without_location(&self) -> String {
+        let mut line = self.summary_body();
+        let driver = format!("; driver={}", quoted(self.driver.as_deref()));
+        let detail_budget = MAX_SUMMARY_CHARS.saturating_sub(driver.chars().count());
+        line = line.chars().take(detail_budget).collect();
+        line.push_str(&driver);
+        line.chars().take(MAX_SUMMARY_CHARS).collect()
+    }
+
+    fn summary_body(&self) -> String {
         let mut line = format!(
             "{:04x}:{:04x} {}; manufacturer={}; product={}; device class {:02x}/{:02x}/{:02x}",
             self.vendor_id,
@@ -149,28 +186,7 @@ impl GalvoUsbIdentity {
         if self.interfaces.len() > MAX_REPORTED_INTERFACES {
             line.push_str("; more interfaces not shown");
         }
-        let location = format!(
-            "; driver={}; bus {} ports {}",
-            quoted(self.driver.as_deref()),
-            clean(&self.bus_id),
-            if self.port_numbers.is_empty() {
-                "not reported".to_owned()
-            } else {
-                self.port_numbers
-                    .iter()
-                    .map(u8::to_string)
-                    .collect::<Vec<_>>()
-                    .join(".")
-            },
-        );
-        // Preserve the port so successive reports can still be compared when
-        // a board supplies many interfaces or long interface names.
-        let detail_budget = MAX_SUMMARY_CHARS.saturating_sub(location.chars().count());
-        line.chars()
-            .take(detail_budget)
-            .chain(location.chars())
-            .take(MAX_SUMMARY_CHARS)
-            .collect()
+        line
     }
 }
 
@@ -354,6 +370,11 @@ mod tests {
              device class ff/ff/ff; bcdUSB=0200; bcdDevice=0000; interface 0 class ff/00/00; driver=not reported; \
              bus 20 ports 1.4"
         );
+        let redacted = bsl_identity().summary_line_without_location();
+        assert!(!redacted.contains("bus 20"), "{redacted}");
+        assert!(!redacted.contains("ports 1.4"), "{redacted}");
+        assert!(redacted.contains("04b4:1004 BSL board"), "{redacted}");
+        assert!(redacted.contains("driver=not reported"), "{redacted}");
 
         let mut crowded = bsl_identity();
         crowded.manufacturer = Some("m".repeat(1000));

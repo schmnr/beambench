@@ -1347,7 +1347,13 @@
       "rotary_z_note": "Z ekseni döner modu, işin Z ofsetlerini ve odak testi hareketini devre dışı bırakır.",
       "home_on_connect": "Bağlantıda referansla",
       "home_on_connect_help": "GRBL için: bağlandıktan sonra sınır anahtarlarına gider. Döner modda atlanır.",
-      "homing_firmware_help": "Profildeki referanslama ayarı sınır anahtarlarını yapılandırmaz. GRBL sekmesini kullanın ($22/$23)."
+      "homing_firmware_help": "Profildeki referanslama ayarı sınır anahtarlarını yapılandırmaz. GRBL sekmesini kullanın ($22/$23).",
+      "bsl_setup_read_failed_windows": "Bu BSL kartı Gweike G3'ten farklı bir USB protokolü kullanıyor olabilir. Hızlı bir el sıkışma raporu için şimdi lazer ayrıntılarını gönderin veya Windows'ta üretici yazılımını kaydetmek için yakalama sihirbazını açın.",
+      "bsl_setup_read_failed_non_windows": "Bu BSL kartı Gweike G3'ten farklı bir USB protokolü kullanıyor olabilir. Üretici yazılımını kaydetmek bir defaya mahsus bir Windows bilgisayar gerektirir. Kartın nasıl yanıt verdiğini görebilmemiz için lazer ayrıntılarını yine de şimdi gönderebilirsiniz.",
+      "bsl_setup_open_capture_wizard": "Yakalama sihirbazını aç",
+      "bsl_connect_escalation_windows": "Beam Bench bu kartla BSL el sıkışmasını tamamlayamadı. Şimdi el sıkışma ayrıntılarını gönderin veya bu çeşidin desteklenebilmesi için Windows'ta üretici yazılımını kaydetmek üzere yakalama sihirbazını açın.",
+      "bsl_connect_escalation_non_windows": "Beam Bench bu kartla BSL el sıkışmasını tamamlayamadı. Üretici yazılımını kaydetmek bir defaya mahsus bir Windows bilgisayar gerektirir. Kartın yanıtını inceleyebilmemiz için buradan şimdi el sıkışma ayrıntılarını gönderebilirsiniz.",
+      "bsl_connect_send_handshake": "El sıkışma ayrıntılarını gönder"
     },
     "machine_profile": {
       "title": "Makine Profilleri",
@@ -2131,7 +2137,8 @@
         "gaps": "Bilinmeyen veya eksik olanlar - {gaps}. Parça raporu gönderebilirsiniz.",
         "unverified": "Toplanan ayrıntılar Fiziksel destek hala bağımsız doğrulama gerektirir.",
         "reviewHint": "Aşağıdaki kayıt detaylarını inceleyin. Sadece seçilmiş byte önizlemeleri Hex olarak görünür. Herhangi bir örnek çıkarmak için geri dönün.",
-        "approve": "Kayıt detaylarını inceledim ve bunları bu raporda dahil etmeyi kabul ettim."
+        "approve": "Kayıt detaylarını inceledim ve bunları bu raporda dahil etmeyi kabul ettim.",
+        "usbWindowsOnly": "Canlı USB trafiği kaydı, lazerinizin üretici yazılımını çalıştıran bir Windows bilgisayarı bir defaya mahsus gerektirir. Bu bilgisayardan yine de lazer ayrıntılarını gönderebilir veya mevcut bir kayıt dosyasını içe aktarabilirsiniz."
       }
     }
   },
@@ -3596,7 +3603,7 @@
             "advisory": "400 x 400 mm, sol ön başlangıç noktası, S1000. $30 değerini ve $32=1 lazer modunu doğrulayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Diğer donanım yazılımları ve genişletmeler ayrı kurulum gerektirir."
           },
           "acmer_pm": {
-            "description": "Experimental. BSL kartlı fiber galvo lazer. Kurulum, lazerin kendi ayarlarını USB üzerinden okur. Bu lazerde henüz çalıştırılmadı."
+            "description": "Deneysel. BSL kartlı fiber galvo lazer. Kart üzerinden ayar okuma G3 dışındaki BSL kartlarda doğrulanmamıştır ve tek seferlik bir Windows kaydı gerektirebilir."
           },
           "atomstack_swift_7w": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
@@ -4570,7 +4577,11 @@
     "onboarding_draft_workspace": "Her eksen için çalışma alanı boyutunu 20 ile 3000 mm arasında girin.",
     "onboarding_draft_power": "Denetleyici geçerli bir maksimum güç değeri bildirmedi.",
     "parts_wanted_invalid": "İstenen parçalar 0 ile 1.000.000 arasında olmalıdır.",
-    "serial_range_done": "Son seri numarası ({last}) tamamlandı. Devam etmek için yeni bir sonraki numara veya son numara belirleyin."
+    "serial_range_done": "Son seri numarası ({last}) tamamlandı. Devam etmek için yeni bir sonraki numara veya son numara belirleyin.",
+    "bsl_status_timeout": "BSL galvo kartı durum isteğine zamanında yanıt vermedi. Bu USB aygıtını kullanan diğer lazer yazılımlarını kapatın, USB kablosunu ve gücü kontrol edin veya bu kart farklı bir BSL çeşidi kullanıyorsa lazer ayrıntılarını gönderin.",
+    "bsl_unexpected_reply": "BSL galvo kartı yanıt verdi ancak Beam Bench'in beklediği durum yanıtı değil. Bu lazer muhtemelen farklı bir BSL protokol çeşidi kullanıyor. Destek eklenebilmesi için el sıkışma ayrıntılarını gönderin veya üretici yazılımını Windows üzerinde kaydedin.",
+    "bsl_setup_send_timeout": "Beam Bench, ayar isteğini BSL galvo kartına zamanında gönderemedi. Diğer lazer yazılımlarını kapatın, USB kablosunu kontrol edin ve tekrar deneyin.",
+    "bsl_setup_receive_timeout": "BSL galvo kartı isteği kabul etti ancak ayarlarını zamanında geri göndermedi. Bu lazer farklı bir BSL protokol çeşidi kullanıyor olabilir. Lazer ayrıntılarını gönderin veya üretici yazılımını Windows üzerinde kaydedin."
   },
   "import": {
     "drop_to_import": "İçe aktarmak için dosyaları bırakın",

@@ -550,3 +550,17 @@ describe('a finished run of serial numbers', () => {
     }
   });
 });
+
+describe('BSL handshake diagnostic codes', () => {
+  it.each([
+    'bsl_status_timeout',
+    'bsl_unexpected_reply',
+    'bsl_setup_send_timeout',
+    'bsl_setup_receive_timeout',
+  ])('localizes [%s] cleanly while keeping it reportable', (code) => {
+    const shown = wrapBackendError(`[${code}] raw backend detail [endpoints: 02 out Bulk, 84 in Bulk]`);
+    expect(shown).toBe(i18n.t(`errors.${code}`));
+    expect(shown).not.toContain(`[${code}]`);
+    expect(isInstructionMessage(shown)).toBe(false);
+  });
+});

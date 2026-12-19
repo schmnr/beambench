@@ -1347,7 +1347,13 @@
       "rotary_z_note": "Z 軸旋轉模式會停用工作的 Z 偏移和焦點測試移動。",
       "home_on_connect": "連線時回原點",
       "home_on_connect_help": "適用於 GRBL：連線後移動至限位開關。旋轉模式下略過。",
-      "homing_firmware_help": "設定檔中的回原點設定不會設定限位開關。請使用 GRBL 分頁（$22/$23）。"
+      "homing_firmware_help": "設定檔中的回原點設定不會設定限位開關。請使用 GRBL 分頁（$22/$23）。",
+      "bsl_setup_read_failed_windows": "此 BSL 控制板可能使用與 Gweike G3 不同的 USB 協定。您可以立即傳送雷射詳細資訊以提交快速交握報告，或開啟錄製精靈在 Windows 上錄製原廠軟體。",
+      "bsl_setup_read_failed_non_windows": "此 BSL 控制板可能使用與 Gweike G3 不同的 USB 協定。錄製原廠軟體需要一次性使用 Windows 電腦。您現在仍可傳送雷射詳細資訊，讓我們檢視控制板的回應。",
+      "bsl_setup_open_capture_wizard": "開啟錄製精靈",
+      "bsl_connect_escalation_windows": "Beam Bench 無法與此控制板完成 BSL 交握。請立即傳送交握詳細資訊，或開啟錄製精靈在 Windows 上錄製原廠軟體，以便支援此變體。",
+      "bsl_connect_escalation_non_windows": "Beam Bench 無法與此控制板完成 BSL 交握。錄製原廠軟體需要一次性使用 Windows 電腦。您現在可以從這裡傳送交握詳細資訊，讓我們檢視控制板的回應。",
+      "bsl_connect_send_handshake": "傳送交握詳細資訊"
     },
     "machine_profile": {
       "title": "機器簡介",
@@ -2131,7 +2137,8 @@
         "gaps": "未知或失蹤 - {gaps} 您可以提交部分報告。",
         "unverified": "收集的細節 物理支持仍然需要獨立驗證。",
         "reviewHint": "查看下面的錄製細節。 只有所選擇的比特預定顯示爲預定Hex。 回去去除任何樣品。",
-        "approve": "我審查了錄製細節,並同意將其列入本報告中。"
+        "approve": "我審查了錄製細節,並同意將其列入本報告中。",
+        "usbWindowsOnly": "即時錄製 USB 通訊需要一次性使用執行雷射原廠軟體的 Windows 電腦。在此電腦上您仍可傳送雷射詳細資訊或匯入現有的錄製檔案。"
       }
     }
   },
@@ -3596,7 +3603,7 @@
             "advisory": "400 x 400 mm，原點位於左前方，S1000。請核對 $30 和雷射模式 $32=1。回零和自動氣輔已關閉。其他韌體和擴充框架需要另外設定。"
           },
           "acmer_pm": {
-            "description": "Experimental. 配備 BSL 控制板的光纖振鏡雷射。設定會透過 USB 讀取雷射本身的設定。尚未在此雷射上執行過。"
+            "description": "實驗性。搭載 BSL 控制板的光纖振鏡雷射。非 G3 BSL 控制板的板載設定讀取尚未驗證，可能需要一次性 Windows 錄製。"
           },
           "atomstack_swift_7w": {
             "description": "依據文件建立的 GRBL 1.1 USB 預設。尚未進行實機測試。",
@@ -4570,7 +4577,11 @@
     "onboarding_draft_workspace": "請輸入工作區域各軸的尺寸，範圍為 20 至 3000 mm。",
     "onboarding_draft_power": "控制器未提供有效的最大功率值。",
     "parts_wanted_invalid": "目標件數必須介於 0 到 1,000,000 之間。",
-    "serial_range_done": "最後一個序號（{last}）已完成。請設定新的下一個編號或最後編號以繼續。"
+    "serial_range_done": "最後一個序號（{last}）已完成。請設定新的下一個編號或最後編號以繼續。",
+    "bsl_status_timeout": "BSL 振鏡控制板未在時限內回應狀態請求。請關閉正在使用此 USB 裝置的其他雷射軟體，檢查 USB 傳輸線與電源；若此控制板使用不同的 BSL 變體，請傳送雷射詳細資訊。",
+    "bsl_unexpected_reply": "BSL 振鏡控制板已回應，但不是 Beam Bench 預期的狀態回覆。此雷射可能使用不同的 BSL 協定變體。請傳送交握詳細資訊，或在 Windows 上錄製原廠軟體以便加入支援。",
+    "bsl_setup_send_timeout": "Beam Bench 無法在時限內向 BSL 振鏡控制板傳送設定請求。請關閉其他雷射軟體，檢查 USB 傳輸線後再試一次。",
+    "bsl_setup_receive_timeout": "BSL 振鏡控制板接受了請求，但未在時限內傳回設定。此雷射可能使用不同的 BSL 協定變體。請傳送雷射詳細資訊，或在 Windows 上錄製原廠軟體。"
   },
   "import": {
     "drop_to_import": "拖放檔案以匯入",

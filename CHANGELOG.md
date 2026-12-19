@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Improve BSL galvo handshake diagnostics and failure guidance: preserve unexpected USB replies and endpoint details across timeouts, carry scrubbed handshake failures in quick onboarding reports without USB port topology, isolate remembered lasers that share USB ID `04b4:1004`, and show platform-specific next steps (including a clear Windows-PC requirement on macOS and Linux for live USB recording).
+
 ## 0.2.57
 
 - Keep Auto Start limited to production jobs started in this window. After

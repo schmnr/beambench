@@ -1347,7 +1347,13 @@
       "rotary_z_note": "Z축 회전 모드는 작업 Z 오프셋과 초점 테스트 이동을 비활성화합니다.",
       "home_on_connect": "연결 시 원점 복귀",
       "home_on_connect_help": "GRBL용: 연결 후 리미트 스위치까지 이동합니다. 회전 모드에서는 건너뜁니다.",
-      "homing_firmware_help": "프로필의 원점 복귀 설정은 스위치를 구성하지 않습니다. GRBL 탭($22/$23)을 사용하세요."
+      "homing_firmware_help": "프로필의 원점 복귀 설정은 스위치를 구성하지 않습니다. GRBL 탭($22/$23)을 사용하세요.",
+      "bsl_setup_read_failed_windows": "이 BSL 보드는 Gweike G3와 다른 USB 프로토콜을 사용할 수 있습니다. 빠른 핸드셰이크 보고를 위해 지금 레이저 세부 정보를 보내거나, 캡처 마법사를 열어 Windows에서 제조사 소프트웨어를 기록해 주세요.",
+      "bsl_setup_read_failed_non_windows": "이 BSL 보드는 Gweike G3와 다른 USB 프로토콜을 사용할 수 있습니다. 제조사 소프트웨어 기록에는 Windows PC가 한 번 필요합니다. 보드 응답을 확인할 수 있도록 지금 레이저 세부 정보는 보낼 수 있습니다.",
+      "bsl_setup_open_capture_wizard": "캡처 마법사 열기",
+      "bsl_connect_escalation_windows": "Beam Bench가 이 보드와의 BSL 핸드셰이크를 완료하지 못했습니다. 지금 핸드셰이크 세부 정보를 보내거나 캡처 마법사를 열어 Windows에서 제조사 소프트웨어를 기록해 주세요.",
+      "bsl_connect_escalation_non_windows": "Beam Bench가 이 보드와의 BSL 핸드셰이크를 완료하지 못했습니다. 제조사 소프트웨어 기록에는 Windows PC가 한 번 필요합니다. 보드 응답을 확인할 수 있도록 지금 여기에서 핸드셰이크 세부 정보를 보낼 수 있습니다.",
+      "bsl_connect_send_handshake": "핸드셰이크 세부 정보 보내기"
     },
     "machine_profile": {
       "title": "기계 프로필",
@@ -2131,7 +2137,8 @@
         "gaps": "아직 알려지지 않거나 잃어버린 - {gaps}. 부분적인 보고서를 제출할 수 있습니다.",
         "unverified": "수집된 세부 사항 물리적 지원은 여전히 독립적 인 검사가 필요합니다.",
         "reviewHint": "아래의 녹음 세부 사항을 살펴보십시오. 선택된 바이트 사전화만 사전화Hex로 표시됩니다. 다시 가서 샘플을 제거하십시오.",
-        "approve": "나는 녹음 세부 사항을 검토하고이 보고서에 포함하기로 동의했다."
+        "approve": "나는 녹음 세부 사항을 검토하고이 보고서에 포함하기로 동의했다.",
+        "usbWindowsOnly": "실시간 USB 트래픽 기록에는 레이저 제조사 소프트웨어를 실행할 수 있는 Windows PC가 한 번 필요합니다. 이 컴퓨터에서도 레이저 세부 정보를 보내거나 기존 기록 파일을 가져올 수 있습니다."
       }
     }
   },
@@ -3596,7 +3603,7 @@
             "advisory": "400 x 400 mm, 왼쪽 앞 원점, S1000. $30과 레이저 모드 $32=1을 확인하세요. 원점 복귀와 자동 에어 어시스트는 꺼져 있습니다. 다른 펌웨어와 확장 프레임은 별도 설정이 필요합니다."
           },
           "acmer_pm": {
-            "description": "Experimental. BSL 보드를 사용하는 파이버 갈보 레이저입니다. 설정은 USB로 레이저 자체 설정을 읽습니다. 이 레이저에서는 아직 실행해 보지 않았습니다."
+            "description": "실험적. BSL 보드가 탑재된 파이버 갈보 레이저입니다. G3 이외의 BSL 보드에서는 보드 설정 직접 읽기가 검증되지 않았으며 Windows에서 1회 기록이 필요할 수 있습니다."
           },
           "atomstack_swift_7w": {
             "description": "문서에 기반한 GRBL 1.1 USB 프리셋입니다. 실제 장비 테스트는 아직 진행되지 않았습니다.",
@@ -4570,7 +4577,11 @@
     "onboarding_draft_workspace": "각 축의 작업 영역 크기를 20~3000 mm 범위로 입력하세요.",
     "onboarding_draft_power": "컨트롤러가 유효한 최대 출력값을 보내지 않았습니다.",
     "parts_wanted_invalid": "목표 부품 수는 0에서 1,000,000 사이여야 합니다.",
-    "serial_range_done": "마지막 일련번호({last})가 완료되었습니다. 계속하려면 다음 번호나 마지막 번호를 새로 설정하세요."
+    "serial_range_done": "마지막 일련번호({last})가 완료되었습니다. 계속하려면 다음 번호나 마지막 번호를 새로 설정하세요.",
+    "bsl_status_timeout": "BSL 갈보 보드가 상태 요청에 제때 응답하지 않았습니다. 이 USB 장치를 사용 중인 다른 레이저 소프트웨어를 닫고 USB 케이블과 전원을 확인하거나, 다른 BSL 변형 보드인 경우 레이저 세부 정보를 보내주세요.",
+    "bsl_unexpected_reply": "BSL 갈보 보드가 응답했지만 Beam Bench가 예상하는 상태 응답이 아닙니다. 이 레이저는 다른 BSL 프로토콜 변형을 사용할 가능성이 높습니다. 지원을 추가할 수 있도록 핸드셰이크 세부 정보를 보내거나 Windows에서 제조사 소프트웨어를 기록해 주세요.",
+    "bsl_setup_send_timeout": "Beam Bench가 BSL 갈보 보드로 설정 요청을 제때 보내지 못했습니다. 다른 레이저 소프트웨어를 닫고 USB 케이블을 확인한 뒤 다시 시도해 주세요.",
+    "bsl_setup_receive_timeout": "BSL 갈보 보드가 요청을 수락했지만 설정을 제때 돌려보내지 않았습니다. 이 레이저는 다른 BSL 프로토콜 변형을 사용할 수 있습니다. 레이저 세부 정보를 보내거나 Windows에서 제조사 소프트웨어를 기록해 주세요."
   },
   "import": {
     "drop_to_import": "가져올 파일을 놓으세요",

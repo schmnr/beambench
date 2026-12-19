@@ -98,12 +98,17 @@ Added December 14, 2026. Evidence level: retail listings only. Listings of the
 for example this [published review](https://www.laserbuying.com/blogs/articles/acmer-pm-review-the-entry-to-professional-fiber-mopa-laser-marking-machine-that-scales-with-you),
 describe 1064 nm fiber galvo lasers (standard fiber 20W, 30W and 50W, MOPA 30W
 and 60W) connected over USB, with a BSL galvo board, the board family of the
-Gweike G3. No manufacturer manual has been checked.
+Gweike G3.
 
 The PM is not a GRBL preset. **ACMER PM** in the machine preset list opens
-galvo laser setup, which reads the lens field, lens correction, laser source
-and pulse settings from the laser itself, so no values are copied from these
-listings. The machine is saved as Experimental. Setup accepts the BSL USB
+galvo laser setup, which tries to read the lens field, lens correction, laser
+source and pulse settings from the laser itself, so no values are copied from
+these listings. The machine is saved as Experimental. On-board settings reads
+and status checks are unverified on non-G3 BSL boards: if your board uses a
+different BSL protocol variant and times out or sends an unexpected reply, use
+**Send laser details** for a quick handshake report, or record the
+manufacturer's software on a Windows PC through the laser onboarding wizard so
+support for that variant can be added safely. Setup accepts the BSL USB
 identifier `04b4:1004` whatever name the board gives itself, and that name is
 included in bug reports.
 

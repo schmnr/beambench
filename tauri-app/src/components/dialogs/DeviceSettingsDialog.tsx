@@ -1,5 +1,8 @@
 import { BslParameters } from '../machine/BslParameters';
-import { isProbedSerialDriver, type ControllerSetup } from '../../types/onboarding';
+import { isProbedSerialDriver, type ControllerSetup, type GalvoSetupRecord } from '../../types/onboarding';
+import { onboardingService } from '../../services/onboardingService';
+import { blankDossier } from '../../stores/onboardingStore';
+import { isUsbCaptureUnsupportedPlatform } from '../../utils/platform';
 import { cloneProfile, sameProfileSnapshot } from '../../utils/profileDraft';
 import { MachineSpeedUnit } from '../machine/MachineSpeedUnit';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
@@ -1841,6 +1844,12 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
   // The board whose row setup was opened on. One card at a time, under that row.
   // Every scan names the boards anew, so the board is known by its USB port.
   const [bslSetupFor, setBslSetupFor] = useState<string | null>(null);
+  const [bslConnectFailure, setBslConnectFailure] = useState<{
+    key: string;
+    sendable: GalvoSetupRecord | null;
+  } | null>(null);
+  const onboarding = useOnboardingHost();
+  const windowsCaptureUnavailable = isUsbCaptureUnsupportedPlatform();
   const boardKey = (candidate: DiscoveryCandidate) => candidate.identity.usb_path || candidate.id;
   const bslSetupOpen = bslSetupFor !== null && candidates.some((candidate) => boardKey(candidate) === bslSetupFor);
 
@@ -1854,6 +1863,28 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
       candidateActionInFlightRef.current = false;
       setPendingCandidateId(null);
     }
+  };
+
+  const connectDiscoveryCandidate = async (candidate: DiscoveryCandidate) => {
+    const key = boardKey(candidate);
+    if (isBslUsbCandidate(candidate)) setBslConnectFailure(null);
+    await connectCandidate(candidate.id);
+    if (!isBslUsbCandidate(candidate)) return;
+    const connectError = useMachineStore.getState().error;
+    if (!connectError) {
+      setBslConnectFailure(null);
+      return;
+    }
+    const sendable = await (onboardingService.galvoSetup?.().catch(() => null) ?? Promise.resolve(null));
+    setBslConnectFailure({ key, sendable });
+  };
+
+  const openBslHandshakeReview = () => {
+    if (!bslConnectFailure?.sendable) return;
+    onboarding.openReview(
+      { ...blankDossier(), brand_and_model: '', motion_kind: 'galvo' },
+      bslConnectFailure.sendable.fingerprint ?? null,
+    );
   };
 
   return (
@@ -1988,7 +2019,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
                       : undefined
                   }
                   onClick={() =>
-                    void runCandidateAction(candidate.id, () => connectCandidate(candidate.id))
+                    void runCandidateAction(candidate.id, () => connectDiscoveryCandidate(candidate))
                   }
                 >
                   {t('dialog.device_settings.connect')}
@@ -2003,9 +2034,39 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onOnboard }: {
                   {unsupportedReason}
                 </div>
               )}
+              {isBsl && bslConnectFailure?.key === boardKey(candidate) && (
+                <DialogNotice tone={DIALOG_TONE.warning} testId="bsl-connect-escalation">
+                  <div className="space-y-2">
+                    <p>
+                      {t(windowsCaptureUnavailable
+                        ? 'dialog.device_settings.bsl_connect_escalation_non_windows'
+                        : 'dialog.device_settings.bsl_connect_escalation_windows')}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {!windowsCaptureUnavailable && (
+                        <DialogButton
+                          tone={DIALOG_TONE.primary}
+                          onClick={onOnboard}
+                          data-testid="bsl-connect-open-capture"
+                        >
+                          {t('dialog.device_settings.bsl_setup_open_capture_wizard')}
+                        </DialogButton>
+                      )}
+                      {bslConnectFailure.sendable && (
+                        <DialogButton
+                          onClick={openBslHandshakeReview}
+                          data-testid="bsl-connect-send-handshake"
+                        >
+                          {t('dialog.device_settings.bsl_connect_send_handshake')}
+                        </DialogButton>
+                      )}
+                    </div>
+                  </div>
+                </DialogNotice>
+              )}
               {/* Opens on the row that was clicked, so it cannot land out of view. */}
               {isBsl && bslSetupFor === boardKey(candidate) && <div className="pt-1">
-                <BslSetup key={boardKey(candidate)} usbPath={candidate.identity.usb_path || undefined} onClose={() => setBslSetupFor(null)} onAdded={onBslAdded} />
+                <BslSetup key={boardKey(candidate)} usbPath={candidate.identity.usb_path || undefined} onOnboard={onOnboard} onClose={() => setBslSetupFor(null)} onAdded={onBslAdded} />
               </div>}
             </div>
             );
@@ -2326,7 +2387,11 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
         </div>
       )}
       {bslSetupOpen && <div ref={bslSetupCard} className="pb-3">
-        <BslSetup presetName={galvoPresetName} onClose={() => setBslSetupOpen(false)} />
+        <BslSetup
+          presetName={galvoPresetName}
+          onOnboard={() => onOnboard(onConnect, undefined, galvoPresetName)}
+          onClose={() => setBslSetupOpen(false)}
+        />
       </div>}
       {pendingDiscardAction && (
         <div className="pb-3">

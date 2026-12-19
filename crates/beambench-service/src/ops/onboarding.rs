@@ -480,7 +480,7 @@ pub fn stage_jcz_review(
     };
     if let (Some(mut board), None) = (boards.next(), boards.next()) {
         board.device_version = None;
-        record.findings.push(board.summary_line());
+        record.findings.push(board.summary_line_without_location());
         record.fingerprint = Some(LaserFingerprint {
             key: format!("usb:9588:{:04x}", board.product_id),
             transport: FingerprintTransport::RawUsb,
@@ -1126,12 +1126,28 @@ fn signature_of(fp: &LaserFingerprint) -> Option<&str> {
         .filter(|signature| !signature.trim().is_empty())
 }
 
+fn models_compatible(old_model: &str, new_model: &str) -> bool {
+    let old = old_model.trim();
+    let new = new_model.trim();
+    old.is_empty() || new.is_empty() || old.eq_ignore_ascii_case(new)
+}
+
+fn is_known_g3_signature(signature: &str) -> bool {
+    split_board(signature).is_some_and(|(board, files)| {
+        board == "SEA-LASER" && files.contains("t=0") && files.contains("t=3")
+    })
+}
+
 /// The remembered laser `new` is, for a USB identity many lasers share.
-/// Two signatures must agree. A laser seen with a signature takes the one
-/// entry that has none yet. A plain scan takes the entry without a
-/// signature, or the only entry with this identity.
-fn same_shared_board(lasers: &[RememberedLaser], new: &LaserFingerprint) -> Option<usize> {
+/// Two signatures must agree. Distinct model names on a shared VID:PID
+/// (such as two different lasers using 04b4:1004) are never merged.
+fn same_shared_board(
+    lasers: &[RememberedLaser],
+    new: &LaserFingerprint,
+    new_model: &str,
+) -> Option<usize> {
     let same_key = |laser: &&RememberedLaser| laser.fingerprint.key == new.key;
+    let compatible = |laser: &RememberedLaser| models_compatible(&laser.brand_and_model, new_model);
     let position = |wanted: &dyn Fn(&RememberedLaser) -> bool| {
         lasers
             .iter()
@@ -1149,16 +1165,32 @@ fn same_shared_board(lasers: &[RememberedLaser], new: &LaserFingerprint) -> Opti
                 }))
                 .map(|(index, _)| index)
             })
-            .or_else(|| position(&unsigned)),
-        None => position(&unsigned).or_else(|| {
-            let mut found = lasers
-                .iter()
-                .enumerate()
-                .filter(|(_, laser)| same_key(laser));
-            match (found.next(), found.next()) {
-                (Some((index, _)), None) => Some(index),
-                _ => None,
-            }
+            .or_else(|| {
+                // Only upgrade an unsigned shared-board entry when there is a single
+                // model-compatible candidate and a Gweike G3 read will not hijack a
+                // differently named non-G3 laser.
+                only_one(lasers.iter().enumerate().filter(|(_, laser)| {
+                    same_key(laser)
+                        && unsigned(laser)
+                        && compatible(laser)
+                        && !(is_known_g3_signature(signature)
+                            && !laser.brand_and_model.trim().is_empty()
+                            && !laser.brand_and_model.to_ascii_lowercase().contains("g3")
+                            && !laser
+                                .brand_and_model
+                                .to_ascii_lowercase()
+                                .contains("gweike"))
+                }))
+                .map(|(index, _)| index)
+            }),
+        None => position(&|laser| unsigned(laser) && compatible(laser)).or_else(|| {
+            only_one(
+                lasers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, laser)| same_key(laser) && compatible(laser)),
+            )
+            .map(|(index, _)| index)
         }),
     }
 }
@@ -1200,7 +1232,7 @@ fn remember(
     let brand_and_model = brand_and_model.to_owned();
 
     let index = if is_shared_board(&fingerprint) {
-        same_shared_board(&lasers, &fingerprint)
+        same_shared_board(&lasers, &fingerprint, &brand_and_model)
     } else {
         lasers.iter().position(|item| {
             same_laser(
@@ -1465,7 +1497,7 @@ fn galvo_setup_entries(record: &GalvoSetupRecord) -> Vec<serde_json::Value> {
     };
     let mut entries = vec![json!({
         "kind": "galvo_setup",
-        "outcome": record.outcome.chars().take(MAX_FINDING_CHARS).collect::<String>(),
+        "outcome": scrub_text(&record.outcome).chars().take(MAX_FINDING_CHARS).collect::<String>(),
     })];
     if let Some(fp) = &record.fingerprint {
         entries.push(json!({"kind":"galvo_setup", "fingerprint":fp}));
@@ -1482,7 +1514,10 @@ fn galvo_setup_entries(record: &GalvoSetupRecord) -> Vec<serde_json::Value> {
     }
     let mut chunk: Vec<String> = Vec::new();
     for finding in &record.findings {
-        let finding: String = finding.chars().take(MAX_FINDING_CHARS).collect();
+        let finding: String = scrub_text(finding)
+            .chars()
+            .take(MAX_FINDING_CHARS)
+            .collect();
         let mut next = chunk.clone();
         next.push(finding.clone());
         if !chunk.is_empty() && !fits(&json!({"kind": "galvo_setup", "findings": next})) {
@@ -3862,5 +3897,98 @@ mod tests {
             .collect();
         assert_eq!(sent, findings[..sent.len()]);
         assert!(sent.len() >= 30, "{}", sent.len());
+    }
+
+    #[test]
+    fn different_models_sharing_04b4_1004_never_merge_or_overwrite_each_other() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+        let unsigned_bsl = LaserFingerprint {
+            key: BSL_BOARD_KEY.to_owned(),
+            transport: FingerprintTransport::RawUsb,
+            vendor_id: Some(0x04b4),
+            product_id: Some(0x1004),
+            generic_bridge: false,
+            reply_signature: None,
+        };
+        let acmer = remember_laser(
+            &ctx,
+            unsigned_bsl.clone(),
+            &sample_dossier("ACMER PM 30W"),
+            true,
+        )
+        .unwrap();
+        let atomstack = remember_laser(
+            &ctx,
+            unsigned_bsl.clone(),
+            &sample_dossier("Atomstack M4"),
+            true,
+        )
+        .unwrap();
+        assert_ne!(acmer.id, atomstack.id);
+        let g3_shape = BslSetupShape {
+            board_name: Some("SEA-LASER".into()),
+            files: vec![
+                beambench_common::onboarding::BslShapeFile {
+                    name: "lcsparam.cfg".into(),
+                    laser_type: Some(0),
+                    groups: vec!["LmcPar".into()],
+                    serializer_info: None,
+                },
+                beambench_common::onboarding::BslShapeFile {
+                    name: "lcsparam_red.cfg".into(),
+                    laser_type: Some(3),
+                    groups: vec!["LmcPar".into()],
+                    serializer_info: None,
+                },
+            ],
+        };
+        let g3 = remember_galvo_laser(&ctx, &g3_shape).unwrap();
+        assert_ne!(g3.id, acmer.id);
+        assert_ne!(g3.id, atomstack.id);
+        assert_eq!(list_remembered_lasers(&ctx).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn bsl_connect_failure_is_carried_in_minimized_onboarding_reports_without_usb_paths() {
+        let ctx = ServiceContext::with_settings(Default::default());
+        crate::ops::bsl_setup::record_connect_failure(
+            &ctx,
+            None,
+            "[bsl_unexpected_reply] The laser answered, but not with a status reply (it sent 12 bytes: 01 01 20 00 [reason: wrong_length]; then timed out; /Users/alice/LmcPar.cfg). [endpoints: 02 out Bulk, 84 in Bulk, 06 out Bulk, 88 in Bulk]",
+        );
+        let stored = galvo_setup_record(&ctx).unwrap().unwrap();
+        assert!(!stored.outcome.contains("alice"), "{}", stored.outcome);
+        stage_galvo_review(&ctx, sample_dossier("ACMER PM 30W")).unwrap();
+        let preview = crate::ops::feedback::preview_feedback_report(
+            &ctx,
+            beambench_common::feedback::FeedbackReportInput {
+                kind: beambench_common::feedback::FeedbackKind::Connectivity,
+                title: Some("ACMER PM 30W".into()),
+                description: None,
+                notes: None,
+                reply_to_email: None,
+                include_project_file: false,
+                source_context: Some(beambench_common::feedback::FeedbackSourceContext {
+                    feature: Some("machine_onboarding".into()),
+                    ..Default::default()
+                }),
+            },
+        )
+        .unwrap();
+        assert!(preview.connection_events.is_empty());
+        let logs: Vec<&str> = preview
+            .recent_logs
+            .iter()
+            .filter(|e| e.target == ONBOARDING_LOG_TARGET)
+            .map(|e| e.message.as_str())
+            .collect();
+        let joined = logs.join("\n");
+        assert!(joined.contains("bsl_unexpected_reply"), "{joined}");
+        assert!(joined.contains("12 bytes: 01 01 20 00"), "{joined}");
+        assert!(joined.contains("endpoints: 02 out Bulk"), "{joined}");
+        assert!(joined.contains("step: connecting to the laser"), "{joined}");
+        assert!(!joined.contains("bus "), "{joined}");
+        assert!(!joined.contains("ports "), "{joined}");
     }
 }

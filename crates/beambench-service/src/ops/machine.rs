@@ -2894,8 +2894,20 @@ fn connect_from_candidate(
             // Kept for a bug report: on a laser Beam Bench has not met, how
             // its board answered is what we need, and its owner cannot say.
             let mut session =
-                crate::bsl_runtime::BslStatusSession::connect(path).map_err(|error| {
+                crate::bsl_runtime::BslStatusSession::connect(path.clone()).map_err(|error| {
+                    let error_code = leading_error_code(&error).map(str::to_owned);
                     ctx.record_support_diagnostic(BSL_LOG, "failed", json!({ "connect": error }));
+                    ctx.push_usb_connection_event(
+                        "bsl_connect_failed",
+                        "bsl-usb-04b4:1004".to_owned(),
+                        0x04b4,
+                        0x1004,
+                        None,
+                        Some("BSL USB status handshake failed".to_owned()),
+                        error_code,
+                        Some(error.clone()),
+                    );
+                    super::bsl_setup::record_connect_failure(ctx, Some(&path), &error);
                     ServiceError::machine(error)
                 })?;
             apply_active_profile(ctx, &mut session);
@@ -2929,6 +2941,18 @@ fn connect_from_candidate(
 
 /// What a BSL connection notes for a bug report goes under this name.
 pub(crate) const BSL_LOG: &str = "beambench::bsl";
+
+/// Extract a leading `[code]` tag from a structured backend error message.
+fn leading_error_code(message: &str) -> Option<&str> {
+    let rest = message.trim_start().strip_prefix('[')?;
+    let end = rest.find(']')?;
+    let code = &rest[..end];
+    (!code.is_empty()
+        && code
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+    .then_some(code)
+}
 
 /// What the active profile tells a connection: whether it has lens maps
 /// for jobs, and whether its owner said it is another laser.

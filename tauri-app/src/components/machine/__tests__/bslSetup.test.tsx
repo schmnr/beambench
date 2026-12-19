@@ -569,3 +569,50 @@ it('warns and disables Save when manual X and Y alignment exceeds 2 mm total tra
   expect(screen.getByRole('alert').textContent).toMatch(/2 mm/);
   expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it('shows Windows capture escalation when a BSL board read fails on Windows', async () => {
+  const onOnboard = vi.fn();
+  const originalPlatform = navigator.platform;
+  const originalUserAgent = navigator.userAgent;
+  Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true });
+  Object.defineProperty(navigator, 'userAgent', { value: 'Windows NT 10.0', configurable: true });
+  try {
+    vi.mocked(machineService.discoverBslSetup).mockResolvedValue({ ...nothing, board_read_supported: true });
+    vi.mocked(machineService.readBslFromBoard).mockRejectedValue(
+      new Error('[bsl_setup_receive_timeout] timed out'),
+    );
+    galvoSetup.mockResolvedValue({ fingerprint: null, shape: null, findings: ['step: reading'], outcome: 'failed: timeout' });
+    render(<BslSetup onClose={onClose} onOnboard={onOnboard} presetName="ACMER PM" />);
+    const notice = await screen.findByTestId('bsl-setup-escalation');
+    expect(notice.textContent).toMatch(/record your manufacturer's software on Windows/i);
+    fireEvent.click(screen.getByTestId('bsl-setup-open-capture'));
+    expect(onOnboard).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: 'Send laser details' })).toBeTruthy();
+  } finally {
+    Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true });
+    Object.defineProperty(navigator, 'userAgent', { value: originalUserAgent, configurable: true });
+  }
+});
+
+it('states upfront that Windows is required for recording when a BSL board read fails on macOS', async () => {
+  const onOnboard = vi.fn();
+  const originalPlatform = navigator.platform;
+  const originalUserAgent = navigator.userAgent;
+  Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true });
+  Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Mac OS X 14_0)', configurable: true });
+  try {
+    vi.mocked(machineService.discoverBslSetup).mockResolvedValue({ ...nothing, board_read_supported: true });
+    vi.mocked(machineService.readBslFromBoard).mockRejectedValue(
+      new Error('[bsl_unexpected_reply] wrong_length'),
+    );
+    galvoSetup.mockResolvedValue({ fingerprint: null, shape: null, findings: ['step: reading'], outcome: 'failed: wrong_length' });
+    render(<BslSetup onClose={onClose} onOnboard={onOnboard} presetName="ACMER PM" />);
+    const notice = await screen.findByTestId('bsl-setup-escalation');
+    expect(notice.textContent).toMatch(/requires a Windows PC once/i);
+    expect(screen.queryByTestId('bsl-setup-open-capture')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Send laser details' })).toBeTruthy();
+  } finally {
+    Object.defineProperty(navigator, 'platform', { value: originalPlatform, configurable: true });
+    Object.defineProperty(navigator, 'userAgent', { value: originalUserAgent, configurable: true });
+  }
+});

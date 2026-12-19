@@ -592,6 +592,28 @@ fn keep_record(ctx: &ServiceContext, record: GalvoSetupRecord) {
     }
 }
 
+/// Keep a scrubbed BSL connection handshake failure for quick onboarding reports.
+/// Never carries identifying USB bus/port topology or configuration contents.
+pub(crate) fn record_connect_failure(ctx: &ServiceContext, selected: Option<&str>, error: &str) {
+    let mut findings = vec!["step: connecting to the laser".to_owned()];
+    let mut board = selected_board(selected);
+    if let Some(identity) = &mut board {
+        identity.device_version = None;
+        findings.insert(0, identity.summary_line_without_location());
+    }
+    name_board(board_name(board.as_ref()).as_ref(), &mut findings, None);
+    let scrubbed = super::onboarding::scrub_text(error);
+    keep_record(
+        ctx,
+        GalvoSetupRecord {
+            fingerprint: None,
+            shape: None,
+            findings,
+            outcome: format!("failed: {scrubbed}"),
+        },
+    );
+}
+
 /// Check a read draft and keep what was found for a bug report, whether or
 /// not it could be read.
 fn record_read(
@@ -603,7 +625,7 @@ fn record_read(
     let mut board = selected_board(selected);
     if let Some(identity) = &mut board {
         identity.device_version = None;
-        let summary = [identity.summary_line()];
+        let summary = [identity.summary_line_without_location()];
         match &mut read {
             Ok(d) => d.findings.extend(summary),
             Err(e) => *e = board_read::with_findings(e.clone(), &summary),
