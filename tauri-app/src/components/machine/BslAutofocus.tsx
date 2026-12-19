@@ -22,7 +22,7 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
   canCenter?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const [pending, setPending] = useState<'focus' | 'save' | 'center' | null>(null);
+  const [pending, setPending] = useState<'focus' | 'save' | 'center' | 'confirm' | null>(null);
   const [result, setResult] = useState<Result>(null);
   const [saveResult, setSaveResult] = useState<Result>(null);
   const [referenceError, setReferenceError] = useState('');
@@ -58,6 +58,27 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
   const name = (source: { id: string; name?: string }) => source.name || source.id;
   const saved = (id: string) => focusCalibration(reference, id) === 'ready';
 
+  const needsConfirmation = reference?.confirm_controller;
+  const blocked = !!needsConfirmation || !!reference?.controller_mismatch;
+
+  async function confirmController() {
+    if (!ready || pending || !needsConfirmation) return;
+    onBusy?.(true);
+    setPending('confirm');
+    setSaveResult(null);
+    setResult(null);
+    try {
+      const now = await machineService.confirmBslFocusController(needsConfirmation);
+      saves.current += 1;
+      setReference(now);
+    } catch (e) {
+      setResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
+    } finally {
+      onBusy?.(false);
+      setPending(null);
+    }
+  }
+
   async function center() {
     if (!canCenter || !ready || pending) return;
     onBusy?.(true);
@@ -76,7 +97,7 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
   }
 
   async function focus(source: { id: string; name?: string }) {
-    if (!ready || pending || !saved(source.id)) return;
+    if (!ready || pending || blocked || !saved(source.id)) return;
     onBusy?.(true);
     setPending('focus');
     setSaveResult(null);
@@ -137,10 +158,18 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
       <p className="text-bb-warning-fg">{t('panels.machine.camera.focus_none_saved')}{' '}
         {sources.filter(source => !saved(source.id)).map(name).join(', ')}
       </p>}
+    {needsConfirmation && <>
+      <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_confirm_help')}</p>
+      <Button wrap className="w-full" disabled={!ready || pending !== null} onClick={() => void confirmController()}>
+        {t('panels.machine.camera.focus_confirm')}
+      </Button>
+    </>}
+    {reference?.controller_mismatch &&
+      <p role="alert" className="text-bb-warning-fg">{t('panels.machine.camera.focus_other_laser')}</p>}
     <p className="text-bb-text-muted">{label}</p>
     <div className="flex flex-wrap gap-1.5">
       {sources.map(source => <Button key={source.id} tone="tint" fill wrap
-        disabled={!ready || pending !== null || !saved(source.id)}
+        disabled={!ready || pending !== null || blocked || !saved(source.id)}
         aria-label={`${label} · ${name(source)}`}
         title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}
         icon={<Focus size={14} aria-hidden />} onClick={() => void focus(source)}>
@@ -150,7 +179,7 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
     <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
       {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
     </p>
-    <details className="group space-y-1.5" open={open || noneSaved}
+    <details className="group space-y-1.5" open={open || noneSaved || blocked}
       onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className={BSL_SUMMARY}>
         <ChevronRight size={12} aria-hidden className={BSL_SUMMARY_CARET} />

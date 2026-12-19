@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-- Keep saved BSL autofocus positions working after moving a single galvo laser
-  to another USB port, and align autofocus height-table lookup with the Focus
-  card readiness check.
+## 0.2.59
 
-## 0.2.58
-
+- Recognize a saved G3 controller by its USB serial number when available.
+  If an older focus reference only records a USB port and the port changes,
+  confirm the same laser and camera before using the saved positions.
+  Confirmation does not move the lift. Autofocus can also use the matching
+  height table imported during setup if the camera's copy is missing.
 - Restore camera alignment, calibration and BSL autofocus references after
   switching cameras or moving to another USB port. The Camera panel and Device
   Settings both keep older settings on file when more than one camera or saved

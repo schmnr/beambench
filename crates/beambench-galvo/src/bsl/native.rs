@@ -1068,11 +1068,11 @@ mod windows_driver {
 }
 
 pub use usb::{
-    begin_session, center_mirrors_session, end_session, fiber_shutdown_pending, move_lift_session,
-    poll_session, preview_live_outline_session, preview_outline_session, read_axes,
-    read_board_files, read_port_levels, read_session_cover, read_session_ports, read_status,
-    run_job_session, run_pause_check_once, run_wait_once, run_wait_session, set_work_light,
-    step_lift_session, stop_session,
+    begin_identified_session, begin_session, center_mirrors_session, end_session,
+    fiber_shutdown_pending, move_lift_session, poll_session, preview_live_outline_session,
+    preview_outline_session, read_axes, read_board_files, read_port_levels, read_session_cover,
+    read_session_ports, read_status, run_job_session, run_pause_check_once, run_wait_once,
+    run_wait_session, set_work_light, step_lift_session, stop_session,
 };
 
 mod usb {
@@ -1639,6 +1639,11 @@ mod usb {
 
     /// Open the controller on `port` and keep it for the desktop connection.
     pub fn begin_session(port: &str) -> Result<BoardStatus, String> {
+        begin_identified_session(port).map(|(board, _)| board)
+    }
+
+    /// Capture the identity from the same USB handle as the status reply.
+    pub fn begin_identified_session(port: &str) -> Result<(BoardStatus, String), String> {
         let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
         let mut controller = lock().ok_or(BUSY)?;
         if controller.is_some() {
@@ -1647,8 +1652,9 @@ mod usb {
         let mut session = Session::open(Some(port))?;
         let board = session.exchange(status_with)?;
         *SESSION_PORT.lock().unwrap_or_else(|e| e.into_inner()) = Some(session.port.clone());
+        let identity = session.fingerprint.clone();
         *controller = Some(session);
-        Ok(board)
+        Ok((board, identity))
     }
 
     pub fn end_session() {

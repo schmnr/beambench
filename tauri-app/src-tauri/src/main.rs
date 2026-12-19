@@ -662,6 +662,7 @@ fn main() {
             commands::machine::autofocus_bsl,
             commands::machine::save_bsl_focus,
             commands::machine::bsl_focus_reference,
+            commands::machine::confirm_bsl_focus_controller,
             commands::machine::align_bsl_camera,
             commands::machine::rehearse_bsl_frame,
             commands::machine::center_bsl_mirrors,

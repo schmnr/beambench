@@ -4,7 +4,7 @@ import { BslAutofocus } from '../BslAutofocus';
 import { machineService } from '../../../services/machineService';
 
 vi.mock('../../../services/machineService', () => ({
-  machineService: { centerBslMirrors: vi.fn(), autofocusBsl: vi.fn(), saveBslFocus: vi.fn(), bslFocusReference: vi.fn() },
+  machineService: { centerBslMirrors: vi.fn(), autofocusBsl: vi.fn(), saveBslFocus: vi.fn(), confirmBslFocusController: vi.fn(), bslFocusReference: vi.fn() },
 }));
 beforeEach(() => { vi.mocked(machineService.bslFocusReference).mockResolvedValue({ height_table: true, sources: ['fiber', 'diode'] }); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -120,4 +120,28 @@ it('reports a failed center request without claiming focus', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Center mirrors' }));
   expect((await screen.findByRole('alert')).textContent).toBe('Centering interrupted');
   expect(machineService.centerBslMirrors).toHaveBeenCalledTimes(1);
+});
+
+it('requires a separate confirmation for a moved controller and never starts motion on confirmation', async () => {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({ height_table: true, sources: ['fiber', 'diode'], confirm_controller: 'connection' });
+  vi.mocked(machineService.confirmBslFocusController).mockResolvedValue({ height_table: true, sources: ['fiber', 'diode'] });
+  render(<BslAutofocus sources={both} ready />);
+  const confirm = await screen.findByRole('button', { name: 'Confirm same laser' });
+  expect(autofocusButton('Fiber').disabled).toBe(true);
+  expect(autofocusButton('Blue diode').disabled).toBe(true);
+  fireEvent.click(confirm);
+  await waitFor(() => expect(autofocusButton('Fiber').disabled).toBe(false));
+  expect(autofocusButton('Blue diode').disabled).toBe(false);
+  expect(machineService.confirmBslFocusController).toHaveBeenCalledExactlyOnceWith('connection');
+  expect(machineService.autofocusBsl).not.toHaveBeenCalled();
+  expect(machineService.centerBslMirrors).not.toHaveBeenCalled();
+  expect(machineService.saveBslFocus).not.toHaveBeenCalled();
+});
+
+it('does not offer confirmation or movement on a different controller', async () => {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({ height_table: true, sources: ['fiber'], controller_mismatch: true });
+  render(<BslAutofocus sources={both} ready />);
+  await screen.findByText(/belong to another laser/);
+  expect(screen.queryByRole('button', { name: 'Confirm same laser' })).toBeNull();
+  expect(autofocusButton('Fiber').disabled).toBe(true);
 });

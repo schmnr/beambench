@@ -456,6 +456,21 @@ pub async fn align_bsl_camera(
         .map_err(String::from)
 }
 
+/// Confirm the saved focus data belongs to this laser without moving it.
+#[tauri::command]
+pub async fn confirm_bsl_focus_controller(
+    svc: State<'_, Arc<ServiceContext>>,
+    key: String,
+) -> Result<discovery::FocusReferenceStatus, String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::confirm_bsl_focus_controller(&svc, &key)
+    })
+    .await
+    .map_err(|e| format!("Confirming the focus controller failed: {e}"))?
+    .map_err(String::from)
+}
+
 /// Which sources of the active laser have a saved focus position.
 #[tauri::command]
 pub async fn bsl_focus_reference(

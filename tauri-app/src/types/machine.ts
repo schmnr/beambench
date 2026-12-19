@@ -434,6 +434,8 @@ export interface BslFocusReference {
   /** Beam Bench has this laser's height table. */
   height_table: boolean;
   sources: string[];
+  confirm_controller?: string;
+  controller_mismatch?: boolean;
 }
 
 /** One source's lens settings in a draft. Only whether it has a lens map is read here. */

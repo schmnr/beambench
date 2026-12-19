@@ -55,6 +55,7 @@ const localMachineCommands = new Set([
   'autofocus_bsl',
   'save_bsl_focus',
   'bsl_focus_reference',
+  'confirm_bsl_focus_controller',
   'align_bsl_camera',
   'center_bsl_mirrors',
   'preview_bsl_frame',

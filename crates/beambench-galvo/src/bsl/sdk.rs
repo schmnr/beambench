@@ -123,12 +123,22 @@ pub fn read_cover_at(port_path: Option<&str>) -> Result<CoverReading, String> {
 /// Owns the USB session for the lifetime of a desktop connection.
 pub struct BoardConnection {
     open: bool,
+    fingerprint: String,
 }
 
 impl BoardConnection {
     pub fn open(port: &str) -> Result<(Self, BoardStatus), String> {
-        let board = super::native::begin_session(port)?;
-        Ok((Self { open: true }, board))
+        let (board, fingerprint) = super::native::begin_identified_session(port)?;
+        Ok((
+            Self {
+                open: true,
+                fingerprint,
+            },
+            board,
+        ))
+    }
+    pub fn controller_fingerprint(&self) -> &str {
+        &self.fingerprint
     }
     pub fn close(&mut self) -> Result<(), String> {
         if std::mem::take(&mut self.open) {

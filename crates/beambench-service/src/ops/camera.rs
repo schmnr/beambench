@@ -130,7 +130,7 @@ fn lock_err(name: &str, e: impl std::fmt::Display) -> ServiceError {
     ServiceError::internal(format!("Failed to lock {name}: {e}"))
 }
 
-pub(super) fn current_devices(ctx: &ServiceContext) -> ServiceResult<Vec<CameraDeviceInfo>> {
+pub(crate) fn current_devices(ctx: &ServiceContext) -> ServiceResult<Vec<CameraDeviceInfo>> {
     let override_guard = ctx
         .camera_devices_override
         .lock()

@@ -1,6 +1,6 @@
 pub use crate::bsl_runtime::autofocus::{
     FocusReferenceStatus, FocusRequest, FocusResult, autofocus_bsl, bsl_focus_reference,
-    complete_focus_frame as complete_bsl_focus_frame, save_bsl_focus,
+    complete_focus_frame as complete_bsl_focus_frame, confirm_bsl_focus_controller, save_bsl_focus,
 };
 pub use crate::bsl_runtime::camera_align::align_bsl_camera;
 pub use crate::bsl_runtime::cover::{

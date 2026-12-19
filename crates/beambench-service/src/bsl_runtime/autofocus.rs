@@ -154,6 +154,10 @@ fn await_frame<T>(
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Calibration {
     controller_port: String,
+    // Legacy files had only a port. The native identity uses the USB serial
+    // when present and a port-specific fallback otherwise.
+    #[serde(default)]
+    controller_fingerprint: Option<String>,
     table_sha256: String,
     height_increases_up: bool,
     /// The row of the plain blue spot at focus, for each source that has one.
@@ -184,6 +188,9 @@ pub struct FocusReferenceStatus {
     /// Beam Bench has this laser's height table.
     pub height_table: bool,
     pub sources: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub confirm_controller: Option<String>,
+    pub controller_mismatch: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -409,32 +416,61 @@ fn checked_table(bytes: Vec<u8>) -> ServiceResult<String> {
     Ok(table)
 }
 
-fn connected_bsl_board_count() -> Result<usize, ()> {
-    let boards = beambench_galvo::usb_identity::list_galvo_usb_identities().map_err(|_| ())?;
-    Ok(boards.into_iter().filter(|b| b.is_bsl_board()).count())
+#[derive(PartialEq, Debug)]
+enum ControllerMatch {
+    Same,
+    Confirm,
+    Different,
 }
 
-fn check_controller_port(
-    expected_port: Option<&str>,
-    current_port: &str,
-    connected_bsl_boards: impl FnOnce() -> Result<usize, ()>,
+impl Calibration {
+    fn controller(&self, port: &str, fingerprint: &str) -> ControllerMatch {
+        if self.controller_port.trim().is_empty()
+            || port.trim().is_empty()
+            || fingerprint.is_empty()
+        {
+            return ControllerMatch::Different;
+        }
+        if let Some(saved) = &self.controller_fingerprint {
+            if saved == fingerprint {
+                return ControllerMatch::Same;
+            }
+            // Only a port-derived identity can be rebound by the owner.
+            if *saved
+                != format!(
+                    "{:x}",
+                    Sha256::digest(format!("usb port {}", self.controller_port))
+                )
+            {
+                return ControllerMatch::Different;
+            }
+        }
+        if self.controller_port == port && self.controller_fingerprint.is_none() {
+            ControllerMatch::Same
+        } else {
+            ControllerMatch::Confirm
+        }
+    }
+}
+
+fn require_single_controller(port: &str) -> ServiceResult<()> {
+    let boards = beambench_galvo::usb_identity::list_galvo_usb_identities()
+        .map_err(ServiceError::machine)?;
+    single_controller(port, &boards)
+}
+
+fn single_controller(
+    port: &str,
+    boards: &[beambench_galvo::usb_identity::GalvoUsbIdentity],
 ) -> ServiceResult<()> {
-    let Some(expected) = expected_port.filter(|port| !port.is_empty()) else {
-        return Ok(());
-    };
-    if expected == current_port {
-        return Ok(());
+    let mut bsl = boards.iter().filter(|board| board.is_bsl_board());
+    if bsl.next().is_some_and(|board| board.port_path() == port) && bsl.next().is_none() {
+        Ok(())
+    } else {
+        Err(ServiceError::invalid_state(
+            "Connect only the original laser before confirming its focus positions.",
+        ))
     }
-    // Moving the same laser to another USB port or hub changes its OS port path.
-    // Allow autofocus when only this one BSL laser is connected, while still
-    // refusing if multiple BSL boards are attached (or enumeration fails) so one
-    // machine's saved focus position is never applied to a different laser.
-    if matches!(connected_bsl_boards(), Ok(1)) {
-        return Ok(());
-    }
-    Err(ServiceError::invalid_state(
-        "The saved focus position belongs to a galvo laser on another USB port. Connect only one laser or save the focus position again.",
-    ))
 }
 
 /// The idle laser, held for one focus run. Stop and disconnect end the run.
@@ -452,12 +488,12 @@ struct Run<'a> {
 }
 
 impl<'a> Run<'a> {
-    /// Take the connected laser while it is idle. `expected_port` is the port a
-    /// saved focus reference belongs to.
+    /// Take the connected laser while it is idle. Check the actual controller
+    /// before any centering or lift movement.
     fn claim(
         ctx: &'a ServiceContext,
         setup: &'a Setup,
-        expected_port: Option<&str>,
+        expected: Option<&Calibration>,
         generation: u64,
         epoch: u64,
     ) -> ServiceResult<Self> {
@@ -499,8 +535,19 @@ impl<'a> Run<'a> {
                 "The laser must be ready and idle to measure focus.",
             ));
         }
-        check_controller_port(expected_port, &board.port_path, connected_bsl_board_count)?;
         let (_, cover) = board.cover_preflight(&setup.profile)?;
+        if let Some(saved) = expected {
+            if saved.controller(&board.port_path, cover.controller_fingerprint())
+                != ControllerMatch::Same
+            {
+                return Err(ServiceError::invalid_state(
+                    "The saved focus position is not linked to this controller. Check the Focus card.",
+                ));
+            }
+            if saved.controller_port != board.port_path {
+                require_single_controller(&board.port_path)?;
+            }
+        }
         board.board = None;
         board.cover_trial = None;
         board.previous_inputs = None;
@@ -647,13 +694,7 @@ pub fn autofocus_bsl(
             )
         })?;
     let target = bsl_height::lookup_height(&table, row).map_err(ServiceError::invalid_input)?;
-    let run = Run::claim(
-        ctx,
-        &setup,
-        Some(&config.controller_port),
-        generation,
-        epoch,
-    )?;
+    let run = Run::claim(ctx, &setup, Some(&config), generation, epoch)?;
     let sampled = Cell::new(None);
     let compact_locked = Cell::new(false);
     let mut last_frame = None;
@@ -752,9 +793,154 @@ pub fn bsl_focus_reference(ctx: &ServiceContext) -> ServiceResult<FocusReference
             serde_json::from_slice(&std::fs::read(&files.reference).ok()?).ok()?;
         (saved.table_sha256 == format!("{:x}", Sha256::digest(bytes))).then_some(saved)
     });
-    Ok(FocusReferenceStatus {
+    let mut status = FocusReferenceStatus {
         height_table: table.is_some(),
-        sources: saved.map(|saved| saved.sources()).unwrap_or_default(),
+        sources: saved.as_ref().map(Calibration::sources).unwrap_or_default(),
+        confirm_controller: None,
+        controller_mismatch: false,
+    };
+    if let Some(saved) = saved
+        && !status.sources.is_empty()
+        && let Some(MachineSessionHandle::Bsl(board)) = ctx
+            .session
+            .lock()
+            .map_err(|_| ServiceError::busy("Laser busy."))?
+            .as_ref()
+        && let Some(connection) = &board.connection
+    {
+        let fingerprint = connection.controller_fingerprint();
+        match saved.controller(&board.port_path, fingerprint) {
+            ControllerMatch::Same => {}
+            ControllerMatch::Different => status.controller_mismatch = true,
+            ControllerMatch::Confirm => {
+                status.confirm_controller = Some(confirmation_key(
+                    &profile,
+                    ctx.session_epoch.load(Ordering::Acquire),
+                    &board.port_path,
+                    fingerprint,
+                    &saved,
+                )?);
+            }
+        }
+    }
+    Ok(status)
+}
+
+/// Bind the user's confirmation to what the Focus card actually showed.
+fn confirmation_key(
+    profile: &MachineProfile,
+    epoch: u64,
+    port: &str,
+    fingerprint: &str,
+    saved: &Calibration,
+) -> ServiceResult<String> {
+    let bytes = serde_json::to_vec(&(
+        profile.id,
+        &profile.selected_camera_id,
+        epoch,
+        port,
+        fingerprint,
+        saved,
+    ))
+    .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
+/// Reconnect a port-only reference. This changes metadata only, never
+/// centering the mirrors, acquiring frames or issuing a lift command.
+pub fn confirm_bsl_focus_controller(
+    ctx: &ServiceContext,
+    key: &str,
+) -> ServiceResult<FocusReferenceStatus> {
+    let changed = || {
+        ServiceError::invalid_state(
+            "The laser or saved focus position changed. Reopen the Focus card.",
+        )
+    };
+    let profile = active_profile(ctx)?;
+    let devices = crate::ops::camera::current_devices(ctx)?;
+    let mut factory = devices
+        .iter()
+        .filter(|d| d.available && d.display_name == FACTORY_CAMERA);
+    if !factory
+        .next()
+        .is_some_and(|d| Some(&d.camera_id) == profile.selected_camera_id.as_ref())
+        || factory.next().is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "Connect only the original laser's factory camera.",
+        ));
+    }
+    let files = files(&profile)?;
+    let boards = beambench_galvo::usb_identity::list_galvo_usb_identities()
+        .map_err(ServiceError::machine)?;
+    let job = ctx.job.try_lock().map_err(|_| changed())?;
+    let guard = ctx.session.try_lock().map_err(|_| changed())?;
+    let Some(MachineSessionHandle::Bsl(board)) = guard.as_ref() else {
+        return Err(changed());
+    };
+    if job.is_some()
+        || board.state().0 != SessionState::Ready
+        || board.wait.is_some()
+        || board.marking_started
+        || board.other_machine
+        || !board.lens_maps
+        || profile != active_profile(ctx)?
+    {
+        return Err(changed());
+    }
+    let fingerprint = board
+        .connection
+        .as_ref()
+        .ok_or_else(changed)?
+        .controller_fingerprint();
+    single_controller(&board.port_path, &boards)?;
+    bind_confirmed_reference(
+        &profile,
+        &files,
+        ctx.session_epoch.load(Ordering::Acquire),
+        &board.port_path,
+        fingerprint,
+        key,
+    )
+}
+
+fn bind_confirmed_reference(
+    profile: &MachineProfile,
+    files: &Files,
+    epoch: u64,
+    port: &str,
+    fingerprint: &str,
+    key: &str,
+) -> ServiceResult<FocusReferenceStatus> {
+    let changed =
+        || ServiceError::invalid_state("The saved focus position changed. Reopen the Focus card.");
+    let mut saved: Calibration =
+        serde_json::from_slice(&std::fs::read(&files.reference).map_err(|_| changed())?)
+            .map_err(|_| changed())?;
+    let bytes = height_table(
+        crate::ops::bsl_setup::height_table_path(profile.id).ok(),
+        files,
+    )
+    .ok_or_else(changed)?;
+    if saved.table_sha256 != format!("{:x}", Sha256::digest(&bytes))
+        || saved.controller(port, fingerprint) != ControllerMatch::Confirm
+        || confirmation_key(profile, epoch, port, fingerprint, &saved)? != key
+    {
+        return Err(changed());
+    }
+    checked_table(bytes)?;
+    port.clone_into(&mut saved.controller_port);
+    saved.controller_fingerprint = Some(fingerprint.to_owned());
+    let text =
+        serde_json::to_string_pretty(&saved).map_err(|e| ServiceError::internal(e.to_string()))?;
+    crate::persist::write_json_atomic(&files.reference, &text)
+        .map_err(ServiceError::persistence)?;
+    Ok(FocusReferenceStatus {
+        height_table: true,
+        sources: saved.sources(),
+        confirm_controller: None,
+        controller_mismatch: false,
     })
 }
 
@@ -821,14 +1007,19 @@ fn agree(samples: &[FocusSample]) -> Result<FocusSample, String> {
 fn merged(
     saved: Option<Calibration>,
     port: &str,
+    fingerprint: &str,
     table_sha256: String,
     source: &str,
     (row, pilots): FocusSample,
 ) -> Calibration {
     let mut calibration = saved
-        .filter(|saved| saved.table_sha256 == table_sha256)
+        .filter(|saved| {
+            saved.table_sha256 == table_sha256
+                && saved.controller(port, fingerprint) == ControllerMatch::Same
+        })
         .unwrap_or(Calibration {
             controller_port: String::new(),
+            controller_fingerprint: None,
             table_sha256,
             // Autofocus checks the direction with its first, small step.
             height_increases_up: true,
@@ -836,6 +1027,7 @@ fn merged(
             compact_pilots: BTreeMap::new(),
         });
     port.clone_into(&mut calibration.controller_port);
+    calibration.controller_fingerprint = Some(fingerprint.to_owned());
     calibration.source_rows_px.remove(source);
     calibration.compact_pilots.remove(source);
     if let Some(row) = row {
@@ -896,7 +1088,14 @@ pub fn save_bsl_focus(
     let saved = std::fs::read(&files.reference)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let calibration = merged(saved, &run.port, table_sha256, source, sample);
+    let calibration = merged(
+        saved,
+        &run.port,
+        run.cover.controller_fingerprint(),
+        table_sha256,
+        source,
+        sample,
+    );
     let persistence = |e: std::io::Error| {
         ServiceError::persistence(format!("Saving the focus position failed: {e}"))
     };
@@ -918,6 +1117,8 @@ pub fn save_bsl_focus(
     Ok(FocusReferenceStatus {
         height_table: true,
         sources: calibration.sources(),
+        confirm_controller: None,
+        controller_mismatch: false,
     })
 }
 
@@ -1109,12 +1310,20 @@ mod tests {
 
     #[test]
     fn saving_one_source_keeps_the_other_and_replaces_its_own() {
-        let first = merged(None, "port a", "table".into(), "fiber", (Some(900.), None));
+        let first = merged(
+            None,
+            "port a",
+            "id a",
+            "table".into(),
+            "fiber",
+            (Some(900.), None),
+        );
         assert_eq!(first.sources(), ["fiber"]);
         assert!(first.height_increases_up);
         let both = merged(
             Some(first.clone()),
             "port b",
+            "id a",
             "table".into(),
             "diode",
             (None, Some(pilots(898.))),
@@ -1126,6 +1335,7 @@ mod tests {
         let again = merged(
             Some(both.clone()),
             "port b",
+            "id a",
             "table".into(),
             "fiber",
             (None, Some(pilots(897.))),
@@ -1137,6 +1347,7 @@ mod tests {
         let other = merged(
             Some(both),
             "port b",
+            "id a",
             "new table".into(),
             "fiber",
             (Some(1.), None),
@@ -1349,30 +1560,101 @@ mod tests {
     }
 
     #[test]
-    fn saved_focus_survives_usb_port_move_for_single_laser_but_refuses_multiple_boards() {
-        // Exact port match succeeds without enumerating USB boards.
-        check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.4.2.2.3", || {
-            panic!("exact port match should not enumerate USB boards")
-        })
-        .unwrap();
-
-        // Moving the only connected BSL laser to another USB port/hub is allowed.
-        check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.1.4.2.2.3", || Ok(1)).unwrap();
-
-        // When multiple BSL lasers are connected simultaneously, a port mismatch is refused.
-        let multi_err = check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.1.4.2.2.3", || Ok(2))
-            .expect_err("multiple connected BSL lasers must refuse mismatched port");
-        assert!(
-            multi_err.to_string().contains("another USB port"),
-            "{multi_err}"
+    fn autofocus_requires_the_saved_laser_even_if_only_one_board_is_attached() {
+        use ControllerMatch::*;
+        let mut saved = merged(
+            None,
+            "port a",
+            "id a",
+            "table".into(),
+            "fiber",
+            (Some(900.), None),
         );
-
-        // Enumeration failure or zero detected boards fails closed on a port mismatch.
-        assert!(
-            check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.1.4.2.2.3", || Err(())).is_err()
+        assert_eq!(saved.controller("port b", "id a"), Same);
+        assert_eq!(saved.controller("port b", "id b"), Different);
+        assert_eq!(saved.controller("port a", "id b"), Different);
+        let other = merged(
+            Some(saved.clone()),
+            "port b",
+            "id b",
+            "table".into(),
+            "diode",
+            (Some(901.), None),
         );
-        assert!(
-            check_controller_port(Some("00 / 1.4.2.2.3"), "00 / 1.1.4.2.2.3", || Ok(0)).is_err()
+        assert_eq!(other.sources(), ["diode"]);
+        saved.controller_fingerprint = None;
+        assert_eq!(saved.controller("port a", "id a"), Same);
+        assert_eq!(saved.controller("port b", "id b"), Confirm);
+        let other = merged(
+            Some(saved.clone()),
+            "port b",
+            "id b",
+            "table".into(),
+            "diode",
+            (Some(901.), None),
+        );
+        assert_eq!(other.sources(), ["diode"]);
+        let fallback = format!("{:x}", Sha256::digest("usb port port a"));
+        saved.controller_fingerprint = Some(fallback.clone());
+        assert_eq!(saved.controller("port a", &fallback), Same);
+        assert_eq!(saved.controller("port b", "id b"), Confirm);
+        saved.controller_port.clear();
+        assert_eq!(saved.controller("port b", "id b"), Different);
+    }
+
+    #[test]
+    fn confirmation_requires_exactly_one_controller_at_the_connected_port() {
+        use beambench_galvo::usb_identity::{GalvoUsbBoardHint, GalvoUsbIdentity};
+        let board = GalvoUsbIdentity {
+            vendor_id: 0x04b4,
+            product_id: 0x1004,
+            usb_version: None,
+            device_version: None,
+            hint: GalvoUsbBoardHint::Bsl,
+            manufacturer: None,
+            product: None,
+            device_class: 0,
+            device_subclass: 0,
+            device_protocol: 0,
+            interfaces: vec![],
+            bus_id: "00".into(),
+            port_numbers: vec![1, 2],
+            driver: None,
+        };
+        let port = board.port_path();
+        assert!(single_controller(&port, &[]).is_err());
+        assert!(single_controller("00 / 2", std::slice::from_ref(&board)).is_err());
+        assert!(single_controller(&port, std::slice::from_ref(&board)).is_ok());
+        let mut other = board.clone();
+        other.port_numbers = vec![2];
+        assert!(single_controller(&port, &[board, other]).is_err());
+    }
+
+    #[test]
+    fn confirmation_is_specific_to_the_connection_and_reference() {
+        let profile = MachineProfile::default();
+        let mut saved = merged(
+            None,
+            "old",
+            "id",
+            "table".into(),
+            "fiber",
+            (Some(900.), None),
+        );
+        saved.controller_fingerprint = None;
+        let key = confirmation_key(&profile, 1, "new", "id", &saved).unwrap();
+        assert_ne!(
+            key,
+            confirmation_key(&profile, 2, "new", "id", &saved).unwrap()
+        );
+        assert_ne!(
+            key,
+            confirmation_key(&profile, 1, "new", "other", &saved).unwrap()
+        );
+        saved.source_rows_px.insert("fiber".into(), 910.);
+        assert_ne!(
+            key,
+            confirmation_key(&profile, 1, "new", "id", &saved).unwrap()
         );
     }
 
