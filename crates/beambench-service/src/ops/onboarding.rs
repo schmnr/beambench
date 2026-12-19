@@ -1116,16 +1116,15 @@ pub fn remember_galvo_laser(
     // entry that would emit duplicate support notifications. Subsequent named
     // saves or follow-up reports still match or create the right named entry.
     let existing = persist::load_onboarding_lasers();
-    let named_matches = existing
+    let exact_named_matches = existing
         .iter()
         .filter(|laser| {
             laser.fingerprint.key == BSL_BOARD_KEY
                 && !laser.brand_and_model.trim().is_empty()
-                && signature_of(&laser.fingerprint)
-                    .is_some_and(|old| old == signature || signatures_agree(old, &signature))
+                && signature_of(&laser.fingerprint) == Some(signature.as_str())
         })
         .count();
-    if named_matches >= 2 {
+    if exact_named_matches >= 2 {
         return Ok(RememberedLaser {
             id: Uuid::new_v4().to_string(),
             fingerprint,
@@ -1184,20 +1183,44 @@ pub fn name_galvo_laser(_ctx: &ServiceContext, signature: &str, name: &str) -> S
 
     // 3. Another named laser already holds this signature (e.g. PM 30W vs PM 50W):
     // leave the existing laser and its report history untouched, and create a
-    // clean remembered entry for this newly saved laser.
-    let template = lasers
+    // clean remembered entry for this newly saved laser. If `signature` has no
+    // board name and multiple distinct boards agree with it, preserve the
+    // unknown board identity rather than inheriting the first board's name.
+    let exact_template = lasers
         .iter()
         .find(|laser| {
             laser.fingerprint.key == BSL_BOARD_KEY
                 && signature_of(&laser.fingerprint) == Some(signature)
         })
-        .or_else(|| lasers.iter().find(|laser| matches_sig(laser)))
         .cloned();
-    let Some(template) = template else {
-        return Ok(());
+    let (template, ambiguous_board) = if let Some(template) = exact_template {
+        (template, false)
+    } else {
+        let agreeing: Vec<&RememberedLaser> =
+            lasers.iter().filter(|laser| matches_sig(laser)).collect();
+        let Some(first) = agreeing.first().copied() else {
+            return Ok(());
+        };
+        let distinct_boards: std::collections::BTreeSet<&str> = agreeing
+            .iter()
+            .filter_map(|laser| signature_of(&laser.fingerprint))
+            .filter_map(split_board)
+            .map(|(board, _)| board)
+            .filter(|board| *board != "-")
+            .collect();
+        (
+            first.clone(),
+            board_unknown(signature) && distinct_boards.len() > 1,
+        )
     };
     let mut fingerprint = template.fingerprint;
-    if fingerprint
+    let mut galvo_shape = template.galvo_shape;
+    if ambiguous_board {
+        fingerprint.reply_signature = Some(signature.to_owned());
+        if let Some(shape) = galvo_shape.as_mut() {
+            shape.board_name = None;
+        }
+    } else if fingerprint
         .reply_signature
         .as_deref()
         .is_none_or(board_unknown)
@@ -1216,7 +1239,7 @@ pub fn name_galvo_laser(_ctx: &ServiceContext, signature: &str, name: &str) -> S
         wave_done: 0,
         recordings_sent: Vec::new(),
         steps_passed: Vec::new(),
-        galvo_shape: template.galvo_shape,
+        galvo_shape,
         galvo_facts_seen: Vec::new(),
     });
     persist::save_onboarding_lasers(&lasers).map_err(ServiceError::persistence)
@@ -4515,5 +4538,62 @@ mod tests {
         assert!(lasers.iter().any(|l| l.id == pm50.id
             && l.brand_and_model == "ACMER PM 50W"
             && l.last_report_id.as_deref() == Some("r-pm50")));
+    }
+
+    #[test]
+    fn third_controller_without_board_name_preserves_unknown_board_identity_when_two_boards_share_files()
+     {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(Default::default());
+
+        // Two different controllers sharing the same settings files but distinct board names.
+        let shape_a = galvo_shape(Some("ACMER"));
+        let shape_b = galvo_shape(Some("OTHER"));
+        remember_galvo_laser(&ctx, &shape_a).unwrap();
+        name_galvo_laser(&ctx, &shape_a.signature(), "Laser A").unwrap();
+        remember_galvo_laser(&ctx, &shape_b).unwrap();
+        name_galvo_laser(&ctx, &shape_b.signature(), "Laser B").unwrap();
+
+        // A third controller supplies no board name (board=-) with the same settings files.
+        let shape_unknown = galvo_shape(None);
+        remember_galvo_laser(&ctx, &shape_unknown).unwrap();
+        name_galvo_laser(&ctx, &shape_unknown.signature(), "Laser C").unwrap();
+
+        let lasers = list_remembered_lasers(&ctx).unwrap();
+        assert_eq!(lasers.len(), 3);
+        let laser_c = lasers
+            .iter()
+            .find(|l| l.brand_and_model == "Laser C")
+            .expect("Laser C must be remembered");
+        assert_eq!(
+            laser_c.fingerprint.reply_signature.as_deref(),
+            Some(shape_unknown.signature().as_str())
+        );
+        assert_eq!(
+            laser_c
+                .galvo_shape
+                .as_ref()
+                .and_then(|s| s.board_name.as_deref()),
+            None
+        );
+
+        // Even calling name_galvo_laser directly with board=- must preserve unknown board identity.
+        name_galvo_laser(&ctx, &shape_unknown.signature(), "Laser D").unwrap();
+        let lasers = list_remembered_lasers(&ctx).unwrap();
+        let laser_d = lasers
+            .iter()
+            .find(|l| l.brand_and_model == "Laser D")
+            .expect("Laser D must be remembered");
+        assert_eq!(
+            laser_d.fingerprint.reply_signature.as_deref(),
+            Some(shape_unknown.signature().as_str())
+        );
+        assert_eq!(
+            laser_d
+                .galvo_shape
+                .as_ref()
+                .and_then(|s| s.board_name.as_deref()),
+            None
+        );
     }
 }
