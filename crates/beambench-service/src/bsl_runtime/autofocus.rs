@@ -166,6 +166,10 @@ struct Calibration {
     /// The overlapping pilots at focus, for each source that has them.
     #[serde(default)]
     compact_pilots: BTreeMap<String, bsl_height::compact::CompactReference>,
+    /// Capture backend for an explicitly paired source. Never reuse a row
+    /// measured with a different camera pipeline.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    paired_sources: BTreeMap<String, String>,
 }
 
 impl Calibration {
@@ -212,6 +216,7 @@ struct Setup {
     axis: u8,
     half_mm: i32,
     camera: String,
+    #[cfg(not(windows))]
     /// The window takes the images, as on macOS.
     window_camera: bool,
     files: Files,
@@ -408,6 +413,7 @@ fn setup(ctx: &ServiceContext, source: &str, profile: MachineProfile) -> Service
         axis,
         half_mm,
         camera,
+        #[cfg(not(windows))]
         window_camera,
         files,
     })
@@ -477,6 +483,69 @@ fn single_controller(
     }
 }
 
+#[cfg(windows)]
+type FrameReply = (
+    PilotFrame,
+    mpsc::SyncSender<Result<image::RgbImage, String>>,
+);
+#[derive(Clone, Copy)]
+enum PilotFrame {
+    Normal,
+    RedOnly,
+    Both,
+}
+
+// This worker never owns the laser. The run drops the only request sender
+// on exit, including cancellation. No unsolicited frame is ever queued.
+#[cfg(windows)]
+fn focus_worker(id: String, paired: bool) -> mpsc::Sender<FrameReply> {
+    let (requests, rx) = mpsc::channel::<FrameReply>();
+    std::thread::spawn(move || {
+        let Ok(first) = rx.recv() else { return };
+        let mut camera = match beambench_camera::FocusCamera::open(&id) {
+            Ok(camera) => camera,
+            Err(error) => {
+                let _ = first.1.send(Err(error));
+                return;
+            }
+        };
+        let mut reply = first;
+        loop {
+            let frame = match (paired, reply.0) {
+                (false, PilotFrame::Normal) => camera.read_after_settle(),
+                (true, PilotFrame::RedOnly | PilotFrame::Both) => camera
+                    .set_pilot_exposure(matches!(reply.0, PilotFrame::RedOnly))
+                    .and_then(|_| camera.read_after_settle()),
+                _ => Err("Unexpected focus camera mode.".into()),
+            };
+            let failed = frame.is_err();
+            if reply.1.send(frame).is_err() || failed {
+                return;
+            }
+            // Keep draining frames while the lift moves. A request starts
+            // a new settling interval, never reusing the last frame.
+            loop {
+                match rx.try_recv() {
+                    Ok(next) => {
+                        reply = next;
+                        break;
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => return,
+                    Err(mpsc::TryRecvError::Empty) => {
+                        if let Err(error) = camera.discard() {
+                            if let Ok(next) = rx.recv() {
+                                let _ = next.1.send(Err(error));
+                            }
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    });
+    requests
+}
+
 /// The idle laser, held for one focus run. Stop and disconnect end the run.
 struct Run<'a> {
     cover: beambench_galvo::bsl::cover::DoorInput,
@@ -487,6 +556,8 @@ struct Run<'a> {
     epoch: u64,
     requests: mpsc::Receiver<()>,
     stopped: Cell<bool>,
+    #[cfg(windows)]
+    camera_worker: std::cell::OnceCell<mpsc::Sender<FrameReply>>,
     /// Dropping this gives the laser back.
     _release: mpsc::Sender<()>,
 }
@@ -573,6 +644,8 @@ impl<'a> Run<'a> {
             generation,
             requests,
             stopped: Cell::new(false),
+            #[cfg(windows)]
+            camera_worker: std::cell::OnceCell::new(),
             _release: release,
         };
         // Reserve the same controller through centering, capture and any lift
@@ -628,13 +701,100 @@ impl<'a> Run<'a> {
         Ok([reading.axes[0].position_word, reading.axes[1].position_word])
     }
 
+    fn prepare_pair(&self) -> ServiceResult<()> {
+        #[cfg(windows)]
+        {
+            self.camera_worker
+                .get_or_init(|| focus_worker(self.setup.camera.clone(), true));
+            self.still_frame(PilotFrame::Both)
+                .map_err(ServiceError::machine)?;
+        }
+        Ok(())
+    }
+
+    fn pilot_pair(
+        &self,
+        table: &str,
+        expected: Option<[u32; 2]>,
+        background: &mut Option<PilotBackground>,
+        trace: &FocusTrace,
+        started: Instant,
+    ) -> Result<(bsl_height::spot::FocusSpot, image::RgbImage, [u32; 2]), String> {
+        let axis = usize::from(self.setup.axis);
+        self.check()?;
+        let start = self.sample_axes()?;
+        if expected.is_some_and(|prev| prev != start) {
+            return Err("Position changed between pilot pairs.".into());
+        }
+        let initial = sdk::read_idle_ports_at(&self.port)?.output_mask;
+        if initial & 1 == 0 {
+            return Err("Blue pilot not active before focus capture.".into());
+        }
+        let reuse = background.as_ref().is_some_and(|(axes, mask, when, n, _)| {
+            *axes == start && *mask == initial && when.elapsed() < Duration::from_secs(4) && *n < 5
+        });
+        if !reuse {
+            let capture = (|| -> Result<_, String> {
+                let low = sdk::set_focus_pilot_at(&self.port, &self.cover, false)?;
+                trace.add(json!({"event":"pilot_off","outputs":low,"counter":start[axis]}));
+
+                let image = self.still_frame(PilotFrame::RedOnly)?;
+                let held = sdk::read_idle_ports_at(&self.port)?.output_mask;
+                trace.add(
+                    json!({"event":"red_frame","outputs":held,"ms":started.elapsed().as_millis()}),
+                );
+                if held != low {
+                    return Err("Pilot output changed before camera readout.".into());
+                }
+                Ok(image)
+            })();
+            // Put the observed pilot back even after a camera error. Never
+            // restore a different controller, a busy board or other bits.
+            let restored = sdk::set_focus_pilot_at(&self.port, &self.cover, true)?;
+            trace.add(json!({"event":"pilot_restored","outputs":restored}));
+            if restored != initial {
+                return Err("Outputs changed during pilot capture.".into());
+            }
+            let (off, a) = capture?;
+            *background = Some((a, initial, Instant::now(), 0, off));
+        }
+        let (a, _, _, uses, off) = background.as_mut().ok_or("Missing red pilot frame")?;
+        *uses += 1;
+        let a = *a;
+        if reuse {
+            trace.add(
+                json!({"event":"repeat_blue","counter":a[axis],"ms":started.elapsed().as_millis()}),
+            );
+        }
+        self.check()?;
+
+        let (on, b) = self.still_frame(PilotFrame::Both)?;
+        if start != a || a != b || sdk::read_idle_ports_at(&self.port)?.output_mask != initial {
+            return Err("Machine changed during pilot capture.".into());
+        }
+        let spot = bsl_height::difference::measure(table, off, &on)?;
+        Ok((spot, on, a))
+    }
+
     /// One fresh image, with the lift at the same rest position before and
     /// after it. Returns that position too.
-    fn still_frame(&self) -> Result<(image::RgbImage, [u32; 2]), String> {
+    fn still_frame(&self, _kind: PilotFrame) -> Result<(image::RgbImage, [u32; 2]), String> {
         self.check()?;
         let before = self
             .sample_axes()
             .map_err(|e| format!("Reading axes before the focus image: {e}"))?;
+        #[cfg(windows)]
+        let frame = {
+            let worker = self
+                .camera_worker
+                .get_or_init(|| focus_worker(self.setup.camera.clone(), false));
+            let (tx, rx) = mpsc::sync_channel(1);
+            worker
+                .send((_kind, tx))
+                .map_err(|_| "Focus camera stopped responding.")?;
+            await_frame(&rx, &|| self.cancelled())?
+        };
+        #[cfg(not(windows))]
         let frame = fresh_frame(
             self.ctx,
             &self.setup.camera,
@@ -653,7 +813,54 @@ impl<'a> Run<'a> {
     }
 }
 
+// Cache only the red background at one unchanged position, for at most
+// five fresh combined frames. Calibration always captures independent pairs.
+type PilotBackground = ([u32; 2], u32, Instant, u8, image::RgbImage);
+
+fn paired_backend(setup: &Setup, source: &str) -> ServiceResult<&'static str> {
+    let fiber = setup.profile.galvo.as_ref().is_some_and(|g| {
+        !g.other_bsl_machine
+            && !g.cover_check_disabled
+            && g.sources
+                .iter()
+                .any(|s| s.id == source && s.kind == beambench_core::galvo::GalvoSourceKind::Fiber)
+    });
+    if !fiber || source != "fiber" || setup.axis != 1 || setup.half_mm.unsigned_abs() != 3200 {
+        return Err(ServiceError::invalid_state(
+            "Paired focus requires the calibrated G3 fiber profile with the cover check enabled.",
+        ));
+    }
+    match std::env::consts::OS {
+        "windows" => Ok("windows-mf-v1"),
+        "macos" => Ok("macos-window-v1"),
+        _ => Err(ServiceError::invalid_state(
+            "Paired focus is unavailable on this platform.",
+        )),
+    }
+}
+
 const NOTHING_SAVED: &str = "No focus position is saved for this laser yet. Focus it once, then use Save focus position on the Focus card.";
+
+// Collect opt-in numeric diagnostics in memory so
+// disk access never intervenes between a motion check and its command.
+#[derive(Default)]
+struct FocusTrace {
+    events: std::cell::RefCell<Vec<serde_json::Value>>,
+}
+
+impl FocusTrace {
+    fn add(&self, event: serde_json::Value) {
+        self.events.borrow_mut().push(event);
+    }
+
+    fn write(&self, dir: &Path) -> std::io::Result<()> {
+        let dir = dir.join("focus-traces");
+        std::fs::create_dir_all(&dir)?;
+        let file = std::fs::File::create_new(dir.join(format!("{}.json", Uuid::new_v4())))?;
+        serde_json::to_writer_pretty(file, &*self.events.borrow())?;
+        Ok(())
+    }
+}
 
 pub fn autofocus_bsl(
     ctx: &ServiceContext,
@@ -697,17 +904,44 @@ pub fn autofocus_bsl(
                 "No focus position is saved for this source. Focus it once, then use Save focus position on the Focus card.",
             )
         })?;
+    let paired = config.paired_sources.contains_key(source);
+    if let Some(backend) = config.paired_sources.get(source)
+        && (backend != paired_backend(&setup, source)? || compact.is_some() || spot_row.is_none())
+    {
+        return Err(ServiceError::invalid_state(
+            "Save paired focus again on this computer at a verified focus position.",
+        ));
+    }
     let target = bsl_height::lookup_height(&table, row).map_err(ServiceError::invalid_input)?;
     let run = Run::claim(ctx, &setup, Some(&config), generation, epoch)?;
+    if paired {
+        run.prepare_pair()?;
+    }
     let sampled = Cell::new(None);
     let compact_locked = Cell::new(false);
+    let trace = FocusTrace::default();
+    let started = Instant::now();
+    let axis = usize::from(setup.axis);
+    trace.add(json!({"event":"start","axis":axis,"target_mm":target,
+        "reference_row":row,"signed_half_mm_pulses":setup.half_mm,"tolerance_mm":setup.tolerance_mm}));
     let mut last_frame = None;
+    let mut background = None;
     let measure = || {
-        let (frame, axes) = run.still_frame()?;
-        if sampled.get().is_some_and(|previous| previous != axes) {
-            return Err("The lift moved between focus readings.".into());
+        if paired {
+            let (spot, on, a) =
+                run.pilot_pair(&table, sampled.get(), &mut background, &trace, started)?;
+            let height = spot.calibration.table_height_mm;
+            trace.add(json!({"event":"sample","ms":started.elapsed().as_millis(),"counter":a[axis],"absolute_blue_x":spot.image_x_px,"absolute_blue_row":spot.image_row_px,"height_mm":height,"error_mm":target-height}));
+            sampled.set(Some(a));
+            last_frame = Some(on);
+            return Ok(height);
         }
-        let (blue, pair) = focus_sample(&table, &frame)?;
+        let (frame, axes, (blue, pair)) = stationary_sample(&table, sampled.get(), || {
+            let (frame, counters) = run.still_frame(PilotFrame::Normal)?;
+            trace.add(json!({"event":"frame","ms":started.elapsed().as_millis(),
+                    "counter":counters[axis]}));
+            Ok((frame, counters))
+        })?;
         let height = match (compact, pair) {
             (Some(reference), Some(_)) => {
                 // This centroid has its own saved row and color direction.
@@ -728,6 +962,9 @@ pub fn autofocus_bsl(
             }
             _ => bsl_height::lookup_height(&table, blue.ok_or(bsl_height::spot::NO_SPOT)?)?,
         };
+        trace.add(json!({"event":"sample","ms":started.elapsed().as_millis(),
+            "counter":axes[axis],"blue_row":blue,"pair_row":pair.map(|p| p.row_px),
+            "using_pair":compact_locked.get(),"height_mm":height,"error_mm":target-height}));
         sampled.set(Some(axes));
         last_frame = Some(frame);
         Ok(height)
@@ -743,15 +980,49 @@ pub fn autofocus_bsl(
             -delta
         };
         let pulses = (signed * 2. * f64::from(setup.half_mm)).round() as i32;
-        sdk::step_lift_at(&run.port, setup.axis, pulses, &run.cover, &|| {
+        trace.add(json!({"event":"request","ms":started.elapsed().as_millis(),
+            "delta_mm":delta,"pulses":pulses}));
+        let confirmed = sdk::step_lift_at(&run.port, setup.axis, pulses, &run.cover, &|| {
             run.cancelled()
         })
         .map_err(|e| format!("Focus lift step ({pulses} pulses): {e}"))?;
+        trace.add(
+            json!({"event":"confirmation","ms":started.elapsed().as_millis(),
+            "counter":confirmed.axes[axis].position_word}),
+        );
+        // Require the next stationary capture to agree with the actual
+        // completion readback, including on the first frame after motion.
+        sampled.set(Some([
+            confirmed.axes[0].position_word,
+            confirmed.axes[1].position_word,
+        ]));
         Ok(())
     };
     let max_step_mm = (3200. / f64::from(setup.half_mm.unsigned_abs())).min(2.);
-    let height = converge(setup.tolerance_mm, target, max_step_mm, measure, adjust)
-        .map_err(ServiceError::machine)?;
+    let outcome = if paired {
+        crate::focus::converge_mode(
+            true,
+            setup.tolerance_mm,
+            target,
+            max_step_mm,
+            measure,
+            adjust,
+        )
+    } else {
+        converge(setup.tolerance_mm, target, max_step_mm, measure, adjust)
+    };
+    if let Err(reason) = &outcome {
+        trace.add(json!({"event":"error","reason":reason}));
+    }
+    trace.add(json!({"event":"finish","ms":started.elapsed().as_millis(),
+        "converged":outcome.is_ok(),"residual_mm":outcome.as_ref().ok().map(|h| h.residual_mm)}));
+    if std::env::var_os("BEAMBENCH_FOCUS_TRACE").is_some()
+        && let Some(dir) = crate::persist::data_dir()
+        && let Err(err) = trace.write(&dir)
+    {
+        eprintln!("Failed to write the local focus trace: {err}");
+    }
+    let height = outcome.map_err(ServiceError::machine)?;
     let mut report = FocusResult {
         moves: height.moves,
         travel_mm: height.travel_mm,
@@ -1000,6 +1271,33 @@ fn bind_confirmed_reference(
     ))
 }
 
+// A missed reflection can be transient. Permit one fresh exposure at
+// unchanged axis counters. Never retry conflicting spots or hardware errors.
+// This supplies only one reading to converge; its repeat checks still apply.
+fn stationary_sample(
+    table: &str,
+    previous: Option<[u32; 2]>,
+    mut capture: impl FnMut() -> Result<(image::RgbImage, [u32; 2]), String>,
+) -> Result<(image::RgbImage, [u32; 2], FocusSample), String> {
+    let (frame, axes) = capture()?;
+    if previous.is_some_and(|before| before != axes) {
+        return Err("The lift moved between focus readings.".into());
+    }
+    match focus_sample(table, &frame) {
+        Ok(sample) => Ok((frame, axes, sample)),
+        Err(e) if e == bsl_height::spot::NO_SPOT => {
+            drop(frame);
+            let (retry, after) = capture()?;
+            if after != axes {
+                return Err("The lift moved between focus readings.".into());
+            }
+            let sample = focus_sample(table, &retry)?;
+            Ok((retry, after, sample))
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// Read the same camera features for calibration and recall. A separate
 /// red pointer is not a height reference. When both detectors succeed they
 /// must describe the same spot, even if their centroids differ slightly.
@@ -1084,11 +1382,13 @@ fn merged(
             height_increases_up: true,
             source_rows_px: BTreeMap::new(),
             compact_pilots: BTreeMap::new(),
+            paired_sources: BTreeMap::new(),
         });
     port.clone_into(&mut calibration.controller_port);
     calibration.controller_fingerprint = Some(fingerprint.to_owned());
     calibration.source_rows_px.remove(source);
     calibration.compact_pilots.remove(source);
+    calibration.paired_sources.remove(source);
     if let Some(row) = row {
         calibration.source_rows_px.insert(source.to_owned(), row);
     }
@@ -1101,6 +1401,7 @@ fn merged(
 /// Save where the focus spot is now as the focus position of `source`. The
 /// lift does not move.
 pub fn save_bsl_focus(
+    paired: bool,
     ctx: &ServiceContext,
     source: &str,
     request: FocusRequest,
@@ -1121,11 +1422,31 @@ pub fn save_bsl_focus(
     })?;
     let table_sha256 = format!("{:x}", Sha256::digest(&bytes));
     let table = checked_table(bytes.clone())?;
+    let backend = paired.then(|| paired_backend(&setup, source)).transpose()?;
     let run = Run::claim(ctx, &setup, None, generation, epoch)?;
+    if paired {
+        run.prepare_pair()?;
+    }
     let mut samples = Vec::with_capacity(IMAGES);
     let mut rest = None;
     for _ in 0..IMAGES {
-        let (frame, axes) = run.still_frame().map_err(ServiceError::machine)?;
+        if paired {
+            let (spot, _, axes) = run
+                .pilot_pair(
+                    &table,
+                    rest,
+                    &mut None,
+                    &FocusTrace::default(),
+                    Instant::now(),
+                )
+                .map_err(ServiceError::machine)?;
+            rest = Some(axes);
+            samples.push((Some(spot.image_row_px), None));
+            continue;
+        }
+        let (frame, axes) = run
+            .still_frame(PilotFrame::Normal)
+            .map_err(ServiceError::machine)?;
         if *rest.get_or_insert(axes) != axes {
             return Err(ServiceError::machine(
                 "The lift moved while saving the focus position.",
@@ -1138,7 +1459,7 @@ pub fn save_bsl_focus(
     let saved = std::fs::read(&files.reference)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let calibration = merged(
+    let mut calibration = merged(
         saved,
         &run.port,
         run.cover.controller_fingerprint(),
@@ -1146,6 +1467,11 @@ pub fn save_bsl_focus(
         source,
         sample,
     );
+    if let Some(backend) = backend {
+        calibration
+            .paired_sources
+            .insert(source.to_owned(), backend.to_owned());
+    }
     let persistence = |e: std::io::Error| {
         ServiceError::persistence(format!("Saving the focus position failed: {e}"))
     };
@@ -1176,6 +1502,147 @@ mod tests {
     use super::*;
 
     #[test]
+    fn focus_paired_saved_method_is_per_source_and_replaced_with_ordinary_save() {
+        let mut saved = merged(
+            None,
+            "port",
+            "id",
+            "table".into(),
+            "fiber",
+            (Some(900.), None),
+        );
+        saved
+            .paired_sources
+            .insert("fiber".into(), "macos-window-v1".into());
+        let mut json = serde_json::to_value(&saved).unwrap();
+        let next = merged(
+            Some(serde_json::from_value(json.clone()).unwrap()),
+            "port",
+            "id",
+            "table".into(),
+            "diode",
+            (Some(800.), None),
+        );
+        assert_eq!(next.paired_sources["fiber"], "macos-window-v1");
+        let replaced = merged(
+            Some(next),
+            "port",
+            "id",
+            "table".into(),
+            "fiber",
+            (Some(901.), None),
+        );
+        assert!(replaced.paired_sources.is_empty());
+        json.as_object_mut().unwrap().remove("paired_sources");
+        assert!(
+            serde_json::from_value::<Calibration>(json)
+                .unwrap()
+                .paired_sources
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn diagnostic_focus_trace_keeps_runs_separate() {
+        let tmp = tempfile::tempdir().unwrap();
+        let trace = FocusTrace::default();
+        trace.add(json!({"event":"sample","counter":234,"blue_row":1009.36}));
+        trace.add(json!({"event":"finish","converged":false}));
+        trace.write(tmp.path()).unwrap();
+        trace.write(tmp.path()).unwrap();
+        let files = std::fs::read_dir(tmp.path().join("focus-traces"))
+            .unwrap()
+            .collect::<Vec<_>>();
+        assert_eq!(files.len(), 2);
+        for f in files {
+            let events: Vec<serde_json::Value> =
+                serde_json::from_slice(&std::fs::read(f.unwrap().path()).unwrap()).unwrap();
+            assert_eq!(events, *trace.events.borrow());
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires an idle factory camera and a matching G3_FOCUS_TABLE"]
+    fn focus_camera_burst_without_controller() {
+        let id = std::env::var("G3_FOCUS_CAMERA").unwrap();
+        let table = std::fs::read_to_string(std::env::var("G3_FOCUS_TABLE").unwrap()).unwrap();
+        let worker = focus_worker(id, false);
+        let mut last = None;
+        for i in 0..5 {
+            let start = Instant::now();
+            let (tx, rx) = mpsc::sync_channel(1);
+            worker.send((PilotFrame::Normal, tx)).unwrap();
+            let frame = await_frame(&rx, &|| false).unwrap();
+            let elapsed = start.elapsed();
+            assert_eq!(frame.dimensions(), (3264, 2448));
+            assert!(last.as_ref() != Some(&frame), "repeated camera frame");
+            let sample = focus_sample(&table, &frame);
+            eprintln!("Focus sample {i} in {elapsed:?}: {sample:?}");
+            last = Some(frame);
+            if i == 1 {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        }
+        drop(worker);
+        std::thread::sleep(Duration::from_millis(500));
+    }
+
+    #[test]
+    fn stationary_retry_is_bounded_and_checks_movement_and_stop() {
+        let table = "[HCALIB]\nPointCount=2\nPoint0=1000,800,0\nPoint1=1000,1000,200";
+        let blank = || image::RgbImage::new(3264, 2448);
+        let mut n = 0;
+        let result = stationary_sample(table, None, || {
+            n += 1;
+            Ok((blank(), [0, 0]))
+        });
+        assert_eq!(result.unwrap_err(), bsl_height::spot::NO_SPOT);
+        assert_eq!(n, 2);
+        let mut pos = 0;
+        let result = stationary_sample(table, None, || {
+            pos += 1;
+            Ok((blank(), [0, pos]))
+        });
+        assert!(result.unwrap_err().contains("lift moved"));
+        let mut first = true;
+        let result = stationary_sample(table, None, || {
+            if std::mem::take(&mut first) {
+                Ok((blank(), [0, 0]))
+            } else {
+                Err(STOPPED.into())
+            }
+        });
+        assert_eq!(result.unwrap_err(), STOPPED);
+    }
+
+    #[test]
+    fn stationary_retry_accepts_one_clear_reading_after_a_miss() {
+        let table = "[HCALIB]\nPointCount=2\nPoint0=1000,800,0\nPoint1=1000,1000,200";
+        let mut n = 0;
+        let (_, _, sample) = stationary_sample(table, Some([2, 3]), || {
+            n += 1;
+            let mut img = image::RgbImage::new(3264, 2448);
+            if n == 2 {
+                for y in 892u32..=908 {
+                    for x in 992u32..=1008 {
+                        let core = x.abs_diff(1000) <= 3 && y.abs_diff(900) <= 3;
+                        img.put_pixel(
+                            x,
+                            y,
+                            image::Rgb(if core { [250; 3] } else { [20, 40, 230] }),
+                        );
+                    }
+                }
+            }
+            Ok((img, [2, 3]))
+        })
+        .unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(sample.0, Some(900.));
+    }
+
+    #[test]
     fn focus_preparation_requires_acknowledgement_and_honors_stop() {
         let ctx = ServiceContext::new();
         let profile = MachineProfile {
@@ -1193,6 +1660,7 @@ mod tests {
             axis: 1,
             half_mm: 3200,
             camera: String::new(),
+            #[cfg(not(windows))]
             window_camera: false,
             files: Files {
                 reference: PathBuf::new(),
@@ -1211,6 +1679,8 @@ mod tests {
             epoch: ctx.session_epoch.load(Ordering::Acquire),
             requests,
             stopped: Cell::new(false),
+            #[cfg(windows)]
+            camera_worker: std::cell::OnceCell::new(),
             _release: release,
         };
         let acked = run
@@ -1235,6 +1705,8 @@ mod tests {
                 epoch: ctx.session_epoch.load(Ordering::Acquire),
                 requests,
                 stopped: Cell::new(false),
+                #[cfg(windows)]
+                camera_worker: std::cell::OnceCell::new(),
                 _release: release,
             };
             assert!(
@@ -1336,7 +1808,7 @@ mod tests {
                 },
             )
             .unwrap();
-            assert_eq!(steps[0].abs(), 0.5);
+            assert_eq!(steps[0].abs(), 0.2);
             assert!(steps.iter().all(|s| s.abs() <= 2.0));
             assert!(report.residual_mm.abs() <= 0.25);
             assert_eq!(report.moves as usize, steps.len());

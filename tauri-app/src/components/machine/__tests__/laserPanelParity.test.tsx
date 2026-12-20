@@ -937,7 +937,7 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(within(bslShape).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['Box', 'Outline', 'Trace']);
     expect(within(bslShape).getByRole('radio', { name: 'Box' })).toHaveAttribute('aria-checked', 'true');
     for (const radio of within(bslShape).getAllByRole('radio')) expect(radio).not.toHaveAttribute('title');
-    const autofocus = within(focus).getByRole('button', { name: 'Autofocus · Fiber' });
+    const autofocus = within(focus).getByRole('button', { name: 'Autofocus' });
     expect(autofocus.className).toContain('bg-bb-accent/[0.14]');
     expect(autofocus.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
     expect(within(frameCard).getByRole('button', { name: 'Check job' })).toBeInTheDocument();

@@ -429,15 +429,18 @@ pub async fn autofocus_bsl(
 /// Save where the focus spot is now as one source's focus position.
 #[tauri::command]
 pub async fn save_bsl_focus(
+    paired: Option<bool>,
     svc: State<'_, Arc<ServiceContext>>,
     source: String,
 ) -> Result<discovery::FocusReferenceStatus, String> {
     let svc = Arc::clone(svc.inner());
     let request = discovery::FocusRequest::capture(&svc).map_err(String::from)?;
-    tauri::async_runtime::spawn_blocking(move || discovery::save_bsl_focus(&svc, &source, request))
-        .await
-        .map_err(|e| format!("Saving the focus position failed: {e}"))?
-        .map_err(String::from)
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::save_bsl_focus(paired.unwrap_or(false), &svc, &source, request)
+    })
+    .await
+    .map_err(|e| format!("Saving the focus position failed: {e}"))?
+    .map_err(String::from)
 }
 
 /// Place the laser's own camera picture on the bed by framing one outline and

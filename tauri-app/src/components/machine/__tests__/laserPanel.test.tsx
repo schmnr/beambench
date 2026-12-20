@@ -566,7 +566,7 @@ describe('LaserPanel', () => {
       const focus = screen.getByRole('region', { name: 'Focus' });
       expect(within(focus).getByRole('button', { name: 'Raise the lift' })).toBeTruthy();
       expect(within(focus).queryByRole('note')).toBeNull();
-      expect(within(focus).getByRole('button', { name: 'Autofocus · Fiber' })).toBeTruthy();
+      expect(within(focus).getByRole('button', { name: 'Autofocus' })).toBeTruthy();
     } finally {
       platform.mockRestore();
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);

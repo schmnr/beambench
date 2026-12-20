@@ -278,8 +278,8 @@ export const machineService = {
   },
 
   /** Save where the focus spot is now as one source's focus position. */
-  async saveBslFocus(source: string) {
-    return invoke<BslFocusReference>('save_bsl_focus', { source });
+  async saveBslFocus(source: string, paired = false) {
+    return invoke<BslFocusReference>('save_bsl_focus', { source, paired });
   },
 
   async confirmBslFocusController(key: string) {

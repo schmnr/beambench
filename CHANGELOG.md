@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Simplify the G3 Focus card to one Autofocus button. Focus position
+  contains calibration details and manual mirror recovery. Windows keeps
+  the camera open during a focus run. A missed spot gets one retry with
+  the lift stationary before autofocus stops.
+- Add experimental paired-image focus for G3 fiber on Windows and macOS.
+  Save a reference on each computer. The lift can group corrections
+  during long moves and uses a median of camera readings near focus.
+  Compare saved frames offline with `camera inspect-bsl-pair`.
+
 - Redesign the startup screen. It now says plainly that Craftgineer and
   PrintCutCarve pay for Beam Bench, plays a larger preview of each site, and
   shows DecoFill, StackLab and ReliefMaker among the Craftgineer tools.

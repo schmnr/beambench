@@ -127,6 +127,7 @@ fn has_blue_halo(img: &RgbImage, x0: u32, x1: u32, y0: u32, y1: u32) -> bool {
     let mut blue = 0;
     let mut halo_strength = 0.;
     let mut magenta = 0;
+    let mut colored = 0;
     let mut total = 0;
     for y in y0.saturating_sub(5)..=(y1 + 5).min(img.height() - 1) {
         for x in x0.saturating_sub(5)..=(x1 + 5).min(img.width() - 1) {
@@ -136,15 +137,23 @@ fn has_blue_halo(img: &RgbImage, x0: u32, x1: u32, y0: u32, y1: u32) -> bool {
             let [r, g, b] = img.get_pixel(x, y).0.map(i16::from);
             total += 1;
             halo_strength += f64::from((b - r.max(g)).max(0));
-            if b > 140 && b - r.max(g) > 55 {
+            let is_blue = b > 140 && b - r.max(g) > 55;
+            let is_magenta = b > 210 && r > 155 && b.min(r) - g > 65;
+            if is_blue || is_magenta {
+                colored += 1;
+            }
+            if is_blue {
                 blue += 1;
             }
-            if b > 210 && r > 155 && b.min(r) - g > 65 {
+            if is_magenta {
                 magenta += 1;
             }
         }
     }
-    if blue * 3 > total {
+    // Overlapping pilots can put the brightest blue outside the inner ring.
+    // A mixed ring must also have a localized outer fringe. Count each pixel once.
+    let mixed = total > 0 && magenta * 2 >= total && colored * 10 >= total * 9;
+    if !mixed && blue * 3 > total {
         // White glare on a blue workpiece also has blue neighbors. Require
         // the fringe to stand out against the surrounding material.
         let mut background_strength = 0.;
@@ -164,12 +173,16 @@ fn has_blue_halo(img: &RgbImage, x0: u32, x1: u32, y0: u32, y1: u32) -> bool {
         // Compare blue excess instead of counting blue pixels. A visible
         // spot can have a brighter blue fringe even on a dark blue card.
         const MIN_CONTRAST: f64 = 25.;
-        return halo_strength / f64::from(total)
-            >= background_strength / f64::from(background) + MIN_CONTRAST;
+        if halo_strength / f64::from(total)
+            >= background_strength / f64::from(background) + MIN_CONTRAST
+        {
+            return true;
+        }
+        return false;
     }
     // When the two pilots are close, the inner halo
     // becomes magenta but the blue pilot still produces a distinct outer fringe.
-    if total == 0 || magenta * 4 < total * 3 {
+    if total == 0 || (!mixed && magenta * 4 < total * 3) {
         return false;
     }
     let cx = (x0 + x1) / 2;
@@ -186,7 +199,29 @@ fn has_blue_halo(img: &RgbImage, x0: u32, x1: u32, y0: u32, y1: u32) -> bool {
             }
         }
     }
-    fringe >= 200
+    if fringe < 200 {
+        return false;
+    }
+    if mixed && (blue * 3 > total || magenta * 4 < total * 3) {
+        // A blue background must not serve as the fringe.
+        let mut outer = 0;
+        let mut count = 0;
+        for y in cy.saturating_sub(80)..=(cy + 80).min(img.height() - 1) {
+            for x in cx.saturating_sub(80)..=(cx + 80).min(img.width() - 1) {
+                let d = x.abs_diff(cx).pow(2) + y.abs_diff(cy).pow(2);
+                if !(65 * 65..=80 * 80).contains(&d) {
+                    continue;
+                }
+                count += 1;
+                let [r, g, b] = img.get_pixel(x, y).0.map(i16::from);
+                if b > 110 && b - r.max(g) > 50 {
+                    outer += 1;
+                }
+            }
+        }
+        return count > 0 && fringe * count > 9500 * outer + 200 * count;
+    }
+    true
 }
 
 #[cfg(test)]
@@ -201,6 +236,26 @@ mod tests {
                 let core = i.abs_diff(x) <= 3 && j.abs_diff(y) <= 3;
                 img.put_pixel(i, j, Rgb(if core { [250; 3] } else { halo }));
             }
+        }
+    }
+
+    #[test]
+    fn focus_mixed_halo_requires_local_blue_fringe() {
+        for background in [[0, 0, 0], [0, 0, 255]] {
+            let mut img = RgbImage::from_pixel(3264, 2448, Rgb(background));
+            paint(&mut img, 1000, 900, [240, 10, 250]);
+            for y in 892..=908 {
+                for x in 992..=996 {
+                    img.put_pixel(x, y, Rgb([0, 0, 240]));
+                }
+            }
+            assert!(locate_spot(TABLE, &img).is_err());
+            for y in 885..915 {
+                for x in 1034..1044 {
+                    img.put_pixel(x, y, Rgb([50, 45, 180]));
+                }
+            }
+            assert_eq!(locate_spot(TABLE, &img).is_ok(), background == [0, 0, 0]);
         }
     }
 

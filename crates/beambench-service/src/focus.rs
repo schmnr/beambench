@@ -45,6 +45,17 @@ pub(crate) fn converge(
     tolerance_mm: f64,
     target: f64,
     max_step_mm: f64,
+    measure: impl FnMut() -> Result<f64, String>,
+    adjust: impl FnMut(f64) -> Result<(), String>,
+) -> Result<HeightResult, String> {
+    converge_mode(false, tolerance_mm, target, max_step_mm, measure, adjust)
+}
+
+pub(crate) fn converge_mode(
+    absolute_blue: bool,
+    tolerance_mm: f64,
+    target: f64,
+    max_step_mm: f64,
     mut measure: impl FnMut() -> Result<f64, String>,
     mut adjust: impl FnMut(f64) -> Result<(), String>,
 ) -> Result<HeightResult, String> {
@@ -55,11 +66,35 @@ pub(crate) fn converge(
     {
         return Err("Invalid focus limits.".into());
     }
-    let mut error = target - measure()?;
+    // The G3 capture closure verifies the same lift counter on every pair.
+    // Use signed errors so readings on opposite sides keep their direction.
+    let mut read_error = || -> Result<f64, String> {
+        let first = target - measure()?;
+        if !absolute_blue || first.abs() > tolerance_mm + 0.15 {
+            return Ok(first);
+        }
+        let mut group = [first; 5];
+        for e in &mut group[1..] {
+            *e = target - measure()?;
+        }
+        if !group.iter().all(|e| e.is_finite()) {
+            return Err("Invalid focus measurement.".into());
+        }
+        group.sort_by(f64::total_cmp);
+        let mid = group[2];
+        if group[3] - group[1] > tolerance_mm.min(0.20)
+            || (mid.abs() <= tolerance_mm
+                && group.iter().filter(|e| e.abs() <= tolerance_mm).count() < 3)
+        {
+            return Err("Five stationary focus readings disagree.".into());
+        }
+        Ok(mid)
+    };
+    let mut error = read_error()?;
     // A single reflection must never initiate a lift movement. When
     // already within tolerance the final check below supplies this repeat.
     if error.abs() > tolerance_mm {
-        let check = target - measure()?;
+        let check = read_error()?;
         if !check.is_finite() || (error - check).abs() > tolerance_mm || check.abs() <= tolerance_mm
         {
             return Err(
@@ -71,12 +106,23 @@ pub(crate) fn converge(
     let initial = error;
     let mut travel = 0.;
     let mut moves = 0;
+    let mut response: f64 = 1.;
+    let mut signed_travel = 0.;
+    let mut reliable_checks = 0;
     loop {
         if !error.is_finite() {
             return Err("Invalid focus measurement.".into());
         }
+        if absolute_blue && error.abs() <= tolerance_mm {
+            // read_error already required a stationary five-frame majority.
+            return Ok(HeightResult {
+                moves,
+                travel_mm: travel,
+                residual_mm: error,
+            });
+        }
         if error.abs() <= tolerance_mm {
-            let check = target - measure()?;
+            let check = read_error()?;
             if check.abs() <= tolerance_mm {
                 return Ok(HeightResult {
                     moves,
@@ -86,27 +132,102 @@ pub(crate) fn converge(
             }
             return Err("The focus reading changed during final verification.".into());
         }
-        let limit = if moves == 0 {
-            max_step_mm.min(0.5)
+        // Table height and controller travel can have different local slopes.
+        // Probe twice before accelerating. A large response keeps the smaller
+        // step cap for this run. Never amplify a move or rescale feedback.
+        let limit = if absolute_blue {
+            // Keep the first check resolvable at long range. Taper near focus.
+            max_step_mm.min(if error.abs() >= 3. {
+                1.
+            } else if error.abs() >= 1. {
+                0.5
+            } else {
+                0.2
+            })
+        } else if moves < 2 || response > 1.8 {
+            max_step_mm.min(0.2)
         } else {
             max_step_mm
         };
-        let delta = error.clamp(-limit, limit);
-        if travel + delta.abs() > initial.abs() + 1.0 || moves >= 150 {
+        let step = (error / response).clamp(-limit, limit);
+        // Only group verified 1 mm controller steps. Never plan more than
+        // half the estimated remaining correction between camera checks.
+        let count = if absolute_blue
+            && reliable_checks >= 2
+            && step.abs() == 1.
+            && initial.signum() == step.signum()
+        {
+            ((error.abs() / response / 2.).floor() as u32).clamp(1, 3)
+        } else {
+            1
+        };
+        let delta = step * count as f64;
+        if travel + delta.abs() > initial.abs() + 1.0 || moves + count > 150 {
             return Err("The lift did not converge within the measured focus correction.".into());
         }
-        adjust(delta)?;
-        travel += delta.abs();
-        moves += 1;
-        let next = target - measure()?;
+        for _ in 0..count {
+            // adjust rechecks cancellation, cover and both axis counters.
+            adjust(step)?;
+            travel += step.abs();
+            moves += 1;
+        }
+        let mut next = read_error()?;
         let projected = |residual: f64| (error - residual) * delta.signum();
         let minimum = delta.abs() * 0.2;
         let maximum = delta.abs() * 1.8 + 0.2;
+        if absolute_blue {
+            signed_travel += delta;
+            // Check local direction and whole-run displacement. An outlier
+            // may be replaced only by two consistent readings without motion.
+            let valid = |v: f64| {
+                let total = (initial - v) * signed_travel.signum();
+                (minimum..=maximum).contains(&projected(v))
+                    && (signed_travel.abs() * 0.5..=signed_travel.abs() * 1.5 + 0.2)
+                        .contains(&total)
+            };
+            if valid(next)
+                && step.abs() == 1.
+                && (0.65..=1.35).contains(&(projected(next) / delta.abs()))
+            {
+                reliable_checks += 1;
+            } else {
+                reliable_checks = 0;
+            }
+            if !valid(next) {
+                let a = read_error()?;
+                let b = read_error()?;
+                if !valid(a) || !valid(b) || (a - b).abs() > tolerance_mm.min(0.15) {
+                    return Err(format!(
+                        "Unconfirmed lift feedback after {delta:.2} mm (errors {next:.2}, {a:.2}, {b:.2} mm)."
+                    ));
+                }
+                // A pair of out-of-band samples must never count as a final median.
+                next = if a.abs() > b.abs() { a } else { b };
+            }
+            response = ((initial - next) / signed_travel).clamp(1., 1.8);
+            error = next;
+            continue;
+        }
+        // A native frame varied by 0.043 table mm at a fixed G3 counter.
+        // For a marginal high reading require two independent in-range
+        // confirmations at the same counter. Never repeat the motion.
+        let raw = projected(next);
+        let band = tolerance_mm.min(0.05);
+        if raw > maximum && raw <= maximum + band {
+            let a = read_error()?;
+            let b = read_error()?;
+            if [a, b]
+                .iter()
+                .all(|&v| (minimum..=maximum).contains(&projected(v)) && (v - next).abs() <= band)
+            {
+                next = if projected(a) >= projected(b) { a } else { b };
+            }
+        }
         let observed = projected(next);
         // Near focus, a fraction of a camera pixel can mask a small lift step.
         // Verify at rest before deciding. Never issue another move on weak feedback.
         if (0.0..minimum).contains(&observed) && next.abs() <= tolerance_mm {
-            let check = target - measure()?;
+            let check = read_error()?;
             if check.abs() <= tolerance_mm && (0.0..=maximum).contains(&projected(check)) {
                 return Ok(HeightResult {
                     moves,
@@ -121,6 +242,8 @@ pub(crate) fn converge(
                 "Height feedback did not confirm a {delta:.2} mm lift step (focus error {error:.2} to {next:.2} mm)."
             ));
         }
+        // Only learn from steps that passed the original raw feedback checks.
+        response = response.max((observed / delta.abs()).min(2.8));
         error = next;
     }
 }
@@ -128,6 +251,255 @@ pub(crate) fn converge(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focus_fast_approach_checks_both_directions_and_stops_on_error() {
+        use std::cell::Cell;
+        for sign in [-1., 1.] {
+            let pos = Cell::new(10. * sign);
+            let mut checks = Vec::new();
+            let mut moves = 0;
+            let result = converge_mode(
+                true,
+                0.25,
+                0.,
+                1.,
+                || {
+                    checks.push(pos.get());
+                    Ok(pos.get())
+                },
+                |d| {
+                    assert!(d.abs() <= 1.);
+                    moves += 1;
+                    if moves == 7 {
+                        return Err("stop".into());
+                    }
+                    pos.set(pos.get() + d);
+                    Ok(())
+                },
+            );
+            assert_eq!(result.unwrap_err(), "stop");
+            assert_eq!(moves, 7);
+            assert_eq!(
+                checks,
+                [10. * sign, 10. * sign, 9. * sign, 8. * sign, 5. * sign]
+            );
+        }
+    }
+    #[test]
+    fn focus_fast_no_group_after_suspect_gain() {
+        let mut seq = [10., 10., 9., 8.5].into_iter();
+        let mut moves = 0;
+        let _ = converge_mode(
+            true,
+            0.25,
+            0.,
+            1.,
+            || seq.next().ok_or("done".into()),
+            |_| {
+                moves += 1;
+                Ok(())
+            },
+        );
+        assert_eq!(moves, 3);
+    }
+    #[test]
+    fn focus_absolute_five_signed_readings() {
+        for (samples, expected) in [
+            ([0.196, 0.304, 0.18, 0.21, 0.38], Some(-0.21)),
+            ([-0.196, -0.304, -0.18, -0.21, -0.38], Some(0.21)),
+            ([-0.2, 0.35, -0.35, 0.36, 0.01], None),
+            ([0.1, 0.1, 0.1, 0.1, f64::NAN], None),
+        ] {
+            let mut values = samples.into_iter();
+            let r = converge_mode(
+                true,
+                0.25,
+                0.,
+                1.,
+                || Ok(values.next().unwrap()),
+                |_| panic!(),
+            );
+            assert_eq!(r.ok().map(|r| r.residual_mm), expected);
+            assert!(values.next().is_none());
+        }
+    }
+    #[test]
+    fn focus_absolute_median_corrects_then_confirms() {
+        let mut values = [
+            0.37, 0.29, 0.196, 0.304, 0.31, 0.31, 0.29, 0.32, 0.31, 0.31, 0.16, 0.11, 0.09, 0.10,
+            0.32,
+        ]
+        .into_iter();
+        let mut moves = vec![];
+        let r = converge_mode(
+            true,
+            0.25,
+            0.,
+            1.,
+            || Ok(values.next().unwrap()),
+            |d| {
+                moves.push(d);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(moves, [-0.2]);
+        assert_eq!(r.residual_mm, -0.11);
+    }
+    #[test]
+    fn focus_absolute_long_probe_and_fine_approach() {
+        for start in [-12.760627, 12.760627, -3.95, 0.48] {
+            let h = std::cell::Cell::new(start);
+            let mut steps = Vec::new();
+            let r = converge_mode(
+                true,
+                0.25,
+                0.,
+                1.,
+                || Ok(h.get()),
+                |d| {
+                    steps.push(d);
+                    h.set(h.get() + d);
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert!(r.residual_mm.abs() <= 0.25);
+            assert_eq!(steps[0].abs(), if start.abs() >= 3. { 1. } else { 0.2 });
+        }
+    }
+    #[test]
+    fn focus_absolute_rechecks_without_moving() {
+        for (a, b, count) in [(11.70, 11.71, 2), (12.76, 12.77, 1), (11.70, 12.76, 1)] {
+            let mut seq = [12.68, 12.68, 12.76, a, b].into_iter();
+            let mut moves = 0;
+            let _ = converge_mode(
+                true,
+                0.25,
+                0.,
+                1.,
+                || seq.next().ok_or("End".into()),
+                |_| {
+                    moves += 1;
+                    Ok(())
+                },
+            );
+            assert_eq!(moves, count);
+        }
+        let mut moves = 0;
+        assert!(
+            converge_mode(
+                true,
+                0.25,
+                0.,
+                1.,
+                || Ok(12.),
+                |_| {
+                    moves += 1;
+                    Ok(())
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(moves, 1);
+    }
+    #[test]
+    fn focus_replay_borderline_response_needs_two_in_range_stationary_samples() {
+        // Last three samples of the failed G3 cycle, plus simulated repeats.
+        let prefix = [
+            106.159155, 106.138447, 105.916458, 105.756205, 104.733415, 103.749068, 101.741702,
+        ];
+        for (extra, expected) in [
+            ([101.755, 101.764], 6),
+            ([101.741, 101.741], 5),
+            ([101.755, 101.721], 5),
+            ([101.755, 102.700], 5),
+            ([f64::NAN, 101.755], 5),
+        ] {
+            let mut readings = prefix.into_iter().chain(extra);
+            let mut steps = Vec::new();
+            let err = converge(
+                0.25,
+                90.77803,
+                1.,
+                || readings.next().ok_or("End".into()),
+                |d| {
+                    steps.push(d);
+                    Ok(())
+                },
+            )
+            .unwrap_err();
+            assert_eq!(steps.len(), expected);
+            assert_eq!(&steps[..5], &[-0.2, -0.2, -1., -1., -1.]);
+            if expected == 5 {
+                assert!(err.contains("Height feedback"));
+            }
+        }
+    }
+
+    #[test]
+    fn g3_response_models_converge_without_scaling_the_reference() {
+        use std::cell::Cell;
+        for gain in [
+            1.,
+            1.24,
+            1.8,
+            2.46,
+            (104.18481569539858 - 102.9282608829576) / 0.5,
+        ] {
+            for start in [-13.406785, 12.15023, 0.26, -0.49, 2.44] {
+                let height = Cell::new(start);
+                let mut steps = Vec::new();
+                let result = converge(
+                    0.25,
+                    0.,
+                    1.,
+                    || Ok(height.get()),
+                    |delta| {
+                        steps.push(delta);
+                        height.set(height.get() + gain * delta);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+                assert!(result.residual_mm.abs() <= 0.25);
+                assert!(
+                    steps
+                        .iter()
+                        .all(|d| d.abs() <= if gain > 1.81 { 0.2 } else { 1. })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn g3_excess_feedback_ends_the_run_before_another_command() {
+        for (readings, expected) in [
+            (vec![2.44, 2.44, 1.21], vec![-0.2]),
+            (vec![14.28, 14.28, 13.78, 11.70], vec![-0.2, -0.2]),
+            (vec![-2.44, -2.44, -1.21], vec![0.2]),
+        ] {
+            let mut samples = readings.into_iter();
+            let mut steps = Vec::new();
+            let result = converge(
+                0.25,
+                0.,
+                1.,
+                || samples.next().ok_or("Unexpected extra reading".into()),
+                |delta| {
+                    steps.push(delta);
+                    Ok(())
+                },
+            );
+            assert!(
+                result
+                    .unwrap_err()
+                    .contains("Height feedback did not confirm")
+            );
+            assert_eq!(steps, expected);
+        }
+    }
 
     #[test]
     fn z_support_or_an_unrelated_board_cannot_enable_camera_focus() {

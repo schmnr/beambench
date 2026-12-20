@@ -1256,6 +1256,33 @@ pub fn capture_bsl_focus_image(camera_id: &str) -> Result<image::RgbImage, Strin
     }
     #[cfg(windows)]
     {
+        let mut camera = FocusCamera::open(camera_id)?;
+        camera.read_after_settle()
+    }
+}
+
+/// Kept on its capture thread for one focus operation. The stream is never
+/// shared between runs, profiles or controllers.
+#[cfg(windows)]
+pub struct FocusCamera(Camera, Option<i64>);
+#[cfg(windows)]
+impl Drop for FocusCamera {
+    fn drop(&mut self) {
+        use nokhwa::utils::{ControlValueSetter, KnownCameraControl};
+        if let Some(prev) = self.1.take()
+            && let Err(err) = self.0.set_camera_control(
+                KnownCameraControl::Exposure,
+                ControlValueSetter::Integer(prev),
+            )
+        {
+            tracing::warn!("Failed to restore camera exposure: {err}");
+        }
+    }
+}
+
+#[cfg(windows)]
+impl FocusCamera {
+    pub fn open(camera_id: &str) -> Result<Self, String> {
         use nokhwa::utils::{ApiBackend, CameraFormat, FrameFormat, Resolution};
         let info = native_camera_info_for_id(camera_id, true)?;
         if camera_display_name(&info.human_name()) != BSL_FOCUS_CAMERA {
@@ -1271,12 +1298,72 @@ pub fn capture_bsl_focus_image(camera_id: &str) -> Result<image::RgbImage, Strin
             Camera::with_backend(info.index().clone(), requested, ApiBackend::MediaFoundation)
                 .map_err(|error| format!("Cannot open the focus camera: {error}"))?;
         camera.open_stream().map_err(|e| e.to_string())?;
-        for _ in 0..7 {
+        Ok(Self(camera, None))
+    }
+
+    pub fn set_pilot_exposure(&mut self, red_only: bool) -> Result<(), String> {
+        use nokhwa::utils::{ControlValueSetter, KnownCameraControl, KnownCameraControlFlag};
+        let key = KnownCameraControl::Exposure;
+        let current = self
+            .0
+            .camera_control(key)
+            .map_err(|e| format!("Reading exposure: {e}"))?;
+        let ControlValueSetter::Integer(previous) = current.value() else {
+            return Err("Expected a manual exposure value.".into());
+        };
+        if !current.flag().contains(&KnownCameraControlFlag::Manual) {
+            return Err("The pilot camera is not in manual exposure mode.".into());
+        }
+        // Retain the pre-run value across every switch and restore it on drop.
+        self.1.get_or_insert(previous);
+        let exposure = if red_only { -4 } else { -7 };
+        self.0
+            .set_camera_control(key, ControlValueSetter::Integer(exposure))
+            .map_err(|e| format!("Short exposure: {e}"))?;
+        if self
+            .0
+            .camera_control(key)
+            .map_err(|e| e.to_string())?
+            .value()
+            != ControlValueSetter::Integer(exposure)
+        {
+            return Err("Camera did not confirm pilot exposure.".into());
+        }
+        Ok(())
+    }
+
+    pub fn discard(&mut self) -> Result<(), String> {
+        self.0.frame_raw().map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    /// Start measuring only after the service verified stationary axes.
+    /// Discard at least seven frames AND wait for live camera time to pass,
+    /// even if the driver returns several buffered frames immediately.
+    pub fn read_after_settle(&mut self) -> Result<image::RgbImage, String> {
+        use std::time::{Duration, Instant};
+        let camera = &mut self.0;
+        let start = Instant::now();
+        let first = camera
+            .frame()
+            .map_err(|e| e.to_string())?
+            .capture_timestamp();
+        for _ in 0..6 {
+            camera.frame_raw().map_err(|e| e.to_string())?;
+        }
+        let settle = Duration::from_millis(400);
+        while start.elapsed() < settle {
             camera.frame_raw().map_err(|e| e.to_string())?;
         }
         let frame = camera.frame().map_err(|e| e.to_string())?;
-        if frame.resolution() != mode.resolution()
-            || frame.source_frame_format() != FrameFormat::MJPEG
+        if let Some(initial) = first
+            && !frame
+                .capture_timestamp()
+                .is_some_and(|end| end.saturating_sub(initial) >= settle)
+        {
+            return Err("Focus camera did not deliver a fresh image.".into());
+        }
+        if frame.resolution() != nokhwa::utils::Resolution::new(BSL_FOCUS_SIZE.0, BSL_FOCUS_SIZE.1)
+            || frame.source_frame_format() != nokhwa::utils::FrameFormat::MJPEG
         {
             return Err("The camera did not provide the calibration mode.".into());
         }

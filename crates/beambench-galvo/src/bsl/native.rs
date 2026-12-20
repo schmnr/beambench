@@ -1072,7 +1072,7 @@ pub use usb::{
     fiber_shutdown_pending, move_lift_session, poll_session, preview_live_outline_session,
     preview_outline_session, read_axes, read_board_files, read_port_levels, read_session_cover,
     read_session_ports, read_status, run_job_session, run_pause_check_once, run_wait_once,
-    run_wait_session, set_work_light, step_lift_session, stop_session,
+    run_wait_session, set_focus_pilot, set_work_light, step_lift_session, stop_session,
 };
 
 mod usb {
@@ -1666,6 +1666,40 @@ mod usb {
     /// `None` while another read holds the connection.
     pub fn poll_session(port: &str) -> Result<Option<BoardStatus>, String> {
         in_session(port, status_with)
+    }
+
+    // Two independently observed G3 height measurements: AA22 bit zero
+    // only. Never select a source, fire, upload a list or change the lamp.
+    pub fn set_focus_pilot(
+        port: &str,
+        cover: &crate::bsl::cover::DoorInput,
+        enabled: bool,
+    ) -> Result<u32, String> {
+        let mut controller = wait_lock()?;
+        let mut link = held(&mut controller, port)?;
+        if link.fingerprint()? != cover.controller_fingerprint() {
+            return Err("G3 identity changed.".into());
+        }
+        let before = link.session.exchange(idle_ports_with)?;
+        if !cover.matches_input(before.input_mask) {
+            return Err("Cover is not closed.".into());
+        }
+        if !enabled && before.output_mask & 1 == 0 {
+            return Err("The focus pilot was already off.".into());
+        }
+        let wanted = (before.output_mask & !1) | u32::from(enabled);
+        if before.output_mask != wanted {
+            link.session
+                .exchange(|pipe| write_outputs_with(pipe, u32::from(enabled), 1))?;
+        }
+        let after = link.session.exchange(idle_ports_with)?;
+        if after.output_mask != wanted || !cover.matches_input(after.input_mask) {
+            return Err(format!(
+                "Pilot feedback mismatch: expected {wanted}, read {}.",
+                after.output_mask
+            ));
+        }
+        Ok(after.output_mask)
     }
 
     pub fn read_session_ports(port: &str) -> Result<PortLevels, String> {
@@ -2820,6 +2854,22 @@ mod tests {
         fn receive_list(&mut self) -> io::Result<Vec<u8>> {
             unreachable!("the work light uses the control pipe only")
         }
+    }
+
+    #[test]
+    fn focus_pilot_matches_height_only_usb_capture() {
+        assert_eq!(
+            output_request(0, 1),
+            [
+                254, 255, 0, 20, 128, 0, 170, 34, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 204
+            ]
+        );
+        assert_eq!(
+            output_request(1, 1),
+            [
+                254, 255, 0, 20, 128, 0, 170, 34, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 204
+            ]
+        );
     }
 
     #[test]

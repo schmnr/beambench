@@ -155,6 +155,14 @@ impl Drop for BoardConnection {
 }
 
 /// Bound to the active desktop connection. Both status reads must report idle.
+pub fn set_focus_pilot_at(
+    port: &str,
+    cover: &super::cover::DoorInput,
+    enabled: bool,
+) -> Result<u32, String> {
+    super::native::set_focus_pilot(port, cover, enabled)
+}
+
 pub fn read_idle_ports_at(port_path: &str) -> Result<PortLevels, String> {
     super::native::read_session_ports(port_path)
 }

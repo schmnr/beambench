@@ -690,6 +690,12 @@ enum MachineCmd {
 
 #[derive(Subcommand)]
 enum CameraCmd {
+    /// Measure a stationary pair. The result is a raw table value, not a movement request.
+    InspectBslPair {
+        calibration: PathBuf,
+        red_only: PathBuf,
+        combined: PathBuf,
+    },
     /// Inspect a saved hcalib.cfg offline. Values describe the calibration table.
     #[command(alias = "inspect-g3-height")]
     InspectBslHeight {
@@ -3077,6 +3083,25 @@ fn print_camera_doctor_summary(report: &Value) {
 
 fn handle_camera(cmd: CameraCmd, json: bool) -> Result<(), Box<dyn std::error::Error>> {
     match cmd {
+        CameraCmd::InspectBslPair {
+            calibration,
+            red_only,
+            combined,
+        } => {
+            let spot = beambench_service::ops::camera::bsl_height::inspect_difference(
+                &calibration,
+                &red_only,
+                &combined,
+            )?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&spot)?);
+            } else {
+                println!(
+                    "Isolated pilot ({:.3}, {:.3}) px. Raw table height {:.3} mm.",
+                    spot.image_x_px, spot.image_row_px, spot.calibration.table_height_mm
+                );
+            }
+        }
         CameraCmd::InspectBslHeight {
             calibration,
             row_px,

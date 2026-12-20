@@ -41,7 +41,9 @@ fn read_table(path: &Path) -> Result<String, String> {
 }
 
 pub(crate) mod compact;
+pub(crate) mod difference;
 pub(crate) mod spot;
+pub use difference::inspect_difference;
 pub use spot::inspect_spot;
 
 pub(crate) fn lookup_height(table: &str, row: f64) -> Result<f64, String> {
@@ -117,6 +119,13 @@ pub(crate) fn inspect_text(
     row_px: Option<f64>,
 ) -> Result<HeightTableInspection, String> {
     let points = parse_points(text)?;
+    inspect_points(&points, row_px)
+}
+
+fn inspect_points(
+    points: &[[f64; 3]],
+    row_px: Option<f64>,
+) -> Result<HeightTableInspection, String> {
     let n = points.len();
     let first = points[0];
     let last = points[n - 1];

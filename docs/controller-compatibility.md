@@ -535,7 +535,7 @@ from a Mac.
 Stopping an engraving can interrupt its final move back to the center.
 The blue positioning dot may then appear off to one side. Leave the saved
 focus positions unchanged. Once the reason for stopping has been resolved
-and the laser is idle, use **Laser → Focus → Center mirrors** with the cover
+and the laser is idle, use **Laser → Focus → Focus position → Center mirrors** with the cover
 closed. This sends one move to the center of the field without tracing an
 outline, moving the lift or resuming the job. The controller acknowledges
 the command but cannot verify the position of the dots. If the dots still
@@ -588,7 +588,7 @@ The imported distance alone cannot establish both sources’ camera positions.
    before using it again. Existing positions are retained.
 
 The Focus card has one **Autofocus** button. When the enabled artwork uses
-one source, the button names it and recalls its saved height. An entry with
+one source, the button recalls its saved height. An entry with
 no source set uses the first source in the laser profile. The same default
 applies before you add artwork. A missing save keeps the button disabled
 for that source.
@@ -598,8 +598,27 @@ diode runs first. Switching sources during a job does not trigger autofocus.
 If your material needs a different height for each source, run one source
 at a time and refocus between runs.
 
-Autofocus checks the camera reading twice before moving the lift and checks
-each correction with a fresh picture. If the camera cannot distinguish the
+For experimental paired-image focus on G3 fiber, import the machine settings
+and select the factory camera. Establish a known good fiber focus first.
+Leave the material and lift in place, close the cover and open **Focus position**.
+Choose **Save fiber focus with paired images (experimental)**. This records
+a local reference using the blue pilot off and on. The lift stays still
+while saving. Use **Autofocus** to recall it. Saving the ordinary fiber
+position again switches back to the standard method.
+
+Repeat the save on each computer. Windows controls exposure directly.
+macOS uses the app window's camera settings and paired capture still needs
+hardware verification there. This mode requires the G3 lift calibration,
+factory height table and enabled cover check. It can group up to three
+1 mm corrections between pictures after confirming lift response.
+Near focus it takes five readings and uses the median of at least three
+consistent detections.
+
+Standard autofocus checks the camera reading twice before moving the lift
+and checks each correction with a fresh picture. On Windows, one stream supplies fresh
+pictures for the run. After a missed spot, autofocus tries one more picture
+with the lift still. Movement or conflicting readings stop the run.
+If the camera cannot distinguish the
 spot, check that it falls on the material. Glare or a blue surface can hide it.
 Try a dark matte surface at the same height. Do not save a new position
 just to clear a detection error.
