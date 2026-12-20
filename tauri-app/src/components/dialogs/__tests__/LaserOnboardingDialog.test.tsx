@@ -253,6 +253,28 @@ describe('LaserOnboardingDialog', () => {
     expect(feedbackService.submitReport).not.toHaveBeenCalled();
   });
 
+  it('offers only the requested RAY5 wattage after continuing without a serial probe', async () => {
+    const setup = vi.fn();
+    const diff = { ...serialDiffTriage.diff, serial_ports: [{ port_name: 'COM1' }, { port_name: 'COM5' }] };
+    useOnboardingStore.setState({ step: 'found', triage: { ...serialDiffTriage, diff }, rawDiff: diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={setup} />);
+    fireEvent.click(screen.getByTestId('onboarding-skip-probe-btn'));
+    const presets = [5, 10, 20, 40].map(watts => ({
+      id: `longer_ray5_${watts}w`, name: `Longer RAY5 ${watts}W`,
+    }));
+    vi.mocked(invoke).mockResolvedValueOnce(presets);
+    const input = screen.getByTestId('onboarding-model-input');
+    fireEvent.change(input, { target: { value: 'Longer Ray 5 10 watt' } });
+    const matches = await screen.findAllByRole('button', { name: /Longer RAY5/ });
+    expect(matches).toHaveLength(1);
+    expect(matches[0].textContent).toContain('Longer RAY5 10W');
+    expect(setup).not.toHaveBeenCalled();
+    fireEvent.click(matches[0]);
+    expect(setup).toHaveBeenCalledExactlyOnceWith({ kind: 'preset', ...presets[1], galvo: false });
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+  });
+
   it('offers the base model before Pro variants on a missing preset report and its review', async () => {
     const setup = vi.fn();
     render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={setup} />);

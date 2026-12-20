@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Find machine presets when you spell out “watt” or “watts” in a search,
+  including model names with spaces such as “Ray 5 10 watts”.
 - Clear a failed held jog so the dial can be used again once the controller
   reports that it is idle.
 - Keep numeric jog steps at the selected distance even when you hold an arrow.

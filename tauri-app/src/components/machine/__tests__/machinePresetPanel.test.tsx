@@ -261,6 +261,11 @@ it('finds the requested MK3 wattage without applying a similar model', async () 
   expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
 });
 
+it.each(['S 16 watts', 'ACMER S 16W'])('keeps the wattage separate from the model number in %s', query => {
+  render(<MatchList query={query} presets={[preset('acmer_s1_6w', 'ACMER S1 6W')]} galvos={[]} search />);
+  expect(screen.queryByText('ACMER S1 6W')).toBeNull();
+});
+
 it('matches a bare wattage exactly without expanding it to larger or fractional values', async () => {
   vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue(
     [5, 50, 5.5, 2.5].map(watts => preset(String(watts), `Sample ${watts}W`)),
@@ -316,6 +321,8 @@ it.each([
   ['ACMER S1 3,5', 'ACMER S1 3.5W'],
   ['Genmitsu Kiosk 5W', 'Genmitsu Kiosk 5W'],
   ['Kiosk 2,5 W', 'Genmitsu Kiosk 2.5W'],
+  ['Kiosk 2.5 watts', 'Genmitsu Kiosk 2.5W'],
+  ['S 1 6watts', 'ACMER S1 6W'],
   ['NEJE Max 4 V2+', 'NEJE Max 4 V2+ Extended (720 x 1030 mm)'],
   ['ACMER S1 6W', 'ACMER S1 6W'],
   ['ELIDOR Z6 12W', 'ELIDOR Z6 12W'],

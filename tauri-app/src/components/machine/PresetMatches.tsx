@@ -54,7 +54,7 @@ function words(text: string): string[] {
       .toLowerCase()
       // Keep 2.5W distinct from 5W and V2+ distinct from V2.
       .replace(/(\d),(?=\d)/g, '$1.')
-      .replace(/(\d)\s+w\b/g, '$1w')
+      .replace(/(\d)\s*w(?:atts?)?\b/g, '$1w')
       .replace(/(\S)\+(?=\s|$)/g, '$1 plus ')
       .match(/\d+\.\d+w?\b|[\p{L}\p{N}]+/gu) ?? []
   );
@@ -72,9 +72,14 @@ function matchPresets(query: string, presets: Model[], galvos: Model[]) {
   const tokens = words(query);
   const key = tokens.join('');
   if (key.length < MIN_QUERY_LENGTH) return [];
+  const wattages = tokens.filter(token => /^\d+(?:\.\d+)?w$/.test(token));
   const matchesName = (name: string) => {
     const parts = words(name);
+    // Joining model tokens must not turn "S 16W" into "S1 6W".
+    if (wattages.some(watts => !parts.includes(watts))) return false;
     return (
+      // A spaced model number can also be entered without the brand.
+      parts.slice(1).join('') === key ||
       parts.some((_, i) => parts.slice(0, i + 1).join('') === key) ||
       tokens.every((token) => {
         if (/^\d+(?:\.\d+)?$/.test(token)) return parts.includes(token) || parts.includes(token + 'w');
