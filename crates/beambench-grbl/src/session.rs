@@ -24,7 +24,6 @@ const CONSOLE_LOG_CAPACITY: usize = 1000;
 /// Only a held dial gesture can request a successor to this short move.
 /// The controller must acknowledge it and then report a new idle position.
 struct HeldJogStep {
-    token: uuid::Uuid,
     sent: Instant,
     acknowledged_at: Option<u64>,
     rejected: Option<u8>,
@@ -54,6 +53,9 @@ pub struct GrblSession {
     machine_position_valid: bool,
     work_position_valid: bool,
     unanswered_status_since: Option<Instant>,
+    // The service must still identify the owner after a background poll
+    // invalidates the step (alarm, banner, or intervening motion).
+    held_owner: Option<uuid::Uuid>,
     held_step: Option<HeldJogStep>,
     homing_started_at: Option<Instant>,
     homing_acknowledged: bool,
@@ -85,6 +87,7 @@ impl GrblSession {
             machine_position_valid: false,
             work_position_valid: false,
             unanswered_status_since: None,
+            held_owner: None,
             held_step: None,
             homing_started_at: None,
             homing_acknowledged: false,
@@ -242,7 +245,7 @@ impl GrblSession {
         self.machine_position_valid = false;
         self.work_position_valid = false;
         self.unanswered_status_since = None;
-        self.held_step = None;
+        self.forget_held_jog();
         self.homing_started_at = None;
         self.homing_acknowledged = false;
         self.homing_state_observed = false;
@@ -559,7 +562,7 @@ impl GrblSession {
 
     /// Disconnect from the machine.
     pub fn disconnect(&mut self) -> Result<(), GrblError> {
-        self.held_step = None;
+        self.forget_held_jog();
         if self.transport.is_open() {
             let _ = self.transport.close();
         }
@@ -672,8 +675,8 @@ impl GrblSession {
     /// Mark the just-dispatched jog as one bounded step of a held press.
     pub fn track_held_step(&mut self) -> uuid::Uuid {
         let token = uuid::Uuid::new_v4();
+        self.held_owner = Some(token);
         self.held_step = Some(HeldJogStep {
-            token,
             sent: Instant::now(),
             acknowledged_at: None,
             rejected: None,
@@ -687,10 +690,24 @@ impl GrblSession {
         token
     }
 
+    pub fn held_jog_owner(&self) -> Option<uuid::Uuid> {
+        self.held_owner
+    }
+
+    /// End the gesture without claiming that physical motion has stopped.
+    pub fn forget_held_jog(&mut self) {
+        self.held_owner = None;
+        self.held_step = None;
+    }
+
     /// No timer here ever issues motion. The caller must still be holding
     /// the dial and supply the exact step token on this connection.
     pub fn held_step_complete(&mut self, token: uuid::Uuid) -> Result<bool, GrblError> {
-        let Some(step) = self.held_step.as_ref().filter(|step| step.token == token) else {
+        let Some(step) = self
+            .held_step
+            .as_ref()
+            .filter(|_| self.held_owner == Some(token))
+        else {
             return Err(GrblError::InvalidState {
                 action: "continue jogging",
                 state: "previous step cancelled or rejected".into(),
@@ -722,6 +739,7 @@ impl GrblSession {
 
     /// Cancel current jog.
     pub fn jog_cancel(&mut self) -> Result<(), GrblError> {
+        self.forget_held_jog();
         self.send_realtime(commands::jog_cancel())
     }
 

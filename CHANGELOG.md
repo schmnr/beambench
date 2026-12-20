@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clear a failed held jog so the dial can be used again once the controller
+  reports that it is idle.
 - Keep numeric jog steps at the selected distance even when you hold an arrow.
   For continuous jogging, select **∞** and hold an arrow. Releasing it restores
   the previous step. The dial now sends one short move at a time, checks

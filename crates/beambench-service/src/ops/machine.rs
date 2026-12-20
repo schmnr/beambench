@@ -4867,6 +4867,9 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
                 if job_active
                     || macro_interrupted
                     || ctx.active_jog.load(Ordering::Acquire)
+                    // A failed continuation can end the gesture before the
+                    // outstanding move has stopped.
+                    || grbl.last_status().run_state == MachineRunState::Jog
                     || fire_stop_failed =>
             {
                 Some(send_grbl_emergency_stop(grbl))
@@ -5190,6 +5193,34 @@ fn dispatch_jog(
     let session = session_lock
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    if let JogDispatch::Held {
+        previous: Some(token),
+    } = dispatch
+        && !matches!(session, MachineSessionHandle::Grbl(grbl) if grbl.held_jog_owner() == Some(token))
+    {
+        return Err(ServiceError::invalid_state("Jog step is no longer current"));
+    }
+    // Check ownership and release it under the same session lock. A delayed
+    // request from an earlier step must never unlock a newer press.
+    let result = dispatch_locked_jog(ctx, session, &profile, input, dispatch);
+    if continuing
+        && result.is_err()
+        && let MachineSessionHandle::Grbl(grbl) = session
+    {
+        grbl.forget_held_jog();
+        ctx.active_jog.store(false, Ordering::Release);
+    }
+    result
+}
+
+fn dispatch_locked_jog(
+    ctx: &ServiceContext,
+    session: &mut MachineSessionHandle,
+    profile: &MachineProfile,
+    input: JogMachineInput,
+    dispatch: JogDispatch,
+) -> ServiceResult<Option<uuid::Uuid>> {
+    let continuing = matches!(dispatch, JogDispatch::Held { previous: Some(_) });
     if let JogDispatch::Held { previous } = dispatch {
         let MachineSessionHandle::Grbl(grbl) = session else {
             return Err(invalid_capability("Held jog", session.controller_family()));
@@ -5231,7 +5262,7 @@ fn dispatch_jog(
                     "Manual Z jogging is unavailable while rotary mode is active",
                 ));
             }
-            validate_optional_z(&profile, input.z_mm, "Jog")?;
+            validate_optional_z(profile, input.z_mm, "Jog")?;
             let rotary_scale = if profile.rotary_enabled {
                 Some(profile.rotary_command_scale().ok_or_else(|| {
                     ServiceError::invalid_state(
@@ -5339,13 +5370,15 @@ fn dispatch_jog(
             })?;
             if matches!(dispatch, JogDispatch::Held { .. }) {
                 step_token = Some(session.track_held_step());
+            } else if input.continuous {
+                session.forget_held_jog();
             }
         }
         MachineSessionHandle::Marlin(_)
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_) => {
-            validate_optional_z(&profile, input.z_mm, "Jog")?;
+            validate_optional_z(profile, input.z_mm, "Jog")?;
             return Err(invalid_capability("Jog", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(session) => {
@@ -5395,7 +5428,7 @@ fn dispatch_jog(
                 .map_err(ServiceError::machine)?;
         }
         MachineSessionHandle::Dsp(session) => {
-            validate_optional_z(&profile, input.z_mm, "Jog")?;
+            validate_optional_z(profile, input.z_mm, "Jog")?;
             session.machine_status.work_position.x += input.x_mm;
             session.machine_status.work_position.y += input.y_mm;
             if let Some(z) = input.z_mm {
@@ -5454,10 +5487,12 @@ pub fn jog_cancel(ctx: &ServiceContext) -> ServiceResult<()> {
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     match session {
         MachineSessionHandle::Grbl(session) => {
-            session
-                .jog_cancel()
-                .map_err(|e| ServiceError::machine(e.to_string()))?;
-            ctx.active_jog.store(false, Ordering::Release);
+            let held = session.held_jog_owner().is_some();
+            let result = session.jog_cancel();
+            if held || result.is_ok() {
+                ctx.active_jog.store(false, Ordering::Release);
+            }
+            result.map_err(|e| ServiceError::machine(e.to_string()))?;
         }
         MachineSessionHandle::Marlin(_)
         | MachineSessionHandle::Smoothieware(_)
@@ -15440,6 +15475,11 @@ pub(crate) mod tests {
         let second = held_jog_step(&ctx, held_up(), Some(first)).unwrap();
         assert_ne!(first, second);
         assert!(held_jog_step(&ctx, held_up(), Some(first)).is_err());
+        assert!(ctx.active_jog.load(Ordering::Acquire));
+        assert_eq!(
+            held_jog_step(&ctx, held_up(), Some(second)).unwrap(),
+            second
+        );
         jog_cancel(&ctx).unwrap();
         // A controller may have ignored the cancel and finished the short move.
         transport
@@ -15469,12 +15509,72 @@ pub(crate) mod tests {
                 .unwrap()
                 .rx
                 .extend([reply, "ok", "<Idle|MPos:10,22,0>"].map(String::from));
+            // The normal background poll can consume the rejection first.
+            machine_status(&ctx).unwrap();
             let error = held_jog_step(&ctx, held_up(), Some(token)).unwrap_err();
+            assert!(!ctx.active_jog.load(Ordering::Acquire), "{reply}");
             if reply == "error:1" {
                 assert!(error.message.contains("GRBL error 1"), "{error}");
             }
             assert_eq!(sent_lines(&transport).len(), 1, "{reply}");
         }
+    }
+
+    #[test]
+    fn held_dial_io_failure_releases_only_the_failed_press_without_ui_cleanup() {
+        for fail_read in [true, false] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            let token = held_jog_step(&ctx, held_up(), None).unwrap();
+            if fail_read {
+                transport.lock().unwrap().fail_reads = 1;
+            } else {
+                transport.lock().unwrap().fail_byte_writes = 1;
+            }
+            assert!(held_jog_step(&ctx, held_up(), Some(token)).is_err());
+            assert!(!ctx.active_jog.load(Ordering::Acquire));
+            // The controller still has to finish the outstanding move.
+            assert!(held_jog_step(&ctx, held_up(), None).is_err());
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend(["ok", "<Idle|MPos:10,22,0>"].map(String::from));
+            assert!(held_jog_step(&ctx, held_up(), Some(token)).is_err());
+            let next = held_jog_step(&ctx, held_up(), None).unwrap();
+            assert_ne!(next, token);
+            assert_eq!(sent_lines(&transport).len(), 2);
+        }
+    }
+
+    #[test]
+    fn failed_cancel_ends_the_held_press_but_does_not_claim_the_controller_is_idle() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let token = held_jog_step(&ctx, held_up(), None).unwrap();
+        transport.lock().unwrap().fail_byte_writes = 1;
+        assert!(jog_cancel(&ctx).is_err());
+        assert!(!ctx.active_jog.load(Ordering::Acquire));
+        assert!(held_jog_step(&ctx, held_up(), Some(token)).is_err());
+        assert!(held_jog_step(&ctx, held_up(), None).is_err());
+        assert_eq!(sent_lines(&transport).len(), 1);
+        assert_eq!(sent_bytes(&transport), vec![vec![0x85]]);
+    }
+
+    #[test]
+    fn failed_held_step_and_cancel_keep_disconnect_stop_protection() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let token = held_jog_step(&ctx, held_up(), None).unwrap();
+        transport.lock().unwrap().fail_reads = 1;
+        assert!(held_jog_step(&ctx, held_up(), Some(token)).is_err());
+        transport.lock().unwrap().fail_byte_writes = 1;
+        assert!(jog_cancel(&ctx).is_err());
+        assert!(!ctx.active_jog.load(Ordering::Acquire));
+        transport
+            .lock()
+            .unwrap()
+            .status_on_query
+            .push_back("<Idle|MPos:10,22,0|FS:0,0>".into());
+        disconnect_machine(&ctx).unwrap();
+        assert_eq!(sent_soft_resets(&transport), 1);
     }
 
     #[test]
