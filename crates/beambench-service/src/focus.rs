@@ -56,6 +56,18 @@ pub(crate) fn converge(
         return Err("Invalid focus limits.".into());
     }
     let mut error = target - measure()?;
+    // A single reflection must never initiate a lift movement. When
+    // already within tolerance the final check below supplies this repeat.
+    if error.abs() > tolerance_mm {
+        let check = target - measure()?;
+        if !check.is_finite() || (error - check).abs() > tolerance_mm || check.abs() <= tolerance_mm
+        {
+            return Err(
+                "The initial focus readings disagree. Check the workpiece and try again.".into(),
+            );
+        }
+        error = check;
+    }
     let initial = error;
     let mut travel = 0.;
     let mut moves = 0;
@@ -141,7 +153,7 @@ mod tests {
 
     #[test]
     fn respects_the_drivers_step_limit_even_on_the_first_move() {
-        let mut frames = [1., 0.9].into_iter();
+        let mut frames = [1., 1., 0.9].into_iter();
         let mut steps = Vec::new();
         let result = converge(
             0.05,

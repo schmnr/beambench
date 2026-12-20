@@ -105,11 +105,10 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
     try {
       const report = await withFocusCamera(() => machineService.autofocusBsl(source.id));
       const error = Math.abs(report.residual_mm).toLocaleString(i18n.language, { maximumFractionDigits: 2 });
-      const check = report.pilot_check ?? 'unconfirmed';
       const reference = t('panels.machine.camera.focus_reference_result', { source: name(source), error });
       setResult({
-        text: `${reference} ${t(`panels.machine.camera.focus_${check}`)}`,
-        failed: check !== 'together',
+        text: `${reference} ${t('panels.machine.camera.focus_check')}`,
+        failed: false,
       });
     } catch (e) {
       setResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });

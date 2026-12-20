@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe('CameraOverlayControls', () => {
-  it("shows manual focus instructions only with the laser's own camera and BSL profile selected", () => {
+  it("shows flat autofocus guidance only with the laser's own camera and BSL profile selected", () => {
     const initial = useMachineStore.getState();
     const profile = makeMachineProfile({ firmware_type: 'bsl' });
     try {
@@ -70,7 +70,11 @@ describe('CameraOverlayControls', () => {
         available: true, width_px: 3264, height_px: 2448, status_text: 'Ready',
       }] });
       render(<CameraCaptureActions controlsEnabled onRescan={vi.fn()} onCapture={vi.fn()} />);
-      const hint = /red and blue dots overlap/i;
+      const hint = /camera measures the blue spot/i;
+      expect(screen.getByText(hint)).toBeDefined();
+      act(() => useMachineStore.setState({ profiles: [{ ...profile, rotary_enabled: true }] }));
+      expect(screen.queryByText(hint)).toBeNull();
+      act(() => useMachineStore.setState({ profiles: [profile] }));
       expect(screen.getByText(hint)).toBeDefined();
       act(() => useCameraStore.setState({ selectedCameraId: null }));
       expect(screen.queryByText(hint)).toBeNull();

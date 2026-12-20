@@ -700,25 +700,29 @@ pub fn autofocus_bsl(
     let mut last_frame = None;
     let measure = || {
         let (frame, axes) = run.still_frame()?;
-        let compact_error = match compact {
-            Some(reference) => reference.height_error(&table, &frame)?,
-            None => None,
-        };
-        let height = match compact_error {
-            Some(error) => {
+        if sampled.get().is_some_and(|previous| previous != axes) {
+            return Err("The lift moved between focus readings.".into());
+        }
+        let (blue, pair) = focus_sample(&table, &frame)?;
+        let height = match (compact, pair) {
+            (Some(reference), Some(_)) => {
+                // This centroid has its own saved row and color direction.
+                // Never interpret it as the isolated blue spot's height.
+                let error = reference
+                    .height_error(&table, &frame)?
+                    .ok_or("The focus spots do not match the saved camera reference.")?;
+                if sampled.get().is_some() && !compact_locked.get() {
+                    return Err("The focus spot changed between pictures.".into());
+                }
                 compact_locked.set(true);
                 target - error
             }
-            None if compact_locked.get() || spot_row.is_none() => {
+            _ if compact_locked.get() || spot_row.is_none() => {
                 return Err(
                     "Lost the calibrated red and blue focus spots on the workpiece.".into(),
                 );
             }
-            None => {
-                bsl_height::spot::locate_spot(&table, &frame)?
-                    .calibration
-                    .table_height_mm
-            }
+            _ => bsl_height::lookup_height(&table, blue.ok_or(bsl_height::spot::NO_SPOT)?)?,
         };
         sampled.set(Some(axes));
         last_frame = Some(frame);
@@ -944,15 +948,18 @@ fn bind_confirmed_reference(
     })
 }
 
-fn require_overlap(check: PilotCheck) -> ServiceResult<()> {
-    match check {
-        PilotCheck::Together => Ok(()),
-        PilotCheck::Separated => Err(ServiceError::invalid_state(
-            "The red and blue dots are apart. Check focus manually before saving.",
-        )),
-        PilotCheck::Unconfirmed => Err(ServiceError::invalid_state(
-            "Could not confirm dot overlap. Check focus and the camera view before saving.",
-        )),
+/// Read the same camera features for calibration and recall. A separate
+/// red pointer is not a height reference. When both detectors succeed they
+/// must describe the same spot, even if their centroids differ slightly.
+fn focus_sample(table: &str, frame: &image::RgbImage) -> Result<FocusSample, String> {
+    let row = bsl_height::spot::find_spot(table, frame)?.map(|spot| spot.image_row_px);
+    let pair = bsl_height::compact::CompactReference::measure(table, frame)?;
+    match (row, pair) {
+        (None, None) => Err(bsl_height::spot::NO_SPOT.into()),
+        (Some(y), Some(p)) if (y - p.row_px).abs() > 8. => {
+            Err("The camera found conflicting focus spots on the calibrated path.".into())
+        }
+        sample => Ok(sample),
     }
 }
 
@@ -997,7 +1004,7 @@ fn agree(samples: &[FocusSample]) -> Result<FocusSample, String> {
         })
         .transpose()?;
     if row.is_none() && pilots.is_none() {
-        return Err("The camera does not show the focus spot on the workpiece. Check the front laser-power button and the workpiece, then save again.".into());
+        return Err("The camera did not see the same focus spot in all three pictures. Check the workpiece and try again.".into());
     }
     Ok((row, pilots))
 }
@@ -1072,16 +1079,7 @@ pub fn save_bsl_focus(
                 "The lift moved while saving the focus position.",
             ));
         }
-        let row = bsl_height::spot::locate_spot(&table, &frame)
-            .ok()
-            .map(|spot| spot.image_row_px);
-        let pair = bsl_height::compact::CompactReference::measure(&table, &frame)
-            .map_err(ServiceError::machine)?;
-        let check = row
-            .or(pair.map(|p| p.row_px))
-            .map_or(PilotCheck::Unconfirmed, |y| check_pilots(&table, &frame, y));
-        require_overlap(check)?;
-        samples.push((row, pair));
+        samples.push(focus_sample(&table, &frame).map_err(ServiceError::machine)?);
     }
     let sample = agree(&samples).map_err(ServiceError::machine)?;
     run.check().map_err(ServiceError::machine)?;
@@ -1200,10 +1198,35 @@ mod tests {
     }
 
     #[test]
-    fn only_confirmed_overlap_can_replace_a_reference() {
-        assert!(require_overlap(PilotCheck::Together).is_ok());
-        assert!(require_overlap(PilotCheck::Separated).is_err());
-        assert!(require_overlap(PilotCheck::Unconfirmed).is_err());
+    fn saves_a_stable_blue_spot_with_a_separate_red_pointer_but_rejects_ambiguity() {
+        let table = "[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,0";
+        let mut frame = image::RgbImage::new(3264, 2448);
+        let paint = |img: &mut image::RgbImage, y: u32, halo| {
+            for i in 992_u32..=1008 {
+                for j in y - 8..=y + 8 {
+                    let core = i.abs_diff(1000) < 4 && j.abs_diff(y) < 4;
+                    img.put_pixel(i, j, image::Rgb(if core { [255; 3] } else { halo }));
+                }
+            }
+        };
+        paint(&mut frame, 830, [240, 20, 30]);
+        assert!(focus_sample(table, &frame).is_err());
+        paint(&mut frame, 900, [0, 25, 230]);
+        assert_eq!(check_pilots(table, &frame, 900.), PilotCheck::Separated);
+        let sample = focus_sample(table, &frame).unwrap();
+        assert_eq!(agree(&[sample; 3]).unwrap(), (Some(900.), None));
+        paint(&mut frame, 950, [0, 25, 230]);
+        assert!(focus_sample(table, &frame).is_err());
+    }
+
+    #[test]
+    fn no_lift_step_with_an_unstable_initial_reading() {
+        for second in [f64::NAN, 96., 88., 92.1] {
+            let mut readings = [93., second].into_iter();
+            assert!(
+                converge(0.25, 92., 2., || Ok(readings.next().unwrap()), |_| panic!()).is_err()
+            );
+        }
     }
 
     #[test]
@@ -1233,7 +1256,7 @@ mod tests {
     #[test]
     fn never_retries_a_stalled_reversed_or_unobserved_move() {
         for next in [130., 130.5, f64::NAN] {
-            let mut frames = [130., next].into_iter();
+            let mut frames = [130., 130., next].into_iter();
             let mut moves = 0;
             assert!(
                 converge(
@@ -1250,7 +1273,7 @@ mod tests {
             );
             assert_eq!(moves, 1);
         }
-        let mut frames = [Ok(130.), Err("Spot lost.".into())].into_iter();
+        let mut frames = [Ok(130.), Ok(130.), Err("Spot lost.".into())].into_iter();
         assert_eq!(
             converge(0.25, 100., 2., || frames.next().unwrap(), |_| Ok(())).unwrap_err(),
             "Spot lost."
@@ -1259,12 +1282,12 @@ mod tests {
 
     #[test]
     fn verifies_small_final_corrections_at_rest() {
-        let mut readings = [0.26, 0.23, 0.21].into_iter();
+        let mut readings = [0.26, 0.26, 0.23, 0.21].into_iter();
         let result = converge(0.25, 0., 1., || Ok(readings.next().unwrap()), |_| Ok(())).unwrap();
         assert_eq!(result.moves, 1);
         assert_eq!(result.residual_mm, -0.21);
 
-        let mut readings = [0.26, 0.23, 0.28].into_iter();
+        let mut readings = [0.26, 0.26, 0.23, 0.28].into_iter();
         let mut moves = 0;
         let failed = converge(
             0.25,

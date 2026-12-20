@@ -7,7 +7,7 @@ type FocusCapabilities =
       zMoves: true;
       lift: { axis: number; halfMmPulses: number };
       preparation: 'center_mirrors';
-      verification: 'pilot_overlap';
+      verification: 'repeated_height';
       reference: 'per_source';
     };
 
@@ -25,7 +25,7 @@ export function focusCapabilities(profile?: MachineProfile | null): FocusCapabil
       zMoves: true,
       lift: { axis, halfMmPulses: step },
       preparation: 'center_mirrors',
-      verification: 'pilot_overlap',
+      verification: 'repeated_height',
       reference: 'per_source',
     };
   }

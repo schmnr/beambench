@@ -548,8 +548,8 @@ a new centering move.
 On a flat galvo laser with a calibrated lift, **Autofocus** and **Save focus position**
 first center the mirrors. If the controller does not acknowledge the move,
 Beam Bench stops before taking a measurement or moving the lift. A profile
-with motorized Z alone does not enable camera autofocus. The new centering
-sequence, dot check and save restrictions have been tested offline only.
+with motorized Z alone does not enable camera autofocus. The revised camera checks have been
+tested offline only.
 
 Autofocus runs on a Mac too. There the Beam Bench window takes each focus
 picture with the laser's own camera, so the laser's camera must be the selected
@@ -557,31 +557,34 @@ camera, and every lift step is checked by a new picture. From a Mac, one Gweike 
 returned to the saved heights for both sources after the lift was moved
 1.5 mm away. Stop during autofocus has not been run from a Mac.
 
-Autofocus returns the lift to a focus position you saved. Focus one source on
-your material first, with the software that came with your laser or by hand.
-Then open **Focus position** on the Focus card and use **Save focus position**
-for that source. Beam Bench takes three pictures of the focus spot and saves
-where it is, without moving the lift. The three readings must agree, and
-the red and blue dots must appear together in every picture. A failed dot
-check leaves the previous position intact. Each source has its own position, and
-autofocus is offered for a source once it has one. Saving needs the machine's
-height table, which **Set up galvo laser** copies from the laser's saved
-settings. A galvo laser added before that has none: run setup again to add it anew.
-With the earlier save procedure, one Gweike G3 on a Mac with a dark card under the
-lens saved positions for both sources that agreed within 0.12 mm with positions measured on it before, and
-autofocus returned the lift to within 0.1 mm of each saved position. Saving has
-not been run on Windows. Whether a position saved on one material holds on
-another has not been checked.
+For flat work on a G3, the camera measures the blue spot along the path
+described by the laser's height table. The red and blue dots can be apart.
+When the camera sees both as a small cluster, Beam Bench can also use the
+cluster's position and color pattern if you saved that measurement for the
+selected source. The spacing between the dots does not set the lift height.
 
-The reported distance is the difference from the saved height. A small
-difference alone cannot confirm focus. Beam Bench also checks the red and
-blue dots in the last autofocus photo. If they appear apart or the photo
-is unclear, check focus manually before starting. Save a new position only
-after confirming focus for that source. The dot check never moves the lift
-or changes the saved position. It cannot verify the optical focus of the
-marking beam. Existing positions are retained. If you suspect a position
-was saved with the mirrors off center, verify focus manually before saving
-that source again.
+**Set up galvo laser** imports the height table from the laser's saved
+settings. The table converts camera readings to heights. You still need a
+known focus position for each source.
+
+1. Focus one source with the software supplied with your laser.
+2. Leave the lift and workpiece in place. Disconnect the other software and
+   connect Beam Bench. Open **Focus → Focus position** and choose **Save focus
+   position** for that source. Saving takes three pictures without moving the
+   lift. The same feature must be visible and stable in all three.
+3. Repeat for the other source at its own focus. If you previously saved a
+   position based only on dot overlap, check it with the supplied software
+   before using it again. Existing positions are retained.
+
+Autofocus checks the camera reading twice before moving the lift and checks
+each correction with a fresh picture. If the camera cannot distinguish the
+spot, check that it falls on the material. Glare or a blue surface can hide it.
+Try a dark matte surface at the same height. Do not save a new position
+just to clear a detection error.
+
+The result reports the difference from the saved height. Verify optical focus
+before starting a job. Earlier Mac tests on one G3 used a dark card. Accuracy
+across materials and heights has not been established.
 
 The camera work light is switched directly over USB on every system. **Camera work light** shows on the Laser panel once the laser is
 connected, with **On** and **Off**, and can be used while the laser is idle. The

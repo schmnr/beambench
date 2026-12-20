@@ -4,6 +4,10 @@
 
 - Require a fresh preview after switching presets or profiles, even if an
   earlier preview finishes late.
+- Fix G3 autofocus on flat work. Beam Bench can save a stable blue spot
+  with the red dot separate, checks the height twice before moving the lift,
+  and reports the difference from each source's saved height. If you saved
+  a position based only on dot overlap, verify it before using it again.
 - Restore saved profile settings when you choose **Discard** during galvo
   setup and clear the previous search so you can review the selected preset.
 - Keep the model name when opening the Windows capture wizard from Discovery.

@@ -52,7 +52,7 @@ export function CameraCaptureActions({
     (device) => device.camera_id === s.selectedCameraId && device.display_name === BSL_FACTORY_CAMERA_NAME,
   ));
   const hasBslProfile = useMachineStore((s) => s.profiles?.some(
-    (profile) => profile.id === s.activeProfileId && profile.firmware_type === 'bsl',
+    (profile) => profile.id === s.activeProfileId && profile.firmware_type === 'bsl' && !profile.rotary_enabled && !profile.galvo?.other_bsl_machine,
   ));
   const stageKey = captureStage === 'idle' || captureStage === 'success' || captureStage === 'error'
     ? null
@@ -75,7 +75,7 @@ export function CameraCaptureActions({
         </Button>
       </div>
       {hasBslProfile && hasBslCamera && (
-        <p className="max-w-sm text-hint text-bb-text-muted">{t('panels.machine.camera.bsl_manual_focus')}</p>
+        <p className="max-w-sm text-hint text-bb-text-muted">{t('panels.machine.camera.bsl_camera_focus')}</p>
       )}
       {loading && stageKey && (
         <div role="status" aria-live="polite" className="text-right text-hint text-bb-text-muted">

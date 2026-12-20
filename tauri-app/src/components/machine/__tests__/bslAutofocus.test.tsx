@@ -18,18 +18,17 @@ it('runs the chosen source once and reports the measured residual', async () => 
   fireEvent.click(button);
   expect(machineService.autofocusBsl).toHaveBeenCalledTimes(1);
   expect(machineService.autofocusBsl).toHaveBeenCalledWith('diode');
-  expect(await screen.findByText('Blue diode is within 0.12 mm of the saved height. The dots appear to overlap.')).toBeDefined();
+  expect(await screen.findByText('Blue diode is within 0.12 mm of the saved height. Check focus manually before starting.')).toBeDefined();
 });
 
-it.each(['separated', 'unconfirmed', undefined] as const)('warns on a height match with pilot check %s', async (pilot_check) => {
+it.each(['separated', 'unconfirmed', undefined] as const)('reports a height match independently of pilot check %s', async (pilot_check) => {
   vi.mocked(machineService.autofocusBsl).mockResolvedValue({ moves: 1, travel_mm: 1, residual_mm: 0.09, pilot_check });
   render(<BslAutofocus sources={both} ready />);
   await waitFor(() => expect(autofocusButton('Fiber').disabled).toBe(false));
   fireEvent.click(autofocusButton('Fiber'));
-  const warning = (await screen.findByRole('alert')).textContent;
-  expect(warning).toContain('Fiber is within 0.09 mm of the saved height.');
-  expect(warning).toContain(pilot_check === 'separated' ? 'The red and blue dots are apart.' : 'Could not confirm dot overlap.');
-  expect(warning).toContain('Check focus manually before starting.');
+  expect(await screen.findByText('Fiber is within 0.09 mm of the saved height. Check focus manually before starting.')).toBeDefined();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText(/must overlap/i)).toBeNull();
   expect(machineService.saveBslFocus).not.toHaveBeenCalled();
 });
 

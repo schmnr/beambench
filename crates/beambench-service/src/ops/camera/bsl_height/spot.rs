@@ -26,6 +26,14 @@ pub fn inspect_spot(table: &Path, frame: &Path) -> Result<FocusSpot, String> {
 }
 
 pub fn locate_spot(table: &str, img: &RgbImage) -> Result<FocusSpot, String> {
+    find_spot(table, img)?.ok_or_else(|| NO_SPOT.into())
+}
+
+pub(crate) const NO_SPOT: &str = "The camera cannot isolate the blue focus spot on its calibrated path. Check that the spot falls on the workpiece. Glare or blue material can hide it. Try a matte, dark surface at the same height.";
+
+/// Absence permits a calibrated compact-pair measurement. Multiple candidates
+/// are ambiguous and must stop both saving and automatic movement.
+pub(crate) fn find_spot(table: &str, img: &RgbImage) -> Result<Option<FocusSpot>, String> {
     if img.dimensions() != (3264, 2448) {
         return Err("Wrong native focus frame dimensions.".into());
     }
@@ -112,11 +120,12 @@ pub fn locate_spot(table: &str, img: &RgbImage) -> Result<FocusSpot, String> {
             calibration,
         });
     }
-    result.ok_or_else(|| "No distinct blue focus spot on the calibrated track. Check the front laser-power button and the workpiece.".into())
+    Ok(result)
 }
 
 fn has_blue_halo(img: &RgbImage, x0: u32, x1: u32, y0: u32, y1: u32) -> bool {
     let mut blue = 0;
+    let mut halo_strength = 0.;
     let mut magenta = 0;
     let mut total = 0;
     for y in y0.saturating_sub(5)..=(y1 + 5).min(img.height() - 1) {
@@ -126,6 +135,7 @@ fn has_blue_halo(img: &RgbImage, x0: u32, x1: u32, y0: u32, y1: u32) -> bool {
             }
             let [r, g, b] = img.get_pixel(x, y).0.map(i16::from);
             total += 1;
+            halo_strength += f64::from((b - r.max(g)).max(0));
             if b > 140 && b - r.max(g) > 55 {
                 blue += 1;
             }
@@ -135,9 +145,29 @@ fn has_blue_halo(img: &RgbImage, x0: u32, x1: u32, y0: u32, y1: u32) -> bool {
         }
     }
     if blue * 3 > total {
-        return true;
+        // White glare on a blue workpiece also has blue neighbors. Require
+        // the fringe to stand out against the surrounding material.
+        let mut background_strength = 0.;
+        let mut background = 0;
+        for y in y0.saturating_sub(32)..=(y1 + 32).min(img.height() - 1) {
+            for x in x0.saturating_sub(32)..=(x1 + 32).min(img.width() - 1) {
+                if (x0.saturating_sub(24)..=x1 + 24).contains(&x)
+                    && (y0.saturating_sub(24)..=y1 + 24).contains(&y)
+                {
+                    continue;
+                }
+                let [r, g, b] = img.get_pixel(x, y).0.map(i16::from);
+                background += 1;
+                background_strength += f64::from((b - r.max(g)).max(0));
+            }
+        }
+        // Compare blue excess instead of counting blue pixels. A visible
+        // spot can have a brighter blue fringe even on a dark blue card.
+        const MIN_CONTRAST: f64 = 25.;
+        return halo_strength / f64::from(total)
+            >= background_strength / f64::from(background) + MIN_CONTRAST;
     }
-    // On the factory focal plane the two pilots overlap. The inner halo
+    // When the two pilots are close, the inner halo
     // becomes magenta but the blue pilot still produces a distinct outer fringe.
     if total == 0 || magenta * 4 < total * 3 {
         return false;
@@ -172,6 +202,15 @@ mod tests {
                 img.put_pixel(i, j, Rgb(if core { [250; 3] } else { halo }));
             }
         }
+    }
+
+    #[test]
+    fn white_glare_on_a_uniform_blue_surface_is_not_a_focus_spot() {
+        let mut img = RgbImage::from_pixel(3264, 2448, Rgb([40, 145, 235]));
+        paint(&mut img, 1000, 900, [40, 145, 235]);
+        assert_eq!(locate_spot(TABLE, &img).unwrap_err(), NO_SPOT);
+        paint(&mut img, 1000, 900, [25, 45, 235]);
+        assert_eq!(locate_spot(TABLE, &img).unwrap().image_row_px, 900.);
     }
 
     #[test]
