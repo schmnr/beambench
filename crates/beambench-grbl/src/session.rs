@@ -21,6 +21,17 @@ use tracing::{debug, warn};
 
 const CONSOLE_LOG_CAPACITY: usize = 1000;
 
+/// Only a held dial gesture can request a successor to this short move.
+/// The controller must acknowledge it and then report a new idle position.
+struct HeldJogStep {
+    token: uuid::Uuid,
+    sent: Instant,
+    acknowledged_at: Option<u64>,
+    rejected: Option<u8>,
+    start: MachinePosition,
+    machine_space: bool,
+}
+
 /// A GRBL session managing communication with a laser controller.
 pub struct GrblSession {
     transport: Box<dyn SerialTransport>,
@@ -43,6 +54,7 @@ pub struct GrblSession {
     machine_position_valid: bool,
     work_position_valid: bool,
     unanswered_status_since: Option<Instant>,
+    held_step: Option<HeldJogStep>,
     homing_started_at: Option<Instant>,
     homing_acknowledged: bool,
     homing_state_observed: bool,
@@ -73,6 +85,7 @@ impl GrblSession {
             machine_position_valid: false,
             work_position_valid: false,
             unanswered_status_since: None,
+            held_step: None,
             homing_started_at: None,
             homing_acknowledged: false,
             homing_state_observed: false,
@@ -229,6 +242,7 @@ impl GrblSession {
         self.machine_position_valid = false;
         self.work_position_valid = false;
         self.unanswered_status_since = None;
+        self.held_step = None;
         self.homing_started_at = None;
         self.homing_acknowledged = false;
         self.homing_state_observed = false;
@@ -275,6 +289,26 @@ impl GrblSession {
 
     fn handle_response(&mut self, response: &GrblResponse, raw_line: &str) {
         self.log_console_entry(ConsoleDirection::Received, raw_line);
+
+        if let Some(step) = &mut self.held_step {
+            match response {
+                GrblResponse::Ok => step.acknowledged_at = Some(self.position_report_count),
+                GrblResponse::Error(code) => step.rejected = Some(*code),
+                GrblResponse::ErrorText(_)
+                | GrblResponse::Alarm(_)
+                | GrblResponse::AlarmText(_)
+                | GrblResponse::Banner(_) => self.held_step = None,
+                GrblResponse::Status(status)
+                    if !matches!(
+                        status.run_state,
+                        MachineRunState::Jog | MachineRunState::Idle
+                    ) =>
+                {
+                    self.held_step = None
+                }
+                _ => {}
+            }
+        }
 
         match response {
             GrblResponse::Banner(_) => {
@@ -525,6 +559,7 @@ impl GrblSession {
 
     /// Disconnect from the machine.
     pub fn disconnect(&mut self) -> Result<(), GrblError> {
+        self.held_step = None;
         if self.transport.is_open() {
             let _ = self.transport.close();
         }
@@ -539,6 +574,8 @@ impl GrblSession {
 
     /// Send a G-code command line.
     pub fn send_command(&mut self, command: &str) -> Result<(), GrblError> {
+        // An intervening command breaks the chain, including another jog.
+        self.held_step = None;
         let trimmed = command.trim();
         if trimmed.starts_with("$H")
             || trimmed.starts_with("$RST")
@@ -560,6 +597,9 @@ impl GrblSession {
 
     /// Send a real-time command (single byte, no newline).
     pub fn send_realtime(&mut self, bytes: &[u8]) -> Result<(), GrblError> {
+        if bytes != commands::status_query() {
+            self.held_step = None;
+        }
         if bytes.contains(&0x18) {
             self.clear_pending_homing();
         }
@@ -627,6 +667,57 @@ impl GrblSession {
         // authoritative and restores Idle when motion completes.
         self.last_status.run_state = MachineRunState::Jog;
         Ok(())
+    }
+
+    /// Mark the just-dispatched jog as one bounded step of a held press.
+    pub fn track_held_step(&mut self) -> uuid::Uuid {
+        let token = uuid::Uuid::new_v4();
+        self.held_step = Some(HeldJogStep {
+            token,
+            sent: Instant::now(),
+            acknowledged_at: None,
+            rejected: None,
+            start: if self.machine_position_valid {
+                self.last_status.machine_position
+            } else {
+                self.last_status.work_position
+            },
+            machine_space: self.machine_position_valid,
+        });
+        token
+    }
+
+    /// No timer here ever issues motion. The caller must still be holding
+    /// the dial and supply the exact step token on this connection.
+    pub fn held_step_complete(&mut self, token: uuid::Uuid) -> Result<bool, GrblError> {
+        let Some(step) = self.held_step.as_ref().filter(|step| step.token == token) else {
+            return Err(GrblError::InvalidState {
+                action: "continue jogging",
+                state: "previous step cancelled or rejected".into(),
+            });
+        };
+        if let Some(code) = step.rejected {
+            self.held_step = None;
+            return Err(GrblError::GrblError {
+                code,
+                message: parser::error_message(code).into(),
+            });
+        }
+        if step.sent.elapsed() > Duration::from_secs(2) {
+            self.held_step = None;
+            return Err(GrblError::Timeout);
+        }
+        let moved = if step.machine_space {
+            self.machine_position_valid && step.start != self.last_status.machine_position
+        } else {
+            self.work_position_valid && step.start != self.last_status.work_position
+        };
+        Ok(self.last_status.run_state == MachineRunState::Idle
+            && self.last_status_had_position
+            && moved
+            && step
+                .acknowledged_at
+                .is_some_and(|count| count != self.position_report_count))
     }
 
     /// Cancel current jog.
@@ -1374,6 +1465,25 @@ mod tests {
             session.send_command("G0 X10"),
             Err(GrblError::NotConnected)
         ));
+    }
+
+    #[test]
+    fn held_step_expires_even_if_an_idle_reply_arrives_late() {
+        let transport = MockSerialTransport::new("held-timeout");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.jog(0.0, 2.0, None, 1000.0).unwrap();
+        let token = session.track_held_step();
+        session.held_step.as_mut().unwrap().sent -= Duration::from_secs(3);
+        handle.enqueue_response("ok");
+        handle.enqueue_response("<Idle|WPos:0,2,0>");
+        session.poll().unwrap();
+        assert!(matches!(
+            session.held_step_complete(token),
+            Err(GrblError::Timeout)
+        ));
+        assert!(session.held_step_complete(token).is_err());
     }
 
     #[test]

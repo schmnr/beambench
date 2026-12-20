@@ -67,7 +67,8 @@ import { usePanelHost } from '../../panels';
 
 const STEP_SIZES = [0.1, 1, 10, 100] as const;
 const STEP_SIZES_IN = [0.005, 0.05, 0.5, 2] as const;
-const CONTINUOUS_JOG_DISTANCE_MM = 100000;
+const HELD_STEP_MM = 2;
+const HELD_POLL_MS = 75;
 const HOLD_DELAY_MS = 250;
 const SHOW_CONNECTION_PREVIEW =
   (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV === true;
@@ -95,7 +96,7 @@ type JogVector = { x: number; y: number; z?: number };
 type JogPress = { pointerId: number } & (
   | { kind: 'step'; vector: JogVector }
   | { kind: 'waiting'; timer: number }
-  | { kind: 'continuous' }
+  | { kind: 'continuous'; timer?: number }
 );
 
 const JOG_VECTORS: Record<JogDirection, JogVector> = {
@@ -390,7 +391,7 @@ export function MovePanel(): React.ReactElement {
     if (pointerId !== undefined && press?.pointerId !== pointerId) return;
     jogPressRef.current = null;
     if (press || mode !== 'complete') setContinuousSelected(false);
-    if (press?.kind === 'waiting') window.clearTimeout(press.timer);
+    if (press && press.kind !== 'step') window.clearTimeout(press.timer);
     if (press?.kind === 'continuous' || mode === 'stop') {
       void cancelMotion();
     } else if (press?.kind === 'step' && mode === 'complete' && readyIdle && jogSupported) {
@@ -458,41 +459,51 @@ export function MovePanel(): React.ReactElement {
       return;
     }
     if (!continuousJogSupported) return;
-    const timer = window.setTimeout(() => {
+    const press: JogPress = { kind: 'continuous', pointerId };
+    const xMm = vector.x * HELD_STEP_MM;
+    const yMm = vector.y * HELD_STEP_MM;
+    // Poll one step at a time. Only the backend can advance the token after
+    // an acknowledgement followed by an idle report with a changed position.
+    const advance = async (previousStep?: string) => {
+      if (jogPressRef.current !== press) return;
       const machine = useMachineStore.getState();
-      if (machine.sessionState !== 'ready' || machine.machineStatus?.run_state !== 'idle' ||
-          !machine.capabilities?.can_jog || !machine.capabilities.can_jog_continuous ||
-          machine.activeProfileId !== activeProfileId) {
+      const state = machine.machineStatus?.run_state;
+      if (
+        machine.sessionState !== 'ready' ||
+        (state !== 'idle' && !(previousStep && state === 'jog')) ||
+        !machine.capabilities?.can_jog ||
+        !machine.capabilities.can_jog_continuous ||
+        machine.activeProfileId !== activeProfileId ||
+        document.hidden
+      ) {
         releaseJog();
         return;
       }
-      const press: JogPress = { kind: 'continuous', pointerId };
-      jogPressRef.current = press;
-      void machineService
-        .jog(
-          vector.x * CONTINUOUS_JOG_DISTANCE_MM,
-          vector.y * CONTINUOUS_JOG_DISTANCE_MM,
-          moveFeedRate,
-          null,
-          true,
-        )
-        .catch((error) => {
-          if (jogPressRef.current === press) {
-            jogPressRef.current = null;
-            setContinuousSelected(false);
-          }
-          notifyError(error, {
-            action: 'jog',
-            feature: 'jog',
-            jog_request: {
-              x_mm: vector.x * CONTINUOUS_JOG_DISTANCE_MM,
-              y_mm: vector.y * CONTINUOUS_JOG_DISTANCE_MM,
-              z_mm: null,
-              feed_rate_mm_min: moveFeedRate,
-              continuous: true,
-            },
-          });
+      try {
+        const token = await machineService.jog(xMm, yMm, moveFeedRate, null, true, previousStep);
+        if (jogPressRef.current !== press) return;
+        if (!token) {
+          releaseJog();
+          return;
+        }
+        press.timer = window.setTimeout(() => void advance(token), HELD_POLL_MS);
+      } catch (error) {
+        if (jogPressRef.current !== press) return;
+        releaseJog();
+        notifyError(error, {
+          action: 'jog',
+          feature: 'jog',
+          jog_request: {
+            x_mm: xMm, y_mm: yMm, z_mm: null,
+            feed_rate_mm_min: moveFeedRate,
+            continuous: true,
+          },
         });
+      }
+    };
+    const timer = window.setTimeout(() => {
+      jogPressRef.current = press;
+      void advance();
     }, HOLD_DELAY_MS);
     jogPressRef.current = { kind: 'waiting', pointerId, timer };
   };

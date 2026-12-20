@@ -40,7 +40,7 @@ vi.mock('../../../services/machineService', () => ({
     moveLaserToProjectPoint: vi.fn().mockResolvedValue(undefined),
     moveLaserToMachine: vi.fn().mockResolvedValue(undefined),
     returnToHomedXY: vi.fn().mockResolvedValue(undefined),
-    jog: vi.fn().mockResolvedValue(undefined),
+    jog: vi.fn().mockResolvedValue('step-token'),
     jogCancel: vi.fn().mockResolvedValue(undefined),
     setWorkOrigin: vi.fn().mockResolvedValue([10, 20]),
     resetWorkOrigin: vi.fn().mockResolvedValue(undefined),
@@ -454,13 +454,15 @@ describe('MovePanel', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Continuous jog' }));
     fireEvent.pointerDown(up, { pointerId: 1 });
     await waitFor(() => {
-      expect(machineService.jog).toHaveBeenCalledWith(0, expect.any(Number), expect.any(Number), null, true);
+      expect(machineService.jog).toHaveBeenCalledWith(0, 2, expect.any(Number), null, true, undefined);
     }, { timeout: 2000 });
     // The controller now reports the jog in progress.
     act(() => {
       useMachineStore.setState({ machineStatus: makeMachineStatus({ run_state: 'jog' }) });
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitFor(() =>
+      expect(machineService.jog).toHaveBeenCalledWith(0, 2, expect.any(Number), null, true, 'step-token'),
+    );
     expect(machineService.jogCancel).not.toHaveBeenCalled();
     expect((up as HTMLButtonElement).disabled).toBe(false);
     fireEvent.pointerUp(up, { pointerId: 1 });
@@ -489,11 +491,31 @@ describe('MovePanel', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Continuous jog' }));
     const up = screen.getByRole('button', { name: 'Jog Up' });
     fireEvent.pointerDown(up, { pointerId: 1 });
-    await waitFor(() => expect(machineService.jog).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(machineService.jog).toHaveBeenCalled());
+    const calls = vi.mocked(machineService.jog).mock.calls.length;
     if (end === 'unmount') unmount();
     else fireEvent(window, new Event(end));
     fireEvent.pointerUp(window, { pointerId: 1 });
     expect(machineService.jogCancel).toHaveBeenCalledTimes(1);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 150)); });
+    expect(machineService.jog).toHaveBeenCalledTimes(calls);
+  });
+
+  it('never resumes a released press when an in-flight jog resolves late', async () => {
+    connectMachine();
+    let finish!: (token: string) => void;
+    vi.mocked(machineService.jog).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    render(<MovePanel />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Continuous jog' }));
+    const up = screen.getByRole('button', { name: 'Jog Up' });
+    fireEvent.pointerDown(up, { pointerId: 1 });
+    await waitFor(() => expect(machineService.jog).toHaveBeenCalledTimes(1));
+    fireEvent.pointerUp(up, { pointerId: 1 });
+    expect(machineService.jogCancel).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finish('late-token');
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
     expect(machineService.jog).toHaveBeenCalledTimes(1);
   });
 

@@ -5138,6 +5138,42 @@ pub fn unlock(ctx: &ServiceContext) -> ServiceResult<()> {
 }
 
 pub fn jog(ctx: &ServiceContext, input: JogMachineInput) -> ServiceResult<()> {
+    dispatch_jog(ctx, input, JogDispatch::Single).map(|_| ())
+}
+
+enum JogDispatch {
+    Single,
+    Held { previous: Option<uuid::Uuid> },
+}
+
+/// A held dial never commits the entire remaining travel to the controller.
+/// At most 150 ms of commanded feed, capped at 2 mm of surface travel, can
+/// be outstanding if the UI disappears or the cancel byte is ignored.
+pub fn held_jog_step(
+    ctx: &ServiceContext,
+    mut input: JogMachineInput,
+    previous: Option<uuid::Uuid>,
+) -> ServiceResult<uuid::Uuid> {
+    if !input.continuous || input.z_mm.is_some() {
+        return Err(ServiceError::invalid_input(
+            "Held jogging requires an XY direction",
+        ));
+    }
+    let length = input.x_mm.hypot(input.y_mm);
+    require_positive_finite(length, "jog distance")?;
+    let distance = (input.feed_rate * 0.15 / 60.0).min(2.0);
+    let scale = (distance / length).min(1.0);
+    input.x_mm *= scale;
+    input.y_mm *= scale;
+    dispatch_jog(ctx, input, JogDispatch::Held { previous })?
+        .ok_or_else(|| ServiceError::invalid_state("No held jog step"))
+}
+
+fn dispatch_jog(
+    ctx: &ServiceContext,
+    input: JogMachineInput,
+    dispatch: JogDispatch,
+) -> ServiceResult<Option<uuid::Uuid>> {
     require_positive_finite(input.feed_rate, "feed_rate")?;
     require_finite(input.x_mm, "x_mm")?;
     require_finite(input.y_mm, "y_mm")?;
@@ -5145,7 +5181,8 @@ pub fn jog(ctx: &ServiceContext, input: JogMachineInput) -> ServiceResult<()> {
     if input.z_mm.is_some_and(|value| !value.is_finite()) {
         return Err(ServiceError::invalid_input("z must be a finite number"));
     }
-    if input.continuous && ctx.active_jog.load(Ordering::Acquire) {
+    let continuing = matches!(dispatch, JogDispatch::Held { previous: Some(_) });
+    if !continuing && input.continuous && ctx.active_jog.load(Ordering::Acquire) {
         return Err(ServiceError::busy("A continuous jog is already active"));
     }
     let _fire_guard = refuse_motion_during_test_fire(ctx)?;
@@ -5153,6 +5190,33 @@ pub fn jog(ctx: &ServiceContext, input: JogMachineInput) -> ServiceResult<()> {
     let session = session_lock
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    if let JogDispatch::Held { previous } = dispatch {
+        let MachineSessionHandle::Grbl(grbl) = session else {
+            return Err(invalid_capability("Held jog", session.controller_family()));
+        };
+        if !grbl.capabilities().can_jog_continuous || grbl.session_state() != SessionState::Ready {
+            return Err(ServiceError::invalid_state(
+                "Held jog requires a ready controller",
+            ));
+        }
+        // Drain pending status and errors under the same lock as dispatch.
+        grbl.poll()
+            .map_err(|error| ServiceError::machine(error.to_string()))?;
+        if let Some(token) = previous {
+            if !ctx.active_jog.load(Ordering::Acquire) {
+                return Err(ServiceError::invalid_state("Jog was stopped"));
+            }
+            if !grbl
+                .held_step_complete(token)
+                .map_err(|error| ServiceError::machine(error.to_string()))?
+            {
+                grbl.poll_status()
+                    .map_err(|error| ServiceError::machine(error.to_string()))?;
+                return Ok(Some(token));
+            }
+        }
+    }
+    let mut step_token = None;
     require_idle_ready_for_motion(session, "Jog")?;
     let mut ruida_table_axis = None;
     match session {
@@ -5180,7 +5244,7 @@ pub fn jog(ctx: &ServiceContext, input: JogMachineInput) -> ServiceResult<()> {
             let mut x_mm = input.x_mm;
             let mut y_mm = input.y_mm;
             if input.continuous {
-                if ctx.active_jog.swap(true, Ordering::AcqRel) {
+                if !continuing && ctx.active_jog.swap(true, Ordering::AcqRel) {
                     return Err(ServiceError::busy("A continuous jog is already active"));
                 }
                 let status = session.last_status();
@@ -5255,12 +5319,27 @@ pub fn jog(ctx: &ServiceContext, input: JogMachineInput) -> ServiceResult<()> {
                     )));
                 }
             }
+            if matches!(dispatch, JogDispatch::Held { .. })
+                && x_mm
+                    .abs()
+                    .max(y_mm.abs())
+                    .max(z_mm.unwrap_or_default().abs())
+                    < 0.0005
+            {
+                ctx.active_jog.store(false, Ordering::Release);
+                return Err(ServiceError::invalid_state(
+                    "No travel left in the jog direction",
+                ));
+            }
             session.jog(x_mm, y_mm, z_mm, feed_rate).map_err(|e| {
                 if input.continuous {
                     ctx.active_jog.store(false, Ordering::Release);
                 }
                 ServiceError::machine(e.to_string())
             })?;
+            if matches!(dispatch, JogDispatch::Held { .. }) {
+                step_token = Some(session.track_held_step());
+            }
         }
         MachineSessionHandle::Marlin(_)
         | MachineSessionHandle::Smoothieware(_)
@@ -5340,7 +5419,7 @@ pub fn jog(ctx: &ServiceContext, input: JogMachineInput) -> ServiceResult<()> {
             "ruida_table_axis": ruida_table_axis,
         }),
     );
-    Ok(())
+    Ok(step_token)
 }
 
 /// Limit a press-and-hold jog to the travel left inside the bed.
@@ -15323,6 +15402,103 @@ pub(crate) mod tests {
         disconnect_machine(&ctx).unwrap();
         assert_eq!(sent_soft_resets(&transport), 0);
         assert!(ctx.session.lock().unwrap().is_none());
+    }
+
+    fn held_up() -> JogMachineInput {
+        JogMachineInput {
+            x_mm: 0.0,
+            y_mm: 100_000.0,
+            z_mm: None,
+            feed_rate: 1000.0,
+            continuous: true,
+        }
+    }
+
+    #[test]
+    fn held_dial_never_queues_another_move_before_ack_and_fresh_idle_progress() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let first = held_jog_step(&ctx, held_up(), None).unwrap();
+        let step = "$J=G21G91X0.000Y2.000F1000";
+        assert_eq!(sent_lines(&transport), vec![step]);
+        // Neither buffered receipt nor a stale Idle is proof of completion.
+        for reply in [
+            "<Idle|MPos:10,21,0>",
+            "ok",
+            "<Idle|MPos:10,20,0>",
+            "<Jog|MPos:10,21,0>",
+            "<Idle|FS:0,0>",
+        ] {
+            transport.lock().unwrap().rx.push_back(reply.into());
+            assert_eq!(held_jog_step(&ctx, held_up(), Some(first)).unwrap(), first);
+            assert_eq!(sent_lines(&transport), vec![step]);
+        }
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .push_back("<Idle|MPos:10,22,0>".into());
+        let second = held_jog_step(&ctx, held_up(), Some(first)).unwrap();
+        assert_ne!(first, second);
+        assert!(held_jog_step(&ctx, held_up(), Some(first)).is_err());
+        jog_cancel(&ctx).unwrap();
+        // A controller may have ignored the cancel and finished the short move.
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "<Idle|MPos:10,24,0>"].map(String::from));
+        assert!(held_jog_step(&ctx, held_up(), Some(second)).is_err());
+        assert_eq!(sent_lines(&transport), vec![step, step]);
+        assert_eq!(sent_bytes(&transport).last().unwrap(), &[0x85]);
+    }
+
+    #[test]
+    fn held_dial_stops_on_rejection_alarm_reset_or_intervening_motion() {
+        for reply in [
+            "error:1",
+            "error: bad command",
+            "ALARM:1",
+            "Grbl 1.1h",
+            "<Run|MPos:10,21,0>",
+            "<Hold:0|MPos:10,21,0>",
+        ] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            let token = held_jog_step(&ctx, held_up(), None).unwrap();
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend([reply, "ok", "<Idle|MPos:10,22,0>"].map(String::from));
+            let error = held_jog_step(&ctx, held_up(), Some(token)).unwrap_err();
+            if reply == "error:1" {
+                assert!(error.message.contains("GRBL error 1"), "{error}");
+            }
+            assert_eq!(sent_lines(&transport).len(), 1, "{reply}");
+        }
+    }
+
+    #[test]
+    fn held_dial_limits_feed_time_diagonals_and_remaining_axis_travel() {
+        for (x, y, feed, expected) in [
+            (0.0, 2.0, 100.0, "$J=G21G91X0.000Y0.250F100"),
+            (2.0, 2.0, 5000.0, "$J=G21G91X1.414Y1.414F5000"),
+            (0.0, 2.0, 1000.0, "$J=G21G91X0.000Y1.500F1000"),
+        ] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            transport.lock().unwrap().rx.push_back("$131=21.5".into());
+            held_jog_step(
+                &ctx,
+                JogMachineInput {
+                    x_mm: x,
+                    y_mm: y,
+                    feed_rate: feed,
+                    ..held_up()
+                },
+                None,
+            )
+            .unwrap();
+            assert_eq!(sent_lines(&transport), vec![expected]);
+        }
     }
 
     #[test]

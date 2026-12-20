@@ -650,19 +650,23 @@ pub fn machine_jog(
     z_mm: Option<f64>,
     feed_rate: f64,
     continuous: Option<bool>,
+    previous_step: Option<Uuid>,
     svc: State<'_, Arc<ServiceContext>>,
-) -> Result<(), String> {
-    machine::jog(
-        &svc,
-        machine::JogMachineInput {
-            x_mm,
-            y_mm,
-            z_mm,
-            feed_rate,
-            continuous: continuous.unwrap_or(false),
-        },
-    )
-    .map_err(Into::into)
+) -> Result<Option<Uuid>, String> {
+    let input = machine::JogMachineInput {
+        x_mm,
+        y_mm,
+        z_mm,
+        feed_rate,
+        continuous: continuous.unwrap_or(false),
+    };
+    if input.continuous {
+        machine::held_jog_step(&svc, input, previous_step)
+            .map(Some)
+            .map_err(Into::into)
+    } else {
+        machine::jog(&svc, input).map(|_| None).map_err(Into::into)
+    }
 }
 
 #[tauri::command]

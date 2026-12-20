@@ -412,8 +412,9 @@ export const machineService = {
     feedRate: number,
     zMm?: number | null,
     continuous = false,
-  ): Promise<void> {
-    return invoke<void>('machine_jog', { xMm, yMm, zMm, feedRate, continuous });
+    previousStep?: string,
+  ): Promise<string | null> {
+    return invoke<string | null>('machine_jog', { xMm, yMm, zMm, feedRate, continuous, previousStep });
   },
 
   async jogCancel(): Promise<void> {
