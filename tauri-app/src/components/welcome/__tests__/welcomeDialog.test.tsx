@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, act } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
-import { WelcomeDialog } from '../WelcomeDialog';
+import { WelcomeDialog, clipHoldMs } from '../WelcomeDialog';
 import { shouldShowWelcome, useWelcomeStore } from '../../../stores/welcomeStore';
+import { useUiStore } from '../../../stores/uiStore';
 import { readFileSync } from 'node:fs';
 import type { AppSettings } from '../../../types/commands';
 
@@ -12,6 +13,8 @@ const welcomeCss = readFileSync('src/components/welcome/WelcomeDialog.css', 'utf
 
 const mockedInvoke = vi.mocked(invoke);
 const initialWelcomeState = useWelcomeStore.getState();
+const initialUiState = useUiStore.getState();
+const TITLE = 'Beam Bench is free. These two sites pay for it.';
 
 beforeEach(() => {
   mockedInvoke.mockClear();
@@ -22,49 +25,153 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useWelcomeStore.setState(initialWelcomeState, true);
+  useUiStore.setState(initialUiState, true);
 });
 
 describe('WelcomeDialog', () => {
-  it('renders both products with equal billing', () => {
+  it('says who pays for Beam Bench and shows both sites', () => {
     render(<WelcomeDialog />);
-    expect(screen.getByRole('dialog', { name: 'From the makers of Beam Bench' })).toBeDefined();
-    expect(screen.getByText('Craftgineer')).toBeDefined();
-    expect(screen.getByText('PrintCutCarve')).toBeDefined();
+    expect(screen.getByRole('dialog', { name: TITLE })).toBeDefined();
+    expect(screen.getByText(
+      'Craftgineer and PrintCutCarve fund its development, which is why you see them each time you start.',
+    )).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Craftgineer' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'PrintCutCarve' })).toBeDefined();
   });
 
-  it('positions Craftgineer around professional results, not free tools', () => {
+  it('shows the Craftgineer starting price', () => {
     render(<WelcomeDialog />);
-    expect(screen.getByText('Professional tools. Effortless results.')).toBeDefined();
-    expect(screen.getByText('Explore professional tools')).toBeDefined();
+    expect(screen.getByText('Plans from $4.99 USD a month')).toBeDefined();
     expect(screen.queryByText(/free tools/i)).toBeNull();
   });
 
-  it('shows three animated Craftgineer previews without video playback', () => {
+  it('shows one animated preview per site without video playback', () => {
     render(<WelcomeDialog />);
-    const previews = [...document.body.querySelectorAll('.welcome-cg-media img')];
+    const previews = [...document.body.querySelectorAll('.welcome-media img')];
 
-    expect(previews).toHaveLength(3);
+    expect(previews).toHaveLength(2);
     previews.forEach((preview) => expect(preview.getAttribute('src')).toContain('-preview.webp'));
-    document.body.querySelectorAll('.welcome-cg-media source').forEach((source) => {
-      expect(source.getAttribute('media')).toBe('(prefers-reduced-motion: reduce)');
-      expect(source.getAttribute('srcset')).toContain('-poster.png');
-    });
     expect(document.body.querySelector('video')).toBeNull();
+  });
+
+  it('keeps a still poster for reduced motion on both previews', () => {
+    render(<WelcomeDialog />);
+    const sources = document.body.querySelectorAll('.welcome-media source');
+    expect(sources).toHaveLength(2);
+    sources.forEach((source) => {
+      expect(source.getAttribute('media')).toBe('(prefers-reduced-motion: reduce)');
+      expect(source.getAttribute('srcset')).toMatch(/-poster\.(png|jpg)$/);
+    });
   });
 
   it('falls back to a static poster when an animated preview cannot decode', () => {
     render(<WelcomeDialog />);
-    const preview = document.body.querySelector<HTMLImageElement>('.welcome-cg-media img');
+    const preview = document.body.querySelector<HTMLImageElement>('.welcome-media img');
     expect(preview).not.toBeNull();
     fireEvent.error(preview!);
     expect(preview!.getAttribute('src')).toContain('-poster.png');
   });
 
-  it('shows PrintCutCarve examples and the Platinum Club offer', () => {
+  describe('clips', () => {
+    const titles = () => screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+    it('keeps a short clip up for whole plays that add up to at least 6.5 seconds', () => {
+      expect(clipHoldMs(3984)).toBe(7968);
+      expect(clipHoldMs(5478)).toBe(10956);
+      expect(clipHoldMs(6972)).toBe(6972);
+      expect(clipHoldMs(10458)).toBe(10458);
+    });
+
+    it('starts on DecoFill and the occasion clip, with one bar per clip', () => {
+      render(<WelcomeDialog />);
+      expect(titles()).toEqual(['DecoFill', 'A design for every occasion']);
+      expect(screen.getByText('Fill any outline with decorative artwork.')).toBeDefined();
+      expect(screen.getByText('10,000+ machine-tested designs with a commercial license.')).toBeDefined();
+      const bars = screen.getAllByRole('button', { name: /^Show / }).map((bar) => bar.getAttribute('aria-label'));
+      expect(bars).toEqual([
+        'Show DecoFill', 'Show StackLab', 'Show ReliefMaker', 'Show Photo Converter', 'Show ClockLab',
+        'Show Vector Studio', 'Show A design for every occasion', 'Show Every design for $5 a month',
+      ]);
+    });
+
+    it('moves to the next clip by itself, each site at its own pace', () => {
+      render(<WelcomeDialog />);
+      act(() => { vi.advanceTimersByTime(10457); });
+      expect(titles()).toEqual(['DecoFill', 'A design for every occasion']);
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(titles()).toEqual(['DecoFill', 'Every design for $5 a month']);
+      expect(screen.getByText('The Platinum Club, billed yearly at $59.99.')).toBeDefined();
+      act(() => { vi.advanceTimersByTime(498); });
+      expect(titles()).toEqual(['StackLab', 'Every design for $5 a month']);
+      expect(document.body.querySelector('.welcome-cg .welcome-media img')!.getAttribute('src')).toContain('stacklab');
+    });
+
+    it('returns to the first clip after the last', () => {
+      render(<WelcomeDialog />);
+      act(() => { vi.advanceTimersByTime(10458); });
+      act(() => { vi.advanceTimersByTime(8466); });
+      expect(titles()[1]).toBe('A design for every occasion');
+    });
+
+    it('jumps to a clip from its bar and marks it as the current one', () => {
+      render(<WelcomeDialog />);
+      const bar = screen.getByRole('button', { name: 'Show ReliefMaker' });
+      fireEvent.click(bar);
+      expect(titles()[0]).toBe('ReliefMaker');
+      expect(bar.getAttribute('aria-current')).toBe('true');
+      expect(bar.getAttribute('data-state')).toBe('current');
+      expect(screen.getByRole('button', { name: 'Show DecoFill' }).getAttribute('data-state')).toBe('done');
+      expect(screen.getByRole('button', { name: 'Show ClockLab' }).getAttribute('data-state')).toBe('next');
+      act(() => { vi.advanceTimersByTime(7968); });
+      expect(titles()[0]).toBe('Photo Converter');
+    });
+
+    it('holds still with reduced motion, and the bars still pick a clip', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+      render(<WelcomeDialog />);
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(titles()).toEqual(['DecoFill', 'A design for every occasion']);
+      fireEvent.click(screen.getByRole('button', { name: 'Show Vector Studio' }));
+      expect(titles()[0]).toBe('Vector Studio');
+    });
+  });
+
+  it('tells paid members how to turn the screen off', () => {
     render(<WelcomeDialog />);
-    expect(document.body.querySelectorAll('.welcome-pcc-gallery img')).toHaveLength(3);
-    expect(screen.getByText('Get every design for $5 a month, while you can')).toBeDefined();
-    expect(screen.getByText('Platinum Club, billed yearly at $59.99')).toBeDefined();
+    expect(screen.getByText('Paid members skip this screen.')).toBeDefined();
+    expect(screen.getByText(/Connect your account in the Library to turn it off\./)).toBeDefined();
+  });
+
+  it('closes for the session from Start working', () => {
+    render(<WelcomeDialog />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start working' }));
+    expect(useWelcomeStore.getState().dialogOpen).toBe(false);
+    expect(mockedInvoke.mock.calls.find(([cmd]) => cmd === 'update_app_settings')).toBeUndefined();
+  });
+
+  it('opens the Library on its connections page from Connect an account', () => {
+    render(<WelcomeDialog />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }));
+    expect(useUiStore.getState().libraryDrawerOpen).toBe(true);
+    expect(useUiStore.getState().libraryDrawerTab).toBe('connections');
+    expect(useWelcomeStore.getState().dialogOpen).toBe(false);
+  });
+
+  it('leaves an open Library open and switches a Run workspace to Design to show it', () => {
+    useUiStore.setState({ workspaceMode: 'run', libraryDrawerOpen: false });
+    render(<WelcomeDialog />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }));
+    expect(useUiStore.getState().workspaceMode).toBe('design');
+    expect(useUiStore.getState().libraryDrawerOpen).toBe(true);
+    cleanup();
+
+    useWelcomeStore.setState({ dialogOpen: true });
+    render(<WelcomeDialog />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect an account' }));
+    expect(useUiStore.getState().libraryDrawerOpen).toBe(true);
   });
 
   it('has no permanent opt-out control', () => {
@@ -75,13 +182,13 @@ describe('WelcomeDialog', () => {
   it('opens each product site without closing the panel', () => {
     render(<WelcomeDialog />);
 
-    fireEvent.click(screen.getByText('Explore professional tools'));
+    fireEvent.click(screen.getByText('Explore the tools'));
     expect(mockedInvoke).toHaveBeenCalledWith('open_external_url', {
       url: 'https://craftgineer.com',
     });
     expect(useWelcomeStore.getState().dialogOpen).toBe(true);
 
-    fireEvent.click(screen.getByText('Join the Platinum Club'));
+    fireEvent.click(screen.getByText('Browse the designs'));
     expect(mockedInvoke).toHaveBeenCalledWith('open_external_url', {
       url: 'https://printcutcarve.com',
     });
@@ -117,23 +224,14 @@ describe('WelcomeDialog', () => {
     render(<WelcomeDialog />);
     fireEvent.click(screen.getByRole('heading', { level: 2 }));
     fireEvent.click(screen.getByText('Craftgineer'));
+    fireEvent.click(document.body.querySelector('.welcome-media')!);
     expect(useWelcomeStore.getState().dialogOpen).toBe(true);
   });
 
   it('closes on Escape pressed inside the dialog', () => {
     render(<WelcomeDialog />);
-    fireEvent.keyDown(screen.getByText('Explore professional tools'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByText('Explore the tools'), { key: 'Escape' });
     expect(useWelcomeStore.getState().dialogOpen).toBe(false);
-  });
-
-  it('keeps the same posters for reduced motion on all three previews', () => {
-    render(<WelcomeDialog />);
-    const sources = document.body.querySelectorAll('.welcome-cg-media source');
-    expect(sources).toHaveLength(3);
-    sources.forEach((source) => {
-      expect(source.getAttribute('media')).toBe('(prefers-reduced-motion: reduce)');
-      expect(source.getAttribute('srcset')).toMatch(/-poster\.png$/);
-    });
   });
 
   it('is hidden for an active paid account and shown otherwise (store gate)', () => {
@@ -152,7 +250,7 @@ describe('WelcomeDialog', () => {
     it('keeps Tab inside the dialog, wrapping from the last control to the first', () => {
       render(<WelcomeDialog />);
       const close = screen.getByRole('button', { name: 'Close welcome' });
-      const last = screen.getByRole('button', { name: 'Join the Platinum Club' });
+      const last = screen.getByRole('button', { name: 'Start working' });
       last.focus();
       fireEvent.keyDown(last, { key: 'Tab' });
       expect(document.activeElement).toBe(close);
@@ -163,7 +261,7 @@ describe('WelcomeDialog', () => {
       const close = screen.getByRole('button', { name: 'Close welcome' });
       close.focus();
       fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Join the Platinum Club' }));
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Start working' }));
     });
 
     it('steps Tab through the controls in order and enters from the dialog itself', () => {
@@ -173,7 +271,7 @@ describe('WelcomeDialog', () => {
       const close = screen.getByRole('button', { name: 'Close welcome' });
       expect(document.activeElement).toBe(close);
       fireEvent.keyDown(close, { key: 'Tab' });
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Explore professional tools' }));
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show DecoFill' }));
     });
 
     it('returns focus to the element that had it before the dialog opened', () => {
@@ -200,8 +298,8 @@ describe('WelcomeDialog', () => {
       const seen = vi.fn();
       window.addEventListener('keydown', seen);
       render(<WelcomeDialog />);
-      fireEvent.keyDown(screen.getByText('Explore professional tools'), { key: 'v' });
-      fireEvent.keyDown(screen.getByText('Explore professional tools'), { key: 'Delete' });
+      fireEvent.keyDown(screen.getByText('Explore the tools'), { key: 'v' });
+      fireEvent.keyDown(screen.getByText('Explore the tools'), { key: 'Delete' });
       window.removeEventListener('keydown', seen);
       expect(seen).not.toHaveBeenCalled();
     });
@@ -211,7 +309,7 @@ describe('WelcomeDialog', () => {
       window.addEventListener('keydown', seen);
       try {
         render(<WelcomeDialog />);
-        const inside = screen.getByText('Explore professional tools');
+        const inside = screen.getByText('Explore the tools');
         fireEvent.keyDown(inside, { key: 'o', ctrlKey: true });
         fireEvent.keyDown(inside, { key: 'n', metaKey: true });
         fireEvent.keyDown(inside, { key: 'F4', altKey: true });
@@ -242,7 +340,7 @@ describe('WelcomeDialog', () => {
     it('draws the frame from theme tokens, with no hard-coded colour except the dim backdrop', () => {
       const colours = frame.match(hardCoded) ?? [];
       expect(colours).toEqual(['rgb(0 0 0 / 0.45)']);
-      expect(frame).toContain('rgb(var(--bb-surface-elevated))');
+      expect(frame).toContain('rgb(var(--bb-bg-alt))');
       expect(frame).toContain('var(--bb-shadow-popover)');
     });
 

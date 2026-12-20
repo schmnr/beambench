@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Redesign the startup screen. It now says plainly that Craftgineer and
+  PrintCutCarve pay for Beam Bench, plays a larger preview of each site, and
+  shows DecoFill, StackLab and ReliefMaker among the Craftgineer tools.
+  **Connect an account** opens the Library, where a paid Craftgineer or
+  PrintCutCarve membership turns the screen off, and **Start working** closes
+  it.
 - Find machine presets when you spell out “watt” or “watts” in a search,
   including model names with spaces such as “Ray 5 10 watts”.
 - Clear a failed held jog so the dial can be used again once the controller

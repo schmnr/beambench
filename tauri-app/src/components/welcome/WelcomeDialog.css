@@ -5,23 +5,20 @@
 
 .welcome-dialog-shell {
   position: relative;
-  width: 47.5rem;
+  display: flex;
+  width: 65rem;
   max-width: 100%;
   max-height: calc(100vh - 2rem);
-  overflow-y: auto;
-  border: 1px solid rgb(var(--bb-border));
-  border-radius: 0.875rem;
-  background: rgb(var(--bb-surface-elevated));
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: rgb(var(--bb-bg-alt));
   box-shadow: var(--bb-shadow-popover);
-}
-
-.welcome-dialog-content {
-  padding: 1.375rem 1.375rem 1.25rem;
 }
 
 .welcome-dialog-close {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   top: 0.875rem;
   right: 0.875rem;
   display: grid;
@@ -45,306 +42,343 @@
 }
 
 .welcome-dialog-heading {
-  margin-bottom: 1rem;
-  padding-inline: 0.125rem 2.5rem;
-  text-align: left;
+  flex: none;
+  padding: 1.25rem 3.75rem 1.125rem;
+  text-align: center;
 }
 
 .welcome-dialog-heading h2 {
   color: rgb(var(--bb-text));
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  font-size: clamp(1.25rem, 2.4vw, 1.5625rem);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.024em;
   text-wrap: balance;
 }
 
+.welcome-dialog-heading h2 img {
+  display: inline-block;
+  width: 2.125rem;
+  height: 2.125rem;
+  margin-right: 0.75rem;
+  border-radius: 0.5rem;
+  vertical-align: -0.5rem;
+}
+
 .welcome-dialog-heading p {
-  margin-top: 0.1875rem;
-  color: rgb(var(--bb-text-muted));
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  margin-top: 0.5rem;
+  color: rgb(var(--bb-text-soft));
+  font-size: 0.9375rem;
+  line-height: 1.45;
   text-wrap: pretty;
 }
 
-.welcome-brand-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+/* On a short window the two previews give up height, then this part scrolls: the heading and footer stay put. */
+.welcome-halves {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow-y: auto;
 }
 
-.welcome-brand-panel {
+.welcome-half {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  border-radius: 0.6875rem;
-  box-shadow: 0 0 0 1px rgb(var(--bb-border));
-}
-
-.welcome-brand-hero {
-  display: flex;
-  height: 7.375rem;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
-.welcome-brand-hero img {
-  width: 3.25rem;
-  height: 3.25rem;
-  object-fit: contain;
-}
-
-.welcome-brand-hero h3 {
-  font-size: 1.0625rem;
-  font-weight: 750;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-}
-
-.welcome-brand-body {
-  display: flex;
-  min-height: 18rem;
-  flex-direction: column;
-  padding: 0.125rem 1rem 1rem;
-}
-
-.welcome-brand-tagline {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  line-height: 1.35;
-  text-align: center;
-}
-
-.welcome-brand-description {
-  margin-top: 0.625rem;
-  font-size: 0.75rem;
-  line-height: 1.55;
-  text-align: center;
-  text-wrap: pretty;
-}
-
-.welcome-brand-cta {
-  width: 100%;
-  min-height: 2rem;
-  border-radius: 0.375rem;
-  padding: 0.45rem 0.75rem;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  line-height: 1.2;
-  transition:
-    filter 180ms ease,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.welcome-brand-cta:hover {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
-}
-
-.welcome-brand-cta:active {
-  filter: brightness(0.94);
-  transform: translateY(0);
-}
-
-/*
- * Brand colours. From here to the media rules at the end of the file are the
- * two sister sites' own palettes (dark Craftgineer card, cream PrintCutCarve
- * card). They stay fixed in both app themes on purpose, so they are not theme
- * tokens. The frame above and the media rules below use theme tokens; a test
- * keeps hard-coded colours out of those parts.
- */
-.welcome-cg-panel {
-  border: 1px solid rgb(0 209 255 / 0.3);
-  background: #0a0a0a;
-  color: #f3f4f6;
-}
-
-.welcome-cg-hero {
-  background: radial-gradient(circle at 50% 60%, rgb(0 209 255 / 0.2), transparent 70%);
-}
-
-.welcome-cg-tagline,
-.welcome-cg-outcome,
-.welcome-cg-showcase-heading span:last-child {
-  color: #67e8f9;
-}
-
-.welcome-cg-description {
-  color: #b8bec7;
-}
-
-.welcome-cg-showcase {
   flex: 1;
-  margin: 0.75rem 0 0.875rem;
+  flex-direction: column;
 }
 
-.welcome-cg-showcase-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.4375rem;
-  color: #d1d5db;
-  font-size: 0.625rem;
-  line-height: 1.25;
-}
-
-.welcome-cg-showcase-heading span:last-child {
-  flex: none;
-  white-space: nowrap;
-}
-
-.welcome-cg-reel {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.4375rem;
-}
-
-.welcome-cg-tool {
-  min-width: 0;
+.welcome-media {
+  min-height: 9rem;
+  flex: 0 1 23.5rem;
   overflow: hidden;
-  border-radius: 0.4375rem;
-  background: #050708;
-  outline: 1px solid rgb(0 209 255 / 0.32);
-  transition:
-    outline-color 180ms ease,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.welcome-cg-tool:hover {
-  outline-color: rgb(0 209 255 / 0.8);
-  transform: translateY(-2px);
+/* Shared rows keep the two previews the same height when one caption runs longer than the other. */
+@supports (grid-template-rows: subgrid) {
+  .welcome-halves {
+    display: grid;
+    grid-template-rows: minmax(9rem, 23.5rem) auto auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .welcome-half {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+
+  .welcome-media {
+    min-height: 0;
+  }
 }
 
-.welcome-cg-media {
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 4 / 3;
-  background: #050708;
-}
-
-.welcome-cg-media::after {
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
-  content: '';
-  pointer-events: none;
-}
-
-.welcome-cg-media img {
+.welcome-media img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  animation: welcome-clip-in 260ms ease-out;
 }
 
-.welcome-cg-caption {
-  min-height: 2.125rem;
-  padding: 0.3125rem 0.25rem 0.375rem;
-  text-align: center;
+@keyframes welcome-clip-in {
+  from {
+    opacity: 0;
+  }
 }
 
-.welcome-cg-name,
-.welcome-cg-outcome {
+.welcome-pips {
+  display: flex;
+  flex: none;
+  gap: 0.3125rem;
+  padding: 0 1.75rem;
+}
+
+/* The bar is thin; the button around it is tall enough to hit. */
+.welcome-pip {
+  width: 1.875rem;
+  padding: 0.5rem 0;
+}
+
+.welcome-pip-track {
+  position: relative;
   display: block;
+  height: 0.1875rem;
   overflow: hidden;
+  border-radius: 0.125rem;
+  background: var(--welcome-pip);
+}
+
+.welcome-pip-bar {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: var(--welcome-accent);
+}
+
+.welcome-pip[data-state='done'] .welcome-pip-bar {
+  transform: none;
+}
+
+.welcome-pip[data-state='current'] .welcome-pip-bar {
+  transform: none;
+  animation: welcome-pip-fill linear both;
+}
+
+@keyframes welcome-pip-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.welcome-caption {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  column-gap: 1rem;
+  padding: 0.375rem 1.75rem 1.25rem;
+}
+
+.welcome-brand {
+  display: flex;
+  grid-row: 1;
+  grid-column: 1;
+  align-items: center;
+  gap: 0.4375rem;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.welcome-brand img {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+
+.welcome-price {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: end;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.welcome-caption h3 {
+  grid-row: 2;
+  grid-column: 1;
+  align-self: center;
+  margin: 0.4375rem 0 0.125rem;
+  font-size: 1.375rem;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.welcome-visit {
+  grid-row: 2;
+  grid-column: 2;
+  align-self: center;
+  justify-self: end;
+  min-height: 2.5rem;
+  border-radius: 0.6875rem;
+  padding: 0.5rem 1.125rem;
+  background: var(--welcome-accent);
+  color: var(--welcome-on-accent);
+  font-size: 0.84375rem;
+  font-weight: 600;
   line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  transition: filter 150ms ease;
 }
 
-.welcome-cg-name {
+.welcome-visit:hover {
+  filter: brightness(1.1);
+}
+
+.welcome-visit:active {
+  filter: brightness(0.94);
+}
+
+/* Two lines are kept free so the screen does not change height between clips. */
+.welcome-caption p {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  min-height: 2.8em;
+  margin-top: 0.25rem;
+  font-size: 0.84375rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.welcome-dialog-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+  padding: 0.8125rem 1.125rem 0.8125rem 1.5rem;
+  box-shadow: inset 0 1px 0 rgb(var(--bb-border));
+}
+
+.welcome-dialog-footer p {
+  min-width: 14rem;
+  flex: 1;
+  color: rgb(var(--bb-text-soft));
+  font-size: 0.84375rem;
+  line-height: 1.4;
+}
+
+.welcome-dialog-footer strong {
+  color: rgb(var(--bb-text));
+  font-weight: 600;
+}
+
+.welcome-footer-button {
+  min-height: 2.25rem;
+  flex: none;
+  border-radius: 0.5625rem;
+  padding: 0.375rem 1rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    filter 150ms ease;
+}
+
+.welcome-connect {
+  color: rgb(var(--bb-text-soft));
+  box-shadow: inset 0 0 0 1px rgb(var(--bb-button-border));
+}
+
+.welcome-connect:hover {
+  color: rgb(var(--bb-text));
+  background: rgb(var(--bb-hover));
+}
+
+.welcome-start {
+  background: rgb(var(--bb-text));
+  color: rgb(var(--bb-bg));
+}
+
+.welcome-start:hover {
+  filter: brightness(1.12);
+}
+
+/*
+ * Brand colours. From here to the media rules at the end of the file are the
+ * two sister sites' own palettes (dark Craftgineer half, cream PrintCutCarve
+ * half). They stay fixed in both app themes on purpose, so they are not theme
+ * tokens. The frame above and the media rules below use theme tokens; a test
+ * keeps hard-coded colours out of those parts.
+ */
+.welcome-cg {
+  --welcome-accent: #00d1ff;
+  --welcome-on-accent: #04141a;
+  --welcome-pip: #252d30;
+  background: #0a0a0a;
   color: #f3f4f6;
-  font-size: 0.59375rem;
-  font-weight: 700;
 }
 
-.welcome-cg-outcome {
-  margin-top: 0.125rem;
-  font-size: 0.46875rem;
+.welcome-cg .welcome-brand {
+  color: #9fdcec;
 }
 
-.welcome-cg-cta {
-  background: #00d1ff;
-  color: #071014;
+.welcome-cg .welcome-price {
+  color: #7fe3ff;
 }
 
-.welcome-pcc-panel {
-  border: 1px solid #d6c7a1;
+.welcome-cg .welcome-caption p {
+  color: #aab3bb;
+}
+
+.welcome-pcc {
+  --welcome-accent: #1e293b;
+  --welcome-on-accent: #fcf9f1;
+  --welcome-pip: #e2d9c3;
   background: #fcf9f1;
   color: #1e293b;
 }
 
-.welcome-pcc-hero {
-  border-bottom: 1px solid #d6c7a1;
-  background: #f4ede3;
-}
-
-.welcome-pcc-hero img {
-  width: 3.125rem;
-  height: 3.125rem;
-}
-
-.welcome-pcc-tagline {
+.welcome-pcc .welcome-brand {
   color: #7f704c;
 }
 
-.welcome-pcc-description {
+.welcome-pcc .welcome-caption p {
   color: #475569;
-}
-
-.welcome-pcc-gallery {
-  display: flex;
-  flex: 1;
-  gap: 0.5rem;
-  margin: 0.75rem 0 0.875rem;
-}
-
-.welcome-pcc-gallery img {
-  width: calc((100% - 1rem) / 3);
-  min-width: 0;
-  aspect-ratio: 1 / 1;
-  border: 1px solid #e8dfc9;
-  border-radius: 0.375rem;
-  object-fit: cover;
-}
-
-.welcome-pcc-offer {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 0.5rem;
-  border-radius: 0.375rem;
-  padding: 0.4375rem 0.625rem;
-  background: linear-gradient(135deg, #b3a17b, #d6c7a1);
-  color: #1e293b;
-  text-align: center;
-}
-
-.welcome-pcc-offer strong {
-  font-size: 0.75rem;
-  line-height: 1.25;
-}
-
-.welcome-pcc-offer span {
-  margin-top: 0.0625rem;
-  color: #3f4a5c;
-  font-size: 0.59375rem;
-  line-height: 1.25;
-}
-
-.welcome-pcc-cta {
-  background: #1e293b;
-  color: #fcf9f1;
 }
 
 @media (max-width: 47rem) {
   .welcome-dialog-shell {
-    width: 25rem;
+    width: 27rem;
   }
 
-  .welcome-brand-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .welcome-halves {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .welcome-half {
+    display: flex;
+    flex: none;
+  }
+
+  .welcome-media {
+    flex: none;
+    height: 14rem;
+  }
+
+  .welcome-dialog-heading {
+    padding-inline: 2.75rem;
+  }
+
+  .welcome-dialog-heading h2 {
+    font-size: 1.25rem;
   }
 }
 
@@ -356,25 +390,17 @@
   .welcome-dialog-shell {
     max-height: calc(100vh - 1rem);
   }
-
-  .welcome-dialog-content {
-    padding: 1.375rem 0.75rem 0.75rem;
-  }
-
-  .welcome-dialog-heading {
-    padding-inline: 0.125rem 2.5rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .welcome-dialog-close,
-  .welcome-brand-cta,
-  .welcome-cg-tool {
+  .welcome-visit,
+  .welcome-footer-button {
     transition: none;
   }
 
-  .welcome-brand-cta:hover,
-  .welcome-cg-tool:hover {
-    transform: none;
+  .welcome-media img,
+  .welcome-pip[data-state='current'] .welcome-pip-bar {
+    animation: none;
   }
 }

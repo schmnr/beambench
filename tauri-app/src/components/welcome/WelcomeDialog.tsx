@@ -1,11 +1,18 @@
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X } from '../../icons';
 import { appService } from '../../services/appService';
 import { useWelcomeStore } from '../../stores/welcomeStore';
 import { useNotificationStore } from '../../stores/notificationStore';
+import { useUiStore } from '../../stores/uiStore';
 import craftgineerMark from '../../assets/welcome/craftgineer-mark.svg';
+import decofillPoster from '../../assets/welcome/craftgineer-decofill-poster.png';
+import decofillPreview from '../../assets/welcome/craftgineer-decofill-preview.webp';
+import stacklabPoster from '../../assets/welcome/craftgineer-stacklab-poster.png';
+import stacklabPreview from '../../assets/welcome/craftgineer-stacklab-preview.webp';
+import reliefmakerPoster from '../../assets/welcome/craftgineer-reliefmaker-poster.png';
+import reliefmakerPreview from '../../assets/welcome/craftgineer-reliefmaker-preview.webp';
 import photoConverterPoster from '../../assets/welcome/craftgineer-photo-converter-poster.png';
 import photoConverterPreview from '../../assets/welcome/craftgineer-photo-converter-preview.webp';
 import clocklabPoster from '../../assets/welcome/craftgineer-clocklab-poster.png';
@@ -13,51 +20,131 @@ import clocklabPreview from '../../assets/welcome/craftgineer-clocklab-preview.w
 import vectorStudioPoster from '../../assets/welcome/craftgineer-vector-studio-poster.png';
 import vectorStudioPreview from '../../assets/welcome/craftgineer-vector-studio-preview.webp';
 import printCutCarveMark from '../../assets/welcome/printcutcarve-mark.svg';
-import printCutCarvePirate from '../../assets/welcome/printcutcarve-pirate.jpg';
-import printCutCarveWedding from '../../assets/welcome/printcutcarve-wedding.jpg';
-import printCutCarveBoards from '../../assets/welcome/printcutcarve-boards.jpg';
+import occasionPoster from '../../assets/welcome/printcutcarve-occasion-poster.jpg';
+import occasionPreview from '../../assets/welcome/printcutcarve-occasion-preview.webp';
+import clubPoster from '../../assets/welcome/printcutcarve-club-poster.jpg';
+import clubPreview from '../../assets/welcome/printcutcarve-club-preview.webp';
 import './WelcomeDialog.css';
 
 const CRAFTGINEER_URL = 'https://craftgineer.com';
 const PRINTCUTCARVE_URL = 'https://printcutcarve.com';
 
-interface PromoPreviewTileProps {
-  name: string;
-  outcome: string;
+/** A clip stays up for at least this long; a shorter one repeats until it has. */
+const MIN_CLIP_MS = 6500;
+
+interface PromoClip {
+  id: string;
+  title: string;
+  text: string;
   preview: string;
   poster: string;
+  /** Length of one play of the animated preview. */
+  durationMs: number;
 }
 
-function PromoPreviewTile({ name, outcome, preview, poster }: PromoPreviewTileProps) {
+/** How long a clip is shown: whole plays of the preview, at least MIN_CLIP_MS in all. */
+export function clipHoldMs(durationMs: number): number {
+  return Math.ceil(MIN_CLIP_MS / durationMs) * durationMs;
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+interface BrandHalfProps {
+  /** The site's own palette, from WelcomeDialog.css. */
+  className: string;
+  name: string;
+  mark: string;
+  clips: PromoClip[];
+  price?: string;
+  visitLabel: string;
+  onVisit: () => void;
+}
+
+/**
+ * One sister site: a moving preview that steps through its clips, thin bars
+ * that show and pick the clip, and the caption with the button to the site.
+ */
+function BrandHalf({ className, name, mark, clips, price, visitLabel, onVisit }: BrandHalfProps) {
+  const { t } = useTranslation();
+  const [index, setIndex] = useState(0);
+  const [still] = useState(prefersReducedMotion);
+  const clip = clips[index];
+  const holdMs = clipHoldMs(clip.durationMs);
+
+  useEffect(() => {
+    // With reduced motion the posters stay put; the bars still pick a clip.
+    if (still || clips.length < 2) return;
+    const next = clips[(index + 1) % clips.length];
+    // Fetch the next preview ahead of time so the change does not show a blank.
+    new Image().src = next.preview;
+    const timer = window.setTimeout(() => setIndex((index + 1) % clips.length), holdMs);
+    return () => window.clearTimeout(timer);
+  }, [clips, holdMs, index, still]);
+
   return (
-    <figure className="welcome-cg-tool">
-      <div className="welcome-cg-media">
-        <picture>
-          <source media="(prefers-reduced-motion: reduce)" srcSet={poster} />
+    <section className={`welcome-half ${className}`} aria-label={name}>
+      <div className="welcome-media">
+        <picture key={clip.id}>
+          <source media="(prefers-reduced-motion: reduce)" srcSet={clip.poster} />
           <img
-            src={preview}
+            src={clip.preview}
             alt=""
             aria-hidden="true"
             onError={(event) => {
               const image = event.currentTarget;
               image.onerror = null;
-              image.src = poster;
+              image.src = clip.poster;
             }}
           />
         </picture>
       </div>
-      <figcaption className="welcome-cg-caption">
-        <span className="welcome-cg-name">{name}</span>
-        <span className="welcome-cg-outcome">{outcome}</span>
-      </figcaption>
-    </figure>
+
+      <div className="welcome-pips">
+        {clips.map((entry, position) => (
+          <button key={entry.id}
+            type="button"
+            className="welcome-pip"
+            aria-label={t('dialog.welcome.show_clip_aria', { name: entry.title })}
+            aria-current={position === index ? 'true' : undefined}
+            data-state={position < index ? 'done' : position === index ? 'current' : 'next'}
+            onClick={() => setIndex(position)}
+          >
+            <span className="welcome-pip-track">
+              <span
+                className="welcome-pip-bar"
+                style={position === index && !still ? { animationDuration: `${holdMs}ms` } : undefined}
+              />
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="welcome-caption">
+        <span className="welcome-brand">
+          <img src={mark} alt="" />
+          {name}
+        </span>
+        {price && <span className="welcome-price">{price}</span>}
+        <h3>{clip.title}</h3>
+        <button onClick={onVisit}
+          type="button"
+          className="welcome-visit"
+        >
+          {visitLabel}
+        </button>
+        <p>{clip.text}</p>
+      </div>
+    </section>
   );
 }
 
 /**
- * Startup promotion. Animated WebP previews preserve motion without invoking
- * Linux WebKitGTK's GStreamer/H.264 playback path. Every visual is imported
- * through Vite so the packaged app receives a verified, hashed asset URL.
+ * Startup screen for the two sister sites that fund Beam Bench. Animated WebP
+ * previews preserve motion without invoking Linux WebKitGTK's GStreamer/H.264
+ * playback path. Every visual is imported through Vite so the packaged app
+ * receives a verified, hashed asset URL.
  */
 export function WelcomeDialog() {
   const { t } = useTranslation();
@@ -110,6 +197,85 @@ export function WelcomeDialog() {
     });
   };
 
+  // Accounts are connected in the Library, which lives in the Design workspace.
+  const connectAccount = () => {
+    const ui = useUiStore.getState();
+    if (ui.workspaceMode !== 'design') ui.setWorkspaceMode('design');
+    ui.setLibraryDrawerTab('connections');
+    if (!useUiStore.getState().libraryDrawerOpen) ui.toggleLibraryDrawer();
+    closeDialog();
+  };
+
+  const craftgineerClips: PromoClip[] = [
+    {
+      id: 'decofill',
+      title: t('dialog.welcome.decofill_name'),
+      text: t('dialog.welcome.decofill_outcome'),
+      preview: decofillPreview,
+      poster: decofillPoster,
+      durationMs: 5478,
+    },
+    {
+      id: 'stacklab',
+      title: t('dialog.welcome.stacklab_name'),
+      text: t('dialog.welcome.stacklab_outcome'),
+      preview: stacklabPreview,
+      poster: stacklabPoster,
+      durationMs: 3984,
+    },
+    {
+      id: 'reliefmaker',
+      title: t('dialog.welcome.reliefmaker_name'),
+      text: t('dialog.welcome.reliefmaker_outcome'),
+      preview: reliefmakerPreview,
+      poster: reliefmakerPoster,
+      durationMs: 3984,
+    },
+    {
+      id: 'photo-converter',
+      title: t('dialog.welcome.photo_converter_name'),
+      text: t('dialog.welcome.photo_converter_outcome'),
+      preview: photoConverterPreview,
+      poster: photoConverterPoster,
+      durationMs: 3984,
+    },
+    {
+      id: 'clocklab',
+      title: t('dialog.welcome.clocklab_name'),
+      text: t('dialog.welcome.clocklab_outcome'),
+      preview: clocklabPreview,
+      poster: clocklabPoster,
+      durationMs: 6972,
+    },
+    {
+      id: 'vector-studio',
+      title: t('dialog.welcome.vector_studio_name'),
+      text: t('dialog.welcome.vector_studio_outcome'),
+      preview: vectorStudioPreview,
+      poster: vectorStudioPoster,
+      durationMs: 5976,
+    },
+  ];
+
+  const printCutCarveClips: PromoClip[] = [
+    {
+      id: 'occasion',
+      title: t('dialog.welcome.printcutcarve_occasion_title'),
+      text: t('dialog.welcome.printcutcarve_occasion_text'),
+      preview: occasionPreview,
+      poster: occasionPoster,
+      durationMs: 10458,
+    },
+    {
+      id: 'club',
+      title: t('dialog.welcome.printcutcarve_club_title'),
+      text: t('dialog.welcome.printcutcarve_club_text'),
+      preview: clubPreview,
+      poster: clubPoster,
+      durationMs: 8466,
+    },
+  ];
+
   return createPortal(
     <div
       ref={overlayRef}
@@ -132,96 +298,52 @@ export function WelcomeDialog() {
           <X size={18} />
         </button>
 
-        <div className="welcome-dialog-content">
-          <header className="welcome-dialog-heading">
-            <h2 id="welcome-dialog-title">{t('dialog.welcome.title')}</h2>
-            <p>{t('dialog.welcome.subtitle')}</p>
-          </header>
+        <header className="welcome-dialog-heading">
+          <h2 id="welcome-dialog-title">
+            <img src="/icon.png" alt="" />
+            {t('dialog.welcome.title')}
+          </h2>
+          <p>{t('dialog.welcome.subtitle')}</p>
+        </header>
 
-          <div className="welcome-brand-grid">
-            <article className="welcome-brand-panel welcome-cg-panel">
-              <div className="welcome-brand-hero welcome-cg-hero">
-                <img src={craftgineerMark} alt="" />
-                <h3>{t('dialog.welcome.craftgineer_name')}</h3>
-              </div>
-              <div className="welcome-brand-body">
-                <p className="welcome-brand-tagline welcome-cg-tagline">
-                  {t('dialog.welcome.craftgineer_tagline')}
-                </p>
-                <p className="welcome-brand-description welcome-cg-description">
-                  {t('dialog.welcome.craftgineer_description')}
-                </p>
-
-                <div className="welcome-cg-showcase">
-                  <div className="welcome-cg-showcase-heading">
-                    <span>{t('dialog.welcome.craftgineer_showcase')}</span>
-                    <span>{t('dialog.welcome.craftgineer_watch')}</span>
-                  </div>
-                  <div className="welcome-cg-reel">
-                    <PromoPreviewTile
-                      name={t('dialog.welcome.photo_converter_name')}
-                      outcome={t('dialog.welcome.photo_converter_outcome')}
-                      preview={photoConverterPreview}
-                      poster={photoConverterPoster}
-                    />
-                    <PromoPreviewTile
-                      name={t('dialog.welcome.clocklab_name')}
-                      outcome={t('dialog.welcome.clocklab_outcome')}
-                      preview={clocklabPreview}
-                      poster={clocklabPoster}
-                    />
-                    <PromoPreviewTile
-                      name={t('dialog.welcome.vector_studio_name')}
-                      outcome={t('dialog.welcome.vector_studio_outcome')}
-                      preview={vectorStudioPreview}
-                      poster={vectorStudioPoster}
-                    />
-                  </div>
-                </div>
-
-                <button onClick={() => openExternal(CRAFTGINEER_URL)}
-                  type="button"
-                  className="welcome-brand-cta welcome-cg-cta"
-                >
-                  {t('dialog.welcome.craftgineer_visit')}
-                </button>
-              </div>
-            </article>
-
-            <article className="welcome-brand-panel welcome-pcc-panel">
-              <div className="welcome-brand-hero welcome-pcc-hero">
-                <img src={printCutCarveMark} alt="" />
-                <h3>{t('dialog.welcome.printcutcarve_name')}</h3>
-              </div>
-              <div className="welcome-brand-body">
-                <p className="welcome-brand-tagline welcome-pcc-tagline">
-                  {t('dialog.welcome.printcutcarve_tagline')}
-                </p>
-                <p className="welcome-brand-description welcome-pcc-description">
-                  {t('dialog.welcome.printcutcarve_description')}
-                </p>
-
-                <div className="welcome-pcc-gallery" aria-hidden="true">
-                  <img src={printCutCarvePirate} alt="" />
-                  <img src={printCutCarveWedding} alt="" />
-                  <img src={printCutCarveBoards} alt="" />
-                </div>
-
-                <div className="welcome-pcc-offer">
-                  <strong>{t('dialog.welcome.printcutcarve_offer')}</strong>
-                  <span>{t('dialog.welcome.printcutcarve_offer_detail')}</span>
-                </div>
-
-                <button onClick={() => openExternal(PRINTCUTCARVE_URL)}
-                  type="button"
-                  className="welcome-brand-cta welcome-pcc-cta"
-                >
-                  {t('dialog.welcome.printcutcarve_visit')}
-                </button>
-              </div>
-            </article>
-          </div>
+        <div className="welcome-halves">
+          <BrandHalf
+            className="welcome-cg"
+            name={t('dialog.welcome.craftgineer_name')}
+            mark={craftgineerMark}
+            clips={craftgineerClips}
+            price={t('dialog.welcome.craftgineer_price')}
+            visitLabel={t('dialog.welcome.craftgineer_visit')}
+            onVisit={() => openExternal(CRAFTGINEER_URL)}
+          />
+          <BrandHalf
+            className="welcome-pcc"
+            name={t('dialog.welcome.printcutcarve_name')}
+            mark={printCutCarveMark}
+            clips={printCutCarveClips}
+            visitLabel={t('dialog.welcome.printcutcarve_visit')}
+            onVisit={() => openExternal(PRINTCUTCARVE_URL)}
+          />
         </div>
+
+        <footer className="welcome-dialog-footer">
+          <p>
+            <strong>{t('dialog.welcome.member_note_lead')}</strong>{' '}
+            {t('dialog.welcome.member_note')}
+          </p>
+          <button onClick={connectAccount}
+            type="button"
+            className="welcome-footer-button welcome-connect"
+          >
+            {t('dialog.welcome.connect_account')}
+          </button>
+          <button className="welcome-footer-button welcome-start"
+            type="button"
+            onClick={closeDialog}
+          >
+            {t('dialog.welcome.start_working')}
+          </button>
+        </footer>
       </div>
     </div>,
     document.body,

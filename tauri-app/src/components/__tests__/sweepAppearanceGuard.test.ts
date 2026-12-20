@@ -236,10 +236,13 @@ const ALLOWED: Record<string, string[]> = {
     '<button onClick={() => handleSelectProfile(profile)}',
   ],
   'WelcomeDialog.tsx': [
-    // The startup screen draws its close and the two sister sites' brand buttons from WelcomeDialog.css.
+    // The startup screen draws its close, clip bars, the two sister sites' brand buttons and its
+    // footer buttons from WelcomeDialog.css, as in the approved mockup.
     '<button onClick={closeDialog}',
-    '<button onClick={() => openExternal(CRAFTGINEER_URL)}',
-    '<button onClick={() => openExternal(PRINTCUTCARVE_URL)}',
+    '<button key={entry.id}',
+    '<button onClick={onVisit}',
+    '<button onClick={connectAccount}',
+    '<button className="welcome-footer-button welcome-start"',
   ],
 };
 

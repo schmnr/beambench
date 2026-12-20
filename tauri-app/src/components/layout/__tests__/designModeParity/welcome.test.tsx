@@ -12,6 +12,7 @@ import { resetDesignStores } from './fixtures';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null), convertFileSrc: (p: string) => p }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
 
+const TITLE = 'Beam Bench is free. These two sites pay for it.';
 const initialWelcome = useWelcomeStore.getState();
 afterEach(() => {
   resetDesignStores();
@@ -21,24 +22,30 @@ afterEach(() => {
 async function renderWelcome() {
   useWelcomeStore.setState({ dialogOpen: true });
   await act(async () => { render(<WelcomeDialog />); });
-  return screen.getByRole('dialog', { name: 'From the makers of Beam Bench' });
+  return screen.getByRole('dialog', { name: TITLE });
 }
 
 describe('Design parity: startup welcome dialog (7)', () => {
-  it('7 dialog, close button, heading, subtitle, both cards and both buttons', async () => {
+  it('7 dialog, close button, heading, subtitle, both sites, their bars and buttons, and the footer', async () => {
     const dialog = within(await renderWelcome());
     expect(dialog.getByRole('button', { name: 'Close welcome' })).toBeInTheDocument();
-    expect(dialog.getByRole('heading', { level: 2, name: 'From the makers of Beam Bench' })).toBeInTheDocument();
-    expect(dialog.getByText('Two projects built to help makers get professional results, faster.')).toBeInTheDocument();
-    expect(dialog.getByRole('heading', { level: 3, name: 'Craftgineer' })).toBeInTheDocument();
-    expect(dialog.getByText('Professional tools. Effortless results.')).toBeInTheDocument();
-    for (const name of ['Photo Converter', 'ClockLab', 'Vector Studio']) expect(dialog.getByText(name), name).toBeInTheDocument();
-    expect(dialog.getByRole('button', { name: 'Explore professional tools' })).toBeInTheDocument();
-    expect(dialog.getByRole('heading', { level: 3, name: 'PrintCutCarve' })).toBeInTheDocument();
-    expect(dialog.getByText('Design refined for makers.')).toBeInTheDocument();
-    expect(document.querySelectorAll('.welcome-pcc-gallery img')).toHaveLength(3);
-    expect(document.querySelector('.welcome-pcc-offer')).not.toBeNull();
-    expect(dialog.getByRole('button', { name: 'Join the Platinum Club' })).toBeInTheDocument();
+    expect(dialog.getByRole('heading', { level: 2, name: TITLE })).toBeInTheDocument();
+    expect(dialog.getByText('Craftgineer and PrintCutCarve fund its development, which is why you see them each time you start.')).toBeInTheDocument();
+    const craftgineer = within(dialog.getByRole('region', { name: 'Craftgineer' }));
+    expect(craftgineer.getByRole('heading', { level: 3, name: 'DecoFill' })).toBeInTheDocument();
+    expect(craftgineer.getByText('Plans from $4.99 USD a month')).toBeInTheDocument();
+    for (const name of ['DecoFill', 'StackLab', 'ReliefMaker', 'Photo Converter', 'ClockLab', 'Vector Studio']) {
+      expect(craftgineer.getByRole('button', { name: `Show ${name}` }), name).toBeInTheDocument();
+    }
+    expect(craftgineer.getByRole('button', { name: 'Explore the tools' })).toBeInTheDocument();
+    const printCutCarve = within(dialog.getByRole('region', { name: 'PrintCutCarve' }));
+    expect(printCutCarve.getByRole('heading', { level: 3, name: 'A design for every occasion' })).toBeInTheDocument();
+    expect(printCutCarve.getByRole('button', { name: 'Show Every design for $5 a month' })).toBeInTheDocument();
+    expect(printCutCarve.getByRole('button', { name: 'Browse the designs' })).toBeInTheDocument();
+    expect(document.querySelectorAll('.welcome-media img')).toHaveLength(2);
+    expect(dialog.getByText('Paid members skip this screen.')).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Connect an account' })).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Start working' })).toBeInTheDocument();
   });
 
   it('7 Close welcome closes the dialog', async () => {
