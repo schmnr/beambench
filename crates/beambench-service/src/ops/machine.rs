@@ -5154,7 +5154,7 @@ enum JogDispatch {
 /// be outstanding if the UI disappears or the cancel byte is ignored.
 pub fn held_jog_step(
     ctx: &ServiceContext,
-    mut input: JogMachineInput,
+    input: JogMachineInput,
     previous: Option<uuid::Uuid>,
 ) -> ServiceResult<uuid::Uuid> {
     if !input.continuous || input.z_mm.is_some() {
@@ -5164,12 +5164,36 @@ pub fn held_jog_step(
     }
     let length = input.x_mm.hypot(input.y_mm);
     require_positive_finite(length, "jog distance")?;
-    let distance = (input.feed_rate * 0.15 / 60.0).min(2.0);
-    let scale = (distance / length).min(1.0);
-    input.x_mm *= scale;
-    input.y_mm *= scale;
     dispatch_jog(ctx, input, JogDispatch::Held { previous })?
         .ok_or_else(|| ServiceError::invalid_state("No held jog step"))
+}
+
+// Bound the surface step by the requested feed and each motor's configured
+// maximum rate. A rotary attachment can require far more motor travel than
+// the surface distance, particularly when mapped to Z.
+fn held_step_scale(
+    input: &JogMachineInput,
+    settings: &beambench_grbl::GrblSettings,
+    rotary: Option<(beambench_core::RotaryAxis, f64)>,
+) -> f64 {
+    use beambench_core::RotaryAxis;
+    let (x, y) = (input.x_mm, input.y_mm);
+    let motor = match rotary {
+        Some((RotaryAxis::X, scale)) => [x * scale, y, 0.0],
+        Some((RotaryAxis::Y, scale)) => [x, y * scale, 0.0],
+        Some((RotaryAxis::Z, scale)) => [x, 0.0, y * scale],
+        None => [x, y, 0.0],
+    };
+    let max_step = |rate: f64| rate * 0.15 / 60.0;
+    let mut scale = (max_step(input.feed_rate).min(2.0) / x.hypot(y)).min(1.0);
+    for (setting, distance) in [110, 111, 112].into_iter().zip(motor) {
+        if distance != 0.0
+            && let Some(rate) = positive_finite(settings.get(setting))
+        {
+            scale = scale.min(max_step(rate) / distance.abs());
+        }
+    }
+    scale
 }
 
 fn dispatch_jog(
@@ -5274,6 +5298,22 @@ fn dispatch_locked_jog(
             };
             let mut x_mm = input.x_mm;
             let mut y_mm = input.y_mm;
+            if matches!(dispatch, JogDispatch::Held { .. }) {
+                let scale = held_step_scale(
+                    &input,
+                    session.settings(),
+                    rotary_scale.map(|s| (profile.rotary_axis, s)),
+                );
+                x_mm *= scale;
+                y_mm *= scale;
+            }
+            let mut remaining = if continuing {
+                session
+                    .held_jog_remaining()
+                    .ok_or_else(|| ServiceError::invalid_state("No held jog step"))?
+            } else {
+                [f64::MAX.copysign(x_mm), f64::MAX.copysign(y_mm)]
+            };
             if input.continuous {
                 if !continuing && ctx.active_jog.swap(true, Ordering::AcqRel) {
                     return Err(ServiceError::busy("A continuous jog is already active"));
@@ -5286,39 +5326,75 @@ fn dispatch_locked_jog(
                 } else {
                     1.0
                 };
-                let machine = if session.machine_position_valid() {
-                    status.machine_position
-                } else {
+                // With homing disabled the controller's power-on zero can be
+                // anywhere on the bed. Enforce the smaller travel in work space.
+                let use_machine = session.machine_position_valid()
+                    && (settings.get(22) != Some(0.0) || !session.work_position_valid());
+                let work = if session.work_position_valid() {
                     status.work_position
+                } else {
+                    status.machine_position
                 };
-                // A profile can be smaller than the machine, or have its axes
-                // swapped. Neither limit should extend the other's travel.
-                let limit = |requested, work: f64, bed, position: f64, travel| {
-                    let step = continuous_jog_travel(work * scale, bed, requested);
-                    match positive_finite(travel) {
-                        Some(size) => continuous_jog_travel(position * scale, size, step),
-                        None => step,
-                    }
-                };
+                let (work_sides, machine_sides) = session.jog_negative_axes();
+                // A fresh report can reduce the remaining travel, never extend
+                // it. Reaching zero must not start another bed's worth of travel.
+                let mut limit =
+                    |axis: usize, requested: f64, work: f64, bed, position: f64, travel| {
+                        let left = &mut remaining[axis];
+                        if requested == 0.0 || requested.signum() != left.signum() {
+                            *left = 0.0;
+                            return 0.0;
+                        }
+                        let work = work * scale;
+                        let position = position * scale;
+                        let work_side = if session.work_position_valid() {
+                            work_sides[axis]
+                        } else {
+                            machine_sides[axis]
+                        };
+                        let mut room =
+                            continuous_jog_travel(work, bed, *left, work_side.unwrap_or(false));
+                        if let Some(size) = positive_finite(travel) {
+                            // At machine zero a work origin offset by the full
+                            // travel also identifies the high end of the axis.
+                            let (coordinate, negative) = if use_machine {
+                                (
+                                    position,
+                                    machine_sides[axis]
+                                        .unwrap_or(position == 0.0 && (work - size).abs() <= 0.001),
+                                )
+                            } else {
+                                (work, work_side.unwrap_or(false))
+                            };
+                            room = continuous_jog_travel(coordinate, size, room, negative);
+                        }
+                        let step = requested.abs().min(room.abs()).copysign(requested);
+                        // GRBL receives three decimal places in millimetres.
+                        let sent = (step.abs() * 1000.0).round() / 1000.0;
+                        *left = (room.abs() - sent).max(0.0).copysign(requested);
+                        step
+                    };
                 let rotary_x =
                     profile.rotary_enabled && profile.rotary_axis == beambench_core::RotaryAxis::X;
                 let rotary_y =
                     profile.rotary_enabled && profile.rotary_axis != beambench_core::RotaryAxis::X;
                 if !rotary_x {
                     x_mm = limit(
+                        0,
                         x_mm,
-                        status.work_position.x,
+                        work.x,
                         profile.bed_width_mm,
-                        machine.x,
+                        status.machine_position.x,
                         settings.max_travel_x(),
                     );
                 }
                 if !rotary_y {
                     y_mm = limit(
+                        1,
                         y_mm,
-                        status.work_position.y,
+                        work.y,
                         profile.bed_height_mm,
-                        machine.y,
+                        status.machine_position.y,
                         settings.max_travel_y(),
                     );
                 }
@@ -5350,17 +5426,30 @@ fn dispatch_locked_jog(
                     )));
                 }
             }
-            if matches!(dispatch, JogDispatch::Held { .. })
-                && x_mm
-                    .abs()
-                    .max(y_mm.abs())
-                    .max(z_mm.unwrap_or_default().abs())
-                    < 0.0005
-            {
-                ctx.active_jog.store(false, Ordering::Release);
-                return Err(ServiceError::invalid_state(
-                    "No travel left in the jog direction",
-                ));
+            if matches!(dispatch, JogDispatch::Held { .. }) {
+                // Never queue another step on an unchanged position. Reject
+                // requests smaller than one motor step or one reporting unit
+                // up front instead of waiting for progress that cannot be seen.
+                let settings = session.settings();
+                let resolution = if settings.get(13) == Some(1.0) {
+                    0.0254
+                } else {
+                    0.001
+                };
+                let observable = [100, 101, 102]
+                    .into_iter()
+                    .zip([x_mm, y_mm, z_mm.unwrap_or_default()])
+                    .any(|(setting, distance)| {
+                        let unit = positive_finite(settings.get(setting))
+                            .map_or(resolution, |steps| (1.0 / steps).max(resolution));
+                        (distance.abs() * 1000.0).round() / 1000.0 >= unit
+                    });
+                if !observable {
+                    ctx.active_jog.store(false, Ordering::Release);
+                    return Err(ServiceError::invalid_state(
+                        "No measurable jog step remains. Check the travel limit and jog speed.",
+                    ));
+                }
             }
             session.jog(x_mm, y_mm, z_mm, feed_rate).map_err(|e| {
                 if input.continuous {
@@ -5369,7 +5458,7 @@ fn dispatch_locked_jog(
                 ServiceError::machine(e.to_string())
             })?;
             if matches!(dispatch, JogDispatch::Held { .. }) {
-                step_token = Some(session.track_held_step());
+                step_token = Some(session.track_held_step(remaining));
             } else if input.continuous {
                 session.forget_held_jog();
             }
@@ -5461,16 +5550,20 @@ fn dispatch_locked_jog(
 /// convention, -size..0. Work offsets can put the position outside both; then
 /// the frame of reference is unknown and one press never travels more than the
 /// bed size. Controller soft limits remain the final guard.
-fn continuous_jog_travel(position: f64, size: f64, requested: f64) -> f64 {
+fn continuous_jog_travel(position: f64, size: f64, requested: f64, negative_at_zero: bool) -> f64 {
     const TOLERANCE_MM: f64 = 0.001;
-    let (room_positive, room_negative) =
-        if (-TOLERANCE_MM..=size + TOLERANCE_MM).contains(&position) {
-            ((size - position).max(0.0), position.max(0.0))
-        } else if (-size - TOLERANCE_MM..=TOLERANCE_MM).contains(&position) {
-            ((-position).max(0.0), (size + position).max(0.0))
-        } else {
-            (size, size)
-        };
+    let negative = if position.abs() <= TOLERANCE_MM {
+        negative_at_zero
+    } else {
+        position < 0.0
+    };
+    let (room_positive, room_negative) = if position.abs() > size + TOLERANCE_MM {
+        (size, size)
+    } else if negative {
+        ((-position).max(0.0), (size + position).max(0.0))
+    } else {
+        ((size - position).max(0.0), position.max(0.0))
+    };
     if requested > 0.0 {
         requested.min(room_positive)
     } else if requested < 0.0 {
@@ -15575,6 +15668,199 @@ pub(crate) mod tests {
             .push_back("<Idle|MPos:10,22,0|FS:0,0>".into());
         disconnect_machine(&ctx).unwrap();
         assert_eq!(sent_soft_resets(&transport), 1);
+    }
+
+    #[test]
+    fn held_dial_stops_at_zero_from_negative_machine_coordinates() {
+        let (ctx, transport) = ready_grbl_context_with_status(
+            MachineProfile::default(),
+            "<Idle|MPos:-10,-1,0|WCO:0,0,0|FS:0,0>",
+        );
+        transport.lock().unwrap().rx.push_back("$131=300".into());
+        let first = held_jog_step(&ctx, held_up(), None).unwrap();
+        assert_eq!(sent_lines(&transport), vec!["$J=G21G91X0.000Y1.000F1000"]);
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "<Idle|MPos:-10,0,0|WCO:0,0,0|FS:0,0>"].map(String::from));
+        assert!(held_jog_step(&ctx, held_up(), Some(first)).is_err());
+        assert_eq!(sent_lines(&transport), vec!["$J=G21G91X0.000Y1.000F1000"]);
+        assert!(!ctx.active_jog.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn held_dial_counts_travel_across_steps_even_with_a_work_offset_outside_the_bed() {
+        let profile = MachineProfile {
+            bed_height_mm: 3.0,
+            ..MachineProfile::default()
+        };
+        let (ctx, transport) =
+            ready_grbl_context_with_status(profile, "<Idle|MPos:0,10,0|WCO:0,-90,0|FS:0,0>");
+        let first = held_jog_step(&ctx, held_up(), None).unwrap();
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "<Idle|MPos:0,12,0|WCO:0,-90,0|FS:0,0>"].map(String::from));
+        let second = held_jog_step(&ctx, held_up(), Some(first)).unwrap();
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "<Idle|MPos:0,13,0|WCO:0,-90,0|FS:0,0>"].map(String::from));
+        assert!(held_jog_step(&ctx, held_up(), Some(second)).is_err());
+        assert_eq!(
+            sent_lines(&transport),
+            vec!["$J=G21G91X0.000Y2.000F1000", "$J=G21G91X0.000Y1.000F1000"]
+        );
+    }
+
+    #[test]
+    fn held_dial_stops_at_the_controller_limit_even_if_work_coordinates_have_room() {
+        let (ctx, transport) = ready_grbl_context_with_status(
+            MachineProfile::default(),
+            "<Idle|MPos:0,-1,0|WCO:0,-50,0|FS:0,0>",
+        );
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["$131=300", "<Idle|MPos:0,-0.001,0|WCO:0,-50,0|FS:0,0>"].map(String::from));
+        let first = held_jog_step(&ctx, held_up(), None).unwrap();
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "<Idle|MPos:0,0,0|WCO:0,-50,0|FS:0,0>"].map(String::from));
+        assert!(held_jog_step(&ctx, held_up(), Some(first)).is_err());
+        assert_eq!(sent_lines(&transport), vec!["$J=G21G91X0.000Y0.001F1000"]);
+    }
+
+    #[test]
+    fn held_dial_uses_the_observed_side_after_release_and_repress_at_zero() {
+        for (start, end) in [
+            (
+                "<Idle|MPos:0,-2,0|WCO:0,0,0>",
+                "<Idle|MPos:0,0,0|WCO:0,0,0>",
+            ),
+            (
+                "<Idle|MPos:0,-2,0|WCO:0,-50,0>",
+                "<Idle|MPos:0,0,0|WCO:0,-50,0>",
+            ),
+            (
+                "<Idle|MPos:0,0,0|WCO:0,-300,0>",
+                "<Idle|MPos:0,0,0|WCO:0,-300,0>",
+            ),
+        ] {
+            let (ctx, transport) = ready_grbl_context_with_status(
+                MachineProfile {
+                    bed_height_mm: 300.0,
+                    ..MachineProfile::default()
+                },
+                start,
+            );
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend(["$131=300", "$22=1", end, end].map(String::from));
+            assert!(held_jog_step(&ctx, held_up(), None).is_err());
+            assert!(sent_lines(&transport).is_empty());
+            held_jog_step(
+                &ctx,
+                JogMachineInput {
+                    y_mm: -2.0,
+                    ..held_up()
+                },
+                None,
+            )
+            .unwrap();
+            assert_eq!(sent_lines(&transport), vec!["$J=G21G91X0.000Y-2.000F1000"]);
+        }
+    }
+
+    #[test]
+    fn held_dial_treats_small_negative_noise_on_a_positive_bed_as_zero() {
+        for end in [
+            "<Idle|MPos:0,-0.001,0|WCO:0,0,0>",
+            "<Idle|MPos:0,-0.0004,0|WCO:0,0,0>",
+        ] {
+            let (ctx, transport) = ready_grbl_context_with_status(MachineProfile::default(), end);
+            transport.lock().unwrap().rx.push_back("$131=300".into());
+            assert!(
+                held_jog_step(
+                    &ctx,
+                    JogMachineInput {
+                        y_mm: -2.0,
+                        ..held_up()
+                    },
+                    None
+                )
+                .is_err()
+            );
+            held_jog_step(&ctx, held_up(), None).unwrap();
+            assert_eq!(sent_lines(&transport), vec!["$J=G21G91X0.000Y2.000F1000"]);
+        }
+    }
+
+    #[test]
+    fn held_dial_uses_work_origin_when_homing_is_disabled() {
+        let (ctx, transport) = ready_grbl_context_with_status(
+            MachineProfile::default(),
+            "<Idle|MPos:0,-1,0|WCO:0,-10,0>",
+        );
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["$22=0", "$131=12"].map(String::from));
+        let first = held_jog_step(&ctx, held_up(), None).unwrap();
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "<Idle|MPos:0,1,0|WCO:0,-10,0>"].map(String::from));
+        held_jog_step(&ctx, held_up(), Some(first)).unwrap();
+        assert_eq!(
+            sent_lines(&transport),
+            vec!["$J=G21G91X0.000Y2.000F1000", "$J=G21G91X0.000Y1.000F1000"]
+        );
+    }
+
+    #[test]
+    fn held_dial_limits_rotary_motor_travel_to_the_configured_axis_rate() {
+        let mut settings = beambench_grbl::GrblSettings::default();
+        settings.set(112, 300.0);
+        let input = JogMachineInput {
+            y_mm: 2.0,
+            ..held_up()
+        };
+        let scale = held_step_scale(
+            &input,
+            &settings,
+            Some((beambench_core::RotaryAxis::Z, -10.0)),
+        );
+        assert!((scale * 2.0 * 10.0 - 0.75).abs() < 1e-9);
+    }
+
+    #[test]
+    fn held_dial_rejects_steps_below_motor_or_status_resolution_before_dispatch() {
+        for (setting, feed) in [("$101=80", 2.0), ("$13=1", 10.0)] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            transport.lock().unwrap().rx.push_back(setting.into());
+            let result = held_jog_step(
+                &ctx,
+                JogMachineInput {
+                    feed_rate: feed,
+                    ..held_up()
+                },
+                None,
+            );
+            assert!(result.is_err());
+            assert!(sent_lines(&transport).is_empty());
+            assert!(!ctx.active_jog.load(Ordering::Acquire));
+        }
     }
 
     #[test]

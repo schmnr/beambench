@@ -70,6 +70,11 @@ describe('WelcomeDialog', () => {
     expect(preview).not.toBeNull();
     fireEvent.error(preview!);
     expect(preview!.getAttribute('src')).toContain('-poster.png');
+    const observer = new MutationObserver(() => {});
+    observer.observe(preview!, { attributes: true, attributeFilter: ['src'] });
+    fireEvent.error(preview!);
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
   });
 
   describe('clips', () => {

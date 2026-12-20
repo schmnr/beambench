@@ -105,6 +105,14 @@ export function MachinePresetPanel({
     return () => { selectionRevision.current += 1; };
   }, [profile.id, selectedPresetId]);
 
+  // A draft edit can also overtake an apply for the same selection.
+  useLayoutEffect(() => {
+    if (dirty || !profileExists) {
+      selectionRevision.current += 1;
+      if (diff) setDiff(null);
+    }
+  }, [dirty, profileExists, diff]);
+
   const selectedPreset = useMemo(
     () => presets.find((preset) => preset.id === selectedPresetId) ?? null,
     [presets, selectedPresetId],
@@ -159,12 +167,18 @@ export function MachinePresetPanel({
         selectedPresetId,
         true,
       );
-      if (revision === selectionRevision.current) setDiff(result.diff);
-      onApplied(result.profile);
+      if (revision === selectionRevision.current) {
+        setDiff(result.diff);
+        onApplied(result.profile);
+      } else {
+        // The backend saved the previous selection. Refresh the list without
+        // replacing the profile or draft now open in the editor.
+        void useMachineStore.getState().loadProfiles();
+      }
       pushNotification(t('panels.machine.preset.applied'), 'success');
     } catch (e) {
       const msg = String(e);
-      setError(msg);
+      if (revision === selectionRevision.current) setError(msg);
       pushNotification(t('panels.machine.preset.failed_to_apply', { detail: msg }), 'error');
     } finally {
       setLoading(false);

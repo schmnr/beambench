@@ -97,8 +97,7 @@ function BrandHalf({ className, name, mark, clips, price, visitLabel, onVisit }:
             aria-hidden="true"
             onError={(event) => {
               const image = event.currentTarget;
-              image.onerror = null;
-              image.src = clip.poster;
+              if (image.getAttribute('src') !== clip.poster) image.src = clip.poster;
             }}
           />
         </picture>

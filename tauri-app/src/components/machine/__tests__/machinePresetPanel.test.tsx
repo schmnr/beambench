@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { useMachineStore } from '../../../stores/machineStore';
 import { MachinePresetPanel } from '../MachinePresetPanel';
 import { MatchList } from '../PresetMatches';
 import { usbFlatbedPresetCases } from '../../../test-utils/usbFlatbedPresets';
@@ -91,6 +92,44 @@ it.each(['preset', 'profile'])('rejects a late preview after switching the %s', 
   expect(machineService.getMachineProfilePresetDiff).toHaveBeenLastCalledWith(
     change === 'profile' ? 'p2' : 'p1', change === 'preset' ? 'acmer_s2' : 'acmer_p2',
   );
+});
+
+it.each([
+  ['success', 'profile'], ['failure', 'profile'], ['success', 'draft'], ['failure', 'preset'],
+])('keeps a late apply %s out of the new %s', async (outcome, change) => {
+  vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue([
+    preset('acmer_p2', 'ACMER P2'), preset('acmer_s2', 'ACMER S2'),
+  ]);
+  vi.mocked(machineService.getMachineProfilePresetDiff).mockResolvedValueOnce([]);
+  let finish!: () => void;
+  vi.mocked(machineService.applyMachineProfilePreset).mockReturnValueOnce(new Promise((resolve, reject) => {
+    finish = () => outcome === 'success'
+      ? resolve({ applied: true, profile, diff: [] })
+      : reject('Old profile failed');
+  }));
+  const props = { profile, profileExists: true, dirty: false, onApplied: vi.fn() };
+  const { rerender } = render(<MachinePresetPanel {...props} />);
+  await waitFor(() => expect(trigger().disabled).toBe(false));
+  fireEvent.click(screen.getByTestId('machine-preset-preview'));
+  const apply = screen.getByTestId('machine-preset-apply') as HTMLButtonElement;
+  await waitFor(() => expect(apply.disabled).toBe(false));
+  fireEvent.click(apply);
+  expect(machineService.applyMachineProfilePreset).toHaveBeenCalledWith('p1', 'acmer_p2', true);
+  const next = change === 'draft' ? { dirty: true } : change === 'preset'
+    ? { presetRequest: { id: 'acmer_s2' } }
+    : { profile: { ...profile, id: 'p2' } };
+  rerender(<MachinePresetPanel {...props} {...next} />);
+  const reload = vi.spyOn(useMachineStore.getState(), 'loadProfiles').mockResolvedValue(undefined);
+  try {
+    await act(async () => finish());
+    expect(props.onApplied).not.toHaveBeenCalled();
+    expect(screen.queryByText('Old profile failed')).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(outcome === 'success' ? 1 : 0);
+    if (change === 'draft') rerender(<MachinePresetPanel {...props} />);
+    expect(apply.disabled).toBe(true);
+  } finally {
+    reload.mockRestore();
+  }
 });
 
 it('reveals the incoming preset and its preview controls over an existing search', async () => {

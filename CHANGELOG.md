@@ -5,12 +5,16 @@
 - Redesign the startup screen. It now says plainly that Craftgineer and
   PrintCutCarve pay for Beam Bench, plays a larger preview of each site, and
   shows DecoFill, StackLab and ReliefMaker among the Craftgineer tools.
-  Previews stay in sync with their progress bars while the app loads.
+  Previews stay in sync with their progress bars while the app loads
+  and avoid repeated retries if a fallback image fails to load.
   **Connect an account** opens the Library, where a paid Craftgineer or
   PrintCutCarve membership turns the screen off, and **Start working** closes
   it.
 - Find machine presets when you spell out “watt” or “watts” in a search,
   including model names with spaces such as “Ray 5 10 watts”.
+- Keep a held jog within the travel available at the start of the press,
+  including when a negative machine coordinate reaches zero. Limit rotary
+  steps by the configured motor rate and decline steps too small to verify.
 - Clear a failed held jog so the dial can be used again once the controller
   reports that it is idle.
 - Keep numeric jog steps at the selected distance even when you hold an arrow.
@@ -19,10 +23,17 @@
   profile and controller travel limits, and waits for the controller to
   confirm each move before sending another.
 - Require a fresh preview after switching presets or profiles, even if an
-  earlier preview finishes late.
+  earlier preview finishes late. Applying a preset also leaves a newly
+  selected profile or edited draft intact if the result arrives late.
 - Use one G3 **Autofocus** button. It follows the source used by the
   enabled artwork and uses the red fiber height when a job uses both
   sources.
+- Ask before discarding profile edits when choosing a preset from the
+  galvo capture wizard.
+- Show the G3 save controls when the current source needs a focus position
+  and hide focus results from the other source.
+- Explain in all supported languages how to save each G3 focus position
+  without moving the workpiece or lift.
 - Import the G3 focus distance with its height table during galvo setup.
   The Focus card compares it with saved camera heights and warns about
   large differences before you use autofocus.

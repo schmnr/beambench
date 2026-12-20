@@ -2450,7 +2450,7 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
         <BslSetup
           presetName={galvoPresetName}
           onSetup={handleBslSetupTarget}
-          onOnboard={(model) => onOnboard(onConnect, undefined, model ?? galvoPresetName)}
+          onOnboard={(model) => onOnboard(handleBslSetupTarget, undefined, model ?? galvoPresetName)}
           onClose={() => setBslSetupOpen(false)}
         />
       </div>}

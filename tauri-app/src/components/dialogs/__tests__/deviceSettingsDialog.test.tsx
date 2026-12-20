@@ -2963,7 +2963,7 @@ describe('DeviceSettingsDialog', () => {
     }
   });
 
-  it('lets a user leave unidentified BSL galvo setup via the matching ACMER S2 preset in review without applying it', async () => {
+  it.each([false, true])('guards a BSL review preset handover without applying it (dirty profile %s)', async (dirty) => {
     const profile = makeProfile({ name: 'Existing machine' });
     const s2Preset = { id: 'acmer_s2', name: 'ACMER S2 (4W / 7W / 12W / 20W)', description: 'GRBL' };
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id, sessionState: 'disconnected' });
@@ -2991,6 +2991,10 @@ describe('DeviceSettingsDialog', () => {
 
     try {
       render(<OnboardingHost><DeviceSettingsDialog onClose={vi.fn()} initialTab="profiles" /></OnboardingHost>);
+      if (dirty) {
+        fireEvent.click(await screen.findByRole('button', { name: /Existing machine/ }));
+        fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Draft name' } });
+      }
       fireEvent.click(await screen.findByRole('button', { name: 'Set up galvo laser' }));
       const card = within(await screen.findByTestId('bsl-setup'));
       fireEvent.change(await card.findByLabelText('Name'), { target: { value: 'acmer s2' } });
@@ -3004,8 +3008,14 @@ describe('DeviceSettingsDialog', () => {
 
       await waitFor(() => expect(screen.queryByTestId('laser-onboarding-dialog')).toBeNull());
       expect(screen.queryByTestId('bsl-setup')).toBeNull();
-      expect(await screen.findByText('Choose or create a profile to review this preset.')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: /Existing machine/ }));
+      if (dirty) {
+        expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Draft name');
+        fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+        expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Existing machine');
+      } else {
+        expect(await screen.findByText('Choose or create a profile to review this preset.')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: /Existing machine/ }));
+      }
       await waitFor(() => expect(screen.getByTestId('machine-preset-select').textContent).toContain('ACMER S2'));
       expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'apply_machine_profile_preset')).toBe(false);
     } finally {

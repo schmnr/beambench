@@ -29,6 +29,23 @@ struct HeldJogStep {
     rejected: Option<u8>,
     start: MachinePosition,
     machine_space: bool,
+    remaining_xy_mm: [f64; 2],
+}
+
+// A zero report alone cannot distinguish a machine that travels from
+// -size to zero from one that travels from zero to +size. Remember which
+// side each axis approached from across releases and repeated idle reports.
+#[derive(Default)]
+struct JogSides([Option<bool>; 2]);
+
+impl JogSides {
+    fn observe(&mut self, position: MachinePosition, scale: f64) {
+        for (side, value) in self.0.iter_mut().zip([position.x, position.y]) {
+            if (value * scale).abs() > 0.001 {
+                *side = Some(value < 0.0);
+            }
+        }
+    }
 }
 
 /// A GRBL session managing communication with a laser controller.
@@ -57,6 +74,8 @@ pub struct GrblSession {
     // invalidates the step (alarm, banner, or intervening motion).
     held_owner: Option<uuid::Uuid>,
     held_step: Option<HeldJogStep>,
+    machine_sides: JogSides,
+    work_sides: JogSides,
     homing_started_at: Option<Instant>,
     homing_acknowledged: bool,
     homing_state_observed: bool,
@@ -89,6 +108,8 @@ impl GrblSession {
             unanswered_status_since: None,
             held_owner: None,
             held_step: None,
+            machine_sides: JogSides::default(),
+            work_sides: JogSides::default(),
             homing_started_at: None,
             homing_acknowledged: false,
             homing_state_observed: false,
@@ -244,6 +265,8 @@ impl GrblSession {
         self.work_offset_since_homing = None;
         self.machine_position_valid = false;
         self.work_position_valid = false;
+        self.machine_sides = JogSides::default();
+        self.work_sides = JogSides::default();
         self.unanswered_status_since = None;
         self.forget_held_jog();
         self.homing_started_at = None;
@@ -319,6 +342,8 @@ impl GrblSession {
                 // A controller restart loses the physical machine reference.
                 self.clear_pending_homing();
                 self.last_work_coordinate_offset = None;
+                self.machine_sides = JogSides::default();
+                self.work_sides = JogSides::default();
                 if let GrblResponse::Banner(banner) = response {
                     self.controller_info
                         .insert("Banner".to_string(), banner.clone());
@@ -336,6 +361,9 @@ impl GrblSession {
                     .unwrap_or(raw_line);
                 let positions = parser::parse_status_position_fields(report);
                 if let Some(offset) = positions.work_coordinate_offset {
+                    if self.last_work_coordinate_offset != Some(offset) {
+                        self.work_sides = JogSides::default();
+                    }
                     self.last_work_coordinate_offset = Some(offset);
                 }
                 // GRBL only includes `Ov:` (override fields) periodically, not in
@@ -455,6 +483,19 @@ impl GrblSession {
                 }
                 if merged.run_state != MachineRunState::Alarm {
                     self.active_alarm_code = None;
+                }
+                if self.last_status_had_position {
+                    let scale = if self.settings.get(13) == Some(1.0) {
+                        25.4
+                    } else {
+                        1.0
+                    };
+                    if self.machine_position_valid {
+                        self.machine_sides.observe(merged.machine_position, scale);
+                    }
+                    if self.work_position_valid {
+                        self.work_sides.observe(merged.work_position, scale);
+                    }
                 }
                 self.last_status = merged;
             }
@@ -673,7 +714,7 @@ impl GrblSession {
     }
 
     /// Mark the just-dispatched jog as one bounded step of a held press.
-    pub fn track_held_step(&mut self) -> uuid::Uuid {
+    pub fn track_held_step(&mut self, remaining_xy_mm: [f64; 2]) -> uuid::Uuid {
         let token = uuid::Uuid::new_v4();
         self.held_owner = Some(token);
         self.held_step = Some(HeldJogStep {
@@ -686,8 +727,19 @@ impl GrblSession {
                 self.last_status.work_position
             },
             machine_space: self.machine_position_valid,
+            remaining_xy_mm,
         });
         token
+    }
+
+    /// Signed linear travel left in this press after the last command.
+    pub fn held_jog_remaining(&self) -> Option<[f64; 2]> {
+        self.held_step.as_ref().map(|step| step.remaining_xy_mm)
+    }
+
+    /// Observed negative-coordinate axes, in work and machine space.
+    pub fn jog_negative_axes(&self) -> ([Option<bool>; 2], [Option<bool>; 2]) {
+        (self.work_sides.0, self.machine_sides.0)
     }
 
     pub fn held_jog_owner(&self) -> Option<uuid::Uuid> {
@@ -1492,7 +1544,7 @@ mod tests {
         let mut session = GrblSession::new(Box::new(transport));
         session.connect().unwrap();
         session.jog(0.0, 2.0, None, 1000.0).unwrap();
-        let token = session.track_held_step();
+        let token = session.track_held_step([0.0, 0.0]);
         session.held_step.as_mut().unwrap().sent -= Duration::from_secs(3);
         handle.enqueue_response("ok");
         handle.enqueue_response("<Idle|WPos:0,2,0>");

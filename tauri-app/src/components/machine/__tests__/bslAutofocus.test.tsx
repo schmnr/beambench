@@ -64,10 +64,23 @@ it('offers autofocus only for a source with a saved focus position', async () =>
   const ui = render(<BslAutofocus sources={both} project={fiberJob} ready />);
   expect(await screen.findByText('Saved for: Fiber')).toBeDefined();
   expect(autofocusButton('Fiber').disabled).toBe(false);
+  expect(screen.queryByText(/No focus position saved yet/)).toBeNull();
   ui.rerender(<BslAutofocus sources={both} project={diodeJob} ready />);
+  expect(screen.getByText('Blue diode · No focus position saved yet.')).toBeDefined();
+  expect(ui.container.querySelector('details')?.open).toBe(true);
   expect(autofocusButton('Blue diode').disabled).toBe(true);
   fireEvent.click(autofocusButton('Blue diode'));
   expect(machineService.autofocusBsl).not.toHaveBeenCalled();
+});
+
+it('hides a failed focus result when switching to the other source', async () => {
+  vi.mocked(machineService.autofocusBsl).mockRejectedValue('Focus interrupted');
+  const ui = render(<BslAutofocus sources={both} project={fiberJob} ready />);
+  await waitFor(() => expect(autofocusButton('Fiber')).toBeEnabled());
+  fireEvent.click(autofocusButton('Fiber'));
+  await screen.findByText('Focus interrupted');
+  ui.rerender(<BslAutofocus sources={both} project={diodeJob} ready />);
+  expect(screen.queryByText('Focus interrupted')).toBeNull();
 });
 
 it('opens the save step when nothing is saved, saves one source and then offers its autofocus', async () => {

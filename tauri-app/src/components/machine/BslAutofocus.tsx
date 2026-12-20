@@ -137,7 +137,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
         failed: false,
       });
     } catch (e) {
-      setResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
+      setResult({ sourceId: source.id, text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
     } finally {
       onBusy?.(false);
       setPending(null);
@@ -175,6 +175,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
   const saveLabel = t('panels.machine.camera.focus_save');
   const savedNames = sources.filter(source => saved(source.id)).map(name);
   const noneSaved = reference !== null && savedNames.length === 0;
+  const missingTarget = target && reference && !blocked && !saved(target.id);
   return <div className="space-y-1.5">
     {canCenter && <>
       <Button wrap disabled={!ready || pending !== null} className="w-full"
@@ -186,10 +187,8 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
     <p className="text-bb-text-muted">{t('panels.machine.camera.focus_prepare')}</p>
     {referenceError && <p role="alert" className="text-bb-warning-fg">{referenceError}</p>}
     <p className="text-bb-text-muted">{t('marking.focus')}</p>
-    {reference && savedNames.length > 0 && savedNames.length < sources.length &&
-      <p className="text-bb-warning-fg">{t('panels.machine.camera.focus_none_saved')}{' '}
-        {sources.filter(source => !saved(source.id)).map(name).join(', ')}
-      </p>}
+    {missingTarget && !noneSaved &&
+      <p className="text-bb-warning-fg">{name(target)} · {t('panels.machine.camera.focus_none_saved')}</p>}
     {needsConfirmation && <>
       <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_confirm_help')}</p>
       <Button wrap className="w-full" disabled={!ready || pending !== null} onClick={() => void confirmController()}>
@@ -221,7 +220,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
     <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
       {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
     </p>
-    <details className="group space-y-1.5" open={open || noneSaved || blocked}
+    <details className="group space-y-1.5" open={open || noneSaved || blocked || !!missingTarget}
       onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className={BSL_SUMMARY}>
         <ChevronRight size={12} aria-hidden className={BSL_SUMMARY_CARET} />
