@@ -220,9 +220,7 @@ struct Setup {
     axis: u8,
     half_mm: i32,
     camera: String,
-    #[cfg(not(windows))]
-    /// The window takes the images, as on macOS.
-    window_camera: bool,
+
     files: Files,
 }
 
@@ -417,8 +415,6 @@ fn setup(ctx: &ServiceContext, source: &str, profile: MachineProfile) -> Service
         axis,
         half_mm,
         camera,
-        #[cfg(not(windows))]
-        window_camera,
         files,
     })
 }
@@ -487,68 +483,10 @@ fn single_controller(
     }
 }
 
-#[cfg(windows)]
-type FrameReply = (
-    PilotFrame,
-    mpsc::SyncSender<Result<image::RgbImage, String>>,
-);
-#[derive(Clone, Copy)]
-enum PilotFrame {
-    Normal,
-    RedOnly,
-    Both,
-}
-
-// This worker never owns the laser. The run drops the only request sender
-// on exit, including cancellation. No unsolicited frame is ever queued.
-#[cfg(windows)]
-fn focus_worker(id: String, paired: bool) -> mpsc::Sender<FrameReply> {
-    let (requests, rx) = mpsc::channel::<FrameReply>();
-    std::thread::spawn(move || {
-        let Ok(first) = rx.recv() else { return };
-        let mut camera = match beambench_camera::FocusCamera::open(&id) {
-            Ok(camera) => camera,
-            Err(error) => {
-                let _ = first.1.send(Err(error));
-                return;
-            }
-        };
-        let mut reply = first;
-        loop {
-            let frame = match (paired, reply.0) {
-                (false, PilotFrame::Normal) => camera.read_after_settle(),
-                (true, PilotFrame::RedOnly | PilotFrame::Both) => camera
-                    .set_pilot_exposure(matches!(reply.0, PilotFrame::RedOnly))
-                    .and_then(|_| camera.read_after_settle()),
-                _ => Err("Unexpected focus camera mode.".into()),
-            };
-            let failed = frame.is_err();
-            if reply.1.send(frame).is_err() || failed {
-                return;
-            }
-            // Keep draining frames while the lift moves. A request starts
-            // a new settling interval, never reusing the last frame.
-            loop {
-                match rx.try_recv() {
-                    Ok(next) => {
-                        reply = next;
-                        break;
-                    }
-                    Err(mpsc::TryRecvError::Disconnected) => return,
-                    Err(mpsc::TryRecvError::Empty) => {
-                        if let Err(error) = camera.discard() {
-                            if let Ok(next) = rx.recv() {
-                                let _ = next.1.send(Err(error));
-                            }
-                            return;
-                        }
-                    }
-                }
-            }
-        }
-    });
-    requests
-}
+mod capture;
+#[cfg(target_os = "macos")]
+mod mac_camera;
+use capture::{FocusCapture, PilotFrame};
 
 /// The idle laser, held for one focus run. Stop and disconnect end the run.
 struct Run<'a> {
@@ -560,8 +498,7 @@ struct Run<'a> {
     epoch: u64,
     requests: mpsc::Receiver<()>,
     stopped: Cell<bool>,
-    #[cfg(windows)]
-    camera_worker: std::cell::OnceCell<mpsc::Sender<FrameReply>>,
+    capture: FocusCapture,
     /// Dropping this gives the laser back.
     _release: mpsc::Sender<()>,
 }
@@ -648,8 +585,7 @@ impl<'a> Run<'a> {
             generation,
             requests,
             stopped: Cell::new(false),
-            #[cfg(windows)]
-            camera_worker: std::cell::OnceCell::new(),
+            capture: FocusCapture::default(),
             _release: release,
         };
         // Reserve the same controller through centering, capture and any lift
@@ -722,13 +658,9 @@ impl<'a> Run<'a> {
     }
 
     fn prepare_pair(&self) -> ServiceResult<()> {
-        #[cfg(windows)]
-        {
-            self.camera_worker
-                .get_or_init(|| focus_worker(self.setup.camera.clone(), true));
-            self.still_frame(PilotFrame::Both)
-                .map_err(ServiceError::machine)?;
-        }
+        // Open and settle the stream while both pilots are still on.
+        self.still_frame(PilotFrame::Both)
+            .map_err(ServiceError::machine)?;
         Ok(())
     }
 
@@ -798,29 +730,14 @@ impl<'a> Run<'a> {
 
     /// One fresh image, with the lift at the same rest position before and
     /// after it. Returns that position too.
-    fn still_frame(&self, _kind: PilotFrame) -> Result<(image::RgbImage, [u32; 2]), String> {
+    fn still_frame(&self, kind: PilotFrame) -> Result<(image::RgbImage, [u32; 2]), String> {
         self.check()?;
         let before = self
             .sample_axes()
             .map_err(|e| format!("Reading axes before the focus image: {e}"))?;
-        #[cfg(windows)]
-        let frame = {
-            let worker = self
-                .camera_worker
-                .get_or_init(|| focus_worker(self.setup.camera.clone(), false));
-            let (tx, rx) = mpsc::sync_channel(1);
-            worker
-                .send((_kind, tx))
-                .map_err(|_| "Focus camera stopped responding.")?;
-            await_frame(&rx, &|| self.cancelled())?
-        };
-        #[cfg(not(windows))]
-        let frame = fresh_frame(
-            self.ctx,
-            &self.setup.camera,
-            self.setup.window_camera,
-            &|| self.cancelled(),
-        )?;
+        let frame = self
+            .capture
+            .read(self.ctx, self.setup, kind, &|| self.cancelled())?;
         self.check()?;
         if self
             .sample_axes()
@@ -867,7 +784,7 @@ fn paired_backend(setup: &Setup, source: &str) -> ServiceResult<&'static str> {
     }
     match std::env::consts::OS {
         "windows" => Ok("windows-mf-v1"),
-        "macos" => Ok("macos-window-v1"),
+        "macos" => Ok("macos-uvc-v2"),
         _ => Err(ServiceError::invalid_state(
             "Paired focus is unavailable on this platform.",
         )),
@@ -1752,7 +1669,7 @@ mod tests {
     fn focus_camera_burst_without_controller() {
         let id = std::env::var("G3_FOCUS_CAMERA").unwrap();
         let table = std::fs::read_to_string(std::env::var("G3_FOCUS_TABLE").unwrap()).unwrap();
-        let worker = focus_worker(id, false);
+        let worker = capture::focus_worker(id, false);
         let mut last = None;
         for i in 0..5 {
             let start = Instant::now();
@@ -1884,8 +1801,6 @@ mod tests {
             axis: 1,
             half_mm: 3200,
             camera: String::new(),
-            #[cfg(not(windows))]
-            window_camera: false,
             files: Files {
                 reference: PathBuf::new(),
                 table: PathBuf::new(),
@@ -1903,8 +1818,7 @@ mod tests {
             epoch: ctx.session_epoch.load(Ordering::Acquire),
             requests,
             stopped: Cell::new(false),
-            #[cfg(windows)]
-            camera_worker: std::cell::OnceCell::new(),
+            capture: FocusCapture::default(),
             _release: release,
         };
         let acked = run
@@ -1929,8 +1843,7 @@ mod tests {
                 epoch: ctx.session_epoch.load(Ordering::Acquire),
                 requests,
                 stopped: Cell::new(false),
-                #[cfg(windows)]
-                camera_worker: std::cell::OnceCell::new(),
+                capture: FocusCapture::default(),
                 _release: release,
             };
             assert!(
@@ -2010,8 +1923,6 @@ mod tests {
             half_mm: -2400,
             tolerance_mm: 0.25,
             camera: "camera".into(),
-            #[cfg(not(windows))]
-            window_camera: cfg!(target_os = "macos"),
             files: Files {
                 table: tmp.path().join("old.cfg"),
                 reference: tmp.path().join("save.json"),

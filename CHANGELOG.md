@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On macOS, G3 Autofocus warms up the camera before switching the pilots,
+  verifies exposure and brightness during measurement, and restores the
+  original camera controls afterward.
+
 - On Windows and macOS, G3 Autofocus uses the imported focus distance and
   paired camera images without a saved focus position. It checks the
   connected laser’s height table and focus setting before centering or
