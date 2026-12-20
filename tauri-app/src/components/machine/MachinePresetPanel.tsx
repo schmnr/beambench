@@ -67,13 +67,15 @@ export function MachinePresetPanel({
   const [selectedPresetId, setSelectedPresetId] = useState(presetRequest?.id ?? '');
   const selectionRevision = useRef(0);
   const [diff, setDiff] = useState<ProfileFieldDiff[] | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const loading = previewing || applying;
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const searching = isPresetSearchActive(query);
   const galvoPresets = useGalvoPresets(!!onGalvoSetup, presets);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!presetRequest) return;
     setSelectedPresetId(presetRequest.id);
     setQuery('');
@@ -100,6 +102,8 @@ export function MachinePresetPanel({
   // Setup can change the selection even while the picker's controls are disabled.
   // Invalidate pending results before the next selection can be applied.
   useLayoutEffect(() => {
+    // A preview is read-only. An apply still owns its write until it settles.
+    setPreviewing(false);
     setDiff(null);
     setError(null);
     return () => { selectionRevision.current += 1; };
@@ -109,6 +113,7 @@ export function MachinePresetPanel({
   useLayoutEffect(() => {
     if (dirty || !profileExists) {
       selectionRevision.current += 1;
+      setPreviewing(false);
       if (diff) setDiff(null);
     }
   }, [dirty, profileExists, diff]);
@@ -135,7 +140,7 @@ export function MachinePresetPanel({
   const loadDiff = async () => {
     if (!selectedPresetId || disabledReason) return null;
     const revision = selectionRevision.current;
-    setLoading(true);
+    setPreviewing(true);
     setError(null);
     try {
       const nextDiff = await machineService.getMachineProfilePresetDiff(
@@ -152,14 +157,14 @@ export function MachinePresetPanel({
       pushNotification(t('panels.machine.preset.failed_to_preview', { detail: msg }), 'error');
       return null;
     } finally {
-      setLoading(false);
+      if (selectionRevision.current === revision) setPreviewing(false);
     }
   };
 
   const applyPreset = async () => {
     if (!selectedPresetId || disabledReason || diff === null) return;
     const revision = selectionRevision.current;
-    setLoading(true);
+    setApplying(true);
     setError(null);
     try {
       const result = await machineService.applyMachineProfilePreset(
@@ -181,7 +186,7 @@ export function MachinePresetPanel({
       if (revision === selectionRevision.current) setError(msg);
       pushNotification(t('panels.machine.preset.failed_to_apply', { detail: msg }), 'error');
     } finally {
-      setLoading(false);
+      setApplying(false);
     }
   };
 

@@ -10,8 +10,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "macos")]
 use std::sync::{Mutex, OnceLock};
-#[cfg(target_os = "macos")]
-use std::time::{Duration, Instant};
+#[cfg(any(windows, test, target_os = "macos"))]
+use std::time::Duration;
+#[cfg(any(windows, target_os = "macos"))]
+use std::time::Instant;
 
 use beambench_common::camera::LensModel;
 use beambench_common::{
@@ -1008,6 +1010,8 @@ fn capture_native_frame(
     #[cfg(not(target_os = "macos"))]
     {
         use nokhwa::utils::Resolution;
+        #[cfg(windows)]
+        let _lease = claim_camera_stream()?;
         let info = native_camera_info_for_id(&camera.camera_id, false)?;
         let Some(backend) = nokhwa::native_api_backend() else {
             return Err("Native camera capture is not supported on this platform".to_string());
@@ -1261,16 +1265,43 @@ pub fn capture_bsl_focus_image(camera_id: &str) -> Result<image::RgbImage, Strin
     }
 }
 
+// A cancelled Media Foundation read can still be finishing on the capture
+// thread. Keep the lease until exposure restoration and stream teardown finish.
+#[cfg(windows)]
+static CAMERA_STREAM: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(windows)]
+fn claim_camera_stream() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    CAMERA_STREAM
+        .try_lock()
+        .map_err(|_| "The camera is busy. Try again in a moment.".into())
+}
+
+#[cfg(any(windows, test))]
+const FOCUS_SETTLE: Duration = Duration::from_millis(400);
+
+#[cfg(any(windows, test))]
+fn focus_frame_ready(elapsed: Duration, first: Option<Duration>, next: Option<Duration>) -> bool {
+    elapsed >= FOCUS_SETTLE
+        && first.is_none_or(|initial| {
+            next.is_some_and(|end| end.saturating_sub(initial) >= FOCUS_SETTLE)
+        })
+}
+
 /// Kept on its capture thread for one focus operation. The stream is never
 /// shared between runs, profiles or controllers.
 #[cfg(windows)]
-pub struct FocusCamera(Camera, Option<i64>);
+pub struct FocusCamera {
+    camera: Camera,
+    previous_exposure: Option<i64>,
+    _lease: std::sync::MutexGuard<'static, ()>,
+}
 #[cfg(windows)]
 impl Drop for FocusCamera {
     fn drop(&mut self) {
         use nokhwa::utils::{ControlValueSetter, KnownCameraControl};
-        if let Some(prev) = self.1.take()
-            && let Err(err) = self.0.set_camera_control(
+        if let Some(prev) = self.previous_exposure.take()
+            && let Err(err) = self.camera.set_camera_control(
                 KnownCameraControl::Exposure,
                 ControlValueSetter::Integer(prev),
             )
@@ -1284,6 +1315,7 @@ impl Drop for FocusCamera {
 impl FocusCamera {
     pub fn open(camera_id: &str) -> Result<Self, String> {
         use nokhwa::utils::{ApiBackend, CameraFormat, FrameFormat, Resolution};
+        let lease = claim_camera_stream()?;
         let info = native_camera_info_for_id(camera_id, true)?;
         if camera_display_name(&info.human_name()) != BSL_FOCUS_CAMERA {
             return Err("Select the laser's factory camera to autofocus.".into());
@@ -1298,14 +1330,18 @@ impl FocusCamera {
             Camera::with_backend(info.index().clone(), requested, ApiBackend::MediaFoundation)
                 .map_err(|error| format!("Cannot open the focus camera: {error}"))?;
         camera.open_stream().map_err(|e| e.to_string())?;
-        Ok(Self(camera, None))
+        Ok(Self {
+            camera,
+            previous_exposure: None,
+            _lease: lease,
+        })
     }
 
     pub fn set_pilot_exposure(&mut self, red_only: bool) -> Result<(), String> {
         use nokhwa::utils::{ControlValueSetter, KnownCameraControl, KnownCameraControlFlag};
         let key = KnownCameraControl::Exposure;
         let current = self
-            .0
+            .camera
             .camera_control(key)
             .map_err(|e| format!("Reading exposure: {e}"))?;
         let ControlValueSetter::Integer(previous) = current.value() else {
@@ -1315,13 +1351,13 @@ impl FocusCamera {
             return Err("The pilot camera is not in manual exposure mode.".into());
         }
         // Retain the pre-run value across every switch and restore it on drop.
-        self.1.get_or_insert(previous);
+        self.previous_exposure.get_or_insert(previous);
         let exposure = if red_only { -4 } else { -7 };
-        self.0
+        self.camera
             .set_camera_control(key, ControlValueSetter::Integer(exposure))
             .map_err(|e| format!("Short exposure: {e}"))?;
         if self
-            .0
+            .camera
             .camera_control(key)
             .map_err(|e| e.to_string())?
             .value()
@@ -1333,35 +1369,38 @@ impl FocusCamera {
     }
 
     pub fn discard(&mut self) -> Result<(), String> {
-        self.0.frame_raw().map(|_| ()).map_err(|e| e.to_string())
+        self.camera
+            .frame_raw()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 
     /// Start measuring only after the service verified stationary axes.
     /// Discard at least seven frames AND wait for live camera time to pass,
     /// even if the driver returns several buffered frames immediately.
     pub fn read_after_settle(&mut self) -> Result<image::RgbImage, String> {
-        use std::time::{Duration, Instant};
-        let camera = &mut self.0;
-        let start = Instant::now();
+        let camera = &mut self.camera;
         let first = camera
             .frame()
             .map_err(|e| e.to_string())?
             .capture_timestamp();
+        // The first frame can block during startup. Both clocks start here.
+        let start = Instant::now();
         for _ in 0..6 {
             camera.frame_raw().map_err(|e| e.to_string())?;
         }
-        let settle = Duration::from_millis(400);
-        while start.elapsed() < settle {
+        while start.elapsed() < FOCUS_SETTLE {
             camera.frame_raw().map_err(|e| e.to_string())?;
         }
-        let frame = camera.frame().map_err(|e| e.to_string())?;
-        if let Some(initial) = first
-            && !frame
-                .capture_timestamp()
-                .is_some_and(|end| end.saturating_sub(initial) >= settle)
-        {
-            return Err("Focus camera did not deliver a fresh image.".into());
-        }
+        let frame = loop {
+            let frame = camera.frame().map_err(|e| e.to_string())?;
+            if focus_frame_ready(start.elapsed(), first, frame.capture_timestamp()) {
+                break frame;
+            }
+            if start.elapsed() >= Duration::from_secs(2) {
+                return Err("Focus camera did not deliver a fresh image.".into());
+            }
+        };
         if frame.resolution() != nokhwa::utils::Resolution::new(BSL_FOCUS_SIZE.0, BSL_FOCUS_SIZE.1)
             || frame.source_frame_format() != nokhwa::utils::FrameFormat::MJPEG
         {
@@ -1980,6 +2019,18 @@ pub fn solve_alignment(points: &AlignmentPointSet) -> Result<CameraAlignment, St
 mod tests {
     use super::*;
     use beambench_common::{AlignmentPoint, CalibrationPoint};
+
+    #[test]
+    fn focus_settling_requires_live_time_after_the_first_frame() {
+        let ms = Duration::from_millis;
+        // A slow first frame at 250 ms cannot count towards the 400 ms window.
+        assert!(!focus_frame_ready(ms(150), Some(ms(250)), Some(ms(400))));
+        assert!(!focus_frame_ready(ms(400), Some(ms(250)), Some(ms(640))));
+        assert!(!focus_frame_ready(ms(430), Some(ms(250)), None));
+        assert!(focus_frame_ready(ms(430), Some(ms(250)), Some(ms(660))));
+        assert!(!focus_frame_ready(ms(399), None, None));
+        assert!(focus_frame_ready(ms(400), None, None));
+    }
 
     #[test]
     fn a_camera_linux_names_twice_is_listed_once() {

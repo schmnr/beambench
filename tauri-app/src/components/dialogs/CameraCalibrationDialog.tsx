@@ -146,7 +146,8 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <div data-camera-actions tabIndex={-1} role="group" aria-label={t('panels.machine.camera.advanced_actions')}
+          className="flex flex-wrap items-center justify-center gap-1.5">
           <ToolButton label={t('dialog.camera_calibration.add_point')} icon={<Plus size={16} aria-hidden />}
             onClick={addPoint} />
           <Button tone="primary" disabled={!canSolve} onClick={() => void handleSolve()}>

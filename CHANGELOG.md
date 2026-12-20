@@ -2,11 +2,27 @@
 
 ## Unreleased
 
+## 0.2.60
+
+- Let continuous GRBL jogs cross a work origin inside the machine travel.
+  Keep the controller travel limit at the end of the axis. On machines
+  without homing, release and press again to move past zero.
+- On Windows, wait for fresh camera frames after startup and keep a new
+  capture from racing with exposure restoration. When using saved focus
+  positions, keep tracking the calibrated pilots as they merge.
+- Refresh focus controls when the calibration changes. If the selected
+  lift step is no longer available, choose a new distance before moving.
+- Let a new preset preview start while an earlier preview for another
+  selection finishes.
+- Show ACMER S1 presets when you search for “ACMSR S1”. Choose the head
+  that matches your laser before applying a preset.
 - Only offer the three-step door comparison when an older profile needs
   it for engraving checks. Keep imported door settings in effect.
 - Place Check job beside Start and move Count parts into Options. Group
   Autofocus and manual lift controls below the relative Z readout. Keep
   the planned source visible and expand its settings on demand in Run.
+- Keep keyboard focus in the camera controls after a reset and let
+  keyboard users read why alignment is unavailable.
 - Ask before removing a saved camera alignment or mapping. Group camera
   selection, rescan, live view and capture in one toolbar and hide empty
   status fields. Only show material thickness for compatible alignments.
@@ -20,22 +36,17 @@
 - Remove the duplicate profile default label below **Galvo source**.
 - Choose the G3 manual lift distance beside the arrows. Each connection
   starts at **10 mm**. Longer moves use verified steps at the same speed.
-- Keep G3 autofocus, focus saves, centering and manual lift moves running
+- Keep G3 autofocus, focus saves and manual lift moves running
   when the cover changes. Engraving jobs keep their Door check setting.
 - Show manual lift increments and imported autofocus targets in tooltips.
   Keep focus guidance in the Focus section instead of repeating it in Camera.
 - Center compact Run controls, including Autofocus and Optional driver check.
   Use a single row of camera action icons with tooltips in the panel and window.
-
-## 0.2.60
-
 - Use one **Autofocus** button for flat G3 work. On Windows and macOS,
   Beam Bench reads the focus distance and height table imported during
   setup and checks them against the connected laser. This experimental
   mode needs no saved focus position. The job selects the source, and
   mixed jobs use the fiber height.
-- Allow standalone G3 autofocus, focus saves, mirror centering and lift
-  steps with the cover up or down.
 - Improve G3 camera measurements on macOS. Beam Bench warms up the camera
   before switching the pilots, verifies exposure and brightness, and
   restores the original settings afterward. Windows keeps the camera open
@@ -48,11 +59,10 @@
   its position and find that it changed.
 - Label the galvo pulse duration **Q-Pulse Width (ns)** in cut settings,
   material tests and cleanup passes. Existing values and units stay the same.
-- Use **Fiber Red** and **Blue Diode** in G3 job controls. Size camera,
-  focus, frame and options buttons to their labels in the Run workspace.
+- Use **Fiber Red** and **Blue Diode** in G3 job controls.
 - On machines that use saved focus references, show setup instructions
   for the selected source and warn about large differences from the
-  imported focus distance. Check older positions saved by dot overlap.
+  imported focus distance. Clarify the setup steps in all 23 languages.
 - Redesign the startup screen. It now says plainly that Craftgineer and
   PrintCutCarve pay for Beam Bench, plays a larger preview of each site, and
   shows DecoFill, StackLab and ReliefMaker among the Craftgineer tools.

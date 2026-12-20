@@ -92,7 +92,10 @@ describe('MachineProfileDialog', () => {
       supports_z_moves: true,
       ruida_table_axis: 'disabled',
     });
-    const saveProfile = vi.fn().mockResolvedValue(undefined);
+    // As in the real store, refresh the saved snapshot before clearing dirty.
+    const saveProfile = vi.fn(async (saved: MachineProfile) => {
+      useMachineStore.setState({ profiles: [saved] });
+    });
     useMachineStore.setState({
       profiles: [profile],
       activeProfileId: profile.id,

@@ -426,7 +426,7 @@ export function CameraOverlaySetupControls({ controlsEnabled, onAlign }: {
   const showDiscard = !hasSavedTransform && hasDraft;
 
   return (
-    <div role="group" aria-label={t('panels.machine.camera.advanced_actions')}
+    <div data-camera-actions tabIndex={-1} role="group" aria-label={t('panels.machine.camera.advanced_actions')}
       className="flex flex-wrap items-center justify-center gap-1.5">
       <ToolButton
         label={overlayAdjustMode ? t('panels.machine.camera.done_adjusting') : t('panels.machine.camera.adjust_overlay')}

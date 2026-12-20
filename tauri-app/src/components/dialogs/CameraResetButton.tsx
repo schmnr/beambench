@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw, Trash2 } from '../../icons';
@@ -34,6 +34,14 @@ function ResetAction({ type, disabled, label, onReset }: CameraResetProps) {
   const action = t(alignment ? 'panels.machine.camera.reset_alignment' : 'panels.machine.camera.reset_calibration');
   const reset = useCameraStore(s => alignment ? s.resetAlignment : s.resetCalibration);
 
+  const retryFocus = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (pending || !retryFocus.current) return;
+    // Do not steal focus if the user moved on while the reset was running.
+    if (document.activeElement === retryFocus.current) trigger.current?.focus();
+    retryFocus.current = null;
+  }, [pending]);
+
   function cancel() {
     setConfirming(false);
     trigger.current?.focus();
@@ -41,10 +49,14 @@ function ResetAction({ type, disabled, label, onReset }: CameraResetProps) {
 
   async function confirm() {
     if (disabled || pending) return;
+    // The reset control can disappear or become disabled on success.
+    const actions = trigger.current?.closest<HTMLElement>('[data-camera-actions]') ?? null;
+    actions?.focus();
     setConfirming(false);
     setPending(true);
     try {
       if (await reset()) onReset?.();
+      else retryFocus.current = actions;
     } finally {
       setPending(false);
     }

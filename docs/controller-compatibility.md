@@ -542,9 +542,11 @@ For G3 autofocus on Windows and macOS, use **Set up galvo laser → Read
 from the laser** and apply the settings. This reads the camera height table,
 focus distance and lift calibration directly over USB. If you import a folder
 from the supplied software instead, refresh it with **Read Parameters** first.
-Older profiles missing the distance need a fresh import. Select the factory
-camera. Beam Bench does not check the cover switch during standalone
-G3 autofocus, focus saves, centering, framing or manual lift moves.
+Older profiles missing the distance need a fresh import. If the laser still
+reports no valid distance, focus manually. Beam Bench keeps old saved heights
+out of factory mode. On Windows the factory camera must be in manual
+exposure mode. Select the factory camera. Beam Bench does not check the cover switch during standalone
+G3 autofocus, focus saves, framing or manual lift moves.
 Moving the cover will not cancel these operations. Keep clear of the
 moving lift and use **Stop** to interrupt a move. Keep hardware interlocks
 active. **Door check** still applies to engraving jobs, including lift
@@ -577,7 +579,8 @@ A job without a selected source uses the first profile source. There is
 no lift adjustment when a job switches sources.
 
 The USB driver supports lift axis 1. The first correction is limited to
-1 mm. Each adjustment checks the cover and axis counters.
+1 mm. Beam Bench checks the axis counters after each adjustment. If a
+correction is too small for the lift, finish focusing manually.
 After confirming the lift response, Beam Bench can group up to three
 1 mm steps. Near focus it uses the median of five readings and requires
 three consistent detections. The result reports the difference from the
@@ -586,7 +589,7 @@ materials and machines still needs physical testing, especially on macOS
 where the app window controls camera capture.
 
 On profiles using the older saved-position method, first establish a
-known focus for each source. Leave the lift and material in place and use
+known focus only for the source you use. Leave the lift and material in place and use
 **Focus → Focus position → Save focus position**. Saving centers the
 mirrors and measures the spot three times with the lift stationary.
 The paired fiber option, where available, takes three pairs. The saved

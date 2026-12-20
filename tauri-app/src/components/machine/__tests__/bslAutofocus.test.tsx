@@ -332,6 +332,20 @@ async function focusCardAtOneMm() {
   expect(screen.getByText(/Fiber Red is within 0.08 mm/)).toBeInTheDocument();
 }
 
+it('requires a fresh step selection if the calibration no longer supports the chosen step', async () => {
+  const card = (scale: number) => <BslFocusCard ready sources={both} zAxisIndex={1} liftHalfMmPulses={scale} project={fiberJob} />;
+  const { rerender } = render(card(-3200));
+  await chooseOptionByValue('Step Size', '0.1');
+  rerender(card(-1000));
+  expect(screen.getByRole('button', { name: 'Raise the lift' })).toBeDisabled();
+  expect(screen.getByRole('combobox', { name: 'Step Size' })).toHaveTextContent('—');
+  await chooseOptionByValue('Step Size', '10');
+  expect(screen.getByRole('button', { name: 'Raise the lift' })).toBeEnabled();
+  rerender(card(-8000));
+  expect(screen.queryByRole('button', { name: 'Raise the lift' })).toBeNull();
+  expect(machineService.stepBslLift).not.toHaveBeenCalled();
+});
+
 it('keeps the lift step on the two manual controls, separate from autofocus', async () => {
   vi.mocked(machineService.stepBslLift).mockResolvedValueOnce(axesAt(3200));
   const card = <BslFocusCard ready sources={both} zAxisIndex={1} liftHalfMmPulses={3200} project={fiberJob} />;

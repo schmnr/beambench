@@ -80,6 +80,7 @@ it.each(['preset', 'profile'])('rejects a late preview after switching the %s', 
 
   const next = change === 'preset' ? { presetRequest: { id: 'acmer_s2' } } : { profile: { ...profile, id: 'p2' } };
   rerender(<MachinePresetPanel {...props} {...next} />);
+  expect(trigger().disabled).toBe(false);
   await act(async () => finishPreview());
   expect(screen.queryByText('bed_width_mm')).toBeNull();
   const apply = screen.getByTestId('machine-preset-apply') as HTMLButtonElement;
@@ -300,6 +301,18 @@ it('finds the requested MK3 wattage without applying a similar model', async () 
   expect(machineService.applyMachineProfilePreset).not.toHaveBeenCalled();
 });
 
+it('suggests the available S1 heads for ACMSR S1 without choosing one', () => {
+  const presets = usbFlatbedPresetCases.map(item => preset(item.presetId, item.name));
+  const onChoose = vi.fn();
+  render(<MatchList query="ACMSR S1" presets={presets} galvos={[]} onChoose={onChoose} search />);
+  expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual([
+    expect.stringContaining('ACMER S1 2.5W'),
+    expect.stringContaining('ACMER S1 3.5W'),
+    expect.stringContaining('ACMER S1 6W'),
+  ]);
+  expect(onChoose).not.toHaveBeenCalled();
+});
+
 it.each(['S 16 watts', 'ACMER S 16W'])('keeps the wattage separate from the model number in %s', query => {
   render(<MatchList query={query} presets={[preset('acmer_s1_6w', 'ACMER S1 6W')]} galvos={[]} search />);
   expect(screen.queryByText('ACMER S1 6W')).toBeNull();
@@ -364,6 +377,7 @@ it.each([
   ['S 1 6watts', 'ACMER S1 6W'],
   ['NEJE Max 4 V2+', 'NEJE Max 4 V2+ Extended (720 x 1030 mm)'],
   ['ACMER S1 6W', 'ACMER S1 6W'],
+  ['ACMSR S1 3.5 watts', 'ACMER S1 3.5W'],
   ['ELIDOR Z6 12W', 'ELIDOR Z6 12W'],
 ])('finds only the requested variant for %s', async (query, name) => {
   vi.mocked(machineService.getMachineProfilePresets).mockResolvedValue(

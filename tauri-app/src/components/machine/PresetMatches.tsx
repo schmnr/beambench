@@ -70,6 +70,8 @@ export function isPresetSearchActive(query: string) {
 // variant tokens such as "Pro" or "15W" to force a match.
 function matchPresets(query: string, presets: Model[], galvos: Model[]) {
   const tokens = words(query);
+  // Search alias only. Keep the full model and head constraints for each suggestion.
+  if (tokens[0] === 'acmsr' && tokens[1] === 's1') tokens[0] = 'acmer';
   const key = tokens.join('');
   if (key.length < MIN_QUERY_LENGTH) return [];
   const wattages = tokens.filter(token => /^\d+(?:\.\d+)?w$/.test(token));

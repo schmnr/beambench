@@ -815,7 +815,9 @@ function LocalLaserPanel() {
             {project && bslProfile.galvo.sources.length > 1 && <BslSourcePass project={project} profileId={bslProfile.id}
               sources={bslProfile.galvo.sources} disabled={isJobActive || startInFlight || loading} />}
             {bslControls && focus.method === 'saved_camera_height' && (
-              <BslFocusCard key={`focus-${bslProfile.id}-${bslProfile.selected_camera_id ?? ''}-${stopCount}`}
+              <BslFocusCard key={JSON.stringify([bslProfile.id, bslProfile.selected_camera_id, stopCount,
+                bslProfile.galvo.g3_import?.imported_at, bslProfile.galvo.g3_focus_distance,
+                focus.lift.axis, focus.lift.halfMmPulses])}
                 project={project} sources={bslProfile.galvo.sources}
                 ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
                 zAxisIndex={focus.lift.axis}
@@ -1387,7 +1389,8 @@ function LocalLaserPanel() {
           title={isGalvo ? t('dialog.device_settings.tab_machine') : t('panels.machine.laser.section_placement')}
         >
         <Tooltip label={isConnected ? t('panels.machine.laser.profile_select_connected_title') : ''}>
-          <div className="flex flex-col" data-testid="devices-row" tabIndex={isConnected ? 0 : undefined}>
+          <div className="flex flex-col [&_button:disabled]:pointer-events-none" data-testid="devices-row"
+            role="group" aria-label={t('panels.machine.laser.profile_select')} tabIndex={isConnected ? 0 : undefined}>
             <Select
               label={t('panels.machine.laser.profile_select')}
               testId="profile-select"

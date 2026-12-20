@@ -5352,20 +5352,27 @@ fn dispatch_locked_jog(
                         } else {
                             machine_sides[axis]
                         };
-                        let mut room =
-                            continuous_jog_travel(work, bed, *left, work_side.unwrap_or(false));
-                        if let Some(size) = positive_finite(travel) {
-                            // At machine zero a work origin offset by the full
-                            // travel also identifies the high end of the axis.
-                            let (coordinate, negative) = if use_machine {
-                                (
-                                    position,
-                                    machine_sides[axis]
-                                        .unwrap_or(position == 0.0 && (work - size).abs() <= 0.001),
-                                )
-                            } else {
-                                (work, work_side.unwrap_or(false))
-                            };
+                        // A work origin may sit in the middle of a homed bed.
+                        // With known machine travel, bound the profile and the
+                        // controller in the same coordinates. An offset must not
+                        // turn work zero into a second endstop.
+                        let travel = positive_finite(travel);
+                        let (coordinate, negative) = if use_machine && travel.is_some() {
+                            let high_end = position.abs() <= JOG_ZERO_MM
+                                && travel.is_some_and(|size| (work - size).abs() <= JOG_ZERO_MM);
+                            (position, machine_sides[axis].unwrap_or(high_end))
+                        } else {
+                            // Without homing, zero can be the power-on position.
+                            // A fresh press may leave it in the positive direction.
+                            // The remaining budget still stops a held press at zero.
+                            let power_on_zero = settings.get(22) == Some(0.0)
+                                && !continuing
+                                && work.abs() <= JOG_ZERO_MM
+                                && requested > 0.;
+                            (work, !power_on_zero && work_side.unwrap_or(false))
+                        };
+                        let mut room = continuous_jog_travel(coordinate, bed, *left, negative);
+                        if let Some(size) = travel {
                             room = continuous_jog_travel(coordinate, size, room, negative);
                         }
                         let step = requested.abs().min(room.abs()).copysign(requested);
@@ -5550,14 +5557,15 @@ fn dispatch_locked_jog(
 /// convention, -size..0. Work offsets can put the position outside both; then
 /// the frame of reference is unknown and one press never travels more than the
 /// bed size. Controller soft limits remain the final guard.
+const JOG_ZERO_MM: f64 = 0.001;
+
 fn continuous_jog_travel(position: f64, size: f64, requested: f64, negative_at_zero: bool) -> f64 {
-    const TOLERANCE_MM: f64 = 0.001;
-    let negative = if position.abs() <= TOLERANCE_MM {
+    let negative = if position.abs() <= JOG_ZERO_MM {
         negative_at_zero
     } else {
         position < 0.0
     };
-    let (room_positive, room_negative) = if position.abs() > size + TOLERANCE_MM {
+    let (room_positive, room_negative) = if position.abs() > size + JOG_ZERO_MM {
         (size, size)
     } else if negative {
         ((-position).max(0.0), (size + position).max(0.0))
@@ -15802,6 +15810,79 @@ pub(crate) mod tests {
             held_jog_step(&ctx, held_up(), None).unwrap();
             assert_eq!(sent_lines(&transport), vec!["$J=G21G91X0.000Y2.000F1000"]);
         }
+    }
+
+    #[test]
+    fn held_dial_crosses_an_interior_work_zero_without_extending_machine_travel() {
+        for (start, end) in [
+            (
+                "<Idle|MPos:0,-52,0|WCO:0,-50,0>",
+                "<Idle|MPos:0,-50,0|WCO:0,-50,0>",
+            ),
+            (
+                "<Idle|MPos:0,98,0|WCO:0,100,0>",
+                "<Idle|MPos:0,100,0|WCO:0,100,0>",
+            ),
+        ] {
+            let (ctx, transport) = ready_grbl_context_with_status(MachineProfile::default(), start);
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend(["$22=1", "$131=300"].map(String::from));
+            let first = held_jog_step(&ctx, held_up(), None).unwrap();
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend(["ok", end].map(String::from));
+            held_jog_step(&ctx, held_up(), Some(first)).unwrap();
+            assert_eq!(
+                sent_lines(&transport),
+                vec!["$J=G21G91X0.000Y2.000F1000"; 2]
+            );
+        }
+    }
+
+    #[test]
+    fn unhomed_zero_requires_a_new_press_to_cross() {
+        let (ctx, transport) = ready_grbl_context_with_status(
+            MachineProfile::default(),
+            "<Idle|MPos:0,-2,0|WCO:0,0,0>",
+        );
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["$22=0", "$131=300"].map(String::from));
+        let first = held_jog_step(&ctx, held_up(), None).unwrap();
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["ok", "<Idle|MPos:0,0,0|WCO:0,0,0>"].map(String::from));
+        assert!(held_jog_step(&ctx, held_up(), Some(first)).is_err());
+        assert_eq!(sent_lines(&transport).len(), 1);
+        held_jog_step(&ctx, held_up(), None).unwrap();
+        assert_eq!(sent_lines(&transport).len(), 2);
+    }
+
+    #[test]
+    fn fractional_noise_at_the_high_end_does_not_grant_another_bed_of_travel() {
+        let (ctx, transport) = ready_grbl_context_with_status(
+            MachineProfile {
+                bed_height_mm: 400.,
+                ..Default::default()
+            },
+            "<Idle|MPos:0,-0.0004,0|WCO:0,-300,0>",
+        );
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["$22=1", "$131=300"].map(String::from));
+        assert!(held_jog_step(&ctx, held_up(), None).is_err());
+        assert!(sent_lines(&transport).is_empty());
     }
 
     #[test]

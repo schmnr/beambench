@@ -691,8 +691,9 @@ impl<'a> Run<'a> {
             *axes == start && *mask == initial && when.elapsed() < Duration::from_secs(4) && *n < 5
         });
         if !reuse {
+            // Restore only an output we successfully switched off.
+            let low = sdk::set_focus_pilot_at(&self.port, &self.guard, false)?;
             let capture = (|| -> Result<_, String> {
-                let low = sdk::set_focus_pilot_at(&self.port, &self.guard, false)?;
                 trace.add(json!({"event":"pilot_off","outputs":low,"counter":start[axis]}));
 
                 let image = self.still_frame(PilotFrame::RedOnly)?;
@@ -707,7 +708,13 @@ impl<'a> Run<'a> {
             })();
             // Put the observed pilot back even after a camera error. Never
             // restore a different controller, a busy board or other bits.
-            let restored = sdk::set_focus_pilot_at(&self.port, &self.guard, true)?;
+            let restored =
+                sdk::set_focus_pilot_at(&self.port, &self.guard, true).map_err(|restore| {
+                    match &capture {
+                        Ok(_) => restore,
+                        Err(reason) => format!("{reason} Restoring the pilot failed: {restore}"),
+                    }
+                })?;
             trace.add(json!({"event":"pilot_restored","outputs":restored}));
             if restored != initial {
                 return Err("Outputs changed during pilot capture.".into());
@@ -770,7 +777,12 @@ fn max_lift_step_mm(half_mm: i32) -> f64 {
 
 fn lift_pulses(half_mm: i32, delta_mm: f64) -> Result<i32, String> {
     let pulses = (delta_mm * 2. * f64::from(half_mm)).round() as i32;
-    if !(SMALLEST_LIFT_MOVE..=LARGEST_LIFT_STEP).contains(&pulses.unsigned_abs()) {
+    if pulses.unsigned_abs() < SMALLEST_LIFT_MOVE {
+        return Err(
+            "The correction is smaller than this lift can move. Finish focusing manually.".into(),
+        );
+    }
+    if pulses.unsigned_abs() > LARGEST_LIFT_STEP {
         return Err("The focus correction is outside the lift's supported step range.".into());
     }
     Ok(pulses)
@@ -1056,26 +1068,20 @@ pub fn autofocus_bsl(
                     "counter":counters[axis]}));
             Ok((frame, counters))
         })?;
-        let height = match (compact, pair) {
-            (Some(reference), Some(_)) => {
-                // This centroid has its own saved row and color direction.
-                // Never interpret it as the isolated blue spot's height.
-                let error = reference
+        let pair_error = match (compact, pair) {
+            (Some(reference), Some(_)) => Some(
+                reference
                     .height_error(&table, &frame)?
-                    .ok_or("The focus spots do not match the saved camera reference.")?;
-                if sampled.get().is_some() && !compact_locked.get() {
-                    return Err("The focus spot changed between pictures.".into());
-                }
-                compact_locked.set(true);
-                target - error
-            }
-            _ if compact_locked.get() || spot_row.is_none() => {
-                return Err(
-                    "Lost the calibrated red and blue focus spots on the workpiece.".into(),
-                );
-            }
-            _ => bsl_height::lookup_height(&table, blue.ok_or(bsl_height::spot::NO_SPOT)?)?,
+                    .ok_or("The focus spots do not match the saved camera reference.")?,
+            ),
+            _ => None,
         };
+        let height = saved_sample_height(&compact_locked, target, pair_error, || {
+            let row = blue
+                .filter(|_| spot_row.is_some())
+                .ok_or(bsl_height::spot::NO_SPOT)?;
+            bsl_height::lookup_height(&table, row)
+        })?;
         trace.add(json!({"event":"sample","ms":started.elapsed().as_millis(),
             "counter":axes[axis],"blue_row":blue,"pair_row":pair.map(|p| p.row_px),
             "using_pair":compact_locked.get(),"height_mm":height,"error_mm":target-height}));
@@ -1421,6 +1427,25 @@ fn focus_sample(table: &str, frame: &image::RgbImage) -> Result<FocusSample, Str
     }
 }
 
+// Separated pilots can merge as the lift approaches focus. After a match
+// against the saved pair's own row and color direction, stay on that pair.
+// A later loss must stop the run, even if another blue spot is visible.
+fn saved_sample_height(
+    compact_locked: &Cell<bool>,
+    target: f64,
+    pair_error: Option<f64>,
+    blue_height: impl FnOnce() -> Result<f64, String>,
+) -> Result<f64, String> {
+    if let Some(error) = pair_error {
+        compact_locked.set(true);
+        Ok(target - error)
+    } else if compact_locked.get() {
+        Err("Lost the calibrated red and blue focus spots on the workpiece.".into())
+    } else {
+        blue_height()
+    }
+}
+
 /// What one image taken at focus shows: the plain blue spot's row, and the
 /// overlapping pilots, whichever of the two the image has.
 type FocusSample = (Option<f64>, Option<bsl_height::compact::CompactReference>);
@@ -1531,6 +1556,9 @@ pub fn save_bsl_focus(
     let table_sha256 = format!("{:x}", Sha256::digest(&bytes));
     let table = checked_table(bytes.clone())?;
     if factory_mode(&setup.profile) {
+        if imported_target(&setup.profile, table.as_bytes()).is_none() {
+            return Err(ServiceError::invalid_state(IMPORT_AGAIN));
+        }
         return Err(ServiceError::invalid_state(
             "This G3 uses its imported focus distance. Use Autofocus instead.",
         ));
@@ -1698,7 +1726,6 @@ mod tests {
             }
         }
         drop(worker);
-        std::thread::sleep(Duration::from_millis(500));
     }
 
     #[test]
@@ -2043,6 +2070,24 @@ mod tests {
         assert_eq!(agree(&[sample; 3]).unwrap(), (Some(900.), None));
         paint(&mut frame, 950, [0, 25, 230]);
         assert!(focus_sample(table, &frame).is_err());
+    }
+
+    #[test]
+    fn saved_blue_can_converge_to_the_saved_pair_but_cannot_switch_back() {
+        let locked = Cell::new(false);
+        assert_eq!(
+            saved_sample_height(&locked, 100., None, || Ok(99.)),
+            Ok(99.)
+        );
+        assert_eq!(
+            saved_sample_height(&locked, 100., Some(0.5), || Ok(99.4)),
+            Ok(99.5)
+        );
+        assert_eq!(
+            saved_sample_height(&locked, 100., Some(0.), || panic!()),
+            Ok(100.)
+        );
+        assert!(saved_sample_height(&locked, 100., None, || Ok(100.)).is_err());
     }
 
     #[test]

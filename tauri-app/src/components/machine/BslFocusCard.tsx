@@ -35,14 +35,19 @@ export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPu
   const [pendingAction, setPendingAction] = useState<'refresh' | 'up' | 'down' | 'afterFocus' | null>(null);
   const pending = pendingAction !== null;
   const stepMm = useMachineStore(s => s.bslLiftStepMm);
+  const scale = Math.abs(liftHalfMmPulses ?? 0);
+  const validScale = Number.isInteger(scale) && scale >= 200 && scale <= 6400;
   const options = LIFT_STEPS_MM
-    .filter(mm => Math.round(mm * 2 * Math.abs(liftHalfMmPulses ?? 0)) >= 400)
+    .filter(mm => validScale && Math.round(mm * 2 * scale) >= 400)
     .map(mm => ({ value: String(mm), label: `${mm.toLocaleString(i18n.language)} mm` }));
+  // A changed calibration must never silently substitute a larger step.
+  const validStep = options.some(option => option.value === String(stepMm));
   const [error, setError] = useState('');
 
   async function read(action: 'up' | 'down' | 'refresh' | 'afterFocus' = 'refresh') {
     if (!ready || pending) return;
     const moving = action === 'up' || action === 'down';
+    if (moving && !validStep) return;
     if (moving) {
       invalidateFocus(value => value + 1);
       setPulses(null);
@@ -77,17 +82,17 @@ export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPu
   const liftDown = () => void read('down');
   const afterFocus = () => void read('afterFocus');
   const hasLift = !!liftHalfMmPulses;
-  const manualControls = hasLift && (
+  const manualControls = options.length > 0 && (
     <div className="flex shrink-0 items-center gap-1.5">
       <Select hideLabel label={t('panels.machine.jog.step_size_mm')} selectClassName="w-[5.5rem]"
-        disabled={!ready || pending || measuring} options={options} value={String(stepMm)}
+        disabled={!ready || pending || measuring} options={options} value={validStep ? String(stepMm) : '—'}
         onChange={value => useMachineStore.setState({ bslLiftStepMm: Number(value) })} />
       <ToolButton label={t('dialog.device_settings.bsl_lift_up')} icon={<ChevronUp size={16} aria-hidden />}
-        hint={`${t('dialog.device_settings.bsl_lift_up')} · ${stepHint}`} busy={pendingAction === 'up'}
-        disabled={!ready || pending || measuring} onClick={liftUp} />
+        hint={validStep ? `${t('dialog.device_settings.bsl_lift_up')} · ${stepHint}` : t('panels.machine.jog.step_size_mm')} busy={pendingAction === 'up'}
+        disabled={!validStep || !ready || pending || measuring} onClick={liftUp} />
       <ToolButton label={t('dialog.device_settings.bsl_lift_down')} icon={<ChevronDown size={16} aria-hidden />}
-        hint={`${t('dialog.device_settings.bsl_lift_down')} · ${stepHint}`} busy={pendingAction === 'down'}
-        disabled={!ready || pending || measuring} onClick={liftDown} />
+        hint={validStep ? `${t('dialog.device_settings.bsl_lift_down')} · ${stepHint}` : t('panels.machine.jog.step_size_mm')} busy={pendingAction === 'down'}
+        disabled={!validStep || !ready || pending || measuring} onClick={liftDown} />
     </div>
   );
   const positionLabel = t('dialog.device_settings.bsl_lift_position');

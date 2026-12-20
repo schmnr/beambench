@@ -238,7 +238,12 @@ describe('Camera window parity', () => {
     useProjectStore.setState({ project: makeProject() });
     await open();
     expect(screen.queryByText('Capture an image before aligning the camera.')).toBeNull();
-    fireEvent.mouseEnter(button('Align Camera').parentElement!);
+    const hint = button('Align Camera').parentElement!;
+    expect(hint.tabIndex).toBe(0);
+    act(() => hint.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Capture an image before aligning the camera.');
+    act(() => hint.blur());
+    fireEvent.mouseEnter(hint);
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Capture an image before aligning the camera.');
     expect(button('Align Camera')).toBeDisabled();
     click('Capture New Image');
@@ -267,7 +272,12 @@ describe('Camera window parity', () => {
     await open();
     click('Reset Mapping');
     expect(actions.resetCalibration).not.toHaveBeenCalled();
+    actions.resetCalibration.mockImplementationOnce(async () => {
+      useCameraStore.setState({ calibration: null });
+      return true;
+    });
     await confirmReset('Reset Mapping');
+    expect(screen.getByRole('group', { name: 'Advanced camera actions' })).toHaveFocus();
     expect(actions.resetCalibration).toHaveBeenCalledTimes(1);
     expect(button('Reset Alignment')).toBeDisabled();
     act(() => useCameraStore.setState({ alignment: solvedAlignment }));
@@ -434,6 +444,7 @@ describe('Camera mapping parity', () => {
     await confirmReset('Reset Mapping');
     await waitFor(() => expect(actions.resetCalibration).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/^Quality:/)).toBeInTheDocument();
+    expect(button('Reset Saved')).toHaveFocus();
     click('Reset Saved');
     await confirmReset('Reset Mapping');
     await waitFor(() => expect(screen.queryByText(/^Quality:/)).toBeNull());
@@ -1053,6 +1064,10 @@ describe('Camera alignment parity: Click points', () => {
     const actions = setUpPoints(false, { alignment: solvedAlignment });
     openPoints();
     expect(button('Reset Saved')).toBeEnabled();
+    click('Reset Saved');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(button('Reset Saved')).toHaveFocus();
+    expect(actions.resetAlignment).not.toHaveBeenCalled();
     actions.resetAlignment.mockResolvedValueOnce(false);
     click('Reset Saved');
     await confirmReset('Reset Alignment');

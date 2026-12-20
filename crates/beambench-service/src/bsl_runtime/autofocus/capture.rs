@@ -20,9 +20,41 @@ pub(super) enum PilotFrame {
 // This worker never owns the laser. The run drops the only request sender
 // on exit, including cancellation. No unsolicited frame is ever queued.
 #[cfg(windows)]
-pub(super) fn focus_worker(id: String, paired: bool) -> mpsc::Sender<FrameReply> {
+pub(super) struct Worker {
+    requests: Option<mpsc::Sender<FrameReply>>,
+    finished: mpsc::Receiver<()>,
+}
+
+#[cfg(windows)]
+impl Worker {
+    pub(super) fn send(&self, request: FrameReply) -> Result<(), String> {
+        self.requests
+            .as_ref()
+            .expect("active capture")
+            .send(request)
+            .map_err(|_| "Focus camera stopped responding.".into())
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.requests.take();
+        // Normally a single frame. Never block Stop indefinitely on a hung
+        // native read. The stream lease survives on that thread until it exits.
+        let _ = self
+            .finished
+            .recv_timeout(std::time::Duration::from_millis(250));
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn focus_worker(id: String, paired: bool) -> Worker {
     let (requests, rx) = mpsc::channel::<FrameReply>();
+    let (done, finished) = mpsc::channel();
     std::thread::spawn(move || {
+        // Dropped after the camera on every exit, including early errors.
+        let _done = done;
         let Ok(first) = rx.recv() else { return };
         let mut camera = match beambench_camera::FocusCamera::open(&id) {
             Ok(camera) => camera,
@@ -65,13 +97,16 @@ pub(super) fn focus_worker(id: String, paired: bool) -> mpsc::Sender<FrameReply>
             }
         }
     });
-    requests
+    Worker {
+        requests: Some(requests),
+        finished,
+    }
 }
 
 #[derive(Default)]
 pub(super) struct FocusCapture {
     #[cfg(windows)]
-    worker: std::cell::OnceCell<mpsc::Sender<FrameReply>>,
+    worker: std::cell::OnceCell<Worker>,
     #[cfg(target_os = "macos")]
     camera: std::cell::OnceCell<super::mac_camera::MacCamera>,
 }
@@ -90,9 +125,7 @@ impl FocusCapture {
                 focus_worker(setup.camera.clone(), !matches!(kind, PilotFrame::Normal))
             });
             let (tx, rx) = mpsc::sync_channel(1);
-            worker
-                .send((kind, tx))
-                .map_err(|_| "Focus camera stopped responding.")?;
+            worker.send((kind, tx))?;
             await_frame(&rx, cancelled)
         }
         #[cfg(target_os = "macos")]
