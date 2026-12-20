@@ -9,6 +9,7 @@ use crate::ops::{
 };
 use crate::runtime::MachineSessionHandle;
 use beambench_core::MachineProfile;
+use beambench_galvo::bsl::native::{LARGEST_LIFT_STEP, SMALLEST_LIFT_MOVE};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -817,15 +818,30 @@ impl<'a> Run<'a> {
 // five fresh combined frames. Calibration always captures independent pairs.
 type PilotBackground = ([u32; 2], u32, Instant, u8, image::RgbImage);
 
+fn max_lift_step_mm(half_mm: i32) -> f64 {
+    (f64::from(LARGEST_LIFT_STEP) / (2. * f64::from(half_mm.unsigned_abs()))).min(2.)
+}
+
+fn lift_pulses(half_mm: i32, delta_mm: f64) -> Result<i32, String> {
+    let pulses = (delta_mm * 2. * f64::from(half_mm)).round() as i32;
+    if !(SMALLEST_LIFT_MOVE..=LARGEST_LIFT_STEP).contains(&pulses.unsigned_abs()) {
+        return Err("The focus correction is outside the lift's supported step range.".into());
+    }
+    Ok(pulses)
+}
+
+fn supports_paired_focus(profile: &MachineProfile, source: &str) -> bool {
+    profile.focus_step_pulses_per_mm().is_some()
+        && profile.galvo.as_ref().is_some_and(|g| {
+            !g.cover_check_disabled
+                && g.sources.iter().any(|s| {
+                    s.id == source && s.kind == beambench_core::galvo::GalvoSourceKind::Fiber
+                })
+        })
+}
+
 fn paired_backend(setup: &Setup, source: &str) -> ServiceResult<&'static str> {
-    let fiber = setup.profile.galvo.as_ref().is_some_and(|g| {
-        !g.other_bsl_machine
-            && !g.cover_check_disabled
-            && g.sources
-                .iter()
-                .any(|s| s.id == source && s.kind == beambench_core::galvo::GalvoSourceKind::Fiber)
-    });
-    if !fiber || source != "fiber" || setup.axis != 1 || setup.half_mm.unsigned_abs() != 3200 {
+    if !supports_paired_focus(&setup.profile, source) {
         return Err(ServiceError::invalid_state(
             "Paired focus requires the calibrated G3 fiber profile with the cover check enabled.",
         ));
@@ -979,7 +995,7 @@ pub fn autofocus_bsl(
         } else {
             -delta
         };
-        let pulses = (signed * 2. * f64::from(setup.half_mm)).round() as i32;
+        let pulses = lift_pulses(setup.half_mm, signed)?;
         trace.add(json!({"event":"request","ms":started.elapsed().as_millis(),
             "delta_mm":delta,"pulses":pulses}));
         let confirmed = sdk::step_lift_at(&run.port, setup.axis, pulses, &run.cover, &|| {
@@ -998,7 +1014,7 @@ pub fn autofocus_bsl(
         ]));
         Ok(())
     };
-    let max_step_mm = (3200. / f64::from(setup.half_mm.unsigned_abs())).min(2.);
+    let max_step_mm = max_lift_step_mm(setup.half_mm);
     let outcome = if paired {
         crate::focus::converge_mode(
             true,
@@ -1640,6 +1656,45 @@ mod tests {
         .unwrap();
         assert_eq!(n, 2);
         assert_eq!(sample.0, Some(900.));
+    }
+
+    #[test]
+    fn paired_focus_uses_the_profile_source_and_calibrated_lift() {
+        let mut profile = MachineProfile {
+            firmware_type: "bsl".into(),
+            ..Default::default()
+        };
+        let g = profile.galvo.get_or_insert_with(Default::default);
+        g.sources = vec![beambench_core::galvo::GalvoSource {
+            id: "mopa".into(),
+            kind: beambench_core::galvo::GalvoSourceKind::Fiber,
+            ..Default::default()
+        }];
+        g.g3_z_axis_index = Some(1);
+        g.g3_lift_half_mm_pulses = Some(-2400);
+        assert!(supports_paired_focus(&profile, "mopa"));
+        assert!(!supports_paired_focus(&profile, "fiber"));
+        profile.galvo.as_mut().unwrap().cover_check_disabled = true;
+        assert!(!supports_paired_focus(&profile, "mopa"));
+        let g = profile.galvo.as_mut().unwrap();
+        g.cover_check_disabled = false;
+        g.g3_z_axis_index = Some(0);
+        assert!(!supports_paired_focus(&profile, "mopa"));
+        let g = profile.galvo.as_mut().unwrap();
+        g.g3_z_axis_index = Some(1);
+        g.g3_lift_half_mm_pulses = None;
+        assert!(!supports_paired_focus(&profile, "mopa"));
+    }
+
+    #[test]
+    fn focus_steps_follow_signed_pitch_and_driver_limits() {
+        assert_eq!(lift_pulses(-2400, 0.5), Ok(-2400));
+        assert_eq!(lift_pulses(2400, -0.2), Ok(-960));
+        assert_eq!(max_lift_step_mm(-3200), 1.);
+        assert_eq!(max_lift_step_mm(6400), 0.5);
+        assert_eq!(max_lift_step_mm(-1200), 2.);
+        assert!(lift_pulses(400, 0.2).is_err());
+        assert!(lift_pulses(-6400, 1.).is_err());
     }
 
     #[test]

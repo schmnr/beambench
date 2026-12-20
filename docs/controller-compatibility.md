@@ -609,8 +609,12 @@ position again switches back to the standard method.
 Repeat the save on each computer. Windows controls exposure directly.
 macOS uses the app window's camera settings and paired capture still needs
 hardware verification there. This mode requires the G3 lift calibration,
-factory height table and enabled cover check. It can group up to three
-1 mm corrections between pictures after confirming lift response.
+factory height table and enabled cover check. Beam Bench identifies fiber
+sources by type and converts distances using the profile's signed pulse
+count per half millimeter. The USB driver supports lift axis 1 only.
+If a correction falls below the controller's minimum step, focus stops
+without rounding the move up. When the lift supports a 1 mm step, autofocus
+can group up to three such corrections after confirming lift response.
 Near focus it takes five readings and uses the median of at least three
 consistent detections.
 

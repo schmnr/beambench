@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use the imported fiber source ID and lift calibration for paired autofocus.
+  The controller's step limits apply even when the lift scale differs.
+
 - Simplify the G3 Focus card to one Autofocus button. Focus position
   contains calibration details and manual mirror recovery. Windows keeps
   the camera open during a focus run. A missed spot gets one retry with

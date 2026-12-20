@@ -53,6 +53,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
   const [open, setOpen] = useState(false);
   // Counts saves, so an older answer never replaces what a save just reported.
   const saves = useRef(0);
+  const fibers = sources.filter(source => source.kind === 'fiber');
 
   // The saved positions belong to the machine and its camera. The Focus card
   // is shown anew when either changes, so this reads them again.
@@ -235,12 +236,12 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
               {name(source)}
             </Button>)}
           </div>
-          {(isMacPlatform() || isWindowsPlatform()) && sources.some(s => s.id === 'fiber' && s.kind === 'fiber') && (
-            <Button wrap disabled={!ready || pending !== null || !reference?.height_table || blocked}
-              onClick={() => { const fiber = sources.find(s => s.id === 'fiber'); if (fiber) void save(fiber, true); }}>
-              {t('panels.machine.camera.focus_save_pair')}
+          {(isMacPlatform() || isWindowsPlatform()) && fibers.map(source => (
+            <Button key={source.id} wrap disabled={!ready || pending !== null || !reference?.height_table || blocked}
+              onClick={() => void save(source, true)}>
+              {t('panels.machine.camera.focus_save_pair')}{fibers.length > 1 && ` · ${name(source)}`}
             </Button>
-          )}
+          ))}
         </>}
       <p role="status" className={saveResult?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
         {pending === 'save' ? t('panels.machine.camera.focus_saving') : saveResult?.text}

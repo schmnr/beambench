@@ -281,11 +281,11 @@ it('saves a paired fiber reference on Mac only when explicitly selected', async 
   const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
   try {
     vi.mocked(machineService.saveBslFocus).mockResolvedValue({ height_table: true, sources: ['fiber'] });
-    render(<BslAutofocus sources={both} project={fiberJob} ready />);
+    render(<BslAutofocus sources={[{ id: 'fiber', kind: 'diode' }, { id: 'mopa', kind: 'fiber' }]} project={fiberJob} ready />);
     await screen.findByText(/Saved for/);
     fireEvent.click(screen.getByText('Focus position'));
     fireEvent.click(await screen.findByRole('button', { name: /Save fiber focus with paired images/ }));
-    await waitFor(() => expect(machineService.saveBslFocus).toHaveBeenCalledExactlyOnceWith('fiber', true));
+    await waitFor(() => expect(machineService.saveBslFocus).toHaveBeenCalledExactlyOnceWith('mopa', true));
     expect(machineService.autofocusBsl).not.toHaveBeenCalled();
   } finally {
     platform.mockRestore();
