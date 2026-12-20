@@ -4265,7 +4265,7 @@
         "focus_save": "Save focus position",
         "focus_save_pair": "Save fiber focus with paired images (experimental)",
         "focus_factory_result": "{source} is within {error} mm of the imported distance.",
-        "focus_factory_blocked": "Autofocus requires the door check, a calibrated lift and a supported laser source.",
+        "focus_factory_blocked": "Autofocus requires a calibrated lift and a supported laser source.",
         "focus_saving": "Taking focus pictures…",
         "focus_saved": "Focus position saved for {source}.",
         "focus_saved_for": "Saved for: {sources}",

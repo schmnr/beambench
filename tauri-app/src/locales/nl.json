@@ -4040,7 +4040,7 @@
         "focus_save": "Focuspositie opslaan",
         "focus_save_pair": "Vezelfocus opslaan met beeldparen (experimenteel)",
         "focus_factory_result": "{source} wijkt {error} mm af van de geïmporteerde afstand.",
-        "focus_factory_blocked": "Controleer de deurcontrole, de liftkalibratie en de bron.",
+        "focus_factory_blocked": "Controleer de hefkalibratie en de laserbron.",
         "focus_saving": "Focusfoto’s maken…",
         "focus_saved": "Focuspositie opgeslagen voor {source}.",
         "focus_saved_for": "Opgeslagen voor: {sources}",

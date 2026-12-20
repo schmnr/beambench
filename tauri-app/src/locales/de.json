@@ -4040,7 +4040,7 @@
         "focus_save": "Fokusposition speichern",
         "focus_save_pair": "Faserfokus mit Bildpaaren speichern (experimentell)",
         "focus_factory_result": "{source} weicht um {error} mm vom importierten Abstand ab.",
-        "focus_factory_blocked": "Türüberwachung, Hubkalibrierung und Quelle prüfen.",
+        "focus_factory_blocked": "Hubkalibrierung und Laserquelle prüfen.",
         "focus_saving": "Fokusbilder werden aufgenommen…",
         "focus_saved": "Fokusposition für {source} gespeichert.",
         "focus_saved_for": "Gespeichert für: {sources}",

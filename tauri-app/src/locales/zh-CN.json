@@ -4040,7 +4040,7 @@
         "focus_save": "保存对焦位置",
         "focus_save_pair": "使用成对图像保存光纤激光焦点（实验性）",
         "focus_factory_result": "{source} 与导入距离的偏差为 {error} 毫米。",
-        "focus_factory_blocked": "请检查门控设置、升降校准和激光源。",
+        "focus_factory_blocked": "请检查升降校准和激光源。",
         "focus_saving": "正在拍摄对焦照片…",
         "focus_saved": "已为 {source} 保存对焦位置。",
         "focus_saved_for": "已保存：{sources}",

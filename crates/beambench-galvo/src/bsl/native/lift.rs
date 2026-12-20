@@ -6,7 +6,7 @@
 //! lift on axis 1, and steps large enough for the acceleration the record
 //! names.
 use super::{Controller, FRAME, LIST_TRAILER, check_byte, confirm_idle, list_transfers};
-use crate::bsl::cover::DoorInput;
+use crate::bsl::cover::{DoorInput, FocusCover};
 use crate::bsl::sdk::{AxisCounter, AxisReadback, ListState};
 use std::time::Duration;
 
@@ -170,9 +170,14 @@ impl From<&str> for MoveError {
     }
 }
 
-fn check_cover(controller: &mut impl Controller, cover: &DoorInput) -> Result<(), String> {
-    super::job::same_board(controller, cover)?;
-    super::job::door(cover, controller.status()?.inputs)
+fn check_cover(controller: &mut impl Controller, cover: &FocusCover) -> Result<(), String> {
+    if controller.fingerprint()? != cover.controller_fingerprint() {
+        return Err("The controller differs from preflight.".into());
+    }
+    if !cover.matches_input(controller.status()?.inputs) {
+        return Err("Cover changed during lift movement.".into());
+    }
+    Ok(())
 }
 
 fn stop_lift(controller: &mut impl LiftController) -> Result<crate::bsl::sdk::BoardStatus, String> {
@@ -194,7 +199,7 @@ pub(super) fn step(
     controller: &mut impl LiftController,
     index: u8,
     pulses: i32,
-    cover: &DoorInput,
+    cover: &FocusCover,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<AxisReadback, MoveError> {
     if index != LIFT_AXIS {
@@ -287,6 +292,7 @@ pub(super) fn move_to(
     cover: &DoorInput,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<i32, MoveError> {
+    let cover = FocusCover::from(cover);
     loop {
         let now = position(controller)?;
         let left = i32::try_from(i64::from(target) - i64::from(now))
@@ -297,7 +303,7 @@ pub(super) fn move_to(
         }
         let steps = size.div_ceil(LARGEST_STEP);
         let pulses = (size / steps) as i32 * left.signum();
-        step(controller, LIFT_AXIS, pulses, cover, cancelled)?;
+        step(controller, LIFT_AXIS, pulses, &cover, cancelled)?;
     }
 }
 
@@ -348,7 +354,8 @@ mod tests {
         allowed: bool,
         clock: Duration,
         stuck: bool,
-        open_at: Option<Duration>,
+        initially_low: bool,
+        change_at: Option<Duration>,
         coasting: usize,
         flags: Option<(u8, u8)>,
     }
@@ -362,7 +369,8 @@ mod tests {
                 allowed: false,
                 clock: Duration::ZERO,
                 stuck: false,
-                open_at: None,
+                initially_low: false,
+                change_at: None,
                 coasting: 0,
                 flags: None,
             }
@@ -375,7 +383,7 @@ mod tests {
                 ready: true,
                 activity: 1,
                 free_4k_blocks: 255,
-                inputs: if self.open_at.is_some_and(|t| self.clock >= t) {
+                inputs: if self.initially_low != self.change_at.is_some_and(|t| self.clock >= t) {
                     0
                 } else {
                     u32::MAX
@@ -458,7 +466,10 @@ mod tests {
             ),
         ] {
             let mut board = Board::new();
-            let after = step(&mut board, 1, pulses, &cover(), &|| false).unwrap();
+            let after = step(&mut board, 1, pulses, &FocusCover::from(&cover()), &|| {
+                false
+            })
+            .unwrap();
             assert_eq!(board.log, ["stop", "run", transfer, "stop"]);
             assert_eq!(after.axes[1].pulses_from_sdk_default, i64::from(pulses));
             assert_eq!(after.axes[0].pulses_from_sdk_default, 0);
@@ -468,10 +479,38 @@ mod tests {
     }
 
     #[test]
+    fn standalone_focus_with_open_cover_sends_only_the_same_axis_move() {
+        let mut closed = Board::new();
+        let mut open = Board::new();
+        open.change_at = Some(Duration::ZERO);
+        let watch = FocusCover::at_start(&"a".repeat(64), 0, 0).unwrap();
+        step(&mut closed, 1, 640, &FocusCover::from(&cover()), &|| false).unwrap();
+        step(&mut open, 1, 640, &watch, &|| false).unwrap();
+        assert_eq!(open.log, closed.log);
+        assert_eq!(open.positions, closed.positions);
+        // A job step must never take a fresh baseline from that open cover.
+        open.log.clear();
+        assert!(move_by(&mut open, 640, &cover(), &|| false).is_err());
+        assert!(open.log.is_empty());
+    }
+
+    #[test]
+    fn standalone_focus_stops_if_the_initial_low_input_goes_high() {
+        let mut board = Board::new();
+        board.initially_low = true;
+        board.change_at = Some(Duration::from_millis(20));
+        let watch = FocusCover::at_start(&"a".repeat(64), 0, 0).unwrap();
+        let result = step(&mut board, 1, 6400, &watch, &|| false);
+        assert!(matches!(result, Err(MoveError::Fault(e)) if e.contains("Cover changed")));
+        assert_eq!(board.log.last().unwrap(), "stop");
+        assert!(board.positions[1] < 0x4000_0000 + 6400);
+    }
+
+    #[test]
     fn a_step_that_the_counter_does_not_confirm_is_an_error_and_ends_with_stop() {
         let mut board = Board::new();
         board.stuck = true;
-        let error = step(&mut board, 1, 3200, &cover(), &|| false).unwrap_err();
+        let error = step(&mut board, 1, 3200, &FocusCover::from(&cover()), &|| false).unwrap_err();
         assert_eq!(
             error.to_string(),
             "Focus lift counter did not confirm the requested step."
@@ -482,15 +521,15 @@ mod tests {
     #[test]
     fn a_door_trip_stops_the_lift_and_waits_for_the_axis_to_settle() {
         let mut board = Board::new();
-        board.open_at = Some(Duration::from_millis(20));
+        board.change_at = Some(Duration::from_millis(20));
         board.coasting = 3;
-        let result = step(&mut board, 1, 6400, &cover(), &|| false);
-        assert!(matches!(result, Err(MoveError::Fault(e)) if e.contains("blocking level")));
+        let result = step(&mut board, 1, 6400, &FocusCover::from(&cover()), &|| false);
+        assert!(matches!(result, Err(MoveError::Fault(e)) if e.contains("Cover changed")));
         assert_eq!(board.coasting, 0);
         assert_eq!(board.log.last().unwrap(), "stop");
         assert!(board.positions[1] < 0x4000_0000 + 6400);
         let before = board.log.len();
-        assert!(step(&mut board, 1, 640, &cover(), &|| false).is_err());
+        assert!(step(&mut board, 1, 640, &FocusCover::from(&cover()), &|| false).is_err());
         assert_eq!(board.log.len(), before);
     }
 
@@ -502,7 +541,7 @@ mod tests {
             reads.set(reads.get() + 1);
             reads.get() > 4
         };
-        let error = step(&mut board, 1, 6400, &cover(), &cancelled).unwrap_err();
+        let error = step(&mut board, 1, 6400, &FocusCover::from(&cover()), &cancelled).unwrap_err();
         assert!(matches!(error, MoveError::Cancelled));
         assert_eq!(board.log.last().unwrap(), "stop");
         // The lift stayed where Stop found it.
@@ -582,12 +621,21 @@ mod tests {
     fn what_was_never_recorded_is_refused_before_anything_is_sent() {
         for (index, pulses) in [(0, 3200), (1, 399), (1, -32), (1, 6401), (2, 640)] {
             let mut board = Board::new();
-            assert!(step(&mut board, index, pulses, &cover(), &|| false).is_err());
+            assert!(
+                step(
+                    &mut board,
+                    index,
+                    pulses,
+                    &FocusCover::from(&cover()),
+                    &|| false
+                )
+                .is_err()
+            );
             assert!(board.log.is_empty());
         }
         let mut board = Board::new();
         board.flags = Some((0xc6, 0x02));
-        let error = step(&mut board, 1, 640, &cover(), &|| false).unwrap_err();
+        let error = step(&mut board, 1, 640, &FocusCover::from(&cover()), &|| false).unwrap_err();
         assert!(error.to_string().contains("does not know yet"), "{error}");
         assert!(board.log.is_empty());
         assert!(read(&mut board, Some(1)).is_err());

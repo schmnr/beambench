@@ -4040,7 +4040,7 @@
         "focus_save": "儲存對焦位置",
         "focus_save_pair": "使用成對影像儲存光纖雷射焦點（實驗性）",
         "focus_factory_result": "{source} 與匯入距離的偏差為 {error} 毫米。",
-        "focus_factory_blocked": "請檢查門控設定、升降校正和雷射光源。",
+        "focus_factory_blocked": "請檢查升降校正和雷射光源。",
         "focus_saving": "正在拍攝對焦照片…",
         "focus_saved": "已為 {source} 儲存對焦位置。",
         "focus_saved_for": "已儲存：{sources}",

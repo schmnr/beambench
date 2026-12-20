@@ -1673,7 +1673,7 @@ mod usb {
     // only. Never select a source, fire, upload a list or change the lamp.
     pub fn set_focus_pilot(
         port: &str,
-        cover: &crate::bsl::cover::DoorInput,
+        cover: &crate::bsl::cover::FocusCover,
         enabled: bool,
     ) -> Result<u32, String> {
         let mut controller = wait_lock()?;
@@ -1683,7 +1683,7 @@ mod usb {
         }
         let before = link.session.exchange(idle_ports_with)?;
         if !cover.matches_input(before.input_mask) {
-            return Err("Cover is not closed.".into());
+            return Err("Cover changed during focus capture.".into());
         }
         if !enabled && before.output_mask & 1 == 0 {
             return Err("The focus pilot was already off.".into());
@@ -1694,7 +1694,10 @@ mod usb {
                 .exchange(|pipe| write_outputs_with(pipe, u32::from(enabled), 1))?;
         }
         let after = link.session.exchange(idle_ports_with)?;
-        if after.output_mask != wanted || !cover.matches_input(after.input_mask) {
+        if !cover.matches_input(after.input_mask) {
+            return Err("Cover changed during focus capture.".into());
+        }
+        if after.output_mask != wanted {
             return Err(format!(
                 "Pilot feedback mismatch: expected {wanted}, read {}.",
                 after.output_mask
@@ -1828,7 +1831,7 @@ mod usb {
     /// Never open a different device if the session has ended.
     pub fn read_focus_files(
         port: &str,
-        cover: &crate::bsl::cover::DoorInput,
+        cover: &crate::bsl::cover::FocusCover,
     ) -> Result<Vec<crate::bsl::board_files::BoardFile>, String> {
         let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
         let mut controller = wait_lock()?;
@@ -1909,7 +1912,7 @@ mod usb {
         port: &str,
         index: u8,
         pulses: i32,
-        cover: &DoorInput,
+        cover: &crate::bsl::cover::FocusCover,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<AxisReadback, String> {
         let mut controller = wait_lock()?;
@@ -1956,7 +1959,7 @@ mod usb {
     pub fn center_mirrors_session(
         port: &str,
         grid: &crate::bsl::calibration::GridCorrection,
-        cover: &DoorInput,
+        cover: &crate::bsl::cover::FocusCover,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<BoardStatus, String> {
         let map = grid

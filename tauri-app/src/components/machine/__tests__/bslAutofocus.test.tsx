@@ -328,7 +328,7 @@ it('leaves autofocus disabled for an ineligible source even with a valid importe
     height_table: true, imported_distance_mm: 99, factory_sources: ['fiber'], sources: ['diode'],
   });
   render(<BslAutofocus sources={both} project={diodeJob} ready />);
-  expect(await screen.findByRole('alert')).toHaveTextContent(/door check/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/calibrated lift and a supported laser source/);
   expect(autofocusButton()).toBeDisabled();
 });
 

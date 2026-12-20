@@ -4040,7 +4040,7 @@
         "focus_save": "フォーカス位置を保存",
         "focus_save_pair": "画像ペアでファイバーの焦点を保存（試験機能）",
         "focus_factory_result": "{source} と読み込んだ距離との差は {error} mm です。",
-        "focus_factory_blocked": "ドアの確認設定、昇降軸の校正、光源を確認してください。",
+        "focus_factory_blocked": "昇降軸の校正とレーザー光源を確認してください。",
         "focus_saving": "フォーカス写真を撮影中…",
         "focus_saved": "{source} のフォーカス位置を保存しました。",
         "focus_saved_for": "保存済み: {sources}",

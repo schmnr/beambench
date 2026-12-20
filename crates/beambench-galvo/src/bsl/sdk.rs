@@ -157,7 +157,7 @@ impl Drop for BoardConnection {
 /// Bound to the active desktop connection. Both status reads must report idle.
 pub fn set_focus_pilot_at(
     port: &str,
-    cover: &super::cover::DoorInput,
+    cover: &super::cover::FocusCover,
     enabled: bool,
 ) -> Result<u32, String> {
     super::native::set_focus_pilot(port, cover, enabled)
@@ -184,7 +184,7 @@ pub fn step_lift_at(
     port: &str,
     index: u8,
     pulses: i32,
-    cover: &super::cover::DoorInput,
+    cover: &super::cover::FocusCover,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<AxisReadback, String> {
     if index > 1 || !(1..=6400).contains(&pulses.unsigned_abs()) {

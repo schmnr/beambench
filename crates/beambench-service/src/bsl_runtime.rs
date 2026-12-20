@@ -102,7 +102,7 @@ pub fn center_bsl_mirrors(ctx: &ServiceContext, generation: u64) -> ServiceResul
     {
         return Err(busy());
     }
-    let (_, cover) = board.cover_preflight(&profile)?;
+    let cover = board.focus_preflight(&profile)?;
     board.previous_inputs = None;
     board.cover_trial = None;
     board.board = None;
@@ -259,7 +259,7 @@ pub fn step_lift(
         ctx.shutting_down.load(Ordering::Acquire)
             || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
     };
-    let (_, cover) = session.cover_preflight(&profile)?;
+    let cover = session.focus_preflight(&profile)?;
     sdk::step_lift_at(
         &session.port_path,
         index,

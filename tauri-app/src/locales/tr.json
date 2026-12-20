@@ -4040,7 +4040,7 @@
         "focus_save": "Odak konumunu kaydet",
         "focus_save_pair": "Fiber odağını görüntü çiftleriyle kaydet (deneysel)",
         "focus_factory_result": "{source} için içe aktarılan mesafeden sapma {error} mm.",
-        "focus_factory_blocked": "Kapı denetimini, kaldırma kalibrasyonunu ve kaynağı kontrol edin.",
+        "focus_factory_blocked": "Kaldırma kalibrasyonunu ve lazer kaynağını kontrol edin.",
         "focus_saving": "Odak fotoğrafları çekiliyor…",
         "focus_saved": "{source} için odak konumu kaydedildi.",
         "focus_saved_for": "Kaydedildi: {sources}",

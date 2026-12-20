@@ -12,7 +12,7 @@
 //! centre of the field.
 use super::{Controller, StatusReply, confirm_idle, list_transfers};
 use crate::bsl::{
-    cover::DoorInput,
+    cover::FocusCover,
     lens_map::LensMap,
     mirror::{MirrorCall, MirrorList},
     sdk::{BoardStatus, ListState},
@@ -170,11 +170,11 @@ fn run_batch(
     controller: &mut impl Controller,
     batch: &Batch,
     cancelled: &dyn Fn() -> bool,
-    cover: Option<&DoorInput>,
+    cover: Option<&FocusCover>,
 ) -> Result<bool, String> {
     let check = |reply: StatusReply| {
         if cover.is_some_and(|input| !input.matches_input(reply.inputs)) {
-            return Err("Cover input blocked mirror centering.".to_owned());
+            return Err("Cover changed during mirror centering.".to_owned());
         }
         Ok(reply)
     };
@@ -249,7 +249,7 @@ fn park_mirrors(
     controller: &mut impl Controller,
     park: &Batch,
     cancelled: &dyn Fn() -> bool,
-    cover: Option<&DoorInput>,
+    cover: Option<&FocusCover>,
 ) -> Result<BoardStatus, String> {
     let result = run_batch(controller, park, cancelled, cover);
     let off = controller
@@ -267,7 +267,7 @@ fn park_mirrors(
 pub(super) fn center(
     controller: &mut impl Controller,
     map: &LensMap,
-    cover: &DoorInput,
+    cover: &FocusCover,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<BoardStatus, String> {
     let park = center_batch(map)?;
@@ -275,7 +275,7 @@ pub(super) fn center(
         return Err("The controller changed before mirror centering.".into());
     }
     if !cover.matches_input(idle(controller)?.inputs) {
-        return Err("Cover input blocked mirror centering.".into());
+        return Err("Cover changed during mirror centering.".into());
     }
     if cancelled() {
         return Err("Mirror centering interrupted.".into());
@@ -459,6 +459,7 @@ mod tests {
     /// A controller that runs the jumps it is sent and counts their marks.
     struct Board {
         now: Duration,
+        inputs: u32,
         run_allowed: bool,
         busy_until: Duration,
         marks: Vec<Duration>,
@@ -474,6 +475,7 @@ mod tests {
         fn new() -> Self {
             Self {
                 now: Duration::ZERO,
+                inputs: u32::MAX,
                 run_allowed: false,
                 busy_until: Duration::ZERO,
                 marks: Vec::new(),
@@ -502,7 +504,7 @@ mod tests {
                     (false, false) => 1,
                 },
                 free_4k_blocks: 255,
-                inputs: u32::MAX,
+                inputs: self.inputs,
                 outputs: 1,
                 mark_count: self.mark_count,
             })
@@ -574,8 +576,8 @@ mod tests {
         bytes.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
-    fn closed_cover() -> DoorInput {
-        DoorInput::from_alarm(&"a".repeat(64), 7, false).unwrap()
+    fn closed_cover() -> FocusCover {
+        FocusCover::at_start(&"a".repeat(64), 7, u32::MAX).unwrap()
     }
 
     #[test]
@@ -596,11 +598,24 @@ mod tests {
     }
 
     #[test]
-    fn centering_refuses_a_busy_board_wrong_controller_cover_alarm_or_prior_stop() {
+    fn centering_with_open_cover_is_the_same_park_without_output_changes() {
+        let mut open = Board::new();
+        open.inputs &= !(1 << 7);
+        let watch = FocusCover::at_start(&"a".repeat(64), 7, open.inputs).unwrap();
+        let mut closed = Board::new();
+        let map = made_up(9, 10.);
+        center(&mut closed, &map, &closed_cover(), &|| false).unwrap();
+        center(&mut open, &map, &watch, &|| false).unwrap();
+        assert_eq!(open.lists, closed.lists);
+        assert_eq!(open.log, ["stop", "run", "stop"]);
+    }
+
+    #[test]
+    fn centering_refuses_a_busy_board_wrong_controller_cover_change_or_prior_stop() {
         let mut board = Board::new();
         let map = made_up(9, 10.);
-        let wrong = DoorInput::from_alarm(&"b".repeat(64), 7, false).unwrap();
-        let blocked = DoorInput::from_alarm(&"a".repeat(64), 7, true).unwrap();
+        let wrong = FocusCover::at_start(&"b".repeat(64), 7, u32::MAX).unwrap();
+        let blocked = FocusCover::at_start(&"a".repeat(64), 7, 0).unwrap();
         assert!(center(&mut board, &map, &wrong, &|| false).is_err());
         assert!(center(&mut board, &map, &blocked, &|| false).is_err());
         assert!(center(&mut board, &map, &closed_cover(), &|| true).is_err());

@@ -4040,7 +4040,7 @@
         "focus_save": "Uložit polohu zaostření",
         "focus_save_pair": "Uložit zaostření vláknového laseru pomocí dvojic snímků (experimentální)",
         "focus_factory_result": "{source} se liší od importované vzdálenosti o {error} mm.",
-        "focus_factory_blocked": "Ověřte kontrolu krytu, kalibraci zdvihu a zdroj.",
+        "focus_factory_blocked": "Ověřte kalibraci zdvihu a zdroj laseru.",
         "focus_saving": "Pořizování snímků zaostření…",
         "focus_saved": "Poloha zaostření uložena pro {source}.",
         "focus_saved_for": "Uloženo pro: {sources}",

@@ -4040,7 +4040,7 @@
         "focus_save": "Salva posizione di messa a fuoco",
         "focus_save_pair": "Salva la messa a fuoco della fibra con coppie di immagini (sperimentale)",
         "focus_factory_result": "Lo scarto di {source} dalla distanza importata è di {error} mm.",
-        "focus_factory_blocked": "Controlla la verifica dello sportello, la calibrazione del sollevamento e la sorgente.",
+        "focus_factory_blocked": "Controlla la calibrazione del sollevamento e la sorgente laser.",
         "focus_saving": "Scatto delle foto di messa a fuoco…",
         "focus_saved": "Posizione di messa a fuoco salvata per {source}.",
         "focus_saved_for": "Salvata per: {sources}",

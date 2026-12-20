@@ -9,6 +9,9 @@
   setup and checks them against the connected laser. This experimental
   mode needs no saved focus position. The job selects the source, and
   mixed jobs use the fiber height.
+- Allow standalone G3 autofocus, focus saves, mirror centering and lift
+  steps with the cover up or down. A change in the cover input stops the
+  operation. Engraving jobs keep their existing Door check setting.
 - Improve G3 camera measurements on macOS. Beam Bench warms up the camera
   before switching the pilots, verifies exposure and brightness, and
   restores the original settings afterward. Windows keeps the camera open

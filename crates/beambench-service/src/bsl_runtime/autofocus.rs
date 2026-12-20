@@ -490,7 +490,7 @@ use capture::{FocusCapture, PilotFrame};
 
 /// The idle laser, held for one focus run. Stop and disconnect end the run.
 struct Run<'a> {
-    cover: beambench_galvo::bsl::cover::DoorInput,
+    cover: beambench_galvo::bsl::cover::FocusCover,
     ctx: &'a ServiceContext,
     setup: &'a Setup,
     port: String,
@@ -551,7 +551,7 @@ impl<'a> Run<'a> {
                 "The laser must be ready and idle to measure focus.",
             ));
         }
-        let (_, cover) = board.cover_preflight(&setup.profile)?;
+        let cover = board.focus_preflight(&setup.profile)?;
         if let Some(PlanOrigin::Saved(saved)) = plan.map(|p| &p.origin) {
             if saved.controller(&board.port_path, cover.controller_fingerprint())
                 != ControllerMatch::Same
@@ -657,6 +657,14 @@ impl<'a> Run<'a> {
         Ok([reading.axes[0].position_word, reading.axes[1].position_word])
     }
 
+    fn pilot_outputs(&self) -> Result<u32, String> {
+        let ports = sdk::read_idle_ports_at(&self.port)?;
+        if !self.cover.matches_input(ports.input_mask) {
+            return Err("Cover changed during focus capture.".into());
+        }
+        Ok(ports.output_mask)
+    }
+
     fn prepare_pair(&self) -> ServiceResult<()> {
         // Open and settle the stream while both pilots are still on.
         self.still_frame(PilotFrame::Both)
@@ -678,7 +686,7 @@ impl<'a> Run<'a> {
         if expected.is_some_and(|prev| prev != start) {
             return Err("Position changed between pilot pairs.".into());
         }
-        let initial = sdk::read_idle_ports_at(&self.port)?.output_mask;
+        let initial = self.pilot_outputs()?;
         if initial & 1 == 0 {
             return Err("Blue pilot not active before focus capture.".into());
         }
@@ -691,7 +699,7 @@ impl<'a> Run<'a> {
                 trace.add(json!({"event":"pilot_off","outputs":low,"counter":start[axis]}));
 
                 let image = self.still_frame(PilotFrame::RedOnly)?;
-                let held = sdk::read_idle_ports_at(&self.port)?.output_mask;
+                let held = self.pilot_outputs()?;
                 trace.add(
                     json!({"event":"red_frame","outputs":held,"ms":started.elapsed().as_millis()}),
                 );
@@ -721,7 +729,7 @@ impl<'a> Run<'a> {
         self.check()?;
 
         let (on, b) = self.still_frame(PilotFrame::Both)?;
-        if start != a || a != b || sdk::read_idle_ports_at(&self.port)?.output_mask != initial {
+        if start != a || a != b || self.pilot_outputs()? != initial {
             return Err("Machine changed during pilot capture.".into());
         }
         let spot = bsl_height::difference::measure(table, off, &on)?;
@@ -746,6 +754,11 @@ impl<'a> Run<'a> {
         {
             return Err("The lift moved while capturing the focus image.".into());
         }
+        // Paired captures check the input with the pilot readbacks.
+        // A single-image focus save has no such output transaction.
+        if matches!(kind, PilotFrame::Normal) {
+            self.pilot_outputs()?;
+        }
         Ok((frame, before))
     }
 }
@@ -769,17 +782,16 @@ fn lift_pulses(half_mm: i32, delta_mm: f64) -> Result<i32, String> {
 fn supports_paired_focus(profile: &MachineProfile, source: &str) -> bool {
     profile.focus_step_pulses_per_mm().is_some()
         && profile.galvo.as_ref().is_some_and(|g| {
-            !g.cover_check_disabled
-                && g.sources.iter().any(|s| {
-                    s.id == source && s.kind == beambench_core::galvo::GalvoSourceKind::Fiber
-                })
+            g.sources
+                .iter()
+                .any(|s| s.id == source && s.kind == beambench_core::galvo::GalvoSourceKind::Fiber)
         })
 }
 
 fn paired_backend(setup: &Setup, source: &str) -> ServiceResult<&'static str> {
     if !supports_paired_focus(&setup.profile, source) {
         return Err(ServiceError::invalid_state(
-            "Paired focus requires the calibrated G3 fiber profile with the cover check enabled.",
+            "Paired focus requires the calibrated G3 fiber profile.",
         ));
     }
     match std::env::consts::OS {
@@ -826,7 +838,7 @@ fn factory_mode(profile: &MachineProfile) -> bool {
 fn factory_source(profile: &MachineProfile, source: &str) -> Option<GalvoSourceKind> {
     profile.focus_step_pulses_per_mm()?;
     let g = profile.galvo.as_ref()?;
-    if g.cover_check_disabled || source.is_empty() {
+    if source.is_empty() {
         return None;
     }
     let mut matches = g.sources.iter().filter(|s| s.id == source);
@@ -925,9 +937,11 @@ fn focus_plan(
     setup_table: Option<PathBuf>,
 ) -> ServiceResult<FocusPlan> {
     if factory_mode(&setup.profile) {
-        let kind = factory_source(&setup.profile, source).ok_or_else(|| ServiceError::invalid_state(
-            "Factory autofocus requires a calibrated G3 lift, a fiber or diode source and the door check enabled.",
-        ))?;
+        let kind = factory_source(&setup.profile, source).ok_or_else(|| {
+            ServiceError::invalid_state(
+                "Factory autofocus requires a calibrated G3 lift and a fiber or diode source.",
+            )
+        })?;
         // Never let an old saved camera table shadow a newer import.
         let bytes = setup_table
             .and_then(|p| std::fs::read(p).ok())
@@ -1761,7 +1775,7 @@ mod tests {
         assert!(supports_paired_focus(&profile, "mopa"));
         assert!(!supports_paired_focus(&profile, "fiber"));
         profile.galvo.as_mut().unwrap().cover_check_disabled = true;
-        assert!(!supports_paired_focus(&profile, "mopa"));
+        assert!(supports_paired_focus(&profile, "mopa"));
         let g = profile.galvo.as_mut().unwrap();
         g.cover_check_disabled = false;
         g.g3_z_axis_index = Some(0);
@@ -1809,7 +1823,7 @@ mod tests {
         let (_cancel, requests) = mpsc::channel();
         let (release, released) = mpsc::channel();
         let run = Run {
-            cover: beambench_galvo::bsl::cover::DoorInput::controller_only(&"a".repeat(64))
+            cover: beambench_galvo::bsl::cover::FocusCover::at_start(&"a".repeat(64), 7, 0)
                 .unwrap(),
             ctx: &ctx,
             setup: &setup,
@@ -1834,7 +1848,7 @@ mod tests {
             let (_cancel, requests) = mpsc::channel();
             let (release, _released) = mpsc::channel();
             let run = Run {
-                cover: beambench_galvo::bsl::cover::DoorInput::controller_only(&"a".repeat(64))
+                cover: beambench_galvo::bsl::cover::FocusCover::at_start(&"a".repeat(64), 7, 0)
                     .unwrap(),
                 ctx: &ctx,
                 setup: &setup,
@@ -1956,7 +1970,10 @@ mod tests {
         }
         let g = setup.profile.galvo.as_mut().unwrap();
         g.cover_check_disabled = true;
-        assert!(factory_source(&setup.profile, "primary").is_none());
+        assert_eq!(
+            factory_source(&setup.profile, "primary"),
+            Some(GalvoSourceKind::Fiber)
+        );
         for bad in [-1., 0., 201., f64::NAN, f64::INFINITY] {
             setup
                 .profile

@@ -535,8 +535,8 @@ from a Mac.
 Stopping an engraving can interrupt its final move back to the center.
 The blue positioning dot may then appear off to one side. Leave the saved
 focus positions unchanged. Once the reason for stopping has been resolved
-and the laser is idle, use **Laser → Focus → Focus position → Center mirrors** with the cover
-closed. This sends one move to the center of the field without tracing an
+and the laser is idle, use **Laser → Focus → Focus position → Center mirrors**.
+This sends one move to the center of the field without tracing an
 outline, moving the lift or resuming the job. The controller acknowledges
 the command but cannot verify the position of the dots. If the dots still
 look displaced sideways, leave the job stopped and contact the manufacturer.
@@ -550,7 +550,13 @@ from the laser** and apply the settings. This reads the camera height table,
 focus distance and lift calibration directly over USB. If you import a folder
 from the supplied software instead, refresh it with **Read Parameters** first.
 Older profiles missing the distance need a fresh import. Select the factory
-camera, enable the door check and close the cover.
+camera. Standalone G3 autofocus, saving a focus position, centering and
+manual lift steps can start with the cover open or closed. Keep hands clear
+of the moving lift and leave the cover in its starting position. A detected
+change stops the operation. These controls do not send engraving commands.
+Keep the machine’s safety interlocks active and wear appropriate protective
+eyewear. **Door check** still applies to engraving jobs, including lift
+steps between passes.
 
 For flat work, check the source and imported distance on the Focus card.
 Choose **Autofocus**. This experimental path needs no saved position.

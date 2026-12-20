@@ -4040,7 +4040,7 @@
         "focus_save": "초점 위치 저장",
         "focus_save_pair": "이미지 쌍으로 파이버 초점 저장(실험적)",
         "focus_factory_result": "{source}와 가져온 거리의 차이는 {error} mm입니다.",
-        "focus_factory_blocked": "도어 확인 설정, 리프트 보정 및 광원을 확인하세요.",
+        "focus_factory_blocked": "리프트 보정 및 레이저 광원을 확인하세요.",
         "focus_saving": "초점 사진 촬영 중…",
         "focus_saved": "{source}의 초점 위치를 저장했습니다.",
         "focus_saved_for": "저장됨: {sources}",

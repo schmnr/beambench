@@ -4040,7 +4040,7 @@
         "focus_save": "Spara fokusposition",
         "focus_save_pair": "Spara fiberfokus med bildpar (experimentellt)",
         "focus_factory_result": "{source} avviker {error} mm från det importerade avståndet.",
-        "focus_factory_blocked": "Kontrollera luckkontrollen, lyftkalibreringen och källan.",
+        "focus_factory_blocked": "Kontrollera lyftkalibreringen och laserkällan.",
         "focus_saving": "Tar fokusbilder…",
         "focus_saved": "Fokusposition sparad för {source}.",
         "focus_saved_for": "Sparad för: {sources}",

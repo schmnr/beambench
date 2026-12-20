@@ -4040,7 +4040,7 @@
         "focus_save": "Gem fokusposition",
         "focus_save_pair": "Gem fiberfokus med billedpar (eksperimentel)",
         "focus_factory_result": "{source} afviger {error} mm fra den importerede afstand.",
-        "focus_factory_blocked": "Kontrollér lågekontrol, løftekalibrering og kilde.",
+        "focus_factory_blocked": "Kontrollér løftekalibreringen og laserkilden.",
         "focus_saving": "Tager fokusbilleder…",
         "focus_saved": "Fokusposition gemt for {source}.",
         "focus_saved_for": "Gemt for: {sources}",

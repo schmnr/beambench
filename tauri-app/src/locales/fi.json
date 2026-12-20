@@ -4040,7 +4040,7 @@
         "focus_save": "Tallenna tarkennusasento",
         "focus_save_pair": "Tallenna kuitulaserin tarkennus kuvapareilla (kokeellinen)",
         "focus_factory_result": "Lähteen {source} poikkeama tuodusta etäisyydestä on {error} mm.",
-        "focus_factory_blocked": "Tarkista oven valvonta, nostimen kalibrointi ja lähde.",
+        "focus_factory_blocked": "Tarkista nostimen kalibrointi ja laserlähde.",
         "focus_saving": "Otetaan tarkennuskuvia…",
         "focus_saved": "Tarkennusasento tallennettu lähteelle {source}.",
         "focus_saved_for": "Tallennettu lähteille: {sources}",

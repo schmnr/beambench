@@ -56,6 +56,50 @@ impl DoorInput {
     }
 }
 
+/// Controller and cover state for standalone, non-marking operations.
+/// It cannot be passed to the marking executor. A setup operation may
+/// start in either position, but must stop if the input changes.
+#[derive(Debug)]
+pub struct FocusCover {
+    controller_sha256: String,
+    watched: Option<(u8, bool)>,
+}
+
+impl FocusCover {
+    pub fn at_start(controller: &str, bit: u8, inputs: u32) -> Option<Self> {
+        let mask = 1u32.checked_shl(bit.into())?;
+        if controller.len() != 64 || !controller.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        Some(Self {
+            controller_sha256: controller.to_ascii_lowercase(),
+            watched: Some((bit, inputs & mask != 0)),
+        })
+    }
+
+    pub fn controller_fingerprint(&self) -> &str {
+        &self.controller_sha256
+    }
+
+    pub fn matches_input(&self, inputs: u32) -> bool {
+        self.watched
+            .is_none_or(|(bit, high)| (inputs & (1u32 << bit) != 0) == high)
+    }
+}
+
+// Steps within a job inherit the job's existing policy, never a new
+// baseline taken between passes. There is no conversion back to DoorInput.
+impl From<&DoorInput> for FocusCover {
+    fn from(door: &DoorInput) -> Self {
+        Self {
+            controller_sha256: door.controller_sha256.clone(),
+            watched: door
+                .monitored
+                .then_some((door.input_bit, door.permissive_high)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::DoorInput;
@@ -71,6 +115,22 @@ mod tests {
         let watched = DoorInput::from_alarm(&controller, 7, false).unwrap();
         assert!(watched.matches_input(u32::MAX));
         assert!(!watched.matches_input(u32::MAX ^ (1 << 7)));
+    }
+
+    #[test]
+    fn job_lift_steps_preserve_the_original_marking_guard() {
+        let id = "a".repeat(64);
+        for door in [
+            DoorInput::from_alarm(&id, 31, true).unwrap(),
+            DoorInput::from_alarm(&id, 31, false).unwrap(),
+            DoorInput::controller_only(&id).unwrap(),
+        ] {
+            let step = super::FocusCover::from(&door);
+            assert_eq!(step.controller_fingerprint(), door.controller_fingerprint());
+            for mask in [0, 1, 1 << 31, u32::MAX] {
+                assert_eq!(step.matches_input(mask), door.matches_input(mask));
+            }
+        }
     }
 
     #[test]

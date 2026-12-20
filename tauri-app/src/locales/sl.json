@@ -4040,7 +4040,7 @@
         "focus_save": "Shrani položaj ostrenja",
         "focus_save_pair": "Shrani ostrino vlakenskega laserja s pari slik (poskusno)",
         "focus_factory_result": "Odstopanje vira {source} od uvožene razdalje je {error} mm.",
-        "focus_factory_blocked": "Preverite nadzor vrat, umerjanje dviga in vir.",
+        "focus_factory_blocked": "Preverite umerjanje dviga in vir laserja.",
         "focus_saving": "Zajemanje slik ostrenja…",
         "focus_saved": "Položaj ostrenja je shranjen za {source}.",
         "focus_saved_for": "Shranjeno za: {sources}",

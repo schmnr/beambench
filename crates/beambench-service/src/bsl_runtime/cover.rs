@@ -3,7 +3,10 @@ use super::{BslStatusSession, InputReading};
 use crate::{ServiceContext, ServiceError, ServiceResult, runtime::MachineSessionHandle};
 use beambench_common::machine::SessionState;
 use beambench_core::{MachineProfile, MachineProfileId};
-use beambench_galvo::bsl::{cover::DoorInput, sdk};
+use beambench_galvo::bsl::{
+    cover::{DoorInput, FocusCover},
+    sdk,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -189,6 +192,26 @@ impl BslStatusSession {
         })
     }
 
+    /// The G3's setup controls only park mirrors, take pilot images or
+    /// move the lift. Always sample the real input, independently of the
+    /// operator's marking preference. A marking job cannot use this guard.
+    pub(super) fn focus_preflight(&self, profile: &MachineProfile) -> ServiceResult<FocusCover> {
+        if self.state().0 != SessionState::Ready
+            || self.marking_started
+            || self.wait.is_some()
+            || self.other_machine
+            || profile.rotary_enabled
+            || profile.galvo.as_ref().is_none_or(|g| g.other_bsl_machine)
+        {
+            return Err(ServiceError::invalid_state(
+                "Focus requires an idle, flat G3.",
+            ));
+        }
+        let bit = configured_bit(profile)?;
+        let sample = sdk::read_cover_at(Some(&self.port_path)).map_err(ServiceError::machine)?;
+        focus_cover(bit, &sample)
+    }
+
     pub(crate) fn cover_preflight(
         &self,
         profile: &MachineProfile,
@@ -212,6 +235,11 @@ impl BslStatusSession {
         let alarm_high = profile.galvo.as_ref().and_then(|g| g.cover_alarm_high);
         door_preflight(profile.id, bit, alarm_high, &sample)
     }
+}
+
+fn focus_cover(bit: u8, sample: &sdk::CoverReading) -> ServiceResult<FocusCover> {
+    FocusCover::at_start(&sample.controller_sha256, bit, sample.input_mask)
+        .ok_or_else(|| ServiceError::invalid_state("Invalid cover input or controller identity."))
 }
 
 /// The owner turned the door check off. The job is still tied to the
@@ -421,6 +449,27 @@ mod tests {
             board: idle(),
         }
     }
+    #[test]
+    fn setup_watches_the_initial_level_while_jobs_enforce_alarm_polarity() {
+        for active_high in [false, true] {
+            for high in [false, true] {
+                let mask = if high { 1 << 7 } else { 0 };
+                let reading = sample(mask, false);
+                let focus = focus_cover(7, &reading).unwrap();
+                assert_eq!(focus.controller_fingerprint(), reading.controller_sha256);
+                assert!(focus.matches_input(mask ^ 1));
+                assert!(!focus.matches_input(mask ^ (1 << 7)));
+                let marking =
+                    door_preflight(MachineProfileId::new(), 7, Some(active_high), &reading);
+                assert_eq!(marking.is_ok(), high != active_high);
+            }
+        }
+        assert!(focus_cover(32, &sample(0, false)).is_err());
+        let mut bad = sample(0, false);
+        bad.controller_sha256.clear();
+        assert!(focus_cover(7, &bad).is_err());
+    }
+
     #[test]
     fn bsl_cover_preflight_matches_only_the_same_board_profile_input_and_complete_comparison() {
         for (bit, closed) in [(7, 0xffff_ffff_u32), (31, 0)] {

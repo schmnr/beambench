@@ -4040,7 +4040,7 @@
         "focus_save": "Enregistrer la position de mise au point",
         "focus_save_pair": "Enregistrer la mise au point de la fibre avec des paires d’images (expérimental)",
         "focus_factory_result": "L’écart entre {source} et la distance importée est de {error} mm.",
-        "focus_factory_blocked": "Vérifiez le contrôle du capot, l’étalonnage de la montée et la source.",
+        "focus_factory_blocked": "Vérifiez l’étalonnage de la montée et la source laser.",
         "focus_saving": "Prise des photos de mise au point…",
         "focus_saved": "Position de mise au point enregistrée pour {source}.",
         "focus_saved_for": "Enregistrée pour : {sources}",

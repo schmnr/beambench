@@ -4040,7 +4040,7 @@
         "focus_save": "Fókuszhelyzet mentése",
         "focus_save_pair": "Szállézer fókuszának mentése képpárokkal (kísérleti)",
         "focus_factory_result": "A(z) {source} eltérése az importált távolságtól {error} mm.",
-        "focus_factory_blocked": "Ellenőrizze az ajtófelügyeletet, az emelő kalibrálását és a forrást.",
+        "focus_factory_blocked": "Ellenőrizze az emelő kalibrálását és a lézerforrást.",
         "focus_saving": "Fókuszképek készítése…",
         "focus_saved": "Fókuszhelyzet mentve ehhez: {source}.",
         "focus_saved_for": "Mentve ehhez: {sources}",

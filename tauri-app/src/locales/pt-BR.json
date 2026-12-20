@@ -4040,7 +4040,7 @@
         "focus_save": "Salvar posição de foco",
         "focus_save_pair": "Salvar o foco da fibra com pares de imagens (experimental)",
         "focus_factory_result": "O desvio de {source} em relação à distância importada é de {error} mm.",
-        "focus_factory_blocked": "Verifique o controle da porta, a calibração de elevação e a fonte.",
+        "focus_factory_blocked": "Verifique a calibração da elevação e a fonte de laser.",
         "focus_saving": "Tirando fotos de foco…",
         "focus_saved": "Posição de foco salva para {source}.",
         "focus_saved_for": "Salva para: {sources}",

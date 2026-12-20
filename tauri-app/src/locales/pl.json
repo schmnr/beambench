@@ -4040,7 +4040,7 @@
         "focus_save": "Zapisz pozycję ostrości",
         "focus_save_pair": "Zapisz ostrość lasera światłowodowego za pomocą par zdjęć (eksperymentalne)",
         "focus_factory_result": "Odchylenie dla źródła {source} od zaimportowanej odległości wynosi {error} mm.",
-        "focus_factory_blocked": "Sprawdź kontrolę pokrywy, kalibrację podnośnika i źródło.",
+        "focus_factory_blocked": "Sprawdź kalibrację podnośnika i źródło lasera.",
         "focus_saving": "Wykonywanie zdjęć ostrości…",
         "focus_saved": "Zapisano pozycję ostrości dla: {source}.",
         "focus_saved_for": "Zapisano dla: {sources}",
