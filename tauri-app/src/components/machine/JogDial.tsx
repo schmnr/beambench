@@ -87,7 +87,7 @@ export interface JogDialProps {
 
 /**
  * Round eight-way jog dial. It owns no jog logic: the press handlers are the
- * Move panel's own (tap = one step, hold = continuous, cancel stops). It only
+ * Move panel's own (selected step or explicit continuous jog). It only
  * keeps a pressed look from pointer down until pointer up, cancel or lost
  * capture, so a held continuous jog stays visibly pressed.
  */

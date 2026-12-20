@@ -415,10 +415,43 @@ describe('MovePanel', () => {
     });
   });
 
+  it.each([1, 10, 100])('keeps a held %i mm step finite until release', async (step) => {
+    connectMachine();
+    useUiStore.setState({ moveWindowJogFeedRateMmMin: 1500 });
+    render(<MovePanel />);
+    fireEvent.click(screen.getByRole('radio', { name: String(step) }));
+    const up = screen.getByRole('button', { name: 'Jog Up' });
+    fireEvent.pointerDown(up, { pointerId: 1 });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    expect(machineService.jog).not.toHaveBeenCalled();
+    fireEvent.pointerUp(up, { pointerId: 1 });
+    expect(machineService.jog).toHaveBeenCalledExactlyOnceWith(0, step, 1500, null);
+    expect(machineService.jogCancel).not.toHaveBeenCalled();
+    await waitFor(() => expect(up).toBeEnabled());
+  });
+
+  it('drops a short continuous press and restores the last finite step', async () => {
+    connectMachine();
+    useUiStore.setState({ moveWindowJogDistanceMm: 10 });
+    render(<MovePanel />);
+    const continuous = screen.getByRole('radio', { name: 'Continuous jog' });
+    fireEvent.click(continuous);
+    expect(continuous).toHaveAttribute('aria-checked', 'true');
+    expect(useUiStore.getState().moveWindowJogDistanceMm).toBe(10);
+    const up = screen.getByRole('button', { name: 'Jog Up' });
+    fireEvent.pointerDown(up, { pointerId: 1 });
+    fireEvent.pointerUp(up, { pointerId: 1 });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    expect(machineService.jog).not.toHaveBeenCalled();
+    expect(machineService.jogCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: '10' })).toHaveAttribute('aria-checked', 'true');
+  });
+
   it('keeps a held continuous jog running while the machine reports Jog', async () => {
     connectMachine();
     render(<MovePanel />);
     const up = await screen.findByRole('button', { name: 'Jog Up' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Continuous jog' }));
     fireEvent.pointerDown(up, { pointerId: 1 });
     await waitFor(() => {
       expect(machineService.jog).toHaveBeenCalledWith(0, expect.any(Number), expect.any(Number), null, true);
@@ -432,8 +465,36 @@ describe('MovePanel', () => {
     expect((up as HTMLButtonElement).disabled).toBe(false);
     fireEvent.pointerUp(up, { pointerId: 1 });
     await waitFor(() => {
-      expect(machineService.jogCancel).toHaveBeenCalled();
+      expect(machineService.jogCancel).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('radio', { name: 'Continuous jog' })).toHaveAttribute('aria-checked', 'false');
     });
+  });
+
+  it('switching back to a numeric step cancels a pending continuous press', async () => {
+    connectMachine();
+    render(<MovePanel />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Continuous jog' }));
+    const up = screen.getByRole('button', { name: 'Jog Up' });
+    fireEvent.pointerDown(up, { pointerId: 1 });
+    fireEvent.click(screen.getByRole('radio', { name: '1' }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+    fireEvent.pointerUp(up, { pointerId: 1 });
+    expect(machineService.jog).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: '1' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it.each(['blur', 'pointercancel', 'unmount'])('stops continuous motion on %s', async (end) => {
+    connectMachine();
+    const { unmount } = render(<MovePanel />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Continuous jog' }));
+    const up = screen.getByRole('button', { name: 'Jog Up' });
+    fireEvent.pointerDown(up, { pointerId: 1 });
+    await waitFor(() => expect(machineService.jog).toHaveBeenCalledTimes(1));
+    if (end === 'unmount') unmount();
+    else fireEvent(window, new Event(end));
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    expect(machineService.jogCancel).toHaveBeenCalledTimes(1);
+    expect(machineService.jog).toHaveBeenCalledTimes(1);
   });
 
   it('selects a step size on the dial and jogs that distance on a tap', async () => {
@@ -703,7 +764,8 @@ describe('MovePanel', () => {
     // The backend rejects manual fire and continuous jog on Lihuiyu; the
     // controls must not render as always-erroring buttons.
     expect(screen.queryByRole('button', { name: 'Hold to Fire' })).toBeNull();
-    expect(screen.queryByText('Click for one step. Hold to jog continuously.')).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Continuous jog' })).toBeNull();
+    expect(screen.queryByText('Select ∞ and hold an arrow to jog continuously.')).toBeNull();
     expect((screen.getByTestId('goto-machine-zero-button') as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -967,7 +1029,7 @@ describe('Move panel: go to, saved positions and fire', () => {
     await renderConnected();
     const steps = screen.getByRole('radiogroup', { name: 'Step Size (in)' });
     const radios = Array.from(steps.querySelectorAll('[role="radio"]')).map((r) => r.textContent);
-    expect(radios).toEqual(['0.005', '0.05', '0.5', '2']);
+    expect(radios).toEqual(['0.005', '0.05', '0.5', '2', '∞']);
     fireEvent.click(screen.getByRole('radio', { name: '0.5' }));
     expect(useUiStore.getState().moveWindowJogDistanceMm).toBeCloseTo(12.7);
     fireEvent.click(screen.getByRole('radio', { name: '0.005' }));

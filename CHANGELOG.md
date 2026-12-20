@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep numeric jog steps at the selected distance even when you hold an arrow.
+  For continuous jogging, select **∞** and hold an arrow. Releasing it restores
+  the previous step. Beam Bench now checks both the profile and reported GRBL
+  axis travel when limiting continuous linear jogs.
 - Require a fresh preview after switching presets or profiles, even if an
   earlier preview finishes late.
 - Use one G3 **Autofocus** button. It follows the source used by the

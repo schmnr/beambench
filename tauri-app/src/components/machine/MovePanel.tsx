@@ -92,6 +92,12 @@ const FIRE_HELD = '!bg-bb-warning !text-bb-on-warning !shadow-none animate-pulse
 
 type JogVector = { x: number; y: number; z?: number };
 
+type JogPress = { pointerId: number } & (
+  | { kind: 'step'; vector: JogVector }
+  | { kind: 'waiting'; timer: number }
+  | { kind: 'continuous' }
+);
+
 const JOG_VECTORS: Record<JogDirection, JogVector> = {
   northwest: { x: -1, y: 1 },
   up: { x: 0, y: 1 },
@@ -241,10 +247,10 @@ export function MovePanel(): React.ReactElement {
   const [fireHeld, setFireHeld] = useState(false);
   const [finiteJogPending, setFiniteJogPending] = useState(false);
 
-  const holdTimerRef = useRef<number | null>(null);
-  const pendingJogRef = useRef<JogVector | null>(null);
-  const continuousJogActiveRef = useRef(false);
-  const finiteJogOnlyRef = useRef(false);
+  // Continuous mode is an explicit, single-press choice. Never store it as a
+  // distance: keyboard shortcuts and auxiliary axes always use finite steps.
+  const [continuousSelected, setContinuousSelected] = useState(false);
+  const jogPressRef = useRef<JogPress | null>(null);
   const finiteJogPendingRef = useRef(false);
   const goPositionInitializedRef = useRef(false);
   const fireTokenRef = useRef<string | null>(null);
@@ -366,41 +372,31 @@ export function MovePanel(): React.ReactElement {
     }
   }, [notifyError]);
 
-  /**
-   * End a jog press. `complete` is a real release (pointer up): a short tap
-   * becomes a finite jog. `cancel` (blur, pointer cancel, lost capture,
-   * hidden window, panel closing, disconnect) must never start motion: it
-   * drops a pending tap and stops a continuous jog.
-   */
-  const releaseJog = useCallback(async (mode: 'complete' | 'cancel' = 'cancel') => {
-    const pending = mode === 'complete' ? pendingJogRef.current : null;
-    pendingJogRef.current = null;
-    if (finiteJogOnlyRef.current) {
-      finiteJogOnlyRef.current = false;
-      if (pending && readyIdle) {
-        await runFiniteJog(pending);
-      }
-      return;
+  const cancelMotion = useCallback(async () => {
+    try {
+      await machineService.jogCancel();
+      await refreshStatus();
+      await refreshSessionState();
+    } catch (error) {
+      notifyError(error);
     }
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-      if (pending && readyIdle) {
-        await runFiniteJog(pending);
-      }
-      return;
+  }, [notifyError, refreshSessionState, refreshStatus]);
+
+  const releaseJog = useCallback((
+    mode: 'complete' | 'cancel' | 'stop' = 'cancel',
+    pointerId?: number,
+  ) => {
+    const press = jogPressRef.current;
+    if (pointerId !== undefined && press?.pointerId !== pointerId) return;
+    jogPressRef.current = null;
+    if (press || mode !== 'complete') setContinuousSelected(false);
+    if (press?.kind === 'waiting') window.clearTimeout(press.timer);
+    if (press?.kind === 'continuous' || mode === 'stop') {
+      void cancelMotion();
+    } else if (press?.kind === 'step' && mode === 'complete' && readyIdle && jogSupported) {
+      void runFiniteJog(press.vector);
     }
-    if (continuousJogActiveRef.current) {
-      continuousJogActiveRef.current = false;
-      try {
-        await machineService.jogCancel();
-        await refreshStatus();
-        await refreshSessionState();
-      } catch (error) {
-        notifyError(error);
-      }
-    }
-  }, [notifyError, readyIdle, refreshSessionState, refreshStatus, runFiniteJog]);
+  }, [cancelMotion, jogSupported, readyIdle, runFiniteJog]);
 
   // Latest callbacks for the window listeners below. The listeners are set
   // up once: re-running that effect when a callback changes (machine status
@@ -412,12 +408,12 @@ export function MovePanel(): React.ReactElement {
   stopFireRef.current = stopFire;
 
   useEffect(() => {
-    const releaseAll = () => {
-      void releaseJogRef.current('complete');
+    const releaseAll = (event: globalThis.PointerEvent) => {
+      releaseJogRef.current('complete', event.pointerId);
       void stopFireRef.current();
     };
     const cancelAll = () => {
-      void releaseJogRef.current('cancel');
+      releaseJogRef.current('cancel');
       void stopFireRef.current();
     };
     const handleVisibility = () => {
@@ -438,10 +434,13 @@ export function MovePanel(): React.ReactElement {
   }, []);
 
   useEffect(() => {
-    if (!jogControlsReady || !connected) {
-      void releaseJog();
+    const press = jogPressRef.current;
+    if (!jogSupported || !jogControlsReady ||
+        (press?.kind !== 'continuous' && !readyIdle) ||
+        (!continuousJogSupported && press?.kind !== 'step')) {
+      releaseJog();
     }
-  }, [connected, jogControlsReady, releaseJog]);
+  }, [continuousJogSupported, jogControlsReady, jogSupported, readyIdle, releaseJog]);
 
   useEffect(() => {
     if (!readyIdle || !connected) {
@@ -449,35 +448,26 @@ export function MovePanel(): React.ReactElement {
     }
   }, [connected, readyIdle, stopFire]);
 
-  const handleStopJog = async () => {
-    // Clear any pending/active jog bookkeeping so releaseJog doesn't double-cancel.
-    pendingJogRef.current = null;
-    continuousJogActiveRef.current = false;
-    finiteJogOnlyRef.current = false;
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current);
-      holdTimerRef.current = null;
-    }
-    try {
-      await machineService.jogCancel();
-      await refreshStatus();
-      await refreshSessionState();
-    } catch (error) {
-      notifyError(error);
-    }
-  };
-
   const startJogPointer = (event: PointerEvent<HTMLButtonElement>, vector: JogVector) => {
-    if (!jogSupported || !readyIdle || finiteJogPendingRef.current) return;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    pendingJogRef.current = vector;
-    if (!continuousJogSupported) {
-      finiteJogOnlyRef.current = true;
+    if (!jogSupported || !readyIdle || finiteJogPendingRef.current || jogPressRef.current) return;
+    if (event.button > 0 || event.isPrimary === false) return;
+    const { pointerId } = event;
+    event.currentTarget.setPointerCapture?.(pointerId);
+    if (!continuousSelected) {
+      jogPressRef.current = { kind: 'step', pointerId, vector };
       return;
     }
-    holdTimerRef.current = window.setTimeout(() => {
-      holdTimerRef.current = null;
-      continuousJogActiveRef.current = true;
+    if (!continuousJogSupported) return;
+    const timer = window.setTimeout(() => {
+      const machine = useMachineStore.getState();
+      if (machine.sessionState !== 'ready' || machine.machineStatus?.run_state !== 'idle' ||
+          !machine.capabilities?.can_jog || !machine.capabilities.can_jog_continuous ||
+          machine.activeProfileId !== activeProfileId) {
+        releaseJog();
+        return;
+      }
+      const press: JogPress = { kind: 'continuous', pointerId };
+      jogPressRef.current = press;
       void machineService
         .jog(
           vector.x * CONTINUOUS_JOG_DISTANCE_MM,
@@ -487,7 +477,10 @@ export function MovePanel(): React.ReactElement {
           true,
         )
         .catch((error) => {
-          continuousJogActiveRef.current = false;
+          if (jogPressRef.current === press) {
+            jogPressRef.current = null;
+            setContinuousSelected(false);
+          }
           notifyError(error, {
             action: 'jog',
             feature: 'jog',
@@ -501,6 +494,7 @@ export function MovePanel(): React.ReactElement {
           });
         });
     }, HOLD_DELAY_MS);
+    jogPressRef.current = { kind: 'waiting', pointerId, timer };
   };
 
   const handleGo = async () => {
@@ -655,8 +649,8 @@ export function MovePanel(): React.ReactElement {
     }
   };
 
-  const completeJogPress = () => void releaseJog('complete');
-  const cancelJogPress = () => void releaseJog('cancel');
+  const completeJogPress = (_: JogDirection, event: PointerEvent<HTMLButtonElement>) =>
+    releaseJog('complete', event.pointerId);
   const jogLabels: Record<JogDirection, string> = {
     northwest: t('panels.machine.jog.northwest'),
     up: t('panels.machine.jog.up'),
@@ -668,6 +662,17 @@ export function MovePanel(): React.ReactElement {
     southeast: t('panels.machine.jog.southeast'),
   };
   const selectedStep = roundDisplayLength(mmToDisplay(jogDistance, displayUnit), displayUnit);
+  const stepOptions = [
+    ...stepSizes.map((size) => ({ value: String(size), label: String(size) })),
+    ...(continuousJogSupported ? [{
+      value: 'continuous', label: '∞', ariaLabel: t('panels.move.continuous_jog'),
+    }] : []),
+  ];
+  const selectStep = (size: string) => {
+    if (jogPressRef.current) releaseJog();
+    setContinuousSelected(size === 'continuous');
+    if (size !== 'continuous') setJogDistance(displayToMm(Number(size), displayUnit));
+  };
   const feedField = (
     <div
       data-bottom-section="feed"
@@ -817,7 +822,7 @@ export function MovePanel(): React.ReactElement {
             labels={jogLabels}
             onPressStart={(dir, event) => startJogPointer(event, JOG_VECTORS[dir])}
             onPressEnd={completeJogPress}
-            onPressCancel={cancelJogPress}
+            onPressCancel={() => releaseJog()}
           />
           <div className="flex flex-1 flex-col gap-1.5">
             <span className="text-hint text-bb-text-muted">
@@ -825,9 +830,9 @@ export function MovePanel(): React.ReactElement {
             </span>
             <SegmentedControl
               label={labelWithUnit(t('panels.machine.jog.step_size_mm'), lengthUnitLabel(displayUnit))}
-              value={String(selectedStep)}
-              options={stepSizes.map((size) => ({ value: String(size), label: String(size) }))}
-              onChange={(size) => setJogDistance(displayToMm(Number(size), displayUnit))}
+              value={continuousSelected ? 'continuous' : String(selectedStep)}
+              options={stepOptions}
+              onChange={selectStep}
             />
             {!wide && feedField}
           </div>
@@ -843,7 +848,7 @@ export function MovePanel(): React.ReactElement {
               <Button
                 fill
                 icon={<ArrowDown size={14} />}
-                disabled={!jogSupported || !readyIdle || finiteJogPending}
+                disabled={!jogSupported || !readyIdle || finiteJogPending || continuousSelected}
                 onClick={() => void runFiniteJog({ x: 0, y: 0, z: -1 })}
                 data-testid="auxiliary-axis-jog-negative"
               >
@@ -852,7 +857,7 @@ export function MovePanel(): React.ReactElement {
               <Button
                 fill
                 icon={<ArrowUp size={14} />}
-                disabled={!jogSupported || !readyIdle || finiteJogPending}
+                disabled={!jogSupported || !readyIdle || finiteJogPending || continuousSelected}
                 onClick={() => void runFiniteJog({ x: 0, y: 0, z: 1 })}
                 data-testid="auxiliary-axis-jog-positive"
               >
@@ -865,7 +870,7 @@ export function MovePanel(): React.ReactElement {
           <button data-testid="stop-jog-button"
             type="button"
             className="inline-flex h-bb-control w-full items-center justify-center gap-1.5 rounded-bb-control bg-bb-error px-2.5 text-label font-semibold text-bb-on-error hover:bg-bb-error-hover"
-            onClick={() => void handleStopJog()}
+            onClick={() => releaseJog('stop')}
           >
             <Square size={14} />
             {t('panels.move.stop_jog')}

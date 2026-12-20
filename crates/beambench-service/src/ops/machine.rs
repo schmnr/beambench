@@ -5184,17 +5184,48 @@ pub fn jog(ctx: &ServiceContext, input: JogMachineInput) -> ServiceResult<()> {
                     return Err(ServiceError::busy("A continuous jog is already active"));
                 }
                 let status = session.last_status();
+                let settings = session.settings();
+                // $13 affects status reports, not $130/$131 or our G21 jog.
+                let scale = if settings.get(13) == Some(1.0) {
+                    25.4
+                } else {
+                    1.0
+                };
+                let machine = if session.machine_position_valid() {
+                    status.machine_position
+                } else {
+                    status.work_position
+                };
+                // A profile can be smaller than the machine, or have its axes
+                // swapped. Neither limit should extend the other's travel.
+                let limit = |requested, work: f64, bed, position: f64, travel| {
+                    let step = continuous_jog_travel(work * scale, bed, requested);
+                    match positive_finite(travel) {
+                        Some(size) => continuous_jog_travel(position * scale, size, step),
+                        None => step,
+                    }
+                };
                 let rotary_x =
                     profile.rotary_enabled && profile.rotary_axis == beambench_core::RotaryAxis::X;
                 let rotary_y =
                     profile.rotary_enabled && profile.rotary_axis != beambench_core::RotaryAxis::X;
                 if !rotary_x {
-                    x_mm =
-                        continuous_jog_travel(status.work_position.x, profile.bed_width_mm, x_mm);
+                    x_mm = limit(
+                        x_mm,
+                        status.work_position.x,
+                        profile.bed_width_mm,
+                        machine.x,
+                        settings.max_travel_x(),
+                    );
                 }
                 if !rotary_y {
-                    y_mm =
-                        continuous_jog_travel(status.work_position.y, profile.bed_height_mm, y_mm);
+                    y_mm = limit(
+                        y_mm,
+                        status.work_position.y,
+                        profile.bed_height_mm,
+                        machine.y,
+                        settings.max_travel_y(),
+                    );
                 }
             }
             let mut z_mm = input.z_mm;
@@ -15292,6 +15323,88 @@ pub(crate) mod tests {
         disconnect_machine(&ctx).unwrap();
         assert_eq!(sent_soft_resets(&transport), 0);
         assert!(ctx.session.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn jog_respects_both_profile_and_controller_travel_for_continuous_motion_only() {
+        let profile = MachineProfile {
+            bed_width_mm: 305.0,
+            bed_height_mm: 365.0,
+            ..MachineProfile::default()
+        };
+        for (continuous, distance, expected) in [
+            (false, 1.0, "$J=G21G91X1.000Y1.000F1000"),
+            (false, 10.0, "$J=G21G91X10.000Y10.000F1000"),
+            (false, 100.0, "$J=G21G91X100.000Y100.000F1000"),
+            (true, 100_000.0, "$J=G21G91X295.000Y285.000F1000"),
+        ] {
+            let (ctx, transport) = ready_grbl_context(profile.clone());
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend(["$13=0", "$130=365", "$131=305"].map(String::from));
+            machine_status(&ctx).unwrap();
+            jog(
+                &ctx,
+                JogMachineInput {
+                    x_mm: distance,
+                    y_mm: distance,
+                    z_mm: None,
+                    feed_rate: 1000.0,
+                    continuous,
+                },
+            )
+            .unwrap();
+            assert_eq!(sent_lines(&transport), vec![expected]);
+        }
+    }
+
+    #[test]
+    fn continuous_jog_checks_controller_travel_in_machine_space_with_inch_reports() {
+        let (ctx, transport) = ready_grbl_context_with_status(
+            MachineProfile {
+                bed_height_mm: 365.0,
+                ..MachineProfile::default()
+            },
+            "<Idle|MPos:0,10,0|WCO:0,9,0|FS:0,0>",
+        );
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["$13=1", "$131=305"].map(String::from));
+        machine_status(&ctx).unwrap();
+        jog(
+            &ctx,
+            JogMachineInput {
+                x_mm: 0.0,
+                y_mm: 100_000.0,
+                z_mm: None,
+                feed_rate: 1000.0,
+                continuous: true,
+            },
+        )
+        .unwrap();
+        // MPos is 254 mm, even though work Y is only 25.4 mm.
+        assert_eq!(sent_lines(&transport), vec!["$J=G21G91X0.000Y51.000F1000"]);
+    }
+
+    #[test]
+    fn rejected_home_does_not_validate_coordinates_or_retry_motion() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        home(&ctx).unwrap();
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["error:1", "<Idle|MPos:0,0,0|WCO:0,0,0>"].map(String::from));
+        assert_eq!(
+            machine_status(&ctx).unwrap().run_state,
+            MachineRunState::Idle
+        );
+        assert!(!machine_coordinates_valid(&ctx));
+        assert_eq!(sent_lines(&transport), vec!["$H"]);
     }
 
     #[test]
