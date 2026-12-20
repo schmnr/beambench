@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- On Windows and macOS, G3 Autofocus uses the imported focus distance and
+  paired camera images without a saved focus position. It checks the
+  connected laser’s height table and focus setting before centering or
+  moving. A mixed job uses the fiber source. This mode is experimental.
+
 - Use the imported fiber source ID and lift calibration for paired autofocus.
   The controller's step limits apply even when the lift scale differs.
 
@@ -9,8 +14,7 @@
   contains calibration details and manual mirror recovery. Windows keeps
   the camera open during a focus run. A missed spot gets one retry with
   the lift stationary before autofocus stops.
-- Add experimental paired-image focus for G3 fiber on Windows and macOS.
-  Save a reference on each computer. The lift can group corrections
+- Add paired-image focus for G3 fiber on Windows and macOS. The lift can group corrections
   during long moves and uses a median of camera readings near focus.
   Compare saved frames offline with `camera inspect-bsl-pair`.
 

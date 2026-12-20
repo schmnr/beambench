@@ -545,91 +545,48 @@ One Gweike G3 acknowledged **Center mirrors** over USB from a Mac. Its final
 mirror position was not independently verified. Stop itself never requests
 a new centering move.
 
-On a flat galvo laser with a calibrated lift, **Autofocus** and **Save focus position**
-first center the mirrors. If the controller does not acknowledge the move,
-Beam Bench stops before taking a measurement or moving the lift. A profile
-with motorized Z alone does not enable camera autofocus. The revised camera checks have been
-tested offline only.
+For G3 autofocus on Windows and macOS, use **Set up galvo laser → Read
+from the laser** and apply the settings. This reads the camera height table,
+focus distance and lift calibration directly over USB. If you import a folder
+from the supplied software instead, refresh it with **Read Parameters** first.
+Older profiles missing the distance need a fresh import. Select the factory
+camera, enable the door check and close the cover.
 
-Autofocus runs on a Mac too. There the Beam Bench window takes each focus
-picture with the laser's own camera, so the laser's camera must be the selected
-camera, and every lift step is checked by a new picture. From a Mac, one Gweike G3
-returned to the saved heights for both sources after the lift was moved
-1.5 mm away. Stop during autofocus has not been run from a Mac.
+For flat work, check the source and imported distance on the Focus card.
+Choose **Autofocus**. This experimental path needs no saved position.
+Older saves stay on disk and do not override the imported distance.
+Beam Bench reads the height table and focus settings from the connected
+controller before centering the mirrors. If they disagree with the import,
+the run stops. The checks require one G3 controller and its factory camera.
 
-For flat work on a G3, the camera measures the blue spot along the path
-described by the laser's height table. The red and blue dots can be apart.
-When the camera sees both as a small cluster, Beam Bench can also use the
-cluster's position and color pattern if you saved that measurement for the
-selected source. The spacing between the dots does not set the lift height.
+The camera takes pictures with the blue pilot off and on. The height table
+converts the blue spot’s location to a surface distance. The dots can be
+apart. **Read lift position** shows the controller’s relative Z counter,
+which cannot measure material thickness. The imported distance is a target
+for repeated camera measurements, never a command to move that far.
 
-Use **Set up galvo laser → Read from the laser** to import the camera height
-table and the nominal focus distance when available. For a settings folder
-from the supplied software, use its **Read Parameters** first so the folder
-contains your laser’s settings. The table converts camera readings to heights.
-**Read lift position** shows the controller’s relative Z counter. Changing
-material thickness changes the surface height even when that counter stays
-the same.
+With a single factory distance, fiber and diode use the same target.
+A distinct secondary setting stops diode autofocus because its meaning
+has not been verified. Mixed jobs use fiber even if diode runs first.
+A job without a selected source uses the first profile source. There is
+no lift adjustment when a job switches sources.
 
-The Focus card compares each saved camera height with the imported distance
-when the height tables match. For a source with both types of measurement,
-the card shows the blue spot height. A difference larger than 2 mm, the
-maximum autofocus step, prompts a check. This is a warning only. The camera
-and the supplied software may measure the same surface slightly differently.
-The imported distance alone cannot establish both sources’ camera positions.
+The USB driver supports lift axis 1. The first correction is limited to
+1 mm. Each adjustment checks the cover and axis counters.
+After confirming the lift response, Beam Bench can group up to three
+1 mm steps. Near focus it uses the median of five readings and requires
+three consistent detections. The result reports the difference from the
+target. Verify optical focus before starting a job. Performance across
+materials and machines still needs physical testing, especially on macOS
+where the app window controls camera capture.
 
-1. Focus one source with the software supplied with your laser.
-2. Leave the lift and workpiece in place. Disconnect the other software and
-   connect Beam Bench. Open **Focus → Focus position** and choose **Save focus
-   position** for that source. Saving takes three pictures without moving the
-   lift. The same feature must be visible and stable in all three.
-3. Repeat for the other source at its own focus. If you previously saved a
-   position based only on dot overlap, check it with the supplied software
-   before using it again. Existing positions are retained.
-
-The Focus card has one **Autofocus** button. When the enabled artwork uses
-one source, the button recalls its saved height. An entry with
-no source set uses the first source in the laser profile. The same default
-applies before you add artwork. A missing save keeps the button disabled
-for that source.
-
-For a mixed job, **Autofocus** uses the red fiber height even if the blue
-diode runs first. Switching sources during a job does not trigger autofocus.
-If your material needs a different height for each source, run one source
-at a time and refocus between runs.
-
-For experimental paired-image focus on G3 fiber, import the machine settings
-and select the factory camera. Establish a known good fiber focus first.
-Leave the material and lift in place, close the cover and open **Focus position**.
-Choose **Save fiber focus with paired images (experimental)**. This records
-a local reference using the blue pilot off and on. The lift stays still
-while saving. Use **Autofocus** to recall it. Saving the ordinary fiber
-position again switches back to the standard method.
-
-Repeat the save on each computer. Windows controls exposure directly.
-macOS uses the app window's camera settings and paired capture still needs
-hardware verification there. This mode requires the G3 lift calibration,
-factory height table and enabled cover check. Beam Bench identifies fiber
-sources by type and converts distances using the profile's signed pulse
-count per half millimeter. The USB driver supports lift axis 1 only.
-If a correction falls below the controller's minimum step, focus stops
-without rounding the move up. When the lift supports a 1 mm step, autofocus
-can group up to three such corrections after confirming lift response.
-Near focus it takes five readings and uses the median of at least three
-consistent detections.
-
-Standard autofocus checks the camera reading twice before moving the lift
-and checks each correction with a fresh picture. On Windows, one stream supplies fresh
-pictures for the run. After a missed spot, autofocus tries one more picture
-with the lift still. Movement or conflicting readings stop the run.
-If the camera cannot distinguish the
-spot, check that it falls on the material. Glare or a blue surface can hide it.
-Try a dark matte surface at the same height. Do not save a new position
-just to clear a detection error.
-
-The result reports the difference from the saved height. Verify optical focus
-before starting a job. Earlier Mac tests on one G3 used a dark card. Accuracy
-across materials and heights has not been established.
+On profiles using the older saved-position method, first establish a
+known focus for each source. Leave the lift and material in place and use
+**Focus → Focus position → Save focus position**. Saving centers the
+mirrors and measures the spot three times with the lift stationary.
+The paired fiber option, where available, takes three pairs. The saved
+reference belongs to that camera and computer. This method stops on
+conflicting readings and retries a missed spot once with the lift still.
 
 The camera work light is switched directly over USB on every system. **Camera work light** shows on the Laser panel once the laser is
 connected, with **On** and **Off**, and can be used while the laser is idle. The

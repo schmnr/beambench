@@ -435,6 +435,8 @@ export interface BslFocusReference {
   /** Beam Bench has this laser's height table. */
   height_table: boolean;
   imported_distance_mm?: number;
+  /** Present for imported G3 autofocus, even when setup is incomplete. */
+  factory_sources?: string[];
   saved_heights_mm?: Record<string, number>;
   sources: string[];
   confirm_controller?: string;

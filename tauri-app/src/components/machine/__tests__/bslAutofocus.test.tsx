@@ -291,3 +291,42 @@ it('saves a paired fiber reference on Mac only when explicitly selected', async 
     platform.mockRestore();
   }
 });
+
+it.each([
+  [fiberJob, 'fiber', 'Fiber'],
+  [diodeJob, 'diode', 'Blue diode'],
+  [mixedJob, 'fiber', 'Fiber'],
+] as const)('uses the factory distance without a save for job %#', async (project, id, label) => {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({
+    height_table: true, imported_distance_mm: 108.5, factory_sources: ['fiber', 'diode'], sources: [],
+  });
+  vi.mocked(machineService.autofocusBsl).mockResolvedValue({ moves: 0, travel_mm: 0, residual_mm: 0.12 });
+  render(<BslAutofocus sources={both} project={project} ready />);
+  expect(await screen.findByText(`${label} · Imported focus distance · 108.5 mm`)).toBeDefined();
+  expect(autofocusButton()).toBeEnabled();
+  expect(screen.queryByText(/No focus position saved|Save focus position|supplied software/)).toBeNull();
+  expect(machineService.autofocusBsl).not.toHaveBeenCalled();
+  fireEvent.click(autofocusButton());
+  await waitFor(() => expect(machineService.autofocusBsl).toHaveBeenCalledExactlyOnceWith(id));
+  expect(await screen.findByText(/within 0.12 mm of the imported distance/)).toBeDefined();
+  expect(machineService.saveBslFocus).not.toHaveBeenCalled();
+});
+
+it('never substitutes an old save when factory setup is incomplete', async () => {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({
+    height_table: true, factory_sources: [], sources: ['fiber'],
+  });
+  render(<BslAutofocus sources={both} project={fiberJob} ready />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Read from the laser/);
+  expect(autofocusButton()).toBeDisabled();
+  expect(screen.queryByText(/Save focus position/)).toBeNull();
+});
+
+it('leaves autofocus disabled for an ineligible source even with a valid imported height', async () => {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({
+    height_table: true, imported_distance_mm: 99, factory_sources: ['fiber'], sources: ['diode'],
+  });
+  render(<BslAutofocus sources={both} project={diodeJob} ready />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/door check/);
+  expect(autofocusButton()).toBeDisabled();
+});

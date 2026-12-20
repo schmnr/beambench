@@ -57,6 +57,15 @@ const POLLS: usize = 200;
 
 /// Every file the board holds, in the order the laser's software reads them.
 pub fn read_all(link: &mut dyn ControlLink) -> Result<Vec<BoardFile>, String> {
+    read_selected(link, &NAMES)
+}
+
+/// Preserve the board's original file numbers even for a subset.
+pub(crate) fn read_focus_files(link: &mut dyn ControlLink) -> Result<Vec<BoardFile>, String> {
+    read_selected(link, &["ccd/calib1/hcalib.cfg", "config/uiparam.cfg"])
+}
+
+fn read_selected(link: &mut dyn ControlLink, names: &[&str]) -> Result<Vec<BoardFile>, String> {
     let mut board = Board {
         link,
         sequence: 0,
@@ -65,7 +74,7 @@ pub fn read_all(link: &mut dyn ControlLink) -> Result<Vec<BoardFile>, String> {
     board
         .clear()
         .map_err(|error| attach_stage(error, "clear"))?;
-    let files = read_files(&mut board);
+    let files = read_files(&mut board, names);
     // Leave no file open on the board, whatever happened.
     let closed = board
         .call(CLOSE, &[])
@@ -86,9 +95,12 @@ fn attach_stage(error: String, stage: &str) -> String {
     }
 }
 
-fn read_files(board: &mut Board<'_>) -> Result<Vec<BoardFile>, String> {
+fn read_files(board: &mut Board<'_>, names: &[&str]) -> Result<Vec<BoardFile>, String> {
     let mut files = Vec::new();
     for (index, name) in NAMES.iter().enumerate() {
+        if !names.contains(name) {
+            continue;
+        }
         // The software closes before every open, whether or not a file is open.
         board
             .call(CLOSE, &[])
@@ -527,6 +539,19 @@ mod tests {
     }
 
     const CONTENTS: [&[u8]; 3] = [b"camera calibration", b"camera settings", b"height table"];
+
+    #[test]
+    fn focus_check_reads_only_the_original_height_and_parameter_slots() {
+        let mut contents = [b"ignored".as_slice(); 8];
+        contents[2] = b"height";
+        contents[7] = b"parameters";
+        let files = read_focus_files(&mut FakeBoard::new(&contents)).unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].path, NAMES[2]);
+        assert_eq!(files[0].bytes, b"height");
+        assert_eq!(files[1].path, NAMES[7]);
+        assert_eq!(files[1].bytes, b"parameters");
+    }
 
     #[test]
     fn reads_every_file_the_board_holds() {

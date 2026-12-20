@@ -1070,9 +1070,10 @@ mod windows_driver {
 pub use usb::{
     begin_identified_session, begin_session, center_mirrors_session, end_session,
     fiber_shutdown_pending, move_lift_session, poll_session, preview_live_outline_session,
-    preview_outline_session, read_axes, read_board_files, read_port_levels, read_session_cover,
-    read_session_ports, read_status, run_job_session, run_pause_check_once, run_wait_once,
-    run_wait_session, set_focus_pilot, set_work_light, step_lift_session, stop_session,
+    preview_outline_session, read_axes, read_board_files, read_focus_files, read_port_levels,
+    read_session_cover, read_session_ports, read_status, run_job_session, run_pause_check_once,
+    run_wait_once, run_wait_session, set_focus_pilot, set_work_light, step_lift_session,
+    stop_session,
 };
 
 mod usb {
@@ -1821,6 +1822,25 @@ mod usb {
         fn pause(&mut self, time: Duration) {
             std::thread::sleep(time);
         }
+    }
+
+    /// Verify imported focus parameters using only the reserved controller.
+    /// Never open a different device if the session has ended.
+    pub fn read_focus_files(
+        port: &str,
+        cover: &crate::bsl::cover::DoorInput,
+    ) -> Result<Vec<crate::bsl::board_files::BoardFile>, String> {
+        let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
+        let mut controller = wait_lock()?;
+        let mut link = held(&mut controller, port)?;
+        if link.fingerprint()? != cover.controller_fingerprint() {
+            return Err("G3 identity changed.".into());
+        }
+        link.session.exchange(|pipe| {
+            let drained = super::discard_old_replies(pipe)?;
+            crate::bsl::board_files::read_focus_files(&mut FileLink(pipe))
+                .map_err(|error| format!("{error}{}", drained.note()))
+        })
     }
 
     /// Every file the board keeps for its laser: on the desktop's connection

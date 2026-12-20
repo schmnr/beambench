@@ -31,10 +31,7 @@ function focusTarget(project: Project | null, sources: Source[]) {
   return { target: active.length === ids.size ? target : undefined, mixed };
 }
 
-/**
- * Autofocus, and saving the position it returns to. Autofocus brings the lift
- * back to where the focus spot was when the source's position was saved.
- */
+/** The service selects factory autofocus or the legacy saved-reference method. */
 export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, canCenter = false }: {
   project?: Project | null;
   sources: Source[]; ready: boolean;
@@ -82,9 +79,12 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
   const result = lastResult?.sourceId && lastResult.sourceId !== target?.id ? null : lastResult;
   const saved = (id: string) => focusCalibration(reference, id) === 'ready';
 
+  const factory = reference?.factory_sources;
+  const factoryMode = factory !== undefined;
   const needsConfirmation = reference?.confirm_controller;
   const blocked = !!needsConfirmation || !!reference?.controller_mismatch;
-  const canFocus = ready && !pending && !blocked && reference?.height_table && target && saved(target.id);
+  const canFocus = ready && !pending && !blocked && reference?.height_table && target &&
+    (factoryMode ? reference.imported_distance_mm != null && factory.includes(target.id) : saved(target.id));
   const focusLabel = t('panels.machine.camera.autofocus');
 
   async function confirmController() {
@@ -132,7 +132,9 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
     try {
       const report = await withFocusCamera(() => machineService.autofocusBsl(source.id));
       const error = Math.abs(report.residual_mm).toLocaleString(i18n.language, { maximumFractionDigits: 2 });
-      const reference = t('panels.machine.camera.focus_reference_result', { source: name(source), error });
+      const reference = factoryMode
+        ? t('panels.machine.camera.focus_factory_result', { source: name(source), error })
+        : t('panels.machine.camera.focus_reference_result', { source: name(source), error });
       setResult({
         sourceId: source.id,
         text: `${reference} ${t('panels.machine.camera.focus_check')}`,
@@ -170,14 +172,14 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
   // Highlight discrepancies larger than a full 2 mm autofocus step.
   // This is a visual warning only. Each source has its own camera offset.
   const imported = reference?.imported_distance_mm;
-  const checkDistance = imported != null && sources.some(source => {
+  const checkDistance = !factoryMode && imported != null && sources.some(source => {
     const height = reference?.saved_heights_mm?.[source.id];
     return height != null && Math.abs(height - imported) > 2;
   });
   const saveLabel = t('panels.machine.camera.focus_save');
   const savedNames = sources.filter(source => saved(source.id)).map(name);
-  const noneSaved = reference !== null && savedNames.length === 0;
-  const missingTarget = target && reference && !blocked && !saved(target.id);
+  const noneSaved = !factoryMode && reference !== null && savedNames.length === 0;
+  const missingTarget = !factoryMode && target && reference && !blocked && !saved(target.id);
   return <div className="space-y-1.5">
     {referenceError && <p role="alert" className="text-bb-warning-fg">{referenceError}</p>}
     {missingTarget && !noneSaved &&
@@ -195,6 +197,15 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
     </p>}
     {!target && <p role="alert" className="text-bb-warning-fg">{t('dialog.preview.source_unknown')}</p>}
     {target && mixed && <p className="text-bb-text-muted">{t('panels.machine.camera.focus_mixed')}</p>}
+    {factoryMode && target && !blocked && (
+      !reference?.height_table || imported == null
+        ? <p role="alert" className="text-bb-warning-fg">
+          {t('dialog.device_settings.bsl_setup')} → {t('dialog.device_settings.bsl_setup_read_laser')}
+        </p>
+        : !factory.includes(target.id)
+          ? <p role="alert" className="text-bb-warning-fg">{t('panels.machine.camera.focus_factory_blocked')}</p>
+          : <p className="text-bb-text-muted">{name(target)} · {t('panels.machine.camera.focus_imported', { distance: mm(imported) })}</p>
+    )}
     <Button className="w-full" tone="tint" wrap disabled={!canFocus}
       icon={<Focus size={14} aria-hidden />} onClick={() => void focus()}>
       {focusLabel}
@@ -208,44 +219,48 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
         <ChevronRight size={12} aria-hidden className={BSL_SUMMARY_CARET} />
         {t('panels.machine.camera.focus_position')}
       </summary>
-      {reference?.imported_distance_mm != null && !blocked && (
-        <div className="space-y-1 text-bb-text-muted">
-          <p>{t('panels.machine.camera.focus_imported', { distance: mm(reference.imported_distance_mm) })}</p>
-          {sources.map(source => {
-            const height = reference.saved_heights_mm?.[source.id];
-            return height == null ? null : <p key={source.id}>
-              {t('panels.machine.camera.focus_saved_height', { source: name(source), height: mm(height) })}
-            </p>;
-          })}
-        </div>
-      )}
-      <p className="text-bb-text-muted">{t('panels.machine.camera.focus_position_help')}</p>
-      {reference !== null && <p className="text-bb-text-muted">
-        {savedNames.length > 0
-          ? t('panels.machine.camera.focus_saved_for', { sources: savedNames.join(', ') })
-          : t('panels.machine.camera.focus_none_saved')}
-      </p>}
-      {reference?.height_table === false
-        ? <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_no_height_table')}</p>
-        : <>
-          <p className="text-bb-text-muted">{saveLabel}</p>
-          <div className="flex flex-wrap gap-1.5">
-            {sources.map(source => <Button key={source.id} fill wrap disabled={!ready || pending !== null || !reference?.height_table}
-              aria-label={`${saveLabel} · ${name(source)}`}
-              icon={<Save size={14} aria-hidden />} onClick={() => void save(source)}>
-              {name(source)}
-            </Button>)}
+      {factoryMode ? (
+        <p className="text-bb-text-muted">{t('panels.machine.camera.bsl_camera_focus')}</p>
+      ) : <>
+        {reference?.imported_distance_mm != null && !blocked && (
+          <div className="space-y-1 text-bb-text-muted">
+            <p>{t('panels.machine.camera.focus_imported', { distance: mm(reference.imported_distance_mm) })}</p>
+            {sources.map(source => {
+              const height = reference.saved_heights_mm?.[source.id];
+              return height == null ? null : <p key={source.id}>
+                {t('panels.machine.camera.focus_saved_height', { source: name(source), height: mm(height) })}
+              </p>;
+            })}
           </div>
-          {(isMacPlatform() || isWindowsPlatform()) && fibers.map(source => (
-            <Button key={source.id} wrap disabled={!ready || pending !== null || !reference?.height_table || blocked}
-              onClick={() => void save(source, true)}>
-              {t('panels.machine.camera.focus_save_pair')}{fibers.length > 1 && ` · ${name(source)}`}
-            </Button>
-          ))}
-        </>}
-      <p role="status" className={saveResult?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
-        {pending === 'save' ? t('panels.machine.camera.focus_saving') : saveResult?.text}
-      </p>
+        )}
+        <p className="text-bb-text-muted">{t('panels.machine.camera.focus_position_help')}</p>
+        {reference !== null && <p className="text-bb-text-muted">
+          {savedNames.length > 0
+            ? t('panels.machine.camera.focus_saved_for', { sources: savedNames.join(', ') })
+            : t('panels.machine.camera.focus_none_saved')}
+        </p>}
+        {reference?.height_table === false
+          ? <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_no_height_table')}</p>
+          : <>
+            <p className="text-bb-text-muted">{saveLabel}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {sources.map(source => <Button key={source.id} fill wrap disabled={!ready || pending !== null || !reference?.height_table}
+                aria-label={`${saveLabel} · ${name(source)}`}
+                icon={<Save size={14} aria-hidden />} onClick={() => void save(source)}>
+                {name(source)}
+              </Button>)}
+            </div>
+            {(isMacPlatform() || isWindowsPlatform()) && fibers.map(source => (
+              <Button key={source.id} wrap disabled={!ready || pending !== null || !reference?.height_table || blocked}
+                onClick={() => void save(source, true)}>
+                {t('panels.machine.camera.focus_save_pair')}{fibers.length > 1 && ` · ${name(source)}`}
+              </Button>
+            ))}
+          </>}
+        <p role="status" className={saveResult?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
+          {pending === 'save' ? t('panels.machine.camera.focus_saving') : saveResult?.text}
+        </p>
+      </>}
       {canCenter && <>
         <Button wrap disabled={!ready || pending !== null} className="w-full"
           icon={<Crosshair size={14} aria-hidden />} onClick={() => void center()}>
@@ -253,7 +268,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
         </Button>
         <p className="text-bb-text-muted">{t('panels.machine.camera.center_help')}</p>
       </>}
-      <p className="text-bb-text-muted">{t('panels.machine.camera.focus_prepare')}</p>
+      {!factoryMode && <p className="text-bb-text-muted">{t('panels.machine.camera.focus_prepare')}</p>}
     </details>
   </div>;
 }
