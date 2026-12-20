@@ -4292,6 +4292,8 @@
         "advanced_actions": "Advanced camera actions",
         "reset_calibration": "Reset Mapping",
         "reset_alignment": "Reset Alignment",
+        "confirm_reset_alignment": "This permanently removes the saved alignment for this camera on the current machine profile.",
+        "confirm_reset_calibration": "This permanently removes the saved mapping for this camera on the current machine profile.",
         "calibrate_lens": "Map Camera",
         "align_camera": "Align Camera",
         "title": "Camera",

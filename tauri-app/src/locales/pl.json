@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Odśwież nakładkę",
         "reset_calibration": "Zresetuj mapowanie",
         "reset_alignment": "Zresetuj wyrównanie",
+        "confirm_reset_alignment": "Spowoduje to trwałe usunięcie zapisanego wyrównania tej kamery z bieżącego profilu maszyny.",
+        "confirm_reset_calibration": "Spowoduje to trwałe usunięcie zapisanego mapowania tej kamery z bieżącego profilu maszyny.",
         "calibrate_lens": "Mapuj kamerę",
         "align_camera": "Wyrównaj kamerę",
         "title": "Kamera",

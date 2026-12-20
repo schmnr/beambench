@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Actualizar superposición",
         "reset_calibration": "Restablecer mapeo",
         "reset_alignment": "Restablecer alineación",
+        "confirm_reset_alignment": "Esto elimina de forma permanente la alineación guardada de esta cámara en el perfil de máquina actual.",
+        "confirm_reset_calibration": "Esto elimina de forma permanente el mapeo guardado de esta cámara en el perfil de máquina actual.",
         "calibrate_lens": "Mapear cámara",
         "align_camera": "Alinear cámara",
         "title": "Cámara",

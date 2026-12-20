@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Only offer the three-step door comparison when an older profile needs
+  it for engraving checks. Keep imported door settings in effect.
+- Place Check job beside Start and move Count parts into Options. Group
+  Autofocus and manual lift controls below the relative Z readout. Keep
+  the planned source visible and expand its settings on demand in Run.
+- Ask before removing a saved camera alignment or mapping. Group camera
+  selection, rescan, live view and capture in one toolbar and hide empty
+  status fields. Only show material thickness for compatible alignments.
 - Combine camera refresh into Rescan Cameras, which also refreshes the active overlay.
 - Use compact icon controls with tooltips for common image, camera, material,
   macro, profile and settings actions. Move tool instructions into Help and

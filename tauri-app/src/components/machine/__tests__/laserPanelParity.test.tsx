@@ -458,6 +458,9 @@ describe('Laser panel parity: machine variants', () => {
     await renderLaser(galvoBsl);
     const job = screen.getByRole('region', { name: 'Job' });
     expect(within(job).getByRole('heading', { name: 'Job' })).toBeInTheDocument();
+    const summary = within(job).getByTestId('marking-summary');
+    expect(summary.querySelector('summary')).toHaveTextContent('Planned source');
+    expect(summary.querySelector('details')).not.toHaveAttribute('open');
     expect(within(job).getByTestId('start-button')).toBeInTheDocument();
     expect(within(job).getByTestId('stop-button')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
@@ -471,6 +474,24 @@ describe('Laser panel parity: machine variants', () => {
     expect(screen.queryByTestId('save-gcode-button')).toBeNull();
     expect(screen.queryByText('Job Origin')).toBeNull();
     expect(screen.queryByTestId('start-from-status')).toBeNull();
+  });
+
+  it.each([
+    [false, false, false],
+    [true, false, false],
+    [null, false, true],
+    [null, true, false],
+  ] as const)('offers door comparison only for a missing alarm level (high %s, disabled %s)', async (high, disabled, show) => {
+    await renderLaser(() => {
+      galvoBsl();
+      const profile = useMachineStore.getState().profiles[0];
+      useMachineStore.setState({ profiles: [{
+        ...profile, galvo: { ...profile.galvo!, cover_input_bit: 7, cover_alarm_high: high, cover_check_disabled: disabled },
+      }] });
+    });
+    expect(button('Read inputs')).toBeInTheDocument();
+    expect(Boolean(screen.queryByText('Compare cover positions'))).toBe(show);
+    expect(button('Check job')).toBeEnabled();
   });
 
   it('galvoBsl in alarm: the state row is the alarm indication, in the alarm colour', async () => {
@@ -942,7 +963,12 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     const autofocus = within(focus).getByRole('button', { name: 'Autofocus' });
     expect(autofocus.className).toContain('bg-bb-accent/[0.14]');
     expect(autofocus.className).not.toMatch(/(^|\s)bg-bb-accent(\s|$)/);
-    expect(within(frameCard).getByRole('button', { name: 'Check job' })).toBeInTheDocument();
+    expect(within(frameCard).queryByRole('button', { name: 'Check job' })).toBeNull();
+    const job = screen.getByRole('region', { name: 'Job' });
+    expect(within(job).getByTestId('start-button').previousElementSibling).toBe(button('Check job'));
+    expect(within(job).queryByTestId('production-run')).toBeNull();
+    const options = screen.getByRole('region', { name: 'Options' });
+    expect(within(options).getByRole('switch', { name: 'Count parts' })).toBeEnabled();
     const tools = screen.getByRole('region', { name: 'Service tools' });
     expect(within(tools).getByRole('button', { name: /Service tools/ })).toHaveAttribute('aria-expanded', 'true');
   });

@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Uppdatera överlägg",
         "reset_calibration": "Återställ mappning",
         "reset_alignment": "Återställ justering",
+        "confirm_reset_alignment": "Detta tar permanent bort den sparade justeringen för den här kameran från den aktuella maskinprofilen.",
+        "confirm_reset_calibration": "Detta tar permanent bort den sparade mappningen för den här kameran från den aktuella maskinprofilen.",
         "calibrate_lens": "Mappa kamera",
         "align_camera": "Rikta in kameran",
         "title": "Kamera",

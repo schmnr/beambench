@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlignCamera, Camera, Check, FitToBed, Move, RefreshCw, RotateCcw, Save, Trash2, X } from '../../icons';
+import { AlignCamera, Camera, Check, FitToBed, Move, RefreshCw, Save, X } from '../../icons';
+import { CameraResetButton } from '../dialogs/CameraResetButton';
 import { ToolButton } from '../shared/ToolButton';
 import { useMachineStore } from '../../stores/machineStore';
 import { selectAlignmentPreview, useCameraStore } from '../../stores/cameraStore';
@@ -12,7 +13,6 @@ import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 import { useCameraToneFilter } from './CameraToneFilter';
 import { rangeTrackBackground } from '../shared/RangeInput';
 import { NumberInput } from '../shared/NumberInput';
-import { Button } from '../shared/Button';
 import { Toggle } from '../shared/Toggle';
 import { useAppStore } from '../../stores/appStore';
 import {
@@ -20,6 +20,8 @@ import {
 } from '../../utils/lengthUnits';
 
 interface CameraCaptureActionsProps {
+  selector?: ReactNode;
+  liveView?: ReactNode;
   controlsEnabled: boolean;
   onRescan: () => void;
   onCapture: () => void;
@@ -41,6 +43,8 @@ export function CameraCaptureActions({
   controlsEnabled,
   onRescan,
   onCapture,
+  selector,
+  liveView,
   showRescan = true,
 }: CameraCaptureActionsProps) {
   const { t } = useTranslation();
@@ -55,22 +59,21 @@ export function CameraCaptureActions({
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-center gap-1.5">
+        {selector && <div className="min-w-0 flex-1">{selector}</div>}
         {showRescan && <RescanCamerasButton onRescan={onRescan} />}
-        <Button
+        {liveView}
+        <ToolButton
+          label={t('panels.machine.camera.capture_new_image')}
           tone="primary"
-          wrap
           disabled={!controlsEnabled}
           busy={loading}
           onClick={onCapture}
-          icon={<Camera size={14} aria-hidden={true} />}
-        >
-          <span aria-live="polite">
-            {loading && stageKey ? t(stageKey) : t('panels.machine.camera.capture_new_image')}
-          </span>
-        </Button>
+          icon={<Camera size={16} aria-hidden />}
+        />
       </div>
+      {loading && stageKey && <div role="status" className="text-hint text-bb-text-soft">{t(stageKey)}</div>}
       {captureStage === 'error' && error && hasPreviousFrame && (
-        <div role="status" className="max-w-[34rem] text-right text-hint text-bb-warning-fg">
+        <div role="status" className="text-hint text-bb-warning-fg">
           {t('panels.machine.camera.capture_failed_preserved')}
         </div>
       )}
@@ -168,7 +171,7 @@ export function CameraStillPreview({ frame }: { frame: CameraFrameHandle | null 
 }
 
 /** The shared slider look (`bb-range`), sized to share a row with its label and value. */
-const CAMERA_RANGE_CLASS = 'bb-range min-w-0 flex-1 disabled:cursor-not-allowed disabled:opacity-50';
+const CAMERA_RANGE_CLASS = 'bb-range min-w-0 w-full disabled:cursor-not-allowed disabled:opacity-50';
 
 export function CameraOverlayControls() {
   const { t } = useTranslation();
@@ -188,50 +191,52 @@ export function CameraOverlayControls() {
         checked={hasActiveProfile && overlayVisible}
         onChange={setOverlayVisible}
       />
-      <label className="flex min-h-bb-control items-center gap-2 text-label text-bb-text-muted">
-        <span className="shrink-0">{t('panels.machine.camera.opacity')}</span>
-        <input type="range"
-          min={0}
-          max={1}
-          step={0.05}
-          disabled={!hasActiveProfile}
-          value={overlayOpacity}
-          onChange={(event) => setOverlayOpacity(Number(event.currentTarget.value))}
-          className={CAMERA_RANGE_CLASS}
-          style={{ background: rangeTrackBackground(overlayOpacity, 0, 1) }}
-        />
-        <span className="w-8 text-right tabular-nums text-bb-text-soft">{Math.round(overlayOpacity * 100)}%</span>
-      </label>
-      <label className="flex min-h-bb-control items-center gap-2 text-label text-bb-text-muted">
-        <span className="shrink-0">{t('panels.machine.camera.exposure')}</span>
-        <input type="range"
-          min={-1}
-          max={1}
-          step={0.05}
-          disabled={!hasActiveProfile}
-          value={overlayTone.exposure}
-          onChange={(event) => setOverlayTone({ exposure: Number(event.currentTarget.value) })}
-          onDoubleClick={() => setOverlayTone({ exposure: 0 })}
-          className={CAMERA_RANGE_CLASS}
-          style={{ background: rangeTrackBackground(overlayTone.exposure, -1, 1) }}
-        />
-        <span className="w-8 text-right tabular-nums text-bb-text-soft">{Math.round(overlayTone.exposure * 100)}</span>
-      </label>
-      <label className="flex min-h-bb-control items-center gap-2 text-label text-bb-text-muted">
-        <span className="shrink-0">{t('panels.machine.camera.shadows')}</span>
-        <input type="range"
-          min={0}
-          max={1}
-          step={0.05}
-          disabled={!hasActiveProfile}
-          value={overlayTone.shadows}
-          onChange={(event) => setOverlayTone({ shadows: Number(event.currentTarget.value) })}
-          onDoubleClick={() => setOverlayTone({ shadows: 0 })}
-          className={CAMERA_RANGE_CLASS}
-          style={{ background: rangeTrackBackground(overlayTone.shadows, 0, 1) }}
-        />
-        <span className="w-8 text-right tabular-nums text-bb-text-soft">{Math.round(overlayTone.shadows * 100)}</span>
-      </label>
+      <div className="grid grid-cols-[fit-content(38%)_minmax(0,1fr)_auto] gap-x-3 gap-y-1">
+        <label className="col-span-full grid min-h-bb-control grid-cols-subgrid items-center text-label text-bb-text-muted">
+          <span className="[overflow-wrap:anywhere]">{t('panels.machine.camera.opacity')}</span>
+          <input type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            disabled={!hasActiveProfile}
+            value={overlayOpacity}
+            onChange={(event) => setOverlayOpacity(Number(event.currentTarget.value))}
+            className={CAMERA_RANGE_CLASS}
+            style={{ background: rangeTrackBackground(overlayOpacity, 0, 1) }}
+          />
+          <span className="w-8 text-right tabular-nums text-bb-text-soft">{Math.round(overlayOpacity * 100)}%</span>
+        </label>
+        <label className="col-span-full grid min-h-bb-control grid-cols-subgrid items-center text-label text-bb-text-muted">
+          <span className="[overflow-wrap:anywhere]">{t('panels.machine.camera.exposure')}</span>
+          <input type="range"
+            min={-1}
+            max={1}
+            step={0.05}
+            disabled={!hasActiveProfile}
+            value={overlayTone.exposure}
+            onChange={(event) => setOverlayTone({ exposure: Number(event.currentTarget.value) })}
+            onDoubleClick={() => setOverlayTone({ exposure: 0 })}
+            className={CAMERA_RANGE_CLASS}
+            style={{ background: rangeTrackBackground(overlayTone.exposure, -1, 1) }}
+          />
+          <span className="w-8 text-right tabular-nums text-bb-text-soft">{Math.round(overlayTone.exposure * 100)}</span>
+        </label>
+        <label className="col-span-full grid min-h-bb-control grid-cols-subgrid items-center text-label text-bb-text-muted">
+          <span className="[overflow-wrap:anywhere]">{t('panels.machine.camera.shadows')}</span>
+          <input type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            disabled={!hasActiveProfile}
+            value={overlayTone.shadows}
+            onChange={(event) => setOverlayTone({ shadows: Number(event.currentTarget.value) })}
+            onDoubleClick={() => setOverlayTone({ shadows: 0 })}
+            className={CAMERA_RANGE_CLASS}
+            style={{ background: rangeTrackBackground(overlayTone.shadows, 0, 1) }}
+          />
+          <span className="w-8 text-right tabular-nums text-bb-text-soft">{Math.round(overlayTone.shadows * 100)}</span>
+        </label>
+      </div>
       <MaterialThicknessField />
     </div>
   );
@@ -281,7 +286,7 @@ function MaterialThicknessField() {
   // A laser that focuses by moving its head carries the camera with it, so
   // the top of the material stays where the pattern was. Nothing to type.
   if (preview || !alignment || (alignment.pattern_fit?.constant_working_distance ?? !!alignment.centered_bed_mm)) return null;
-  const usable = Boolean(alignment.pattern_fit);
+  if (!alignment.pattern_fit) return null;
   const shownMm = pendingMm ?? savedMm;
 
   const change = (value: number) => {
@@ -313,14 +318,11 @@ function MaterialThicknessField() {
         value={roundDisplayLength(mmToDisplay(shownMm, displayUnit), displayUnit)}
         min={0}
         step={lengthStep(displayUnit)}
-        disabled={!usable}
+        wrapLabel
         commit="blur"
         onChange={change}
       />
-      {!usable && (
-        <p className="text-hint text-bb-text-muted">{t('panels.machine.camera.material_thickness_needs_pattern')}</p>
-      )}
-      {usable && savedMm > 0 && (
+      {savedMm > 0 && (
         <p className="text-hint text-bb-text-muted">{t('panels.machine.camera.material_thickness_estimate')}</p>
       )}
     </div>
@@ -355,43 +357,36 @@ export function CameraOverlayStatus() {
   const displayedAlignment = preview ?? savedAlignment;
   const activeAlignment = preview ?? (savedMappingApplies ? savedAlignment : null);
   const activeMapping = savedMappingApplies ? savedMapping : null;
-  const overlayStatus = !frame
-    ? t('panels.machine.camera.status.no_frame')
-    : preview || overlayDraftDirty
-      ? t('panels.machine.camera.status.unsaved_changes')
-      : overlayAdjustMode
-        ? t('panels.machine.camera.status.adjusting_overlay')
-        : !activeAlignment && !activeMapping && draftOverlayTransform
+  // The preview already carries the resolution and capture time. Only call out
+  // overlay state when it changes how to interpret the picture or needs action.
+  const overlayStatus = preview || overlayDraftDirty
+    ? t('panels.machine.camera.status.unsaved_changes')
+    : overlayAdjustMode
+      ? t('panels.machine.camera.status.adjusting_overlay')
+      : !frame || activeAlignment || activeMapping
+        ? null
+        : draftOverlayTransform
           ? t('panels.machine.camera.status.preview_fitted_to_bed')
-          : activeAlignment
-            ? t('panels.machine.camera.status.saved_alignment')
-            : activeMapping
-              ? t('dialog.camera_calibration.title')
-              : t('panels.machine.camera.status.no_alignment');
-  const alignmentText = displayedAlignment
-    ? displayedAlignment.source === 'manual_adjust'
-      ? t('panels.machine.camera.alignment.manual')
-      : `${Math.round(displayedAlignment.quality_score * 100)}%`
-    : draftOverlayTransform
-      ? t('panels.machine.camera.alignment.preview')
-      : t('panels.machine.camera.alignment.none');
+          : t('panels.machine.camera.status.no_alignment');
+  const alignmentText = displayedAlignment?.source === 'manual_adjust'
+    ? t('panels.machine.camera.alignment.manual')
+    : displayedAlignment && `${Math.round(displayedAlignment.quality_score * 100)}%`;
 
-  return (
-    <ul className="m-0 grid list-none gap-0.5 rounded-[9px] bg-bb-track px-2.5 py-1.5 text-hint text-bb-text-soft shadow-[inset_0_0_0_1px_rgb(var(--bb-button-border))]">
-      <li>{t('panels.machine.camera.overlay_status', { status: overlayStatus })}</li>
-      <li>
-        {t('panels.machine.camera.frame_status', {
-          frame: frame ? `${frame.width_px}x${frame.height_px}` : t('panels.machine.camera.alignment.none'),
-        })}
-      </li>
-      <li>
-        {t('dialog.camera_calibration.title')}: {savedMapping
-          ? `${Math.round(savedMapping.quality_score * 100)}%`
-          : t('panels.machine.camera.alignment.none')}
-      </li>
-      <li>{t('panels.machine.camera.alignment_status', { alignment: alignmentText })}</li>
-    </ul>
-  );
+  return <>
+    {alignmentText && (
+      <span className="tabular-nums">{t('panels.machine.camera.alignment_status', { alignment: alignmentText })}</span>
+    )}
+    {savedMapping && (
+      <span className="tabular-nums">
+        {t('dialog.camera_calibration.title')}: {Math.round(savedMapping.quality_score * 100)}%
+      </span>
+    )}
+    {overlayStatus && (
+      <span role="status" className="basis-full text-bb-warning-fg">
+        {t('panels.machine.camera.overlay_status', { status: overlayStatus })}
+      </span>
+    )}
+  </>;
 }
 
 export function CameraOverlaySetupControls({ controlsEnabled, onAlign }: {
@@ -411,8 +406,6 @@ export function CameraOverlaySetupControls({ controlsEnabled, onAlign }: {
   const fitDraftOverlayToWorkspace = useCameraStore((s) => s.fitDraftOverlayToWorkspace);
   const saveDraftAlignment = useCameraStore((s) => s.saveDraftAlignment);
   const discardDraftOverlay = useCameraStore((s) => s.discardDraftOverlay);
-  const resetCalibration = useCameraStore((s) => s.resetCalibration);
-  const resetAlignment = useCameraStore((s) => s.resetAlignment);
 
   const frame = overlayState?.frame ?? null;
   const savedMapping = calibration ?? overlayState?.calibration ?? null;
@@ -451,13 +444,11 @@ export function CameraOverlaySetupControls({ controlsEnabled, onAlign }: {
           disabled={!enabled} onClick={discardDraftOverlay} />
       )}
       <ToolButton label={t('panels.machine.camera.align_camera')} icon={<AlignCamera size={16} aria-hidden />}
+        hint={enabled && !frame ? t('panels.machine.camera.capture_before_alignment') : undefined}
         tone={canSave ? undefined : 'primary'} disabled={!enabled || !frame} onClick={onAlign} />
-      {calibration && !alignment && (
-        <ToolButton label={t('panels.machine.camera.reset_calibration')} icon={<Trash2 size={16} aria-hidden />}
-          disabled={!enabled} onClick={() => void resetCalibration()} />
-      )}
-      <ToolButton label={t('panels.machine.camera.reset_alignment')} icon={<RotateCcw size={16} aria-hidden />}
-        disabled={!enabled || !alignment} onClick={() => void resetAlignment()} />
+      <span className="mx-1 h-4 w-px bg-bb-border" aria-hidden />
+      {calibration && !alignment && <CameraResetButton type="calibration" disabled={!enabled} />}
+      <CameraResetButton type="alignment" disabled={!enabled} />
     </div>
   );
 }

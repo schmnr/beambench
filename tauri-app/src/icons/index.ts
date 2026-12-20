@@ -153,6 +153,7 @@ import {
   DotsNine as PhDotsNine,
   Flag as PhFlag,
   LineSegments as PhLineSegments,
+  VideoCamera as PhVideoCamera,
   WaveSine as PhWaveSine,
 } from '@phosphor-icons/react';
 import { makeIcon } from './makeIcon';
@@ -300,6 +301,7 @@ export const Unlink2 = makeIcon(PhLinkBreak);
 export const Unlock = makeIcon(PhLockOpen);
 export const Upload = makeIcon(PhUploadSimple);
 export const UserRound = makeIcon(PhUser);
+export const VideoCamera = makeIcon(PhVideoCamera);
 export const Wind = makeIcon(PhWind);
 export const Wrench = makeIcon(PhWrench);
 export const X = makeIcon(PhX);

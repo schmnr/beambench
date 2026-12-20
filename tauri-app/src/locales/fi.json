@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Päivitä peittokuva",
         "reset_calibration": "Nollaa kartoitus",
         "reset_alignment": "Nollaa kohdistus",
+        "confirm_reset_alignment": "Tämä poistaa pysyvästi tämän kameran tallennetun kohdistuksen nykyisestä koneprofiilista.",
+        "confirm_reset_calibration": "Tämä poistaa pysyvästi tämän kameran tallennetun kartoituksen nykyisestä koneprofiilista.",
         "calibrate_lens": "Kartoita kamera",
         "align_camera": "Kohdista kamera",
         "title": "Kamera",

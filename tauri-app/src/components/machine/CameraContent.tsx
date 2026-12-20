@@ -24,8 +24,13 @@ import { CameraOff } from '../../icons';
  * (panel chrome handles those).
  */
 export function CameraContent() {
-  const { t } = useTranslation();
   const { orientation } = usePanelHost();
+  return <CameraWorkspace wide={orientation === 'wide'} />;
+}
+
+/** Keep the dock and the floating camera window on the same controls and state. */
+export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
+  const { t } = useTranslation();
   const profiles = useMachineStore((s) => s.profiles) ?? [];
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const project = useProjectStore((s) => s.project);
@@ -63,13 +68,11 @@ export function CameraContent() {
     || t('panels.machine.camera.saved_camera_fallback');
   const statusOverride = isSelectedCameraOffline
     ? t('panels.machine.camera.status.camera_disconnected')
-    : (selectedDevice?.status_text ?? overlayState?.frame?.captured_at);
-  // The case that reads "No cameras found": shown as an empty state with Rescan.
-  const noCamerasFound = statusOverride == null && devices.length === 0;
-  const cameraStatusText = statusOverride
-    ?? (devices.length > 0
-      ? t('panels.machine.camera.status.cameras_available', { count: devices.length })
-      : t('panels.machine.camera.status.no_cameras_found'));
+    : selectedDevice?.status_text;
+  const noCamerasFound = !selectedCameraId && devices.length === 0;
+  const cameraStatusText = statusOverride ?? (!selectedDevice && devices.length > 0
+    ? t('panels.machine.camera.status.cameras_available', { count: devices.length })
+    : null);
   const emptyDeviceLabel = devices.length > 0
     ? t('panels.machine.camera.choose_camera')
     : t('panels.machine.camera.no_camera');
@@ -88,74 +91,62 @@ export function CameraContent() {
   const capture = () => void captureFrame(project?.workspace ?? null);
 
   return (
-    <div className={orientation === 'wide'
-      ? 'bb-bottom-camera text-label'
-      : 'space-y-3 overflow-y-auto p-3 text-label'}>
+    <div className={wide ? 'bb-bottom-camera text-label' : 'space-y-3 overflow-y-auto p-3 text-label'}>
       <section className="space-y-2" data-camera-region="status">
-      {/* Header with status + actions */}
-      {hasActiveProfile && selectedDevice?.available && selectedDevice.backend_kind === 'native' &&
-        <CameraLiveView key={activeProfileId + ':' + selectedDevice.camera_id} device={selectedDevice} devices={devices} />}
-      {noCamerasFound ? (
-        <>
+        {noCamerasFound && (
           <EmptyState
             icon={<CameraOff size={24} />}
-            title={cameraStatusText}
+            title={t('panels.machine.camera.status.no_cameras_found')}
             hint={t('panels.camera.no_camera_hint')}
             action={<RescanCamerasButton onRescan={rescan} />}
           />
-          <CameraCaptureActions
-            controlsEnabled={captureEnabled}
-            onRescan={rescan}
-            onCapture={capture}
-            showRescan={false}
-          />
-        </>
-      ) : (
-        <div className="space-y-1.5">
-          <div className="text-bb-text-muted">
-            {cameraStatusText}
+        )}
+        <CameraCaptureActions
+          controlsEnabled={captureEnabled}
+          onRescan={rescan}
+          onCapture={capture}
+          showRescan={!noCamerasFound}
+          selector={
+            <Select
+              label={t('panels.machine.camera.device')}
+              hideLabel
+              selectClassName="w-full min-w-0"
+              value={selectedCameraId ?? ''}
+              options={deviceOptions}
+              onChange={(value) => void selectCamera(value || null)}
+              disabled={!hasActiveProfile || loading}
+            />
+          }
+          liveView={hasActiveProfile && selectedDevice?.available && selectedDevice.backend_kind === 'native' && (
+            <CameraLiveView key={activeProfileId + ':' + selectedDevice.camera_id} device={selectedDevice} devices={devices} />
+          )}
+        />
+        {!hasActiveProfile ? (
+          <div className="text-hint text-bb-text-muted">{t('panels.machine.camera.select_profile_for_camera')}</div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-hint text-bb-text-soft">
+            {!noCamerasFound && cameraStatusText && (
+              <span className="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]">
+                <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${captureEnabled
+                  ? 'bg-bb-state-ready' : selectedCameraId ? 'bg-bb-warning' : 'bg-bb-text-muted'}`} />
+                {cameraStatusText}
+              </span>
+            )}
+            <CameraOverlayStatus />
           </div>
-          <CameraCaptureActions
-            controlsEnabled={captureEnabled}
-            onRescan={rescan}
-            onCapture={capture}
-          />
-        </div>
-      )}
-
-      {/* Device selector */}
-      <Select
-        label={t('panels.machine.camera.device')}
-        value={selectedCameraId ?? ''}
-        options={deviceOptions}
-        onChange={(value) => void selectCamera(value || null)}
-        disabled={!hasActiveProfile || loading}
-      />
-
-      {!hasActiveProfile && (
-        <div className="text-hint text-bb-text-muted">
-          {t('panels.machine.camera.select_profile_for_camera')}
-        </div>
-      )}
-
-      {/* Status grid */}
-      <CameraOverlayStatus />
+        )}
       </section>
-
-      <section data-camera-region="preview">
-      <CameraStillPreview frame={overlayState?.frame} />
-      </section>
-      <section className="space-y-2" data-camera-region="controls">
-      <CameraOverlayControls />
-      </section>
-      <section className="space-y-2" data-camera-region="actions">
-      <CameraOverlaySetupControls controlsEnabled={cameraControlsEnabled && !loading}
-        onAlign={() => setShowAlignmentDialog(true)} />
-      {cameraControlsEnabled && !overlayState?.frame && (
-        <div className="text-hint text-bb-text-muted">
-          {t('panels.machine.camera.capture_before_alignment')}
-        </div>
+      {(wide || overlayState?.frame) && (
+        <section data-camera-region="preview">
+          <CameraStillPreview frame={overlayState?.frame} />
+        </section>
       )}
+      <section data-camera-region="controls" className={wide ? undefined : 'border-t border-bb-border pt-2'}>
+        <CameraOverlayControls />
+      </section>
+      <section data-camera-region="actions" className={wide ? undefined : 'border-t border-bb-border pt-3'}>
+        <CameraOverlaySetupControls controlsEnabled={cameraControlsEnabled && !loading}
+          onAlign={() => setShowAlignmentDialog(true)} />
       </section>
 
       {showAlignmentDialog && selectedCameraId && (

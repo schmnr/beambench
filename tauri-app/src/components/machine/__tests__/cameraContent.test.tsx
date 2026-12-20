@@ -84,6 +84,18 @@ describe('CameraContent', () => {
     expect(actions.captureFrame).toHaveBeenCalledTimes(1);
   });
 
+  it('groups the camera tools without empty diagnostics or idle setup instructions', async () => {
+    const actions = setUp([{ ...webcam, backend_kind: 'native' }], 'cam-1');
+    render(<CameraContent />);
+    await waitFor(() => expect(actions.refreshAlignment).toHaveBeenCalled());
+    for (const name of ['Start live view', 'Rescan Cameras', 'Capture New Image']) {
+      const button = screen.getByRole('button', { name });
+      expect(button.textContent).toBe('');
+      expect(button.querySelector('svg')).not.toBeNull();
+    }
+    expect(screen.queryByText(/No frame|: none|Capture an image before/)).toBeNull();
+  });
+
   it('picks the camera with the shared dropdown', async () => {
     const actions = setUp([webcam]);
     render(<CameraContent />);

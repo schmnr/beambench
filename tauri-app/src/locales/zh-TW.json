@@ -4068,6 +4068,8 @@
         "refresh_overlay": "刷新疊加層",
         "reset_calibration": "重置映射",
         "reset_alignment": "重置對齊",
+        "confirm_reset_alignment": "這將永久刪除目前機器設定檔中為此相機儲存的對齊設定。",
+        "confirm_reset_calibration": "這將永久刪除目前機器設定檔中為此相機儲存的映射。",
         "calibrate_lens": "映射相機",
         "align_camera": "對齊相機",
         "title": "相機",

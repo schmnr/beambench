@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Sablon frissítése",
         "reset_calibration": "Leképezés visszaállítása",
         "reset_alignment": "Igazítás visszaállítása",
+        "confirm_reset_alignment": "Ezzel végleg törli a kamera mentett igazítását az aktuális gépprofilból.",
+        "confirm_reset_calibration": "Ezzel végleg törli a kamera mentett leképezését az aktuális gépprofilból.",
         "calibrate_lens": "Kamera leképezése",
         "align_camera": "A kamera igazítása",
         "title": "Kamera",

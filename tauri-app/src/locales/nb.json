@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Oppdater overlegg",
         "reset_calibration": "Tilbakestill kartlegging",
         "reset_alignment": "Tilbakestill justering",
+        "confirm_reset_alignment": "Dette sletter den lagrede justeringen for dette kameraet permanent fra den gjeldende maskinprofilen.",
+        "confirm_reset_calibration": "Dette sletter den lagrede kartleggingen for dette kameraet permanent fra den gjeldende maskinprofilen.",
         "calibrate_lens": "Kartlegg kamera",
         "align_camera": "Juster kamera",
         "title": "Kamera",

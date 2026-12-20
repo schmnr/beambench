@@ -22,7 +22,7 @@ export function BslLensField({ project, fieldWidthMm, fieldHeightMm, mirrorDista
   project: Project; fieldWidthMm: number; fieldHeightMm: number;
   // Saved on the laser, not the project: cylinder correction bends the outline by it.
   mirrorDistanceMm?: number | null;
-  // Frame and Check job, placed under the map.
+  // Frame controls, placed under the map.
   children?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();

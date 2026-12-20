@@ -92,7 +92,7 @@ describe('CameraOverlayControls', () => {
       <CameraCaptureActions controlsEnabled onRescan={onRescan} onCapture={onCapture} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Rescan Cameras' }));
-    fireEvent.click(screen.getByText('Capture New Image'));
+    fireEvent.click(screen.getByRole('button', { name: 'Capture New Image' }));
     expect(onRescan).toHaveBeenCalledTimes(1);
     expect(onCapture).toHaveBeenCalledTimes(1);
 
@@ -124,9 +124,9 @@ describe('CameraOverlayControls', () => {
     expect(screen.getByText('Capture failed. Your last good image and alignment are still active.')).toBeDefined();
   });
 
-  it('renders no-frame, preview, adjusting, unsaved, and saved status states', () => {
+  it('omits empty and repeated rows but reports previews, adjustments, edits and alignment quality', () => {
     render(<CameraOverlayStatus />);
-    expect(screen.getByText('Overlay: No frame')).toBeDefined();
+    expect(screen.queryByText('Overlay: No frame')).toBeNull();
     cleanup();
 
     act(() => {
@@ -145,7 +145,7 @@ describe('CameraOverlayControls', () => {
     });
     render(<CameraOverlayStatus />);
     expect(screen.getByText('Overlay: Preview fitted to bed')).toBeDefined();
-    expect(screen.getByText('Camera Mapping: none')).toBeDefined();
+    expect(screen.queryByText('Camera Mapping: none')).toBeNull();
     cleanup();
 
     act(() => {
@@ -178,7 +178,7 @@ describe('CameraOverlayControls', () => {
       });
     });
     render(<CameraOverlayStatus />);
-    expect(screen.getByText('Overlay: Saved alignment')).toBeDefined();
+    expect(screen.queryByText('Overlay: Saved alignment')).toBeNull();
     expect(screen.getByText('Alignment: Manual')).toBeDefined();
     act(() => useCameraStore.setState({
       alignmentPreview: {
@@ -210,9 +210,9 @@ describe('CameraOverlayControls', () => {
 
     render(<CameraOverlayStatus />);
 
-    expect(screen.getByText('Overlay: Camera Mapping')).toBeDefined();
+    expect(screen.queryByText('Overlay: Camera Mapping')).toBeNull();
     expect(screen.getByText('Camera Mapping: 98%')).toBeDefined();
-    expect(screen.getByText('Alignment: none')).toBeDefined();
+    expect(screen.queryByText('Alignment: none')).toBeNull();
   });
 
   it('treats a saved camera mapping as the base for overlay adjustment', () => {
@@ -351,14 +351,14 @@ describe('Material thickness', () => {
     },
   });
 
-  it('is left out with no alignment and switched off for one not made from a pattern', () => {
+  it('is left out unless the alignment supports material thickness', () => {
     const { rerender } = render(<CameraOverlayControls />);
     expect(screen.queryByText(/Material thickness/)).toBeNull();
 
     act(() => useCameraStore.setState({ alignment: manualAlignment as never }));
     rerender(<CameraOverlayControls />);
-    expect((screen.getByRole('spinbutton') as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText('Needs a camera line-up made from a lasered pattern.')).toBeTruthy();
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.queryByText('Needs a camera line-up made from a lasered pattern.')).toBeNull();
   });
 
   it('saves the typed thickness in millimetres when the field is left', async () => {

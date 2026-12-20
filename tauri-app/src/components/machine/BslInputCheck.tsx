@@ -42,18 +42,15 @@ export function BslInputCheck({ coverInputBit }: { coverInputBit?: number | null
     setReading(null);
     setError('');
     try {
-      const observed = forCover && configured;
-      const capture = observed
+      const capture = forCover && configured
         ? await machineService.observeBslCover(positions[coverMasks.length], coverInputBit, coverMasks.length ? comparisonId : null)
         : null;
       if (capture) setComparisonId(capture.comparison_id);
       const { input_mask, previous_mask } = capture ?? await machineService.readBslInputs();
       const last = coverMasks[coverMasks.length - 1];
-      if (forCover) {
+      if (capture) {
         // A fresh backend baseline means the session lost continuity between positions.
-        const repeat = observed ? null : await machineService.readBslInputs();
-        if ((last !== undefined && previous_mask !== last) ||
-            (repeat && (repeat.previous_mask !== input_mask || repeat.input_mask !== input_mask))) {
+        if (last !== undefined && previous_mask !== last) {
           throw new Error(t('dialog.device_settings.bsl_cover_retry'));
         }
         setCoverMasks([...coverMasks, input_mask]);
@@ -93,14 +90,14 @@ export function BslInputCheck({ coverInputBit }: { coverInputBit?: number | null
       </div>}
       {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
     </BslResult>}
-    <details className="group basis-full space-y-1.5">
+    {configured && <details className="group basis-full space-y-1.5">
       <summary className={BSL_SUMMARY}>
         <ChevronRight size={12} aria-hidden className={BSL_SUMMARY_CARET} />
         {t('dialog.device_settings.bsl_compare_cover')}
       </summary>
-      {configured && <p>{t('dialog.device_settings.bsl_profile_cover_input', { port: coverInputBit + 1, bit: coverInputBit })}
+      <p>{t('dialog.device_settings.bsl_profile_cover_input', { port: coverInputBit + 1, bit: coverInputBit })}
         {coverMasks.length > 0 && <span className="ml-2 font-mono">{coverMasks.map(mask => level(mask, coverInputBit)).join(' → ')}</span>}
-      </p>}
+      </p>
       <ol className="space-y-1">
         {coverSteps.map((step, index) => <li key={step} className="flex items-center gap-2">
           <Button wrap disabled={pending || index !== coverMasks.length}
@@ -108,11 +105,11 @@ export function BslInputCheck({ coverInputBit }: { coverInputBit?: number | null
           {index < coverMasks.length && <span className="font-mono">{hex(coverMasks[index])}</span>}
         </li>)}
       </ol>
-      {complete && <p role="status">{bits.length === 1 && (!configured || bits[0] === coverInputBit)
+      {complete && <p role="status">{bits.length === 1 && bits[0] === coverInputBit
         ? t('dialog.device_settings.bsl_cover_bit', { bit: bits[0], closed: level(closed, bits[0]), open: level(open, bits[0]) })
-        : t(configured ? 'dialog.device_settings.bsl_cover_input_inconclusive' : 'dialog.device_settings.bsl_cover_inconclusive')}</p>}
+        : t('dialog.device_settings.bsl_cover_input_inconclusive')}</p>}
       {coverMasks.length > 0 && <Button wrap disabled={pending}
         onClick={() => { setCoverMasks([]); setError(''); }}>{t('dialog.device_settings.clear')}</Button>}
-    </details>
+    </details>}
   </>;
 }

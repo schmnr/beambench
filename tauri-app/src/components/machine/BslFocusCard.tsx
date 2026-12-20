@@ -6,6 +6,7 @@ import type { GalvoProfileSource } from '../../types/machine';
 import type { Project } from '../../types/project';
 import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
+import { Tooltip } from '../shared/Tooltip';
 import { Select } from '../shared/Select';
 import { ToolButton } from '../shared/ToolButton';
 import { BslAutofocus } from './BslAutofocus';
@@ -69,35 +70,49 @@ export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPu
   // The profile's step is signed for an upward move, so a raised lift reads positive.
   const raisedMm = pulses !== null && liftHalfMmPulses ? pulses / (2 * liftHalfMmPulses) : null;
   const position = raisedMm === null
-    ? t('dialog.device_settings.bsl_lift_not_read')
+    ? 'Z —'
     : `Z ${raisedMm.toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })} mm`;
   const stepHint = t('dialog.device_settings.bsl_lift_step', { step: stepMm.toLocaleString(i18n.language) });
   const liftUp = () => void read('up');
   const liftDown = () => void read('down');
   const afterFocus = () => void read('afterFocus');
+  const hasLift = !!liftHalfMmPulses;
+  const manualControls = hasLift && (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <Select hideLabel label={t('panels.machine.jog.step_size_mm')} selectClassName="w-[5.5rem]"
+        disabled={!ready || pending || measuring} options={options} value={String(stepMm)}
+        onChange={value => useMachineStore.setState({ bslLiftStepMm: Number(value) })} />
+      <ToolButton label={t('dialog.device_settings.bsl_lift_up')} icon={<ChevronUp size={16} aria-hidden />}
+        hint={`${t('dialog.device_settings.bsl_lift_up')} · ${stepHint}`} busy={pendingAction === 'up'}
+        disabled={!ready || pending || measuring} onClick={liftUp} />
+      <ToolButton label={t('dialog.device_settings.bsl_lift_down')} icon={<ChevronDown size={16} aria-hidden />}
+        hint={`${t('dialog.device_settings.bsl_lift_down')} · ${stepHint}`} busy={pendingAction === 'down'}
+        disabled={!ready || pending || measuring} onClick={liftDown} />
+    </div>
+  );
+  const positionLabel = t('dialog.device_settings.bsl_lift_position');
+  const positionHint = raisedMm === null
+    ? `${positionLabel} · ${t('dialog.device_settings.bsl_lift_not_read')}` : positionLabel;
+
   return <section className={BSL_CARD} aria-label={t('dialog.device_settings.bsl_focus')}>
-    <h3 className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_focus')}</h3>
-    {liftHalfMmPulses != null && liftHalfMmPulses !== 0 && <div className="flex flex-wrap items-center justify-center gap-2">
-      <div className="min-w-0 grow">
-        <p className="text-bb-text-muted">{t('dialog.device_settings.bsl_lift_position')}</p>
-        <p role="status" className={raisedMm === null ? 'text-bb-text-muted' : BSL_READOUT}>{pendingAction === 'up' || pendingAction === 'down' ? '…' : position}</p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
+    <div className="flex flex-wrap items-center justify-between gap-1.5">
+      <h3 className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_focus')}</h3>
+      {hasLift && <div className="flex items-center gap-2">
+        <Tooltip label={positionHint}>
+          <span role="status" aria-label={positionHint}
+            className={raisedMm === null ? 'font-mono text-bb-text-muted' : BSL_READOUT}>
+            {pendingAction === 'up' || pendingAction === 'down' ? '…' : position}
+          </span>
+        </Tooltip>
         <ToolButton label={t('dialog.device_settings.bsl_read_lift')} icon={<RefreshCw size={16} aria-hidden />}
+          tone="quiet" busy={pendingAction === 'refresh'}
           disabled={!ready || pending || measuring} onClick={() => void read()} />
-        <Select hideLabel label={t('panels.machine.jog.step_size_mm')} selectClassName="w-[5.5rem]"
-          disabled={!ready || pending || measuring} options={options} value={String(stepMm)}
-          onChange={value => useMachineStore.setState({ bslLiftStepMm: Number(value) })} />
-        <ToolButton label={t('dialog.device_settings.bsl_lift_up')} icon={<ChevronUp size={16} aria-hidden />}
-          hint={`${t('dialog.device_settings.bsl_lift_up')} · ${stepHint}`} busy={pendingAction === 'up'}
-          disabled={!ready || pending || measuring} onClick={liftUp} />
-        <ToolButton label={t('dialog.device_settings.bsl_lift_down')} icon={<ChevronDown size={16} aria-hidden />}
-          hint={`${t('dialog.device_settings.bsl_lift_down')} · ${stepHint}`} busy={pendingAction === 'down'}
-          disabled={!ready || pending || measuring} onClick={liftDown} />
-      </div>
-    </div>}
+      </div>}
+    </div>
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-    {sources.length > 0 && <BslAutofocus project={project} onBusy={setMeasuring} sources={sources} ready={ready && !pending}
-      liftRevision={liftRevision} onMoved={liftHalfMmPulses ? afterFocus : undefined} />}
+    {sources.length > 0
+      ? <BslAutofocus project={project} onBusy={setMeasuring} sources={sources} ready={ready && !pending}
+          manualControls={manualControls} liftRevision={liftRevision} onMoved={hasLift ? afterFocus : undefined} />
+      : hasLift && <div className="flex justify-center">{manualControls}</div>}
   </section>;
 }

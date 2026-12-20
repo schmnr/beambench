@@ -1,3 +1,4 @@
+import { CameraResetButton } from './CameraResetButton';
 import { ToolButton } from '../shared/ToolButton';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -18,7 +19,7 @@ import { Button } from '../shared/Button';
 import { SegmentedControl } from '../shared/SegmentedControl';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
-import { Plus, RotateCcw, Save, Trash2, Square } from '../../icons';
+import { Plus, Save, Trash2, Square } from '../../icons';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import { machineService } from '../../services/machineService';
 import { cameraService } from '../../services/cameraService';
@@ -161,7 +162,6 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
   const overlayState = useCameraStore((s) => s.overlayState);
   const solveAlignment = useCameraStore((s) => s.solveAlignment);
   const saveAlignment = useCameraStore((s) => s.saveAlignment);
-  const resetAlignment = useCameraStore((s) => s.resetAlignment);
   const projectWorkspace = useProjectStore((s) => s.project?.workspace);
   const activeProfile = useMachineStore((s) => s.profiles.find((p) => p.id === s.activeProfileId));
   const physicalBed = activeProfile?.firmware_type === 'bsl' && !activeProfile.rotary_enabled;
@@ -618,16 +618,13 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
     }
   };
 
-  const handleReset = async () => {
-    const reset = await resetAlignment();
-    if (reset) {
-      if (draftKey) alignmentDrafts.delete(draftKey);
-      setPoints(defaultPoints(frameWidth, frameHeight, workspace, points.length === 4 ? 4 : 9));
-      setPickedPointIndexes(new Set());
-      setActivePointIndex(0);
-      setDraftDirty(false);
-      setSolvedAlignment(null);
-    }
+  const handleReset = () => {
+    if (draftKey) alignmentDrafts.delete(draftKey);
+    setPoints(defaultPoints(frameWidth, frameHeight, workspace, points.length === 4 ? 4 : 9));
+    setPickedPointIndexes(new Set());
+    setActivePointIndex(0);
+    setDraftDirty(false);
+    setSolvedAlignment(null);
   };
 
   const activePoint = points[activePointIndex] ?? points[0];
@@ -1065,8 +1062,7 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
           </Button>
           <ToolButton label={t('dialog.camera_alignment.save_alignment')} icon={<Save size={16} aria-hidden />}
             disabled={!solvedAlignment} onClick={() => void handleSave()} />
-          <ToolButton label={t('dialog.camera_alignment.reset_saved')} icon={<RotateCcw size={16} aria-hidden />}
-            disabled={!alignment} onClick={() => void handleReset()} />
+          <CameraResetButton type="alignment" label={t('dialog.camera_alignment.reset_saved')} onReset={handleReset} />
         </div>
 
         {solvedAlignment && (manualAlignment ? (

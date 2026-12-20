@@ -1,5 +1,5 @@
 import { sourceDisplayName } from '../../canvas/previewSources';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Focus, Save } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
@@ -32,10 +32,11 @@ function focusTarget(project: Project | null, sources: Source[]) {
 }
 
 /** The service selects factory autofocus or the legacy saved-reference method. */
-export function BslAutofocus({ project = null, sources, ready, liftRevision = 0, onMoved, onBusy }: {
+export function BslAutofocus({ project = null, sources, ready, liftRevision = 0, onMoved, onBusy, manualControls }: {
   project?: Project | null;
   sources: Source[]; ready: boolean;
   // Called after a run that may have moved the lift, whether it succeeded or not.
+  manualControls?: ReactNode;
   liftRevision?: number;
   onMoved?(): void;
   onBusy?(busy: boolean): void;
@@ -195,12 +196,15 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
           ? <p role="alert" className="text-bb-warning-fg">{t('panels.machine.camera.focus_factory_blocked')}</p>
           : null
     )}
-    <Tooltip label={focusHint}>
-      <Button tone="tint" centered wrap disabled={!canFocus}
-        icon={<Focus size={14} aria-hidden />} onClick={() => void focus()}>
-        {focusLabel}
-      </Button>
-    </Tooltip>
+    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+      <Tooltip label={focusHint}>
+        <Button tone="tint" wrap disabled={!canFocus}
+          icon={<Focus size={16} aria-hidden />} onClick={() => void focus()}>
+          {focusLabel}
+        </Button>
+      </Tooltip>
+      {manualControls}
+    </div>
     {(pending === 'focus' || result) && <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
       {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
     </p>}

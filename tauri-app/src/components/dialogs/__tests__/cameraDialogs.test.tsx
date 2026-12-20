@@ -187,6 +187,8 @@ describe('CameraCalibrationDialog', () => {
 
     expect(screen.getByText(/Quality:/)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Reset Saved' }));
+    expect(resetCalibration).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Reset Mapping' })).getByRole('button', { name: 'Reset Mapping' }));
 
     await waitFor(() => {
       expect(resetCalibration).toHaveBeenCalled();
@@ -604,6 +606,8 @@ describe('CameraAlignmentDialog', () => {
 
     expect(screen.getByText(/Quality:/)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Reset Saved' }));
+    expect(resetAlignment).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Reset Alignment' })).getByRole('button', { name: 'Reset Alignment' }));
 
     await waitFor(() => {
       expect(resetAlignment).toHaveBeenCalled();

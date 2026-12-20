@@ -7,7 +7,8 @@ import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { drawCameraWorkArea, drawCorrectedCameraImage } from '../../canvas/cameraOverlay';
 import { fitsCameraWorkArea, useCameraWorkArea } from './cameraWorkArea';
 import { useCameraToneFilter } from './CameraToneFilter';
-import { Button } from '../shared/Button';
+import { Square, VideoCamera } from '../../icons';
+import { ToolButton } from '../shared/ToolButton';
 
 /** Widest corrected picture drawn per frame. The panel shows it smaller. */
 const CORRECTED_VIEW_MAX_WIDTH_PX = 1280;
@@ -161,25 +162,29 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
     }
   }
 
-  return <div className="relative space-y-1">
-    {tone.defs}
-    <div className="flex flex-wrap items-center justify-center gap-2">
-      <Button wrap disabled={!watching && busy} onClick={() => watching ? owner.current?.abort() : void start()}>
-        {t(watching ? 'panels.machine.camera.stop_live_view' : 'panels.machine.camera.start_live_view')}
-      </Button>
+  return <>
+    <ToolButton
+      label={t(watching ? 'panels.machine.camera.stop_live_view' : 'panels.machine.camera.start_live_view')}
+      icon={watching ? <Square size={16} aria-hidden /> : <VideoCamera size={16} aria-hidden />}
+      tone={watching ? 'tint' : undefined}
+      disabled={!watching && busy}
+      onClick={() => watching ? owner.current?.abort() : void start()}
+    />
+    <div className="relative order-last min-w-0 basis-full space-y-1" hidden={!watching && !error}>
+      {tone.defs}
       {watching && <span className="text-hint tabular-nums text-bb-text-muted">
         {fps === null ? t('panels.machine.camera.capture_stage.opening') :
           fps === 0 ? t('panels.machine.camera.waiting_live_frames') : `${fps} fps`}
       </span>}
+      {/* Kept on the page while corrected, so the webview keeps playing it. */}
+      <video ref={video} hidden={!watching} autoPlay muted playsInline style={tone.style}
+        aria-label={showCorrected ? undefined : device.display_name} aria-hidden={showCorrected || undefined}
+        className={showCorrected ? 'pointer-events-none absolute h-px w-px opacity-0'
+          : 'max-h-64 w-full rounded-bb-control bg-bb-track object-contain'} />
+      <canvas ref={corrected} hidden={!showCorrected} role="img" style={tone.style}
+        aria-label={showCorrected ? device.display_name : undefined}
+        className="max-h-64 w-full rounded-bb-control bg-bb-track object-contain" />
+      {error && <p role="alert">{error}</p>}
     </div>
-    {/* Kept on the page while corrected, so the webview keeps playing it. */}
-    <video ref={video} hidden={!watching} autoPlay muted playsInline style={tone.style}
-      aria-label={showCorrected ? undefined : device.display_name} aria-hidden={showCorrected || undefined}
-      className={showCorrected ? 'pointer-events-none absolute h-px w-px opacity-0'
-        : 'max-h-64 w-full rounded-bb-control bg-bb-track object-contain'} />
-    <canvas ref={corrected} hidden={!showCorrected} role="img" style={tone.style}
-      aria-label={showCorrected ? device.display_name : undefined}
-      className="max-h-64 w-full rounded-bb-control bg-bb-track object-contain" />
-    {error && <p role="alert">{error}</p>}
-  </div>;
+  </>;
 }

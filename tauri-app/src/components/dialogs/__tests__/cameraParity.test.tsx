@@ -79,6 +79,12 @@ function dialogNamed(name: string): HTMLElement {
   return screen.getByRole('dialog', { name });
 }
 
+async function confirmReset(name: string) {
+  await act(async () => {
+    fireEvent.click(within(dialogNamed(name)).getByRole('button', { name }));
+  });
+}
+
 /** The dimmed backdrop around a dialog: the shared frame's test id. */
 function backdropOf(testId: string): HTMLElement {
   return screen.getByTestId(`${testId}-backdrop`);
@@ -231,7 +237,9 @@ describe('Camera window parity', () => {
     const actions = setUp({ devices: [webcam], selectedCameraId: 'cam-1' });
     useProjectStore.setState({ project: makeProject() });
     await open();
-    expect(screen.getByText('Capture an image before aligning the camera.')).toBeInTheDocument();
+    expect(screen.queryByText('Capture an image before aligning the camera.')).toBeNull();
+    fireEvent.mouseEnter(button('Align Camera').parentElement!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Capture an image before aligning the camera.');
     expect(button('Align Camera')).toBeDisabled();
     click('Capture New Image');
     expect(actions.captureFrame).toHaveBeenCalledWith(useProjectStore.getState().project?.workspace);
@@ -258,12 +266,35 @@ describe('Camera window parity', () => {
     const actions = setUp({ devices: [webcam], selectedCameraId: 'cam-1', calibration });
     await open();
     click('Reset Mapping');
+    expect(actions.resetCalibration).not.toHaveBeenCalled();
+    await confirmReset('Reset Mapping');
     expect(actions.resetCalibration).toHaveBeenCalledTimes(1);
     expect(button('Reset Alignment')).toBeDisabled();
     act(() => useCameraStore.setState({ alignment: solvedAlignment }));
     expect(screen.queryByRole('button', { name: 'Reset Mapping' })).toBeNull();
     click('Reset Alignment');
+    expect(actions.resetAlignment).not.toHaveBeenCalled();
+    await confirmReset('Reset Alignment');
     expect(actions.resetAlignment).toHaveBeenCalledTimes(1);
+  });
+
+  it('defaults to Cancel, restores focus, and drops stale reset prompts', async () => {
+    const actions = setUp({ devices: [webcam], selectedCameraId: 'cam-1', alignment: solvedAlignment });
+    await open();
+    const trigger = button('Reset Alignment');
+    fireEvent.click(trigger);
+    const cancel = within(dialogNamed('Reset Alignment')).getByRole('button', { name: 'Cancel' });
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
+    expect(trigger).toHaveFocus();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Reset Alignment' })).toBeNull();
+    expect(trigger).toHaveFocus();
+    fireEvent.click(trigger);
+    act(() => useCameraStore.setState({ selectedCameraId: 'cam-2' }));
+    expect(screen.queryByRole('dialog', { name: 'Reset Alignment' })).toBeNull();
+    expect(actions.resetAlignment).not.toHaveBeenCalled();
   });
 
   it('centers icon-only camera actions with accessible names and keyboard tooltips', async () => {
@@ -400,9 +431,11 @@ describe('Camera mapping parity', () => {
     expect(button('Save Mapping')).toBeEnabled();
     actions.resetCalibration.mockResolvedValueOnce(false);
     click('Reset Saved');
+    await confirmReset('Reset Mapping');
     await waitFor(() => expect(actions.resetCalibration).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/^Quality:/)).toBeInTheDocument();
     click('Reset Saved');
+    await confirmReset('Reset Mapping');
     await waitFor(() => expect(screen.queryByText(/^Quality:/)).toBeNull());
     expect(button('Save Mapping')).toBeDisabled();
   });
@@ -1022,9 +1055,11 @@ describe('Camera alignment parity: Click points', () => {
     expect(button('Reset Saved')).toBeEnabled();
     actions.resetAlignment.mockResolvedValueOnce(false);
     click('Reset Saved');
+    await confirmReset('Reset Alignment');
     await waitFor(() => expect(actions.resetAlignment).toHaveBeenCalledTimes(1));
     expect(screen.getByText(/^Quality:/)).toBeInTheDocument();
     click('Reset Saved');
+    await confirmReset('Reset Alignment');
     await waitFor(() => expect(screen.queryByText(/^Quality:/)).toBeNull());
     expect(button('Save Alignment')).toBeDisabled();
   });

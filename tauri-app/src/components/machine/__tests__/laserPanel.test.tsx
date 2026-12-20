@@ -320,7 +320,7 @@ describe('LaserPanel', () => {
     const card = render(<BslFocusCard sources={[]} ready zAxisIndex={1} />);
     expect(screen.queryByRole('button', { name: 'Raise the lift' })).toBeNull();
     card.rerender(<BslFocusCard sources={[]} ready zAxisIndex={1} liftHalfMmPulses={-3200} />);
-    expect(screen.getByText('Not read yet')).toBeTruthy();
+    expect(screen.getByRole('status', { name: /Lift position .*Not read yet/ }).textContent).toBe('Z —');
     fireEvent.click(screen.getByRole('button', { name: 'Raise the lift' }));
     await waitFor(() => expect(machineService.stepBslLift).toHaveBeenLastCalledWith(true, 10));
     expect(await screen.findByText('Z +1.00 mm')).toBeTruthy();

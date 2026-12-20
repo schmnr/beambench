@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Obnovit překryvnou vrstvu",
         "reset_calibration": "Resetovat mapování",
         "reset_alignment": "Resetovat zarovnání",
+        "confirm_reset_alignment": "Tím se v aktuálním profilu stroje trvale odstraní uložené zarovnání této kamery.",
+        "confirm_reset_calibration": "Tím se v aktuálním profilu stroje trvale odstraní uložené mapování této kamery.",
         "calibrate_lens": "Mapování kamery",
         "align_camera": "Zarovnat fotoaparát",
         "title": "Fotoaparát",

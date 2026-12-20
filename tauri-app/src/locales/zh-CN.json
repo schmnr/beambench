@@ -4068,6 +4068,8 @@
         "refresh_overlay": "刷新叠加层",
         "reset_calibration": "重置映射",
         "reset_alignment": "重置对齐",
+        "confirm_reset_alignment": "这将永久删除当前机器配置中为此相机保存的对齐设置。",
+        "confirm_reset_calibration": "这将永久删除当前机器配置中为此相机保存的映射。",
         "calibrate_lens": "映射相机",
         "align_camera": "对齐相机",
         "title": "相机",

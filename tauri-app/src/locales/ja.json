@@ -4068,6 +4068,8 @@
         "refresh_overlay": "オーバーレイを更新",
         "reset_calibration": "マッピングをリセット",
         "reset_alignment": "アライメントをリセット",
+        "confirm_reset_alignment": "現在のマシンプロファイルに保存されているこのカメラのアライメントを完全に削除します。",
+        "confirm_reset_calibration": "現在のマシンプロファイルに保存されているこのカメラのマッピングを完全に削除します。",
         "calibrate_lens": "カメラをマッピング",
         "align_camera": "カメラの位置を調整する",
         "title": "カメラ",

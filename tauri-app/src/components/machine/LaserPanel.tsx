@@ -614,9 +614,14 @@ function LocalLaserPanel() {
       )}
     </div>
   );
+  // Job preflight uses the imported alarm level when present, including active-low.
+  // Only older profiles with an input but no alarm level use a measured comparison.
+  const door = bslProfile?.galvo;
+  const comparisonBit = door && !door.cover_check_disabled && door.cover_alarm_high == null
+    ? door.cover_input_bit : null;
   const boardPanel = (effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
     <BslBoardPanel key={activeProfileId} hasBslProfile={!!bslProfile?.galvo}
-      coverInputBit={bslProfile?.galvo?.cover_input_bit}
+      coverInputBit={comparisonBit}
       connected={bslSession && effectiveSessionState === 'ready'}
       stopCheck={bslSession && effectiveSessionState === 'ready'} />
   );
@@ -686,6 +691,15 @@ function LocalLaserPanel() {
     Object.entries(ANCHOR_TITLE_KEYS).map(([anchor, key]) => [anchor, t(key)]),
   ) as Record<AnchorPoint, string>;
 
+  // A profile without lens maps can still check a job, even when Start is unavailable.
+  const checkJobButton = bslSession && bslProfile?.galvo && project && !bslProfile.rotary_enabled &&
+    effectiveSessionState === 'ready' && (
+      <Button wrap disabled={loading || !isIdleState || isJobActive || startInFlight}
+        className="min-h-[38px]" icon={<ShieldCheck size={16} aria-hidden />} onClick={() => void checkBslJob()}>
+        {t('dialog.device_settings.bsl_check_job')}
+      </Button>
+    );
+
   const jobRegion = (
       <section className={regionClass} data-laser-region="job">
         <PlainSection galvo={isGalvo}>
@@ -698,6 +712,7 @@ function LocalLaserPanel() {
             {t('dialog.device_settings.bsl_needs_own_settings', { setup: t('dialog.device_settings.bsl_setup') })}
           </p>
         )}
+        {bslStatusOnly && checkJobButton}
         {bslStatusOnly && bslCanStop && stopButton}
         {!isJobActive && activeProfile?.galvo && project && (
           <MarkingSummary profile={activeProfile} layers={project.layers} objects={project.objects} />
@@ -750,22 +765,25 @@ function LocalLaserPanel() {
                 {t('panels.machine.laser.resume')}
               </Button>
             ) : (
-              <Button
-                data-testid="start-button"
-                tone="primary"
-                size="hero"
-                className="w-full"
-                icon={<Play size={16} weight="fill" aria-hidden />}
-                disabled={!canStart}
-                onClick={() => void handleStart()}
-              >
-                {project?.production
-                  ? startPartText(t, {
-                    number: project.production.parts_done + 1,
-                    wanted: project.production.parts_wanted,
-                  })
-                  : t('panels.machine.laser.start')}
-              </Button>
+              <div className="flex flex-wrap items-stretch gap-1.5">
+                {checkJobButton}
+                <Button
+                  data-testid="start-button"
+                  tone="primary"
+                  size="hero"
+                  className="!h-auto min-h-[38px] flex-1 !whitespace-normal"
+                  icon={<Play size={16} weight="fill" aria-hidden />}
+                  disabled={!canStart}
+                  onClick={() => void handleStart()}
+                >
+                  {project?.production
+                    ? startPartText(t, {
+                      number: project.production.parts_done + 1,
+                      wanted: project.production.parts_wanted,
+                    })
+                    : t('panels.machine.laser.start')}
+                </Button>
+              </div>
             )}
             <div className="flex flex-wrap gap-1.5" data-testid="job-buttons">
               {pauseAvailable && (
@@ -783,7 +801,6 @@ function LocalLaserPanel() {
             </div>
           </div>
         )}
-        {!bslStatusOnly && <ProductionRunBox disabled={isJobActive || startInFlight} />}
         </GalvoCard>
 
         {/* Marking on a round object that stays still: any galvo laser, no rotary. */}
@@ -810,12 +827,6 @@ function LocalLaserPanel() {
                 mirrorDistanceMm={bslProfile.galvo.mirror_distance_mm}>
                 {bslControls && <BslFramePreview projectId={project.metadata.project_id}
                   ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
-                {bslSession && effectiveSessionState === 'ready' && (
-                  <Button wrap disabled={loading || !isIdleState || isJobActive}
-                    icon={<ShieldCheck size={14} aria-hidden />} onClick={() => void checkBslJob()}>
-                    {t('dialog.device_settings.bsl_check_job')}
-                  </Button>
-                )}
               </BslLensField>
             )}
             <GalvoCard on title={t('panels.machine.laser.section_light_door')}>
@@ -1029,6 +1040,7 @@ function LocalLaserPanel() {
             />
           </div>
         )}
+        {!bslStatusOnly && <ProductionRunBox disabled={isJobActive || startInFlight} />}
         <div className="flex flex-wrap justify-center gap-1.5">
           <Button
             data-testid="optimization-settings-button"

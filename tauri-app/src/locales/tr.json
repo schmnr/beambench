@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Kaplamayı Yenile",
         "reset_calibration": "Eşlemeyi sıfırla",
         "reset_alignment": "Hizalamayı Sıfırla",
+        "confirm_reset_alignment": "Bu işlem, geçerli makine profilinde bu kamera için kaydedilen hizalamayı kalıcı olarak siler.",
+        "confirm_reset_calibration": "Bu işlem, geçerli makine profilinde bu kamera için kaydedilen eşlemeyi kalıcı olarak siler.",
         "calibrate_lens": "Kamerayı Eşle",
         "align_camera": "Kamerayı Hizala",
         "title": "Kamera",

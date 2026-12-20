@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Aggiorna sovrapposizione",
         "reset_calibration": "Ripristina mappatura",
         "reset_alignment": "Reimposta allineamento",
+        "confirm_reset_alignment": "Questa operazione elimina definitivamente l’allineamento salvato per questa fotocamera nel profilo macchina corrente.",
+        "confirm_reset_calibration": "Questa operazione elimina definitivamente la mappatura salvata per questa fotocamera nel profilo macchina corrente.",
         "calibrate_lens": "Mappa fotocamera",
         "align_camera": "Allinea la fotocamera",
         "title": "Telecamera",

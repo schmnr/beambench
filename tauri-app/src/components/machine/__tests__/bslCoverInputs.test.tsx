@@ -14,11 +14,7 @@ const record = (name: string) => fireEvent.click(button(name));
 function sample(mask: number, previous: number | null) {
   read.mockResolvedValueOnce({ input_mask: mask, previous_mask: previous });
 }
-function pair(mask: number, previous: number | null) {
-  sample(mask, previous);
-  sample(mask, mask);
-}
-function show(coverInputBit?: number) {
+function show(coverInputBit: number) {
   render(<BslInputCheck coverInputBit={coverInputBit} />);
   fireEvent.click(screen.getByText('Compare cover positions'));
 }
@@ -46,43 +42,30 @@ describe('observed cover positions', () => {
     expect(screen.getByText(matched ? /with the cover closed/ : 'The readings did not isolate the configured cover input.')).toBeTruthy();
     expect(observe.mock.calls).toEqual([['closed', bit, null], ['open', bit, 'trial'], ['reclosed', bit, 'trial']]);
     expect(read).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [0xffffffff, 0xffffff7f, 0xffffffff, 'SDK bit 7 read 1 with the cover closed and 0 with it open.'],
-    [0, 0x80000000, 0, 'SDK bit 31 read 0 with the cover closed and 1 with it open.'],
-    [0xffffffff, 0xffffffff, 0xffffffff, null],
-    [0xff, 0xfc, 0xff, null],
-    [0xff, 0x7f, 0xfe, null],
-  ] as const)('compares stable reads at %i, %i, %i', async (first, second, third, result) => {
-    pair(first, null);
-    pair(second, first);
-    pair(third, second);
-    show();
-    expect(read).not.toHaveBeenCalled();
-    expect(button(open).disabled).toBe(true);
-    record(closed);
-    await waitFor(() => expect(button(open).disabled).toBe(false));
-    record(open);
-    await waitFor(() => expect(button(reclosed).disabled).toBe(false));
-    record(reclosed);
-    expect(await screen.findByText(result ?? 'The three readings showed no single repeatable bit change.')).toBeTruthy();
-    expect(read).toHaveBeenCalledTimes(6);
     expect(button(reclosed).disabled).toBe(true);
-    // Clearing readings is not a stop or an alarm, so it is not drawn red.
     expect(button('Clear').className).not.toContain('bb-error');
     record('Clear');
     expect(button(closed).disabled).toBe(false);
     expect(button(open).disabled).toBe(true);
   });
 
-  it.each(['different consecutive masks', 'reconnected', 'lost baseline within a pair', 'read failed'])(
+  it('keeps ordinary input readings available without a door setup workflow', async () => {
+    sample(0xff, null);
+    render(<BslInputCheck />);
+    expect(screen.queryByText('Compare cover positions')).toBeNull();
+    record('Read inputs');
+    expect(await screen.findByText('0x000000ff')).toBeTruthy();
+    expect(observe).not.toHaveBeenCalled();
+  });
+
+  it.each(['reconnected', 'lost baseline', 'read failed'])(
     'discards the comparison if %s', async (reason) => {
-      pair(0xff, null);
-      sample(0x7f, reason === 'reconnected' ? null : 0xff);
-      if (reason === 'read failed') read.mockRejectedValueOnce(new Error('Board disconnected'));
-      else sample(reason === 'different consecutive masks' ? 0x7e : 0x7f, reason === 'lost baseline within a pair' ? null : 0x7f);
-      show();
+      observe.mockResolvedValueOnce({ input_mask: 0xff, previous_mask: null, comparison_id: 'trial' });
+      if (reason === 'read failed') observe.mockRejectedValueOnce(new Error('Board disconnected'));
+      else observe.mockResolvedValueOnce({
+        input_mask: 0x7f, previous_mask: reason === 'reconnected' ? null : 0x7e, comparison_id: 'trial',
+      });
+      show(7);
       record(closed);
       await waitFor(() => expect(button(open).disabled).toBe(false));
       record(open);
@@ -94,9 +77,9 @@ describe('observed cover positions', () => {
   );
 
   it('drops a partial comparison if an unlabelled read observes another level', async () => {
-    pair(0xff, null);
+    observe.mockResolvedValueOnce({ input_mask: 0xff, previous_mask: null, comparison_id: 'trial' });
     sample(0x7f, 0xff);
-    show();
+    show(7);
     record(closed);
     await waitFor(() => expect(button(open).disabled).toBe(false));
     record('Read inputs');

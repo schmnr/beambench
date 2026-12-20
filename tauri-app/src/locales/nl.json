@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Overlay vernieuwen",
         "reset_calibration": "Mapping opnieuw instellen",
         "reset_alignment": "Uitlijning opnieuw instellen",
+        "confirm_reset_alignment": "Hiermee verwijder je de opgeslagen uitlijning van deze camera voorgoed uit het huidige machineprofiel.",
+        "confirm_reset_calibration": "Hiermee verwijder je de opgeslagen mapping van deze camera voorgoed uit het huidige machineprofiel.",
         "calibrate_lens": "Camera toewijzen",
         "align_camera": "Camera uitlijnen",
         "title": "Camera",

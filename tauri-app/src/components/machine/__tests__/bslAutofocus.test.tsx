@@ -322,7 +322,9 @@ async function focusCardAtOneMm() {
   render(<BslFocusCard sources={[{ ...both[0], name: 'MOPA fiber (red)' }, both[1]]}
     ready zAxisIndex={1} liftHalfMmPulses={-3200} project={mixedJob} />);
   await waitFor(() => expect(autofocusButton()).toBeEnabled());
-  expect(autofocusButton()).toHaveClass('mx-auto', 'w-fit');
+  const controls = autofocusButton().parentElement;
+  expect(controls).toHaveClass('justify-center', 'flex-wrap');
+  expect(controls).toContainElement(screen.getByRole('button', { name: 'Raise the lift' }));
   expect(autofocusButton()).not.toHaveClass('w-full');
   fireEvent.click(autofocusButton());
   await screen.findByText('Z +1.00 mm');

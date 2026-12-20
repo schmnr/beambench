@@ -86,7 +86,7 @@ export function MarkingSummary({ layers, profile, preview, objects }: {
   return (
     <div className={'min-w-0 rounded-bb-control bg-bb-track px-2.5 py-1.5 text-label' + (preview ? ' mx-3 mb-2' : '')}
       data-testid="marking-summary">
-      <details className="group" open={rows.length === 1}>
+      <details className="group" open={!!preview && rows.length === 1}>
         <summary className="flex cursor-pointer list-none items-start gap-1.5 break-words font-medium text-bb-text-soft hover:text-bb-text [&::-webkit-details-marker]:hidden">
           <ChevronRight size={12} aria-hidden className="mt-0.5 shrink-0 text-bb-text-muted transition-transform motion-reduce:transition-none group-open:rotate-90" />
           <span className="min-w-0">

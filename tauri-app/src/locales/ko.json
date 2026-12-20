@@ -4068,6 +4068,8 @@
         "refresh_overlay": "오버레이 새로 고침",
         "reset_calibration": "매핑 재설정",
         "reset_alignment": "정렬 재설정",
+        "confirm_reset_alignment": "현재 장비 프로필에 저장된 이 카메라의 정렬 정보를 영구적으로 삭제합니다.",
+        "confirm_reset_calibration": "현재 장비 프로필에 저장된 이 카메라의 매핑 정보를 영구적으로 삭제합니다.",
         "calibrate_lens": "카메라 매핑",
         "align_camera": "카메라 정렬",
         "title": "카메라",

@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Osveži prekrivanje",
         "reset_calibration": "Ponastavi preslikavo",
         "reset_alignment": "Ponastavi poravnavo",
+        "confirm_reset_alignment": "S tem boste trajno odstranili shranjeno poravnavo te kamere iz trenutnega profila stroja.",
+        "confirm_reset_calibration": "S tem boste trajno odstranili shranjeno preslikavo te kamere iz trenutnega profila stroja.",
         "calibrate_lens": "Preslikaj kamero",
         "align_camera": "Poravnaj kamero",
         "title": "Kamera",

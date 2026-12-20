@@ -4068,6 +4068,8 @@
         "refresh_overlay": "Overlay aktualisieren",
         "reset_calibration": "Abbildung zurücksetzen",
         "reset_alignment": "Ausrichtung zurücksetzen",
+        "confirm_reset_alignment": "Dadurch wird die gespeicherte Ausrichtung dieser Kamera im aktuellen Maschinenprofil dauerhaft gelöscht.",
+        "confirm_reset_calibration": "Dadurch wird die gespeicherte Abbildung dieser Kamera im aktuellen Maschinenprofil dauerhaft gelöscht.",
         "calibrate_lens": "Kamera abbilden",
         "align_camera": "Kamera ausrichten",
         "title": "Kamera",

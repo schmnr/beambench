@@ -1,5 +1,6 @@
+import { CameraResetButton } from './CameraResetButton';
 import { ToolButton } from '../shared/ToolButton';
-import { Plus, RotateCcw, Save, Trash2 } from '../../icons';
+import { Plus, Save, Trash2 } from '../../icons';
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -33,7 +34,6 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
   const calibration = useCameraStore((s) => s.calibration);
   const solveCalibration = useCameraStore((s) => s.solveCalibration);
   const saveCalibration = useCameraStore((s) => s.saveCalibration);
-  const resetCalibration = useCameraStore((s) => s.resetCalibration);
 
   const [points, setPoints] = useState<CalibrationPoint[]>(DEFAULT_POINTS);
   const [solvedCalibration, setSolvedCalibration] = useState<CameraCalibration | null>(calibration);
@@ -92,11 +92,8 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
     }
   };
 
-  const handleReset = async () => {
-    const reset = await resetCalibration();
-    if (reset) {
-      setSolvedCalibration(null);
-    }
+  const handleReset = () => {
+    setSolvedCalibration(null);
   };
 
   // Escape never closed this dialog, so the frame keeps it that way.
@@ -157,8 +154,7 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
           </Button>
           <ToolButton label={t('dialog.camera_calibration.save_calibration')} icon={<Save size={16} aria-hidden />}
             disabled={!solvedCalibration} onClick={() => void handleSave()} />
-          <ToolButton label={t('dialog.camera_calibration.reset_saved')} icon={<RotateCcw size={16} aria-hidden />}
-            disabled={!calibration} onClick={() => void handleReset()} />
+          <CameraResetButton type="calibration" label={t('dialog.camera_calibration.reset_saved')} onReset={handleReset} />
         </div>
 
         {solvedCalibration && (

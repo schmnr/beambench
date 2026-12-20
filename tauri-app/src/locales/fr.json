@@ -4067,6 +4067,8 @@
         "advanced_actions": "Actions avancées de la caméra",
         "reset_calibration": "Réinitialiser le mappage",
         "reset_alignment": "Réinitialiser l'alignement",
+        "confirm_reset_alignment": "Cette action supprime définitivement l’alignement enregistré pour cette caméra dans le profil de machine actuel.",
+        "confirm_reset_calibration": "Cette action supprime définitivement le mappage enregistré pour cette caméra dans le profil de machine actuel.",
         "calibrate_lens": "Mapper la caméra",
         "align_camera": "Aligner la caméra",
         "title": "Caméra",
