@@ -5328,8 +5328,7 @@ fn dispatch_locked_jog(
                 };
                 // With homing disabled the controller's power-on zero can be
                 // anywhere on the bed. Enforce the smaller travel in work space.
-                let use_machine = session.machine_position_valid()
-                    && (settings.get(22) != Some(0.0) || !session.work_position_valid());
+                let use_machine = session.machine_position_valid() && settings.get(22) != Some(0.0);
                 let work = if session.work_position_valid() {
                     status.work_position
                 } else {
@@ -5339,7 +5338,7 @@ fn dispatch_locked_jog(
                 // A fresh report can reduce the remaining travel, never extend
                 // it. Reaching zero must not start another bed's worth of travel.
                 let mut limit =
-                    |axis: usize, requested: f64, work: f64, bed, position: f64, travel| {
+                    |axis: usize, requested: f64, work: f64, bed: f64, position: f64, travel| {
                         let left = &mut remaining[axis];
                         if requested == 0.0 || requested.signum() != left.signum() {
                             *left = 0.0;
@@ -5352,28 +5351,41 @@ fn dispatch_locked_jog(
                         } else {
                             machine_sides[axis]
                         };
-                        // A work origin may sit in the middle of a homed bed.
-                        // With known machine travel, bound the profile and the
-                        // controller in the same coordinates. An offset must not
-                        // turn work zero into a second endstop.
+                        // Work zero can be inside the travel. Use the machine
+                        // position even when the controller omits $130/$131.
                         let travel = positive_finite(travel);
-                        let (coordinate, negative) = if use_machine && travel.is_some() {
-                            let high_end = position.abs() <= JOG_ZERO_MM
-                                && travel.is_some_and(|size| (work - size).abs() <= JOG_ZERO_MM);
-                            (position, machine_sides[axis].unwrap_or(high_end))
+                        let at_machine_zero = position.abs() <= JOG_ZERO_MM;
+                        let offset = work - position;
+                        let high_end = at_machine_zero
+                            && ((offset - bed).abs() <= JOG_ZERO_MM
+                                || travel.is_some_and(|size| (offset - size).abs() <= JOG_ZERO_MM));
+                        let known_side = machine_sides[axis];
+                        let machine_bound = use_machine
+                            && (!at_machine_zero
+                                || high_end
+                                || known_side.is_some()
+                                || travel.is_some());
+                        let (coordinate, negative) = if machine_bound {
+                            (position, known_side.unwrap_or(high_end))
                         } else {
-                            // Without homing, zero can be the power-on position.
-                            // A fresh press may leave it in the positive direction.
-                            // The remaining budget still stops a held press at zero.
-                            let power_on_zero = settings.get(22) == Some(0.0)
-                                && !continuing
-                                && work.abs() <= JOG_ZERO_MM
-                                && requested > 0.;
-                            (work, !power_on_zero && work_side.unwrap_or(false))
+                            // With only work coordinates or homing disabled,
+                            // crossing zero requires a fresh press. Never extend
+                            // the current press's remaining travel.
+                            let cross_zero =
+                                !continuing && work.abs() <= JOG_ZERO_MM && requested > 0.;
+                            (work, !cross_zero && work_side.unwrap_or(false))
                         };
                         let mut room = continuous_jog_travel(coordinate, bed, *left, negative);
                         if let Some(size) = travel {
                             room = continuous_jog_travel(coordinate, size, room, negative);
+                        }
+                        // An offset can put a configured work edge closer than
+                        // the machine edge. Respect both in the outward direction.
+                        if machine_bound
+                            && work.abs() > JOG_ZERO_MM
+                            && work.signum() == requested.signum()
+                        {
+                            room = continuous_jog_travel(work, bed, room, work < 0.);
                         }
                         let step = requested.abs().min(room.abs()).copysign(requested);
                         // GRBL receives three decimal places in millimetres.
@@ -5551,14 +5563,14 @@ fn dispatch_locked_jog(
     Ok(step_token)
 }
 
+const JOG_ZERO_MM: f64 = 0.001;
+
 /// Limit a press-and-hold jog to the travel left inside the bed.
 ///
 /// GRBL machines use either 0..size coordinates or, with the standard homing
 /// convention, -size..0. Work offsets can put the position outside both; then
 /// the frame of reference is unknown and one press never travels more than the
 /// bed size. Controller soft limits remain the final guard.
-const JOG_ZERO_MM: f64 = 0.001;
-
 fn continuous_jog_travel(position: f64, size: f64, requested: f64, negative_at_zero: bool) -> f64 {
     let negative = if position.abs() <= JOG_ZERO_MM {
         negative_at_zero
@@ -15814,57 +15826,110 @@ pub(crate) mod tests {
 
     #[test]
     fn held_dial_crosses_an_interior_work_zero_without_extending_machine_travel() {
-        for (start, end) in [
+        for travel in [None, Some("$131=300")] {
+            for (start, end) in [
+                (
+                    "<Idle|MPos:0,-52,0|WCO:0,-50,0>",
+                    "<Idle|MPos:0,-50,0|WCO:0,-50,0>",
+                ),
+                (
+                    "<Idle|MPos:0,98,0|WCO:0,100,0>",
+                    "<Idle|MPos:0,100,0|WCO:0,100,0>",
+                ),
+            ] {
+                let (ctx, transport) =
+                    ready_grbl_context_with_status(MachineProfile::default(), start);
+                transport
+                    .lock()
+                    .unwrap()
+                    .rx
+                    .extend(std::iter::once("$22=1").chain(travel).map(String::from));
+                let first = held_jog_step(&ctx, held_up(), None).unwrap();
+                transport
+                    .lock()
+                    .unwrap()
+                    .rx
+                    .extend(["ok", end].map(String::from));
+                held_jog_step(&ctx, held_up(), Some(first)).unwrap();
+                assert_eq!(
+                    sent_lines(&transport),
+                    vec!["$J=G21G91X0.000Y2.000F1000"; 2]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn work_zero_requires_a_new_press_when_only_relative_travel_is_known() {
+        for (setting, start, end) in [
             (
-                "<Idle|MPos:0,-52,0|WCO:0,-50,0>",
-                "<Idle|MPos:0,-50,0|WCO:0,-50,0>",
+                "$22=0",
+                "<Idle|MPos:0,-2,0|WCO:0,0,0>",
+                "<Idle|MPos:0,0,0|WCO:0,0,0>",
             ),
-            (
-                "<Idle|MPos:0,98,0|WCO:0,100,0>",
-                "<Idle|MPos:0,100,0|WCO:0,100,0>",
-            ),
+            ("$22=0", "<Idle|MPos:0,-2,0>", "<Idle|MPos:0,0,0>"),
+            ("$22=1", "<Idle|WPos:0,-2,0>", "<Idle|WPos:0,0,0>"),
         ] {
             let (ctx, transport) = ready_grbl_context_with_status(MachineProfile::default(), start);
             transport
                 .lock()
                 .unwrap()
                 .rx
-                .extend(["$22=1", "$131=300"].map(String::from));
+                .extend([setting, "$131=300"].map(String::from));
             let first = held_jog_step(&ctx, held_up(), None).unwrap();
             transport
                 .lock()
                 .unwrap()
                 .rx
                 .extend(["ok", end].map(String::from));
-            held_jog_step(&ctx, held_up(), Some(first)).unwrap();
-            assert_eq!(
-                sent_lines(&transport),
-                vec!["$J=G21G91X0.000Y2.000F1000"; 2]
-            );
+            assert!(held_jog_step(&ctx, held_up(), Some(first)).is_err());
+            assert_eq!(sent_lines(&transport).len(), 1);
+            held_jog_step(&ctx, held_up(), None).unwrap();
+            assert_eq!(sent_lines(&transport).len(), 2);
         }
     }
 
     #[test]
-    fn unhomed_zero_requires_a_new_press_to_cross() {
+    fn resetting_a_work_offset_at_stationary_zero_does_not_latch_the_old_work_side() {
         let (ctx, transport) = ready_grbl_context_with_status(
             MachineProfile::default(),
-            "<Idle|MPos:0,-2,0|WCO:0,0,0>",
+            "<Idle|MPos:0,0,0|WCO:0,50,0>",
         );
         transport
             .lock()
             .unwrap()
             .rx
-            .extend(["$22=0", "$131=300"].map(String::from));
-        let first = held_jog_step(&ctx, held_up(), None).unwrap();
-        transport
-            .lock()
-            .unwrap()
-            .rx
-            .extend(["ok", "<Idle|MPos:0,0,0|WCO:0,0,0>"].map(String::from));
-        assert!(held_jog_step(&ctx, held_up(), Some(first)).is_err());
-        assert_eq!(sent_lines(&transport).len(), 1);
+            .extend(["$22=1", "<Idle|MPos:0,0,0|WCO:0,0,0>"].map(String::from));
         held_jog_step(&ctx, held_up(), None).unwrap();
-        assert_eq!(sent_lines(&transport).len(), 2);
+        assert_eq!(sent_lines(&transport), vec!["$J=G21G91X0.000Y2.000F1000"]);
+    }
+
+    #[test]
+    fn held_dial_honors_the_profile_end_even_when_controller_travel_differs() {
+        for (position, expected) in [
+            ("<Idle|MPos:0,0,0|WCO:0,-300,0>", None),
+            ("<Idle|MPos:0,-0.0004,0|WCO:0,-300,0>", None),
+            (
+                "<Idle|MPos:0,100,0|WCO:0,-199,0>",
+                Some("$J=G21G91X0.000Y1.000F1000"),
+            ),
+        ] {
+            let (ctx, transport) = ready_grbl_context_with_status(
+                MachineProfile {
+                    bed_height_mm: 300.,
+                    ..Default::default()
+                },
+                position,
+            );
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend(["$22=1", "$131=305"].map(String::from));
+            let result = held_jog_step(&ctx, held_up(), None);
+            assert_eq!(result.is_ok(), expected.is_some());
+            assert_eq!(sent_lines(&transport).last().map(String::as_str), expected);
+        }
     }
 
     #[test]
