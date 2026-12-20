@@ -72,16 +72,19 @@ function BrandHalf({ className, name, mark, clips, price, visitLabel, onVisit }:
   const [still] = useState(prefersReducedMotion);
   const clip = clips[index];
   const holdMs = clipHoldMs(clip.durationMs);
+  // The translated clip arrays are rebuilt on each render. Keep the timer
+  // tied to the transition so it stays in sync with the progress bar.
+  const nextIndex = (index + 1) % clips.length;
+  const nextPreview = clips[nextIndex].preview;
 
   useEffect(() => {
     // With reduced motion the posters stay put; the bars still pick a clip.
-    if (still || clips.length < 2) return;
-    const next = clips[(index + 1) % clips.length];
+    if (still || nextIndex === index) return;
     // Fetch the next preview ahead of time so the change does not show a blank.
-    new Image().src = next.preview;
-    const timer = window.setTimeout(() => setIndex((index + 1) % clips.length), holdMs);
+    new Image().src = nextPreview;
+    const timer = window.setTimeout(() => setIndex(nextIndex), holdMs);
     return () => window.clearTimeout(timer);
-  }, [clips, holdMs, index, still]);
+  }, [holdMs, index, nextIndex, nextPreview, still]);
 
   return (
     <section className={`welcome-half ${className}`} aria-label={name}>

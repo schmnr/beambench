@@ -109,6 +109,17 @@ describe('WelcomeDialog', () => {
       expect(document.body.querySelector('.welcome-cg .welcome-media img')!.getAttribute('src')).toContain('stacklab');
     });
 
+    it('keeps both preview timers on schedule across startup re-renders', () => {
+      const { rerender } = render(<WelcomeDialog />);
+      act(() => { vi.advanceTimersByTime(10_000); });
+      rerender(<WelcomeDialog />);
+      act(() => { vi.advanceTimersByTime(458); });
+      expect(titles()).toEqual(['DecoFill', 'Every design for $5 a month']);
+      rerender(<WelcomeDialog />);
+      act(() => { vi.advanceTimersByTime(498); });
+      expect(titles()).toEqual(['StackLab', 'Every design for $5 a month']);
+    });
+
     it('returns to the first clip after the last', () => {
       render(<WelcomeDialog />);
       act(() => { vi.advanceTimersByTime(10458); });

@@ -5,6 +5,7 @@
 - Redesign the startup screen. It now says plainly that Craftgineer and
   PrintCutCarve pay for Beam Bench, plays a larger preview of each site, and
   shows DecoFill, StackLab and ReliefMaker among the Craftgineer tools.
+  Previews stay in sync with their progress bars while the app loads.
   **Connect an account** opens the Library, where a paid Craftgineer or
   PrintCutCarve membership turns the screen off, and **Start working** closes
   it.
