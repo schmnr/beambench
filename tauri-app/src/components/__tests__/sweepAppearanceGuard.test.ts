@@ -101,8 +101,6 @@ const ALLOWED: Record<string, string[]> = {
   ],
   // From the Run mode guard: Frame is disabled until User Origin is set; the disabled control keeps its native title.
   'LaserPanel.tsx': ["title={ positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title') }"],
-  // From the Run mode guard: only set while the button is disabled (no saved focus position); it explains itself through it.
-  'BslAutofocus.tsx': ["title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}"],
   'SubLayerStack.tsx': [
     // Add sub-layer is disabled at 11 entries; a disabled button gets no mouse events, so
     // the shared Tooltip cannot show and the native title says why (both layouts).

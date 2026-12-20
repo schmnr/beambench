@@ -4017,6 +4017,7 @@
         "focus_imported": "Importerat fokusavstånd · {distance} mm",
         "focus_saved_height": "{source} · sparat höjdmått från kameran {height} mm",
         "focus_compare": "Om skillnaden är stor ska du kontrollera fokus i den medföljande programvaran innan du använder autofokus.",
+        "focus_mixed": "Jobbet använder båda källorna. Fokus justeras inte på nytt när källan byts under jobbet.",
         "focus_prepare": "Speglarna centreras före autofokus och innan fokusläget sparas.",
         "center_help": "När du har stoppat ett jobb ska du centrera speglarna innan du justerar fokus.",
         "center_ack": "Styrenheten har bekräftat rörelsen. Kontrollera punkterna innan du justerar fokus.",

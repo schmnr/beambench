@@ -587,6 +587,17 @@ The imported distance alone cannot establish both sources’ camera positions.
    position based only on dot overlap, check it with the supplied software
    before using it again. Existing positions are retained.
 
+The Focus card has one **Autofocus** button. When the enabled artwork uses
+one source, the button names it and recalls its saved height. An entry with
+no source set uses the first source in the laser profile. The same default
+applies before you add artwork. A missing save keeps the button disabled
+for that source.
+
+For a mixed job, **Autofocus** uses the red fiber height even if the blue
+diode runs first. Switching sources during a job does not trigger autofocus.
+If your material needs a different height for each source, run one source
+at a time and refocus between runs.
+
 Autofocus checks the camera reading twice before moving the lift and checks
 each correction with a fresh picture. If the camera cannot distinguish the
 spot, check that it falls on the material. Glare or a blue surface can hide it.

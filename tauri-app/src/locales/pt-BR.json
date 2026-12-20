@@ -4017,6 +4017,7 @@
         "focus_imported": "Distância de foco importada · {distance} mm",
         "focus_saved_height": "{source} · altura salva medida pela câmera {height} mm",
         "focus_compare": "Se a diferença for grande, verifique o foco no software fornecido antes de usar o foco automático.",
+        "focus_mixed": "Este trabalho usa as duas fontes. A troca de fonte durante o trabalho não reajusta o foco.",
         "focus_prepare": "Os espelhos são centralizados antes do foco automático e ao salvar a posição.",
         "center_help": "Após interromper um trabalho, centralize os espelhos antes de ajustar o foco.",
         "center_ack": "O controlador confirmou o movimento. Confira os pontos antes de ajustar o foco.",

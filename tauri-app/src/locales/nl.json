@@ -4017,6 +4017,7 @@
         "focus_imported": "Geïmporteerde scherpstelafstand · {distance} mm",
         "focus_saved_height": "{source} · opgeslagen hoogtemeting van de camera {height} mm",
         "focus_compare": "Controleer bij een groot verschil de scherpstelling in de meegeleverde software voordat je autofocus gebruikt.",
+        "focus_mixed": "Deze taak gebruikt beide bronnen. Bij een bronwissel tijdens de taak wordt niet opnieuw scherpgesteld.",
         "focus_prepare": "De spiegels worden voor autofocus en voor het opslaan van de focuspositie gecentreerd.",
         "center_help": "Centreer na het stoppen van een taak de spiegels voordat je de focus instelt.",
         "center_ack": "De controller heeft de beweging bevestigd. Controleer de stippen voordat je scherpstelt.",

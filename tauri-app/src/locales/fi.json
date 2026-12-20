@@ -4017,6 +4017,7 @@
         "focus_imported": "Tuotu tarkennusetäisyys · {distance} mm",
         "focus_saved_height": "{source} · kameran mittaama tallennettu korkeus {height} mm",
         "focus_compare": "Jos ero on suuri, tarkista tarkennus laitteen mukana toimitetulla ohjelmistolla ennen automaattitarkennusta.",
+        "focus_mixed": "Työ käyttää molempia lähteitä. Lähteen vaihtuessa työn aikana tarkennusta ei tehdä uudelleen.",
         "focus_prepare": "Peilit keskitetään ennen automaattitarkennusta ja tarkennusasennon tallennusta.",
         "center_help": "Kun olet pysäyttänyt työn, keskitä peilit ennen tarkennusta.",
         "center_ack": "Ohjain vahvisti liikkeen. Tarkista pisteet ennen tarkennusta.",

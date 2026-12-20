@@ -4242,6 +4242,7 @@
         "focus_imported": "Imported focus distance · {distance} mm",
         "focus_saved_height": "{source} · saved camera height {height} mm",
         "focus_compare": "If you see a large difference, verify focus in the supplied software before using autofocus.",
+        "focus_mixed": "This job uses both sources. Changing sources during the job won’t refocus the lift.",
         "focus_prepare": "Autofocus and Save focus position center the mirrors first. The camera measures the blue spot. The dots can be apart.",
         "center_help": "After stopping a job, center the mirrors before adjusting focus.",
         "center_ack": "Controller acknowledged the move. Check the dots before focusing.",

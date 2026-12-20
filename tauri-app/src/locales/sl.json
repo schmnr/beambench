@@ -4017,6 +4017,7 @@
         "focus_imported": "Uvožena razdalja ostrenja · {distance} mm",
         "focus_saved_height": "{source} · shranjena meritev višine s kamero {height} mm",
         "focus_compare": "Če je razlika velika, pred samodejnim ostrenjem preverite izostritev v priloženi programski opremi.",
+        "focus_mixed": "Opravilo uporablja oba vira. Ob menjavi vira med opravilom se ostrenje ne ponovi.",
         "focus_prepare": "Pred samodejnim ostrenjem in shranjevanjem položaja se ogledala poravnajo na sredino.",
         "center_help": "Po ustavitvi opravila pred ostrenjem centrirajte zrcala.",
         "center_ack": "Krmilnik je potrdil premik. Pred ostrenjem preverite piki.",

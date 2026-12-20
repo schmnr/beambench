@@ -4017,6 +4017,7 @@
         "focus_imported": "Importált fókusztávolság · {distance} mm",
         "focus_saved_height": "{source} · a kamera által mért mentett magasság {height} mm",
         "focus_compare": "Nagy eltérés esetén az automatikus fókuszálás előtt ellenőrizze a fókuszt a mellékelt szoftverben.",
+        "focus_mixed": "A feladat mindkét forrást használja. A feladat közbeni forrásváltáskor nincs újrafókuszálás.",
         "focus_prepare": "Az automatikus fókuszálás és a pozíció mentése előtt a tükrök középre állnak.",
         "center_help": "A munka leállítása után állítsa középre a tükröket a fókusz beállítása előtt.",
         "center_ack": "A vezérlő visszaigazolta a mozgást. Fókuszálás előtt ellenőrizze a pontokat.",

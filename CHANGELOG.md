@@ -4,6 +4,9 @@
 
 - Require a fresh preview after switching presets or profiles, even if an
   earlier preview finishes late.
+- Use one G3 **Autofocus** button. It follows the source used by the
+  enabled artwork and uses the red fiber height when a job uses both
+  sources.
 - Import the G3 focus distance with its height table during galvo setup.
   The Focus card compares it with saved camera heights and warns about
   large differences before you use autofocus.

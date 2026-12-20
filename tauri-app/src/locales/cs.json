@@ -4017,6 +4017,7 @@
         "focus_imported": "Importovaná zaostřovací vzdálenost · {distance} mm",
         "focus_saved_height": "{source} · uložená výška podle kamery {height} mm",
         "focus_compare": "Při velkém rozdílu ověřte před automatickým ostřením zaostření v dodaném softwaru.",
+        "focus_mixed": "Úloha používá oba zdroje. Při změně zdroje během úlohy se znovu nezaostří.",
         "focus_prepare": "Před automatickým ostřením a uložením polohy se zrcátka automaticky vystředí.",
         "center_help": "Po zastavení úlohy před ostřením vycentrujte zrcátka.",
         "center_ack": "Řídicí jednotka potvrdila pohyb. Před ostřením zkontrolujte body.",

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronUp, RefreshCw } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
+import type { GalvoProfileSource } from '../../types/machine';
+import type { Project } from '../../types/project';
 import { machineService } from '../../services/machineService';
 import { Button } from '../shared/Button';
 import { Tooltip } from '../shared/Tooltip';
@@ -13,8 +15,9 @@ import { BSL_CARD, BSL_CARD_TITLE, BSL_READOUT } from './bslUi';
  * counter turned into millimetres with the profile's measured lift step, and
  * it is only read when asked: on a click, after a lift step or after autofocus.
  */
-export function BslFocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses, canCenter }: {
-  sources: { id: string; name?: string }[]; ready: boolean;
+export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPulses, canCenter }: {
+  project?: Project | null;
+  sources: GalvoProfileSource[]; ready: boolean;
   canCenter?: boolean;
   zAxisIndex: number; liftHalfMmPulses?: number | null;
 }) {
@@ -74,7 +77,7 @@ export function BslFocusCard({ sources, ready, zAxisIndex, liftHalfMmPulses, can
       {t('dialog.device_settings.bsl_lift_step', { step: (0.5).toLocaleString(i18n.language) })}
     </p>}
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-    <BslAutofocus onBusy={setMeasuring} canCenter={canCenter} sources={sources} ready={ready && !pending}
-      onMoved={liftHalfMmPulses ? () => void read() : undefined} />
+    {sources.length > 0 && <BslAutofocus project={project} onBusy={setMeasuring} canCenter={canCenter} sources={sources} ready={ready && !pending}
+      onMoved={liftHalfMmPulses ? () => void read() : undefined} />}
   </section>;
 }

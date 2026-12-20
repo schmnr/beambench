@@ -4017,6 +4017,7 @@
         "focus_imported": "Importierter Fokusabstand · {distance} mm",
         "focus_saved_height": "{source} · gespeicherte Kameramessung {height} mm",
         "focus_compare": "Prüfe bei großer Abweichung vor dem Autofokus den Fokus in der mitgelieferten Software.",
+        "focus_mixed": "Dieser Auftrag verwendet beide Quellen. Beim Quellenwechsel im Auftrag wird nicht erneut fokussiert.",
         "focus_prepare": "Vor dem Autofokus und dem Speichern der Fokusposition werden die Spiegel automatisch zentriert.",
         "center_help": "Nach einem Auftragsstopp die Spiegel vor dem Fokussieren zentrieren.",
         "center_ack": "Die Steuerung hat die Bewegung bestätigt. Prüfe vor dem Fokussieren die Punkte.",

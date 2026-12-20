@@ -4017,6 +4017,7 @@
         "focus_imported": "Distancia de enfoque importada · {distance} mm",
         "focus_saved_height": "{source} · altura guardada según la cámara {height} mm",
         "focus_compare": "Si la diferencia es grande, verifica el enfoque en el software suministrado antes de usar el enfoque automático.",
+        "focus_mixed": "Este trabajo usa ambas fuentes. No se volverá a enfocar al cambiar de fuente durante el trabajo.",
         "focus_prepare": "Los espejos se centran antes del enfoque automático y al guardar la posición.",
         "center_help": "Después de detener un trabajo, centra los espejos antes de ajustar el enfoque.",
         "center_ack": "El controlador confirmó el movimiento. Revisa los puntos antes de enfocar.",

@@ -800,7 +800,7 @@ function LocalLaserPanel() {
             {bslControls && focus.method === 'saved_camera_height' && (
               <BslFocusCard key={`focus-${bslProfile.id}-${bslProfile.selected_camera_id ?? ''}-${stopCount}`}
                 canCenter={focus.preparation === 'center_mirrors'}
-                sources={bslProfile.galvo.sources}
+                project={project} sources={bslProfile.galvo.sources}
                 ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
                 zAxisIndex={focus.lift.axis}
                 liftHalfMmPulses={focus.lift.halfMmPulses} />

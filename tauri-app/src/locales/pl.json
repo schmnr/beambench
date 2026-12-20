@@ -4017,6 +4017,7 @@
         "focus_imported": "Zaimportowana odległość ogniskowania · {distance} mm",
         "focus_saved_height": "{source} · zapisana wysokość zmierzona przez kamerę {height} mm",
         "focus_compare": "Jeśli różnica jest duża, przed automatycznym ustawieniem ostrości sprawdź ostrość w dołączonym oprogramowaniu.",
+        "focus_mixed": "Zadanie używa obu źródeł. Zmiana źródła w trakcie zadania nie powoduje ponownego ustawienia ostrości.",
         "focus_prepare": "Lustra są centrowane przed automatycznym ustawianiem ostrości i zapisem pozycji.",
         "center_help": "Po zatrzymaniu zadania wyśrodkuj lustra przed regulacją ostrości.",
         "center_ack": "Sterownik potwierdził ruch. Przed regulacją ostrości sprawdź punkty.",

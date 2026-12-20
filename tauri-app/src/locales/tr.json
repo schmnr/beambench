@@ -4017,6 +4017,7 @@
         "focus_imported": "İçe aktarılan odak mesafesi · {distance} mm",
         "focus_saved_height": "{source} · kamerayla ölçülen kayıtlı yükseklik {height} mm",
         "focus_compare": "Fark büyükse otomatik odaklamayı kullanmadan önce verilen yazılımda odağı kontrol edin.",
+        "focus_mixed": "Bu iş her iki kaynağı da kullanıyor. İş sırasında kaynak değiştiğinde yeniden odaklama yapılmaz.",
         "focus_prepare": "Otomatik odaklama ve odak konumunu kaydetme öncesinde aynalar ortalanır.",
         "center_help": "Bir işi durdurduktan sonra odağı ayarlamadan önce aynaları ortalayın.",
         "center_ack": "Denetleyici hareketi onayladı. Odaklamadan önce noktaları kontrol edin.",

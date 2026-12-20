@@ -1,21 +1,42 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Crosshair, Focus, Save } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
-import type { BslFocusReference } from '../../types/machine';
+import type { BslFocusReference, GalvoProfileSource as Source } from '../../types/machine';
+import type { Project } from '../../types/project';
+import { markingRows } from '../../utils/marking';
 import { focusCalibration } from './focusCapabilities';
 import { Button } from '../shared/Button';
 import { BSL_SUMMARY, BSL_SUMMARY_CARET, withFocusCamera } from './bslUi';
 
-type Result = { text: string; failed: boolean } | null;
+type Result = { text: string; failed: boolean; sourceId?: string } | null;
+
+const name = (source: Source) => source.name || source.id;
+
+// Use the same output entries as the marking summary. An omitted source
+// inherits the first profile source, but an unrecognized ID never does.
+function focusTarget(project: Project | null, sources: Source[]) {
+  const used = new Set(project?.objects.filter(o => o.visible !== false).map(o => o.layer_id));
+  const rows = markingRows(project?.layers ?? [], undefined, used);
+  const ids = new Set(rows
+    .filter(({ layer, entry }) => layer.entries[0]?.operation !== 'tool' && entry.operation !== 'tool')
+    .map(({ entry }) => entry.galvo?.source_id ?? sources[0]?.id));
+  if (!ids.size) return { target: sources[0], mixed: false };
+  const active = sources.filter(source => ids.has(source.id));
+  // Mixed G3 jobs use one lift height, regardless of pass or profile order.
+  const mixed = ids.size > 1;
+  const target = mixed ? active.find(source => source.kind === 'fiber') : active[0];
+  return { target: active.length === ids.size ? target : undefined, mixed };
+}
 
 /**
  * Autofocus, and saving the position it returns to. Autofocus brings the lift
  * back to where the focus spot was when the source's position was saved.
  */
-export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = false }: {
-  sources: { id: string; name?: string }[]; ready: boolean;
+export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, canCenter = false }: {
+  project?: Project | null;
+  sources: Source[]; ready: boolean;
   // Called after a run that may have moved the lift, whether it succeeded or not.
   onMoved?(): void;
   onBusy?(busy: boolean): void;
@@ -23,7 +44,7 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
 }) {
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState<'focus' | 'save' | 'center' | 'confirm' | null>(null);
-  const [result, setResult] = useState<Result>(null);
+  const [lastResult, setResult] = useState<Result>(null);
   const [saveResult, setSaveResult] = useState<Result>(null);
   const [referenceError, setReferenceError] = useState('');
   // Keep automatic movement unavailable until the selected source is known.
@@ -55,11 +76,14 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
     return () => { current = false; };
   }, [ready]);
 
-  const name = (source: { id: string; name?: string }) => source.name || source.id;
+  const { target, mixed } = useMemo(() => focusTarget(project, sources), [project, sources]);
+  const result = lastResult?.sourceId && lastResult.sourceId !== target?.id ? null : lastResult;
   const saved = (id: string) => focusCalibration(reference, id) === 'ready';
 
   const needsConfirmation = reference?.confirm_controller;
   const blocked = !!needsConfirmation || !!reference?.controller_mismatch;
+  const canFocus = ready && !pending && !blocked && reference?.height_table && target && saved(target.id);
+  const focusLabel = t('panels.machine.camera.autofocus');
 
   async function confirmController() {
     if (!ready || pending || !needsConfirmation) return;
@@ -96,8 +120,9 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
     }
   }
 
-  async function focus(source: { id: string; name?: string }) {
-    if (!ready || pending || blocked || !saved(source.id)) return;
+  async function focus() {
+    if (!canFocus || !target) return;
+    const source = target;
     onBusy?.(true);
     setPending('focus');
     setSaveResult(null);
@@ -107,6 +132,7 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
       const error = Math.abs(report.residual_mm).toLocaleString(i18n.language, { maximumFractionDigits: 2 });
       const reference = t('panels.machine.camera.focus_reference_result', { source: name(source), error });
       setResult({
+        sourceId: source.id,
         text: `${reference} ${t('panels.machine.camera.focus_check')}`,
         failed: false,
       });
@@ -119,7 +145,7 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
     }
   }
 
-  async function save(source: { id: string; name?: string }) {
+  async function save(source: Source) {
     if (!ready || pending || !reference?.height_table) return;
     onBusy?.(true);
     setPending('save');
@@ -146,7 +172,6 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
     const height = reference?.saved_heights_mm?.[source.id];
     return height != null && Math.abs(height - imported) > 2;
   });
-  const label = t('panels.machine.camera.autofocus');
   const saveLabel = t('panels.machine.camera.focus_save');
   const savedNames = sources.filter(source => saved(source.id)).map(name);
   const noneSaved = reference !== null && savedNames.length === 0;
@@ -187,16 +212,12 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
         </p>}
       </div>
     )}
-    <p className="text-bb-text-muted">{label}</p>
-    <div className="flex flex-wrap gap-1.5">
-      {sources.map(source => <Button key={source.id} tone="tint" fill wrap
-        disabled={!ready || pending !== null || blocked || !saved(source.id)}
-        aria-label={`${label} · ${name(source)}`}
-        title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}
-        icon={<Focus size={14} aria-hidden />} onClick={() => void focus(source)}>
-        {name(source)}
-      </Button>)}
-    </div>
+    {!target && <p role="alert" className="text-bb-warning-fg">{t('dialog.preview.source_unknown')}</p>}
+    {target && mixed && <p className="text-bb-text-muted">{t('panels.machine.camera.focus_mixed')}</p>}
+    <Button className="w-full" tone="tint" wrap disabled={!canFocus}
+      icon={<Focus size={14} aria-hidden />} onClick={() => void focus()}>
+      {target ? `${focusLabel} · ${name(target)}` : focusLabel}
+    </Button>
     <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
       {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
     </p>

@@ -96,8 +96,6 @@ const ALLOWED: Record<string, string[]> = {
   'MovePanel.tsx': ["title={machineZeroReady ? undefined : t('panels.move.return_homed_xy_help')}"],
   // Frame is disabled until User Origin is set; the disabled control keeps its native title.
   'LaserPanel.tsx': ["title={ positioningReady ? undefined : t('panels.machine.laser.user_origin_required_title') }"],
-  // Only set while the button is disabled (no saved focus position); it explains itself through it.
-  'BslAutofocus.tsx': ["title={saved(source.id) ? undefined : t('panels.machine.camera.focus_none_saved')}"],
 };
 
 /** Components whose `title` prop is a heading, not a native tooltip. */

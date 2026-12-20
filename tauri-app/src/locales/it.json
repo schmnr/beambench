@@ -4017,6 +4017,7 @@
         "focus_imported": "Distanza di messa a fuoco importata · {distance} mm",
         "focus_saved_height": "{source} · altezza salvata misurata dalla fotocamera {height} mm",
         "focus_compare": "Se la differenza è notevole, verifica la messa a fuoco nel software in dotazione prima di usare la messa a fuoco automatica.",
+        "focus_mixed": "Il lavoro usa entrambe le sorgenti. Il cambio di sorgente durante il lavoro non ripete la messa a fuoco.",
         "focus_prepare": "Gli specchi si centrano prima della messa a fuoco automatica e del salvataggio della posizione.",
         "center_help": "Dopo aver interrotto un lavoro, centra gli specchi prima di regolare la messa a fuoco.",
         "center_ack": "Il controller ha confermato il movimento. Controlla i punti prima della messa a fuoco.",
