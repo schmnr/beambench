@@ -40,7 +40,6 @@ vi.mock('../../../services/machineService', () => ({
     readBslInputs: vi.fn(),
     readBslAxes: vi.fn(),
     stepBslLift: vi.fn(),
-    centerBslMirrors: vi.fn(),
     bslFocusReference: vi.fn().mockResolvedValue({ height_table: true, sources: ['fiber'] }),
     rehearseBslFrame: vi.fn(),
     rehearseBslArtwork: vi.fn(),
@@ -749,7 +748,10 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
   it('placement: profile select explains why it is locked while connected, and can be chosen when disconnected', async () => {
     const setActiveProfile = vi.fn().mockResolvedValue(undefined);
     await renderLaser(connectedIdle);
-    expect(screen.getByText('Disconnect before switching machine profile')).toBeInTheDocument();
+    const row = screen.getByTestId('devices-row');
+    fireEvent.focus(row);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Disconnect before switching machine profile');
+    fireEvent.blur(row);
     cleanup();
     await renderLaser(() => {
       disconnected();

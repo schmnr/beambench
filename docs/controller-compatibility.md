@@ -532,18 +532,11 @@ has not been checked. With the laser-power button on the front of that Gweike G3
 switched off, framing drew nothing. Stop during a lift step has not been run
 from a Mac.
 
-Stopping an engraving can interrupt its final move back to the center.
-The blue positioning dot may then appear off to one side. Leave the saved
-focus positions unchanged. Once the reason for stopping has been resolved
-and the laser is idle, use **Laser → Focus → Focus position → Center mirrors**.
-This sends one move to the center of the field without tracing an
-outline, moving the lift or resuming the job. The controller acknowledges
-the command but cannot verify the position of the dots. If the dots still
-look displaced sideways, leave the job stopped and contact the manufacturer.
-
-One Gweike G3 acknowledged **Center mirrors** over USB from a Mac. Its final
-mirror position was not independently verified. Stop itself never requests
-a new centering move.
+Stopping an engraving can leave the blue positioning dot off to one side.
+Stop never requests another move. The next **Autofocus** or **Save focus
+position** centers the mirrors before measuring the spot. Beam Bench waits
+for the controller to acknowledge the move and cancels the measurement if
+it fails. The controller cannot verify the optical position of the dots.
 
 For G3 autofocus on Windows and macOS, use **Set up galvo laser → Read
 from the laser** and apply the settings. This reads the camera height table,

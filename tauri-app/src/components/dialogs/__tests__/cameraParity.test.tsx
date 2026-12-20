@@ -186,7 +186,7 @@ describe('Camera window parity', () => {
     await open();
     expect(screen.getByText('Select or create an active machine profile to choose a camera.')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: /Device/ })).toBeDisabled();
-    expect(button('Reload Camera State')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Reload Camera State' })).toBeNull();
   });
 
   it('when camera access is denied: shows the device status and no live view', async () => {
@@ -223,7 +223,7 @@ describe('Camera window parity', () => {
     setUp({ devices: [webcam], selectedCameraId: 'cam-1', loading: true });
     await open();
     expect(screen.getByRole('combobox', { name: /Device/ })).toBeDisabled();
-    expect(button('Reload Camera State')).toBeDisabled();
+    expect(button('Rescan Cameras')).toBeDisabled();
     expect(button('Align Camera')).toBeDisabled();
   });
 
@@ -235,8 +235,8 @@ describe('Camera window parity', () => {
     expect(button('Align Camera')).toBeDisabled();
     click('Capture New Image');
     expect(actions.captureFrame).toHaveBeenCalledWith(useProjectStore.getState().project?.workspace);
-    click('Reload Camera State');
-    expect(actions.refreshOverlayState).toHaveBeenCalledTimes(2);
+    click('Rescan Cameras');
+    expect(actions.refreshDevices).toHaveBeenCalledTimes(2);
   });
 
   it('with a picture: Align Camera is the teal action and opens the alignment dialog', async () => {
@@ -271,15 +271,15 @@ describe('Camera window parity', () => {
     await open();
     const group = screen.getByRole('group', { name: 'Advanced camera actions' });
     expect(group).toHaveClass('justify-center');
-    for (const name of ['Adjust Overlay', 'Fit to Bed', 'Save Alignment', 'Align Camera', 'Reload Camera State', 'Reset Alignment']) {
+    for (const name of ['Adjust Overlay', 'Fit to Bed', 'Save Alignment', 'Align Camera', 'Reset Alignment']) {
       const action = within(group).getByRole('button', { name });
       expect(action.querySelector('svg')).not.toBeNull();
       expect(action.textContent).toBe('');
     }
-    const reload = button('Reload Camera State');
+    const reload = button('Rescan Cameras');
     expect(reload).toBeEnabled();
     fireEvent.focus(reload);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Reload Camera State');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Rescan Cameras');
   });
 });
 

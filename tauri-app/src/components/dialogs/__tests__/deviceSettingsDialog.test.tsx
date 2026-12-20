@@ -642,7 +642,11 @@ describe('DeviceSettingsDialog', () => {
 
   it('Profiles tab imports with no selection, refreshes and selects without activating', async () => {
     const importedProfile = makeProfile({ id: 'device-imported-1', name: 'Device Shared Profile' });
-    const loadProfiles = vi.fn().mockResolvedValue(undefined);
+    // The first refresh opens an empty list. The next must publish the
+    // imported profile or the editor correctly clears a missing selection.
+    const loadProfiles = vi.fn().mockResolvedValueOnce(undefined).mockImplementation(async () => {
+      useMachineStore.setState({ profiles: [importedProfile] });
+    });
     const setActiveProfile = vi.fn().mockResolvedValue(undefined);
     useMachineStore.setState({
       profiles: [],

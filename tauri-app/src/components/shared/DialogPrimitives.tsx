@@ -44,7 +44,7 @@ export function DialogButton({
   return (
     <button
       type={type}
-      className={`inline-flex h-bb-control items-center justify-center gap-1.5 whitespace-nowrap rounded-bb-control px-3 text-label font-medium transition-colors active:translate-y-[0.5px] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-45 ${buttonToneClasses[tone]} ${className}`}
+      className={`inline-flex h-bb-control items-center justify-center gap-1.5 whitespace-nowrap rounded-bb-control px-2.5 [&>svg]:shrink-0 text-label font-medium transition-colors active:translate-y-[0.5px] active:brightness-95 disabled:cursor-not-allowed disabled:opacity-45 ${buttonToneClasses[tone]} ${className}`}
       {...props}
     >
       {icon}

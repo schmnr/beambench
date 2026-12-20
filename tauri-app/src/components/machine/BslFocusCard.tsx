@@ -7,8 +7,7 @@ import type { Project } from '../../types/project';
 import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
 import { Select } from '../shared/Select';
-import { Button } from '../shared/Button';
-import { Tooltip } from '../shared/Tooltip';
+import { ToolButton } from '../shared/ToolButton';
 import { BslAutofocus } from './BslAutofocus';
 import { BSL_CARD, BSL_CARD_TITLE, BSL_READOUT } from './bslUi';
 
@@ -21,10 +20,9 @@ const LIFT_STEPS_MM = [0.1, 0.5, 1, 2, 5, 10];
  * counter turned into millimetres with the profile's measured lift step, and
  * it is only read when asked: on a click, after a lift step or after autofocus.
  */
-export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPulses, canCenter }: {
+export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPulses }: {
   project?: Project | null;
   sources: GalvoProfileSource[]; ready: boolean;
-  canCenter?: boolean;
   zAxisIndex: number; liftHalfMmPulses?: number | null;
 }) {
   const { t, i18n } = useTranslation();
@@ -79,31 +77,27 @@ export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPu
   const afterFocus = () => void read('afterFocus');
   return <section className={BSL_CARD} aria-label={t('dialog.device_settings.bsl_focus')}>
     <h3 className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_focus')}</h3>
-    {liftHalfMmPulses != null && liftHalfMmPulses !== 0 && <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="min-w-0">
+    {liftHalfMmPulses != null && liftHalfMmPulses !== 0 && <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="min-w-0 grow">
         <p className="text-bb-text-muted">{t('dialog.device_settings.bsl_lift_position')}</p>
         <p role="status" className={raisedMm === null ? 'text-bb-text-muted' : BSL_READOUT}>{pendingAction === 'up' || pendingAction === 'down' ? '…' : position}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <Tooltip label={t('dialog.device_settings.bsl_read_lift')}>
-          <Button className="w-bb-control !px-0" disabled={!ready || pending || measuring} onClick={() => void read()}
-            aria-label={t('dialog.device_settings.bsl_read_lift')} icon={<RefreshCw size={14} aria-hidden />} />
-        </Tooltip>
+        <ToolButton label={t('dialog.device_settings.bsl_read_lift')} icon={<RefreshCw size={16} aria-hidden />}
+          disabled={!ready || pending || measuring} onClick={() => void read()} />
         <Select hideLabel label={t('panels.machine.jog.step_size_mm')} selectClassName="w-[5.5rem]"
           disabled={!ready || pending || measuring} options={options} value={String(stepMm)}
           onChange={value => useMachineStore.setState({ bslLiftStepMm: Number(value) })} />
-        <Tooltip label={`${t('dialog.device_settings.bsl_lift_up')} · ${stepHint}`}>
-          <Button className="w-bb-control !px-0" disabled={!ready || pending || measuring} busy={pendingAction === 'up'} onClick={liftUp}
-            aria-label={t('dialog.device_settings.bsl_lift_up')} icon={<ChevronUp size={16} aria-hidden />} />
-        </Tooltip>
-        <Tooltip label={`${t('dialog.device_settings.bsl_lift_down')} · ${stepHint}`}>
-          <Button className="w-bb-control !px-0" disabled={!ready || pending || measuring} busy={pendingAction === 'down'} onClick={liftDown}
-            aria-label={t('dialog.device_settings.bsl_lift_down')} icon={<ChevronDown size={16} aria-hidden />} />
-        </Tooltip>
+        <ToolButton label={t('dialog.device_settings.bsl_lift_up')} icon={<ChevronUp size={16} aria-hidden />}
+          hint={`${t('dialog.device_settings.bsl_lift_up')} · ${stepHint}`} busy={pendingAction === 'up'}
+          disabled={!ready || pending || measuring} onClick={liftUp} />
+        <ToolButton label={t('dialog.device_settings.bsl_lift_down')} icon={<ChevronDown size={16} aria-hidden />}
+          hint={`${t('dialog.device_settings.bsl_lift_down')} · ${stepHint}`} busy={pendingAction === 'down'}
+          disabled={!ready || pending || measuring} onClick={liftDown} />
       </div>
     </div>}
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
-    {sources.length > 0 && <BslAutofocus project={project} onBusy={setMeasuring} canCenter={canCenter} sources={sources} ready={ready && !pending}
+    {sources.length > 0 && <BslAutofocus project={project} onBusy={setMeasuring} sources={sources} ready={ready && !pending}
       liftRevision={liftRevision} onMoved={liftHalfMmPulses ? afterFocus : undefined} />}
   </section>;
 }

@@ -91,7 +91,7 @@ describe('CameraOverlayControls', () => {
     const { rerender } = render(
       <CameraCaptureActions controlsEnabled onRescan={onRescan} onCapture={onCapture} />,
     );
-    fireEvent.click(screen.getByText('Rescan Cameras'));
+    fireEvent.click(screen.getByRole('button', { name: 'Rescan Cameras' }));
     fireEvent.click(screen.getByText('Capture New Image'));
     expect(onRescan).toHaveBeenCalledTimes(1);
     expect(onCapture).toHaveBeenCalledTimes(1);

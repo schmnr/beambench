@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import { BslResult } from './BslResult';
-import { ChevronRight } from '../../icons';
+import { Cable, ChevronRight } from '../../icons';
+import { ToolButton } from '../shared/ToolButton';
 import { Button } from '../shared/Button';
 import { BSL_SUMMARY, BSL_SUMMARY_CARET } from './bslUi';
 
@@ -78,9 +79,8 @@ export function BslInputCheck({ coverInputBit }: { coverInputBit?: number | null
   const bits = complete && closed === reclosed ? changedInputBits(closed, open) : [];
   const configured = coverInputBit != null && Number.isInteger(coverInputBit) && coverInputBit >= 0 && coverInputBit < 32;
   return <>
-    <Button wrap disabled={pending} onClick={() => void read(false)}>
-      {t('dialog.device_settings.bsl_read_inputs')}
-    </Button>
+    <ToolButton label={t('dialog.device_settings.bsl_read_inputs')} icon={<Cable size={16} aria-hidden />}
+      disabled={pending} onClick={() => void read(false)} />
     {(reading || error) && <BslResult title={t('dialog.device_settings.bsl_read_inputs')}>
       {reading && <div role="status">
       <p className="font-mono">{hex(reading.mask)}</p>

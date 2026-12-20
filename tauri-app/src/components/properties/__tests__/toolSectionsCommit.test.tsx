@@ -251,9 +251,12 @@ describe('warp', () => {
     expect(isOn('Warp Selection (4 Points)')).toBe(true);
     fireEvent.click(control('Deform Selection (16 Points)'));
     expect(useUiStore.getState().meshDeformMode).toBe('mesh');
+    expect(screen.queryByText('Drag a grid handle to deform selected vector geometry')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     expect(screen.getByText('Drag a grid handle to deform selected vector geometry')).toBeInTheDocument();
     fireEvent.click(control('Warp Selection (4 Points)'));
     expect(useUiStore.getState().meshDeformMode).toBe('warp');
+    expect(screen.getByText('Drag a corner handle to warp selected vector geometry')).toBeInTheDocument();
   });
 });
 

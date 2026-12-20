@@ -308,10 +308,6 @@ export const machineService = {
     return invoke<void>('fail_bsl_focus_frame', { requestId, error });
   },
 
-  async centerBslMirrors(): Promise<void> {
-    return invoke<void>('center_bsl_mirrors');
-  },
-
   /** A frame given an id follows the artwork through `updateBslFrame`. */
   async previewBslFrame(
     projectId: string,

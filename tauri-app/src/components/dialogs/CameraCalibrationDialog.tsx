@@ -1,3 +1,5 @@
+import { ToolButton } from '../shared/ToolButton';
+import { Plus, RotateCcw, Save, Trash2 } from '../../icons';
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -133,9 +135,8 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
               key={index}
               title={t('dialog.camera_calibration.point', { index: index + 1 })}
               actions={points.length > 3 ? (
-                <Button tone="quiet" onClick={() => removePoint(index)}>
-                  {t('dialog.camera_calibration.remove')}
-                </Button>
+                <ToolButton label={t('dialog.camera_calibration.remove')} icon={<Trash2 size={16} aria-hidden />}
+                  tone="quiet" onClick={() => removePoint(index)} />
               ) : undefined}
             >
               <div className="grid grid-cols-2 gap-x-4 gap-y-1">
@@ -148,19 +149,16 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={addPoint}>
-            {t('dialog.camera_calibration.add_point')}
-          </Button>
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <ToolButton label={t('dialog.camera_calibration.add_point')} icon={<Plus size={16} aria-hidden />}
+            onClick={addPoint} />
           <Button tone="primary" disabled={!canSolve} onClick={() => void handleSolve()}>
             {t('dialog.camera_calibration.solve')}
           </Button>
-          <Button disabled={!solvedCalibration} onClick={() => void handleSave()}>
-            {t('dialog.camera_calibration.save_calibration')}
-          </Button>
-          <Button disabled={!calibration} onClick={() => void handleReset()}>
-            {t('dialog.camera_calibration.reset_saved')}
-          </Button>
+          <ToolButton label={t('dialog.camera_calibration.save_calibration')} icon={<Save size={16} aria-hidden />}
+            disabled={!solvedCalibration} onClick={() => void handleSave()} />
+          <ToolButton label={t('dialog.camera_calibration.reset_saved')} icon={<RotateCcw size={16} aria-hidden />}
+            disabled={!calibration} onClick={() => void handleReset()} />
         </div>
 
         {solvedCalibration && (

@@ -34,7 +34,7 @@ import { Section } from '../shared/Panel';
 import { SegmentedControl } from '../shared/SegmentedControl';
 import { Select } from '../shared/Select';
 import { Toggle } from '../shared/Toggle';
-import { INSPECTOR_BLOCK_SECTION_CLASS, INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
+import { INSPECTOR_BLOCK_SECTION_CLASS } from '../shared/panelAppearance';
 import { FontPicker } from './FontPicker';
 import {
   activeTextShape,
@@ -414,7 +414,6 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
 
       <InspectorGroup title={t('panels.text_properties.laser_output')}>
         <Toggle label={t('panels.text_properties.weld')} checked={value.welded} onChange={(welded) => onPatch({ welded })} />
-        <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`}>{t('panels.text_properties.convert_hint')}</p>
       </InspectorGroup>
     </div>
   );

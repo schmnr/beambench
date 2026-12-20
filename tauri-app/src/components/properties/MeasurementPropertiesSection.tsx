@@ -11,7 +11,6 @@ import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { Button } from '../shared/Button';
 import { SegmentedControl } from '../shared/SegmentedControl';
 import { Tooltip } from '../shared/Tooltip';
-import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { ContextualToolSection } from './ContextualToolSection';
 
 type DisplayUnit = 'mm' | 'inches';
@@ -148,6 +147,7 @@ export function MeasurementPropertiesSection({ className }: { className?: string
 
   return (
     <ContextualToolSection
+      help={t('panels.measurement.keyboard_hint', { defaultValue: 'Shift constrains angles. Escape clears, then returns to Select.' })}
       title={t('panels.measurement.title', { defaultValue: 'Measure' })}
       icon={<Ruler size={16} />}
       testId="measurement-properties-section"
@@ -183,12 +183,10 @@ export function MeasurementPropertiesSection({ className }: { className?: string
       )}
 
       {(measurement.result || measurement.pending || measurement.draft) && (
-        <Button icon={<X size={14} />} className="w-full" onClick={() => useMeasurementStore.getState().clearMeasurement()}>
+        <Button icon={<X size={14} />} centered onClick={() => useMeasurementStore.getState().clearMeasurement()}>
           {t('panels.measurement.clear_measurement', { defaultValue: 'Clear measurement' })}
         </Button>
       )}
-
-      <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`}>{t('panels.measurement.keyboard_hint', { defaultValue: 'Shift constrains angles. Escape clears, then returns to Select.' })}</p>
     </ContextualToolSection>
   );
 }

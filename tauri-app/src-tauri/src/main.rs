@@ -665,7 +665,6 @@ fn main() {
             commands::machine::confirm_bsl_focus_controller,
             commands::machine::align_bsl_camera,
             commands::machine::rehearse_bsl_frame,
-            commands::machine::center_bsl_mirrors,
             commands::machine::preview_bsl_frame,
             commands::machine::update_bsl_frame,
             commands::machine::rehearse_bsl_artwork,

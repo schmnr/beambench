@@ -1,3 +1,5 @@
+import { ToolButton } from '../shared/ToolButton';
+import { Trash2 } from '../../icons';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConsoleStore } from '../../stores/consoleStore';
@@ -101,9 +103,8 @@ export function ConsoleWindow(): React.ReactElement {
         <Button tone="primary" onClick={() => { void handleSubmit(); }}>
           {t('panels.machine.console.send')}
         </Button>
-        <Button tone="quiet" onClick={() => { void clearLog(); }}>
-          {t('panels.machine.console.clear')}
-        </Button>
+        <ToolButton label={t('panels.machine.console.clear')} icon={<Trash2 size={16} aria-hidden />}
+          tone="quiet" onClick={() => { void clearLog(); }} />
       </div>
     </div>
   );

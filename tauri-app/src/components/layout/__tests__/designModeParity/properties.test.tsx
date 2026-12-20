@@ -128,11 +128,11 @@ describe('Design parity: multi-selection (11.2, 11.5, 11.6)', () => {
     expect(section.getByText('Arrange')).toBeInTheDocument();
     expect(section.getByRole('button', { name: 'Group' })).toBeEnabled();
     expect(section.getByRole('button', { name: 'Ungroup' })).toBeDisabled();
-    expect(section.getByText('Align')).toBeInTheDocument();
+    expect(section.getByRole('group', { name: 'Align' })).toBeInTheDocument();
     for (const name of ['Align Left', 'Align Right', 'Align Top', 'Align Bottom', 'Align Vertical Centers', 'Align Horizontal Centers']) {
       expect(section.getByRole('button', { name }), name).toBeEnabled();
     }
-    expect(section.getByText('Distribute')).toBeInTheDocument();
+    expect(section.getByRole('group', { name: 'Distribute' })).toBeInTheDocument();
     expect(section.getByRole('button', { name: 'Distribute H-Centered' })).toBeEnabled();
     expect(section.getByRole('button', { name: 'Distribute V-Centered' })).toBeEnabled();
   });
@@ -203,7 +203,7 @@ describe('Design parity: single selection (11.3) and Transform (11.4)', () => {
     const section = within(screen.getByTestId('selection-arrange-section'));
     expect(section.getByRole('button', { name: 'Group' })).toBeDisabled();
     expect(section.getByRole('button', { name: 'Ungroup' })).toBeEnabled();
-    expect(section.queryByText('Align')).toBeNull();
+    expect(section.queryByRole('group', { name: 'Align' })).toBeNull();
     expect(card().queryByRole('button', { name: 'Convert to Path' })).toBeNull();
   });
 
@@ -306,7 +306,7 @@ describe('Task 8: Properties routing per selection, layer assignment and Arrange
     expect(sectionIds()).toEqual(['selection-arrange-section', 'selection-layer-control']);
     expect(selectedOptionLabel('Layer')).toBe('Cut Layer · Line');
     const arrange = within(screen.getByTestId('selection-arrange-section'));
-    expect(arrange.getAllByRole('button').map((b) => b.textContent)).toEqual(['Group', 'Ungroup']);
+    expect(arrange.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Group', 'Ungroup']);
     expect(card().queryByText('Shape')).toBeNull();
   });
 
@@ -316,9 +316,8 @@ describe('Task 8: Properties routing per selection, layer assignment and Arrange
     expect(card().getByText('3 objects selected')).toBeInTheDocument();
     const arrange = within(screen.getByTestId('selection-arrange-section'));
     expect(arrange.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
-      'Group', 'Ungroup',
+      'Group', 'Ungroup', 'Distribute H-Centered', 'Distribute V-Centered',
       'Align Left', 'Align Right', 'Align Top', 'Align Bottom', 'Align Vertical Centers', 'Align Horizontal Centers',
-      'Distribute H-Centered', 'Distribute V-Centered',
     ]);
     expect(card().getByText('Boolean Operations')).toBeInTheDocument();
   });
@@ -394,7 +393,7 @@ describe('Design parity: image object panel (10.19)', () => {
     expect(polarity).toHaveTextContent('Keep Inside');
     expect(optionLabels('Mask shape')).toEqual(['Keep Inside', 'Keep Outside']);
     const remove = card().getByRole('button', { name: 'Remove mask' });
-    expect(remove).toHaveTextContent('Remove');
+    expect(remove.querySelector('svg')).not.toBeNull();
     expect(remove).not.toHaveAttribute('title');
     fireEvent.focus(remove);
     expect(screen.getByRole('tooltip')).toHaveTextContent('Remove mask');
@@ -428,7 +427,10 @@ describe('Design parity: text (11.7, 11.8, 11.9, 11.10)', () => {
     expect(panel.getByLabelText(/^Line spacing/)).toBeInTheDocument();
     for (const name of ['Uppercase', 'RTL', 'Weld']) expect(panel.getByRole('checkbox', { name }), name).toBeInTheDocument();
     expect(panel.getByText('Advanced text shape')).toBeInTheDocument();
-    expect(panel.getByText('Convert to Path freezes the lettering into editable cut geometry.')).toBeInTheDocument();
+    const convert = card().getByRole('button', { name: 'Convert to Path' });
+    fireEvent.focus(convert);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Convert to Path freezes the lettering into editable cut geometry.');
+    fireEvent.blur(convert);
   });
 
   it('11.8 Box mode shows the width field and Squeeze to fit', async () => {
@@ -521,6 +523,9 @@ describe('Design parity: tool sections (11.11 to 11.16)', () => {
     const modes = section.getByRole('radiogroup', { name: 'Measurement modes' });
     for (const name of ['Linear', 'Angle', 'Radius', 'Gap']) expect(within(modes).getByRole('radio', { name }), name).toBeInTheDocument();
     expect(section.getByText('Click-drag, or click two points')).toBeInTheDocument();
+    const help = section.getByRole('button', { name: 'Help' });
+    expect(help).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(help);
     expect(section.getByText('Shift constrains angles. Escape clears, then returns to Select.')).toBeInTheDocument();
     expect(section.queryByRole('button', { name: 'Clear measurement' })).toBeNull();
   });
@@ -531,6 +536,9 @@ describe('Design parity: tool sections (11.11 to 11.16)', () => {
     expect(section.getByLabelText(/^Width/)).toBeEnabled();
     expect(section.getByText('Tabs: 0')).toBeInTheDocument();
     expect(section.getByRole('button', { name: 'Clear' })).toBeDisabled();
+    const help = section.getByRole('button', { name: 'Help' });
+    expect(help).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(help);
     expect(section.getByText('Click on path to add tab')).toBeInTheDocument();
   });
 
@@ -540,6 +548,9 @@ describe('Design parity: tool sections (11.11 to 11.16)', () => {
     // Task 11: the modes are the shared SegmentedControl, keeping their long names.
     expect(section.getByRole('radio', { name: 'Warp Selection (4 Points)' })).toHaveAttribute('aria-checked', 'true');
     expect(section.getByRole('radio', { name: 'Deform Selection (16 Points)' })).toHaveAttribute('aria-checked', 'false');
+    const help = section.getByRole('button', { name: 'Help' });
+    expect(help).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(help);
     expect(section.getByText('Drag a corner handle to warp selected vector geometry')).toBeInTheDocument();
   });
 
@@ -547,6 +558,9 @@ describe('Design parity: tool sections (11.11 to 11.16)', () => {
     await renderDesign(radiusTool, { panel: 'properties' });
     const section = within(screen.getByTestId('radius-properties-section'));
     expect(section.getByLabelText('R mm')).toBeInTheDocument();
+    const help = section.getByRole('button', { name: 'Help' });
+    expect(help).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(help);
     expect(section.getByText('Click corner to apply radius fillet')).toBeInTheDocument();
   });
 });

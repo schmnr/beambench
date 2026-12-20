@@ -1,3 +1,5 @@
+import { ToolButton } from '../shared/ToolButton';
+import { Download, FolderOpen, Save, Trash2, Upload } from '../../icons';
 import { maxPulseWidthNs, numericMopaWidth } from '../../utils/galvoSource';
 import { pinSource } from '../../utils/marking';
 import { machineCapabilities } from '../../utils/machineCapabilities';
@@ -12,7 +14,6 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { NumberInput } from '../shared/NumberInput';
 import { NumberStepper } from '../shared/NumberStepper';
 import { Toggle } from '../shared/Toggle';
-import { Button } from '../shared/Button';
 import { Select } from '../shared/Select';
 import { TextInput } from '../shared/TextInput';
 import { Tooltip } from '../shared/Tooltip';
@@ -661,12 +662,10 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
               ]}
             />
           </div>
-          <Button data-testid="qt-material-recipe-load" disabled={!selectedRecipeId} onClick={loadRecipe}>
-            {t('dialog.material_test.load')}
-          </Button>
-          <Button data-testid="qt-material-recipe-delete" disabled={!selectedRecipeId} onClick={() => void deleteRecipe()}>
-            {t('dialog.material_test.delete')}
-          </Button>
+          <ToolButton label={t('dialog.material_test.load')} icon={<FolderOpen size={16} aria-hidden />}
+            data-testid="qt-material-recipe-load" disabled={!selectedRecipeId} onClick={loadRecipe} />
+          <ToolButton label={t('dialog.material_test.delete')} icon={<Trash2 size={16} aria-hidden />}
+            data-testid="qt-material-recipe-delete" disabled={!selectedRecipeId} onClick={() => void deleteRecipe()} />
         </div>
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
@@ -679,15 +678,12 @@ export function MaterialTestDialog({ onClose }: MaterialTestDialogProps) {
               inputWidthClassName="min-w-0 flex-1"
             />
           </div>
-          <Button data-testid="qt-material-recipe-save" onClick={() => void saveRecipe()}>
-            {t('dialog.material_test.save_recipe')}
-          </Button>
-          <Button data-testid="qt-material-recipe-import" onClick={() => void importRecipes()}>
-            {t('dialog.material_test.import')}
-          </Button>
-          <Button data-testid="qt-material-recipe-export" onClick={() => void exportRecipes()}>
-            {t('dialog.material_test.export')}
-          </Button>
+          <ToolButton label={t('dialog.material_test.save_recipe')} icon={<Save size={16} aria-hidden />}
+            data-testid="qt-material-recipe-save" onClick={() => void saveRecipe()} />
+          <ToolButton label={t('dialog.material_test.import')} icon={<Upload size={16} aria-hidden />}
+            data-testid="qt-material-recipe-import" onClick={() => void importRecipes()} />
+          <ToolButton label={t('dialog.material_test.export')} icon={<Download size={16} aria-hidden />}
+            data-testid="qt-material-recipe-export" onClick={() => void exportRecipes()} />
         </div>
       </div>
 

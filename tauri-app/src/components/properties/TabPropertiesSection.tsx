@@ -6,8 +6,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { defaultVectorSettings } from '../../types/cutEntryDefaults';
 import { displayToMm, labelWithUnit, lengthStep, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { NumberInput } from '../shared/NumberInput';
-import { Button } from '../shared/Button';
-import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
+import { ToolButton } from '../shared/ToolButton';
 import { ContextualToolSection } from './ContextualToolSection';
 
 export function TabPropertiesSection({ className }: { className?: string }) {
@@ -60,6 +59,7 @@ export function TabPropertiesSection({ className }: { className?: string }) {
 
   return (
     <ContextualToolSection
+      help={t('status.tool_hint.tabs')}
       title={t('toolbars.creation.tabs')}
       icon={<LineSegments size={16} />}
       testId="tab-properties-section"
@@ -81,17 +81,13 @@ export function TabPropertiesSection({ className }: { className?: string }) {
             ? <>{t('toolbars.creation.tabs')}: {tabCount}</>
             : t('panels.properties.nothing_selected')}
         </span>
-        <Button
-          icon={<Trash2 size={14} />}
+        <ToolButton label={clearLabel}
+          icon={<Trash2 size={16} aria-hidden />}
           busy={clearing}
           disabled={!selectedObject || tabCount === 0}
           onClick={() => void clearPlacedTabs()}
-        >
-          {clearLabel}
-        </Button>
+        />
       </div>
-
-      <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`}>{t('status.tool_hint.tabs')}</p>
     </ContextualToolSection>
   );
 }

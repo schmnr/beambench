@@ -23,6 +23,7 @@ import { createSelectionContext, isBooleanCompatible, isEffectiveVector } from '
 import { IconButton } from '../shared/IconButton';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
 import { Toggle } from '../shared/Toggle';
+import { Tooltip } from '../shared/Tooltip';
 import { Button } from '../shared/Button';
 import { EmptyState } from '../shared/EmptyState';
 import { Section } from '../shared/Panel';
@@ -477,23 +478,24 @@ export function PropertiesPanel() {
       )}
 
       {canConvertToPath && (
-        <Button
-          wrap
-          className="w-full"
-          onClick={() => {
-            vectorService
-              .convertToPath(selectedObject.id)
-              .then(() => {
-                loadProject({ invalidatePreview: true });
-                useNotificationStore.getState().push(t('panels.properties.converted_to_path'), TOAST_SUCCESS);
-              })
-              .catch((err) => {
-                useNotificationStore.getState().push(wrapBackendError(String(err)), TOAST_ERROR);
-              });
-          }}
-        >
-          {t('panels.properties.convert_to_path')}
-        </Button>
+        <Tooltip label={isTextObject ? t('panels.text_properties.convert_hint') : ''}>
+          <Button
+            wrap centered
+            onClick={() => {
+              vectorService
+                .convertToPath(selectedObject.id)
+                .then(() => {
+                  loadProject({ invalidatePreview: true });
+                  useNotificationStore.getState().push(t('panels.properties.converted_to_path'), TOAST_SUCCESS);
+                })
+                .catch((err) => {
+                  useNotificationStore.getState().push(wrapBackendError(String(err)), TOAST_ERROR);
+                });
+            }}
+          >
+            {t('panels.properties.convert_to_path')}
+          </Button>
+        </Tooltip>
       )}
 
       {activeTool === 'node' && <NodeEditingSection className={sectionClass} />}

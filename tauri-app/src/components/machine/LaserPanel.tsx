@@ -799,7 +799,6 @@ function LocalLaserPanel() {
               sources={bslProfile.galvo.sources} disabled={isJobActive || startInFlight || loading} />}
             {bslControls && focus.method === 'saved_camera_height' && (
               <BslFocusCard key={`focus-${bslProfile.id}-${bslProfile.selected_camera_id ?? ''}-${stopCount}`}
-                canCenter={focus.preparation === 'center_mirrors'}
                 project={project} sources={bslProfile.galvo.sources}
                 ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
                 zAxisIndex={focus.lift.axis}
@@ -1375,29 +1374,24 @@ function LocalLaserPanel() {
           galvo={isGalvo}
           title={isGalvo ? t('dialog.device_settings.tab_machine') : t('panels.machine.laser.section_placement')}
         >
-        {/* 9. Machine profile. The shared Select is not a native control, so the
-            reason it is locked while connected is a hint line under it. */}
-        <div className="flex flex-col gap-0.5" data-testid="devices-row">
-          <Select
-            label={t('panels.machine.laser.profile_select')}
-            testId="profile-select"
-            value={activeProfileId ?? ''}
-            options={[
-              { value: '', label: t('panels.machine.laser.no_machine') },
-              ...profiles.map((profile) => ({ value: profile.id, label: profile.name })),
-            ]}
-            disabled={profiles.length === 0 || isConnected || loading}
-            onChange={(value) => {
-              void setActiveProfile(value === '' ? null : value);
-            }}
-            selectClassName={PLACEMENT_SELECT_CLASS}
-          />
-          {isConnected && (
-            <p className="m-0 text-hint text-bb-text-muted">
-              {t('panels.machine.laser.profile_select_connected_title')}
-            </p>
-          )}
-        </div>
+        <Tooltip label={isConnected ? t('panels.machine.laser.profile_select_connected_title') : ''}>
+          <div className="flex flex-col" data-testid="devices-row" tabIndex={isConnected ? 0 : undefined}>
+            <Select
+              label={t('panels.machine.laser.profile_select')}
+              testId="profile-select"
+              value={activeProfileId ?? ''}
+              options={[
+                { value: '', label: t('panels.machine.laser.no_machine') },
+                ...profiles.map((profile) => ({ value: profile.id, label: profile.name })),
+              ]}
+              disabled={profiles.length === 0 || isConnected || loading}
+              onChange={(value) => {
+                void setActiveProfile(value === '' ? null : value);
+              }}
+              selectClassName={PLACEMENT_SELECT_CLASS}
+            />
+          </div>
+        </Tooltip>
 
         {galvoTall && connectionStatus}
 

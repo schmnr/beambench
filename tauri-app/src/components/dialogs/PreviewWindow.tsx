@@ -522,9 +522,7 @@ export function PreviewWindow({
             </span>
           )}
           {previewState === 'stale' && onRefresh && (
-            <Button icon={<RefreshCw size={13} />} onClick={onRefresh}>
-              {t('dialog.preview.refresh')}
-            </Button>
+            <IconButton size="xs" icon={<RefreshCw size={16} />} label={t('dialog.preview.refresh')} onClick={onRefresh} />
           )}
           <IconButton size="xs" icon={<X size={16} />} label={t('common.close')} onClick={onClose} />
         </>

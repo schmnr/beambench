@@ -1,7 +1,7 @@
 import { sourceDisplayName } from '../../canvas/previewSources';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Crosshair, Focus, Save } from '../../icons';
+import { ChevronRight, Focus, Save } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import type { BslFocusReference, GalvoProfileSource as Source } from '../../types/machine';
@@ -32,17 +32,16 @@ function focusTarget(project: Project | null, sources: Source[]) {
 }
 
 /** The service selects factory autofocus or the legacy saved-reference method. */
-export function BslAutofocus({ project = null, sources, ready, liftRevision = 0, onMoved, onBusy, canCenter = false }: {
+export function BslAutofocus({ project = null, sources, ready, liftRevision = 0, onMoved, onBusy }: {
   project?: Project | null;
   sources: Source[]; ready: boolean;
   // Called after a run that may have moved the lift, whether it succeeded or not.
   liftRevision?: number;
   onMoved?(): void;
   onBusy?(busy: boolean): void;
-  canCenter?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const [pending, setPending] = useState<'focus' | 'save' | 'center' | 'confirm' | null>(null);
+  const [pending, setPending] = useState<'focus' | 'save' | 'confirm' | null>(null);
   const [lastResult, setResult] = useState<Result>(null);
   const [saveResult, setSaveResult] = useState<Result>(null);
   const [referenceError, setReferenceError] = useState('');
@@ -101,23 +100,6 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
       const now = await machineService.confirmBslFocusController(needsConfirmation);
       saves.current += 1;
       setReference(now);
-    } catch (e) {
-      setResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
-    } finally {
-      onBusy?.(false);
-      setPending(null);
-    }
-  }
-
-  async function center() {
-    if (!canCenter || !ready || pending) return;
-    onBusy?.(true);
-    setPending('center');
-    setResult(null);
-    setSaveResult(null);
-    try {
-      await machineService.centerBslMirrors();
-      setResult({ text: t('panels.machine.camera.center_ack'), failed: false });
     } catch (e) {
       setResult({ text: localizeBackendMessage(backendErrorMessage(e)), failed: true });
     } finally {
@@ -219,65 +201,53 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
         {focusLabel}
       </Button>
     </Tooltip>
-    <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
+    {(pending === 'focus' || result) && <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
       {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
-    </p>
-    <details className="group space-y-1.5" open={open || noneSaved || blocked || !!missingTarget}
+    </p>}
+    {!factoryMode && <details className="group space-y-1.5" open={open || noneSaved || blocked || !!missingTarget}
       onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className={BSL_SUMMARY}>
         <ChevronRight size={12} aria-hidden className={BSL_SUMMARY_CARET} />
         {t('panels.machine.camera.focus_position')}
       </summary>
-      {factoryMode ? (
-        <p className="text-bb-text-muted">{t('panels.machine.camera.bsl_camera_focus')}</p>
-      ) : <>
-        {reference?.imported_distance_mm != null && !blocked && (
-          <div className="space-y-1 text-bb-text-muted">
-            <p>{t('panels.machine.camera.focus_imported', { distance: mm(reference.imported_distance_mm) })}</p>
-            {sources.map(source => {
-              const height = reference.saved_heights_mm?.[source.id];
-              return height == null ? null : <p key={source.id}>
-                {t('panels.machine.camera.focus_saved_height', { source: name(source), height: mm(height) })}
-              </p>;
-            })}
+      {reference?.imported_distance_mm != null && !blocked && (
+        <div className="space-y-1 text-bb-text-muted">
+          <p>{t('panels.machine.camera.focus_imported', { distance: mm(reference.imported_distance_mm) })}</p>
+          {sources.map(source => {
+            const height = reference.saved_heights_mm?.[source.id];
+            return height == null ? null : <p key={source.id}>
+              {t('panels.machine.camera.focus_saved_height', { source: name(source), height: mm(height) })}
+            </p>;
+          })}
+        </div>
+      )}
+      <p className="text-bb-text-muted">{t('panels.machine.camera.focus_position_help')}</p>
+      {reference !== null && <p className="text-bb-text-muted">
+        {savedNames.length > 0
+          ? t('panels.machine.camera.focus_saved_for', { sources: savedNames.join(', ') })
+          : t('panels.machine.camera.focus_none_saved')}
+      </p>}
+      {reference?.height_table === false
+        ? <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_no_height_table')}</p>
+        : <>
+          <p className="text-bb-text-muted">{saveLabel}</p>
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {sources.map(source => <Button key={source.id} wrap disabled={!ready || pending !== null || !reference?.height_table}
+              aria-label={`${saveLabel} · ${name(source)}`}
+              icon={<Save size={14} aria-hidden />} onClick={() => void save(source)}>
+              {name(source)}
+            </Button>)}
           </div>
-        )}
-        <p className="text-bb-text-muted">{t('panels.machine.camera.focus_position_help')}</p>
-        {reference !== null && <p className="text-bb-text-muted">
-          {savedNames.length > 0
-            ? t('panels.machine.camera.focus_saved_for', { sources: savedNames.join(', ') })
-            : t('panels.machine.camera.focus_none_saved')}
-        </p>}
-        {reference?.height_table === false
-          ? <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_no_height_table')}</p>
-          : <>
-            <p className="text-bb-text-muted">{saveLabel}</p>
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {sources.map(source => <Button key={source.id} wrap disabled={!ready || pending !== null || !reference?.height_table}
-                aria-label={`${saveLabel} · ${name(source)}`}
-                icon={<Save size={14} aria-hidden />} onClick={() => void save(source)}>
-                {name(source)}
-              </Button>)}
-            </div>
-            {(isMacPlatform() || isWindowsPlatform()) && fibers.map(source => (
-              <Button key={source.id} centered wrap disabled={!ready || pending !== null || !reference?.height_table || blocked}
-                onClick={() => void save(source, true)}>
-                {t('panels.machine.camera.focus_save_pair')}{fibers.length > 1 && ` · ${name(source)}`}
-              </Button>
-            ))}
-          </>}
-        <p role="status" className={saveResult?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
-          {pending === 'save' ? t('panels.machine.camera.focus_saving') : saveResult?.text}
-        </p>
-      </>}
-      {canCenter && <>
-        <Button centered wrap disabled={!ready || pending !== null}
-          icon={<Crosshair size={14} aria-hidden />} onClick={() => void center()}>
-          {t('panels.machine.camera.center_mirrors')}
-        </Button>
-        <p className="text-bb-text-muted">{t('panels.machine.camera.center_help')}</p>
-      </>}
-      {!factoryMode && <p className="text-bb-text-muted">{t('panels.machine.camera.focus_prepare')}</p>}
-    </details>
+          {(isMacPlatform() || isWindowsPlatform()) && fibers.map(source => (
+            <Button key={source.id} centered wrap disabled={!ready || pending !== null || !reference?.height_table || blocked}
+              onClick={() => void save(source, true)}>
+              {t('panels.machine.camera.focus_save_pair')}{fibers.length > 1 && ` · ${name(source)}`}
+            </Button>
+          ))}
+        </>}
+      <p role="status" className={saveResult?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
+        {pending === 'save' ? t('panels.machine.camera.focus_saving') : saveResult?.text}
+      </p>
+    </details>}
   </div>;
 }

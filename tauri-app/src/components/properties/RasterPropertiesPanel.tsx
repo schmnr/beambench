@@ -1,13 +1,12 @@
+import { ToolButton } from '../shared/ToolButton';
 import { useTranslation } from 'react-i18next';
-import { ImageDown, ScanLine, SlidersHorizontal } from '../../icons';
+import { Trash2, X, ImageDown, ScanLine, SlidersHorizontal } from '../../icons';
 import { useProjectStore } from '../../stores/projectStore';
 import { executeAppCommand } from '../../commands/appCommands';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
 import type { ObjectData } from '../../types/project';
 import { INSPECTOR_SECTION_HEADER_CLASS } from '../shared/panelAppearance';
-import { Button } from '../shared/Button';
 import { Select } from '../shared/Select';
-import { Tooltip } from '../shared/Tooltip';
 
 interface RasterPropertiesPanelProps {
   objectId: string;
@@ -15,8 +14,6 @@ interface RasterPropertiesPanelProps {
 }
 
 type MaskPolarity = NonNullable<Extract<ObjectData, { type: 'raster_image' }>['masks']>[number]['polarity'];
-
-const ACTION_ICON_CLASS = 'shrink-0 text-bb-accent';
 
 export function RasterPropertiesPanel({ objectId, data }: RasterPropertiesPanelProps) {
   const { t } = useTranslation();
@@ -34,37 +31,20 @@ export function RasterPropertiesPanel({ objectId, data }: RasterPropertiesPanelP
   return (
     <div className="flex flex-col gap-1.5 pt-1 border-t border-bb-border">
       <div className={INSPECTOR_SECTION_HEADER_CLASS}>{imageTitle}</div>
-      <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={imageTitle}>
-        <Button
-          icon={<SlidersHorizontal size={16} className={ACTION_ICON_CLASS} />}
-          onClick={() => void executeAppCommand(APP_COMMANDS.TOOLS_ADJUST_IMAGE)}
-          wrap
-        >
-          {t('menus.tools.adjust_image')}
-        </Button>
-        <Button
-          icon={<ScanLine size={16} className={ACTION_ICON_CLASS} />}
-          onClick={() => void executeAppCommand(APP_COMMANDS.TOOLS_TRACE_IMAGE)}
-          wrap
-        >
-          {t('menus.tools.trace_image')}
-        </Button>
-        <Button
-          icon={<ImageDown size={16} className={ACTION_ICON_CLASS} />}
-          className="col-span-2"
-          onClick={() => void executeAppCommand(APP_COMMANDS.FILE_SAVE_PROCESSED_BITMAP)}
-          wrap
-        >
-          {t('menus.file.export_processed_image')}
-        </Button>
+      <div className="flex flex-wrap items-center justify-center gap-1.5" role="group" aria-label={imageTitle}>
+        <ToolButton label={t('menus.tools.adjust_image')} icon={<SlidersHorizontal size={16} aria-hidden />}
+          commandId={APP_COMMANDS.TOOLS_ADJUST_IMAGE} onClick={() => void executeAppCommand(APP_COMMANDS.TOOLS_ADJUST_IMAGE)} />
+        <ToolButton label={t('menus.tools.trace_image')} icon={<ScanLine size={16} aria-hidden />}
+          commandId={APP_COMMANDS.TOOLS_TRACE_IMAGE} onClick={() => void executeAppCommand(APP_COMMANDS.TOOLS_TRACE_IMAGE)} />
+        <ToolButton label={t('menus.file.export_processed_image')} icon={<ImageDown size={16} aria-hidden />}
+          commandId={APP_COMMANDS.FILE_SAVE_PROCESSED_BITMAP} onClick={() => void executeAppCommand(APP_COMMANDS.FILE_SAVE_PROCESSED_BITMAP)} />
       </div>
       {masks.length > 0 && (
         <div className="rounded-bb-control border border-bb-border bg-bb-surface-2 px-2 py-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-label font-medium text-bb-text">{t('panels.raster_properties.masks_count', { count: masks.length })}</span>
-            <Button tone="quiet" onClick={() => void removeImageMask(objectId)}>
-              {t('panels.raster_properties.clear')}
-            </Button>
+            <ToolButton label={t('panels.raster_properties.clear')} icon={<Trash2 size={16} aria-hidden />}
+              tone="quiet" onClick={() => void removeImageMask(objectId)} />
           </div>
           <div className="mt-1 flex flex-col gap-1">
             {masks.map((mask) => {
@@ -82,15 +62,8 @@ export function RasterPropertiesPanel({ objectId, data }: RasterPropertiesPanelP
                       void setImageMaskPolarity(objectId, mask.object_id, value as MaskPolarity);
                     }}
                   />
-                  <Tooltip label={removeMaskTitle}>
-                    <Button
-                      tone="quiet"
-                      aria-label={removeMaskTitle}
-                      onClick={() => void removeImageMask(objectId, mask.object_id)}
-                    >
-                      {t('panels.raster_properties.remove')}
-                    </Button>
-                  </Tooltip>
+                  <ToolButton tone="quiet" label={removeMaskTitle} icon={<X size={16} aria-hidden />}
+                    onClick={() => void removeImageMask(objectId, mask.object_id)} />
                 </div>
               );
             })}

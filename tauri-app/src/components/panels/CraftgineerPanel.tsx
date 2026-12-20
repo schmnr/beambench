@@ -1,3 +1,4 @@
+import { ToolButton } from '../shared/ToolButton';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -8,7 +9,7 @@ import {
 } from '../../services/connectedLibraryService';
 import { libraryStore } from '../../stores/connectedLibraryStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { ArrowLeft, Search } from '../../icons';
+import { RefreshCw, ArrowLeft, Search } from '../../icons';
 import { Button } from '../shared/Button';
 import { EmptyState } from '../shared/EmptyState';
 import { Toggle } from '../shared/Toggle';
@@ -258,9 +259,8 @@ export function CraftgineerPanel({
               <Button onClick={onBrowseLibrary}>{t(`${prefix}.browse`)}</Button>
             )}
             {!account && error && (
-              <Button disabled={busy} onClick={() => void restore()}>
-                {t(`${prefix}.refresh`)}
-              </Button>
+              <ToolButton label={t(`${prefix}.refresh`)} icon={<RefreshCw size={16} aria-hidden />}
+                disabled={busy} onClick={() => void restore()} />
             )}
           </div>
           {account && status?.walletUnavailable && (
@@ -309,15 +309,12 @@ export function CraftgineerPanel({
                 className="min-w-0 flex-1 bg-transparent text-label text-bb-text placeholder:text-bb-text-muted"
               />
             </div>
-            <Button
+            <ToolButton label={t(`${prefix}.refresh`)} icon={<RefreshCw size={16} aria-hidden />}
               disabled={loading}
               onClick={() => {
                 void restore();
                 setRefresh((old) => old + 1);
-              }}
-            >
-              {t(`${prefix}.refresh`)}
-            </Button>
+              }} />
           </div>
           {!hasProject && !packs && <p className="m-0 text-hint text-bb-text-muted">{t(`${prefix}.open_project`)}</p>}
           {!loading &&

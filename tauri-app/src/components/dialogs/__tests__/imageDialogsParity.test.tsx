@@ -1069,7 +1069,7 @@ describe('Trace image parity', () => {
     renderDialog(<TraceImageDialog objectId="obj-1" onClose={vi.fn()} />);
     await waitFor(() => expect(svc.traceImagePreview).toHaveBeenCalled(), { timeout: 3000 });
     const fit = screen.getByRole('button', { name: 'Fit' });
-    fit.focus();
+    act(() => fit.focus());
     expect(fit).toHaveFocus();
     const frame = screen.getByTestId('trace-preview-frame');
     events.length = 0;

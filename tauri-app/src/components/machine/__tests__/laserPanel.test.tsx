@@ -36,7 +36,6 @@ vi.mock('../../../services/machineService', () => ({
     readBslInputs: vi.fn(),
     readBslAxes: vi.fn(),
     stepBslLift: vi.fn(),
-    centerBslMirrors: vi.fn(),
     bslFocusReference: vi.fn().mockResolvedValue({ height_table: true, sources: ['fiber'] }),
     rehearseBslFrame: vi.fn(),
     rehearseBslArtwork: vi.fn(),
@@ -529,12 +528,10 @@ describe('LaserPanel', () => {
       expect(screen.getByTestId('start-button')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Frame' })).toBeTruthy();
       expect(within(focus).getByRole('button', { name: 'Raise the lift' })).toBeTruthy();
-      const center = within(focus).getByRole('button', { name: 'Center mirrors' }) as HTMLButtonElement;
-      expect(center.disabled).toBe(false);
+      expect(within(focus).queryByRole('button', { name: 'Center mirrors' })).toBeNull();
       await act(async () => useMachineStore.setState({ sessionState: 'running' }));
-      expect(center.disabled).toBe(true);
+      expect((within(focus).getByRole('button', { name: 'Raise the lift' }) as HTMLButtonElement).disabled).toBe(true);
       await act(async () => useMachineStore.setState({ sessionState: 'ready' }));
-      expect(machineService.centerBslMirrors).not.toHaveBeenCalled();
       expect(within(focus).queryByRole('note')).toBeNull();
       expect(within(focus).getAllByRole('button', { name: /Autofocus/ }).length).toBeGreaterThan(0);
       expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();

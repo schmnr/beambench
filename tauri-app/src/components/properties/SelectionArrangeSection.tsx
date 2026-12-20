@@ -15,11 +15,9 @@ import type { AlignmentType, DistributionDirection } from '../../types/project';
 import { useProjectStore } from '../../stores/projectStore';
 import { APP_COMMANDS } from '../../commands/appCommandIds';
 import { usePanelHost } from '../../panels';
-import { Button } from '../shared/Button';
-import { CommandTooltip } from '../shared/CommandTooltip';
 import { IconButton } from '../shared/IconButton';
 import { Section } from '../shared/Panel';
-import { INSPECTOR_SECTION_HEADER_CLASS, propertiesSectionClass } from '../shared/panelAppearance';
+import { propertiesSectionClass } from '../shared/panelAppearance';
 
 const COMPACT_BUTTON_SIZE = 'xs' as const;
 const ICON_SIZE = 16;
@@ -98,54 +96,16 @@ export function SelectionArrangeSection() {
       testId="selection-arrange-section"
       className={propertiesSectionClass(orientation === 'wide')}
     >
-      <div className="grid grid-cols-2 gap-1.5">
-        <CommandTooltip label={t('toolbars.main.group')} commandId={APP_COMMANDS.ARRANGE_GROUP}>
-          <Button
-            icon={<Group size={ICON_SIZE} />}
-            wrap
-            className="w-full"
-            disabled={!canGroup}
-            onClick={() => void groupObjects(selectedObjectIds)}
-          >
-            {t('toolbars.main.group')}
-          </Button>
-        </CommandTooltip>
-        <CommandTooltip label={t('toolbars.main.ungroup')} commandId={APP_COMMANDS.ARRANGE_UNGROUP}>
-          <Button
-            icon={<Ungroup size={ICON_SIZE} />}
-            wrap
-            className="w-full"
-            disabled={!canUngroup}
-            onClick={() => void ungroupObjects(selectedObjectIds[0])}
-          >
-            {t('toolbars.main.ungroup')}
-          </Button>
-        </CommandTooltip>
-      </div>
-
-      {isMultiSelection && (
-        <>
-          <div className={`${INSPECTOR_SECTION_HEADER_CLASS} mt-1`}>{t('menus.arrange.align')}</div>
-          <div className="flex flex-wrap gap-0.5">
-            {ALIGNMENTS.map(({ type, labelKey, commandId, icon }) => (
-              <IconButton
-                key={type}
-                size={COMPACT_BUTTON_SIZE}
-                icon={icon}
-                label={t(labelKey)}
-                commandId={commandId}
-                disabled={!canAlign}
-                onClick={() => void alignObjects(selectedObjectIds, type)}
-              />
-            ))}
-          </div>
-        </>
-      )}
-
-      {canDistribute && (
-        <>
-          <div className={`${INSPECTOR_SECTION_HEADER_CLASS} mt-1`}>{t('menus.arrange.distribute')}</div>
-          <div className="flex flex-wrap gap-0.5">
+      <div className="flex flex-wrap items-center justify-center gap-0.5">
+        <IconButton size={COMPACT_BUTTON_SIZE} icon={<Group size={ICON_SIZE} />}
+          label={t('toolbars.main.group')} commandId={APP_COMMANDS.ARRANGE_GROUP}
+          disabled={!canGroup} onClick={() => void groupObjects(selectedObjectIds)} />
+        <IconButton size={COMPACT_BUTTON_SIZE} icon={<Ungroup size={ICON_SIZE} />}
+          label={t('toolbars.main.ungroup')} commandId={APP_COMMANDS.ARRANGE_UNGROUP}
+          disabled={!canUngroup} onClick={() => void ungroupObjects(selectedObjectIds[0])} />
+        {canDistribute && (
+          <div role="group" aria-label={t('menus.arrange.distribute')}
+            className="ml-1 flex items-center gap-0.5 border-l border-bb-border pl-1.5">
             {DISTRIBUTIONS.map(({ direction, labelKey, commandId, icon }) => (
               <IconButton
                 key={direction}
@@ -157,7 +117,22 @@ export function SelectionArrangeSection() {
               />
             ))}
           </div>
-        </>
+        )}
+      </div>
+      {isMultiSelection && (
+        <div role="group" aria-label={t('menus.arrange.align')} className="flex flex-wrap items-center justify-center gap-0.5">
+          {ALIGNMENTS.map(({ type, labelKey, commandId, icon }) => (
+            <IconButton
+              key={type}
+              size={COMPACT_BUTTON_SIZE}
+              icon={icon}
+              label={t(labelKey)}
+              commandId={commandId}
+              disabled={!canAlign}
+              onClick={() => void alignObjects(selectedObjectIds, type)}
+            />
+          ))}
+        </div>
       )}
     </Section>
   );

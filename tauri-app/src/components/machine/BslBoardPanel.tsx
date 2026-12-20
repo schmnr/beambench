@@ -1,7 +1,8 @@
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Wrench } from '../../icons';
+import { Tooltip } from '../shared/Tooltip';
+import { ChevronRight, Frame, Route, Ruler, Wrench } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import { useProjectStore } from '../../stores/projectStore';
@@ -11,6 +12,7 @@ import { speedMmMinToDisplay, speedUnitLabel } from '../../utils/speedUnits';
 import { BslInputCheck } from './BslInputCheck';
 import { BslUsbInspection } from './BslUsbInspection';
 import { BslResult } from './BslResult';
+import { ToolButton } from '../shared/ToolButton';
 import { Button } from '../shared/Button';
 import { BSL_CARD_TITLE, BslResultsSlot, useBslAccess } from './bslUi';
 
@@ -82,9 +84,8 @@ function BslAxisReadback() {
     }
   }
   return <>
-    <Button wrap disabled={pending} onClick={() => void read()}>
-      {t('dialog.device_settings.bsl_read_axes')}
-    </Button>
+    <ToolButton label={t('dialog.device_settings.bsl_read_axes')} icon={<Ruler size={16} aria-hidden />}
+      disabled={pending} onClick={() => void read()} />
     {(reading || error) && <BslResult title={t('dialog.device_settings.bsl_read_axes')}>
       {reading && <div role="status">
         {reading.report.axes.map((axis, index) => <p key={index}>{t('dialog.device_settings.bsl_axis_counter', {
@@ -157,17 +158,16 @@ export function BslBoardPanel({ hasBslProfile, connected, coverInputBit, stopChe
     .toLocaleString(i18n.language, { maximumFractionDigits: 4 });
   const practiceTitle = t('dialog.device_settings.bsl_tools_practice');
   const toolGroup = 'space-y-1.5 border-t border-bb-border pt-2';
-  const toolRow = 'flex flex-wrap items-start gap-1.5';
+  const toolRow = 'flex flex-wrap items-center justify-center gap-1.5';
   return <section className="rounded-bb-panel bg-bb-panel text-label shadow-bb-panel" aria-label={t('dialog.device_settings.bsl_service_tools')}>
-    <button type="button" aria-expanded={open} onClick={toggle}
-      className="flex w-full items-center gap-2 rounded-bb-panel px-2.5 py-2 text-left hover:bg-bb-hover">
-      <Wrench size={14} aria-hidden className="shrink-0 text-bb-text-muted" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium text-bb-text">{t('dialog.device_settings.bsl_service_tools')}</span>
-        <span className="block text-hint text-bb-text-muted">{t('dialog.device_settings.bsl_service_tools_hint')}</span>
-      </span>
-      <ChevronRight size={14} aria-hidden className={`shrink-0 text-bb-text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
-    </button>
+    <Tooltip label={t('dialog.device_settings.bsl_service_tools_hint')}>
+      <button type="button" aria-expanded={open} onClick={toggle}
+        className="flex w-full items-center gap-2 rounded-bb-panel px-2.5 py-2 text-left hover:bg-bb-hover">
+        <Wrench size={14} aria-hidden className="shrink-0 text-bb-text-muted" />
+        <span className="min-w-0 flex-1 font-medium text-bb-text">{t('dialog.device_settings.bsl_service_tools')}</span>
+        <ChevronRight size={14} aria-hidden className={`shrink-0 text-bb-text-muted transition-transform ${open ? 'rotate-90' : ''}`} />
+      </button>
+    </Tooltip>
     <div hidden={!open} className="space-y-2 px-2.5 pb-2.5">
       <BslResultsSlot.Provider value={results}>
         {(canRead || connected) && <div className={toolGroup}>
@@ -181,12 +181,10 @@ export function BslBoardPanel({ hasBslProfile, connected, coverInputBit, stopChe
         {project && <div className={toolGroup}>
           <h4 className={BSL_CARD_TITLE}>{practiceTitle}</h4>
           <div className={toolRow}>
-            <Button wrap disabled={!!pending} onClick={() => void run(FRAME_ACTION)}>
-              {t('dialog.device_settings.bsl_rehearse_frame')}
-            </Button>
-            <Button wrap disabled={!!pending} onClick={() => void run(ARTWORK_ACTION)}>
-              {t('dialog.device_settings.bsl_rehearse_artwork')}
-            </Button>
+            <ToolButton label={t('dialog.device_settings.bsl_rehearse_frame')} icon={<Frame size={16} aria-hidden />}
+              disabled={!!pending} onClick={() => void run(FRAME_ACTION)} />
+            <ToolButton label={t('dialog.device_settings.bsl_rehearse_artwork')} icon={<Route size={16} aria-hidden />}
+              disabled={!!pending} onClick={() => void run(ARTWORK_ACTION)} />
           </div>
         </div>}
         {stopCheck && <div className={toolGroup}>

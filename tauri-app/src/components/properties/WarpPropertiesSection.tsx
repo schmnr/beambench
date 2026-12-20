@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next';
 import { useUiStore, type MeshDeformMode } from '../../stores/uiStore';
 import { WaveSine } from '../../icons';
 import { SegmentedControl } from '../shared/SegmentedControl';
-import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { ContextualToolSection } from './ContextualToolSection';
 
 const MODES: Array<{
@@ -20,7 +19,9 @@ export function WarpPropertiesSection({ className }: { className?: string }) {
   const setMode = useUiStore((state) => state.setMeshDeformMode);
 
   return (
-    <ContextualToolSection title={t('warp_tool.title')} icon={<WaveSine size={16} />} testId="warp-properties-section" className={className}>
+    <ContextualToolSection
+      help={t(mode === 'warp' ? 'status.tool_hint.warp_selection' : 'status.tool_hint.deform_selection')}
+      title={t('warp_tool.title')} icon={<WaveSine size={16} />} testId="warp-properties-section" className={className}>
       {/* Each mode keeps its longer menu name as its accessible name and tooltip. */}
       <SegmentedControl
         label={t('warp_tool.title')}
@@ -28,9 +29,6 @@ export function WarpPropertiesSection({ className }: { className?: string }) {
         options={MODES.map((option) => ({ value: option.mode, label: t(option.labelKey), ariaLabel: t(option.titleKey) }))}
         onChange={setMode}
       />
-      <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`}>
-        {t(mode === 'warp' ? 'status.tool_hint.warp_selection' : 'status.tool_hint.deform_selection')}
-      </p>
     </ContextualToolSection>
   );
 }

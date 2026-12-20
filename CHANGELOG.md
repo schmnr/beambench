@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Combine camera refresh into Rescan Cameras, which also refreshes the active overlay.
+- Use compact icon controls with tooltips for common image, camera, material,
+  macro, profile and settings actions. Move tool instructions into Help and
+  keep alignment and spacing consistent across the workspace.
+- Remove manual mirror centering and the extra Focus position section on
+  G3 profiles that use the imported distance. Autofocus and focus saves
+  already center the mirrors before measuring.
 - Remove the duplicate profile default label below **Galvo source**.
 - Choose the G3 manual lift distance beside the arrows. Each connection
   starts at **10 mm**. Longer moves use verified steps at the same speed.

@@ -78,7 +78,7 @@ describe('ConsoleWindow', () => {
     const clearLog = vi.fn().mockResolvedValue(undefined);
     useConsoleStore.setState({ clearLog });
     render(<ConsoleWindow />);
-    fireEvent.click(screen.getByText('Clear'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(clearLog).toHaveBeenCalled();
   });
 

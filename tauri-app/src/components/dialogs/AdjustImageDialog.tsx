@@ -1,3 +1,4 @@
+import { ToolButton } from '../shared/ToolButton';
 import { useMachineStore } from '../../stores/machineStore';
 import { activeCapabilities } from '../../utils/machineCapabilities';
 import {
@@ -11,6 +12,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  Maximize2,
   Check,
   ImageIcon,
   LoaderCircle,
@@ -701,9 +703,8 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
               label={t('menus.view.zoom_out')}
               onClick={() => adjustZoom(zoom / 1.2)}
             />
-            <Button tone={viewIsFit ? 'tint' : 'default'} onClick={resetView} aria-pressed={viewIsFit}>
-              {t('dialog.trace_image.fit')}
-            </Button>
+            <ToolButton label={t('dialog.trace_image.fit')} icon={<Maximize2 size={16} aria-hidden />}
+              tone={viewIsFit ? 'tint' : 'default'} onClick={resetView} aria-pressed={viewIsFit} />
             <Tooltip label={pixelSampleLabel}>
               <Button
                 tone={pixelSample ? 'tint' : 'default'}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlignCamera, Camera, Check, FitToBed, Move, RefreshCw, RotateCcw, Save, Trash2, X } from '../../icons';
-import { Tooltip } from '../shared/Tooltip';
+import { ToolButton } from '../shared/ToolButton';
 import { useMachineStore } from '../../stores/machineStore';
 import { selectAlignmentPreview, useCameraStore } from '../../stores/cameraStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -32,9 +32,8 @@ export function RescanCamerasButton({ onRescan }: { onRescan: () => void }) {
   const { t } = useTranslation();
   const loading = useCameraStore((s) => s.loading);
   return (
-    <Button wrap onClick={onRescan} disabled={loading} icon={<RefreshCw size={14} aria-hidden={true} />}>
-      {t('panels.machine.camera.rescan_cameras')}
-    </Button>
+    <ToolButton label={t('panels.machine.camera.rescan_cameras')} icon={<RefreshCw size={16} aria-hidden />}
+      onClick={onRescan} disabled={loading} />
   );
 }
 
@@ -55,7 +54,7 @@ export function CameraCaptureActions({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap justify-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
         {showRescan && <RescanCamerasButton onRescan={onRescan} />}
         <Button
           tone="primary"
@@ -65,16 +64,11 @@ export function CameraCaptureActions({
           onClick={onCapture}
           icon={<Camera size={14} aria-hidden={true} />}
         >
-          {loading && stageKey
-            ? t(stageKey)
-            : t('panels.machine.camera.capture_new_image')}
+          <span aria-live="polite">
+            {loading && stageKey ? t(stageKey) : t('panels.machine.camera.capture_new_image')}
+          </span>
         </Button>
       </div>
-      {loading && stageKey && (
-        <div role="status" aria-live="polite" className="text-right text-hint text-bb-text-muted">
-          {t(stageKey)}
-        </div>
-      )}
       {captureStage === 'error' && error && hasPreviousFrame && (
         <div role="status" className="max-w-[34rem] text-right text-hint text-bb-warning-fg">
           {t('panels.machine.camera.capture_failed_preserved')}
@@ -400,25 +394,6 @@ export function CameraOverlayStatus() {
   );
 }
 
-function CameraAction({ label, icon, onClick, disabled, tone }: {
-  label: string;
-  icon: React.ReactNode;
-  onClick: () => void;
-  disabled: boolean;
-  tone?: 'primary' | 'tint';
-}) {
-  return (
-    <Tooltip label={label}>
-      <span className="inline-flex">
-        <Button className="w-9 !px-0 disabled:pointer-events-none" aria-label={label}
-          tone={tone} disabled={disabled} onClick={onClick}>
-          {icon}
-        </Button>
-      </span>
-    </Tooltip>
-  );
-}
-
 export function CameraOverlaySetupControls({ controlsEnabled, onAlign }: {
   controlsEnabled: boolean;
   onAlign: () => void;
@@ -438,7 +413,6 @@ export function CameraOverlaySetupControls({ controlsEnabled, onAlign }: {
   const discardDraftOverlay = useCameraStore((s) => s.discardDraftOverlay);
   const resetCalibration = useCameraStore((s) => s.resetCalibration);
   const resetAlignment = useCameraStore((s) => s.resetAlignment);
-  const refreshOverlayState = useCameraStore((s) => s.refreshOverlayState);
 
   const frame = overlayState?.frame ?? null;
   const savedMapping = calibration ?? overlayState?.calibration ?? null;
@@ -461,30 +435,28 @@ export function CameraOverlaySetupControls({ controlsEnabled, onAlign }: {
   return (
     <div role="group" aria-label={t('panels.machine.camera.advanced_actions')}
       className="flex flex-wrap items-center justify-center gap-1.5">
-      <CameraAction label={t('panels.machine.camera.reload_camera_state')} icon={<RefreshCw size={16} aria-hidden />}
-        disabled={!enabled} onClick={() => void refreshOverlayState()} />
-      <CameraAction
+      <ToolButton
         label={overlayAdjustMode ? t('panels.machine.camera.done_adjusting') : t('panels.machine.camera.adjust_overlay')}
         icon={overlayAdjustMode ? <Check size={16} aria-hidden /> : <Move size={16} aria-hidden />}
         tone={overlayAdjustMode ? 'tint' : undefined}
         disabled={!canAdjust}
         onClick={() => overlayAdjustMode ? exitOverlayAdjust() : beginOverlayAdjust(workspace)}
       />
-      <CameraAction label={t('panels.machine.camera.fit_to_bed')} icon={<FitToBed size={16} aria-hidden />}
+      <ToolButton label={t('panels.machine.camera.fit_to_bed')} icon={<FitToBed size={16} aria-hidden />}
         disabled={!canFit} onClick={() => fitDraftOverlayToWorkspace(workspace)} />
-      <CameraAction label={t('panels.machine.camera.save_alignment')} icon={<Save size={16} aria-hidden />}
+      <ToolButton label={t('panels.machine.camera.save_alignment')} icon={<Save size={16} aria-hidden />}
         tone="primary" disabled={!canSave} onClick={() => void saveDraftAlignment()} />
       {showDiscard && (
-        <CameraAction label={t('panels.machine.camera.discard_preview')} icon={<X size={16} aria-hidden />}
+        <ToolButton label={t('panels.machine.camera.discard_preview')} icon={<X size={16} aria-hidden />}
           disabled={!enabled} onClick={discardDraftOverlay} />
       )}
-      <CameraAction label={t('panels.machine.camera.align_camera')} icon={<AlignCamera size={16} aria-hidden />}
+      <ToolButton label={t('panels.machine.camera.align_camera')} icon={<AlignCamera size={16} aria-hidden />}
         tone={canSave ? undefined : 'primary'} disabled={!enabled || !frame} onClick={onAlign} />
       {calibration && !alignment && (
-        <CameraAction label={t('panels.machine.camera.reset_calibration')} icon={<Trash2 size={16} aria-hidden />}
+        <ToolButton label={t('panels.machine.camera.reset_calibration')} icon={<Trash2 size={16} aria-hidden />}
           disabled={!enabled} onClick={() => void resetCalibration()} />
       )}
-      <CameraAction label={t('panels.machine.camera.reset_alignment')} icon={<RotateCcw size={16} aria-hidden />}
+      <ToolButton label={t('panels.machine.camera.reset_alignment')} icon={<RotateCcw size={16} aria-hidden />}
         disabled={!enabled || !alignment} onClick={() => void resetAlignment()} />
     </div>
   );

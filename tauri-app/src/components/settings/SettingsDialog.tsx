@@ -1,3 +1,4 @@
+import { ToolButton } from '../shared/ToolButton';
 import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -702,29 +703,16 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                           {dataError && (
                             <DialogNotice tone={DIALOG_TONE.error} role="alert">{dataError}</DialogNotice>
                           )}
-                          <div className="grid grid-cols-2 gap-2">
-                            <DialogButton
-                              icon={<Upload size={13} />}
+                          <div className="flex flex-wrap items-center justify-center gap-1.5">
+                            <ToolButton label={t('menus.file.import_preferences')} icon={<Upload size={16} aria-hidden />}
                               disabled={dataAction !== null}
-                              onClick={() => { void importPreferences(); }}
-                            >
-                              {t('menus.file.import_preferences')}
-                            </DialogButton>
-                            <DialogButton
-                              icon={<Download size={13} />}
+                              onClick={() => { void importPreferences(); }} />
+                            <ToolButton label={t('menus.file.export_preferences')} icon={<Download size={16} aria-hidden />}
                               disabled={dataAction !== null}
-                              onClick={() => { void exportPreferences(); }}
-                            >
-                              {t('menus.file.export_preferences')}
-                            </DialogButton>
-                            <DialogButton
-                              icon={<FolderOpen size={13} />}
-                              className="col-span-2"
+                              onClick={() => { void exportPreferences(); }} />
+                            <ToolButton label={t('menus.file.open_preferences_folder')} icon={<FolderOpen size={16} aria-hidden />}
                               disabled={dataAction !== null}
-                              onClick={() => { void openPreferencesFolder(); }}
-                            >
-                              {t('menus.file.open_preferences_folder')}
-                            </DialogButton>
+                              onClick={() => { void openPreferencesFolder(); }} />
                           </div>
                           {keptSettings && (confirmRestore ? (
                             <DialogNotice

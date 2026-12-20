@@ -1,8 +1,10 @@
+import { Cpu } from '../../icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import { BslResult } from './BslResult';
+import { ToolButton } from '../shared/ToolButton';
 import { Button } from '../shared/Button';
 import { useBslResultsSlot } from './bslUi';
 
@@ -60,7 +62,10 @@ export function BslUsbInspection({ hasSdk, showDescriptors = true }: { hasSdk: b
       >
         {busy ? t('common.loading') : t('dialog.device_settings.inspect_bsl_usb')}
       </Button>}
-      {hasSdk && (
+      {hasSdk && (inTools ? (
+        <ToolButton label={t('dialog.device_settings.read_bsl_board_status')} icon={<Cpu size={16} aria-hidden />}
+          disabled={busy} onClick={() => void readBoardStatus()} />
+      ) : (
         <Button
           wrap
           disabled={busy}
@@ -68,7 +73,7 @@ export function BslUsbInspection({ hasSdk, showDescriptors = true }: { hasSdk: b
         >
           {t('dialog.device_settings.read_bsl_board_status')}
         </Button>
-      )}
+      ))}
       {(report || error) && <BslResult title={t('dialog.device_settings.read_bsl_board_status')}>
         {report && <div role="status">
           <pre className="whitespace-pre-wrap break-all">{report}</pre>

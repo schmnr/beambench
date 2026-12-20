@@ -6,7 +6,6 @@ type FocusCapabilities =
       method: 'saved_camera_height';
       zMoves: true;
       lift: { axis: number; halfMmPulses: number };
-      preparation: 'center_mirrors';
       verification: 'repeated_height';
       reference: 'per_source';
     };
@@ -24,7 +23,6 @@ export function focusCapabilities(profile?: MachineProfile | null): FocusCapabil
       method: 'saved_camera_height',
       zMoves: true,
       lift: { axis, halfMmPulses: step },
-      preparation: 'center_mirrors',
       verification: 'repeated_height',
       reference: 'per_source',
     };

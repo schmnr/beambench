@@ -1,7 +1,9 @@
+import { ToolButton } from '../shared/ToolButton';
 import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  Maximize2,
   Crop,
   LoaderCircle,
   Minus,
@@ -754,14 +756,11 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
               onClick={() => adjustZoom(zoom / 1.2)}
               testId="trace-zoom-out"
             />
-            <Button
+            <ToolButton label={t('dialog.trace_image.fit')} icon={<Maximize2 size={16} aria-hidden />}
               tone={viewIsFit ? 'tint' : 'default'}
               onClick={resetView}
               aria-pressed={viewIsFit}
-              data-testid="trace-zoom-reset"
-            >
-              {t('dialog.trace_image.fit')}
-            </Button>
+              data-testid="trace-zoom-reset" />
             <Button
               tone={viewIsOneToOne ? 'tint' : 'default'}
               onClick={() => adjustZoom(oneToOneZoom)}

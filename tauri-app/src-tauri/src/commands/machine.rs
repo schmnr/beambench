@@ -303,18 +303,6 @@ pub async fn rehearse_bsl_frame(
 }
 
 #[tauri::command]
-pub async fn center_bsl_mirrors(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
-    let svc = Arc::clone(svc.inner());
-    let generation = svc
-        .emergency_stop_generation
-        .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || discovery::center_bsl_mirrors(&svc, generation))
-        .await
-        .map_err(|error| error.to_string())?
-        .map_err(String::from)
-}
-
-#[tauri::command]
 pub async fn preview_bsl_frame(
     project_id: Uuid,
     frame_mode: Option<String>,

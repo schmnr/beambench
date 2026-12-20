@@ -40,7 +40,7 @@ export function iconButtonClass(size: IconButtonSize, active: boolean, disabled:
     : disabled
       ? 'text-bb-text-disabled cursor-default'
       : 'text-bb-text-soft hover:text-bb-text hover:bg-bb-hover active:brightness-95';
-  return `${DIM[size]} flex items-center justify-center transition-colors ${state}`;
+  return `${DIM[size]} inline-flex shrink-0 items-center justify-center transition-colors ${state}`;
 }
 
 export function IconButton({ icon, label, onClick, disabled, active, pressed, size = 'md', commandId, testId }: IconButtonProps) {

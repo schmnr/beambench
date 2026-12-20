@@ -77,7 +77,7 @@ export function Button({
         ? 'min-h-bb-control py-1 px-2.5 text-label gap-1.5 rounded-bb-control'
         : 'h-bb-control px-2.5 text-label gap-1.5 rounded-bb-control';
   const classes = [
-    `${centered ? 'mx-auto flex w-fit max-w-full' : 'inline-flex'} items-center justify-center ${wrap ? 'whitespace-normal text-center' : 'whitespace-nowrap'} font-medium select-none`,
+    `${centered ? 'mx-auto flex w-fit max-w-full' : 'inline-flex'} items-center justify-center [&>svg]:shrink-0 ${wrap ? 'whitespace-normal text-center' : 'whitespace-nowrap'} font-medium select-none`,
     'transition-colors active:translate-y-[0.5px] active:brightness-95',
     'disabled:active:translate-y-0 disabled:active:brightness-100',
     tone === 'primary' ? DISABLED_PRIMARY : tone === 'quiet' ? DISABLED_QUIET : DISABLED,

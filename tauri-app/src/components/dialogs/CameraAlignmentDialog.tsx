@@ -1,3 +1,4 @@
+import { ToolButton } from '../shared/ToolButton';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +18,7 @@ import { Button } from '../shared/Button';
 import { SegmentedControl } from '../shared/SegmentedControl';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
-import { Square } from '../../icons';
+import { Plus, RotateCcw, Save, Trash2, Square } from '../../icons';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import { machineService } from '../../services/machineService';
 import { cameraService } from '../../services/cameraService';
@@ -1042,9 +1043,8 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
                   {t('dialog.camera_alignment.point', { index: index + 1 })}
                 </label>
                 {points.length > 3 && (
-                  <Button tone="quiet" onClick={() => removePoint(index)}>
-                    {t('dialog.camera_alignment.remove')}
-                  </Button>
+                  <ToolButton label={t('dialog.camera_alignment.remove')} icon={<Trash2 size={16} aria-hidden />}
+                    tone="quiet" onClick={() => removePoint(index)} />
                 )}
               </div>
               <div className="grid grid-cols-2 gap-x-4 gap-y-1">
@@ -1057,19 +1057,16 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={addPoint}>
-            {t('dialog.camera_alignment.add_point')}
-          </Button>
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <ToolButton label={t('dialog.camera_alignment.add_point')} icon={<Plus size={16} aria-hidden />}
+            onClick={addPoint} />
           <Button tone="primary" disabled={!canSolve} onClick={() => void handleSolve()}>
             {t('dialog.camera_alignment.solve')}
           </Button>
-          <Button disabled={!solvedAlignment} onClick={() => void handleSave()}>
-            {t('dialog.camera_alignment.save_alignment')}
-          </Button>
-          <Button disabled={!alignment} onClick={() => void handleReset()}>
-            {t('dialog.camera_alignment.reset_saved')}
-          </Button>
+          <ToolButton label={t('dialog.camera_alignment.save_alignment')} icon={<Save size={16} aria-hidden />}
+            disabled={!solvedAlignment} onClick={() => void handleSave()} />
+          <ToolButton label={t('dialog.camera_alignment.reset_saved')} icon={<RotateCcw size={16} aria-hidden />}
+            disabled={!alignment} onClick={() => void handleReset()} />
         </div>
 
         {solvedAlignment && (manualAlignment ? (

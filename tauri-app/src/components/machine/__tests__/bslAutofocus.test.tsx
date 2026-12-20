@@ -10,7 +10,7 @@ import { BslAutofocus } from '../BslAutofocus';
 import { machineService } from '../../../services/machineService';
 
 vi.mock('../../../services/machineService', () => ({
-  machineService: { readBslAxes: vi.fn(), stepBslLift: vi.fn(), centerBslMirrors: vi.fn(), autofocusBsl: vi.fn(), saveBslFocus: vi.fn(), confirmBslFocusController: vi.fn(), bslFocusReference: vi.fn() },
+  machineService: { readBslAxes: vi.fn(), stepBslLift: vi.fn(), autofocusBsl: vi.fn(), saveBslFocus: vi.fn(), confirmBslFocusController: vi.fn(), bslFocusReference: vi.fn() },
 }));
 beforeEach(() => { vi.mocked(machineService.bslFocusReference).mockResolvedValue({ height_table: true, sources: ['fiber', 'diode'] }); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -129,35 +129,6 @@ it('explains an unreadable calibration and keeps focus and saving disabled', asy
   expect(saveButton('Fiber').disabled).toBe(true);
 });
 
-it('centers only on request after idle and excludes focus and save during the move', async () => {
-  let finish!: () => void;
-  vi.mocked(machineService.centerBslMirrors).mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
-  const ui = render(<BslAutofocus sources={both} project={fiberJob} ready={false} canCenter />);
-  const center = screen.getByRole('button', { name: 'Center mirrors' });
-  fireEvent.click(center);
-  ui.rerender(<BslAutofocus sources={both} project={fiberJob} ready canCenter />);
-  expect(machineService.centerBslMirrors).not.toHaveBeenCalled();
-  expect(center.closest('details')?.open).toBe(false);
-  fireEvent.click(screen.getByText('Focus position'));
-  fireEvent.click(center);
-  fireEvent.click(center);
-  expect(machineService.centerBslMirrors).toHaveBeenCalledTimes(1);
-  expect(autofocusButton().disabled).toBe(true);
-  expect(saveButton('Fiber').disabled).toBe(true);
-  finish();
-  expect(await screen.findByText('Controller acknowledged the move. Check the dots before focusing.')).toBeDefined();
-  expect(machineService.autofocusBsl).not.toHaveBeenCalled();
-  expect(machineService.saveBslFocus).not.toHaveBeenCalled();
-});
-
-it('reports a failed center request without claiming focus', async () => {
-  vi.mocked(machineService.centerBslMirrors).mockRejectedValue('Centering interrupted');
-  render(<BslAutofocus sources={both} project={fiberJob} ready canCenter />);
-  fireEvent.click(screen.getByRole('button', { name: 'Center mirrors' }));
-  expect((await screen.findByRole('alert')).textContent).toBe('Centering interrupted');
-  expect(machineService.centerBslMirrors).toHaveBeenCalledTimes(1);
-});
-
 it('requires a separate confirmation for a moved controller and never starts motion on confirmation', async () => {
   vi.mocked(machineService.bslFocusReference).mockResolvedValue({ height_table: true, sources: ['fiber', 'diode'], confirm_controller: 'connection' });
   vi.mocked(machineService.confirmBslFocusController).mockResolvedValue({ height_table: true, sources: ['fiber', 'diode'] });
@@ -168,7 +139,6 @@ it('requires a separate confirmation for a moved controller and never starts mot
   await waitFor(() => expect(autofocusButton().disabled).toBe(false));
   expect(machineService.confirmBslFocusController).toHaveBeenCalledExactlyOnceWith('connection');
   expect(machineService.autofocusBsl).not.toHaveBeenCalled();
-  expect(machineService.centerBslMirrors).not.toHaveBeenCalled();
   expect(machineService.saveBslFocus).not.toHaveBeenCalled();
 });
 
@@ -310,7 +280,7 @@ it.each([
   fireEvent.focus(autofocusButton());
   expect(await screen.findByRole('tooltip')).toHaveTextContent(`${label} · Imported focus distance · 108.5 mm`);
   fireEvent.blur(autofocusButton());
-  expect(screen.queryByText(/No focus position saved|Save focus position|supplied software/)).toBeNull();
+  expect(screen.queryByText(/No focus position saved|Save focus position|supplied software|^Focus position$|Center mirrors/)).toBeNull();
   expect(machineService.autofocusBsl).not.toHaveBeenCalled();
   fireEvent.click(autofocusButton());
   await waitFor(() => expect(machineService.autofocusBsl).toHaveBeenCalledExactlyOnceWith(id));

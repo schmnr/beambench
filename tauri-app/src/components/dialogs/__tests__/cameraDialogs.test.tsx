@@ -118,7 +118,7 @@ describe('CameraCalibrationDialog', () => {
     });
 
     await screen.findByText(/Quality:/);
-    fireEvent.click(screen.getByText('Save Mapping'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Mapping' }));
 
     await waitFor(() => {
       expect(saveCalibration).toHaveBeenCalledWith('cam-1', solvedCalibration);
@@ -157,7 +157,7 @@ describe('CameraCalibrationDialog', () => {
     fireEvent.click(screen.getByText('Solve'));
     await screen.findByText(/Quality:/);
 
-    fireEvent.click(screen.getByText('Save Mapping'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Mapping' }));
 
     await waitFor(() => {
       expect(saveCalibration).toHaveBeenCalledWith('cam-1', solvedCalibration);
@@ -186,7 +186,7 @@ describe('CameraCalibrationDialog', () => {
     render(<CameraCalibrationDialog cameraId="cam-1" onClose={vi.fn()} />);
 
     expect(screen.getByText(/Quality:/)).toBeDefined();
-    fireEvent.click(screen.getByText('Reset Saved'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Saved' }));
 
     await waitFor(() => {
       expect(resetCalibration).toHaveBeenCalled();
@@ -206,12 +206,12 @@ describe('CameraCalibrationDialog', () => {
 
     fireEvent.click(screen.getByText('Solve'));
     await screen.findByText(/Quality:/);
-    expect((screen.getByText('Save Mapping') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Save Mapping' }) as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.change(screen.getAllByLabelText('Image X')[0], { target: { value: '125' } });
 
     expect(screen.queryByText(/Quality:/)).toBeNull();
-    expect((screen.getByText('Save Mapping') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Save Mapping' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
 });
@@ -254,7 +254,7 @@ describe('CameraAlignmentDialog', () => {
     });
 
     await screen.findByText(/Quality:/);
-    fireEvent.click(screen.getByText('Save Alignment'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Alignment' }));
 
     await waitFor(() => {
       expect(saveAlignment).toHaveBeenCalledWith(solvedAlignment);
@@ -532,7 +532,7 @@ describe('CameraAlignmentDialog', () => {
     fireEvent.click(toggle);
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByRole('button', { name: 'Point 1' })).toBeDefined();
-    fireEvent.click(screen.getByText('Save Alignment'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Alignment' }));
     expect(saveAlignment).toHaveBeenCalledWith(alignment);
   });
 
@@ -580,7 +580,7 @@ describe('CameraAlignmentDialog', () => {
     fireEvent.click(screen.getByText('Solve'));
     await screen.findByText(/Quality:/);
 
-    fireEvent.click(screen.getByText('Save Alignment'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Alignment' }));
 
     await waitFor(() => {
       expect(saveAlignment).toHaveBeenCalledWith(solvedAlignment);
@@ -603,7 +603,7 @@ describe('CameraAlignmentDialog', () => {
     showMode('Click points');
 
     expect(screen.getByText(/Quality:/)).toBeDefined();
-    fireEvent.click(screen.getByText('Reset Saved'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Saved' }));
 
     await waitFor(() => {
       expect(resetAlignment).toHaveBeenCalled();
@@ -624,12 +624,12 @@ describe('CameraAlignmentDialog', () => {
 
     fireEvent.click(screen.getByText('Solve'));
     await screen.findByText(/Quality:/);
-    expect((screen.getByText('Save Alignment') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Save Alignment' }) as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.change(screen.getAllByLabelText('Camera X')[0], { target: { value: '25' } });
 
     expect(screen.queryByText(/Quality:/)).toBeNull();
-    expect((screen.getByText('Save Alignment') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Save Alignment' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
 });

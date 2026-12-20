@@ -4,7 +4,6 @@ import { useUiStore } from '../../stores/uiStore';
 import { displayToMm, lengthStep, lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
 import { NumberInput } from '../shared/NumberInput';
 import { TriangleRight } from '../../icons';
-import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { ContextualToolSection } from './ContextualToolSection';
 
 export function RadiusPropertiesSection({ className }: { className?: string }) {
@@ -17,6 +16,7 @@ export function RadiusPropertiesSection({ className }: { className?: string }) {
 
   return (
     <ContextualToolSection
+      help={t('status.tool_hint.radius')}
       title={t('toolbars.modifiers.radius_tool')}
       icon={<TriangleRight size={16} />}
       testId="radius-properties-section"
@@ -29,7 +29,6 @@ export function RadiusPropertiesSection({ className }: { className?: string }) {
         min={mmToDisplay(0.01, displayUnit)}
         step={lengthStep(displayUnit, 0.5, 0.01)}
       />
-      <p className={`m-0 ${INSPECTOR_HELP_TEXT_CLASS}`}>{t('status.tool_hint.radius')}</p>
     </ContextualToolSection>
   );
 }

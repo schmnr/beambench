@@ -1,3 +1,4 @@
+import { ToolButton } from '../shared/ToolButton';
 import { BslParameters } from '../machine/BslParameters';
 import { isProbedSerialDriver, type ControllerSetup, type GalvoSetupRecord } from '../../types/onboarding';
 import { onboardingService } from '../../services/onboardingService';
@@ -97,7 +98,7 @@ import {
   lihuiyuUsbHasIncompatibleWindowsDriver,
 } from '../../utils/lihuiyuUsb';
 import { wrapBackendError } from '../../i18n/errors';
-import { Cable, Cpu, HardDrive, Radar, RefreshCw, Settings2, SlidersHorizontal, X } from '../../icons';
+import { Download, Upload, Cable, Cpu, HardDrive, Radar, RefreshCw, Settings2, SlidersHorizontal, X } from '../../icons';
 import {
   DialogButton,
   DialogFooter,
@@ -2512,17 +2513,12 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
           >
             {t('dialog.device_settings.record_laser_or_feature')}
           </DialogButton>
-          <div className="flex gap-1">
-            <DialogButton onClick={() => void handleImport()} className="min-w-0 flex-1">
-              {t('menus.file.import')}
-            </DialogButton>
-            <DialogButton
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            <ToolButton label={t('menus.file.import')} icon={<Upload size={16} aria-hidden />}
+              onClick={() => void handleImport()} />
+            <ToolButton label={t('menus.file.export')} icon={<Download size={16} aria-hidden />}
               onClick={() => void handleExport()}
-              disabled={!editingProfileExists || isDirty}
-              className="min-w-0 flex-1"
-            >
-              {t('menus.file.export')}
-            </DialogButton>
+              disabled={!editingProfileExists || isDirty} />
           </div>
         </div>
 

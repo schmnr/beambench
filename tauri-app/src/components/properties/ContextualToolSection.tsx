@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Info } from '../../icons';
+import { IconButton } from '../shared/IconButton';
 import { Section } from '../shared/Panel';
 import { Button } from '../shared/Button';
 
 interface ContextualToolSectionProps {
   title: string;
+  help?: string;
   icon: ReactNode;
   children: ReactNode;
   testId: string;
@@ -18,11 +21,14 @@ interface ContextualToolSectionProps {
  */
 export function ContextualToolSection({
   title,
+  help,
   icon,
   children,
   testId,
   className,
 }: ContextualToolSectionProps) {
+  const { t } = useTranslation();
+  const [showHelp, setShowHelp] = useState(false);
   const [expanded, setExpanded] = useState(true);
   const sectionRef = useRef<HTMLDivElement>(null);
 
@@ -44,6 +50,10 @@ export function ContextualToolSection({
 
   return (
     <Section
+      actions={help && expanded ? (
+        <IconButton size="header" icon={<Info size={16} />} label={t('menus.help.label')}
+          pressed={showHelp} onClick={() => setShowHelp(shown => !shown)} />
+      ) : undefined}
       ref={sectionRef}
       testId={testId}
       title={title}
@@ -53,6 +63,7 @@ export function ContextualToolSection({
       className={`scroll-mt-2 ${className ?? ''}`}
     >
       {children}
+      {showHelp && help && <p className="m-0 text-hint text-bb-text-muted">{help}</p>}
     </Section>
   );
 }

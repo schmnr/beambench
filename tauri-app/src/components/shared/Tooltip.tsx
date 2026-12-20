@@ -150,11 +150,11 @@ export function Tooltip({ label, shortcut, children }: TooltipProps) {
                 pointerEvents: 'none',
                 zIndex: 9950,
               }}
-              className="flex items-center gap-2 whitespace-nowrap rounded-[6px] border border-bb-button-border bg-bb-bg px-2 py-1 text-label text-bb-text [html[data-theme='light']_&]:border-transparent [html[data-theme='light']_&]:bg-bb-text [html[data-theme='light']_&]:text-bb-bg"
+              className="flex items-center gap-2 max-w-[min(22rem,calc(100vw-1rem))] whitespace-normal [overflow-wrap:anywhere] rounded-[6px] border border-bb-button-border bg-bb-bg px-2 py-1 text-label text-bb-text [html[data-theme='light']_&]:border-transparent [html[data-theme='light']_&]:bg-bb-text [html[data-theme='light']_&]:text-bb-bg"
             >
               <span>{label}</span>
               {shortcut ? (
-                <kbd className="rounded-[4px] border border-current px-1 font-sans text-hint opacity-70">
+                <kbd className="shrink-0 whitespace-nowrap rounded-[4px] border border-current px-1 font-sans text-hint opacity-70">
                   {shortcut}
                 </kbd>
               ) : null}

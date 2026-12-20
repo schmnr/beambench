@@ -210,6 +210,8 @@ describe('PropertiesPanel', () => {
     const powerSlider = screen.getByTestId('properties-power-scale-slider');
     const radiusSection = screen.getByTestId('radius-properties-section');
     expect(powerSlider.compareDocumentPosition(radiusSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('Click corner to apply radius fillet')).toBeNull();
+    fireEvent.click(within(radiusSection).getByRole('button', { name: 'Help' }));
     expect(screen.getByText('Click corner to apply radius fillet')).toBeDefined();
   });
 
@@ -676,9 +678,8 @@ describe('PropertiesPanel', () => {
     render(<PropertiesPanel />);
     const groupButton = screen.getByRole('button', { name: 'Group' });
     const ungroupButton = screen.getByRole('button', { name: 'Ungroup' });
-    // Task 8: Group and Ungroup are text buttons with an icon (were 28 px icon buttons).
-    expect(groupButton.textContent).toBe('Group');
-    expect(ungroupButton.textContent).toBe('Ungroup');
+    expect(groupButton.textContent).toBe('');
+    expect(ungroupButton.textContent).toBe('');
     expect(groupButton.querySelector('svg')).not.toBeNull();
     expect((ungroupButton as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(groupButton);

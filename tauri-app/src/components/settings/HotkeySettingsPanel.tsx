@@ -1,3 +1,4 @@
+import { ToolButton } from '../shared/ToolButton';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,7 +11,7 @@ import {
 } from '../../commands/commandRegistry';
 import { hotkeyFromKeyboardEvent, normalizeHotkey } from '../../utils/hotkeyMatch';
 import { useMacroStore } from '../../stores/macroStore';
-import { Search } from '../../icons';
+import { RotateCcw, Search } from '../../icons';
 import { Button } from '../shared/Button';
 import { DialogButton, DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
 
@@ -18,7 +19,7 @@ import { DialogButton, DialogNotice, DIALOG_TONE } from '../shared/DialogPrimiti
 const KEY_CHIP_CLASS =
   'inline-block h-5 max-w-full truncate rounded-bb-control bg-bb-surface-2 px-1.5 font-sans text-hint leading-5 shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]';
 
-const COLUMNS_CLASS = 'grid grid-cols-[minmax(180px,1fr)_120px_110px_150px] items-center gap-3';
+const COLUMNS_CLASS = 'grid grid-cols-[minmax(180px,1fr)_120px_110px_132px] items-center gap-3';
 
 interface HotkeySettingsPanelProps {
   value: CustomHotkeys;
@@ -174,13 +175,10 @@ export function HotkeySettingsPanel({ value, onChange, disabled = false }: Hotke
                 >
                   {capturing ? t('dialog.hotkey_editor.press_keys') : t('dialog.hotkey_editor.assign')}
                 </Button>
-                <Button
+                <ToolButton label={t('dialog.hotkey_editor.reset')} icon={<RotateCcw size={16} aria-hidden />}
                   tone="quiet"
                   disabled={!command.editable || !overridden || disabled}
-                  onClick={() => resetCommand(command.id)}
-                >
-                  {t('dialog.hotkey_editor.reset')}
-                </Button>
+                  onClick={() => resetCommand(command.id)} />
               </div>
             </div>
           );

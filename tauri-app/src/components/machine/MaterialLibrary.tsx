@@ -1,3 +1,4 @@
+import { ToolButton } from '../shared/ToolButton';
 import { pinSource, khz, ns } from '../../utils/marking';
 import { machineCapabilities } from '../../utils/machineCapabilities';
 import { useMachineStore } from '../../stores/machineStore';
@@ -30,7 +31,7 @@ import {
   labelWithUnit,
 } from '../../utils/lengthUnits';
 import { usePanelHost } from '../../panels';
-import { Check, ChevronDown, ChevronRight, CopyPlus, Pencil, Search, Trash2 } from '../../icons';
+import { Download, Layers3, Upload, Check, ChevronDown, ChevronRight, CopyPlus, Pencil, Search, Trash2 } from '../../icons';
 import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
 import { Field } from '../shared/Field';
@@ -488,30 +489,23 @@ export function MaterialLibrary() {
           />
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
         <Button
           tone="primary"
-          fill
           disabled={!canAdd}
           title={features.galvo ? t('marking.seed') : undefined}
           onClick={handleAdd}
         >
           {t('panels.machine.material_library.add')}
         </Button>
-        <Button
+        <ToolButton label={t('panels.machine.material_library.import')} icon={<Upload size={16} aria-hidden />}
           data-testid="import-presets"
           disabled={importBusy || importReview !== null}
-          onClick={() => void handleImport()}
-        >
-          {t('panels.machine.material_library.import')}
-        </Button>
-        <Button
+          onClick={() => void handleImport()} />
+        <ToolButton label={t('panels.machine.material_library.export')} icon={<Download size={16} aria-hidden />}
           data-testid="export-presets"
-          onClick={() => void handleExport()}
-        >
-          {t('panels.machine.material_library.export')}
-        </Button>
-        <Button
+          onClick={() => void handleExport()} />
+        <ToolButton label={t('panels.machine.material_library.from_layer')} icon={<Layers3 size={16} aria-hidden />}
           data-testid="create-from-layer"
           disabled={!primary || (features.galvo && !layerForRecipe?.entries.every(canCapture))}
           onClick={() => {
@@ -536,10 +530,7 @@ export function MaterialLibrary() {
               notes: '',
               category: '',
             }, layer.entries.map(e => pinSource(e, profile))));
-          }}
-        >
-          {t('panels.machine.material_library.from_layer')}
-        </Button>
+          }} />
       </div>
       </div>
 

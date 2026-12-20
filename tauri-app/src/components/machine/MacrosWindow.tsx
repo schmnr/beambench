@@ -1,3 +1,4 @@
+import { ToolButton } from '../shared/ToolButton';
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { save, open } from '@tauri-apps/plugin-dialog';
@@ -9,7 +10,7 @@ import { wrapBackendError } from '../../i18n/errors';
 import type { MacroDefinition } from '../../types/macro';
 import { hotkeysConflict } from '../../utils/hotkeyMatch';
 import { usePanelHost } from '../../panels';
-import { Command, Pencil, Play, Trash2, TriangleAlert } from '../../icons';
+import { Download, Upload, Command, Pencil, Play, Trash2, TriangleAlert } from '../../icons';
 import { Button } from '../shared/Button';
 import { EmptyState } from '../shared/EmptyState';
 import { IconButton } from '../shared/IconButton';
@@ -154,7 +155,7 @@ export function MacrosWindow(): React.ReactElement {
 
   const macroList = macros ?? [];
   const addMacroButton = (
-    <Button tone="primary" onClick={handleAdd} className="w-full">
+    <Button tone="primary" onClick={handleAdd}>
       {t('panels.machine.macros.add_macro')}
     </Button>
   );
@@ -183,22 +184,14 @@ export function MacrosWindow(): React.ReactElement {
           </span>
         </MachineStateBanner>
       )}
-      {macroList.length > 0 && addMacroButton}
-      <div className="flex flex-wrap gap-1.5">
-        <Button
-          fill
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        {macroList.length > 0 && addMacroButton}
+        <ToolButton label={t('panels.machine.macros.import')} icon={<Upload size={16} aria-hidden />}
           data-testid="import-macros"
-          onClick={() => void handleImportMacros()}
-        >
-          {t('panels.machine.macros.import')}
-        </Button>
-        <Button
-          fill
+          onClick={() => void handleImportMacros()} />
+        <ToolButton label={t('panels.machine.macros.export')} icon={<Download size={16} aria-hidden />}
           data-testid="export-macros"
-          onClick={() => void handleExportMacros()}
-        >
-          {t('panels.machine.macros.export')}
-        </Button>
+          onClick={() => void handleExportMacros()} />
       </div>
       </div>
       <div className="space-y-1.5" data-worklist-content>
