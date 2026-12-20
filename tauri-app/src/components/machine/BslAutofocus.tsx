@@ -138,6 +138,14 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
     }
   }
 
+  const mm = (value: number) => value.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
+  // Highlight discrepancies larger than a full 2 mm autofocus step.
+  // This is a visual warning only. Each source has its own camera offset.
+  const imported = reference?.imported_distance_mm;
+  const checkDistance = imported != null && sources.some(source => {
+    const height = reference?.saved_heights_mm?.[source.id];
+    return height != null && Math.abs(height - imported) > 2;
+  });
   const label = t('panels.machine.camera.autofocus');
   const saveLabel = t('panels.machine.camera.focus_save');
   const savedNames = sources.filter(source => saved(source.id)).map(name);
@@ -165,6 +173,20 @@ export function BslAutofocus({ sources, ready, onMoved, onBusy, canCenter = fals
     </>}
     {reference?.controller_mismatch &&
       <p role="alert" className="text-bb-warning-fg">{t('panels.machine.camera.focus_other_laser')}</p>}
+    {reference?.imported_distance_mm != null && !blocked && (
+      <div className="space-y-1 text-bb-text-muted">
+        <p>{t('panels.machine.camera.focus_imported', { distance: mm(reference.imported_distance_mm) })}</p>
+        {sources.map(source => {
+          const height = reference.saved_heights_mm?.[source.id];
+          return height == null ? null : <p key={source.id}>
+            {t('panels.machine.camera.focus_saved_height', { source: name(source), height: mm(height) })}
+          </p>;
+        })}
+        {checkDistance && <p role="alert" className="text-bb-warning-fg">
+          {t('panels.machine.camera.focus_compare')}
+        </p>}
+      </div>
+    )}
     <p className="text-bb-text-muted">{label}</p>
     <div className="flex flex-wrap gap-1.5">
       {sources.map(source => <Button key={source.id} tone="tint" fill wrap

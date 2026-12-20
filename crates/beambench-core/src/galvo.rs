@@ -257,6 +257,14 @@ pub struct BslImportRecord {
     pub unresolved: Vec<String>,
 }
 
+/// The nominal focus distance reported alongside one camera height table.
+/// It is neither a lift coordinate nor a measured per-source camera reference.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BslFocusDistance {
+    pub mm: f64,
+    pub table_sha256: String,
+}
+
 /// Galvo part of a machine profile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -286,6 +294,8 @@ pub struct GalvoProfileSettings {
     /// Signed SDK pulse count for a verified 0.5 mm upward lift step on this profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_lift_half_mm_pulses: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub g3_focus_distance: Option<BslFocusDistance>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub g3_source_selector: Option<BslSourceSelector>,
     pub sources: Vec<GalvoSource>,
@@ -387,6 +397,7 @@ impl Default for GalvoProfileSettings {
             cover_check_disabled: false,
             g3_z_axis_index: None,
             g3_lift_half_mm_pulses: None,
+            g3_focus_distance: None,
             g3_source_selector: None,
             sources: Vec::new(),
             timing: GalvoTiming::default(),

@@ -366,6 +366,7 @@ export interface GalvoProfileSettings {
   cover_check_disabled?: boolean;
   g3_z_axis_index?: number | null;
   g3_lift_half_mm_pulses?: number | null;
+  g3_focus_distance?: { mm: number; table_sha256: string } | null;
   g3_source_selector?: { output_bit: number; active_high: boolean } | null;
   field_width_mm: number;
   field_height_mm: number;
@@ -433,6 +434,8 @@ export interface BslSetupCandidates {
 export interface BslFocusReference {
   /** Beam Bench has this laser's height table. */
   height_table: boolean;
+  imported_distance_mm?: number;
+  saved_heights_mm?: Record<string, number>;
   sources: string[];
   confirm_controller?: string;
   controller_mismatch?: boolean;

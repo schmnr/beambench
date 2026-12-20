@@ -2,8 +2,8 @@
 //! saved on this computer.
 use super::*;
 use beambench_core::galvo::{
-    BslMasterOscillatorTiming, BslPenPulseDefaults, BslProvenanceKind, BslSourceSelector,
-    GalvoSourceKind,
+    BslFocusDistance, BslMasterOscillatorTiming, BslPenPulseDefaults, BslProvenanceKind,
+    BslSourceSelector, GalvoSourceKind,
 };
 use beambench_galvo::bsl::calibration::CorrectionSetup;
 use beambench_galvo::bsl::lens_map::LensMap;
@@ -64,6 +64,32 @@ pub(super) fn height_table(root: &Path) -> Option<(String, BslHeightTableDraft)>
             sha256: format!("{:x}", Sha256::digest(&bytes)),
         },
     ))
+}
+
+/// Read the optional nominal distance only with a matching, usable height
+/// table. Zero denotes an unset value. Neither source offset can be inferred
+/// from the second field or from the extension axis counter.
+fn focus_distance(root: &Path, table: &BslHeightTableDraft) -> Option<BslFocusDistance> {
+    use std::io::Read;
+    let cfg = root.join("config/uiparam.cfg");
+    let mut bytes = Vec::new();
+    fs::File::open(cfg)
+        .ok()?
+        .take(1024 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() > 1024 * 1024 {
+        return None;
+    }
+    let doc = beambench_galvo::bsl::settings_file::decode_settings(&bytes).ok()?;
+    let mm = doc.get("fBestFocalDistance")?.as_f64()?;
+    let [lo, hi] = crate::ops::camera::bsl_height::inspect(Path::new(&table.path), None)
+        .ok()?
+        .table_height_range_mm;
+    (mm > 0. && (lo..=hi).contains(&mm)).then(|| BslFocusDistance {
+        mm,
+        table_sha256: table.sha256.clone(),
+    })
 }
 
 pub(super) fn fail(message: impl std::fmt::Display) -> ServiceError {
@@ -671,6 +697,16 @@ fn read_values(root: &Path, reader: &dyn SettingsReader) -> ServiceResult<BslSet
             units: None,
             kind: BslProvenanceKind::Derived,
         });
+        if let Some(distance) = focus_distance(root, &table) {
+            draft.galvo.g3_focus_distance = Some(distance);
+            draft.provenance.push(BslFieldProvenance {
+                field: "g3_focus_distance.mm".into(),
+                file: "config/uiparam.cfg".into(),
+                key: "fBestFocalDistance".into(),
+                units: Some("mm".into()),
+                kind: BslProvenanceKind::Copied,
+            });
+        }
         draft.height_table = Some(table);
     }
     if let Some((folder, calibration)) = super::camera_calibration_in(root) {
@@ -1104,6 +1140,41 @@ pub(super) mod tests {
             "Reading the saved galvo setup: No settings file was found in this folder."
         );
         assert_eq!(found[1], "lcsparam.cfg: not there");
+    }
+
+    #[test]
+    fn imports_only_a_positive_nominal_distance_in_the_camera_range() {
+        let root = folder();
+        let config = root.path().join("config");
+        let camera = root.path().join("ccd/calib1");
+        fs::create_dir_all(&camera).unwrap();
+        fs::create_dir_all(&config).unwrap();
+        fs::write(
+            camera.join(HEIGHT_TABLE_FILE),
+            "[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,10",
+        )
+        .unwrap();
+        let (_, table) = height_table(root.path()).unwrap();
+        let path = config.join("uiparam.cfg");
+        assert!(focus_distance(root.path(), &table).is_none());
+        fs::write(&path, "broken").unwrap();
+        assert!(focus_distance(root.path(), &table).is_none());
+        for mm in [0., -1., 5., 120.5, 201.] {
+            fs::write(
+                &path,
+                beambench_galvo::bsl::settings_file::encode_settings(
+                    &json!({"fBestFocalDistance": mm, "fBestFocalDistance_B": 80.}),
+                ),
+            )
+            .unwrap();
+            assert_eq!(
+                focus_distance(root.path(), &table),
+                (mm == 120.5).then(|| BslFocusDistance {
+                    mm,
+                    table_sha256: table.sha256.clone(),
+                })
+            );
+        }
     }
 
     #[test]

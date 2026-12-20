@@ -112,7 +112,10 @@ pub(crate) fn parse_points(text: &str) -> Result<Vec<[f64; 3]>, String> {
     Ok(points.into_values().collect())
 }
 
-fn inspect_text(text: &str, row_px: Option<f64>) -> Result<HeightTableInspection, String> {
+pub(crate) fn inspect_text(
+    text: &str,
+    row_px: Option<f64>,
+) -> Result<HeightTableInspection, String> {
     let points = parse_points(text)?;
     let n = points.len();
     let first = points[0];

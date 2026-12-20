@@ -187,6 +187,10 @@ impl Calibration {
 pub struct FocusReferenceStatus {
     /// Beam Bench has this laser's height table.
     pub height_table: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imported_distance_mm: Option<f64>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub saved_heights_mm: BTreeMap<String, f64>,
     pub sources: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub confirm_controller: Option<String>,
@@ -783,6 +787,60 @@ fn height_table(setup_table: Option<PathBuf>, files: &Files) -> Option<Vec<u8>> 
     read_height_table(setup_table, files).ok()
 }
 
+/// Compare like units on the Focus card. The imported setting is nominal.
+/// It must never become an absolute Z command or enable a missing source.
+fn reference_status(
+    profile: &MachineProfile,
+    table: Option<&[u8]>,
+    saved: Option<&Calibration>,
+) -> FocusReferenceStatus {
+    let mut status = FocusReferenceStatus {
+        height_table: table.is_some(),
+        sources: saved.map(Calibration::sources).unwrap_or_default(),
+        imported_distance_mm: None,
+        saved_heights_mm: BTreeMap::new(),
+        confirm_controller: None,
+        controller_mismatch: false,
+    };
+    let Some(distance) = profile
+        .galvo
+        .as_ref()
+        .and_then(|g| g.g3_focus_distance.as_ref())
+    else {
+        return status;
+    };
+    let Some(bytes) = table else {
+        return status;
+    };
+    if distance.table_sha256 != format!("{:x}", Sha256::digest(bytes)) {
+        return status;
+    }
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return status;
+    };
+    let Ok(range) = bsl_height::inspect_text(text, None) else {
+        return status;
+    };
+    let [lo, hi] = range.table_height_range_mm;
+    if distance.mm > 0. && (lo..=hi).contains(&distance.mm) {
+        status.imported_distance_mm = Some(distance.mm);
+        if let Some(calibration) = saved {
+            for source in &status.sources {
+                if let Some(row) = calibration
+                    .source_rows_px
+                    .get(source)
+                    .copied()
+                    .or_else(|| calibration.compact_pilots.get(source).map(|p| p.row_px))
+                    && let Ok(height) = bsl_height::lookup_height(text, row)
+                {
+                    status.saved_heights_mm.insert(source.clone(), height);
+                }
+            }
+        }
+    }
+    status
+}
+
 /// Which sources of the active laser have a saved focus position.
 pub fn bsl_focus_reference(ctx: &ServiceContext) -> ServiceResult<FocusReferenceStatus> {
     let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
@@ -797,12 +855,7 @@ pub fn bsl_focus_reference(ctx: &ServiceContext) -> ServiceResult<FocusReference
             serde_json::from_slice(&std::fs::read(&files.reference).ok()?).ok()?;
         (saved.table_sha256 == format!("{:x}", Sha256::digest(bytes))).then_some(saved)
     });
-    let mut status = FocusReferenceStatus {
-        height_table: table.is_some(),
-        sources: saved.as_ref().map(Calibration::sources).unwrap_or_default(),
-        confirm_controller: None,
-        controller_mismatch: false,
-    };
+    let mut status = reference_status(&profile, table.as_deref(), saved.as_ref());
     if let Some(saved) = saved
         && !status.sources.is_empty()
         && let Some(MachineSessionHandle::Bsl(board)) = ctx
@@ -933,19 +986,18 @@ fn bind_confirmed_reference(
     {
         return Err(changed());
     }
-    checked_table(bytes)?;
+    let table = checked_table(bytes)?;
     port.clone_into(&mut saved.controller_port);
     saved.controller_fingerprint = Some(fingerprint.to_owned());
     let text =
         serde_json::to_string_pretty(&saved).map_err(|e| ServiceError::internal(e.to_string()))?;
     crate::persist::write_json_atomic(&files.reference, &text)
         .map_err(ServiceError::persistence)?;
-    Ok(FocusReferenceStatus {
-        height_table: true,
-        sources: saved.sources(),
-        confirm_controller: None,
-        controller_mismatch: false,
-    })
+    Ok(reference_status(
+        profile,
+        Some(table.as_bytes()),
+        Some(&saved),
+    ))
 }
 
 /// Read the same camera features for calibration and recall. A separate
@@ -1112,12 +1164,11 @@ pub fn save_bsl_focus(
     }
     run.check().map_err(ServiceError::machine)?;
     replace(&files.reference, text.as_bytes()).map_err(persistence)?;
-    Ok(FocusReferenceStatus {
-        height_table: true,
-        sources: calibration.sources(),
-        confirm_controller: None,
-        controller_mismatch: false,
-    })
+    Ok(reference_status(
+        &setup.profile,
+        Some(table.as_bytes()),
+        Some(&calibration),
+    ))
 }
 
 #[cfg(test)]
@@ -1195,6 +1246,45 @@ mod tests {
                 .is_err()
             );
         }
+    }
+
+    #[test]
+    fn imported_distance_only_compares_with_its_own_table_and_never_enables_motion() {
+        let table = b"[HCALIB]\nPointCount=2\nPoint0=1000,800,200\nPoint1=1000,1000,0";
+        let mut profile = MachineProfile::default();
+        let digest = format!("{:x}", Sha256::digest(table));
+        profile
+            .galvo
+            .get_or_insert_with(Default::default)
+            .g3_focus_distance = Some(beambench_core::galvo::BslFocusDistance {
+            mm: 100.5,
+            table_sha256: digest.clone(),
+        });
+        let empty = reference_status(&profile, Some(table), None);
+        assert_eq!(empty.imported_distance_mm, Some(100.5));
+        assert!(empty.sources.is_empty());
+        let saved = merged(
+            None,
+            "port",
+            "machine",
+            digest.clone(),
+            "fiber",
+            (Some(900.), None),
+        );
+        let saved = merged(
+            Some(saved),
+            "port",
+            "machine",
+            digest,
+            "diode",
+            (None, Some(pilots(920.))),
+        );
+        let status = reference_status(&profile, Some(table), Some(&saved));
+        assert_eq!(status.saved_heights_mm["fiber"], 100.);
+        assert_eq!(status.saved_heights_mm["diode"], 80.);
+        let changed = reference_status(&profile, Some(b"another table"), None);
+        assert_eq!(changed.imported_distance_mm, None);
+        assert!(changed.saved_heights_mm.is_empty());
     }
 
     #[test]

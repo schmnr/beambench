@@ -144,3 +144,26 @@ it('does not offer confirmation or movement on a different controller', async ()
   expect(screen.queryByRole('button', { name: 'Confirm same laser' })).toBeNull();
   expect(autofocusButton('Fiber').disabled).toBe(true);
 });
+
+it('shows the imported distance separately from saved camera heights without enabling a missing source', async () => {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({
+    height_table: true, imported_distance_mm: 100.5, saved_heights_mm: { fiber: 131.13 }, sources: ['fiber'],
+  });
+  render(<BslAutofocus sources={both} ready />);
+  expect(await screen.findByText('Imported focus distance · 100.5 mm')).toBeDefined();
+  expect(screen.getByText('Fiber · saved camera height 131.13 mm')).toBeDefined();
+  expect(screen.getByRole('alert').textContent).toContain('large difference');
+  expect(autofocusButton('Blue diode').disabled).toBe(true);
+  expect(machineService.autofocusBsl).not.toHaveBeenCalled();
+});
+
+it('allows a small difference between a calibrated camera reading and the imported distance', async () => {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({
+    height_table: true, imported_distance_mm: 100, saved_heights_mm: { fiber: 99.5 }, sources: ['fiber'],
+  });
+  render(<BslAutofocus sources={both} ready />);
+  expect(await screen.findByText('Fiber · saved camera height 99.5 mm')).toBeDefined();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(autofocusButton('Fiber').disabled).toBe(false);
+  expect(machineService.autofocusBsl).not.toHaveBeenCalled();
+});

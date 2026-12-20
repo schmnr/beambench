@@ -4,6 +4,9 @@
 
 - Require a fresh preview after switching presets or profiles, even if an
   earlier preview finishes late.
+- Import the G3 focus distance with its height table during galvo setup.
+  The Focus card compares it with saved camera heights and warns about
+  large differences before you use autofocus.
 - Fix G3 autofocus on flat work. Beam Bench can save a stable blue spot
   with the red dot separate, checks the height twice before moving the lift,
   and reports the difference from each source's saved height. If you saved

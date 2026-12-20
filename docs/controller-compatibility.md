@@ -563,9 +563,20 @@ When the camera sees both as a small cluster, Beam Bench can also use the
 cluster's position and color pattern if you saved that measurement for the
 selected source. The spacing between the dots does not set the lift height.
 
-**Set up galvo laser** imports the height table from the laser's saved
-settings. The table converts camera readings to heights. You still need a
-known focus position for each source.
+Use **Set up galvo laser → Read from the laser** to import the camera height
+table and the nominal focus distance when available. For a settings folder
+from the supplied software, use its **Read Parameters** first so the folder
+contains your laser’s settings. The table converts camera readings to heights.
+**Read lift position** shows the controller’s relative Z counter. Changing
+material thickness changes the surface height even when that counter stays
+the same.
+
+The Focus card compares each saved camera height with the imported distance
+when the height tables match. For a source with both types of measurement,
+the card shows the blue spot height. A difference larger than 2 mm, the
+maximum autofocus step, prompts a check. This is a warning only. The camera
+and the supplied software may measure the same surface slightly differently.
+The imported distance alone cannot establish both sources’ camera positions.
 
 1. Focus one source with the software supplied with your laser.
 2. Leave the lift and workpiece in place. Disconnect the other software and
