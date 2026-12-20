@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeLayer, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import type { GalvoProfileSource } from '../../../types/machine';
+import { useMachineStore } from '../../../stores/machineStore';
+import { chooseOptionByValue } from '../../../test-utils/selectHelpers';
 import { BslFocusCard } from '../BslFocusCard';
 import { BslAutofocus } from '../BslAutofocus';
 import { machineService } from '../../../services/machineService';
@@ -303,8 +305,11 @@ it.each([
   });
   vi.mocked(machineService.autofocusBsl).mockResolvedValue({ moves: 0, travel_mm: 0, residual_mm: 0.12 });
   render(<BslAutofocus sources={both} project={project} ready />);
-  expect(await screen.findByText(`${label} · Imported focus distance · 108.5 mm`)).toBeDefined();
-  expect(autofocusButton()).toBeEnabled();
+  await waitFor(() => expect(autofocusButton()).toBeEnabled());
+  expect(screen.queryByText(/Imported focus distance/)).toBeNull();
+  fireEvent.focus(autofocusButton());
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(`${label} · Imported focus distance · 108.5 mm`);
+  fireEvent.blur(autofocusButton());
   expect(screen.queryByText(/No focus position saved|Save focus position|supplied software/)).toBeNull();
   expect(machineService.autofocusBsl).not.toHaveBeenCalled();
   fireEvent.click(autofocusButton());
@@ -346,13 +351,43 @@ async function focusCardAtOneMm() {
   vi.mocked(machineService.readBslAxes).mockResolvedValue(axesAt(-6400));
   render(<BslFocusCard sources={[{ ...both[0], name: 'MOPA fiber (red)' }, both[1]]}
     ready zAxisIndex={1} liftHalfMmPulses={-3200} project={mixedJob} />);
-  await screen.findByText('Fiber Red · Imported focus distance · 108.5 mm');
+  await waitFor(() => expect(autofocusButton()).toBeEnabled());
+  expect(autofocusButton()).toHaveClass('mx-auto', 'w-fit');
   expect(autofocusButton()).not.toHaveClass('w-full');
   fireEvent.click(autofocusButton());
   await screen.findByText('Z +1.00 mm');
   expect(machineService.autofocusBsl).toHaveBeenCalledExactlyOnceWith('fiber');
   expect(screen.getByText(/Fiber Red is within 0.08 mm/)).toBeInTheDocument();
 }
+
+it('keeps the lift step on the two manual controls, separate from autofocus', async () => {
+  vi.mocked(machineService.stepBslLift).mockResolvedValueOnce(axesAt(3200));
+  const card = <BslFocusCard ready sources={both} zAxisIndex={1} liftHalfMmPulses={3200} project={fiberJob} />;
+  const first = render(card);
+  const step = () => screen.getByRole('combobox', { name: 'Step Size' });
+  expect(step()).toHaveTextContent('10 mm');
+  expect(screen.queryByText(/mm per press/)).toBeNull();
+  await chooseOptionByValue('Step Size', '0.5');
+  expect(machineService.stepBslLift).not.toHaveBeenCalled();
+  first.unmount();
+  const second = render(card);
+  expect(step()).toHaveTextContent('0.5 mm');
+  for (const verb of ['Raise', 'Lower']) {
+    const control = screen.getByRole('button', { name: `${verb} the lift` });
+    fireEvent.focus(control);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(`${verb} the lift · 0.5 mm per press`);
+    fireEvent.blur(control);
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Raise the lift' }));
+  expect(step()).toBeDisabled();
+  await screen.findByText('Z +0.50 mm');
+  expect(machineService.stepBslLift).toHaveBeenCalledExactlyOnceWith(true, 0.5);
+  second.unmount();
+  useMachineStore.setState({ connectedPort: 'new-session' });
+  expect(useMachineStore.getState().bslLiftStepMm).toBe(10);
+  useMachineStore.setState({ connectedPort: null });
+  expect(machineService.autofocusBsl).not.toHaveBeenCalled();
+});
 
 it.each(['Raise', 'Lower'])('clears the focus result as soon as %s is requested, even if the step fails', async direction => {
   await focusCardAtOneMm();

@@ -315,4 +315,4 @@ export const DotsNine = makeIcon(PhDotsNine);
 export const Flag = makeIcon(PhFlag);
 export const LineSegments = makeIcon(PhLineSegments);
 export const WaveSine = makeIcon(PhWaveSine);
-export { DualStar, FrameTrace, MachineHome, Slash } from './custom';
+export { AlignCamera, DualStar, FitToBed, FrameTrace, MachineHome, Slash } from './custom';

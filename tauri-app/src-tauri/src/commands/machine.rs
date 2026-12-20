@@ -486,15 +486,19 @@ pub async fn bsl_focus_reference(
 pub async fn step_bsl_lift(
     svc: State<'_, Arc<ServiceContext>>,
     up: bool,
+    distance_mm: f64,
 ) -> Result<discovery::AxisReadback, String> {
     let svc = Arc::clone(svc.inner());
+    let epoch = svc.session_epoch.load(std::sync::atomic::Ordering::Acquire);
     let generation = svc
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
-    tauri::async_runtime::spawn_blocking(move || discovery::step_bsl_lift(&svc, up, generation))
-        .await
-        .map_err(|e| format!("Focus lift step failed: {e}"))?
-        .map_err(String::from)
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::step_bsl_lift(&svc, up, distance_mm, generation, epoch)
+    })
+    .await
+    .map_err(|e| format!("Focus lift step failed: {e}"))?
+    .map_err(String::from)
 }
 
 #[tauri::command]

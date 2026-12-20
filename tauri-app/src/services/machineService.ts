@@ -264,8 +264,8 @@ export const machineService = {
     return invoke<BslAxisReading>('read_bsl_axes');
   },
 
-  async stepBslLift(up: boolean) {
-    return invoke<BslAxisReading>('step_bsl_lift', { up });
+  async stepBslLift(up: boolean, distanceMm: number) {
+    return invoke<BslAxisReading>('step_bsl_lift', { up, distanceMm });
   },
 
   async autofocusBsl(source: string) {

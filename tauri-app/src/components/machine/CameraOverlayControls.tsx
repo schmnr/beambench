@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, RefreshCw } from '../../icons';
+import { AlignCamera, Camera, Check, FitToBed, Move, RefreshCw, RotateCcw, Save, Trash2, X } from '../../icons';
+import { Tooltip } from '../shared/Tooltip';
 import { useMachineStore } from '../../stores/machineStore';
-import { BSL_FACTORY_CAMERA_NAME, selectAlignmentPreview, useCameraStore } from '../../stores/cameraStore';
+import { selectAlignmentPreview, useCameraStore } from '../../stores/cameraStore';
 import { useProjectStore } from '../../stores/projectStore';
 import type { CameraFrameHandle } from '../../types/camera';
 import { cameraFrameAssetUrl } from '../../services/cameraFrameAsset';
@@ -31,7 +32,7 @@ export function RescanCamerasButton({ onRescan }: { onRescan: () => void }) {
   const { t } = useTranslation();
   const loading = useCameraStore((s) => s.loading);
   return (
-    <Button onClick={onRescan} disabled={loading} icon={<RefreshCw size={14} aria-hidden={true} />}>
+    <Button wrap onClick={onRescan} disabled={loading} icon={<RefreshCw size={14} aria-hidden={true} />}>
       {t('panels.machine.camera.rescan_cameras')}
     </Button>
   );
@@ -48,22 +49,17 @@ export function CameraCaptureActions({
   const captureStage = useCameraStore((s) => s.captureStage);
   const error = useCameraStore((s) => s.error);
   const hasPreviousFrame = useCameraStore((s) => Boolean(s.overlayState?.frame));
-  const hasBslCamera = useCameraStore((s) => s.devices?.some(
-    (device) => device.camera_id === s.selectedCameraId && device.display_name === BSL_FACTORY_CAMERA_NAME,
-  ));
-  const hasBslProfile = useMachineStore((s) => s.profiles?.some(
-    (profile) => profile.id === s.activeProfileId && profile.firmware_type === 'bsl' && !profile.rotary_enabled && !profile.galvo?.other_bsl_machine,
-  ));
   const stageKey = captureStage === 'idle' || captureStage === 'success' || captureStage === 'error'
     ? null
     : `panels.machine.camera.capture_stage.${captureStage}`;
 
   return (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap justify-end gap-1.5">
+      <div className="flex flex-wrap justify-center gap-1.5">
         {showRescan && <RescanCamerasButton onRescan={onRescan} />}
         <Button
           tone="primary"
+          wrap
           disabled={!controlsEnabled}
           busy={loading}
           onClick={onCapture}
@@ -74,9 +70,6 @@ export function CameraCaptureActions({
             : t('panels.machine.camera.capture_new_image')}
         </Button>
       </div>
-      {hasBslProfile && hasBslCamera && (
-        <p className="max-w-sm text-hint text-bb-text-muted">{t('panels.machine.camera.bsl_camera_focus')}</p>
-      )}
       {loading && stageKey && (
         <div role="status" aria-live="polite" className="text-right text-hint text-bb-text-muted">
           {t(stageKey)}
@@ -407,7 +400,29 @@ export function CameraOverlayStatus() {
   );
 }
 
-export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnabled: boolean }) {
+function CameraAction({ label, icon, onClick, disabled, tone }: {
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  disabled: boolean;
+  tone?: 'primary' | 'tint';
+}) {
+  return (
+    <Tooltip label={label}>
+      <span className="inline-flex">
+        <Button className="w-9 !px-0 disabled:pointer-events-none" aria-label={label}
+          tone={tone} disabled={disabled} onClick={onClick}>
+          {icon}
+        </Button>
+      </span>
+    </Tooltip>
+  );
+}
+
+export function CameraOverlaySetupControls({ controlsEnabled, onAlign }: {
+  controlsEnabled: boolean;
+  onAlign: () => void;
+}) {
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
   const overlayState = useCameraStore((s) => s.overlayState);
@@ -421,6 +436,9 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
   const fitDraftOverlayToWorkspace = useCameraStore((s) => s.fitDraftOverlayToWorkspace);
   const saveDraftAlignment = useCameraStore((s) => s.saveDraftAlignment);
   const discardDraftOverlay = useCameraStore((s) => s.discardDraftOverlay);
+  const resetCalibration = useCameraStore((s) => s.resetCalibration);
+  const resetAlignment = useCameraStore((s) => s.resetAlignment);
+  const refreshOverlayState = useCameraStore((s) => s.refreshOverlayState);
 
   const frame = overlayState?.frame ?? null;
   const savedMapping = calibration ?? overlayState?.calibration ?? null;
@@ -441,46 +459,33 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
   const showDiscard = !hasSavedTransform && hasDraft;
 
   return (
-    <div className="flex flex-wrap gap-1.5">
-      <Button
-        wrap
+    <div role="group" aria-label={t('panels.machine.camera.advanced_actions')}
+      className="flex flex-wrap items-center justify-center gap-1.5">
+      <CameraAction label={t('panels.machine.camera.reload_camera_state')} icon={<RefreshCw size={16} aria-hidden />}
+        disabled={!enabled} onClick={() => void refreshOverlayState()} />
+      <CameraAction
+        label={overlayAdjustMode ? t('panels.machine.camera.done_adjusting') : t('panels.machine.camera.adjust_overlay')}
+        icon={overlayAdjustMode ? <Check size={16} aria-hidden /> : <Move size={16} aria-hidden />}
+        tone={overlayAdjustMode ? 'tint' : undefined}
         disabled={!canAdjust}
-        onClick={() => {
-          if (overlayAdjustMode) {
-            exitOverlayAdjust();
-          } else {
-            beginOverlayAdjust(workspace);
-          }
-        }}
-      >
-        {overlayAdjustMode
-          ? t('panels.machine.camera.done_adjusting')
-          : t('panels.machine.camera.adjust_overlay')}
-      </Button>
-      <Button
-        wrap
-        disabled={!canFit}
-        onClick={() => fitDraftOverlayToWorkspace(workspace)}
-      >
-        {t('panels.machine.camera.fit_to_bed')}
-      </Button>
-      <Button
-        wrap
-        tone="primary"
-        disabled={!canSave}
-        onClick={() => void saveDraftAlignment()}
-      >
-        {t('panels.machine.camera.save_alignment')}
-      </Button>
+        onClick={() => overlayAdjustMode ? exitOverlayAdjust() : beginOverlayAdjust(workspace)}
+      />
+      <CameraAction label={t('panels.machine.camera.fit_to_bed')} icon={<FitToBed size={16} aria-hidden />}
+        disabled={!canFit} onClick={() => fitDraftOverlayToWorkspace(workspace)} />
+      <CameraAction label={t('panels.machine.camera.save_alignment')} icon={<Save size={16} aria-hidden />}
+        tone="primary" disabled={!canSave} onClick={() => void saveDraftAlignment()} />
       {showDiscard && (
-        <Button
-          wrap
-          disabled={!enabled}
-          onClick={() => discardDraftOverlay()}
-        >
-          {t('panels.machine.camera.discard_preview')}
-        </Button>
+        <CameraAction label={t('panels.machine.camera.discard_preview')} icon={<X size={16} aria-hidden />}
+          disabled={!enabled} onClick={discardDraftOverlay} />
       )}
+      <CameraAction label={t('panels.machine.camera.align_camera')} icon={<AlignCamera size={16} aria-hidden />}
+        tone={canSave ? undefined : 'primary'} disabled={!enabled || !frame} onClick={onAlign} />
+      {calibration && !alignment && (
+        <CameraAction label={t('panels.machine.camera.reset_calibration')} icon={<Trash2 size={16} aria-hidden />}
+          disabled={!enabled} onClick={() => void resetCalibration()} />
+      )}
+      <CameraAction label={t('panels.machine.camera.reset_alignment')} icon={<RotateCcw size={16} aria-hidden />}
+        disabled={!enabled || !alignment} onClick={() => void resetAlignment()} />
     </div>
   );
 }

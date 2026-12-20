@@ -550,15 +550,21 @@ from the laser** and apply the settings. This reads the camera height table,
 focus distance and lift calibration directly over USB. If you import a folder
 from the supplied software instead, refresh it with **Read Parameters** first.
 Older profiles missing the distance need a fresh import. Select the factory
-camera. Standalone G3 autofocus, saving a focus position, centering and
-manual lift steps can start with the cover open or closed. Keep hands clear
-of the moving lift and leave the cover in its starting position. A detected
-change stops the operation. These controls do not send engraving commands.
-Keep the machine’s safety interlocks active and wear appropriate protective
-eyewear. **Door check** still applies to engraving jobs, including lift
+camera. Beam Bench does not check the cover switch during standalone
+G3 autofocus, focus saves, centering, framing or manual lift moves.
+Moving the cover will not cancel these operations. Keep clear of the
+moving lift and use **Stop** to interrupt a move. Keep hardware interlocks
+active. **Door check** still applies to engraving jobs, including lift
 steps between passes.
 
-For flat work, check the source and imported distance on the Focus card.
+Each connection starts with **10 mm** selected beside the lift arrows.
+Choose a smaller distance for fine adjustments. The available steps
+depend on the lift calibration. Each click requests the selected distance.
+Beam Bench splits longer moves into smaller steps and checks the
+controller's axis counters after each one. This setting only affects
+manual moves. For flat work, hover over **Autofocus** or focus it with
+the keyboard to check the selected source and imported target distance.
+
 Choose **Autofocus**. This experimental path needs no saved position.
 Older saves stay on disk and do not override the imported distance.
 Beam Bench reads the height table and focus settings from the connected

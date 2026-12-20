@@ -12,7 +12,7 @@
 //! centre of the field.
 use super::{Controller, StatusReply, confirm_idle, list_transfers};
 use crate::bsl::{
-    cover::FocusCover,
+    cover::FocusGuard,
     lens_map::LensMap,
     mirror::{MirrorCall, MirrorList},
     sdk::{BoardStatus, ListState},
@@ -170,21 +170,15 @@ fn run_batch(
     controller: &mut impl Controller,
     batch: &Batch,
     cancelled: &dyn Fn() -> bool,
-    cover: Option<&FocusCover>,
+    centering: bool,
 ) -> Result<bool, String> {
-    let check = |reply: StatusReply| {
-        if cover.is_some_and(|input| !input.matches_input(reply.inputs)) {
-            return Err("Cover changed during mirror centering.".to_owned());
-        }
-        Ok(reply)
-    };
     controller.stop()?;
-    let expected = check(idle(controller)?)?.mark_count.wrapping_add(1);
+    let expected = idle(controller)?.mark_count.wrapping_add(1);
     let started = controller.elapsed();
     let timeout = batch.travel * 2 + Duration::from_secs(2);
     let late = |now: Duration| {
         (now - started >= timeout).then(|| {
-            if cover.is_some() {
+            if centering {
                 "The laser did not finish centering the mirrors.".to_owned()
             } else {
                 "The frame batch did not finish.".to_owned()
@@ -199,9 +193,7 @@ fn run_batch(
         if cancelled() {
             return Ok(false);
         }
-        while sent % TRANSFERS_PER_CHECK == 0
-            && check(controller.status()?)?.free_4k_blocks < LOW_BLOCKS
-        {
+        while sent % TRANSFERS_PER_CHECK == 0 && controller.status()?.free_4k_blocks < LOW_BLOCKS {
             if cancelled() {
                 return Ok(false);
             }
@@ -219,9 +211,9 @@ fn run_batch(
         if cancelled() {
             return Ok(false);
         }
-        let reply = check(controller.status()?)?;
+        let reply = controller.status()?;
         if reply.list_state()? == ListState::Paused {
-            return Err(if cover.is_some() {
+            return Err(if centering {
                 "The laser paused while centering the mirrors."
             } else {
                 "The laser paused during framing."
@@ -249,9 +241,8 @@ fn park_mirrors(
     controller: &mut impl Controller,
     park: &Batch,
     cancelled: &dyn Fn() -> bool,
-    cover: Option<&FocusCover>,
 ) -> Result<BoardStatus, String> {
-    let result = run_batch(controller, park, cancelled, cover);
+    let result = run_batch(controller, park, cancelled, true);
     let off = controller
         .stop()
         .and_then(|()| confirm_idle(controller))
@@ -267,20 +258,18 @@ fn park_mirrors(
 pub(super) fn center(
     controller: &mut impl Controller,
     map: &LensMap,
-    cover: &FocusCover,
+    guard: &FocusGuard,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<BoardStatus, String> {
     let park = center_batch(map)?;
-    if controller.fingerprint()? != cover.controller_fingerprint() {
+    if controller.fingerprint()? != guard.controller_fingerprint() {
         return Err("The controller changed before mirror centering.".into());
     }
-    if !cover.matches_input(idle(controller)?.inputs) {
-        return Err("Cover changed during mirror centering.".into());
-    }
+    idle(controller)?;
     if cancelled() {
         return Err("Mirror centering interrupted.".into());
     }
-    park_mirrors(controller, &park, cancelled, Some(cover))
+    park_mirrors(controller, &park, cancelled)
 }
 
 /// The speed and the positions of an outline's list.
@@ -433,7 +422,7 @@ pub(super) fn preview_live(
                 laps = swap.laps;
             }
             let next = once.take();
-            if !run_batch(controller, next.as_ref().unwrap_or(&laps), cancelled, None)? {
+            if !run_batch(controller, next.as_ref().unwrap_or(&laps), cancelled, false)? {
                 return Ok::<_, String>(());
             }
         }
@@ -576,15 +565,15 @@ mod tests {
         bytes.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
-    fn closed_cover() -> FocusCover {
-        FocusCover::at_start(&"a".repeat(64), 7, u32::MAX).unwrap()
+    fn focus_guard() -> FocusGuard {
+        FocusGuard::standalone(&"a".repeat(64)).unwrap()
     }
 
     #[test]
     fn centering_sends_only_the_frame_park_and_confirms_idle() {
         let mut board = Board::new();
         board.mark_count = u8::MAX;
-        let status = center(&mut board, &made_up(9, 10.), &closed_cover(), &|| false).unwrap();
+        let status = center(&mut board, &made_up(9, 10.), &focus_guard(), &|| false).unwrap();
         assert_eq!(status.list_state, Some(ListState::Idle));
         assert_eq!(board.log, ["stop", "run", "stop"]);
         assert_eq!(board.lists.len(), 1);
@@ -601,26 +590,24 @@ mod tests {
     fn centering_with_open_cover_is_the_same_park_without_output_changes() {
         let mut open = Board::new();
         open.inputs &= !(1 << 7);
-        let watch = FocusCover::at_start(&"a".repeat(64), 7, open.inputs).unwrap();
+        let watch = FocusGuard::standalone(&"a".repeat(64)).unwrap();
         let mut closed = Board::new();
         let map = made_up(9, 10.);
-        center(&mut closed, &map, &closed_cover(), &|| false).unwrap();
+        center(&mut closed, &map, &focus_guard(), &|| false).unwrap();
         center(&mut open, &map, &watch, &|| false).unwrap();
         assert_eq!(open.lists, closed.lists);
         assert_eq!(open.log, ["stop", "run", "stop"]);
     }
 
     #[test]
-    fn centering_refuses_a_busy_board_wrong_controller_cover_change_or_prior_stop() {
+    fn centering_refuses_a_busy_board_wrong_controller_or_prior_stop() {
         let mut board = Board::new();
         let map = made_up(9, 10.);
-        let wrong = FocusCover::at_start(&"b".repeat(64), 7, u32::MAX).unwrap();
-        let blocked = FocusCover::at_start(&"a".repeat(64), 7, 0).unwrap();
+        let wrong = FocusGuard::standalone(&"b".repeat(64)).unwrap();
         assert!(center(&mut board, &map, &wrong, &|| false).is_err());
-        assert!(center(&mut board, &map, &blocked, &|| false).is_err());
-        assert!(center(&mut board, &map, &closed_cover(), &|| true).is_err());
+        assert!(center(&mut board, &map, &focus_guard(), &|| true).is_err());
         board.busy_until = Duration::from_secs(1);
-        assert!(center(&mut board, &map, &closed_cover(), &|| false).is_err());
+        assert!(center(&mut board, &map, &focus_guard(), &|| false).is_err());
         assert!(board.log.is_empty());
     }
 
@@ -628,7 +615,7 @@ mod tests {
     fn another_stop_interrupts_centering_without_retrying() {
         let mut board = Board::new();
         let runs = board.runs.clone();
-        let result = center(&mut board, &made_up(9, 10.), &closed_cover(), &|| {
+        let result = center(&mut board, &made_up(9, 10.), &focus_guard(), &|| {
             runs.get() > 0
         });
         assert!(result.unwrap_err().contains("interrupted"));
@@ -640,7 +627,7 @@ mod tests {
     fn centering_requires_a_completion_acknowledgement() {
         let mut board = Board::new();
         board.lose_marks = true;
-        assert!(center(&mut board, &made_up(9, 10.), &closed_cover(), &|| false).is_err());
+        assert!(center(&mut board, &made_up(9, 10.), &focus_guard(), &|| false).is_err());
         assert_eq!(board.log, ["stop", "run", "stop"]);
     }
 

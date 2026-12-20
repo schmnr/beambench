@@ -163,8 +163,8 @@ export function CameraLiveView({ device, devices }: { device: CameraDeviceInfo; 
 
   return <div className="relative space-y-1">
     {tone.defs}
-    <div className="flex items-center gap-2">
-      <Button disabled={!watching && busy} onClick={() => watching ? owner.current?.abort() : void start()}>
+    <div className="flex flex-wrap items-center justify-center gap-2">
+      <Button wrap disabled={!watching && busy} onClick={() => watching ? owner.current?.abort() : void start()}>
         {t(watching ? 'panels.machine.camera.stop_live_view' : 'panels.machine.camera.start_live_view')}
       </Button>
       {watching && <span className="text-hint tabular-nums text-bb-text-muted">

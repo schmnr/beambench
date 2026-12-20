@@ -11,6 +11,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   busy?: boolean;
   /** Grows to share a row; never shrinks below its text. */
   fill?: boolean;
+  /** Center a standalone action at its natural width, even in a column that stretches children. */
+  centered?: boolean;
   /**
    * Lets a long label wrap onto more lines and the button grow taller, for
    * labels that can be wider than a narrow card. A short label looks the same.
@@ -60,6 +62,7 @@ export function Button({
   icon,
   busy = false,
   fill = false,
+  centered = false,
   wrap = false,
   className,
   children,
@@ -74,7 +77,7 @@ export function Button({
         ? 'min-h-bb-control py-1 px-2.5 text-label gap-1.5 rounded-bb-control'
         : 'h-bb-control px-2.5 text-label gap-1.5 rounded-bb-control';
   const classes = [
-    `inline-flex items-center justify-center ${wrap ? 'whitespace-normal text-center' : 'whitespace-nowrap'} font-medium select-none`,
+    `${centered ? 'mx-auto flex w-fit max-w-full' : 'inline-flex'} items-center justify-center ${wrap ? 'whitespace-normal text-center' : 'whitespace-nowrap'} font-medium select-none`,
     'transition-colors active:translate-y-[0.5px] active:brightness-95',
     'disabled:active:translate-y-0 disabled:active:brightness-100',
     tone === 'primary' ? DISABLED_PRIMARY : tone === 'quiet' ? DISABLED_QUIET : DISABLED,

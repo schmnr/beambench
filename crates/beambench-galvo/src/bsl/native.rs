@@ -1069,11 +1069,11 @@ mod windows_driver {
 
 pub use usb::{
     begin_identified_session, begin_session, center_mirrors_session, end_session,
-    fiber_shutdown_pending, move_lift_session, poll_session, preview_live_outline_session,
-    preview_outline_session, read_axes, read_board_files, read_focus_files, read_port_levels,
-    read_session_cover, read_session_ports, read_status, run_job_session, run_pause_check_once,
-    run_wait_once, run_wait_session, set_focus_pilot, set_work_light, step_lift_session,
-    stop_session,
+    fiber_shutdown_pending, jog_lift_session, move_lift_session, poll_session,
+    preview_live_outline_session, preview_outline_session, read_axes, read_board_files,
+    read_focus_files, read_port_levels, read_session_cover, read_session_ports, read_status,
+    run_job_session, run_pause_check_once, run_wait_once, run_wait_session, set_focus_pilot,
+    set_work_light, step_lift_session, stop_session,
 };
 
 mod usb {
@@ -1673,18 +1673,15 @@ mod usb {
     // only. Never select a source, fire, upload a list or change the lamp.
     pub fn set_focus_pilot(
         port: &str,
-        cover: &crate::bsl::cover::FocusCover,
+        guard: &crate::bsl::cover::FocusGuard,
         enabled: bool,
     ) -> Result<u32, String> {
         let mut controller = wait_lock()?;
         let mut link = held(&mut controller, port)?;
-        if link.fingerprint()? != cover.controller_fingerprint() {
+        if link.fingerprint()? != guard.controller_fingerprint() {
             return Err("G3 identity changed.".into());
         }
         let before = link.session.exchange(idle_ports_with)?;
-        if !cover.matches_input(before.input_mask) {
-            return Err("Cover changed during focus capture.".into());
-        }
         if !enabled && before.output_mask & 1 == 0 {
             return Err("The focus pilot was already off.".into());
         }
@@ -1694,9 +1691,6 @@ mod usb {
                 .exchange(|pipe| write_outputs_with(pipe, u32::from(enabled), 1))?;
         }
         let after = link.session.exchange(idle_ports_with)?;
-        if !cover.matches_input(after.input_mask) {
-            return Err("Cover changed during focus capture.".into());
-        }
         if after.output_mask != wanted {
             return Err(format!(
                 "Pilot feedback mismatch: expected {wanted}, read {}.",
@@ -1831,12 +1825,12 @@ mod usb {
     /// Never open a different device if the session has ended.
     pub fn read_focus_files(
         port: &str,
-        cover: &crate::bsl::cover::FocusCover,
+        guard: &crate::bsl::cover::FocusGuard,
     ) -> Result<Vec<crate::bsl::board_files::BoardFile>, String> {
         let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
         let mut controller = wait_lock()?;
         let mut link = held(&mut controller, port)?;
-        if link.fingerprint()? != cover.controller_fingerprint() {
+        if link.fingerprint()? != guard.controller_fingerprint() {
             return Err("G3 identity changed.".into());
         }
         link.session.exchange(|pipe| {
@@ -1906,13 +1900,32 @@ mod usb {
         Ok(link)
     }
 
+    /// Keep the controller reserved for the entire manual jog.
+    pub fn jog_lift_session(
+        port: &str,
+        index: u8,
+        pulses: i32,
+        guard: &crate::bsl::cover::FocusGuard,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<AxisReadback, String> {
+        let mut controller = wait_lock()?;
+        lift::jog(
+            &mut checked(held(&mut controller, port)?)?,
+            index,
+            pulses,
+            guard,
+            cancelled,
+        )
+        .map_err(|e| e.to_string())
+    }
+
     /// Move the focus lift by one step on the desktop's connection, which it
     /// keeps until the lift is at rest and the controller is idle again.
     pub fn step_lift_session(
         port: &str,
         index: u8,
         pulses: i32,
-        cover: &crate::bsl::cover::FocusCover,
+        guard: &crate::bsl::cover::FocusGuard,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<AxisReadback, String> {
         let mut controller = wait_lock()?;
@@ -1920,7 +1933,7 @@ mod usb {
             &mut checked(held(&mut controller, port)?)?,
             index,
             pulses,
-            cover,
+            guard,
             cancelled,
         )
         .map_err(|e| e.to_string())
@@ -1959,15 +1972,15 @@ mod usb {
     pub fn center_mirrors_session(
         port: &str,
         grid: &crate::bsl::calibration::GridCorrection,
-        cover: &crate::bsl::cover::FocusCover,
+        guard: &crate::bsl::cover::FocusGuard,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<BoardStatus, String> {
         let map = grid
             .lens_map()
             .ok_or("The laser needs its lens map to center the mirrors.")?;
         let mut controller = wait_lock()?;
-        crate::bsl::sdk::check_fiber_shutdown(cover.controller_fingerprint())?;
-        frame::center(&mut held(&mut controller, port)?, map, cover, cancelled)
+        crate::bsl::sdk::check_fiber_shutdown(guard.controller_fingerprint())?;
+        frame::center(&mut held(&mut controller, port)?, map, guard, cancelled)
     }
 
     /// Trace a job's outline on the desktop's connection until `cancelled`.

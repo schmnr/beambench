@@ -166,7 +166,7 @@ pub(crate) fn converge_mode(
             return Err("The lift did not converge within the measured focus correction.".into());
         }
         for _ in 0..count {
-            // adjust rechecks cancellation, cover and both axis counters.
+            // adjust rechecks cancellation, controller identity and both axis counters.
             adjust(step)?;
             travel += step.abs();
             moves += 1;

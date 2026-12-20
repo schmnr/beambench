@@ -798,7 +798,7 @@ function LocalLaserPanel() {
             {project && bslProfile.galvo.sources.length > 1 && <BslSourcePass project={project} profileId={bslProfile.id}
               sources={bslProfile.galvo.sources} disabled={isJobActive || startInFlight || loading} />}
             {bslControls && focus.method === 'saved_camera_height' && (
-              <BslFocusCard key={`focus-${bslProfile.id}-${bslProfile.selected_camera_id ?? ''}-${!!bslProfile.galvo.cover_check_disabled}-${stopCount}`}
+              <BslFocusCard key={`focus-${bslProfile.id}-${bslProfile.selected_camera_id ?? ''}-${stopCount}`}
                 canCenter={focus.preparation === 'center_mirrors'}
                 project={project} sources={bslProfile.galvo.sources}
                 ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
@@ -919,7 +919,7 @@ function LocalLaserPanel() {
         {((isConnected && continuousFrame) || showFrameControls) && (
           <PlainSection galvo={isGalvo} title={t('panels.machine.laser.frame')}>
         {isConnected && continuousFrame && (
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap justify-center gap-1.5">
             <Button
               data-testid="frame-button"
               fill={liveFrame}
@@ -941,7 +941,7 @@ function LocalLaserPanel() {
 
         {showFrameControls && (
           <>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap justify-center gap-1.5">
               <Button
                 data-testid="frame-button"
                 tone={frameButtonTone}
@@ -1030,7 +1030,7 @@ function LocalLaserPanel() {
             />
           </div>
         )}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap justify-center gap-1.5">
           <Button
             data-testid="optimization-settings-button"
             wrap

@@ -18,7 +18,6 @@ import {
 } from './CameraOverlayControls';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter } from '../shared/DialogPrimitives';
-import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
 import { EmptyState } from '../shared/EmptyState';
 import { Select } from '../shared/Select';
@@ -37,8 +36,6 @@ export function CameraWindow() {
   const devices = useCameraStore((s) => s.devices) ?? [];
   const selectedCameraId = useCameraStore((s) => s.selectedCameraId);
   const overlayState = useCameraStore((s) => s.overlayState);
-  const calibration = useCameraStore((s) => s.calibration);
-  const alignment = useCameraStore((s) => s.alignment);
   const loading = useCameraStore((s) => s.loading);
   const refreshDevices = useCameraStore((s) => s.refreshDevices);
   const selectCamera = useCameraStore((s) => s.selectCamera);
@@ -46,8 +43,6 @@ export function CameraWindow() {
   const captureFrame = useCameraStore((s) => s.captureFrame);
   const refreshCalibration = useCameraStore((s) => s.refreshCalibration);
   const refreshAlignment = useCameraStore((s) => s.refreshAlignment);
-  const resetCalibration = useCameraStore((s) => s.resetCalibration);
-  const resetAlignment = useCameraStore((s) => s.resetAlignment);
   const toggleCameraWindow = useUiStore((s) => s.toggleCameraWindow);
 
   const [showAlignmentDialog, setShowAlignmentDialog] = useState(false);
@@ -68,7 +63,6 @@ export function CameraWindow() {
   const cameraControlsEnabled = hasActiveProfile && !!selectedCameraId;
   const isSelectedCameraOffline = Boolean(hasActiveProfile && selectedCameraId && !selectedDevice);
   const captureEnabled = cameraControlsEnabled && Boolean(selectedDevice?.available);
-  const canAlignCamera = cameraControlsEnabled && Boolean(overlayState?.frame) && !loading;
   const offlineCameraName = activeProfile?.selected_camera_name?.trim()
     || (selectedCameraId ? activeProfile?.camera_configs?.[selectedCameraId]?.display_name?.trim() : undefined)
     || t('panels.machine.camera.saved_camera_fallback');
@@ -144,7 +138,7 @@ export function CameraWindow() {
             />
           </>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-1.5">
             <div className="text-bb-text-muted">
               {cameraStatusText}
             </div>
@@ -176,51 +170,8 @@ export function CameraWindow() {
 
         <CameraStillPreview frame={overlayState?.frame} />
         <CameraOverlayControls />
-        <CameraOverlaySetupControls controlsEnabled={cameraControlsEnabled && !loading} />
-
-        {/* Action buttons */}
-        <div className="flex flex-wrap gap-1.5">
-          {calibration && !alignment && (
-            <Button
-              wrap
-              disabled={!cameraControlsEnabled || loading}
-              onClick={() => void resetCalibration()}
-            >
-              {t('panels.machine.camera.reset_calibration')}
-            </Button>
-          )}
-          <Button
-            wrap
-            disabled={!cameraControlsEnabled || !alignment || loading}
-            onClick={() => void resetAlignment()}
-          >
-            {t('panels.machine.camera.reset_alignment')}
-          </Button>
-        </div>
-
-        <details className="text-bb-text-soft">
-          <summary className="cursor-pointer select-none font-medium hover:text-bb-text">
-            {t('panels.machine.camera.advanced_actions')}
-          </summary>
-          <div className="mt-1.5">
-            <Button
-              disabled={!cameraControlsEnabled || loading}
-              onClick={() => void refreshOverlayState()}
-            >
-              {t('panels.machine.camera.reload_camera_state')}
-            </Button>
-          </div>
-        </details>
-
-        <div className="flex flex-wrap gap-1.5">
-          <Button
-            tone="primary"
-            disabled={!canAlignCamera}
-            onClick={() => setShowAlignmentDialog(true)}
-          >
-            {t('panels.machine.camera.align_camera')}
-          </Button>
-        </div>
+        <CameraOverlaySetupControls controlsEnabled={cameraControlsEnabled && !loading}
+          onAlign={() => setShowAlignmentDialog(true)} />
         {cameraControlsEnabled && !overlayState?.frame && (
           <div className="text-hint text-bb-text-muted">
             {t('panels.machine.camera.capture_before_alignment')}

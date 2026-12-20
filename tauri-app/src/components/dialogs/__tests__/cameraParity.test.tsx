@@ -266,12 +266,20 @@ describe('Camera window parity', () => {
     expect(actions.resetAlignment).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the advanced actions behind a disclosure', async () => {
+  it('centers icon-only camera actions with accessible names and keyboard tooltips', async () => {
     setUp({ devices: [webcam], selectedCameraId: 'cam-1' });
     await open();
-    const summary = screen.getByText('Advanced camera actions');
-    expect(summary.closest('details')).not.toBeNull();
-    expect(within(summary.closest('details')!).getByRole('button', { name: 'Reload Camera State' })).toBeEnabled();
+    const group = screen.getByRole('group', { name: 'Advanced camera actions' });
+    expect(group).toHaveClass('justify-center');
+    for (const name of ['Adjust Overlay', 'Fit to Bed', 'Save Alignment', 'Align Camera', 'Reload Camera State', 'Reset Alignment']) {
+      const action = within(group).getByRole('button', { name });
+      expect(action.querySelector('svg')).not.toBeNull();
+      expect(action.textContent).toBe('');
+    }
+    const reload = button('Reload Camera State');
+    expect(reload).toBeEnabled();
+    fireEvent.focus(reload);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Reload Camera State');
   });
 });
 

@@ -10,7 +10,7 @@ pub fn list_delay_chunks(total_us: u32) -> impl ExactSizeIterator<Item = u32> {
     (0..total_us.div_ceil(CHUNK_US)).map(move |i| (total_us - i * CHUNK_US).min(CHUNK_US))
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct BoardStatus {
     pub connected: bool,
     pub cache_ready: bool,
@@ -157,10 +157,10 @@ impl Drop for BoardConnection {
 /// Bound to the active desktop connection. Both status reads must report idle.
 pub fn set_focus_pilot_at(
     port: &str,
-    cover: &super::cover::FocusCover,
+    guard: &super::cover::FocusGuard,
     enabled: bool,
 ) -> Result<u32, String> {
-    super::native::set_focus_pilot(port, cover, enabled)
+    super::native::set_focus_pilot(port, guard, enabled)
 }
 
 pub fn read_idle_ports_at(port_path: &str) -> Result<PortLevels, String> {
@@ -179,18 +179,20 @@ pub fn read_axis_counters(
     super::native::read_axes(port_path, configured_z_axis)
 }
 
+pub use super::native::jog_lift_session as jog_lift_at;
+
 /// Execute one calibrated, relative lift step. No mirror or marking commands are queued.
 pub fn step_lift_at(
     port: &str,
     index: u8,
     pulses: i32,
-    cover: &super::cover::FocusCover,
+    guard: &super::cover::FocusGuard,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<AxisReadback, String> {
     if index > 1 || !(1..=6400).contains(&pulses.unsigned_abs()) {
         return Err("Invalid focus lift axis or step size.".into());
     }
-    super::native::step_lift_session(port, index, pulses, cover, cancelled)
+    super::native::step_lift_session(port, index, pulses, guard, cancelled)
 }
 
 /// Move the calibrated lift by `pulses`, in as many steps as that takes.

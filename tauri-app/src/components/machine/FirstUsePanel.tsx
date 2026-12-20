@@ -50,7 +50,7 @@ export function FirstUsePanel() {
     return (
       <div className={box} role="status">
         {t('firstUse.sent', { id: receipt })}
-        <Button onClick={() => show('')}>{t('firstUse.close')}</Button>
+        <Button centered wrap onClick={() => show('')}>{t('firstUse.close')}</Button>
       </div>
     );
   if (
@@ -66,17 +66,17 @@ export function FirstUsePanel() {
     return (
       <div className={box}>
         <p>{series?t('firstUse.seriesLeft',{remaining:series.left}):t('firstUse.armed')}</p>
-        <Button onClick={() => arm()}>{t('firstUse.cancel')}</Button>
+        <Button centered wrap onClick={() => arm()}>{t('firstUse.cancel')}</Button>
       </div>
     );
   if (again !== revision && (alreadyOffered(id) || runtime.product_tier === 'supported')) {
-    return <Button onClick={() => repeat(revision)}>{t('firstUse.again')}</Button>;
+    return <Button centered wrap onClick={() => repeat(revision)}>{t('firstUse.again')}</Button>;
   }
   return (
     <div className={box}>
       <strong>{t('firstUse.offer')}</strong>
       <p>{t('firstUse.info')}</p>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <Button
           onClick={() => {
             repeat(-1);
@@ -263,7 +263,7 @@ function Review({ onSent }: { onSent: (id: string) => void }) {
       </details>
       <p>{t('firstUse.privacy')}</p>
       {!prepared && (
-        <Button disabled={!!reading || busy} onClick={() => void preview()}>
+        <Button centered wrap disabled={!!reading || busy} onClick={() => void preview()}>
           {t('firstUse.preview')}
         </Button>
       )}
@@ -280,7 +280,7 @@ function Review({ onSent }: { onSent: (id: string) => void }) {
             />{' '}
             {t('firstUse.approve')}
           </label>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             <Button disabled={!approved || busy} onClick={() => void deliver(false)}>
               {t('firstUse.save')}
             </Button>
@@ -291,7 +291,7 @@ function Review({ onSent }: { onSent: (id: string) => void }) {
         </>
       )}
       {notice && <p role="status">{t('firstUse.' + notice)}</p>}
-      <Button disabled={busy} onClick={() => discard()}>
+      <Button centered wrap disabled={busy} onClick={() => discard()}>
         {t('firstUse.discard')}
       </Button>
     </section>

@@ -57,6 +57,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe('first-use driver check', () => {
+  it('centers the compact driver check and opens the offer without recording', () => {
+    useMachineStore.setState({ firstUseRuntime: { ...runtime, product_tier: 'supported' } });
+    render(<FirstUsePanel />);
+    const check = screen.getByRole('button', { name: 'Optional driver check' });
+    expect(check.classList.contains('mx-auto')).toBe(true);
+    expect(check.classList.contains('w-fit')).toBe(true);
+    fireEvent.click(check);
+    expect(screen.getByRole('button', { name: 'Record next job' })).toBeDefined();
+    expect(session.useFirstUse.getState().armed).toBeUndefined();
+  });
+
   it('records only one opted-in normal job, discards drafts and requires new consent for a retry', async () => {
     render(<FirstUsePanel />);
     const job = vi

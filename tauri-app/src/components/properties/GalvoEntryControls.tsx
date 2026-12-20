@@ -111,9 +111,6 @@ export function GalvoEntryControls({ profile, settings, onChange, widthFrequency
         options={sourceOptions}
         onChange={selectSource}
       />
-      {defaultSource && !settings?.source_id && <span className="text-hint text-bb-text-muted">
-        {t('dialog.preview.source_default')} · {sourceLabel(defaultSource)}
-      </span>}
       {!bsl && <GalvoCutFields settings={settings} source={source} onChange={onChange} fieldWidthClassName={fieldWidthClassName} />}
       {bsl && source?.default_frequency_khz != null && (
         <div className="flex items-center gap-1">

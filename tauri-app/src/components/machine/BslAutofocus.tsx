@@ -10,6 +10,7 @@ import { markingRows } from '../../utils/marking';
 import { isMacPlatform, isWindowsPlatform } from '../../utils/platform';
 import { focusCalibration } from './focusCapabilities';
 import { Button } from '../shared/Button';
+import { Tooltip } from '../shared/Tooltip';
 import { BSL_SUMMARY, BSL_SUMMARY_CARET, withFocusCamera } from './bslUi';
 
 type Result = { text: string; failed: boolean; sourceId?: string; liftRevision?: number } | null;
@@ -175,6 +176,9 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
   // Highlight discrepancies larger than a full 2 mm autofocus step.
   // This is a visual warning only. Each source has its own camera offset.
   const imported = reference?.imported_distance_mm;
+  const focusHint = factoryMode && target && imported != null && factory.includes(target.id)
+    ? `${name(target)} · ${t('panels.machine.camera.focus_imported', { distance: mm(imported) })}`
+    : target ? `${focusLabel} · ${name(target)}` : focusLabel;
   const checkDistance = !factoryMode && imported != null && sources.some(source => {
     const height = reference?.saved_heights_mm?.[source.id];
     return height != null && Math.abs(height - imported) > 2;
@@ -189,7 +193,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
       <p className="text-bb-warning-fg">{name(target)} · {t('panels.machine.camera.focus_none_saved')}</p>}
     {needsConfirmation && <>
       <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_confirm_help')}</p>
-      <Button wrap disabled={!ready || pending !== null} onClick={() => void confirmController()}>
+      <Button centered wrap disabled={!ready || pending !== null} onClick={() => void confirmController()}>
         {t('panels.machine.camera.focus_confirm')}
       </Button>
     </>}
@@ -207,12 +211,14 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
         </p>
         : !factory.includes(target.id)
           ? <p role="alert" className="text-bb-warning-fg">{t('panels.machine.camera.focus_factory_blocked')}</p>
-          : <p className="text-bb-text-muted">{name(target)} · {t('panels.machine.camera.focus_imported', { distance: mm(imported) })}</p>
+          : null
     )}
-    <Button tone="tint" wrap disabled={!canFocus}
-      icon={<Focus size={14} aria-hidden />} onClick={() => void focus()}>
-      {focusLabel}
-    </Button>
+    <Tooltip label={focusHint}>
+      <Button tone="tint" centered wrap disabled={!canFocus}
+        icon={<Focus size={14} aria-hidden />} onClick={() => void focus()}>
+        {focusLabel}
+      </Button>
+    </Tooltip>
     <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
       {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
     </p>
@@ -246,7 +252,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
           ? <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_no_height_table')}</p>
           : <>
             <p className="text-bb-text-muted">{saveLabel}</p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap justify-center gap-1.5">
               {sources.map(source => <Button key={source.id} wrap disabled={!ready || pending !== null || !reference?.height_table}
                 aria-label={`${saveLabel} · ${name(source)}`}
                 icon={<Save size={14} aria-hidden />} onClick={() => void save(source)}>
@@ -254,7 +260,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
               </Button>)}
             </div>
             {(isMacPlatform() || isWindowsPlatform()) && fibers.map(source => (
-              <Button key={source.id} wrap disabled={!ready || pending !== null || !reference?.height_table || blocked}
+              <Button key={source.id} centered wrap disabled={!ready || pending !== null || !reference?.height_table || blocked}
                 onClick={() => void save(source, true)}>
                 {t('panels.machine.camera.focus_save_pair')}{fibers.length > 1 && ` · ${name(source)}`}
               </Button>
@@ -265,7 +271,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
         </p>
       </>}
       {canCenter && <>
-        <Button wrap disabled={!ready || pending !== null}
+        <Button centered wrap disabled={!ready || pending !== null}
           icon={<Crosshair size={14} aria-hidden />} onClick={() => void center()}>
           {t('panels.machine.camera.center_mirrors')}
         </Button>

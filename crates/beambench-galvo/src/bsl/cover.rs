@@ -56,24 +56,23 @@ impl DoorInput {
     }
 }
 
-/// Controller and cover state for standalone, non-marking operations.
-/// It cannot be passed to the marking executor. A setup operation may
-/// start in either position, but must stop if the input changes.
+/// Standalone setup binds only to the controller. Lift moves made by
+/// a marking job inherit that job's door policy. Neither can be used in
+/// place of the DoorInput required to dispatch a marking job.
 #[derive(Debug)]
-pub struct FocusCover {
+pub struct FocusGuard {
     controller_sha256: String,
     watched: Option<(u8, bool)>,
 }
 
-impl FocusCover {
-    pub fn at_start(controller: &str, bit: u8, inputs: u32) -> Option<Self> {
-        let mask = 1u32.checked_shl(bit.into())?;
+impl FocusGuard {
+    pub fn standalone(controller: &str) -> Option<Self> {
         if controller.len() != 64 || !controller.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
         Some(Self {
             controller_sha256: controller.to_ascii_lowercase(),
-            watched: Some((bit, inputs & mask != 0)),
+            watched: None,
         })
     }
 
@@ -89,7 +88,7 @@ impl FocusCover {
 
 // Steps within a job inherit the job's existing policy, never a new
 // baseline taken between passes. There is no conversion back to DoorInput.
-impl From<&DoorInput> for FocusCover {
+impl From<&DoorInput> for FocusGuard {
     fn from(door: &DoorInput) -> Self {
         Self {
             controller_sha256: door.controller_sha256.clone(),
@@ -125,7 +124,7 @@ mod tests {
             DoorInput::from_alarm(&id, 31, false).unwrap(),
             DoorInput::controller_only(&id).unwrap(),
         ] {
-            let step = super::FocusCover::from(&door);
+            let step = super::FocusGuard::from(&door);
             assert_eq!(step.controller_fingerprint(), door.controller_fingerprint());
             for mask in [0, 1, 1 << 31, u32::MAX] {
                 assert_eq!(step.matches_input(mask), door.matches_input(mask));

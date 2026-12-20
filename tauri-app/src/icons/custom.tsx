@@ -30,6 +30,23 @@ export const MachineHome: FC<IconProps> = (props) => (
   </Base>
 );
 
+/** A camera with an alignment target in the lens. */
+export const AlignCamera: FC<IconProps> = (props) => (
+  <Base {...props}>
+    <path d="M5 5l1.5-2h5L13 5h2a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 15 15H3a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 3 5z" />
+    <circle cx="9" cy="10" r="2.7" />
+    <path d="M9 6.2v1.5m0 4.6v1.5M5.2 10h1.5m4.6 0h1.5" />
+  </Base>
+);
+
+/** The image fitted inside the four corners of the bed. */
+export const FitToBed: FC<IconProps> = (props) => (
+  <Base {...props}>
+    <path d="M2 6V3h3m8 0h3v3M2 12v3h3m8 0h3v-3" />
+    <rect x="5" y="6" width="8" height="6" rx="1" fill="currentColor" fillOpacity={0.2} />
+  </Base>
+);
+
 /** Dashed rectangle traced from a corner dot: the frame action. */
 export const FrameTrace: FC<IconProps> = (props) => (
   <Base {...props}>

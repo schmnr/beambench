@@ -490,7 +490,7 @@ use capture::{FocusCapture, PilotFrame};
 
 /// The idle laser, held for one focus run. Stop and disconnect end the run.
 struct Run<'a> {
-    cover: beambench_galvo::bsl::cover::FocusCover,
+    guard: beambench_galvo::bsl::cover::FocusGuard,
     ctx: &'a ServiceContext,
     setup: &'a Setup,
     port: String,
@@ -527,11 +527,11 @@ impl<'a> Run<'a> {
         }
         let (cancel, requests) = mpsc::channel();
         let (release, released) = mpsc::channel();
-        let mut guard = ctx
+        let mut session_lock = ctx
             .session
             .try_lock()
             .map_err(|_| ServiceError::busy("The laser is busy."))?;
-        let Some(MachineSessionHandle::Bsl(board)) = guard.as_mut() else {
+        let Some(MachineSessionHandle::Bsl(board)) = session_lock.as_mut() else {
             return Err(ServiceError::invalid_state(
                 "Connect the laser before measuring focus.",
             ));
@@ -551,9 +551,9 @@ impl<'a> Run<'a> {
                 "The laser must be ready and idle to measure focus.",
             ));
         }
-        let cover = board.focus_preflight(&setup.profile)?;
+        let guard = board.focus_preflight(&setup.profile)?;
         if let Some(PlanOrigin::Saved(saved)) = plan.map(|p| &p.origin) {
-            if saved.controller(&board.port_path, cover.controller_fingerprint())
+            if saved.controller(&board.port_path, guard.controller_fingerprint())
                 != ControllerMatch::Same
             {
                 return Err(ServiceError::invalid_state(
@@ -577,7 +577,7 @@ impl<'a> Run<'a> {
             leave_lift: Arc::default(),
         });
         let run = Self {
-            cover,
+            guard,
             ctx,
             epoch,
             setup,
@@ -590,7 +590,7 @@ impl<'a> Run<'a> {
         };
         // Reserve the same controller through centering, capture and any lift
         // adjustments. Stop must still be able to signal the reservation.
-        drop(guard);
+        drop(session_lock);
         drop(job);
         if let Some(FocusPlan {
             table,
@@ -603,13 +603,13 @@ impl<'a> Run<'a> {
             // during verification must abort before even centering the mirrors.
             run.check().map_err(ServiceError::machine)?;
             require_single_controller(&run.port)?;
-            let files = beambench_galvo::bsl::native::read_focus_files(&run.port, &run.cover)
+            let files = beambench_galvo::bsl::native::read_focus_files(&run.port, &run.guard)
                 .map_err(ServiceError::machine)?;
             verify_factory_files(&files, table, *target, *kind)
                 .map_err(ServiceError::invalid_state)?;
         }
         run.prepare(|run| {
-            sdk::center_mirrors_at(&run.port, grid, &run.cover, &|| run.cancelled()).map(|_| ())
+            sdk::center_mirrors_at(&run.port, grid, &run.guard, &|| run.cancelled()).map(|_| ())
         })
     }
 
@@ -659,9 +659,6 @@ impl<'a> Run<'a> {
 
     fn pilot_outputs(&self) -> Result<u32, String> {
         let ports = sdk::read_idle_ports_at(&self.port)?;
-        if !self.cover.matches_input(ports.input_mask) {
-            return Err("Cover changed during focus capture.".into());
-        }
         Ok(ports.output_mask)
     }
 
@@ -695,7 +692,7 @@ impl<'a> Run<'a> {
         });
         if !reuse {
             let capture = (|| -> Result<_, String> {
-                let low = sdk::set_focus_pilot_at(&self.port, &self.cover, false)?;
+                let low = sdk::set_focus_pilot_at(&self.port, &self.guard, false)?;
                 trace.add(json!({"event":"pilot_off","outputs":low,"counter":start[axis]}));
 
                 let image = self.still_frame(PilotFrame::RedOnly)?;
@@ -710,7 +707,7 @@ impl<'a> Run<'a> {
             })();
             // Put the observed pilot back even after a camera error. Never
             // restore a different controller, a busy board or other bits.
-            let restored = sdk::set_focus_pilot_at(&self.port, &self.cover, true)?;
+            let restored = sdk::set_focus_pilot_at(&self.port, &self.guard, true)?;
             trace.add(json!({"event":"pilot_restored","outputs":restored}));
             if restored != initial {
                 return Err("Outputs changed during pilot capture.".into());
@@ -1099,7 +1096,7 @@ pub fn autofocus_bsl(
         let pulses = lift_pulses(setup.half_mm, signed)?;
         trace.add(json!({"event":"request","ms":started.elapsed().as_millis(),
             "delta_mm":delta,"pulses":pulses}));
-        let confirmed = sdk::step_lift_at(&run.port, setup.axis, pulses, &run.cover, &|| {
+        let confirmed = sdk::step_lift_at(&run.port, setup.axis, pulses, &run.guard, &|| {
             run.cancelled()
         })
         .map_err(|e| format!("Focus lift step ({pulses} pulses): {e}"))?;
@@ -1578,7 +1575,7 @@ pub fn save_bsl_focus(
     let mut calibration = merged(
         saved,
         &run.port,
-        run.cover.controller_fingerprint(),
+        run.guard.controller_fingerprint(),
         table_sha256,
         source,
         sample,
@@ -1823,8 +1820,7 @@ mod tests {
         let (_cancel, requests) = mpsc::channel();
         let (release, released) = mpsc::channel();
         let run = Run {
-            cover: beambench_galvo::bsl::cover::FocusCover::at_start(&"a".repeat(64), 7, 0)
-                .unwrap(),
+            guard: beambench_galvo::bsl::cover::FocusGuard::standalone(&"a".repeat(64)).unwrap(),
             ctx: &ctx,
             setup: &setup,
             port: "test".into(),
@@ -1848,7 +1844,7 @@ mod tests {
             let (_cancel, requests) = mpsc::channel();
             let (release, _released) = mpsc::channel();
             let run = Run {
-                cover: beambench_galvo::bsl::cover::FocusCover::at_start(&"a".repeat(64), 7, 0)
+                guard: beambench_galvo::bsl::cover::FocusGuard::standalone(&"a".repeat(64))
                     .unwrap(),
                 ctx: &ctx,
                 setup: &setup,

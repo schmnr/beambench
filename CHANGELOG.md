@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Remove the duplicate profile default label below **Galvo source**.
+- Choose the G3 manual lift distance beside the arrows. Each connection
+  starts at **10 mm**. Longer moves use verified steps at the same speed.
+- Keep G3 autofocus, focus saves, centering and manual lift moves running
+  when the cover changes. Engraving jobs keep their Door check setting.
+- Show manual lift increments and imported autofocus targets in tooltips.
+  Keep focus guidance in the Focus section instead of repeating it in Camera.
+- Center compact Run controls, including Autofocus and Optional driver check.
+  Use a single row of camera action icons with tooltips in the panel and window.
+
 ## 0.2.60
 
 - Use one **Autofocus** button for flat G3 work. On Windows and macOS,
@@ -10,8 +20,7 @@
   mode needs no saved focus position. The job selects the source, and
   mixed jobs use the fiber height.
 - Allow standalone G3 autofocus, focus saves, mirror centering and lift
-  steps with the cover up or down. A change in the cover input stops the
-  operation. Engraving jobs keep their existing Door check setting.
+  steps with the cover up or down.
 - Improve G3 camera measurements on macOS. Beam Bench warms up the camera
   before switching the pilots, verifies exposure and brightness, and
   restores the original settings afterward. Windows keeps the camera open

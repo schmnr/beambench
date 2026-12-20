@@ -6,7 +6,7 @@
 //! lift on axis 1, and steps large enough for the acceleration the record
 //! names.
 use super::{Controller, FRAME, LIST_TRAILER, check_byte, confirm_idle, list_transfers};
-use crate::bsl::cover::{DoorInput, FocusCover};
+use crate::bsl::cover::{DoorInput, FocusGuard};
 use crate::bsl::sdk::{AxisCounter, AxisReadback, ListState};
 use std::time::Duration;
 
@@ -170,11 +170,11 @@ impl From<&str> for MoveError {
     }
 }
 
-fn check_cover(controller: &mut impl Controller, cover: &FocusCover) -> Result<(), String> {
-    if controller.fingerprint()? != cover.controller_fingerprint() {
+fn check_guard(controller: &mut impl Controller, guard: &FocusGuard) -> Result<(), String> {
+    if controller.fingerprint()? != guard.controller_fingerprint() {
         return Err("The controller differs from preflight.".into());
     }
-    if !cover.matches_input(controller.status()?.inputs) {
+    if !guard.matches_input(controller.status()?.inputs) {
         return Err("Cover changed during lift movement.".into());
     }
     Ok(())
@@ -199,8 +199,63 @@ pub(super) fn step(
     controller: &mut impl LiftController,
     index: u8,
     pulses: i32,
-    cover: &FocusCover,
+    guard: &FocusGuard,
     cancelled: &dyn Fn() -> bool,
+) -> Result<AxisReadback, MoveError> {
+    step_from(controller, index, pulses, guard, cancelled, None)
+}
+
+/// One manual click. Plan the entire displacement before starting, with no
+/// fractional tail. Never chase a changed counter by issuing another move.
+pub(super) fn jog(
+    controller: &mut impl LiftController,
+    index: u8,
+    pulses: i32,
+    guard: &FocusGuard,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<AxisReadback, MoveError> {
+    let size = pulses.unsigned_abs();
+    if index != LIFT_AXIS || !(SMALLEST_STEP..=20 * LARGEST_STEP).contains(&size) {
+        return Err("Invalid manual lift distance or axis.".into());
+    }
+    if cancelled() {
+        return Err(MoveError::Cancelled);
+    }
+    idle(controller)?;
+    check_guard(controller, guard)?;
+    let start = controller.axes()?;
+    if !start.lift_stopped()? {
+        return Err("The lift is moving.".into());
+    }
+    let mut expected = start.positions;
+    let axis = usize::from(index);
+    expected[axis]
+        .checked_add_signed(pulses)
+        .ok_or("Focus lift position would overflow its counter.")?;
+    let count = size.div_ceil(LARGEST_STEP);
+    let mut remaining = pulses;
+    for left in (1..=count).rev() {
+        if cancelled() {
+            return Err(MoveError::Cancelled);
+        }
+        let part = remaining / left as i32;
+        let confirmed = step_from(controller, index, part, guard, cancelled, Some(expected))?;
+        if left == 1 {
+            return Ok(confirmed);
+        }
+        expected[axis] = confirmed.axes[axis].position_word;
+        remaining -= part;
+    }
+    unreachable!("A validated manual move has at least one step")
+}
+
+fn step_from(
+    controller: &mut impl LiftController,
+    index: u8,
+    pulses: i32,
+    guard: &FocusGuard,
+    cancelled: &dyn Fn() -> bool,
+    expected: Option<[u32; 2]>,
 ) -> Result<AxisReadback, MoveError> {
     if index != LIFT_AXIS {
         return Err("From this computer Beam Bench can only move a lift on axis 1.".into());
@@ -213,10 +268,13 @@ pub(super) fn step(
         return Err("A lift step this small cannot be sent from this computer yet.".into());
     }
     idle(controller)?;
-    check_cover(controller, cover)?;
+    check_guard(controller, guard)?;
     let before = controller.axes()?;
     if !before.lift_stopped()? {
         return Err("The lift is moving.".into());
+    }
+    if expected.is_some_and(|positions| before.positions != positions) {
+        return Err("Axis position changed between lift steps.".into());
     }
     let lift = usize::from(index);
     let target = before.positions[lift]
@@ -236,7 +294,7 @@ pub(super) fn step(
     // Time for the step at full speed, both ramps and a margin.
     let timeout = Duration::from_millis(u64::from(size) * 1000 / u64::from(RUN_SPEED) + 2000);
     let mut run = || -> Result<AxisReply, MoveError> {
-        check_cover(controller, cover)?;
+        check_guard(controller, guard)?;
         interrupted()?;
         controller.allow_run()?;
         for transfer in &transfers {
@@ -244,7 +302,7 @@ pub(super) fn step(
             controller.send_list(transfer)?;
         }
         loop {
-            check_cover(controller, cover)?;
+            check_guard(controller, guard)?;
             interrupted()?;
             let now = controller.axes()?;
             if now.positions[1 - lift] != before.positions[1 - lift] {
@@ -292,7 +350,7 @@ pub(super) fn move_to(
     cover: &DoorInput,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<i32, MoveError> {
-    let cover = FocusCover::from(cover);
+    let cover = FocusGuard::from(cover);
     loop {
         let now = position(controller)?;
         let left = i32::try_from(i64::from(target) - i64::from(now))
@@ -466,7 +524,7 @@ mod tests {
             ),
         ] {
             let mut board = Board::new();
-            let after = step(&mut board, 1, pulses, &FocusCover::from(&cover()), &|| {
+            let after = step(&mut board, 1, pulses, &FocusGuard::from(&cover()), &|| {
                 false
             })
             .unwrap();
@@ -483,8 +541,8 @@ mod tests {
         let mut closed = Board::new();
         let mut open = Board::new();
         open.change_at = Some(Duration::ZERO);
-        let watch = FocusCover::at_start(&"a".repeat(64), 0, 0).unwrap();
-        step(&mut closed, 1, 640, &FocusCover::from(&cover()), &|| false).unwrap();
+        let watch = FocusGuard::standalone(&"a".repeat(64)).unwrap();
+        step(&mut closed, 1, 640, &FocusGuard::from(&cover()), &|| false).unwrap();
         step(&mut open, 1, 640, &watch, &|| false).unwrap();
         assert_eq!(open.log, closed.log);
         assert_eq!(open.positions, closed.positions);
@@ -495,22 +553,21 @@ mod tests {
     }
 
     #[test]
-    fn standalone_focus_stops_if_the_initial_low_input_goes_high() {
+    fn standalone_focus_completes_when_the_input_goes_high() {
         let mut board = Board::new();
         board.initially_low = true;
         board.change_at = Some(Duration::from_millis(20));
-        let watch = FocusCover::at_start(&"a".repeat(64), 0, 0).unwrap();
-        let result = step(&mut board, 1, 6400, &watch, &|| false);
-        assert!(matches!(result, Err(MoveError::Fault(e)) if e.contains("Cover changed")));
+        let watch = FocusGuard::standalone(&"a".repeat(64)).unwrap();
+        step(&mut board, 1, 6400, &watch, &|| false).unwrap();
         assert_eq!(board.log.last().unwrap(), "stop");
-        assert!(board.positions[1] < 0x4000_0000 + 6400);
+        assert_eq!(board.positions[1], 0x4000_0000 + 6400);
     }
 
     #[test]
     fn a_step_that_the_counter_does_not_confirm_is_an_error_and_ends_with_stop() {
         let mut board = Board::new();
         board.stuck = true;
-        let error = step(&mut board, 1, 3200, &FocusCover::from(&cover()), &|| false).unwrap_err();
+        let error = step(&mut board, 1, 3200, &FocusGuard::from(&cover()), &|| false).unwrap_err();
         assert_eq!(
             error.to_string(),
             "Focus lift counter did not confirm the requested step."
@@ -523,13 +580,13 @@ mod tests {
         let mut board = Board::new();
         board.change_at = Some(Duration::from_millis(20));
         board.coasting = 3;
-        let result = step(&mut board, 1, 6400, &FocusCover::from(&cover()), &|| false);
+        let result = step(&mut board, 1, 6400, &FocusGuard::from(&cover()), &|| false);
         assert!(matches!(result, Err(MoveError::Fault(e)) if e.contains("Cover changed")));
         assert_eq!(board.coasting, 0);
         assert_eq!(board.log.last().unwrap(), "stop");
         assert!(board.positions[1] < 0x4000_0000 + 6400);
         let before = board.log.len();
-        assert!(step(&mut board, 1, 640, &FocusCover::from(&cover()), &|| false).is_err());
+        assert!(step(&mut board, 1, 640, &FocusGuard::from(&cover()), &|| false).is_err());
         assert_eq!(board.log.len(), before);
     }
 
@@ -541,7 +598,7 @@ mod tests {
             reads.set(reads.get() + 1);
             reads.get() > 4
         };
-        let error = step(&mut board, 1, 6400, &FocusCover::from(&cover()), &cancelled).unwrap_err();
+        let error = step(&mut board, 1, 6400, &FocusGuard::from(&cover()), &cancelled).unwrap_err();
         assert!(matches!(error, MoveError::Cancelled));
         assert_eq!(board.log.last().unwrap(), "stop");
         // The lift stayed where Stop found it.
@@ -563,6 +620,60 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn a_manual_jog_is_exact_in_both_directions_and_never_sends_an_oversized_record() {
+        for pulses in [640, -3200, 6401, -64001, 128000] {
+            let mut board = Board::new();
+            let reply = jog(&mut board, 1, pulses, &FocusGuard::from(&cover()), &|| {
+                false
+            })
+            .unwrap();
+            assert_eq!(reply.axes[1].pulses_from_sdk_default, i64::from(pulses));
+            let sent = steps(&board);
+            assert_eq!(sent.iter().sum::<i32>(), pulses);
+            assert_eq!(
+                sent.len(),
+                pulses.unsigned_abs().div_ceil(LARGEST_STEP) as usize
+            );
+            assert!(
+                sent.iter()
+                    .all(|n| (SMALLEST_STEP..=LARGEST_STEP).contains(&n.unsigned_abs()))
+            );
+        }
+    }
+
+    #[test]
+    fn a_manual_jog_checks_the_whole_range_and_each_step_before_motion() {
+        let watch = FocusGuard::from(&cover());
+        let mut board = Board::new();
+        board.positions[1] = 8000;
+        assert!(jog(&mut board, 1, -12800, &watch, &|| false).is_err());
+        assert!(jog(&mut board, 0, 640, &watch, &|| false).is_err());
+        assert!(jog(&mut board, 1, i32::MAX, &watch, &|| false).is_err());
+        assert!(jog(&mut board, 1, 64000, &watch, &|| true).is_err());
+        assert!(step_from(&mut board, 1, 640, &watch, &|| false, Some([0; 2])).is_err());
+        assert!(board.log.is_empty());
+    }
+
+    #[test]
+    fn a_long_manual_jog_ignores_door_changes_but_stops_on_cancel() {
+        let watch = FocusGuard::standalone(&"a".repeat(64)).unwrap();
+        let mut board = Board::new();
+        board.change_at = Some(Duration::from_millis(450));
+        jog(&mut board, 1, 64000, &watch, &|| false).unwrap();
+        assert_eq!(steps(&board), vec![6400; 10]);
+        assert_eq!(board.log.last().unwrap(), "stop");
+        let mut board = Board::new();
+        let polls = Cell::new(0);
+        let result = jog(&mut board, 1, 64000, &watch, &|| {
+            polls.set(polls.get() + 1);
+            polls.get() >= 55
+        });
+        assert!(matches!(result, Err(MoveError::Cancelled)));
+        assert_eq!(steps(&board).len(), 2);
+        assert_eq!(board.log.last().unwrap(), "stop");
     }
 
     #[test]
@@ -626,7 +737,7 @@ mod tests {
                     &mut board,
                     index,
                     pulses,
-                    &FocusCover::from(&cover()),
+                    &FocusGuard::from(&cover()),
                     &|| false
                 )
                 .is_err()
@@ -635,7 +746,7 @@ mod tests {
         }
         let mut board = Board::new();
         board.flags = Some((0xc6, 0x02));
-        let error = step(&mut board, 1, 640, &FocusCover::from(&cover()), &|| false).unwrap_err();
+        let error = step(&mut board, 1, 640, &FocusGuard::from(&cover()), &|| false).unwrap_err();
         assert!(error.to_string().contains("does not know yet"), "{error}");
         assert!(board.log.is_empty());
         assert!(read(&mut board, Some(1)).is_err());

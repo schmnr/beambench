@@ -60,29 +60,18 @@ afterEach(() => {
 });
 
 describe('CameraOverlayControls', () => {
-  it("shows flat autofocus guidance only with the laser's own camera and BSL profile selected", () => {
+  it("keeps focus instructions out of the camera capture controls", () => {
     const initial = useMachineStore.getState();
-    const profile = makeMachineProfile({ firmware_type: 'bsl' });
     try {
+      const profile = makeMachineProfile({ firmware_type: 'bsl' });
       useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
       useCameraStore.setState({ selectedCameraId: 'bsl', devices: [{
         camera_id: 'bsl', display_name: 'LP-OCM-G160U2C-J', backend_kind: 'native',
         available: true, width_px: 3264, height_px: 2448, status_text: 'Ready',
       }] });
       render(<CameraCaptureActions controlsEnabled onRescan={vi.fn()} onCapture={vi.fn()} />);
-      const hint = /camera measures the blue spot/i;
-      expect(screen.getByText(hint)).toBeDefined();
-      act(() => useMachineStore.setState({ profiles: [{ ...profile, rotary_enabled: true }] }));
-      expect(screen.queryByText(hint)).toBeNull();
-      act(() => useMachineStore.setState({ profiles: [profile] }));
-      expect(screen.getByText(hint)).toBeDefined();
-      act(() => useCameraStore.setState({ selectedCameraId: null }));
-      expect(screen.queryByText(hint)).toBeNull();
-      act(() => {
-        useMachineStore.setState({ activeProfileId: null });
-        useCameraStore.setState({ selectedCameraId: 'bsl' });
-      });
-      expect(screen.queryByText(hint)).toBeNull();
+      expect(screen.queryByText(/camera measures the blue spot/i)).toBeNull();
+      expect(screen.getByRole('button', {name: 'Capture New Image'})).toBeDefined();
     } finally {
       act(() => useMachineStore.setState(initial, true));
     }
@@ -243,11 +232,11 @@ describe('CameraOverlayControls', () => {
       });
     });
 
-    render(<CameraOverlaySetupControls controlsEnabled />);
+    render(<CameraOverlaySetupControls controlsEnabled onAlign={vi.fn()} />);
 
-    expect((screen.getByText('Adjust Overlay') as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByText('Save Alignment') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByText('Discard Preview')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Adjust Overlay' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Save Alignment' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Discard Preview' })).toBeNull();
   });
 
   it('shows Discard Preview only for unsaved preview drafts', () => {
@@ -276,11 +265,11 @@ describe('CameraOverlayControls', () => {
       });
     });
 
-    const { rerender } = render(<CameraOverlaySetupControls controlsEnabled />);
-    expect(screen.getByText('Adjust Overlay')).toBeDefined();
-    expect(screen.getByText('Fit to Bed')).toBeDefined();
-    expect(screen.getByText('Save Alignment')).toBeDefined();
-    expect(screen.getByText('Discard Preview')).toBeDefined();
+    const { rerender } = render(<CameraOverlaySetupControls controlsEnabled onAlign={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Adjust Overlay' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Fit to Bed' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Save Alignment' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Discard Preview' })).toBeDefined();
     act(() => useCameraStore.setState({
       alignmentPreview: { frameId: frame.handle_id, alignment: manualAlignment },
     }));
@@ -302,9 +291,9 @@ describe('CameraOverlayControls', () => {
         },
       });
     });
-    rerender(<CameraOverlaySetupControls controlsEnabled />);
+    rerender(<CameraOverlaySetupControls controlsEnabled onAlign={vi.fn()} />);
 
-    expect(screen.queryByText('Discard Preview')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard Preview' })).toBeNull();
   });
 
   it('shows Preview fitted to bed and enables preview actions when frame dimensions mismatch saved alignment', () => {
@@ -337,7 +326,7 @@ describe('CameraOverlayControls', () => {
     render(
       <>
         <CameraOverlayStatus />
-        <CameraOverlaySetupControls controlsEnabled />
+        <CameraOverlaySetupControls controlsEnabled onAlign={vi.fn()} />
       </>,
     );
 

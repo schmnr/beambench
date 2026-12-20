@@ -4,7 +4,7 @@ use crate::{ServiceContext, ServiceError, ServiceResult, runtime::MachineSession
 use beambench_common::machine::SessionState;
 use beambench_core::{MachineProfile, MachineProfileId};
 use beambench_galvo::bsl::{
-    cover::{DoorInput, FocusCover},
+    cover::{DoorInput, FocusGuard},
     sdk,
 };
 use serde::{Deserialize, Serialize};
@@ -192,10 +192,9 @@ impl BslStatusSession {
         })
     }
 
-    /// The G3's setup controls only park mirrors, take pilot images or
-    /// move the lift. Always sample the real input, independently of the
-    /// operator's marking preference. A marking job cannot use this guard.
-    pub(super) fn focus_preflight(&self, profile: &MachineProfile) -> ServiceResult<FocusCover> {
+    /// Bind setup to the current connection. Each operation checks
+    /// the live controller and idle state before issuing its commands.
+    pub(super) fn focus_preflight(&self, profile: &MachineProfile) -> ServiceResult<FocusGuard> {
         if self.state().0 != SessionState::Ready
             || self.marking_started
             || self.wait.is_some()
@@ -207,9 +206,10 @@ impl BslStatusSession {
                 "Focus requires an idle, flat G3.",
             ));
         }
-        let bit = configured_bit(profile)?;
-        let sample = sdk::read_cover_at(Some(&self.port_path)).map_err(ServiceError::machine)?;
-        focus_cover(bit, &sample)
+        self.connection
+            .as_ref()
+            .and_then(|connection| FocusGuard::standalone(connection.controller_fingerprint()))
+            .ok_or_else(|| ServiceError::invalid_state("Invalid focus controller identity."))
     }
 
     pub(crate) fn cover_preflight(
@@ -235,11 +235,6 @@ impl BslStatusSession {
         let alarm_high = profile.galvo.as_ref().and_then(|g| g.cover_alarm_high);
         door_preflight(profile.id, bit, alarm_high, &sample)
     }
-}
-
-fn focus_cover(bit: u8, sample: &sdk::CoverReading) -> ServiceResult<FocusCover> {
-    FocusCover::at_start(&sample.controller_sha256, bit, sample.input_mask)
-        .ok_or_else(|| ServiceError::invalid_state("Invalid cover input or controller identity."))
 }
 
 /// The owner turned the door check off. The job is still tied to the
@@ -450,24 +445,21 @@ mod tests {
         }
     }
     #[test]
-    fn setup_watches_the_initial_level_while_jobs_enforce_alarm_polarity() {
+    fn only_jobs_enforce_alarm_polarity() {
         for active_high in [false, true] {
             for high in [false, true] {
                 let mask = if high { 1 << 7 } else { 0 };
                 let reading = sample(mask, false);
-                let focus = focus_cover(7, &reading).unwrap();
+                let focus = FocusGuard::standalone(&reading.controller_sha256).unwrap();
                 assert_eq!(focus.controller_fingerprint(), reading.controller_sha256);
                 assert!(focus.matches_input(mask ^ 1));
-                assert!(!focus.matches_input(mask ^ (1 << 7)));
+                assert!(focus.matches_input(mask ^ (1 << 7)));
                 let marking =
                     door_preflight(MachineProfileId::new(), 7, Some(active_high), &reading);
                 assert_eq!(marking.is_ok(), high != active_high);
             }
         }
-        assert!(focus_cover(32, &sample(0, false)).is_err());
-        let mut bad = sample(0, false);
-        bad.controller_sha256.clear();
-        assert!(focus_cover(7, &bad).is_err());
+        assert!(FocusGuard::standalone("").is_none());
     }
 
     #[test]

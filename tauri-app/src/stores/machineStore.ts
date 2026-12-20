@@ -297,6 +297,8 @@ interface MachineStoreState {
   lastJobFailure: string | null;
   dismissJobFailure: () => void;
   emergencyStopGeneration: number;
+  /** Manual lift distance belongs to the connection, even across panel remounts and Stop. */
+  bslLiftStepMm: number;
   /** Monotonic counter bumped on job launches and terminal/disconnect events so delayed IPC replies cannot overwrite newer state. */
   jobLifecycleGeneration: number;
   preflightReport: PreflightReport | null;
@@ -418,6 +420,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   lastJobFailure: null,
   dismissJobFailure: () => set({ lastJobFailure: null }),
   emergencyStopGeneration: 0,
+  bslLiftStepMm: 10,
   jobLifecycleGeneration: 0,
   preflightReport: null,
   profiles: [],
@@ -1747,7 +1750,10 @@ export function bumpJobLifecycleGeneration(): number {
 useMachineStore.subscribe((state, previous) => {
   if ((state.sessionState === 'disconnected') !== (previous.sessionState === 'disconnected')
     || state.connectionPreview !== previous.connectionPreview
-    || state.connectedPort !== previous.connectedPort) beginConnectionChange();
+    || state.connectedPort !== previous.connectedPort) {
+    beginConnectionChange();
+    if (state.bslLiftStepMm !== 10) useMachineStore.setState({ bslLiftStepMm: 10 });
+  }
 });
 
 // Diagnostic observation never issues a machine command.

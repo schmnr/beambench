@@ -601,11 +601,12 @@ describe('Design parity: offset fill block (10.7) and vector block (10.8)', () =
 });
 
 describe('Design parity: galvo fields (10.10, 10.11)', () => {
-  it('10.10 BSL: Galvo source, the default hint, frequency and pulse width', async () => {
+  it('10.10 BSL: shows the inherited galvo source only in the selector', async () => {
     await renderDesign(galvoBsl);
     const source = inCard().getByRole('combobox', { name: 'Galvo source' });
     expect(optionTexts(source)).toEqual(['MOPA fiber', 'Blue Diode']);
-    expect(inCard().getByText('Profile default · MOPA fiber')).toBeInTheDocument();
+    expect(source).toHaveTextContent('MOPA fiber');
+    expect(inCard().queryByText(/^Profile default/)).toBeNull();
     expect(inCard().getByRole('spinbutton', { name: 'Frequency (kHz)' })).toHaveValue(30);
     expect(inCard().queryByRole('button', { name: 'Use the profile frequency' })).toBeNull();
     expect(optionTexts(inCard().getByRole('combobox', { name: 'Q-Pulse Width (ns)' }))).toEqual(['100', '180']);

@@ -102,11 +102,11 @@ pub fn center_bsl_mirrors(ctx: &ServiceContext, generation: u64) -> ServiceResul
     {
         return Err(busy());
     }
-    let cover = board.focus_preflight(&profile)?;
+    let guard = board.focus_preflight(&profile)?;
     board.previous_inputs = None;
     board.cover_trial = None;
     board.board = None;
-    let idle = sdk::center_mirrors_at(&board.port_path, grid, &cover, &cancelled)
+    let idle = sdk::center_mirrors_at(&board.port_path, grid, &guard, &cancelled)
         .map_err(ServiceError::machine)?;
     board.board = Some(idle);
     board.last_read = Instant::now();
@@ -221,11 +221,42 @@ pub fn read_axes(ctx: &ServiceContext) -> ServiceResult<sdk::AxisReadback> {
     sdk::read_axis_counters(Some(&session.port_path), z_axis).map_err(ServiceError::machine)
 }
 
+fn manual_lift_pulses(half_mm_up: i32, up: bool, distance_mm: f64) -> ServiceResult<i32> {
+    if !matches!(distance_mm, 0.1 | 0.5 | 1.0 | 2.0 | 5.0 | 10.0)
+        || !(200..=6400).contains(&half_mm_up.unsigned_abs())
+    {
+        return Err(ServiceError::invalid_input(
+            "Invalid lift step or calibration.",
+        ));
+    }
+    let pulses = (2.0 * distance_mm * f64::from(half_mm_up)).round() as i32;
+    if pulses.unsigned_abs() < beambench_galvo::bsl::native::SMALLEST_LIFT_MOVE {
+        return Err(ServiceError::invalid_input(
+            "The selected lift step is too small for this machine.",
+        ));
+    }
+    Ok(if up { pulses } else { -pulses })
+}
+
 pub fn step_lift(
     ctx: &ServiceContext,
     up: bool,
+    distance_mm: f64,
     generation: u64,
+    epoch: u64,
 ) -> ServiceResult<sdk::AxisReadback> {
+    let job = ctx
+        .job
+        .try_lock()
+        .map_err(|_| ServiceError::busy("The laser is busy."))?;
+    if job.is_some()
+        || ctx.session_epoch.load(Ordering::Acquire) != epoch
+        || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    {
+        return Err(ServiceError::invalid_state(
+            "The laser is busy or its connection changed.",
+        ));
+    }
     let mut handle = ctx.session.try_lock().map_err(|_| {
         ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
     })?;
@@ -235,6 +266,9 @@ pub fn step_lift(
         ));
     };
     session.reap_wait();
+    if session.wait.is_none() && session.state().0 != SessionState::Ready {
+        session.poll().map_err(ServiceError::machine)?;
+    }
     if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
     {
         return Err(ServiceError::invalid_state(
@@ -255,19 +289,42 @@ pub fn step_lift(
         .ok_or_else(|| {
             ServiceError::invalid_state("The active galvo profile needs a calibrated focus lift.")
         })?;
+    let pulses = manual_lift_pulses(up_step, up, distance_mm)?;
+    let guard = session.focus_preflight(&profile)?;
+    let port = session.port_path.clone();
+    // Do not hold the session mutex while the motor runs. Stop and
+    // disconnect need to reach the worker even during a long jog.
+    let (cancel, requests) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let (confirmed, idle) = mpsc::channel();
+    session.board = None;
+    session.cover_trial = None;
+    session.previous_inputs = None;
+    session.wait = Some(WaitOwner {
+        cancel,
+        released,
+        frame_idle: Some(idle),
+        busy: Arc::new(AtomicBool::new(true)),
+        paused: Arc::default(),
+        returning_lift: Arc::default(),
+        leave_lift: Arc::default(),
+    });
+    drop(handle);
+    drop(job);
     let cancelled = || {
         ctx.shutting_down.load(Ordering::Acquire)
             || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+            || ctx.session_epoch.load(Ordering::Acquire) != epoch
+            || !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty))
     };
-    let cover = session.focus_preflight(&profile)?;
-    sdk::step_lift_at(
-        &session.port_path,
-        index,
-        if up { up_step } else { -up_step },
-        &cover,
-        &cancelled,
-    )
-    .map_err(ServiceError::machine)
+    let result = sdk::jog_lift_at(&port, index, pulses, &guard, &cancelled);
+    // Make the confirmed idle status available to the next click even
+    // inside the status poll throttle window.
+    if let Ok(report) = &result {
+        let _ = confirmed.send(report.board_after_read.clone());
+    }
+    drop(release);
+    result.map_err(ServiceError::machine)
 }
 
 /// Switch the laser's camera work light on the desktop's connection, which must
@@ -637,6 +694,30 @@ impl BslStatusSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_lift_distance_uses_the_profile_scale_and_direction() {
+        for (mm, pulses) in [
+            (0.1, 640),
+            (0.5, 3200),
+            (1., 6400),
+            (2., 12800),
+            (5., 32000),
+            (10., 64000),
+        ] {
+            assert_eq!(manual_lift_pulses(-3200, true, mm).unwrap(), -pulses);
+            assert_eq!(manual_lift_pulses(-3200, false, mm).unwrap(), pulses);
+        }
+        assert_eq!(manual_lift_pulses(2400, true, 10.).unwrap(), 48000);
+        assert!(manual_lift_pulses(1000, true, 0.1).is_err());
+        for mm in [0., -1., 0.11, 10.1, f64::INFINITY, f64::NAN] {
+            assert!(manual_lift_pulses(3200, true, mm).is_err());
+        }
+        for scale in [0, 6401, i32::MIN] {
+            assert!(manual_lift_pulses(scale, true, 10.).is_err());
+        }
+    }
+
     use crate::runtime::MachineSessionHandle;
     use beambench_common::machine::{ControllerProductTier, DeviceCapabilities};
 
