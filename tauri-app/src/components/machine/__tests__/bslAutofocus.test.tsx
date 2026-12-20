@@ -3,11 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeLayer, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
 import type { GalvoProfileSource } from '../../../types/machine';
+import { BslFocusCard } from '../BslFocusCard';
 import { BslAutofocus } from '../BslAutofocus';
 import { machineService } from '../../../services/machineService';
 
 vi.mock('../../../services/machineService', () => ({
-  machineService: { centerBslMirrors: vi.fn(), autofocusBsl: vi.fn(), saveBslFocus: vi.fn(), confirmBslFocusController: vi.fn(), bslFocusReference: vi.fn() },
+  machineService: { readBslAxes: vi.fn(), stepBslLift: vi.fn(), centerBslMirrors: vi.fn(), autofocusBsl: vi.fn(), saveBslFocus: vi.fn(), confirmBslFocusController: vi.fn(), bslFocusReference: vi.fn() },
 }));
 beforeEach(() => { vi.mocked(machineService.bslFocusReference).mockResolvedValue({ height_table: true, sources: ['fiber', 'diode'] }); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -33,7 +34,7 @@ it('runs the chosen source once and reports the measured residual', async () => 
   fireEvent.click(button);
   expect(machineService.autofocusBsl).toHaveBeenCalledTimes(1);
   expect(machineService.autofocusBsl).toHaveBeenCalledWith('diode');
-  expect(await screen.findByText('Blue diode is within 0.12 mm of the saved height. Check focus manually before starting.')).toBeDefined();
+  expect(await screen.findByText('Blue Diode is within 0.12 mm of the saved height. Check focus manually before starting.')).toBeDefined();
 });
 
 it.each(['separated', 'unconfirmed', undefined] as const)('reports a height match independently of pilot check %s', async (pilot_check) => {
@@ -67,7 +68,7 @@ it('offers autofocus only for a source with a saved focus position', async () =>
   expect(autofocusButton().disabled).toBe(false);
   expect(screen.queryByText(/No focus position saved yet/)).toBeNull();
   ui.rerender(<BslAutofocus sources={both} project={diodeJob} ready />);
-  expect(screen.getByText('Blue diode · No focus position saved yet.')).toBeDefined();
+  expect(screen.getByText('Blue Diode · No focus position saved yet.')).toBeDefined();
   expect(ui.container.querySelector('details')?.open).toBe(true);
   expect(autofocusButton().disabled).toBe(true);
   fireEvent.click(autofocusButton());
@@ -91,11 +92,11 @@ it('opens the save step when nothing is saved, saves one source and then offers 
   expect(await screen.findByText('No focus position saved yet.')).toBeDefined();
   expect(container.querySelector('details')?.open).toBe(true);
   expect(autofocusButton().disabled).toBe(true);
-  fireEvent.click(saveButton('Blue diode'));
-  fireEvent.click(saveButton('Blue diode'));
-  expect(await screen.findByText('Focus position saved for Blue diode.')).toBeDefined();
+  fireEvent.click(saveButton('Blue Diode'));
+  fireEvent.click(saveButton('Blue Diode'));
+  expect(await screen.findByText('Focus position saved for Blue Diode.')).toBeDefined();
   expect(machineService.saveBslFocus).toHaveBeenCalledExactlyOnceWith('diode');
-  expect(screen.getByText('Saved for: Blue diode')).toBeDefined();
+  expect(screen.getByText('Saved for: Blue Diode')).toBeDefined();
   expect(autofocusButton().disabled).toBe(false);
   expect(screen.getAllByRole('button', { name: /^Autofocus/ })).toHaveLength(1);
 });
@@ -203,7 +204,7 @@ it('allows a small difference between a calibrated camera reading and the import
 it('uses fiber once for mixed output without a picker or changing the job', async () => {
   vi.mocked(machineService.autofocusBsl).mockResolvedValue({ moves: 0, travel_mm: 0, residual_mm: 0 });
   const ui = render(<BslAutofocus sources={both} project={mixedJob} ready />);
-  await screen.findByText('Saved for: Fiber, Blue diode');
+  await screen.findByText('Saved for: Fiber, Blue Diode');
   expect(screen.getByText(/This job uses both sources/)).toBeDefined();
   expect(screen.getAllByRole('button', { name: /^Autofocus/ })).toHaveLength(1);
   expect(screen.queryByRole('combobox')).toBeNull();
@@ -251,7 +252,7 @@ it('uses the profile default and skips empty layers, hidden objects, tools and m
 
 it('never substitutes another source for an unknown job source', async () => {
   render(<BslAutofocus sources={both} project={job('diode', 'unknown')} ready />);
-  await screen.findByText('Saved for: Fiber, Blue diode');
+  await screen.findByText('Saved for: Fiber, Blue Diode');
   expect(screen.getByRole('alert')).toHaveTextContent('Unknown source');
   expect(screen.getByRole('button', { name: 'Autofocus' })).toBeDisabled();
   expect(screen.queryByRole('combobox')).toBeNull();
@@ -263,14 +264,14 @@ it('uses the profile default without artwork and keeps both manual saves availab
   expect(screen.queryByText(/This job uses both sources/)).toBeNull();
   expect(screen.queryByRole('combobox')).toBeNull();
   expect(saveButton('Fiber')).toBeEnabled();
-  expect(saveButton('Blue diode')).toBeEnabled();
+  expect(saveButton('Blue Diode')).toBeEnabled();
   expect(machineService.autofocusBsl).not.toHaveBeenCalled();
 });
 
 it('never substitutes a saved diode height for a missing mixed-job fiber height', async () => {
   vi.mocked(machineService.bslFocusReference).mockResolvedValue({ height_table: true, sources: ['diode'] });
   render(<BslAutofocus sources={both} project={mixedJob} ready />);
-  await screen.findByText('Saved for: Blue diode');
+  await screen.findByText('Saved for: Blue Diode');
   expect(autofocusButton()).toBeDisabled();
   fireEvent.click(autofocusButton());
   expect(screen.queryByRole('combobox')).toBeNull();
@@ -294,7 +295,7 @@ it('saves a paired fiber reference on Mac only when explicitly selected', async 
 
 it.each([
   [fiberJob, 'fiber', 'Fiber'],
-  [diodeJob, 'diode', 'Blue diode'],
+  [diodeJob, 'diode', 'Blue Diode'],
   [mixedJob, 'fiber', 'Fiber'],
 ] as const)('uses the factory distance without a save for job %#', async (project, id, label) => {
   vi.mocked(machineService.bslFocusReference).mockResolvedValue({
@@ -329,4 +330,50 @@ it('leaves autofocus disabled for an ineligible source even with a valid importe
   render(<BslAutofocus sources={both} project={diodeJob} ready />);
   expect(await screen.findByRole('alert')).toHaveTextContent(/door check/);
   expect(autofocusButton()).toBeDisabled();
+});
+
+function axesAt(pulses: number) {
+  const axis = { position_word: 0, pulses_from_sdk_default: pulses, stopped: true,
+    zero_signal: false, negative_limit_signal: false, positive_limit_signal: false };
+  return { status_word: 257, configured_z_axis: 1, axes: [axis, axis] };
+}
+
+async function focusCardAtOneMm() {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({
+    height_table: true, imported_distance_mm: 108.5, factory_sources: ['fiber', 'diode'], sources: [],
+  });
+  vi.mocked(machineService.autofocusBsl).mockResolvedValue({ moves: 2, travel_mm: 1, residual_mm: -0.08 });
+  vi.mocked(machineService.readBslAxes).mockResolvedValue(axesAt(-6400));
+  render(<BslFocusCard sources={[{ ...both[0], name: 'MOPA fiber (red)' }, both[1]]}
+    ready zAxisIndex={1} liftHalfMmPulses={-3200} project={mixedJob} />);
+  await screen.findByText('Fiber Red · Imported focus distance · 108.5 mm');
+  expect(autofocusButton()).not.toHaveClass('w-full');
+  fireEvent.click(autofocusButton());
+  await screen.findByText('Z +1.00 mm');
+  expect(machineService.autofocusBsl).toHaveBeenCalledExactlyOnceWith('fiber');
+  expect(screen.getByText(/Fiber Red is within 0.08 mm/)).toBeInTheDocument();
+}
+
+it.each(['Raise', 'Lower'])('clears the focus result as soon as %s is requested, even if the step fails', async direction => {
+  await focusCardAtOneMm();
+  vi.mocked(machineService.stepBslLift).mockRejectedValue(new Error('Lift disconnected'));
+  fireEvent.click(screen.getByRole('button', { name: direction + ' the lift' }));
+  expect(screen.queryByText(/is within/)).toBeNull();
+  await screen.findByText('Lift disconnected');
+  expect(screen.queryByText(/is within/)).toBeNull();
+});
+
+it('retains focus on an unchanged read and invalidates it permanently on an external move', async () => {
+  await focusCardAtOneMm();
+  const refresh = screen.getByRole('button', { name: 'Read lift position' });
+  fireEvent.click(refresh);
+  await waitFor(() => expect(refresh).toBeEnabled());
+  expect(screen.getByText(/Fiber Red is within/)).toBeInTheDocument();
+  vi.mocked(machineService.readBslAxes).mockResolvedValueOnce(axesAt(-3200));
+  fireEvent.click(refresh);
+  await screen.findByText('Z +0.50 mm');
+  expect(screen.queryByText(/is within/)).toBeNull();
+  fireEvent.click(refresh);
+  await screen.findByText('Z +1.00 mm');
+  expect(screen.queryByText(/is within/)).toBeNull();
 });

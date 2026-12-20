@@ -604,11 +604,11 @@ describe('Design parity: galvo fields (10.10, 10.11)', () => {
   it('10.10 BSL: Galvo source, the default hint, frequency and pulse width', async () => {
     await renderDesign(galvoBsl);
     const source = inCard().getByRole('combobox', { name: 'Galvo source' });
-    expect(optionTexts(source)).toEqual(['MOPA fiber', 'Blue diode']);
+    expect(optionTexts(source)).toEqual(['MOPA fiber', 'Blue Diode']);
     expect(inCard().getByText('Profile default · MOPA fiber')).toBeInTheDocument();
     expect(inCard().getByRole('spinbutton', { name: 'Frequency (kHz)' })).toHaveValue(30);
     expect(inCard().queryByRole('button', { name: 'Use the profile frequency' })).toBeNull();
-    expect(optionTexts(inCard().getByRole('combobox', { name: 'Pulse width (ns)' }))).toEqual(['100', '180']);
+    expect(optionTexts(inCard().getByRole('combobox', { name: 'Q-Pulse Width (ns)' }))).toEqual(['100', '180']);
   });
 
   it('10.10 BSL: a saved frequency offers "Use the profile frequency"', async () => {
@@ -628,7 +628,7 @@ describe('Design parity: galvo fields (10.10, 10.11)', () => {
     const frequency = inCard().getByRole('spinbutton', { name: 'Frequency (kHz)' });
     expect(frequency).toHaveValue(null);
     expect(frequency).toHaveAttribute('placeholder', '30');
-    expect(optionTexts(inCard().getByRole('combobox', { name: 'Pulse width (ns)' }))).toEqual(['100', '200']);
+    expect(optionTexts(inCard().getByRole('combobox', { name: 'Q-Pulse Width (ns)' }))).toEqual(['100', '200']);
   });
 });
 
@@ -648,7 +648,7 @@ describe('Design parity: 3D Sliced settings (10.12)', () => {
     expect(inCard().getByLabelText('Cleanup power (%)')).toBeInTheDocument();
     expect(inCard().getByLabelText('Cleanup line interval (mm)')).toBeInTheDocument();
     expect(inCard().queryByLabelText(/Cleanup frequency/)).toBeNull();
-    expect(inCard().queryByLabelText(/Cleanup pulse width/)).toBeNull();
+    expect(inCard().queryByLabelText(/Cleanup Q-Pulse Width/)).toBeNull();
     expect(inCard().queryByRole('slider', { name: 'Passes' })).toBeNull();
   });
 
@@ -658,7 +658,7 @@ describe('Design parity: 3D Sliced settings (10.12)', () => {
       useMachineStore.setState({ profiles: [bslProfile()], activeProfileId: 'bsl' });
     });
     expect(inCard().getByLabelText('Cleanup frequency (kHz)')).toBeInTheDocument();
-    const width = inCard().getByLabelText('Cleanup pulse width (ns)');
+    const width = inCard().getByLabelText('Cleanup Q-Pulse Width (ns)');
     expect(optionTexts(width)).toEqual(['Same as layer', '100', '180']);
   });
 });

@@ -443,7 +443,7 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
   return (
     <div className="flex flex-wrap gap-1.5">
       <Button
-        fill
+        wrap
         disabled={!canAdjust}
         onClick={() => {
           if (overlayAdjustMode) {
@@ -458,14 +458,14 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
           : t('panels.machine.camera.adjust_overlay')}
       </Button>
       <Button
-        fill
+        wrap
         disabled={!canFit}
         onClick={() => fitDraftOverlayToWorkspace(workspace)}
       >
         {t('panels.machine.camera.fit_to_bed')}
       </Button>
       <Button
-        fill
+        wrap
         tone="primary"
         disabled={!canSave}
         onClick={() => void saveDraftAlignment()}
@@ -474,7 +474,7 @@ export function CameraOverlaySetupControls({ controlsEnabled }: { controlsEnable
       </Button>
       {showDiscard && (
         <Button
-          fill
+          wrap
           disabled={!enabled}
           onClick={() => discardDraftOverlay()}
         >

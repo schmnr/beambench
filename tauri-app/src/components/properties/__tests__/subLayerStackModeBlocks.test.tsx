@@ -529,11 +529,11 @@ describe('3D Sliced cleanup on a galvo', () => {
     expect(lastPatch(update).raster_settings.depth_cleanup.frequency_khz).toBeNull();
   });
 
-  it('Cleanup pulse width is the shared Select with "Same as layer"', async () => {
+  it('Cleanup Q-Pulse Width is the shared Select with "Same as layer"', async () => {
     const update = await show(galvoDepth);
     const depth = screen.getByTestId(`depth-map-settings-${ENTRY}`);
-    expect(options(depth, 'Cleanup pulse width (ns)').map((o) => o.text)).toEqual(['Same as layer', '100', '180']);
-    pick(depth, 'Cleanup pulse width (ns)', '180');
+    expect(options(depth, 'Cleanup Q-Pulse Width (ns)').map((o) => o.text)).toEqual(['Same as layer', '100', '180']);
+    pick(depth, 'Cleanup Q-Pulse Width (ns)', '180');
     expect(lastPatch(update).raster_settings.depth_cleanup.pulse_width_ns).toBe(180);
   });
 });
@@ -543,7 +543,7 @@ describe('Galvo fields', () => {
 
   it('BSL: Galvo source is the shared Select; a new source drops an incompatible width', async () => {
     const update = await show(withEntry(galvoBsl, (e) => { e.galvo = { source_id: 'fiber', pulse_width_ns: 100 }; }));
-    expect(options(card(), 'Galvo source').map((o) => o.text)).toEqual(['MOPA fiber', 'Blue diode']);
+    expect(options(card(), 'Galvo source').map((o) => o.text)).toEqual(['MOPA fiber', 'Blue Diode']);
     pick(card(), 'Galvo source', 'diode');
     expect(update).toHaveBeenCalledWith(layer().id, ENTRY, { galvo: { source_id: 'diode', pulse_width_ns: null } });
   });
@@ -563,8 +563,8 @@ describe('Galvo fields', () => {
 
   it('BSL: Pulse width is the shared Select', async () => {
     const update = await show(galvoBsl);
-    expect(options(card(), 'Pulse width (ns)').map((o) => o.text)).toEqual(['100', '180']);
-    pick(card(), 'Pulse width (ns)', '180');
+    expect(options(card(), 'Q-Pulse Width (ns)').map((o) => o.text)).toEqual(['100', '180']);
+    pick(card(), 'Q-Pulse Width (ns)', '180');
     expect(update).toHaveBeenCalledWith(layer().id, ENTRY, { galvo: { pulse_width_ns: 180 } });
   });
 
@@ -587,8 +587,8 @@ describe('Galvo fields', () => {
 
   it('JCZ: Pulse width is the shared Select', async () => {
     const update = await show(galvoJcz);
-    expect(options(card(), 'Pulse width (ns)').map((o) => o.text)).toEqual(['100', '200']);
-    pick(card(), 'Pulse width (ns)', '200');
+    expect(options(card(), 'Q-Pulse Width (ns)').map((o) => o.text)).toEqual(['100', '200']);
+    pick(card(), 'Q-Pulse Width (ns)', '200');
     expect(update).toHaveBeenCalledWith(layer().id, ENTRY, { galvo: { pulse_width_ns: 200 } });
   });
 });

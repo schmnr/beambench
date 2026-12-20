@@ -127,7 +127,7 @@ describe('DepthMapFields', () => {
       line_interval_mm: 0.03,
     };
     renderFields({ depth_cleanup: cleanupSettings }, { source: { id: 'fiber', kind: 'fiber' } });
-    expect(screen.queryByLabelText('Cleanup pulse width (ns)')).toBeNull();
+    expect(screen.queryByLabelText('Cleanup Q-Pulse Width (ns)')).toBeNull();
     cleanup();
 
     const onChange = renderFields(
@@ -142,7 +142,7 @@ describe('DepthMapFields', () => {
         },
       },
     );
-    chooseOptionByValueSync('Cleanup pulse width (ns)', '200');
+    chooseOptionByValueSync('Cleanup Q-Pulse Width (ns)', '200');
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ depth_cleanup: expect.objectContaining({ pulse_width_ns: 200 }) }),
     );
@@ -168,7 +168,7 @@ describe('DepthMapFields', () => {
       />
     );
     const { rerender } = render(fields(1000));
-    const width = screen.getByLabelText('Cleanup pulse width (ns)') as HTMLInputElement;
+    const width = screen.getByLabelText('Cleanup Q-Pulse Width (ns)') as HTMLInputElement;
     expect(width.value).toBe('');
     expect(width.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByRole('alert').textContent).toContain('999 ns');

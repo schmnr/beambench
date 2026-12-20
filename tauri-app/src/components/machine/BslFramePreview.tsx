@@ -45,7 +45,7 @@ export function BslFramePreview({ projectId, ready, stop }: BslFramePreviewProps
     void startFrame(projectId);
   }
   return <>
-    <Button fill wrap disabled={!ready && !framing}
+    <Button wrap disabled={!ready && !framing}
       icon={framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
       onClick={() => { if (framing) void stop(t('panels.machine.laser.framing_stopped')).catch(fail); else preview(); }}>
       {framing ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}

@@ -812,7 +812,7 @@ function LocalLaserPanel() {
                 {bslControls && <BslFramePreview projectId={project.metadata.project_id}
                   ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
                 {bslSession && effectiveSessionState === 'ready' && (
-                  <Button fill wrap disabled={loading || !isIdleState || isJobActive}
+                  <Button wrap disabled={loading || !isIdleState || isJobActive}
                     icon={<ShieldCheck size={14} aria-hidden />} onClick={() => void checkBslJob()}>
                     {t('dialog.device_settings.bsl_check_job')}
                   </Button>
@@ -945,7 +945,7 @@ function LocalLaserPanel() {
               <Button
                 data-testid="frame-button"
                 tone={frameButtonTone}
-                fill
+                wrap
                 icon={<FrameTrace size={16} aria-hidden />}
                 disabled={!canFrame}
                 onMouseMove={(e) => setFrameShiftArmed(e.shiftKey)}
@@ -1033,7 +1033,7 @@ function LocalLaserPanel() {
         <div className="flex flex-wrap gap-1.5">
           <Button
             data-testid="optimization-settings-button"
-            fill
+            wrap
             icon={<SlidersHorizontal size={16} aria-hidden />}
             onClick={openOptimizationDialog}
             disabled={showOptDialog}
@@ -1044,7 +1044,7 @@ function LocalLaserPanel() {
           {isConnected && project && !isGalvo && (
             <Button
               data-testid="save-gcode-button"
-              fill
+              wrap
               icon={<FileCode size={16} aria-hidden />}
               onClick={() => void handleSaveGcode()}
             >

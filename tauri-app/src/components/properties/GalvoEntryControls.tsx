@@ -1,7 +1,7 @@
 import { acceptsPulseWidth, jobSource, numericMopaWidth } from '../../utils/galvoSource';
 import { useTranslation } from 'react-i18next';
 import { RotateCcw } from '../../icons';
-import { offlineSources, sourceLabels } from '../../canvas/previewSources';
+import { offlineSources, sourceDisplayName, sourceLabels } from '../../canvas/previewSources';
 import type { GalvoProfileSettings } from '../../types/machine';
 import type { GalvoEntrySettings, GalvoWobble } from '../../types/project';
 import type { DisplayUnit } from '../../utils/lengthUnits';
@@ -57,7 +57,7 @@ export function GalvoEntryControls({ profile, settings, onChange, widthFrequency
     profile?.g3_import?.unresolved.includes('sources.fiber.pulse_widths_ns (hardware range)');
   const frequency = settings?.frequency_khz;
   const sourceLabel = (option: (typeof sources)[number]) =>
-    `${option.name || t(sourceLabels[option.kind])}${!option.name && option.id !== option.kind ? ` (${option.id})` : ''}`;
+    `${sourceDisplayName(option, t) || t(sourceLabels[option.kind])}${!option.name && option.id !== option.kind ? ` (${option.id})` : ''}`;
   // A layer with no source of its own uses the profile's first one, so show
   // that one as chosen. "Profile default" is only offered when it is unknown.
   const defaultSource = profile?.sources[0];

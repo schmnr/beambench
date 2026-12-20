@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import type { GalvoProfileSettings } from '../types/machine';
 import type { Layer } from '../types/project';
 
@@ -25,6 +26,18 @@ export const sourceLabels = {
   uv: 'controller_choice.galvo_source_uv',
   unknown: 'dialog.preview.source_unknown',
 } as const;
+
+/** Shorten only factory names in job controls. Setup retains the hardware
+ * description, and custom names and source IDs remain untouched. */
+export function sourceDisplayName(source: ProfileSource, t: TFunction) {
+  if (source.kind === 'fiber' && source.name === 'MOPA fiber (red)') {
+    return t('controller_choice.galvo_source_fiber_red');
+  }
+  if (source.kind === 'diode' && source.name === 'Blue diode') {
+    return t('controller_choice.galvo_source_blue_diode');
+  }
+  return source.name;
+}
 
 /** True when any cut entry carries a galvo source, frequency, pulse width or timing. */
 export function projectUsesGalvoSettings(layers: Layer[]): boolean {

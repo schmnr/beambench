@@ -1,3 +1,4 @@
+import { sourceDisplayName } from '../../canvas/previewSources';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Crosshair, Focus, Save } from '../../icons';
@@ -11,9 +12,7 @@ import { focusCalibration } from './focusCapabilities';
 import { Button } from '../shared/Button';
 import { BSL_SUMMARY, BSL_SUMMARY_CARET, withFocusCamera } from './bslUi';
 
-type Result = { text: string; failed: boolean; sourceId?: string } | null;
-
-const name = (source: Source) => source.name || source.id;
+type Result = { text: string; failed: boolean; sourceId?: string; liftRevision?: number } | null;
 
 // Use the same output entries as the marking summary. An omitted source
 // inherits the first profile source, but an unrecognized ID never does.
@@ -32,10 +31,11 @@ function focusTarget(project: Project | null, sources: Source[]) {
 }
 
 /** The service selects factory autofocus or the legacy saved-reference method. */
-export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, canCenter = false }: {
+export function BslAutofocus({ project = null, sources, ready, liftRevision = 0, onMoved, onBusy, canCenter = false }: {
   project?: Project | null;
   sources: Source[]; ready: boolean;
   // Called after a run that may have moved the lift, whether it succeeded or not.
+  liftRevision?: number;
   onMoved?(): void;
   onBusy?(busy: boolean): void;
   canCenter?: boolean;
@@ -50,6 +50,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
   const [open, setOpen] = useState(false);
   // Counts saves, so an older answer never replaces what a save just reported.
   const saves = useRef(0);
+  const name = (source: Source) => sourceDisplayName(source, t) || source.id;
   const fibers = sources.filter(source => source.kind === 'fiber');
 
   // The saved positions belong to the machine and its camera. The Focus card
@@ -76,7 +77,9 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
   }, [ready]);
 
   const { target, mixed } = useMemo(() => focusTarget(project, sources), [project, sources]);
-  const result = lastResult?.sourceId && lastResult.sourceId !== target?.id ? null : lastResult;
+  const stale = (lastResult?.sourceId && lastResult.sourceId !== target?.id) ||
+    (lastResult?.liftRevision !== undefined && lastResult.liftRevision !== liftRevision);
+  const result = stale ? null : lastResult;
   const saved = (id: string) => focusCalibration(reference, id) === 'ready';
 
   const factory = reference?.factory_sources;
@@ -136,7 +139,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
         ? t('panels.machine.camera.focus_factory_result', { source: name(source), error })
         : t('panels.machine.camera.focus_reference_result', { source: name(source), error });
       setResult({
-        sourceId: source.id,
+        sourceId: source.id, liftRevision,
         text: `${reference} ${t('panels.machine.camera.focus_check')}`,
         failed: false,
       });
@@ -186,7 +189,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
       <p className="text-bb-warning-fg">{name(target)} · {t('panels.machine.camera.focus_none_saved')}</p>}
     {needsConfirmation && <>
       <p role="note" className="text-bb-warning-fg">{t('panels.machine.camera.focus_confirm_help')}</p>
-      <Button wrap className="w-full" disabled={!ready || pending !== null} onClick={() => void confirmController()}>
+      <Button wrap disabled={!ready || pending !== null} onClick={() => void confirmController()}>
         {t('panels.machine.camera.focus_confirm')}
       </Button>
     </>}
@@ -206,7 +209,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
           ? <p role="alert" className="text-bb-warning-fg">{t('panels.machine.camera.focus_factory_blocked')}</p>
           : <p className="text-bb-text-muted">{name(target)} · {t('panels.machine.camera.focus_imported', { distance: mm(imported) })}</p>
     )}
-    <Button className="w-full" tone="tint" wrap disabled={!canFocus}
+    <Button tone="tint" wrap disabled={!canFocus}
       icon={<Focus size={14} aria-hidden />} onClick={() => void focus()}>
       {focusLabel}
     </Button>
@@ -244,7 +247,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
           : <>
             <p className="text-bb-text-muted">{saveLabel}</p>
             <div className="flex flex-wrap gap-1.5">
-              {sources.map(source => <Button key={source.id} fill wrap disabled={!ready || pending !== null || !reference?.height_table}
+              {sources.map(source => <Button key={source.id} wrap disabled={!ready || pending !== null || !reference?.height_table}
                 aria-label={`${saveLabel} · ${name(source)}`}
                 icon={<Save size={14} aria-hidden />} onClick={() => void save(source)}>
                 {name(source)}
@@ -262,7 +265,7 @@ export function BslAutofocus({ project = null, sources, ready, onMoved, onBusy, 
         </p>
       </>}
       {canCenter && <>
-        <Button wrap disabled={!ready || pending !== null} className="w-full"
+        <Button wrap disabled={!ready || pending !== null}
           icon={<Crosshair size={14} aria-hidden />} onClick={() => void center()}>
           {t('panels.machine.camera.center_mirrors')}
         </Button>

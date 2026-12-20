@@ -1,3 +1,4 @@
+import { sourceDisplayName } from '../../canvas/previewSources';
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import type { GalvoProfileSource } from '../../types/machine';
@@ -20,7 +21,7 @@ export function BslSourcePass({ project, profileId, sources, disabled }: {
     <div className="flex flex-wrap gap-1">
       {options.map(source => <Button key={source.id} disabled={disabled} wrap
         onClick={() => void isolate({ kind, project_id: project.metadata.project_id, profile_id: profileId, source_id: source.id })}>
-        {t('dialog.device_settings.bsl_only', { source: source.name || source.id })}
+        {t('dialog.device_settings.bsl_only', { source: sourceDisplayName(source, t) || source.id })}
       </Button>)}
     </div>
   </section>;

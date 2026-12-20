@@ -23,20 +23,30 @@ export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPu
 }) {
   const { t, i18n } = useTranslation();
   const [pulses, setPulses] = useState<number | null>(null);
+  // An autofocus result belongs to one lift position. A manual step may
+  // have moved the lift even if its acknowledgement never arrives.
+  const [liftRevision, invalidateFocus] = useState(0);
   const [measuring, setMeasuring] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
-  async function read(direction?: 'up' | 'down') {
+  async function read(action: 'up' | 'down' | 'refresh' | 'afterFocus' = 'refresh') {
     if (!ready || pending) return;
+    const moving = action === 'up' || action === 'down';
+    if (moving) invalidateFocus(value => value + 1);
     setPending(true);
     setError('');
     try {
-      const report = direction
-        ? await machineService.stepBslLift(direction === 'up')
+      const report = moving
+        ? await machineService.stepBslLift(action === 'up')
         : await machineService.readBslAxes();
-      setPulses(report.axes[report.configured_z_axis ?? zAxisIndex]?.pulses_from_sdk_default ?? null);
+      const next = report.axes[report.configured_z_axis ?? zAxisIndex]?.pulses_from_sdk_default ?? null;
+      if (!moving && (next === null || (action === 'refresh' && next !== pulses))) {
+        invalidateFocus(value => value + 1);
+      }
+      setPulses(next);
     } catch (e) {
+      if (!moving) invalidateFocus(value => value + 1);
       setPulses(null);
       setError(localizeBackendMessage(backendErrorMessage(e)));
     } finally {
@@ -51,6 +61,7 @@ export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPu
     : `Z ${raisedMm.toLocaleString(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })} mm`;
   const liftUp = () => void read('up');
   const liftDown = () => void read('down');
+  const afterFocus = () => void read('afterFocus');
   return <section className={BSL_CARD} aria-label={t('dialog.device_settings.bsl_focus')}>
     <h3 className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_focus')}</h3>
     {liftHalfMmPulses != null && liftHalfMmPulses !== 0 && <div className="flex items-center justify-between gap-2">
@@ -78,6 +89,6 @@ export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPu
     </p>}
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
     {sources.length > 0 && <BslAutofocus project={project} onBusy={setMeasuring} canCenter={canCenter} sources={sources} ready={ready && !pending}
-      onMoved={liftHalfMmPulses ? () => void read() : undefined} />}
+      liftRevision={liftRevision} onMoved={liftHalfMmPulses ? afterFocus : undefined} />}
   </section>;
 }

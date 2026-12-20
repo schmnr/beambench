@@ -182,7 +182,7 @@ export function CameraWindow() {
         <div className="flex flex-wrap gap-1.5">
           {calibration && !alignment && (
             <Button
-              fill
+              wrap
               disabled={!cameraControlsEnabled || loading}
               onClick={() => void resetCalibration()}
             >
@@ -190,7 +190,7 @@ export function CameraWindow() {
             </Button>
           )}
           <Button
-            fill
+            wrap
             disabled={!cameraControlsEnabled || !alignment || loading}
             onClick={() => void resetAlignment()}
           >

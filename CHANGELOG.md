@@ -2,26 +2,30 @@
 
 ## Unreleased
 
-- On macOS, G3 Autofocus warms up the camera before switching the pilots,
-  verifies exposure and brightness during measurement, and restores the
-  original camera controls afterward.
+## 0.2.60
 
-- On Windows and macOS, G3 Autofocus uses the imported focus distance and
-  paired camera images without a saved focus position. It checks the
-  connected laser’s height table and focus setting before centering or
-  moving. A mixed job uses the fiber source. This mode is experimental.
-
-- Use the imported fiber source ID and lift calibration for paired autofocus.
-  The controller's step limits apply even when the lift scale differs.
-
-- Simplify the G3 Focus card to one Autofocus button. Focus position
-  contains calibration details and manual mirror recovery. Windows keeps
-  the camera open during a focus run. A missed spot gets one retry with
-  the lift stationary before autofocus stops.
-- Add paired-image focus for G3 fiber on Windows and macOS. The lift can group corrections
-  during long moves and uses a median of camera readings near focus.
-  Compare saved frames offline with `camera inspect-bsl-pair`.
-
+- Use one **Autofocus** button for flat G3 work. On Windows and macOS,
+  Beam Bench reads the focus distance and height table imported during
+  setup and checks them against the connected laser. This experimental
+  mode needs no saved focus position. The job selects the source, and
+  mixed jobs use the fiber height.
+- Improve G3 camera measurements on macOS. Beam Bench warms up the camera
+  before switching the pilots, verifies exposure and brightness, and
+  restores the original settings afterward. Windows keeps the camera open
+  during a focus run.
+- Measure the blue spot using paired images. The two dots can be apart.
+  The lift follows the controller's calibrated step limits and checks
+  several readings near focus. Compare saved images offline with
+  `camera inspect-bsl-pair`.
+- Clear the previous autofocus result when you move the lift or refresh
+  its position and find that it changed.
+- Label the galvo pulse duration **Q-Pulse Width (ns)** in cut settings,
+  material tests and cleanup passes. Existing values and units stay the same.
+- Use **Fiber Red** and **Blue Diode** in G3 job controls. Size camera,
+  focus, frame and options buttons to their labels in the Run workspace.
+- On machines that use saved focus references, show setup instructions
+  for the selected source and warn about large differences from the
+  imported focus distance. Check older positions saved by dot overlap.
 - Redesign the startup screen. It now says plainly that Craftgineer and
   PrintCutCarve pay for Beam Bench, plays a larger preview of each site, and
   shows DecoFill, StackLab and ReliefMaker among the Craftgineer tools.
@@ -45,22 +49,8 @@
 - Require a fresh preview after switching presets or profiles, even if an
   earlier preview finishes late. Applying a preset also leaves a newly
   selected profile or edited draft intact if the result arrives late.
-- Use one G3 **Autofocus** button. It follows the source used by the
-  enabled artwork and uses the red fiber height when a job uses both
-  sources.
 - Ask before discarding profile edits when choosing a preset from the
   galvo capture wizard.
-- Show the G3 save controls when the current source needs a focus position
-  and hide focus results from the other source.
-- Explain in all supported languages how to save each G3 focus position
-  without moving the workpiece or lift.
-- Import the G3 focus distance with its height table during galvo setup.
-  The Focus card compares it with saved camera heights and warns about
-  large differences before you use autofocus.
-- Fix G3 autofocus on flat work. Beam Bench can save a stable blue spot
-  with the red dot separate, checks the height twice before moving the lift,
-  and reports the difference from each source's saved height. If you saved
-  a position based only on dot overlap, verify it before using it again.
 - Restore saved profile settings when you choose **Discard** during galvo
   setup and clear the previous search so you can review the selected preset.
 - Keep the model name when opening the Windows capture wizard from Discovery.

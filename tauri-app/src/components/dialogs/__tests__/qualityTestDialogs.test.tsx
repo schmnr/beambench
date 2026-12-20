@@ -999,7 +999,7 @@ describe('Tests on a galvo laser', () => {
     render(<MaterialTestDialog onClose={vi.fn()} />);
     expect(screen.getByText(/check custom pulse widths/i)).toBeDefined();
     expect(screen.queryByText(/may support other pulse widths/i)).toBeNull();
-    const width = screen.getByLabelText('Pulse width (ns)') as HTMLInputElement;
+    const width = screen.getByLabelText('Q-Pulse Width (ns)') as HTMLInputElement;
     expect(width.valueAsNumber).toBe(10);
     fireEvent.change(width, { target: { value: '37' } });
     fireEvent.keyDown(width, { key: 'Enter' });
@@ -1020,7 +1020,7 @@ describe('Tests on a galvo laser', () => {
     seedActiveProfile(g3Profile());
     setupInvokeRouter({ quality_test_preview: makePreviewResponse() });
     render(<IntervalTestDialog onClose={vi.fn()} />);
-    const width = screen.getByLabelText('Pulse width (ns)') as HTMLInputElement;
+    const width = screen.getByLabelText('Q-Pulse Width (ns)') as HTMLInputElement;
     for (const value of ['0', '5.5', '65536', '33334']) {
       fireEvent.change(width, { target: { value } });
       fireEvent.blur(width);
@@ -1059,7 +1059,7 @@ describe('Tests on a galvo laser', () => {
   it('rechecks a saved MOPA width as frequency changes without changing the width', async () => {
     setupFastMopa();
     render(<IntervalTestDialog onClose={vi.fn()} />);
-    const width = screen.getByLabelText('Pulse width (ns)') as HTMLInputElement;
+    const width = screen.getByLabelText('Q-Pulse Width (ns)') as HTMLInputElement;
     const frequency = screen.getByLabelText('Frequency (kHz)');
     const preview = screen.getByTestId('qt-interval-preview') as HTMLButtonElement;
     enterValue(width, '500');
@@ -1080,7 +1080,7 @@ describe('Tests on a galvo laser', () => {
   it('requires confirmation when a rejected draft becomes possible after lowering frequency', async () => {
     setupFastMopa();
     render(<IntervalTestDialog onClose={vi.fn()} />);
-    const width = screen.getByLabelText('Pulse width (ns)');
+    const width = screen.getByLabelText('Q-Pulse Width (ns)');
     const frequency = screen.getByLabelText('Frequency (kHz)');
     enterValue(frequency, '4000');
     enterValue(width, '500');
@@ -1094,7 +1094,7 @@ describe('Tests on a galvo laser', () => {
   it('checks a fixed width against the highest frequency in either sweep direction', () => {
     setupFastMopa();
     render(<MaterialTestDialog onClose={vi.fn()} />);
-    const width = screen.getByLabelText('Pulse width (ns)') as HTMLInputElement;
+    const width = screen.getByLabelText('Q-Pulse Width (ns)') as HTMLInputElement;
     const preview = screen.getByTestId('qt-material-preview') as HTMLButtonElement;
     enterValue(width, '500');
     chooseByTestId('qt-material-x_axis-param', 'frequency');

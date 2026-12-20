@@ -107,7 +107,7 @@ describe('3D Sliced in the sub-layer stack', () => {
     });
     render(<SubLayerStack layerId="l1" />);
     expect(screen.queryByLabelText(/Cleanup frequency/)).toBeNull();
-    expect(screen.queryByLabelText(/Cleanup pulse width/)).toBeNull();
+    expect(screen.queryByLabelText(/Cleanup Q-Pulse Width/)).toBeNull();
     const power = screen.getByLabelText('Cleanup power (%)');
     fireEvent.change(power, { target: { value: '10' } });
     fireEvent.blur(power);

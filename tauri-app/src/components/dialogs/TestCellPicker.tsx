@@ -1,3 +1,4 @@
+import { sourceDisplayName } from '../../canvas/previewSources';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMaterialStore } from '../../stores/materialStore';
@@ -42,7 +43,7 @@ export function TestCellPicker({ response, profile }: {
   });
   const duplicate = new Set(signatures).size < signatures.length;
   const label = (i: number) => String.fromCharCode(65 + Math.floor(i / columns)) + (1 + i % columns);
-  const defaultName = [profile.name, label(index), source?.name || source?.id, entry.power_percent + '%'].filter(Boolean).join(' · ');
+  const defaultName = [profile.name, label(index), source && (sourceDisplayName(source, t) || source.id), entry.power_percent + '%'].filter(Boolean).join(' · ');
   const saveCell = async () => {
     if (!valid || busy) return;
     setBusy(true);

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight } from '../../icons';
-import { sourceLabels } from '../../canvas/previewSources';
+import { sourceDisplayName, sourceLabels } from '../../canvas/previewSources';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useAppStore } from '../../stores/appStore';
 import type { MachineProfile } from '../../types/machine';
@@ -41,7 +41,7 @@ export function MarkingSettings({ entry, profile }: { entry: CutEntryTemplate; p
   return (
     <span className="break-words text-label">
       {profile.galvo && <>
-        <strong>{source ? source.name || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown')}</strong>
+        <strong>{source ? sourceDisplayName(source, t) || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown')}</strong>
         {!entry.galvo?.source_id && ' (' + inherited + ')'} · {' '}
       </>}
       {speed(entry.speed_mm_min)} · {power} · {t('panels.sub_layer_stack.passes')} {passes}
@@ -79,7 +79,7 @@ export function MarkingSummary({ layers, profile, preview, objects }: {
   const offsets = new Set<number>();
   for (const { layer, entry } of rows) {
     const source = features.source(entry.galvo);
-    names.add(source ? source.name || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown'));
+    names.add(source ? sourceDisplayName(source, t) || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown'));
     if (layer.visible === false) hidden.add(layer.name);
     offsets.add(entry.z_offset_mm ?? 0);
   }

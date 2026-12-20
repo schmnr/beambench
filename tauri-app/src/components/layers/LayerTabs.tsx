@@ -1,6 +1,6 @@
 import { useMachineStore } from '../../stores/machineStore';
 import { machineCapabilities } from '../../utils/machineCapabilities';
-import { sourceLabels } from '../../canvas/previewSources';
+import { sourceDisplayName, sourceLabels } from '../../canvas/previewSources';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -161,7 +161,7 @@ export function LayerTabs() {
         const sources = profile?.galvo && !layer.is_tool_layer
           ? [...new Set(layer.entries.filter(e => e.output_enabled !== false).map(e => {
             const source = features.source(e.galvo);
-            return source ? source.name || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown');
+            return source ? sourceDisplayName(source, t) || t(sourceLabels[source.kind]) : t('dialog.preview.source_unknown');
           }))].join(' / ') : '';
         const hidden = layer.visible === false;
         const showEye = active || hidden;

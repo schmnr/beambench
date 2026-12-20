@@ -108,13 +108,13 @@ describe('CutSettingsEditor', () => {
     change({ frequency_khz: 45.5 });
     fireEvent.click(screen.getByRole('button', { name: 'Use the profile frequency' }));
     change({ frequency_khz: null });
-    chooseOptionByValueSync('Pulse width (ns)', '180');
+    chooseOptionByValueSync('Q-Pulse Width (ns)', '180');
     change({ pulse_width_ns: 180 });
     chooseOptionByValueSync('Galvo source', 'diode');
     change({ source_id: 'diode', pulse_width_ns: null, frequency_khz: null });
     const next = { ...layer, entries: [{ ...layer.entries[0], galvo: { source_id: 'diode' } }] };
     act(() => useProjectStore.setState({ project: makeProject({ layers: [next] }) }));
-    expect(screen.queryByRole('combobox', { name: 'Pulse width (ns)' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Q-Pulse Width (ns)' })).toBeNull();
     expect((screen.getByRole('spinbutton', { name: 'Frequency (kHz)' }) as HTMLInputElement).value).toBe('30');
   });
 
@@ -166,8 +166,8 @@ describe('CutSettingsEditor', () => {
     useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
     const shown = (name: string) => [selectedOptionLabel(name), optionLabels(name)];
-    expect(shown('Galvo source')).toEqual(['MOPA fiber', ['MOPA fiber', 'Blue diode']]);
-    expect(shown('Pulse width (ns)')).toEqual(['100', ['100', '180']]);
+    expect(shown('Galvo source')).toEqual(['MOPA fiber', ['MOPA fiber', 'Blue Diode']]);
+    expect(shown('Q-Pulse Width (ns)')).toEqual(['100', ['100', '180']]);
   });
 
   function galvoProfile(pulseWidths: number[]) {
@@ -213,7 +213,7 @@ describe('CutSettingsEditor', () => {
     });
 
     // No pulse width control for a source that does not offer one.
-    expect(screen.queryByRole('combobox', { name: 'Pulse width (ns)' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Q-Pulse Width (ns)' })).toBeNull();
   });
 
   it('clears a saved cut entry frequency back to the source default', () => {
@@ -245,14 +245,14 @@ describe('CutSettingsEditor', () => {
     useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
 
-    expect(optionValues('Pulse width (ns)')).toEqual(['4', '100', '200']);
-    chooseOptionByValueSync('Pulse width (ns)', '100');
+    expect(optionValues('Q-Pulse Width (ns)')).toEqual(['4', '100', '200']);
+    chooseOptionByValueSync('Q-Pulse Width (ns)', '100');
     expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, {
       galvo: { pulse_width_ns: 100 },
     });
     // The shown width (the source's first) is already chosen: picking it again writes nothing, as a native select did.
     updateCutEntry.mockClear();
-    chooseOptionByValueSync('Pulse width (ns)', '4');
+    chooseOptionByValueSync('Q-Pulse Width (ns)', '4');
     expect(updateCutEntry).not.toHaveBeenCalled();
   });
 
@@ -263,7 +263,7 @@ describe('CutSettingsEditor', () => {
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
-    expect(selectedOptionValue('Pulse width (ns)')).toBe('55');
+    expect(selectedOptionValue('Q-Pulse Width (ns)')).toBe('55');
   });
 
   it('shows no galvo frequency or pulse width for a machine without galvo settings', () => {
@@ -273,7 +273,7 @@ describe('CutSettingsEditor', () => {
     useProjectStore.setState({ project: makeProject({ layers: [layer] }) });
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
     expect(screen.queryByRole('spinbutton', { name: 'Frequency (kHz)' })).toBeNull();
-    expect(screen.queryByRole('combobox', { name: 'Pulse width (ns)' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Q-Pulse Width (ns)' })).toBeNull();
   });
 
   it.each([

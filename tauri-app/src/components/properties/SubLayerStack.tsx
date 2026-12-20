@@ -1,6 +1,6 @@
 import { numericMopaWidth } from '../../utils/galvoSource';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
-import { projectUsesGalvoSettings, sourceLabels } from '../../canvas/previewSources';
+import { projectUsesGalvoSettings, sourceDisplayName, sourceLabels } from '../../canvas/previewSources';
 import { GalvoEntryControls } from './GalvoEntryControls';
 import { useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -420,7 +420,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const entries = layer.entries;
   const sourceName = (entry: typeof entries[number]) => {
     const source = features.source(entry.galvo);
-    return source ? source.name || t(sourceLabels[source.kind]) : entry.galvo?.source_id || t('common.unknown');
+    return source ? sourceDisplayName(source, t) || t(sourceLabels[source.kind]) : entry.galvo?.source_id || t('common.unknown');
   };
   const tabId = (index: number) => `${tabIdBase}-tab-${index}`;
   const panelId = `${tabIdBase}-panel`;
