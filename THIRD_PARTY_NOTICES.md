@@ -84,9 +84,16 @@ This covers the HTTP/MJPEG network camera frame fetcher in
 `crates/beambench-camera/src/network_source.rs` (adapted from
 `src-tauri/src/net_camera.rs`), the Ruida USB FTDI (VCP) serial framing
 reference in `crates/beambench-ruida/src/transport.rs` (referencing
-`src-tauri/src/session/ruida.rs`), and the `.lbdev`/`.lbzip`/`.lbvendor` field
+`src-tauri/src/session/ruida.rs`), the `.lbdev`/`.lbzip`/`.lbvendor` field
 mapping reference in `crates/beambench-core/src/import_lbdev.rs` (referencing
-`src/lib/lbdev.ts` and `src/lib/lbvendor.ts`). The MIT permission and warranty
+`src/lib/lbdev.ts` and `src/lib/lbvendor.ts`), the JCZ UV source reference in
+`crates/beambench-galvo/src/jcz/protocol.rs` and `jcz/list.rs` (referencing
+`crates/core/src/jcz.rs`), the galvo rotary strip-splitting and BSL/JCZ rotary
+motor modules in `crates/beambench-galvo/src/rotary.rs`, `bsl/rotary.rs`, and
+`jcz/rotary.rs` (adapted from `crates/core/src/galvo_rotary.rs`, `bsl.rs`, and
+`jcz.rs`), and the DIY galvo field calibration solver in
+`crates/beambench-galvo/src/field_cal.rs` (adapted from
+`crates/core/src/galvo_cal.rs`). The MIT permission and warranty
 text reproduced above applies to these adapted modules. Beam Bench does not
 include any third-party vendor binaries, firmware, material libraries, or lens
 calibration data.

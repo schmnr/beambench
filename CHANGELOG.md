@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add UV laser source support for JCZ LMC galvo controllers alongside audit
+  fixes for frequency period clamping, stop-list draining, and disconnect-safe
+  session teardown.
+- Add experimental split-by-width galvo rotary marking and rotary test-turn
+  controls for both BSL and JCZ galvo controllers, integrated with hardware
+  Stop and Pause/Resume.
+- Add a DIY Galvo Field Calibration wizard (printable PDF/PNG target sheets,
+  phone-photo, flatbed-scan, and six-measurement ruler solvers) exporting
+  65×65 `JCZ_COR_2_1` `.cor` lens correction tables and BSL lens maps.
+
 - Show camera measurements on the imported G3 profile instead of treating the controller’s drifting axis counter as the lift position. Include lift time in Focus Test previews.
 - Compare five stripe spacings and a half-power contrast square at each of
   seven heights in the G3 Focus Test. The preview fits the pattern and keeps
