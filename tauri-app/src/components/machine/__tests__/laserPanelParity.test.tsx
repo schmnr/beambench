@@ -454,7 +454,7 @@ describe('Laser panel parity: machine states', () => {
 });
 
 describe('Laser panel parity: machine variants', () => {
-  it('galvoBsl: Job heading, Focus, Frame, Light and door, Service tools; gantry-only controls absent', async () => {
+  it('galvoBsl: Job heading, Focus, Frame, Light and door; no service tools or gantry-only controls', async () => {
     await renderLaser(galvoBsl);
     const job = screen.getByRole('region', { name: 'Job' });
     expect(within(job).getByRole('heading', { name: 'Job' })).toBeInTheDocument();
@@ -465,7 +465,7 @@ describe('Laser panel parity: machine variants', () => {
     expect(within(job).getByTestId('stop-button')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Light and door' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Service tools' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Service tools' })).toBeNull();
     expect(screen.getByRole('region', { name: 'Options' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Machine' })).toBeInTheDocument();
     expect(screen.getByTestId('bsl-console')).toBeInTheDocument();
@@ -489,7 +489,8 @@ describe('Laser panel parity: machine variants', () => {
         ...profile, galvo: { ...profile.galvo!, cover_input_bit: 7, cover_alarm_high: high, cover_check_disabled: disabled },
       }] });
     });
-    expect(button('Read inputs')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read inputs' })).toBeNull();
+    expect(screen.queryByText(/SDK bit/)).toBeNull();
     expect(Boolean(screen.queryByText('Compare cover positions'))).toBe(show);
     expect(button('Check job')).toBeEnabled();
   });
@@ -969,8 +970,7 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(within(job).queryByTestId('production-run')).toBeNull();
     const options = screen.getByRole('region', { name: 'Options' });
     expect(within(options).getByRole('switch', { name: 'Count parts' })).toBeEnabled();
-    const tools = screen.getByRole('region', { name: 'Service tools' });
-    expect(within(tools).getByRole('button', { name: /Service tools/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('region', { name: 'Service tools' })).toBeNull();
   });
 
   it('remoteHost with a host snapshot: every host control, and the host state row shows an alarm', async () => {

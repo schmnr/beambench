@@ -1958,7 +1958,7 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
         />
       ) : (
         <div className="space-y-2">
-          {hasBslCandidate && !bslProfile && (
+          {import.meta.env.DEV && hasBslCandidate && !bslProfile && (
             <BslUsbInspection key={discoveryState.completed_at} hasSdk={hasBslStatus} />
           )}
           <div className="divide-y divide-bb-border">

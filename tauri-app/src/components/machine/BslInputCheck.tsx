@@ -26,7 +26,10 @@ function changedInputBits(previous: number, current: number): number[] {
   return changes;
 }
 
-export function BslInputCheck({ coverInputBit }: { coverInputBit?: number | null }) {
+export function BslInputCheck({ coverInputBit, diagnostics = false }: {
+  coverInputBit?: number | null; diagnostics?: boolean;
+}) {
+  const showRaw = import.meta.env.DEV && diagnostics;
   const { t, i18n } = useTranslation();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -60,6 +63,7 @@ export function BslInputCheck({ coverInputBit }: { coverInputBit?: number | null
         setCoverMasks([]);
         setError(t('dialog.device_settings.bsl_cover_retry'));
       }
+      if (!showRaw) return;
       const changedBits = previous_mask === null ? null : changedInputBits(previous_mask, input_mask)
         .map(bit => `${bit} (${level(previous_mask, bit)} → ${level(input_mask, bit)})`);
       setReading({ mask: input_mask, changedBits, time: new Date() });
@@ -76,8 +80,8 @@ export function BslInputCheck({ coverInputBit }: { coverInputBit?: number | null
   const bits = complete && closed === reclosed ? changedInputBits(closed, open) : [];
   const configured = coverInputBit != null && Number.isInteger(coverInputBit) && coverInputBit >= 0 && coverInputBit < 32;
   return <>
-    <ToolButton label={t('dialog.device_settings.bsl_read_inputs')} icon={<Cable size={16} aria-hidden />}
-      disabled={pending} onClick={() => void read(false)} />
+    {showRaw && <ToolButton label={t('dialog.device_settings.bsl_read_inputs')} icon={<Cable size={16} aria-hidden />}
+      disabled={pending} onClick={() => void read(false)} />}
     {(reading || error) && <BslResult title={t('dialog.device_settings.bsl_read_inputs')}>
       {reading && <div role="status">
       <p className="font-mono">{hex(reading.mask)}</p>
@@ -95,19 +99,21 @@ export function BslInputCheck({ coverInputBit }: { coverInputBit?: number | null
         <ChevronRight size={12} aria-hidden className={BSL_SUMMARY_CARET} />
         {t('dialog.device_settings.bsl_compare_cover')}
       </summary>
-      <p>{t('dialog.device_settings.bsl_profile_cover_input', { port: coverInputBit + 1, bit: coverInputBit })}
+      {showRaw && <p>{t('dialog.device_settings.bsl_profile_cover_input', { port: coverInputBit + 1, bit: coverInputBit })}
         {coverMasks.length > 0 && <span className="ml-2 font-mono">{coverMasks.map(mask => level(mask, coverInputBit)).join(' → ')}</span>}
-      </p>
+      </p>}
       <ol className="space-y-1">
         {coverSteps.map((step, index) => <li key={step} className="flex items-center gap-2">
           <Button wrap disabled={pending || index !== coverMasks.length}
             onClick={() => void read(true)}>{t(step)}</Button>
-          {index < coverMasks.length && <span className="font-mono">{hex(coverMasks[index])}</span>}
+          {showRaw && index < coverMasks.length && <span className="font-mono">{hex(coverMasks[index])}</span>}
         </li>)}
       </ol>
-      {complete && <p role="status">{bits.length === 1 && bits[0] === coverInputBit
-        ? t('dialog.device_settings.bsl_cover_bit', { bit: bits[0], closed: level(closed, bits[0]), open: level(open, bits[0]) })
-        : t('dialog.device_settings.bsl_cover_input_inconclusive')}</p>}
+      {complete && <p role="status">{bits.length !== 1 || bits[0] !== coverInputBit
+        ? t('dialog.device_settings.bsl_cover_input_inconclusive')
+        : showRaw
+          ? t('dialog.device_settings.bsl_cover_bit', { bit: bits[0], closed: level(closed, bits[0]), open: level(open, bits[0]) })
+          : t('dialog.feedback.done')}</p>}
       {coverMasks.length > 0 && <Button wrap disabled={pending}
         onClick={() => { setCoverMasks([]); setError(''); }}>{t('dialog.device_settings.clear')}</Button>}
     </details>}

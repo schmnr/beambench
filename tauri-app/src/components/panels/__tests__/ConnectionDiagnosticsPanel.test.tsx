@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionDiagnosticsPanel } from '../ConnectionDiagnosticsPanel';
+import { useRemoteHostStore } from '../../../stores/remoteHostStore';
+import { useMachineStore } from '../../../stores/machineStore';
 import { feedbackService } from '../../../services/feedbackService';
 import type { ConnectionDiagnosticsSnapshot } from '../../../types/feedback';
 
@@ -59,6 +61,29 @@ afterEach(() => {
 });
 
 describe('ConnectionDiagnosticsPanel', () => {
+  it.each([
+    [true, false, true],
+    [true, true, false],
+    [false, false, false],
+  ])('restricts service tools to local development (DEV = %s, remote = %s)', async (dev, remote, show) => {
+    const initialRemote = useRemoteHostStore.getState();
+    const initial = useMachineStore.getState();
+    vi.stubEnv('DEV', dev);
+    try {
+      useRemoteHostStore.setState({ enabled: remote });
+      useMachineStore.setState({ sessionState: 'ready', runtimeControllerModel: 'bsl' });
+      render(<ConnectionDiagnosticsPanel />);
+      await screen.findByText('No GRBL response.');
+      const tools = screen.queryByRole('region', { name: 'Service tools' });
+      expect(Boolean(tools)).toBe(show);
+    } finally {
+      cleanup();
+      vi.unstubAllEnvs();
+      useMachineStore.setState(initial, true);
+      useRemoteHostStore.setState(initialRemote, true);
+    }
+  });
+
   it('shows BRLTTY guidance only for the diagnostic warning, with stop and restore kept separate', async () => {
     vi.mocked(feedbackService.getConnectionDiagnostics).mockResolvedValue({
       ...snapshot,

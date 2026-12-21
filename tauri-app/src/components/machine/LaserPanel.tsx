@@ -24,7 +24,7 @@ import { JobOriginPicker } from './JobOriginPicker';
 import { MachineStateBanner, MACHINE_STATE_BANNER_TONE_CLASS } from './MachineStateBanner';
 import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, movingRunState, useMachineTone } from './stateColors';
 import { CONNECTION_LABEL_KEYS } from './connectionLabels';
-import { BslBoardPanel } from './BslBoardPanel';
+import { BslInputCheck } from './BslInputCheck';
 import { BslDoorCheck } from './BslDoorCheck';
 import { jobCanResume, supportsPause } from '../../utils/machineCapabilities';
 import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
@@ -619,13 +619,6 @@ function LocalLaserPanel() {
   const door = bslProfile?.galvo;
   const comparisonBit = door && !door.cover_check_disabled && door.cover_alarm_high == null
     ? door.cover_input_bit : null;
-  const boardPanel = (effectiveSessionState === 'disconnected' || (bslSession && effectiveSessionState === 'ready')) && (
-    <BslBoardPanel key={activeProfileId} hasBslProfile={!!bslProfile?.galvo}
-      coverInputBit={comparisonBit}
-      connected={bslSession && effectiveSessionState === 'ready'}
-      stopCheck={bslSession && effectiveSessionState === 'ready'} />
-  );
-
   const wide = orientation === 'wide';
   // Gantry sections bring their own padding and hairlines; galvo cards sit in a padded column.
   const regionClass = isGalvo
@@ -840,11 +833,13 @@ function LocalLaserPanel() {
                 ready={bslSession && effectiveSessionState === 'ready'} />
               <BslDoorCheck profileId={bslProfile.id} enabled={!bslProfile.galvo.cover_check_disabled}
                 disabled={isJobActive} />
+              {comparisonBit != null && bslSession && effectiveSessionState === 'ready' && !isJobActive && (
+                <BslInputCheck key={JSON.stringify([bslProfile.id, comparisonBit])} coverInputBit={comparisonBit} />
+              )}
             </GalvoCard>
           </div>
         )}
         <FirstUsePanel />
-        {!isGalvo && boardPanel}
 
         {(recoverySummary || recoveryError === 'nothing_left') && !hasJob && (() => {
           const reason = recoveryError ?? recoverySummary?.blocker ?? null;
@@ -1374,7 +1369,6 @@ function LocalLaserPanel() {
         )}
 
         {/* Rarely used, so last on a galvo. */}
-        {isGalvo && boardPanel}
       </section>
   );
 

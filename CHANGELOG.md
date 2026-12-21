@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Move galvo service readings, simulations and the timed Stop test out of
+  Run and into Connection Diagnostics in development builds. Older profiles
+  still get guided door setup when needed.
+
 - Read G3 autofocus parameters automatically on connection. Retry from
   the Focus card without importing a new profile or changing camera alignment.
 

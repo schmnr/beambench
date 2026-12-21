@@ -15,12 +15,28 @@ function sample(mask: number, previous: number | null) {
   read.mockResolvedValueOnce({ input_mask: mask, previous_mask: previous });
 }
 function show(coverInputBit: number) {
-  render(<BslInputCheck coverInputBit={coverInputBit} />);
+  render(<BslInputCheck diagnostics coverInputBit={coverInputBit} />);
   fireEvent.click(screen.getByText('Compare cover positions'));
 }
 afterEach(() => { cleanup(); read.mockReset(); observe.mockReset(); });
 
 describe('observed cover positions', () => {
+  it('guides older profiles through the comparison without diagnostic controls or raw readings', async () => {
+    observe.mockResolvedValueOnce({ input_mask: 255, previous_mask: null, comparison_id: 'trial' })
+      .mockResolvedValueOnce({ input_mask: 127, previous_mask: 255, comparison_id: 'trial' })
+      .mockResolvedValueOnce({ input_mask: 255, previous_mask: 127, comparison_id: 'trial' });
+    render(<BslInputCheck coverInputBit={7} />);
+    fireEvent.click(screen.getByText('Compare cover positions'));
+    expect(screen.queryByText('Read inputs')).toBeNull();
+    for (const step of [closed, open, reclosed]) {
+      await waitFor(() => expect(button(step).disabled).toBe(false));
+      record(step);
+    }
+    expect(await screen.findByText('Done')).toBeTruthy();
+    expect(screen.queryByText(/SDK bit|0x|1 → 0/)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it.each([
     [7, 0xff, 0x7f, 0xff, '1 → 0 → 1', true],
     [7, 0xff, 0xef, 0xff, '1 → 1 → 1', false],
@@ -51,7 +67,7 @@ describe('observed cover positions', () => {
 
   it('keeps ordinary input readings available without a door setup workflow', async () => {
     sample(0xff, null);
-    render(<BslInputCheck />);
+    render(<BslInputCheck diagnostics />);
     expect(screen.queryByText('Compare cover positions')).toBeNull();
     record('Read inputs');
     expect(await screen.findByText('0x000000ff')).toBeTruthy();

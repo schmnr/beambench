@@ -5,6 +5,8 @@ import { Tooltip } from '../shared/Tooltip';
 import { ChevronRight, Frame, Route, Ruler, Wrench } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
+import { useMachineStore } from '../../stores/machineStore';
+import { useRemoteHostStore } from '../../stores/remoteHostStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
 import { lengthUnitLabel, mmToDisplay, roundDisplayLength } from '../../utils/lengthUnits';
@@ -32,7 +34,7 @@ function storedOpen(): boolean {
   }
 }
 
-function BslStopCheck({ ready }: { ready: boolean }) {
+function BslStopCheck() {
   const { t } = useTranslation();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -57,7 +59,7 @@ function BslStopCheck({ ready }: { ready: boolean }) {
     }
   }
   return <>
-    <Button wrap disabled={!ready || pending} onClick={() => void check()}>
+    <Button wrap disabled={pending} onClick={() => void check()}>
       {t('dialog.device_settings.bsl_wait_check')}
     </Button>
     {(pending || message) && <BslResult title={t('dialog.device_settings.bsl_tools_stop')}>
@@ -101,14 +103,21 @@ function BslAxisReadback() {
   </>;
 }
 
-/**
- * The galvo setup tools: readouts, practice runs and the Stop test. They sit in
- * one section that opens on request, and they all report in its Results list.
- */
-export function BslBoardPanel({ hasBslProfile, connected, coverInputBit, stopCheck = false }: {
-  hasBslProfile: boolean; connected: boolean; coverInputBit?: number | null;
-  // Show the Stop test. It needs a connected board, and is disabled unless it is idle.
-  stopCheck?: boolean;
+/** Mounted only in Connection Diagnostics in development builds. */
+export function BslDeveloperTools() {
+  const profile = useMachineStore((s) => s.profiles.find((p) => p.id === s.activeProfileId));
+  const remote = useRemoteHostStore((s) => s.enabled);
+  const session = useMachineStore((s) => s.sessionState);
+  const bsl = useMachineStore((s) => s.runtimeControllerModel === 'bsl');
+  const alarm = useMachineStore((s) => s.machineStatus?.run_state === 'alarm');
+  const connected = bsl && session === 'ready';
+  if (remote || alarm || (!connected && session !== 'disconnected')) return null;
+  return <BslBoardPanel key={profile?.id} connected={connected}
+    hasBslProfile={profile?.firmware_type.toLowerCase() === 'bsl' && !!profile.galvo} />;
+}
+
+export function BslBoardPanel({ hasBslProfile, connected }: {
+  hasBslProfile: boolean; connected: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const project = useProjectStore((state) => state.project);
@@ -149,7 +158,7 @@ export function BslBoardPanel({ hasBslProfile, connected, coverInputBit, stopChe
     }
   }
 
-  if (!canRead && !stopCheck && !(hasBslProfile && project)) return null;
+  if (!canRead && !connected && !(hasBslProfile && project)) return null;
   const reading = result?.project === project ? result : null;
   const frame = reading?.frame;
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
@@ -175,7 +184,7 @@ export function BslBoardPanel({ hasBslProfile, connected, coverInputBit, stopChe
           <div className={toolRow}>
             {canRead && <BslUsbInspection hasSdk showDescriptors={false} />}
             {connected && <BslAxisReadback />}
-            {connected && <BslInputCheck key={coverInputBit} coverInputBit={coverInputBit} />}
+            {connected && <BslInputCheck diagnostics />}
           </div>
         </div>}
         {project && <div className={toolGroup}>
@@ -187,9 +196,9 @@ export function BslBoardPanel({ hasBslProfile, connected, coverInputBit, stopChe
               disabled={!!pending} onClick={() => void run(ARTWORK_ACTION)} />
           </div>
         </div>}
-        {stopCheck && <div className={toolGroup}>
+        {connected && <div className={toolGroup}>
           <h4 className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_tools_stop')}</h4>
-          <div className={toolRow}><BslStopCheck ready={connected} /></div>
+          <div className={toolRow}><BslStopCheck /></div>
         </div>}
         {reading && (reading.artwork || reading.frame || reading.error) && <BslResult title={practiceTitle}>
     {reading?.artwork && <div role="status">

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { LaserPanel } from '../LaserPanel';
-import { BslBoardPanel, BSL_TOOLS_OPEN_KEY } from '../BslBoardPanel';
+import { BslBoardPanel, BslDeveloperTools, BSL_TOOLS_OPEN_KEY } from '../BslBoardPanel';
 import { BslFocusCard } from '../BslFocusCard';
 import { useMachineStore } from '../../../stores/machineStore';
 import { usePreviewStore } from '../../../stores/previewStore';
@@ -241,6 +241,9 @@ describe('LaserPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check job' }));
     expect(await screen.findByTestId('preflight-dialog')).toBeTruthy();
     expect(machineService.runPreflightCheck).toHaveBeenCalledTimes(1);
+    expect(machineService.rehearseBslFrame).not.toHaveBeenCalled();
+    expect(machineService.rehearseBslArtwork).not.toHaveBeenCalled();
+    expect(machineService.checkBslStop).not.toHaveBeenCalled();
     expect(machineService.startJob).not.toHaveBeenCalled();
   });
 
@@ -252,7 +255,7 @@ describe('LaserPanel', () => {
       .mockResolvedValueOnce({ input_mask: 1, previous_mask: 1 })
       .mockRejectedValueOnce(new Error('Laser unavailable'));
     useMachineStore.setState({ runtimeControllerModel: 'bsl', sessionState: 'disconnected' });
-    render(<LaserPanel />);
+    render(<BslDeveloperTools />);
     expect(screen.queryByRole('button', { name: 'Read inputs' })).toBeNull();
     act(() => useMachineStore.setState({ sessionState: 'ready' }));
     const button = await screen.findByRole('button', { name: 'Read inputs' });
@@ -280,7 +283,7 @@ describe('LaserPanel', () => {
       ], warnings: [{ message: 'Test planner warning' }] })
       .mockResolvedValueOnce({ groups: [], warnings: [] });
     useProjectStore.setState({ project: makeProject() });
-    render(<LaserPanel />);
+    render(<BslDeveloperTools />);
     const run = await screen.findByRole('button', { name: 'Simulate artwork paths' });
     fireEvent.click(run);
     expect((await screen.findByText(/Simulated diode with output off/)).textContent).toContain('segments 4');
@@ -356,7 +359,7 @@ describe('LaserPanel', () => {
     });
     useProjectStore.setState({ project: makeProject() });
     useMachineStore.setState({ sessionState: 'disconnected' });
-    render(<LaserPanel />);
+    render(<BslDeveloperTools />);
     fireEvent.click(await screen.findByRole('button', { name: 'Simulate project frame' }));
     expect(await screen.findByText(/Simulated 20 × 10 mm in 166 mirror moves/)).toBeTruthy();
     expect(screen.getByText('X 0, Y 0 mm')).toBeTruthy();
@@ -418,17 +421,17 @@ describe('LaserPanel', () => {
     await waitFor(() => expect(startJob).toHaveBeenCalledOnce());
   });
 
-  it('shows board diagnostics on a connected BSL session and honors its reported job capabilities', async () => {
+  it('keeps developer tools out of Run and honors BSL job capabilities', async () => {
     vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(true);
     setConnectedWithProject();
     useMachineStore.setState({ runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false } });
     render(<LaserPanel />);
-    expect(await screen.findByRole('region', { name: 'Service tools' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Service tools' })).toBeNull();
     expect(screen.getByTestId('start-button')).toBeTruthy();
     expect(screen.queryByTestId('frame-button')).toBeNull();
     expect(screen.queryByTestId('laser-frame-toggle')).toBeNull();
     expect(screen.queryByRole('spinbutton', { name: /Frame speed/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Simulate project frame' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Simulate project frame' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Stage frame' })).toBeNull();
     // A connection that cannot run jobs offers status and Stop only.
     act(() => useMachineStore.setState({ capabilities: { ...grblCapabilities, can_run_job: false, can_frame: false } }));
@@ -451,7 +454,7 @@ describe('LaserPanel', () => {
       runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false }, jobProgress: null,
     });
     vi.mocked(machineService.checkBslStop).mockResolvedValue({ outcome: 'stopped', first_busy_ms: 8, elapsed_ms: 1200, stop_to_idle_ms: 27 });
-    render(<LaserPanel />);
+    render(<><LaserPanel /><BslDeveloperTools /></>);
     fireEvent.click(screen.getByRole('button', { name: /12-second wait/i }));
     expect(await screen.findByText(/27 ms after Beam Bench sent Stop/)).toBeTruthy();
     for (const state of ['ready', 'validating', 'running', 'paused', 'alarm'] as const) {
@@ -486,10 +489,10 @@ describe('LaserPanel', () => {
     expect(screen.queryByTestId('start-button')).toBeNull();
     expect(screen.queryByTestId('pause-button')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
-    // What does work: board status, the axis counters, the inputs, the offline job check and the Stop test.
-    expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /12-second wait/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Read board status' })).toBeTruthy();
+    // Check job remains available independently of developer diagnostics.
+    expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /12-second wait/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Read board status' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check job' })).toBeTruthy();
     // Stop is the one command that reaches the laser from this computer, whatever the laser reports.
     for (const state of ['validating', 'running', 'paused', 'ready'] as const) {
@@ -534,7 +537,7 @@ describe('LaserPanel', () => {
       await act(async () => useMachineStore.setState({ sessionState: 'ready' }));
       expect(within(focus).queryByRole('note')).toBeNull();
       expect(within(focus).getAllByRole('button', { name: /Autofocus/ }).length).toBeGreaterThan(0);
-      expect(screen.getByRole('button', { name: 'Read axis counters' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Read axis counters' })).toBeNull();
     } finally {
       platform.mockRestore();
       vi.mocked(machineService.bslStatusAvailable).mockResolvedValue(false);

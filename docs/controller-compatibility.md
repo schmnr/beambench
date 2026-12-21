@@ -462,10 +462,9 @@ whether the board is ready, whether a job list is running or paused, and its
 input and output levels. A galvo laser whose machine has no lens correction of its own
 yet, such as one added with standard values, can still connect. The Laser
 panel then shows its state and marks the connection as status and Stop only.
-**Read board status**, **Read inputs** and **Read axis counters** work,
-and so do `machine read-bsl-board-status` and `machine read-bsl-ports` on the
-command line. This has been run on one Gweike G3 from a Mac and from Windows. It has
-not been run on Linux, where USB access must be allowed first: see
+The command line also offers `machine read-bsl-board-status` and
+`machine read-bsl-ports`. These commands have been tested on one Gweike G3
+from macOS and Windows. Linux testing is pending. For Linux permissions, see
 [USB access on Linux](#usb-access-on-linux).
 
 **Stop** works there too. It sends the controller's stop command, which also
@@ -474,12 +473,13 @@ report idle. If the controller does not acknowledge it, Beam Bench says the
 stop is unconfirmed and disconnects. Keep the controls on the machine within
 reach.
 
-**Test Stop with a 12-second wait**, under galvo setup tools, works there as well.
-It sends the controller a list that holds nothing but waits, with laser output
-switched off before and after, so nothing moves and nothing fires. Press Stop
-while it waits and Beam Bench reports how long the controller took to go idle.
-On one Gweike G3 from a Mac, Stop ended such a list at once. Stopping a job that marks
-has not been run from a Mac yet.
+Development builds include **Service tools** under **Connection Diagnostics**
+for board readings, frame and artwork simulations, and a timed Stop test.
+The test measures how quickly the controller reports idle after cancelling
+a wait. **Check job** runs independently of these tools.
+
+The timed test passed on one Gweike G3 from a Mac. Stopping a marking job
+from macOS remains untested.
 
 On a flat galvo laser, **Material Test** and **Interval Test** can frame and run.
 **Focus Test** is unavailable. These tests have only been run in simulation.
