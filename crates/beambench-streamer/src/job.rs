@@ -201,9 +201,11 @@ impl JobController {
 
     /// Process one tick: handle responses and send more commands.
     pub fn tick(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
-        // A failed job never carries on with a resend.
+        // A pause can fail between ticks. Leave the first failure intact for
+        // service cleanup even if the controller has since reported Hold.
         if self.engine.is_failed() {
             self.resend = ResendState::Idle;
+            return Ok(());
         }
         // Apply replies in wire order. A later read failure must not discard
         // earlier acknowledgements or replace the controller's first error.
@@ -644,24 +646,24 @@ impl JobController {
 
     /// Pause the job.
     pub fn pause(&mut self, session: &mut GrblSession) -> Result<(), StreamerError> {
+        if self.engine.is_failed() || self.engine.is_cancelled() {
+            return Err(StreamerError::NoActiveJob);
+        }
         if self.engine.is_paused() && self.grbl_pause != Some(GrblPause::Resuming) {
             return Ok(());
         }
         if self.grbl_pause.is_some() {
             self.grbl_pause = Some(GrblPause::Waiting);
         }
-        // A failed hold write means the link is broken. Fail the job so the
-        // service stops and releases the controller, rather than leaving the
-        // engine paused while the job still reports Running.
-        if let Err(error) = session.feed_hold() {
-            let message =
-                format!("Pause could not be sent to the controller: {error}. Streaming stopped.");
+        // A failed state transition after sending hold is just as terminal
+        // as a failed write. The controller may already have paused.
+        if let Err(error) = session.feed_hold().and_then(|()| session.pause()) {
+            let message = format!("Pause failed: {error}. Streaming stopped.");
             self.engine.fail(message.clone(), &mut self.progress);
             return Err(StreamerError::JobFailed(message));
         }
         self.engine.pause();
         self.abandon_resend_for_pause();
-        session.pause()?;
         self.progress.set_state(JobState::Paused);
         Ok(())
     }
@@ -1536,6 +1538,21 @@ mod tests {
         job.start(&mut session).unwrap();
         handle.fail_next_byte_writes(1);
         assert!(job.pause(&mut session).is_err());
+        assert_eq!(job.progress().state, JobState::Failed);
+        assert!(job.is_failed());
+        let failed = job.progress().error_message;
+        assert!(job.pause(&mut session).is_err());
+        assert_eq!(job.progress().error_message, failed);
+    }
+
+    #[test]
+    fn failed_session_transition_after_hold_fails_the_job() {
+        let (mut session, handle) = ready_session_with_laser_mode(1);
+        let mut job = JobController::prepare(&make_plan(), &GcodeConfig::default()).unwrap();
+        job.start(&mut session).unwrap();
+        session.stop().unwrap();
+        assert!(job.pause(&mut session).is_err());
+        assert!(handle.sent_bytes().iter().any(|bytes| bytes == b"!"));
         assert_eq!(job.progress().state, JobState::Failed);
         assert!(job.is_failed());
     }

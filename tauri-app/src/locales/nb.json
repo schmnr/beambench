@@ -4658,6 +4658,7 @@
     "network_grbl_no_status": "Kontrolleren på denne adressen svarte ikke som en GRBL-laser. Kontroller IP-adressen og porten, lukk andre apper som er koblet til den (mange Wi-Fi-moduler tillater bare én tilkobling om gangen), og prøv igjen.",
     "controller_output_active": "Laseren melder at strålen er på. Slå laseren av og på igjen, og koble deretter til.",
     "controller_busy_on_connect": "Laseren er opptatt med en jobb eller en bevegelse. Stopp den på maskinen eller vent til den er ferdig, og koble deretter til.",
+    "controller_paused_on_connect": "Laseren er satt på pause. Stopp eventuelle jobber som er satt på pause på maskinen, og koble til igjen når laseren er inaktiv.",
     "no_active_machine_profile": "Ingen maskin er satt opp ennå. Legg til eller velg en maskinprofil først.",
     "emergency_stop_unconfirmed": "Beam Bench kunne ikke bekrefte at maskinen stoppet. Bruk maskinens fysiske nødstopp eller koble fra strømmen til laseren nå. Detaljer: {detail}",
     "controller_connection_lost": "Tilkoblingen til laseren ble brutt. Kontroller kabelen og strømmen, og koble til på nytt. Detaljer: {detail}",

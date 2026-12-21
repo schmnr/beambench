@@ -1704,6 +1704,25 @@ fn reports_live_output(status: &MachineStatus) -> bool {
     status.run_state != MachineRunState::Alarm && status.spindle_speed > 0.0
 }
 
+fn check_grbl_connect_state(session: &mut GrblSession, context: &str) -> ServiceResult<()> {
+    let status = session.last_status();
+    let run_state = status.run_state;
+    let message = match run_state {
+        MachineRunState::Hold => format!(
+            "[controller_paused_on_connect] Controller reported Hold {context}. Stop any paused job at the machine, then reconnect when idle."
+        ),
+        MachineRunState::Idle | MachineRunState::Alarm if reports_live_output(status) => format!(
+            "[controller_output_active] Controller reported active output {context}; switch the laser off and on before connecting"
+        ),
+        MachineRunState::Idle | MachineRunState::Alarm => return Ok(()),
+        _ => format!(
+            "[controller_busy_on_connect] Controller reported {run_state:?} {context}; stop the machine before connecting"
+        ),
+    };
+    let _ = session.disconnect();
+    Err(ServiceError::machine(message))
+}
+
 fn finish_grbl_connection(
     ctx: &ServiceContext,
     mut session: Box<GrblSession>,
@@ -1748,23 +1767,7 @@ fn finish_grbl_connection(
         ));
     }
     if require_fresh_status {
-        let status = session.last_status();
-        if !matches!(
-            status.run_state,
-            MachineRunState::Idle | MachineRunState::Alarm
-        ) {
-            let run_state = status.run_state;
-            let _ = session.disconnect();
-            return Err(ServiceError::machine(format!(
-                "[controller_busy_on_connect] Controller reported {run_state:?} during the compatibility handshake; stop the machine before connecting"
-            )));
-        }
-        if reports_live_output(status) {
-            let _ = session.disconnect();
-            return Err(ServiceError::machine(
-                "[controller_output_active] Controller reported active output during the compatibility handshake; switch the laser off and on before connecting",
-            ));
-        }
+        check_grbl_connect_state(&mut session, "during the compatibility handshake")?;
     }
 
     if session.session_state() != SessionState::Alarm && query_settings {
@@ -2178,22 +2181,7 @@ fn open_laserpecker_serial_for_connection(
     session
         .begin_validation_from_fresh_status(status_count)
         .map_err(|error| ServiceError::machine(error.to_string()))?;
-    if !matches!(
-        session.last_status().run_state,
-        MachineRunState::Idle | MachineRunState::Alarm
-    ) {
-        let run_state = session.last_status().run_state;
-        let _ = session.disconnect();
-        return Err(ServiceError::machine(format!(
-            "[controller_busy_on_connect] LaserPecker reported {run_state:?} while connecting; stop the machine before reconnecting"
-        )));
-    }
-    if reports_live_output(session.last_status()) {
-        let _ = session.disconnect();
-        return Err(ServiceError::machine(
-            "[controller_output_active] LaserPecker reported active output while connecting; switch the laser off and on before reconnecting",
-        ));
-    }
+    check_grbl_connect_state(&mut session, "while connecting to LaserPecker")?;
 
     Ok(session)
 }
@@ -2780,22 +2768,7 @@ fn open_grbl_network_for_connection(
     session
         .begin_validation_from_fresh_status(status_count)
         .map_err(|error| ServiceError::machine(error.to_string()))?;
-    if !matches!(
-        session.last_status().run_state,
-        MachineRunState::Idle | MachineRunState::Alarm
-    ) {
-        let run_state = session.last_status().run_state;
-        let _ = session.disconnect();
-        return Err(ServiceError::machine(format!(
-            "[controller_busy_on_connect] Controller reported {run_state:?} during the network compatibility handshake; stop the machine before connecting"
-        )));
-    }
-    if reports_live_output(session.last_status()) {
-        let _ = session.disconnect();
-        return Err(ServiceError::machine(
-            "[controller_output_active] Controller reported active output during the network compatibility handshake; switch the laser off and on before connecting",
-        ));
-    }
+    check_grbl_connect_state(&mut session, "during the network compatibility handshake")?;
 
     Ok(session)
 }
@@ -6833,36 +6806,43 @@ pub(crate) fn launch_grbl_job(
     Ok(progress)
 }
 
-/// Stop and release a session after a failure. Returns a warning when the
-/// stop attempt itself failed, so callers can tell the user the machine may
-/// still be running. (For controllers other than GRBL, `disconnect` is the
-/// stop attempt.)
-fn drop_stale_machine_session(ctx: &ServiceContext) -> Option<String> {
-    drop_stale_machine_session_reporting(ctx).map(|error| {
-        format!(
-            "[emergency_stop_unconfirmed] The job stopped with an error and Beam Bench could not confirm the machine stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
-        )
-    })
+fn failed_job_stop_warning(error: String) -> String {
+    format!(
+        "[emergency_stop_unconfirmed] The job stopped with an error and Beam Bench could not confirm the machine stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
+    )
 }
 
 /// Stop and drop the session, returning why the stop attempt failed, if it did.
 fn drop_stale_machine_session_reporting(ctx: &ServiceContext) -> Option<String> {
-    let mut stop_error = None;
-    if let Ok(mut session_lock) = ctx.session.lock() {
-        if let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut() {
-            if let Err(error) = session.soft_reset() {
-                stop_error = Some(error.to_string());
-            }
-            let _ = session.send_command("M5");
-        }
-        if let Some(session) = session_lock.as_mut()
-            && let Err(error) = session.disconnect()
-        {
-            stop_error.get_or_insert(error);
-        }
-        *session_lock = None;
-    }
+    let mut session = ctx
+        .session
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    stop_stale_session_locked(ctx, &mut session)
+}
 
+fn stop_stale_session_locked(
+    ctx: &ServiceContext,
+    session_lock: &mut Option<MachineSessionHandle>,
+) -> Option<String> {
+    let mut stop_error = None;
+    if let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut() {
+        // A successful write alone cannot tell us whether a paused job
+        // is still buffered. Keep the best-effort M5 even if reset fails.
+        let _ = session.poll();
+        let baseline = session.status_report_count();
+        let reset = session.soft_reset().map_err(|error| error.to_string());
+        let _ = session.send_command("M5");
+        stop_error = reset
+            .and_then(|()| confirm_grbl_reset(session, baseline))
+            .err();
+    }
+    if let Some(session) = session_lock.as_mut()
+        && let Err(error) = session.disconnect()
+    {
+        stop_error.get_or_insert(error);
+    }
+    *session_lock = None;
     ctx.machine_coordinates_valid
         .store(false, Ordering::Release);
     ctx.active_jog.store(false, Ordering::Release);
@@ -6873,7 +6853,7 @@ fn drop_stale_machine_session_reporting(ctx: &ServiceContext) -> Option<String> 
 fn handle_fatal_job_tick_error(ctx: &ServiceContext, message: String) {
     // Taken before the cleanup below; finished once the machine is stopped.
     let recording = job_recovery::take_recorder(ctx);
-    let stop_warning = drop_stale_machine_session(ctx);
+    let stop_warning = drop_stale_machine_session_reporting(ctx).map(failed_job_stop_warning);
 
     if let Ok(mut job) = ctx.job.lock() {
         *job = None;
@@ -6899,7 +6879,11 @@ fn handle_fatal_job_tick_error(ctx: &ServiceContext, message: String) {
 }
 
 fn disconnect_failed_active_job(ctx: &ServiceContext, message: String) {
-    let stop_warning = drop_stale_machine_session(ctx);
+    let stop_warning = drop_stale_machine_session_reporting(ctx).map(failed_job_stop_warning);
+    report_failed_active_job(ctx, message, stop_warning);
+}
+
+fn report_failed_active_job(ctx: &ServiceContext, message: String, stop_warning: Option<String>) {
     ctx.push_error(message);
     ctx.emit_event(
         "machine.disconnected",
@@ -7302,13 +7286,16 @@ fn tick_job_step(
         }
     }
 
+    // A GRBL pause can fail after sending hold but before changing the
+    // local session state. Ready alone cannot rule out a buffered job.
     let failed_active_message = progress.as_ref().and_then(|progress| {
         let failed_while_session_active = progress.state == JobState::Failed
             && session_lock.as_ref().is_some_and(|session| {
                 matches!(
                     session.session_state(),
                     SessionState::Running | SessionState::Paused
-                )
+                ) || matches!(session, MachineSessionHandle::Grbl(grbl)
+                    if grbl.session_state() == SessionState::Ready)
             });
         failed_while_session_active.then(|| {
             progress.error_message.clone().unwrap_or_else(|| {
@@ -7378,6 +7365,13 @@ fn tick_job_step(
         _ => None,
     });
 
+    // Keep both locks until the failed session has been stopped. No other
+    // operation may use or replace it after the job slot has been cleared.
+    let failed_disconnect = failed_active_message.map(|message| {
+        let warning =
+            stop_stale_session_locked(ctx, &mut session_lock).map(failed_job_stop_warning);
+        (message, warning)
+    });
     drop(session_lock);
     drop(job_lock);
     if let Some(ended) = ended_recording {
@@ -7397,8 +7391,8 @@ fn tick_job_step(
     if let (Some(event_type), Some(progress)) = (terminal_event, progress.as_ref()) {
         ctx.emit_event(event_type, events::job_summary(progress));
     }
-    if let Some(message) = failed_active_message {
-        disconnect_failed_active_job(ctx, message);
+    if let Some((message, warning)) = failed_disconnect {
+        report_failed_active_job(ctx, message, warning);
     }
 
     Ok(progress)
@@ -9522,54 +9516,7 @@ fn send_grbl_emergency_stop(session: &mut GrblRuntimeSession) -> Result<(), Stri
     let _ = session.poll();
     let status_report_count = session.status_report_count();
     session.soft_reset().map_err(|error| error.to_string())?;
-    let mut banner_received = false;
-    let mut fresh_status_received = false;
-    for poll_index in 0..EMERGENCY_STOP_CONFIRM_POLLS {
-        let responses = session.poll().map_err(|error| error.to_string())?;
-        if responses.iter().any(|response| {
-            matches!(
-                response,
-                GrblResponse::Banner(_) | GrblResponse::Alarm(_) | GrblResponse::AlarmText(_)
-            )
-        }) {
-            banner_received = true;
-            break;
-        }
-        if session.status_report_count() > status_report_count {
-            let status = session.last_status();
-            if !matches!(
-                status.run_state,
-                MachineRunState::Idle | MachineRunState::Alarm
-            ) {
-                return Err("controller still reports active motion after the stop".into());
-            }
-            // Idle describes motion only. Apply the same output rule as the
-            // connection handshake: a reported laser output is not stopped.
-            if status.spindle_speed > 0.0 {
-                return Err("controller still reports active laser output after the stop".into());
-            }
-            fresh_status_received = true;
-            break;
-        }
-        // Some GRBL-family controllers do not emit a banner after Ctrl-X. Ask
-        // for an explicit status once the reset has had time to settle, then
-        // accept only the resulting fresh response as confirmation.
-        if poll_index == 5 {
-            session.poll_status().map_err(|error| error.to_string())?;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    if !banner_received && !fresh_status_received {
-        return Err(
-            "controller did not confirm the stop with a reset banner, alarm, or fresh status response"
-                .to_string(),
-        );
-    }
-    if fresh_status_received && session.session_state() == SessionState::WaitingForBanner {
-        session
-            .begin_validation_from_fresh_status(status_report_count)
-            .map_err(|error| error.to_string())?;
-    }
+    confirm_grbl_reset(session, status_report_count)?;
     if session.session_state() != SessionState::Alarm {
         let _ = session.request_settings();
         std::thread::sleep(Duration::from_millis(200));
@@ -9579,6 +9526,56 @@ fn send_grbl_emergency_stop(session: &mut GrblRuntimeSession) -> Result<(), Stri
         let _ = session.poll();
     }
     Ok(())
+}
+
+fn confirm_grbl_reset(
+    session: &mut GrblRuntimeSession,
+    status_report_count: u64,
+) -> Result<(), String> {
+    for poll_index in 0..EMERGENCY_STOP_CONFIRM_POLLS {
+        let responses = session.poll().map_err(|error| error.to_string())?;
+        // A Hold or Run following a banner in the same read overrides it.
+        // Ignore acknowledgements and other lines that say nothing about motion.
+        for response in responses.iter().rev() {
+            match response {
+                GrblResponse::Banner(_) | GrblResponse::Alarm(_) | GrblResponse::AlarmText(_) => {
+                    return Ok(());
+                }
+                GrblResponse::Status(_) => {
+                    let status = session.last_status();
+                    if !matches!(
+                        status.run_state,
+                        MachineRunState::Idle | MachineRunState::Alarm
+                    ) {
+                        return Err("controller still reports active motion after the stop".into());
+                    }
+                    if status.spindle_speed > 0.0 {
+                        return Err(
+                            "controller still reports active laser output after the stop".into(),
+                        );
+                    }
+                    if session.session_state() == SessionState::WaitingForBanner {
+                        session
+                            .begin_validation_from_fresh_status(status_report_count)
+                            .map_err(|error| error.to_string())?;
+                    }
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
+        // Some GRBL-family controllers do not emit a banner after Ctrl-X. Ask
+        // for an explicit status once the reset has had time to settle, then
+        // accept only the resulting fresh response as confirmation.
+        if poll_index == 5 {
+            session.poll_status().map_err(|error| error.to_string())?;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err(
+        "controller did not confirm the stop with a reset banner, alarm, or fresh status response"
+            .to_string(),
+    )
 }
 
 fn reconnect_and_recheck_grbl_emergency_stop(
@@ -12512,6 +12509,49 @@ pub(crate) mod tests {
         session.begin_validation_from_fresh_status(before).unwrap();
         handle.enqueue_response(status);
         session
+    }
+
+    #[test]
+    fn grbl_connection_distinguishes_hold_from_motion() {
+        let ctx = ServiceContext::new();
+        for (state, code) in [
+            ("Hold:0", "[controller_paused_on_connect]"),
+            ("Hold:1", "[controller_paused_on_connect]"),
+            ("Hold", "[controller_paused_on_connect]"),
+            ("Run", "[controller_busy_on_connect]"),
+            ("Jog", "[controller_busy_on_connect]"),
+        ] {
+            let session = serial_session_reporting(&format!("<{state}|MPos:0,0,0|FS:0,0>"));
+            let error =
+                finish_grbl_connection(&ctx, session, "mock-port", Some(115_200), true, true, true)
+                    .err()
+                    .unwrap();
+            assert!(error.message.contains(code), "{state}: {error}");
+        }
+    }
+
+    #[test]
+    fn grbl_tcp_refuses_hold_without_reset_or_resume() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut first = [0];
+            stream.read_exact(&mut first).unwrap();
+            assert_eq!(&first, b"?");
+            stream.write_all(b"<Hold:0|MPos:0,0,0|FS:0,0>\n").unwrap();
+            let mut rest = Vec::new();
+            stream.read_to_end(&mut rest).unwrap();
+            assert!(rest.iter().all(|byte| *byte == b'?'), "{rest:?}");
+        });
+        let error = open_grbl_network_for_connection(&ServiceContext::new(), "127.0.0.1", port)
+            .err()
+            .unwrap();
+        server.join().unwrap();
+        assert!(
+            error.message.contains("[controller_paused_on_connect]"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -18943,6 +18983,10 @@ pub(crate) mod tests {
                 state.fail_line_writes = 1;
                 if stop_write_fails {
                     state.fail_byte_writes = 100;
+                } else {
+                    state
+                        .status_on_query
+                        .push_back("<Idle|MPos:0,0,0|FS:0,0>".into());
                 }
             }
             assert!(tick_job(&ctx).is_err());
@@ -19177,6 +19221,74 @@ pub(crate) mod tests {
     #[test]
     fn received_acknowledgements_survive_a_later_read_failure() {
         assert_received_evidence_survives_read_failure(false);
+    }
+
+    #[test]
+    fn failed_pause_cannot_be_revived_by_a_late_hold() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        transport.lock().unwrap().fail_byte_writes = 1;
+        assert!(pause_job(&ctx).is_err());
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .push_back("<Hold:0|MPos:0,0,0|FS:0,0>".into());
+        let progress = tick_job(&ctx).unwrap().unwrap();
+        assert_eq!(progress.state, JobState::Failed);
+        assert!(progress.error_message.unwrap().contains("Pause failed"));
+        assert!(ctx.job.lock().unwrap().is_none());
+        assert!(ctx.session.lock().unwrap().is_none());
+        assert_eq!(sent_soft_resets(&transport), 1);
+    }
+
+    #[test]
+    fn paused_job_failure_warns_if_the_reset_leaves_the_controller_held() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        pause_job(&ctx).unwrap();
+        let mut events = ctx.events.subscribe();
+        {
+            let mut state = transport.lock().unwrap();
+            state.rx.push_back("error:20".into());
+            state.status_on_query = VecDeque::from(["<Hold:0|MPos:0,0,0|FS:0,0>".into()]);
+        }
+        assert_eq!(tick_job(&ctx).unwrap().unwrap().state, JobState::Failed);
+        assert!(ctx.session.lock().unwrap().is_none());
+        assert!(
+            disconnect_stop_warning(&mut events)
+                .flatten()
+                .unwrap()
+                .contains("[emergency_stop_unconfirmed]")
+        );
+    }
+
+    #[test]
+    fn a_hold_after_the_reset_banner_does_not_confirm_a_stop() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        let mut guard = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+            unreachable!()
+        };
+        let baseline = grbl.status_report_count();
+        grbl.soft_reset().unwrap();
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["Grbl 1.1h".into(), "<Hold:0|MPos:0,0,0|FS:0,0>".into()]);
+        assert!(confirm_grbl_reset(grbl, baseline).is_err());
+    }
+
+    #[test]
+    fn disconnect_stops_a_paused_job_without_resuming() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        pause_job(&ctx).unwrap();
+        let mut events = ctx.events.subscribe();
+        disconnect_machine(&ctx).unwrap();
+        assert_eq!(disconnect_stop_warning(&mut events), Some(None));
+        assert_eq!(sent_soft_resets(&transport), 1);
+        let state = transport.lock().unwrap();
+        assert!(!state.open);
+        assert!(!state.bytes.iter().any(|b| b == b"~"));
     }
 
     #[test]

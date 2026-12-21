@@ -4658,6 +4658,7 @@
     "network_grbl_no_status": "Tämän osoitteen ohjain ei vastannut GRBL-laserina. Tarkista IP-osoite ja portti, sulje muut siihen yhdistetyt sovellukset (monet Wi-Fi-moduulit sallivat vain yhden yhteyden kerrallaan) ja yritä uudelleen.",
     "controller_output_active": "Laser ilmoittaa, että säde on päällä. Sammuta laser, käynnistä se uudelleen ja yhdistä sitten.",
     "controller_busy_on_connect": "Laser on varattu työhön tai liikkeeseen. Pysäytä se laitteesta tai odota, että se on valmis, ja yhdistä sitten.",
+    "controller_paused_on_connect": "Laser on taukotilassa. Lopeta mahdollinen keskeytetty työ laitteesta ja yhdistä uudelleen, kun laser on lepotilassa.",
     "no_active_machine_profile": "Konetta ei ole vielä määritetty. Lisää tai valitse ensin koneprofiili.",
     "emergency_stop_unconfirmed": "Beam Bench ei voinut vahvistaa, että kone pysähtyi. Käytä heti koneen fyysistä hätäpysäytintä tai katkaise laserin virta. Lisätiedot: {detail}",
     "controller_connection_lost": "Yhteys laseriin katkesi. Tarkista kaapeli ja virta ja yhdistä sitten uudelleen. Lisätiedot: {detail}",

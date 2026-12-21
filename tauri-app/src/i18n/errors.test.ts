@@ -353,6 +353,12 @@ describe('wrapBackendError', () => {
     );
     expect(busy).toContain('The laser is busy');
     expect(busy).not.toContain('[');
+    const paused = wrapBackendError(
+      'Operation failed: [controller_paused_on_connect] Controller reported Hold during the compatibility handshake.',
+    );
+    expect(paused).toContain('The laser is paused');
+    expect(paused).toContain('reconnect when the laser is idle');
+    expect(paused).not.toContain('wait for it to finish');
     expect(wrapBackendError('[no_active_machine_profile] No active machine profile')).toBe(
       'No machine is set up yet. Add or select a machine profile first.',
     );
@@ -400,6 +406,7 @@ const REPORTED_MESSAGE_CODES = [
   'network_grbl_no_status',
   'controller_output_active',
   'controller_busy_on_connect',
+  'controller_paused_on_connect',
   'machine_not_idle',
   'machine_session_not_ready',
   'object_not_vector',
@@ -483,6 +490,7 @@ describe('instructions and faults', () => {
       '[network_grbl_no_status] The network controller did not return a GRBL status report: timeout',
       '[controller_output_active] Controller reported active output during the compatibility handshake',
       '[controller_busy_on_connect] Controller reported Run during the compatibility handshake',
+      '[controller_paused_on_connect] Controller reported Hold during the compatibility handshake',
       '[camera_not_found] Camera not found.',
       "PDF import failed: [pdf_unsupported_operator] PDF drawing operator 'sh' cannot be preserved.",
       '[pdf_page_geometry_unsupported] PDF page rotation cannot be preserved.',

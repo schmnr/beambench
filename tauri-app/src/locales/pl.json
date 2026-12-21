@@ -4658,6 +4658,7 @@
     "network_grbl_no_status": "Kontroler pod tym adresem nie odpowiedział jak laser GRBL. Sprawdź adres IP i port, zamknij inne aplikacje połączone z kontrolerem (wiele modułów Wi-Fi pozwala tylko na jedno połączenie naraz) i spróbuj ponownie.",
     "controller_output_active": "Laser zgłasza, że wiązka jest włączona. Wyłącz i ponownie włącz laser, a następnie połącz się.",
     "controller_busy_on_connect": "Laser jest zajęty zadaniem lub ruchem. Zatrzymaj go na maszynie albo poczekaj, aż skończy, a następnie połącz się.",
+    "controller_paused_on_connect": "Laser jest w trybie pauzy. Zatrzymaj na maszynie ewentualne wstrzymane zadanie i połącz się ponownie, gdy laser będzie bezczynny.",
     "no_active_machine_profile": "Nie skonfigurowano jeszcze żadnej maszyny. Najpierw dodaj lub wybierz profil maszyny.",
     "emergency_stop_unconfirmed": "Beam Bench nie mógł potwierdzić, że maszyna się zatrzymała. Natychmiast użyj fizycznego wyłącznika awaryjnego maszyny lub odłącz zasilanie lasera. Szczegóły: {detail}",
     "controller_connection_lost": "Utracono połączenie z laserem. Sprawdź kabel i zasilanie, a następnie połącz się ponownie. Szczegóły: {detail}",

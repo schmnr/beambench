@@ -129,10 +129,11 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   // A camera that is plugged in and not found may be a detection fault.
   camera_not_found: { instruction: false },
   network_grbl_no_status: { instruction: false },
-  // A laser that says it is firing or busy while nobody is using it may be a
-  // detection fault, so both stay reportable.
+  // A laser that reports active output, motion, or a pause while nobody is using it may be a
+  // detection fault, so these stay reportable.
   controller_output_active: { instruction: false },
   controller_busy_on_connect: { instruction: false },
+  controller_paused_on_connect: { instruction: false },
   // PDF limits stay reportable: those reports show which files matter.
   pdf_unsupported_operator: { instruction: false },
   pdf_page_geometry_unsupported: { instruction: false },

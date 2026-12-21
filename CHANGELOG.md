@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Explain when a GRBL laser is paused during connection and how to reconnect.
+  Keep a failed pause from appearing as a paused job and warn if the controller
+  does not confirm a stop after a job error.
+
 ## 0.2.60
 
 - Let continuous GRBL jogs cross a work origin inside the machine travel.

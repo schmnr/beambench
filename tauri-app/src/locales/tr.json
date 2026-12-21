@@ -4658,6 +4658,7 @@
     "network_grbl_no_status": "Bu adresteki denetleyici bir GRBL lazer olarak yanıt vermedi. IP adresini ve bağlantı noktasını kontrol edin, ona bağlı diğer uygulamaları kapatın (birçok Wi-Fi modülü aynı anda yalnızca bir bağlantıya izin verir) ve yeniden deneyin.",
     "controller_output_active": "Lazer, ışının açık olduğunu bildiriyor. Lazeri kapatıp yeniden açın, ardından bağlanın.",
     "controller_busy_on_connect": "Lazer bir iş veya hareketle meşgul. Makineden durdurun veya bitmesini bekleyin, ardından bağlanın.",
+    "controller_paused_on_connect": "Lazer duraklatıldı. Makinede duraklatılmış bir iş varsa durdurun ve lazer boştayken yeniden bağlanın.",
     "no_active_machine_profile": "Henüz bir makine ayarlanmadı. Önce bir makine profili ekleyin veya seçin.",
     "emergency_stop_unconfirmed": "Beam Bench makinenin durduğunu doğrulayamadı. Hemen makinenin fiziksel acil durdurma düğmesini kullanın veya lazerin gücünü kesin. Ayrıntılar: {detail}",
     "controller_connection_lost": "Lazerle bağlantı kesildi. Kabloyu ve gücü kontrol edin, ardından yeniden bağlanın. Ayrıntılar: {detail}",
