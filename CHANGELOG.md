@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix G3 autofocus and Measure Height rejecting small, partly overlapping
+  red and blue dots on the workpiece.
+
 - Keep the G3 camera open throughout autofocus on macOS so long lift moves
   no longer interrupt verification. Beam Bench releases the camera when
   autofocus ends and retries a reading once if the blue pilot comes back

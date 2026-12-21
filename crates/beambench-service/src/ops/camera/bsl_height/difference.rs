@@ -106,7 +106,7 @@ pub(crate) fn observe(table: &str, off: &RgbImage, on: &RgbImage) -> Result<Read
     // Estimate the second pilot from added light near its own track.
     // A bright first pilot or a distant reflection must not set its scale.
     let gain = |x, y| on.gain(off, x, y, red_peak);
-    let blue_peak = contrast(track, 12, gain).ok_or(NO_BLUE)?;
+    let blue_peak = contrast(track, BLUE_SUPPORT, gain).ok_or(NO_BLUE)?;
     let find = |mask| blue_center(window, on, &points, mask, blue_peak, gain, &pilot);
     let [lo, hi] = inspect_points(&points, None)?.image_row_range_px;
     let bright = find(Mask::Bright)?;
@@ -252,12 +252,13 @@ fn contrast(window: Window, support: u32, signal: impl Fn(u32, u32) -> u8) -> Op
     (u16::from(peak) >= 6 * u16::from(noise)).then_some(peak)
 }
 
-struct RedSpot {
+struct RedSpot<'a> {
+    image: &'a RgbImage,
     center: (f64, f64),
     pixels: Vec<(u32, u32)>,
 }
 
-fn red_spot(window: Window, off: Frame<'_>, peak: u8) -> Result<RedSpot, String> {
+fn red_spot(window: Window, off: Frame<'_>, peak: u8) -> Result<RedSpot<'_>, String> {
     let mut result = None;
     let mut lit = 0;
     window.visit(
@@ -278,6 +279,7 @@ fn red_spot(window: Window, off: Frame<'_>, peak: u8) -> Result<RedSpot, String>
             }
             result = Some((
                 RedSpot {
+                    image: off.image,
                     center: group.center(),
                     pixels: group.pixels.to_vec(),
                 },
@@ -300,6 +302,43 @@ enum Mask {
     Diffuse(Option<(f64, f64)>),
 }
 
+const BLUE_SUPPORT: u32 = 12;
+
+/// When the dots touch, some of the combined core was already bright.
+/// Only discount unchanged pixels inside the detected red footprint.
+/// A real overlap must add blue light both across that boundary and on
+/// the first pilot itself. Brightening the red dot alone is not enough.
+fn partial_overlap(
+    pixels: &[(u32, u32)],
+    red: &RedSpot<'_>,
+    on: Frame<'_>,
+    peak: u8,
+    gain: impl Fn(u32, u32) -> u8,
+) -> bool {
+    let mut edge = 0;
+    let mut shared = 0;
+    for &(x, y) in pixels {
+        let inside = red.pixels.contains(&(x, y));
+        if gain(x, y) <= peak / 3 {
+            if !inside {
+                return false;
+            }
+            continue;
+        }
+        let [r, g, b] = on.image.get_pixel(x, y).0;
+        let [old_r, _, old_b] = red.image.get_pixel(x, y).0;
+        if b.saturating_sub(r.max(g)) <= b / 8 || b.saturating_sub(old_b) <= peak / 3 {
+            continue;
+        }
+        if !inside {
+            edge += 1;
+        } else if old_r > old_b {
+            shared += 1;
+        }
+    }
+    edge >= BLUE_SUPPORT && shared >= BLUE_SUPPORT / 3
+}
+
 fn blue_center(
     window: Window,
     on: Frame<'_>,
@@ -307,7 +346,7 @@ fn blue_center(
     mask: Mask,
     peak: u8,
     gain: impl Fn(u32, u32) -> u8,
-    red: &RedSpot,
+    red: &RedSpot<'_>,
 ) -> Result<Option<(f64, f64)>, String> {
     const MIN_BLUE_PIXELS: usize = 24;
     let dim = matches!(mask, Mask::Diffuse(_));
@@ -380,9 +419,14 @@ fn blue_center(
             // Reject thin streaks, flat pinprick glints and weak changes.
             // A small core with little intensity variation can also be
             // corroborated by chroma, regardless of the dominant channel.
-            if !group.compact()
-                || ((dim || outside || broad || n < 150) && switched * 5 < n * 4)
-                || (n < 80 && max - min <= max / 20 && distinct * 4 < n)
+            if !group.compact() || (n < 80 && max - min <= max / 20 && distinct * 4 < n) {
+                return Err(NO_BLUE.into());
+            }
+            if switched * 5 < n * 4
+                && (dim
+                    || outside
+                    || broad
+                    || (n < 150 && !partial_overlap(group.pixels, red, on, peak, &gain)))
             {
                 return Err(NO_BLUE.into());
             }
@@ -497,6 +541,57 @@ mod tests {
                 img.put_pixel(i, j, image::Rgb(color));
             }
         }
+    }
+
+    #[test]
+    fn small_partial_overlap_keeps_the_combined_core_center() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1309, 1198, 5, 5, [200, 40, 60]);
+        let mut on = off.clone();
+        // The red-only footprint accounts for all 15 unchanged pixels.
+        // Of the 25 that brighten, 15 extend beyond the first pilot.
+        paint(&mut on, 1306, 1198, 5, 5, [140, 100, 240]);
+        let spot = measure(OFFSET, &off, &on).unwrap();
+        assert_eq!(spot.image_row_px, 1200.);
+        assert_eq!(spot.calibration.table_height_mm, 100.);
+        assert!((spot.image_x_px - 1309.333).abs() < 0.01);
+
+        // Even a single bright pixel outside the first pilot that did
+        // not switch on must not be counted as overlap.
+        let mut glint = off.clone();
+        glint.put_pixel(1306, 1198, image::Rgb([140, 100, 240]));
+        assert_eq!(measure(OFFSET, &glint, &on).unwrap_err(), NO_BLUE);
+
+        // A separate switched spot must still compete with this one.
+        paint(&mut on, 1307, 1230, 6, 6, [30, 50, 240]);
+        assert_eq!(measure(OFFSET, &off, &on).unwrap_err(), AMBIGUOUS);
+    }
+
+    #[test]
+    fn small_overlap_needs_new_light_beyond_the_first_pilot() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1309, 1198, 5, 5, [200, 40, 60]);
+        for color in [[240, 40, 60], [240; 3]] {
+            let mut on = off.clone();
+            paint(&mut on, 1306, 1198, 5, 5, color);
+            assert!(measure(OFFSET, &off, &on).is_err());
+        }
+        // A blue-tinted first pilot expanding in the second exposure
+        // must not be mistaken for two pilots.
+        let mut tinted = off.clone();
+        paint(&mut tinted, 1309, 1198, 5, 5, [40, 60, 190]);
+        let mut brighter = tinted.clone();
+        paint(&mut brighter, 1306, 1198, 5, 5, [140, 100, 240]);
+        assert!(measure(OFFSET, &tinted, &brighter).is_err());
+
+        // A few new pixels at the edge are insufficient even with a color change.
+        let mut on = off.clone();
+        paint(&mut on, 1308, 1198, 4, 5, [140, 100, 240]);
+        assert!(measure(OFFSET, &off, &on).is_err());
+        // A changed cluster beside the red dot alone cannot explain the overlap.
+        let mut on = off.clone();
+        paint(&mut on, 1303, 1198, 6, 5, [140, 100, 240]);
+        assert!(measure(OFFSET, &off, &on).is_err());
     }
 
     #[test]
