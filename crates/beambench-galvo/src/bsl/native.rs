@@ -1926,16 +1926,18 @@ mod usb {
         port: &str,
         index: u8,
         pulses: i32,
+        expected: [u32; 2],
         guard: &crate::bsl::cover::FocusGuard,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<AxisReadback, String> {
         let mut controller = wait_lock()?;
-        lift::step(
+        lift::step_from(
             &mut checked(held(&mut controller, port)?)?,
             index,
             pulses,
             guard,
             cancelled,
+            Some(expected),
         )
         .map_err(|e| e.to_string())
     }

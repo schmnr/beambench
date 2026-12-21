@@ -186,13 +186,14 @@ pub fn step_lift_at(
     port: &str,
     index: u8,
     pulses: i32,
+    expected: [u32; 2],
     guard: &super::cover::FocusGuard,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<AxisReadback, String> {
     if index > 1 || !(1..=6400).contains(&pulses.unsigned_abs()) {
         return Err("Invalid focus lift axis or step size.".into());
     }
-    super::native::step_lift_session(port, index, pulses, guard, cancelled)
+    super::native::step_lift_session(port, index, pulses, expected, guard, cancelled)
 }
 
 /// Move the calibrated lift by `pulses`, in as many steps as that takes.

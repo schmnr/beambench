@@ -2,9 +2,12 @@
 
 ## Unreleased
 
+- G3 autofocus can now bring the focus dot back into the camera's
+  calibrated range in small, verified steps before focusing. It stops if
+  the lift status or dot movement is unexpected.
 - G3 autofocus now searches around the machine's calibrated camera path,
   separates reflections from the focus dots, and checks smaller blue spots
-  on coated materials. Ambiguous and out-of-range readings stop autofocus.
+  on coated materials. Ambiguous readings stop autofocus.
 - Fix G3 autofocus on macOS when low camera brightness hides the red
   spot on blue aluminum. Let the blue spot settle before measuring it.
 - Make skipping controller identification explicit during laser setup.

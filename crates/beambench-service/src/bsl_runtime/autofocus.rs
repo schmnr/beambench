@@ -487,6 +487,7 @@ fn single_controller(
     }
 }
 
+mod approach;
 mod capture;
 #[cfg(target_os = "macos")]
 mod mac_camera;
@@ -683,7 +684,7 @@ impl<'a> Run<'a> {
         background: &mut Option<PilotBackground>,
         trace: &FocusTrace,
         started: Instant,
-    ) -> Result<(bsl_height::spot::FocusSpot, image::RgbImage, [u32; 2]), String> {
+    ) -> Result<(bsl_height::difference::Reading, image::RgbImage, [u32; 2]), String> {
         let axis = usize::from(self.setup.axis);
         self.check()?;
         let start = self.sample_axes()?;
@@ -743,7 +744,7 @@ impl<'a> Run<'a> {
         if start != a || a != b || self.pilot_outputs()? != initial {
             return Err("Machine changed during pilot capture.".into());
         }
-        let spot = bsl_height::difference::measure(table, off, &on)?;
+        let spot = bsl_height::difference::observe(table, off, &on)?;
         Ok((spot, on, a))
     }
 
@@ -1319,47 +1320,10 @@ pub fn autofocus_bsl(
     trace.add(json!({"event":"start","axis":axis,"target_mm":target,
         "reference_row":row,"signed_half_mm_pulses":setup.half_mm,"tolerance_mm":setup.tolerance_mm}));
     let mut last_frame = None;
-    let mut background = None;
-    let measure = || {
-        if paired {
-            let (spot, on, a) =
-                run.pilot_pair(&table, sampled.get(), &mut background, &trace, started)?;
-            let height = spot.calibration.table_height_mm;
-            trace.add(json!({"event":"sample","ms":started.elapsed().as_millis(),"counter":a[axis],"absolute_blue_x":spot.image_x_px,"absolute_blue_row":spot.image_row_px,"height_mm":height,"error_mm":target-height}));
-            sampled.set(Some(a));
-            last_frame = Some(on);
-            return Ok(height);
-        }
-        let (frame, axes, (blue, pair)) = stationary_sample(&table, sampled.get(), || {
-            let (frame, counters) = run.still_frame(PilotFrame::Normal)?;
-            trace.add(json!({"event":"frame","ms":started.elapsed().as_millis(),
-                    "counter":counters[axis]}));
-            Ok((frame, counters))
-        })?;
-        let pair_error = match (compact, pair) {
-            (Some(reference), Some(_)) => Some(
-                reference
-                    .height_error(&table, &frame)?
-                    .ok_or("The focus spots do not match the saved camera reference.")?,
-            ),
-            _ => None,
-        };
-        let height = saved_sample_height(&compact_locked, target, pair_error, || {
-            let row = blue
-                .filter(|_| spot_row.is_some())
-                .ok_or(bsl_height::spot::NO_SPOT)?;
-            bsl_height::lookup_height(&table, row)
-        })?;
-        trace.add(json!({"event":"sample","ms":started.elapsed().as_millis(),
-            "counter":axes[axis],"blue_row":blue,"pair_row":pair.map(|p| p.row_px),
-            "using_pair":compact_locked.get(),"height_mm":height,"error_mm":target-height}));
-        sampled.set(Some(axes));
-        last_frame = Some(frame);
-        Ok(height)
-    };
     let adjust = |delta: f64| {
         run.check()?;
-        if sampled.take() != Some(run.sample_axes()?) {
+        let expected = run.sample_axes()?;
+        if sampled.take() != Some(expected) {
             return Err("The lift changed after the focus measurement.".into());
         }
         let signed = if saved.is_none_or(|c| c.height_increases_up) {
@@ -1370,10 +1334,11 @@ pub fn autofocus_bsl(
         let pulses = lift_pulses(setup.half_mm, signed)?;
         trace.add(json!({"event":"request","ms":started.elapsed().as_millis(),
             "delta_mm":delta,"pulses":pulses}));
-        let confirmed = sdk::step_lift_at(&run.port, setup.axis, pulses, &run.guard, &|| {
-            run.cancelled()
-        })
-        .map_err(|e| format!("Focus lift step ({pulses} pulses): {e}"))?;
+        let confirmed =
+            sdk::step_lift_at(&run.port, setup.axis, pulses, expected, &run.guard, &|| {
+                run.cancelled()
+            })
+            .map_err(|e| format!("Focus lift step ({pulses} pulses): {e}"))?;
         trace.add(
             json!({"event":"confirmation","ms":started.elapsed().as_millis(),
             "counter":confirmed.axes[axis].position_word}),
@@ -1388,15 +1353,62 @@ pub fn autofocus_bsl(
     };
     let max_step_mm = max_lift_step_mm(setup.half_mm);
     let outcome = if paired {
-        crate::focus::converge_mode(
-            true,
+        use bsl_height::difference::Reading;
+        let mut background = None;
+        let read = || {
+            let (reading, on, a) =
+                run.pilot_pair(&table, sampled.get(), &mut background, &trace, started)?;
+            match &reading {
+                Reading::Measured(spot) => {
+                    let height = spot.calibration.table_height_mm;
+                    trace.add(json!({"event":"sample","ms":started.elapsed().as_millis(),"counter":a[axis],"absolute_blue_x":spot.image_x_px,"absolute_blue_row":spot.image_row_px,"height_mm":height,"error_mm":target-height}));
+                }
+                Reading::Outside(p) => {
+                    background = None;
+                    trace.add(json!({"event":"outside","ms":started.elapsed().as_millis(),"counter":a[axis],"absolute_blue_x":p.x,"absolute_blue_row":p.row,"edge_row":p.edge,"direction":p.direction}));
+                }
+            }
+            sampled.set(Some(a));
+            last_frame = Some(on);
+            Ok(reading)
+        };
+        approach::focus(
             setup.tolerance_mm,
             target,
             max_step_mm,
-            measure,
+            saved.is_none(),
+            read,
             adjust,
         )
     } else {
+        let measure = || {
+            let (frame, axes, (blue, pair)) = stationary_sample(&table, sampled.get(), || {
+                let (frame, counters) = run.still_frame(PilotFrame::Normal)?;
+                trace.add(json!({"event":"frame","ms":started.elapsed().as_millis(),
+                    "counter":counters[axis]}));
+                Ok((frame, counters))
+            })?;
+            let pair_error = match (compact, pair) {
+                (Some(reference), Some(_)) => Some(
+                    reference
+                        .height_error(&table, &frame)?
+                        .ok_or("The focus spots do not match the saved camera reference.")?,
+                ),
+                _ => None,
+            };
+            let height = saved_sample_height(&compact_locked, target, pair_error, || {
+                let row = blue
+                    .filter(|_| spot_row.is_some())
+                    .ok_or(bsl_height::spot::NO_SPOT)?;
+                bsl_height::lookup_height(&table, row)
+            })?;
+            trace.add(json!({"event":"sample","ms":started.elapsed().as_millis(),
+            "counter":axes[axis],"blue_row":blue,"pair_row":pair.map(|p| p.row_px),
+            "using_pair":compact_locked.get(),"height_mm":height,"error_mm":target-height}));
+            sampled.set(Some(axes));
+            last_frame = Some(frame);
+            Ok(height)
+        };
         converge(setup.tolerance_mm, target, max_step_mm, measure, adjust)
     };
     if let Err(reason) = &outcome {
@@ -1861,7 +1873,10 @@ pub fn save_bsl_focus(
                 )
                 .map_err(ServiceError::machine)?;
             rest = Some(axes);
-            samples.push((Some(spot.image_row_px), None));
+            samples.push((
+                Some(spot.measured().map_err(ServiceError::machine)?.image_row_px),
+                None,
+            ));
             continue;
         }
         let (frame, axes) = run

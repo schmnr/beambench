@@ -54,14 +54,61 @@ const NO_BLUE: &str =
 const OUT_OF_RANGE: &str =
     "The blue spot is outside the calibrated focus range. Check the lift height.";
 
+/// A spot beyond an endpoint has a direction, never a height.
+#[derive(Debug)]
+pub(crate) enum Reading {
+    Measured(FocusSpot),
+    Outside(Outside),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Outside {
+    pub x: f64,
+    pub row: f64,
+    pub edge: f64,
+    /// Sign of the height change towards the interior of the table.
+    pub direction: f64,
+    /// Local slope for checking motion feedback, not for extrapolating height.
+    pub pixels_per_mm: f64,
+}
+
+impl Reading {
+    pub(crate) fn measured(self) -> Result<FocusSpot, String> {
+        match self {
+            Self::Measured(spot) => Ok(spot),
+            Self::Outside(_) => Err(OUT_OF_RANGE.into()),
+        }
+    }
+}
+
 pub(crate) fn measure(table: &str, off: &RgbImage, on: &RgbImage) -> Result<FocusSpot, String> {
+    observe(table, off, on)?.measured()
+}
+
+pub(crate) fn observe(table: &str, off: &RgbImage, on: &RgbImage) -> Result<Reading, String> {
     if off.dimensions() != (3264, 2448) || on.dimensions() != off.dimensions() {
         return Err("Incompatible pilot frames.".into());
     }
     let points = parse_points(table)?;
     let window = Window::from_track(&points)?;
     let red = red_center(window, off)?;
-    let (x, y) = blue_center(window, off, on, &points)?;
+    let [lo, hi] = inspect_points(&points, None)?.image_row_range_px;
+    let bright = blue_center(window, off, on, &points, Mask::Bright)?;
+    let (x, y) = if let Some((x, y)) = bright {
+        // At the ends, don't let a bright reflection hide a second, dimmer
+        // switched spot. The two masks may see different parts of one core.
+        if (!(lo..=hi).contains(&red.1) || !(lo..=hi).contains(&y))
+            && blue_center(window, off, on, &points, Mask::Blue(bright))?.is_some()
+        {
+            return Err(AMBIGUOUS.into());
+        }
+        (x, y)
+    } else {
+        // A diffuse spot can guide recovery, never supply a precision height.
+        blue_center(window, off, on, &points, Mask::Blue(None))?
+            .filter(|(_, y)| !(lo..=hi).contains(y))
+            .ok_or(NO_BLUE)?
+    };
     // Separation is useful for diagnosing overlap but has no height calibration.
     tracing::debug!(
         red_x = red.0,
@@ -70,17 +117,40 @@ pub(crate) fn measure(table: &str, off: &RgbImage, on: &RgbImage) -> Result<Focu
         blue_y = y,
         "G3 focus pilots"
     );
-    let calibration = inspect_points(&points, Some(y))?
+    let edge = y.clamp(lo, hi);
+    let calibration = inspect_points(&points, Some(edge))?
         .row_lookup
         .ok_or(OUT_OF_RANGE)?;
     if (calibration.reference_x_px - x).abs() > 16. {
         return Err("Absolute blue spot is outside the calibration path.".into());
     }
-    Ok(FocusSpot {
+    if y != edge {
+        // Both spots must corroborate the same end of the track. Reject
+        // distant glints even within the padded red search area.
+        if (red.1 - y) * (y - edge).signum() < 5. || (y - edge).abs() > (hi - lo) / 8. {
+            return Err(OUT_OF_RANGE.into());
+        }
+        let n = points.len();
+        let k = (n - 1).min(3);
+        let inner = if points[0][1] == edge {
+            points[k]
+        } else {
+            points[n - 1 - k]
+        };
+        let dh = inner[2] - calibration.table_height_mm;
+        return Ok(Reading::Outside(Outside {
+            x,
+            row: y,
+            edge,
+            direction: dh.signum(),
+            pixels_per_mm: ((inner[1] - edge) / dh).abs(),
+        }));
+    }
+    Ok(Reading::Measured(FocusSpot {
         image_x_px: x,
         image_row_px: y,
         calibration,
-    })
+    }))
 }
 
 fn red_center(window: Window, off: &RgbImage) -> Result<(f64, f64), String> {
@@ -132,18 +202,33 @@ fn red_center(window: Window, off: &RgbImage) -> Result<(f64, f64), String> {
         })
 }
 
+#[derive(Clone, Copy)]
+enum Mask {
+    Bright,
+    /// Lower threshold. An existing bright core can have a broad blue halo.
+    Blue(Option<(f64, f64)>),
+}
+
 fn blue_center(
     window: Window,
     off: &RgbImage,
     on: &RgbImage,
     points: &[[f64; 3]],
-) -> Result<(f64, f64), String> {
+    mask: Mask,
+) -> Result<Option<(f64, f64)>, String> {
+    let dim = matches!(mask, Mask::Blue(_));
     let [lo, hi] = inspect_points(points, None)?.image_row_range_px;
     let mut result = None;
     window.visit(
         |x, y| {
-            let [r, _, b] = on.get_pixel(x, y).0;
-            b > 200 && b >= r
+            let [r, g, b] = on.get_pixel(x, y).0;
+            if dim {
+                // Short exposures can leave only a diffuse blue spot at
+                // the ends. Never mix this mask into a bright centroid.
+                b > 120 && b.saturating_sub(r.max(g)) > 55
+            } else {
+                b > 200 && b >= r
+            }
         },
         |group| {
             let n = group.pixels.len();
@@ -163,7 +248,7 @@ fn blue_center(
                 sy += u64::from(y) * u64::from(b);
                 weight += u64::from(b);
             }
-            if switched * 2 < n {
+            if switched * 2 < n || (dim && n < 64) {
                 return Ok(());
             }
             let x = sx as f64 / weight as f64;
@@ -176,25 +261,31 @@ fn blue_center(
             if (reference.reference_x_px - x).abs() > 80. {
                 return Ok(());
             }
-            if !(lo..=hi).contains(&y) {
-                return Err(OUT_OF_RANGE.into());
+            if let Mask::Blue(Some((cx, cy))) = mask
+                && !group.clipped
+                && group.span() <= 72
+                && (cx - x).hypot(cy - y) <= 8.
+            {
+                return Ok(());
             }
             if result.is_some() {
                 return Err(AMBIGUOUS.into());
             }
-            if group.clipped || group.span() > 40 || !(24..=1200).contains(&n) {
+            let outside = !(lo..=hi).contains(&y);
+            let broad = group.span() > 40 || n > 1200;
+            if group.clipped || group.span() > 48 || !(24..=1800).contains(&n) {
                 return Err(NO_BLUE.into());
             }
-            // Small spots need strong evidence of the pilot switching, blue
-            // contrast and a filled core. Reject thin streaks and white glints.
-            if n < 150 && (switched * 5 < n * 4 || blue * 4 < n || !group.compact()) {
+            if (dim || outside || broad || n < 150)
+                && (switched * 5 < n * 4 || blue * 4 < n || !group.compact())
+            {
                 return Err(NO_BLUE.into());
             }
             result = Some((x, y));
             Ok(())
         },
     )?;
-    result.ok_or_else(|| NO_BLUE.into())
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -358,5 +449,67 @@ mod tests {
         paint(&mut on, 1306, 1198, 8, 5, [0, 0, 255]);
         paint(&mut off, 1306, 1198, 3, 5, [0, 0, 255]);
         assert!(measure(OFFSET, &off, &on).is_err());
+    }
+    #[test]
+    fn outside_dots_report_direction_from_either_table_order_without_a_height() {
+        let reverse = "[HCALIB]\nPointCount=2\nPoint0=1320,900,200\nPoint1=1300,1500,0";
+        let inverted = "[HCALIB]\nPointCount=2\nPoint0=1320,900,0\nPoint1=1300,1500,200";
+        for (x, y, red_y, sign) in [(1320, 896, 820, -1.), (1300, 1530, 1600, 1.)] {
+            let mut off = RgbImage::new(3264, 2448);
+            paint(&mut off, 1250, red_y, 8, 8, [235, 0, 0]);
+            for (size, b) in [(12, 250), (40, 245), (12, 165)] {
+                let mut on = off.clone();
+                paint(&mut on, x - size / 2, y - size / 2, size, size, [0, 30, b]);
+                for (table, expected) in [(OFFSET, sign), (reverse, sign), (inverted, -sign)] {
+                    let Reading::Outside(p) = observe(table, &off, &on).unwrap() else {
+                        panic!("unmeasured row was assigned a height")
+                    };
+                    assert_eq!(p.direction, expected);
+                    assert_eq!(p.pixels_per_mm, 3.);
+                }
+                assert_eq!(measure(OFFSET, &off, &on).unwrap_err(), OUT_OF_RANGE);
+            }
+        }
+    }
+
+    #[test]
+    fn outside_motion_needs_unique_compact_switched_blue_and_matching_red() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1170, 1600, 8, 8, [235, 0, 0]);
+        for (x, y, w, h, rgb) in [
+            (1300, 1530, 20, 3, [0, 0, 255]),
+            (1300, 1530, 8, 8, [250; 3]),
+            (1300, 1530, 60, 60, [0, 0, 255]),
+            (1340, 1530, 12, 12, [0, 0, 255]),
+            (1300, 1580, 12, 12, [0, 0, 255]),
+            (1320, 875, 12, 12, [0, 0, 255]),
+            (1300, 1460, 12, 12, [0, 0, 165]),
+        ] {
+            let mut on = off.clone();
+            paint(&mut on, x, y, w, h, rgb);
+            assert!(observe(OFFSET, &off, &on).is_err());
+        }
+        let mut on = off.clone();
+        paint(&mut on, 1300, 1530, 8, 8, [0, 0, 255]);
+        assert!(observe(OFFSET, &on, &on).is_err());
+        paint(&mut on, 1300, 1510, 8, 8, [0, 0, 150]);
+        assert_eq!(observe(OFFSET, &off, &on).unwrap_err(), AMBIGUOUS);
+        paint(&mut on, 1300, 1510, 8, 8, [0, 0, 255]);
+        assert_eq!(observe(OFFSET, &off, &on).unwrap_err(), AMBIGUOUS);
+    }
+
+    #[test]
+    fn broad_halo_around_a_bright_core_is_not_another_candidate() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1170, 1600, 8, 8, [235, 0, 0]);
+        let mut on = off.clone();
+        paint(&mut on, 1273, 1503, 54, 54, [0, 10, 155]);
+        paint(&mut on, 1280, 1510, 40, 40, [0, 10, 255]);
+        assert!(matches!(
+            observe(OFFSET, &off, &on),
+            Ok(Reading::Outside(_))
+        ));
+        paint(&mut on, 1300, 1480, 9, 9, [0, 10, 155]);
+        assert_eq!(observe(OFFSET, &off, &on).unwrap_err(), AMBIGUOUS);
     }
 }

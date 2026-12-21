@@ -78,6 +78,11 @@ impl AxisReply {
     /// Whether the lift is at rest. A state that was never compared with the
     /// library is reported, not guessed.
     fn lift_stopped(self) -> Result<bool, String> {
+        // Observed on a G3 at the bottom of travel. The bit has not been
+        // verified as a directional limit, so do not authorize either direction.
+        if self.flags == (0x42, 0x02) {
+            return Err("The lift may be at its lower limit. Check its position before retrying (0x42, 0x02).".into());
+        }
         if (self.flags.0 & !LIFT_MOVING, self.flags.1) != KNOWN_FLAGS {
             return Err(format!(
                 "The focus lift reported a state Beam Bench does not know yet ({:#04x}, {:#04x}).",
@@ -249,7 +254,7 @@ pub(super) fn jog(
     unreachable!("A validated manual move has at least one step")
 }
 
-fn step_from(
+pub(super) fn step_from(
     controller: &mut impl LiftController,
     index: u8,
     pulses: i32,
@@ -750,6 +755,26 @@ mod tests {
         assert!(error.to_string().contains("does not know yet"), "{error}");
         assert!(board.log.is_empty());
         assert!(read(&mut board, Some(1)).is_err());
+    }
+
+    #[test]
+    fn possible_lower_limit_never_authorizes_an_automatic_step() {
+        for pulses in [-640, 640] {
+            let mut board = Board::new();
+            board.flags = Some((0x42, 0x02));
+            let start = board.positions;
+            let err = step_from(
+                &mut board,
+                1,
+                pulses,
+                &FocusGuard::from(&cover()),
+                &|| false,
+                Some(start),
+            )
+            .unwrap_err();
+            assert!(err.to_string().contains("lower limit"));
+            assert!(board.log.is_empty());
+        }
     }
 
     #[test]
