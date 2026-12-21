@@ -43,7 +43,7 @@ function macSerialSuffix(portName: string, prefix: '/dev/cu.' | '/dev/tty.'): st
   return portName.startsWith(prefix) ? portName.slice(prefix.length) : null;
 }
 
-function hasCuTwin(port: PortInfo, ports: PortInfo[]): boolean {
+export function hasCuTwin(port: Pick<PortInfo, 'port_name'>, ports: readonly Pick<PortInfo, 'port_name'>[]): boolean {
   const ttySuffix = macSerialSuffix(port.port_name, '/dev/tty.');
   if (!ttySuffix) return false;
   return ports.some((candidate) => macSerialSuffix(candidate.port_name, '/dev/cu.') === ttySuffix);

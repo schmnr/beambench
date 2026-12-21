@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Make skipping controller identification explicit during laser setup.
+  When macOS lists two names for a single port, preselect its callout
+  port. Beam Bench still waits for you to choose **Ask the laser**.
+
 ## 0.2.61
 
 - Read G3 autofocus parameters automatically on connection. Retry from

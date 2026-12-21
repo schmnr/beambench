@@ -3,12 +3,13 @@ import type { SetupHandler } from '../../machine/PresetMatches';
 import { canProbeSerial, matchesLaserPort, type ResumeMatch } from '../../../services/onboardingNews';
 import { simulationController } from '../../../services/onboardingSimulation';
 import { canDraft } from './DraftStep';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Select } from '../../shared/Select';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../shared/Button';
 import { DIALOG_TONE, DialogNotice } from '../../shared/DialogPrimitives';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
+import { hasCuTwin } from '../../../utils/serialPorts';
 import {
   controllerSetup,
   cameraDeviceItemKey,
@@ -98,6 +99,7 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
 
   const probedPort = useOnboardingStore((s) => s.probedPort);
   const [selectedPort, setSelectedPort] = useState(probedPort ?? '');
+  const probeHint = useId();
   if (!triage) return null;
 
   const target = controllerSetup(triage, probedPort);
@@ -106,8 +108,11 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
   const ports = resumeLaser && match === 'pending'
     ? triage.diff.serial_ports.filter((port) => matchesLaserPort(resumeLaser, port))
     : triage.diff.serial_ports;
-  const portName = ports.length === 1 ? ports[0].port_name
-    : ports.find((port) => port.port_name === selectedPort)?.port_name;
+  // macOS can list two paths for one port. Prefer the callout path, but
+  // keep both selectable. Matching USB IDs alone cannot identify a laser.
+  const distinctPorts = ports.filter(port => !hasCuTwin(port, ports));
+  const portName = ports.find(port => port.port_name === selectedPort)?.port_name
+    ?? (distinctPorts.length === 1 ? distinctPorts[0].port_name : undefined);
   const unavailable = triage.summary_code === 'onboarding.triage.serial_unavailable';
   const probe = canProbeSerial(triage) && match !== 'mismatch';
 
@@ -240,27 +245,30 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
               {t('errors.serial_port_unavailable', { port: probedPort })}
             </p>
           )}
-          <p className="text-label text-bb-text">
-            {t('dialog.onboarding.found_serial_probe_prompt')}
+          <p id={probeHint} className="text-label text-bb-text">
+            {t(portName ? 'dialog.onboarding.found_serial_probe_prompt' : 'dialog.onboarding.choose_laser_port')}
           </p>
-          {ports.length > 1 && (
-            <Select
-              label={t('dialog.device_settings.select_port')}
-              testId="onboarding-port"
-              disabled={busy}
-              value={selectedPort}
-              onChange={setSelectedPort}
-              options={[
-                { value: '', label: t('dialog.device_settings.select_port'), disabled: true },
-                ...ports.map(({ port_name }) => ({ value: port_name, label: port_name })),
-              ]}
-            />
-          )}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {ports.length > 1 && (
+              <Select
+                label={t('dialog.device_settings.select_port')}
+                testId="onboarding-port"
+                describedBy={probeHint}
+                hideLabel
+                disabled={busy}
+                value={portName ?? ''}
+                onChange={setSelectedPort}
+                options={[
+                  { value: '', label: t('dialog.device_settings.select_port'), disabled: true },
+                  ...ports.map(({ port_name }) => ({ value: port_name, label: port_name })),
+                ]}
+              />
+            )}
             <Button
               tone="primary"
               disabled={busy || !portName}
               busy={probing}
+              aria-describedby={probeHint}
               onClick={() => portName && void runSafeProbe(portName)}
               data-testid="onboarding-ask-laser-btn"
             >
@@ -268,12 +276,13 @@ export function FoundStep({ resumeLaser, match, onSetupKnownController, setup }:
             </Button>
             {!resumeLaser && (
               <Button
-                tone="default"
+                tone={unavailable ? 'default' : 'quiet'}
+                wrap
                 disabled={busy}
                 onClick={() => goToStep('dossier')}
                 data-testid="onboarding-skip-probe-btn"
               >
-                {t('dialog.onboarding.continue_to_dossier')}
+                {t(unavailable ? 'dialog.onboarding.continue_to_dossier' : 'dialog.onboarding.skip_identification')}
               </Button>
             )}
           </div>

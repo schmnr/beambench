@@ -743,7 +743,7 @@ describe('Laser setup wizard parity', () => {
         expect(box).toHaveAccessibleName(`${label} ${detail}`);
       }
       expect(screen.getByRole('alert')).toHaveTextContent('A USB-to-serial chip appeared, but no serial port is ready. You may need its USB driver.');
-      expect(screen.getByText('Beam Bench can ask this laser what it is. This only reads. It does not move the laser or fire the beam.')).toBeInTheDocument();
+      expect(screen.getByTestId('onboarding-port')).toHaveAccessibleDescription('Choose your laser’s port to identify its controller.');
       expect(optionLabels('Select a port')).toEqual(['Select a port', 'COM3', 'COM7']);
       expect(optionValues('Select a port')).toEqual(['', 'COM3', 'COM7']);
       const ask = screen.getByTestId('onboarding-ask-laser-btn');
@@ -752,7 +752,8 @@ describe('Laser setup wizard parity', () => {
       fireEvent.click(screen.getByRole('combobox', { name: 'Select a port' }));
       fireEvent.click(screen.getByRole('option', { name: 'COM7' }));
       expect(ask).toBeEnabled();
-      expect(screen.getByTestId('onboarding-skip-probe-btn')).toHaveAccessibleName('Continue');
+      expect(ask).toHaveAccessibleDescription('This read-only check helps identify the controller. It won’t move or fire the laser.');
+      expect(screen.getByTestId('onboarding-skip-probe-btn')).toHaveAccessibleName('Skip identification');
       fireEvent.click(ask);
       await screen.findByTestId('onboarding-rescan-btn');
       expect(onboardingService.runSafeProbe).toHaveBeenCalledExactlyOnceWith('COM7');

@@ -13,6 +13,7 @@ import { onboardingService } from '../../../services/onboardingService';
 import { feedbackService } from '../../../services/feedbackService';
 import { useOnboardingStore } from '../../../stores/onboardingStore';
 import { useRemoteHostStore } from '../../../stores/remoteHostStore';
+import { chooseOption, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 import type { LaserFingerprint, OnboardingDossierInput, OnboardingTriageResult } from '../../../types/onboarding';
 
 vi.mock('../../../services/onboardingService', () => ({
@@ -258,7 +259,8 @@ describe('LaserOnboardingDialog', () => {
     const diff = { ...serialDiffTriage.diff, serial_ports: [{ port_name: 'COM1' }, { port_name: 'COM5' }] };
     useOnboardingStore.setState({ step: 'found', triage: { ...serialDiffTriage, diff }, rawDiff: diff });
     render(<LaserOnboardingDialog onClose={vi.fn()} onSetupKnownController={setup} />);
-    fireEvent.click(screen.getByTestId('onboarding-skip-probe-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip identification' }));
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
     const presets = [5, 10, 20, 40].map(watts => ({
       id: `longer_ray5_${watts}w`, name: `Longer RAY5 ${watts}W`,
     }));
@@ -445,6 +447,7 @@ describe('LaserOnboardingDialog', () => {
     fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
     expect((await screen.findByRole('alert')).textContent).toContain('Could not open COM5');
     expect(screen.queryByTestId('onboarding-probe-summary')).toBeNull();
+    expect(screen.getByTestId('onboarding-skip-probe-btn').textContent).toBe('Continue');
     fireEvent.click(screen.getByTestId('onboarding-ask-laser-btn'));
     await screen.findByTestId('onboarding-setup-known-btn');
     expect(onboardingService.runSafeProbe).toHaveBeenCalledTimes(2);
@@ -681,6 +684,32 @@ describe('LaserOnboardingDialog', () => {
     expect(useOnboardingStore.getState().step).toBe('found');
     await act(async () => finish(emptyTriage));
     expect(screen.queryByTestId('onboarding-ask-laser-btn')).toBeNull();
+  });
+
+  it.each([false, true])('prefers a matching macOS callout path and waits for consent (override %s)', async override => {
+    const callout = '/dev/cu.usbserial-110';
+    const dialin = '/dev/tty.usbserial-110';
+    const serial_ports = [dialin, callout].map(port_name => ({ ...serialDiffTriage.diff.serial_ports[0], port_name }));
+    const diff = { ...serialDiffTriage.diff, serial_ports };
+    useOnboardingStore.setState({ step: 'found', triage: { ...serialDiffTriage, diff }, rawDiff: diff });
+    vi.mocked(onboardingService.runSafeProbe).mockResolvedValueOnce(emptyTriage);
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(selectedOptionLabel('Select a port')).toBe(callout);
+    if (override) await chooseOption('Select a port', dialin);
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the laser' }));
+    await screen.findByTestId('onboarding-rescan-btn');
+    expect(onboardingService.runSafeProbe).toHaveBeenCalledExactlyOnceWith(override ? dialin : callout);
+  });
+
+  it('does not guess between distinct macOS ports with identical USB IDs', () => {
+    const serial_ports = ['/dev/cu.usbserial-1', '/dev/tty.usbserial-1', '/dev/cu.usbserial-2']
+      .map(port_name => ({ ...serialDiffTriage.diff.serial_ports[0], port_name }));
+    const diff = { ...serialDiffTriage.diff, serial_ports };
+    useOnboardingStore.setState({ step: 'found', triage: { ...serialDiffTriage, diff }, rawDiff: diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    expect(selectedOptionLabel('Select a port')).toBe('Select a port');
+    expect((screen.getByTestId('onboarding-ask-laser-btn') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('requires an explicit port choice for multiple serial endpoints', async () => {
