@@ -75,6 +75,45 @@ pub fn to_engraving_gray16(img: &DynamicImage) -> ImageBuffer<Luma<u16>, Vec<u16
     })
 }
 
+/// Split a decoded image into its uncomposited grayscale luminance and an
+/// optional alpha mask when any pixel is not fully opaque. Keeping alpha
+/// separate lets tone adjustments and inversion run on the artwork alone
+/// before compositing transparent areas onto white (no engraving).
+pub fn split_engraving_gray_alpha(img: &DynamicImage) -> (GrayImage, Option<GrayImage>) {
+    if !img.color().has_alpha() {
+        return (img.to_luma8(), None);
+    }
+    let luma_alpha = img.to_luma_alpha8();
+    let has_transparency = luma_alpha.pixels().any(|p| p.0[1] < 255);
+    let (width, height) = luma_alpha.dimensions();
+    if !has_transparency {
+        let gray = GrayImage::from_fn(width, height, |x, y| {
+            Luma([luma_alpha.get_pixel(x, y).0[0]])
+        });
+        return (gray, None);
+    }
+    let gray = GrayImage::from_fn(width, height, |x, y| {
+        Luma([luma_alpha.get_pixel(x, y).0[0]])
+    });
+    let alpha = GrayImage::from_fn(width, height, |x, y| {
+        Luma([luma_alpha.get_pixel(x, y).0[1]])
+    });
+    (gray, Some(alpha))
+}
+
+/// Decode image bytes into uncomposited grayscale luminance and an optional
+/// alpha mask (present only when at least one pixel has alpha < 255).
+pub fn decode_image_with_alpha(
+    bytes: &[u8],
+) -> Result<(GrayImage, Option<GrayImage>), RasterError> {
+    let img = decode_image_oriented(bytes)?;
+    let (gray, alpha) = split_engraving_gray_alpha(&img);
+    if gray.width() == 0 || gray.height() == 0 {
+        return Err(RasterError::EmptyImage);
+    }
+    Ok((gray, alpha))
+}
+
 pub fn decode_image(bytes: &[u8]) -> Result<GrayImage, RasterError> {
     let img = decode_image_oriented(bytes)?;
 

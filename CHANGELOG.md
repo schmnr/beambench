@@ -9,6 +9,10 @@
 - Move the optional driver recording offer to Connection Diagnostics and
   wrap long recording options. Run still shows active recordings and reviews.
 
+- Show Adjust Image tone adjustments and layer Negative Image on the
+  workspace canvas, keep transparent PNG backgrounds unburned when
+  inverted or darkened, and rename the preview-only Invert Display toggle
+  to Dark material preview.
 - Show camera live view in the latest capture preview slot instead of
   rendering both previews at the same time.
 - Return BSL galvo mirrors to the center of the field when framing stops,

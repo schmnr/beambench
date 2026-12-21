@@ -2,13 +2,13 @@
 
 use crate::{
     adjust::apply_adjustments,
-    decode::decode_image,
+    decode::{decode_image, decode_image_with_alpha, split_engraving_gray_alpha},
     dither::{
         apply_threshold, atkinson, floyd_steinberg, halftone_dither, jarvis, newsprint_dither,
         ordered_dither, sierra, sketch_dither, stucki,
     },
     error::RasterError,
-    transform::scale_to_target,
+    transform::{scale_to_target, scale_to_target_with_alpha},
     types::{ProcessedRaster, RasterPixelFormat, RasterProcessingParams},
 };
 use beambench_common::RasterMode;
@@ -143,22 +143,31 @@ fn process_raster_inner(
         .as_deref()
         .and_then(|k| scaled_cache.and_then(|c| c.get(k)));
 
-    let scaled = if let Some(arc) = cached_scaled {
-        arc.image.clone()
+    let (scaled, scaled_alpha) = if let Some(arc) = cached_scaled {
+        (arc.image.clone(), arc.alpha.clone())
     } else {
-        // Decode image (with saturation pre-processing if needed)
-        let img = if (params.adjustments.saturation - 1.0).abs() > f64::EPSILON {
+        // Decode image (with saturation pre-processing if needed), keeping any
+        // alpha channel separate so tone adjustments and invert never darken or
+        // burn transparent background pixels.
+        let (img, alpha) = if (params.adjustments.saturation - 1.0).abs() > f64::EPSILON {
             use crate::adjust::saturation_adjust;
             use crate::decode::decode_image_rgba;
             let rgba = decode_image_rgba(&params.source_bytes)?;
             let saturated = saturation_adjust(&rgba, params.adjustments.saturation);
-            crate::decode::to_engraving_gray(&image::DynamicImage::ImageRgba8(saturated))
+            split_engraving_gray_alpha(&image::DynamicImage::ImageRgba8(saturated))
         } else {
-            decode_image(&params.source_bytes)?
+            decode_image_with_alpha(&params.source_bytes)?
         };
 
         // Scale to target dimensions
-        let result = scale_to_target(&img, target_w_px, target_h_px);
+        let (result, result_alpha) = match alpha {
+            Some(alpha) => {
+                let (scaled_img, scaled_a) =
+                    scale_to_target_with_alpha(&img, &alpha, target_w_px, target_h_px);
+                (scaled_img, Some(scaled_a))
+            }
+            None => (scale_to_target(&img, target_w_px, target_h_px), None),
+        };
 
         // Cache for future slider drags
         if let (Some(cache), Some(key)) = (scaled_cache, scaled_key.as_deref()) {
@@ -166,13 +175,14 @@ fn process_raster_inner(
                 key.to_string(),
                 std::sync::Arc::new(crate::cache::ScaledImage {
                     image: result.clone(),
+                    alpha: result_alpha.clone(),
                     target_w: target_w_px,
                     target_h: target_h_px,
                 }),
             );
         }
 
-        result
+        (result, result_alpha)
     };
 
     // 5. Apply adjustments
@@ -201,6 +211,17 @@ fn process_raster_inner(
     if params.invert {
         for pixel in adjusted.as_mut() {
             *pixel = 255 - *pixel;
+        }
+    }
+
+    // 5d. Composite onto white (no engraving) using the preserved alpha mask
+    // so transparent pixels never burn after inversion or tone adjustments,
+    // and feathered edges fade cleanly into unburned material.
+    if let Some(alpha) = &scaled_alpha {
+        for (pixel, &a) in adjusted.as_mut().iter_mut().zip(alpha.as_raw().iter()) {
+            let luma = u16::from(*pixel);
+            let alpha = u16::from(a);
+            *pixel = ((luma * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
         }
     }
 
@@ -1150,5 +1171,97 @@ mod tests {
 
         let result = process_raster(params).unwrap();
         assert_eq!(result.format, RasterPixelFormat::Binary);
+    }
+
+    #[test]
+    fn transparent_background_stays_unburned_when_inverted_or_darkened() {
+        // 4x1 RGBA PNG:
+        // x=0: transparent black (removed background)
+        // x=1: transparent white (removed background)
+        // x=2: opaque white (bright subject pixel — burns on dark slate when inverted)
+        // x=3: half-transparent white (feathered bright edge)
+        let rgba = image::RgbaImage::from_fn(4, 1, |x, _| match x {
+            0 => image::Rgba([0, 0, 0, 0]),
+            1 => image::Rgba([255, 255, 255, 0]),
+            2 => image::Rgba([255, 255, 255, 255]),
+            _ => image::Rgba([255, 255, 255, 128]),
+        });
+        let mut bytes = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut bytes)
+            .write_image(rgba.as_raw(), 4, 1, image::ExtendedColorType::Rgba8)
+            .unwrap();
+
+        // Object-level invert (Adjust Image -> Invert)
+        let mut adj = RasterAdjustments::default();
+        adj.invert = true;
+        let result = process_raster(RasterProcessingParams {
+            source_bytes: bytes.clone(),
+            bounds_mm: (25.4, 25.4 / 4.0),
+            dpi: 4,
+            mode: RasterMode::Grayscale,
+            adjustments: adj,
+            pass_through: false,
+            halftone_cells_per_inch: 10,
+            halftone_angle_deg: 0.0,
+            newsprint_angle_deg: 45.0,
+            newsprint_frequency: 10.0,
+            invert: false,
+        })
+        .unwrap();
+        assert_eq!(result.data[0], 255, "transparent black stays no-burn");
+        assert_eq!(result.data[1], 255, "transparent white stays no-burn");
+        assert_eq!(result.data[2], 0, "opaque white inverts to full burn");
+        assert!(
+            (126..=129).contains(&result.data[3]),
+            "feathered bright edge blends halfway toward no-burn, got {}",
+            result.data[3]
+        );
+
+        // Layer-level Negative Image (params.invert = true)
+        let negative = process_raster(RasterProcessingParams {
+            source_bytes: bytes.clone(),
+            bounds_mm: (25.4, 25.4 / 4.0),
+            dpi: 4,
+            mode: RasterMode::Grayscale,
+            adjustments: RasterAdjustments::default(),
+            pass_through: false,
+            halftone_cells_per_inch: 10,
+            halftone_angle_deg: 0.0,
+            newsprint_angle_deg: 45.0,
+            newsprint_frequency: 10.0,
+            invert: true,
+        })
+        .unwrap();
+        assert_eq!(negative.data, result.data);
+
+        // Lowered brightness must not darken transparent pixels either
+        let mut dark = RasterAdjustments::default();
+        dark.brightness = -0.5;
+        let darkened = process_raster(RasterProcessingParams {
+            source_bytes: bytes,
+            bounds_mm: (25.4, 25.4 / 4.0),
+            dpi: 4,
+            mode: RasterMode::Grayscale,
+            adjustments: dark,
+            pass_through: false,
+            halftone_cells_per_inch: 10,
+            halftone_angle_deg: 0.0,
+            newsprint_angle_deg: 45.0,
+            newsprint_frequency: 10.0,
+            invert: false,
+        })
+        .unwrap();
+        assert_eq!(
+            darkened.data[0], 255,
+            "transparent stays white when darkened"
+        );
+        assert_eq!(
+            darkened.data[1], 255,
+            "transparent stays white when darkened"
+        );
+        assert!(
+            darkened.data[2] < 140,
+            "opaque white darkens with brightness=-0.5"
+        );
     }
 }

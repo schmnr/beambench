@@ -344,7 +344,7 @@ describe('Adjust image parity', () => {
     for (const name of ['Close', 'Cancel', 'OK', 'Reset All', 'Save', 'Delete', 'Zoom Out', 'Zoom In', 'Fit', 'Processed 1:1', 'Auto']) {
       expect(screen.getByRole('button', { name }), name).toBeInTheDocument();
     }
-    for (const name of ['Invert Display', 'Invert', 'Edge Enhance', 'Negative Image']) {
+    for (const name of ['Dark material preview', 'Invert', 'Edge Enhance', 'Negative Image']) {
       expect(screen.getByRole('checkbox', { name }), name).toBeInTheDocument();
     }
     for (const name of ['Contrast', 'Brightness', 'Gamma', 'Threshold', 'Saturation', 'Sharpen', 'Enhance Radius', 'Enhance Amount', 'Enhance Denoise']) {
@@ -781,7 +781,7 @@ describe('Adjust image parity', () => {
     expect(fit).toHaveAttribute('aria-pressed', 'false');
     vi.unstubAllGlobals();
 
-    const invertDisplay = screen.getByRole('checkbox', { name: 'Invert Display' });
+    const invertDisplay = screen.getByRole('checkbox', { name: 'Dark material preview' });
     expect(invertDisplay).not.toBeChecked();
     fireEvent.click(invertDisplay);
     expect(screen.getByAltText('Processed').style.filter).toBe('invert(1)');

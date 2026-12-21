@@ -1024,6 +1024,7 @@ export class CanvasRenderer {
         this.imageCache,
         this.imageErrorCache,
         this.buildRasterMaskRenderContext(obj, allObjects, vp),
+        layer.entries[0]?.raster_settings,
       );
       if (isToolLayer) {
         ctx.restore();
@@ -1138,6 +1139,9 @@ export class CanvasRenderer {
         layer.is_tool_layer === true ? 1 : 0,
         layer.fill_opacity ?? 1,
         layer.entries.map((entry) => entry.operation).join(','),
+        layer.entries[0]?.raster_settings?.invert ? 1 : 0,
+        layer.entries[0]?.raster_settings?.pass_through ? 1 : 0,
+        layer.entries[0]?.raster_settings?.mode === 'depth_map' ? 1 : 0,
       ].join(':'))
       .join('|');
     const isolationObject = params.selectionIsolationObjectId

@@ -138,6 +138,7 @@ impl RasterCache {
 /// when brightness/contrast/gamma sliders move.
 pub struct ScaledImage {
     pub image: image::GrayImage,
+    pub alpha: Option<image::GrayImage>,
     pub target_w: u32,
     pub target_h: u32,
 }
@@ -164,7 +165,11 @@ impl ScaledImageCache {
     }
 
     pub fn insert(&self, key: String, value: Arc<ScaledImage>) {
-        let bytes = value.image.as_raw().capacity();
+        let bytes = value.image.as_raw().capacity()
+            + value
+                .alpha
+                .as_ref()
+                .map_or(0, |alpha| alpha.as_raw().capacity());
         self.inner.lock().unwrap().insert(key, value, bytes);
     }
 
@@ -228,6 +233,7 @@ mod tests {
                 key.into(),
                 Arc::new(ScaledImage {
                     image: image::GrayImage::new(10, 10),
+                    alpha: None,
                     target_w: 10,
                     target_h: 10,
                 }),

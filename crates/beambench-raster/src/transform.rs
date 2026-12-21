@@ -19,6 +19,38 @@ pub fn scale_to_target(img: &GrayImage, target_w: u32, target_h: u32) -> GrayIma
     imageops::resize(img, target_w, target_h, imageops::FilterType::Lanczos3)
 }
 
+/// Scale a grayscale image together with its alpha mask using premultiplied
+/// luminance so transparent edges do not bleed background color into artwork.
+pub fn scale_to_target_with_alpha(
+    img: &GrayImage,
+    alpha: &GrayImage,
+    target_w: u32,
+    target_h: u32,
+) -> (GrayImage, GrayImage) {
+    if target_w == 0 || target_h == 0 || (img.width() == target_w && img.height() == target_h) {
+        return (img.clone(), alpha.clone());
+    }
+    let (w, h) = img.dimensions();
+    let premul = GrayImage::from_fn(w, h, |x, y| {
+        let luma = u16::from(img.get_pixel(x, y)[0]);
+        let a = u16::from(alpha.get_pixel(x, y)[0]);
+        image::Luma([((luma * a + 127) / 255) as u8])
+    });
+    let scaled_premul =
+        imageops::resize(&premul, target_w, target_h, imageops::FilterType::Lanczos3);
+    let scaled_alpha = imageops::resize(alpha, target_w, target_h, imageops::FilterType::Lanczos3);
+    let scaled_gray = GrayImage::from_fn(target_w, target_h, |x, y| {
+        let a = u32::from(scaled_alpha.get_pixel(x, y)[0]);
+        if a == 0 {
+            image::Luma([0])
+        } else {
+            let p = u32::from(scaled_premul.get_pixel(x, y)[0]).min(a);
+            image::Luma([((p * 255 + a / 2) / a).min(255) as u8])
+        }
+    });
+    (scaled_gray, scaled_alpha)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

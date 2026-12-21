@@ -1,4 +1,4 @@
-import type { ProjectObject, Layer, Transform2D } from '../types/project';
+import type { ProjectObject, Layer, RasterAdjustments, RasterSettings, Transform2D } from '../types/project';
 import type { EditablePath } from '../types/vector';
 import type { ViewportParams } from './ViewportTransform';
 import type { CanvasTheme } from './constants';
@@ -524,22 +524,71 @@ export function drawRasterImage(
   imageCache?: Map<string, HTMLImageElement | HTMLCanvasElement>,
   imageErrorCache?: Map<string, string>,
   maskContext?: RasterMaskRenderContext | null,
+  rasterSettings?: RasterSettings | null,
 ): void {
   if (obj.data.type !== 'raster_image') return;
 
   const hasUsableMasks = Boolean(maskContext && (maskContext.inside.length > 0 || maskContext.outside.length > 0));
-  if (hasUsableMasks && drawMaskedRasterImage(ctx, obj, color, vp, imageCache, imageErrorCache, maskContext!)) {
+  if (hasUsableMasks && drawMaskedRasterImage(ctx, obj, color, vp, imageCache, imageErrorCache, maskContext!, rasterSettings)) {
     return;
   }
 
-  drawRasterImageContent(ctx, obj, color, vp, imageCache, imageErrorCache);
+  drawRasterImageContent(ctx, obj, color, vp, imageCache, imageErrorCache, rasterSettings);
 }
 
 const RASTER_LAYER_TINT_CACHE_SEPARATOR = '\u0000layer-tint:';
+const MAX_TINT_VARIANTS_PER_ASSET = 8;
+
+interface RasterCanvasTone {
+  brightness: number;
+  contrast: number;
+  gamma: number;
+  invert: boolean;
+  layerInvert: boolean;
+}
+
+function resolveRasterCanvasTone(
+  adjustments: RasterAdjustments | undefined,
+  rasterSettings: RasterSettings | null | undefined,
+): RasterCanvasTone {
+  if (rasterSettings?.pass_through) {
+    return { brightness: 0, contrast: 0, gamma: 1, invert: false, layerInvert: false };
+  }
+  if (rasterSettings?.mode === 'depth_map') {
+    return {
+      brightness: 0,
+      contrast: 0,
+      gamma: 1,
+      invert: false,
+      layerInvert: Boolean(rasterSettings.invert) !== Boolean(adjustments?.invert),
+    };
+  }
+  return {
+    brightness: adjustments?.brightness ?? 0,
+    contrast: adjustments?.contrast ?? 0,
+    gamma: adjustments?.gamma ?? 1,
+    invert: Boolean(adjustments?.invert),
+    layerInvert: Boolean(rasterSettings?.invert),
+  };
+}
+
+function isNeutralRasterTone(tone: RasterCanvasTone): boolean {
+  return tone.brightness === 0
+    && tone.contrast === 0
+    && tone.gamma === 1
+    && !tone.invert
+    && !tone.layerInvert;
+}
+
+function rasterToneCacheSuffix(tone: RasterCanvasTone): string {
+  if (isNeutralRasterTone(tone)) return '';
+  return `:${tone.brightness}:${tone.contrast}:${tone.gamma}:${tone.invert ? 1 : 0}:${tone.layerInvert ? 1 : 0}`;
+}
 
 function buildLayerTintCanvas(
   source: HTMLImageElement | HTMLCanvasElement,
   color: string,
+  tone: RasterCanvasTone,
 ): HTMLCanvasElement | null {
   const width = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
   const height = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
@@ -555,10 +604,27 @@ function buildLayerTintCanvas(
   try {
     const imageData = tintCtx.getImageData(0, 0, width, height);
     const pixels = imageData.data;
+    const { brightness, contrast, gamma, invert, layerInvert } = tone;
+    const applyGamma = gamma !== 1 && gamma > 0;
     for (let index = 0; index < pixels.length; index += 4) {
-      const luminance = 0.299 * pixels[index]
+      let luminance = 0.299 * pixels[index]
         + 0.587 * pixels[index + 1]
         + 0.114 * pixels[index + 2];
+      if (brightness !== 0) {
+        luminance = Math.max(0, Math.min(255, luminance + brightness * 255));
+      }
+      if (contrast !== 0) {
+        luminance = Math.max(0, Math.min(255, (luminance - 128) * (1 + contrast) + 128));
+      }
+      if (applyGamma) {
+        luminance = Math.max(0, Math.min(255, Math.pow(luminance / 255, 1 / gamma) * 255));
+      }
+      if (invert) {
+        luminance = 255 - luminance;
+      }
+      if (layerInvert) {
+        luminance = 255 - luminance;
+      }
       pixels[index] = 255;
       pixels[index + 1] = 255;
       pixels[index + 2] = 255;
@@ -582,13 +648,25 @@ function layerTintedRaster(
   assetKey: string,
   source: HTMLImageElement | HTMLCanvasElement,
   color: string,
+  tone: RasterCanvasTone,
 ): HTMLCanvasElement | null {
-  const tintKey = `${assetKey}${RASTER_LAYER_TINT_CACHE_SEPARATOR}${color.toLowerCase()}`;
+  const prefix = `${assetKey}${RASTER_LAYER_TINT_CACHE_SEPARATOR}`;
+  const tintKey = `${prefix}${color.toLowerCase()}${rasterToneCacheSuffix(tone)}`;
   const cachedTint = imageCache.get(tintKey);
   if (cachedTint instanceof HTMLCanvasElement) return cachedTint;
 
-  const tinted = buildLayerTintCanvas(source, color);
-  if (tinted) imageCache.set(tintKey, tinted);
+  const tinted = buildLayerTintCanvas(source, color, tone);
+  if (tinted) {
+    const existingTintKeys: string[] = [];
+    for (const key of imageCache.keys()) {
+      if (key.startsWith(prefix)) existingTintKeys.push(key);
+    }
+    while (existingTintKeys.length >= MAX_TINT_VARIANTS_PER_ASSET) {
+      const oldest = existingTintKeys.shift();
+      if (oldest) imageCache.delete(oldest);
+    }
+    imageCache.set(tintKey, tinted);
+  }
   return tinted;
 }
 
@@ -599,6 +677,7 @@ function drawRasterImageContent(
   vp: ViewportParams,
   imageCache?: Map<string, HTMLImageElement | HTMLCanvasElement>,
   imageErrorCache?: Map<string, string>,
+  rasterSettings?: RasterSettings | null,
 ): void {
   if (obj.data.type !== 'raster_image') return;
 
@@ -610,15 +689,17 @@ function drawRasterImageContent(
   applyTransform(ctx, obj.transform, vp, obj.bounds);
 
   // The main canvas uses the cached grayscale positioning proxy as a burn
-  // mask tinted with the layer color. Dark pixels carry the strongest color,
-  // midtones fade toward the canvas, and white pixels remain transparent.
+  // mask tinted with the layer color, reflecting saved image adjustments and
+  // layer inversion. Dark pixels carry the strongest color, midtones fade
+  // toward the canvas, and white or transparent pixels remain transparent.
   const cached = imageCache?.get(obj.data.asset_key);
   const loadError = imageErrorCache?.get(obj.data.asset_key);
   const loadedImageFallback =
     cached instanceof HTMLImageElement && cached.complete && cached.naturalWidth > 0 && cached.naturalHeight > 0;
   if (cached instanceof HTMLCanvasElement || loadedImageFallback) {
+    const tone = resolveRasterCanvasTone(obj.data.adjustments, rasterSettings);
     const tinted = imageCache
-      ? layerTintedRaster(imageCache, obj.data.asset_key, cached, color)
+      ? layerTintedRaster(imageCache, obj.data.asset_key, cached, color, tone)
       : null;
     ctx.drawImage(tinted ?? cached, topLeft.x, topLeft.y, w, h);
   } else if (loadError) {
@@ -661,6 +742,7 @@ function drawMaskedRasterImage(
   imageCache: Map<string, HTMLImageElement | HTMLCanvasElement> | undefined,
   imageErrorCache: Map<string, string> | undefined,
   maskContext: RasterMaskRenderContext,
+  rasterSettings?: RasterSettings | null,
 ): boolean {
   const aabb = getTransformedObjectScreenAabb(obj, vp);
   const minX = Math.floor(aabb.minX);
@@ -686,7 +768,7 @@ function drawMaskedRasterImage(
 
   rasterCtx.save();
   rasterCtx.translate(-minX, -minY);
-  drawRasterImageContent(rasterCtx, obj, color, vp, imageCache, imageErrorCache);
+  drawRasterImageContent(rasterCtx, obj, color, vp, imageCache, imageErrorCache, rasterSettings);
   rasterCtx.restore();
 
   if (maskContext.inside.length > 0) {
@@ -1616,7 +1698,7 @@ export function drawObject(
       drawVectorPath(ctx, obj, color, vp, filled);
       break;
     case 'raster_image':
-      drawRasterImage(ctx, obj, color, vp, imageCache, imageErrorCache);
+      drawRasterImage(ctx, obj, color, vp, imageCache, imageErrorCache, undefined, layer.entries[0]?.raster_settings);
       break;
     case 'barcode':
       drawBarcode(ctx, obj, color, vp, barcodePathCache, useLayerAppearance ? filled : true);

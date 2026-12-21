@@ -360,6 +360,103 @@ describe('drawRasterImage image masks', () => {
     });
   });
 
+  it('reflects saved image invert and layer negative image on the workspace canvas while keeping transparency', () => {
+    const ctx = createRasterMockCtx();
+    const imageCache = new Map<string, HTMLImageElement | HTMLCanvasElement>([['asset-1', makeLoadedImage()]]);
+    const invertedObj = makeRasterObject({
+      data: {
+        type: 'raster_image',
+        asset_key: 'asset-1',
+        original_width_px: 20,
+        original_height_px: 20,
+        masks: [],
+        adjustments: {
+          brightness: 0,
+          contrast: 0,
+          gamma: 1,
+          invert: true,
+          threshold: 128,
+          saturation: 1,
+          sharpen: 0,
+          edge_enhance: false,
+          enhance_radius: 0,
+          enhance_amount: 0,
+          enhance_denoise: 0,
+        },
+      },
+    });
+
+    withMockedCanvases((contexts) => {
+      // Source mock pixels are [black opaque, mid-gray opaque, white opaque].
+      // Inverted: black -> 0 alpha (no burn), mid-gray -> 128, white -> 255 (full burn).
+      drawRasterImage(ctx, invertedObj, '#e11d48', vp, imageCache, undefined, null);
+      const invertedData = (contexts[0].putImageData as ReturnType<typeof vi.fn>).mock.calls[0][0] as ImageData;
+      expect(Array.from(invertedData.data)).toEqual([
+        255, 255, 255, 0,
+        255, 255, 255, 128,
+        255, 255, 255, 255,
+      ]);
+
+      // Layer Negative Image on an un-inverted object produces the same inverted result.
+      drawRasterImage(ctx, makeRasterObject(), '#e11d48', vp, imageCache, undefined, null, {
+        dpi: 254,
+        mode: 'floyd_steinberg',
+        scan_angle: 0,
+        bidirectional: true,
+        overscan_mm: 0,
+        passes: 1,
+        line_interval_mm: 0.1,
+        crosshatch: false,
+        flood_fill: false,
+        angle_passes: 1,
+        angle_increment_deg: 90,
+        pass_through: false,
+        halftone_cells_per_inch: 10,
+        halftone_angle_deg: 0,
+        newsprint_angle_deg: 45,
+        newsprint_frequency: 10,
+        invert: true,
+        dot_width_correction_mm: 0,
+        ramp_length_mm: 0,
+      });
+      const negativeData = (contexts[1].putImageData as ReturnType<typeof vi.fn>).mock.calls[0][0] as ImageData;
+      expect(Array.from(negativeData.data)).toEqual([
+        255, 255, 255, 0,
+        255, 255, 255, 128,
+        255, 255, 255, 255,
+      ]);
+
+      // Pass-through ignores both object invert and layer negative image.
+      drawRasterImage(ctx, invertedObj, '#e11d48', vp, imageCache, undefined, null, {
+        dpi: 254,
+        mode: 'threshold',
+        scan_angle: 0,
+        bidirectional: true,
+        overscan_mm: 0,
+        passes: 1,
+        line_interval_mm: 0.1,
+        crosshatch: false,
+        flood_fill: false,
+        angle_passes: 1,
+        angle_increment_deg: 90,
+        pass_through: true,
+        halftone_cells_per_inch: 10,
+        halftone_angle_deg: 0,
+        newsprint_angle_deg: 45,
+        newsprint_frequency: 10,
+        invert: true,
+        dot_width_correction_mm: 0,
+        ramp_length_mm: 0,
+      });
+      const passThroughData = (contexts[2].putImageData as ReturnType<typeof vi.fn>).mock.calls[0][0] as ImageData;
+      expect(Array.from(passThroughData.data)).toEqual([
+        255, 255, 255, 255,
+        255, 255, 255, 127,
+        255, 255, 255, 0,
+      ]);
+    });
+  });
+
   it('uses offscreen compositing for masked loading placeholders', () => {
     const ctx = createRasterMockCtx();
     const inside = new Path2D();
