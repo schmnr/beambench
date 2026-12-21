@@ -4,6 +4,8 @@
 
 - Fix G3 autofocus and Measure Height rejecting small, partly overlapping
   red and blue dots on the workpiece.
+- Detect small G3 focus dots when the surrounding light confirms their
+  position, even if only the center of the dot is bright.
 
 - Keep the G3 camera open throughout autofocus on macOS so long lift moves
   no longer interrupt verification. Beam Bench releases the camera when

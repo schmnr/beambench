@@ -1,5 +1,9 @@
 //! G3 measurement from two native, stationary pilot frames. No motion authority.
-use super::{components::Window, inspect_points, parse_points, read_table, spot::FocusSpot};
+use super::{
+    components::{Group, Window},
+    inspect_points, parse_points, read_table,
+    spot::FocusSpot,
+};
 use image::{ImageReader, RgbImage};
 use std::path::Path;
 
@@ -339,6 +343,69 @@ fn partial_overlap(
     edge >= BLUE_SUPPORT && shared >= BLUE_SUPPORT / 3
 }
 
+const MIN_BLUE_PIXELS: usize = 24;
+
+/// A faint dot can have a small bright core surrounded by a larger,
+/// still well-defined spot. Check the connected light at half the core
+/// threshold and use its less quantized center only if the two agree.
+fn small_spot_center(
+    core: &Group<'_>,
+    window: Window,
+    on: Frame<'_>,
+    peak: u8,
+    gain: impl Fn(u32, u32) -> u8,
+    red: &RedSpot<'_>,
+) -> Result<(f64, f64), String> {
+    let b = core.bounds;
+    let pad = core.span() + 1;
+    let local = Window {
+        left: b.left.saturating_sub(pad).max(window.left),
+        right: (b.right + pad).min(window.right),
+        top: b.top.saturating_sub(pad).max(window.top),
+        bottom: (b.bottom + pad).min(window.bottom),
+    };
+    let mut center = None;
+    local.visit(
+        |x, y| on.strength(x, y) > fraction(peak, 3, 8),
+        |spot| {
+            if !spot.pixels.contains(&core.pixels[0]) {
+                return Ok(());
+            }
+            if spot.clipped || !spot.compact() || spot.span() > 2 * core.span() {
+                return Err(NO_BLUE.into());
+            }
+            let (mut sx, mut sy, mut weight) = (0u64, 0u64, 0u64);
+            let mut switched = 0;
+            for &(x, y) in spot.pixels {
+                let strength = on.strength(x, y);
+                if red.pixels.contains(&(x, y))
+                    || (strength > fraction(peak, 3, 4) && !core.pixels.contains(&(x, y)))
+                {
+                    return Err(NO_BLUE.into());
+                }
+                if gain(x, y) > peak / 3 {
+                    switched += 1;
+                }
+                sx += u64::from(x) * u64::from(strength);
+                sy += u64::from(y) * u64::from(strength);
+                weight += u64::from(strength);
+            }
+            let x = sx as f64 / weight as f64;
+            let y = sy as f64 / weight as f64;
+            let (cx, cy) = core.center();
+            if switched < MIN_BLUE_PIXELS
+                || switched * 5 < spot.pixels.len() * 4
+                || (x - cx).hypot(y - cy) > 1.
+            {
+                return Err(NO_BLUE.into());
+            }
+            center = Some((x, y));
+            Ok(())
+        },
+    )?;
+    center.ok_or_else(|| NO_BLUE.into())
+}
+
 fn blue_center(
     window: Window,
     on: Frame<'_>,
@@ -348,7 +415,6 @@ fn blue_center(
     gain: impl Fn(u32, u32) -> u8,
     red: &RedSpot<'_>,
 ) -> Result<Option<(f64, f64)>, String> {
-    const MIN_BLUE_PIXELS: usize = 24;
     let dim = matches!(mask, Mask::Diffuse(_));
     let [lo, hi] = inspect_points(points, None)?.image_row_range_px;
     let mut result = None;
@@ -413,7 +479,7 @@ fn blue_center(
             }
             let outside = !(lo..=hi).contains(&y);
             let broad = group.span() > 40 || n > 1200;
-            if group.clipped || group.span() > 48 || !(MIN_BLUE_PIXELS..=1800).contains(&n) {
+            if group.clipped || group.span() > 48 || n > 1800 {
                 return Err(NO_BLUE.into());
             }
             // Reject thin streaks, flat pinprick glints and weak changes.
@@ -430,7 +496,18 @@ fn blue_center(
             {
                 return Err(NO_BLUE.into());
             }
-            result = Some((x, y));
+            if n < MIN_BLUE_PIXELS {
+                if dim || outside || n < BLUE_SUPPORT as usize || switched != n {
+                    return Err(NO_BLUE.into());
+                }
+                let center = small_spot_center(&group, window, on, peak, &gain, red)?;
+                if !(lo..=hi).contains(&center.1) {
+                    return Err(NO_BLUE.into());
+                }
+                result = Some(center);
+            } else {
+                result = Some((x, y));
+            }
             Ok(())
         },
     )?;
@@ -645,6 +722,48 @@ mod tests {
             // A second viable core remains ambiguous even on the red pilot.
             paint(&mut on, 1301, row + 1, 5, 5, [240, 50, 130]);
             assert!(measure(OFFSET, &off, &on).is_err());
+        }
+    }
+
+    #[test]
+    fn tiny_bright_core_needs_a_switched_halo_at_the_same_center() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1318, 1187, 6, 6, [220, 30, 20]);
+        for color in [[0, 40, 240], [240; 3]] {
+            let mut on = off.clone();
+            // A 4 by 4 center is too small by itself, even with a peak.
+            paint(&mut on, 1308, 1198, 4, 4, [190; 3]);
+            paint(&mut on, 1309, 1199, 2, 2, color);
+            assert_eq!(measure(OFFSET, &off, &on).unwrap_err(), NO_BLUE);
+            // Add a lower intensity skirt that switches with the core.
+            let mut supported = off.clone();
+            paint(&mut supported, 1307, 1197, 6, 6, [100; 3]);
+            paint(&mut supported, 1308, 1198, 4, 4, [190; 3]);
+            paint(&mut supported, 1309, 1199, 2, 2, color);
+            let spot = measure(OFFSET, &off, &supported).unwrap();
+            assert_eq!((spot.image_x_px, spot.image_row_px), (1309.5, 1199.5));
+            // An unchanged surrounding reflection cannot supply support.
+            let mut glare = off.clone();
+            paint(&mut glare, 1307, 1197, 6, 6, [100; 3]);
+            paint(&mut glare, 1308, 1198, 4, 4, [0; 3]);
+            assert!(measure(OFFSET, &glare, &supported).is_err());
+            paint(&mut supported, 1307, 1220, 7, 7, color);
+            assert!(measure(OFFSET, &off, &supported).is_err());
+        }
+    }
+
+    #[test]
+    fn small_cores_reject_streaks_offset_halos_and_out_of_range_motion() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1250, 1600, 6, 6, [230, 20, 0]);
+        for (row, x, width, height) in
+            [(1198, 1308, 11, 6), (1198, 1290, 40, 6), (1520, 1307, 6, 6)]
+        {
+            let mut on = off.clone();
+            paint(&mut on, x, row - 1, width, height, [100; 3]);
+            paint(&mut on, 1308, row, 4, 4, [190; 3]);
+            paint(&mut on, 1309, row + 1, 2, 2, [240; 3]);
+            assert!(observe(OFFSET, &off, &on).is_err());
         }
     }
 
