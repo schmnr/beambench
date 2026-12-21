@@ -286,9 +286,9 @@ export const machineService = {
     return invoke<BslFocusReference>('confirm_bsl_focus_controller', { key });
   },
 
-  /** Which sources of the active laser have a saved focus position. */
-  async bslFocusReference() {
-    return invoke<BslFocusReference>('bsl_focus_reference');
+  /** Read the session's focus targets. Retry requests a fresh controller read. */
+  async bslFocusReference(retry = false) {
+    return invoke<BslFocusReference>('bsl_focus_reference', { retry });
   },
 
   /**

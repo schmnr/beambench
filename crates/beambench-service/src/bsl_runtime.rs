@@ -417,6 +417,7 @@ pub struct BslStatusSession {
     cover_trial: Option<cover::Comparison>,
     last_read: Instant,
     connection: Option<sdk::BoardConnection>,
+    focus_read: Option<autofocus::SessionFocus>,
     /// A job needs the profile's lens maps. Set when the connection is opened
     /// for a profile that has them.
     pub(crate) lens_maps: bool,
@@ -504,6 +505,7 @@ impl BslStatusSession {
             cover_trial: None,
             last_read: Instant::now(),
             connection: None,
+            focus_read: None,
             lens_maps: false,
             other_machine: false,
             live_frame: None,

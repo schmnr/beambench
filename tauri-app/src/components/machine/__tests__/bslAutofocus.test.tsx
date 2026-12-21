@@ -126,7 +126,7 @@ it('explains an unreadable calibration and keeps focus and saving disabled', asy
   render(<BslAutofocus sources={both} project={fiberJob} ready />);
   expect(await screen.findByText("Select the laser's own camera first.")).toBeDefined();
   expect(autofocusButton().disabled).toBe(true);
-  expect(saveButton('Fiber').disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: /Save focus position/ })).toBeNull();
 });
 
 it('requires a separate confirmation for a moved controller and never starts motion on confirmation', async () => {
@@ -293,9 +293,30 @@ it('never substitutes an old save when factory setup is incomplete', async () =>
     height_table: true, factory_sources: [], sources: ['fiber'],
   });
   render(<BslAutofocus sources={both} project={fiberJob} ready />);
-  expect(await screen.findByRole('alert')).toHaveTextContent(/Read from the laser/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Autofocus height table/);
+  expect(screen.queryByText(/Set up galvo laser/)).toBeNull();
   expect(autofocusButton()).toBeDisabled();
   expect(screen.queryByText(/Save focus position/)).toBeNull();
+});
+
+it('retries only the focus read, without moving the lift or saving a position', async () => {
+  const read = vi.mocked(machineService.bslFocusReference);
+  read.mockRejectedValueOnce('Could not read focus parameters.').mockResolvedValue({
+    height_table: true, imported_distance_mm: 96.8, factory_sources: ['fiber', 'diode'], sources: [],
+  });
+  const ui = render(<BslAutofocus sources={both} project={fiberJob} ready />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not read focus parameters.');
+  expect(autofocusButton()).toBeDisabled();
+  expect(read).toHaveBeenCalledExactlyOnceWith(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(autofocusButton()).toBeEnabled());
+  expect(read).toHaveBeenLastCalledWith(true);
+  expect(screen.queryByRole('alert')).toBeNull();
+  ui.rerender(<BslAutofocus sources={both} project={fiberJob} ready={false} />);
+  ui.rerender(<BslAutofocus sources={both} project={fiberJob} ready />);
+  await waitFor(() => expect(read).toHaveBeenLastCalledWith(false));
+  expect(machineService.autofocusBsl).not.toHaveBeenCalled();
+  expect(machineService.saveBslFocus).not.toHaveBeenCalled();
 });
 
 it('leaves autofocus disabled for an ineligible source even with a valid imported height', async () => {

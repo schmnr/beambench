@@ -2890,6 +2890,9 @@ fn connect_from_candidate(
                     ServiceError::machine(error)
                 })?;
             apply_active_profile(ctx, &mut session);
+            if let Ok(profile) = active_profile(ctx) {
+                session.read_focus_on_connect(&profile);
+            }
             ctx.record_support_diagnostic(
                 BSL_LOG,
                 "connected",

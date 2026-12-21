@@ -466,8 +466,15 @@ pub async fn confirm_bsl_focus_controller(
 #[tauri::command]
 pub async fn bsl_focus_reference(
     svc: State<'_, Arc<ServiceContext>>,
+    retry: Option<bool>,
 ) -> Result<discovery::FocusReferenceStatus, String> {
-    discovery::bsl_focus_reference(&svc).map_err(String::from)
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::bsl_focus_reference(&svc, retry.unwrap_or(false))
+    })
+    .await
+    .map_err(|error| format!("Focus read failed: {error}"))?
+    .map_err(String::from)
 }
 
 #[tauri::command]

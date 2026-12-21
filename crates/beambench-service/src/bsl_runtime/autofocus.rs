@@ -8,7 +8,10 @@ use crate::ops::{
     machine::active_profile,
 };
 use crate::runtime::MachineSessionHandle;
-use beambench_core::{MachineProfile, galvo::GalvoSourceKind};
+use beambench_core::{
+    MachineProfile, MachineProfileId,
+    galvo::{BslFocusDistance, GalvoSourceKind},
+};
 use beambench_galvo::bsl::native::{LARGEST_LIFT_STEP, SMALLEST_LIFT_MOVE};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -835,7 +838,132 @@ impl FocusTrace {
     }
 }
 
-const IMPORT_AGAIN: &str = "Focus settings are missing or do not match this laser. Use Set up galvo laser → Read from the laser and apply the settings.";
+const IMPORT_AGAIN: &str = "The focus parameters changed or could not be verified. Reconnect the laser to read them again.";
+const TABLE_MISMATCH: &str =
+    "The laser's height table does not match this profile. Check the selected laser.";
+const READ_FAILED: &str =
+    "Could not read focus parameters. Check the USB connection and make sure the laser is idle.";
+const INVALID_FOCUS: &str = "The controller has no valid focus distance for this height table.";
+
+/// Only the open USB session owns this result. Never install a new profile or
+/// rewrite the camera calibration as a side effect of a connection.
+pub(super) struct SessionFocus {
+    profile_id: MachineProfileId,
+    result: Result<LiveFocus, &'static str>,
+}
+
+#[derive(Clone)]
+struct LiveFocus {
+    distance: BslFocusDistance,
+    diode_supported: bool,
+}
+
+impl super::BslStatusSession {
+    pub(crate) fn read_focus_on_connect(&mut self, profile: &MachineProfile) {
+        if !factory_mode(profile)
+            || !self.lens_maps
+            || self.other_machine
+            || self.state().0 != SessionState::Ready
+            || !matches!(
+                FocusMethod::for_profile(profile),
+                FocusMethod::SavedCameraHeight { .. }
+            )
+        {
+            return;
+        }
+        let result = self.read_focus_parameters(profile);
+        self.focus_read = Some(SessionFocus {
+            profile_id: profile.id,
+            result,
+        });
+    }
+
+    fn read_focus_parameters(&self, profile: &MachineProfile) -> Result<LiveFocus, &'static str> {
+        let guard = self.focus_preflight(profile).map_err(|_| READ_FAILED)?;
+        require_single_controller(&self.port_path)
+            .map_err(|_| "Connect only the selected laser to verify focus.")?;
+        let table = crate::ops::bsl_setup::height_table_path(profile.id)
+            .ok()
+            .and_then(|path| std::fs::read(path).ok())
+            .ok_or(TABLE_MISMATCH)?;
+        let files = beambench_galvo::bsl::native::read_focus_files(&self.port_path, &guard)
+            .map_err(|_| READ_FAILED)?;
+        parse_live_focus(&files, &table)
+    }
+}
+
+fn parse_live_focus(
+    files: &[beambench_galvo::bsl::board_files::BoardFile],
+    table: &[u8],
+) -> Result<LiveFocus, &'static str> {
+    let read = |name| {
+        files
+            .iter()
+            .find(|f| f.path == name)
+            .map(|f| f.bytes.as_slice())
+            .ok_or(READ_FAILED)
+    };
+    if read("ccd/calib1/hcalib.cfg")? != table {
+        return Err(TABLE_MISMATCH);
+    }
+    let params = beambench_galvo::bsl::settings_file::decode_settings(read("config/uiparam.cfg")?)
+        .map_err(|_| INVALID_FOCUS)?;
+    let mm = params
+        .get("fBestFocalDistance")
+        .and_then(|v| v.as_f64())
+        .ok_or(INVALID_FOCUS)?;
+    let distance = BslFocusDistance {
+        mm,
+        table_sha256: format!("{:x}", Sha256::digest(table)),
+    };
+    distance_target(&distance, table).ok_or(INVALID_FOCUS)?;
+    Ok(LiveFocus {
+        distance,
+        diode_supported: params
+            .get("fBestFocalDistance_B")
+            .is_none_or(|v| v.as_f64().is_some_and(|other| other == 0. || other == mm)),
+    })
+}
+
+fn session_focus(
+    ctx: &ServiceContext,
+    profile: &MachineProfile,
+    retry: bool,
+) -> ServiceResult<LiveFocus> {
+    let busy = || ServiceError::busy(READ_FAILED);
+    let cached = |board: &super::BslStatusSession| {
+        board
+            .focus_read
+            .as_ref()
+            .filter(|r| r.profile_id == profile.id)
+            .map(|r| r.result.clone().map_err(ServiceError::invalid_state))
+    };
+    // Normal card refreshes never contend with a job tick for the job lock.
+    if !retry {
+        let session = ctx.session.lock().map_err(|_| busy())?;
+        let Some(MachineSessionHandle::Bsl(board)) = session.as_ref() else {
+            return Err(busy());
+        };
+        if let Some(found) = cached(board) {
+            return found;
+        }
+    }
+    // Retry, or the first idle read after connecting with a different profile.
+    let job = ctx.job.try_lock().map_err(|_| busy())?;
+    if job.is_some() || ctx.shutting_down.load(Ordering::Acquire) {
+        return Err(busy());
+    }
+    let mut session = ctx.session.lock().map_err(|_| busy())?;
+    let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
+        return Err(busy());
+    };
+    if retry || cached(board).is_none() {
+        board.reap_wait();
+        board.focus_read = None;
+        board.read_focus_on_connect(profile);
+    }
+    cached(board).ok_or_else(busy)?
+}
 
 fn factory_mode(profile: &MachineProfile) -> bool {
     cfg!(any(windows, target_os = "macos"))
@@ -893,7 +1021,10 @@ fn verify_factory_files(
 /// Match the numeric setting to its own strictly monotonic camera table.
 /// The distance is a target for feedback, never an absolute lift command.
 fn imported_target(profile: &MachineProfile, bytes: &[u8]) -> Option<(f64, f64)> {
-    let distance = profile.galvo.as_ref()?.g3_focus_distance.as_ref()?;
+    distance_target(profile.galvo.as_ref()?.g3_focus_distance.as_ref()?, bytes)
+}
+
+fn distance_target(distance: &BslFocusDistance, bytes: &[u8]) -> Option<(f64, f64)> {
     let mm = distance.mm;
     if !mm.is_finite()
         || mm <= 0.
@@ -913,14 +1044,25 @@ fn imported_target(profile: &MachineProfile, bytes: &[u8]) -> Option<(f64, f64)>
     row.is_finite().then_some((mm, row))
 }
 
-fn factory_status(profile: &MachineProfile, bytes: Option<&[u8]>) -> FocusReferenceStatus {
-    let mut status = reference_status(profile, bytes, None);
+fn factory_status(
+    profile: &MachineProfile,
+    bytes: Option<&[u8]>,
+    live: &LiveFocus,
+) -> FocusReferenceStatus {
+    // Never substitute a stored distance or a saved camera reference for a failed read.
+    let mut status = reference_status(profile, None, None);
+    status.height_table = bytes.is_some();
+    status.imported_distance_mm = bytes
+        .and_then(|table| distance_target(&live.distance, table))
+        .map(|(mm, _)| mm);
     let sources = profile
         .galvo
         .iter()
         .flat_map(|g| &g.sources)
         .filter(|s| {
-            status.imported_distance_mm.is_some() && factory_source(profile, &s.id).is_some()
+            status.imported_distance_mm.is_some()
+                && factory_source(profile, &s.id).is_some()
+                && (s.kind != GalvoSourceKind::Diode || live.diode_supported)
         })
         .map(|s| s.id.clone())
         .collect();
@@ -944,6 +1086,7 @@ fn focus_plan(
     setup: &Setup,
     source: &str,
     setup_table: Option<PathBuf>,
+    live: Option<&LiveFocus>,
 ) -> ServiceResult<FocusPlan> {
     if factory_mode(&setup.profile) {
         let kind = factory_source(&setup.profile, source).ok_or_else(|| {
@@ -955,7 +1098,13 @@ fn focus_plan(
         let bytes = setup_table
             .and_then(|p| std::fs::read(p).ok())
             .ok_or_else(|| ServiceError::invalid_state(IMPORT_AGAIN))?;
-        let (target, row) = imported_target(&setup.profile, &bytes)
+        let live = live.ok_or_else(|| ServiceError::invalid_state(READ_FAILED))?;
+        if kind == GalvoSourceKind::Diode && !live.diode_supported {
+            return Err(ServiceError::invalid_state(
+                "This controller reports a separate focus setting. Verify diode focus manually.",
+            ));
+        }
+        let (target, row) = distance_target(&live.distance, &bytes)
             .ok_or_else(|| ServiceError::invalid_state(IMPORT_AGAIN))?;
         return Ok(FocusPlan {
             table: checked_table(bytes)?,
@@ -1018,10 +1167,14 @@ pub fn autofocus_bsl(
         profile,
     } = request;
     let setup = setup(ctx, source, profile)?;
+    let live = factory_mode(&setup.profile)
+        .then(|| session_focus(ctx, &setup.profile, false))
+        .transpose()?;
     let plan = focus_plan(
         &setup,
         source,
         crate::ops::bsl_setup::height_table_path(setup.profile.id).ok(),
+        live.as_ref(),
     )?;
     if matches!(plan.origin, PlanOrigin::Imported(_)) {
         require_factory_camera(ctx, &setup.profile)?;
@@ -1216,15 +1369,25 @@ fn reference_status(
 }
 
 /// Available factory targets or saved camera references for the active laser.
-pub fn bsl_focus_reference(ctx: &ServiceContext) -> ServiceResult<FocusReferenceStatus> {
-    let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
+pub fn bsl_focus_reference(
+    ctx: &ServiceContext,
+    retry: bool,
+) -> ServiceResult<FocusReferenceStatus> {
     let profile = active_profile(ctx)?;
     if factory_mode(&profile) {
+        let live = session_focus(ctx, &profile, retry)?;
         let table = crate::ops::bsl_setup::height_table_path(profile.id)
             .ok()
-            .and_then(|p| std::fs::read(p).ok());
-        return Ok(factory_status(&profile, table.as_deref()));
+            .and_then(|p| std::fs::read(p).ok())
+            .ok_or_else(|| ServiceError::invalid_state(TABLE_MISMATCH))?;
+        let status = factory_status(&profile, Some(&table), &live);
+        if status.imported_distance_mm.is_none() {
+            return Err(ServiceError::invalid_state(TABLE_MISMATCH));
+        }
+        return Ok(status);
     }
+    let _ = crate::ops::camera::reconcile_active_profile_camera(ctx);
+    let profile = active_profile(ctx)?;
     let files = files(&profile)?;
     let table = height_table(
         crate::ops::bsl_setup::height_table_path(profile.id).ok(),
@@ -1924,6 +2087,97 @@ mod tests {
     }
 
     #[test]
+    fn connection_reads_live_focus_without_editing_an_older_g3_profile() {
+        use beambench_core::galvo::{BslImportRecord, GalvoSource};
+        use beambench_galvo::bsl::{board_files::BoardFile, settings_file::encode_settings};
+        let table =
+            b"[HCALIB]\nPointCount=3\nPoint0=1000,800,200\nPoint1=1000,900,120\nPoint2=1000,1000,0";
+        let mut profile = MachineProfile {
+            firmware_type: "bsl".into(),
+            ..Default::default()
+        };
+        let g = profile.galvo.get_or_insert_with(Default::default);
+        g.g3_import = Some(BslImportRecord {
+            schema_version: 1,
+            imported_at: "old".into(),
+            provenance: vec![],
+            unresolved: vec![],
+        });
+        g.g3_z_axis_index = Some(1);
+        g.g3_lift_half_mm_pulses = Some(-2400);
+        g.sources = vec![
+            GalvoSource {
+                id: "red".into(),
+                kind: GalvoSourceKind::Fiber,
+                ..Default::default()
+            },
+            GalvoSource {
+                id: "blue".into(),
+                kind: GalvoSourceKind::Diode,
+                ..Default::default()
+            },
+        ];
+        let before = profile.clone();
+        let mut files = vec![
+            BoardFile {
+                path: "ccd/calib1/hcalib.cfg".into(),
+                bytes: table.to_vec(),
+            },
+            BoardFile {
+                path: "config/uiparam.cfg".into(),
+                bytes: encode_settings(&json!({"fBestFocalDistance": 96.75})),
+            },
+        ];
+        let live = parse_live_focus(&files, table).unwrap();
+        let status = factory_status(&profile, Some(table), &live);
+        assert_eq!(status.imported_distance_mm, Some(96.75));
+        assert_eq!(status.factory_sources.unwrap(), ["red", "blue"]);
+        assert_eq!(profile, before);
+        assert!(parse_live_focus(&files, b"other laser").is_err());
+        assert!(parse_live_focus(&files[..1], table).is_err());
+        for bad in [0., -2., 201.] {
+            files[1].bytes = encode_settings(&json!({"fBestFocalDistance":bad}));
+            assert!(parse_live_focus(&files, table).is_err());
+        }
+        files[1].bytes =
+            encode_settings(&json!({"fBestFocalDistance":102.5, "fBestFocalDistance_B":103.}));
+        let live = parse_live_focus(&files, table).unwrap();
+        assert_eq!(
+            factory_status(&profile, Some(table), &live)
+                .factory_sources
+                .unwrap(),
+            ["red"]
+        );
+        assert_eq!(profile, before);
+        if factory_mode(&profile) {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("table");
+            std::fs::write(&path, table).unwrap();
+            let setup = Setup {
+                profile,
+                axis: 1,
+                half_mm: -2400,
+                tolerance_mm: 0.25,
+                camera: "camera".into(),
+                files: Files {
+                    table: dir.path().join("old"),
+                    reference: dir.path().join("saved"),
+                },
+            };
+            assert_eq!(
+                focus_plan(&setup, "red", Some(path.clone()), Some(&live))
+                    .unwrap()
+                    .target,
+                102.5
+            );
+            assert!(focus_plan(&setup, "blue", Some(path.clone()), Some(&live)).is_err());
+            assert!(focus_plan(&setup, "red", Some(path), None).is_err());
+            assert_eq!(setup.profile, before);
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        }
+    }
+
+    #[test]
     fn factory_focus_resolves_imported_sources_without_any_manual_reference() {
         use beambench_core::galvo::{BslFocusDistance, GalvoSource};
         let tmp = tempfile::tempdir().unwrap();
@@ -1965,13 +2219,24 @@ mod tests {
                 reference: tmp.path().join("save.json"),
             },
         };
-        let status = factory_status(&setup.profile, Some(table));
+        let live = LiveFocus {
+            distance: setup
+                .profile
+                .galvo
+                .as_ref()
+                .unwrap()
+                .g3_focus_distance
+                .clone()
+                .unwrap(),
+            diode_supported: true,
+        };
+        let status = factory_status(&setup.profile, Some(table), &live);
         assert_eq!(status.factory_sources.unwrap(), ["primary", "second"]);
         assert!(status.sources.is_empty());
         assert_eq!(imported_target(&setup.profile, table), Some((108., 910.)));
         assert_eq!(imported_target(&setup.profile, b"changed"), None);
         assert!(
-            factory_status(&setup.profile, None)
+            factory_status(&setup.profile, None, &live)
                 .factory_sources
                 .unwrap()
                 .is_empty()
@@ -1979,17 +2244,17 @@ mod tests {
         assert!(factory_source(&setup.profile, "unknown").is_none());
         if factory_mode(&setup.profile) {
             for id in ["primary", "second"] {
-                let plan = focus_plan(&setup, id, Some(path.clone())).unwrap();
+                let plan = focus_plan(&setup, id, Some(path.clone()), Some(&live)).unwrap();
                 assert_eq!(plan.target, 108.);
                 assert!(matches!(plan.origin, PlanOrigin::Imported(_)));
             }
             std::fs::write(&setup.files.reference, b"stale").unwrap();
             std::fs::write(&setup.files.table, b"old").unwrap();
-            assert!(focus_plan(&setup, "primary", Some(path.clone())).is_ok());
-            assert!(focus_plan(&setup, "primary", None).is_err());
-            assert!(focus_plan(&setup, "unknown", Some(path.clone())).is_err());
+            assert!(focus_plan(&setup, "primary", Some(path.clone()), Some(&live)).is_ok());
+            assert!(focus_plan(&setup, "primary", None, Some(&live)).is_err());
+            assert!(focus_plan(&setup, "unknown", Some(path.clone()), Some(&live)).is_err());
             std::fs::write(&path, b"different").unwrap();
-            assert!(focus_plan(&setup, "primary", Some(path)).is_err());
+            assert!(focus_plan(&setup, "primary", Some(path), Some(&live)).is_err());
         }
         let g = setup.profile.galvo.as_mut().unwrap();
         g.cover_check_disabled = true;

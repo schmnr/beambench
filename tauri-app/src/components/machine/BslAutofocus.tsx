@@ -54,15 +54,19 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
   const name = (source: Source) => sourceDisplayName(source, t) || source.id;
   const fibers = sources.filter(source => source.kind === 'fiber');
 
-  // The saved positions belong to the machine and its camera. The Focus card
-  // is shown anew when either changes, so this reads them again.
+  // Reopening the card or finishing a jog only asks for the cached result.
+  // Only an explicit retry should repeat the USB read on this connection.
+  const [attempt, setAttempt] = useState(0);
+  const lastAttempt = useRef(0);
   useEffect(() => {
     if (!ready) return;
     let current = true;
     const asked = saves.current;
     void (async () => {
       try {
-        const found = await machineService.bslFocusReference();
+        const retry = attempt !== lastAttempt.current;
+        lastAttempt.current = attempt;
+        const found = await machineService.bslFocusReference(retry);
         if (current && saves.current === asked) {
           setReference(found);
           setReferenceError('');
@@ -75,7 +79,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
       }
     })();
     return () => { current = false; };
-  }, [ready]);
+  }, [ready, attempt]);
 
   const { target, mixed } = useMemo(() => focusTarget(project, sources), [project, sources]);
   const stale = (lastResult?.sourceId && lastResult.sourceId !== target?.id) ||
@@ -170,8 +174,18 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
   const savedNames = sources.filter(source => saved(source.id)).map(name);
   const noneSaved = !factoryMode && reference !== null && savedNames.length === 0;
   const missingTarget = !factoryMode && target && reference && !blocked && !saved(target.id);
+  const incomplete = factoryMode && !blocked && (!reference?.height_table || imported == null);
   return <div className="space-y-1.5">
-    {referenceError && <p role="alert" className="text-bb-warning-fg">{referenceError}</p>}
+    {(referenceError || incomplete) && <div className="flex flex-wrap items-center justify-center gap-2">
+      <p role="alert" className="text-bb-warning-fg">
+        {referenceError || t('dialog.device_settings.bsl_setup_height_table') + ' · ' + t('dialog.device_settings.bsl_setup_not_found_value')}
+      </p>
+      <Button disabled={!ready || pending !== null} onClick={() => {
+        setReferenceError('');
+        setReference(null);
+        setAttempt(value => value + 1);
+      }}>{t('dialog.onboarding.try_again')}</Button>
+    </div>}
     {missingTarget && !noneSaved &&
       <p className="text-bb-warning-fg">{name(target)} · {t('panels.machine.camera.focus_none_saved')}</p>}
     {needsConfirmation && <>
@@ -187,15 +201,8 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
     </p>}
     {!target && <p role="alert" className="text-bb-warning-fg">{t('dialog.preview.source_unknown')}</p>}
     {target && mixed && <p className="text-bb-text-muted">{t('panels.machine.camera.focus_mixed')}</p>}
-    {factoryMode && target && !blocked && (
-      !reference?.height_table || imported == null
-        ? <p role="alert" className="text-bb-warning-fg">
-          {t('dialog.device_settings.bsl_setup')} → {t('dialog.device_settings.bsl_setup_read_laser')}
-        </p>
-        : !factory.includes(target.id)
-          ? <p role="alert" className="text-bb-warning-fg">{t('panels.machine.camera.focus_factory_blocked')}</p>
-          : null
-    )}
+    {factoryMode && target && !blocked && !incomplete && !factory.includes(target.id) &&
+      <p role="alert" className="text-bb-warning-fg">{t('panels.machine.camera.focus_factory_blocked')}</p>}
     <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
       <Tooltip label={focusHint}>
         <Button tone="tint" wrap disabled={!canFocus}
@@ -208,7 +215,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
     {(pending === 'focus' || result) && <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>
       {pending === 'focus' ? t('panels.machine.camera.focus_measuring') : result?.text}
     </p>}
-    {!factoryMode && <details className="group space-y-1.5" open={open || noneSaved || blocked || !!missingTarget}
+    {reference && !factoryMode && <details className="group space-y-1.5" open={open || noneSaved || blocked || !!missingTarget}
       onToggle={event => setOpen(event.currentTarget.open)}>
       <summary className={BSL_SUMMARY}>
         <ChevronRight size={12} aria-hidden className={BSL_SUMMARY_CARET} />

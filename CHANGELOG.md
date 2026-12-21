@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Read G3 autofocus parameters automatically on connection. Retry from
+  the Focus card without importing a new profile or changing camera alignment.
+
 - Explain when a GRBL laser is paused during connection and how to reconnect.
   Keep a failed pause from appearing as a paused job and warn if the controller
   does not confirm a stop after a job error.
