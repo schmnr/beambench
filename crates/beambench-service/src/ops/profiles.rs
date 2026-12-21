@@ -100,6 +100,9 @@ pub struct SaveProfileInput {
     pub rotary_roller_diameter_mm: f64,
     pub rotary_object_diameter_mm: f64,
     pub rotary_reverse_direction: bool,
+    pub galvo_rotary_steps_per_rotation: Option<f64>,
+    pub galvo_rotary_strip_width_mm: Option<f64>,
+    pub galvo_rotary_front_to_back: Option<bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -4490,6 +4493,9 @@ pub fn save_profile(
         rotary_roller_diameter_mm: input.rotary_roller_diameter_mm,
         rotary_object_diameter_mm: input.rotary_object_diameter_mm,
         rotary_reverse_direction: input.rotary_reverse_direction,
+        galvo_rotary_steps_per_rotation: input.galvo_rotary_steps_per_rotation,
+        galvo_rotary_strip_width_mm: input.galvo_rotary_strip_width_mm,
+        galvo_rotary_front_to_back: input.galvo_rotary_front_to_back,
         // The save input does not carry galvo settings. An existing profile
         // keeps the ones it has, below.
         galvo: None,
@@ -6054,6 +6060,9 @@ mod tests {
             rotary_roller_diameter_mm: 16.0,
             rotary_object_diameter_mm: 75.0,
             rotary_reverse_direction: false,
+            galvo_rotary_steps_per_rotation: None,
+            galvo_rotary_strip_width_mm: None,
+            galvo_rotary_front_to_back: None,
         }
     }
 

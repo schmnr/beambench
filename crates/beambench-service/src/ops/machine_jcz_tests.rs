@@ -866,3 +866,136 @@ fn uv_jcz_connects_marks_frames_and_runs_frequency_test_without_fiber_mo() {
     );
     assert!(board.with(|board| board.is_dark()));
 }
+
+fn enable_galvo_rotary(ctx: &ServiceContext, strip_width_mm: f64) {
+    let mut settings = ctx.settings.lock().unwrap();
+    let profile = &mut settings.machine_profiles[0];
+    profile.rotary_enabled = true;
+    profile.rotary_type = beambench_core::RotaryType::Chuck;
+    profile.rotary_object_diameter_mm = 100.0 / std::f64::consts::PI; // 100 mm circumference => 32 steps/mm
+    profile.galvo_rotary_steps_per_rotation = Some(3200.0);
+    profile.galvo_rotary_strip_width_mm = Some(strip_width_mm);
+    profile.galvo_rotary_front_to_back = Some(false);
+    profile.rotary_reverse_direction = false;
+}
+
+#[test]
+fn jcz_rotary_job_splits_into_strips_turns_between_them_and_returns_to_origin() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    enable_galvo_rotary(&ctx, 10.0);
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx); // 30 mm tall rectangle => 3 strips of 10 mm
+
+    let preflight = run_preflight_check(&ctx).unwrap();
+    assert_eq!(preflight.outcome, PreflightOutcome::Pass, "{preflight:?}");
+
+    start_job(&ctx).unwrap();
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+
+    // 3 strips => turns before strip 1 (-320 -> wire +320), strip 2 (-320 -> wire +640),
+    // then return-to-origin (+640 -> wire 0).
+    let (moves, pos, dark, marks) = board.with(|b| {
+        (
+            b.axis_moves().to_vec(),
+            b.axis_position(),
+            b.is_dark(),
+            b.marks().len(),
+        )
+    });
+    assert_eq!(moves, vec![320, 640, 0]);
+    assert_eq!(pos, 0);
+    assert!(dark);
+    assert!(marks >= 3);
+}
+
+#[test]
+fn jcz_rotary_mid_strip_emergency_stop_halts_laser_and_skips_remaining_turns_and_origin_return() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    enable_galvo_rotary(&ctx, 10.0);
+    let board = SharedBoard::new();
+    board.with(|b| b.set_commands_per_poll(2));
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+
+    start_job(&ctx).unwrap();
+    // Advance into strip 0 before it finishes.
+    for _ in 0..8 {
+        tick_job(&ctx).unwrap();
+    }
+    emergency_stop(&ctx).unwrap();
+
+    let (moves, stop_count, dark) = board.with(|b| {
+        (
+            b.axis_moves().to_vec(),
+            b.single_count(SingleCommand::StopExecute),
+            b.is_dark(),
+        )
+    });
+    assert!(stop_count >= 1);
+    assert!(dark);
+    assert!(
+        moves.is_empty(),
+        "stopping mid-strip 0 must cancel all remaining rotary turns, got {moves:?}"
+    );
+}
+
+#[test]
+fn jcz_rotary_stop_after_first_turn_does_not_return_to_origin() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    enable_galvo_rotary(&ctx, 10.0);
+    let board = SharedBoard::new();
+    board.with(|b| b.set_axis_busy_polls(10));
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+
+    start_job(&ctx).unwrap();
+    // Tick until strip 0 finishes and the first rotary turn (to wire +320) starts.
+    let mut turned_started = false;
+    for _ in 0..200 {
+        tick_job(&ctx).unwrap();
+        if !board.with(|b| b.axis_moves().is_empty()) {
+            turned_started = true;
+            break;
+        }
+    }
+    assert!(turned_started);
+    emergency_stop(&ctx).unwrap();
+
+    let (moves, dark) = board.with(|b| (b.axis_moves().to_vec(), b.is_dark()));
+    assert_eq!(
+        moves,
+        vec![320],
+        "emergency stop must not run strip 2 or return rotary to origin"
+    );
+    assert!(dark);
+}
+
+#[test]
+fn jcz_galvo_rotary_turn_command_moves_extra_axis_when_idle() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    enable_galvo_rotary(&ctx, 10.0);
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+
+    let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let epoch = ctx.session_epoch.load(Ordering::Acquire);
+    let completed = galvo_rotary_turn(&ctx, -3200, Some(3200.0), generation, epoch).unwrap();
+    assert!(completed);
+    let (moves, pos, param, accel) = board.with(|b| {
+        (
+            b.axis_moves().to_vec(),
+            b.axis_position(),
+            b.axis_motion_param(),
+            b.axis_accel(),
+        )
+    });
+    assert_eq!(moves, vec![3200]);
+    assert_eq!(pos, 3200);
+    assert_eq!(param, Some((300, 1422)));
+    assert_eq!(accel, Some(100));
+}

@@ -1074,7 +1074,7 @@ pub use usb::{
     preview_live_outline_session, preview_outline_session, read_axes, read_board_files,
     read_focus_files, read_port_levels, read_session_cover, read_session_ports, read_status,
     run_job_session, run_pause_check_once, run_wait_once, run_wait_session, set_focus_pilot,
-    set_work_light, step_lift_session, stop_session,
+    set_work_light, step_lift_session, stop_session, turn_rotary_session,
 };
 
 mod usb {
@@ -1765,6 +1765,33 @@ mod usb {
         }
     }
 
+    impl crate::bsl::rotary::BslRotaryTransport for Link<'_> {
+        fn status(&mut self) -> Result<crate::bsl::rotary::BslRotaryStatus, String> {
+            let reply = Controller::status(self)?;
+            let idle = reply.list_state() == Ok(crate::bsl::sdk::ListState::Idle)
+                || (reply.ready && reply.activity == 3);
+            Ok(crate::bsl::rotary::BslRotaryStatus {
+                ready: reply.ready,
+                idle,
+            })
+        }
+        fn stop(&mut self) -> Result<(), String> {
+            Controller::stop(self)
+        }
+        fn allow_run(&mut self) -> Result<(), String> {
+            Controller::allow_run(self)
+        }
+        fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
+            Controller::send_list(self, transfer)
+        }
+        fn elapsed(&self) -> Duration {
+            Controller::elapsed(self)
+        }
+        fn pause(&mut self, duration: Duration) {
+            Controller::pause(self, duration)
+        }
+    }
+
     /// The desktop's connection, waited for. A stop is never refused as busy.
     fn held<'a>(
         controller: &'a mut MutexGuard<'static, Option<Session>>,
@@ -2097,6 +2124,19 @@ mod usb {
             pending().get_or_insert_default().remove(id);
         }
         result
+    }
+
+    /// Turn the BSL rotary axis by `steps` motor steps on the desktop's
+    /// connection, interruptible by `cancelled`.
+    pub fn turn_rotary_session(
+        port: &str,
+        steps: i64,
+        steps_per_rotation: f64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<crate::bsl::rotary::RotaryTurnOutcome, String> {
+        let mut controller = wait_lock()?;
+        let mut link = checked(held(&mut controller, port)?)?;
+        crate::bsl::rotary::execute_turn(&mut link, steps, steps_per_rotation, cancelled)
     }
 
     /// Run a wait-only list on the desktop's connection, which it keeps until

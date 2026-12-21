@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench ni mogel dokončati rokovanja BSL s to ploščo. Pošljite podatke o rokovanju zdaj ali odprite čarovnika za zajem in posnemite programsko opremo proizvajalca v sistemu Windows za podporo tej različici.",
       "bsl_connect_escalation_non_windows": "Beam Bench ni mogel dokončati rokovanja BSL s to ploščo. Snemanje programske opreme proizvajalca enkrat zahteva računalnik z operacijskim sistemom Windows. Podatke o rokovanju lahko od tukaj pošljete zdaj, da pregledamo odziv plošče.",
       "bsl_connect_send_handshake": "Pošlji podatke o rokovanju",
-      "record_laser_or_feature": "Posnemi laser ali manjkajočo funkcijo"
+      "record_laser_or_feature": "Posnemi laser ali manjkajočo funkcijo",
+      "galvo_rotary_safety": "Opravila se razdelijo na ravne trakove čez sredino polja in se med trakovi zavrtijo. Uporabite absolutne koordinate. Pritisk na Stop takoj ustavi laser in prekliče preostale zasuke.",
+      "galvo_rotary_steps_per_rotation": "Koraki na obrat",
+      "galvo_rotary_strip_width": "Širina traku",
+      "galvo_rotary_front_to_back": "Predmet leži od spredaj nazaj (razdeli vzdolž X)",
+      "galvo_rotary_test_turn": "Preskusni zasuk (1 obrat)",
+      "galvo_rotary_test_reverse": "Preskusni obratni zasuk (1 obrat)"
     },
     "machine_profile": {
       "title": "Strojni profili",

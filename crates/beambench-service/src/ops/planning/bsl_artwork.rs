@@ -644,13 +644,43 @@ pub(super) fn paths_from_plan(
             "The project material height must be finite.",
         ));
     }
-    let mut program =
-        lower_galvo_artwork(plan, project, settings, true, CylinderCentre::Workspace)?;
+    let program = lower_galvo_artwork(plan, project, settings, true, CylinderCentre::Workspace)?;
+    paths_from_program(
+        program,
+        &plan.warnings,
+        project,
+        settings,
+        grids,
+        project_center,
+        machine_limit,
+        lift_pulses_per_mm,
+        mode,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paths_from_program(
+    mut program: beambench_planner::GalvoProgram,
+    plan_warnings: &[PlanWarning],
+    project: &Project,
+    settings: &beambench_core::galvo::GalvoProfileSettings,
+    grids: &SourceGrids,
+    project_center: Point2D,
+    machine_limit: f64,
+    lift_pulses_per_mm: Option<f64>,
+    mode: PathMode,
+) -> ServiceResult<ArtworkPaths> {
+    let material_height_mm = project.material_height_mm;
+    if material_height_mm.is_some_and(|height| !height.is_finite()) {
+        return Err(ServiceError::invalid_input(
+            "The project material height must be finite.",
+        ));
+    }
     // Only a laser whose lift follows the focus step has to refuse one.
     if let (Some(_), Some(problem)) = (lift_pulses_per_mm, &program.focus_step_problem) {
         return Err(ServiceError::invalid_input(problem.clone()));
     }
-    let mut warnings = plan.warnings.clone();
+    let mut warnings = plan_warnings.to_vec();
     prepare_power(&mut program, settings, machine_limit, &mut warnings)?;
     compact_strokes(&mut program, settings, project_center, &mut warnings)?;
     if let Some(step) = project.g3_focus_test_step_mm {

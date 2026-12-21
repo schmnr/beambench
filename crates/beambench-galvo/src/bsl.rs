@@ -19,6 +19,7 @@ pub mod mark_list;
 pub mod mirror;
 pub mod native;
 pub mod pulses;
+pub mod rotary;
 pub mod sdk;
 pub mod settings_file;
 pub mod source;

@@ -6,7 +6,7 @@
 //! questions is sent until it has been accepted. Whether it was accepted is
 //! kept per board in the settings file.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use beambench_common::geometry::Point2D;
@@ -21,7 +21,10 @@ use beambench_galvo::jcz::{
     JczCorrectionTable, JczIdentity, JczJob, JczJobKind, JczListConfig, JczPhase, JczSession,
     JczSessionConfig, JczSourceMode, JczStopOutcome, JczUsbDeviceInfo, JczUsbIo, build_jcz_job,
 };
-use beambench_galvo::{FieldPoint, GalvoCompileConfig, compile_galvo_program};
+use beambench_galvo::{
+    FieldPoint, GalvoCompileConfig, GalvoRotaryConfig, compile_galvo_program, estimated_turn_secs,
+    split_galvo_program,
+};
 use beambench_planner::{
     CylinderWarp, ExecutionPlan, estimate_galvo_duration_secs, lower_plan_to_galvo,
 };
@@ -74,6 +77,7 @@ fn jcz_capabilities() -> DeviceCapabilities {
         can_pause_resume: true,
         can_frame: true,
         can_run_job: true,
+        supports_rotary: true,
         ..DeviceCapabilities::disabled()
     }
 }
@@ -158,6 +162,23 @@ pub struct JczJobInputs {
     pub start: FieldPoint,
 }
 
+/// One rotary strip compiled for JCZ execution.
+#[derive(Debug, Clone)]
+pub struct JczBuiltRotaryStrip {
+    pub job: JczJob,
+    /// Relative motor steps to turn before burning this strip.
+    pub turn: i64,
+}
+
+/// Multi-strip rotary execution plan for a JCZ session.
+#[derive(Debug, Clone)]
+pub struct JczBuiltRotaryPlan {
+    /// Remaining strips to execute AFTER the first strip (which is in
+    /// `JczBuiltJob::job`).
+    pub remaining: Vec<JczBuiltRotaryStrip>,
+    pub steps_per_rotation: f64,
+}
+
 /// A job ready to hand to the session.
 #[derive(Debug, Clone)]
 pub struct JczBuiltJob {
@@ -166,6 +187,8 @@ pub struct JczBuiltJob {
     /// The packet in which each pass of a sliced depth engraving starts, in
     /// order. Empty for every other job.
     pub pass_starts: Vec<(usize, DepthPassProgress)>,
+    /// Present for split-by-width galvo rotary marking jobs.
+    pub rotary: Option<JczBuiltRotaryPlan>,
 }
 
 fn start_point(inputs: &JczJobInputs) -> Point2D {
@@ -216,6 +239,60 @@ pub fn build_jcz_mark_job(
         job,
         estimated_secs,
         pass_starts,
+        rotary: None,
+    })
+}
+
+/// Build a split-by-width galvo rotary marking job for a JCZ board.
+pub fn build_jcz_rotary_mark_job(
+    inputs: &JczJobInputs,
+    plan: &ExecutionPlan,
+    layers: &[Layer],
+    rotary: &GalvoRotaryConfig,
+) -> Result<JczBuiltJob, String> {
+    let program = lower_plan_to_galvo(plan, layers, &inputs.settings)
+        .map_err(|error| format!("The job cannot run on this galvo machine: {error}"))?;
+    if !program.has_marks() {
+        return Err("The job has nothing to mark".to_string());
+    }
+    let strips = split_galvo_program(&program, rotary);
+    if strips.is_empty() {
+        return Err("The job has nothing to mark".to_string());
+    }
+    let center = start_point(inputs);
+    let mut estimated_secs = estimated_turn_secs(&strips, rotary.steps_per_rotation);
+    let config =
+        JczListConfig::from_profile(&inputs.settings, inputs.start).map_err(|e| e.to_string())?;
+    let mut compiled = Vec::with_capacity(strips.len());
+    for strip in strips {
+        estimated_secs +=
+            estimate_galvo_duration_secs(&strip.program, &inputs.settings.timing, center);
+        let (job, _) = beambench_galvo::jcz::list::prepare_mark_job(
+            strip.program,
+            &inputs.settings,
+            config.clone(),
+        )?;
+        if job.kind != JczJobKind::Mark {
+            return Err("The job has nothing to mark".to_string());
+        }
+        compiled.push(JczBuiltRotaryStrip {
+            job,
+            turn: strip.turn,
+        });
+    }
+    let mut iter = compiled.into_iter();
+    let first = iter
+        .next()
+        .ok_or_else(|| "The job has nothing to mark".to_string())?;
+    let remaining: Vec<JczBuiltRotaryStrip> = iter.collect();
+    Ok(JczBuiltJob {
+        job: first.job,
+        estimated_secs,
+        pass_starts: Vec::new(),
+        rotary: Some(JczBuiltRotaryPlan {
+            remaining,
+            steps_per_rotation: rotary.steps_per_rotation,
+        }),
     })
 }
 
@@ -253,6 +330,7 @@ pub fn build_jcz_frame_job(
         job,
         estimated_secs,
         pass_starts: Vec::new(),
+        rotary: None,
     })
 }
 
@@ -421,6 +499,13 @@ impl JczRuntimeSession {
             .start(built.job)
             .map_err(|error| error.to_string())?;
         self.active = Some(kind);
+        let rotary = built.rotary.map(|plan| JczRotaryState {
+            remaining: VecDeque::from(plan.remaining),
+            steps_per_rotation: plan.steps_per_rotation,
+            total_turned: 0,
+            phase: JczRotaryPhase::MarkingStrip,
+            paused_during_turn: false,
+        });
         Ok(JczRuntimeJob {
             state: JobState::Running,
             kind,
@@ -434,7 +519,49 @@ impl JczRuntimeSession {
             pass_starts: built.pass_starts,
             estimated_secs: built.estimated_secs,
             error_message: None,
+            rotary,
         })
+    }
+
+    /// Turn the JCZ extra-axis rotary motor while the session is idle,
+    /// interruptible by `cancelled`. Returns `Ok(true)` on completion and
+    /// `Ok(false)` if interrupted by Stop.
+    pub fn turn_rotary(
+        &mut self,
+        steps: i64,
+        steps_per_rotation: f64,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<bool, String> {
+        if !self.connected {
+            return Err("Not connected".into());
+        }
+        if self.active.is_some() || self.session.phase() != JczPhase::Ready {
+            return Err("The JCZ board must be idle before turning the rotary.".into());
+        }
+        if cancelled() {
+            return Ok(false);
+        }
+        if !self
+            .session
+            .start_rotary_turn(steps, steps_per_rotation)
+            .map_err(|e| e.to_string())?
+        {
+            return Ok(true);
+        }
+        loop {
+            if cancelled() {
+                self.stop_outputs()?;
+                return Ok(false);
+            }
+            if self
+                .session
+                .advance_rotary_turn()
+                .map_err(|e| e.to_string())?
+            {
+                return Ok(true);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     fn stop_outputs(&mut self) -> Result<(), String> {
@@ -471,6 +598,21 @@ impl Drop for JczRuntimeSession {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JczRotaryPhase {
+    MarkingStrip,
+    TurningBeforeStrip,
+    ReturningToOrigin,
+}
+
+struct JczRotaryState {
+    remaining: VecDeque<JczBuiltRotaryStrip>,
+    steps_per_rotation: f64,
+    total_turned: i64,
+    phase: JczRotaryPhase,
+    paused_during_turn: bool,
+}
+
 pub struct JczRuntimeJob {
     state: JobState,
     kind: JczJobKind,
@@ -484,6 +626,7 @@ pub struct JczRuntimeJob {
     pass_starts: Vec<(usize, DepthPassProgress)>,
     estimated_secs: f64,
     error_message: Option<String>,
+    rotary: Option<JczRotaryState>,
 }
 
 impl JczRuntimeJob {
@@ -493,10 +636,50 @@ impl JczRuntimeJob {
         }
         if session.active.is_none() && session.session.phase() == JczPhase::Ready {
             // Emergency Stop reached the board through the session and the
-            // board confirmed it. The job ended by being stopped, not by a
-            // fault, so it must not report that the laser may be active.
+            // board confirmed it. Discard any remaining rotary strips and do
+            // NOT return to origin.
+            self.rotary = None;
             self.state = JobState::Cancelled;
             return self.progress();
+        }
+        if let Some(phase) = self.rotary.as_ref().map(|r| r.phase)
+            && phase != JczRotaryPhase::MarkingStrip
+        {
+            match session.session.advance_rotary_turn() {
+                Ok(false) => return self.progress(),
+                Ok(true) => {
+                    let Some(rotary) = self.rotary.as_mut() else {
+                        return self.progress();
+                    };
+                    if rotary.phase == JczRotaryPhase::ReturningToOrigin {
+                        self.rotary = None;
+                        self.state = JobState::Completed;
+                        session.active = None;
+                        return self.progress();
+                    }
+                    if rotary.paused_during_turn {
+                        // Hold between strips until the operator resumes.
+                        return self.progress();
+                    }
+                    if let Some(next) = rotary.remaining.pop_front() {
+                        if let Err(error) = session.session.start(next.job) {
+                            self.fail(session, error.to_string());
+                            return self.progress();
+                        }
+                        rotary.phase = JczRotaryPhase::MarkingStrip;
+                    } else {
+                        self.rotary = None;
+                        self.state = JobState::Completed;
+                        session.active = None;
+                    }
+                    return self.progress();
+                }
+                Err(error) => {
+                    self.rotary = None;
+                    self.fail(session, error.to_string());
+                    return self.progress();
+                }
+            }
         }
         match session.session.advance() {
             Ok(progress) => {
@@ -510,10 +693,54 @@ impl JczRuntimeJob {
                     self.packets_total = progress.packets_total;
                 }
                 if progress.completed {
-                    self.packets_sent = self.packets_total;
-                    self.steps_done = self.steps_total;
-                    self.state = JobState::Completed;
-                    session.active = None;
+                    if let Some(rotary) = self.rotary.as_mut() {
+                        if let Some(next) = rotary.remaining.front() {
+                            let turn = next.turn;
+                            let spr = rotary.steps_per_rotation;
+                            if turn != 0 {
+                                match session.session.start_rotary_turn(turn, spr) {
+                                    Ok(_) => {
+                                        rotary.total_turned =
+                                            rotary.total_turned.saturating_add(turn);
+                                        rotary.phase = JczRotaryPhase::TurningBeforeStrip;
+                                    }
+                                    Err(error) => {
+                                        self.rotary = None;
+                                        self.fail(session, error.to_string());
+                                    }
+                                }
+                            } else if let Some(next) = rotary.remaining.pop_front()
+                                && let Err(error) = session.session.start(next.job)
+                            {
+                                self.rotary = None;
+                                self.fail(session, error.to_string());
+                            }
+                        } else if rotary.total_turned != 0 {
+                            let back = -rotary.total_turned;
+                            let spr = rotary.steps_per_rotation;
+                            match session.session.start_rotary_turn(back, spr) {
+                                Ok(_) => {
+                                    rotary.total_turned = 0;
+                                    rotary.phase = JczRotaryPhase::ReturningToOrigin;
+                                }
+                                Err(error) => {
+                                    self.rotary = None;
+                                    self.fail(session, error.to_string());
+                                }
+                            }
+                        } else {
+                            self.rotary = None;
+                            self.packets_sent = self.packets_total;
+                            self.steps_done = self.steps_total;
+                            self.state = JobState::Completed;
+                            session.active = None;
+                        }
+                    } else {
+                        self.packets_sent = self.packets_total;
+                        self.steps_done = self.steps_total;
+                        self.state = JobState::Completed;
+                        session.active = None;
+                    }
                 } else {
                     match progress.phase {
                         JczPhase::Running => self.state = JobState::Running,
@@ -522,7 +749,10 @@ impl JczRuntimeJob {
                     }
                 }
             }
-            Err(error) => self.fail(session, error.to_string()),
+            Err(error) => {
+                self.rotary = None;
+                self.fail(session, error.to_string());
+            }
         }
         self.progress()
     }
@@ -536,6 +766,14 @@ impl JczRuntimeJob {
     }
 
     pub fn pause(&mut self, session: &mut JczRuntimeSession) -> Result<JobProgress, String> {
+        if let Some(rotary) = self.rotary.as_mut()
+            && rotary.phase != JczRotaryPhase::MarkingStrip
+        {
+            rotary.paused_during_turn = true;
+            self.paused_at.get_or_insert_with(Instant::now);
+            self.state = JobState::Paused;
+            return Ok(self.progress());
+        }
         session.session.pause().map_err(|error| error.to_string())?;
         self.paused_at.get_or_insert_with(Instant::now);
         self.state = JobState::Paused;
@@ -543,6 +781,16 @@ impl JczRuntimeJob {
     }
 
     pub fn resume(&mut self, session: &mut JczRuntimeSession) -> Result<JobProgress, String> {
+        if let Some(rotary) = self.rotary.as_mut()
+            && rotary.paused_during_turn
+        {
+            rotary.paused_during_turn = false;
+            if let Some(paused_at) = self.paused_at.take() {
+                self.paused_duration += paused_at.elapsed();
+            }
+            self.state = JobState::Running;
+            return Ok(self.progress());
+        }
         session
             .session
             .resume()
@@ -555,6 +803,8 @@ impl JczRuntimeJob {
     }
 
     pub fn cancel(&mut self, session: &mut JczRuntimeSession) -> Result<JobProgress, String> {
+        // Never return to origin or start remaining strips after Stop.
+        self.rotary = None;
         let result = session.stop_outputs();
         self.state = if result.is_ok() {
             JobState::Cancelled

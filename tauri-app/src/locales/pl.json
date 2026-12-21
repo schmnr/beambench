@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench nie mógł ukończyć uzgadniania połączenia BSL z tą płytą. Wyślij teraz szczegóły połączenia lub otwórz kreator nagrywania, aby zarejestrować oprogramowanie producenta w systemie Windows i umożliwić obsługę tego wariantu.",
       "bsl_connect_escalation_non_windows": "Beam Bench nie mógł ukończyć uzgadniania połączenia BSL z tą płytą. Nagranie oprogramowania producenta wymaga jednorazowo komputera z systemem Windows. Możesz teraz wysłać szczegóły połączenia stąd, abyśmy sprawdzili odpowiedź płyty.",
       "bsl_connect_send_handshake": "Wyślij szczegóły połączenia",
-      "record_laser_or_feature": "Nagraj laser lub brakującą funkcję"
+      "record_laser_or_feature": "Nagraj laser lub brakującą funkcję",
+      "galvo_rotary_safety": "Zadania są dzielone na płaskie pasy przez środek pola i obracane między pasami. Użyj współrzędnych bezwzględnych. Naciśnięcie Stop natychmiast zatrzymuje laser i anuluje pozostałe obroty.",
+      "galvo_rotary_steps_per_rotation": "Kroki na obrót",
+      "galvo_rotary_strip_width": "Szerokość pasa",
+      "galvo_rotary_front_to_back": "Obiekt ułożony przód–tył (podział wzdłuż osi X)",
+      "galvo_rotary_test_turn": "Test obrotu (1 obrót)",
+      "galvo_rotary_test_reverse": "Test obrotu wstecz (1 obrót)"
     },
     "machine_profile": {
       "title": "Profile maszyn",

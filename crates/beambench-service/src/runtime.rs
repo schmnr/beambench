@@ -879,6 +879,7 @@ impl MachineSessionHandle {
             Self::Bsl(session) => DeviceCapabilities {
                 can_run_job: session.can_run_job(),
                 can_pause_resume: session.can_run_job() && crate::bsl_runtime::pause_enabled(),
+                supports_rotary: session.can_run_job(),
                 ..DeviceCapabilities::disabled()
             },
             Self::Jcz(session) => session.capabilities(),

@@ -130,6 +130,12 @@ struct SaveProfileRequest {
     rotary_object_diameter_mm: Option<f64>,
     #[serde(default)]
     rotary_reverse_direction: Option<bool>,
+    #[serde(default)]
+    galvo_rotary_steps_per_rotation: Option<f64>,
+    #[serde(default)]
+    galvo_rotary_strip_width_mm: Option<f64>,
+    #[serde(default)]
+    galvo_rotary_front_to_back: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -290,6 +296,9 @@ fn create_save_input(
         rotary_reverse_direction: body
             .rotary_reverse_direction
             .unwrap_or(defaults.rotary_reverse_direction),
+        galvo_rotary_steps_per_rotation: body.galvo_rotary_steps_per_rotation,
+        galvo_rotary_strip_width_mm: body.galvo_rotary_strip_width_mm,
+        galvo_rotary_front_to_back: body.galvo_rotary_front_to_back,
     })
 }
 
@@ -402,6 +411,15 @@ fn merge_save_input(
         rotary_reverse_direction: body
             .rotary_reverse_direction
             .unwrap_or(existing.rotary_reverse_direction),
+        galvo_rotary_steps_per_rotation: body
+            .galvo_rotary_steps_per_rotation
+            .or(existing.galvo_rotary_steps_per_rotation),
+        galvo_rotary_strip_width_mm: body
+            .galvo_rotary_strip_width_mm
+            .or(existing.galvo_rotary_strip_width_mm),
+        galvo_rotary_front_to_back: body
+            .galvo_rotary_front_to_back
+            .or(existing.galvo_rotary_front_to_back),
     }
 }
 

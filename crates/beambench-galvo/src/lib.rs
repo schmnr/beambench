@@ -13,6 +13,7 @@ pub mod command;
 pub mod compiler;
 pub mod field_cal;
 pub mod jcz;
+pub mod rotary;
 pub mod usb_identity;
 pub mod virtual_board;
 
@@ -20,6 +21,10 @@ pub use command::{FIELD_CENTRE, FieldPoint, GalvoCommand, GalvoCommandList, Galv
 pub use compiler::{
     GalvoCompileConfig, GalvoCompileError, compile_galvo_program,
     compile_galvo_program_with_pass_starts, field_point,
+};
+pub use rotary::{
+    GalvoRotaryConfig, GalvoRotaryError, GalvoRotaryStrip, estimated_turn_secs,
+    split_galvo_program, total_turn,
 };
 pub use virtual_board::{
     VirtualBoardError, VirtualBoardState, VirtualGalvoBoard, VirtualMark, VirtualStep,

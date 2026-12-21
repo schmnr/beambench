@@ -499,6 +499,25 @@ pub async fn bsl_focus_reference(
 }
 
 #[tauri::command]
+pub async fn galvo_rotary_turn(
+    svc: State<'_, Arc<ServiceContext>>,
+    steps: i64,
+    steps_per_rotation: Option<f64>,
+) -> Result<bool, String> {
+    let svc = Arc::clone(svc.inner());
+    let epoch = svc.session_epoch.load(std::sync::atomic::Ordering::Acquire);
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::galvo_rotary_turn(&svc, steps, steps_per_rotation, generation, epoch)
+    })
+    .await
+    .map_err(|e| format!("Galvo rotary turn failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
 pub async fn step_bsl_lift(
     svc: State<'_, Arc<ServiceContext>>,
     up: bool,
@@ -915,6 +934,9 @@ pub fn save_machine_profile(
             rotary_roller_diameter_mm: profile.rotary_roller_diameter_mm,
             rotary_object_diameter_mm: profile.rotary_object_diameter_mm,
             rotary_reverse_direction: profile.rotary_reverse_direction,
+            galvo_rotary_steps_per_rotation: profile.galvo_rotary_steps_per_rotation,
+            galvo_rotary_strip_width_mm: profile.galvo_rotary_strip_width_mm,
+            galvo_rotary_front_to_back: profile.galvo_rotary_front_to_back,
         },
     )
     .map_err(Into::into)

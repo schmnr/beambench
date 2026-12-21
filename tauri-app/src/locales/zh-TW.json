@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench 無法與此控制板完成 BSL 交握。請立即傳送交握詳細資訊，或開啟錄製精靈在 Windows 上錄製原廠軟體，以便支援此變體。",
       "bsl_connect_escalation_non_windows": "Beam Bench 無法與此控制板完成 BSL 交握。錄製原廠軟體需要一次性使用 Windows 電腦。您現在可以從這裡傳送交握詳細資訊，讓我們檢視控制板的回應。",
       "bsl_connect_send_handshake": "傳送交握詳細資訊",
-      "record_laser_or_feature": "錄製雷射或缺少的功能"
+      "record_laser_or_feature": "錄製雷射或缺少的功能",
+      "galvo_rotary_safety": "作業會在振鏡區域中央分割為平面條帶，並在條帶之間旋轉工件。請使用絕對座標。按下停止會立即關閉雷射並取消剩餘旋轉。",
+      "galvo_rotary_steps_per_rotation": "每圈步數",
+      "galvo_rotary_strip_width": "條帶寬度",
+      "galvo_rotary_front_to_back": "工件前後擺放（沿 X 軸分條）",
+      "galvo_rotary_test_turn": "測試旋轉（1 圈）",
+      "galvo_rotary_test_reverse": "測試反轉（1 圈）"
     },
     "machine_profile": {
       "title": "機器簡介",

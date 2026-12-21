@@ -26,6 +26,7 @@ use super::list::{JczJob, JczJobKind, JczSourceMode};
 use super::protocol::{
     COMMAND_SIZE, JczReply, PORT_BIT_MARKING, SingleCommand, empty_packet, encode_single,
 };
+use super::rotary::{initial_axis_position, rotary_move_commands};
 
 /// Values the board is initialized with. The defaults are the ones the
 /// reference sends to stock fiber machines.
@@ -147,6 +148,8 @@ pub enum JczError {
     },
     #[error("the job has no list packets")]
     EmptyJob,
+    #[error("{0}")]
+    Rotary(String),
 }
 
 impl JczError {
@@ -240,6 +243,13 @@ impl Run {
 }
 
 #[derive(Debug)]
+struct AxisTurn {
+    started: Instant,
+    timeout: Duration,
+    seen_moving: bool,
+}
+
+#[derive(Debug)]
 pub struct JczSession<Io: JczUsbIo> {
     io: Io,
     config: JczSessionConfig,
@@ -249,6 +259,10 @@ pub struct JczSession<Io: JczUsbIo> {
     /// The board has been told to execute its list and has not been stopped.
     executing: bool,
     run: Option<Run>,
+    /// Cumulative rotary steps in BSL direction convention.
+    axis_position: i64,
+    axis_initialized: bool,
+    axis_turn: Option<AxisTurn>,
 }
 
 impl<Io: JczUsbIo> JczSession<Io> {
@@ -271,6 +285,9 @@ impl<Io: JczUsbIo> JczSession<Io> {
             position: FieldPoint::CENTRE,
             executing: false,
             run: None,
+            axis_position: 0,
+            axis_initialized: false,
+            axis_turn: None,
         })
     }
 
@@ -285,6 +302,16 @@ impl<Io: JczUsbIo> JczSession<Io> {
     /// Where the mirrors were left by the last finished job.
     pub fn position(&self) -> FieldPoint {
         self.position
+    }
+
+    /// Cumulative rotary steps commanded in this session (BSL sign convention).
+    pub fn axis_position(&self) -> i64 {
+        self.axis_position
+    }
+
+    /// Whether an extra-axis rotary turn is currently in progress.
+    pub fn is_rotary_turning(&self) -> bool {
+        self.axis_turn.is_some()
     }
 
     pub fn config(&self) -> &JczSessionConfig {
@@ -617,6 +644,7 @@ impl<Io: JczUsbIo> JczSession<Io> {
         let needs_reconnect = matches!(self.phase, JczPhase::Recovery(_));
         let clean = self.shut_off(true);
         self.run = None;
+        self.axis_turn = None;
         self.executing = false;
         if clean {
             if !needs_reconnect {
@@ -704,8 +732,98 @@ impl<Io: JczUsbIo> JczSession<Io> {
     fn fail_safe(&mut self, reason: JczRecoveryReason) {
         let _ = self.shut_off(false);
         self.run = None;
+        self.axis_turn = None;
         self.executing = false;
         self.phase = JczPhase::Recovery(reason);
+    }
+
+    /// Start a relative rotary turn on the extra axis. Returns `Ok(false)` when
+    /// `relative_steps == 0` (no command sent), or `Ok(true)` once `MoveAxisTo`
+    /// has been issued. Poll [`Self::advance_rotary_turn`] until it returns
+    /// `Ok(true)`, or call [`Self::stop`] at any time to abort.
+    pub fn start_rotary_turn(
+        &mut self,
+        relative_steps: i64,
+        steps_per_rotation: f64,
+    ) -> Result<bool, JczError> {
+        if self.phase != JczPhase::Ready {
+            return Err(JczError::InvalidPhase {
+                action: "turn the rotary",
+                phase: self.phase,
+            });
+        }
+        if self.axis_turn.is_some() {
+            return Err(JczError::Rotary(
+                "A rotary turn is already in progress.".into(),
+            ));
+        }
+        if relative_steps == 0 {
+            return Ok(false);
+        }
+        if !self.axis_initialized {
+            self.axis_initialized = true;
+            let reply = self.single(SingleCommand::GetAxisPos, &[]).ok().flatten();
+            self.axis_position = initial_axis_position(reply, self.axis_position);
+        }
+        let target = self
+            .axis_position
+            .checked_add(relative_steps)
+            .ok_or_else(|| {
+                JczError::Rotary("The rotary would have to turn too far for the JCZ board.".into())
+            })?;
+        let commands =
+            rotary_move_commands(target, steps_per_rotation).map_err(JczError::Rotary)?;
+        for (command, args) in commands {
+            if let Err(error) = self.single(command, &args) {
+                self.fail_safe(error.recovery_reason());
+                return Err(error);
+            }
+        }
+        self.axis_position = target;
+        let top = f64::from(crate::bsl::rotary::rotary_top(steps_per_rotation));
+        let turns = relative_steps.unsigned_abs() as f64 / top / 1.5;
+        self.axis_turn = Some(AxisTurn {
+            started: Instant::now(),
+            timeout: Duration::from_secs_f64(5.0 + turns * 3.0),
+            seen_moving: false,
+        });
+        Ok(true)
+    }
+
+    /// Poll `STATUS_AXIS` (`0x0040`) once for an active rotary turn. Returns
+    /// `Ok(true)` once the turn has finished (or none is active), and
+    /// `Ok(false)` while the axis is still moving.
+    pub fn advance_rotary_turn(&mut self) -> Result<bool, JczError> {
+        const AXIS_START_GRACE: Duration = Duration::from_millis(250);
+        let Some(turn) = self.axis_turn.as_mut() else {
+            return Ok(true);
+        };
+        let reply = match exchange(
+            &mut self.io,
+            SingleCommand::GetVersion,
+            &[],
+            self.config.command_timeout,
+        ) {
+            Ok(Some(reply)) => reply,
+            Ok(None) => unreachable!("version has a reply"),
+            Err(error) => {
+                self.fail_safe(error.recovery_reason());
+                return Err(error);
+            }
+        };
+        if reply.is_axis_moving() {
+            turn.seen_moving = true;
+        } else if turn.seen_moving || turn.started.elapsed() >= AXIS_START_GRACE {
+            self.axis_turn = None;
+            return Ok(true);
+        }
+        if turn.started.elapsed() >= turn.timeout {
+            self.axis_turn = None;
+            return Err(JczError::Rotary(
+                "The JCZ rotary did not finish turning within its time limit.".into(),
+            ));
+        }
+        Ok(false)
     }
 
     fn progress(&self, completed: bool) -> JczProgress {
@@ -792,6 +910,10 @@ fn command_name(command: SingleCommand) -> &'static str {
         SingleCommand::ExecuteList => "the execute command",
         SingleCommand::StopList => "the pause command",
         SingleCommand::RestartList => "the resume command",
+        SingleCommand::SetAxisMotionParam => "the rotary motion parameter command",
+        SingleCommand::SetAxisOriginParam => "the rotary acceleration command",
+        SingleCommand::MoveAxisTo => "the rotary move command",
+        SingleCommand::GetAxisPos => "the rotary position query",
         _ => "a setup command",
     }
 }
@@ -1691,5 +1813,127 @@ mod tests {
         assert!(session.initialize(None).is_err());
         assert!(matches!(session.phase(), JczPhase::Recovery(_)));
         assert!(session.io().is_dark());
+    }
+
+    #[test]
+    fn rotary_turn_sends_axis_commands_negates_wire_position_and_polls_status_axis() {
+        let mut session = ready_session(JczSourceMode::Fiber);
+        session.io_mut().set_axis_busy_polls(3);
+
+        assert!(session.start_rotary_turn(-320, 3200.0).unwrap());
+        assert!(session.is_rotary_turning());
+        assert_eq!(session.axis_position(), -320);
+        // Negated on wire to match BSL direction convention.
+        assert_eq!(session.io().axis_position(), 320);
+        assert_eq!(session.io().axis_motion_param(), Some((300, 1422)));
+        assert_eq!(session.io().axis_accel(), Some(100));
+
+        // 3 polls with STATUS_AXIS set, then 4th clears it.
+        assert!(!session.advance_rotary_turn().unwrap());
+        assert!(!session.advance_rotary_turn().unwrap());
+        assert!(!session.advance_rotary_turn().unwrap());
+        assert!(session.advance_rotary_turn().unwrap());
+        assert!(!session.is_rotary_turning());
+    }
+
+    #[test]
+    fn multi_strip_rotary_job_returns_to_origin_on_clean_completion() {
+        use crate::rotary::{GalvoRotaryConfig, split_galvo_program, total_turn};
+        use beambench_common::geometry::Point2D;
+        use beambench_core::galvo::GalvoProfileSettings;
+        use beambench_planner::{GalvoMarkParams, GalvoProgram, GalvoStroke, GalvoStrokeKind};
+
+        let settings = GalvoProfileSettings {
+            field_width_mm: 100.0,
+            field_height_mm: 100.0,
+            sources: vec![Default::default()],
+            ..Default::default()
+        };
+        let program = GalvoProgram {
+            params: vec![GalvoMarkParams {
+                source_index: 0,
+                power_percent: 40.0,
+                speed_mm_min: 60_000.0,
+                frequency_khz: 30.0,
+                pulse_width_ns: None,
+                timing: GalvoTiming::default(),
+            }],
+            strokes: vec![GalvoStroke {
+                kind: GalvoStrokeKind::Mark { params_index: 0 },
+                z_offset_mm: 0.0,
+                focus_drop_mm: 0.0,
+                points: vec![Point2D::new(50.0, 20.0), Point2D::new(50.0, 45.0)],
+                motion: None,
+            }],
+            ..Default::default()
+        };
+        let rotary_cfg = GalvoRotaryConfig {
+            field_width_mm: 100.0,
+            field_height_mm: 100.0,
+            strip_width_mm: 10.0,
+            front_to_back: false,
+            steps_per_rotation: 3200.0,
+            surface_per_rotation_mm: 100.0,
+            is_roller: false,
+            reverse: false,
+        };
+        let strips = split_galvo_program(&program, &rotary_cfg);
+        assert_eq!(strips.len(), 3);
+
+        let mut session = ready_session(JczSourceMode::Fiber);
+        let cfg = list_config(JczSourceMode::Fiber);
+        let mut turned = 0_i64;
+        for strip in &strips {
+            if strip.turn != 0 {
+                session.start_rotary_turn(strip.turn, 3200.0).unwrap();
+                while !session.advance_rotary_turn().unwrap() {}
+                turned += strip.turn;
+            }
+            let list = crate::compile_galvo_program(&strip.program, &settings, &Default::default())
+                .unwrap();
+            let job = build_jcz_job(&list, &cfg).unwrap();
+            session.start(job).unwrap();
+            run_to_completion(&mut session);
+        }
+        // Clean completion: return rotary to origin (-total_turn).
+        assert_eq!(turned, total_turn(&strips));
+        session.start_rotary_turn(-turned, 3200.0).unwrap();
+        while !session.advance_rotary_turn().unwrap() {}
+
+        assert_eq!(session.axis_position(), 0);
+        assert_eq!(session.io().axis_position(), 0);
+        assert_eq!(session.io().axis_moves(), &[320, 640, 0]);
+        assert_eq!(session.io().marks().len(), 3);
+        assert!(session.io().is_dark());
+    }
+
+    #[test]
+    fn mid_strip_stop_halts_laser_and_skips_remaining_rotary_turns() {
+        let mut session = ready_session(JczSourceMode::Fiber);
+        session.io_mut().set_commands_per_poll(2);
+        session.start(mark_job(4, JczSourceMode::Fiber)).unwrap();
+        // Advance into the middle of strip 0.
+        for _ in 0..8 {
+            session.advance().unwrap();
+        }
+        assert_eq!(session.stop(), JczStopOutcome::Stopped);
+        assert_eq!(session.phase(), JczPhase::Ready);
+        assert!(session.io().is_dark());
+        assert_eq!(session.io().single_count(SingleCommand::StopExecute), 1);
+        assert!(session.io().axis_moves().is_empty());
+    }
+
+    #[test]
+    fn mid_turn_stop_aborts_axis_wait_and_sends_stop_execute() {
+        let mut session = ready_session(JczSourceMode::Fiber);
+        session.io_mut().set_axis_busy_polls(100);
+        assert!(session.start_rotary_turn(-320, 3200.0).unwrap());
+        assert!(!session.advance_rotary_turn().unwrap());
+
+        assert_eq!(session.stop(), JczStopOutcome::Stopped);
+        assert!(!session.is_rotary_turning());
+        assert_eq!(session.phase(), JczPhase::Ready);
+        assert!(session.io().is_dark());
+        assert_eq!(session.io().single_count(SingleCommand::StopExecute), 1);
     }
 }

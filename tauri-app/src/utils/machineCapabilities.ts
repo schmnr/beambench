@@ -39,8 +39,10 @@ export function machineCapabilities(
   const profileDriver = firmware === 'lihuiyu' ? firmware : presetSerialDriver(profile) ?? savedDriver ?? firmware;
   const driver = model && model !== 'unknown' ? model : profileDriver ?? model ?? undefined;
   const bsl = driver === 'bsl' || firmware === 'bsl';
-  const galvo = bsl || !!profile?.galvo ||
-    ['jcz', 'jcz_galvo', 'jcz_lmc', 'ezcad2', 'ezcad2_lite'].includes(driver ?? '');
+  const jcz = ['jcz', 'jcz_galvo', 'jcz_lmc', 'ezcad2', 'ezcad2_lite'].includes(driver ?? '') ||
+    ['jcz', 'jcz_galvo', 'jcz_lmc', 'ezcad2', 'ezcad2_lite'].includes(firmware ?? '');
+  const galvo = bsl || jcz || !!profile?.galvo;
+  const galvoRotary = bsl || jcz;
   const grbl = !galvo && (driver == null ||
     ['grbl', 'fluid_nc', 'fluidnc', 'grbl_hal', 'grblhal', 'laser_pecker'].includes(driver));
   const source = (settings?: GalvoEntrySettings | null) => {
@@ -51,7 +53,7 @@ export function machineCapabilities(
   };
   const lift = profile?.galvo?.g3_lift_half_mm_pulses;
   return {
-    driver, galvo, bsl, grbl, source,
+    driver, galvo, bsl, jcz, galvoRotary, grbl, source,
     // Only a lift that has been calibrated can be moved during a job.
     focusStep: bsl && !profile?.rotary_enabled && !!profile?.galvo && !profile.galvo.other_bsl_machine &&
       profile.galvo.g3_z_axis_index === 1 && Number.isInteger(lift) &&
@@ -61,7 +63,7 @@ export function machineCapabilities(
       bsl && source(settings)?.kind !== 'fiber' ? 0.01 : 1,
     // The connected controller says whether its jobs can be paused.
     pauseResume: runtime?.can_pause_resume === true,
-    rotary: !galvo && (runtime?.supports_rotary ?? grbl),
+    rotary: galvoRotary || (!galvo && (runtime?.supports_rotary ?? grbl)),
     overscan: !galvo,
     perforation: !galvo,
     grayscale: !galvo || bsl,

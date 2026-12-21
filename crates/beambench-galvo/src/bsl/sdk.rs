@@ -180,6 +180,7 @@ pub fn read_axis_counters(
 }
 
 pub use super::native::jog_lift_session as jog_lift_at;
+pub use super::native::turn_rotary_session as turn_rotary_at;
 
 /// Execute one calibrated, relative lift step. No mirror or marking commands are queued.
 pub fn step_lift_at(

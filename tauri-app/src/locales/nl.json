@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench kon de BSL-handshake met deze kaart niet voltooien. Stuur nu handshakedetails, of open de opnamewizard om de fabrikantsoftware onder Windows op te nemen zodat deze variant ondersteund kan worden.",
       "bsl_connect_escalation_non_windows": "Beam Bench kon de BSL-handshake met deze kaart niet voltooien. Het opnemen van de fabrikantsoftware vereist eenmalig een Windows-pc. Je kunt hiervandaan nu handshakedetails sturen zodat we de reactie van de kaart kunnen bekijken.",
       "bsl_connect_send_handshake": "Handshakedetails verzenden",
-      "record_laser_or_feature": "Laser of ontbrekende functie opnemen"
+      "record_laser_or_feature": "Laser of ontbrekende functie opnemen",
+      "galvo_rotary_safety": "Opdrachten worden in vlakke stroken over het midden van het veld verdeeld en tussendoor gedraaid. Gebruik absolute coördinaten. Stop stopt de laser direct en annuleert resterende draaiingen.",
+      "galvo_rotary_steps_per_rotation": "Stappen per omwenteling",
+      "galvo_rotary_strip_width": "Strookbreedte",
+      "galvo_rotary_front_to_back": "Object ligt van voor naar achter (langs X verdelen)",
+      "galvo_rotary_test_turn": "Testdraai (1 omwenteling)",
+      "galvo_rotary_test_reverse": "Testdraai achteruit (1 omwenteling)"
     },
     "machine_profile": {
       "title": "Machineprofielen",

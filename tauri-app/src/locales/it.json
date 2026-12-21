@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench non è riuscito a completare l'handshake BSL con questa scheda. Invia ora i dettagli dell'handshake, oppure apri la guida acquisizione per registrare il software del produttore su Windows e supportare questa variante.",
       "bsl_connect_escalation_non_windows": "Beam Bench non è riuscito a completare l'handshake BSL con questa scheda. La registrazione del software del produttore richiede un PC Windows una sola volta. Puoi inviare ora da qui i dettagli dell'handshake per farci esaminare la risposta della scheda.",
       "bsl_connect_send_handshake": "Invia dettagli handshake",
-      "record_laser_or_feature": "Registra laser o funzione mancante"
+      "record_laser_or_feature": "Registra laser o funzione mancante",
+      "galvo_rotary_safety": "I lavori vengono suddivisi in strisce piane al centro del campo con rotazione tra una striscia e l'altra. Usare le coordinate assolute. Premere Stop ferma subito il laser e annulla le rotazioni rimanenti.",
+      "galvo_rotary_steps_per_rotation": "Passi per rotazione",
+      "galvo_rotary_strip_width": "Larghezza striscia",
+      "galvo_rotary_front_to_back": "Oggetto orientato fronte-retro (dividi lungo X)",
+      "galvo_rotary_test_turn": "Prova rotazione (1 giro)",
+      "galvo_rotary_test_reverse": "Prova rotazione inversa (1 giro)"
     },
     "machine_profile": {
       "title": "Profili macchina",

@@ -9,6 +9,7 @@ pub mod correction;
 pub mod io;
 pub mod list;
 pub mod protocol;
+pub mod rotary;
 pub mod session;
 pub mod usb;
 pub mod virtual_board;

@@ -3,7 +3,7 @@ pub(crate) mod camera_align;
 pub(crate) mod cover;
 mod job;
 pub use job::BslRuntimeJob;
-pub(crate) use job::PreparedBslJob;
+pub(crate) use job::{BslEncodedWork, PreparedBslJob, PreparedBslRotaryStrip};
 
 use beambench_common::machine::{MachineRunState, SessionState};
 use beambench_galvo::bsl::sdk::{self, BoardStatus, ListState};
@@ -295,6 +295,81 @@ pub fn step_lift(
     }
     drop(release);
     result.map_err(ServiceError::machine)
+}
+
+/// Turn the BSL rotary axis by `steps` motor steps on the desktop's connection.
+/// Releases the session mutex while the motor runs so Stop/Emergency Stop can
+/// interrupt immediately.
+pub fn turn_rotary(
+    ctx: &ServiceContext,
+    steps: i64,
+    steps_per_rotation: f64,
+    generation: u64,
+    epoch: u64,
+) -> ServiceResult<bool> {
+    let job = ctx
+        .job
+        .try_lock()
+        .map_err(|_| ServiceError::busy("The laser is busy."))?;
+    if job.is_some()
+        || ctx.session_epoch.load(Ordering::Acquire) != epoch
+        || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    {
+        return Err(ServiceError::invalid_state(
+            "The laser is busy or its connection changed.",
+        ));
+    }
+    let mut handle = ctx.session.try_lock().map_err(|_| {
+        ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
+    })?;
+    let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Connect to the laser to turn the rotary.",
+        ));
+    };
+    session.reap_wait();
+    if session.wait.is_none() && session.state().0 != SessionState::Ready {
+        session.poll().map_err(ServiceError::machine)?;
+    }
+    if session.state().0 != SessionState::Ready || session.marking_started || session.wait.is_some()
+    {
+        return Err(ServiceError::invalid_state(
+            "The laser must be idle to turn the rotary.",
+        ));
+    }
+    let port = session.port_path.clone();
+    let (cancel, requests) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    session.board = None;
+    session.cover_trial = None;
+    session.previous_inputs = None;
+    session.wait = Some(WaitOwner {
+        cancel,
+        released,
+        frame_idle: None,
+        busy: Arc::new(AtomicBool::new(true)),
+        paused: Arc::default(),
+        returning_lift: Arc::default(),
+        leave_lift: Arc::default(),
+    });
+    drop(handle);
+    drop(job);
+    let stopped = std::cell::Cell::new(false);
+    let cancelled = || {
+        if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+            stopped.set(true);
+        }
+        stopped.get()
+            || ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+            || ctx.session_epoch.load(Ordering::Acquire) != epoch
+    };
+    let result = sdk::turn_rotary_at(&port, steps, steps_per_rotation, &cancelled);
+    drop(release);
+    match result.map_err(ServiceError::machine)? {
+        beambench_galvo::bsl::rotary::RotaryTurnOutcome::Completed => Ok(true),
+        beambench_galvo::bsl::rotary::RotaryTurnOutcome::Cancelled => Ok(false),
+    }
 }
 
 /// Switch the laser's camera work light on the desktop's connection, which must

@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench 无法与此控制板完成 BSL 握手。请立即发送握手详情，或打开录制向导在 Windows 上录制厂商软件以便支持此变体。",
       "bsl_connect_escalation_non_windows": "Beam Bench 无法与此控制板完成 BSL 握手。录制厂商软件需要一次性使用 Windows 电脑。您现在可以从这里发送握手详情，以便我们检查控制板的响应。",
       "bsl_connect_send_handshake": "发送握手详情",
-      "record_laser_or_feature": "录制激光器或缺失功能"
+      "record_laser_or_feature": "录制激光器或缺失功能",
+      "galvo_rotary_safety": "作业会在振镜区域中心分割为平面条带，并在条带之间旋转工件。请使用绝对坐标。按下停止会立即关闭激光并取消剩余旋转。",
+      "galvo_rotary_steps_per_rotation": "每圈步数",
+      "galvo_rotary_strip_width": "条带宽度",
+      "galvo_rotary_front_to_back": "工件前后放置（沿 X 轴分条）",
+      "galvo_rotary_test_turn": "测试旋转（1 圈）",
+      "galvo_rotary_test_reverse": "测试反转（1 圈）"
     },
     "machine_profile": {
       "title": "机器简介",

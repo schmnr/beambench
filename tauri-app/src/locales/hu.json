@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "A Beam Bench nem tudta befejezni a BSL-kézfogást ezzel a kártyával. Küldje el most a kézfogási adatokat, vagy nyissa meg a rögzítés varázslót a gyártó szoftverének Windows alatti rögzítéséhez.",
       "bsl_connect_escalation_non_windows": "A Beam Bench nem tudta befejezni a BSL-kézfogást ezzel a kártyával. A gyártó szoftverének rögzítéséhez egyszer egy Windows PC szükséges. A kézfogási adatokat innen is elküldheti most, hogy megvizsgálhassuk a kártya válaszát.",
       "bsl_connect_send_handshake": "Kézfogási adatok küldése",
-      "record_laser_or_feature": "Lézer vagy hiányzó funkció rögzítése"
+      "record_laser_or_feature": "Lézer vagy hiányzó funkció rögzítése",
+      "galvo_rotary_safety": "A feladatok a mező közepén futó sík sávokra oszlanak, és a sávok között forog a munkadarab. Használjon abszolút koordinátákat. A Stop azonnal leállítja a lézert és törli a hátralévő forgatásokat.",
+      "galvo_rotary_steps_per_rotation": "Lépés fordulatonként",
+      "galvo_rotary_strip_width": "Sávszélesség",
+      "galvo_rotary_front_to_back": "Munkadarab elölről hátra fekszik (szeletelés X mentén)",
+      "galvo_rotary_test_turn": "Tesztforgatás (1 fordulat)",
+      "galvo_rotary_test_reverse": "Tesztforgatás visszafelé (1 fordulat)"
     },
     "machine_profile": {
       "title": "Gépprofilok",

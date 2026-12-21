@@ -606,6 +606,53 @@ describe('DeviceSettingsDialog', () => {
     });
   });
 
+  it('configures and saves galvo rotary strip-splitting settings for BSL and JCZ profiles', async () => {
+    const bslProfile = makeProfile({
+      firmware_type: 'bsl',
+      galvo: {
+        field_width_mm: 140,
+        field_height_mm: 140,
+        swap_xy: false,
+        flip_x: false,
+        flip_y: false,
+        sources: [{ id: 'fiber', kind: 'fiber' }],
+      },
+    });
+    const saveProfile = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      profiles: [bslProfile],
+      activeProfileId: 'prof-1',
+      saveProfile,
+    });
+
+    render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="machine" />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('rotary-settings')).toBeDefined();
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable Rotary Mode' }));
+
+    expect(screen.getByLabelText('Steps per Rotation')).toBeDefined();
+    expect(screen.getByLabelText('Strip Width (mm)')).toBeDefined();
+    expect(screen.queryByLabelText('Rotary Axis')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Steps per Rotation'), { target: { value: '6400' } });
+    fireEvent.change(screen.getByLabelText('Strip Width (mm)'), { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Object Lies Front-to-Back (Slice Along X)' }));
+    fireEvent.click(screen.getByTestId('machine-save-btn'));
+
+    await waitFor(() => {
+      expect(saveProfile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rotary_enabled: true,
+          galvo_rotary_steps_per_rotation: 6400,
+          galvo_rotary_strip_width_mm: 8,
+          galvo_rotary_front_to_back: true,
+        }),
+      );
+    });
+  });
+
   it('Machine tab renders calibration section with dot width and scanning offset', async () => {
     const testProfile = makeProfile({
       enable_dot_width: true,

@@ -5,9 +5,23 @@ use beambench_common::machine::{JobProgress, JobState};
 use beambench_galvo::bsl::cover::DoorInput;
 use std::sync::atomic::{AtomicI32, AtomicUsize};
 
+pub(crate) struct PreparedBslRotaryStrip {
+    pub(crate) encoded: beambench_galvo::bsl::native::EncodedJob,
+    pub(crate) turn_steps: i64,
+    pub(crate) instructions: usize,
+}
+
+pub(crate) enum BslEncodedWork {
+    Flat(beambench_galvo::bsl::native::EncodedJob),
+    Rotary {
+        strips: Vec<PreparedBslRotaryStrip>,
+        steps_per_rotation: f64,
+    },
+}
+
 pub(crate) struct PreparedBslJob {
     pub(crate) plan: PreparedBslRun,
-    pub(crate) encoded: beambench_galvo::bsl::native::EncodedJob,
+    pub(crate) encoded: BslEncodedWork,
     pub(crate) cover: DoorInput,
     /// Signed lift pulses that lower the focus by a millimetre, for a job
     /// that moves the focus lift.
@@ -160,29 +174,116 @@ impl BslStatusSession {
                         || estop.load(Ordering::Acquire) != generation
                         || shutdown.load(Ordering::Acquire)
                 };
-                let run = (|| {
-                    // The normal Start request admitted these frozen single-focus lists.
-                    // The live controller, cover and selector are compared before dispatch.
-                    // The job goes directly over USB.
-                    let state = match sdk::run_native_job_at(
-                        &port,
-                        encoded,
-                        &cover,
-                        timeout,
-                        &cancelled,
-                        &|| pause_wanted.load(Ordering::Acquire),
-                        &|on| pause_confirmed.store(on, Ordering::Release),
-                        &|| active.store(true, Ordering::Release),
-                        &|count| {
-                            counter.fetch_max(count, Ordering::Release);
-                        },
-                        &|count| reached.store(count, Ordering::Release),
-                        &|offset| lift_at.store(offset, Ordering::Release),
-                    )? {
-                        beambench_galvo::bsl::native::JobRun::Completed => JobState::Completed,
-                        beambench_galvo::bsl::native::JobRun::Stopped(_) => JobState::Cancelled,
-                    };
-                    Ok(state)
+                let run = (|| -> Result<JobState, String> {
+                    match encoded {
+                        BslEncodedWork::Flat(encoded) => {
+                            // The normal Start request admitted these frozen single-focus lists.
+                            // The live controller, cover and selector are compared before dispatch.
+                            // The job goes directly over USB.
+                            let state = match sdk::run_native_job_at(
+                                &port,
+                                encoded,
+                                &cover,
+                                timeout,
+                                &cancelled,
+                                &|| pause_wanted.load(Ordering::Acquire),
+                                &|on| pause_confirmed.store(on, Ordering::Release),
+                                &|| active.store(true, Ordering::Release),
+                                &|count| {
+                                    counter.fetch_max(count, Ordering::Release);
+                                },
+                                &|count| reached.store(count, Ordering::Release),
+                                &|offset| lift_at.store(offset, Ordering::Release),
+                            )? {
+                                beambench_galvo::bsl::native::JobRun::Completed => {
+                                    JobState::Completed
+                                }
+                                beambench_galvo::bsl::native::JobRun::Stopped(_) => {
+                                    JobState::Cancelled
+                                }
+                            };
+                            Ok(state)
+                        }
+                        BslEncodedWork::Rotary {
+                            strips,
+                            steps_per_rotation,
+                        } => {
+                            let mut turned: i64 = 0;
+                            let mut instructions_done: usize = 0;
+                            for strip in strips {
+                                if cancelled() {
+                                    return Ok(JobState::Cancelled);
+                                }
+                                while pause_wanted.load(Ordering::Acquire) {
+                                    pause_confirmed.store(true, Ordering::Release);
+                                    if cancelled() {
+                                        pause_confirmed.store(false, Ordering::Release);
+                                        return Ok(JobState::Cancelled);
+                                    }
+                                    std::thread::sleep(Duration::from_millis(10));
+                                }
+                                pause_confirmed.store(false, Ordering::Release);
+                                if strip.turn_steps != 0 {
+                                    active.store(true, Ordering::Release);
+                                    match sdk::turn_rotary_at(
+                                        &port,
+                                        strip.turn_steps,
+                                        steps_per_rotation,
+                                        &cancelled,
+                                    )? {
+                                        beambench_galvo::bsl::rotary::RotaryTurnOutcome::Completed => {
+                                            turned = turned.saturating_add(strip.turn_steps);
+                                        }
+                                        beambench_galvo::bsl::rotary::RotaryTurnOutcome::Cancelled => {
+                                            // Do NOT return to origin on Stop.
+                                            return Ok(JobState::Cancelled);
+                                        }
+                                    }
+                                }
+                                let base = instructions_done;
+                                match sdk::run_native_job_at(
+                                    &port,
+                                    strip.encoded,
+                                    &cover,
+                                    timeout,
+                                    &cancelled,
+                                    &|| pause_wanted.load(Ordering::Acquire),
+                                    &|on| pause_confirmed.store(on, Ordering::Release),
+                                    &|| active.store(true, Ordering::Release),
+                                    &|count| {
+                                        counter.fetch_max(base + count, Ordering::Release);
+                                    },
+                                    &|count| reached.store(count, Ordering::Release),
+                                    &|_| {},
+                                )? {
+                                    beambench_galvo::bsl::native::JobRun::Completed => {
+                                        instructions_done += strip.instructions;
+                                        counter.fetch_max(instructions_done, Ordering::Release);
+                                    }
+                                    beambench_galvo::bsl::native::JobRun::Stopped(_) => {
+                                        // Mid-strip Stop: cancel all remaining strips and do NOT
+                                        // return rotary to origin.
+                                        return Ok(JobState::Cancelled);
+                                    }
+                                }
+                            }
+                            // Clean completion: return rotary to origin (-total_turned).
+                            if turned != 0 && !cancelled() {
+                                match sdk::turn_rotary_at(
+                                    &port,
+                                    -turned,
+                                    steps_per_rotation,
+                                    &cancelled,
+                                )? {
+                                    beambench_galvo::bsl::rotary::RotaryTurnOutcome::Completed => {}
+                                    beambench_galvo::bsl::rotary::RotaryTurnOutcome::Cancelled => {
+                                        return Ok(JobState::Cancelled);
+                                    }
+                                }
+                            }
+                            Ok(JobState::Completed)
+                        }
+                    }
                 })();
                 let ended_well = matches!(run, Ok(JobState::Completed | JobState::Cancelled));
                 if let Some(per_mm) = lift_pulses_per_mm {

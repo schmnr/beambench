@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench kunne ikke fuldføre BSL-forbindelsen med dette kort. Send forbindelsesoplysninger nu, eller åbn optagelsesguiden for at optage producentens software på Windows, så denne variant kan understøttes.",
       "bsl_connect_escalation_non_windows": "Beam Bench kunne ikke fuldføre BSL-forbindelsen med dette kort. Optagelse af producentens software kræver en Windows-pc én gang. Du kan sende forbindelsesoplysninger herfra nu, så vi kan se, hvordan kortet svarede.",
       "bsl_connect_send_handshake": "Send forbindelsesoplysninger",
-      "record_laser_or_feature": "Optag laser eller manglende funktion"
+      "record_laser_or_feature": "Optag laser eller manglende funktion",
+      "galvo_rotary_safety": "Job opdeles i flade strimler over feltets midte og drejes mellem strimlerne. Brug absolutte koordinater. Tryk på Stop standser laseren øjeblikkeligt og annullerer resterende drejninger.",
+      "galvo_rotary_steps_per_rotation": "Trin pr. omdrejning",
+      "galvo_rotary_strip_width": "Strimmelbredde",
+      "galvo_rotary_front_to_back": "Emnet ligger forfra og bagud (opdel langs X)",
+      "galvo_rotary_test_turn": "Testdrejning (1 omdrejning)",
+      "galvo_rotary_test_reverse": "Test modsat drejning (1 omdrejning)"
     },
     "machine_profile": {
       "title": "Maskinprofiler",

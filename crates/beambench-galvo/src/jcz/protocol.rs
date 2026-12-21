@@ -27,6 +27,7 @@ pub const PACKET_SIZE: usize = COMMAND_SIZE * COMMANDS_PER_PACKET;
 /// Status bits in the last word of a reply.
 pub const STATUS_BUSY: u16 = 0x0004;
 pub const STATUS_READY: u16 = 0x0020;
+pub const STATUS_AXIS: u16 = 0x0040;
 
 /// Output port bit the reference raises for the whole of a marking list.
 pub const PORT_BIT_MARKING: u8 = 0;
@@ -59,6 +60,10 @@ pub enum SingleCommand {
     StopList = 0x0020,
     WritePort = 0x0021,
     WriteAnalogPort1 = 0x0022,
+    SetAxisMotionParam = 0x0026,
+    SetAxisOriginParam = 0x0027,
+    MoveAxisTo = 0x0029,
+    GetAxisPos = 0x002A,
     SetFpkParam2 = 0x002E,
     SetFlyRes = 0x0032,
     FiberSetMo = 0x0033,
@@ -100,6 +105,10 @@ impl SingleCommand {
             StopList,
             WritePort,
             WriteAnalogPort1,
+            SetAxisMotionParam,
+            SetAxisOriginParam,
+            MoveAxisTo,
+            GetAxisPos,
             SetFpkParam2,
             SetFlyRes,
             FiberSetMo,
@@ -224,6 +233,11 @@ impl JczReply {
     /// The board is executing a list.
     pub const fn is_busy(self) -> bool {
         self.status() & STATUS_BUSY != 0
+    }
+
+    /// The extra axis (rotary motor) is moving.
+    pub const fn is_axis_moving(self) -> bool {
+        self.status() & STATUS_AXIS != 0
     }
 }
 

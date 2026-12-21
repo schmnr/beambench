@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench kunde inte slutföra BSL-handskakningen med det här kortet. Skicka handskakningsuppgifter nu, eller öppna inspelningsguiden för att spela in tillverkarens programvara på Windows så att den här varianten kan stödjas.",
       "bsl_connect_escalation_non_windows": "Beam Bench kunde inte slutföra BSL-handskakningen med det här kortet. Inspelning av tillverkarens programvara kräver en Windows-dator en gång. Du kan skicka handskakningsuppgifter härifrån nu så att vi kan granska kortets svar.",
       "bsl_connect_send_handshake": "Skicka handskakningsuppgifter",
-      "record_laser_or_feature": "Spela in laser eller saknad funktion"
+      "record_laser_or_feature": "Spela in laser eller saknad funktion",
+      "galvo_rotary_safety": "Jobb delas upp i plana remsor över fältets mitt och roteras mellan remsorna. Använd absoluta koordinater. Stopp avbryter lasern omedelbart och ställer in återstående rotationer.",
+      "galvo_rotary_steps_per_rotation": "Steg per varv",
+      "galvo_rotary_strip_width": "Remsbredd",
+      "galvo_rotary_front_to_back": "Objektet ligger framifrån och bakåt (dela längs X)",
+      "galvo_rotary_test_turn": "Testrotation (1 varv)",
+      "galvo_rotary_test_reverse": "Testrotation bakåt (1 varv)"
     },
     "machine_profile": {
       "title": "Maskinprofiler",

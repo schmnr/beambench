@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench nemohl s touto deskou dokončit navázání spojení BSL. Odešlete podrobnosti spojení nyní, nebo otevřete průvodce záznamem a zaznamenejte software výrobce ve Windows, aby bylo možné tuto variantu podpořit.",
       "bsl_connect_escalation_non_windows": "Beam Bench nemohl s touto deskou dokončit navázání spojení BSL. Záznam softwaru výrobce vyžaduje jednou počítač s Windows. Podrobnosti spojení můžete odeslat odsud hned, abychom zkontrolovali odpověď desky.",
       "bsl_connect_send_handshake": "Odeslat podrobnosti spojení",
-      "record_laser_or_feature": "Zaznamenat laser nebo chybějící funkci"
+      "record_laser_or_feature": "Zaznamenat laser nebo chybějící funkci",
+      "galvo_rotary_safety": "Úlohy se rozdělí na ploché pruhy přes střed pole a mezi pruhy se otočí. Použijte absolutní souřadnice. Stisknutí Stop okamžitě zastaví laser a zruší zbývající otáčení.",
+      "galvo_rotary_steps_per_rotation": "Kroků na otáčku",
+      "galvo_rotary_strip_width": "Šířka pruhu",
+      "galvo_rotary_front_to_back": "Objekt leží zepředu dozadu (řezat podle osy X)",
+      "galvo_rotary_test_turn": "Test otočení (1 otáčka)",
+      "galvo_rotary_test_reverse": "Test zpětného otočení (1 otáčka)"
     },
     "machine_profile": {
       "title": "Profily strojů",

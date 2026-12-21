@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench n'a pas pu terminer la négociation BSL avec cette carte. Envoyez les détails de négociation maintenant, ou ouvrez l'assistant de capture pour enregistrer le logiciel du fabricant sous Windows afin de prendre en charge cette variante.",
       "bsl_connect_escalation_non_windows": "Beam Bench n'a pas pu terminer la négociation BSL avec cette carte. L'enregistrement du logiciel du fabricant nécessite un PC Windows une seule fois. Vous pouvez envoyer les détails de négociation depuis ici maintenant afin que nous vérifiions la réponse de la carte.",
       "bsl_connect_send_handshake": "Envoyer les détails de négociation",
-      "record_laser_or_feature": "Enregistrer un laser ou une fonction manquante"
+      "record_laser_or_feature": "Enregistrer un laser ou une fonction manquante",
+      "galvo_rotary_safety": "Les tâches sont découpées en bandes plates au centre du champ avec rotation entre chaque bande. Utilisez les coordonnées absolues. Arrêt coupe immédiatement le laser et annule les rotations restantes.",
+      "galvo_rotary_steps_per_rotation": "Pas par rotation",
+      "galvo_rotary_strip_width": "Largeur de bande",
+      "galvo_rotary_front_to_back": "Objet orienté d'avant en arrière (découpe selon X)",
+      "galvo_rotary_test_turn": "Tester la rotation (1 tour)",
+      "galvo_rotary_test_reverse": "Tester la rotation inverse (1 tour)"
     },
     "machine_profile": {
       "title": "Profils de machines",

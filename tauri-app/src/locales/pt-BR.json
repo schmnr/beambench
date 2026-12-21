@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "O Beam Bench não conseguiu concluir o handshake BSL com esta placa. Envie os detalhes do handshake agora, ou abra o assistente de captura para gravar o software do fabricante no Windows e possibilitar suporte a esta variante.",
       "bsl_connect_escalation_non_windows": "O Beam Bench não conseguiu concluir o handshake BSL com esta placa. Gravar o software do fabricante exige um PC com Windows uma única vez. Você pode enviar os detalhes do handshake daqui agora para analisarmos a resposta da placa.",
       "bsl_connect_send_handshake": "Enviar detalhes do handshake",
-      "record_laser_or_feature": "Gravar laser ou recurso ausente"
+      "record_laser_or_feature": "Gravar laser ou recurso ausente",
+      "galvo_rotary_safety": "Os trabalhos são divididos em faixas planas no centro do campo e girados entre as faixas. Use coordenadas absolutas. Pressionar Parar interrompe o laser imediatamente e cancela os giros restantes.",
+      "galvo_rotary_steps_per_rotation": "Passos por rotação",
+      "galvo_rotary_strip_width": "Largura da faixa",
+      "galvo_rotary_front_to_back": "Objeto posicionado de frente para trás (dividir em X)",
+      "galvo_rotary_test_turn": "Testar giro (1 rotação)",
+      "galvo_rotary_test_reverse": "Testar giro reverso (1 rotação)"
     },
     "machine_profile": {
       "title": "Perfis de Máquina",

@@ -102,7 +102,7 @@ import {
   lihuiyuUsbDeviceLabel,
   lihuiyuUsbHasIncompatibleWindowsDriver,
 } from '../../utils/lihuiyuUsb';
-import { wrapBackendError } from '../../i18n/errors';
+import { backendErrorMessage, wrapBackendError } from '../../i18n/errors';
 import { Download, Upload, Cable, Cpu, HardDrive, Radar, RefreshCw, Settings2, SlidersHorizontal, X } from '../../icons';
 import {
   DialogButton,
@@ -1132,11 +1132,33 @@ function MachineTab({
 
   const runtime = useMachineStore(s => s.connectionPreview ? null : s.capabilities);
   const model = useMachineStore(s => s.connectionPreview ? null : s.runtimeControllerModel);
+  const sessionState = useMachineStore(s => s.sessionState);
+  const [rotaryTurning, setRotaryTurning] = useState(false);
+  const [rotaryTurnError, setRotaryTurnError] = useState<string | null>(null);
   if (!active) {
     return null;
   }
 
   const features = machineCapabilities(editProfile, model, runtime);
+  const canTestGalvoRotary =
+    features.galvoRotary &&
+    sessionState === 'ready' &&
+    (model === 'bsl' || model === 'jcz_lmc');
+
+  const handleGalvoRotaryTestTurn = async (direction: 1 | -1) => {
+    if (!editProfile || rotaryTurning) return;
+    const spr = editProfile.galvo_rotary_steps_per_rotation ?? 3200;
+    const steps = Math.round(spr) * direction;
+    setRotaryTurning(true);
+    setRotaryTurnError(null);
+    try {
+      await machineService.galvoRotaryTurn(steps, spr);
+    } catch (error) {
+      setRotaryTurnError(backendErrorMessage(error));
+    } finally {
+      setRotaryTurning(false);
+    }
+  };
   if (!editProfile) {
     return (
       <div className="px-3 pt-5" data-testid="machine-tab">
@@ -1260,7 +1282,11 @@ function MachineTab({
           {features.rotary && editProfile.rotary_enabled && (
             <>
               <div className={WARNING_BOX_CLASS}>
-                {t('dialog.device_settings.rotary_safety')}
+                {t(
+                  features.galvoRotary
+                    ? 'dialog.device_settings.galvo_rotary_safety'
+                    : 'dialog.device_settings.rotary_safety',
+                )}
               </div>
               <Select
                 label={t('dialog.device_settings.rotary_type')}
@@ -1277,29 +1303,58 @@ function MachineTab({
                 ]}
                 onChange={(v) => updateField('rotary_type', v as 'roller' | 'chuck')}
               />
-              <Select
-                label={t('dialog.device_settings.rotary_axis')}
-                value={editProfile.rotary_axis ?? ROTARY_AXIS_Y}
-                options={[
-                  { value: ROTARY_AXIS_X, label: t('dialog.device_settings.rotary_axis_x') },
-                  { value: ROTARY_AXIS_Y, label: t('dialog.device_settings.rotary_axis_y') },
-                  { value: ROTARY_AXIS_Z, label: t('dialog.device_settings.rotary_axis_z') },
-                ]}
-                onChange={(v) => updateField('rotary_axis', v as 'x' | 'y' | 'z')}
-              />
-              <NumberInput
-                label={labelWithUnit(
-                  t('dialog.device_settings.rotary_mm_per_rotation'),
-                  lengthUnitLabel(displayUnit),
-                )}
-                value={roundDisplayLength(
-                  mmToDisplay(editProfile.rotary_mm_per_rotation ?? 50, displayUnit),
-                  displayUnit,
-                )}
-                onChange={(v) => updateField('rotary_mm_per_rotation', displayToMm(v, displayUnit))}
-                min={mmToDisplay(0.001, displayUnit)}
-                step={lengthStep(displayUnit, 0.1, 0.005)}
-              />
+              {features.galvoRotary ? (
+                <>
+                  <NumberInput
+                    label={t('dialog.device_settings.galvo_rotary_steps_per_rotation')}
+                    value={editProfile.galvo_rotary_steps_per_rotation ?? 3200}
+                    onChange={(v) => updateField('galvo_rotary_steps_per_rotation', v)}
+                    min={1}
+                    step={100}
+                  />
+                  <NumberInput
+                    label={labelWithUnit(
+                      t('dialog.device_settings.galvo_rotary_strip_width'),
+                      lengthUnitLabel(displayUnit),
+                    )}
+                    value={roundDisplayLength(
+                      mmToDisplay(editProfile.galvo_rotary_strip_width_mm ?? 5, displayUnit),
+                      displayUnit,
+                    )}
+                    onChange={(v) =>
+                      updateField('galvo_rotary_strip_width_mm', displayToMm(v, displayUnit))
+                    }
+                    min={mmToDisplay(0.5, displayUnit)}
+                    step={lengthStep(displayUnit, 0.5, 0.02)}
+                  />
+                </>
+              ) : (
+                <>
+                  <Select
+                    label={t('dialog.device_settings.rotary_axis')}
+                    value={editProfile.rotary_axis ?? ROTARY_AXIS_Y}
+                    options={[
+                      { value: ROTARY_AXIS_X, label: t('dialog.device_settings.rotary_axis_x') },
+                      { value: ROTARY_AXIS_Y, label: t('dialog.device_settings.rotary_axis_y') },
+                      { value: ROTARY_AXIS_Z, label: t('dialog.device_settings.rotary_axis_z') },
+                    ]}
+                    onChange={(v) => updateField('rotary_axis', v as 'x' | 'y' | 'z')}
+                  />
+                  <NumberInput
+                    label={labelWithUnit(
+                      t('dialog.device_settings.rotary_mm_per_rotation'),
+                      lengthUnitLabel(displayUnit),
+                    )}
+                    value={roundDisplayLength(
+                      mmToDisplay(editProfile.rotary_mm_per_rotation ?? 50, displayUnit),
+                      displayUnit,
+                    )}
+                    onChange={(v) => updateField('rotary_mm_per_rotation', displayToMm(v, displayUnit))}
+                    min={mmToDisplay(0.001, displayUnit)}
+                    step={lengthStep(displayUnit, 0.1, 0.005)}
+                  />
+                </>
+              )}
               {(editProfile.rotary_type ?? ROTARY_TYPE_ROLLER) === ROTARY_TYPE_ROLLER && (
                 <NumberInput
                   label={labelWithUnit(
@@ -1344,6 +1399,15 @@ function MachineTab({
                   unit: lengthUnitLabel(displayUnit),
                 })}
               </div>
+              {features.galvoRotary && (
+                <Toggle
+                  label={t('dialog.device_settings.galvo_rotary_front_to_back')}
+                  checked={editProfile.galvo_rotary_front_to_back ?? false}
+                  onChange={(v) => updateField('galvo_rotary_front_to_back', v)}
+                  className="w-full"
+                  labelFirst
+                />
+              )}
               <Toggle
                 label={t('dialog.device_settings.rotary_reverse')}
                 checked={editProfile.rotary_reverse_direction ?? false}
@@ -1351,9 +1415,32 @@ function MachineTab({
                 className="w-full"
                 labelFirst
               />
-              {(editProfile.rotary_axis ?? ROTARY_AXIS_Y) === ROTARY_AXIS_Z && (
+              {!features.galvoRotary && (editProfile.rotary_axis ?? ROTARY_AXIS_Y) === ROTARY_AXIS_Z && (
                 <div className="text-hint text-bb-text-muted">
                   {t('dialog.device_settings.rotary_z_note')}
+                </div>
+              )}
+              {canTestGalvoRotary && (
+                <div className="space-y-1 pt-1">
+                  <div className="flex gap-1.5">
+                    <Button
+                      size="compact"
+                      disabled={rotaryTurning}
+                      onClick={() => void handleGalvoRotaryTestTurn(1)}
+                    >
+                      {t('dialog.device_settings.galvo_rotary_test_turn')}
+                    </Button>
+                    <Button
+                      size="compact"
+                      disabled={rotaryTurning}
+                      onClick={() => void handleGalvoRotaryTestTurn(-1)}
+                    >
+                      {t('dialog.device_settings.galvo_rotary_test_reverse')}
+                    </Button>
+                  </div>
+                  {rotaryTurnError && (
+                    <div className="text-hint text-bb-error">{rotaryTurnError}</div>
+                  )}
                 </div>
               )}
             </>

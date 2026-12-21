@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench no pudo completar el saludo BSL con esta placa. Envía los detalles del saludo ahora, o abre el asistente de captura para grabar el software del fabricante en Windows y añadir soporte a esta variante.",
       "bsl_connect_escalation_non_windows": "Beam Bench no pudo completar el saludo BSL con esta placa. Grabar el software del fabricante requiere un PC con Windows una vez. Puedes enviar los detalles del saludo desde aquí ahora para revisar cómo respondió la placa.",
       "bsl_connect_send_handshake": "Enviar detalles del saludo",
-      "record_laser_or_feature": "Grabar láser o función faltante"
+      "record_laser_or_feature": "Grabar láser o función faltante",
+      "galvo_rotary_safety": "Los trabajos se dividen en bandas planas en el centro del campo y giran entre bandas. Utilice coordenadas absolutas. Pulsar Detener para el láser al instante y cancela los giros restantes.",
+      "galvo_rotary_steps_per_rotation": "Pasos por vuelta",
+      "galvo_rotary_strip_width": "Anchura de banda",
+      "galvo_rotary_front_to_back": "Objeto orientado de delante atrás (dividir en X)",
+      "galvo_rotary_test_turn": "Probar giro (1 vuelta)",
+      "galvo_rotary_test_reverse": "Probar giro inverso (1 vuelta)"
     },
     "machine_profile": {
       "title": "Perfiles de máquina",

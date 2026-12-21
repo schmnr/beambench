@@ -68,7 +68,7 @@ use crate::error::{ServiceError, ServiceResult};
 use crate::events;
 use crate::jcz_runtime::{
     FIRST_USE_ACKNOWLEDGEMENT_REQUIRED, JczBuiltJob, JczIdentifiedBoard, JczJobInputs,
-    JczRuntimeSession, build_jcz_frame_job, build_jcz_mark_job,
+    JczRuntimeSession, build_jcz_frame_job, build_jcz_mark_job, build_jcz_rotary_mark_job,
 };
 use crate::job_lifecycle::RunRecord;
 use crate::lihuiyu_runtime::LihuiyuRuntimeSession;
@@ -6121,48 +6121,100 @@ fn run_preflight_for_snapshot(
     }
 
     if profile.rotary_enabled {
-        let controller_ok = matches!(session, MachineSessionHandle::Grbl(_))
-            && session.capabilities().supports_rotary;
-        let positioning_ok = project_for_controller.start_from == StartFromMode::CurrentPosition;
-        let calibration_ok = profile.rotary_command_scale().is_some();
-        let z_offset_ok = profile.rotary_axis != beambench_core::RotaryAxis::Z
-            || project_for_controller
-                .layers
-                .iter()
-                .flat_map(|layer| layer.entries.iter())
-                .all(|entry| entry.z_offset_mm.abs() <= f64::EPSILON);
-        let feed_error = super::output::validate_rotary_feed_limit(&plan, &profile).err();
-        let feed_ok = feed_error.is_none();
-        let rotary_ok = controller_ok && positioning_ok && calibration_ok && z_offset_ok && feed_ok;
-        let message = if matches!(session, MachineSessionHandle::Grbl(_))
-            && !session.capabilities().supports_rotary
-        {
-            "The connected controller uses a different rotary workflow".to_string()
-        } else if !controller_ok {
-            "Rotary mode is currently supported only for GRBL-family G-code sessions".to_string()
-        } else if !positioning_ok {
-            "Choose Start From Current Position before running a rotary job".to_string()
-        } else if !calibration_ok {
-            "Check rotary mm-per-rotation and diameter settings".to_string()
-        } else if !z_offset_ok {
-            "Z-axis rotary mode cannot be combined with layer Z offsets".to_string()
-        } else if let Some(error) = feed_error {
-            error
+        let is_galvo_session = matches!(
+            session,
+            MachineSessionHandle::Bsl(_) | MachineSessionHandle::Jcz(_)
+        );
+        if is_galvo_session {
+            let controller_ok = session.capabilities().supports_rotary;
+            let positioning_ok = project_for_controller.start_from == StartFromMode::AbsoluteCoords;
+            let galvo_settings = match session {
+                MachineSessionHandle::Jcz(jcz) => Some(jcz.settings().clone()),
+                _ => profile.galvo.clone(),
+            };
+            let rotary_cfg = galvo_settings.as_ref().map(|settings| {
+                beambench_galvo::GalvoRotaryConfig::from_profile(&profile, settings)
+            });
+            let calibration_ok = matches!(rotary_cfg, Some(Ok(_)));
+            let cylinder_ok = !project_for_controller
+                .cylinder_correction
+                .as_ref()
+                .is_some_and(|c| c.enabled);
+            let rotary_ok = controller_ok && positioning_ok && calibration_ok && cylinder_ok;
+            let message = if !controller_ok {
+                "The connected galvo controller does not support rotary marking".to_string()
+            } else if !positioning_ok {
+                "Galvo rotary jobs require Absolute Coordinates".to_string()
+            } else if let Some(Err(error)) = rotary_cfg {
+                error.to_string()
+            } else if !calibration_ok {
+                "Check galvo rotary steps-per-rotation and diameter settings".to_string()
+            } else if !cylinder_ok {
+                "Disable static cylinder correction while galvo rotary mode is active".to_string()
+            } else {
+                let width = rotary_cfg
+                    .and_then(Result::ok)
+                    .map(|c| c.effective_strip_width_mm())
+                    .unwrap_or_else(|| profile.galvo_rotary_strip_width_value());
+                format!("Galvo rotary strip-splitting is calibrated ({width:.1} mm strips)")
+            };
+            report.checks.push(PreflightCheck {
+                category: "rotary".to_string(),
+                description: "Rotary configuration is safe to run".to_string(),
+                passed: rotary_ok,
+                message,
+                detail: None,
+            });
+            if !rotary_ok {
+                report.outcome = PreflightOutcome::Fail;
+            }
         } else {
-            format!(
-                "Rotary {:?} axis is calibrated and anchored to the current position",
-                profile.rotary_axis
-            )
-        };
-        report.checks.push(PreflightCheck {
-            category: "rotary".to_string(),
-            description: "Rotary configuration is safe to run".to_string(),
-            passed: rotary_ok,
-            message,
-            detail: None,
-        });
-        if !rotary_ok {
-            report.outcome = PreflightOutcome::Fail;
+            let controller_ok = matches!(session, MachineSessionHandle::Grbl(_))
+                && session.capabilities().supports_rotary;
+            let positioning_ok =
+                project_for_controller.start_from == StartFromMode::CurrentPosition;
+            let calibration_ok = profile.rotary_command_scale().is_some();
+            let z_offset_ok = profile.rotary_axis != beambench_core::RotaryAxis::Z
+                || project_for_controller
+                    .layers
+                    .iter()
+                    .flat_map(|layer| layer.entries.iter())
+                    .all(|entry| entry.z_offset_mm.abs() <= f64::EPSILON);
+            let feed_error = super::output::validate_rotary_feed_limit(&plan, &profile).err();
+            let feed_ok = feed_error.is_none();
+            let rotary_ok =
+                controller_ok && positioning_ok && calibration_ok && z_offset_ok && feed_ok;
+            let message = if matches!(session, MachineSessionHandle::Grbl(_))
+                && !session.capabilities().supports_rotary
+            {
+                "The connected controller uses a different rotary workflow".to_string()
+            } else if !controller_ok {
+                "Rotary mode is currently supported only for GRBL-family G-code and BSL/JCZ galvo sessions"
+                    .to_string()
+            } else if !positioning_ok {
+                "Choose Start From Current Position before running a rotary job".to_string()
+            } else if !calibration_ok {
+                "Check rotary mm-per-rotation and diameter settings".to_string()
+            } else if !z_offset_ok {
+                "Z-axis rotary mode cannot be combined with layer Z offsets".to_string()
+            } else if let Some(error) = feed_error {
+                error
+            } else {
+                format!(
+                    "Rotary {:?} axis is calibrated and anchored to the current position",
+                    profile.rotary_axis
+                )
+            };
+            report.checks.push(PreflightCheck {
+                category: "rotary".to_string(),
+                description: "Rotary configuration is safe to run".to_string(),
+                passed: rotary_ok,
+                message,
+                detail: None,
+            });
+            if !rotary_ok {
+                report.outcome = PreflightOutcome::Fail;
+            }
         }
     }
 
@@ -6193,13 +6245,7 @@ fn run_preflight_for_snapshot(
         );
         match prepared {
             Ok((job, snapshot)) => {
-                let encoded = snapshot.sequence().and_then(|lists| {
-                    if let Some(reason) = snapshot.mopa_oscillator_blocker() {
-                        return Err(ServiceError::invalid_state(reason));
-                    }
-                    beambench_galvo::bsl::native::prepare_job(&lists, snapshot.fiber_start_us())
-                        .map_err(ServiceError::invalid_state)
-                });
+                let encoded = snapshot.encode_native();
                 add_check(
                     "Galvo job can be sent from this computer",
                     encoded
@@ -6689,16 +6735,31 @@ fn launch_preflighted_job(
                 .map_err(ServiceError::machine)?,
         ),
         JobSessionInputs::Jcz(inputs) => {
-            let cylinder = jcz_cylinder_warp(&project_for_gcode, &profile)?;
-            BuiltJob::Jcz(Box::new(
-                build_jcz_mark_job(
-                    &inputs,
-                    &output_plan,
-                    &project_for_gcode.layers,
-                    cylinder.as_ref(),
-                )
-                .map_err(ServiceError::invalid_state)?,
-            ))
+            if profile.rotary_enabled {
+                let rotary_cfg =
+                    beambench_galvo::GalvoRotaryConfig::from_profile(&profile, &inputs.settings)
+                        .map_err(|e| ServiceError::invalid_state(e.to_string()))?;
+                BuiltJob::Jcz(Box::new(
+                    build_jcz_rotary_mark_job(
+                        &inputs,
+                        &output_plan,
+                        &project_for_gcode.layers,
+                        &rotary_cfg,
+                    )
+                    .map_err(ServiceError::invalid_state)?,
+                ))
+            } else {
+                let cylinder = jcz_cylinder_warp(&project_for_gcode, &profile)?;
+                BuiltJob::Jcz(Box::new(
+                    build_jcz_mark_job(
+                        &inputs,
+                        &output_plan,
+                        &project_for_gcode.layers,
+                        cylinder.as_ref(),
+                    )
+                    .map_err(ServiceError::invalid_state)?,
+                ))
+            }
         }
         JobSessionInputs::XToolD1 => BuiltJob::XToolD1(
             compile_d1_job(
@@ -10336,8 +10397,84 @@ pub fn save_profile(
             rotary_roller_diameter_mm: profile.rotary_roller_diameter_mm,
             rotary_object_diameter_mm: profile.rotary_object_diameter_mm,
             rotary_reverse_direction: profile.rotary_reverse_direction,
+            galvo_rotary_steps_per_rotation: profile.galvo_rotary_steps_per_rotation,
+            galvo_rotary_strip_width_mm: profile.galvo_rotary_strip_width_mm,
+            galvo_rotary_front_to_back: profile.galvo_rotary_front_to_back,
         },
     )
+}
+
+/// Turn the connected BSL or JCZ galvo rotary motor by `steps` motor steps
+/// (for rotary calibration and test turns). Interruptible by Stop/Emergency Stop.
+pub fn galvo_rotary_turn(
+    ctx: &ServiceContext,
+    steps: i64,
+    steps_per_rotation: Option<f64>,
+    generation: u64,
+    epoch: u64,
+) -> ServiceResult<bool> {
+    if steps == 0 {
+        return Ok(true);
+    }
+    if steps.unsigned_abs() > beambench_galvo::jcz::rotary::MAX_AXIS_POSITION {
+        return Err(ServiceError::invalid_input(
+            "Requested rotary turn exceeds the controller step limit.",
+        ));
+    }
+    let profile = active_profile(ctx)?;
+    let spr = match steps_per_rotation {
+        Some(v) if v.is_finite() && v > 0.0 => v,
+        Some(_) => {
+            return Err(ServiceError::invalid_input(
+                "Rotary steps per rotation must be a positive number.",
+            ));
+        }
+        None => profile.galvo_rotary_steps_per_rotation_value(),
+    };
+    let is_bsl = {
+        let session = ctx.session.try_lock().map_err(|_| {
+            ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
+        })?;
+        match session.as_ref() {
+            Some(MachineSessionHandle::Bsl(_)) => true,
+            Some(MachineSessionHandle::Jcz(_)) => false,
+            _ => {
+                return Err(ServiceError::invalid_state(
+                    "Galvo rotary turning requires a connected BSL or JCZ galvo laser.",
+                ));
+            }
+        }
+    };
+    if is_bsl {
+        return crate::bsl_runtime::turn_rotary(ctx, steps, spr, generation, epoch);
+    }
+    let job = ctx
+        .job
+        .try_lock()
+        .map_err(|_| ServiceError::busy("The laser is busy."))?;
+    if job.is_some()
+        || ctx.session_epoch.load(Ordering::Acquire) != epoch
+        || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    {
+        return Err(ServiceError::invalid_state(
+            "The laser is busy or its connection changed.",
+        ));
+    }
+    let mut handle = ctx.session.try_lock().map_err(|_| {
+        ServiceError::busy("The laser is busy. Wait for the current operation to finish.")
+    })?;
+    let Some(MachineSessionHandle::Jcz(jcz)) = handle.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "Galvo rotary turning requires a connected BSL or JCZ galvo laser.",
+        ));
+    };
+    let cancelled = || {
+        ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+            || ctx.session_epoch.load(Ordering::Acquire) != epoch
+    };
+    jcz.turn_rotary(steps, spr, &cancelled)
+        .map_err(ServiceError::machine)
 }
 
 pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> ServiceResult<()> {

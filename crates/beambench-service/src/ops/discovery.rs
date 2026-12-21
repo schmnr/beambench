@@ -443,6 +443,9 @@ pub fn bootstrap_profile(
             rotary_roller_diameter_mm: 16.0,
             rotary_object_diameter_mm: 75.0,
             rotary_reverse_direction: false,
+            galvo_rotary_steps_per_rotation: None,
+            galvo_rotary_strip_width_mm: None,
+            galvo_rotary_front_to_back: None,
         },
     )?;
     if input.activate {

@@ -17,9 +17,10 @@ use crate::command::FieldPoint;
 
 use super::io::JczUsbIo;
 use super::protocol::{
-    COMMAND_SIZE, JczReply, ListCommand, PACKET_SIZE, PORT_BIT_MARKING, REPLY_SIZE, STATUS_BUSY,
-    STATUS_READY, SingleCommand, decode_words,
+    COMMAND_SIZE, JczReply, ListCommand, PACKET_SIZE, PORT_BIT_MARKING, REPLY_SIZE, STATUS_AXIS,
+    STATUS_BUSY, STATUS_READY, SingleCommand, decode_words,
 };
+use super::rotary::{decode_axis_position, encode_axis_position};
 
 /// List commands the board holds before it reports that it is not ready for
 /// another packet.
@@ -83,6 +84,12 @@ pub struct VirtualLmcBoard {
     busy_polls_left: usize,
     never_ready: bool,
     unplugged: bool,
+    axis_position: i64,
+    axis_motion_param: Option<(u16, u16)>,
+    axis_accel: Option<u16>,
+    axis_moves: Vec<i64>,
+    axis_polls_left: usize,
+    axis_busy_polls_per_move: usize,
 }
 
 impl Default for VirtualLmcBoard {
@@ -123,6 +130,12 @@ impl VirtualLmcBoard {
             busy_polls_left: 0,
             never_ready: false,
             unplugged: false,
+            axis_position: 0,
+            axis_motion_param: None,
+            axis_accel: None,
+            axis_moves: Vec::new(),
+            axis_polls_left: 0,
+            axis_busy_polls_per_move: 1,
         }
     }
 
@@ -195,6 +208,32 @@ impl VirtualLmcBoard {
         self.correction_lines
     }
 
+    /// Current extra-axis (rotary) position in wire coordinates.
+    pub fn axis_position(&self) -> i64 {
+        self.axis_position
+    }
+
+    /// History of `MoveAxisTo` target positions in wire coordinates.
+    pub fn axis_moves(&self) -> &[i64] {
+        &self.axis_moves
+    }
+
+    /// Last `(start_speed, top_speed)` sent via `SetAxisMotionParam`.
+    pub fn axis_motion_param(&self) -> Option<(u16, u16)> {
+        self.axis_motion_param
+    }
+
+    /// Last acceleration parameter sent via `SetAxisOriginParam`.
+    pub fn axis_accel(&self) -> Option<u16> {
+        self.axis_accel
+    }
+
+    /// Configure how many status polls report `STATUS_AXIS` after each
+    /// `MoveAxisTo` command.
+    pub fn set_axis_busy_polls(&mut self, polls: usize) {
+        self.axis_busy_polls_per_move = polls;
+    }
+
     /// Every single command received, in order.
     pub fn singles(&self) -> &[(SingleCommand, [u16; 5])] {
         &self.singles
@@ -261,6 +300,10 @@ impl VirtualLmcBoard {
         self.busy_polls_left = self.busy_polls_left.saturating_sub(1);
         if self.executing || self.stuck_busy || winding_down {
             status |= STATUS_BUSY;
+        }
+        if self.axis_polls_left > 0 {
+            self.axis_polls_left -= 1;
+            status |= STATUS_AXIS;
         }
         status
     }
@@ -359,6 +402,7 @@ impl VirtualLmcBoard {
                 self.mo_open = false;
                 self.port_bits = 0;
                 self.list_state = ListState::default();
+                self.axis_polls_left = 0;
                 self.stop_list();
             }
             SingleCommand::EnableLaser => self.laser_enabled = true,
@@ -368,7 +412,10 @@ impl VirtualLmcBoard {
                 // The board starts on the list at once.
                 self.run_list(self.commands_per_poll);
             }
-            SingleCommand::StopExecute | SingleCommand::ResetList => self.stop_list(),
+            SingleCommand::StopExecute | SingleCommand::ResetList => {
+                self.axis_polls_left = 0;
+                self.stop_list();
+            }
             SingleCommand::StopList => self.paused = true,
             SingleCommand::RestartList => self.paused = false,
             SingleCommand::WritePort => self.port_bits = arguments[0],
@@ -378,6 +425,26 @@ impl VirtualLmcBoard {
                 self.correction_lines = 0;
             }
             SingleCommand::WriteCorLine => self.correction_lines += 1,
+            SingleCommand::SetAxisMotionParam => {
+                self.axis_motion_param = Some((arguments[0], arguments[1]));
+            }
+            SingleCommand::SetAxisOriginParam => {
+                self.axis_accel = Some(arguments[0]);
+            }
+            SingleCommand::MoveAxisTo => {
+                let target = decode_axis_position(arguments[0], arguments[1]);
+                self.axis_position = target;
+                self.axis_moves.push(target);
+                // +1 so the reply to MoveAxisTo itself reports STATUS_AXIS
+                // while still leaving `axis_busy_polls_per_move` busy status polls.
+                self.axis_polls_left = self.axis_busy_polls_per_move.saturating_add(1);
+            }
+            SingleCommand::GetAxisPos => {
+                if let Ok([lo, hi]) = encode_axis_position(self.axis_position) {
+                    reply[1] = lo;
+                    reply[2] = hi;
+                }
+            }
             SingleCommand::SetPwmPulseWidth
             | SingleCommand::SetControlMode
             | SingleCommand::SetDelayMode

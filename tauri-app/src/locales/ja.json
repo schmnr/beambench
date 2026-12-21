@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Benchはこの基板とのBSLハンドシェイクを完了できませんでした。今すぐハンドシェイク詳細を送信するか、キャプチャウィザードを開いてWindowsでメーカー製ソフトを記録してください。",
       "bsl_connect_escalation_non_windows": "Beam Benchはこの基板とのBSLハンドシェイクを完了できませんでした。メーカー製ソフトの記録にはWindows PCが一度必要です。基板の応答を確認するため、ここからハンドシェイク詳細を今すぐ送信できます。",
       "bsl_connect_send_handshake": "ハンドシェイク詳細を送信",
-      "record_laser_or_feature": "レーザーまたは未対応機能を記録"
+      "record_laser_or_feature": "レーザーまたは未対応機能を記録",
+      "galvo_rotary_safety": "ジョブはフィールド中央の平面ストリップに分割され、各ストリップ間で回転します。絶対座標を使用してください。停止を押すとレーザーが直ちに停止し、残りの回転がキャンセルされます。",
+      "galvo_rotary_steps_per_rotation": "1回転あたりのステップ数",
+      "galvo_rotary_strip_width": "ストリップ幅",
+      "galvo_rotary_front_to_back": "ワークを前後方向に配置（X軸に沿って分割）",
+      "galvo_rotary_test_turn": "テスト回転（1回転）",
+      "galvo_rotary_test_reverse": "逆方向テスト回転（1回転）"
     },
     "machine_profile": {
       "title": "マシンプロファイル",

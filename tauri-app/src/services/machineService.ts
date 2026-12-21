@@ -272,6 +272,10 @@ export const machineService = {
     return invoke<BslAxisReading>('step_bsl_lift', { up, distanceMm });
   },
 
+  async galvoRotaryTurn(steps: number, stepsPerRotation?: number) {
+    return invoke<boolean>('galvo_rotary_turn', { steps, stepsPerRotation });
+  },
+
   async bslHeightAction(profileId: string, action: HeightAction, update?: (value: HeightProgress) => void) {
     const progress = new Channel<HeightProgress>();
     progress.onmessage = value => update?.(value);

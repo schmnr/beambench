@@ -808,11 +808,6 @@ fn galvo_job_settings<'a>(
         ServiceError::invalid_input("The supplied machine profile has no galvo settings")
     })?;
     super::machine::require_absolute_coordinates_for_galvo(project)?;
-    if profile.rotary_enabled {
-        return Err(ServiceError::invalid_input(
-            "The offline galvo dry run supports flat jobs only",
-        ));
-    }
     Ok(settings)
 }
 

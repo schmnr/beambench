@@ -767,6 +767,12 @@ export interface MachineProfile {
   rotary_roller_diameter_mm?: number;
   rotary_object_diameter_mm?: number;
   rotary_reverse_direction?: boolean;
+  /** Motor steps per full rotation of a galvo rotary attachment. */
+  galvo_rotary_steps_per_rotation?: number | null;
+  /** Strip width in millimetres for split-by-width galvo rotary marking. */
+  galvo_rotary_strip_width_mm?: number | null;
+  /** When true, the galvo rotary object lies front-to-back (slicing across X). */
+  galvo_rotary_front_to_back?: boolean | null;
 }
 
 export interface MachineProfilePreset {

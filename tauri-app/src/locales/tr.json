@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench bu kartla BSL el sıkışmasını tamamlayamadı. Şimdi el sıkışma ayrıntılarını gönderin veya bu çeşidin desteklenebilmesi için Windows'ta üretici yazılımını kaydetmek üzere yakalama sihirbazını açın.",
       "bsl_connect_escalation_non_windows": "Beam Bench bu kartla BSL el sıkışmasını tamamlayamadı. Üretici yazılımını kaydetmek bir defaya mahsus bir Windows bilgisayar gerektirir. Kartın yanıtını inceleyebilmemiz için buradan şimdi el sıkışma ayrıntılarını gönderebilirsiniz.",
       "bsl_connect_send_handshake": "El sıkışma ayrıntılarını gönder",
-      "record_laser_or_feature": "Lazeri veya eksik özelliği kaydet"
+      "record_laser_or_feature": "Lazeri veya eksik özelliği kaydet",
+      "galvo_rotary_safety": "İşler alanın ortasında düz şeritlere bölünür ve şeritler arasında döndürülür. Mutlak Koordinatları kullanın. Durdur düğmesi lazeri anında durdurur ve kalan dönüşleri iptal eder.",
+      "galvo_rotary_steps_per_rotation": "Tur başına adım",
+      "galvo_rotary_strip_width": "Şerit genişliği",
+      "galvo_rotary_front_to_back": "Nesne önden arkaya uzanır (X boyunca böl)",
+      "galvo_rotary_test_turn": "Test dönüşü (1 tur)",
+      "galvo_rotary_test_reverse": "Ters test dönüşü (1 tur)"
     },
     "machine_profile": {
       "title": "Makine Profilleri",

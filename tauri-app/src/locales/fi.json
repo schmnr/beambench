@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench ei voinut suorittaa BSL-kättelyä tämän kortin kanssa. Lähetä kättelytiedot nyt, tai avaa tallennusavustaja tallentaaksesi valmistajan ohjelmiston Windowsissa, jotta tätä versiota voidaan tukea.",
       "bsl_connect_escalation_non_windows": "Beam Bench ei voinut suorittaa BSL-kättelyä tämän kortin kanssa. Valmistajan ohjelmiston tallentaminen vaatii Windows-tietokoneen kerran. Voit lähettää kättelytiedot täältä nyt, jotta voimme tutkia kortin vastauksen.",
       "bsl_connect_send_handshake": "Lähetä kättelytiedot",
-      "record_laser_or_feature": "Tallenna laser tai puuttuva toiminto"
+      "record_laser_or_feature": "Tallenna laser tai puuttuva toiminto",
+      "galvo_rotary_safety": "Työt jaetaan tasaisiin kaistoihin kentän keskelle ja kappaletta käännetään kaistojen välissä. Käytä absoluuttisia koordinaatteja. Pysäytys sammuttaa laserin heti ja peruuttaa loput käännöt.",
+      "galvo_rotary_steps_per_rotation": "Askelta per kierros",
+      "galvo_rotary_strip_width": "Kaistan leveys",
+      "galvo_rotary_front_to_back": "Kappale edestä taakse (jako X-akselilla)",
+      "galvo_rotary_test_turn": "Testikääntö (1 kierros)",
+      "galvo_rotary_test_reverse": "Testikääntö taakse (1 kierros)"
     },
     "machine_profile": {
       "title": "Koneen profiilit",

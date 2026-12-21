@@ -241,6 +241,13 @@ pub fn validate_rotary_feed_limit(
     plan: &ExecutionPlan,
     profile: &MachineProfile,
 ) -> Result<(), String> {
+    // Galvo rotary steps the workpiece between strips rather than scaling G-code feed.
+    if profile.galvo.is_some()
+        || profile.firmware_type.eq_ignore_ascii_case("bsl")
+        || profile.firmware_type.eq_ignore_ascii_case("jcz")
+    {
+        return Ok(());
+    }
     let Some(required_feed) = maximum_rotary_command_feed(plan, profile) else {
         return Ok(());
     };

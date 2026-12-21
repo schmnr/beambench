@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench konnte den BSL-Handshake mit dieser Platine nicht abschließen. Senden Sie jetzt Handshake-Details oder öffnen Sie den Aufnahme-Assistenten, um die Herstellersoftware unter Windows aufzuzeichnen, damit diese Variante unterstützt werden kann.",
       "bsl_connect_escalation_non_windows": "Beam Bench konnte den BSL-Handshake mit dieser Platine nicht abschließen. Das Aufzeichnen der Herstellersoftware erfordert einmalig einen Windows-PC. Sie können jetzt von hier Handshake-Details senden, damit wir prüfen können, wie die Platine geantwortet hat.",
       "bsl_connect_send_handshake": "Handshake-Details senden",
-      "record_laser_or_feature": "Laser oder fehlende Funktion aufzeichnen"
+      "record_laser_or_feature": "Laser oder fehlende Funktion aufzeichnen",
+      "galvo_rotary_safety": "Aufträge werden in flache Streifen über die Feldmitte geteilt und dazwischen gedreht. Verwenden Sie absolute Koordinaten. Stopp hält den Laser sofort an und bricht verbleibende Drehungen ab.",
+      "galvo_rotary_steps_per_rotation": "Schritte pro Umdrehung",
+      "galvo_rotary_strip_width": "Streifenbreite",
+      "galvo_rotary_front_to_back": "Objekt liegt von vorn nach hinten (entlang X teilen)",
+      "galvo_rotary_test_turn": "Testdrehung (1 Umdrehung)",
+      "galvo_rotary_test_reverse": "Testdrehung rückwärts (1 Umdrehung)"
     },
     "machine_profile": {
       "title": "Maschinenprofile",

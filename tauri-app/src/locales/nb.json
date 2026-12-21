@@ -1371,7 +1371,13 @@
       "bsl_connect_escalation_windows": "Beam Bench kunne ikke fullføre BSL-håndtrykket med dette kortet. Send håndtrykkdetaljer nå, eller åpne opptaksveiviseren for å ta opp produsentens programvare på Windows slik at denne varianten kan støttes.",
       "bsl_connect_escalation_non_windows": "Beam Bench kunne ikke fullføre BSL-håndtrykket med dette kortet. Opptak av produsentens programvare krever en Windows-PC én gang. Du kan sende håndtrykkdetaljer herfra nå slik at vi kan se hvordan kortet svarte.",
       "bsl_connect_send_handshake": "Send håndtrykkdetaljer",
-      "record_laser_or_feature": "Ta opp laser eller manglende funksjon"
+      "record_laser_or_feature": "Ta opp laser eller manglende funksjon",
+      "galvo_rotary_safety": "Jobber deles i flate striper over feltets midte og roteres mellom stripene. Bruk absolutte koordinater. Stopp stanser laseren umiddelbart og avbryter gjenværende rotasjoner.",
+      "galvo_rotary_steps_per_rotation": "Steg per omdreining",
+      "galvo_rotary_strip_width": "Stripebredde",
+      "galvo_rotary_front_to_back": "Objektet ligger forfra og bakover (del langs X)",
+      "galvo_rotary_test_turn": "Testrotasjon (1 omdreining)",
+      "galvo_rotary_test_reverse": "Test motsatt rotasjon (1 omdreining)"
     },
     "machine_profile": {
       "title": "Maskinprofiler",

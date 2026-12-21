@@ -291,6 +291,18 @@ pub struct MachineProfile {
     /// Invert rotary motion without mirroring the artwork itself.
     #[serde(default)]
     pub rotary_reverse_direction: bool,
+    /// Motor steps per full rotation of a galvo rotary attachment (chuck or
+    /// driven roller). Unset on gantry profiles so existing profiles stay
+    /// unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub galvo_rotary_steps_per_rotation: Option<f64>,
+    /// Strip width in millimetres for split-by-width galvo rotary marking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub galvo_rotary_strip_width_mm: Option<f64>,
+    /// When true, the rotary object lies front-to-back in the galvo field so
+    /// strips are cut across X rather than Y.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub galvo_rotary_front_to_back: Option<bool>,
     /// Settings for a galvo marking machine. Unset for every gantry machine,
     /// and not written when unset, so existing profiles are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -360,6 +372,9 @@ impl Default for MachineProfile {
             rotary_roller_diameter_mm: default_rotary_roller_diameter_mm(),
             rotary_object_diameter_mm: default_rotary_object_diameter_mm(),
             rotary_reverse_direction: false,
+            galvo_rotary_steps_per_rotation: None,
+            galvo_rotary_strip_width_mm: None,
+            galvo_rotary_front_to_back: None,
             galvo: None,
         }
     }
@@ -396,6 +411,36 @@ impl MachineProfile {
         std::f64::consts::PI * self.rotary_object_diameter_mm
     }
 
+    /// Motor steps per full rotation for a galvo rotary attachment. Defaults
+    /// to 3200 (1/16-step 200-step motor) when unset.
+    pub fn galvo_rotary_steps_per_rotation_value(&self) -> f64 {
+        self.galvo_rotary_steps_per_rotation
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(3200.0)
+    }
+
+    /// Surface travel in millimetres per rotation of the driven rotary shaft
+    /// (driven roller circumference for rollers, object circumference for chucks).
+    pub fn galvo_rotary_surface_per_rotation_mm(&self) -> Option<f64> {
+        let diameter = match self.rotary_type {
+            RotaryType::Roller => self.rotary_roller_diameter_mm,
+            RotaryType::Chuck => self.rotary_object_diameter_mm,
+        };
+        (diameter.is_finite() && diameter > 0.0).then_some(std::f64::consts::PI * diameter)
+    }
+
+    /// Effective strip width setting in millimetres for galvo rotary marking.
+    pub fn galvo_rotary_strip_width_value(&self) -> f64 {
+        self.galvo_rotary_strip_width_mm
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(5.0)
+    }
+
+    /// Whether the galvo rotary object lies front-to-back (slicing across X).
+    pub fn galvo_rotary_front_to_back_value(&self) -> bool {
+        self.galvo_rotary_front_to_back.unwrap_or(false)
+    }
+
     /// Controller-coordinate distance per millimetre of workpiece surface.
     pub fn rotary_command_scale(&self) -> Option<f64> {
         if !self.rotary_enabled || !self.rotary_mm_per_rotation.is_finite() {
@@ -429,6 +474,13 @@ impl MachineProfile {
         let circumference = self.rotary_object_circumference_mm();
         if !circumference.is_finite() || circumference <= 0.0 {
             return (self.bed_width_mm, self.bed_height_mm);
+        }
+        if self.galvo.is_some() {
+            return if self.galvo_rotary_front_to_back_value() {
+                (circumference, self.bed_height_mm)
+            } else {
+                (self.bed_width_mm, circumference)
+            };
         }
         match self.rotary_axis {
             RotaryAxis::X => (circumference, self.bed_height_mm),

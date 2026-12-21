@@ -1527,7 +1527,13 @@
       "bsl_connect_escalation_windows": "Beam Bench could not finish the BSL handshake with this board. Send handshake details now, or open the capture wizard to record your manufacturer's software on Windows so this variant can be supported.",
       "bsl_connect_escalation_non_windows": "Beam Bench could not finish the BSL handshake with this board. Recording the manufacturer's software requires a Windows PC once. You can send handshake details from here now so we can inspect how the board responded.",
       "bsl_connect_send_handshake": "Send handshake details",
-      "record_laser_or_feature": "Record laser or missing feature"
+      "record_laser_or_feature": "Record laser or missing feature",
+      "galvo_rotary_safety": "Jobs are split into flat strips across the field centre and turned between strips. Use Absolute Coordinates. Pressing Stop halts the laser immediately and cancels remaining turns.",
+      "galvo_rotary_steps_per_rotation": "Steps per Rotation",
+      "galvo_rotary_strip_width": "Strip Width",
+      "galvo_rotary_front_to_back": "Object Lies Front-to-Back (Slice Along X)",
+      "galvo_rotary_test_turn": "Test Turn (1 Rotation)",
+      "galvo_rotary_test_reverse": "Test Reverse (1 Rotation)"
     },
     "machine_profile": {
       "title": "Machine Profiles",

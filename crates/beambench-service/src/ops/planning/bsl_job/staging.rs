@@ -4,11 +4,29 @@ use beambench_galvo::bsl::{
 };
 use std::num::NonZeroUsize;
 
+/// One rotary strip prepared for BSL execution.
+pub(super) struct PreparedBslRotaryStripPlan {
+    pub(super) job: BslJobPlan<ListCall>,
+    pub(super) turn_steps: i64,
+    pub(super) instructions: usize,
+}
+
+/// Rotary metadata for a multi-strip prepared BSL run: the first strip lives
+/// in `PreparedBslRun::job` (for preflight inspection) and remaining strips
+/// live in `rest`.
+struct PreparedBslRotaryMeta {
+    first_turn_steps: i64,
+    first_instructions: usize,
+    rest: Vec<PreparedBslRotaryStripPlan>,
+    steps_per_rotation: f64,
+}
+
 /// Own a job's native calls and both immutable source calibrations together.
 pub struct PreparedBslRun {
     pub(super) job: BslJobPlan<ListCall>,
     grids: crate::ops::bsl_calibration::SourceGrids,
     estimated_secs: f64,
+    rotary: Option<PreparedBslRotaryMeta>,
 }
 
 fn single_source(
@@ -47,6 +65,79 @@ impl PreparedBslRun {
     ) -> ServiceResult<Self> {
         let settings = super::super::galvo_job_settings(project, profile)?;
         let grids = read_source_grids(&artwork_area(area, profile)?)?;
+        if profile.rotary_enabled {
+            let rotary_cfg = beambench_galvo::GalvoRotaryConfig::from_profile(profile, settings)
+                .map_err(|e| ServiceError::invalid_input(e.to_string()))?;
+            let program = super::super::lower_galvo_artwork(
+                plan,
+                project,
+                settings,
+                true,
+                super::super::CylinderCentre::Workspace,
+            )?;
+            let strips = beambench_galvo::split_galvo_program(&program, &rotary_cfg);
+            if strips.is_empty() {
+                return Err(ServiceError::invalid_input(
+                    "The enabled artwork contains no marking paths.",
+                ));
+            }
+            let field_center = Point2D::new(
+                settings.field_width_mm / 2.0,
+                settings.field_height_mm / 2.0,
+            );
+            let mut estimated_secs =
+                beambench_galvo::estimated_turn_secs(&strips, rotary_cfg.steps_per_rotation);
+            let mut prepared_strips = Vec::with_capacity(strips.len());
+            for strip in strips {
+                let paths = super::super::bsl_artwork::paths_from_program(
+                    strip.program,
+                    &plan.warnings,
+                    project,
+                    settings,
+                    &grids,
+                    field_center,
+                    profile.max_power_percent,
+                    None,
+                    PathMode::Compact,
+                )?;
+                let strip_job = job_from_paths(paths, profile)?;
+                estimated_secs += strip_job.estimated_secs();
+                let strip_job = strip_job.into_sdk_calls()?;
+                if strip_job.groups.is_empty() {
+                    continue;
+                }
+                let instructions = strip_job
+                    .groups
+                    .iter()
+                    .flat_map(|g| &g.operations)
+                    .map(ListCall::instruction_count)
+                    .sum();
+                prepared_strips.push(PreparedBslRotaryStripPlan {
+                    job: strip_job,
+                    turn_steps: strip.turn,
+                    instructions,
+                });
+            }
+            if prepared_strips.is_empty() {
+                return Err(ServiceError::invalid_input(
+                    "The enabled artwork contains no marking paths.",
+                ));
+            }
+            let mut iter = prepared_strips.into_iter();
+            let first = iter.next().expect("non-empty rotary strips");
+            let rest: Vec<PreparedBslRotaryStripPlan> = iter.collect();
+            return Ok(Self {
+                job: first.job,
+                grids,
+                estimated_secs,
+                rotary: Some(PreparedBslRotaryMeta {
+                    first_turn_steps: first.turn_steps,
+                    first_instructions: first.instructions,
+                    rest,
+                    steps_per_rotation: rotary_cfg.steps_per_rotation,
+                }),
+            });
+        }
         let paths = paths_from_plan(
             plan,
             project,
@@ -82,6 +173,7 @@ impl PreparedBslRun {
             job,
             grids,
             estimated_secs,
+            rotary: None,
         })
     }
 
@@ -169,12 +261,65 @@ impl PreparedBslRun {
     }
 
     pub(crate) fn instruction_count(&self) -> usize {
+        if let Some(rotary) = &self.rotary {
+            return rotary.first_instructions
+                + rotary.rest.iter().map(|s| s.instructions).sum::<usize>();
+        }
         self.job
             .groups
             .iter()
             .flat_map(|g| &g.operations)
             .map(ListCall::instruction_count)
             .sum()
+    }
+
+    /// Encode this prepared BSL job into native controller lists (either a
+    /// single flat job or a multi-strip rotary job).
+    pub(crate) fn encode_native(&self) -> ServiceResult<crate::bsl_runtime::BslEncodedWork> {
+        if let Some(reason) = self.mopa_oscillator_blocker() {
+            return Err(ServiceError::invalid_state(reason));
+        }
+        let startup = self.fiber_start_us();
+        if let Some(rotary) = &self.rotary {
+            let mut encoded_strips = Vec::with_capacity(1 + rotary.rest.len());
+            let first_lists = self.sequence()?;
+            let first_encoded = beambench_galvo::bsl::native::prepare_job(&first_lists, startup)
+                .map_err(ServiceError::invalid_state)?;
+            encoded_strips.push(crate::bsl_runtime::PreparedBslRotaryStrip {
+                encoded: first_encoded,
+                turn_steps: rotary.first_turn_steps,
+                instructions: rotary.first_instructions,
+            });
+            for strip in &rotary.rest {
+                let lists: Vec<CalibratedList<'_>> = strip
+                    .job
+                    .groups
+                    .iter()
+                    .map(|group| {
+                        group.staging_with_grid(super::super::bsl_artwork::source_grid(
+                            &self.grids,
+                            group.source_kind,
+                            &group.source_id,
+                        )?)
+                    })
+                    .collect::<ServiceResult<_>>()?;
+                let encoded = beambench_galvo::bsl::native::prepare_job(&lists, startup)
+                    .map_err(ServiceError::invalid_state)?;
+                encoded_strips.push(crate::bsl_runtime::PreparedBslRotaryStrip {
+                    encoded,
+                    turn_steps: strip.turn_steps,
+                    instructions: strip.instructions,
+                });
+            }
+            return Ok(crate::bsl_runtime::BslEncodedWork::Rotary {
+                strips: encoded_strips,
+                steps_per_rotation: rotary.steps_per_rotation,
+            });
+        }
+        let lists = self.sequence()?;
+        let encoded = beambench_galvo::bsl::native::prepare_job(&lists, startup)
+            .map_err(ServiceError::invalid_state)?;
+        Ok(crate::bsl_runtime::BslEncodedWork::Flat(encoded))
     }
 
     /// Each depth pass and the cumulative instruction count through its marker.
