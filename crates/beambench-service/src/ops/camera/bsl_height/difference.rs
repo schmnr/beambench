@@ -101,12 +101,13 @@ pub(crate) fn observe(table: &str, off: &RgbImage, on: &RgbImage) -> Result<Read
     let off = Frame::new(window, off);
     let on = Frame::new(window, on);
     let red_peak = contrast(window, 5, |x, y| off.strength(x, y)).ok_or(NO_RED)?;
-    let red = red_center(window, off, red_peak)?;
+    let pilot = red_spot(window, off, red_peak)?;
+    let red = pilot.center;
     // Estimate the second pilot from added light near its own track.
     // A bright first pilot or a distant reflection must not set its scale.
     let gain = |x, y| on.gain(off, x, y, red_peak);
     let blue_peak = contrast(track, 12, gain).ok_or(NO_BLUE)?;
-    let find = |mask| blue_center(window, on, &points, mask, blue_peak, gain);
+    let find = |mask| blue_center(window, on, &points, mask, blue_peak, gain, &pilot);
     let [lo, hi] = inspect_points(&points, None)?.image_row_range_px;
     let bright = find(Mask::Bright)?;
     let (x, y) = if let Some((x, y)) = bright {
@@ -251,7 +252,12 @@ fn contrast(window: Window, support: u32, signal: impl Fn(u32, u32) -> u8) -> Op
     (u16::from(peak) >= 6 * u16::from(noise)).then_some(peak)
 }
 
-fn red_center(window: Window, off: Frame<'_>, peak: u8) -> Result<(f64, f64), String> {
+struct RedSpot {
+    center: (f64, f64),
+    pixels: Vec<(u32, u32)>,
+}
+
+fn red_spot(window: Window, off: Frame<'_>, peak: u8) -> Result<RedSpot, String> {
     let mut result = None;
     let mut lit = 0;
     window.visit(
@@ -270,13 +276,20 @@ fn red_center(window: Window, off: Frame<'_>, peak: u8) -> Result<(f64, f64), St
             if result.is_some() || group.clipped || group.span() > 48 || !group.compact() {
                 return Err("The camera cannot isolate the red focus spot.".into());
             }
-            result = Some((group.center(), core, n));
+            result = Some((
+                RedSpot {
+                    center: group.center(),
+                    pixels: group.pixels.to_vec(),
+                },
+                core,
+                n,
+            ));
             Ok(())
         },
     )?;
     result
         .filter(|(_, core, count)| *core >= 12 || *count == lit)
-        .map(|(center, ..)| center)
+        .map(|(spot, ..)| spot)
         .ok_or_else(|| NO_RED.into())
 }
 
@@ -294,7 +307,9 @@ fn blue_center(
     mask: Mask,
     peak: u8,
     gain: impl Fn(u32, u32) -> u8,
+    red: &RedSpot,
 ) -> Result<Option<(f64, f64)>, String> {
+    const MIN_BLUE_PIXELS: usize = 24;
     let dim = matches!(mask, Mask::Diffuse(_));
     let [lo, hi] = inspect_points(points, None)?.image_row_range_px;
     let mut result = None;
@@ -307,6 +322,12 @@ fn blue_center(
         |x, y| on.strength(x, y) > threshold,
         |group| {
             let n = group.pixels.len();
+            // Exposure changes can light a few pixels of the existing red
+            // pilot. Suppress only a sub-minimum fragment wholly inside its
+            // measured footprint, regardless of which component comes first.
+            if n < MIN_BLUE_PIXELS && group.pixels.iter().all(|p| red.pixels.contains(p)) {
+                return Ok(());
+            }
             let mut switched = 0;
             let mut distinct = 0;
             let mut min = u8::MAX;
@@ -353,7 +374,7 @@ fn blue_center(
             }
             let outside = !(lo..=hi).contains(&y);
             let broad = group.span() > 40 || n > 1200;
-            if group.clipped || group.span() > 48 || !(24..=1800).contains(&n) {
+            if group.clipped || group.span() > 48 || !(MIN_BLUE_PIXELS..=1800).contains(&n) {
                 return Err(NO_BLUE.into());
             }
             // Reject thin streaks, flat pinprick glints and weak changes.
@@ -512,6 +533,23 @@ mod tests {
                     assert_eq!(result.unwrap_err(), OUT_OF_RANGE);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn red_pilot_flicker_does_not_compete_with_the_blue_spot() {
+        for row in [1180, 1220] {
+            let mut off = RgbImage::new(3264, 2448);
+            paint(&mut off, 1300, row, 7, 7, [120, 90, 100]);
+            let mut on = off.clone();
+            paint(&mut on, 1302, row + 2, 3, 1, [220, 50, 130]);
+            assert!(measure(OFFSET, &off, &on).is_err());
+            paint(&mut on, 1305, 1195, 11, 11, [20, 30, 250]);
+            let spot = measure(OFFSET, &off, &on).unwrap();
+            assert_eq!((spot.image_x_px, spot.image_row_px), (1310., 1200.));
+            // A second viable core remains ambiguous even on the red pilot.
+            paint(&mut on, 1301, row + 1, 5, 5, [240, 50, 130]);
+            assert!(measure(OFFSET, &off, &on).is_err());
         }
     }
 

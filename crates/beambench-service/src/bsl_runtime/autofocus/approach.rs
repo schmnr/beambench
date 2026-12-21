@@ -1,6 +1,6 @@
 //! Recover the calibrated track before starting precision autofocus.
 //! No inferred height or relative Z coordinate can serve as a focus target.
-use crate::focus::{HeightResult, converge_mode};
+use crate::focus::{Feedback, HeightResult, converge_mode};
 use crate::ops::camera::bsl_height::difference::{Outside, Reading};
 
 const MAX_APPROACH_MM: f64 = 16.;
@@ -57,8 +57,8 @@ pub(super) fn focus(
     let mut moves = 0;
     let mut travel = 0.;
     if factory && let Reading::Outside(first) = &reading {
-        let step = max_step.min(1.);
-        if !(0.5..=1.).contains(&step)
+        let probe = max_step.min(1.);
+        if !(0.5..=1.).contains(&probe)
             || !(1.0..=12.).contains(&first.pixels_per_mm)
             || (first.row - first.edge).abs() > MAX_APPROACH_MM * first.pixels_per_mm
         {
@@ -71,6 +71,14 @@ pub(super) fn focus(
         confirm(*first, second)?;
         reading = Reading::Outside(second);
         while let Reading::Outside(p) = reading {
+            // No calibrated height yet. Verify the direction with one small
+            // step, then approach only part of the estimated gap to the edge.
+            let gap = (p.row - p.edge).abs() / p.pixels_per_mm;
+            let step = if moves == 0 {
+                probe
+            } else {
+                (gap * 0.5).clamp(probe, max_step.min(5.))
+            };
             if travel + step > MAX_APPROACH_MM {
                 return Err(TOO_FAR.into());
             }
@@ -86,7 +94,11 @@ pub(super) fn focus(
     // the initial confirmation, must also be calibrated. Never restart a search.
     let mut first = Some(reading.measured()?);
     let mut result = converge_mode(
-        true,
+        if factory {
+            Feedback::FactoryBlue
+        } else {
+            Feedback::SavedBlue
+        },
         tolerance,
         target,
         max_step,
@@ -174,6 +186,112 @@ mod tests {
             if start == 100. {
                 assert_eq!(reads.get(), 5);
             }
+        }
+    }
+
+    #[test]
+    fn factory_corrects_in_one_record_then_verifies_at_rest() {
+        for start in [92., 98.1, 102., 110.] {
+            let pos = Cell::new(start);
+            let reads = Cell::new(0);
+            let mut steps = Vec::new();
+            let result = focus(
+                0.25,
+                100.,
+                10.,
+                true,
+                || {
+                    reads.set(reads.get() + 1);
+                    Ok(image(pos.get()))
+                },
+                |d| {
+                    assert_eq!(reads.get(), 2);
+                    steps.push(d);
+                    pos.set(pos.get() + d);
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(steps, [100. - start]);
+            assert_eq!(result.moves, 1);
+            assert_eq!(reads.get(), 7);
+        }
+    }
+
+    #[test]
+    fn long_corrections_recheck_after_each_record_and_never_exceed_the_limit() {
+        for start in [60., 140.] {
+            let pos = Cell::new(start);
+            let mut steps = vec![];
+            let result = focus(
+                0.25,
+                100.,
+                10.,
+                true,
+                || Ok(image(pos.get())),
+                |d| {
+                    steps.push(d);
+                    pos.set(pos.get() + d);
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(steps, [(100. - start).signum() * 10.; 4]);
+            assert_eq!(result.travel_mm, 40.);
+        }
+        for next in [60., 59., 90.] {
+            let mut input = [60., 60., next, next, next].into_iter();
+            let mut steps = vec![];
+            assert!(
+                focus(
+                    0.25,
+                    100.,
+                    10.,
+                    true,
+                    || Ok(image(input.next().unwrap())),
+                    |d| {
+                        steps.push(d);
+                        Ok(())
+                    }
+                )
+                .is_err()
+            );
+            assert_eq!(steps, [10.]);
+        }
+    }
+
+    #[test]
+    fn long_approach_verifies_direction_before_accelerating_and_confirms_the_edge() {
+        for start in [-11., 211.] {
+            let pos = Cell::new(start);
+            let reads = Cell::new(0);
+            let mut steps = vec![];
+            let sign = (100_f64 - start).signum();
+            let result = focus(
+                0.25,
+                100.,
+                10.,
+                true,
+                || {
+                    reads.set(reads.get() + 1);
+                    Ok(image(pos.get()))
+                },
+                |delta| {
+                    if !(0. ..=200.).contains(&pos.get()) {
+                        assert!(delta.abs() <= 5.);
+                    } else if steps.last().is_some_and(|d: &f64| d.abs() <= 1.) {
+                        assert!(reads.get() >= 2);
+                    }
+                    reads.set(0);
+                    steps.push(delta);
+                    pos.set(pos.get() + delta);
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(steps[..2], [sign, 5. * sign]);
+            assert!(result.residual_mm.abs() <= 0.25);
+            assert_eq!(reads.get(), 5);
         }
     }
 

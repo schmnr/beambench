@@ -38,9 +38,10 @@ pub struct LiftMove {
 
 /// The fewest pulses the focus lift can be moved by.
 pub const SMALLEST_LIFT_MOVE: u32 = lift::SMALLEST_STEP;
-/// The most pulses one step of the focus lift covers, and the pulses it
-/// covers in a second at full speed.
+/// Pulse limit for one manual or job lift step.
 pub const LARGEST_LIFT_STEP: u32 = lift::LARGEST_STEP;
+/// Pulse limit for one camera-guided autofocus move.
+pub const MAX_AUTOFOCUS_PULSES: u32 = lift::MAX_AUTOFOCUS_PULSES;
 pub const LIFT_PULSES_PER_SECOND: u32 = lift::RUN_SPEED as u32;
 pub use records::{jump_duration_us, mark_pieces, mark_timing};
 
@@ -1931,13 +1932,13 @@ mod usb {
         cancelled: &dyn Fn() -> bool,
     ) -> Result<AxisReadback, String> {
         let mut controller = wait_lock()?;
-        lift::step_from(
+        lift::autofocus_from(
             &mut checked(held(&mut controller, port)?)?,
             index,
             pulses,
             guard,
             cancelled,
-            Some(expected),
+            expected,
         )
         .map_err(|e| e.to_string())
     }

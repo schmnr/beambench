@@ -190,7 +190,10 @@ pub fn step_lift_at(
     guard: &super::cover::FocusGuard,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<AxisReadback, String> {
-    if index > 1 || !(1..=6400).contains(&pulses.unsigned_abs()) {
+    if index != 1
+        || !(super::native::SMALLEST_LIFT_MOVE..=super::native::MAX_AUTOFOCUS_PULSES)
+            .contains(&pulses.unsigned_abs())
+    {
         return Err("Invalid focus lift axis or step size.".into());
     }
     super::native::step_lift_session(port, index, pulses, expected, guard, cancelled)

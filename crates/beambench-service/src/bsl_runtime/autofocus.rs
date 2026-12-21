@@ -12,7 +12,7 @@ use beambench_core::{
     MachineProfile, MachineProfileId,
     galvo::{BslFocusDistance, GalvoSourceKind},
 };
-use beambench_galvo::bsl::native::{LARGEST_LIFT_STEP, SMALLEST_LIFT_MOVE};
+use beambench_galvo::bsl::native::{LARGEST_LIFT_STEP, MAX_AUTOFOCUS_PULSES, SMALLEST_LIFT_MOVE};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -781,19 +781,26 @@ impl<'a> Run<'a> {
 // five fresh combined frames. Calibration always captures independent pairs.
 type PilotBackground = ([u32; 2], u32, Instant, u8, image::RgbImage);
 
-fn max_lift_step_mm(half_mm: i32) -> f64 {
-    (f64::from(LARGEST_LIFT_STEP) / (2. * f64::from(half_mm.unsigned_abs()))).min(2.)
+/// Keep the physical cap independent of lift pitch. Only a factory target
+/// paired with this controller's height table uses the longer record.
+fn max_lift_step_mm(half_mm: i32, factory: bool) -> f64 {
+    let (limit, mm) = if factory {
+        (MAX_AUTOFOCUS_PULSES, 10.)
+    } else {
+        (LARGEST_LIFT_STEP, 2.)
+    };
+    (f64::from(limit) / (2. * f64::from(half_mm.unsigned_abs()))).min(mm)
 }
 
-fn lift_pulses(half_mm: i32, delta_mm: f64) -> Result<i32, String> {
+fn lift_pulses(half_mm: i32, delta_mm: f64, factory: bool) -> Result<i32, String> {
+    if !delta_mm.is_finite() || delta_mm.abs() > max_lift_step_mm(half_mm, factory) {
+        return Err("The focus correction is outside the lift's supported step range.".into());
+    }
     let pulses = (delta_mm * 2. * f64::from(half_mm)).round() as i32;
     if pulses.unsigned_abs() < SMALLEST_LIFT_MOVE {
         return Err(
             "The correction is smaller than this lift can move. Finish focusing manually.".into(),
         );
-    }
-    if pulses.unsigned_abs() > LARGEST_LIFT_STEP {
-        return Err("The focus correction is outside the lift's supported step range.".into());
     }
     Ok(pulses)
 }
@@ -1367,7 +1374,7 @@ pub fn autofocus_bsl(
         } else {
             -delta
         };
-        let pulses = lift_pulses(setup.half_mm, signed)?;
+        let pulses = lift_pulses(setup.half_mm, signed, saved.is_none())?;
         trace.add(json!({"event":"request","ms":started.elapsed().as_millis(),
             "delta_mm":delta,"pulses":pulses}));
         let confirmed =
@@ -1387,7 +1394,7 @@ pub fn autofocus_bsl(
         ]));
         Ok(())
     };
-    let max_step_mm = max_lift_step_mm(setup.half_mm);
+    let max_step_mm = max_lift_step_mm(setup.half_mm, saved.is_none());
     let outcome = if paired {
         use bsl_height::difference::Reading;
         let mut background = None;
@@ -2178,13 +2185,21 @@ mod tests {
 
     #[test]
     fn focus_steps_follow_signed_pitch_and_driver_limits() {
-        assert_eq!(lift_pulses(-2400, 0.5), Ok(-2400));
-        assert_eq!(lift_pulses(2400, -0.2), Ok(-960));
-        assert_eq!(max_lift_step_mm(-3200), 1.);
-        assert_eq!(max_lift_step_mm(6400), 0.5);
-        assert_eq!(max_lift_step_mm(-1200), 2.);
-        assert!(lift_pulses(400, 0.2).is_err());
-        assert!(lift_pulses(-6400, 1.).is_err());
+        assert_eq!(lift_pulses(-2400, 0.5, false), Ok(-2400));
+        assert_eq!(lift_pulses(2400, -0.2, false), Ok(-960));
+        assert_eq!(max_lift_step_mm(-3200, false), 1.);
+        assert_eq!(max_lift_step_mm(6400, false), 0.5);
+        assert_eq!(max_lift_step_mm(-1200, false), 2.);
+        assert!(lift_pulses(400, 0.2, false).is_err());
+        assert!(lift_pulses(-6400, 1., false).is_err());
+        assert_eq!(max_lift_step_mm(-3200, true), 10.);
+        assert_eq!(max_lift_step_mm(6400, true), 5.);
+        assert_eq!(max_lift_step_mm(-1200, true), 10.);
+        assert_eq!(lift_pulses(-3200, 10., true), Ok(-64000));
+        assert_eq!(lift_pulses(-3200, -2., true), Ok(12800));
+        assert!(lift_pulses(-3200, 10.01, true).is_err());
+        assert!(lift_pulses(6400, 5.01, true).is_err());
+        assert!(lift_pulses(-1200, 11., true).is_err());
     }
 
     fn retry_context() -> (ServiceContext, MachineProfile) {

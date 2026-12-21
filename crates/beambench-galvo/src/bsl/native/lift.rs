@@ -34,6 +34,10 @@ const RAMP_MS: u8 = 100;
 /// have room for a ramp at each end.
 const RAMP_PULSES: u16 = 200;
 pub(super) const LARGEST_STEP: u32 = 6400;
+/// One relative autofocus record, with the original speed and ramp. Its
+/// unsigned distance field is two bytes. Jog and job limits stay separate.
+pub(super) const MAX_AUTOFOCUS_PULSES: u32 = 64_000;
+const _: () = assert!(MAX_AUTOFOCUS_PULSES <= u16::MAX as u32);
 
 /// One reply to the axis request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -141,11 +145,11 @@ pub(super) fn read(
 }
 
 /// The record for one step. A positive count raises the counter.
-fn move_record(pulses: i32) -> Vec<u8> {
+fn move_record(positive: bool, distance: u16) -> Vec<u8> {
     let mut record = vec![0x03, 0xa0, 28, 0];
-    record.push(if pulses > 0 { 2 } else { 0 });
+    record.push(if positive { 2 } else { 0 });
     record.extend([0; 7]);
-    record.extend((pulses.unsigned_abs() as u16).to_be_bytes());
+    record.extend(distance.to_be_bytes());
     record.extend([0; 5]);
     record.extend(START_SPEED.to_be_bytes());
     record.extend(RUN_SPEED.to_be_bytes());
@@ -262,13 +266,55 @@ pub(super) fn step_from(
     cancelled: &dyn Fn() -> bool,
     expected: Option<[u32; 2]>,
 ) -> Result<AxisReadback, MoveError> {
+    execute_step(
+        controller,
+        index,
+        pulses,
+        guard,
+        cancelled,
+        expected,
+        LARGEST_STEP,
+    )
+}
+
+/// Only an autofocus move has a stationary camera sample against which to
+/// check both counters before sending a longer record.
+pub(super) fn autofocus_from(
+    controller: &mut impl LiftController,
+    index: u8,
+    pulses: i32,
+    guard: &FocusGuard,
+    cancelled: &dyn Fn() -> bool,
+    expected: [u32; 2],
+) -> Result<AxisReadback, MoveError> {
+    execute_step(
+        controller,
+        index,
+        pulses,
+        guard,
+        cancelled,
+        Some(expected),
+        MAX_AUTOFOCUS_PULSES,
+    )
+}
+
+fn execute_step(
+    controller: &mut impl LiftController,
+    index: u8,
+    pulses: i32,
+    guard: &FocusGuard,
+    cancelled: &dyn Fn() -> bool,
+    expected: Option<[u32; 2]>,
+    limit: u32,
+) -> Result<AxisReadback, MoveError> {
+    let size = pulses.unsigned_abs();
     if index != LIFT_AXIS {
         return Err("From this computer Beam Bench can only move a lift on axis 1.".into());
     }
-    let size = pulses.unsigned_abs();
-    if size > LARGEST_STEP {
+    if size > limit {
         return Err("Invalid focus lift axis or step size.".into());
     }
+    let distance = u16::try_from(size).map_err(|_| "Lift distance exceeds one record.")?;
     if size < 2 * u32::from(RAMP_PULSES) {
         return Err("A lift step this small cannot be sent from this computer yet.".into());
     }
@@ -293,7 +339,7 @@ pub(super) fn step_from(
         }
     };
     interrupted()?;
-    let transfers = list_transfers([move_record(pulses)]);
+    let transfers = list_transfers([move_record(pulses > 0, distance)]);
     controller.stop()?;
     let started = controller.elapsed();
     // Time for the step at full speed, both ramps and a margin.
@@ -306,6 +352,8 @@ pub(super) fn step_from(
             interrupted()?;
             controller.send_list(transfer)?;
         }
+        let mut remaining = size;
+        let mut last_progress = controller.elapsed();
         loop {
             check_guard(controller, guard)?;
             interrupted()?;
@@ -313,10 +361,27 @@ pub(super) fn step_from(
             if now.positions[1 - lift] != before.positions[1 - lift] {
                 return Err("The other axis changed during the lift step.".into());
             }
-            if now.lift_stopped()? && now.positions[lift] == target {
+            let stopped = now.lift_stopped()?;
+            let position = now.positions[lift];
+            let left = position.abs_diff(target);
+            let past_target = if pulses > 0 {
+                position > target
+            } else {
+                position < target
+            };
+            if left > remaining || past_target {
+                return Err("The lift moved against or past the requested correction.".into());
+            }
+            if left < remaining {
+                remaining = left;
+                last_progress = controller.elapsed();
+            }
+            if stopped && position == target {
                 return Ok(now);
             }
-            if controller.elapsed() - started >= timeout {
+            if controller.elapsed() - started >= timeout
+                || controller.elapsed() - last_progress >= Duration::from_secs(2)
+            {
                 return Err("Focus lift counter did not confirm the requested step.".into());
             }
             controller.pause(Duration::from_millis(10));
@@ -326,7 +391,17 @@ pub(super) fn step_from(
     // Every ending sends Stop, which also switches laser output off.
     let stopped = stop_lift(controller);
     match (run, stopped) {
-        (Ok(reply), Ok(board)) => reply.readback(Some(index), board).map_err(Into::into),
+        (Ok(reply), Ok(board)) => {
+            if size > LARGEST_STEP {
+                interrupted()?;
+                check_guard(controller, guard)?;
+                let settled = controller.axes()?;
+                if !settled.lift_stopped()? || settled.positions != reply.positions {
+                    return Err("The lift changed position after stopping.".into());
+                }
+            }
+            reply.readback(Some(index), board).map_err(Into::into)
+        }
         (Ok(_), Err(stop)) => Err(format!("Lift stop unconfirmed: {stop}").into()),
         (Err(error), Ok(_)) => Err(error),
         (Err(error), Err(stop)) => Err(format!("{error} Lift stop unconfirmed: {stop}").into()),
@@ -417,6 +492,7 @@ mod tests {
         allowed: bool,
         clock: Duration,
         stuck: bool,
+        wrong_position: Option<u32>,
         initially_low: bool,
         change_at: Option<Duration>,
         coasting: usize,
@@ -432,6 +508,7 @@ mod tests {
                 allowed: false,
                 clock: Duration::ZERO,
                 stuck: false,
+                wrong_position: None,
                 initially_low: false,
                 change_at: None,
                 coasting: 0,
@@ -495,6 +572,11 @@ mod tests {
 
     impl LiftController for Board {
         fn axes(&mut self) -> Result<AxisReply, String> {
+            if self.allowed
+                && let Some(bad) = self.wrong_position.take()
+            {
+                self.positions[1] = bad;
+            }
             let now = self.positions[1];
             let coasting = !self.allowed && self.clock > Duration::ZERO && self.coasting > 0;
             if coasting {
@@ -625,6 +707,57 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    #[test]
+    fn continuous_focus_uses_one_record_with_the_signed_distance() {
+        let watch = FocusGuard::standalone(&"a".repeat(64)).unwrap();
+        for pulses in [-64000, -12800, 6401, 64000] {
+            let mut board = Board::new();
+            let start = board.positions;
+            let reply = autofocus_from(&mut board, 1, pulses, &watch, &|| false, start).unwrap();
+            assert_eq!(reply.axes[1].pulses_from_sdk_default, i64::from(pulses));
+            assert_eq!(steps(&board), [pulses]);
+            assert_eq!(board.log.len(), 4);
+            assert_eq!(&board.log[..2], ["stop", "run"]);
+            assert_eq!(board.log[3], "stop");
+        }
+        for pulses in [399, 64001, -64001, 65536, i32::MIN] {
+            let mut board = Board::new();
+            let start = board.positions;
+            assert!(autofocus_from(&mut board, 1, pulses, &watch, &|| false, start).is_err());
+            assert!(board.log.is_empty());
+        }
+        let mut board = Board::new();
+        assert!(autofocus_from(&mut board, 1, 64000, &watch, &|| false, [0; 2]).is_err());
+        assert!(board.log.is_empty());
+    }
+
+    #[test]
+    fn continuous_focus_stops_on_cancellation_stall_reversal_or_overshoot() {
+        let watch = FocusGuard::standalone(&"a".repeat(64)).unwrap();
+        let mut board = Board::new();
+        let start = board.positions;
+        let calls = Cell::new(0);
+        let cancel = || {
+            calls.set(calls.get() + 1);
+            calls.get() > 60
+        };
+        assert!(matches!(
+            autofocus_from(&mut board, 1, -64000, &watch, &cancel, start),
+            Err(MoveError::Cancelled)
+        ));
+        assert!((start[1] - 64000..start[1] - 6400).contains(&board.positions[1]));
+        assert_eq!(board.log.last().unwrap(), "stop");
+        for bad in [None, Some(start[1] - 1600), Some(start[1] + 64001)] {
+            let mut board = Board::new();
+            board.stuck = bad.is_none();
+            board.wrong_position = bad;
+            assert!(autofocus_from(&mut board, 1, 64000, &watch, &|| false, start).is_err());
+            assert!(board.clock <= Duration::from_secs(2));
+            assert_eq!(board.log.last().unwrap(), "stop");
+            assert_eq!(steps(&board), [64000]);
+        }
     }
 
     #[test]

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- G3 autofocus with factory calibration now moves directly toward the
+  measured height in corrections of up to 10 mm, checking the camera
+  between moves. The limit depends on the lift calibration.
+- Fix a false reflection warning when a few pixels inside the red G3
+  focus dot brighten between camera frames.
+
 - G3 autofocus now adapts to the brightness of each pilot dot on dark
   materials and checks for competing reflections throughout the focus range.
 

@@ -48,11 +48,25 @@ pub(crate) fn converge(
     measure: impl FnMut() -> Result<f64, String>,
     adjust: impl FnMut(f64) -> Result<(), String>,
 ) -> Result<HeightResult, String> {
-    converge_mode(false, tolerance_mm, target, max_step_mm, measure, adjust)
+    converge_mode(
+        Feedback::Relative,
+        tolerance_mm,
+        target,
+        max_step_mm,
+        measure,
+        adjust,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Feedback {
+    Relative,
+    SavedBlue,
+    FactoryBlue,
 }
 
 pub(crate) fn converge_mode(
-    absolute_blue: bool,
+    feedback: Feedback,
     tolerance_mm: f64,
     target: f64,
     max_step_mm: f64,
@@ -66,6 +80,7 @@ pub(crate) fn converge_mode(
     {
         return Err("Invalid focus limits.".into());
     }
+    let absolute_blue = feedback != Feedback::Relative;
     // The G3 capture closure verifies the same lift counter on every pair.
     // Use signed errors so readings on opposite sides keep their direction.
     let mut read_error = || -> Result<f64, String> {
@@ -132,10 +147,16 @@ pub(crate) fn converge_mode(
             }
             return Err("The focus reading changed during final verification.".into());
         }
-        // Table height and controller travel can have different local slopes.
-        // Probe twice before accelerating. A large response keeps the smaller
-        // step cap for this run. Never amplify a move or rescale feedback.
-        let limit = if absolute_blue {
+        // A verified factory target uses the signed camera error directly.
+        // Never amplify a correction. Remeasure after each limited record
+        // and revert to short steps on a reversal or unusual response.
+        let limit = if feedback == Feedback::FactoryBlue {
+            if initial.signum() != error.signum() || response > 1.35 {
+                max_step_mm.min(0.5)
+            } else {
+                max_step_mm
+            }
+        } else if absolute_blue {
             // Keep the first check resolvable at long range. Taper near focus.
             max_step_mm.min(if error.abs() >= 3. {
                 1.
@@ -152,7 +173,7 @@ pub(crate) fn converge_mode(
         let step = (error / response).clamp(-limit, limit);
         // Only group verified 1 mm controller steps. Never plan more than
         // half the estimated remaining correction between camera checks.
-        let count = if absolute_blue
+        let count = if feedback == Feedback::SavedBlue
             && reliable_checks >= 2
             && step.abs() == 1.
             && initial.signum() == step.signum()
@@ -185,7 +206,8 @@ pub(crate) fn converge_mode(
                     && (signed_travel.abs() * 0.5..=signed_travel.abs() * 1.5 + 0.2)
                         .contains(&total)
             };
-            if valid(next)
+            if feedback == Feedback::SavedBlue
+                && valid(next)
                 && step.abs() == 1.
                 && (0.65..=1.35).contains(&(projected(next) / delta.abs()))
             {
@@ -260,7 +282,7 @@ mod tests {
             let mut checks = Vec::new();
             let mut moves = 0;
             let result = converge_mode(
-                true,
+                Feedback::SavedBlue,
                 0.25,
                 0.,
                 1.,
@@ -291,7 +313,7 @@ mod tests {
         let mut seq = [10., 10., 9., 8.5].into_iter();
         let mut moves = 0;
         let _ = converge_mode(
-            true,
+            Feedback::SavedBlue,
             0.25,
             0.,
             1.,
@@ -313,7 +335,7 @@ mod tests {
         ] {
             let mut values = samples.into_iter();
             let r = converge_mode(
-                true,
+                Feedback::SavedBlue,
                 0.25,
                 0.,
                 1.,
@@ -333,7 +355,7 @@ mod tests {
         .into_iter();
         let mut moves = vec![];
         let r = converge_mode(
-            true,
+            Feedback::SavedBlue,
             0.25,
             0.,
             1.,
@@ -353,7 +375,7 @@ mod tests {
             let h = std::cell::Cell::new(start);
             let mut steps = Vec::new();
             let r = converge_mode(
-                true,
+                Feedback::SavedBlue,
                 0.25,
                 0.,
                 1.,
@@ -375,7 +397,7 @@ mod tests {
             let mut seq = [12.68, 12.68, 12.76, a, b].into_iter();
             let mut moves = 0;
             let _ = converge_mode(
-                true,
+                Feedback::SavedBlue,
                 0.25,
                 0.,
                 1.,
@@ -390,7 +412,7 @@ mod tests {
         let mut moves = 0;
         assert!(
             converge_mode(
-                true,
+                Feedback::SavedBlue,
                 0.25,
                 0.,
                 1.,
