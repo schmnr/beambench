@@ -386,21 +386,29 @@ const isRecoverableCaptureError = (error: unknown) => {
 export const resolveBrowserVideoInput = async (
   device: CameraDeviceInfo,
   cameraDevices: CameraDeviceInfo[] = [device],
+  signal?: AbortSignal,
 ): Promise<MediaDeviceInfo> => {
+  signal?.throwIfAborted();
   let browserDevice = await findVideoInput(device, cameraDevices);
+  // Input enumeration can finish after the user stopped live view. Never
+  // start the default camera for a permission check on a cancelled request.
+  signal?.throwIfAborted();
   if (browserDevice?.deviceId) {
     return browserDevice;
   }
 
   const permissionStream = await requestCameraStream();
   stopStream(permissionStream);
+  signal?.throwIfAborted();
 
   browserDevice = await findVideoInput(device, cameraDevices);
+  signal?.throwIfAborted();
   if (browserDevice?.deviceId) {
     return browserDevice;
   }
 
   const videoInputs = await listVideoInputs();
+  signal?.throwIfAborted();
   const nativeDeviceCount = cameraDevices.filter(
     (candidate) => candidate.backend_kind === 'native',
   ).length;
@@ -427,9 +435,10 @@ export async function openBrowserCameraMonitor(
   device: CameraDeviceInfo, devices: CameraDeviceInfo[], owner: AbortController,
   size?: { width: number; height: number },
 ): Promise<MediaStream> {
+  owner.signal.throwIfAborted();
   disposeBrowserCameraSession();
   monitorOwner = owner;
-  const input = await resolveBrowserVideoInput(device, devices);
+  const input = await resolveBrowserVideoInput(device, devices, owner.signal);
   owner.signal.throwIfAborted();
   let stream: MediaStream;
   try {

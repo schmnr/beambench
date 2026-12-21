@@ -94,15 +94,11 @@ fn process_raster_inner(
     params: RasterProcessingParams,
     scaled_cache: Option<&crate::cache::ScaledImageCache>,
 ) -> Result<ProcessedRaster, RasterError> {
-    // 1. Validate parameters
-    validate_request(&params)?;
-    // A sliced depth image is engraved from the height picture as it is,
-    // with only the two inverts applied. Show exactly that picture.
-    let mut params = params;
+    // As in the planner, slicing takes precedence over an old pass-through flag.
     if params.mode == RasterMode::DepthMap {
-        params.invert = params.invert != params.adjustments.invert;
-        params.adjustments = beambench_common::RasterAdjustments::default();
+        return Ok(crate::build_height_map(&params)?.preview());
     }
+    validate_request(&params)?;
     let (width_mm, height_mm) = params.bounds_mm;
 
     // Pass-through mode: decode only, no rescale, no adjustments, no saturation, threshold to binary
@@ -191,17 +187,22 @@ fn process_raster_inner(
 
     // 5b. Apply convolution filters (sharpen, edge enhance)
     if params.adjustments.sharpen > 0.0 {
-        crate::filters::sharpen(&mut adjusted, params.adjustments.sharpen);
+        crate::filters::sharpen_with_alpha(
+            &mut adjusted,
+            params.adjustments.sharpen,
+            scaled_alpha.as_ref(),
+        );
     }
     if params.adjustments.edge_enhance {
-        crate::filters::edge_enhance(&mut adjusted);
+        crate::filters::sharpen_with_alpha(&mut adjusted, 1.0, scaled_alpha.as_ref());
     }
     if params.adjustments.enhance_radius > 0.0 && params.adjustments.enhance_amount > 0.0 {
-        crate::filters::unsharp_mask(
+        crate::filters::unsharp_mask_with_alpha(
             &mut adjusted,
             params.adjustments.enhance_radius,
             params.adjustments.enhance_amount,
             params.adjustments.enhance_denoise,
+            scaled_alpha.as_ref(),
         );
     }
 
@@ -226,10 +227,9 @@ fn process_raster_inner(
     }
 
     // 6. Convert to output format based on mode
-    let (format, data) = match params.mode {
-        // A sliced depth image is shown on the canvas as the height picture
-        // itself. The planner slices it separately at full precision.
-        RasterMode::Grayscale | RasterMode::DepthMap => {
+    let (format, mut data) = match params.mode {
+        RasterMode::DepthMap => unreachable!("depth preview uses the height map"),
+        RasterMode::Grayscale => {
             let data = adjusted.as_raw().clone();
             (RasterPixelFormat::Grayscale8, data)
         }
@@ -284,6 +284,25 @@ fn process_raster_inner(
             (RasterPixelFormat::Binary, data)
         }
     };
+
+    // Neighborhood dithers (especially Sketch and Newsprint) can turn
+    // even white pixels black. Enforce source coverage on the final bits.
+    if format == RasterPixelFormat::Binary
+        && let Some(alpha) = scaled_alpha
+    {
+        let width = alpha.width() as usize;
+        let stride = width.div_ceil(8);
+        for (row, mask) in data
+            .chunks_exact_mut(stride)
+            .zip(alpha.as_raw().chunks_exact(width))
+        {
+            for (x, &coverage) in mask.iter().enumerate() {
+                if coverage == 0 {
+                    row[x / 8] |= 0x80 >> (x % 8);
+                }
+            }
+        }
+    }
 
     Ok(ProcessedRaster {
         width_px: target_w_px,
@@ -1171,6 +1190,134 @@ mod tests {
 
         let result = process_raster(params).unwrap();
         assert_eq!(result.format, RasterPixelFormat::Binary);
+    }
+
+    fn alpha_artwork(pixels: &[(u8, u8)], width: u32, mode: RasterMode) -> RasterProcessingParams {
+        let height = pixels.len() as u32 / width;
+        let rgba: Vec<u8> = pixels.iter().flat_map(|&(c, a)| [c, c, c, a]).collect();
+        let mut bytes = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut bytes)
+            .write_image(&rgba, width, height, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        RasterProcessingParams {
+            source_bytes: bytes,
+            bounds_mm: (
+                25.4 * f64::from(width) / 100.,
+                25.4 * f64::from(height) / 100.,
+            ),
+            dpi: 100,
+            mode,
+            adjustments: RasterAdjustments::default(),
+            pass_through: false,
+            halftone_cells_per_inch: 10,
+            halftone_angle_deg: 0.,
+            newsprint_angle_deg: 45.,
+            newsprint_frequency: 10.,
+            invert: false,
+        }
+    }
+
+    #[test]
+    fn binary_modes_never_mark_transparent_pixels_after_dithering() {
+        use RasterMode::*;
+        // Two padded rows with an edge across the byte boundary.
+        let mut pixels = [(255, 0); 22];
+        for i in [3, 4, 7, 8, 11, 18, 21] {
+            pixels[i] = (255, 255);
+        }
+        let cache = crate::cache::ScaledImageCache::new(2);
+        for mode in [
+            Sketch,
+            Newsprint,
+            Halftone,
+            Threshold,
+            FloydSteinberg,
+            OrderedDither,
+            Atkinson,
+            Stucki,
+            Jarvis,
+            Sierra,
+        ] {
+            let mut params = alpha_artwork(&pixels, 11, mode);
+            params.invert = true;
+            let output = process_raster_with_cache(params, Some(&cache)).unwrap();
+            let mut marks = 0;
+            for (i, &(_, alpha)) in pixels.iter().enumerate() {
+                let x = i % 11;
+                let bit = output.data[i / 11 * 2 + x / 8] & (0x80 >> (x % 8));
+                if bit == 0 {
+                    marks += 1;
+                    assert_ne!(alpha, 0, "transparent pixel {i} marked in {mode:?}");
+                }
+            }
+            if matches!(mode, Sketch | Newsprint | Threshold) {
+                assert!(marks > 0, "no artwork left in {mode:?}");
+            }
+        }
+        assert!(cache.hit_count() > 0);
+    }
+
+    #[test]
+    fn hidden_rgb_cannot_change_visible_pixels_through_filters() {
+        for adjustments in [
+            RasterAdjustments {
+                sharpen: 1.,
+                ..Default::default()
+            },
+            RasterAdjustments {
+                edge_enhance: true,
+                ..Default::default()
+            },
+            RasterAdjustments {
+                enhance_radius: 1.,
+                enhance_amount: 1.,
+                enhance_denoise: 1.,
+                ..Default::default()
+            },
+        ] {
+            for hidden in [0, 128, 255] {
+                let mut params = alpha_artwork(
+                    &[(hidden, 0), (128, 255), (hidden, 0)],
+                    3,
+                    RasterMode::Grayscale,
+                );
+                params.adjustments = adjustments.clone();
+                assert_eq!(process_raster(params).unwrap().data, [255, 128, 255]);
+            }
+        }
+    }
+
+    #[test]
+    fn depth_preview_tracks_sliced_passes_for_partial_alpha_and_both_inverts() {
+        for width in [3, 9] {
+            for (object, layer) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut params =
+                    alpha_artwork(&[(0, 128), (255, 128), (255, 127)], 3, RasterMode::DepthMap);
+                params.bounds_mm.0 = 25.4 * f64::from(width) / 100.;
+                params.pass_through = width == 9;
+                params.adjustments.invert = object;
+                params.invert = layer;
+                let map = crate::build_height_map(&params).unwrap();
+                let preview = process_raster(params).unwrap();
+                assert_eq!(preview.width_px, width);
+                let mut counts = vec![0u8; width as usize];
+                for pass in 1..=255 {
+                    let slice = crate::slice_depth_pass(&map, pass, 255);
+                    for (x, count) in counts.iter_mut().enumerate() {
+                        if slice.data[x / 8] & (0x80 >> (x % 8)) == 0 {
+                            *count += 1;
+                        }
+                    }
+                }
+                for (x, passes) in counts.into_iter().enumerate() {
+                    assert_eq!(
+                        255 - preview.data[x],
+                        passes,
+                        "pixel {x}, object {object}, layer {layer}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

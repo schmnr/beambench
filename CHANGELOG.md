@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Keep transparent pixels clear after dithering and prevent hidden colors
+  from changing sharpened edges. Match inverted 3D Sliced previews to the
+  planned passes, including partially transparent pixels.
+- Stop live view when switching profiles without reopening the camera or
+  requesting the default webcam during cancellation.
+
 - Detect paused GRBL controllers before identification and keep checking
   Stop when a failed job is being disconnected.
 - Let Stop interrupt G3 focus parameter retries. Refresh focus data after

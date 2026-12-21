@@ -89,6 +89,31 @@ describe('browserCameraCapture', () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
+  it('never requests the default camera if live view stops while finding a missing input', async () => {
+    const camera = cameraDevice('Camera');
+    const owner = new AbortController();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([]);
+    const opening = openBrowserCameraMonitor(camera, [camera], owner);
+    owner.abort();
+    await expect(opening).rejects.toMatchObject({ name: 'AbortError' });
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it.each([2, 3])('stops looking up a camera when cancelled during enumeration %i', async (attempt) => {
+    const camera = cameraDevice('Camera');
+    const owner = new AbortController();
+    const stop = vi.fn();
+    const enumerate = vi.mocked(navigator.mediaDevices.enumerateDevices);
+    enumerate.mockImplementation(async () => {
+      if (enumerate.mock.calls.length === attempt) owner.abort();
+      return [];
+    });
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+    await expect(openBrowserCameraMonitor(camera, [camera], owner)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(enumerate).toHaveBeenCalledTimes(attempt);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it('opens live view in the sensor mode the correction was made for', async () => {
     const camera = cameraDevice('Camera');
     vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('Camera', 'bsl')]);

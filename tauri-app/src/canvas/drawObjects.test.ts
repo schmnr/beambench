@@ -21,7 +21,7 @@ import {
   supportsTransformedPath2DFastPath,
   type RasterMaskRenderContext,
 } from './drawObjects';
-import { makeProjectObject, makeTextObjectData } from '../test-utils/projectFixtures';
+import { makeProjectObject, makeRasterSettings, makeTextObjectData } from '../test-utils/projectFixtures';
 
 function createMockCtx() {
   return {
@@ -75,7 +75,7 @@ class MockPath2D {
   addPath(path: Path2D, matrix?: DOMMatrix2DInit) { this.ops.push(['addPath', path, matrix]); }
 }
 
-function createRasterMockCtx(operations: string[] = []): MockCanvasContext {
+function createRasterMockCtx(operations: string[] = [], pixels?: number[]): MockCanvasContext {
   let composite: GlobalCompositeOperation = 'source-over';
   const ctx = {
     ...createMockCtx(),
@@ -86,7 +86,7 @@ function createRasterMockCtx(operations: string[] = []): MockCanvasContext {
     fill: vi.fn(() => operations.push(`fill:${composite}`)),
     drawImage: vi.fn(() => operations.push(`drawImage:${composite}`)),
     getImageData: vi.fn(() => ({
-      data: new Uint8ClampedArray([
+      data: new Uint8ClampedArray(pixels ?? [
         0, 0, 0, 255,
         128, 128, 128, 255,
         255, 255, 255, 255,
@@ -105,12 +105,12 @@ function createRasterMockCtx(operations: string[] = []): MockCanvasContext {
   return ctx;
 }
 
-function withMockedCanvases<T>(fn: (contexts: MockCanvasContext[]) => T): T {
+function withMockedCanvases<T>(fn: (contexts: MockCanvasContext[]) => T, pixels?: number[]): T {
   const originalCreateElement = document.createElement.bind(document);
   const contexts: MockCanvasContext[] = [];
   document.createElement = vi.fn((tagName: string) => {
     if (tagName === 'canvas') {
-      const ctx = createRasterMockCtx();
+      const ctx = createRasterMockCtx([], pixels);
       contexts.push(ctx);
       return {
         width: 0,
@@ -455,6 +455,23 @@ describe('drawRasterImage image masks', () => {
         255, 255, 255, 0,
       ]);
     });
+  });
+
+  it('uses the depth coverage cutoff and keeps inverted height tints separate from normal negatives', () => {
+    const ctx = createRasterMockCtx();
+    const cache = new Map<string, HTMLImageElement | HTMLCanvasElement>([['asset-1', makeLoadedImage()]]);
+    withMockedCanvases((contexts) => {
+      const tint = (mode: 'grayscale' | 'depth_map', invert: boolean, passThrough = false) => {
+        drawRasterImage(ctx, makeRasterObject(), '#111111', vp, cache, undefined, null,
+          makeRasterSettings({ mode, invert, pass_through: passThrough }));
+        const result = vi.mocked(contexts[contexts.length - 1].putImageData).mock.calls[0][0];
+        return Array.from(result.data).filter((_, index) => index % 4 === 3);
+      };
+      expect(tint('grayscale', true)).toEqual([0, 128, 127]);
+      expect(tint('depth_map', true)).toEqual([127, 255, 0]);
+      expect(tint('depth_map', false, true)).toEqual([128, 0, 0]);
+      expect(cache.size).toBe(4);
+    }, [0, 0, 0, 128, 255, 255, 255, 128, 255, 255, 255, 127]);
   });
 
   it('uses offscreen compositing for masked loading placeholders', () => {

@@ -41,6 +41,30 @@ impl HeightMap {
         }
     }
 
+    /// Preview the same heights and coverage used by the slicer. Quantize
+    /// only after the 16-bit resize, inversion and coverage decision.
+    pub(crate) fn preview(&self) -> ProcessedRaster {
+        let width = self.width_px.max(1) as usize;
+        let mut data = Vec::with_capacity(self.data.len());
+        for (y, row) in self.data.chunks(width).enumerate() {
+            for (x, &height) in row.iter().enumerate() {
+                data.push(if self.is_opaque(x, y) {
+                    ((u32::from(height) + 128) / 257) as u8
+                } else {
+                    255
+                });
+            }
+        }
+        ProcessedRaster {
+            width_px: self.width_px,
+            height_px: self.height_px,
+            line_interval_mm: self.line_interval_mm,
+            x_pixel_mm: self.x_pixel_mm,
+            format: RasterPixelFormat::Grayscale8,
+            data,
+        }
+    }
+
     /// A binary raster that engraves the pixels `engrave` selects.
     fn binary(&self, engrave: impl Fn(u16) -> bool) -> ProcessedRaster {
         let width = self.width_px as usize;

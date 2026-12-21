@@ -69,7 +69,7 @@ export function useCameraLiveView(
   // Where the canvas places this camera's picture on the work area, if anywhere.
   const placement = useCameraWorkArea(cameraId ?? undefined);
   const owner = useRef<AbortController | null>(null);
-  const [watching, setWatching] = useState(false);
+  const [watchKey, setWatchKey] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [fps, setFps] = useState<number | null>(null);
   const remote = useRemoteHostStore(s => s.enabled);
@@ -77,13 +77,16 @@ export function useCameraLiveView(
   const [playing, setPlaying] = useState(false);
 
   const sessionKey = remote || !device ? '' : `${resetKey}:${device.camera_id}`;
+  // A profile or camera change must end this request during render. A reset
+  // in a passive effect alone still lets the next effect open the new device.
+  const watching = watchKey === sessionKey;
   const latest = useRef({ device, devices, correction, placement, t });
   latest.current = { device, devices, correction, placement, t };
 
   // Reset live view and any stale error when the selected camera, profile, or remote mode changes.
   useEffect(() => {
     owner.current?.abort();
-    setWatching(false);
+    setWatchKey(null);
     setError('');
   }, [sessionKey]);
 
@@ -101,7 +104,7 @@ export function useCameraLiveView(
       clearInterval(timer);
       player.srcObject = null;
       if (owner.current === controller) owner.current = null;
-      setWatching(false);
+      setWatchKey(null);
       setPlaying(false);
       setShowCorrected(false);
       setFps(null);
@@ -203,10 +206,10 @@ export function useCameraLiveView(
   const toggle = () => {
     if (watching) {
       owner.current?.abort();
-      setWatching(false);
+      setWatchKey(null);
     } else if (!busy && !owner.current) {
       setError('');
-      setWatching(true);
+      setWatchKey(sessionKey);
     }
   };
 

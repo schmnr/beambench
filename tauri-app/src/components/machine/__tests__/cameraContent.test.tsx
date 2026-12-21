@@ -197,6 +197,28 @@ describe('CameraContent', () => {
     }
   });
 
+  it('ends live view on a profile change without opening the shared camera again', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    const monitor = vi.mocked(openBrowserCameraMonitor);
+    monitor.mockClear();
+    try {
+      const actions = setUp([{ ...webcam, backend_kind: 'native' }], 'cam-1');
+      render(<CameraContent />);
+      await waitFor(() => expect(actions.refreshAlignment).toHaveBeenCalled());
+      fireEvent.click(screen.getByRole('button', { name: 'Start live view' }));
+      await waitFor(() => expect(play).toHaveBeenCalledOnce());
+      const other = makeMachineProfile({ id: 'other', selected_camera_id: 'cam-1' });
+      act(() => useMachineStore.setState({ activeProfileId: other.id, profiles: [other] }));
+      expect(screen.getByRole('button', { name: 'Start live view' })).toBeDefined();
+      expect(monitor.mock.calls[0][2].signal.aborted).toBe(true);
+      expect(monitor).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByRole('button', { name: 'Start live view' }));
+      await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+    } finally {
+      play.mockRestore();
+    }
+  });
+
   it('keeps the latest capture visible when live view fails to open', async () => {
     vi.mocked(openBrowserCameraMonitor).mockRejectedValueOnce(new Error('Camera busy'));
     const actions = setUp([{ ...webcam, backend_kind: 'native' }], 'cam-1');

@@ -540,6 +540,7 @@ const RASTER_LAYER_TINT_CACHE_SEPARATOR = '\u0000layer-tint:';
 const MAX_TINT_VARIANTS_PER_ASSET = 8;
 
 interface RasterCanvasTone {
+  depth: boolean;
   brightness: number;
   contrast: number;
   gamma: number;
@@ -551,11 +552,9 @@ function resolveRasterCanvasTone(
   adjustments: RasterAdjustments | undefined,
   rasterSettings: RasterSettings | null | undefined,
 ): RasterCanvasTone {
-  if (rasterSettings?.pass_through) {
-    return { brightness: 0, contrast: 0, gamma: 1, invert: false, layerInvert: false };
-  }
   if (rasterSettings?.mode === 'depth_map') {
     return {
+      depth: true,
       brightness: 0,
       contrast: 0,
       gamma: 1,
@@ -563,7 +562,11 @@ function resolveRasterCanvasTone(
       layerInvert: Boolean(rasterSettings.invert) !== Boolean(adjustments?.invert),
     };
   }
+  if (rasterSettings?.pass_through) {
+    return { depth: false, brightness: 0, contrast: 0, gamma: 1, invert: false, layerInvert: false };
+  }
   return {
+    depth: false,
     brightness: adjustments?.brightness ?? 0,
     contrast: adjustments?.contrast ?? 0,
     gamma: adjustments?.gamma ?? 1,
@@ -573,7 +576,7 @@ function resolveRasterCanvasTone(
 }
 
 function isNeutralRasterTone(tone: RasterCanvasTone): boolean {
-  return tone.brightness === 0
+  return !tone.depth && tone.brightness === 0
     && tone.contrast === 0
     && tone.gamma === 1
     && !tone.invert
@@ -582,7 +585,7 @@ function isNeutralRasterTone(tone: RasterCanvasTone): boolean {
 
 function rasterToneCacheSuffix(tone: RasterCanvasTone): string {
   if (isNeutralRasterTone(tone)) return '';
-  return `:${tone.brightness}:${tone.contrast}:${tone.gamma}:${tone.invert ? 1 : 0}:${tone.layerInvert ? 1 : 0}`;
+  return `:${tone.depth ? 1 : 0}:${tone.brightness}:${tone.contrast}:${tone.gamma}:${tone.invert ? 1 : 0}:${tone.layerInvert ? 1 : 0}`;
 }
 
 function buildLayerTintCanvas(
@@ -610,6 +613,14 @@ function buildLayerTintCanvas(
       let luminance = 0.299 * pixels[index]
         + 0.587 * pixels[index + 1]
         + 0.114 * pixels[index + 2];
+      if (tone.depth) {
+        // Match build_height_map at source resolution. The slicer tests
+        // coverage separately, then inverts the composited height.
+        const alpha = pixels[index + 3];
+        const height = 255 - (255 - luminance) * alpha / 255;
+        pixels[index + 3] = alpha < 128 ? 0 : Math.round(layerInvert ? height : 255 - height);
+        continue;
+      }
       if (brightness !== 0) {
         luminance = Math.max(0, Math.min(255, luminance + brightness * 255));
       }
