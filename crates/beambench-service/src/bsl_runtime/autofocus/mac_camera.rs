@@ -5,7 +5,7 @@ use nusb::{
     Device, MaybeFuture,
     transfer::{ControlIn, ControlOut, ControlType, Recipient},
 };
-use std::time::Duration;
+use std::{cell::Cell, time::Duration};
 
 const TIMEOUT: Duration = Duration::from_millis(300);
 const GET_CUR: u8 = 0x81;
@@ -129,6 +129,7 @@ pub(super) struct MacCamera {
     time: [u8; 4],
     brightness: [u8; 2],
     midpoint: [u8; 2],
+    red_only: Cell<bool>,
 }
 
 impl MacCamera {
@@ -183,6 +184,7 @@ impl MacCamera {
             time,
             brightness,
             midpoint,
+            red_only: Cell::new(false),
         };
         if mode != [MANUAL] {
             controls.mode.set(&camera.device, [MANUAL])?;
@@ -193,14 +195,14 @@ impl MacCamera {
     pub(super) fn capture(
         &self,
         frame: PilotFrame,
-        read: impl FnOnce() -> Result<image::RgbImage, String>,
+        read: impl FnMut() -> Result<image::RgbImage, String>,
     ) -> Result<image::RgbImage, String> {
         let c = self.controls;
         let (time, brightness) = settings(frame, self.brightness, self.midpoint)?;
         c.mode.verify(&self.device, [MANUAL])?;
         c.time.set(&self.device, time)?;
         c.brightness.set(&self.device, brightness)?;
-        let image = read()?;
+        let image = settled_frame(&self.red_only, frame, read)?;
         c.mode.verify(&self.device, [MANUAL])?;
         c.time.verify(&self.device, time)?;
         c.brightness.verify(&self.device, brightness)?;
@@ -208,16 +210,35 @@ impl MacCamera {
     }
 }
 
+// WebKit already waits six frames per read. After the long red-only exposure,
+// the blue spot on coated aluminum was still growing at that point. Discard
+// one read on that transition only, keeping the same settings for both reads.
+fn settled_frame<T>(
+    red_only: &Cell<bool>,
+    frame: PilotFrame,
+    mut read: impl FnMut() -> Result<T, String>,
+) -> Result<T, String> {
+    if red_only.get() && matches!(frame, PilotFrame::Both) {
+        drop(read()?);
+    }
+    let image = read()?;
+    red_only.set(matches!(frame, PilotFrame::RedOnly));
+    Ok(image)
+}
+
 // Match the Windows -4 and -7 log2-second exposures in UVC's 100 µs units.
-// Only the combined picture determines height. Preserve the brighter red
-// reference to verify the pilot transition on dark surfaces.
+// A retained minimum brightness can erase the red pilot even at 625.
+// Preserve brighter settings for red, but never go below the blue midpoint.
 fn settings(
     frame: PilotFrame,
     original: [u8; 2],
     midpoint: [u8; 2],
 ) -> Result<([u8; 4], [u8; 2]), String> {
     match frame {
-        PilotFrame::RedOnly => Ok((625_u32.to_le_bytes(), original)),
+        PilotFrame::RedOnly => {
+            let brightness = i16::from_le_bytes(original).max(i16::from_le_bytes(midpoint));
+            Ok((625_u32.to_le_bytes(), brightness.to_le_bytes()))
+        }
         PilotFrame::Both => Ok((78_u32.to_le_bytes(), midpoint)),
         PilotFrame::Normal => Err("Unexpected G3 camera mode.".into()),
     }
@@ -242,6 +263,46 @@ impl Drop for MacCamera {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn red_brightness_has_a_signed_midpoint_floor() {
+        for (original, midpoint) in [(0_i16, 15_i16), (-32, 0), (-20, -10)] {
+            for frame in [PilotFrame::RedOnly, PilotFrame::Both] {
+                let (_, brightness) =
+                    settings(frame, original.to_le_bytes(), midpoint.to_le_bytes()).unwrap();
+                assert_eq!(i16::from_le_bytes(brightness), midpoint);
+            }
+        }
+    }
+
+    #[test]
+    fn discard_only_the_first_read_after_restoring_blue() {
+        let red = Cell::new(false);
+        let mut reads = 0;
+        let mut capture = |frame| {
+            settled_frame(&red, frame, || {
+                reads += 1;
+                Ok(reads)
+            })
+        };
+        assert_eq!(capture(PilotFrame::Both).unwrap(), 1);
+        assert_eq!(capture(PilotFrame::RedOnly).unwrap(), 2);
+        assert_eq!(capture(PilotFrame::Both).unwrap(), 4);
+        assert_eq!(capture(PilotFrame::Both).unwrap(), 5);
+        assert_eq!(capture(PilotFrame::RedOnly).unwrap(), 6);
+        assert_eq!(capture(PilotFrame::Both).unwrap(), 8);
+    }
+
+    #[test]
+    fn failed_settling_read_aborts_capture() {
+        let mut reads = 0;
+        let result = settled_frame(&Cell::new(true), PilotFrame::Both, || {
+            reads += 1;
+            Err::<(), _>("stopped".to_owned())
+        });
+        assert_eq!(result.unwrap_err(), "stopped");
+        assert_eq!(reads, 1);
+    }
+
     #[test]
     fn pilot_controls_only_apply_to_paired_focus() {
         let settings_for = |frame| settings(frame, [27, 0], [14, 0]);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix G3 autofocus on macOS when low camera brightness hides the red
+  spot on blue aluminum. Let the blue spot settle before measuring it.
 - Make skipping controller identification explicit during laser setup.
   When macOS lists two names for a single port, preselect its callout
   port. Beam Bench still waits for you to choose **Ask the laser**.

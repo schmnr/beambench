@@ -130,7 +130,12 @@ impl FocusCapture {
         }
         #[cfg(target_os = "macos")]
         {
-            let read = || fresh_frame(_ctx, &setup.camera, true, cancelled);
+            let read = || {
+                if cancelled() {
+                    return Err(super::STOPPED.into());
+                }
+                fresh_frame(_ctx, &setup.camera, true, cancelled)
+            };
             if matches!(kind, PilotFrame::Normal) {
                 return read();
             }
