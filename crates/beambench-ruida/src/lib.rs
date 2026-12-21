@@ -12,7 +12,7 @@ pub mod target;
 pub mod transport;
 pub mod virtual_controller;
 
-pub use adapter::{RuidaAdapterDescriptor, RuidaEthernetAdapter};
+pub use adapter::{RuidaAdapterDescriptor, RuidaEthernetAdapter, RuidaUsbAdapter};
 pub use compiler::{
     RuidaCompilationConfig, RuidaCompilationError, RuidaCompiledJob, RuidaCoordinateTransform,
     RuidaLayerSummary, RuidaPowerOverride, RuidaReferencePoint, compile_ruida_job,
@@ -38,13 +38,17 @@ pub use runtime::{
     RuidaRuntimeSnapshot,
 };
 pub use target::{
-    KNOWN_RUIDA_TARGETS, RDC6442S_ETHERNET_TARGET, RuidaCompatibilityTarget, target_for_card_id,
-    target_for_probe,
+    KNOWN_RUIDA_TARGETS, RDC6442S_ETHERNET_TARGET, RDC6442S_USB_TARGET,
+    RUIDA_TRANSPORT_ETHERNET_UDP, RUIDA_TRANSPORT_USB_SERIAL, RuidaCompatibilityTarget,
+    target_for_card_id, target_for_probe, target_for_usb_probe,
 };
 pub use transport::{
-    RUIDA_UDP_REPLY_PORT, RuidaDatagramIo, RuidaIdentityProbe, RuidaProbeClassification,
-    RuidaStorageClient, RuidaStoredFile, RuidaTransferConfig, RuidaTransferError, RuidaUdpIo,
-    RuidaUploadPhase, RuidaUploadProgress, RuidaUploadReceipt, RuidaVirtualIo,
+    RUIDA_UDP_REPLY_PORT, RUIDA_USB_BAUD_RATE, RUIDA_USB_PID, RUIDA_USB_VID,
+    RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RuidaDatagramIo, RuidaIdentityProbe,
+    RuidaProbeClassification, RuidaReplyExpectation, RuidaStorageClient, RuidaStoredFile,
+    RuidaTransferConfig, RuidaTransferError, RuidaTransport, RuidaUdpIo, RuidaUploadPhase,
+    RuidaUploadProgress, RuidaUploadReceipt, RuidaUsbPort, RuidaUsbTransport, RuidaVirtualIo,
+    RuidaVirtualUsbPort, SerialRuidaUsbPort,
 };
 pub use virtual_controller::{
     RuidaVirtualController, RuidaVirtualExecutionState, RuidaVirtualFile, RuidaVirtualResponse,

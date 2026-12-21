@@ -17,6 +17,7 @@ const USB_ACCESS_NOT_ALLOWED = '[usb_access_not_allowed]';
 const USB_ACCESS_NO_PROMPT = '[usb_access_no_prompt]';
 const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
 const RUIDA_PROBE_INCONCLUSIVE = '[ruida_probe_inconclusive]';
+const RUIDA_USB_PROBE_INCONCLUSIVE = '[ruida_usb_probe_inconclusive]';
 const RASTER_PLAN_TOO_COMPLEX = '[raster_plan_too_complex]';
 const DEPTH_MAP_TOO_LARGE = '[depth_map_too_large]';
 const GALVO_WOBBLE_INVALID = '[galvo_wobble_invalid]';
@@ -289,6 +290,9 @@ export function wrapBackendError(detail: string): string {
   }
   if (normalized.includes(RUIDA_PROBE_INCONCLUSIVE)) {
     return i18n.t('errors.ruida_probe_inconclusive');
+  }
+  if (normalized.includes(RUIDA_USB_PROBE_INCONCLUSIVE)) {
+    return i18n.t('errors.ruida_usb_probe_inconclusive');
   }
   if (normalized.includes(RASTER_PLAN_TOO_COMPLEX)) {
     return asInstruction(i18n.t('errors.raster_plan_too_complex'));

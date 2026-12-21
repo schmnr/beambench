@@ -4,8 +4,8 @@ use thiserror::Error;
 
 use crate::{
     MACHINE_STATUS_JOB_RUNNING, MACHINE_STATUS_MOVING, MACHINE_STATUS_PART_END,
-    RuidaCompatibilityTarget, RuidaCompiledJob, RuidaDatagramIo, RuidaJogAxis, RuidaProcessAction,
-    RuidaStorageClient, RuidaStoredFile, RuidaTransferConfig, RuidaTransferError,
+    RuidaCompatibilityTarget, RuidaCompiledJob, RuidaJogAxis, RuidaProcessAction,
+    RuidaStorageClient, RuidaStoredFile, RuidaTransferConfig, RuidaTransferError, RuidaTransport,
     RuidaUploadProgress, RuidaUploadReceipt, home_xy_command, jog_speed_command,
     process_control_command, relative_jog_command, select_document_command,
     transport::{RuidaUploadCursor, RuidaUploadStep},
@@ -136,7 +136,7 @@ struct ActiveUpload {
 /// (and therefore one service tick holding the session lock) can take.
 const UPLOAD_CHUNKS_PER_ADVANCE: usize = 2;
 
-impl<I: RuidaDatagramIo> RuidaRuntime<I> {
+impl<I: RuidaTransport> RuidaRuntime<I> {
     pub fn new(
         io: I,
         transfer_config: RuidaTransferConfig,
@@ -1099,6 +1099,117 @@ mod tests {
         assert_eq!(
             runtime.snapshot().recovery_reason,
             Some(RuidaRecoveryReason::AmbiguousCommand { action: "jog Y" })
+        );
+    }
+
+    #[test]
+    fn usb_runtime_supports_lift_table_upload_pause_resume_stop_and_cleanup() {
+        let mut port = crate::RuidaVirtualUsbPort::rdc6442s();
+        port.set_max_read_chunk(1);
+        let mut runtime = RuidaRuntime::new(
+            crate::RuidaUsbTransport::new(port),
+            RuidaTransferConfig {
+                acknowledgement_timeout: Duration::from_millis(20),
+                reply_timeout: Duration::from_millis(20),
+                max_attempts: 2,
+                storage_verification_attempts: 2,
+                storage_verification_delay: Duration::ZERO,
+            },
+            RuidaRuntimeConfig {
+                status_confirmation_attempts: 2,
+                status_confirmation_delay: Duration::ZERO,
+            },
+        )
+        .unwrap();
+
+        let connected = runtime.connect().unwrap();
+        assert_eq!(connected.phase, RuidaRuntimePhase::Ready);
+        assert_eq!(
+            runtime.compatibility_target().unwrap().transport,
+            crate::RUIDA_TRANSPORT_USB_SERIAL
+        );
+
+        // Z/U lift table moves over USB.
+        assert_eq!(
+            runtime.jog_axis(RuidaJogAxis::Z, 2.5, 300.0).unwrap().phase,
+            RuidaRuntimePhase::ManualMotion
+        );
+        assert!(
+            runtime
+                .io_mut()
+                .port_mut()
+                .controller_mut()
+                .settle_manual_motion()
+        );
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Ready);
+        assert_eq!(
+            runtime
+                .jog_axis(RuidaJogAxis::U, -1.5, 300.0)
+                .unwrap()
+                .phase,
+            RuidaRuntimePhase::ManualMotion
+        );
+        assert_eq!(
+            runtime
+                .io()
+                .port()
+                .controller()
+                .table_position_micrometres(),
+            (2_500, -1_500)
+        );
+        assert!(
+            runtime
+                .io_mut()
+                .port_mut()
+                .controller_mut()
+                .settle_manual_motion()
+        );
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Ready);
+
+        // Multi-chunk resumable upload, queue, start, pause, resume, stop, and cleanup.
+        let job = multi_chunk_job();
+        assert_eq!(
+            runtime.begin_upload(&job).unwrap().phase,
+            RuidaRuntimePhase::Uploading
+        );
+        while runtime.phase() == RuidaRuntimePhase::Uploading {
+            runtime.advance_upload().unwrap();
+        }
+        assert_eq!(runtime.phase(), RuidaRuntimePhase::Uploaded);
+        assert_eq!(
+            runtime.queue_uploaded().unwrap().phase,
+            RuidaRuntimePhase::Queued
+        );
+        assert_eq!(runtime.start().unwrap().phase, RuidaRuntimePhase::Running);
+        assert_eq!(runtime.pause().unwrap().phase, RuidaRuntimePhase::Paused);
+        assert_eq!(runtime.resume().unwrap().phase, RuidaRuntimePhase::Running);
+        let stopped = runtime.stop().unwrap();
+        assert_eq!(stopped.phase, RuidaRuntimePhase::Stopped);
+        assert!(stopped.stop_confirmed);
+        assert!(!stopped.output_may_be_active);
+        assert_eq!(
+            runtime.delete_uploaded().unwrap().phase,
+            RuidaRuntimePhase::Ready
+        );
+        assert!(runtime.io().port().controller().files().is_empty());
+
+        // Disconnect (EOF) while running must enter RecoveryRequired and keep output_may_be_active.
+        let sentinel = compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+        runtime.upload_job(&sentinel).unwrap();
+        runtime.queue_uploaded().unwrap();
+        runtime.start().unwrap();
+        runtime.io_mut().port_mut().set_drop_replies(true);
+        runtime.io_mut().port_mut().set_eof_on_read(true);
+        assert!(matches!(
+            runtime.poll(),
+            Err(RuidaRuntimeError::Transfer(RuidaTransferError::Io(_)))
+        ));
+        let recovery = runtime.snapshot();
+        assert_eq!(recovery.phase, RuidaRuntimePhase::RecoveryRequired);
+        assert!(recovery.output_may_be_active);
+        assert_eq!(
+            recovery.recovery_reason,
+            Some(RuidaRecoveryReason::StatusUnavailable)
         );
     }
 }

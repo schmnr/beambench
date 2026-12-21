@@ -4,16 +4,18 @@ use std::time::{Duration, Instant};
 use beambench_common::{
     ControllerDriverId, ControllerEvidenceState, ControllerFamily, ControllerModel,
     ControllerProductTier, DeviceCapabilities, JobProgress, JobState, MachinePosition,
-    MachineRunState, MachineStatus, PositiveControllerIdentity, SessionState,
+    MachineRunState, MachineStatus, PositiveControllerIdentity, SessionState, TransportKind,
 };
 use beambench_ruida::{
     RuidaCompatibilityTarget, RuidaCompiledJob, RuidaEthernetAdapter, RuidaJogAxis, RuidaRuntime,
-    RuidaRuntimeConfig, RuidaRuntimePhase, RuidaRuntimeSnapshot, RuidaTransferConfig, RuidaUdpIo,
+    RuidaRuntimeConfig, RuidaRuntimePhase, RuidaRuntimeSnapshot, RuidaTransferConfig,
+    RuidaTransport, RuidaUdpIo, RuidaUsbAdapter, RuidaUsbPort, RuidaUsbTransport,
 };
 
 pub struct RuidaRuntimeSession {
-    runtime: RuidaRuntime<RuidaUdpIo>,
+    runtime: RuidaRuntime<Box<dyn RuidaTransport + Send>>,
     target: RuidaCompatibilityTarget,
+    transport_kind: TransportKind,
     mainboard_version: Option<String>,
     endpoint: String,
     capabilities: DeviceCapabilities,
@@ -23,6 +25,21 @@ pub struct RuidaRuntimeSession {
 
 impl RuidaRuntimeSession {
     pub fn connect(io: RuidaUdpIo, endpoint: String) -> Result<Self, String> {
+        Self::connect_transport(Box::new(io), endpoint, TransportKind::Udp)
+    }
+
+    pub fn connect_usb<P: RuidaUsbPort + Send + 'static>(
+        transport: RuidaUsbTransport<P>,
+        endpoint: String,
+    ) -> Result<Self, String> {
+        Self::connect_transport(Box::new(transport), endpoint, TransportKind::Serial)
+    }
+
+    fn connect_transport(
+        io: Box<dyn RuidaTransport + Send>,
+        endpoint: String,
+        transport_kind: TransportKind,
+    ) -> Result<Self, String> {
         let mut runtime = RuidaRuntime::new(
             io,
             RuidaTransferConfig::default(),
@@ -42,17 +59,26 @@ impl RuidaRuntimeSession {
         let mainboard_version = runtime
             .identity_probe()
             .and_then(|probe| probe.mainboard_version.clone());
-        let descriptor = RuidaEthernetAdapter::for_target(target).descriptor();
+        let descriptor = if transport_kind == TransportKind::Serial {
+            RuidaUsbAdapter::for_target(target).descriptor()
+        } else {
+            RuidaEthernetAdapter::for_target(target).descriptor()
+        };
         let machine_status = machine_status_from_snapshot(&snapshot);
         Ok(Self {
             runtime,
             target,
+            transport_kind,
             mainboard_version,
             endpoint,
             capabilities: descriptor.capabilities,
             machine_status,
             connected: true,
         })
+    }
+
+    pub const fn transport_kind(&self) -> TransportKind {
+        self.transport_kind
     }
 
     pub const fn driver(&self) -> ControllerDriverId {
@@ -118,13 +144,18 @@ impl RuidaRuntimeSession {
     }
 
     pub fn controller_info(&self) -> HashMap<String, String> {
+        let transport_label = if self.transport_kind == TransportKind::Serial {
+            "USB Serial (FTDI VCP)"
+        } else {
+            "Ethernet / UDP"
+        };
         let mut info = HashMap::from([
             (
                 "Controller".to_string(),
                 format!("Ruida {}", self.target.model),
             ),
             ("Card ID".to_string(), format!("{:#x}", self.target.card_id)),
-            ("Transport".to_string(), "Ethernet / UDP".to_string()),
+            ("Transport".to_string(), transport_label.to_string()),
             ("Endpoint".to_string(), self.endpoint.clone()),
             ("Support tier".to_string(), "Experimental".to_string()),
         ]);

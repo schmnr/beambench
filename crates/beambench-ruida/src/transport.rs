@@ -1,8 +1,9 @@
 use std::{
     collections::VecDeque,
-    fmt, io,
+    fmt,
+    io::{self, Read, Write},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use sha2::{Digest, Sha256};
@@ -12,21 +13,132 @@ use uuid::Uuid;
 use crate::{
     RuidaCompiledJob, RuidaVirtualController,
     protocol::{
-        ACK, ERR, MAX_CONTROLLER_FILES, MAX_UDP_DATAGRAM_SIZE, MAX_UDP_PAYLOAD_SIZE,
-        MEMORY_CARD_ID, MEMORY_FILE_COUNT, MEMORY_MACHINE_STATUS, MEMORY_MAINBOARD_VERSION, NAK,
-        RUIDA_UDP_PORT, RuidaCodec, RuidaProtocolError, decode_u35, delete_document_command,
-        document_name_command, enquiry_command, file_transfer_command, memory_read_command,
-        normalize_upload_filename, parse_document_name_reply, parse_memory_reply,
-        parse_memory_text_reply,
+        ACK, DEFAULT_MAGIC, ERR, MAX_CONTROLLER_FILENAME_BYTES, MAX_CONTROLLER_FILES,
+        MAX_UDP_DATAGRAM_SIZE, MAX_UDP_PAYLOAD_SIZE, MEMORY_CARD_ID, MEMORY_FILE_COUNT,
+        MEMORY_MACHINE_STATUS, MEMORY_MAINBOARD_VERSION, NAK, RUIDA_UDP_PORT, RuidaCodec,
+        RuidaProtocolError, decode_u35, delete_document_command, document_name_command,
+        enquiry_command, file_transfer_command, memory_read_command, normalize_upload_filename,
+        parse_document_name_reply, parse_memory_reply, parse_memory_text_reply,
     },
-    target::{RuidaCompatibilityTarget, target_for_card_id, target_for_probe},
+    target::{
+        RUIDA_TRANSPORT_ETHERNET_UDP, RUIDA_TRANSPORT_USB_SERIAL, RuidaCompatibilityTarget,
+        target_for_card_id, target_for_probe, target_for_usb_probe,
+    },
 };
 
 pub const RUIDA_UDP_REPLY_PORT: u16 = 40_200;
+pub const RUIDA_USB_VID: u16 = 0x0403;
+pub const RUIDA_USB_PID: u16 = 0x6001;
+pub const RUIDA_USB_BAUD_RATE: u32 = 115_200;
+pub const RUIDA_USB_WINDOWS_DRIVER_GUIDANCE: &str = "No COM port found for Ruida USB. On Windows, RDWorks installs FTDI's D2XX driver, which hides the COM port. Install FTDI's VCP serial driver or connect over Ethernet instead.";
+
+const MAX_MEMORY_TEXT_REPLY_LEN: usize = 133;
+const MAX_DOCUMENT_NAME_REPLY_LEN: usize = 4 + MAX_CONTROLLER_FILENAME_BYTES + 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuidaReplyExpectation {
+    /// No data reply is expected (UDP still awaits a 1-byte `ACK`).
+    None,
+    /// Fixed 9-byte numeric memory reply (`DA 01 <addr_hi> <addr_lo> <5 bytes>`).
+    MemoryValue(u16),
+    /// NUL-terminated text memory reply (`DA 01 <addr_hi> <addr_lo> <ascii...> 00`).
+    MemoryText(u16),
+    /// NUL-terminated document-name reply (`E8 01 <u14_index> <name...> 00`).
+    DocumentName(u16),
+}
+
+pub trait RuidaTransport {
+    /// Transport tag written into [`RuidaCompatibilityTarget::transport`].
+    fn transport_name(&self) -> &'static str;
+
+    /// Magic swizzle key used for read-only probing and session traffic.
+    fn preferred_magic(&self) -> u8 {
+        DEFAULT_MAGIC
+    }
+
+    fn is_usb_serial(&self) -> bool {
+        self.transport_name() == RUIDA_TRANSPORT_USB_SERIAL
+    }
+
+    fn exchange(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+        clear_payload: &[u8],
+        expectation: RuidaReplyExpectation,
+        send_attempts: &mut usize,
+    ) -> Result<Option<Vec<u8>>, RuidaTransferError>;
+}
+
+impl RuidaTransport for Box<dyn RuidaTransport + Send> {
+    fn transport_name(&self) -> &'static str {
+        (**self).transport_name()
+    }
+
+    fn preferred_magic(&self) -> u8 {
+        (**self).preferred_magic()
+    }
+
+    fn exchange(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+        clear_payload: &[u8],
+        expectation: RuidaReplyExpectation,
+        send_attempts: &mut usize,
+    ) -> Result<Option<Vec<u8>>, RuidaTransferError> {
+        (**self).exchange(codec, config, clear_payload, expectation, send_attempts)
+    }
+}
 
 pub trait RuidaDatagramIo {
     fn send(&mut self, datagram: &[u8]) -> io::Result<()>;
     fn receive(&mut self, timeout: Duration) -> io::Result<Vec<u8>>;
+}
+
+fn exchange_datagram_io<I: RuidaDatagramIo>(
+    io: &mut I,
+    codec: RuidaCodec,
+    config: &RuidaTransferConfig,
+    clear_payload: &[u8],
+    expectation: RuidaReplyExpectation,
+    send_attempts: &mut usize,
+) -> Result<Option<Vec<u8>>, RuidaTransferError> {
+    let expect_reply = expectation != RuidaReplyExpectation::None;
+    let datagram = codec.encode_datagram(clear_payload)?;
+    for attempt in 1..=config.max_attempts {
+        io.send(&datagram)?;
+        *send_attempts += 1;
+        let acknowledgement = match io.receive(config.acknowledgement_timeout) {
+            Ok(reply) => codec.decode_reply(&reply)?,
+            Err(error) if is_timeout(&error) => {
+                return Err(RuidaTransferError::AcknowledgementTimeout { attempts: attempt });
+            }
+            Err(error) => return Err(error.into()),
+        };
+        match acknowledgement.as_slice() {
+            [ACK] => {
+                if !expect_reply {
+                    return Ok(None);
+                }
+                let reply = io.receive(config.reply_timeout).map_err(|error| {
+                    if is_timeout(&error) {
+                        RuidaTransferError::ReplyTimeout
+                    } else {
+                        error.into()
+                    }
+                })?;
+                return Ok(Some(codec.decode_reply(&reply)?));
+            }
+            [NAK] => continue,
+            [ERR] => return Err(RuidaTransferError::ControllerError),
+            _ if expect_reply => return Ok(Some(acknowledgement)),
+            _ => return Err(RuidaTransferError::UnexpectedReply(acknowledgement)),
+        }
+    }
+    Err(RuidaTransferError::AcknowledgementTimeout {
+        attempts: config.max_attempts,
+    })
 }
 
 #[derive(Debug)]
@@ -81,6 +193,30 @@ impl RuidaDatagramIo for RuidaUdpIo {
         let length = self.socket.recv(&mut buffer)?;
         buffer.truncate(length);
         Ok(buffer)
+    }
+}
+
+impl RuidaTransport for RuidaUdpIo {
+    fn transport_name(&self) -> &'static str {
+        RUIDA_TRANSPORT_ETHERNET_UDP
+    }
+
+    fn exchange(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+        clear_payload: &[u8],
+        expectation: RuidaReplyExpectation,
+        send_attempts: &mut usize,
+    ) -> Result<Option<Vec<u8>>, RuidaTransferError> {
+        exchange_datagram_io(
+            self,
+            codec,
+            config,
+            clear_payload,
+            expectation,
+            send_attempts,
+        )
     }
 }
 
@@ -182,6 +318,479 @@ impl RuidaDatagramIo for RuidaVirtualIo {
                 "virtual Ruida controller has no queued reply",
             )
         })
+    }
+}
+
+impl RuidaTransport for RuidaVirtualIo {
+    fn transport_name(&self) -> &'static str {
+        RUIDA_TRANSPORT_ETHERNET_UDP
+    }
+
+    fn exchange(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+        clear_payload: &[u8],
+        expectation: RuidaReplyExpectation,
+        send_attempts: &mut usize,
+    ) -> Result<Option<Vec<u8>>, RuidaTransferError> {
+        exchange_datagram_io(
+            self,
+            codec,
+            config,
+            clear_payload,
+            expectation,
+            send_attempts,
+        )
+    }
+}
+
+/// Low-level serial stream abstraction for Ruida USB FTDI (VCP `0403:6001`)
+/// connections.
+///
+/// Over USB, Ruida controllers present an FTDI serial port acting as a FIFO
+/// bridge with hardware RTS/CTS flow control instead of UDP datagrams.
+/// USB VCP framing reference: MIT-licensed PiLight
+/// `src-tauri/src/session/ruida.rs` (commit `1aed62f`).
+pub trait RuidaUsbPort {
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()>;
+    fn flush(&mut self) -> io::Result<()>;
+    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize>;
+    fn clear_input(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Real FTDI VCP serial port for a Ruida USB controller.
+pub struct SerialRuidaUsbPort {
+    port: Box<dyn serialport::SerialPort>,
+    port_name: String,
+    current_timeout: Duration,
+}
+
+impl fmt::Debug for SerialRuidaUsbPort {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SerialRuidaUsbPort")
+            .field("port_name", &self.port_name)
+            .field("current_timeout", &self.current_timeout)
+            .finish()
+    }
+}
+
+impl SerialRuidaUsbPort {
+    pub fn open(port_name: impl Into<String>) -> io::Result<Self> {
+        Self::open_with_baud(port_name, RUIDA_USB_BAUD_RATE)
+    }
+
+    pub fn open_with_baud(port_name: impl Into<String>, baud_rate: u32) -> io::Result<Self> {
+        let port_name = port_name.into();
+        let initial_timeout = Duration::from_millis(250);
+        // Hardware RTS/CTS flow control paces writes into the Ruida FTDI FIFO
+        // bridge without UDP ACK packets (MIT PiLight session/ruida.rs, 1aed62f).
+        let port = serialport::new(&port_name, baud_rate)
+            .flow_control(serialport::FlowControl::Hardware)
+            .timeout(initial_timeout)
+            .open()
+            .map_err(io::Error::from)?;
+        Ok(Self {
+            port,
+            port_name,
+            current_timeout: initial_timeout,
+        })
+    }
+
+    pub fn port_name(&self) -> &str {
+        &self.port_name
+    }
+}
+
+impl RuidaUsbPort for SerialRuidaUsbPort {
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.port.write_all(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.port.flush()
+    }
+
+    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize> {
+        let effective_timeout = timeout.max(Duration::from_millis(1));
+        if self.current_timeout != effective_timeout {
+            self.port
+                .set_timeout(effective_timeout)
+                .map_err(io::Error::from)?;
+            self.current_timeout = effective_timeout;
+        }
+        self.port.read(buf)
+    }
+
+    fn clear_input(&mut self) -> io::Result<()> {
+        self.port
+            .clear(serialport::ClearBuffer::Input)
+            .map_err(io::Error::from)
+    }
+}
+
+/// Ruida USB FTDI (VCP) transport layered under [`RuidaStorageClient`] and
+/// [`crate::RuidaRuntime`].
+///
+/// Over USB, commands are scrambled with the configured magic key (default
+/// `0x88`) and sent directly **without** the 2-byte UDP checksum header and
+/// **without** 1-byte UDP `ACK` packets; hardware RTS/CTS flow control paces
+/// writes while read queries (`DA 00 ...`, `E8 01 ...`) return raw scrambled
+/// stream bytes. Magic keys are never auto-brute-forced over USB because
+/// wrong-key bytes can be misinterpreted as motion/action commands.
+/// Framing reference: MIT-licensed PiLight `src-tauri/src/session/ruida.rs`
+/// (commit `1aed62f`).
+#[derive(Debug)]
+pub struct RuidaUsbTransport<P> {
+    port: P,
+    magic: u8,
+}
+
+impl RuidaUsbTransport<SerialRuidaUsbPort> {
+    pub fn open(port_name: impl Into<String>) -> io::Result<Self> {
+        Ok(Self::new(SerialRuidaUsbPort::open(port_name)?))
+    }
+
+    pub fn open_with_magic(port_name: impl Into<String>, magic: u8) -> io::Result<Self> {
+        Ok(Self::with_magic(
+            SerialRuidaUsbPort::open(port_name)?,
+            magic,
+        ))
+    }
+}
+
+impl<P> RuidaUsbTransport<P> {
+    pub const fn new(port: P) -> Self {
+        Self {
+            port,
+            magic: DEFAULT_MAGIC,
+        }
+    }
+
+    pub const fn with_magic(port: P, magic: u8) -> Self {
+        Self { port, magic }
+    }
+
+    pub fn into_inner(self) -> P {
+        self.port
+    }
+
+    pub const fn port(&self) -> &P {
+        &self.port
+    }
+
+    pub fn port_mut(&mut self) -> &mut P {
+        &mut self.port
+    }
+
+    pub const fn magic(&self) -> u8 {
+        self.magic
+    }
+}
+
+impl<P: RuidaUsbPort> RuidaUsbTransport<P> {
+    fn read_clear_byte(
+        &mut self,
+        codec: RuidaCodec,
+        deadline: Instant,
+    ) -> Result<u8, RuidaTransferError> {
+        let mut buf = [0_u8; 1];
+        loop {
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(RuidaTransferError::ReplyTimeout);
+            }
+            let remaining = deadline.saturating_duration_since(now);
+            match self.port.read(&mut buf, remaining) {
+                Ok(0) => {
+                    return Err(RuidaTransferError::Io(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "Ruida USB serial port closed while reading reply",
+                    )));
+                }
+                Ok(_) => return Ok(codec.unswizzle_byte(buf[0])),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if is_timeout(&error) => {
+                    if Instant::now() >= deadline {
+                        return Err(RuidaTransferError::ReplyTimeout);
+                    }
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+
+    fn read_leading_clear_byte(
+        &mut self,
+        codec: RuidaCodec,
+        deadline: Instant,
+    ) -> Result<u8, RuidaTransferError> {
+        let first = self.read_clear_byte(codec, deadline)?;
+        let byte = if first == ACK {
+            // Standard USB VCP traffic omits UDP ACK bytes, but allow at most
+            // one leading ACK in case a firmware variant emits one before a
+            // query reply.
+            self.read_clear_byte(codec, deadline)?
+        } else {
+            first
+        };
+        if byte == ERR {
+            return Err(RuidaTransferError::ControllerError);
+        }
+        if byte == NAK {
+            return Err(RuidaTransferError::UnexpectedReply(vec![NAK]));
+        }
+        Ok(byte)
+    }
+
+    fn read_exact_clear_bytes(
+        &mut self,
+        codec: RuidaCodec,
+        deadline: Instant,
+        clear: &mut Vec<u8>,
+        count: usize,
+    ) -> Result<(), RuidaTransferError> {
+        for _ in 0..count {
+            clear.push(self.read_clear_byte(codec, deadline)?);
+        }
+        Ok(())
+    }
+
+    fn read_nul_terminated_reply(
+        &mut self,
+        codec: RuidaCodec,
+        deadline: Instant,
+        mut clear: Vec<u8>,
+        max_len: usize,
+    ) -> Result<Vec<u8>, RuidaTransferError> {
+        while clear.len() < max_len {
+            let byte = self.read_clear_byte(codec, deadline)?;
+            clear.push(byte);
+            if byte == 0 {
+                return Ok(clear);
+            }
+        }
+        Err(RuidaTransferError::UnexpectedReply(clear))
+    }
+
+    fn read_reply(
+        &mut self,
+        codec: RuidaCodec,
+        timeout: Duration,
+        expectation: RuidaReplyExpectation,
+    ) -> Result<Vec<u8>, RuidaTransferError> {
+        let deadline = Instant::now() + timeout;
+        match expectation {
+            RuidaReplyExpectation::None => unreachable!("caller checks expectation"),
+            RuidaReplyExpectation::MemoryValue(expected_address) => {
+                let first = self.read_leading_clear_byte(codec, deadline)?;
+                if first != 0xDA {
+                    return Err(RuidaTransferError::UnexpectedReply(vec![first]));
+                }
+                let mut clear = Vec::with_capacity(9);
+                clear.push(first);
+                let second = self.read_clear_byte(codec, deadline)?;
+                clear.push(second);
+                if second != 0x01 {
+                    return Err(RuidaTransferError::UnexpectedReply(clear));
+                }
+                self.read_exact_clear_bytes(codec, deadline, &mut clear, 7)?;
+                if clear[2..4] != expected_address.to_be_bytes() {
+                    return Err(RuidaTransferError::UnexpectedReply(clear));
+                }
+                Ok(clear)
+            }
+            RuidaReplyExpectation::MemoryText(expected_address) => {
+                let first = self.read_leading_clear_byte(codec, deadline)?;
+                if first != 0xDA {
+                    return Err(RuidaTransferError::UnexpectedReply(vec![first]));
+                }
+                let mut clear = Vec::with_capacity(32);
+                clear.push(first);
+                self.read_exact_clear_bytes(codec, deadline, &mut clear, 3)?;
+                if clear[1] != 0x01 || clear[2..4] != expected_address.to_be_bytes() {
+                    return Err(RuidaTransferError::UnexpectedReply(clear));
+                }
+                self.read_nul_terminated_reply(codec, deadline, clear, MAX_MEMORY_TEXT_REPLY_LEN)
+            }
+            RuidaReplyExpectation::DocumentName(_expected_index) => {
+                let first = self.read_leading_clear_byte(codec, deadline)?;
+                if first != 0xE8 {
+                    return Err(RuidaTransferError::UnexpectedReply(vec![first]));
+                }
+                let mut clear = Vec::with_capacity(MAX_DOCUMENT_NAME_REPLY_LEN);
+                clear.push(first);
+                self.read_exact_clear_bytes(codec, deadline, &mut clear, 3)?;
+                if clear[1] != 0x01 {
+                    return Err(RuidaTransferError::UnexpectedReply(clear));
+                }
+                self.read_nul_terminated_reply(codec, deadline, clear, MAX_DOCUMENT_NAME_REPLY_LEN)
+            }
+        }
+    }
+}
+
+impl<P: RuidaUsbPort> RuidaTransport for RuidaUsbTransport<P> {
+    fn transport_name(&self) -> &'static str {
+        RUIDA_TRANSPORT_USB_SERIAL
+    }
+
+    fn preferred_magic(&self) -> u8 {
+        self.magic
+    }
+
+    fn exchange(
+        &mut self,
+        codec: RuidaCodec,
+        config: &RuidaTransferConfig,
+        clear_payload: &[u8],
+        expectation: RuidaReplyExpectation,
+        send_attempts: &mut usize,
+    ) -> Result<Option<Vec<u8>>, RuidaTransferError> {
+        if clear_payload.is_empty() {
+            return Err(RuidaProtocolError::EmptyPayload.into());
+        }
+        // USB VCP sends raw scrambled bytes with no 2-byte UDP checksum header.
+        let wire_bytes = codec.swizzle(clear_payload);
+        if expectation != RuidaReplyExpectation::None {
+            self.port.clear_input()?;
+        }
+        self.port.write_all(&wire_bytes)?;
+        self.port.flush()?;
+        *send_attempts += 1;
+        if expectation == RuidaReplyExpectation::None {
+            return Ok(None);
+        }
+        let reply = self.read_reply(codec, config.reply_timeout, expectation)?;
+        Ok(Some(reply))
+    }
+}
+
+/// In-memory mock [`RuidaUsbPort`] backed by [`RuidaVirtualController`] for
+/// deterministic USB VCP testing across crates.
+#[derive(Debug, Clone)]
+pub struct RuidaVirtualUsbPort {
+    controller: RuidaVirtualController,
+    rx_bytes: VecDeque<u8>,
+    written_frames: Vec<Vec<u8>>,
+    max_read_chunk: usize,
+    fail_next_write: Option<io::ErrorKind>,
+    fail_next_read: Option<io::ErrorKind>,
+    drop_replies: bool,
+    eof_on_read: bool,
+}
+
+impl Default for RuidaVirtualUsbPort {
+    fn default() -> Self {
+        Self::rdc6442s()
+    }
+}
+
+impl RuidaVirtualUsbPort {
+    pub fn rdc6442s() -> Self {
+        Self::from_controller(RuidaVirtualController::for_target(
+            crate::RDC6442S_USB_TARGET,
+            "RDC6442S",
+        ))
+    }
+
+    pub fn from_controller(controller: RuidaVirtualController) -> Self {
+        Self {
+            controller,
+            rx_bytes: VecDeque::new(),
+            written_frames: Vec::new(),
+            max_read_chunk: usize::MAX,
+            fail_next_write: None,
+            fail_next_read: None,
+            drop_replies: false,
+            eof_on_read: false,
+        }
+    }
+
+    pub fn controller(&self) -> &RuidaVirtualController {
+        &self.controller
+    }
+
+    pub fn controller_mut(&mut self) -> &mut RuidaVirtualController {
+        &mut self.controller
+    }
+
+    pub fn written_frames(&self) -> &[Vec<u8>] {
+        &self.written_frames
+    }
+
+    pub fn set_max_read_chunk(&mut self, max_read_chunk: usize) {
+        self.max_read_chunk = max_read_chunk.max(1);
+    }
+
+    pub fn fail_next_write(&mut self, kind: io::ErrorKind) {
+        self.fail_next_write = Some(kind);
+    }
+
+    pub fn fail_next_read(&mut self, kind: io::ErrorKind) {
+        self.fail_next_read = Some(kind);
+    }
+
+    pub fn set_drop_replies(&mut self, drop_replies: bool) {
+        self.drop_replies = drop_replies;
+    }
+
+    pub fn set_eof_on_read(&mut self, eof_on_read: bool) {
+        self.eof_on_read = eof_on_read;
+    }
+}
+
+impl RuidaUsbPort for RuidaVirtualUsbPort {
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if let Some(kind) = self.fail_next_write.take() {
+            return Err(io::Error::new(
+                kind,
+                "injected virtual Ruida USB write error",
+            ));
+        }
+        self.written_frames.push(bytes.to_vec());
+        let response = self.controller.receive_usb_stream(bytes);
+        if !self.drop_replies {
+            for reply in response.datagrams {
+                self.rx_bytes.extend(reply);
+            }
+        }
+        Ok(())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn read(&mut self, buf: &mut [u8], _timeout: Duration) -> io::Result<usize> {
+        if let Some(kind) = self.fail_next_read.take() {
+            return Err(io::Error::new(
+                kind,
+                "injected virtual Ruida USB read error",
+            ));
+        }
+        if self.eof_on_read && self.rx_bytes.is_empty() {
+            return Ok(0);
+        }
+        if self.rx_bytes.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "virtual Ruida USB port has no queued reply bytes",
+            ));
+        }
+        let count = buf.len().min(self.max_read_chunk).min(self.rx_bytes.len());
+        for slot in &mut buf[..count] {
+            *slot = self.rx_bytes.pop_front().expect("checked length");
+        }
+        Ok(count)
+    }
+
+    fn clear_input(&mut self) -> io::Result<()> {
+        self.rx_bytes.clear();
+        Ok(())
     }
 }
 
@@ -373,11 +982,11 @@ impl fmt::Display for RuidaIdentityProbe {
 pub enum RuidaTransferError {
     #[error(transparent)]
     Protocol(#[from] RuidaProtocolError),
-    #[error("Ruida UDP I/O failed: {0}")]
+    #[error("Ruida transport I/O failed: {0}")]
     Io(#[from] io::Error),
     #[error("Ruida controller did not acknowledge the datagram after {attempts} attempts")]
     AcknowledgementTimeout { attempts: u8 },
-    #[error("Ruida controller acknowledged the command but did not return its data reply")]
+    #[error("Ruida controller did not return its data reply")]
     ReplyTimeout,
     #[error("Ruida controller rejected the command")]
     ControllerError,
@@ -428,7 +1037,7 @@ pub struct RuidaStorageClient<I> {
     recovery_required: bool,
 }
 
-impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
+impl<I: RuidaTransport> RuidaStorageClient<I> {
     pub fn new(io: I, config: RuidaTransferConfig) -> Result<Self, RuidaTransferError> {
         if config.max_attempts == 0 {
             return Err(RuidaTransferError::InvalidAttemptLimit);
@@ -436,9 +1045,10 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
         if config.storage_verification_attempts == 0 {
             return Err(RuidaTransferError::InvalidVerificationLimit);
         }
+        let magic = io.preferred_magic();
         Ok(Self {
             io,
-            codec: RuidaCodec::default(),
+            codec: RuidaCodec::new(magic),
             config,
             verified_target: None,
             identity_probe: None,
@@ -498,17 +1108,22 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
         if self.recovery_required {
             return Err(RuidaTransferError::RecoveryRequired);
         }
-        self.exchange(&enquiry_command(), false)?;
+        let is_usb = self.io.is_usb_serial();
+        if !is_usb {
+            self.exchange(&enquiry_command(), RuidaReplyExpectation::None)?;
+        }
         let card_id = self.read_memory_unverified(MEMORY_CARD_ID)?;
-        let target = target_for_card_id(card_id);
-        if target.is_some() {
-            return Ok(RuidaIdentityProbe {
-                card_id,
-                mainboard_version: None,
-                machine_status: None,
-                probe_notes: Vec::new(),
-                target,
-            });
+        if !is_usb {
+            let target = target_for_card_id(card_id);
+            if target.is_some() {
+                return Ok(RuidaIdentityProbe {
+                    card_id,
+                    mainboard_version: None,
+                    machine_status: None,
+                    probe_notes: Vec::new(),
+                    target,
+                });
+            }
         }
 
         let mut probe_notes = Vec::new();
@@ -526,7 +1141,16 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
                 None
             }
         };
-        let target = target_for_probe(card_id, mainboard_version.as_deref(), machine_status);
+        let target = if is_usb {
+            target_for_usb_probe(
+                card_id,
+                mainboard_version.as_deref(),
+                machine_status,
+                self.codec.magic(),
+            )
+        } else {
+            target_for_probe(card_id, mainboard_version.as_deref(), machine_status)
+        };
         Ok(RuidaIdentityProbe {
             card_id,
             mainboard_version,
@@ -626,8 +1250,10 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
         self.ensure_connected()?;
         match cursor.stage {
             RuidaUploadStage::AnnounceFile => {
-                if let Err(error) = self.exchange(&file_transfer_command(&cursor.filename)?, false)
-                {
+                if let Err(error) = self.exchange(
+                    &file_transfer_command(&cursor.filename)?,
+                    RuidaReplyExpectation::None,
+                ) {
                     self.recovery_required = true;
                     return Err(error);
                 }
@@ -641,7 +1267,9 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
                     }
                     let start = cursor.packets_acknowledged * MAX_UDP_PAYLOAD_SIZE;
                     let end = (start + MAX_UDP_PAYLOAD_SIZE).min(job.clear_bytes.len());
-                    if let Err(error) = self.exchange(&job.clear_bytes[start..end], false) {
+                    if let Err(error) =
+                        self.exchange(&job.clear_bytes[start..end], RuidaReplyExpectation::None)
+                    {
                         self.recovery_required = true;
                         return Err(error);
                     }
@@ -685,7 +1313,7 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
             // upload state.
             RuidaUploadStage::AnnounceFile => Ok(()),
             RuidaUploadStage::Chunks => {
-                if let Err(error) = self.exchange(UPLOAD_END_OF_FILE, false) {
+                if let Err(error) = self.exchange(UPLOAD_END_OF_FILE, RuidaReplyExpectation::None) {
                     self.recovery_required = true;
                     return Err(error);
                 }
@@ -701,7 +1329,10 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
         let Some(file) = self.find_unique_file_with_retry(filename)? else {
             return Err(RuidaTransferError::UploadNotConfirmed);
         };
-        self.exchange(&delete_document_command(file.index)?, false)?;
+        self.exchange(
+            &delete_document_command(file.index)?,
+            RuidaReplyExpectation::None,
+        )?;
         for attempt in 1..=self.config.storage_verification_attempts {
             if !self
                 .list_files_verified()?
@@ -744,7 +1375,10 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
         receipt: &RuidaUploadReceipt,
     ) -> Result<(), RuidaTransferError> {
         let file = self.inspect_receipt(receipt)?;
-        self.exchange(&delete_document_command(file.index)?, false)?;
+        self.exchange(
+            &delete_document_command(file.index)?,
+            RuidaReplyExpectation::None,
+        )?;
         for attempt in 1..=self.config.storage_verification_attempts {
             if !self
                 .list_files_verified()?
@@ -770,7 +1404,7 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
         clear_payload: &[u8],
     ) -> Result<(), RuidaTransferError> {
         self.ensure_connected()?;
-        self.exchange(clear_payload, false)?;
+        self.exchange(clear_payload, RuidaReplyExpectation::None)?;
         Ok(())
     }
 
@@ -792,7 +1426,10 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
         let mut files = Vec::with_capacity(count as usize);
         for index in 1..=count as u16 {
             let reply = self
-                .exchange(&document_name_command(index)?, true)?
+                .exchange(
+                    &document_name_command(index)?,
+                    RuidaReplyExpectation::DocumentName(index),
+                )?
                 .expect("document-name query requests a reply");
             let (reply_index, name) = parse_document_name_reply(&reply)?;
             if reply_index != index {
@@ -827,7 +1464,10 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
 
     fn read_memory_unverified(&mut self, address: u16) -> Result<u64, RuidaTransferError> {
         let reply = self
-            .exchange(&memory_read_command(address), true)?
+            .exchange(
+                &memory_read_command(address),
+                RuidaReplyExpectation::MemoryValue(address),
+            )?
             .expect("memory query requests a reply");
         let reply = parse_memory_reply(&reply)?;
         if reply.address != address {
@@ -840,7 +1480,10 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
 
     fn read_memory_text_unverified(&mut self, address: u16) -> Result<String, RuidaTransferError> {
         let reply = self
-            .exchange(&memory_read_command(address), true)?
+            .exchange(
+                &memory_read_command(address),
+                RuidaReplyExpectation::MemoryText(address),
+            )?
             .expect("memory query requests a reply");
         Ok(parse_memory_text_reply(&reply, address)?)
     }
@@ -848,45 +1491,15 @@ impl<I: RuidaDatagramIo> RuidaStorageClient<I> {
     fn exchange(
         &mut self,
         clear_payload: &[u8],
-        expect_reply: bool,
+        expectation: RuidaReplyExpectation,
     ) -> Result<Option<Vec<u8>>, RuidaTransferError> {
-        let datagram = self.codec.encode_datagram(clear_payload)?;
-        for attempt in 1..=self.config.max_attempts {
-            self.io.send(&datagram)?;
-            self.send_attempts += 1;
-            let acknowledgement = match self.io.receive(self.config.acknowledgement_timeout) {
-                Ok(reply) => self.codec.decode_reply(&reply)?,
-                Err(error) if is_timeout(&error) => {
-                    return Err(RuidaTransferError::AcknowledgementTimeout { attempts: attempt });
-                }
-                Err(error) => return Err(error.into()),
-            };
-            match acknowledgement.as_slice() {
-                [ACK] => {
-                    if !expect_reply {
-                        return Ok(None);
-                    }
-                    let reply = self
-                        .io
-                        .receive(self.config.reply_timeout)
-                        .map_err(|error| {
-                            if is_timeout(&error) {
-                                RuidaTransferError::ReplyTimeout
-                            } else {
-                                error.into()
-                            }
-                        })?;
-                    return Ok(Some(self.codec.decode_reply(&reply)?));
-                }
-                [NAK] => continue,
-                [ERR] => return Err(RuidaTransferError::ControllerError),
-                _ if expect_reply => return Ok(Some(acknowledgement)),
-                _ => return Err(RuidaTransferError::UnexpectedReply(acknowledgement)),
-            }
-        }
-        Err(RuidaTransferError::AcknowledgementTimeout {
-            attempts: self.config.max_attempts,
-        })
+        self.io.exchange(
+            self.codec,
+            &self.config,
+            clear_payload,
+            expectation,
+            &mut self.send_attempts,
+        )
     }
 }
 
@@ -1297,5 +1910,312 @@ mod tests {
             Err(RuidaTransferError::StorageFull)
         ));
         assert!(!client.recovery_required());
+    }
+
+    #[derive(Debug)]
+    struct ScriptedUsbPort {
+        writes: Vec<Vec<u8>>,
+        replies_on_write: VecDeque<Vec<u8>>,
+        rx_bytes: VecDeque<u8>,
+    }
+
+    impl ScriptedUsbPort {
+        fn new(replies_on_write: Vec<Vec<u8>>) -> Self {
+            Self {
+                writes: Vec::new(),
+                replies_on_write: replies_on_write.into(),
+                rx_bytes: VecDeque::new(),
+            }
+        }
+    }
+
+    impl RuidaUsbPort for ScriptedUsbPort {
+        fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+            self.writes.push(bytes.to_vec());
+            if let Some(reply) = self.replies_on_write.pop_front() {
+                self.rx_bytes.extend(reply);
+            }
+            Ok(())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn read(&mut self, buf: &mut [u8], _timeout: Duration) -> io::Result<usize> {
+            let Some(byte) = self.rx_bytes.pop_front() else {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "scripted USB port timed out",
+                ));
+            };
+            buf[0] = byte;
+            Ok(1)
+        }
+
+        fn clear_input(&mut self) -> io::Result<()> {
+            self.rx_bytes.clear();
+            Ok(())
+        }
+    }
+
+    fn fast_usb_config() -> RuidaTransferConfig {
+        RuidaTransferConfig {
+            acknowledgement_timeout: Duration::from_millis(20),
+            reply_timeout: Duration::from_millis(20),
+            max_attempts: 2,
+            storage_verification_attempts: 2,
+            storage_verification_delay: Duration::ZERO,
+        }
+    }
+
+    #[test]
+    fn usb_probe_verifies_card_id_and_status_without_udp_checksum_or_ack() {
+        let mut port = RuidaVirtualUsbPort::rdc6442s();
+        port.set_max_read_chunk(1);
+        let transport = RuidaUsbTransport::new(port);
+        let mut client = RuidaStorageClient::new(transport, fast_usb_config()).unwrap();
+
+        let probe = client.probe().unwrap();
+        assert_eq!(probe.classification(), RuidaProbeClassification::Recognized);
+        assert_eq!(probe.card_id, RDC6442S_CARD_ID);
+        assert_eq!(probe.mainboard_version.as_deref(), Some("RDC6442S"));
+        assert_eq!(probe.machine_status, Some(0));
+        let target = probe.target.unwrap();
+        assert_eq!(target, crate::RDC6442S_USB_TARGET);
+        assert_eq!(target.transport, RUIDA_TRANSPORT_USB_SERIAL);
+        assert_eq!(target.port, 0);
+
+        // Verify raw scrambled USB framing: no 2-byte UDP checksum and no ENQ.
+        let codec = RuidaCodec::default();
+        let writes = client.io().port().written_frames();
+        assert_eq!(writes.len(), 3);
+        assert_eq!(
+            writes[0],
+            codec.swizzle(&memory_read_command(MEMORY_CARD_ID))
+        );
+        assert_eq!(writes[0].len(), 4);
+        assert_eq!(
+            writes[1],
+            codec.swizzle(&memory_read_command(MEMORY_MAINBOARD_VERSION))
+        );
+        assert_eq!(
+            writes[2],
+            codec.swizzle(&memory_read_command(MEMORY_MACHINE_STATUS))
+        );
+    }
+
+    #[test]
+    fn usb_probe_uses_configured_magic_without_brute_forcing_other_keys() {
+        let custom_magic = 0x11_u8;
+        let custom_target = RuidaCompatibilityTarget {
+            model: "RDC6445G",
+            card_id: 0x1234_5678,
+            transport: RUIDA_TRANSPORT_USB_SERIAL,
+            port: 0,
+            magic: custom_magic,
+            known_machine_status_bits: KNOWN_MACHINE_STATUS_BITS,
+        };
+        let controller = RuidaVirtualController::for_target(custom_target, "RDC6445G-V1.0");
+        let port = RuidaVirtualUsbPort::from_controller(controller.clone());
+        let mut client = RuidaStorageClient::new(
+            RuidaUsbTransport::with_magic(port, custom_magic),
+            fast_usb_config(),
+        )
+        .unwrap();
+        let card_id = client.connect().unwrap();
+        assert_eq!(card_id, 0x1234_5678);
+        let verified = client.verified_target().unwrap();
+        assert_eq!(verified.model, "RDC6445G");
+        assert_eq!(verified.transport, RUIDA_TRANSPORT_USB_SERIAL);
+        assert_eq!(verified.magic, custom_magic);
+
+        // Wrong magic key must fail after a single query and never brute-force.
+        let wrong_port = RuidaVirtualUsbPort::from_controller(controller);
+        let mut wrong_client =
+            RuidaStorageClient::new(RuidaUsbTransport::new(wrong_port), fast_usb_config()).unwrap();
+        let err = wrong_client.connect().unwrap_err();
+        assert!(matches!(
+            err,
+            RuidaTransferError::UnexpectedReply(_)
+                | RuidaTransferError::ControllerError
+                | RuidaTransferError::ReplyTimeout
+        ));
+        assert_eq!(wrong_client.io().port().written_frames().len(), 1);
+    }
+
+    #[test]
+    fn usb_probe_rejects_grbl_garbage_timeouts_and_missing_status() {
+        for grbl_reply in [
+            b"Grbl 1.1h ['$' for help]\r\n".to_vec(),
+            b"error:1\r\n".to_vec(),
+            b"ok\r\n".to_vec(),
+            vec![0x00, 0xFF, 0x42, 0x13, 0x37],
+        ] {
+            let port = ScriptedUsbPort::new(vec![grbl_reply]);
+            let mut client =
+                RuidaStorageClient::new(RuidaUsbTransport::new(port), fast_usb_config()).unwrap();
+            assert!(
+                matches!(
+                    client.connect(),
+                    Err(RuidaTransferError::UnexpectedReply(_)
+                        | RuidaTransferError::ControllerError)
+                ),
+                "non-Ruida serial bytes must be rejected"
+            );
+        }
+
+        // Silent port times out cleanly.
+        let silent = ScriptedUsbPort::new(Vec::new());
+        let mut silent_client =
+            RuidaStorageClient::new(RuidaUsbTransport::new(silent), fast_usb_config()).unwrap();
+        assert!(matches!(
+            silent_client.connect(),
+            Err(RuidaTransferError::ReplyTimeout)
+        ));
+
+        // Even if card-ID reply matches RDC6442S, missing machine-status reply
+        // must prevent treating the serial port as Ruida.
+        let codec = RuidaCodec::default();
+        let card_id_reply = codec
+            .encode_reply(&crate::memory_reply(MEMORY_CARD_ID, RDC6442S_CARD_ID).unwrap())
+            .unwrap();
+        let partial_port = ScriptedUsbPort::new(vec![card_id_reply, Vec::new(), Vec::new()]);
+        let mut partial_client =
+            RuidaStorageClient::new(RuidaUsbTransport::new(partial_port), fast_usb_config())
+                .unwrap();
+        let err = partial_client.connect().unwrap_err();
+        assert!(matches!(err, RuidaTransferError::UnknownVariant { .. }));
+    }
+
+    #[test]
+    fn usb_upload_preserves_grayscale_perforation_and_cleans_up_controller_file() {
+        use beambench_planner::{
+            DirectionMode, PowerMode, ScanAxis, ScanDirection, ScanRun, Scanline,
+        };
+
+        let plan = ExecutionPlan {
+            id: Default::default(),
+            project_id: Default::default(),
+            revision_hash: "ruida-usb-depth-test".to_string(),
+            created_at: Default::default(),
+            bounds: Bounds::new(Point2D::new(1.0, 1.0), Point2D::new(20.0, 12.0)),
+            total_distance_mm: 0.0,
+            estimated_duration_secs: 0.0,
+            segments: vec![
+                PlanSegment::Raster {
+                    wait: Default::default(),
+                    scanlines: vec![Scanline {
+                        y_mm: 2.0,
+                        runs: vec![ScanRun {
+                            start_x_mm: 1.0,
+                            end_x_mm: 5.0,
+                            power_values: vec![32, 128, 220, 255],
+                        }]
+                        .into(),
+                        direction: ScanDirection::LeftToRight,
+                    }],
+                    line_interval_mm: 0.1,
+                    direction_mode: DirectionMode::Bidirectional,
+                    power_mode: PowerMode::Grayscale,
+                    speed_mm_min: 3_000.0,
+                    layer_id: "raster-layer".to_string(),
+                    cut_entry_id: "raster-cut".to_string(),
+                    scan_angle_deg: 0.0,
+                    scan_origin: Point2D::new(0.0, 0.0),
+                    overscan_mm: 0.5,
+                    outlines: Vec::new(),
+                    scan_axis: ScanAxis::Horizontal,
+                    power_max_percent: 70.0,
+                    power_min_percent: 15.0,
+                    dot_width_correction_mm: 0.0,
+                    ramp_length_mm: 0.0,
+                    x_pixel_mm: 1.0,
+                    depth_pass: None,
+                },
+                PlanSegment::Vector {
+                    wait: Default::default(),
+                    polyline: vec![Point2D::new(1.0, 5.0), Point2D::new(20.0, 5.0)],
+                    closed: false,
+                    power_percent: 55.0,
+                    speed_mm_min: 1_200.0,
+                    layer_id: "perf-layer".to_string(),
+                    cut_entry_id: "perf-cut".to_string(),
+                    perforation_enabled: true,
+                    perforation_on_ms: 4.0,
+                    perforation_off_ms: 2.0,
+                    source_object_id: None,
+                    source_subpath_index: None,
+                },
+            ],
+            layer_order: vec!["raster-layer".to_string(), "perf-layer".to_string()],
+            warnings: Vec::new(),
+            failed_entries: Vec::new(),
+        };
+        let job = compile_ruida_job(&plan, &RuidaCompilationConfig::default()).unwrap();
+
+        let mut port = RuidaVirtualUsbPort::rdc6442s();
+        port.set_max_read_chunk(1);
+        let mut client =
+            RuidaStorageClient::new(RuidaUsbTransport::new(port), fast_usb_config()).unwrap();
+
+        let receipt = client.upload_job(&job).unwrap();
+        assert_eq!(receipt.controller_card_id(), RDC6442S_CARD_ID);
+        assert_eq!(receipt.clear_byte_len(), job.clear_bytes.len());
+        assert_eq!(
+            client
+                .io()
+                .port()
+                .controller()
+                .file(&receipt.file().name)
+                .unwrap()
+                .clear_bytes,
+            job.clear_bytes
+        );
+
+        client.delete_receipt(&receipt).unwrap();
+        assert!(client.list_files().unwrap().is_empty());
+    }
+
+    #[test]
+    fn usb_write_disconnect_and_read_eof_fail_closed() {
+        let job = compiled_job();
+        let mut client = RuidaStorageClient::new(
+            RuidaUsbTransport::new(RuidaVirtualUsbPort::rdc6442s()),
+            fast_usb_config(),
+        )
+        .unwrap();
+        client.connect().unwrap();
+
+        // Inject disconnect during chunk write after begin_upload.
+        let mut cursor = client.begin_upload(&job).unwrap();
+        client.advance_upload(&job, &mut cursor, 1).unwrap(); // AnnounceFile
+        client
+            .io_mut()
+            .port_mut()
+            .fail_next_write(io::ErrorKind::BrokenPipe);
+        assert!(matches!(
+            client.advance_upload(&job, &mut cursor, 1),
+            Err(RuidaTransferError::Io(ref error)) if error.kind() == io::ErrorKind::BrokenPipe
+        ));
+        assert!(client.recovery_required());
+        assert!(matches!(
+            client.list_files(),
+            Err(RuidaTransferError::RecoveryRequired)
+        ));
+
+        // Inject EOF on read during status/file listing.
+        let mut eof_client = RuidaStorageClient::new(
+            RuidaUsbTransport::new(RuidaVirtualUsbPort::rdc6442s()),
+            fast_usb_config(),
+        )
+        .unwrap();
+        eof_client.connect().unwrap();
+        eof_client.io_mut().port_mut().set_drop_replies(true);
+        eof_client.io_mut().port_mut().set_eof_on_read(true);
+        assert!(matches!(
+            eof_client.list_files(),
+            Err(RuidaTransferError::Io(ref error)) if error.kind() == io::ErrorKind::UnexpectedEof
+        ));
     }
 }

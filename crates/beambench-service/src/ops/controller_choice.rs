@@ -20,7 +20,7 @@ use beambench_grbl::{
     GrblHalSerialAdapter, GrblSession,
 };
 use beambench_marlin::{MarlinIdentityProbeResult, MarlinSerialAdapter, SnapmakerSerialAdapter};
-use beambench_ruida::RuidaEthernetAdapter;
+use beambench_ruida::{RuidaEthernetAdapter, RuidaUsbAdapter};
 use beambench_smoothieware::{SmoothiewareIdentityProbeResult, SmoothiewareSerialAdapter};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -325,6 +325,9 @@ fn driver_supports_transport(driver: ControllerDriverId, transport: TransportKin
         (ControllerDriverId::XToolD1, TransportKind::Serial) => true,
         (ControllerDriverId::Ruida, TransportKind::Udp) => {
             RuidaEthernetAdapter::new().descriptor().transport_kind == TransportKind::Udp
+        }
+        (ControllerDriverId::Ruida, TransportKind::Serial) => {
+            RuidaUsbAdapter::new().descriptor().transport_kind == TransportKind::Serial
         }
         (ControllerDriverId::Lihuiyu | ControllerDriverId::JczGalvo, TransportKind::UsbPacket) => {
             true
@@ -2027,5 +2030,31 @@ mod tests {
         let cancelled = resolve_controller_choice(&cancel_after_transport_change);
         assert_eq!(cancelled.outcome, ControllerChoiceOutcome::Cancelled);
         assert_eq!(cancelled.override_update, ControllerOverrideUpdate::Keep);
+    }
+
+    #[test]
+    fn explicit_ruida_selection_is_available_over_serial_and_udp() {
+        for transport_kind in [TransportKind::Serial, TransportKind::Udp] {
+            let mut request = input(ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::Ruida,
+            });
+            request.transport_kind = transport_kind;
+            request.detected_identity = Some(ruida_identity());
+            let (choice, _) = expect_resolved(resolve_controller_choice(&request));
+            assert_eq!(choice.driver, ControllerDriverId::Ruida);
+            assert!(choice.requires_experimental_mode);
+        }
+
+        let mut tcp_request = input(ControllerSelection::KnownDriver {
+            driver: ControllerDriverId::Ruida,
+        });
+        tcp_request.transport_kind = TransportKind::Tcp;
+        assert!(matches!(
+            resolve_controller_choice(&tcp_request).outcome,
+            ControllerChoiceOutcome::Blocked {
+                reason: ControllerChoiceBlockReason::UnsupportedTransport,
+                ..
+            }
+        ));
     }
 }

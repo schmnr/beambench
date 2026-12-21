@@ -1,4 +1,4 @@
-//! Product and capability metadata for the Ruida Ethernet adapter.
+//! Product and capability metadata for the Ruida Ethernet and USB adapters.
 
 use beambench_common::{
     ControllerDriverId, ControllerEvidenceState, ControllerModel, ControllerProductTier,
@@ -15,6 +15,25 @@ pub struct RuidaAdapterDescriptor {
     pub evidence_state: ControllerEvidenceState,
     pub transport_kind: TransportKind,
     pub capabilities: DeviceCapabilities,
+}
+
+fn ruida_capabilities() -> DeviceCapabilities {
+    DeviceCapabilities {
+        can_home: true,
+        can_jog: true,
+        can_jog_continuous: false,
+        can_unlock: false,
+        can_pause_resume: true,
+        can_set_origin: false,
+        can_frame: true,
+        can_run_job: true,
+        reports_absolute_position: false,
+        can_manual_fire: false,
+        can_adjust_overrides: false,
+        supports_rotary: false,
+        supports_cylinder: false,
+        supports_camera_alignment: false,
+    }
 }
 
 /// Capability contract for a Ruida Ethernet target accepted by the read-only
@@ -38,29 +57,45 @@ impl RuidaEthernetAdapter {
     }
 
     pub fn descriptor(self) -> RuidaAdapterDescriptor {
-        let capabilities = DeviceCapabilities {
-            can_home: true,
-            can_jog: true,
-            can_jog_continuous: false,
-            can_unlock: false,
-            can_pause_resume: true,
-            can_set_origin: false,
-            can_frame: true,
-            can_run_job: true,
-            reports_absolute_position: false,
-            can_manual_fire: false,
-            can_adjust_overrides: false,
-            supports_rotary: false,
-            supports_cylinder: false,
-            supports_camera_alignment: false,
-        };
         RuidaAdapterDescriptor {
             driver: ControllerDriverId::Ruida,
             controller_model: ControllerModel::Ruida,
             product_tier: ControllerProductTier::Experimental,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Udp,
-            capabilities,
+            capabilities: ruida_capabilities(),
+        }
+    }
+}
+
+/// Capability contract for a Ruida USB FTDI (VCP) target accepted by the
+/// read-only compatibility probe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuidaUsbAdapter;
+
+impl Default for RuidaUsbAdapter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RuidaUsbAdapter {
+    pub const fn new() -> Self {
+        Self
+    }
+
+    pub const fn for_target(_target: RuidaCompatibilityTarget) -> Self {
+        Self
+    }
+
+    pub fn descriptor(self) -> RuidaAdapterDescriptor {
+        RuidaAdapterDescriptor {
+            driver: ControllerDriverId::Ruida,
+            controller_model: ControllerModel::Ruida,
+            product_tier: ControllerProductTier::Experimental,
+            evidence_state: ControllerEvidenceState::Emulated,
+            transport_kind: TransportKind::Serial,
+            capabilities: ruida_capabilities(),
         }
     }
 }
@@ -68,7 +103,7 @@ impl RuidaEthernetAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::RDC6442S_ETHERNET_TARGET;
+    use crate::{RDC6442S_ETHERNET_TARGET, RDC6442S_USB_TARGET};
 
     #[test]
     fn descriptor_exposes_only_implemented_actions() {
@@ -96,5 +131,19 @@ mod tests {
         assert!(descriptor.capabilities.can_frame);
         assert!(descriptor.capabilities.can_home);
         assert!(descriptor.capabilities.can_jog);
+    }
+
+    #[test]
+    fn usb_adapter_preserves_ruida_capabilities_as_experimental_serial() {
+        let descriptor = RuidaUsbAdapter::for_target(RDC6442S_USB_TARGET).descriptor();
+        assert_eq!(descriptor.driver, ControllerDriverId::Ruida);
+        assert_eq!(descriptor.controller_model, ControllerModel::Ruida);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.evidence_state, ControllerEvidenceState::Emulated);
+        assert_eq!(descriptor.transport_kind, TransportKind::Serial);
+        assert_eq!(
+            descriptor.capabilities,
+            RuidaEthernetAdapter::new().descriptor().capabilities
+        );
     }
 }

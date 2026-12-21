@@ -270,6 +270,13 @@ describe('wrapBackendError', () => {
     ).toBe(
       'Beam Bench could not complete the read-only Ruida compatibility check. No file or motion command was sent. Check the network connection, then submit a bug report if it happens again.',
     );
+    expect(
+      wrapBackendError(
+        '[ruida_usb_probe_inconclusive] Ruida USB adapter validation failed: reply timed out',
+      ),
+    ).toBe(
+      'Beam Bench could not verify a Ruida controller on this USB serial port. No file or motion command was sent. Confirm the port, FTDI VCP serial driver, and power, or connect over Ethernet.',
+    );
   });
 
   it('turns an oversized raster plan into actionable localized guidance', () => {

@@ -1815,6 +1815,52 @@ describe('DeviceSettingsDialog', () => {
     expect(connectNetwork).toHaveBeenCalledWith('192.168.1.100', 50200);
   });
 
+  it('supports Ruida USB serial selection and shows Windows RDWorks VCP guidance when no COM port is found', async () => {
+    const connect = vi.fn();
+    useMachineStore.setState({
+      sessionState: 'disconnected',
+      connectedPort: null,
+      availablePorts: [],
+      profiles: [],
+      activeProfileId: null,
+      loading: false,
+      controllerConnectionChallenge: null,
+      controllerSelection: { mode: 'known_driver', driver: 'grbl' },
+      connect,
+      connectNetwork: vi.fn(),
+      disconnect: vi.fn(),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+      setActiveProfile: vi.fn().mockResolvedValue(undefined),
+    });
+
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+
+    await chooseOptionByValue('Controller', 'ruida');
+    const hint = await screen.findByTestId('ruida-usb-no-port-hint');
+    expect(hint.textContent).toContain('RDWorks');
+    expect(hint.textContent).toContain('FTDI VCP');
+    expect(hint.textContent).toContain('Ethernet');
+
+    act(() => {
+      useMachineStore.setState({
+        availablePorts: [
+          {
+            port_name: 'COM4',
+            description: 'FTDI USB Serial Port',
+            manufacturer: 'FTDI',
+            vid: 0x0403,
+            pid: 0x6001,
+          },
+        ],
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('ruida-usb-no-port-hint')).toBeNull();
+    });
+    fireEvent.click(screen.getByText('Connect'));
+    expect(connect).toHaveBeenCalledWith('COM4', 115200);
+  });
+
   it('uses the LaserPecker LX2 TCP endpoint defaults without an extra confirmation', async () => {
     const connectNetwork = vi.fn();
     useMachineStore.setState({

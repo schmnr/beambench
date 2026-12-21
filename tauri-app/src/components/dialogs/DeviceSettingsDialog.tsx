@@ -413,7 +413,8 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
         : xtoolD1Selected ? 'xtool_d1' : 'gcode';
   useEffect(() => {
     if (xtoolD1Selected && transportKind === SERIAL_TRANSPORT) setBaudRate(230400);
-  }, [xtoolD1Selected, transportKind]);
+    if (ruidaSelected && transportKind === SERIAL_TRANSPORT) setBaudRate(115200);
+  }, [xtoolD1Selected, ruidaSelected, transportKind]);
   const previousNetworkController = useRef<NetworkControllerKind>('gcode');
   const isConnected = ACTIVE_CONNECTION_STATES.includes(sessionState);
   const restoredProfileKey = useRef<string | null>(null);
@@ -510,6 +511,9 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
           setTransportKind(NETWORK_TRANSPORT);
           setNetworkPort(8080);
         }
+      } else if (firmware === 'ruida') {
+        setControllerSelection({ mode: 'known_driver', driver: 'ruida' });
+        setBaudRate(115200);
       } else {
         setControllerSelection({ mode: 'known_driver', driver: isProbedSerialDriver(firmware) ? firmware : 'grbl' });
         if (isXtoolF1Preset(activeProfile.preset_id)) {
@@ -846,6 +850,11 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
               disabled={isConnected || connectionPending}
               onChange={setShowAllPorts}
             />
+          )}
+          {ruidaSelected && !loading && visiblePorts.length === 0 && (
+            <DialogNotice tone={DIALOG_TONE.warning} role="status" testId="ruida-usb-no-port-hint">
+              {t('controller_choice.ruida_usb_no_port_hint')}
+            </DialogNotice>
           )}
 
           <Select

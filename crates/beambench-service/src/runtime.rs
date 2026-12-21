@@ -860,7 +860,7 @@ impl MachineSessionHandle {
         match self {
             Self::Grbl(session) => session.transport_kind(),
             Self::Marlin(_) | Self::Smoothieware(_) => TransportKind::Serial,
-            Self::Ruida(_) => TransportKind::Udp,
+            Self::Ruida(session) => session.transport_kind(),
             Self::Lihuiyu(_) | Self::Jcz(_) => TransportKind::UsbPacket,
             Self::XToolD1(session) => session.transport_kind(),
             Self::XToolM1(_) => TransportKind::Tcp,

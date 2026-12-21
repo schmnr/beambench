@@ -44,8 +44,9 @@ use beambench_planner::{
     translate_segments,
 };
 use beambench_ruida::{
-    RuidaCompilationConfig, RuidaCompiledJob, RuidaCoordinateTransform, RuidaJogAxis,
-    RuidaPowerOverride, RuidaUdpIo, compile_ruida_job,
+    RUIDA_USB_BAUD_RATE, RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RuidaCompilationConfig,
+    RuidaCompiledJob, RuidaCoordinateTransform, RuidaJogAxis, RuidaPowerOverride, RuidaUdpIo,
+    RuidaUsbPort, RuidaUsbTransport, SerialRuidaUsbPort, compile_ruida_job,
 };
 use beambench_serial::{
     RealSerialTransport, SerialError, SerialTransport, TcpLineTransport, list_available_ports,
@@ -2570,6 +2571,103 @@ fn finish_ruida_network_connection(
     })
 }
 
+fn finish_ruida_usb_connection(
+    ctx: &ServiceContext,
+    port_name: String,
+    baud_rate: u32,
+    device_identity: DeviceIdentity,
+) -> ServiceResult<ControllerConnectionResult> {
+    ctx.push_connection_event(
+        "transport_open",
+        Some(port_name.clone()),
+        Some(baud_rate),
+        Some("Opening Ruida USB FTDI (VCP) serial transport".to_string()),
+        None,
+    );
+    let port = SerialRuidaUsbPort::open_with_baud(&port_name, baud_rate).map_err(|error| {
+        let detail = if error.kind() == std::io::ErrorKind::NotFound {
+            format!(
+                "Could not open Ruida USB port {port_name}: {error}. {RUIDA_USB_WINDOWS_DRIVER_GUIDANCE}"
+            )
+        } else {
+            format!("[serial_port_unavailable] Could not open {port_name}: {error}")
+        };
+        ctx.push_connection_event(
+            "transport_open_failed",
+            Some(port_name.clone()),
+            Some(baud_rate),
+            None,
+            Some(detail.clone()),
+        );
+        ServiceError::machine(detail)
+    })?;
+    finish_ruida_usb_connection_with_port(ctx, port, port_name, baud_rate, device_identity)
+}
+
+fn finish_ruida_usb_connection_with_port<P: RuidaUsbPort + Send + 'static>(
+    ctx: &ServiceContext,
+    port: P,
+    port_name: String,
+    baud_rate: u32,
+    device_identity: DeviceIdentity,
+) -> ServiceResult<ControllerConnectionResult> {
+    let endpoint = ControllerConnectionEndpoint::Serial {
+        port_name: port_name.clone(),
+        baud_rate,
+    };
+    let transport = RuidaUsbTransport::new(port);
+    let session =
+        RuidaRuntimeSession::connect_usb(transport, endpoint.display_name()).map_err(|error| {
+            let detail = if error.contains("[ruida_unknown_variant]") {
+                error
+            } else {
+                format!(
+                    "[ruida_usb_probe_inconclusive] Ruida USB adapter validation failed: {error}"
+                )
+            };
+            ctx.push_connection_event(
+                "identity_failed",
+                Some(port_name.clone()),
+                Some(baud_rate),
+                Some(
+                    "Ruida USB read-only compatibility probe did not establish a supported target"
+                        .to_string(),
+                ),
+                Some(detail.clone()),
+            );
+            ServiceError::machine(detail)
+        })?;
+    let detected_identity = session.detected_identity();
+    let choice = ResolvedControllerChoice {
+        selection: ExplicitControllerSelection::KnownDriver {
+            driver: ControllerDriverId::Ruida,
+        },
+        driver: ControllerDriverId::Ruida,
+        source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
+        detected_identity: Some(detected_identity),
+        requires_experimental_mode: true,
+        mismatch: false,
+        override_scope: None,
+        requires_experimental_compatibility_handshake: false,
+    };
+    let state = register_machine_session(
+        ctx,
+        MachineSessionHandle::Ruida(session),
+        json!({
+            "target": endpoint,
+            "device": device_identity,
+            "selection": choice.selection,
+        }),
+        Some(baud_rate),
+        Some(&choice),
+    )?;
+    Ok(ControllerConnectionResult::Connected {
+        session_state: state,
+        endpoint,
+        choice,
+    })
+}
+
 fn finish_xtool_m1_network_connection(
     ctx: &ServiceContext,
     host: String,
@@ -3284,7 +3382,7 @@ fn validate_resolved_controller_adapter(
             }
         },
         ControllerDriverId::Ruida => Err(ServiceError::invalid_state(
-            "The resolved Ruida driver requires a dedicated UDP session",
+            "The resolved Ruida driver requires a dedicated Ruida session",
         )),
         ControllerDriverId::Lihuiyu => Err(ServiceError::invalid_state(
             "The resolved Lihuiyu driver requires a dedicated CH341 USB session",
@@ -3594,6 +3692,16 @@ pub fn begin_controller_connection(
     input: BeginControllerConnectionInput,
 ) -> ServiceResult<ControllerConnectionResult> {
     if input.port_name.trim().is_empty() {
+        if matches!(
+            input.selection,
+            ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::Ruida
+            }
+        ) {
+            return Err(ServiceError::invalid_input(format!(
+                "Serial port is required. {RUIDA_USB_WINDOWS_DRIVER_GUIDANCE}"
+            )));
+        }
         return Err(ServiceError::invalid_input("Serial port is required"));
     }
     if input.baud_rate == 0 {
@@ -3672,9 +3780,12 @@ pub fn begin_controller_connection(
             driver: ControllerDriverId::Ruida
         }
     ) {
-        return Err(ServiceError::invalid_input(
-            "Ruida Experimental uses the Network connection with Ethernet/UDP",
-        ));
+        if input.baud_rate != RUIDA_USB_BAUD_RATE {
+            return Err(ServiceError::invalid_input(
+                "Ruida USB (Experimental) requires 115200 baud",
+            ));
+        }
+        return finish_ruida_usb_connection(ctx, port_name, input.baud_rate, device_identity);
     }
     if matches!(
         input.selection,
@@ -13173,6 +13284,177 @@ pub(crate) mod tests {
         cancel_job(&ctx).unwrap();
         assert!(ctx.job.lock().unwrap().is_none());
         assert!(fixture.controller.lock().unwrap().files().is_empty());
+
+        disconnect_machine(&ctx).unwrap();
+    }
+
+    #[test]
+    fn ruida_usb_serial_supports_full_lifecycle_and_rejects_grbl_and_missing_ports() {
+        use std::collections::VecDeque;
+
+        // Missing COM port gives actionable Windows RDWorks / FTDI VCP guidance.
+        let missing_err = begin_controller_connection(
+            &ServiceContext::new(),
+            BeginControllerConnectionInput {
+                port_name: "   ".to_string(),
+                baud_rate: RUIDA_USB_BAUD_RATE,
+                selection: ControllerSelection::KnownDriver {
+                    driver: ControllerDriverId::Ruida,
+                },
+            },
+        )
+        .unwrap_err();
+        assert_eq!(
+            missing_err.code,
+            crate::error::ServiceErrorCode::InvalidInput
+        );
+        assert!(missing_err.message.contains("RDWorks"));
+        assert!(missing_err.message.contains("FTDI"));
+        assert!(missing_err.message.contains("VCP"));
+        assert!(missing_err.message.contains("Ethernet"));
+
+        // Non-115200 baud rate is rejected before opening the serial port.
+        let baud_err = begin_controller_connection(
+            &ServiceContext::new(),
+            BeginControllerConnectionInput {
+                port_name: "COM7".to_string(),
+                baud_rate: 9_600,
+                selection: ControllerSelection::KnownDriver {
+                    driver: ControllerDriverId::Ruida,
+                },
+            },
+        )
+        .unwrap_err();
+        assert_eq!(baud_err.code, crate::error::ServiceErrorCode::InvalidInput);
+        assert!(baud_err.message.contains("115200"));
+
+        // Non-Ruida FTDI GRBL serial port is rejected with [ruida_usb_probe_inconclusive].
+        struct GrblFtdiPort {
+            rx: VecDeque<u8>,
+        }
+        impl RuidaUsbPort for GrblFtdiPort {
+            fn write_all(&mut self, _bytes: &[u8]) -> std::io::Result<()> {
+                self.rx.extend(b"Grbl 1.1h ['$' for help]\r\nerror:1\r\n");
+                Ok(())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+            fn read(
+                &mut self,
+                buf: &mut [u8],
+                _timeout: std::time::Duration,
+            ) -> std::io::Result<usize> {
+                let Some(byte) = self.rx.pop_front() else {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "grbl timeout",
+                    ));
+                };
+                buf[0] = byte;
+                Ok(1)
+            }
+        }
+        let grbl_ctx = ServiceContext::new();
+        let grbl_err = finish_ruida_usb_connection_with_port(
+            &grbl_ctx,
+            GrblFtdiPort {
+                rx: VecDeque::new(),
+            },
+            "COM9".to_string(),
+            RUIDA_USB_BAUD_RATE,
+            serial_device_identity("COM9"),
+        )
+        .unwrap_err();
+        assert!(
+            grbl_err.message.contains("[ruida_usb_probe_inconclusive]"),
+            "unexpected error: {}",
+            grbl_err.message
+        );
+        assert!(grbl_ctx.session.lock().unwrap().is_none());
+
+        // Full Ruida USB session through service ops: connect, lift-table jog,
+        // upload/start, pause, resume, cancel, cleanup, and disconnect.
+        let mut profile = MachineProfile {
+            bed_width_mm: 500.0,
+            bed_height_mm: 500.0,
+            firmware_type: "ruida".to_string(),
+            ruida_table_axis: RuidaTableAxis::Z,
+            ..MachineProfile::default()
+        };
+        profile.default_baud_rate = RUIDA_USB_BAUD_RATE;
+        let settings = AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..AppSettings::default()
+        };
+        let ctx = ServiceContext::with_settings(settings);
+        let connected = finish_ruida_usb_connection_with_port(
+            &ctx,
+            beambench_ruida::RuidaVirtualUsbPort::rdc6442s(),
+            "COM4".to_string(),
+            RUIDA_USB_BAUD_RATE,
+            serial_device_identity("COM4"),
+        )
+        .unwrap();
+        assert!(matches!(
+            connected,
+            ControllerConnectionResult::Connected { ref choice, .. }
+                if choice.driver == ControllerDriverId::Ruida && choice.requires_experimental_mode
+        ));
+        let state = runtime_state(&ctx).unwrap();
+        assert_eq!(state.controller_driver, Some(ControllerDriverId::Ruida));
+        assert_eq!(state.transport_kind, Some(TransportKind::Serial));
+        assert_eq!(
+            state.product_tier,
+            Some(ControllerProductTier::Experimental)
+        );
+        assert!(state.experimental_mode);
+        let info = state.controller_info.unwrap();
+        assert_eq!(
+            info.get("Transport").map(String::as_str),
+            Some("USB Serial (FTDI VCP)")
+        );
+        assert_eq!(
+            info.get("Support tier").map(String::as_str),
+            Some("Experimental")
+        );
+
+        let mut project = Project::new("Ruida USB job");
+        let layer_id = project.ensure_default_layer();
+        project.add_object(ProjectObject::new(
+            "Rect",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(30.0, 25.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 20.0,
+                height: 15.0,
+                corner_radius: 0.0,
+            },
+        ));
+        *ctx.project.lock().unwrap() = Some(project);
+
+        start_job(&ctx).unwrap();
+        for _ in 0..20 {
+            let progress = tick_job(&ctx).unwrap().unwrap();
+            if progress.state == JobState::Running {
+                break;
+            }
+        }
+        assert_eq!(
+            job_progress(&ctx).unwrap().unwrap().state,
+            JobState::Running
+        );
+        pause_job(&ctx).unwrap();
+        assert_eq!(job_progress(&ctx).unwrap().unwrap().state, JobState::Paused);
+        resume_job(&ctx).unwrap();
+        assert_eq!(
+            job_progress(&ctx).unwrap().unwrap().state,
+            JobState::Running
+        );
+        cancel_job(&ctx).unwrap();
+        assert!(ctx.job.lock().unwrap().is_none());
 
         disconnect_machine(&ctx).unwrap();
     }

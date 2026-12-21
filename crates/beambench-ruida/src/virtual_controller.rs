@@ -211,12 +211,37 @@ impl RuidaVirtualController {
                 };
             }
         };
+        self.process_clear_payload(clear, true)
+    }
 
+    /// Process a raw scrambled USB FTDI (VCP) stream payload.
+    ///
+    /// Unlike UDP datagrams, USB payloads carry no 2-byte checksum prefix and
+    /// do not elicit 1-byte `ACK` packets; only query data replies are emitted.
+    /// Framing reference: MIT-licensed PiLight `src-tauri/src/session/ruida.rs`
+    /// (commit `1aed62f`).
+    pub fn receive_usb_stream(&mut self, swizzled: &[u8]) -> RuidaVirtualResponse {
+        if swizzled.is_empty() {
+            return RuidaVirtualResponse {
+                datagrams: Vec::new(),
+                accepted: false,
+                protocol_error: Some(RuidaProtocolError::EmptyPayload),
+            };
+        }
+        let clear = self.codec.unswizzle(swizzled);
+        self.process_clear_payload(clear, false)
+    }
+
+    fn process_clear_payload(&mut self, clear: Vec<u8>, emit_ack: bool) -> RuidaVirtualResponse {
         if self.pending_upload.is_some() {
-            return self.receive_upload_chunk(clear);
+            return self.receive_upload_chunk(clear, emit_ack);
         }
 
-        let mut replies = vec![self.reply_byte(ACK)];
+        let mut replies = if emit_ack {
+            vec![self.reply_byte(ACK)]
+        } else {
+            Vec::new()
+        };
         match clear.as_slice() {
             [ENQ] => {}
             [0xDA, 0x00, 0x05, 0x7E] => {
@@ -313,7 +338,7 @@ impl RuidaVirtualController {
         }
     }
 
-    fn receive_upload_chunk(&mut self, clear: Vec<u8>) -> RuidaVirtualResponse {
+    fn receive_upload_chunk(&mut self, clear: Vec<u8>, emit_ack: bool) -> RuidaVirtualResponse {
         let complete = clear.last() == Some(&0xD7);
         let pending = self
             .pending_upload
@@ -331,7 +356,11 @@ impl RuidaVirtualController {
             });
         }
         RuidaVirtualResponse {
-            datagrams: vec![self.reply_byte(ACK)],
+            datagrams: if emit_ack {
+                vec![self.reply_byte(ACK)]
+            } else {
+                Vec::new()
+            },
             accepted: true,
             protocol_error: None,
         }

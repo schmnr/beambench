@@ -123,6 +123,7 @@ describe('ControllerChoiceControls', () => {
       'Marlin (Experimental)',
       'Snapmaker 2.0 (Experimental)',
       'Smoothieware (Experimental)',
+      'Ruida (Experimental)',
       'Generic GRBL-compatible (Experimental)',
     ]);
   });

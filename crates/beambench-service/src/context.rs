@@ -1704,6 +1704,7 @@ fn connection_error_code(detail: &str) -> Option<String> {
         "serial_protocol_unrecognized",
         "ruida_unknown_variant",
         "ruida_probe_inconclusive",
+        "ruida_usb_probe_inconclusive",
     ]
     .into_iter()
     .find(|code| detail.contains(&format!("[{code}]")))
