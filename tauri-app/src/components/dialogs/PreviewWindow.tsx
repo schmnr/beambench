@@ -43,6 +43,7 @@ import { useResolvedUiThemeStore } from '../../theme';
 const SPEED_OPTIONS = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 24, 40];
 
 interface PreviewWindowProps {
+  g3FocusTest?: boolean;
   title?: string;
   data: PreviewData | null;
   previewState: PreviewState;
@@ -104,6 +105,7 @@ export function PreviewWindow({
   previewState,
   manualRefreshRequired = false,
   previewGenerationDialogVisible = false,
+  g3FocusTest = false,
   layers,
   workspace,
   onRefresh,
@@ -714,7 +716,7 @@ export function PreviewWindow({
         </div>
 
         {machine && data && previewState !== 'stale' && (
-          <MarkingSummary layers={layers} profile={machine} preview={data} />
+          <MarkingSummary layers={layers} profile={machine} preview={data} g3FocusTest={g3FocusTest} />
         )}
         {/* Warnings row */}
         {data && data.warnings.length > 0 && (

@@ -21,11 +21,11 @@ const LIFT_STEPS_MM = [0.1, 0.5, 1, 2, 5, 10];
  * counter turned into millimetres with the profile's measured lift step, and
  * it is only read when asked: on a click, after a lift step or after autofocus.
  */
-export function BslFocusCard({ onSetup, project, sources, ready, zAxisIndex, liftHalfMmPulses }: {
+export function BslFocusCard({ cameraHeight = false, onSetup, project, sources, ready, zAxisIndex, liftHalfMmPulses }: {
   project?: Project | null;
   onSetup?(): void;
   sources: GalvoProfileSource[]; ready: boolean;
-  zAxisIndex: number; liftHalfMmPulses?: number | null;
+  cameraHeight?: boolean; zAxisIndex: number; liftHalfMmPulses?: number | null;
 }) {
   const { t, i18n } = useTranslation();
   const [pulses, setPulses] = useState<number | null>(null);
@@ -81,8 +81,11 @@ export function BslFocusCard({ onSetup, project, sources, ready, zAxisIndex, lif
   const stepHint = t('dialog.device_settings.bsl_lift_step', { step: stepMm.toLocaleString(i18n.language) });
   const liftUp = () => void read('up');
   const liftDown = () => void read('down');
-  const afterFocus = () => void read('afterFocus');
+  // On the G3 both direction buttons can advance the same counter.
+  // A pulse delta verifies a commanded jog, not the head's position.
   const hasLift = !!liftHalfMmPulses;
+  const showCounter = hasLift && !cameraHeight;
+  const afterFocus = () => void read('afterFocus');
   const manualControls = options.length > 0 && (
     <div className="flex shrink-0 items-center gap-1.5">
       <Select hideLabel label={t('panels.machine.jog.step_size_mm')} selectClassName="w-[5.5rem]"
@@ -103,7 +106,7 @@ export function BslFocusCard({ onSetup, project, sources, ready, zAxisIndex, lif
   return <section className={BSL_CARD} aria-label={t('dialog.device_settings.bsl_focus')}>
     <div className="flex flex-wrap items-center justify-between gap-1.5">
       <h3 className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_focus')}</h3>
-      {hasLift && <div className="flex items-center gap-2">
+      {showCounter && <div className="flex items-center gap-2">
         <Tooltip label={positionHint}>
           <span role="status" aria-label={positionHint}
             className={raisedMm === null ? 'font-mono text-bb-text-muted' : BSL_READOUT}>
@@ -118,7 +121,7 @@ export function BslFocusCard({ onSetup, project, sources, ready, zAxisIndex, lif
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
     {sources.length > 0
       ? <BslAutofocus onSetup={onSetup} project={project} onBusy={setMeasuring} sources={sources} ready={ready && !pending}
-          manualControls={manualControls} liftRevision={liftRevision} onMoved={hasLift ? afterFocus : undefined} />
+          manualControls={manualControls} liftRevision={liftRevision} onMoved={showCounter ? afterFocus : undefined} />
       : hasLift && <div className="flex justify-center">{manualControls}</div>}
   </section>;
 }

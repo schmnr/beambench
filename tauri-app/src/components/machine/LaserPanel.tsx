@@ -821,6 +821,7 @@ function LocalLaserPanel() {
                 onSetup={openFocusSetup}
                 project={project} sources={bslProfile.galvo.sources}
                 ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
+                cameraHeight={!!(bslProfile.galvo.g3_import || bslProfile.galvo.g3_focus_distance)}
                 zAxisIndex={focus.lift.axis}
                 liftHalfMmPulses={focus.lift.halfMmPulses} />
             )}

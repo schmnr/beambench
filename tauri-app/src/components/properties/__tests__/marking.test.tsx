@@ -103,13 +103,15 @@ it('orders preview entries by first mark and lists only enabled output before St
   ] } as unknown as PreviewData;
   expect(markingRows([a, b, c], preview).map(row => row.layer.id)).toEqual(['b', 'a']);
   expect(markingRows([a, b, c], undefined, new Set(['b', 'c']))).toHaveLength(1);
-  render(<MarkingSummary profile={profile} layers={[a, b, c]} />);
+  const view = render(<MarkingSummary profile={profile} layers={[a, b, c]} />);
   const text = screen.getByTestId('marking-summary').textContent;
   expect(text).toContain('1000 mm/sec');
   expect(text).toContain('42 kHz');
   expect(text).toContain('200 ns');
   expect(text).toContain('Hidden with Output on');
   expect(text).toContain('Use one Z offset');
+  view.rerender(<MarkingSummary profile={profile} layers={[a, b, c]} g3FocusTest />);
+  expect(screen.getByTestId('marking-summary').textContent).not.toContain('Use one Z offset');
 });
 
 it('shows Fill distances in inches and leaves saved pulse settings off gantry summaries', () => {

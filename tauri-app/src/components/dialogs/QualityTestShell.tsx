@@ -620,6 +620,7 @@ export function QualityTestShell({
       {showPreview && previewResp && (
         <PreviewWindow
           data={previewResp.preview}
+          g3FocusTest={request.kind === 'g3_focus'}
           previewState="current"
           layers={previewLayers}
           workspace={projectWorkspace as Workspace | null}

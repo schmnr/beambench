@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show camera measurements on the imported G3 profile instead of treating the controller’s drifting axis counter as the lift position. Include lift time in Focus Test previews.
 - Test focus on a G3 with seven lines at different heights. Save a verified
   camera height for each source or reset it without changing the imported
   height table or camera alignment.

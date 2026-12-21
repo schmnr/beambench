@@ -59,7 +59,8 @@ export function MarkingSettings({ entry, profile }: { entry: CutEntryTemplate; p
   );
 }
 
-export function MarkingSummary({ layers, profile, preview, objects }: {
+export function MarkingSummary({ layers, profile, preview, objects, g3FocusTest = false }: {
+  g3FocusTest?: boolean;
   layers: Layer[]; profile: MachineProfile; preview?: PreviewData; objects?: ProjectObject[];
 }) {
   const { t } = useTranslation();
@@ -115,7 +116,7 @@ export function MarkingSummary({ layers, profile, preview, objects }: {
         </div>
       </details>
       {hidden.size > 0 && <p className="text-bb-warning-fg">{t('marking.hidden')} · {[...hidden].join(', ')}</p>}
-      {features.bsl && offsets.size > 1 && <p className="text-bb-warning-fg">{t('marking.offsets')}</p>}
+      {features.bsl && !g3FocusTest && offsets.size > 1 && <p className="text-bb-warning-fg">{t('marking.offsets')}</p>}
     </div>
   );
 }

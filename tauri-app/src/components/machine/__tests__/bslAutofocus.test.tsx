@@ -463,3 +463,18 @@ it.each([
   expect(screen.queryByText('Try again')).toBeNull();
   expect(autofocusButton()).toBeDisabled();
 });
+
+it('keeps the G3 counter out of the height readout even after a confirmed step', async () => {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({
+    height_table: true, imported_distance_mm: 92.04, factory_sources: ['fiber', 'diode'], sources: [],
+  });
+  vi.mocked(machineService.stepBslLift).mockResolvedValue(axesAt(1831352));
+  render(<BslFocusCard cameraHeight sources={both} ready zAxisIndex={1} liftHalfMmPulses={-3200} />);
+  await waitFor(() => expect(autofocusButton()).toBeEnabled());
+  expect(screen.queryByRole('button', { name: 'Read lift position' })).toBeNull();
+  const down = screen.getByRole('button', { name: 'Lower the lift' });
+  fireEvent.click(down);
+  await waitFor(() => expect(down).toBeEnabled());
+  expect(machineService.stepBslLift).toHaveBeenCalledOnce();
+  expect(screen.queryByText(/^Z /)).toBeNull();
+});

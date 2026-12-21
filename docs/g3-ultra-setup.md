@@ -47,7 +47,7 @@ Choose **Laser Tools → Focus Test** on a G3 with a calibrated lift and rotary 
 
 Compare the narrowest continuous lines under magnification. Use fresh material for each run. For example, if line five wins at a step of 0.2 mm, close the test after the return, lower the lift 0.2 mm using two 0.1 mm steps and repeat with 0.1 mm spacing. If the best line is an endpoint, center another test there before choosing a final position.
 
-With the lift at the verified position, reopen the test, select the same source and confirm **Save focus position**. This measures the current surface again. It does not move to a line for you. **Reset focus** removes that source’s adjustment for this setup. The lift counter is relative and cannot establish optical focus across sessions. Recheck focus if you change lenses.
+With the lift at the verified position, reopen the test, select the same source and confirm **Save focus position**. This measures the current surface again. It does not move to a line for you. **Reset focus** removes that source’s adjustment for this setup. Use **Measure height** for a fresh camera reading. The G3’s physical Up and Down buttons can change its counter in the same direction. The diagnostic axis counter cannot establish the head height. Recheck focus if you change lenses.
 
 ## Working with two sources
 

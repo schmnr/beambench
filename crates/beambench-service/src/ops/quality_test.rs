@@ -1304,6 +1304,15 @@ fn build_transient_plan(
         .map_err(|e| ServiceError::invalid_state(format!("Quality-test plan build failed: {e}")))
 }
 
+fn focus_test_lift_seconds(profile: &MachineProfile, step: f64) -> ServiceResult<f64> {
+    let pitch = profile
+        .focus_step_pulses_per_mm()
+        .ok_or_else(|| ServiceError::invalid_input("Missing lift calibration."))?;
+    let positions =
+        (0..G3FocusTest::ROWS).map(|i| (-G3FocusTest::offset(i, step) * pitch).round() as i32);
+    Ok(planning::lift_secs(positions.chain([0])))
+}
+
 /// Produce a transient preview without touching plan cache or project state.
 pub fn quality_test_preview(
     ctx: &ServiceContext,
@@ -1317,7 +1326,10 @@ pub fn quality_test_preview(
         return Err(ServiceError::invalid_state(error.to_string()));
     }
     let plan = build_placed_transient_plan(&synthetic, &profile, request, false)?;
-    let preview = distill_preview(&plan);
+    let mut preview = distill_preview(&plan);
+    if let Some(step) = synthetic.g3_focus_test_step_mm {
+        preview.stats.estimated_duration_secs += focus_test_lift_seconds(&profile, step)?;
+    }
     let cell_layer_ids = grid_layer_ids(&synthetic, request);
     let source = test_source(
         profile.galvo.as_ref(),
@@ -2417,6 +2429,8 @@ mod tests {
         let g = p.galvo.as_mut().unwrap();
         g.g3_z_axis_index = Some(1);
         g.g3_lift_half_mm_pulses = Some(-3200);
+        // 2.4 mm of motion at 0.5 mm/s and eight starts, including the return.
+        assert!((focus_test_lift_seconds(&p, 0.2).unwrap() - 12.8).abs() < 1e-6);
         assert!(validate_g3_test(&s, &p).is_ok());
         p.rotary_enabled = true;
         assert!(validate_g3_test(&s, &p).is_err());

@@ -12,12 +12,12 @@ pub use bsl_frame::{
     update_bsl_frame,
 };
 pub(crate) use bsl_frame::{LiveFrame, bed_field_point, outline_preview, preview_bsl_frame_of};
-pub(super) use bsl_job::check_bsl_job_instructions;
 pub use bsl_job::{
     BslStagingSummary, PreparedBslGroup, PreparedBslRun, prepare_bsl_job,
     prepare_bsl_job_for_profile, prepare_bsl_staging_group, summarize_active_bsl_job,
     summarize_bsl_job_for_profile, summarize_bsl_staging_group,
 };
+pub(super) use bsl_job::{check_bsl_job_instructions, lift_secs};
 pub(crate) use contour_frame::contour_loop;
 
 use beambench_common::geometry::{Bounds, Point2D};
