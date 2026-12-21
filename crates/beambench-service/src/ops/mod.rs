@@ -8,6 +8,7 @@ pub mod design;
 pub mod discovery;
 pub mod export;
 pub mod feedback;
+pub mod galvo_field_cal;
 pub mod galvo_first_use;
 pub mod imports;
 pub mod job_recovery;

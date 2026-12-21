@@ -11,6 +11,7 @@
 pub mod bsl;
 pub mod command;
 pub mod compiler;
+pub mod field_cal;
 pub mod jcz;
 pub mod usb_identity;
 pub mod virtual_board;

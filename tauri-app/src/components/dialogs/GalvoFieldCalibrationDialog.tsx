@@ -1,0 +1,673 @@
+import { open, save } from '@tauri-apps/plugin-dialog';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
+import {
+  galvoFieldCalService,
+  type FieldCalPaper,
+  type FieldCalPhotoAnalysis,
+  type FieldCalRulerLengths,
+  type FieldCalSheetPlan,
+  type FieldCalSolveResult,
+} from '../../services/galvoFieldCalService';
+import {
+  DIALOG_TONE,
+  DialogButton,
+  DialogFooter,
+  DialogNotice,
+  DialogSection,
+  DialogTabs,
+} from '../shared/DialogPrimitives';
+import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
+import { NumberInput } from '../shared/NumberInput';
+import { Select } from '../shared/Select';
+import { Toggle } from '../shared/Toggle';
+
+const INITIAL_WIDTH = 680;
+const INITIAL_HEIGHT = 640;
+const MIN_WIDTH = 520;
+const MIN_HEIGHT = 420;
+const TAB_ID_PREFIX = 'galvo-field-cal';
+
+const STEP_SHEET = 'sheet' as const;
+const STEP_MEASURE = 'measure' as const;
+const STEP_EXPORT = 'export' as const;
+type WizardStep = typeof STEP_SHEET | typeof STEP_MEASURE | typeof STEP_EXPORT;
+
+const MODE_PHOTO = 'photo' as const;
+const MODE_RULER = 'ruler' as const;
+type MeasureMode = typeof MODE_PHOTO | typeof MODE_RULER;
+
+const PAPER_A4: FieldCalPaper = 'a4';
+const PAPER_LETTER: FieldCalPaper = 'letter';
+const PAPER_A3: FieldCalPaper = 'a3';
+const PAPER_TABLOID: FieldCalPaper = 'tabloid';
+
+export interface GalvoFieldCalibrationDialogProps {
+  onClose: () => void;
+  initialFieldWidthMm?: number;
+  initialFieldHeightMm?: number;
+  swapXy?: boolean;
+  flipX?: boolean;
+  flipY?: boolean;
+  onJczCorSaved?: (path: string) => void;
+  onBslLensMapSaved?: (path: string) => void;
+}
+
+function formatErr(error: unknown): string {
+  return localizeBackendMessage(backendErrorMessage(error));
+}
+
+export function GalvoFieldCalibrationDialog({
+  onClose,
+  initialFieldWidthMm = 110,
+  initialFieldHeightMm = 110,
+  swapXy = false,
+  flipX = false,
+  flipY = false,
+  onJczCorSaved,
+  onBslLensMapSaved,
+}: GalvoFieldCalibrationDialogProps) {
+  const { t } = useTranslation();
+  const [step, setStep] = useState<WizardStep>(STEP_SHEET);
+  const [paper, setPaper] = useState<FieldCalPaper>(PAPER_A4);
+  const [fieldWidthMm, setFieldWidthMm] = useState<number>(
+    initialFieldWidthMm > 20 ? initialFieldWidthMm : 110,
+  );
+  const [fieldHeightMm, setFieldHeightMm] = useState<number>(
+    initialFieldHeightMm > 20 ? initialFieldHeightMm : 110,
+  );
+  const [plan, setPlan] = useState<FieldCalSheetPlan | null>(null);
+  const [measureMode, setMeasureMode] = useState<MeasureMode>(MODE_PHOTO);
+  const [scanMode, setScanMode] = useState(false);
+  const [scanDpi, setScanDpi] = useState(300);
+  const [photoAnalysis, setPhotoAnalysis] = useState<FieldCalPhotoAnalysis | null>(null);
+  const [topMm, setTopMm] = useState(0);
+  const [leftMm, setLeftMm] = useState(0);
+  const [ruler, setRuler] = useState<FieldCalRulerLengths>({
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    down: 0,
+    up: 0,
+  });
+  const [solved, setSolved] = useState<FieldCalSolveResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setError('');
+    void galvoFieldCalService
+      .planSheet(paper, fieldWidthMm, fieldHeightMm)
+      .then((next) => {
+        if (!active) return;
+        setPlan(next);
+        const top = Number(next.expectedTopMm.toFixed(2));
+        const left = Number(next.expectedLeftMm.toFixed(2));
+        const diag = Number(next.expectedDiagonalMm.toFixed(2));
+        setTopMm(top);
+        setLeftMm(left);
+        setRuler({ top, right: left, bottom: top, left, down: diag, up: diag });
+      })
+      .catch((err) => {
+        if (active) setError(formatErr(err));
+      });
+    return () => {
+      active = false;
+    };
+  }, [paper, fieldWidthMm, fieldHeightMm]);
+
+  const handleSaveSheetPdf = async () => {
+    setError('');
+    setStatusMessage('');
+    const path = await save({
+      defaultPath: `beambench-field-cal-${paper}.pdf`,
+      filters: [{ name: t('dialog.galvo_field_cal.save_pdf'), extensions: ['pdf'] }],
+    });
+    if (!path) return;
+    setBusy(true);
+    try {
+      const saved = await galvoFieldCalService.saveSheetPdf(paper, path);
+      setStatusMessage(t('dialog.galvo_field_cal.saved_file', { path: saved }));
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveSheetPng = async () => {
+    setError('');
+    setStatusMessage('');
+    const path = await save({
+      defaultPath: `beambench-field-cal-${paper}.png`,
+      filters: [{ name: t('dialog.galvo_field_cal.save_png'), extensions: ['png'] }],
+    });
+    if (!path) return;
+    setBusy(true);
+    try {
+      const saved = await galvoFieldCalService.saveSheetPng(paper, path);
+      setStatusMessage(t('dialog.galvo_field_cal.saved_file', { path: saved }));
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveBurnSvg = async () => {
+    setError('');
+    setStatusMessage('');
+    const path = await save({
+      defaultPath: `beambench-field-cal-burn-${Math.round(fieldWidthMm)}x${Math.round(fieldHeightMm)}mm.svg`,
+      filters: [{ name: t('dialog.galvo_field_cal.save_burn_svg'), extensions: ['svg'] }],
+    });
+    if (!path) return;
+    setBusy(true);
+    try {
+      const saved = await galvoFieldCalService.saveBurnSvg(
+        paper,
+        fieldWidthMm,
+        fieldHeightMm,
+        path,
+      );
+      setStatusMessage(t('dialog.galvo_field_cal.saved_file', { path: saved }));
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleChoosePhoto = async () => {
+    setError('');
+    setStatusMessage('');
+    const selected = await open({
+      multiple: false,
+      filters: [
+        {
+          name: t('dialog.galvo_field_cal.mode_photo'),
+          extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff'],
+        },
+      ],
+    });
+    if (typeof selected !== 'string') return;
+    setBusy(true);
+    try {
+      const result = await galvoFieldCalService.analyzePhoto(
+        selected,
+        paper,
+        fieldWidthMm,
+        fieldHeightMm,
+        scanMode ? scanDpi : undefined,
+      );
+      setPhotoAnalysis(result);
+      if (result.detectedDpi !== null) {
+        setScanDpi(Math.round(result.detectedDpi));
+      }
+      if (result.detectedPaper && result.detectedPaper !== paper) {
+        setPaper(result.detectedPaper);
+      }
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSolvePhoto = async () => {
+    if (!plan || !photoAnalysis) return;
+    setError('');
+    setStatusMessage('');
+    setBusy(true);
+    try {
+      const result = await galvoFieldCalService.solveFromPhoto(
+        plan.layout,
+        photoAnalysis.read,
+        photoAnalysis.read.scan ? 0 : topMm,
+        photoAnalysis.read.sheet ? undefined : leftMm,
+      );
+      setSolved(result);
+      setStep(STEP_EXPORT);
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSolveRuler = async () => {
+    if (!plan) return;
+    setError('');
+    setStatusMessage('');
+    setBusy(true);
+    try {
+      const result = await galvoFieldCalService.solveFromRuler(plan.layout, ruler);
+      setSolved(result);
+      setStep(STEP_EXPORT);
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportJczCor = async () => {
+    if (!solved) return;
+    setError('');
+    setStatusMessage('');
+    const fieldMm = Math.max(fieldWidthMm, fieldHeightMm);
+    const path = await save({
+      defaultPath: `beambench-lens-${Math.round(fieldMm)}mm.cor`,
+      filters: [{ name: t('dialog.galvo_field_cal.export_jcz'), extensions: ['cor'] }],
+    });
+    if (!path) return;
+    setBusy(true);
+    try {
+      const saved = await galvoFieldCalService.exportJczCor(
+        solved.correction,
+        fieldMm,
+        { swapXy, flipX, flipY },
+        path,
+      );
+      setStatusMessage(t('dialog.galvo_field_cal.saved_file', { path: saved }));
+      onJczCorSaved?.(saved);
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportBslLensMap = async () => {
+    if (!solved) return;
+    setError('');
+    setStatusMessage('');
+    const fieldMm = Math.max(fieldWidthMm, fieldHeightMm);
+    const path = await save({
+      defaultPath: `beambench-bsl-lens-${Math.round(fieldMm)}mm.lens.json`,
+      filters: [{ name: t('dialog.galvo_field_cal.export_bsl'), extensions: ['json'] }],
+    });
+    if (!path) return;
+    setBusy(true);
+    try {
+      const saved = await galvoFieldCalService.exportBslLensMap(
+        solved.correction,
+        {
+          galvo_size_mm: fieldMm,
+          swap_xy: swapXy,
+          reverse_x: flipX,
+          reverse_y: !flipY,
+          rotation_deg: 0,
+          offset_x_mm: 0,
+          offset_y_mm: 0,
+        },
+        fieldMm,
+        path,
+      );
+      setStatusMessage(t('dialog.galvo_field_cal.saved_file', { path: saved }));
+      onBslLensMapSaved?.(saved);
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const tabs = [
+    { id: STEP_SHEET, label: t('dialog.galvo_field_cal.step_sheet') },
+    { id: STEP_MEASURE, label: t('dialog.galvo_field_cal.step_measure') },
+    { id: STEP_EXPORT, label: t('dialog.galvo_field_cal.step_export') },
+  ];
+
+  const totalDots = plan ? plan.layout.n * plan.layout.n : 0;
+
+  return createPortal(
+    <MovableResizableDialogFrame
+      title={t('dialog.galvo_field_cal.title')}
+      titleId="galvo-field-cal-dialog-title"
+      testId="galvo-field-cal-dialog"
+      initialWidth={INITIAL_WIDTH}
+      initialHeight={INITIAL_HEIGHT}
+      minWidth={MIN_WIDTH}
+      minHeight={MIN_HEIGHT}
+      onRequestClose={onClose}
+      closeOnBackdropClick
+      closeOnEscape
+      footer={(
+        <DialogFooter>
+          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
+            {t('common.close')}
+          </DialogButton>
+        </DialogFooter>
+      )}
+    >
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[18px] py-3 text-label">
+        <DialogTabs
+          idPrefix={TAB_ID_PREFIX}
+          activeTab={step}
+          tabs={tabs}
+          onChange={(id) => setStep(id as WizardStep)}
+        />
+
+        {error && (
+          <DialogNotice tone={DIALOG_TONE.error} testId="galvo-field-cal-error">
+            {error}
+          </DialogNotice>
+        )}
+        {statusMessage && (
+          <DialogNotice tone={DIALOG_TONE.success} testId="galvo-field-cal-status">
+            {statusMessage}
+          </DialogNotice>
+        )}
+
+        {step === STEP_SHEET && (
+          <DialogSection title={t('dialog.galvo_field_cal.step_sheet')}>
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <Select
+                  label={t('dialog.galvo_field_cal.paper_size')}
+                  value={paper}
+                  options={[
+                    { value: PAPER_A4, label: t('dialog.galvo_field_cal.paper_a4') },
+                    { value: PAPER_LETTER, label: t('dialog.galvo_field_cal.paper_letter') },
+                    { value: PAPER_A3, label: t('dialog.galvo_field_cal.paper_a3') },
+                    { value: PAPER_TABLOID, label: t('dialog.galvo_field_cal.paper_tabloid') },
+                  ]}
+                  onChange={(value) => setPaper(value as FieldCalPaper)}
+                />
+                <NumberInput
+                  label={t('dialog.galvo_field_cal.field_width')}
+                  value={fieldWidthMm}
+                  min={20}
+                  max={600}
+                  step={5}
+                  onChange={setFieldWidthMm}
+                  testId="galvo-field-cal-width"
+                />
+                <NumberInput
+                  label={t('dialog.galvo_field_cal.field_height')}
+                  value={fieldHeightMm}
+                  min={20}
+                  max={600}
+                  step={5}
+                  onChange={setFieldHeightMm}
+                  testId="galvo-field-cal-height"
+                />
+              </div>
+
+              {plan && (
+                <p className="text-hint text-bb-text-muted" data-testid="galvo-field-cal-summary">
+                  {t('dialog.galvo_field_cal.grid_summary', {
+                    n: plan.layout.n,
+                    top: plan.expectedTopMm.toFixed(1),
+                    diag: plan.expectedDiagonalMm.toFixed(1),
+                  })}
+                </p>
+              )}
+
+              {plan?.shortOfField && (
+                <DialogNotice tone={DIALOG_TONE.warning}>
+                  {t('dialog.galvo_field_cal.short_of_field')}
+                </DialogNotice>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <DialogButton disabled={busy} onClick={() => void handleSaveSheetPdf()}>
+                  {t('dialog.galvo_field_cal.save_pdf')}
+                </DialogButton>
+                <DialogButton disabled={busy} onClick={() => void handleSaveSheetPng()}>
+                  {t('dialog.galvo_field_cal.save_png')}
+                </DialogButton>
+                <DialogButton disabled={busy} onClick={() => void handleSaveBurnSvg()}>
+                  {t('dialog.galvo_field_cal.save_burn_svg')}
+                </DialogButton>
+              </div>
+            </div>
+          </DialogSection>
+        )}
+
+        {step === STEP_MEASURE && (
+          <DialogSection title={t('dialog.galvo_field_cal.step_measure')}>
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <DialogButton
+                  tone={measureMode === MODE_PHOTO ? DIALOG_TONE.primary : DIALOG_TONE.secondary}
+                  onClick={() => setMeasureMode(MODE_PHOTO)}
+                  data-testid="galvo-field-cal-mode-photo"
+                >
+                  {t('dialog.galvo_field_cal.mode_photo')}
+                </DialogButton>
+                <DialogButton
+                  tone={measureMode === MODE_RULER ? DIALOG_TONE.primary : DIALOG_TONE.secondary}
+                  onClick={() => setMeasureMode(MODE_RULER)}
+                  data-testid="galvo-field-cal-mode-ruler"
+                >
+                  {t('dialog.galvo_field_cal.mode_ruler')}
+                </DialogButton>
+              </div>
+
+              {measureMode === MODE_PHOTO ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <Toggle
+                      label={t('dialog.galvo_field_cal.scan_mode')}
+                      checked={scanMode}
+                      onChange={setScanMode}
+                      testId="galvo-field-cal-scan-mode"
+                    />
+                    {scanMode && (
+                      <NumberInput
+                        label={t('dialog.galvo_field_cal.scan_dpi')}
+                        value={scanDpi}
+                        min={50}
+                        max={4800}
+                        step={50}
+                        onChange={setScanDpi}
+                        testId="galvo-field-cal-scan-dpi"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <DialogButton
+                      disabled={busy}
+                      onClick={() => void handleChoosePhoto()}
+                      data-testid="galvo-field-cal-choose-photo"
+                    >
+                      {busy
+                        ? t('dialog.galvo_field_cal.analyzing')
+                        : t('dialog.galvo_field_cal.choose_photo')}
+                    </DialogButton>
+                  </div>
+
+                  {photoAnalysis && (
+                    <div className="space-y-2" data-testid="galvo-field-cal-photo-result">
+                      <p className="text-hint text-bb-text-muted">
+                        {photoAnalysis.read.scan
+                          ? t('dialog.galvo_field_cal.scan_summary', {
+                              found: photoAnalysis.read.dots.length,
+                              total: totalDots,
+                            })
+                          : t('dialog.galvo_field_cal.photo_summary', {
+                              found: photoAnalysis.read.dots.length,
+                              total: totalDots,
+                              rms: photoAnalysis.read.cameraRmsMm.toFixed(2),
+                            })}
+                      </p>
+                      {photoAnalysis.previewJpegBase64 && (
+                        <img
+                          src={`data:image/jpeg;base64,${photoAnalysis.previewJpegBase64}`}
+                          alt={t('dialog.galvo_field_cal.preview_alt')}
+                          className="max-h-48 rounded-bb-control border border-bb-border object-contain"
+                        />
+                      )}
+                      {!photoAnalysis.read.scan && (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <NumberInput
+                            label={t('dialog.galvo_field_cal.top_mm')}
+                            value={topMm}
+                            min={1}
+                            max={600}
+                            step={0.1}
+                            onChange={setTopMm}
+                            testId="galvo-field-cal-photo-top"
+                          />
+                          {!photoAnalysis.read.sheet && (
+                            <NumberInput
+                              label={t('dialog.galvo_field_cal.left_mm')}
+                              value={leftMm}
+                              min={1}
+                              max={600}
+                              step={0.1}
+                              onChange={setLeftMm}
+                              testId="galvo-field-cal-photo-left"
+                            />
+                          )}
+                        </div>
+                      )}
+                      <div>
+                        <DialogButton
+                          tone={DIALOG_TONE.primary}
+                          disabled={busy || !plan}
+                          onClick={() => void handleSolvePhoto()}
+                          data-testid="galvo-field-cal-solve-photo"
+                        >
+                          {t('dialog.galvo_field_cal.solve')}
+                        </DialogButton>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3" data-testid="galvo-field-cal-ruler-form">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <NumberInput
+                      label={t('dialog.galvo_field_cal.top_mm')}
+                      value={ruler.top}
+                      min={1}
+                      max={600}
+                      step={0.1}
+                      onChange={(v) => setRuler((cur) => ({ ...cur, top: v }))}
+                      testId="galvo-field-cal-ruler-top"
+                    />
+                    <NumberInput
+                      label={t('dialog.galvo_field_cal.right_mm')}
+                      value={ruler.right}
+                      min={1}
+                      max={600}
+                      step={0.1}
+                      onChange={(v) => setRuler((cur) => ({ ...cur, right: v }))}
+                      testId="galvo-field-cal-ruler-right"
+                    />
+                    <NumberInput
+                      label={t('dialog.galvo_field_cal.bottom_mm')}
+                      value={ruler.bottom}
+                      min={1}
+                      max={600}
+                      step={0.1}
+                      onChange={(v) => setRuler((cur) => ({ ...cur, bottom: v }))}
+                      testId="galvo-field-cal-ruler-bottom"
+                    />
+                    <NumberInput
+                      label={t('dialog.galvo_field_cal.left_mm')}
+                      value={ruler.left}
+                      min={1}
+                      max={600}
+                      step={0.1}
+                      onChange={(v) => setRuler((cur) => ({ ...cur, left: v }))}
+                      testId="galvo-field-cal-ruler-left"
+                    />
+                    <NumberInput
+                      label={t('dialog.galvo_field_cal.diag_down_mm')}
+                      value={ruler.down}
+                      min={1}
+                      max={900}
+                      step={0.1}
+                      onChange={(v) => setRuler((cur) => ({ ...cur, down: v }))}
+                      testId="galvo-field-cal-ruler-down"
+                    />
+                    <NumberInput
+                      label={t('dialog.galvo_field_cal.diag_up_mm')}
+                      value={ruler.up}
+                      min={1}
+                      max={900}
+                      step={0.1}
+                      onChange={(v) => setRuler((cur) => ({ ...cur, up: v }))}
+                      testId="galvo-field-cal-ruler-up"
+                    />
+                  </div>
+                  <div>
+                    <DialogButton
+                      tone={DIALOG_TONE.primary}
+                      disabled={busy || !plan}
+                      onClick={() => void handleSolveRuler()}
+                      data-testid="galvo-field-cal-solve-ruler"
+                    >
+                      {t('dialog.galvo_field_cal.solve')}
+                    </DialogButton>
+                  </div>
+                </div>
+              )}
+            </div>
+          </DialogSection>
+        )}
+
+        {step === STEP_EXPORT && (
+          <DialogSection title={t('dialog.galvo_field_cal.step_export')}>
+            {solved ? (
+              <div className="space-y-3" data-testid="galvo-field-cal-results">
+                <div className="space-y-1 text-label">
+                  <p>
+                    {t('dialog.galvo_field_cal.before_error', {
+                      rms: solved.correction.beforeRmsMm.toFixed(3),
+                      max: solved.correction.beforeMaxMm.toFixed(3),
+                    })}
+                  </p>
+                  <p className="font-medium">
+                    {t('dialog.galvo_field_cal.after_error', {
+                      rms: solved.correction.afterRmsMm.toFixed(3),
+                      max: solved.correction.afterMaxMm.toFixed(3),
+                    })}
+                  </p>
+                  <p className="text-hint text-bb-text-muted">
+                    {t('dialog.galvo_field_cal.scale_error', {
+                      sx: solved.correction.scaleXPct.toFixed(2),
+                      sy: solved.correction.scaleYPct.toFixed(2),
+                    })}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <DialogButton
+                    tone={DIALOG_TONE.primary}
+                    disabled={busy}
+                    onClick={() => void handleExportJczCor()}
+                    data-testid="galvo-field-cal-export-jcz"
+                  >
+                    {t('dialog.galvo_field_cal.export_jcz')}
+                  </DialogButton>
+                  <DialogButton
+                    disabled={busy}
+                    onClick={() => void handleExportBslLensMap()}
+                    data-testid="galvo-field-cal-export-bsl"
+                  >
+                    {t('dialog.galvo_field_cal.export_bsl')}
+                  </DialogButton>
+                </div>
+              </div>
+            ) : (
+              <p className="text-hint text-bb-text-muted">
+                {t('dialog.galvo_field_cal.solve_first')}
+              </p>
+            )}
+          </DialogSection>
+        )}
+      </div>
+    </MovableResizableDialogFrame>,
+    document.body,
+  );
+}

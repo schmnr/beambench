@@ -10,13 +10,17 @@
 //! A lens map belongs to one correction file and one set of scanner settings.
 //! It is machine data and stays with the machine's profile.
 use super::calibration::ScannerSettings;
+use crate::field_cal::FieldCorrection;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 pub const FORMAT: &str = "beambench-g3-lens-map";
 /// A lattice finer than this many points per axis is not a lens map.
 const MAX_POINTS_PER_AXIS: usize = 1025;
 /// Controller coordinates are sent as three bytes.
 const COORDINATE_LIMIT: u32 = 1 << 24;
+/// Standard 16-bit DAC range for BSL controllers when sampling from a [`FieldCorrection`].
+const FIELD_CAL_RESOLUTION: u32 = 65_535;
 /// A point this close to the outermost lattice line, in lattice steps, is on
 /// it. Dividing by the step can leave a point on the edge a hair outside.
 const EDGE: f64 = 1e-9;
@@ -54,6 +58,62 @@ impl LensMap {
         counts: impl FnMut(f64, f64) -> (u32, u32),
     ) -> Self {
         Self::sample_cells(grid_sha256, scanner, field_mm, CELLS, counts)
+    }
+
+    /// Build a 65x65 BSL [`LensMap`] directly from a fitted [`FieldCorrection`],
+    /// for BSL galvo machines lacking factory board correction files.
+    pub fn from_field_correction(
+        correction: &FieldCorrection,
+        scanner: ScannerSettings,
+        field_mm: f64,
+    ) -> Result<Self, String> {
+        if !correction.usable() {
+            return Err("The field calibration is incomplete or invalid.".into());
+        }
+        if !field_mm.is_finite()
+            || field_mm <= 0.0
+            || !scanner.galvo_size_mm.is_finite()
+            || scanner.galvo_size_mm < field_mm
+            || ![
+                scanner.rotation_deg,
+                scanner.offset_x_mm,
+                scanner.offset_y_mm,
+            ]
+            .iter()
+            .all(|v| v.is_finite())
+        {
+            return Err("Invalid field size or scanner settings for lens map generation.".into());
+        }
+        let canonical = serde_json::to_vec(correction)
+            .map_err(|e| format!("Failed to serialize field calibration: {e}"))?;
+        let grid_sha256 = format!("{:x}", Sha256::digest(&canonical));
+        let center = f64::from(FIELD_CAL_RESOLUTION.div_ceil(2));
+        let counts_per_mm = f64::from(FIELD_CAL_RESOLUTION) / scanner.galvo_size_mm;
+        let max_count = f64::from(FIELD_CAL_RESOLUTION);
+        let rad = scanner.rotation_deg.to_radians();
+        let (sin_r, cos_r) = (rad.sin(), rad.cos());
+
+        let map = Self::sample(grid_sha256, scanner, field_mm, |x_mm, y_mm| {
+            let (ax, ay) = correction.apply_clamped(x_mm, y_mm);
+            let (ox, oy) = (ax + scanner.offset_x_mm, ay + scanner.offset_y_mm);
+            let (rx, ry) = if scanner.rotation_deg.abs() > 1e-9 {
+                (ox * cos_r - oy * sin_r, ox * sin_r + oy * cos_r)
+            } else {
+                (ox, oy)
+            };
+            let (mut fx, mut fy) = if scanner.swap_xy { (ry, rx) } else { (rx, ry) };
+            if scanner.reverse_x {
+                fx = -fx;
+            }
+            if scanner.reverse_y {
+                fy = -fy;
+            }
+            let cx = (center + fx * counts_per_mm).round().clamp(0.0, max_count) as u32;
+            let cy = (center + fy * counts_per_mm).round().clamp(0.0, max_count) as u32;
+            (cx, cy)
+        });
+        map.validate()?;
+        Ok(map)
     }
 
     pub(super) fn sample_cells(
@@ -265,5 +325,90 @@ pub(crate) mod tests {
                 .unwrap_err()
                 .starts_with("Invalid lens map")
         );
+    }
+
+    #[test]
+    fn from_field_correction_roundtrips_and_corrects_distorted_grid() {
+        use crate::field_cal::{CalPoint, Layout, Sheet, fit};
+        let sheet = Sheet::for_paper("a4").unwrap();
+        let layout = Layout::on_sheet(140.0, 140.0, &sheet).unwrap();
+        let laser = crate::field_cal::tests::synthetic_laser;
+        let mut pts = Vec::new();
+        for j in 0..layout.n {
+            for i in 0..layout.n {
+                let asked = layout.node(i, j);
+                pts.push(CalPoint {
+                    i,
+                    j,
+                    asked,
+                    landed: laser(asked),
+                });
+            }
+        }
+        let fc = fit(&layout, &pts).unwrap();
+        let sc = ScannerSettings {
+            galvo_size_mm: 160.0,
+            swap_xy: false,
+            reverse_x: false,
+            reverse_y: true,
+            rotation_deg: 0.0,
+            offset_x_mm: 0.0,
+            offset_y_mm: 0.0,
+        };
+        let field_mm = 140.0;
+        let map = LensMap::from_field_correction(&fc, sc, field_mm).unwrap();
+        assert_eq!(map.points_per_axis, CELLS + 1);
+        assert!(map.covers(field_mm));
+
+        // JSON roundtrip passes LensMap::parse validation.
+        let json = serde_json::to_vec(&map).unwrap();
+        let parsed = LensMap::parse(&json).unwrap();
+        assert_eq!(parsed, map);
+
+        // Verify interpolated counts decoded back through the distorted laser yield < 0.05 mm RMS.
+        let center = 32_768.0;
+        let k = f64::from(FIELD_CAL_RESOLUTION) / sc.galvo_size_mm;
+        let mut sum_sq = 0.0;
+        let mut count = 0usize;
+        for ky in -12..=12 {
+            for kx in -12..=12 {
+                let want = (kx as f64 * 5.0, ky as f64 * 5.0);
+                let (cx, cy) = parsed.at(want.0, want.1).unwrap();
+                let cmd_x = (f64::from(cx) - center) / k;
+                // reverse_y is true in scanner settings.
+                let cmd_y = -(f64::from(cy) - center) / k;
+                let hit = laser((cmd_x, cmd_y));
+                let err = (hit.0 - want.0).hypot(hit.1 - want.1);
+                sum_sq += err * err;
+                count += 1;
+            }
+        }
+        let rms = (sum_sq / count as f64).sqrt();
+        assert!(rms < 0.05, "BSL LensMap residual RMS {rms} >= 0.05 mm");
+    }
+
+    #[test]
+    fn from_field_correction_rejects_unusable_or_invalid_scanner() {
+        let sc = scanner();
+        assert!(LensMap::from_field_correction(&FieldCorrection::default(), sc, 140.0).is_err());
+        let sheet = crate::field_cal::Sheet::for_paper("a4").unwrap();
+        let layout = crate::field_cal::Layout::on_sheet(140.0, 140.0, &sheet).unwrap();
+        let pts: Vec<_> = (0..layout.n)
+            .flat_map(|j| {
+                (0..layout.n).map(move |i| {
+                    let a = layout.node(i, j);
+                    crate::field_cal::CalPoint {
+                        i,
+                        j,
+                        asked: a,
+                        landed: a,
+                    }
+                })
+            })
+            .collect();
+        let fc = crate::field_cal::fit(&layout, &pts).unwrap();
+        // field_mm > galvo_size_mm is rejected.
+        assert!(LensMap::from_field_correction(&fc, sc, 250.0).is_err());
+        assert!(LensMap::from_field_correction(&fc, sc, 0.0).is_err());
     }
 }

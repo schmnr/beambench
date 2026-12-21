@@ -585,6 +585,7 @@ dependencies = [
  "beambench-project",
  "chrono",
  "flate2",
+ "image",
  "md-5",
  "nusb",
  "serde",

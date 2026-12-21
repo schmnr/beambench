@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import type { ControllerSetup } from '../../types/onboarding';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
+import { GalvoFieldCalibrationDialog } from '../dialogs/GalvoFieldCalibrationDialog';
 import { useOnboardingHost } from '../dialogs/LaserOnboardingDialog';
 import { blankDossier } from '../../stores/onboardingStore';
 import { useAppStore } from '../../stores/appStore';
@@ -56,6 +58,7 @@ export function GalvoConnectionSetup({
   const { t } = useTranslation();
   const { openJcz } = useOnboardingHost();
   const displayUnit = useAppStore((state) => state.settings?.display_unit ?? 'mm');
+  const [fieldCalOpen, setFieldCalOpen] = useState(false);
 
   const reportLaser = () => openJcz({
     ...blankDossier(),
@@ -138,6 +141,13 @@ export function GalvoConnectionSetup({
           <DialogButton disabled={disabled} onClick={() => void chooseCorrectionFile()}>
             {t('controller_choice.galvo_correction_choose')}
           </DialogButton>
+          <DialogButton
+            disabled={disabled}
+            onClick={() => setFieldCalOpen(true)}
+            data-testid="galvo-open-field-cal"
+          >
+            {t('dialog.galvo_field_cal.open_button')}
+          </DialogButton>
           {options.correction_file && (
             <DialogButton
               tone="quiet"
@@ -149,6 +159,17 @@ export function GalvoConnectionSetup({
           )}
         </div>
       </div>
+      {fieldCalOpen && (
+        <GalvoFieldCalibrationDialog
+          onClose={() => setFieldCalOpen(false)}
+          initialFieldWidthMm={fieldWidthMm}
+          initialFieldHeightMm={fieldHeightMm}
+          swapXy={options.swap_xy}
+          flipX={options.flip_x}
+          flipY={options.flip_y}
+          onJczCorSaved={(path) => onChange({ ...options, correction_file: path })}
+        />
+      )}
     </div>
   );
 }

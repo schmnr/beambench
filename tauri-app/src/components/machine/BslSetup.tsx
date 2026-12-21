@@ -8,6 +8,7 @@ import { machineService } from '../../services/machineService';
 import { onboardingService } from '../../services/onboardingService';
 import { refreshLaserCatalog } from '../../services/laserCatalog';
 import { blankDossier } from '../../stores/onboardingStore';
+import { GalvoFieldCalibrationDialog } from '../dialogs/GalvoFieldCalibrationDialog';
 import { useOnboardingHost } from '../dialogs/LaserOnboardingDialog';
 import { useAppStore } from '../../stores/appStore';
 import { useMachineStore } from '../../stores/machineStore';
@@ -62,6 +63,7 @@ export function BslSetup({ onClose, onAdded, onOnboard, onSetup, presetName, usb
   const [readFailed, setReadFailed] = useState(false);
   // What the last read found, worked or failed, which can be sent to us.
   const [sendable, setSendable] = useState<GalvoSetupRecord | null>(null);
+  const [fieldCalOpen, setFieldCalOpen] = useState(false);
   const { open: openOnboarding, openReview } = useOnboardingHost();
   // Changing the suggested name must not start a second concurrent USB read.
   const initialPreset = useRef(presetName);
@@ -414,10 +416,23 @@ export function BslSetup({ onClose, onAdded, onOnboard, onSetup, presetName, usb
       {sendable && busy === null && <Button className="mr-auto" disabled={!name.trim()} onClick={sendDetails}>
         {t('dialog.device_settings.bsl_setup_send_details')}
       </Button>}
+      <Button disabled={busy !== null} onClick={() => setFieldCalOpen(true)} data-testid="bsl-open-field-cal">
+        {t('dialog.galvo_field_cal.open_button')}
+      </Button>
       <Button disabled={busy === 'save'} onClick={onClose}>{t('common.cancel')}</Button>
       <Button tone="primary" disabled={!canSave} busy={busy === 'save'}
         onClick={() => void save()}>{addLabel}</Button>
     </div>
+    {fieldCalOpen && (
+      <GalvoFieldCalibrationDialog
+        onClose={() => setFieldCalOpen(false)}
+        initialFieldWidthMm={draft?.galvo.field_width_mm ?? 110}
+        initialFieldHeightMm={draft?.galvo.field_height_mm ?? 110}
+        swapXy={draft?.galvo.swap_xy ?? false}
+        flipX={draft?.galvo.flip_x ?? false}
+        flipY={draft?.galvo.flip_y ?? false}
+      />
+    )}
   </section>;
 }
 
