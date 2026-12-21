@@ -6,15 +6,18 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+base64 = { workspace = true }
 beambench-core = { path = "../beambench-core" }
 serde = { workspace = true }
 beambench-grbl = { path = "../beambench-grbl" }
 beambench-planner = { path = "../beambench-planner" }
+md-5 = "0.11"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+uuid = { workspace = true }
 zip = { workspace = true }
 
 [dev-dependencies]
 beambench-common = { path = "../beambench-common" }
 chrono = { workspace = true }
-uuid = { workspace = true }

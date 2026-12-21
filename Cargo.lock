@@ -880,11 +880,14 @@ dependencies = [
 name = "beambench-xtool"
 version = "0.2.61"
 dependencies = [
+ "base64 0.22.1",
  "beambench-common",
  "beambench-core",
  "beambench-grbl",
  "beambench-planner",
  "chrono",
+ "md-5",
+ "rustls",
  "serde",
  "serde_json",
  "thiserror 2.0.18",

@@ -11,6 +11,7 @@ mod d1_runtime;
 mod d1_serial;
 mod protocol;
 mod runtime;
+pub mod v2;
 
 pub use compiler::{
     M1CompileConfig, M1CompileError, M1CompiledJob, compile_m1_job, package_m1_gcode,
