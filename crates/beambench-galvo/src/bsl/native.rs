@@ -40,7 +40,7 @@ pub struct LiftMove {
 pub const SMALLEST_LIFT_MOVE: u32 = lift::SMALLEST_STEP;
 /// Pulse limit for one manual or job lift step.
 pub const LARGEST_LIFT_STEP: u32 = lift::LARGEST_STEP;
-/// Pulse limit for one camera-guided autofocus move.
+/// Largest pulse magnitude representable in both directions for autofocus.
 pub const MAX_AUTOFOCUS_PULSES: u32 = lift::MAX_AUTOFOCUS_PULSES;
 pub const LIFT_PULSES_PER_SECOND: u32 = lift::RUN_SPEED as u32;
 pub use records::{jump_duration_us, mark_pieces, mark_timing};

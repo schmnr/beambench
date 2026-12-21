@@ -191,14 +191,14 @@ mod tests {
 
     #[test]
     fn factory_corrects_in_one_record_then_verifies_at_rest() {
-        for start in [92., 98.1, 102., 110.] {
+        for start in [0., 60., 92., 98.1, 102., 110., 140., 200.] {
             let pos = Cell::new(start);
             let reads = Cell::new(0);
             let mut steps = Vec::new();
             let result = focus(
                 0.25,
                 100.,
-                10.,
+                200.,
                 true,
                 || {
                     reads.set(reads.get() + 1);
@@ -219,34 +219,54 @@ mod tests {
     }
 
     #[test]
-    fn long_corrections_recheck_after_each_record_and_never_exceed_the_limit() {
-        for start in [60., 140.] {
-            let pos = Cell::new(start);
-            let mut steps = vec![];
-            let result = focus(
-                0.25,
-                100.,
-                10.,
-                true,
-                || Ok(image(pos.get())),
-                |d| {
-                    steps.push(d);
-                    pos.set(pos.get() + d);
-                    Ok(())
-                },
-            )
-            .unwrap();
-            assert_eq!(steps, [(100. - start).signum() * 10.; 4]);
-            assert_eq!(result.travel_mm, 40.);
+    fn factory_confirms_a_small_residual_before_correcting_in_either_direction() {
+        for start in [10., 190.] {
+            for gain in [0.97, 1.03] {
+                let pos = Cell::new(start);
+                let reads = Cell::new(0);
+                let mut steps = vec![];
+                let result = focus(
+                    0.25,
+                    100.,
+                    200.,
+                    true,
+                    || {
+                        reads.set(reads.get() + 1);
+                        Ok(image(pos.get()))
+                    },
+                    |d| {
+                        assert_eq!(reads.replace(0), 2);
+                        steps.push(d);
+                        pos.set(pos.get() + d * gain);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+                assert_eq!(steps[0], 100. - start);
+                assert_eq!(steps.len(), 2);
+                assert!(steps[1].abs() < 3.);
+                assert_eq!(reads.get(), 5);
+                assert!(result.residual_mm.abs() <= 0.25);
+            }
         }
-        for next in [60., 59., 90.] {
-            let mut input = [60., 60., next, next, next].into_iter();
+    }
+
+    #[test]
+    fn factory_stops_on_stale_reversed_excessive_or_unconfirmed_feedback() {
+        for after in [
+            [60., 60., 60.],
+            [59., 59., 59.],
+            [150., 150., 150.],
+            [110.; 3],
+            [101., 99., 99.],
+        ] {
+            let mut input = [60., 60.].into_iter().chain(after);
             let mut steps = vec![];
             assert!(
                 focus(
                     0.25,
                     100.,
-                    10.,
+                    200.,
                     true,
                     || Ok(image(input.next().unwrap())),
                     |d| {
@@ -256,7 +276,7 @@ mod tests {
                 )
                 .is_err()
             );
-            assert_eq!(steps, [10.]);
+            assert_eq!(steps, [40.]);
         }
     }
 
@@ -270,7 +290,7 @@ mod tests {
             let result = focus(
                 0.25,
                 100.,
-                10.,
+                200.,
                 true,
                 || {
                     reads.set(reads.get() + 1);

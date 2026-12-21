@@ -1025,7 +1025,7 @@ mod tests {
             if body[..2] == [0x03, 0xa0] {
                 // One move of the focus lift, sent with nothing running.
                 assert!(self.busy_until <= self.now, "the lift moved during a list");
-                let pulses = i32::from(u16::from_be_bytes([body[12], body[13]]));
+                let pulses = i32::from_be_bytes(body[10..14].try_into().unwrap());
                 let pulses = if body[4] == 2 { pulses } else { -pulses };
                 self.log.push(format!("lift {pulses}"));
                 if !self.lift_stuck {

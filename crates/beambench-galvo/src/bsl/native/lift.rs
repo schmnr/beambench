@@ -1,10 +1,8 @@
 //! Read the focus lift's counters and move it by one step, over USB.
 //!
-//! The request, its reply and the move record are the ones the Windows
-//! controller library sent on one Gweike G3 Ultra for a 0.1 mm step of its
-//! lift, up and back. Only what was seen there is sent or decoded here: the
-//! lift on axis 1, and steps large enough for the acceleration the record
-//! names.
+//! The Windows controller library sent the reference transfers for a
+//! 0.1 mm move up and back on a G3 Ultra. The G3 axis 1 command stores
+//! direction separately from the four-byte pulse count.
 use super::{Controller, FRAME, LIST_TRAILER, check_byte, confirm_idle, list_transfers};
 use crate::bsl::cover::{DoorInput, FocusGuard};
 use crate::bsl::sdk::{AxisCounter, AxisReadback, ListState};
@@ -34,10 +32,9 @@ const RAMP_MS: u8 = 100;
 /// have room for a ramp at each end.
 const RAMP_PULSES: u16 = 200;
 pub(super) const LARGEST_STEP: u32 = 6400;
-/// One relative autofocus record, with the original speed and ramp. Its
-/// unsigned distance field is two bytes. Jog and job limits stay separate.
-pub(super) const MAX_AUTOFOCUS_PULSES: u32 = 64_000;
-const _: () = assert!(MAX_AUTOFOCUS_PULSES <= u16::MAX as u32);
+/// Corrections use a signed pulse delta in either direction. The camera
+/// calibration bounds the physical distance before conversion to pulses.
+pub(super) const MAX_AUTOFOCUS_PULSES: u32 = i32::MAX as u32;
 
 /// One reply to the axis request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,10 +142,11 @@ pub(super) fn read(
 }
 
 /// The record for one step. A positive count raises the counter.
-fn move_record(positive: bool, distance: u16) -> Vec<u8> {
+fn move_record(positive: bool, distance: u32) -> Vec<u8> {
     let mut record = vec![0x03, 0xa0, 28, 0];
     record.push(if positive { 2 } else { 0 });
-    record.extend([0; 7]);
+    // Axis 1 distance starts at payload offset 6 (record offset 10).
+    record.extend([0; 5]);
     record.extend(distance.to_be_bytes());
     record.extend([0; 5]);
     record.extend(START_SPEED.to_be_bytes());
@@ -314,7 +312,6 @@ fn execute_step(
     if size > limit {
         return Err("Invalid focus lift axis or step size.".into());
     }
-    let distance = u16::try_from(size).map_err(|_| "Lift distance exceeds one record.")?;
     if size < 2 * u32::from(RAMP_PULSES) {
         return Err("A lift step this small cannot be sent from this computer yet.".into());
     }
@@ -339,7 +336,7 @@ fn execute_step(
         }
     };
     interrupted()?;
-    let transfers = list_transfers([move_record(pulses > 0, distance)]);
+    let transfers = list_transfers([move_record(pulses > 0, size)]);
     controller.stop()?;
     let started = controller.elapsed();
     // Time for the step at full speed, both ramps and a margin.
@@ -546,7 +543,7 @@ mod tests {
         fn send_list(&mut self, transfer: &[u8]) -> Result<(), String> {
             self.log.push(hex(transfer));
             assert!(self.allowed);
-            let pulses = u32::from(u16::from_be_bytes([transfer[18], transfer[19]]));
+            let pulses = u32::from_be_bytes(transfer[16..20].try_into().unwrap());
             if !self.stuck {
                 self.target = if transfer[10] == 2 {
                     self.positions[1] + pulses
@@ -699,7 +696,7 @@ mod tests {
             .iter()
             .filter(|entry| entry.len() == 72)
             .map(|entry| {
-                let pulses = i32::from_str_radix(&entry[36..40], 16).unwrap();
+                let pulses = i32::from_str_radix(&entry[32..40], 16).unwrap();
                 if &entry[20..22] == "02" {
                     pulses
                 } else {
@@ -712,7 +709,16 @@ mod tests {
     #[test]
     fn continuous_focus_uses_one_record_with_the_signed_distance() {
         let watch = FocusGuard::standalone(&"a".repeat(64)).unwrap();
-        for pulses in [-64000, -12800, 6401, 64000] {
+        // 40 mm at 6400 pulses/mm crosses the low word in both directions.
+        for positive in [false, true] {
+            let record = move_record(positive, 256000);
+            assert_eq!(record[4], if positive { 2 } else { 0 });
+            assert_eq!(&record[10..14], &[0, 3, 0xe8, 0]);
+            assert_eq!(&record[14..], &move_record(positive, 640)[14..]);
+        }
+        for pulses in [
+            -633600, -256000, -65536, -12800, 6401, 65535, 65536, 256000, 633600,
+        ] {
             let mut board = Board::new();
             let start = board.positions;
             let reply = autofocus_from(&mut board, 1, pulses, &watch, &|| false, start).unwrap();
@@ -722,14 +728,24 @@ mod tests {
             assert_eq!(&board.log[..2], ["stop", "run"]);
             assert_eq!(board.log[3], "stop");
         }
-        for pulses in [399, 64001, -64001, 65536, i32::MIN] {
+        for pulses in [399, -399, i32::MIN] {
             let mut board = Board::new();
             let start = board.positions;
             assert!(autofocus_from(&mut board, 1, pulses, &watch, &|| false, start).is_err());
             assert!(board.log.is_empty());
         }
+        for (position, pulses) in [(u32::MAX - 100000, 256000), (100000, -256000)] {
+            let mut board = Board::new();
+            board.positions[1] = position;
+            board.target = position;
+            let start = board.positions;
+            let error =
+                autofocus_from(&mut board, 1, pulses, &watch, &|| false, start).unwrap_err();
+            assert!(error.to_string().contains("overflow"));
+            assert!(board.log.is_empty());
+        }
         let mut board = Board::new();
-        assert!(autofocus_from(&mut board, 1, 64000, &watch, &|| false, [0; 2]).is_err());
+        assert!(autofocus_from(&mut board, 1, 256000, &watch, &|| false, [0; 2]).is_err());
         assert!(board.log.is_empty());
     }
 
@@ -741,22 +757,22 @@ mod tests {
         let calls = Cell::new(0);
         let cancel = || {
             calls.set(calls.get() + 1);
-            calls.get() > 60
+            calls.get() > 600
         };
         assert!(matches!(
-            autofocus_from(&mut board, 1, -64000, &watch, &cancel, start),
+            autofocus_from(&mut board, 1, -256000, &watch, &cancel, start),
             Err(MoveError::Cancelled)
         ));
-        assert!((start[1] - 64000..start[1] - 6400).contains(&board.positions[1]));
+        assert!((start[1] - 256000..start[1] - 65536).contains(&board.positions[1]));
         assert_eq!(board.log.last().unwrap(), "stop");
-        for bad in [None, Some(start[1] - 1600), Some(start[1] + 64001)] {
+        for bad in [None, Some(start[1] - 1600), Some(start[1] + 256001)] {
             let mut board = Board::new();
             board.stuck = bad.is_none();
             board.wrong_position = bad;
-            assert!(autofocus_from(&mut board, 1, 64000, &watch, &|| false, start).is_err());
+            assert!(autofocus_from(&mut board, 1, 256000, &watch, &|| false, start).is_err());
             assert!(board.clock <= Duration::from_secs(2));
             assert_eq!(board.log.last().unwrap(), "stop");
-            assert_eq!(steps(&board), [64000]);
+            assert_eq!(steps(&board), [256000]);
         }
     }
 

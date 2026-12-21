@@ -781,22 +781,32 @@ impl<'a> Run<'a> {
 // five fresh combined frames. Calibration always captures independent pairs.
 type PilotBackground = ([u32; 2], u32, Instant, u8, image::RgbImage);
 
-/// Keep the physical cap independent of lift pitch. Only a factory target
-/// paired with this controller's height table uses the longer record.
-fn max_lift_step_mm(half_mm: i32, factory: bool) -> f64 {
-    let (limit, mm) = if factory {
-        (MAX_AUTOFOCUS_PULSES, 10.)
-    } else {
-        (LARGEST_LIFT_STEP, 2.)
+/// Only a verified factory target can use the entire calibrated span.
+/// A saved reference retains the smaller per-step feedback limit.
+fn max_lift_step_mm(half_mm: i32, factory_range: Option<[f64; 2]>) -> Result<f64, String> {
+    let pitch = 2. * f64::from(half_mm.unsigned_abs());
+    let limit = match factory_range {
+        Some([lo, hi]) => hi - lo,
+        None => (f64::from(LARGEST_LIFT_STEP) / pitch).min(2.),
     };
-    (f64::from(limit) / (2. * f64::from(half_mm.unsigned_abs()))).min(mm)
+    if pitch == 0.
+        || !limit.is_finite()
+        || limit <= 0.
+        || limit * pitch > f64::from(MAX_AUTOFOCUS_PULSES)
+    {
+        return Err("Invalid calibrated focus travel.".into());
+    }
+    Ok(limit)
 }
 
-fn lift_pulses(half_mm: i32, delta_mm: f64, factory: bool) -> Result<i32, String> {
-    if !delta_mm.is_finite() || delta_mm.abs() > max_lift_step_mm(half_mm, factory) {
+fn lift_pulses(half_mm: i32, delta_mm: f64, limit_mm: f64) -> Result<i32, String> {
+    let pulses = (delta_mm * 2. * f64::from(half_mm)).round();
+    if !(0. ..=limit_mm).contains(&delta_mm.abs())
+        || !(0. ..=f64::from(MAX_AUTOFOCUS_PULSES)).contains(&pulses.abs())
+    {
         return Err("The focus correction is outside the lift's supported step range.".into());
     }
-    let pulses = (delta_mm * 2. * f64::from(half_mm)).round() as i32;
+    let pulses = pulses as i32;
     if pulses.unsigned_abs() < SMALLEST_LIFT_MOVE {
         return Err(
             "The correction is smaller than this lift can move. Finish focusing manually.".into(),
@@ -1335,9 +1345,18 @@ pub fn autofocus_bsl(
         crate::ops::bsl_setup::height_table_path(setup.profile.id).ok(),
         live.as_ref(),
     )?;
-    if matches!(plan.origin, PlanOrigin::Imported(_)) {
+    let factory_range = if matches!(plan.origin, PlanOrigin::Imported(_)) {
         require_factory_camera(ctx, &setup.profile)?;
-    }
+        Some(
+            bsl_height::inspect_text(&plan.table, None)
+                .map_err(ServiceError::invalid_input)?
+                .table_height_range_mm,
+        )
+    } else {
+        None
+    };
+    let max_step_mm =
+        max_lift_step_mm(setup.half_mm, factory_range).map_err(ServiceError::invalid_input)?;
     let run = Run::claim(ctx, &setup, Some(&plan), generation, epoch)?;
     let FocusPlan {
         table,
@@ -1374,7 +1393,7 @@ pub fn autofocus_bsl(
         } else {
             -delta
         };
-        let pulses = lift_pulses(setup.half_mm, signed, saved.is_none())?;
+        let pulses = lift_pulses(setup.half_mm, signed, max_step_mm)?;
         trace.add(json!({"event":"request","ms":started.elapsed().as_millis(),
             "delta_mm":delta,"pulses":pulses}));
         let confirmed =
@@ -1394,7 +1413,6 @@ pub fn autofocus_bsl(
         ]));
         Ok(())
     };
-    let max_step_mm = max_lift_step_mm(setup.half_mm, saved.is_none());
     let outcome = if paired {
         use bsl_height::difference::Reading;
         let mut background = None;
@@ -2185,21 +2203,26 @@ mod tests {
 
     #[test]
     fn focus_steps_follow_signed_pitch_and_driver_limits() {
-        assert_eq!(lift_pulses(-2400, 0.5, false), Ok(-2400));
-        assert_eq!(lift_pulses(2400, -0.2, false), Ok(-960));
-        assert_eq!(max_lift_step_mm(-3200, false), 1.);
-        assert_eq!(max_lift_step_mm(6400, false), 0.5);
-        assert_eq!(max_lift_step_mm(-1200, false), 2.);
-        assert!(lift_pulses(400, 0.2, false).is_err());
-        assert!(lift_pulses(-6400, 1., false).is_err());
-        assert_eq!(max_lift_step_mm(-3200, true), 10.);
-        assert_eq!(max_lift_step_mm(6400, true), 5.);
-        assert_eq!(max_lift_step_mm(-1200, true), 10.);
-        assert_eq!(lift_pulses(-3200, 10., true), Ok(-64000));
-        assert_eq!(lift_pulses(-3200, -2., true), Ok(12800));
-        assert!(lift_pulses(-3200, 10.01, true).is_err());
-        assert!(lift_pulses(6400, 5.01, true).is_err());
-        assert!(lift_pulses(-1200, 11., true).is_err());
+        assert_eq!(max_lift_step_mm(-3200, None).unwrap(), 1.);
+        assert_eq!(max_lift_step_mm(6400, None).unwrap(), 0.5);
+        assert_eq!(max_lift_step_mm(-1200, None).unwrap(), 2.);
+        assert_eq!(lift_pulses(-2400, 0.5, 1.), Ok(-2400));
+        assert_eq!(lift_pulses(2400, -0.2, 1.), Ok(-960));
+        assert!(lift_pulses(400, 0.2, 1.).is_err());
+        assert!(lift_pulses(-6400, 1., 0.5).is_err());
+
+        let range = Some([5., 155.]);
+        for pitch in [-3200, 6400, -1200] {
+            let limit = max_lift_step_mm(pitch, range).unwrap();
+            assert_eq!(limit, 150.);
+            assert_eq!(lift_pulses(pitch, 40., limit), Ok(80 * pitch));
+            assert_eq!(lift_pulses(pitch, -150., limit), Ok(-300 * pitch));
+            assert!(lift_pulses(pitch, 150.01, limit).is_err());
+            assert!(lift_pulses(pitch, f64::NAN, limit).is_err());
+        }
+        assert!(max_lift_step_mm(0, range).is_err());
+        assert!(max_lift_step_mm(3200, Some([3., 1.])).is_err());
+        assert!(max_lift_step_mm(3200, Some([0., 1e9])).is_err());
     }
 
     fn retry_context() -> (ServiceContext, MachineProfile) {

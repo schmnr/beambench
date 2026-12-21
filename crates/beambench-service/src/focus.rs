@@ -119,6 +119,13 @@ pub(crate) fn converge_mode(
         error = check;
     }
     let initial = error;
+    // Camera height and physical travel can differ by a few percent over
+    // a long stroke. Bound the total extra travel, even on a reversal.
+    let allowance = if feedback == Feedback::FactoryBlue {
+        (initial.abs() * 0.05).max(1.)
+    } else {
+        1.
+    };
     let mut travel = 0.;
     let mut moves = 0;
     let mut response: f64 = 1.;
@@ -148,10 +155,10 @@ pub(crate) fn converge_mode(
             return Err("The focus reading changed during final verification.".into());
         }
         // A verified factory target uses the signed camera error directly.
-        // Never amplify a correction. Remeasure after each limited record
-        // and revert to short steps on a reversal or unusual response.
+        // A confirmed residual may use the measured response once. Fall
+        // back to fine steps after that or if the response is unusual.
         let limit = if feedback == Feedback::FactoryBlue {
-            if initial.signum() != error.signum() || response > 1.35 {
+            if (moves > 1 && travel >= initial.abs()) || response > 1.35 {
                 max_step_mm.min(0.5)
             } else {
                 max_step_mm
@@ -183,7 +190,7 @@ pub(crate) fn converge_mode(
             1
         };
         let delta = step * count as f64;
-        if travel + delta.abs() > initial.abs() + 1.0 || moves + count > 150 {
+        if travel + delta.abs() > initial.abs() + allowance || moves + count > 150 {
             return Err("The lift did not converge within the measured focus correction.".into());
         }
         for _ in 0..count {
@@ -225,6 +232,19 @@ pub(crate) fn converge_mode(
                 }
                 // A pair of out-of-band samples must never count as a final median.
                 next = if a.abs() > b.abs() { a } else { b };
+            }
+            // Before moving again, require agreement at the new counter.
+            // In-tolerance readings already went through the five-frame check.
+            if feedback == Feedback::FactoryBlue && next.abs() > tolerance_mm {
+                let check = read_error()?;
+                if !valid(check)
+                    || (check - next).abs() > tolerance_mm.min(0.15)
+                    || check.abs() <= tolerance_mm
+                    || check.signum() != next.signum()
+                {
+                    return Err("The focus readings disagree after moving the lift.".into());
+                }
+                next = check;
             }
             response = ((initial - next) / signed_travel).clamp(1., 1.8);
             error = next;
