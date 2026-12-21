@@ -131,6 +131,7 @@ interface CameraStoreState {
   endLingeringMeasuredArea: () => void;
   refreshDevices: () => Promise<void>;
   selectCamera: (cameraId: string | null) => Promise<void>;
+  setNetworkCameraUrl: (url: string | null) => Promise<boolean>;
   syncActiveProfileCamera: (nextCameraId?: string | null) => Promise<void>;
   refreshOverlayState: () => Promise<void>;
   setOverlayVisible: (visible: boolean) => void;
@@ -351,6 +352,22 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       const msg = String(e);
       set({ error: msg });
       notifyError(msg);
+    }
+  },
+
+  setNetworkCameraUrl: async (url) => {
+    try {
+      await cameraService.setNetworkCameraUrl(url, true);
+      await get().refreshDevices();
+      await get().refreshCalibration();
+      await get().refreshAlignment();
+      syncActiveProfileFromBackend();
+      return true;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      set({ error: msg });
+      notifyError(msg);
+      return false;
     }
   },
 

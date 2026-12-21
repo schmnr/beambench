@@ -165,6 +165,7 @@ fn portable_profile(mut profile: MachineProfile) -> MachineProfile {
     profile.home_on_connect = false;
     profile.selected_camera_id = None;
     profile.selected_camera_name = None;
+    profile.network_camera_url = None;
     profile.camera_calibration = None;
     profile.camera_alignment = None;
     profile.camera_configs.clear();
@@ -4369,6 +4370,8 @@ pub fn save_profile(
         connection_preference: input.connection_preference,
         selected_camera_id: input.selected_camera_id,
         selected_camera_name: input.selected_camera_name,
+        // Network camera URL is managed through camera settings and kept across profile saves below.
+        network_camera_url: None,
         camera_calibration: input.camera_calibration,
         camera_alignment: input.camera_alignment,
         camera_configs: BTreeMap::new(),
@@ -4441,6 +4444,7 @@ pub fn save_profile(
         .find(|p| p.id == profile.id)
     {
         profile.galvo = existing.galvo.take();
+        profile.network_camera_url = existing.network_camera_url.clone();
         let mut camera_configs = existing.camera_configs.clone();
         if profile.selected_camera_id == existing.selected_camera_id {
             if profile.selected_camera_name.is_none() {

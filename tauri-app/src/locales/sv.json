@@ -4113,7 +4113,14 @@
         "save_alignment": "Spara justering",
         "discard_preview": "Släng förhandsgranskning",
         "disconnected_option": "{name} (Frånkopplad)",
-        "saved_camera_fallback": "Sparad kamera"
+        "saved_camera_fallback": "Sparad kamera",
+        "network_camera": "Nätverkskamera",
+        "network_url": "Kamera-URL",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Testa anslutning",
+        "network_use": "Använd kamera",
+        "network_remove": "Ta bort kamera",
+        "network_test_ok": "Ansluten ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G-kod...",

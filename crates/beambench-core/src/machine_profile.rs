@@ -175,6 +175,9 @@ pub struct MachineProfile {
     pub selected_camera_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selected_camera_name: Option<String>,
+    /// Optional HTTP/HTTPS JPEG, PNG, or MJPEG network camera URL for this profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_camera_url: Option<String>,
     #[serde(default)]
     pub camera_calibration: Option<CameraCalibration>,
     #[serde(default)]
@@ -316,6 +319,7 @@ impl Default for MachineProfile {
             connection_preference: None,
             selected_camera_id: None,
             selected_camera_name: None,
+            network_camera_url: None,
             camera_calibration: None,
             camera_alignment: None,
             camera_configs: BTreeMap::new(),

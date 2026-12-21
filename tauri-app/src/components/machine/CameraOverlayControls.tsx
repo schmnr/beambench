@@ -21,6 +21,7 @@ import {
 
 interface CameraCaptureActionsProps {
   selector?: ReactNode;
+  networkAction?: ReactNode;
   liveView?: ReactNode;
   controlsEnabled: boolean;
   onRescan: () => void;
@@ -44,6 +45,7 @@ export function CameraCaptureActions({
   onRescan,
   onCapture,
   selector,
+  networkAction,
   liveView,
   showRescan = true,
 }: CameraCaptureActionsProps) {
@@ -62,6 +64,7 @@ export function CameraCaptureActions({
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         {selector && <div className="min-w-0 flex-1">{selector}</div>}
         {showRescan && <RescanCamerasButton onRescan={onRescan} />}
+        {networkAction}
         {liveView}
         <ToolButton
           label={t('panels.machine.camera.capture_new_image')}

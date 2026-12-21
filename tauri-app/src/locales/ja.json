@@ -4113,7 +4113,14 @@
         "save_alignment": "位置合わせの保存",
         "discard_preview": "プレビューを破棄",
         "disconnected_option": "{name}（未接続）",
-        "saved_camera_fallback": "保存済みカメラ"
+        "saved_camera_fallback": "保存済みカメラ",
+        "network_camera": "ネットワークカメラ",
+        "network_url": "カメラURL",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "接続をテスト",
+        "network_use": "カメラを使用",
+        "network_remove": "カメラを削除",
+        "network_test_ok": "接続済み ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "Gコード...",

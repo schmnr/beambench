@@ -4113,7 +4113,14 @@
         "save_alignment": "Shrani poravnavo",
         "discard_preview": "Zavrzi predogled",
         "disconnected_option": "{name} (Odklopljena)",
-        "saved_camera_fallback": "Shranjena kamera"
+        "saved_camera_fallback": "Shranjena kamera",
+        "network_camera": "Omrežna kamera",
+        "network_url": "URL kamere",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Preveri povezavo",
+        "network_use": "Uporabi kamero",
+        "network_remove": "Odstrani kamero",
+        "network_test_ok": "Povezano ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G-koda...",

@@ -4113,7 +4113,14 @@
         "save_alignment": "Uložit zarovnání",
         "discard_preview": "Zahodit náhled",
         "disconnected_option": "{name} (Odpojeno)",
-        "saved_camera_fallback": "Uložená kamera"
+        "saved_camera_fallback": "Uložená kamera",
+        "network_camera": "Síťová kamera",
+        "network_url": "URL kamery",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Otestovat připojení",
+        "network_use": "Použít kameru",
+        "network_remove": "Odebrat kameru",
+        "network_test_ok": "Připojeno ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G-kód...",

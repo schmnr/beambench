@@ -4113,7 +4113,14 @@
         "save_alignment": "保存對齊方式",
         "discard_preview": "放棄預覽",
         "disconnected_option": "{name}（已中斷連線）",
-        "saved_camera_fallback": "已儲存的相機"
+        "saved_camera_fallback": "已儲存的相機",
+        "network_camera": "網路攝影機",
+        "network_url": "攝影機 URL",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "測試連線",
+        "network_use": "使用攝影機",
+        "network_remove": "移除攝影機",
+        "network_test_ok": "已連線 ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G代碼...",

@@ -1,6 +1,12 @@
 import type { Project } from './project';
 
-export type CameraBackendKind = 'mock_snapshot' | 'native';
+export type CameraBackendKind = 'mock_snapshot' | 'native' | 'network_http';
+
+export interface NetworkCameraProbeResult {
+  width_px: number;
+  height_px: number;
+  media_type: string;
+}
 
 export interface CameraDeviceInfo {
   camera_id: string;

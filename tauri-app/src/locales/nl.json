@@ -4113,7 +4113,14 @@
         "save_alignment": "Uitlijning opslaan",
         "discard_preview": "Voorbeeld weggooien",
         "disconnected_option": "{name} (Niet verbonden)",
-        "saved_camera_fallback": "Opgeslagen camera"
+        "saved_camera_fallback": "Opgeslagen camera",
+        "network_camera": "Netwerkcamera",
+        "network_url": "Camera-URL",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Verbinding testen",
+        "network_use": "Camera gebruiken",
+        "network_remove": "Camera verwijderen",
+        "network_test_ok": "Verbonden ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G-code...",

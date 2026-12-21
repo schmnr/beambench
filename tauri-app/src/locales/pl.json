@@ -4113,7 +4113,14 @@
         "save_alignment": "Zapisz wyrównanie",
         "discard_preview": "Odrzuć podgląd",
         "disconnected_option": "{name} (Odłączona)",
-        "saved_camera_fallback": "Zapisana kamera"
+        "saved_camera_fallback": "Zapisana kamera",
+        "network_camera": "Kamera sieciowa",
+        "network_url": "URL kamery",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Testuj połączenie",
+        "network_use": "Użyj kamery",
+        "network_remove": "Usuń kamerę",
+        "network_test_ok": "Połączono ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "Kod G...",

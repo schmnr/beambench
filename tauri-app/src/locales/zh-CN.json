@@ -4113,7 +4113,14 @@
         "save_alignment": "保存对齐方式",
         "discard_preview": "放弃预览",
         "disconnected_option": "{name}（已断开）",
-        "saved_camera_fallback": "已保存的相机"
+        "saved_camera_fallback": "已保存的相机",
+        "network_camera": "网络摄像头",
+        "network_url": "摄像头 URL",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "测试连接",
+        "network_use": "使用摄像头",
+        "network_remove": "移除摄像头",
+        "network_test_ok": "已连接 ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G代码...",

@@ -5,6 +5,14 @@ use serde::{Deserialize, Serialize};
 pub enum CameraBackendKind {
     MockSnapshot,
     Native,
+    NetworkHttp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetworkCameraProbeResult {
+    pub width_px: u32,
+    pub height_px: u32,
+    pub media_type: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

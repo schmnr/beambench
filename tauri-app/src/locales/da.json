@@ -4113,7 +4113,14 @@
         "save_alignment": "Gem justering",
         "discard_preview": "Kasser forhåndsvisning",
         "disconnected_option": "{name} (Afbrudt)",
-        "saved_camera_fallback": "Gemt kamera"
+        "saved_camera_fallback": "Gemt kamera",
+        "network_camera": "Netværkskamera",
+        "network_url": "Kamera-URL",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Test forbindelse",
+        "network_use": "Brug kamera",
+        "network_remove": "Fjern kamera",
+        "network_test_ok": "Forbundet ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G-kode...",

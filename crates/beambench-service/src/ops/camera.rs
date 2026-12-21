@@ -1,10 +1,11 @@
 use beambench_camera as camera_backend;
 use beambench_common::{
     AlignmentPointSet, CalibrationPointSet, CalibrationSolveResult, CameraAgentState,
-    CameraAlignment, CameraAlignmentSource, CameraArtifactInfo, CameraCalibration,
-    CameraDeviceInfo, CameraFrameHandle, CameraOverlayDisplayState, CameraOverlayRenderOptions,
-    CameraOverlayRenderResult, CameraOverlayRenderView, CameraOverlayRuntimeState,
-    CameraOverlayState, CameraOverlayStatus, SimilarityTransform,
+    CameraAlignment, CameraAlignmentSource, CameraArtifactInfo, CameraBackendKind,
+    CameraCalibration, CameraDeviceInfo, CameraFrameHandle, CameraOverlayDisplayState,
+    CameraOverlayRenderOptions, CameraOverlayRenderResult, CameraOverlayRenderView,
+    CameraOverlayRuntimeState, CameraOverlayState, CameraOverlayStatus, NetworkCameraProbeResult,
+    SimilarityTransform,
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -131,13 +132,23 @@ fn lock_err(name: &str, e: impl std::fmt::Display) -> ServiceError {
 }
 
 pub(crate) fn current_devices(ctx: &ServiceContext) -> ServiceResult<Vec<CameraDeviceInfo>> {
-    let override_guard = ctx
-        .camera_devices_override
-        .lock()
-        .map_err(|e| lock_err("camera_devices_override", e))?;
-    Ok(override_guard
-        .clone()
-        .unwrap_or_else(camera_backend::list_cameras))
+    let mut devices = {
+        let override_guard = ctx
+            .camera_devices_override
+            .lock()
+            .map_err(|e| lock_err("camera_devices_override", e))?;
+        override_guard
+            .clone()
+            .unwrap_or_else(camera_backend::list_cameras)
+    };
+    if let Ok(profile) = active_profile(ctx)
+        && let Some(url) = profile.network_camera_url.as_deref()
+        && let Ok(net_device) = camera_backend::network_camera_device_info(url)
+        && !devices.iter().any(|d| d.camera_id == net_device.camera_id)
+    {
+        devices.push(net_device);
+    }
+    Ok(devices)
 }
 
 pub(crate) fn ensure_device(
@@ -1283,6 +1294,97 @@ pub fn select_camera(
     Ok(selected)
 }
 
+pub fn set_network_camera_url(
+    ctx: &ServiceContext,
+    url: Option<String>,
+    select: bool,
+) -> ServiceResult<Option<CameraDeviceInfo>> {
+    let trimmed = url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+
+    let Some(raw_url) = trimmed else {
+        let previous = active_profile(ctx)?;
+        let was_network_selected = previous
+            .selected_camera_id
+            .as_deref()
+            .is_some_and(|id| id.starts_with(camera_backend::NETWORK_CAMERA_PREFIX));
+        let profile = update_active_profile(ctx, |profile| {
+            profile.network_camera_url = None;
+            if let Some(old_id) = profile.selected_camera_id.clone()
+                && old_id.starts_with(camera_backend::NETWORK_CAMERA_PREFIX)
+            {
+                if profile.camera_calibration.is_some() || profile.camera_alignment.is_some() {
+                    let old_name = profile.selected_camera_name.clone();
+                    let old_cal = profile.camera_calibration.clone();
+                    let old_align = profile.camera_alignment.clone();
+                    sync_camera_config_entry(profile, &old_id, old_name, old_cal, old_align);
+                }
+                profile.selected_camera_id = None;
+                profile.selected_camera_name = None;
+                profile.camera_calibration = None;
+                profile.camera_alignment = None;
+            }
+            Ok(())
+        })?;
+        if was_network_selected {
+            clear_cached_camera_state_for_profile(ctx, profile.id)?;
+        }
+        let devices = current_devices(ctx)?;
+        ctx.emit_event(
+            "camera.devices.updated",
+            json!({
+                "count": devices.len(),
+                "devices": devices,
+                "selected_camera_id": profile.selected_camera_id,
+            }),
+        );
+        return Ok(None);
+    };
+
+    let validated = camera_backend::validate_network_camera_url(raw_url)
+        .map_err(ServiceError::invalid_input)?;
+    let device = camera_backend::network_camera_device_info(&validated)
+        .map_err(ServiceError::invalid_input)?;
+    let previous = active_profile(ctx)?;
+    let previous_was_network = previous
+        .selected_camera_id
+        .as_deref()
+        .is_some_and(|id| id.starts_with(camera_backend::NETWORK_CAMERA_PREFIX));
+    let mut profile = update_active_profile(ctx, |profile| {
+        profile.network_camera_url = Some(validated.clone());
+        Ok(())
+    })?;
+    if select || previous_was_network {
+        profile = set_selected_camera_id(ctx, device.camera_id.clone())?;
+    }
+    let devices = current_devices(ctx)?;
+    ctx.emit_event(
+        "camera.devices.updated",
+        json!({
+            "count": devices.len(),
+            "devices": devices,
+            "selected_camera_id": profile.selected_camera_id,
+        }),
+    );
+    Ok(Some(device))
+}
+
+pub fn test_network_camera_url(url: String) -> ServiceResult<NetworkCameraProbeResult> {
+    let validated =
+        camera_backend::validate_network_camera_url(&url).map_err(ServiceError::invalid_input)?;
+    let frame = camera_backend::fetch_network_frame(&validated).map_err(|error| {
+        tracing::warn!(%error, "Network camera test failed");
+        ServiceError::machine(error)
+    })?;
+    Ok(NetworkCameraProbeResult {
+        width_px: frame.width_px,
+        height_px: frame.height_px,
+        media_type: frame.media_type.to_string(),
+    })
+}
+
 pub fn get_camera_calibration(
     ctx: &ServiceContext,
     camera_id: Option<String>,
@@ -1725,12 +1827,21 @@ pub fn capture_camera_frame(
         profile.camera_calibration.as_ref(),
     )
     .filter(|&(w, h)| w > 0 && h > 0);
-    let frame =
+    let frame = if device.backend_kind == CameraBackendKind::NetworkHttp {
+        let url = profile.network_camera_url.as_deref().ok_or_else(|| {
+            ServiceError::invalid_state("No network camera URL configured on the active profile")
+        })?;
+        camera_backend::capture_network_frame(url).map_err(|error| {
+            tracing::warn!(%error, "Network camera capture failed");
+            ServiceError::machine(error)
+        })?
+    } else {
         camera_backend::capture_frame_for_device_with_resolution(&device, preferred_resolution)
             .map_err(|error| {
                 tracing::warn!(%error, "Camera capture failed");
                 ServiceError::machine(error)
-            })?;
+            })?
+    };
     store_frame_for_profile(ctx, profile.id, frame.clone())?;
     apply_capture_overlay_defaults(ctx, &profile, &frame)?;
     ctx.emit_event(
@@ -3834,5 +3945,91 @@ mod tests {
                 .camera_configs
                 .contains_key(&factory.camera_id)
         );
+    }
+
+    #[test]
+    fn network_camera_url_lifecycle_capture_alignment_and_removal() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let png = test_png(640, 480);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server_png = png.clone();
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    let mut req = [0u8; 1024];
+                    let _ = stream.read(&mut req);
+                    let header = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        server_png.len()
+                    );
+                    let _ = stream.write_all(header.as_bytes());
+                    let _ = stream.write_all(&server_png);
+                }
+            }
+        });
+
+        let ctx = ctx_with_active_profile();
+        let url = format!("http://127.0.0.1:{port}/snapshot.png");
+
+        // 1. Test endpoint without mutating profile.
+        let probe = test_network_camera_url(url.clone()).unwrap();
+        assert_eq!((probe.width_px, probe.height_px), (640, 480));
+        assert_eq!(probe.media_type, "image/png");
+        assert!(active_profile(&ctx).unwrap().network_camera_url.is_none());
+
+        // 2. Reject invalid scheme cleanly.
+        let bad = set_network_camera_url(&ctx, Some("file:///etc/passwd".into()), true);
+        assert!(bad.is_err());
+
+        // 3. Configure and select network camera URL.
+        let device = set_network_camera_url(&ctx, Some(url.clone()), true)
+            .unwrap()
+            .expect("device returned");
+        assert_eq!(device.backend_kind, CameraBackendKind::NetworkHttp);
+        assert!(
+            device
+                .camera_id
+                .starts_with(camera_backend::NETWORK_CAMERA_PREFIX)
+        );
+
+        let devices = list_devices(&ctx).unwrap();
+        assert!(devices.iter().any(|d| d.camera_id == device.camera_id));
+        assert_eq!(
+            active_profile(&ctx).unwrap().selected_camera_id.as_deref(),
+            Some(device.camera_id.as_str())
+        );
+
+        // 4. Capture a frame via the normal capture pipeline and save alignment.
+        let frame = capture_camera_frame(&ctx, None).unwrap();
+        assert_eq!((frame.width_px, frame.height_px), (640, 480));
+        assert_eq!(frame.media_type, "image/png");
+        let saved_alignment = save_camera_alignment(&ctx, None, test_alignment()).unwrap();
+        assert_eq!(saved_alignment.image_width_px, Some(640));
+
+        // 5. Switch to another camera and back; alignment is preserved.
+        select_camera(&ctx, Some("cam-a".into())).unwrap();
+        assert!(active_profile(&ctx).unwrap().camera_alignment.is_none());
+        select_camera(&ctx, Some(device.camera_id.clone())).unwrap();
+        assert!(active_profile(&ctx).unwrap().camera_alignment.is_some());
+
+        // 6. Removing network camera URL clears it, archives alignment, and deselects.
+        let removed = set_network_camera_url(&ctx, None, true).unwrap();
+        assert!(removed.is_none());
+        let profile = active_profile(&ctx).unwrap();
+        assert!(profile.network_camera_url.is_none());
+        assert!(profile.selected_camera_id.is_none());
+        assert!(profile.camera_configs.contains_key(&device.camera_id));
+        assert!(
+            !list_devices(&ctx)
+                .unwrap()
+                .iter()
+                .any(|d| d.camera_id == device.camera_id)
+        );
+
+        let _ = std::fs::remove_file(&frame.file_path);
+        server.join().unwrap();
     }
 }

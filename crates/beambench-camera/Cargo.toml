@@ -9,6 +9,7 @@ repository.workspace = true
 beambench-common = { path = "../beambench-common" }
 chrono = { workspace = true }
 image = { workspace = true }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }

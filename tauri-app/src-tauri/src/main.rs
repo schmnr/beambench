@@ -417,6 +417,8 @@ fn main() {
             // Camera
             commands::camera::list_camera_devices,
             commands::camera::select_camera_device,
+            commands::camera::set_network_camera_url,
+            commands::camera::test_network_camera_url,
             commands::camera::get_camera_calibration,
             commands::camera::solve_camera_calibration,
             commands::camera::save_camera_calibration,

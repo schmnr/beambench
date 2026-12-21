@@ -4113,7 +4113,14 @@
         "save_alignment": "Igazítás mentése",
         "discard_preview": "Előnézet elvetése",
         "disconnected_option": "{name} (Leválasztva)",
-        "saved_camera_fallback": "Mentett kamera"
+        "saved_camera_fallback": "Mentett kamera",
+        "network_camera": "Hálózati kamera",
+        "network_url": "Kamera URL-címe",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Kapcsolat tesztelése",
+        "network_use": "Kamera használata",
+        "network_remove": "Kamera eltávolítása",
+        "network_test_ok": "Csatlakozva ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G-kód...",

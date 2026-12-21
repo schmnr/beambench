@@ -16,7 +16,12 @@ import {
 import { usePanelHost } from '../../panels';
 import { EmptyState } from '../shared/EmptyState';
 import { Select } from '../shared/Select';
-import { CameraOff } from '../../icons';
+import { Button } from '../shared/Button';
+import { TextInput } from '../shared/TextInput';
+import { ToolButton } from '../shared/ToolButton';
+import { CameraOff, Link2 } from '../../icons';
+import { cameraService } from '../../services/cameraService';
+import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 
 /**
  * Camera panel content — extracted from CameraWindow for use inside
@@ -40,12 +45,17 @@ export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
   const loading = useCameraStore((s) => s.loading || !!s.focusRun);
   const refreshDevices = useCameraStore((s) => s.refreshDevices);
   const selectCamera = useCameraStore((s) => s.selectCamera);
+  const setNetworkCameraUrl = useCameraStore((s) => s.setNetworkCameraUrl);
   const refreshOverlayState = useCameraStore((s) => s.refreshOverlayState);
   const captureFrame = useCameraStore((s) => s.captureFrame);
   const refreshCalibration = useCameraStore((s) => s.refreshCalibration);
   const refreshAlignment = useCameraStore((s) => s.refreshAlignment);
 
   const [showAlignmentDialog, setShowAlignmentDialog] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
+  const [networkUrlDraft, setNetworkUrlDraft] = useState('');
+  const [networkBusy, setNetworkBusy] = useState(false);
+  const [networkNotice, setNetworkNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
   // Refresh devices, overlay state, calibration and alignment on mount
   useEffect(() => {
@@ -58,6 +68,66 @@ export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeProfile = profiles.find((profile) => profile.id === activeProfileId) ?? null;
+  const savedNetworkUrl = activeProfile?.network_camera_url ?? '';
+  useEffect(() => {
+    setNetworkUrlDraft(savedNetworkUrl);
+    setNetworkNotice(null);
+  }, [activeProfileId, savedNetworkUrl]);
+
+  const handleTestNetworkUrl = async () => {
+    const trimmed = networkUrlDraft.trim();
+    if (!trimmed || networkBusy) return;
+    setNetworkBusy(true);
+    setNetworkNotice(null);
+    try {
+      const result = await cameraService.testNetworkCameraUrl(trimmed);
+      setNetworkNotice({
+        tone: 'ok',
+        text: t('panels.machine.camera.network_test_ok', {
+          width: result.width_px,
+          height: result.height_px,
+        }),
+      });
+    } catch (error) {
+      setNetworkNotice({
+        tone: 'error',
+        text: localizeBackendMessage(backendErrorMessage(error)),
+      });
+    } finally {
+      setNetworkBusy(false);
+    }
+  };
+
+  const handleSaveNetworkUrl = async () => {
+    const trimmed = networkUrlDraft.trim();
+    if (!trimmed || networkBusy) return;
+    setNetworkBusy(true);
+    setNetworkNotice(null);
+    try {
+      const saved = await setNetworkCameraUrl(trimmed);
+      if (saved) {
+        setNetworkOpen(false);
+      }
+    } finally {
+      setNetworkBusy(false);
+    }
+  };
+
+  const handleRemoveNetworkUrl = async () => {
+    if (networkBusy) return;
+    setNetworkBusy(true);
+    setNetworkNotice(null);
+    try {
+      const cleared = await setNetworkCameraUrl(null);
+      if (cleared) {
+        setNetworkUrlDraft('');
+        setNetworkOpen(false);
+      }
+    } finally {
+      setNetworkBusy(false);
+    }
+  };
+
   const selectedDevice = devices.find((device) => device.camera_id === selectedCameraId);
   const hasActiveProfile = activeProfileId !== null;
   const cameraControlsEnabled = hasActiveProfile && !!selectedCameraId;
@@ -121,8 +191,76 @@ export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
               disabled={!hasActiveProfile || loading}
             />
           }
+          networkAction={
+            <ToolButton
+              label={t('panels.machine.camera.network_camera')}
+              icon={<Link2 size={16} aria-hidden />}
+              tone={networkOpen || Boolean(savedNetworkUrl) ? 'tint' : undefined}
+              disabled={!hasActiveProfile || loading}
+              onClick={() => {
+                setNetworkNotice(null);
+                setNetworkOpen((open) => !open);
+              }}
+            />
+          }
           liveView={live.button}
         />
+        {networkOpen && hasActiveProfile && (
+          <div className="space-y-2 rounded-bb-control border border-bb-border bg-bb-surface-2/60 p-2">
+            <TextInput
+              stacked
+              type="url"
+              autoComplete="off"
+              label={t('panels.machine.camera.network_url')}
+              placeholder={t('panels.machine.camera.network_url_placeholder')}
+              value={networkUrlDraft}
+              onChange={(value) => {
+                setNetworkUrlDraft(value);
+                setNetworkNotice(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && networkUrlDraft.trim() && !networkBusy) {
+                  event.preventDefault();
+                  void handleSaveNetworkUrl();
+                }
+              }}
+              disabled={networkBusy}
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                disabled={!networkUrlDraft.trim() || networkBusy}
+                busy={networkBusy}
+                onClick={() => void handleTestNetworkUrl()}
+              >
+                {t('panels.machine.camera.network_test')}
+              </Button>
+              <Button
+                tone="primary"
+                disabled={!networkUrlDraft.trim() || networkBusy}
+                onClick={() => void handleSaveNetworkUrl()}
+              >
+                {t('panels.machine.camera.network_use')}
+              </Button>
+              {savedNetworkUrl && (
+                <Button
+                  tone="quiet"
+                  disabled={networkBusy}
+                  onClick={() => void handleRemoveNetworkUrl()}
+                >
+                  {t('panels.machine.camera.network_remove')}
+                </Button>
+              )}
+            </div>
+            {networkNotice && (
+              <p
+                role={networkNotice.tone === 'error' ? 'alert' : 'status'}
+                className={networkNotice.tone === 'error' ? 'text-hint text-bb-warning-fg' : 'text-hint text-bb-text-soft'}
+              >
+                {networkNotice.text}
+              </p>
+            )}
+          </div>
+        )}
         {live.error && <p role="alert" className="text-hint text-bb-warning-fg">{live.error}</p>}
         {!hasActiveProfile ? (
           <div className="text-hint text-bb-text-muted">{t('panels.machine.camera.select_profile_for_camera')}</div>

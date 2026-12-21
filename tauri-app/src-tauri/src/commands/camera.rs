@@ -3,7 +3,7 @@ use std::sync::Arc;
 use beambench_common::{
     AlignmentPointSet, CalibrationPointSet, CalibrationSolveResult, CameraAgentState,
     CameraAlignment, CameraCalibration, CameraDeviceInfo, CameraFrameHandle, CameraOverlayState,
-    SimilarityTransform,
+    NetworkCameraProbeResult, SimilarityTransform,
 };
 use beambench_service::ServiceContext;
 use beambench_service::ops::camera;
@@ -22,6 +22,24 @@ pub fn select_camera_device(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<Option<String>, String> {
     camera::select_camera(&svc, camera_id).map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn set_network_camera_url(
+    url: Option<String>,
+    select: Option<bool>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Option<CameraDeviceInfo>, String> {
+    camera::set_network_camera_url(&svc, url, select.unwrap_or(true)).map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn test_network_camera_url(url: String) -> Result<NetworkCameraProbeResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        camera::test_network_camera_url(url).map_err(String::from)
+    })
+    .await
+    .map_err(|error| format!("Network camera test task failed: {error}"))?
 }
 
 #[tauri::command]

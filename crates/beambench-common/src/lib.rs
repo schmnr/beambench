@@ -29,7 +29,8 @@ pub use camera::{
     CameraArtifactInfo, CameraBackendKind, CameraCalibration, CameraDeviceInfo, CameraFrameHandle,
     CameraImageWarp, CameraOverlayDisplayState, CameraOverlayRenderOptions,
     CameraOverlayRenderResult, CameraOverlayRenderView, CameraOverlayRuntimeState,
-    CameraOverlayState, CameraOverlayStatus, PinholeLens, SimilarityTransform,
+    CameraOverlayState, CameraOverlayStatus, NetworkCameraProbeResult, PinholeLens,
+    SimilarityTransform,
 };
 pub use color::ColorTag;
 pub use console::{ConsoleDirection, ConsoleEntry};

@@ -4113,7 +4113,14 @@
         "save_alignment": "Enregistrer l'alignement",
         "discard_preview": "Supprimer l'aperçu",
         "disconnected_option": "{name} (Déconnectée)",
-        "saved_camera_fallback": "Caméra enregistrée"
+        "saved_camera_fallback": "Caméra enregistrée",
+        "network_camera": "Caméra réseau",
+        "network_url": "URL de la caméra",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Tester la connexion",
+        "network_use": "Utiliser la caméra",
+        "network_remove": "Retirer la caméra",
+        "network_test_ok": "Connectée ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "Code G...",

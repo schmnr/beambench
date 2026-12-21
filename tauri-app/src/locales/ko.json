@@ -4113,7 +4113,14 @@
         "save_alignment": "정렬 저장",
         "discard_preview": "미리보기 취소",
         "disconnected_option": "{name} (연결 끊김)",
-        "saved_camera_fallback": "저장된 카메라"
+        "saved_camera_fallback": "저장된 카메라",
+        "network_camera": "네트워크 카메라",
+        "network_url": "카메라 URL",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "연결 테스트",
+        "network_use": "카메라 사용",
+        "network_remove": "카메라 제거",
+        "network_test_ok": "연결됨 ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G 코드...",

@@ -4113,7 +4113,14 @@
         "save_alignment": "Сохранить выравнивание",
         "discard_preview": "Отменить предварительный просмотр",
         "disconnected_option": "{name} (Отключена)",
-        "saved_camera_fallback": "Сохранённая камера"
+        "saved_camera_fallback": "Сохранённая камера",
+        "network_camera": "Сетевая камера",
+        "network_url": "URL камеры",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Проверить соединение",
+        "network_use": "Использовать камеру",
+        "network_remove": "Удалить камеру",
+        "network_test_ok": "Подключено ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G-код...",

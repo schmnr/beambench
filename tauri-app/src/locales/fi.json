@@ -4113,7 +4113,14 @@
         "save_alignment": "Tallenna kohdistus",
         "discard_preview": "Hylkää esikatselu",
         "disconnected_option": "{name} (Ei yhdistetty)",
-        "saved_camera_fallback": "Tallennettu kamera"
+        "saved_camera_fallback": "Tallennettu kamera",
+        "network_camera": "Verkkokamera",
+        "network_url": "Kameran URL",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Testaa yhteys",
+        "network_use": "Käytä kameraa",
+        "network_remove": "Poista kamera",
+        "network_test_ok": "Yhdistetty ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G-koodi...",

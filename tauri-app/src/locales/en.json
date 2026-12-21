@@ -4338,7 +4338,14 @@
         "save_alignment": "Save Alignment",
         "discard_preview": "Discard Preview",
         "disconnected_option": "{name} (Disconnected)",
-        "saved_camera_fallback": "Saved camera"
+        "saved_camera_fallback": "Saved camera",
+        "network_camera": "Network camera",
+        "network_url": "Camera URL",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Test connection",
+        "network_use": "Use camera",
+        "network_remove": "Remove camera",
+        "network_test_ok": "Connected ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G-code...",

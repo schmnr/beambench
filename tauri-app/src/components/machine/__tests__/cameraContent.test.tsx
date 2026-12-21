@@ -7,6 +7,7 @@ import { makeMachineProfile } from '../../../test-utils/projectFixtures';
 import { chooseOptionByValue, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
 import { openBrowserCameraMonitor } from '../../../services/browserCameraCapture';
+import { cameraService } from '../../../services/cameraService';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -36,6 +37,7 @@ function setUp(devices: ReturnType<typeof useCameraStore.getState>['devices'], s
     refreshCalibration: vi.fn().mockResolvedValue(undefined),
     refreshAlignment: vi.fn().mockResolvedValue(undefined),
     selectCamera: vi.fn().mockResolvedValue(undefined),
+    setNetworkCameraUrl: vi.fn().mockResolvedValue(true),
     captureFrame: vi.fn().mockResolvedValue(undefined),
   };
   useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
@@ -244,5 +246,59 @@ describe('CameraContent', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start live view' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Camera busy'));
     expect(screen.getByAltText('Latest camera capture')).toBeDefined();
+  });
+
+  it('allows entering, testing, using, and removing a network camera URL', async () => {
+    const testSpy = vi.spyOn(cameraService, 'testNetworkCameraUrl').mockResolvedValue({
+      width_px: 1280,
+      height_px: 720,
+      media_type: 'image/jpeg',
+    });
+    try {
+      const actions = setUp([]);
+      const profile = makeMachineProfile({ network_camera_url: 'http://192.168.1.50/stream' });
+      useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
+      render(<CameraContent />);
+      await waitFor(() => expect(actions.refreshAlignment).toHaveBeenCalled());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Network camera' }));
+      const urlInput = screen.getByLabelText('Camera URL') as HTMLInputElement;
+      expect(urlInput.value).toBe('http://192.168.1.50/stream');
+
+      fireEvent.change(urlInput, { target: { value: 'http://192.168.1.60:8080/mjpg' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+      await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Connected (1280×720)'));
+      expect(testSpy).toHaveBeenCalledWith('http://192.168.1.60:8080/mjpg');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Use camera' }));
+      await waitFor(() => expect(actions.setNetworkCameraUrl).toHaveBeenCalledWith('http://192.168.1.60:8080/mjpg'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Network camera' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Remove camera' }));
+      await waitFor(() => expect(actions.setNetworkCameraUrl).toHaveBeenCalledWith(null));
+    } finally {
+      testSpy.mockRestore();
+    }
+  });
+
+  it('enables capture without browser live view for a network_http camera', async () => {
+    const netCam = {
+      camera_id: 'camera-net:http-192-168-1-50-stream',
+      display_name: 'Network Camera (192.168.1.50)',
+      backend_kind: 'network_http' as const,
+      available: true,
+      width_px: 0,
+      height_px: 0,
+      status_text: 'Ready',
+    };
+    const actions = setUp([netCam], netCam.camera_id);
+    render(<CameraContent />);
+    await waitFor(() => expect(actions.refreshAlignment).toHaveBeenCalled());
+
+    expect(screen.queryByRole('button', { name: 'Start live view' })).toBeNull();
+    const capture = screen.getByRole('button', { name: 'Capture New Image' }) as HTMLButtonElement;
+    expect(capture.disabled).toBe(false);
+    fireEvent.click(capture);
+    expect(actions.captureFrame).toHaveBeenCalledTimes(1);
   });
 });

@@ -4113,7 +4113,14 @@
         "save_alignment": "Salva allineamento",
         "discard_preview": "Elimina anteprima",
         "disconnected_option": "{name} (Disconnessa)",
-        "saved_camera_fallback": "Fotocamera salvata"
+        "saved_camera_fallback": "Fotocamera salvata",
+        "network_camera": "Fotocamera di rete",
+        "network_url": "URL fotocamera",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Verifica connessione",
+        "network_use": "Usa fotocamera",
+        "network_remove": "Rimuovi fotocamera",
+        "network_test_ok": "Connessa ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "Codice G...",

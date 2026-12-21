@@ -10,6 +10,7 @@ import type {
   CameraFrameHandle,
   CameraOverlayState,
   CameraPatternPlaced,
+  NetworkCameraProbeResult,
   PatternSolution,
   PatternPixel,
 } from '../types/camera';
@@ -21,6 +22,14 @@ export const cameraService = {
 
   async selectCamera(cameraId: string | null): Promise<string | null> {
     return invoke<string | null>('select_camera_device', { cameraId });
+  },
+
+  async setNetworkCameraUrl(url: string | null, select = true): Promise<CameraDeviceInfo | null> {
+    return invoke<CameraDeviceInfo | null>('set_network_camera_url', { url, select });
+  },
+
+  async testNetworkCameraUrl(url: string): Promise<NetworkCameraProbeResult> {
+    return invoke<NetworkCameraProbeResult>('test_network_camera_url', { url });
   },
 
   async getCalibration(cameraId?: string | null): Promise<CameraCalibration | null> {

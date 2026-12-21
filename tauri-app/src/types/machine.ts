@@ -723,6 +723,7 @@ export interface MachineProfile {
   swap_xy: boolean;
   selected_camera_id: string | null;
   selected_camera_name?: string | null;
+  network_camera_url?: string | null;
   camera_calibration: CameraCalibration | null;
   camera_alignment: CameraAlignment | null;
   camera_configs?: Record<string, CameraProfileConfig>;

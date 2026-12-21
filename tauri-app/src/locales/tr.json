@@ -4113,7 +4113,14 @@
         "save_alignment": "Hizalamayı Kaydet",
         "discard_preview": "Önizlemeyi Sil",
         "disconnected_option": "{name} (Bağlı değil)",
-        "saved_camera_fallback": "Kayıtlı kamera"
+        "saved_camera_fallback": "Kayıtlı kamera",
+        "network_camera": "Ağ kamerası",
+        "network_url": "Kamera URL'si",
+        "network_url_placeholder": "http://192.168.1.50/stream",
+        "network_test": "Bağlantıyı test et",
+        "network_use": "Kamerayı kullan",
+        "network_remove": "Kamerayı kaldır",
+        "network_test_ok": "Bağlandı ({width}×{height})"
       },
       "console": {
         "gcode_placeholder": "G kodu...",

@@ -1,4 +1,5 @@
 pub mod camera_fit;
+pub mod network_source;
 pub mod pattern;
 pub mod pattern_alignment;
 pub mod pattern_detect;
@@ -32,8 +33,13 @@ use nokhwa::{
 use tracing::warn;
 use uuid::Uuid;
 
+pub use network_source::{
+    NETWORK_CAMERA_PREFIX, NetworkFrameBytes, capture_network_frame, fetch_network_frame,
+    network_camera_device_info, network_camera_id, redact_url, validate_network_camera_url,
+};
+
 pub const NATIVE_CAMERA_PREFIX: &str = "camera-native:";
-const MAX_CAMERA_SUFFIX_LEN: usize = 64;
+pub(crate) const MAX_CAMERA_SUFFIX_LEN: usize = 64;
 /// The laser's own camera name (BSL factory camera).
 pub const BSL_FOCUS_CAMERA: &str = "LP-OCM-G160U2C-J";
 #[cfg(target_os = "macos")]
@@ -130,7 +136,7 @@ fn sanitize_alnum_token(raw: &str) -> Option<String> {
     (!token.is_empty()).then_some(token)
 }
 
-fn cap_camera_suffix(raw_suffix: &str, max_len: usize) -> String {
+pub(crate) fn cap_camera_suffix(raw_suffix: &str, max_len: usize) -> String {
     let normalized = native_camera_slug(raw_suffix);
     if normalized.len() <= max_len {
         return normalized;
@@ -1188,6 +1194,9 @@ pub fn capture_frame_for_device_with_resolution(
     match camera.backend_kind {
         CameraBackendKind::MockSnapshot => capture_mock_frame(camera),
         CameraBackendKind::Native => capture_native_frame(camera, preferred_resolution),
+        CameraBackendKind::NetworkHttp => {
+            Err("Network camera capture requires the configured camera URL".to_string())
+        }
     }
 }
 
