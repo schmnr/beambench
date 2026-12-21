@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CameraLiveView } from './CameraLiveView';
+import { useCameraLiveView } from './CameraLiveView';
 import { useCameraStore } from '../../stores/cameraStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
@@ -89,6 +89,10 @@ export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
 
   const rescan = () => void refreshDevices();
   const capture = () => void captureFrame(project?.workspace ?? null);
+  const liveDevice = hasActiveProfile && selectedDevice?.available && selectedDevice.backend_kind === 'native'
+    ? selectedDevice
+    : null;
+  const live = useCameraLiveView(liveDevice, devices, activeProfileId ?? '');
 
   return (
     <div className={wide ? 'bb-bottom-camera text-label' : 'space-y-3 overflow-y-auto p-3 text-label'}>
@@ -117,10 +121,9 @@ export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
               disabled={!hasActiveProfile || loading}
             />
           }
-          liveView={hasActiveProfile && selectedDevice?.available && selectedDevice.backend_kind === 'native' && (
-            <CameraLiveView key={activeProfileId + ':' + selectedDevice.camera_id} device={selectedDevice} devices={devices} />
-          )}
+          liveView={live.button}
         />
+        {live.error && <p role="alert" className="text-hint text-bb-warning-fg">{live.error}</p>}
         {!hasActiveProfile ? (
           <div className="text-hint text-bb-text-muted">{t('panels.machine.camera.select_profile_for_camera')}</div>
         ) : (
@@ -136,9 +139,9 @@ export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
           </div>
         )}
       </section>
-      {(wide || overlayState?.frame) && (
+      {(wide || overlayState?.frame || live.watching) && (
         <section data-camera-region="preview">
-          <CameraStillPreview frame={overlayState?.frame} />
+          {live.watching ? live.preview : <CameraStillPreview frame={overlayState?.frame} />}
         </section>
       )}
       <section data-camera-region="controls" className={wide ? undefined : 'border-t border-bb-border pt-2'}>

@@ -9,6 +9,8 @@
 - Move the optional driver recording offer to Connection Diagnostics and
   wrap long recording options. Run still shows active recordings and reviews.
 
+- Show camera live view in the latest capture preview slot instead of
+  rendering both previews at the same time.
 - Return BSL galvo mirrors to the center of the field when framing stops,
   so the blue positioning dot does not stay off to one side.
 

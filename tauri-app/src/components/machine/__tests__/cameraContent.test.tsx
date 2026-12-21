@@ -6,10 +6,15 @@ import { useMachineStore } from '../../../stores/machineStore';
 import { makeMachineProfile } from '../../../test-utils/projectFixtures';
 import { chooseOptionByValue, selectedOptionLabel } from '../../../test-utils/selectHelpers';
 
+import { openBrowserCameraMonitor } from '../../../services/browserCameraCapture';
+
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
 vi.mock('../../../services/cameraFrameAsset', () => ({
   cameraFrameAssetUrl: (path: string) => `asset://${path}`,
+}));
+vi.mock('../../../services/browserCameraCapture', () => ({
+  openBrowserCameraMonitor: vi.fn(async () => ({ getVideoTracks: () => [] })),
 }));
 
 const initialCameraState = useCameraStore.getState();
@@ -144,5 +149,78 @@ describe('CameraContent', () => {
 
     expect(selectedOptionLabel('Device')).toBe('Saved camera (Disconnected)');
     expect(screen.queryByText(/camera-native:/)).toBeNull();
+  });
+
+  it('replaces the latest capture slot with live view and restores it on stop', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    try {
+      const actions = setUp([{ ...webcam, backend_kind: 'native' }], 'cam-1');
+      useCameraStore.setState({
+        overlayState: {
+          selected_camera_id: 'cam-1',
+          overlay_ready: true,
+          frame: {
+            handle_id: 'frame-1',
+            camera_id: 'cam-1',
+            file_path: '/tmp/frame.png',
+            width_px: 1920,
+            height_px: 1080,
+            captured_at: '2026-12-20T23:00:00Z',
+          },
+          calibration: null,
+          alignment: null,
+        } as never,
+      });
+      const { container } = render(<CameraContent />);
+      await waitFor(() => expect(actions.refreshAlignment).toHaveBeenCalled());
+
+      const preview = () => container.querySelector('[data-camera-region="preview"]');
+      expect(screen.getByAltText('Latest camera capture')).toBeDefined();
+      expect(preview()?.querySelector('img')).not.toBeNull();
+      expect(preview()?.querySelector('video')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Start live view' }));
+      await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole('button', { name: 'Stop live view' })).toBeDefined();
+      expect(screen.getByLabelText('Desk webcam').tagName).toBe('VIDEO');
+
+      // Live view occupies the preview slot instead of rendering alongside the still.
+      expect(preview()?.querySelector('video')).not.toBeNull();
+      expect(screen.queryByAltText('Latest camera capture')).toBeNull();
+      expect(container.querySelector('[data-camera-region="status"] video')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Stop live view' }));
+      await waitFor(() => expect(screen.getByAltText('Latest camera capture')).toBeDefined());
+      expect(preview()?.querySelector('video')).toBeNull();
+    } finally {
+      play.mockRestore();
+    }
+  });
+
+  it('keeps the latest capture visible when live view fails to open', async () => {
+    vi.mocked(openBrowserCameraMonitor).mockRejectedValueOnce(new Error('Camera busy'));
+    const actions = setUp([{ ...webcam, backend_kind: 'native' }], 'cam-1');
+    useCameraStore.setState({
+      overlayState: {
+        selected_camera_id: 'cam-1',
+        overlay_ready: true,
+        frame: {
+          handle_id: 'frame-1',
+          camera_id: 'cam-1',
+          file_path: '/tmp/frame.png',
+          width_px: 1920,
+          height_px: 1080,
+          captured_at: '2026-12-20T23:00:00Z',
+        },
+        calibration: null,
+        alignment: null,
+      } as never,
+    });
+    render(<CameraContent />);
+    await waitFor(() => expect(actions.refreshAlignment).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start live view' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Camera busy'));
+    expect(screen.getByAltText('Latest camera capture')).toBeDefined();
   });
 });
