@@ -1,4 +1,4 @@
-use super::{TableRow, inspect_text, parse_points, read_table};
+use super::{TableRow, components::Window, inspect_text, parse_points, read_table};
 use image::{ImageReader, RgbImage};
 use serde::Serialize;
 use std::path::Path;
@@ -56,70 +56,43 @@ pub(crate) fn find_spot(table: &str, img: &RgbImage) -> Result<Option<FocusSpot>
     if top >= bottom {
         return Err("Height table has no usable camera rows.".into());
     }
-    let width = (right - left) as usize;
-    let rows = (bottom - top + 1) as usize;
-    let mut mask = vec![false; width * rows];
-    for y in top..=bottom {
-        for x in left..right {
-            let [r, g, b] = img.get_pixel(x, y).0;
-            mask[(y - top) as usize * width + (x - left) as usize] =
-                r >= 110 && g >= 190 && b >= 200;
-        }
-    }
     let mut result = None;
-    for index in 0..mask.len() {
-        if !mask[index] {
-            continue;
-        }
-        let mut pending = vec![index];
-        mask[index] = false;
-        let (mut count, mut x_sum, mut y_sum) = (0usize, 0u64, 0u64);
-        let (mut x0, mut x1, mut y0, mut y1) = (right, left, bottom, top);
-        while let Some(p) = pending.pop() {
-            let (col, row) = (p % width, p / width);
-            let (x, y) = (left + col as u32, top + row as u32);
-            count += 1;
-            x_sum += u64::from(x);
-            y_sum += u64::from(y);
-            x0 = x0.min(x);
-            x1 = x1.max(x);
-            y0 = y0.min(y);
-            y1 = y1.max(y);
-            for ny in row.saturating_sub(1)..=(row + 1).min(rows - 1) {
-                for nx in col.saturating_sub(1)..=(col + 1).min(width - 1) {
-                    let adjacent = ny * width + nx;
-                    if std::mem::take(&mut mask[adjacent]) {
-                        pending.push(adjacent);
-                    }
-                }
+    let window = Window {
+        left,
+        top,
+        right: right - 1,
+        bottom,
+    };
+    window.visit(
+        |x, y| {
+            let [r, g, b] = img.get_pixel(x, y).0;
+            r >= 110 && g >= 190 && b >= 200
+        },
+        |group| {
+            if !(8..=1200).contains(&group.pixels.len()) || group.span() > 48 || group.clipped {
+                return Ok(());
             }
-        }
-        if !(8..=1200).contains(&count)
-            || x1 - x0 > 48
-            || y1 - y0 > 48
-            || x0 == left
-            || x1 + 1 == right
-            || y0 == top
-            || y1 == bottom
-        {
-            continue;
-        }
-        let (x, y) = (x_sum as f64 / count as f64, y_sum as f64 / count as f64);
-        let Some(calibration) = inspect_text(table, Some(y))?.row_lookup else {
-            continue;
-        };
-        if (calibration.reference_x_px - x).abs() > 16.0 || !has_blue_halo(img, x0, x1, y0, y1) {
-            continue;
-        }
-        if result.is_some() {
-            return Err("Multiple blue focus spots on the calibrated track.".into());
-        }
-        result = Some(FocusSpot {
-            image_x_px: x,
-            image_row_px: y,
-            calibration,
-        });
-    }
+            let (x, y) = group.center();
+            let Some(calibration) = super::inspect_points(&points, Some(y))?.row_lookup else {
+                return Ok(());
+            };
+            let bounds = group.bounds;
+            if (calibration.reference_x_px - x).abs() > 16.
+                || !has_blue_halo(img, bounds.left, bounds.right, bounds.top, bounds.bottom)
+            {
+                return Ok(());
+            }
+            if result.is_some() {
+                return Err("Multiple blue focus spots on the calibrated track.".into());
+            }
+            result = Some(FocusSpot {
+                image_x_px: x,
+                image_row_px: y,
+                calibration,
+            });
+            Ok(())
+        },
+    )?;
     Ok(result)
 }
 

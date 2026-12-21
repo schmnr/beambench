@@ -567,9 +567,13 @@ Beam Bench reads the height table and focus settings from the connected
 controller before centering the mirrors. If they disagree with the import,
 the run stops. The checks require one G3 controller and its factory camera.
 
-The camera takes pictures with the blue pilot off and on. The height table
+The camera takes pictures with the blue pilot off and on. Beam Bench searches
+around the controller's calibrated path for both dots and checks which spot
+changed. It measures separate bright spots individually. The height table
 converts the blue spot’s location to a surface distance. The dots can be
-apart. **Read lift position** shows the controller’s relative Z counter,
+apart. A visible spot can still be outside the calibrated height range.
+Beam Bench stops if it cannot identify a unique spot within that range.
+**Read lift position** shows the controller’s relative Z counter,
 which cannot measure material thickness. The imported distance is a target
 for repeated camera measurements, never a command to move that far.
 

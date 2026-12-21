@@ -41,6 +41,7 @@ fn read_table(path: &Path) -> Result<String, String> {
 }
 
 pub(crate) mod compact;
+mod components;
 pub(crate) mod difference;
 pub(crate) mod spot;
 pub use difference::inspect_difference;
