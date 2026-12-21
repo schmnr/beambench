@@ -70,6 +70,27 @@ correction file.
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+## PiLight MIT interoperability and module references
+
+Selected interoperability modules in Beam Bench adapt or reference code from
+PiLight under its MIT license option:
+
+- Project: <https://github.com/stevemakeseverything/PiLight>
+- Reference commit: `1aed62f` (`v0.32.1`)
+- Copyright: Copyright (c) 2026 PiLight Developers
+- License: MIT (`MIT OR Apache-2.0`; Beam Bench uses the MIT option)
+
+This covers the HTTP/MJPEG network camera frame fetcher in
+`crates/beambench-camera/src/network_source.rs` (adapted from
+`src-tauri/src/net_camera.rs`), the Ruida USB FTDI (VCP) serial framing
+reference in `crates/beambench-ruida/src/transport.rs` (referencing
+`src-tauri/src/session/ruida.rs`), and the `.lbdev`/`.lbzip`/`.lbvendor` field
+mapping reference in `crates/beambench-core/src/import_lbdev.rs` (referencing
+`src/lib/lbdev.ts` and `src/lib/lbvendor.ts`). The MIT permission and warranty
+text reproduced above applies to these adapted modules. Beam Bench does not
+include any third-party vendor binaries, firmware, material libraries, or lens
+calibration data.
+
 ## nusb native USB access
 
 Beam Bench uses `nusb` 0.2.5 for native-platform access to the CH341 USB

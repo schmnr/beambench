@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Add generic HTTP/HTTPS JPEG, PNG, and MJPEG network camera support so
+  machines with built-in Wi-Fi cameras or overhead IP cameras can capture
+  frames into Beam Bench's camera calibration, alignment, and overlay workflow.
+- Add experimental Ruida USB serial (FTDI VCP) transport alongside Ethernet UDP
+  with card-ID and status verification, full shared Ruida job/lift/cleanup
+  support, and Windows RDWorks D2XX vs. FTDI VCP driver guidance.
+- Add a hardened `.lbdev`, `.lbzip`, and `.lbvendor` device profile importer
+  with a pre-import review dialog that maps GRBL, Marlin, Smoothieware, Ruida,
+  BSL, and JCZ controllers accurately, flags unsupported controllers without
+  downgrading them, redacts Wi-Fi credential macros, and strips machine-local
+  serial port names.
+
 - Fix G3 autofocus and Measure Height rejecting small, partly overlapping
   red and blue dots on the workpiece.
 - Detect small G3 focus dots when the surrounding light confirms their

@@ -61,8 +61,8 @@ support; these entries do not establish brand-wide compatibility.
 | Standard Marlin | Serial | Experimental | Requires a standard Marlin `M115` identity. Vector, raster, perforation, frame, custom G-code, air-assist, Z-offset, and finish-position output are supported. Manual motion and pause/resume are not yet exposed; cancel requires reconnecting. |
 | Snapmaker 2.0 | Serial | Experimental | Requires an exact Snapmaker 2.0 firmware identity and uses its documented laser-power commands. Jobs and framing are supported; manual motion and pause/resume are not yet exposed, and cancel requires reconnecting. Artisan is not included in this row. |
 | Smoothieware | Serial | Experimental | Requires an exact Smoothieware identity and an enabled laser configuration. Jobs and framing are supported; manual motion and pause/resume are not yet exposed, and cancel requires reconnecting. |
-| Ruida RDC6442S | Network (UDP port 50200) | Experimental | Exact Ethernet controller row with native vector/raster jobs, zero-output framing, XY home, finite output-disabled XY jogging, configurable Z- or U-channel lift-table jogging, pause/resume, cancel, completion confirmation, and controller-file cleanup. |
-| Ruida RDC6445G and compatible Ethernet variants | Network (UDP port 50200) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G is software-tested but still awaiting reports from physical controllers. |
+| Ruida RDC6442S | Network (UDP port 50200) or Serial USB (FTDI VCP, 115200 baud) | Experimental | Exact controller row with native vector/raster jobs, zero-output framing, XY home, finite output-disabled XY jogging, configurable Z- or U-channel lift-table jogging, pause/resume, cancel, completion confirmation, and controller-file cleanup. USB serial path is software-tested against a virtual controller; physical USB testing is pending. |
+| Ruida RDC6445G and compatible variants | Network (UDP port 50200) or Serial USB (FTDI VCP, 115200 baud) | Experimental | Opt-in community-test path using the shared native Ruida jobs and controls. Connection requires working Ruida identity and machine-status replies. RDC6445G and USB serial connections are software-tested but still awaiting reports from physical controllers. |
 | Lihuiyu M2/M3 Nano | USB (`1a86:5512`) | Experimental | Stock K40-class CH341 board in M2-compatible mode. Supports vector/raster jobs, perforation, zero-output framing, home, unlock, finite XY jogging, pause/resume, cancel, and completion status. |
 | JCZ LMC galvo board | USB (`9588:9899`) | Experimental | **Never run on a physical machine by the project. Software-tested against a virtual board only; physical testing is pending.** Fiber or CO2 source. Vector marking, binary fills as hatch lines, pointer framing, pause/resume, stop and completion status. Height pictures as 3D Sliced (Experimental). No grayscale images, no jogging or homing, no rotary. One notice is shown before the first connection to a board. See [JCZ Galvo Notes](#jcz-galvo-notes). |
 | Gweike G3 (BSL galvo board) | USB (`04b4:1004`), jobs on Windows, macOS and Linux (not yet run from Linux) | Supported | Run on one Gweike G3, where it marked with both the fiber and the diode source. Board status, job start and stop, framing, lift and autofocus controls, camera positioning and the work light. **Setup can import a galvo laser's own factory values on 64-bit Windows and on macOS through the software that came with the laser, and on Windows, macOS and Linux from the laser itself. On Windows it goes directly over USB, which needs a USB driver for the board (see [Windows USB driver for the laser](#windows-usb-driver-for-the-laser)). On macOS and Linux jobs, framing, the lift and the work light go directly over USB, and so does autofocus on macOS.** See [Gweike G3 Notes](#gweike-g3-notes). |
@@ -381,8 +381,16 @@ or U in the active machine profile, matching the channel shown by the machine's
 Ruida controller; Beam Bench does not guess the wiring. This enables finite
 manual table steps only. It does not enable automated job Z offsets or Focus
 Test motion. Absolute positioning, Start From Current Position, continuous
-jog, work-origin changes, manual fire, rotary, dual-head, USB, and
+jog, work-origin changes, manual fire, rotary, dual-head, and
 controller-parameter writes are not part of this row.
+
+For Ruida USB connections, select **Serial (USB / COM port)** with **Ruida
+(Experimental)** at 115200 baud (FTDI VCP `0403:6001` with hardware RTS/CTS
+flow control). Beam Bench requires both Ruida card-ID and machine-status replies
+before connecting over USB so serial GRBL controllers are never misidentified as
+Ruida. On Windows, RDWorks installs FTDI's D2XX driver, which hides the COM
+port; install FTDI's VCP serial driver or connect over Ethernet instead. Physical
+Ruida USB testing is still pending.
 
 ### LaserPecker Notes
 

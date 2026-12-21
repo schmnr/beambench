@@ -1067,7 +1067,7 @@ fn map_gcode_blocks(
                     "Redacted custom G-code block '{key}' matching Wi-Fi/credential patterns."
                 ));
             } else {
-                notes_extra.push(format!("[{key}]\n{val}"));
+                notes_extra.push(format!("{key}:\n{val}"));
                 unmapped_keys.push(key);
             }
             any_custom = true;
@@ -1492,7 +1492,7 @@ mod tests {
         assert_eq!(profile.scanning_offsets.len(), 2);
         assert_eq!(profile.scanning_offsets[0].speed_mm_min, 3000.0);
         assert_eq!(profile.scanning_offsets[0].offset_mm, 0.12);
-        assert!(profile.notes.contains("[fire_on]"));
+        assert!(profile.notes.contains("fire_on:"));
         assert!(profile.notes.contains("M3 S10"));
 
         assert!(dev.warnings.iter().any(|w| w.contains("COM7")));
