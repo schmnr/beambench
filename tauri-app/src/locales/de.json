@@ -557,6 +557,12 @@
     },
     "focus_test": {
       "title": "Fokustest",
+      "sweep": "Start markiert sieben Linien von +{span} bis −{span} mm und fährt zurück. Vergleiche die dünnsten durchgehenden Linien.",
+      "save_here": "Zuerst die Höhe der besten Linie einstellen. Aktuelle Kamerahöhe für {source} speichern?",
+      "reset_here": "Fokuskorrektur für {source} entfernen?",
+      "reset": "Fokus zurücksetzen",
+      "check": "Schritt, Geschwindigkeit und Leistung prüfen.",
+      "pending": "Fokusänderung bestätigen oder abbrechen.",
       "z_min": "Z min",
       "z_max": "Z max",
       "speed": "Geschwindigkeit",

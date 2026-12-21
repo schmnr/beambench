@@ -3,6 +3,8 @@ import { focusCapabilities } from '../machine/focusCapabilities';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { activeCapabilities } from '../../utils/machineCapabilities';
+import { G3FocusTestDialog } from './G3FocusTestDialog';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
@@ -57,6 +59,15 @@ function normalizeFocusSettings(raw: Partial<FocusTestSettings> | undefined): Fo
 }
 
 export function FocusTestDialog({ onClose }: FocusTestDialogProps) {
+  const profile = useMachineStore(s => s.profiles.find(p => p.id === s.activeProfileId));
+  const lift = useMachineStore(s => activeCapabilities(s).focusStep);
+  if (lift && profile?.galvo) {
+    return <G3FocusTestDialog key={profile.id} profile={profile} galvo={profile.galvo} onClose={onClose} />;
+  }
+  return <GantryFocusTest onClose={onClose} />;
+}
+
+function GantryFocusTest({ onClose }: FocusTestDialogProps) {
   const { t } = useTranslation();
   const profiles = useMachineStore((s) => s.profiles);
   const displayUnit = useAppStore((s) => s.settings?.display_unit) ?? 'mm';

@@ -557,6 +557,12 @@
     },
     "focus_test": {
       "title": "Focustest",
+      "sweep": "Start markeert zeven lijnen van +{span} tot −{span} mm en herstelt de beginhoogte. Vergelijk de dunste doorlopende lijnen.",
+      "save_here": "Stel eerst de hoogte van de beste lijn in. Huidige camerahoogte voor {source} opslaan?",
+      "reset_here": "Focuscorrectie voor {source} verwijderen?",
+      "reset": "Focus herstellen",
+      "check": "Controleer stap, snelheid en vermogen.",
+      "pending": "Bevestig of annuleer de focuswijziging.",
       "z_min": "Z min",
       "z_max": "Z max",
       "speed": "Snelheid",

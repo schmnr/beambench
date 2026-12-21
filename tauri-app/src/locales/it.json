@@ -557,6 +557,12 @@
     },
     "focus_test": {
       "title": "Prova di messa a fuoco",
+      "sweep": "Avvia traccia sette linee da +{span} a −{span} mm e ripristina l’altezza iniziale. Confronta le linee continue più sottili.",
+      "save_here": "Imposta prima l’altezza della linea migliore. Salvare l’altezza attuale rilevata per {source}?",
+      "reset_here": "Rimuovere la correzione di fuoco per {source}?",
+      "reset": "Ripristina fuoco",
+      "check": "Controlla passo, velocità e potenza.",
+      "pending": "Conferma o annulla la modifica.",
       "z_min": "Z min",
       "z_max": "Z max",
       "speed": "Velocità",

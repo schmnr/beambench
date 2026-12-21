@@ -21,6 +21,8 @@ pub enum HeightAction {
     Measure,
     Scan,
     Save { draft: Uuid },
+    SaveTest { source: String },
+    ResetTest { source: String },
     Restore,
 }
 
@@ -199,6 +201,49 @@ pub(super) fn apply_local(run: &Run<'_>, plan: &mut FocusPlan) -> ServiceResult<
     Ok(true)
 }
 
+// A line test changes only the target for this source. It must never
+// replace a height curve, the bed alignment or another source's target.
+#[derive(Serialize, Deserialize)]
+struct TestReference {
+    row: String,
+    checksum: String,
+}
+
+fn test_file(run: &Run<'_>, plan: &FocusPlan, source: &str) -> ServiceResult<(PathBuf, String)> {
+    let id = binding(run, plan).map_err(ServiceError::invalid_state)?;
+    let key = digest(&(id, source)).map_err(ServiceError::invalid_state)?;
+    let path = local_path(&run.setup.profile)?.with_file_name(format!("g3-focus-test-{key}.json"));
+    Ok((path, key))
+}
+
+fn test_target(plan: &FocusPlan, row: f64) -> Result<f64, String> {
+    let target = bsl_height::lookup_height(&plan.table, row)?;
+    if !target.is_finite() || (target - plan.target).abs() > 3. {
+        return Err("The test position is over 3 mm from the active focus reference. Check height calibration first.".into());
+    }
+    Ok(target)
+}
+
+pub(super) fn apply_test(run: &Run<'_>, plan: &mut FocusPlan, source: &str) -> ServiceResult<bool> {
+    let (file, key) = test_file(run, plan, source)?;
+    let bytes = match std::fs::read(file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        other => other.map_err(|e| ServiceError::persistence(e.to_string()))?,
+    };
+    let reference: TestReference =
+        serde_json::from_slice(&bytes).map_err(|_| ServiceError::invalid_state(INVALID))?;
+    if reference.checksum != digest(&(&key, &reference.row)).map_err(ServiceError::persistence)? {
+        return Err(ServiceError::invalid_state(INVALID));
+    }
+    let row = reference
+        .row
+        .parse::<f64>()
+        .map_err(|_| ServiceError::invalid_state(INVALID))?;
+    plan.target = test_target(plan, row).map_err(ServiceError::invalid_state)?;
+    plan.row = row;
+    Ok(true)
+}
+
 fn valid_progress(command: f64, observed: f64) -> bool {
     (command.abs() * 0.7..=command.abs() * 1.3).contains(&(observed * command.signum()))
 }
@@ -225,6 +270,7 @@ struct Camera<'a, 'b> {
     run: &'a Run<'b>,
     table: &'a str,
     axes: [u32; 2],
+    trace: FocusTrace,
     started: Instant,
 }
 
@@ -237,13 +283,16 @@ impl Camera<'_, '_> {
                 self.table,
                 Some(self.axes),
                 &mut bg,
-                &FocusTrace::default(),
+                &self.trace,
                 self.started,
             )?;
             if axes != self.axes {
                 return Err(CHANGED.into());
             }
-            samples.push(reading.measured()?);
+            let spot = reading.measured()?;
+            self.trace.add(json!({"event":"sample","counter":axes[usize::from(self.run.setup.axis)],
+                "height_mm":height(&spot),"absolute_blue_x":spot.image_x_px,"absolute_blue_row":spot.image_row_px}));
+            samples.push(spot);
         }
         self.run.check()?;
         consistent(samples)
@@ -408,11 +457,15 @@ pub fn bsl_height_action(
         *slot = None;
         return Ok(HeightResult::Restored);
     }
+    let test_source = match &action {
+        HeightAction::SaveTest { source } | HeightAction::ResetTest { source } => Some(source),
+        _ => None,
+    };
     let source = profile
         .galvo
         .iter()
         .flat_map(|g| &g.sources)
-        .find(|s| s.kind == GalvoSourceKind::Fiber)
+        .find(|s| test_source.map_or(s.kind == GalvoSourceKind::Fiber, |id| id == &s.id))
         .ok_or_else(|| ServiceError::invalid_state(SETUP_REQUIRED))?
         .id
         .clone();
@@ -427,8 +480,18 @@ pub fn bsl_height_action(
     require_factory_camera(ctx, &setup.profile)?;
     let run = Run::claim(ctx, &setup, Some(&plan), generation, epoch)?;
     let identity = binding(&run, &plan).map_err(ServiceError::invalid_state)?;
-    if matches!(action, HeightAction::Measure) {
+    if matches!(action, HeightAction::Measure) || test_source.is_some() {
         apply_local(&run, &mut plan)?;
+    }
+    if matches!(action, HeightAction::ResetTest { .. }) {
+        let (file, _) = test_file(&run, &plan, &source)?;
+        run.check().map_err(ServiceError::machine)?;
+        if let Err(e) = std::fs::remove_file(file)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(ServiceError::persistence(e.to_string()));
+        }
+        return Ok(HeightResult::Restored);
     }
     let mut draft = None;
     if let HeightAction::Save { draft: id } = action {
@@ -444,9 +507,26 @@ pub fn bsl_height_action(
         run: &run,
         table: draft.as_deref().unwrap_or(&plan.table),
         axes: run.sample_axes().map_err(ServiceError::machine)?,
+        trace: if matches!(
+            action,
+            HeightAction::Measure | HeightAction::SaveTest { .. }
+        ) {
+            FocusTrace::for_run()
+        } else {
+            FocusTrace::default()
+        },
         started: Instant::now(),
     };
-    let point = camera.sample(3).map_err(ServiceError::machine)?;
+    let reading = camera.sample(3);
+    if matches!(
+        action,
+        HeightAction::Measure | HeightAction::SaveTest { .. }
+    ) {
+        camera.trace.add(json!({"event":"stationary","source":source,"signed_half_mm_pulses":setup.half_mm,
+            "counter":camera.axes[usize::from(setup.axis)],"result_mm":reading.as_ref().ok().map(height),"error":reading.as_ref().err()}));
+        camera.trace.finish();
+    }
+    let point = reading.map_err(ServiceError::machine)?;
     match action {
         HeightAction::Measure => Ok(HeightResult::Measured {
             height_mm: height(&point),
@@ -502,7 +582,24 @@ pub fn bsl_height_action(
                 height_mm: height(&point),
             })
         }
-        HeightAction::Status | HeightAction::Restore => unreachable!(),
+        HeightAction::SaveTest { .. } => {
+            let (file, key) = test_file(&run, &plan, &source)?;
+            let height_mm =
+                test_target(&plan, point.image_row_px).map_err(ServiceError::invalid_state)?;
+            let row = point.image_row_px.to_string();
+            let checksum = digest(&(&key, &row)).map_err(ServiceError::persistence)?;
+            let data = serde_json::to_string(&TestReference { row, checksum })
+                .map_err(|e| ServiceError::persistence(e.to_string()))?;
+            if run.sample_axes().map_err(ServiceError::machine)? != camera.axes {
+                return Err(ServiceError::invalid_state(CHANGED));
+            }
+            run.check().map_err(ServiceError::machine)?;
+            crate::persist::write_json_atomic(&file, &data).map_err(ServiceError::persistence)?;
+            Ok(HeightResult::Saved { height_mm })
+        }
+        HeightAction::ResetTest { .. } | HeightAction::Status | HeightAction::Restore => {
+            unreachable!()
+        }
     }
 }
 
@@ -633,6 +730,23 @@ mod tests {
         let mut glare = sample(90.);
         glare.image_x_px += 3.;
         assert!(consistent(vec![sample(90.), glare]).is_err());
+    }
+
+    #[test]
+    fn g3_focus_test_uses_the_optical_row_and_rejects_a_counter_sized_jump() {
+        let plan = FocusPlan {
+            table: TABLE.into(),
+            row: 1200.,
+            target: 100.,
+            origin: PlanOrigin::Imported(GalvoSourceKind::Fiber),
+        };
+        assert!((test_target(&plan, sample(99.2).image_row_px).unwrap() - 99.2).abs() < 0.001);
+        assert!(test_target(&plan, sample(131.41).image_row_px).is_err());
+        assert!(test_target(&plan, f64::NAN).is_err());
+        assert_ne!(
+            digest(&("binding", "fiber")).unwrap(),
+            digest(&("binding", "diode")).unwrap()
+        );
     }
 
     #[test]

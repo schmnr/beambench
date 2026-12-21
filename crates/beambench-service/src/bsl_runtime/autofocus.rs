@@ -215,6 +215,7 @@ pub struct FocusResult {
     pub moves: u32,
     pub travel_mm: f64,
     pub residual_mm: f64,
+    pub test_reference: bool,
     pub pilot_check: PilotCheck,
 }
 
@@ -924,6 +925,17 @@ impl FocusTrace {
         self.events.borrow_mut().push(event);
     }
 
+    fn finish(&self) {
+        let enabled =
+            self.images.borrow().is_some() || std::env::var_os("BEAMBENCH_FOCUS_TRACE").is_some();
+        if enabled
+            && let Some(dir) = crate::persist::data_dir()
+            && let Err(err) = self.write(&dir)
+        {
+            eprintln!("Failed to write the local focus trace: {err}");
+        }
+    }
+
     fn write(&self, dir: &Path) -> std::io::Result<()> {
         let mut id = Uuid::new_v4();
         if let Some(writer) = self.images.take() {
@@ -1396,6 +1408,7 @@ pub fn autofocus_bsl(
     }
     let run = Run::claim(ctx, &setup, Some(&plan), generation, epoch)?;
     let local = factory && height::apply_local(&run, &mut plan)?;
+    let test_reference = factory && height::apply_test(&run, &mut plan, source)?;
     let factory_range = if factory {
         Some(
             bsl_height::inspect_text(&plan.table, None)
@@ -1527,19 +1540,13 @@ pub fn autofocus_bsl(
     }
     trace.add(json!({"event":"finish","ms":started.elapsed().as_millis(),
         "converged":outcome.is_ok(),"residual_mm":outcome.as_ref().ok().map(|h| h.residual_mm)}));
-    let save_trace =
-        trace.images.borrow().is_some() || std::env::var_os("BEAMBENCH_FOCUS_TRACE").is_some();
-    if save_trace
-        && let Some(dir) = crate::persist::data_dir()
-        && let Err(err) = trace.write(&dir)
-    {
-        eprintln!("Failed to write the local focus trace: {err}");
-    }
+    trace.finish();
     let height = outcome.map_err(ServiceError::machine)?;
     let mut report = FocusResult {
         moves: height.moves,
         travel_mm: height.travel_mm,
         residual_mm: height.residual_mm,
+        test_reference,
         pilot_check: PilotCheck::Unconfirmed,
     };
     if let Some(frame) = last_frame {

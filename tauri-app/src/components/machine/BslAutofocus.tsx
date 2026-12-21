@@ -152,7 +152,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
     try {
       const report = await withFocusCamera(() => machineService.autofocusBsl(source.id));
       const error = Math.abs(report.residual_mm).toLocaleString(i18n.language, { maximumFractionDigits: 2 });
-      const summary = factoryMode && !reference?.local_height
+      const summary = factoryMode && !reference?.local_height && !report.test_reference
         ? t('panels.machine.camera.focus_factory_result', { source: name(source), error })
         : t('panels.machine.camera.focus_reference_result', { source: name(source), error });
       setResult({

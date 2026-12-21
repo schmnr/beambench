@@ -39,6 +39,16 @@ For a G3 with an imported camera table and focus distance, open **Device Setting
 
 A new scan needs a readable, matching factory table. It cannot initialize a blank controller. The wizard rejects a ruler reference more than 5% of the factory height span away from the original focus region. If a dot is outside the track, move closer to the normal working height before retrying.
 
+## Test optical focus
+
+Choose **Laser Tools → Focus Test** on a G3 with a calibrated lift and rotary mode off. The test uses the middle of the field. Place a flat sample with a fresh area there, check clearance above and below, and use **Frame** to verify placement. The lines occupy 12 × 10.5 mm. Check the source, speed, power, frequency and pulse width before starting. Use the enclosure and keep the cover closed during marking.
+
+**Start** marks seven single-pass lines. The isolated line comes first, three steps above the starting height. The fourth line is the starting height. The seventh is three steps below it. The lift normally returns to the start. After a stop or fault, check the lift before moving or retrying.
+
+Compare the narrowest continuous lines under magnification. Use fresh material for each run. For example, if line five wins at a step of 0.2 mm, close the test after the return, lower the lift 0.2 mm using two 0.1 mm steps and repeat with 0.1 mm spacing. If the best line is an endpoint, center another test there before choosing a final position.
+
+With the lift at the verified position, reopen the test, select the same source and confirm **Save focus position**. This measures the current surface again. It does not move to a line for you. **Reset focus** removes that source’s adjustment for this setup. The lift counter is relative and cannot establish optical focus across sessions. Recheck focus if you change lenses.
+
 ## Working with two sources
 
 When a project has enabled entries for both sources, the Laser panel offers one button per source. Selecting one disables other outputs, including sub-layers, in the current project. It does not start a job. Keep a copy of the mixed project and check the enabled entries, source, focus, placement and preview for each separate job. Undo the selection to restore the original entries before selecting the second source. If you have made other edits since selection, reopen the original mixed copy instead. Do not overwrite the original with the filtered version.

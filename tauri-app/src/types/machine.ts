@@ -431,7 +431,7 @@ export interface BslSetupCandidates {
 }
 
 /** Which sources of the active laser have a saved focus position. */
-export type HeightAction = { kind: 'status' | 'measure' | 'scan' | 'restore' } | { kind: 'save'; draft: string };
+export type HeightAction = { kind: 'save_test' | 'reset_test'; source: string } | { kind: 'status' | 'measure' | 'scan' | 'restore' } | { kind: 'save'; draft: string };
 export type HeightProgress = { completed: number; total: number };
 export type HeightResult =
   | { kind: 'status'; local: boolean }
@@ -893,6 +893,7 @@ export interface QualityTestSettings {
 }
 
 export type QualityTestRequest =
+  | { kind: 'g3_focus'; [k: string]: unknown; profile_id: string; step_mm: number; speed_mm_min: number; power_percent: number; galvo: GalvoEntrySettings }
   | ({ kind: 'material'; [k: string]: unknown } & MaterialTestSettings)
   | ({ kind: 'focus'; [k: string]: unknown } & FocusTestSettings)
   | ({ kind: 'interval'; [k: string]: unknown } & IntervalTestSettings);

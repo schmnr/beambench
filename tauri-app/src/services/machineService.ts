@@ -283,6 +283,7 @@ export const machineService = {
       moves: number;
       travel_mm: number;
       residual_mm: number;
+      test_reference?: boolean;
       pilot_check?: 'together' | 'separated' | 'unconfirmed';
     }>('autofocus_bsl', { source });
   },

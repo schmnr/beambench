@@ -757,6 +757,12 @@
     },
     "focus_test": {
       "title": "Focus Test",
+      "sweep": "Start marks seven lines from +{span} to −{span} mm, then returns the lift. Compare the thinnest continuous lines.",
+      "save_here": "Set the lift to the best line’s height first. Save the current camera height for {source}?",
+      "reset_here": "Remove the focus test adjustment for {source}?",
+      "reset": "Reset focus",
+      "check": "Check step, speed and power.",
+      "pending": "Finish or cancel the focus change.",
       "z_min": "Z min",
       "z_max": "Z max",
       "speed": "Speed",

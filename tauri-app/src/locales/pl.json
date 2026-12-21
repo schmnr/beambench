@@ -557,6 +557,12 @@
     },
     "focus_test": {
       "title": "Test ostrości",
+      "sweep": "Start oznacza siedem linii od +{span} do −{span} mm i przywraca wysokość początkową. Porównaj najcieńsze ciągłe linie.",
+      "save_here": "Najpierw ustaw wysokość najlepszej linii. Zapisać bieżącą wysokość z kamery dla {source}?",
+      "reset_here": "Usunąć korektę ostrości dla {source}?",
+      "reset": "Resetuj ostrość",
+      "check": "Sprawdź krok, prędkość i moc.",
+      "pending": "Potwierdź lub anuluj zmianę ostrości.",
       "z_min": "Z min",
       "z_max": "Z maks.",
       "speed": "Prędkość",

@@ -557,6 +557,12 @@
     },
     "focus_test": {
       "title": "Fokustest",
+      "sweep": "Start märker sju linjer från +{span} till −{span} mm och återgår till starthöjden. Jämför de tunnaste obrutna linjerna.",
+      "save_here": "Ställ först in höjden för den bästa linjen. Spara aktuell kamerahöjd för {source}?",
+      "reset_here": "Ta bort fokusjusteringen för {source}?",
+      "reset": "Återställ fokus",
+      "check": "Kontrollera steg, hastighet och effekt.",
+      "pending": "Bekräfta eller avbryt fokusändringen.",
       "z_min": "Z min",
       "z_max": "Z max",
       "speed": "Hastighet",

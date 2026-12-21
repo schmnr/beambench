@@ -5256,6 +5256,7 @@ mod tests {
             layers: vec![],
             objects: vec![],
             assets: vec![],
+            g3_focus_test_step_mm: None,
             asset_data: HashMap::new(),
             dirty: false,
             machine_profile_id: None,

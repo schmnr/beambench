@@ -557,6 +557,12 @@
     },
     "focus_test": {
       "title": "Test de mise au point",
+      "sweep": "Démarrer trace sept lignes de +{span} à −{span} mm puis rétablit la hauteur initiale. Comparez les lignes continues les plus fines.",
+      "save_here": "Réglez d’abord la hauteur de la meilleure ligne. Enregistrer la hauteur actuelle mesurée pour {source} ?",
+      "reset_here": "Supprimer la correction de mise au point de {source} ?",
+      "reset": "Réinitialiser le foyer",
+      "check": "Vérifiez le pas, la vitesse et la puissance.",
+      "pending": "Validez ou annulez la mise au point.",
       "z_min": "Z min",
       "z_max": "Z max",
       "speed": "Vitesse",

@@ -653,6 +653,33 @@ pub(super) fn paths_from_plan(
     let mut warnings = plan.warnings.clone();
     prepare_power(&mut program, settings, machine_limit, &mut warnings)?;
     compact_strokes(&mut program, settings, project_center, &mut warnings)?;
+    if let Some(step) = project.g3_focus_test_step_mm {
+        use beambench_core::quality_test::G3FocusTest;
+        // Refuse reordered, missing, merged or repeated lines. Ordinary
+        // artwork still goes through the fixed-offset check unchanged.
+        if program.strokes.len() != G3FocusTest::ROWS
+            || ![0.1, 0.2, 0.5].contains(&step)
+            || !lift_pulses_per_mm.is_some_and(|pitch| {
+                (pitch.abs() * step).floor()
+                    >= f64::from(beambench_galvo::bsl::native::SMALLEST_LIFT_MOVE)
+            })
+        {
+            return Err(ServiceError::invalid_input(
+                "The G3 cannot mark each focus line at a distinct height.",
+            ));
+        }
+        for (i, stroke) in program.strokes.iter_mut().enumerate() {
+            if stroke.z_offset_mm != G3FocusTest::offset(i, step)
+                || !matches!(stroke.kind, GalvoStrokeKind::Mark { .. })
+            {
+                return Err(ServiceError::invalid_input(
+                    "The G3 focus test lines changed order.",
+                ));
+            }
+            stroke.focus_drop_mm = -stroke.z_offset_mm;
+            stroke.z_offset_mm = 0.;
+        }
+    }
     let mut groups = Vec::new();
     let shared_settings = std::sync::Arc::new(settings.clone());
     let mut contours = std::collections::HashMap::new();

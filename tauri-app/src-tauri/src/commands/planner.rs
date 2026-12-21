@@ -79,6 +79,7 @@ mod tests {
             assets: vec![],
             machine_profile_id: None,
             machine_profile_snapshot: None,
+            g3_focus_test_step_mm: None,
             asset_data: HashMap::new(),
             dirty: false,
             notes: String::new(),

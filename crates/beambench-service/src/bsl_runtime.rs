@@ -167,7 +167,25 @@ pub fn read_axes(ctx: &ServiceContext) -> ServiceResult<sdk::AxisReadback> {
             "The laser must be ready and idle to read its extension axes.",
         ));
     }
-    sdk::read_axis_counters(Some(&session.port_path), z_axis).map_err(ServiceError::machine)
+    let report =
+        sdk::read_axis_counters(Some(&session.port_path), z_axis).map_err(ServiceError::machine)?;
+    drop(handle);
+    trace_lift_counter(&report, None);
+    Ok(report)
+}
+
+// Manual jogs and readbacks are separate from autofocus. Keep the raw
+// counter so camera and USB observations can be matched across jobs.
+fn trace_lift_counter(report: &sdk::AxisReadback, jog: Option<i32>) {
+    if std::env::var_os("BEAMBENCH_FOCUS_TRACE").is_some() {
+        eprintln!(
+            "G3 lift {:?} axis={:?} counters={:?} jog_pulses={:?}",
+            std::time::SystemTime::now(),
+            report.configured_z_axis,
+            report.axes.each_ref().map(|a| a.position_word),
+            jog
+        );
+    }
 }
 
 fn manual_lift_pulses(half_mm_up: i32, up: bool, distance_mm: f64) -> ServiceResult<i32> {
@@ -267,6 +285,9 @@ pub fn step_lift(
             || !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty))
     };
     let result = sdk::jog_lift_at(&port, index, pulses, &guard, &cancelled);
+    if let Ok(report) = &result {
+        trace_lift_counter(report, Some(pulses));
+    }
     // Make the confirmed idle status available to the next click even
     // inside the status poll throttle window.
     if let Ok(report) = &result {

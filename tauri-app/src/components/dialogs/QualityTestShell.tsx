@@ -252,8 +252,9 @@ export function QualityTestShell({
   const outputDisabled = outputGate !== null || busy !== null || bslFraming;
   const liveDisabled =
     liveGate !== null || boundsBlock !== undefined || busy !== null || isJobActive || bslFraming;
-  const frameSize =
-    toolKind === 'material'
+  const frameSize = request.kind === 'g3_focus'
+    ? { initialWidth: 560, initialHeight: 600, minWidth: 480, minHeight: 380 }
+    : toolKind === 'material'
       ? { initialWidth: 780, initialHeight: 640, minWidth: 620, minHeight: 460 }
       : { initialWidth: 560, initialHeight: 520, minWidth: 480, minHeight: 360 };
 
@@ -562,7 +563,11 @@ export function QualityTestShell({
             </DialogNotice>
           </div>
         )}
-        <div className="mb-3 space-y-2 rounded-bb-panel border border-bb-border bg-bb-panel p-3">{children}</div>
+        <div className="mb-3 space-y-2 rounded-bb-panel border border-bb-border bg-bb-panel p-3">
+          {request.kind === 'g3_focus'
+            ? <fieldset disabled={isJobActive || bslFraming || busy !== null} className="min-w-0 space-y-3">{children}</fieldset>
+            : children}
+        </div>
 
         {activeProfile?.galvo && toolKind !== 'focus' && (previewResp
           ? <TestCellPicker key={previewResp.preview.plan_id} profile={activeProfile} response={previewResp} />

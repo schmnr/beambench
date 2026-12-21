@@ -557,6 +557,12 @@
     },
     "focus_test": {
       "title": "Teste de foco",
+      "sweep": "Iniciar marca sete linhas de +{span} a −{span} mm e retorna à altura inicial. Compare as linhas contínuas mais finas.",
+      "save_here": "Ajuste primeiro a altura da melhor linha. Salvar a altura atual medida para {source}?",
+      "reset_here": "Remover o ajuste de foco de {source}?",
+      "reset": "Redefinir foco",
+      "check": "Verifique passo, velocidade e potência.",
+      "pending": "Confirme ou cancele o ajuste de foco.",
       "z_min": "Z mín.",
       "z_max": "Z máx.",
       "speed": "Velocidade",

@@ -9,7 +9,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { jobCanResume, supportsPause } from '../../utils/machineCapabilities';
 import { useMachineStore } from '../../stores/machineStore';
 import { reportedPosition } from '../../utils/workspaceCoordinates';
-import { panelUnusedByMachine, useActiveMachineIsGalvo } from '../../utils/galvoUi';
+import { panelUnusedByMachine, supportsFocusTest, useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useUiStore } from '../../stores/uiStore';
 import { useAppStore } from '../../stores/appStore';
@@ -103,6 +103,7 @@ export function MenuBar() {
   const machineStatus = useMachineStore((s) => s.machineStatus);
   const hasLaserPosition = useMachineStore((s) => reportedPosition(s, 'machine_position') !== null);
   const galvo = useActiveMachineIsGalvo();
+  const focusTest = useMachineStore(supportsFocusTest);
   const jobProgress = useMachineStore((s) => s.jobProgress);
   const loading = useMachineStore((s) => s.loading);
   const refreshPorts = useMachineStore((s) => s.refreshPorts);
@@ -1156,7 +1157,7 @@ export function MenuBar() {
                 setShowMaterialTestDialog(true);
               }}
             />
-            {!galvo && (<>
+            {focusTest && (<>
             <MenuItem
               label={ml("Focus Test...")}
               onClick={() => {

@@ -557,6 +557,12 @@
     },
     "focus_test": {
       "title": "Tarkennustesti",
+      "sweep": "Aloitus merkitsee seitsemän viivaa korkeudelta +{span} korkeudelle −{span} mm ja palauttaa alkukorkeuden. Vertaa ohuimpia yhtenäisiä viivoja.",
+      "save_here": "Aseta ensin parhaan viivan korkeus. Tallennetaanko kameran mittaama korkeus lähteelle {source}?",
+      "reset_here": "Poistetaanko lähteen {source} tarkennuskorjaus?",
+      "reset": "Palauta tarkennus",
+      "check": "Tarkista askel, nopeus ja teho.",
+      "pending": "Vahvista tai peru tarkennuksen muutos.",
       "z_min": "Z min",
       "z_max": "Z maks.",
       "speed": "Nopeus",

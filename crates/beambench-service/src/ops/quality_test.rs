@@ -111,8 +111,62 @@ fn interval_test_internal_seed(settings: &IntervalTestSettings) -> CutEntry {
     entry
 }
 
+use beambench_core::quality_test::G3FocusTest;
+
+fn validate_g3_test(s: &G3FocusTest, profile: &MachineProfile) -> ServiceResult<()> {
+    let pitch = profile
+        .focus_step_pulses_per_mm()
+        .filter(|_| s.profile_id == profile.id)
+        .ok_or_else(|| {
+            ServiceError::invalid_input(
+                "Select the G3 profile with its calibrated lift and turn off rotary mode.",
+            )
+        })?;
+    let source = test_source(profile.galvo.as_ref(), Some(&s.galvo))
+        .filter(|src| {
+            s.galvo.source_id.as_ref() == Some(&src.id)
+                && matches!(
+                    src.kind,
+                    beambench_core::galvo::GalvoSourceKind::Fiber
+                        | beambench_core::galvo::GalvoSourceKind::Diode
+                )
+        })
+        .ok_or_else(|| ServiceError::invalid_input("Choose a G3 marking source."))?;
+    if ![0.1, 0.2, 0.5].contains(&s.step_mm)
+        || (pitch.abs() * s.step_mm).floor()
+            < f64::from(beambench_galvo::bsl::native::SMALLEST_LIFT_MOVE)
+        || !(s.speed_mm_min.is_finite()
+            && s.speed_mm_min > 0.
+            && s.power_percent > 0.
+            && s.power_percent
+                <= profile
+                    .max_power_percent
+                    .min(source.max_power_percent)
+                    .min(100.))
+    {
+        return Err(ServiceError::invalid_input(
+            "Check the focus step, speed and power for this G3.",
+        ));
+    }
+    Ok(())
+}
+
 fn internal_seed_for_request(request: &QualityTestRequest) -> CutEntry {
     match request {
+        QualityTestRequest::G3Focus(s) => {
+            let mut entry = CutEntry::new(OperationType::Line);
+            entry.speed_mm_min = s.speed_mm_min;
+            entry.power_percent = s.power_percent;
+            entry.power_min_percent = s.power_percent;
+            entry.vector_settings = Some(VectorSettings::default());
+            entry.galvo = Some(GalvoEntrySettings {
+                source_id: s.galvo.source_id.clone(),
+                frequency_khz: s.galvo.frequency_khz,
+                pulse_width_ns: s.galvo.pulse_width_ns,
+                ..Default::default()
+            });
+            entry
+        }
         QualityTestRequest::Material(_) => material_test_internal_seed(),
         QualityTestRequest::Focus(settings) => focus_test_internal_seed(settings),
         QualityTestRequest::Interval(settings) => interval_test_internal_seed(settings),
@@ -132,6 +186,9 @@ fn snapshot_context(
     request: &QualityTestRequest,
     profile: &MachineProfile,
 ) -> ServiceResult<ProjectContext> {
+    if let QualityTestRequest::G3Focus(s) = request {
+        validate_g3_test(s, profile)?;
+    }
     if let QualityTestRequest::Material(settings) = request {
         validate_material_axes(settings, profile.galvo.as_ref())?;
     }
@@ -198,6 +255,45 @@ pub fn build_synthetic_project(
 
     let galvo = machine_profile.galvo.as_ref();
     let (sample_layers, sample_objects, label_objects) = match request {
+        QualityTestRequest::G3Focus(s) => {
+            // Only this in-memory project can opt in. A drawing or an IPC
+            // project with different Z offsets cannot enable lift motion.
+            synthetic.g3_focus_test_step_mm = Some(s.step_mm);
+            synthetic.material_height_mm = None;
+            let mut layers = Vec::new();
+            let mut objects = Vec::new();
+            for i in 0..G3FocusTest::ROWS {
+                let mut entry = internal_seed_for_request(request);
+                entry.z_offset_mm = G3FocusTest::offset(i, s.step_mm);
+                let id = LayerRef::new();
+                layers.push(Layer {
+                    id,
+                    name: format!("{SAMPLES_LAYER_PREFIX}/{:+.1} mm", entry.z_offset_mm),
+                    enabled: true,
+                    order_index: i as u32,
+                    color_tag: ColorTag(SAMPLE_COLOR.into()),
+                    visible: true,
+                    is_tool_layer: false,
+                    fill_opacity: 1.,
+                    entries: vec![entry],
+                    global_passes: 1,
+                    focus_step_mm: 0.,
+                    camera_pattern: None,
+                });
+                // Keep the high end at the top in both coordinate systems.
+                // The extra gap identifies line one even on a rotated card.
+                let y = if i == 0 { 0. } else { (i + 1) as f64 * 1.5 };
+                let y = if machine_profile.origin
+                    == beambench_core::workspace::WorkspaceOrigin::BottomLeft
+                {
+                    -y
+                } else {
+                    y
+                };
+                objects.push(make_horizontal_line(id, 0., y, 12., i as i32));
+            }
+            (layers, objects, Vec::new())
+        }
         QualityTestRequest::Material(s) => generate_material_test(s, galvo),
         QualityTestRequest::Focus(s) => generate_focus_test(s, &proj_ctx.seed_entry),
         QualityTestRequest::Interval(s) => generate_interval_test(s, &proj_ctx.seed_entry, galvo),
@@ -319,6 +415,7 @@ fn sample_galvo_settings(
     match request {
         QualityTestRequest::Material(settings) => settings.sample_entry.galvo.clone(),
         QualityTestRequest::Interval(settings) => settings.galvo.clone(),
+        QualityTestRequest::G3Focus(s) => Some(s.galvo.clone()),
         QualityTestRequest::Focus(_) => None,
     }
 }
@@ -396,7 +493,7 @@ fn grid_layer_ids(project: &Project, request: &QualityTestRequest) -> Vec<LayerR
             s.x_axis.count.clamp(1, 10) * s.y_axis.count.clamp(1, 10)
         }
         QualityTestRequest::Interval(s) => s.steps.max(2),
-        QualityTestRequest::Focus(_) => return Vec::new(),
+        QualityTestRequest::Focus(_) | QualityTestRequest::G3Focus(_) => return Vec::new(),
     };
     // Samples come first, with a single rectangle per layer. Border and
     // label objects also have z indices, so exclude those before sorting.
@@ -1236,7 +1333,7 @@ pub fn quality_test_preview(
             normalize_material_axis(&s.x_axis, &s.sample_entry, source, numeric_width).count
         }
         QualityTestRequest::Interval(s) => s.steps.max(2),
-        QualityTestRequest::Focus(_) => 0,
+        QualityTestRequest::Focus(_) | QualityTestRequest::G3Focus(_) => 0,
     };
     let mut layers = synthetic.layers;
     // Only project representable power into the returned test recipes. Keep the
@@ -1271,6 +1368,11 @@ pub fn quality_test_export_gcode(
     request: &QualityTestRequest,
     path: &std::path::Path,
 ) -> ServiceResult<TransientExportResponse> {
+    if matches!(request, QualityTestRequest::G3Focus(_)) {
+        return Err(ServiceError::invalid_input(
+            "A G3 focus test cannot be exported as G-code.",
+        ));
+    }
     let profile = active_machine_profile(ctx)?;
     if profile.rotary_enabled {
         return Err(ServiceError::invalid_state(
@@ -2215,6 +2317,11 @@ fn gate_focus_test(
     request: &QualityTestRequest,
     require_grbl_session: bool,
 ) -> Result<(), QualityTestError> {
+    if matches!(request, QualityTestRequest::G3Focus(_)) {
+        return Err(QualityTestError::Refused {
+            message: "Connect the G3 before running a focus test.".into(),
+        });
+    }
     if let QualityTestRequest::Focus(focus) = request {
         let profile =
             active_machine_profile(ctx).map_err(|_| QualityTestError::NoActiveMachineProfile)?;
@@ -2290,6 +2397,39 @@ mod tests {
             (center_y - y).abs() < 0.001,
             "center y {center_y} should equal {y}"
         );
+    }
+
+    #[test]
+    fn g3_focus_test_requires_the_selected_lift_and_a_resolvable_step() {
+        let mut p = galvo_profile();
+        let mut s = G3FocusTest {
+            profile_id: p.id,
+            step_mm: 0.1,
+            speed_mm_min: 30000.,
+            power_percent: 25.,
+            galvo: GalvoEntrySettings {
+                source_id: Some("fiber".into()),
+                ..Default::default()
+            },
+        };
+        assert!(validate_g3_test(&s, &p).is_err());
+        p.firmware_type = "bsl".into();
+        let g = p.galvo.as_mut().unwrap();
+        g.g3_z_axis_index = Some(1);
+        g.g3_lift_half_mm_pulses = Some(-3200);
+        assert!(validate_g3_test(&s, &p).is_ok());
+        p.rotary_enabled = true;
+        assert!(validate_g3_test(&s, &p).is_err());
+        p.rotary_enabled = false;
+        p.galvo.as_mut().unwrap().g3_lift_half_mm_pulses = Some(-1000);
+        assert!(validate_g3_test(&s, &p).is_err());
+        s.step_mm = 0.5;
+        assert!(validate_g3_test(&s, &p).is_ok());
+        s.profile_id = MachineProfile::default().id;
+        assert!(validate_g3_test(&s, &p).is_err());
+        s.profile_id = p.id;
+        s.step_mm = 5.;
+        assert!(validate_g3_test(&s, &p).is_err());
     }
 
     fn galvo_profile() -> MachineProfile {

@@ -33,7 +33,7 @@ import {
 } from '../../../types/machine';
 
 const mockInvoke = vi.fn();
-vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => mockInvoke(...args) }));
+vi.mock('@tauri-apps/api/core', () => ({ Channel: class {}, invoke: (...args: unknown[]) => mockInvoke(...args) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }));
 
@@ -2059,5 +2059,43 @@ describe('Interval test', () => {
         "steps": 6,
       }
     `);
+  });
+});
+
+describe('G3 focus sweep', () => {
+  function g3() {
+    const profile = galvoProfile({ firmware_type: 'bsl' });
+    Object.assign(profile.galvo!, { g3_lift_half_mm_pulses: -3200, g3_z_axis_index: 1 });
+    seed(profile);
+  }
+
+  it('keeps the G3 start distinct from GRBL and shows all seven relative heights', async () => {
+    g3();
+    route({ quality_test_start: { state: 'running' } });
+    await mount('focus');
+    expect(screen.getAllByRole('listitem')).toHaveLength(7);
+    expect(screen.queryByTestId('qt-focus-save')).not.toBeInTheDocument();
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'quality_test_start')).toBe(false);
+    fireEvent.click(testId('qt-focus-start'));
+    expect(await lastRequest('quality_test_start')).toMatchObject({
+      kind: 'g3_focus', step_mm: 0.2, profile_id: 'profile-1', galvo: { source_id: 'fiber' },
+    });
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'bsl_height_action')).toBe(false);
+  });
+
+  it('requires confirmation before saving a source-specific camera target', async () => {
+    g3();
+    route({ bsl_height_action: { kind: 'saved', height_mm: 91.26 } });
+    await mount('focus');
+    fireEvent.click(button('Save focus position'));
+    expect(testId('qt-focus-start')).toBeDisabled();
+    fireEvent.click(button('Cancel'));
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'bsl_height_action')).toBe(false);
+    fireEvent.click(button('Save focus position'));
+    fireEvent.click(button('Save'));
+    expect(await screen.findByText(/91.26 mm/)).toBeVisible();
+    expect(mockInvoke).toHaveBeenCalledWith('bsl_height_action', expect.objectContaining({
+      profileId: 'profile-1', action: { kind: 'save_test', source: 'fiber' },
+    }));
   });
 });

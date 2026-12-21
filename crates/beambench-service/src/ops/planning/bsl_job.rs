@@ -641,7 +641,11 @@ pub(in crate::ops) fn check_bsl_job_instructions(
                     )
                 })
                 .map(|w| w.message.clone()),
-            fixed_focus: prepared.fixed_focus(),
+            fixed_focus: prepared.fixed_focus().map(|original| {
+                if let Some(step) = project.g3_focus_test_step_mm {
+                    format!("Seven focus lines, {step:.1} mm apart in Z, centered on the current lift position.")
+                } else { original }
+            }),
             source_selection,
             calibrated_staging,
             marking_sources,
@@ -1070,6 +1074,74 @@ mod tests {
             } else {
                 assert!(result.is_err());
             }
+        }
+    }
+
+    #[test]
+    fn g3_focus_test_preflights_seven_single_source_steps_and_cannot_be_imported() {
+        use beambench_core::{QualityTestRequest, quality_test::G3FocusTest};
+        let dir = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_bsl(dir.path());
+        profile.firmware_type = "bsl".into();
+        profile.bed_width_mm = 170.;
+        profile.bed_height_mm = 170.;
+        let g = profile.galvo.as_mut().unwrap();
+        g.sources[0].g3_mo_timing = Some(BslMasterOscillatorTiming {
+            open_us: 8000,
+            close_us: 0,
+            leak_type: Some(0),
+        });
+        g.g3_z_axis_index = Some(1);
+        g.g3_lift_half_mm_pulses = Some(-3200);
+        let settings = beambench_core::galvo::GalvoEntrySettings {
+            source_id: Some(g.sources[0].id.clone()),
+            ..Default::default()
+        };
+        for step_mm in [0.1, 0.2, 0.5] {
+            use beambench_core::workspace::WorkspaceOrigin;
+            let top_left = step_mm == 0.2;
+            profile.origin = if top_left {
+                WorkspaceOrigin::TopLeft
+            } else {
+                WorkspaceOrigin::BottomLeft
+            };
+            let request = QualityTestRequest::G3Focus(G3FocusTest {
+                profile_id: profile.id,
+                step_mm,
+                speed_mm_min: 30000.,
+                power_percent: 20.,
+                galvo: settings.clone(),
+            });
+            let (plan, project) = crate::ops::quality_test::offline_galvo_test(&request, &profile);
+            let y = |i: usize| project.objects[i].bounds.min.y;
+            assert_eq!(y(1) - y(0), if top_left { 3. } else { -3. });
+            assert_eq!(y(6) - y(5), if top_left { 1.5 } else { -1.5 });
+            let check =
+                |p: &Project| check_bsl_job_instructions(&plan, p, &profile, Some(area.clone()));
+            let (checks, prepared) = check(&project).unwrap();
+            checks.marking_sources.unwrap();
+            checks.fixed_focus.unwrap();
+            checks.calibrated_staging.unwrap().unwrap();
+            assert!(prepared.moves_lift());
+            let per_step = (step_mm * 6400.) as i32;
+            assert_eq!(
+                prepared
+                    .job
+                    .groups
+                    .iter()
+                    .map(|g| g.lift_pulses)
+                    .collect::<Vec<_>>(),
+                (-3..=3).map(|n| n * per_step).collect::<Vec<_>>()
+            );
+            let mut as_file = serde_json::to_value(&project).unwrap();
+            assert!(as_file.get("g3_focus_test_step_mm").is_none());
+            as_file["g3_focus_test_step_mm"] = serde_json::json!(step_mm);
+            let loaded: Project = serde_json::from_value(as_file).unwrap();
+            assert!(loaded.g3_focus_test_step_mm.is_none());
+            assert!(check(&loaded).unwrap().0.fixed_focus.is_err());
+            let mut changed = project.clone();
+            changed.layers[0].entries[0].z_offset_mm = 0.;
+            assert!(check(&changed).is_err());
         }
     }
 

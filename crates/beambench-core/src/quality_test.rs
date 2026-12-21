@@ -270,6 +270,24 @@ pub struct QualityTestSettings {
     pub active_material_recipe_id: Option<String>,
 }
 
+/// A transient seven-line G3 test, centered on the current lift position.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct G3FocusTest {
+    pub profile_id: crate::MachineProfileId,
+    pub step_mm: f64,
+    pub speed_mm_min: f64,
+    pub power_percent: f64,
+    pub galvo: GalvoEntrySettings,
+}
+
+impl G3FocusTest {
+    pub const ROWS: usize = 7;
+
+    pub fn offset(row: usize, step: f64) -> f64 {
+        (3.0 - row as f64) * step
+    }
+}
+
 /// IPC request shape for quality-test commands.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -277,6 +295,8 @@ pub struct QualityTestSettings {
 pub enum QualityTestRequest {
     Material(MaterialTestSettings),
     Focus(FocusTestSettings),
+    #[serde(rename = "g3_focus")]
+    G3Focus(G3FocusTest),
     Interval(IntervalTestSettings),
 }
 

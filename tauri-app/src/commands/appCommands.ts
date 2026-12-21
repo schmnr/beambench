@@ -13,7 +13,7 @@ import { useUndoStore } from '../stores/undoStore';
 import { guardUnsavedChanges } from '../stores/unsavedGuardStore';
 import { useMachineStore } from '../stores/machineStore';
 import { reportedPosition } from '../utils/workspaceCoordinates';
-import { activeMachineIsGalvo, panelUnusedByMachine } from '../utils/galvoUi';
+import { activeMachineIsGalvo, panelUnusedByMachine, supportsFocusTest } from '../utils/galvoUi';
 import { getPanelTypeId, getWorkspacePanelLayout } from '../panels';
 import {
   clearClipboard,
@@ -601,7 +601,7 @@ export async function executeAppCommand(
       dialogActions.openMaterialTest?.();
       return;
     case APP_COMMANDS.LASER_FOCUS_TEST:
-      if (activeMachineIsGalvo()) return;
+      if (!supportsFocusTest()) return;
       dialogActions.openFocusTest?.();
       return;
     case APP_COMMANDS.LASER_INTERVAL_TEST:
@@ -1316,7 +1316,7 @@ export function getAppCommandState(): NativeMenuStateUpdate {
         enabled: !galvo && projectLoaded && preview.state !== 'generating',
         accelerator: accel(APP_COMMANDS.FILE_SAVE_MACHINE_FILES),
       },
-      { id: APP_COMMANDS.LASER_FOCUS_TEST, enabled: !galvo },
+      { id: APP_COMMANDS.LASER_FOCUS_TEST, enabled: supportsFocusTest(machine) },
       { id: APP_COMMANDS.FILE_PRINT, enabled: projectLoaded, accelerator: accel(APP_COMMANDS.FILE_PRINT) },
       { id: APP_COMMANDS.FILE_IMPORT, enabled: projectLoaded, accelerator: accel(APP_COMMANDS.FILE_IMPORT) },
       { id: APP_COMMANDS.FILE_NOTES, enabled: projectLoaded, title: i18n.t('menus.file.project_notes') },

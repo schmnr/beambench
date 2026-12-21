@@ -15,6 +15,11 @@ export function activeMachineIsGalvo(state: MachineState = useMachineStore.getSt
   return activeCapabilities(state).galvo;
 }
 
+export function supportsFocusTest(state: MachineState = useMachineStore.getState()): boolean {
+  const capabilities = activeCapabilities(state);
+  return !capabilities.galvo || capabilities.focusStep;
+}
+
 export function useActiveMachineIsGalvo(): boolean {
   return useMachineStore(activeMachineIsGalvo);
 }

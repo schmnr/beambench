@@ -557,6 +557,12 @@
     },
     "focus_test": {
       "title": "Test fokusa",
+      "sweep": "Zagon označi sedem črt od +{span} do −{span} mm in povrne začetno višino. Primerjajte najtanjše neprekinjene črte.",
+      "save_here": "Najprej nastavite višino najboljše črte. Shranim trenutno višino kamere za {source}?",
+      "reset_here": "Odstranim popravek ostrenja za {source}?",
+      "reset": "Ponastavi ostrenje",
+      "check": "Preverite korak, hitrost in moč.",
+      "pending": "Potrdite ali prekličite spremembo ostrenja.",
       "z_min": "Z min",
       "z_max": "Z maks.",
       "speed": "Hitrost",

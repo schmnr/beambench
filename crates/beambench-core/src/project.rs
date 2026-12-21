@@ -157,6 +157,9 @@ pub struct Project {
     /// Cylinder correction for galvo lasers. Absent until it is first used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cylinder_correction: Option<crate::galvo::CylinderCorrection>,
+    /// Only assigned to a generated G3 test. Never accept this from a document or API project.
+    #[serde(skip)]
+    pub g3_focus_test_step_mm: Option<f64>,
     #[serde(skip)]
     pub asset_data: HashMap<AssetId, std::sync::Arc<Vec<u8>>>,
     #[serde(default, skip_deserializing)]
@@ -207,6 +210,7 @@ impl Project {
             material_height_mm: None,
             production: None,
             cylinder_correction: None,
+            g3_focus_test_step_mm: None,
             asset_data: HashMap::new(),
             dirty: false,
         }

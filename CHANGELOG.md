@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Test focus on a G3 with seven lines at different heights. Save a verified
+  camera height for each source or reset it without changing the imported
+  height table or camera alignment.
+
 - Add generic HTTP/HTTPS JPEG, PNG, and MJPEG network camera support so
   machines with built-in Wi-Fi cameras or overhead IP cameras can capture
   frames into Beam Bench's camera calibration, alignment, and overlay workflow.
