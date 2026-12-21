@@ -1975,6 +1975,42 @@ describe('DeviceSettingsDialog', () => {
     expect(connectNetwork).toHaveBeenCalledWith(expectedHost, 8080);
   });
 
+  it('uses xTool V2 endpoint defaults and offers button pairing when pairing is required', async () => {
+    const connectNetwork = vi.fn();
+    const pairXToolV2 = vi.fn();
+    useMachineStore.setState({
+      sessionState: 'disconnected',
+      connectedPort: null,
+      availablePorts: [],
+      profiles: [],
+      activeProfileId: null,
+      loading: false,
+      error: '[xtool_v2_pairing_required] Press button to pair',
+      controllerConnectionChallenge: null,
+      controllerSelection: { mode: 'known_driver', driver: 'grbl' },
+      connect: vi.fn(),
+      connectNetwork,
+      pairXToolV2,
+      disconnect: vi.fn(),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+      setActiveProfile: vi.fn().mockResolvedValue(undefined),
+    });
+
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+
+    await chooseOptionByValue('Connection', 'tcp');
+    await chooseOptionByValue('Controller', 'xtool_v2');
+    await waitFor(() => {
+      expect((screen.getByLabelText('TCP port') as HTMLInputElement).value).toBe('28900');
+    });
+    const host = screen.getByLabelText('Host') as HTMLInputElement;
+    expect(host.placeholder).toBe('201.234.3.1');
+    expect(host.value).toBe('201.234.3.1');
+    fireEvent.click(screen.getByTestId('device-settings-xtool-v2-pair'));
+
+    expect(pairXToolV2).toHaveBeenCalledWith('201.234.3.1', 28900);
+  });
+
   it('filters obvious non-machine ports in the Devices connection tab', async () => {
     useMachineStore.setState({
       sessionState: 'disconnected',

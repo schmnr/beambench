@@ -27,6 +27,9 @@ mod xtool_d1_serial_tests;
 #[cfg(test)]
 mod xtool_d1_tests;
 mod xtool_runtime;
+pub mod xtool_v2_runtime;
+#[cfg(test)]
+mod xtool_v2_tests;
 
 pub use context::ServiceContext;
 pub use error::{ServiceError, ServiceErrorCode, ServiceResult};

@@ -35,6 +35,7 @@ use crate::{
     ruida_runtime::{RuidaRuntimeJob, RuidaRuntimeSession},
     xtool_d1_runtime::{XToolD1RuntimeJob, XToolD1RuntimeSession},
     xtool_runtime::{XToolM1RuntimeJob, XToolM1RuntimeSession},
+    xtool_v2_runtime::{XToolV2RuntimeJob, XToolV2RuntimeSession},
 };
 
 fn grbl_capabilities() -> DeviceCapabilities {
@@ -110,6 +111,7 @@ impl GrblRuntimeSession {
                     ControllerDriverId::LaserPecker => ControllerModel::LaserPecker,
                     ControllerDriverId::XToolM1 => ControllerModel::XToolM1,
                     ControllerDriverId::XToolD1 => ControllerModel::XToolD1,
+                    ControllerDriverId::XToolV2 => ControllerModel::XToolV2,
                     ControllerDriverId::Marlin => ControllerModel::Marlin,
                     ControllerDriverId::Snapmaker => ControllerModel::Snapmaker,
                     ControllerDriverId::Smoothieware => ControllerModel::Smoothieware,
@@ -167,6 +169,7 @@ impl GrblRuntimeSession {
             | ControllerDriverId::JczGalvo
             | ControllerDriverId::XToolD1
             | ControllerDriverId::XToolM1
+            | ControllerDriverId::XToolV2
             | ControllerDriverId::Unknown => DeviceCapabilities::disabled(),
         };
         let (product_tier, evidence_state) = if let Some(descriptor) = adapter_descriptor {
@@ -819,6 +822,7 @@ pub enum MachineSessionHandle {
     Jcz(JczRuntimeSession),
     XToolM1(XToolM1RuntimeSession),
     XToolD1(XToolD1RuntimeSession),
+    XToolV2(Box<XToolV2RuntimeSession>),
     /// Emulated test fixture, not Ruida/DSP support: Emergency Stop and jog
     /// only change local state. No connection path creates it, and
     /// `register_machine_session` refuses it.
@@ -835,6 +839,13 @@ impl MachineSessionHandle {
             | Self::Smoothieware(_)
             | Self::XToolD1(_)
             | Self::XToolM1(_) => ControllerFamily::Gcode,
+            Self::XToolV2(session) => {
+                if session.model().is_galvo() {
+                    ControllerFamily::Galvo
+                } else {
+                    ControllerFamily::Gcode
+                }
+            }
             Self::Ruida(_) | Self::Lihuiyu(_) | Self::Dsp(_) => ControllerFamily::Dsp,
             Self::Bsl(_) | Self::Jcz(_) | Self::Galvo(_) => ControllerFamily::Galvo,
         }
@@ -851,6 +862,7 @@ impl MachineSessionHandle {
             Self::Jcz(session) => session.controller_model(),
             Self::XToolD1(session) => session.controller_model(),
             Self::XToolM1(session) => session.controller_model(),
+            Self::XToolV2(session) => session.controller_model(),
             Self::Dsp(session) => session.model,
             Self::Galvo(session) => session.model,
         }
@@ -863,7 +875,7 @@ impl MachineSessionHandle {
             Self::Ruida(session) => session.transport_kind(),
             Self::Lihuiyu(_) | Self::Jcz(_) => TransportKind::UsbPacket,
             Self::XToolD1(session) => session.transport_kind(),
-            Self::XToolM1(_) => TransportKind::Tcp,
+            Self::XToolM1(_) | Self::XToolV2(_) => TransportKind::Tcp,
             Self::Dsp(_) => TransportKind::Tcp,
             Self::Bsl(_) | Self::Galvo(_) => TransportKind::UsbPacket,
         }
@@ -885,6 +897,7 @@ impl MachineSessionHandle {
             Self::Jcz(session) => session.capabilities(),
             Self::XToolD1(session) => session.capabilities(),
             Self::XToolM1(session) => session.capabilities(),
+            Self::XToolV2(session) => session.capabilities(),
             Self::Dsp(_) => dsp_capabilities(),
             Self::Galvo(_) => galvo_capabilities(),
         }
@@ -900,6 +913,7 @@ impl MachineSessionHandle {
             Self::Jcz(session) => Some(session.driver()),
             Self::XToolD1(session) => Some(session.driver()),
             Self::XToolM1(session) => Some(session.driver()),
+            Self::XToolV2(session) => Some(session.driver()),
             Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
     }
@@ -913,7 +927,8 @@ impl MachineSessionHandle {
             | Self::Lihuiyu(_)
             | Self::Jcz(_)
             | Self::XToolD1(_)
-            | Self::XToolM1(_) => true,
+            | Self::XToolM1(_)
+            | Self::XToolV2(_) => true,
             Self::Bsl(session) => session.other_machine,
             Self::Dsp(_) | Self::Galvo(_) => false,
         }
@@ -936,6 +951,7 @@ impl MachineSessionHandle {
             Self::Jcz(session) => Some(session.product_tier()),
             Self::XToolD1(session) => Some(session.product_tier()),
             Self::XToolM1(session) => Some(session.product_tier()),
+            Self::XToolV2(session) => Some(session.product_tier()),
             Self::Dsp(_) | Self::Galvo(_) => Some(ControllerProductTier::Unavailable),
         }
     }
@@ -955,6 +971,7 @@ impl MachineSessionHandle {
             Self::Jcz(session) => Some(session.evidence_state()),
             Self::XToolD1(session) => Some(session.evidence_state()),
             Self::XToolM1(session) => Some(session.evidence_state()),
+            Self::XToolV2(session) => Some(session.evidence_state()),
             Self::Dsp(_) | Self::Galvo(_) => Some(ControllerEvidenceState::Emulated),
         }
     }
@@ -975,6 +992,7 @@ impl MachineSessionHandle {
             }),
             Self::XToolD1(session) => Some(session.selection()),
             Self::XToolM1(session) => Some(session.selection()),
+            Self::XToolV2(session) => Some(session.selection()),
             Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
     }
@@ -989,6 +1007,7 @@ impl MachineSessionHandle {
             Self::Jcz(session) => Some(session.detected_identity()),
             Self::XToolD1(session) => Some(session.detected_identity()),
             Self::XToolM1(session) => Some(session.detected_identity()),
+            Self::XToolV2(session) => Some(session.detected_identity()),
             Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
     }
@@ -1004,6 +1023,7 @@ impl MachineSessionHandle {
             Self::Jcz(session) => session.session_state(),
             Self::XToolD1(session) => session.session_state(),
             Self::XToolM1(session) => session.session_state(),
+            Self::XToolV2(session) => session.session_state(),
             Self::Dsp(session) => session.session_state,
             Self::Galvo(session) => session.session_state,
         }
@@ -1023,6 +1043,7 @@ impl MachineSessionHandle {
             Self::Jcz(session) => session.machine_status(),
             Self::XToolD1(session) => session.machine_status().clone(),
             Self::XToolM1(session) => session.machine_status().clone(),
+            Self::XToolV2(session) => session.machine_status().clone(),
             Self::Dsp(session) => session.status(),
             Self::Galvo(session) => session.status(),
         }
@@ -1041,7 +1062,7 @@ impl MachineSessionHandle {
                 ))
             }
             Self::Grbl(_) => None,
-            Self::XToolD1(_) | Self::Bsl(_) => None,
+            Self::XToolD1(_) | Self::XToolV2(_) | Self::Bsl(_) => None,
             _ => {
                 let status = self.machine_status();
                 Some((
@@ -1066,6 +1087,7 @@ impl MachineSessionHandle {
             Self::Jcz(session) => Some(session.controller_info()),
             Self::XToolD1(session) => Some(session.controller_info()),
             Self::XToolM1(session) => Some(session.controller_info()),
+            Self::XToolV2(session) => Some(session.controller_info()),
             Self::Dsp(_) | Self::Galvo(_) => None,
         }
     }
@@ -1077,6 +1099,7 @@ impl MachineSessionHandle {
             Self::Smoothieware(session) => Some(session.port_name().to_owned()),
             Self::XToolD1(session) => Some(session.endpoint_name()),
             Self::XToolM1(session) => Some(session.endpoint_name()),
+            Self::XToolV2(session) => Some(session.endpoint_name()),
             Self::Ruida(_) | Self::Lihuiyu(_) | Self::Jcz(_) => None,
             Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
@@ -1087,7 +1110,11 @@ impl MachineSessionHandle {
             Self::Grbl(session) => Some(session.settings().as_string_map()),
             Self::Marlin(_) => None,
             Self::Smoothieware(_) => None,
-            Self::Ruida(_) | Self::Lihuiyu(_) | Self::XToolD1(_) | Self::XToolM1(_) => None,
+            Self::Ruida(_)
+            | Self::Lihuiyu(_)
+            | Self::XToolD1(_)
+            | Self::XToolM1(_)
+            | Self::XToolV2(_) => None,
             Self::Jcz(_) | Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
     }
@@ -1108,6 +1135,7 @@ impl MachineSessionHandle {
                 .map_err(|error| error.to_string()),
             Self::Bsl(s) => s.poll(),
             Self::XToolD1(session) => session.poll_job().map(|_| ()),
+            Self::XToolV2(session) => session.poll_events(Duration::from_millis(10)).map(|_| ()),
             Self::XToolM1(_) => Ok(()),
             _ => Ok(()),
         }
@@ -1189,7 +1217,11 @@ impl MachineSessionHandle {
             Self::Grbl(session) => session.get_console_log(limit),
             Self::Marlin(_) => Vec::new(),
             Self::Smoothieware(_) => Vec::new(),
-            Self::Ruida(_) | Self::Lihuiyu(_) | Self::XToolD1(_) | Self::XToolM1(_) => Vec::new(),
+            Self::Ruida(_)
+            | Self::Lihuiyu(_)
+            | Self::XToolD1(_)
+            | Self::XToolM1(_)
+            | Self::XToolV2(_) => Vec::new(),
             Self::Bsl(_) | Self::Jcz(_) | Self::Dsp(_) | Self::Galvo(_) => Vec::new(),
         }
     }
@@ -1214,6 +1246,7 @@ impl MachineSessionHandle {
                 Ok(())
             }
             Self::XToolD1(session) => session.disconnect(),
+            Self::XToolV2(session) => session.disconnect(),
             Self::Dsp(session) => {
                 session.disconnect();
                 Ok(())
@@ -1251,7 +1284,8 @@ impl MachineSessionHandle {
             | Self::Bsl(_)
             | Self::Jcz(_)
             | Self::XToolD1(_)
-            | Self::XToolM1(_) => {}
+            | Self::XToolM1(_)
+            | Self::XToolV2(_) => {}
             Self::Dsp(session) => session.machine_status.run_state = MachineRunState::Run,
             Self::Galvo(session) => session.machine_status.run_state = MachineRunState::Run,
         }
@@ -1269,6 +1303,7 @@ pub enum ActiveJobHandle {
     Jcz(JczRuntimeJob),
     XToolM1(XToolM1RuntimeJob),
     XToolD1(XToolD1RuntimeJob),
+    XToolV2(XToolV2RuntimeJob),
     Dsp(DspJob),
     Galvo(GalvoJob),
 }
@@ -1285,6 +1320,7 @@ impl ActiveJobHandle {
             Self::Jcz(job) => job.progress(),
             Self::XToolD1(job) => job.progress(),
             Self::XToolM1(job) => job.progress(),
+            Self::XToolV2(job) => job.progress(),
             Self::Dsp(job) => job.progress(),
             Self::Galvo(job) => job.progress(),
         }
@@ -1306,6 +1342,7 @@ impl ActiveJobHandle {
             (Self::Jcz(job), MachineSessionHandle::Jcz(session)) => job.cancel(session),
             (Self::XToolD1(job), MachineSessionHandle::XToolD1(session)) => job.cancel(session),
             (Self::XToolM1(job), MachineSessionHandle::XToolM1(session)) => job.cancel(session),
+            (Self::XToolV2(job), MachineSessionHandle::XToolV2(session)) => job.cancel(session),
             (Self::Dsp(job), MachineSessionHandle::Dsp(session)) => {
                 session.machine_status.run_state = MachineRunState::Idle;
                 Ok(job.cancel())
@@ -1350,6 +1387,9 @@ impl ActiveJobHandle {
             (Self::XToolD1(job), Some(MachineSessionHandle::XToolD1(session))) => {
                 Ok(job.tick(session))
             }
+            (Self::XToolV2(job), Some(MachineSessionHandle::XToolV2(session))) => {
+                Ok(job.tick(session))
+            }
             (Self::Dsp(job), Some(MachineSessionHandle::Dsp(session))) => {
                 let progress = job.tick();
                 if matches!(
@@ -1382,6 +1422,7 @@ impl ActiveJobHandle {
             (Self::Jcz(job), None) => Ok(job.progress()),
             (Self::XToolD1(job), None) => Ok(job.progress()),
             (Self::XToolM1(job), None) => Ok(job.progress()),
+            (Self::XToolV2(job), None) => Ok(job.progress()),
             _ => Err("Active job does not match connected controller".to_string()),
         }
     }
@@ -1407,6 +1448,7 @@ impl ActiveJobHandle {
                 | Self::Jcz(_)
                 | Self::XToolD1(_)
                 | Self::XToolM1(_)
+                | Self::XToolV2(_)
         )
     }
 
@@ -1415,7 +1457,11 @@ impl ActiveJobHandle {
             Self::Grbl(job) => job.get_console_entries(limit),
             Self::Marlin(_) => Vec::new(),
             Self::Smoothieware(_) => Vec::new(),
-            Self::Ruida(_) | Self::Lihuiyu(_) | Self::XToolD1(_) | Self::XToolM1(_) => Vec::new(),
+            Self::Ruida(_)
+            | Self::Lihuiyu(_)
+            | Self::XToolD1(_)
+            | Self::XToolM1(_)
+            | Self::XToolV2(_) => Vec::new(),
             Self::Bsl(_) | Self::Jcz(_) | Self::Dsp(_) | Self::Galvo(_) => Vec::new(),
         }
     }
@@ -1432,6 +1478,7 @@ impl ActiveJobHandle {
             (Self::Bsl(job), MachineSessionHandle::Bsl(_)) => job.pause(),
             (Self::XToolD1(job), MachineSessionHandle::XToolD1(session)) => job.pause(session),
             (Self::XToolM1(job), MachineSessionHandle::XToolM1(session)) => job.pause(session),
+            (Self::XToolV2(job), MachineSessionHandle::XToolV2(session)) => job.pause(session),
             _ => Err("Pause is not supported by the connected controller".to_string()),
         }
     }
@@ -1448,6 +1495,7 @@ impl ActiveJobHandle {
             (Self::Bsl(job), MachineSessionHandle::Bsl(_)) => job.resume(),
             (Self::XToolD1(job), MachineSessionHandle::XToolD1(session)) => job.resume(session),
             (Self::XToolM1(job), MachineSessionHandle::XToolM1(session)) => job.resume(session),
+            (Self::XToolV2(job), MachineSessionHandle::XToolV2(session)) => job.resume(session),
             _ => Err("Resume is not supported by the connected controller".to_string()),
         }
     }

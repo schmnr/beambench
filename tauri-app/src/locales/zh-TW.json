@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "初代 xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "條帶寬度",
       "galvo_rotary_front_to_back": "工件前後擺放（沿 X 軸分條）",
       "galvo_rotary_test_turn": "測試旋轉（1 圈）",
-      "galvo_rotary_test_reverse": "測試反轉（1 圈）"
+      "galvo_rotary_test_reverse": "測試反轉（1 圈）",
+      "xtool_v2_pair": "配對 xTool V2"
     },
     "machine_profile": {
       "title": "機器簡介",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "儲存於 X {x}、Y {y} 毫米",
         "set_user_origin_here": "在此設置",
         "user_origin_required_title": "在取景或開始之前設定使用者原點",
-        "positioning_help": "定位幫助"
+        "positioning_help": "定位幫助",
+        "xtool_v2_measure": "測量高度",
+        "xtool_v2_camera": "相機拍照"
       },
       "panel": {
         "positioning": "定位",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "BSL 振鏡控制板未在時限內回應狀態請求。請關閉正在使用此 USB 裝置的其他雷射軟體，檢查 USB 傳輸線與電源；若此控制板使用不同的 BSL 變體，請傳送雷射詳細資訊。",
     "bsl_unexpected_reply": "BSL 振鏡控制板已回應，但不是 Beam Bench 預期的狀態回覆。此雷射可能使用不同的 BSL 協定變體。請傳送交握詳細資訊，或在 Windows 上錄製原廠軟體以便加入支援。",
     "bsl_setup_send_timeout": "Beam Bench 無法在時限內向 BSL 振鏡控制板傳送設定請求。請關閉其他雷射軟體，檢查 USB 傳輸線後再試一次。",
-    "bsl_setup_receive_timeout": "BSL 振鏡控制板接受了請求，但未在時限內傳回設定。此雷射可能使用不同的 BSL 協定變體。請傳送雷射詳細資訊，或在 Windows 上錄製原廠軟體。"
+    "bsl_setup_receive_timeout": "BSL 振鏡控制板接受了請求，但未在時限內傳回設定。此雷射可能使用不同的 BSL 協定變體。請傳送雷射詳細資訊，或在 Windows 上錄製原廠軟體。",
+    "xtool_v2_pairing_required": "請按下 xTool V2 機身實體按鈕以與 Beam Bench 配對。"
   },
   "import": {
     "drop_to_import": "拖放檔案以匯入",

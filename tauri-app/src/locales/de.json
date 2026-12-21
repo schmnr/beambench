@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Original xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Streifenbreite",
       "galvo_rotary_front_to_back": "Objekt liegt von vorn nach hinten (entlang X teilen)",
       "galvo_rotary_test_turn": "Testdrehung (1 Umdrehung)",
-      "galvo_rotary_test_reverse": "Testdrehung rückwärts (1 Umdrehung)"
+      "galvo_rotary_test_reverse": "Testdrehung rückwärts (1 Umdrehung)",
+      "xtool_v2_pair": "xTool V2 koppeln"
     },
     "machine_profile": {
       "title": "Maschinenprofile",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "Gespeichert bei X {x}, Y {y} mm",
         "set_user_origin_here": "Hier einstellen",
         "user_origin_required_title": "Legen Sie den Benutzerursprung fest, bevor Sie den Rahmen festlegen oder beginnen",
-        "positioning_help": "Positionierungshilfe"
+        "positioning_help": "Positionierungshilfe",
+        "xtool_v2_measure": "Höhe messen",
+        "xtool_v2_camera": "Kamerabild aufnehmen"
       },
       "panel": {
         "positioning": "Positionierung",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "Die BSL-Galvo-Steuerplatine hat nicht rechtzeitig auf die Statusanfrage geantwortet. Schließen Sie jede andere Lasersoftware, die dieses USB-Gerät verwendet, prüfen Sie USB-Kabel und Stromversorgung, oder senden Sie Laserdetails, falls diese Platine eine andere BSL-Variante verwendet.",
     "bsl_unexpected_reply": "Die BSL-Galvo-Steuerplatine hat geantwortet, aber nicht mit der Statusantwort, die Beam Bench erwartet. Dieser Laser verwendet wahrscheinlich eine andere BSL-Protokollvariante. Senden Sie Verbindungsdetails oder zeichnen Sie die Herstellersoftware unter Windows auf, damit Unterstützung hinzugefügt werden kann.",
     "bsl_setup_send_timeout": "Beam Bench konnte die Einstellungsanfrage nicht rechtzeitig an die BSL-Galvo-Steuerplatine senden. Schließen Sie andere Lasersoftware, prüfen Sie das USB-Kabel und versuchen Sie es erneut.",
-    "bsl_setup_receive_timeout": "Die BSL-Galvo-Steuerplatine hat die Anfrage angenommen, aber ihre Einstellungen nicht rechtzeitig zurückgesendet. Dieser Laser verwendet möglicherweise eine andere BSL-Protokollvariante. Senden Sie Laserdetails oder zeichnen Sie die Herstellersoftware unter Windows auf."
+    "bsl_setup_receive_timeout": "Die BSL-Galvo-Steuerplatine hat die Anfrage angenommen, aber ihre Einstellungen nicht rechtzeitig zurückgesendet. Dieser Laser verwendet möglicherweise eine andere BSL-Protokollvariante. Senden Sie Laserdetails oder zeichnen Sie die Herstellersoftware unter Windows auf.",
+    "xtool_v2_pairing_required": "Drücken Sie die physische Taste an Ihrem xTool V2-Gerät, um es mit Beam Bench zu koppeln."
   },
   "import": {
     "drop_to_import": "Dateien zum Importieren ablegen",

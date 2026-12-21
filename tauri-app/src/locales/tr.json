@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Orijinal xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Şerit genişliği",
       "galvo_rotary_front_to_back": "Nesne önden arkaya uzanır (X boyunca böl)",
       "galvo_rotary_test_turn": "Test dönüşü (1 tur)",
-      "galvo_rotary_test_reverse": "Ters test dönüşü (1 tur)"
+      "galvo_rotary_test_reverse": "Ters test dönüşü (1 tur)",
+      "xtool_v2_pair": "xTool V2 eşleştir"
     },
     "machine_profile": {
       "title": "Makine Profilleri",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "X {x}, Y {y} mm'de kaydedildi",
         "set_user_origin_here": "Buradan ayarlayın",
         "user_origin_required_title": "Çerçevelemeden veya başlamadan önce Kullanıcı Orijinini ayarlayın",
-        "positioning_help": "Konumlandırma yardımı"
+        "positioning_help": "Konumlandırma yardımı",
+        "xtool_v2_measure": "Yüksekliği ölç",
+        "xtool_v2_camera": "Kamera görüntüsü"
       },
       "panel": {
         "positioning": "Konumlandırma",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "BSL galvo kartı durum isteğine zamanında yanıt vermedi. Bu USB aygıtını kullanan diğer lazer yazılımlarını kapatın, USB kablosunu ve gücü kontrol edin veya bu kart farklı bir BSL çeşidi kullanıyorsa lazer ayrıntılarını gönderin.",
     "bsl_unexpected_reply": "BSL galvo kartı yanıt verdi ancak Beam Bench'in beklediği durum yanıtı değil. Bu lazer muhtemelen farklı bir BSL protokol çeşidi kullanıyor. Destek eklenebilmesi için el sıkışma ayrıntılarını gönderin veya üretici yazılımını Windows üzerinde kaydedin.",
     "bsl_setup_send_timeout": "Beam Bench, ayar isteğini BSL galvo kartına zamanında gönderemedi. Diğer lazer yazılımlarını kapatın, USB kablosunu kontrol edin ve tekrar deneyin.",
-    "bsl_setup_receive_timeout": "BSL galvo kartı isteği kabul etti ancak ayarlarını zamanında geri göndermedi. Bu lazer farklı bir BSL protokol çeşidi kullanıyor olabilir. Lazer ayrıntılarını gönderin veya üretici yazılımını Windows üzerinde kaydedin."
+    "bsl_setup_receive_timeout": "BSL galvo kartı isteği kabul etti ancak ayarlarını zamanında geri göndermedi. Bu lazer farklı bir BSL protokol çeşidi kullanıyor olabilir. Lazer ayrıntılarını gönderin veya üretici yazılımını Windows üzerinde kaydedin.",
+    "xtool_v2_pairing_required": "Beam Bench ile eşleştirmek için xTool V2 makinenizdeki fiziksel düğmeye basın."
   },
   "import": {
     "drop_to_import": "İçe aktarmak için dosyaları bırakın",

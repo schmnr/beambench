@@ -1893,6 +1893,60 @@ pub fn save_camera_frame_bytes(
     Ok(frame)
 }
 
+/// Persist a JPEG snapshot downloaded directly from a connected xTool V2 camera
+/// into the active profile's camera frame handle so Beam Bench's camera overlay
+/// and alignment workflow can display and align it without an OS webcam device.
+pub fn store_xtool_v2_camera_jpeg(
+    ctx: &ServiceContext,
+    camera_id: &str,
+    jpeg_bytes: Vec<u8>,
+) -> ServiceResult<CameraFrameHandle> {
+    let profile = active_profile(ctx)?;
+    let (width_px, height_px) = image::ImageReader::with_format(
+        std::io::Cursor::new(&jpeg_bytes),
+        image::ImageFormat::Jpeg,
+    )
+    .into_dimensions()
+    .map_err(|e| ServiceError::machine(format!("Invalid xTool V2 camera JPEG: {e}")))?;
+    let input = SaveCameraFrameBytesInput {
+        camera_id: camera_id.to_string(),
+        image_data: jpeg_bytes,
+        width_px,
+        height_px,
+        media_type: "image/jpeg".to_string(),
+    };
+    let (extension, expected_format) = frame_format(&input.media_type)?;
+    let (width_px, height_px) = validate_camera_frame(&input, expected_format)?;
+
+    let dir = frame_dir();
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| ServiceError::machine(format!("Failed to create frame directory: {e}")))?;
+    let handle_id = Uuid::new_v4().to_string();
+    let file_path = dir.join(format!("{handle_id}.{extension}"));
+    std::fs::write(&file_path, input.image_data)
+        .map_err(|e| ServiceError::machine(format!("Failed to save xTool V2 camera frame: {e}")))?;
+
+    let frame = CameraFrameHandle {
+        handle_id,
+        file_path: file_path.to_string_lossy().to_string(),
+        width_px,
+        height_px,
+        media_type: input.media_type,
+        captured_at: Utc::now().to_rfc3339(),
+    };
+    let frame = store_frame_for_profile(ctx, profile.id, frame)?;
+    apply_capture_overlay_defaults(ctx, &profile, &frame)?;
+    ctx.emit_event(
+        "camera.frame.captured",
+        json!({
+            "camera_id": camera_id,
+            "profile_id": profile.id,
+            "frame": frame,
+        }),
+    );
+    Ok(frame)
+}
+
 pub fn get_overlay_state(ctx: &ServiceContext) -> ServiceResult<CameraOverlayState> {
     let _ = reconcile_active_profile_camera(ctx);
     let profile = match active_profile(ctx) {

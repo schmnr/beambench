@@ -106,6 +106,7 @@ export type ControllerModel =
   | 'xtool_d1'
   | 'xtool_d1_pro'
   | 'xtool_m1'
+  | 'xtool_v2'
   | 'marlin'
   | 'snapmaker'
   | 'smoothieware'
@@ -163,6 +164,7 @@ export type ControllerDriverId =
   | 'laser_pecker'
   | 'xtool_d1'
   | 'xtool_m1'
+  | 'xtool_v2'
   | 'marlin'
   | 'snapmaker'
   | 'smoothieware'
@@ -782,6 +784,17 @@ export interface MachineProfile {
   galvo_rotary_strip_width_mm?: number | null;
   /** When true, the galvo rotary object lies front-to-back (slicing across X). */
   galvo_rotary_front_to_back?: boolean | null;
+  /** Selected xTool V2 machine family key (e.g. "f2_ultra", "p3", "x1"). */
+  xtool_v2_model?: string | null;
+  /** Last measured xTool V2 focus V/Z reference in millimetres. */
+  xtool_v2_focus_v_mm?: number | null;
+}
+
+export interface XToolV2MeasureResult {
+  material_height_mm: number;
+  sensor_distance_mm?: number | null;
+  focus_axis_mm?: number | null;
+  bed_focus_reference_mm?: number | null;
 }
 
 export interface MachineProfilePreset {

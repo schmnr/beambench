@@ -147,6 +147,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Original xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1536,7 +1537,8 @@
       "galvo_rotary_strip_width": "Strip Width",
       "galvo_rotary_front_to_back": "Object Lies Front-to-Back (Slice Along X)",
       "galvo_rotary_test_turn": "Test Turn (1 Rotation)",
-      "galvo_rotary_test_reverse": "Test Reverse (1 Rotation)"
+      "galvo_rotary_test_reverse": "Test Reverse (1 Rotation)",
+      "xtool_v2_pair": "Pair xTool V2"
     },
     "machine_profile": {
       "title": "Machine Profiles",
@@ -3483,7 +3485,9 @@
         "travel": "Travel",
         "unlock": "Unlock",
         "profile_select": "Machine profile",
-        "profile_select_connected_title": "Disconnect before switching machine profile"
+        "profile_select_connected_title": "Disconnect before switching machine profile",
+        "xtool_v2_measure": "Measure height",
+        "xtool_v2_camera": "Camera snapshot"
       },
       "panel": {
         "positioning": "Positioning",
@@ -4849,7 +4853,8 @@
     "bsl_status_timeout": "The BSL galvo board did not answer the status request in time. Close any other laser software using this USB device, check the USB cable and power, or send laser details if this board uses a different BSL variant.",
     "bsl_unexpected_reply": "The BSL galvo board answered, but not with the status reply Beam Bench expects. This laser likely uses a different BSL protocol variant. Send handshake details or record the manufacturer's software on Windows so support can be added.",
     "bsl_setup_send_timeout": "Beam Bench could not send the settings request to the BSL galvo board in time. Close any other laser software, check the USB cable, and try again.",
-    "bsl_setup_receive_timeout": "The BSL galvo board accepted the request but did not send back its settings in time. This laser may use a different BSL protocol variant. Send laser details or record the manufacturer's software on Windows."
+    "bsl_setup_receive_timeout": "The BSL galvo board accepted the request but did not send back its settings in time. This laser may use a different BSL protocol variant. Send laser details or record the manufacturer's software on Windows.",
+    "xtool_v2_pairing_required": "Press the physical button on your xTool V2 machine to pair with Beam Bench."
   },
   "import": {
     "drop_to_import": "Drop files to import",

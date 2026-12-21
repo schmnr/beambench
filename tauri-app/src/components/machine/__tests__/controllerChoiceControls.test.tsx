@@ -39,6 +39,10 @@ describe('ControllerChoiceControls', () => {
       mode: 'known_driver',
       driver: 'xtool_m1',
     });
+    expect(controllerSelectionFromValue('xtool_v2')).toEqual({
+      mode: 'known_driver',
+      driver: 'xtool_v2',
+    });
     expect(controllerSelectionFromValue('marlin')).toEqual({
       mode: 'known_driver',
       driver: 'marlin',
@@ -74,6 +78,7 @@ describe('ControllerChoiceControls', () => {
       'laser_pecker',
     );
     expect(controllerSelectionValue({ mode: 'known_driver', driver: 'xtool_m1' })).toBe('xtool_m1');
+    expect(controllerSelectionValue({ mode: 'known_driver', driver: 'xtool_v2' })).toBe('xtool_v2');
     expect(controllerSelectionValue({ mode: 'known_driver', driver: 'marlin' })).toBe('marlin');
     expect(controllerSelectionValue({ mode: 'known_driver', driver: 'snapmaker' })).toBe(
       'snapmaker',
@@ -149,6 +154,7 @@ describe('ControllerChoiceControls', () => {
       'LaserPecker (Experimental)',
       'xTool D1 / D1 Pro USB / Wi-Fi (Experimental)',
       'Original xTool M1 (Experimental)',
+      'xTool V2 (Experimental)',
       'Ruida (Experimental)',
     ]);
   });

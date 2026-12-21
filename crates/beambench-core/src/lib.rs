@@ -82,6 +82,7 @@ pub use layer::{
 pub use machine_profile::{
     MachineConnectionPreference, MachineProfile, MachineProfileId, MachineProfileSnapshot,
     RotaryAxis, RotaryType, RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, TransferMode,
+    XToolV2StoredCredentials,
 };
 pub use macros::MacroDefinition;
 pub use material::{CutSettings, MaterialPreset};

@@ -30,6 +30,8 @@ pub enum ControllerModel {
     XToolD1,
     #[serde(rename = "xtool_d1_pro")]
     XToolD1Pro,
+    #[serde(rename = "xtool_v2")]
+    XToolV2,
     Marlin,
     Snapmaker,
     Smoothieware,
@@ -629,6 +631,14 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&ControllerModel::XToolM1).unwrap(),
             r#""xtool_m1""#
+        );
+    }
+
+    #[test]
+    fn xtool_v2_controller_model_has_a_stable_wire_name() {
+        assert_eq!(
+            serde_json::to_string(&ControllerModel::XToolV2).unwrap(),
+            r#""xtool_v2""#
         );
     }
 

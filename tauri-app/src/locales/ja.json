@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "初代 xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "ストリップ幅",
       "galvo_rotary_front_to_back": "ワークを前後方向に配置（X軸に沿って分割）",
       "galvo_rotary_test_turn": "テスト回転（1回転）",
-      "galvo_rotary_test_reverse": "逆方向テスト回転（1回転）"
+      "galvo_rotary_test_reverse": "逆方向テスト回転（1回転）",
+      "xtool_v2_pair": "xTool V2 をペアリング"
     },
     "machine_profile": {
       "title": "マシンプロファイル",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "X {x}、Y {y} mm に保存されました",
         "set_user_origin_here": "ここで設定します",
         "user_origin_required_title": "フレーミングまたは開始前にユーザー原点を設定してください",
-        "positioning_help": "位置決めヘルプ"
+        "positioning_help": "位置決めヘルプ",
+        "xtool_v2_measure": "高さを測定",
+        "xtool_v2_camera": "カメラ撮影"
       },
       "panel": {
         "positioning": "位置決め",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "BSLガルボ基板がステータス要求に時間内に応答しませんでした。このUSBデバイスを使用している他のレーザーソフトを閉じ、USBケーブルと電源を確認するか、別のBSL仕様の基板の場合はレーザー詳細を送信してください。",
     "bsl_unexpected_reply": "BSLガルボ基板は応答しましたが、Beam Benchが期待するステータス応答ではありませんでした。別のBSLプロトコル仕様を使用している可能性があります。ハンドシェイク詳細を送信するか、Windowsでメーカー製ソフトを記録してください。",
     "bsl_setup_send_timeout": "Beam BenchはBSLガルボ基板へ設定要求を時間内に送信できませんでした。他のレーザーソフトを閉じ、USBケーブルを確認してからもう一度お試しください。",
-    "bsl_setup_receive_timeout": "BSLガルボ基板は要求を受け付けましたが、設定を時間内に返しませんでした。別のBSLプロトコル仕様を使用している可能性があります。レーザー詳細を送信するか、Windowsでメーカー製ソフトを記録してください。"
+    "bsl_setup_receive_timeout": "BSLガルボ基板は要求を受け付けましたが、設定を時間内に返しませんでした。別のBSLプロトコル仕様を使用している可能性があります。レーザー詳細を送信するか、Windowsでメーカー製ソフトを記録してください。",
+    "xtool_v2_pairing_required": "Beam Bench とペアリングするには、xTool V2 本体の物理ボタンを押してください。"
   },
   "import": {
     "drop_to_import": "ファイルをドロップしてインポート",

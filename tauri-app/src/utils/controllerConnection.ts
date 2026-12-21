@@ -18,6 +18,7 @@ export const RUIDA_HOST_PLACEHOLDER = '192.168.1.100';
 export const LASERPECKER_HOST_PLACEHOLDER = '192.168.253.1';
 export const XTOOL_M1_WINDOWS_LINUX_HOST = '201.234.3.1';
 export const XTOOL_M1_MAC_HOST = '201.234.4.1';
+export const XTOOL_V2_DEFAULT_HOST = '201.234.3.1';
 export const GCODE_HOST_PLACEHOLDER = 'fluidnc.local';
 /** The xTool F1 and F1 Ultra take G-code over the network link their USB cable provides. */
 export const XTOOL_F1_HOST = '201.234.3.1';
@@ -27,6 +28,7 @@ export const RUIDA_DEFAULT_PORT = 50200;
 export const LASERPECKER_DEFAULT_PORT = 8888;
 export const XTOOL_M1_DEFAULT_PORT = 8080;
 export const XTOOL_D1_DEFAULT_PORT = 8080;
+export const XTOOL_V2_DEFAULT_PORT = 28900;
 export const GCODE_DEFAULT_PORT = 23;
 export const XTOOL_F1_GCODE_PORT = 8780;
 
@@ -34,12 +36,19 @@ export function isXtoolF1Preset(presetId: string | null | undefined): boolean {
   return presetId?.startsWith('xtool_f1_') ?? false;
 }
 
-export type NetworkControllerKind = 'gcode' | 'laserpecker' | 'xtool_m1' | 'xtool_d1' | 'ruida';
+export type NetworkControllerKind =
+  | 'gcode'
+  | 'laserpecker'
+  | 'xtool_m1'
+  | 'xtool_d1'
+  | 'xtool_v2'
+  | 'ruida';
 
 function defaultPortForController(controller: NetworkControllerKind): number {
   if (controller === 'laserpecker') return LASERPECKER_DEFAULT_PORT;
   if (controller === 'xtool_d1') return XTOOL_D1_DEFAULT_PORT;
   if (controller === 'xtool_m1') return XTOOL_M1_DEFAULT_PORT;
+  if (controller === 'xtool_v2') return XTOOL_V2_DEFAULT_PORT;
   if (controller === 'ruida') return RUIDA_DEFAULT_PORT;
   return GCODE_DEFAULT_PORT;
 }

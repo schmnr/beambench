@@ -42,6 +42,9 @@ use crate::runtime::{
     ActiveJobHandle, MachineSessionHandle, MarlinRuntimeJob, SmoothiewareRuntimeJob,
 };
 use crate::xtool_runtime::XToolM1RuntimeJob;
+use crate::xtool_v2_runtime::{
+    XToolV2RuntimeJob, compile_v2_frame_for_profile, compile_v2_job_for_profile,
+};
 
 const SAMPLES_LAYER_PREFIX: &str = "QT/Samples";
 const LABELS_LAYER_NAME: &str = "QT/Labels";
@@ -2357,6 +2360,49 @@ fn stream_job(
                         ))
                     })?,
             )
+        }
+        MachineSessionHandle::XToolV2(session) => {
+            let material_thickness_mm = project.material_height_mm.unwrap_or(0.0);
+            if event_name == "job.frame.started" {
+                let frame = compile_v2_frame_for_profile(
+                    &plan,
+                    profile,
+                    session.model(),
+                    material_thickness_mm,
+                )
+                .map_err(ServiceError::machine)?;
+                launch.check(ctx)?;
+                ActiveJobHandle::XToolV2(XToolV2RuntimeJob::start_frame(&frame, session).map_err(
+                    |error| {
+                        ServiceError::machine(format!(
+                            "xTool V2 quality-test frame upload failed: {error}"
+                        ))
+                    },
+                )?)
+            } else {
+                let (compiled, is_engraving) = compile_v2_job_for_profile(
+                    &plan,
+                    profile,
+                    session.model(),
+                    material_thickness_mm,
+                    Some(&project.layers),
+                )
+                .map_err(ServiceError::machine)?;
+                launch.check(ctx)?;
+                ActiveJobHandle::XToolV2(
+                    XToolV2RuntimeJob::start(
+                        &compiled,
+                        is_engraving,
+                        session,
+                        Some(plan.estimated_duration_secs),
+                    )
+                    .map_err(|error| {
+                        ServiceError::machine(format!(
+                            "xTool V2 quality-test upload failed: {error}"
+                        ))
+                    })?,
+                )
+            }
         }
         MachineSessionHandle::Dsp(session) => ActiveJobHandle::Dsp(session.start_job(&plan)),
         MachineSessionHandle::Galvo(session) => ActiveJobHandle::Galvo(session.start_job(&plan)),

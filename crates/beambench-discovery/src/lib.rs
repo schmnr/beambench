@@ -29,6 +29,7 @@ fn capabilities_for_model(model: ControllerModel) -> DeviceCapabilities {
         | ControllerModel::XToolD1
         | ControllerModel::XToolD1Pro
         | ControllerModel::XToolM1
+        | ControllerModel::XToolV2
         | ControllerModel::Marlin
         | ControllerModel::Snapmaker
         | ControllerModel::Smoothieware
@@ -59,6 +60,7 @@ fn compatibility_for_model(
         | ControllerModel::XToolD1
         | ControllerModel::XToolD1Pro
         | ControllerModel::XToolM1
+        | ControllerModel::XToolV2
         | ControllerModel::Marlin
         | ControllerModel::Snapmaker
         | ControllerModel::Smoothieware

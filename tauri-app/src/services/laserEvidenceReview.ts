@@ -5,7 +5,7 @@ import {inspectText} from './laserEvidenceFormats';
 const banners:Record<Exclude<ControllerModel,'unknown'>,RegExp>={
   grbl:/\bgrbl\b/i,fluid_nc:/\bfluidnc\b/i,grbl_hal:/\bgrblhal\b/i,
   laser_pecker:/\blaser\s*pecker\b/i,xtool_d1:/\bxtool[ -]d1\b(?![ -]pro)/i,
-  xtool_d1_pro:/\bxtool[ -]d1[ -]pro\b/i,xtool_m1:/\bxtool[ -]m1\b/i,
+  xtool_d1_pro:/\bxtool[ -]d1[ -]pro\b/i,xtool_m1:/\bxtool[ -]m1\b/i,xtool_v2:/\bxtool[ -]v2\b/i,
   marlin:/\bmarlin\b/i,snapmaker:/\bsnapmaker\b/i,smoothieware:/\bsmoothieware\b/i,
   ruida:/\bruida\b/i,lihuiyu_m2_nano:/\b(lihuiyu|m2[ -]?nano)\b/i,trocen:/\btrocen\b/i,
   topwisdom:/\btopwisdom\b/i,ezcad2:/\bezcad2\b(?![ -]lite)/i,ezcad2_lite:/\bezcad2[ -]lite\b/i,

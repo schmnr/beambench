@@ -1,6 +1,7 @@
 //! Machine profile definitions for laser engravers.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use crate::galvo::GalvoProfileSettings;
 use crate::quality_test::QualityTestSettings;
@@ -127,6 +128,34 @@ pub enum MachineConnectionPreference {
         port: u16,
         controller_selection: ControllerSelection,
     },
+}
+
+/// Stored pairing credentials for an xTool V2 controller.
+///
+/// Local-only authorization state: must be stripped when exporting or sharing
+/// a profile and must never be included in diagnostics or logs.
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct XToolV2StoredCredentials {
+    #[serde(default)]
+    pub client_id: String,
+    #[serde(default)]
+    pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_sn: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_model: Option<String>,
+}
+
+impl fmt::Debug for XToolV2StoredCredentials {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("XToolV2StoredCredentials")
+            .field("client_id", &self.client_id)
+            .field("token", &"[redacted]")
+            .field("device_sn", &self.device_sn)
+            .field("device_model", &self.device_model)
+            .finish()
+    }
 }
 
 /// Saved calibration and alignment for one camera on a machine profile.
@@ -307,6 +336,15 @@ pub struct MachineProfile {
     /// and not written when unset, so existing profiles are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub galvo: Option<GalvoProfileSettings>,
+    /// Selected xTool V2 machine family key (e.g. `"f2_ultra"`, `"p3"`, `"x1"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xtool_v2_model: Option<String>,
+    /// Local-only xTool V2 button-pairing credentials. Never exported in `.bbprofile`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xtool_v2_credentials: Option<XToolV2StoredCredentials>,
+    /// Last measured xTool V2 focus V/Z reference in millimetres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xtool_v2_focus_v_mm: Option<f64>,
 }
 
 impl Default for MachineProfile {
@@ -376,6 +414,9 @@ impl Default for MachineProfile {
             galvo_rotary_strip_width_mm: None,
             galvo_rotary_front_to_back: None,
             galvo: None,
+            xtool_v2_model: None,
+            xtool_v2_credentials: None,
+            xtool_v2_focus_v_mm: None,
         }
     }
 }

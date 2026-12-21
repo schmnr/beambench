@@ -28,6 +28,8 @@ pub enum ControllerDriverId {
     XToolM1,
     #[serde(rename = "xtool_d1")]
     XToolD1,
+    #[serde(rename = "xtool_v2")]
+    XToolV2,
     Marlin,
     Snapmaker,
     Smoothieware,
@@ -448,6 +450,13 @@ mod tests {
             })
             .unwrap(),
             serde_json::json!({ "mode": "known_driver", "driver": "xtool_m1" })
+        );
+        assert_eq!(
+            serde_json::to_value(ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::XToolV2,
+            })
+            .unwrap(),
+            serde_json::json!({ "mode": "known_driver", "driver": "xtool_v2" })
         );
         assert_eq!(
             serde_json::to_value(ControllerSelection::KnownDriver {

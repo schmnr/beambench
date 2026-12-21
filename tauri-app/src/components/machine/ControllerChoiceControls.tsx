@@ -21,6 +21,7 @@ type ControllerSelectionValue =
   | 'laser_pecker'
   | 'xtool_m1'
   | 'xtool_d1'
+  | 'xtool_v2'
   | 'marlin'
   | 'snapmaker'
   | 'smoothieware'
@@ -38,6 +39,7 @@ export function controllerSelectionValue(selection: ControllerSelection): Contro
     if (selection.driver === 'laser_pecker') return 'laser_pecker';
     if (selection.driver === 'xtool_d1') return 'xtool_d1';
     if (selection.driver === 'xtool_m1') return 'xtool_m1';
+    if (selection.driver === 'xtool_v2') return 'xtool_v2';
     if (selection.driver === 'marlin') return 'marlin';
     if (selection.driver === 'snapmaker') return 'snapmaker';
     if (selection.driver === 'smoothieware') return 'smoothieware';
@@ -57,6 +59,7 @@ export function controllerSelectionFromValue(value: string): ControllerSelection
     case 'laser_pecker':
     case 'xtool_d1':
     case 'xtool_m1':
+    case 'xtool_v2':
     case 'marlin':
     case 'snapmaker':
     case 'smoothieware':
@@ -140,6 +143,7 @@ export function ControllerChoiceControls({
     { value: 'laser_pecker', label: t('controller_choice.option_laserpecker') },
     { value: 'xtool_d1', label: t('controller_choice.option_xtool_d1') },
     { value: 'xtool_m1', label: t('controller_choice.option_xtool_m1') },
+    { value: 'xtool_v2', label: t('controller_choice.option_xtool_v2') },
     { value: 'ruida', label: t('controller_choice.option_ruida') },
   ];
   const usbOptions = [
@@ -166,6 +170,7 @@ export function ControllerChoiceControls({
             'laser_pecker',
             'xtool_m1',
             'xtool_d1',
+            'xtool_v2',
             'ruida',
           ]
         : transportKind === 'usb_packet'

@@ -129,6 +129,7 @@ const ALLOWED_EVERYWHERE: Record<string, string> = {
   'controller_choice.option_grblhal': 'controller',
   'controller_choice.option_laserpecker': 'controller',
   'controller_choice.option_xtool_d1': 'controller',
+  'controller_choice.option_xtool_v2': 'controller',
   'controller_choice.option_marlin': 'controller',
   'controller_choice.option_snapmaker': 'controller',
   'controller_choice.option_smoothieware': 'controller',

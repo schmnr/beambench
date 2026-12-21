@@ -230,6 +230,49 @@ pub async fn begin_network_controller_connection(
 }
 
 #[tauri::command]
+pub async fn pair_xtool_v2(
+    host: String,
+    port: u16,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<ControllerConnectionResult, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::pair_xtool_v2(&svc, host, port).map_err(String::from)
+    })
+    .await
+    .map_err(|error| format!("xTool V2 pairing task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn xtool_v2_measure(
+    x_mm: Option<f64>,
+    y_mm: Option<f64>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<serde_json::Value, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let measured = machine::xtool_v2_measure(&svc, x_mm, y_mm).map_err(String::from)?;
+        serde_json::to_value(measured)
+            .map_err(|error| format!("Serializing xTool V2 measurement failed: {error}"))
+    })
+    .await
+    .map_err(|error| format!("xTool V2 measure task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn capture_xtool_v2_camera(
+    camera_kind: Option<String>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<beambench_common::CameraFrameHandle, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::capture_xtool_v2_camera_by_name(&svc, camera_kind.as_deref()).map_err(String::from)
+    })
+    .await
+    .map_err(|error| format!("xTool V2 camera capture task failed: {error}"))?
+}
+
+#[tauri::command]
 pub async fn list_lihuiyu_usb_devices() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let devices = machine::list_lihuiyu_usb_devices().map_err(String::from)?;

@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Alkuperäinen xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Kaistan leveys",
       "galvo_rotary_front_to_back": "Kappale edestä taakse (jako X-akselilla)",
       "galvo_rotary_test_turn": "Testikääntö (1 kierros)",
-      "galvo_rotary_test_reverse": "Testikääntö taakse (1 kierros)"
+      "galvo_rotary_test_reverse": "Testikääntö taakse (1 kierros)",
+      "xtool_v2_pair": "Yhdistä xTool V2"
     },
     "machine_profile": {
       "title": "Koneen profiilit",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "Tallennettu X {x}, Y {y} mm",
         "set_user_origin_here": "Aseta tähän",
         "user_origin_required_title": "Aseta User Origin ennen kehystämistä tai aloittamista",
-        "positioning_help": "Apua paikannukseen"
+        "positioning_help": "Apua paikannukseen",
+        "xtool_v2_measure": "Mittaa korkeus",
+        "xtool_v2_camera": "Kamerakuva"
       },
       "panel": {
         "positioning": "Paikannus",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "BSL-galvokortti ei vastannut tilakyselyyn ajoissa. Sulje muut tätä USB-laitetta käyttävät laserohjelmat, tarkista USB-kaapeli ja virta, tai lähetä laserin tiedot, jos tämä kortti käyttää eri BSL-versiota.",
     "bsl_unexpected_reply": "BSL-galvokortti vastasi, mutta ei Beam Benchin odottamalla tilavastauksella. Tämä laser käyttää todennäköisesti eri BSL-protokollaversiota. Lähetä kättelytiedot tai tallenna valmistajan ohjelmisto Windowsissa, jotta tuki voidaan lisätä.",
     "bsl_setup_send_timeout": "Beam Bench ei voinut lähettää asetuspyyntöä BSL-galvokortille ajoissa. Sulje muut laserohjelmat, tarkista USB-kaapeli ja yritä uudelleen.",
-    "bsl_setup_receive_timeout": "BSL-galvokortti hyväksyi pyynnön, mutta ei palauttanut asetuksiaan ajoissa. Tämä laser saattaa käyttää eri BSL-protokollaversiota. Lähetä laserin tiedot tai tallenna valmistajan ohjelmisto Windowsissa."
+    "bsl_setup_receive_timeout": "BSL-galvokortti hyväksyi pyynnön, mutta ei palauttanut asetuksiaan ajoissa. Tämä laser saattaa käyttää eri BSL-protokollaversiota. Lähetä laserin tiedot tai tallenna valmistajan ohjelmisto Windowsissa.",
+    "xtool_v2_pairing_required": "Paina xTool V2 -laitteen fyysistä painiketta yhdistääksesi sen Beam Benchiin."
   },
   "import": {
     "drop_to_import": "Pudota tiedostot tuotavaksi",

@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "xTool M1 original (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Anchura de banda",
       "galvo_rotary_front_to_back": "Objeto orientado de delante atrás (dividir en X)",
       "galvo_rotary_test_turn": "Probar giro (1 vuelta)",
-      "galvo_rotary_test_reverse": "Probar giro inverso (1 vuelta)"
+      "galvo_rotary_test_reverse": "Probar giro inverso (1 vuelta)",
+      "xtool_v2_pair": "Emparejar xTool V2"
     },
     "machine_profile": {
       "title": "Perfiles de máquina",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "Guardado en X {x}, Y {y} mm",
         "set_user_origin_here": "Establecer aquí",
         "user_origin_required_title": "Establecer el origen del usuario antes de enmarcar o comenzar",
-        "positioning_help": "Ayuda de posicionamiento"
+        "positioning_help": "Ayuda de posicionamiento",
+        "xtool_v2_measure": "Medir altura",
+        "xtool_v2_camera": "Captura de cámara"
       },
       "panel": {
         "positioning": "Posicionamiento",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "La placa galvo BSL no respondió a tiempo a la solicitud de estado. Cierra cualquier otro software láser que use este dispositivo USB, comprueba el cable USB y la alimentación, o envía los detalles del láser si esta placa usa una variante BSL distinta.",
     "bsl_unexpected_reply": "La placa galvo BSL respondió, pero no con la respuesta de estado que espera Beam Bench. Es probable que este láser utilice otra variante del protocolo BSL. Envía los detalles del saludo inicial o graba el software del fabricante en Windows para añadir compatibilidad.",
     "bsl_setup_send_timeout": "Beam Bench no pudo enviar a tiempo la solicitud de configuración a la placa galvo BSL. Cierra cualquier otro software láser, comprueba el cable USB y vuelve a intentarlo.",
-    "bsl_setup_receive_timeout": "La placa galvo BSL aceptó la solicitud, pero no devolvió su configuración a tiempo. Este láser puede usar otra variante del protocolo BSL. Envía los detalles del láser o graba el software del fabricante en Windows."
+    "bsl_setup_receive_timeout": "La placa galvo BSL aceptó la solicitud, pero no devolvió su configuración a tiempo. Este láser puede usar otra variante del protocolo BSL. Envía los detalles del láser o graba el software del fabricante en Windows.",
+    "xtool_v2_pairing_required": "Pulsa el botón físico de tu máquina xTool V2 para emparejarla con Beam Bench."
   },
   "import": {
     "drop_to_import": "Suelta archivos para importar",

@@ -222,10 +222,15 @@ function LocalLaserPanel() {
   const capabilities = useMachineStore((s) => s.capabilities);
   const bslSession = useMachineStore((s) => s.runtimeControllerModel === 'bsl');
   const jczSession = useMachineStore(isJczSession);
+  const xtoolV2Session = useMachineStore((s) => s.runtimeControllerModel === 'xtool_v2');
+  const xtoolV2Measure = useMachineStore((s) => s.xtoolV2Measure);
+  const captureXToolV2Camera = useMachineStore((s) => s.captureXToolV2Camera);
   // A galvo frame is traced by the pointer with the source closed, always.
   const laserOffFrameOnly = useMachineStore((s) =>
     s.controllerSelection.mode === 'known_driver' &&
-    (s.controllerSelection.driver === 'xtool_d1' || s.controllerSelection.driver === 'jcz_galvo'),
+    (s.controllerSelection.driver === 'xtool_d1' ||
+      s.controllerSelection.driver === 'xtool_v2' ||
+      s.controllerSelection.driver === 'jcz_galvo'),
   );
   const profiles = useMachineStore((s) => s.profiles) ?? [];
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
@@ -802,6 +807,28 @@ function LocalLaserPanel() {
           </div>
         )}
         </GalvoCard>
+
+        {/* xTool V2 distance measurement and built-in camera snapshot actions. */}
+        {xtoolV2Session && isConnected && (
+          <div className="flex flex-wrap gap-1.5" data-testid="xtool-v2-controls">
+            <Button
+              data-testid="xtool-v2-measure-button"
+              fill
+              disabled={isJobActive || startInFlight || loading}
+              onClick={() => void xtoolV2Measure()}
+            >
+              {t('panels.machine.laser.xtool_v2_measure')}
+            </Button>
+            <Button
+              data-testid="xtool-v2-camera-button"
+              fill
+              disabled={isJobActive || startInFlight || loading}
+              onClick={() => void captureXToolV2Camera()}
+            >
+              {t('panels.machine.laser.xtool_v2_camera')}
+            </Button>
+          </div>
+        )}
 
         {/* Marking on a round object that stays still: any galvo laser, no rotary. */}
         {activeProfile?.galvo && project && !activeProfile.rotary_enabled && (

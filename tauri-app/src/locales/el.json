@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Αρχικό xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Πλάτος λωρίδας",
       "galvo_rotary_front_to_back": "Το αντικείμενο είναι εμπρός-πίσω (τομή κατά τον άξονα X)",
       "galvo_rotary_test_turn": "Δοκιμαστική περιστροφή (1 στροφή)",
-      "galvo_rotary_test_reverse": "Δοκιμαστική αντίστροφη περιστροφή (1 στροφή)"
+      "galvo_rotary_test_reverse": "Δοκιμαστική αντίστροφη περιστροφή (1 στροφή)",
+      "xtool_v2_pair": "Σύζευξη xTool V2"
     },
     "machine_profile": {
       "title": "Προφίλ μηχανημάτων",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "Αποθηκεύτηκε στα X {x}, Y {y} mm",
         "set_user_origin_here": "Ρυθμίστε εδώ",
         "user_origin_required_title": "Ορίστε την αρχή χρήστη πριν από το καδράρισμα ή την έναρξη",
-        "positioning_help": "Βοήθεια τοποθέτησης"
+        "positioning_help": "Βοήθεια τοποθέτησης",
+        "xtool_v2_measure": "Μέτρηση ύψους",
+        "xtool_v2_camera": "Λήψη κάμερας"
       },
       "panel": {
         "positioning": "Τοποθέτηση",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "Η πλακέτα galvo BSL δεν απάντησε εγκαίρως στο αίτημα κατάστασης. Κλείστε κάθε άλλο λογισμικό λέιζερ που χρησιμοποιεί αυτή τη συσκευή USB, ελέγξτε το καλώδιο USB και την τροφοδοσία, ή στείλτε στοιχεία λέιζερ εάν αυτή η πλακέτα χρησιμοποιεί διαφορετική παραλλαγή BSL.",
     "bsl_unexpected_reply": "Η πλακέτα galvo BSL απάντησε, αλλά όχι με την απάντηση κατάστασης που περιμένει το Beam Bench. Αυτό το λέιζερ πιθανώς χρησιμοποιεί διαφορετική παραλλαγή πρωτοκόλλου BSL. Στείλτε στοιχεία χειραψίας ή καταγράψτε το λογισμικό του κατασκευαστή σε Windows ώστε να προστεθεί υποστήριξη.",
     "bsl_setup_send_timeout": "Το Beam Bench δεν μπόρεσε να στείλει εγκαίρως το αίτημα ρυθμίσεων στην πλακέτα galvo BSL. Κλείστε άλλο λογισμικό λέιζερ, ελέγξτε το καλώδιο USB και δοκιμάστε ξανά.",
-    "bsl_setup_receive_timeout": "Η πλακέτα galvo BSL αποδέχθηκε το αίτημα αλλά δεν έστειλε πίσω τις ρυθμίσεις της εγκαίρως. Αυτό το λέιζερ ενδέχεται να χρησιμοποιεί διαφορετική παραλλαγή πρωτοκόλλου BSL. Στείλτε στοιχεία λέιζερ ή καταγράψτε το λογισμικό του κατασκευαστή σε Windows."
+    "bsl_setup_receive_timeout": "Η πλακέτα galvo BSL αποδέχθηκε το αίτημα αλλά δεν έστειλε πίσω τις ρυθμίσεις της εγκαίρως. Αυτό το λέιζερ ενδέχεται να χρησιμοποιεί διαφορετική παραλλαγή πρωτοκόλλου BSL. Στείλτε στοιχεία λέιζερ ή καταγράψτε το λογισμικό του κατασκευαστή σε Windows.",
+    "xtool_v2_pairing_required": "Πατήστε το φυσικό κουμπί στη συσκευή xTool V2 για σύζευξη με το Beam Bench."
   },
   "import": {
     "drop_to_import": "Αποθέστε αρχεία για εισαγωγή",

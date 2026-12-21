@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Оригинальный xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Ширина полосы",
       "galvo_rotary_front_to_back": "Заготовка вдоль оси Y (нарезка по X)",
       "galvo_rotary_test_turn": "Тестовый поворот (1 оборот)",
-      "galvo_rotary_test_reverse": "Обратный тест (1 оборот)"
+      "galvo_rotary_test_reverse": "Обратный тест (1 оборот)",
+      "xtool_v2_pair": "Сопряжение xTool V2"
     },
     "machine_profile": {
       "title": "Профили машин",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "Сохранено по координатам X {x}, Y {y} мм.",
         "set_user_origin_here": "Установить здесь",
         "user_origin_required_title": "Установите пользовательское начало координат перед кадрированием или запуском",
-        "positioning_help": "Помощь в позиционировании"
+        "positioning_help": "Помощь в позиционировании",
+        "xtool_v2_measure": "Измерить высоту",
+        "xtool_v2_camera": "Снимок с камеры"
       },
       "panel": {
         "positioning": "Позиционирование",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "Гальво-плата BSL не ответила вовремя на запрос состояния. Закройте другие программы лазера, использующие это USB-устройство, проверьте USB-кабель и питание, или отправьте данные лазера, если эта плата использует другой вариант BSL.",
     "bsl_unexpected_reply": "Гальво-плата BSL ответила, но не тем ответом состояния, который ожидает Beam Bench. Вероятно, этот лазер использует другой вариант протокола BSL. Отправьте данные рукопожатия или запишите работу ПО производителя в Windows, чтобы добавить поддержку.",
     "bsl_setup_send_timeout": "Beam Bench не смог вовремя отправить запрос настроек на гальво-плату BSL. Закройте другие программы лазера, проверьте USB-кабель и повторите попытку.",
-    "bsl_setup_receive_timeout": "Гальво-плата BSL приняла запрос, но не вернула настройки вовремя. Возможно, этот лазер использует другой вариант протокола BSL. Отправьте данные лазера или запишите ПО производителя в Windows."
+    "bsl_setup_receive_timeout": "Гальво-плата BSL приняла запрос, но не вернула настройки вовремя. Возможно, этот лазер использует другой вариант протокола BSL. Отправьте данные лазера или запишите ПО производителя в Windows.",
+    "xtool_v2_pairing_required": "Нажмите физическую кнопку на устройстве xTool V2 для сопряжения с Beam Bench."
   },
   "import": {
     "drop_to_import": "Перетащите файлы для импорта",

@@ -13,6 +13,8 @@ const GALVO_OUTPUT_MAY_BE_ACTIVE = '[galvo_output_may_be_active]';
 const JCZ_BOARD_NEEDS_FIRMWARE = '[jcz_board_needs_firmware]';
 /** Linux refused the laser's USB port. A toast for it offers to allow it. */
 export const USB_ACCESS_REFUSED = '[usb_access_refused]';
+/** xTool V2 controller requested physical button-press pairing. */
+export const XTOOL_V2_PAIRING_REQUIRED = '[xtool_v2_pairing_required]';
 const USB_ACCESS_NOT_ALLOWED = '[usb_access_not_allowed]';
 const USB_ACCESS_NO_PROMPT = '[usb_access_no_prompt]';
 const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
@@ -90,7 +92,7 @@ const BSL_HANDSHAKE_CODE =
 const EMBEDDED_BSL_CODE =
   /\[(bsl_status_timeout|bsl_unexpected_reply|bsl_setup_send_timeout|bsl_setup_receive_timeout)\]\s*/gu;
 /** Any leading `[code]` tag: meant for matching here, never for display. */
-const ERROR_CODE_TAG = /^\[[a-z_]+\]\s*/u;
+const ERROR_CODE_TAG = /^\[[a-z0-9_]+\]\s*/u;
 
 /**
  * The messages users report most, found by the stable code the backend puts
@@ -139,6 +141,7 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   pdf_unsupported_operator: { instruction: false },
   pdf_page_geometry_unsupported: { instruction: false },
   pdf_encrypted: { instruction: false },
+  xtool_v2_pairing_required: { instruction: true },
 };
 const MESSAGE_CODE = /\[([a-z0-9_]+)\]/u;
 const PDF_OPERATOR = /drawing operator '([^']+)'/u;

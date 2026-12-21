@@ -63,6 +63,8 @@ import {
   LASERPECKER_HOST_PLACEHOLDER,
   XTOOL_F1_GCODE_PORT,
   XTOOL_F1_HOST,
+  XTOOL_V2_DEFAULT_HOST,
+  XTOOL_V2_DEFAULT_PORT,
   isXtoolF1Preset,
   NETWORK_TRANSPORT,
   RUIDA_HOST_PLACEHOLDER,
@@ -102,7 +104,7 @@ import {
   lihuiyuUsbDeviceLabel,
   lihuiyuUsbHasIncompatibleWindowsDriver,
 } from '../../utils/lihuiyuUsb';
-import { backendErrorMessage, wrapBackendError } from '../../i18n/errors';
+import { XTOOL_V2_PAIRING_REQUIRED, backendErrorMessage, wrapBackendError } from '../../i18n/errors';
 import { Download, Upload, Cable, Cpu, HardDrive, Radar, RefreshCw, Settings2, SlidersHorizontal, X } from '../../icons';
 import {
   DialogButton,
@@ -363,6 +365,9 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
   const controllerConnectionChallenge = useMachineStore((s) => s.controllerConnectionChallenge);
   const connect = useMachineStore((s) => s.connect);
   const connectNetwork = useMachineStore((s) => s.connectNetwork);
+  const pairXToolV2 = useMachineStore((s) => s.pairXToolV2);
+  const xtoolV2Measure = useMachineStore((s) => s.xtoolV2Measure);
+  const runtimeControllerModel = useMachineStore((s) => s.runtimeControllerModel);
   const connectUsb = useMachineStore((s) => s.connectUsb);
   const connectJczGalvo = useMachineStore((s) => s.connectJczGalvo);
   const disconnect = useMachineStore((s) => s.disconnect);
@@ -406,13 +411,17 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
     controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'xtool_m1';
   const xtoolD1Selected =
     controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'xtool_d1';
+  const xtoolV2Selected =
+    controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'xtool_v2';
   const networkController: NetworkControllerKind = ruidaSelected
     ? 'ruida'
     : laserPeckerSelected
       ? 'laserpecker'
       : xtoolM1Selected
         ? 'xtool_m1'
-        : xtoolD1Selected ? 'xtool_d1' : 'gcode';
+        : xtoolV2Selected
+          ? 'xtool_v2'
+          : xtoolD1Selected ? 'xtool_d1' : 'gcode';
   useEffect(() => {
     if (xtoolD1Selected && transportKind === SERIAL_TRANSPORT) setBaudRate(230400);
     if (ruidaSelected && transportKind === SERIAL_TRANSPORT) setBaudRate(115200);
@@ -513,6 +522,12 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
           setTransportKind(NETWORK_TRANSPORT);
           setNetworkPort(8080);
         }
+      } else if (firmware === 'xtool_v2') {
+        previousNetworkController.current = 'xtool_v2';
+        setTransportKind(NETWORK_TRANSPORT);
+        setNetworkHost(XTOOL_V2_DEFAULT_HOST);
+        setNetworkPort(XTOOL_V2_DEFAULT_PORT);
+        setControllerSelection({ mode: 'known_driver', driver: 'xtool_v2' });
       } else if (firmware === 'ruida') {
         setControllerSelection({ mode: 'known_driver', driver: 'ruida' });
         setBaudRate(115200);
@@ -538,7 +553,9 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
               preference.controller_selection.driver === 'xtool_m1'
             ? 'xtool_m1'
             : preference.controller_selection.mode === 'known_driver' && preference.controller_selection.driver === 'xtool_d1'
-              ? 'xtool_d1' : 'gcode';
+              ? 'xtool_d1'
+              : preference.controller_selection.mode === 'known_driver' && preference.controller_selection.driver === 'xtool_v2'
+                ? 'xtool_v2' : 'gcode';
     setControllerSelection(preference.controller_selection);
     if (preference.type === 'serial') {
       setTransportKind(SERIAL_TRANSPORT);
@@ -571,10 +588,17 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
         return xtoolM1Host;
       }
       if (
+        xtoolV2Selected &&
+        (host === '' || host === RUIDA_HOST_PLACEHOLDER || host === LASERPECKER_HOST_PLACEHOLDER)
+      ) {
+        return XTOOL_V2_DEFAULT_HOST;
+      }
+      if (
         !laserPeckerSelected &&
         !xtoolM1Selected &&
+        !xtoolV2Selected &&
         !xtoolF1Preset &&
-        (host === LASERPECKER_HOST_PLACEHOLDER || host === xtoolM1Host)
+        (host === LASERPECKER_HOST_PLACEHOLDER || host === xtoolM1Host || host === XTOOL_V2_DEFAULT_HOST)
       ) {
         return '';
       }
@@ -587,6 +611,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
     xtoolF1Preset,
     xtoolM1Host,
     xtoolM1Selected,
+    xtoolV2Selected,
   ]);
 
   const selectedUsbDevice = galvoSelected
@@ -885,7 +910,9 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
                     ? LASERPECKER_HOST_PLACEHOLDER
                     : xtoolM1Selected
                       ? xtoolM1Host
-                      : xtoolD1Selected ? '192.168.1.100' : GCODE_HOST_PLACEHOLDER
+                      : xtoolV2Selected
+                        ? XTOOL_V2_DEFAULT_HOST
+                        : xtoolD1Selected ? '192.168.1.100' : GCODE_HOST_PLACEHOLDER
               }
               inputWidthClassName="min-w-[12rem]"
               data-testid="device-settings-network-host"
@@ -977,13 +1004,42 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
             {connectionRunState ? t(`panels.machine.status.run_state.${connectionRunState}`) : stateLabels[sessionState]}
           </span>
         </div>
-        <DialogButton
-          tone={isConnected ? DIALOG_TONE.secondary : DIALOG_TONE.primary}
-          onClick={handleConnect}
-          disabled={!isConnected && isConnectDisabled}
-        >
-          {isConnected ? t('dialog.device_settings.disconnect') : t('dialog.device_settings.connect')}
-        </DialogButton>
+        <div className="flex flex-wrap items-center gap-2">
+          {isConnected && runtimeControllerModel === 'xtool_v2' && (
+            <DialogButton
+              tone={DIALOG_TONE.secondary}
+              onClick={() => void xtoolV2Measure()}
+              disabled={loading}
+              data-testid="device-settings-xtool-v2-measure"
+            >
+              {t('panels.machine.laser.xtool_v2_measure')}
+            </DialogButton>
+          )}
+          {!isConnected &&
+            transportKind === NETWORK_TRANSPORT &&
+            xtoolV2Selected &&
+            Boolean(error?.includes(XTOOL_V2_PAIRING_REQUIRED)) && (
+              <DialogButton
+                tone={DIALOG_TONE.primary}
+                onClick={() => {
+                  setNetworkHost(normalizedNetworkEndpoint.host);
+                  setNetworkPort(normalizedNetworkEndpoint.port);
+                  void pairXToolV2(normalizedNetworkEndpoint.host, normalizedNetworkEndpoint.port);
+                }}
+                disabled={isConnectDisabled}
+                data-testid="device-settings-xtool-v2-pair"
+              >
+                {t('dialog.device_settings.xtool_v2_pair')}
+              </DialogButton>
+            )}
+          <DialogButton
+            tone={isConnected ? DIALOG_TONE.secondary : DIALOG_TONE.primary}
+            onClick={handleConnect}
+            disabled={!isConnected && isConnectDisabled}
+          >
+            {isConnected ? t('dialog.device_settings.disconnect') : t('dialog.device_settings.connect')}
+          </DialogButton>
+        </div>
       </div>
 
       {active && isConnected && !remoteEnabled && <ExperimentalDriverLink onOpen={onDiagnostics} />}

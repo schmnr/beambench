@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Eredeti xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Sávszélesség",
       "galvo_rotary_front_to_back": "Munkadarab elölről hátra fekszik (szeletelés X mentén)",
       "galvo_rotary_test_turn": "Tesztforgatás (1 fordulat)",
-      "galvo_rotary_test_reverse": "Tesztforgatás visszafelé (1 fordulat)"
+      "galvo_rotary_test_reverse": "Tesztforgatás visszafelé (1 fordulat)",
+      "xtool_v2_pair": "xTool V2 párosítása"
     },
     "machine_profile": {
       "title": "Gépprofilok",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "Mentve: X {x}, Y {y} mm",
         "set_user_origin_here": "Állítsa be ide",
         "user_origin_required_title": "Állítsa be a Felhasználói origót a keretezés vagy a indítás előtt",
-        "positioning_help": "Helymeghatározási segítség"
+        "positioning_help": "Helymeghatározási segítség",
+        "xtool_v2_measure": "Magasság mérése",
+        "xtool_v2_camera": "Kamerakép készítése"
       },
       "panel": {
         "positioning": "Elhelyezés",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "A BSL galvo vezérlőkártya nem válaszolt időben az állapotlekérdezésre. Zárjon be minden más, ezt az USB-eszközt használó lézerszoftvert, ellenőrizze az USB-kábelt és a tápellátást, vagy küldje el a lézer adatait, ha ez a kártya másik BSL-változatot használ.",
     "bsl_unexpected_reply": "A BSL galvo vezérlőkártya válaszolt, de nem a Beam Bench által várt állapotválasszal. Ez a lézer valószínűleg másik BSL-protokollváltozatot használ. Küldje el a kézfogási adatokat, vagy rögzítse a gyártó szoftverét Windows alatt, hogy támogatást adhassunk hozzá.",
     "bsl_setup_send_timeout": "A Beam Bench nem tudta időben elküldeni a beállításkérést a BSL galvo kártyának. Zárja be a többi lézerszoftvert, ellenőrizze az USB-kábelt, és próbálja újra.",
-    "bsl_setup_receive_timeout": "A BSL galvo kártya elfogadta a kérést, de nem küldte vissza időben a beállításait. Ez a lézer valószínűleg másik BSL-protokollváltozatot használ. Küldje el a lézer adatait, vagy rögzítse a gyártó szoftverét Windows alatt."
+    "bsl_setup_receive_timeout": "A BSL galvo kártya elfogadta a kérést, de nem küldte vissza időben a beállításait. Ez a lézer valószínűleg másik BSL-protokollváltozatot használ. Küldje el a lézer adatait, vagy rögzítse a gyártó szoftverét Windows alatt.",
+    "xtool_v2_pairing_required": "Nyomja meg a fizikai gombot az xTool V2 gépen a Beam Bench programmal való párosításhoz."
   },
   "import": {
     "drop_to_import": "Húzd ide a fájlokat az importáláshoz",

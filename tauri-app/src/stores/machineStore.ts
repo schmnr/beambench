@@ -22,6 +22,7 @@ import type {
   LihuiyuUsbDeviceInfo,
   JczUsbDeviceInfo,
   GalvoConnectionOptions,
+  XToolV2MeasureResult,
 } from '../types/machine';
 import type { Project } from '../types/project';
 import { machineService } from '../services/machineService';
@@ -338,6 +339,9 @@ interface MachineStoreState {
   dismissGalvoFirstUse: () => void;
   connect: (portName: string, baudRate?: number, selection?: ControllerSelection) => Promise<void>;
   connectNetwork: (host: string, port: number, selection?: ControllerSelection) => Promise<void>;
+  pairXToolV2: (host: string, port: number) => Promise<void>;
+  xtoolV2Measure: (xMm?: number, yMm?: number) => Promise<XToolV2MeasureResult | null>;
+  captureXToolV2Camera: (cameraKind?: string) => Promise<void>;
   /**
    * Connect a GRBL controller at exactly this port and speed with no
    * detection. The power scale is the active profile's maximum S value,
@@ -652,6 +656,86 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
         notifySuccess(i18n.t('notifications.machine.using_existing_connection'));
         return;
       }
+      set({ error: msg, loading: false });
+      notifyError(msg);
+    }
+  },
+
+  pairXToolV2: async (host, port) => {
+    beginConnectionChange();
+    set({ loading: true, error: null });
+    try {
+      if (get().connectionPreview) {
+        set({ connectionPreview: false });
+      }
+      const controllerSelection: ControllerSelection = {
+        mode: 'known_driver',
+        driver: 'xtool_v2',
+      };
+      set({ controllerSelection });
+      const result = await machineService.pairXToolV2(host, port);
+      if (result.status !== 'connected') {
+        set({ sessionState: 'disconnected', connectedPort: null, loading: false });
+        return;
+      }
+      let status = null;
+      try {
+        status = await machineService.getMachineStatus();
+      } catch {
+        // Polling will retry.
+      }
+      const sessionState = status?.run_state === 'alarm' ? 'alarm' : result.session_state;
+      const endpointName = controllerEndpointDisplayName(result.endpoint);
+      set({
+        sessionState,
+        connectedPort: endpointName,
+        machineStatus: status,
+        machineCoordinatesValid: false,
+        jobProgress: null,
+        controllerConnectionChallenge: null,
+        loading: false,
+      });
+      void get().loadRuntimeCapabilities();
+      void get().loadProfiles();
+      await rememberSuccessfulConnection(result.endpoint, controllerSelection);
+      notifySuccess(i18n.t('notifications.machine.connected_to', { name: endpointName }));
+    } catch (e) {
+      const msg = String(e);
+      set({ error: msg, loading: false });
+      notifyError(msg);
+    }
+  },
+
+  xtoolV2Measure: async (xMm, yMm) => {
+    set({ loading: true, error: null });
+    try {
+      const result = await machineService.xtoolV2Measure(xMm, yMm);
+      set({ loading: false });
+      void get().loadProfiles();
+      if (useProjectStore.getState().project) {
+        void useProjectStore.getState().setMaterialHeight(result.material_height_mm);
+      }
+      notifySuccess(
+        `${i18n.t('panels.machine.laser.xtool_v2_measure')}: ${result.material_height_mm.toFixed(1)} mm`,
+      );
+      return result;
+    } catch (e) {
+      const msg = String(e);
+      set({ error: msg, loading: false });
+      notifyError(msg);
+      return null;
+    }
+  },
+
+  captureXToolV2Camera: async (cameraKind) => {
+    set({ loading: true, error: null });
+    try {
+      await machineService.captureXToolV2Camera(cameraKind);
+      set({ loading: false });
+      void useCameraStore.getState().refreshOverlayState();
+      notifySuccess(i18n.t('panels.machine.laser.xtool_v2_camera'));
+    } catch (e) {
+      const msg = String(e);
       set({ error: msg, loading: false });
       notifyError(msg);
     }

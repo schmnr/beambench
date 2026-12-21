@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Původní xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Šířka pruhu",
       "galvo_rotary_front_to_back": "Objekt leží zepředu dozadu (řezat podle osy X)",
       "galvo_rotary_test_turn": "Test otočení (1 otáčka)",
-      "galvo_rotary_test_reverse": "Test zpětného otočení (1 otáčka)"
+      "galvo_rotary_test_reverse": "Test zpětného otočení (1 otáčka)",
+      "xtool_v2_pair": "Spárovat xTool V2"
     },
     "machine_profile": {
       "title": "Profily strojů",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "Uloženo na X {x}, Y {y} mm",
         "set_user_origin_here": "Nastavte zde",
         "user_origin_required_title": "Před zarámováním nebo zahájením nastavte User Origin",
-        "positioning_help": "Pomoc s polohováním"
+        "positioning_help": "Pomoc s polohováním",
+        "xtool_v2_measure": "Změřit výšku",
+        "xtool_v2_camera": "Snímek z kamery"
       },
       "panel": {
         "positioning": "Polohování",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "Galvo deska BSL neodpověděla na požadavek stavu včas. Zavřete ostatní laserový software používající toto USB zařízení, zkontrolujte USB kabel a napájení, nebo odešlete podrobnosti o laseru, pokud tato deska používá jinou variantu BSL.",
     "bsl_unexpected_reply": "Galvo deska BSL odpověděla, ale ne stavovou odpovědí, kterou Beam Bench očekává. Tento laser pravděpodobně používá jinou variantu protokolu BSL. Odešlete podrobnosti navázání spojení nebo zaznamenejte software výrobce ve Windows, aby bylo možné přidat podporu.",
     "bsl_setup_send_timeout": "Beam Bench nemohl včas odeslat požadavek na nastavení na galvo desku BSL. Zavřete ostatní laserový software, zkontrolujte USB kabel a zkuste to znovu.",
-    "bsl_setup_receive_timeout": "Galvo deska BSL požadavek přijala, ale neposlala zpět svá nastavení včas. Tento laser může používat jinou variantu protokolu BSL. Odešlete podrobnosti o laseru nebo zaznamenejte software výrobce ve Windows."
+    "bsl_setup_receive_timeout": "Galvo deska BSL požadavek přijala, ale neposlala zpět svá nastavení včas. Tento laser může používat jinou variantu protokolu BSL. Odešlete podrobnosti o laseru nebo zaznamenejte software výrobce ve Windows.",
+    "xtool_v2_pairing_required": "Stiskněte fyzické tlačítko na zařízení xTool V2 pro spárování s Beam Bench."
   },
   "import": {
     "drop_to_import": "Přetáhněte soubory k importu",

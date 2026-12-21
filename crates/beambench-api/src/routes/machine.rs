@@ -333,6 +333,9 @@ async fn connect_controller_network(
         ControllerSelection::KnownDriver {
             driver: ControllerDriverId::XToolD1 | ControllerDriverId::XToolM1,
         } => 8080,
+        ControllerSelection::KnownDriver {
+            driver: ControllerDriverId::XToolV2,
+        } => 28900,
         _ => 23,
     });
     let connection_ctx = ctx.clone();

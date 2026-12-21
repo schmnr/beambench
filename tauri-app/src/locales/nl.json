@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Originele xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Strookbreedte",
       "galvo_rotary_front_to_back": "Object ligt van voor naar achter (langs X verdelen)",
       "galvo_rotary_test_turn": "Testdraai (1 omwenteling)",
-      "galvo_rotary_test_reverse": "Testdraai achteruit (1 omwenteling)"
+      "galvo_rotary_test_reverse": "Testdraai achteruit (1 omwenteling)",
+      "xtool_v2_pair": "xTool V2 koppelen"
     },
     "machine_profile": {
       "title": "Machineprofielen",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "Opgeslagen op X {x}, Y {y} mm",
         "set_user_origin_here": "Stel hier in",
         "user_origin_required_title": "Stel de gebruikersoorsprong in voordat u gaat framen of starten",
-        "positioning_help": "Hulp bij positionering"
+        "positioning_help": "Hulp bij positionering",
+        "xtool_v2_measure": "Hoogte meten",
+        "xtool_v2_camera": "Camerabeeld maken"
       },
       "panel": {
         "positioning": "Positionering",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "De BSL-galvokaart heeft niet op tijd geantwoord op het statusverzoek. Sluit andere lasersoftware die dit USB-apparaat gebruikt, controleer de USB-kabel en voeding, of stuur lasergegevens als deze kaart een andere BSL-variant gebruikt.",
     "bsl_unexpected_reply": "De BSL-galvokaart heeft geantwoord, maar niet met het statusantwoord dat Beam Bench verwacht. Deze laser gebruikt waarschijnlijk een andere BSL-protocolvariant. Stuur handshakedetails of neem de fabrikantsoftware op onder Windows zodat ondersteuning kan worden toegevoegd.",
     "bsl_setup_send_timeout": "Beam Bench kon het instellingenverzoek niet op tijd naar de BSL-galvokaart sturen. Sluit andere lasersoftware, controleer de USB-kabel en probeer het opnieuw.",
-    "bsl_setup_receive_timeout": "De BSL-galvokaart accepteerde het verzoek, maar stuurde de instellingen niet op tijd terug. Deze laser gebruikt mogelijk een andere BSL-protocolvariant. Stuur lasergegevens of neem de fabrikantsoftware op onder Windows."
+    "bsl_setup_receive_timeout": "De BSL-galvokaart accepteerde het verzoek, maar stuurde de instellingen niet op tijd terug. Deze laser gebruikt mogelijk een andere BSL-protocolvariant. Stuur lasergegevens of neem de fabrikantsoftware op onder Windows.",
+    "xtool_v2_pairing_required": "Druk op de fysieke knop op uw xTool V2-machine om te koppelen met Beam Bench."
   },
   "import": {
     "drop_to_import": "Sleep bestanden om te importeren",

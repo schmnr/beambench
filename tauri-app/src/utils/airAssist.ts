@@ -20,6 +20,10 @@ export function airAssistMode(
       return 'incompatible';
     case 'ruida':
       return 'native';
+    case 'xtool_v2': {
+      const model = (profile?.xtool_v2_model ?? profile?.preset_id ?? '').toLowerCase();
+      return /(?:^|_)(?:p2|p2s|p3|x1)$/.test(model) ? 'native' : 'none';
+    }
     case undefined: // Editing without a machine retains the generic G-code controls.
     case 'grbl':
     case 'fluid_nc':

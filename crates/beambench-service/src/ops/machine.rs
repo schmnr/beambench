@@ -83,6 +83,11 @@ use crate::runtime::{
 };
 use crate::xtool_d1_runtime::{XToolD1RuntimeJob, XToolD1RuntimeSession};
 use crate::xtool_runtime::{XToolM1RuntimeJob, XToolM1RuntimeSession};
+use crate::xtool_v2_runtime::{
+    XTOOL_V2_PAIRING_TIMEOUT, XToolV2CompiledFrame, XToolV2RuntimeJob, XToolV2RuntimeSession,
+    compile_v2_frame_for_profile, compile_v2_job_for_profile, to_stored_credentials,
+    to_transport_credentials, v2_model_key,
+};
 use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
 use beambench_galvo::jcz::{
     JczCorrectionTable, JczUsbDeviceInfo, JczUsbError, JczUsbIo, JczUsbSelector, NativeJczUsbIo,
@@ -139,7 +144,8 @@ fn protocol_for_selection(selection: &ControllerSelection) -> Option<SerialContr
                 | ControllerDriverId::Lihuiyu
                 | ControllerDriverId::JczGalvo
                 | ControllerDriverId::XToolD1
-                | ControllerDriverId::XToolM1,
+                | ControllerDriverId::XToolM1
+                | ControllerDriverId::XToolV2,
         } => None,
         ControllerSelection::KnownDriver { .. } | ControllerSelection::GenericGrblCompatible => {
             Some(SerialControllerProtocol::Grbl)
@@ -2780,6 +2786,332 @@ fn finish_xtool_d1_network_connection(
     })
 }
 
+fn active_xtool_v2_profile_hints(
+    ctx: &ServiceContext,
+) -> (
+    Option<String>,
+    Option<beambench_xtool::v2::V2PairedCredentials>,
+) {
+    let Ok(profile) = active_profile(ctx) else {
+        return (None, None);
+    };
+    let model_hint = profile.xtool_v2_model.clone().or(profile.preset_id);
+    let credentials = profile
+        .xtool_v2_credentials
+        .as_ref()
+        .map(to_transport_credentials);
+    (model_hint, credentials)
+}
+
+fn save_xtool_v2_profile_metadata(
+    ctx: &ServiceContext,
+    model: beambench_xtool::XToolV2Model,
+    credentials: Option<&beambench_xtool::v2::V2PairedCredentials>,
+    focus_v_mm: Option<f64>,
+) -> ServiceResult<()> {
+    let _settings_edit = ctx.lock_settings_edits();
+    let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let Some(active_id) = settings.active_profile_id else {
+        return Ok(());
+    };
+    let Some(profile) = settings
+        .machine_profiles
+        .iter_mut()
+        .find(|p| p.id == active_id)
+    else {
+        return Ok(());
+    };
+    let mut changed = false;
+    if profile.firmware_type.eq_ignore_ascii_case("xtool_v2") || profile.xtool_v2_model.is_some() {
+        let key = v2_model_key(model).to_string();
+        if profile.xtool_v2_model.as_deref() != Some(key.as_str()) {
+            profile.xtool_v2_model = Some(key);
+            changed = true;
+        }
+    }
+    if let Some(creds) = credentials {
+        let stored = to_stored_credentials(creds);
+        if profile.xtool_v2_credentials.as_ref() != Some(&stored) {
+            profile.xtool_v2_credentials = Some(stored);
+            changed = true;
+        }
+    }
+    if let Some(focus_v) = focus_v_mm.filter(|v| v.is_finite())
+        && profile.xtool_v2_focus_v_mm != Some(focus_v)
+    {
+        profile.xtool_v2_focus_v_mm = Some(focus_v);
+        changed = true;
+    }
+    if changed {
+        crate::persist::save_settings(&settings).map_err(|error| {
+            ServiceError::persistence(format!("Failed to persist xTool V2 profile state: {error}"))
+        })?;
+    }
+    Ok(())
+}
+
+fn finish_xtool_v2_network_connection(
+    ctx: &ServiceContext,
+    host: String,
+    port: u16,
+) -> ServiceResult<ControllerConnectionResult> {
+    let endpoint = ControllerConnectionEndpoint::Tcp {
+        host: host.clone(),
+        port,
+    };
+    let device_identity = network_device_identity(&host, port);
+    let (model_hint, credentials) = active_xtool_v2_profile_hints(ctx);
+    ctx.push_connection_event(
+        "identity_probe",
+        Some(endpoint.display_name()),
+        None,
+        Some("Connecting to xTool V2 TLS-WebSocket controller".to_string()),
+        None,
+    );
+    let session =
+        XToolV2RuntimeSession::connect(&host, port, model_hint.as_deref(), credentials.as_ref())
+            .map_err(|error| {
+                if error.contains(crate::xtool_v2_runtime::XTOOL_V2_PAIRING_REQUIRED_TAG) {
+                    ServiceError::machine(error)
+                } else {
+                    ServiceError::machine(format!("xTool V2 connection failed: {error}"))
+                }
+            })?;
+    let _ = save_xtool_v2_profile_metadata(ctx, session.model(), None, None);
+    let detected_identity = session.detected_identity();
+    let choice = ResolvedControllerChoice {
+        selection: ExplicitControllerSelection::KnownDriver {
+            driver: ControllerDriverId::XToolV2,
+        },
+        driver: ControllerDriverId::XToolV2,
+        source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
+        detected_identity: Some(detected_identity),
+        requires_experimental_mode: true,
+        mismatch: false,
+        override_scope: None,
+        requires_experimental_compatibility_handshake: false,
+    };
+    let state = register_machine_session(
+        ctx,
+        MachineSessionHandle::XToolV2(Box::new(session)),
+        json!({
+            "target": endpoint,
+            "device": device_identity,
+            "selection": choice.selection,
+        }),
+        None,
+        Some(&choice),
+    )?;
+    Ok(ControllerConnectionResult::Connected {
+        session_state: state,
+        endpoint,
+        choice,
+    })
+}
+
+/// Pair with an xTool V2 controller using its physical button press, persist
+/// the returned credentials on the active profile (local-only, never exported),
+/// and register the live connected session.
+pub fn pair_xtool_v2(
+    ctx: &ServiceContext,
+    host: String,
+    port: u16,
+) -> ServiceResult<ControllerConnectionResult> {
+    let host = host.trim().to_string();
+    if host.is_empty() {
+        return Err(ServiceError::invalid_input("Network host cannot be empty"));
+    }
+    if port == 0 {
+        return Err(ServiceError::invalid_input(
+            "Network port must be between 1 and 65535",
+        ));
+    }
+    let _connection_gate = ctx
+        .controller_connection_gate
+        .lock()
+        .map_err(|e| lock_err("controller_connection_gate", e))?;
+    if ctx
+        .session
+        .lock()
+        .map_err(|e| lock_err("session", e))?
+        .is_some()
+    {
+        return Err(ServiceError::conflict(
+            "Already connected. Disconnect first.",
+        ));
+    }
+    clear_pending_controller_connection(ctx)?;
+    let (model_hint, _) = active_xtool_v2_profile_hints(ctx);
+    let cancel_flag = std::sync::atomic::AtomicBool::new(false);
+    let endpoint = ControllerConnectionEndpoint::Tcp {
+        host: host.clone(),
+        port,
+    };
+    let device_identity = network_device_identity(&host, port);
+    ctx.push_connection_event(
+        "xtool_v2_pairing",
+        Some(endpoint.display_name()),
+        None,
+        Some("Waiting for physical button press to pair xTool V2 controller".to_string()),
+        None,
+    );
+    let (session, creds) = XToolV2RuntimeSession::pair(
+        &host,
+        port,
+        model_hint.as_deref(),
+        XTOOL_V2_PAIRING_TIMEOUT,
+        &cancel_flag,
+    )
+    .map_err(|error| ServiceError::machine(format!("xTool V2 pairing failed: {error}")))?;
+    save_xtool_v2_profile_metadata(ctx, session.model(), Some(&creds), None)?;
+    let detected_identity = session.detected_identity();
+    let choice = ResolvedControllerChoice {
+        selection: ExplicitControllerSelection::KnownDriver {
+            driver: ControllerDriverId::XToolV2,
+        },
+        driver: ControllerDriverId::XToolV2,
+        source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
+        detected_identity: Some(detected_identity),
+        requires_experimental_mode: true,
+        mismatch: false,
+        override_scope: None,
+        requires_experimental_compatibility_handshake: false,
+    };
+    let state = register_machine_session(
+        ctx,
+        MachineSessionHandle::XToolV2(Box::new(session)),
+        json!({
+            "target": endpoint,
+            "device": device_identity,
+            "selection": choice.selection,
+        }),
+        None,
+        Some(&choice),
+    )?;
+    Ok(ControllerConnectionResult::Connected {
+        session_state: state,
+        endpoint,
+        choice,
+    })
+}
+
+/// Measure material distance / focus height on the connected xTool V2 controller,
+/// updating the active profile's stored focus reference and (if a project is open)
+/// its `material_height_mm`.
+pub fn xtool_v2_measure(
+    ctx: &ServiceContext,
+    x_mm: Option<f64>,
+    y_mm: Option<f64>,
+) -> ServiceResult<beambench_xtool::v2::V2MeasureResult> {
+    let job_lock = lock_job_unless_macro(ctx)?;
+    if job_lock.is_some() {
+        return Err(ServiceError::invalid_state(
+            "Cannot measure material thickness while a job is active.",
+        ));
+    }
+    let profile = active_profile(ctx)?;
+    let (result, model) = {
+        let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        let Some(MachineSessionHandle::XToolV2(session)) = session_lock.as_mut() else {
+            return Err(ServiceError::invalid_state(
+                "xTool V2 distance measurement requires a connected xTool V2 session",
+            ));
+        };
+        let result = session
+            .measure(&profile, x_mm, y_mm)
+            .map_err(|error| ServiceError::machine(format!("xTool V2 measure failed: {error}")))?;
+        (result, session.model())
+    };
+    drop(job_lock);
+    let _ = save_xtool_v2_profile_metadata(ctx, model, None, result.focus_axis_mm);
+    if let Ok(mut proj_guard) = ctx.project.lock()
+        && let Some(project) = proj_guard.as_mut()
+    {
+        project.material_height_mm = Some(result.material_height_mm);
+        project.dirty = true;
+    }
+    ctx.emit_event(
+        "machine.xtool_v2.measured",
+        serde_json::to_value(result).unwrap_or_default(),
+    );
+    Ok(result)
+}
+
+/// Capture a snapshot from the connected xTool V2 camera over `file_stream` and
+/// store it in Beam Bench's active profile camera frame cache for overlay/alignment.
+pub fn capture_xtool_v2_camera(
+    ctx: &ServiceContext,
+    camera_kind: Option<beambench_xtool::v2::V2CameraKind>,
+) -> ServiceResult<beambench_common::CameraFrameHandle> {
+    let job_lock = lock_job_unless_macro(ctx)?;
+    if job_lock.is_some() {
+        return Err(ServiceError::invalid_state(
+            "Cannot capture an xTool V2 camera snapshot while a job is active.",
+        ));
+    }
+    let material_thickness_mm = ctx
+        .project
+        .lock()
+        .ok()
+        .and_then(|guard| {
+            guard
+                .as_ref()
+                .and_then(|project| project.material_height_mm)
+        })
+        .unwrap_or(0.0);
+    let (snapshot, model) = {
+        let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        let Some(MachineSessionHandle::XToolV2(session)) = session_lock.as_mut() else {
+            return Err(ServiceError::invalid_state(
+                "xTool V2 camera capture requires a connected xTool V2 session",
+            ));
+        };
+        let snapshot = session
+            .capture_camera(camera_kind, material_thickness_mm)
+            .map_err(|error| {
+                ServiceError::machine(format!("xTool V2 camera capture failed: {error}"))
+            })?;
+        (snapshot, session.model())
+    };
+    drop(job_lock);
+    let camera_id = format!("xtool_v2:{}", v2_model_key(model));
+    super::camera::store_xtool_v2_camera_jpeg(ctx, &camera_id, snapshot.jpeg_bytes)
+}
+
+/// String-keyed wrapper for [`capture_xtool_v2_camera`] suitable for IPC commands.
+pub fn capture_xtool_v2_camera_by_name(
+    ctx: &ServiceContext,
+    camera_kind: Option<&str>,
+) -> ServiceResult<beambench_common::CameraFrameHandle> {
+    let material_thickness_mm = ctx
+        .project
+        .lock()
+        .ok()
+        .and_then(|guard| {
+            guard
+                .as_ref()
+                .and_then(|project| project.material_height_mm)
+        })
+        .unwrap_or(0.0);
+    let parsed = match camera_kind.map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some("x1_lid") => Some(beambench_xtool::v2::V2CameraKind::x1_lid()),
+        Some("x1_head") => Some(beambench_xtool::v2::V2CameraKind::x1_head()),
+        Some("p3_lid") => Some(beambench_xtool::v2::V2CameraKind::P3Lid {
+            thickness_mm: material_thickness_mm.max(0.0),
+        }),
+        Some("p2s_overview") => Some(beambench_xtool::v2::V2CameraKind::P2sOverview),
+        Some("gs_field") => Some(beambench_xtool::v2::V2CameraKind::GsField { ir_light: false }),
+        Some("gs_field_ir") => Some(beambench_xtool::v2::V2CameraKind::GsField { ir_light: true }),
+        Some(other) => {
+            return Err(ServiceError::invalid_input(format!(
+                "Unknown xTool V2 camera kind '{other}'"
+            )));
+        }
+    };
+    capture_xtool_v2_camera(ctx, parsed)
+}
+
 fn open_grbl_network_for_connection(
     ctx: &ServiceContext,
     host: &str,
@@ -3163,6 +3495,7 @@ fn register_machine_session(
         | MachineSessionHandle::Jcz(_)
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
+        | MachineSessionHandle::XToolV2(_)
         | MachineSessionHandle::Dsp(_)
         | MachineSessionHandle::Galvo(_)
         | MachineSessionHandle::Bsl(_) => None,
@@ -3398,7 +3731,7 @@ fn validate_resolved_controller_adapter(
         ControllerDriverId::JczGalvo => Err(ServiceError::invalid_state(
             "The resolved JCZ galvo driver requires a dedicated USB session",
         )),
-        ControllerDriverId::XToolD1 | ControllerDriverId::XToolM1 => {
+        ControllerDriverId::XToolD1 | ControllerDriverId::XToolM1 | ControllerDriverId::XToolV2 => {
             Err(ServiceError::invalid_state(
                 "The resolved xTool driver requires its dedicated native network session",
             ))
@@ -4105,7 +4438,8 @@ pub fn begin_network_controller_connection(
                 | ControllerDriverId::LaserPecker
                 | ControllerDriverId::Ruida
                 | ControllerDriverId::XToolD1
-                | ControllerDriverId::XToolM1,
+                | ControllerDriverId::XToolM1
+                | ControllerDriverId::XToolV2,
         } => {}
         ControllerSelection::KnownDriver {
             driver: ControllerDriverId::Lihuiyu,
@@ -4183,6 +4517,13 @@ pub fn begin_network_controller_connection(
         }
     ) {
         finish_xtool_m1_network_connection(ctx, host, input.port)
+    } else if matches!(
+        input.selection,
+        ControllerSelection::KnownDriver {
+            driver: ControllerDriverId::XToolV2
+        }
+    ) {
+        finish_xtool_v2_network_connection(ctx, host, input.port)
     } else if matches!(
         input.selection,
         ControllerSelection::KnownDriver {
@@ -5153,7 +5494,8 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
         MachineSessionHandle::Marlin(_)
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
-        | MachineSessionHandle::XToolM1(_) => {
+        | MachineSessionHandle::XToolM1(_)
+        | MachineSessionHandle::XToolV2(_) => {
             return Err(invalid_capability("Home", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(session) => {
@@ -5217,7 +5559,8 @@ pub fn unlock(ctx: &ServiceContext) -> ServiceResult<()> {
         MachineSessionHandle::Marlin(_)
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
-        | MachineSessionHandle::XToolM1(_) => {
+        | MachineSessionHandle::XToolM1(_)
+        | MachineSessionHandle::XToolV2(_) => {
             return Err(invalid_capability("Unlock", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(_) => {
@@ -5584,7 +5927,8 @@ fn dispatch_locked_jog(
         MachineSessionHandle::Marlin(_)
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
-        | MachineSessionHandle::XToolM1(_) => {
+        | MachineSessionHandle::XToolM1(_)
+        | MachineSessionHandle::XToolV2(_) => {
             validate_optional_z(profile, input.z_mm, "Jog")?;
             return Err(invalid_capability("Jog", ControllerFamily::Gcode));
         }
@@ -5709,7 +6053,8 @@ pub fn jog_cancel(ctx: &ServiceContext) -> ServiceResult<()> {
         MachineSessionHandle::Marlin(_)
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
-        | MachineSessionHandle::XToolM1(_) => {
+        | MachineSessionHandle::XToolM1(_)
+        | MachineSessionHandle::XToolV2(_) => {
             return Err(invalid_capability("Jog cancel", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(_) => {
@@ -6452,6 +6797,7 @@ enum JobSessionInputs {
     Bsl(Box<crate::bsl_runtime::PreparedBslJob>),
     XToolM1,
     XToolD1,
+    XToolV2(beambench_xtool::XToolV2Model),
     Dsp,
     Galvo,
 }
@@ -6467,6 +6813,7 @@ enum BuiltJob {
     Bsl(Box<crate::bsl_runtime::PreparedBslJob>),
     XToolM1(M1CompiledJob),
     XToolD1(D1CompiledJob),
+    XToolV2(Box<beambench_xtool::XToolV2CompiledJob>, bool),
     Dsp,
     Galvo,
 }
@@ -6699,6 +7046,7 @@ fn launch_preflighted_job(
             }
             MachineSessionHandle::XToolM1(_) => JobSessionInputs::XToolM1,
             MachineSessionHandle::XToolD1(_) => JobSessionInputs::XToolD1,
+            MachineSessionHandle::XToolV2(session) => JobSessionInputs::XToolV2(session.model()),
             MachineSessionHandle::Dsp(_) => JobSessionInputs::Dsp,
             MachineSessionHandle::Bsl(_) => {
                 JobSessionInputs::Bsl(Box::new(bsl_job.ok_or_else(|| {
@@ -6803,6 +7151,18 @@ fn launch_preflighted_job(
                 })?,
             )
         }
+        JobSessionInputs::XToolV2(model) => {
+            let material_thickness_mm = project_for_gcode.material_height_mm.unwrap_or(0.0);
+            let (compiled, is_engraving) = compile_v2_job_for_profile(
+                &output_plan,
+                &profile,
+                model,
+                material_thickness_mm,
+                Some(&project_for_gcode.layers),
+            )
+            .map_err(ServiceError::machine)?;
+            BuiltJob::XToolV2(Box::new(compiled), is_engraving)
+        }
         JobSessionInputs::Dsp => BuiltJob::Dsp,
         JobSessionInputs::Galvo => BuiltJob::Galvo,
     };
@@ -6901,6 +7261,16 @@ fn launch_preflighted_job(
                 .map_err(|error| {
                     ServiceError::machine(format!("xTool M1 job upload failed: {error}"))
                 })
+        }
+        (MachineSessionHandle::XToolV2(session), BuiltJob::XToolV2(compiled, is_engraving)) => {
+            XToolV2RuntimeJob::start(
+                &compiled,
+                is_engraving,
+                session,
+                Some(compiled.estimated_secs.max(plan.estimated_duration_secs)),
+            )
+            .map(ActiveJobHandle::XToolV2)
+            .map_err(|error| ServiceError::machine(format!("xTool V2 job upload failed: {error}")))
         }
         (MachineSessionHandle::Dsp(session), BuiltJob::Dsp) => {
             Ok(ActiveJobHandle::Dsp(session.start_job(&output_plan)))
@@ -7626,7 +7996,11 @@ fn job_tick_interval(ctx: &ServiceContext) -> Duration {
     let xtool_m1_job = ctx.job.lock().ok().is_some_and(|guard| {
         matches!(
             guard.as_ref(),
-            Some(ActiveJobHandle::XToolD1(_) | ActiveJobHandle::XToolM1(_))
+            Some(
+                ActiveJobHandle::XToolD1(_)
+                    | ActiveJobHandle::XToolM1(_)
+                    | ActiveJobHandle::XToolV2(_),
+            )
         )
     });
     if xtool_m1_job {
@@ -8116,6 +8490,7 @@ pub(crate) enum PreparedFrame {
     Lihuiyu(LihuiyuCompiledJob),
     Jcz(Box<JczBuiltJob>),
     XToolD1(D1CompiledJob),
+    XToolV2(XToolV2CompiledFrame),
     Dsp,
     Galvo,
 }
@@ -8176,6 +8551,16 @@ impl PreparedFrame {
                         sent: session.has_pending_file(),
                     }
                 })
+            }
+            (Self::XToolV2(compiled), MachineSessionHandle::XToolV2(session)) => {
+                XToolV2RuntimeJob::start_frame(compiled, session)
+                    .map(ActiveJobHandle::XToolV2)
+                    .map_err(|error| FrameStartError {
+                        error: ServiceError::machine(format!(
+                            "xTool V2 frame upload failed: {error}"
+                        )),
+                        sent: true,
+                    })
             }
             (Self::Marlin(commands, duration), MachineSessionHandle::Marlin(session)) => {
                 MarlinRuntimeJob::start_with_duration(commands.clone(), session, Some(*duration))
@@ -8725,6 +9110,7 @@ fn start_frame_with_policy(
                     | MachineSessionHandle::Lihuiyu(_)
                     | MachineSessionHandle::Jcz(_)
                     | MachineSessionHandle::XToolD1(_)
+                    | MachineSessionHandle::XToolV2(_)
             )
         )
     };
@@ -8843,6 +9229,18 @@ fn start_frame_with_policy(
         }
         MachineSessionHandle::XToolM1(_) => {
             return Err(invalid_capability("Frame", ControllerFamily::Gcode));
+        }
+        MachineSessionHandle::XToolV2(session) => {
+            let material_thickness_mm = project.material_height_mm.unwrap_or(0.0);
+            PreparedFrame::XToolV2(
+                compile_v2_frame_for_profile(
+                    &output_plan,
+                    &profile,
+                    session.model(),
+                    material_thickness_mm,
+                )
+                .map_err(ServiceError::machine)?,
+            )
         }
         MachineSessionHandle::Dsp(_) => PreparedFrame::Dsp,
         MachineSessionHandle::Bsl(_) => {
@@ -9172,7 +9570,8 @@ pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResu
         MachineSessionHandle::Marlin(_)
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
-        | MachineSessionHandle::XToolM1(_) => {
+        | MachineSessionHandle::XToolM1(_)
+        | MachineSessionHandle::XToolV2(_) => {
             return Err(invalid_capability("Go", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(_) => {
@@ -9920,6 +10319,9 @@ fn stop_session_output(session: &mut MachineSessionHandle) -> Result<(), String>
         MachineSessionHandle::XToolM1(session) => session
             .emergency_stop()
             .map_err(|error| format!("Emergency stop failed: {error}")),
+        MachineSessionHandle::XToolV2(session) => session
+            .emergency_stop()
+            .map_err(|error| format!("Emergency stop failed: {error}")),
         MachineSessionHandle::Dsp(session) => {
             session.machine_status.run_state = MachineRunState::Idle;
             Ok(())
@@ -10164,7 +10566,8 @@ pub fn set_work_origin(ctx: &ServiceContext) -> ServiceResult<(f64, f64)> {
                 MachineSessionHandle::Marlin(_)
                 | MachineSessionHandle::Smoothieware(_)
                 | MachineSessionHandle::XToolD1(_)
-                | MachineSessionHandle::XToolM1(_) => {
+                | MachineSessionHandle::XToolM1(_)
+                | MachineSessionHandle::XToolV2(_) => {
                     return Err(invalid_capability(
                         "Set work origin",
                         ControllerFamily::Gcode,
@@ -10221,7 +10624,8 @@ pub fn reset_work_origin(ctx: &ServiceContext) -> ServiceResult<()> {
                 MachineSessionHandle::Marlin(_)
                 | MachineSessionHandle::Smoothieware(_)
                 | MachineSessionHandle::XToolD1(_)
-                | MachineSessionHandle::XToolM1(_) => {
+                | MachineSessionHandle::XToolM1(_)
+                | MachineSessionHandle::XToolV2(_) => {
                     return Err(invalid_capability(
                         "Reset work origin",
                         ControllerFamily::Gcode,
@@ -10338,6 +10742,7 @@ fn send_air_assist_lines(ctx: &ServiceContext, gcode: &str) -> ServiceResult<()>
         | MachineSessionHandle::Jcz(_)
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
+        | MachineSessionHandle::XToolV2(_)
         | MachineSessionHandle::Dsp(_)
         | MachineSessionHandle::Bsl(_)
         | MachineSessionHandle::Galvo(_) => Err(ServiceError::invalid_state(

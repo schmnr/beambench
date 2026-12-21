@@ -28,11 +28,12 @@ import type {
   BslFocusReference,
   BslSetupDraft,
   DeviceFileImportReport,
+  XToolV2MeasureResult,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
 import type { ConsoleEntry } from '../types/console';
 import type { SavedPosition } from '../types/commands';
-import type { CameraAlignment } from '../types/camera';
+import type { CameraAlignment, CameraFrameHandle } from '../types/camera';
 
 export interface LaserFireStartResult {
   token: string;
@@ -138,6 +139,18 @@ export const machineService = {
       port,
       selection,
     });
+  },
+
+  async pairXToolV2(host: string, port: number): Promise<ControllerConnectionResult> {
+    return invoke<ControllerConnectionResult>('pair_xtool_v2', { host, port });
+  },
+
+  async xtoolV2Measure(xMm?: number, yMm?: number): Promise<XToolV2MeasureResult> {
+    return invoke<XToolV2MeasureResult>('xtool_v2_measure', { xMm, yMm });
+  },
+
+  async captureXToolV2Camera(cameraKind?: string): Promise<CameraFrameHandle> {
+    return invoke<CameraFrameHandle>('capture_xtool_v2_camera', { cameraKind });
   },
 
   async listLihuiyuUsbDevices(): Promise<LihuiyuUsbDeviceInfo[]> {

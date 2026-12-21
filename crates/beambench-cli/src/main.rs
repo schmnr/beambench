@@ -347,6 +347,7 @@ enum ControllerArg {
     LaserPecker,
     XtoolM1,
     XtoolD1,
+    XtoolV2,
     Marlin,
     Snapmaker,
     Smoothieware,
@@ -365,6 +366,7 @@ impl ControllerArg {
             Self::LaserPecker => known_controller_selection("laser_pecker"),
             Self::XtoolD1 => known_controller_selection("xtool_d1"),
             Self::XtoolM1 => known_controller_selection("xtool_m1"),
+            Self::XtoolV2 => known_controller_selection("xtool_v2"),
             Self::Marlin => known_controller_selection("marlin"),
             Self::Snapmaker => known_controller_selection("snapmaker"),
             Self::Smoothieware => known_controller_selection("smoothieware"),
@@ -416,6 +418,7 @@ enum NetworkControllerArg {
     LaserPecker,
     XtoolM1,
     XtoolD1,
+    XtoolV2,
     Ruida,
 }
 
@@ -428,6 +431,7 @@ impl NetworkControllerArg {
             Self::LaserPecker => ControllerArg::LaserPecker.selection_json(),
             Self::XtoolD1 => known_controller_selection("xtool_d1"),
             Self::XtoolM1 => ControllerArg::XtoolM1.selection_json(),
+            Self::XtoolV2 => ControllerArg::XtoolV2.selection_json(),
             Self::Ruida => ControllerArg::Ruida.selection_json(),
         }
     }
@@ -438,6 +442,7 @@ impl NetworkControllerArg {
             Self::LaserPecker => 8888,
             Self::XtoolD1 => 8080,
             Self::XtoolM1 => 8080,
+            Self::XtoolV2 => 28900,
             Self::AutoDetect | Self::FluidNc | Self::GrblHal => 23,
         }
     }

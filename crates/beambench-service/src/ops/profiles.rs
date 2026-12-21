@@ -176,6 +176,9 @@ fn portable_profile(mut profile: MachineProfile) -> MachineProfile {
     profile.camera_calibration = None;
     profile.camera_alignment = None;
     profile.camera_configs.clear();
+    // Pairing tokens and machine-local focus references must never leave this host.
+    profile.xtool_v2_credentials = None;
+    profile.xtool_v2_focus_v_mm = None;
     // Paths on one computer mean nothing on another.
     if let Some(galvo) = profile.galvo.as_mut() {
         galvo.g3_area_profile = None;
@@ -3544,6 +3547,238 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
         MachineProfilePreset {
+            id: "xtool_v2_f1",
+            version: 1,
+            name: "xTool F1 (V2)",
+            description: "Experimental xTool V2 TLS-WebSocket profile (115 × 115 mm). Physical Beam Bench testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900) and pair with the physical button. Rotary and untested galvo Z-stepping are disabled.",
+            ),
+            firmware_type: "xtool_v2",
+            default_baud_rate: 115200,
+            bed_width_mm: 115.0,
+            bed_height_mm: 115.0,
+            max_speed_mm_min: 240_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        MachineProfilePreset {
+            id: "xtool_v2_f1_ultra",
+            version: 1,
+            name: "xTool F1 Ultra (V2)",
+            description: "Experimental xTool V2 TLS-WebSocket profile (220 × 220 mm). Physical Beam Bench testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900) and pair with the physical button. Rotary and untested galvo Z-stepping are disabled.",
+            ),
+            firmware_type: "xtool_v2",
+            default_baud_rate: 115200,
+            bed_width_mm: 220.0,
+            bed_height_mm: 220.0,
+            max_speed_mm_min: 600_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        MachineProfilePreset {
+            id: "xtool_v2_f2_ultra",
+            version: 1,
+            name: "xTool F2 Ultra (MOPA + Diode)",
+            description: "Experimental xTool V2 TLS-WebSocket profile (220 × 220 mm). Physical Beam Bench testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900) and pair with the physical button. Rotary and untested F2U Z-stepping are disabled.",
+            ),
+            firmware_type: "xtool_v2",
+            default_baud_rate: 115200,
+            bed_width_mm: 220.0,
+            bed_height_mm: 220.0,
+            max_speed_mm_min: 900_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        MachineProfilePreset {
+            id: "xtool_v2_f2_ultra_uv",
+            version: 1,
+            name: "xTool F2 Ultra UV",
+            description: "Experimental xTool V2 TLS-WebSocket UV galvo profile (200 × 200 mm). Physical Beam Bench testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900). Rotary and untested galvo Z-stepping are disabled.",
+            ),
+            firmware_type: "xtool_v2",
+            default_baud_rate: 115200,
+            bed_width_mm: 200.0,
+            bed_height_mm: 200.0,
+            max_speed_mm_min: 900_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        MachineProfilePreset {
+            id: "xtool_v2_p2",
+            version: 1,
+            name: "xTool P2",
+            description: "Experimental xTool V2 TLS-WebSocket CO2 profile (600 × 305 mm). Physical Beam Bench testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900) and pair with the physical button. Close the lid before starting jobs. Rotary is disabled.",
+            ),
+            firmware_type: "xtool_v2",
+            default_baud_rate: 115200,
+            bed_width_mm: 600.0,
+            bed_height_mm: 305.0,
+            max_speed_mm_min: 36_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: true,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        MachineProfilePreset {
+            id: "xtool_v2_p2s",
+            version: 1,
+            name: "xTool P2S",
+            description: "Experimental xTool V2 TLS-WebSocket CO2 profile (600 × 305 mm). Physical Beam Bench testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900) and pair with the physical button. Close the lid before starting jobs. Rotary is disabled.",
+            ),
+            firmware_type: "xtool_v2",
+            default_baud_rate: 115200,
+            bed_width_mm: 600.0,
+            bed_height_mm: 305.0,
+            max_speed_mm_min: 36_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: true,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        MachineProfilePreset {
+            id: "xtool_v2_p3",
+            version: 1,
+            name: "xTool P3",
+            description: "Experimental xTool V2 TLS-WebSocket CO2 profile (915 × 458 mm). Physical Beam Bench testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900) and pair with the physical button. Measure thickness before jobs. Rotary is disabled.",
+            ),
+            firmware_type: "xtool_v2",
+            default_baud_rate: 115200,
+            bed_width_mm: 915.0,
+            bed_height_mm: 458.0,
+            max_speed_mm_min: 72_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: true,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        MachineProfilePreset {
+            id: "xtool_v2_x1",
+            version: 1,
+            name: "xTool X1",
+            description: "Experimental xTool V2 TLS-WebSocket CO2 profile (615 × 320 mm). Physical Beam Bench testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: physical Beam Bench testing pending. Connect over Network (USB-NIC 201.234.3.1 or LAN IP, port 28900) and pair with the physical button. Measure thickness before jobs. Rotary is disabled.",
+            ),
+            firmware_type: "xtool_v2",
+            default_baud_rate: 115200,
+            bed_width_mm: 615.0,
+            bed_height_mm: 320.0,
+            max_speed_mm_min: 36_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: true,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        MachineProfilePreset {
             id: "laserpecker_lx1",
             version: 1,
             name: "LaserPecker LX1",
@@ -3869,7 +4104,7 @@ fn push_diff<T: Serialize + PartialEq>(
 fn resets_accessories(preset: &MachineProfilePreset) -> bool {
     matches!(
         preset.firmware_type,
-        "xtool_d1" | "lihuiyu" | "smoothieware" | "laser_pecker"
+        "xtool_d1" | "xtool_v2" | "lihuiyu" | "smoothieware" | "laser_pecker"
     )
 }
 
@@ -4077,6 +4312,16 @@ fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePres
     profile.job_footer_gcode = preset.job_footer_gcode.to_string();
     profile.transfer_mode = preset.transfer_mode;
     profile.preferred_default_origin = preset.preferred_default_origin;
+    if preset.firmware_type == "xtool_v2" {
+        let model_key = preset.id.strip_prefix("xtool_v2_").map(str::to_string);
+        if profile.xtool_v2_model != model_key {
+            profile.xtool_v2_model = model_key;
+            profile.xtool_v2_focus_v_mm = None;
+        }
+    } else {
+        profile.xtool_v2_model = None;
+        profile.xtool_v2_focus_v_mm = None;
+    }
 }
 
 pub fn profile_preset_diff(
@@ -4496,9 +4741,12 @@ pub fn save_profile(
         galvo_rotary_steps_per_rotation: input.galvo_rotary_steps_per_rotation,
         galvo_rotary_strip_width_mm: input.galvo_rotary_strip_width_mm,
         galvo_rotary_front_to_back: input.galvo_rotary_front_to_back,
-        // The save input does not carry galvo settings. An existing profile
-        // keeps the ones it has, below.
+        // The save input does not carry galvo or xTool V2 local settings. An
+        // existing profile keeps the ones it has, below.
         galvo: None,
+        xtool_v2_model: None,
+        xtool_v2_credentials: None,
+        xtool_v2_focus_v_mm: None,
     };
     validate_profile(&profile)?;
     let mut profile = profile;
@@ -4527,6 +4775,9 @@ pub fn save_profile(
         .find(|p| p.id == profile.id)
     {
         profile.galvo = existing.galvo.take();
+        profile.xtool_v2_model = existing.xtool_v2_model.clone();
+        profile.xtool_v2_credentials = existing.xtool_v2_credentials.clone();
+        profile.xtool_v2_focus_v_mm = existing.xtool_v2_focus_v_mm;
         profile.network_camera_url = existing.network_camera_url.clone();
         let mut camera_configs = existing.camera_configs.clone();
         if profile.selected_camera_id == existing.selected_camera_id {

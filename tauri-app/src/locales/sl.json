@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "Izvirni xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "Širina traku",
       "galvo_rotary_front_to_back": "Predmet leži od spredaj nazaj (razdeli vzdolž X)",
       "galvo_rotary_test_turn": "Preskusni zasuk (1 obrat)",
-      "galvo_rotary_test_reverse": "Preskusni obratni zasuk (1 obrat)"
+      "galvo_rotary_test_reverse": "Preskusni obratni zasuk (1 obrat)",
+      "xtool_v2_pair": "Seznani xTool V2"
     },
     "machine_profile": {
       "title": "Strojni profili",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "Shranjeno pri X {x}, Y {y} mm",
         "set_user_origin_here": "Nastavite tukaj",
         "user_origin_required_title": "Nastavite uporabniško izhodišče pred okvirjanjem ali začetkom",
-        "positioning_help": "Pomoč pri določanju položaja"
+        "positioning_help": "Pomoč pri določanju položaja",
+        "xtool_v2_measure": "Izmeri višino",
+        "xtool_v2_camera": "Posnetek kamere"
       },
       "panel": {
         "positioning": "Pozicioniranje",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "Galvo plošča BSL ni pravočasno odgovorila na zahtevo za stanje. Zaprite drugo programsko opremo za laser, ki uporablja to napravo USB, preverite kabel USB in napajanje, ali pošljite podatke o laserju, če ta plošča uporablja drugo različico BSL.",
     "bsl_unexpected_reply": "Galvo plošča BSL je odgovorila, vendar ne z odgovorom stanja, ki ga pričakuje Beam Bench. Ta laser verjetno uporablja drugo različico protokola BSL. Pošljite podatke o rokovanju ali posnemite programsko opremo proizvajalca v sistemu Windows, da bo mogoče dodati podporo.",
     "bsl_setup_send_timeout": "Beam Bench ni mogel pravočasno poslati zahteve za nastavitve na galvo ploščo BSL. Zaprite drugo programsko opremo za laser, preverite kabel USB in poskusite znova.",
-    "bsl_setup_receive_timeout": "Galvo plošča BSL je sprejela zahtevo, vendar ni pravočasno vrnila nastavitev. Ta laser morda uporablja drugo različico protokola BSL. Pošljite podatke o laserju ali posnemite programsko opremo proizvajalca v sistemu Windows."
+    "bsl_setup_receive_timeout": "Galvo plošča BSL je sprejela zahtevo, vendar ni pravočasno vrnila nastavitev. Ta laser morda uporablja drugo različico protokola BSL. Pošljite podatke o laserju ali posnemite programsko opremo proizvajalca v sistemu Windows.",
+    "xtool_v2_pairing_required": "Pritisnite fizični gumb na napravi xTool V2 za seznanitev z Beam Bench."
   },
   "import": {
     "drop_to_import": "Spustite datoteke za uvoz",

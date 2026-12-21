@@ -78,6 +78,7 @@
     "option_laserpecker": "LaserPecker (Experimental)",
     "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
     "option_xtool_m1": "1세대 xTool M1 (Experimental)",
+    "option_xtool_v2": "xTool V2 (Experimental)",
     "option_marlin": "Marlin (Experimental)",
     "option_snapmaker": "Snapmaker 2.0 (Experimental)",
     "option_smoothieware": "Smoothieware (Experimental)",
@@ -1380,7 +1381,8 @@
       "galvo_rotary_strip_width": "스트립 너비",
       "galvo_rotary_front_to_back": "공작물이 앞뒤로 배치됨(X축 기준 분할)",
       "galvo_rotary_test_turn": "테스트 회전(1회전)",
-      "galvo_rotary_test_reverse": "역방향 테스트 회전(1회전)"
+      "galvo_rotary_test_reverse": "역방향 테스트 회전(1회전)",
+      "xtool_v2_pair": "xTool V2 페어링"
     },
     "machine_profile": {
       "title": "기계 프로필",
@@ -3258,7 +3260,9 @@
         "user_origin_saved": "X {x}, Y {y} mm에 저장됨",
         "set_user_origin_here": "여기에서 설정하세요",
         "user_origin_required_title": "프레이밍 또는 시작 전에 사용자 원본 설정",
-        "positioning_help": "포지셔닝 도움말"
+        "positioning_help": "포지셔닝 도움말",
+        "xtool_v2_measure": "높이 측정",
+        "xtool_v2_camera": "카메라 스냅샷"
       },
       "panel": {
         "positioning": "포지셔닝",
@@ -4780,7 +4784,8 @@
     "bsl_status_timeout": "BSL 갈보 보드가 상태 요청에 제때 응답하지 않았습니다. 이 USB 장치를 사용 중인 다른 레이저 소프트웨어를 닫고 USB 케이블과 전원을 확인하거나, 다른 BSL 변형 보드인 경우 레이저 세부 정보를 보내주세요.",
     "bsl_unexpected_reply": "BSL 갈보 보드가 응답했지만 Beam Bench가 예상하는 상태 응답이 아닙니다. 이 레이저는 다른 BSL 프로토콜 변형을 사용할 가능성이 높습니다. 지원을 추가할 수 있도록 핸드셰이크 세부 정보를 보내거나 Windows에서 제조사 소프트웨어를 기록해 주세요.",
     "bsl_setup_send_timeout": "Beam Bench가 BSL 갈보 보드로 설정 요청을 제때 보내지 못했습니다. 다른 레이저 소프트웨어를 닫고 USB 케이블을 확인한 뒤 다시 시도해 주세요.",
-    "bsl_setup_receive_timeout": "BSL 갈보 보드가 요청을 수락했지만 설정을 제때 돌려보내지 않았습니다. 이 레이저는 다른 BSL 프로토콜 변형을 사용할 수 있습니다. 레이저 세부 정보를 보내거나 Windows에서 제조사 소프트웨어를 기록해 주세요."
+    "bsl_setup_receive_timeout": "BSL 갈보 보드가 요청을 수락했지만 설정을 제때 돌려보내지 않았습니다. 이 레이저는 다른 BSL 프로토콜 변형을 사용할 수 있습니다. 레이저 세부 정보를 보내거나 Windows에서 제조사 소프트웨어를 기록해 주세요.",
+    "xtool_v2_pairing_required": "Beam Bench와 페어링하려면 xTool V2 장비의 물리 버튼을 누르세요."
   },
   "import": {
     "drop_to_import": "가져올 파일을 놓으세요",
