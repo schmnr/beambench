@@ -1407,8 +1407,15 @@ pub fn autofocus_bsl(
         require_factory_camera(ctx, &setup.profile)?;
     }
     let run = Run::claim(ctx, &setup, Some(&plan), generation, epoch)?;
-    let local = factory && height::apply_local(&run, &mut plan)?;
-    let test_reference = factory && height::apply_test(&run, &mut plan, source)?;
+    let local =
+        factory && height::apply_local(&setup, run.guard.controller_fingerprint(), &mut plan)?;
+    let test_reference = factory
+        && height::apply_test(
+            &setup,
+            run.guard.controller_fingerprint(),
+            &mut plan,
+            source,
+        )?;
     let factory_range = if factory {
         Some(
             bsl_height::inspect_text(&plan.table, None)

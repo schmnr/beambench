@@ -20,6 +20,7 @@ pub(crate) enum BslEncodedWork {
 }
 
 pub(crate) struct PreparedBslJob {
+    pub(crate) focus_test: Option<(beambench_core::MachineProfile, String, f64)>,
     pub(crate) plan: PreparedBslRun,
     pub(crate) encoded: BslEncodedWork,
     pub(crate) cover: DoorInput,
@@ -123,6 +124,7 @@ impl BslStatusSession {
             ));
         }
         let PreparedBslJob {
+            focus_test,
             plan: prepared,
             encoded,
             cover,
@@ -160,6 +162,11 @@ impl BslStatusSession {
         let planned_laser_source = prepared.planned_source();
         // The encoder owns the validated contours, lens maps and progress metadata.
         drop(prepared);
+        let epoch = ctx.session_epoch.load(Ordering::Acquire);
+        let completed_test = Arc::clone(&ctx.focus_test);
+        if let Ok(mut slot) = completed_test.lock() {
+            *slot = None;
+        }
         let observer = crate::job_diagnostics::current();
         std::thread::Builder::new()
             .name("bsl-marking-job".into())
@@ -174,6 +181,12 @@ impl BslStatusSession {
                         || estop.load(Ordering::Acquire) != generation
                         || shutdown.load(Ordering::Acquire)
                 };
+                // Only a completed test that returns to its original counters
+                // can supply a relative starting point for choosing a row.
+                let axes = || sdk::read_axis_counters(Some(&port), Some(1)).ok()
+                    .filter(|read| read.axes.iter().all(|a| a.stopped))
+                    .map(|read| read.axes.map(|a| a.position_word));
+                let start = focus_test.as_ref().and_then(|_| axes());
                 let run = (|| -> Result<JobState, String> {
                     match encoded {
                         BslEncodedWork::Flat(encoded) => {
@@ -288,7 +301,8 @@ impl BslStatusSession {
                 let ended_well = matches!(run, Ok(JobState::Completed | JobState::Cancelled));
                 if let Some(per_mm) = lift_pulses_per_mm {
                     // The job is over. A Stop from here on is for the lift.
-                    settle_lift(
+                    let returned = std::cell::Cell::new(false);
+                    let remaining = settle_lift(
                         lift_at.load(Ordering::Acquire),
                         per_mm,
                         ended_well,
@@ -298,9 +312,23 @@ impl BslStatusSession {
                         },
                         &|| lift_left.load(Ordering::Acquire),
                         &lift_returning,
-                        &|pulses, cancelled| sdk::move_lift_at(&port, pulses, &cover, cancelled),
+                        &|pulses, cancelled| {
+                            let result = sdk::move_lift_at(&port, pulses, &cover, cancelled);
+                            returned.set(result.left.is_ok() && result.moved == Some(pulses));
+                            result
+                        },
                         &emit,
                     );
+                    if let (Some((profile, source, step_mm)), Some(start)) = (focus_test, start)
+                        && matches!(run, Ok(JobState::Completed))
+                        && remaining == 0 && returned.get() && !cancelled()
+                        && axes() == Some(start)
+                        && let Ok(mut slot) = completed_test.lock()
+                    {
+                        *slot = Some(autofocus::height::CompletedTest::new(
+                            profile, source, step_mm, start, epoch, generation,
+                        ));
+                    }
                 }
                 // Publish the lift outcome before completion can arm another part.
                 // Send before clearing pause so a paused job never flashes running.

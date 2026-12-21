@@ -2080,7 +2080,9 @@ describe('G3 focus sweep', () => {
     expect(await lastRequest('quality_test_start')).toMatchObject({
       kind: 'g3_focus', step_mm: 0.2, profile_id: 'profile-1', galvo: { source_id: 'fiber' },
     });
-    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'bsl_height_action')).toBe(false);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === 'bsl_height_action')).toEqual([
+      ['bsl_height_action', expect.objectContaining({ action: { kind: 'test_status', source: 'fiber' } })],
+    ]);
   });
 
   it('shows the rounded square power and blocks identical fiber powers', async () => {
@@ -2095,6 +2097,55 @@ describe('G3 focus sweep', () => {
     expect(testId('qt-focus-start')).toBeEnabled();
   });
 
+  it('offers rows only after returning, confirms the recorded offset and sends a single row choice', async () => {
+    g3();
+    let test: { id: string; step_mm: number } | null = null;
+    const moves: unknown[] = [];
+    route({ bsl_height_action: ({ action }: { action: { kind: string } }) => {
+      if (action.kind === 'test_status') return { kind: 'test_status', test, height_mm: 91.4 };
+      moves.push(action);
+      test = null;
+      return { kind: 'saved', height_mm: 91.8 };
+    } });
+    await mount('focus');
+    expect(screen.getByText(/91.4 mm/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /2.*\+0.4 mm/ })).toBeNull();
+    await act(async () => useMachineStore.setState({ jobProgress: { state: 'running' } as NonNullable<ReturnType<typeof useMachineStore.getState>['jobProgress']> }));
+    test = { id: 'receipt', step_mm: 0.2 };
+    await act(async () => useMachineStore.setState({ jobProgress: null }));
+    expect(button('Use as autofocus target')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /^2.*\+0.4 mm/ }));
+    fireEvent.click(button('Use as autofocus target'));
+    expect(screen.getByText(/Move to row 2 .*\+0.4 mm/)).toBeVisible();
+    expect(testId('qt-focus-start')).toBeDisabled();
+    fireEvent.click(button('Cancel'));
+    expect(moves).toEqual([]);
+    fireEvent.click(button('Use as autofocus target'));
+    fireEvent.click(button('Save'));
+    expect(await screen.findByText(/91.8 mm/)).toBeVisible();
+    expect(moves).toEqual([{ kind: 'use_test_row', test_id: 'receipt', source: 'fiber', row: 2 }]);
+    expect(screen.queryByRole('button', { name: /Use as autofocus target/ })).toBeNull();
+  });
+
+  it('keeps a failed reading visible and drops the row selection when spacing changes', async () => {
+    g3();
+    route({ bsl_height_action: ({ action }: { action: { kind: string } }) => {
+      if (action.kind === 'test_status') return { kind: 'test_status', test: { id: 'latest', step_mm: 0.5 }, height_mm: null };
+      throw new Error('Camera unavailable');
+    } });
+    await mount('focus');
+    fireEvent.click(screen.getByRole('button', { name: /^2.*\+1 mm/ }));
+    fireEvent.click(button('Use as autofocus target'));
+    fireEvent.click(button('Save'));
+    expect(await screen.findByText(/Camera unavailable/)).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Use as autofocus target' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /^2.*\+1 mm/ }));
+    pick(screen.getByRole('combobox', { name: 'Step Size' }), '0.2');
+    expect(screen.queryByRole('button', { name: /Use as autofocus target/ })).toBeNull();
+    pick(screen.getByRole('combobox', { name: 'Step Size' }), '0.5');
+    expect(button('Use as autofocus target')).toBeDisabled();
+  });
+
   it('requires confirmation before saving a source-specific camera target', async () => {
     g3();
     route({ bsl_height_action: { kind: 'saved', height_mm: 91.26 } });
@@ -2102,7 +2153,9 @@ describe('G3 focus sweep', () => {
     fireEvent.click(button('Save focus position'));
     expect(testId('qt-focus-start')).toBeDisabled();
     fireEvent.click(button('Cancel'));
-    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'bsl_height_action')).toBe(false);
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === 'bsl_height_action')).toEqual([
+      ['bsl_height_action', expect.objectContaining({ action: { kind: 'test_status', source: 'fiber' } })],
+    ]);
     fireEvent.click(button('Save focus position'));
     fireEvent.click(button('Save'));
     expect(await screen.findByText(/91.26 mm/)).toBeVisible();

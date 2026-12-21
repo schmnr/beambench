@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Choose a row after a G3 Focus Test to move to its height, verify it with the camera and save it as the autofocus target for that source. The dialog shows the saved height when reopened.
 - Add UV laser source support for JCZ LMC galvo controllers alongside audit
   fixes for frequency period clamping, stop-list draining, and disconnect-safe
   session teardown.

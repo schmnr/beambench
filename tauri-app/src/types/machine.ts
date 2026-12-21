@@ -431,9 +431,18 @@ export interface BslSetupCandidates {
 }
 
 /** Which sources of the active laser have a saved focus position. */
-export type HeightAction = { kind: 'save_test' | 'reset_test'; source: string } | { kind: 'status' | 'measure' | 'scan' | 'restore' } | { kind: 'save'; draft: string };
+export type HeightAction =
+  | { kind: 'save_test' | 'reset_test' | 'test_status'; source: string }
+  | { kind: 'use_test_row'; source: string; test_id: string; row: number }
+  | { kind: 'status' | 'measure' | 'scan' | 'restore' } | { kind: 'save'; draft: string };
 export type HeightProgress = { completed: number; total: number };
+export type FocusTestStatus = {
+  kind: 'test_status';
+  height_mm: number | null;
+  test: { id: string; step_mm: number } | null;
+};
 export type HeightResult =
+  | FocusTestStatus
   | { kind: 'status'; local: boolean }
   | { kind: 'measured' | 'saved'; height_mm: number }
   | { kind: 'scanned'; draft: string; points: number }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sourceDisplayName } from '../../canvas/previewSources';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
@@ -8,7 +8,7 @@ import { machineService } from '../../services/machineService';
 import { useAppStore } from '../../stores/appStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
-import type { GalvoProfileSettings, MachineProfile, QualityTestRequest } from '../../types/machine';
+import type { FocusTestStatus, GalvoProfileSettings, MachineProfile, QualityTestRequest } from '../../types/machine';
 import type { GalvoEntrySettings } from '../../types/project';
 import { labelWithUnit, lengthUnitLabel } from '../../utils/lengthUnits';
 import { displaySpeedToMmMin, speedInputValue, speedStepForUnit, speedUnitLabel } from '../../utils/speedUnits';
@@ -21,8 +21,9 @@ import { QUALITY_TEST_FIELD_GRID, QualityTestShell } from './QualityTestShell';
 
 type Props = { profile: MachineProfile; galvo: GalvoProfileSettings; onClose: () => void };
 const saveAction = 'save_test';
+const rowAction = 'use_test_row';
 const resetAction = 'reset_test';
-type ReferenceAction = typeof saveAction | typeof resetAction;
+type ReferenceAction = typeof saveAction | typeof resetAction | typeof rowAction;
 
 // A schematic for matching the seven rows to a card at a glance.
 // The exact 0.20–0.03 mm line spacing is visible in the zoomable preview.
@@ -67,6 +68,39 @@ export function G3FocusTestDialog({ profile, galvo, onClose }: Props) {
   const source = galvo.sources.find(s => s.id === pen.source_id);
   const name = source ? sourceDisplayName(source, t) || source.id : '';
   const mm = (v: number) => v.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
+  const jobState = useMachineStore(s => s.jobProgress?.state);
+  const idle = ready && jobState !== 'running' && jobState !== 'paused' && jobState !== 'preparing';
+  const [status, setStatus] = useState<FocusTestStatus | null>(null);
+  const [selected, setSelected] = useState<{ id: string; row: number } | null>(null);
+  const lastTest = useRef<string | undefined>(undefined);
+  const [statusError, setStatusError] = useState('');
+  const sourceId = source?.id;
+  useEffect(() => {
+    if (!idle || !sourceId || saving) return;
+    let current = true;
+    void machineService.bslHeightAction(profile.id, { kind: 'test_status', source: sourceId })
+      .then(answer => {
+        if (!current || answer?.kind !== 'test_status') return;
+        setStatus(answer);
+        setStatusError('');
+        if (answer.test && answer.test.id !== lastTest.current) {
+          setResult('');
+          setStep(answer.test.step_mm);
+        }
+        lastTest.current = answer.test?.id;
+      })
+      .catch(e => {
+        if (!current) return;
+        setStatus(null);
+        setStatusError(localizeBackendMessage(backendErrorMessage(e)));
+      });
+    return () => { current = false; };
+  }, [idle, profile.id, sourceId, saving, jobState]);
+  const test = idle && status?.test?.step_mm === step ? status.test : null;
+  const message = result || statusError || (status?.height_mm != null
+    ? t('panels.machine.camera.focus_saved_height', { source: name, height: mm(status.height_mm) }) : '');
+  const row = test && selected?.id === test.id ? selected.row : null;
+  const offset = (n: number) => (n < 4 ? '+' : '') + mm((4 - n) * step);
   const request: QualityTestRequest = { kind: 'g3_focus', profile_id: profile.id,
     step_mm: step, speed_mm_min: speed, power_percent: power, galvo: pen };
   const limit = Math.min(profile.max_power_percent, source?.max_power_percent ?? 100, 100);
@@ -78,30 +112,38 @@ export function G3FocusTestDialog({ profile, galvo, onClose }: Props) {
     || squarePower <= 0 || squarePower >= effectivePower(power);
 
   async function changeTarget(action: ReferenceAction) {
-    if (!ready || !source || saving) return;
+    if (!idle || !source || saving) return;
+    const request = action === 'use_test_row'
+      ? test && row ? { kind: action, source: source.id, row, test_id: test.id } : null
+      : { kind: action, source: source.id };
+    if (!request) return;
     setSaving(true);
     setResult('');
     try {
-      const answer = await withFocusCamera(() => machineService.bslHeightAction(profile.id,
-        { kind: action, source: source.id }));
+      const answer = await withFocusCamera(() => machineService.bslHeightAction(profile.id, request));
       if (answer.kind === 'saved') setResult(t('panels.machine.camera.focus_saved_height',
         { source: name, height: mm(answer.height_mm) }));
       if (answer.kind === 'restored') setResult([name, t('dialog.focus_test.reset'), '✓'].join(' · '));
     } catch (e) {
       setResult(localizeBackendMessage(backendErrorMessage(e)));
     } finally {
+      setSelected(null);
+      setStatus(null);
       setSaving(false);
       setConfirm(null);
     }
   }
 
   return <QualityTestShell title={t('dialog.focus_test.title')} toolKind="focus"
-    buildRequest={() => request} onClose={onClose}
+    buildRequest={() => request} onClose={() => { if (!saving) onClose(); }}
     outputActionsGateReason={() => widthError ?? (invalid ? t('dialog.focus_test.check') : null)}
     liveActionsGateReason={() => (saving || confirm) ? (saving ? t('common.loading') : t('dialog.focus_test.pending')) : null}>
     <fieldset className="min-w-0 space-y-2" disabled={saving || !!confirm}>
       <GalvoEntryControls bsl profile={galvo} settings={pen} onWidthError={setWidthError}
-        onChange={next => { setPen(next); setResult(''); }} />
+        onChange={next => {
+          if (next.source_id !== sourceId) { setStatus(null); setSelected(null); setResult(''); }
+          setPen(next);
+        }} />
       <div className={QUALITY_TEST_FIELD_GRID}>
         <NumberInput label={labelWithUnit(t('dialog.focus_test.speed'), speedUnitLabel(units, speedUnit))}
           value={speedInputValue(speed, units, speedUnit)}
@@ -109,41 +151,55 @@ export function G3FocusTestDialog({ profile, galvo, onClose }: Props) {
           min={speedInputValue(1, units, speedUnit)} step={speedStepForUnit(units, speedUnit)} />
         <NumberInput label={t('dialog.focus_test.power')} value={power} onChange={setPower} min={0} max={limit} step={1} />
       </div>
-      <Select label={t('panels.machine.jog.step_size_mm')} value={String(step)} onChange={v => setStep(Number(v))}
+      <Select label={t('panels.machine.jog.step_size_mm')} value={String(step)} onChange={v => { setStep(Number(v)); setSelected(null); }}
         options={steps.map(v => ({ value: String(v), label: [mm(v), lengthUnitLabel()].join(' ') }))} />
     </fieldset>
     <div className="flex items-center gap-4 rounded-bb-control border border-bb-border bg-bb-bg p-3">
       <ol className="grid shrink-0 gap-0.5 font-mono text-hint tabular-nums">
-        {Array.from({ length: 7 }, (_, i) => <li key={i}
-          className={'flex items-center gap-2 ' + (i === 0 ? 'mb-3 ' : '') + (i === 3 ? 'text-bb-accent' : 'text-bb-text-soft')}>
-          <span className="w-4 text-right">{i + 1}</span>
-          <FocusRow />
-          <span className="w-16 text-right">{i < 3 ? '+' : ''}{mm((3 - i) * step)} {lengthUnitLabel()}</span>
-        </li>)}
+        {Array.from({ length: 7 }, (_, i) => {
+          const n = i + 1;
+          const content = <><span className="w-4 text-right">{n}</span>
+            <FocusRow />
+            <span className="w-16 text-right">{offset(n)} {lengthUnitLabel()}</span></>;
+          return <li key={n} className={i === 0 ? 'mb-3' : ''}>
+            {test ? <button type="button" aria-pressed={n === row} disabled={saving || !!confirm}
+              className="flex items-center gap-2 rounded-bb-control border border-transparent px-1 py-1 hover:border-bb-border aria-pressed:border-bb-accent aria-pressed:text-bb-accent"
+              onClick={() => setSelected(n === row ? null : { id: test.id, row: n })}>
+              {content}
+            </button> : <span className={'flex items-center gap-2 ' + (n === 4 ? 'text-bb-accent' : 'text-bb-text-soft')}>
+              {content}
+            </span>}
+          </li>;
+        })}
       </ol>
-      <p className="text-label text-bb-text-soft">{t('dialog.focus_test.sweep', {
+      <p className="text-label text-bb-text-soft">{test ? t('dialog.focus_test.choose') : t('dialog.focus_test.sweep', {
         span: mm(step * 3), power: mm(squarePower),
       })}</p>
     </div>
     {source && <div className="space-y-2 border-t border-bb-border pt-2">
-      {confirm && <p className="text-label">{confirm === 'save_test'
-        ? t('dialog.focus_test.save_here', { source: name }) : t('dialog.focus_test.reset_here', { source: name })}</p>}
+      {confirm && <p className="text-label">{confirm === 'use_test_row' && row
+        ? t('dialog.focus_test.move_save', { source: name, row, offset: offset(row) })
+        : t(confirm === 'reset_test' ? 'dialog.focus_test.reset_here' : 'dialog.focus_test.save_here', { source: name })}</p>}
       <div className="flex flex-wrap justify-center gap-2">
         {confirm ? <>
           <Button disabled={saving} onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
-          <Button tone="primary" busy={saving} disabled={!ready || saving} onClick={() => void changeTarget(confirm)}>
-            {confirm === 'save_test' ? t('common.save') : t('dialog.focus_test.reset')}
+          <Button tone="primary" busy={saving} disabled={!idle || saving || (confirm === 'use_test_row' && !row)} onClick={() => void changeTarget(confirm)}>
+            {confirm === 'reset_test' ? t('dialog.focus_test.reset') : t('common.save')}
           </Button>
         </> : <>
-          <Button icon={<Save size={14} />} disabled={!ready} onClick={() => setConfirm(saveAction)}>
+          {test && <Button disabled={!row} tone="primary" onClick={() => setConfirm(rowAction)}>
+            {t('dialog.focus_test.use_row')}
+          </Button>}
+          {!row && <Button icon={<Save size={14} />} disabled={!idle} onClick={() => setConfirm(saveAction)}>
             {t('panels.machine.camera.focus_save')}
-          </Button>
-          <Button icon={<RotateCcw size={14} />} disabled={!ready} onClick={() => setConfirm(resetAction)}>
+          </Button>}
+          <Button icon={<RotateCcw size={14} />} disabled={!idle} onClick={() => setConfirm(resetAction)}>
             {t('dialog.focus_test.reset')}
           </Button>
         </>}
       </div>
-      {result && !confirm && <p role="status" className="text-center text-label">{result}</p>}
+      {!confirm && !saving && idle && message &&
+        <p role="status" className="text-center text-label">{message}</p>}
     </div>}
   </QualityTestShell>;
 }

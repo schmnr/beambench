@@ -6281,6 +6281,20 @@ fn run_preflight_for_snapshot(
                                 .focus_step_pulses_per_mm()
                                 .filter(|_| snapshot.moves_lift());
                             bsl_job = Some(crate::bsl_runtime::PreparedBslJob {
+                                focus_test: project_for_controller.g3_focus_test_step_mm.and_then(
+                                    |step| {
+                                        let entry = project_for_controller
+                                            .layers
+                                            .first()?
+                                            .entries
+                                            .first()?;
+                                        Some((
+                                            profile.clone(),
+                                            entry.galvo.as_ref()?.source_id.clone()?,
+                                            step,
+                                        ))
+                                    },
+                                ),
                                 plan: snapshot,
                                 encoded,
                                 cover,
