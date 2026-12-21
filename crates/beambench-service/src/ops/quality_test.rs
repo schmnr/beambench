@@ -132,6 +132,17 @@ fn validate_g3_test(s: &G3FocusTest, profile: &MachineProfile) -> ServiceResult<
                 )
         })
         .ok_or_else(|| ServiceError::invalid_input("Choose a G3 marking source."))?;
+    if source.kind == beambench_core::galvo::GalvoSourceKind::Fiber {
+        let rounded = |power| {
+            planning::fiber_percent(power, profile.max_power_percent, source.max_power_percent)
+        };
+        let square = rounded(s.power_percent / 2.);
+        if square < 1. || square >= rounded(s.power_percent) {
+            return Err(ServiceError::invalid_input(
+                "Choose distinct, nonzero fiber powers for the stripes and square.",
+            ));
+        }
+    }
     if ![0.1, 0.2, 0.5].contains(&s.step_mm)
         || (pitch.abs() * s.step_mm).floor()
             < f64::from(beambench_galvo::bsl::native::SMALLEST_LIFT_MOVE)
@@ -260,39 +271,7 @@ pub fn build_synthetic_project(
             // project with different Z offsets cannot enable lift motion.
             synthetic.g3_focus_test_step_mm = Some(s.step_mm);
             synthetic.material_height_mm = None;
-            let mut layers = Vec::new();
-            let mut objects = Vec::new();
-            for i in 0..G3FocusTest::ROWS {
-                let mut entry = internal_seed_for_request(request);
-                entry.z_offset_mm = G3FocusTest::offset(i, s.step_mm);
-                let id = LayerRef::new();
-                layers.push(Layer {
-                    id,
-                    name: format!("{SAMPLES_LAYER_PREFIX}/{:+.1} mm", entry.z_offset_mm),
-                    enabled: true,
-                    order_index: i as u32,
-                    color_tag: ColorTag(SAMPLE_COLOR.into()),
-                    visible: true,
-                    is_tool_layer: false,
-                    fill_opacity: 1.,
-                    entries: vec![entry],
-                    global_passes: 1,
-                    focus_step_mm: 0.,
-                    camera_pattern: None,
-                });
-                // Keep the high end at the top in both coordinate systems.
-                // The extra gap identifies line one even on a rotated card.
-                let y = if i == 0 { 0. } else { (i + 1) as f64 * 1.5 };
-                let y = if machine_profile.origin
-                    == beambench_core::workspace::WorkspaceOrigin::BottomLeft
-                {
-                    -y
-                } else {
-                    y
-                };
-                objects.push(make_horizontal_line(id, 0., y, 12., i as i32));
-            }
-            (layers, objects, Vec::new())
+            generate_g3_focus_test(request, s, machine_profile.origin)
         }
         QualityTestRequest::Material(s) => generate_material_test(s, galvo),
         QualityTestRequest::Focus(s) => generate_focus_test(s, &proj_ctx.seed_entry),
@@ -1183,6 +1162,75 @@ fn make_outline_rect(
     z_index: i32,
 ) -> ProjectObject {
     make_filled_rect(layer_id, x, y, w, h, z_index)
+}
+
+/// Each height has two consecutive pens. The lift stays still for the
+/// entire row, including the change to the half-power contrast square.
+fn generate_g3_focus_test(
+    request: &QualityTestRequest,
+    settings: &G3FocusTest,
+    origin: beambench_core::WorkspaceOrigin,
+) -> (Vec<Layer>, Vec<ProjectObject>, Vec<ProjectObject>) {
+    let mut layers = Vec::with_capacity(2 * G3FocusTest::ROWS);
+    let mut objects = Vec::with_capacity(G3FocusTest::ROWS * G3FocusTest::strokes_per_row());
+    let direction = if origin == beambench_core::WorkspaceOrigin::BottomLeft {
+        -1.
+    } else {
+        1.
+    };
+    let side = G3FocusTest::SIZE_UM as f64 / 1000.;
+    for row in 0..G3FocusTest::ROWS {
+        // Extra space after the highest row identifies it on a rotated card.
+        let y = row as f64 * 3.5 + if row == 0 { 0. } else { 1.6 };
+        for (name, power, pitches, left) in [
+            (
+                "Stripes",
+                settings.power_percent,
+                G3FocusTest::PITCHES_UM.as_slice(),
+                0.,
+            ),
+            (
+                "Square",
+                settings.power_percent / 2.,
+                &[G3FocusTest::SQUARE_PITCH_UM][..],
+                16.8,
+            ),
+        ] {
+            let mut entry = internal_seed_for_request(request);
+            entry.z_offset_mm = G3FocusTest::offset(row, settings.step_mm);
+            entry.power_percent = power;
+            entry.power_min_percent = power;
+            let id = LayerRef::new();
+            layers.push(Layer {
+                id,
+                name: format!("{SAMPLES_LAYER_PREFIX}/{:+.1} mm/{name}", entry.z_offset_mm),
+                enabled: true,
+                order_index: layers.len() as u32,
+                color_tag: ColorTag(SAMPLE_COLOR.into()),
+                visible: true,
+                is_tool_layer: false,
+                fill_opacity: 1.,
+                entries: vec![entry],
+                global_passes: 1,
+                focus_step_mm: 0.,
+                camera_pattern: None,
+            });
+            for (column, &pitch) in pitches.iter().enumerate() {
+                let x = left + column as f64 * 3.2;
+                for line in 0..=G3FocusTest::SIZE_UM / pitch {
+                    let line_y = direction * (y + (line * pitch) as f64 / 1000.);
+                    objects.push(make_horizontal_line(
+                        id,
+                        x,
+                        line_y,
+                        side,
+                        objects.len() as i32,
+                    ));
+                }
+            }
+        }
+    }
+    (layers, objects, Vec::new())
 }
 
 fn make_horizontal_line(
@@ -2432,6 +2480,9 @@ mod tests {
         // 2.4 mm of motion at 0.5 mm/s and eight starts, including the return.
         assert!((focus_test_lift_seconds(&p, 0.2).unwrap() - 12.8).abs() < 1e-6);
         assert!(validate_g3_test(&s, &p).is_ok());
+        s.power_percent = 1.;
+        assert!(validate_g3_test(&s, &p).is_err());
+        s.power_percent = 25.;
         p.rotary_enabled = true;
         assert!(validate_g3_test(&s, &p).is_err());
         p.rotary_enabled = false;

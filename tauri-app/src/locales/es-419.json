@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Prueba de enfoque",
-      "sweep": "Inicio marca siete líneas de +{span} a −{span} mm y devuelve el eje a su posición. Compara las líneas continuas más finas.",
-      "save_here": "Ajusta primero la altura de la mejor línea. ¿Guardar la altura actual de la cámara para {source}?",
+      "sweep": "Compara la separación de las franjas y el contraste de los cuadrados ({power} % de potencia). El eje vuelve al inicio tras siete filas (±{span} mm).",
+      "save_here": "Ajusta primero la altura de la mejor fila. ¿Guardar la altura actual de la cámara para {source}?",
       "reset_here": "¿Quitar el ajuste de enfoque para {source}?",
       "reset": "Restablecer enfoque",
       "check": "Revisa paso, velocidad y potencia.",

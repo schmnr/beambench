@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Test zaostření",
-      "sweep": "Start vyznačí sedm čar od +{span} do −{span} mm a obnoví výchozí výšku. Porovnejte nejtenčí souvislé čáry.",
-      "save_here": "Nejprve nastavte výšku nejlepší čáry. Uložit aktuální výšku z kamery pro {source}?",
+      "sweep": "Porovnejte mezery mezi pruhy a kontrast čtverců (výkon {power} %). Po sedmi řadách (±{span} mm) se zdvih vrátí.",
+      "save_here": "Nejprve nastavte výšku nejlepší řady. Uložit aktuální výšku z kamery pro {source}?",
       "reset_here": "Odstranit korekci zaostření pro {source}?",
       "reset": "Obnovit ostření",
       "check": "Zkontrolujte krok, rychlost a výkon.",

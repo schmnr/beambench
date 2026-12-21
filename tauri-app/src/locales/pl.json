@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Test ostrości",
-      "sweep": "Start oznacza siedem linii od +{span} do −{span} mm i przywraca wysokość początkową. Porównaj najcieńsze ciągłe linie.",
-      "save_here": "Najpierw ustaw wysokość najlepszej linii. Zapisać bieżącą wysokość z kamery dla {source}?",
+      "sweep": "Porównaj rozdzielenie pasków i kontrast kwadratów (moc {power}%). Po siedmiu rzędach (±{span} mm) oś wraca do pozycji wyjściowej.",
+      "save_here": "Najpierw ustaw wysokość najlepszego rzędu. Zapisać bieżącą wysokość z kamery dla {source}?",
       "reset_here": "Usunąć korektę ostrości dla {source}?",
       "reset": "Resetuj ostrość",
       "check": "Sprawdź krok, prędkość i moc.",

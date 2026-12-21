@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Fokustest",
-      "sweep": "Start markiert sieben Linien von +{span} bis −{span} mm und fährt zurück. Vergleiche die dünnsten durchgehenden Linien.",
-      "save_here": "Zuerst die Höhe der besten Linie einstellen. Aktuelle Kamerahöhe für {source} speichern?",
+      "sweep": "Vergleiche die Trennung der Streifen und den Kontrast der Quadrate ({power} % Leistung). Nach sieben Reihen (±{span} mm) fährt der Hub zurück.",
+      "save_here": "Zuerst die Höhe der besten Reihe einstellen. Aktuelle Kamerahöhe für {source} speichern?",
       "reset_here": "Fokuskorrektur für {source} entfernen?",
       "reset": "Fokus zurücksetzen",
       "check": "Schritt, Geschwindigkeit und Leistung prüfen.",

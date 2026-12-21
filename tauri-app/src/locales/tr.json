@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Odak testi",
-      "sweep": "Başlat, +{span} ile −{span} mm arasında yedi çizgi işler ve başlangıç yüksekliğine döner. En ince kesintisiz çizgileri karşılaştırın.",
-      "save_here": "Önce en iyi çizginin yüksekliğini ayarlayın. Mevcut kamera yüksekliği {source} için kaydedilsin mi?",
+      "sweep": "Şeritlerin ayrımını ve karelerin kontrastını (%{power} güç) karşılaştırın. Kaldırma ekseni yedi sıradan (±{span} mm) sonra başa döner.",
+      "save_here": "Önce en iyi sıranın yüksekliğini ayarlayın. Mevcut kamera yüksekliği {source} için kaydedilsin mi?",
       "reset_here": "{source} için odak düzeltmesi kaldırılsın mı?",
       "reset": "Odağı sıfırla",
       "check": "Adım, hız ve gücü kontrol edin.",

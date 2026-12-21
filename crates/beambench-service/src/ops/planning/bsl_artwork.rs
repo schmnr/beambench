@@ -655,9 +655,11 @@ pub(super) fn paths_from_plan(
     compact_strokes(&mut program, settings, project_center, &mut warnings)?;
     if let Some(step) = project.g3_focus_test_step_mm {
         use beambench_core::quality_test::G3FocusTest;
-        // Refuse reordered, missing, merged or repeated lines. Ordinary
-        // artwork still goes through the fixed-offset check unchanged.
-        if program.strokes.len() != G3FocusTest::ROWS
+        // Every row must survive lowering intact, in order, with the same
+        // source and two distinct pens. Never move for a partial row.
+        let count = G3FocusTest::strokes_per_row();
+        let stripes = G3FocusTest::stripe_count();
+        if program.strokes.len() != G3FocusTest::ROWS * count
             || ![0.1, 0.2, 0.5].contains(&step)
             || !lift_pulses_per_mm.is_some_and(|pitch| {
                 (pitch.abs() * step).floor()
@@ -665,15 +667,29 @@ pub(super) fn paths_from_plan(
             })
         {
             return Err(ServiceError::invalid_input(
-                "The G3 cannot mark each focus line at a distinct height.",
+                "The G3 needs seven complete focus rows. Check the step and both marking powers.",
+            ));
+        }
+        let pen = |kind| match kind {
+            GalvoStrokeKind::Mark { params_index } => Some(&program.params[params_index]),
+            GalvoStrokeKind::Trace => None,
+        };
+        let bars = pen(program.strokes[0].kind);
+        let square = pen(program.strokes[stripes].kind);
+        if !matches!((bars, square), (Some(a), Some(b)) if a.source_index == b.source_index
+            && a.power_percent > b.power_percent && b.power_percent > 0.)
+        {
+            return Err(ServiceError::invalid_input(
+                "The G3 focus test needs two powers on one source.",
             ));
         }
         for (i, stroke) in program.strokes.iter_mut().enumerate() {
-            if stroke.z_offset_mm != G3FocusTest::offset(i, step)
-                || !matches!(stroke.kind, GalvoStrokeKind::Mark { .. })
+            let expected = if i % count < stripes { bars } else { square };
+            if stroke.z_offset_mm != G3FocusTest::offset(i / count, step)
+                || pen(stroke.kind) != expected
             {
                 return Err(ServiceError::invalid_input(
-                    "The G3 focus test lines changed order.",
+                    "The G3 focus test rows changed order or settings.",
                 ));
             }
             stroke.focus_drop_mm = -stroke.z_offset_mm;

@@ -41,13 +41,18 @@ A new scan needs a readable, matching factory table. It cannot initialize a blan
 
 ## Test optical focus
 
-Choose **Laser Tools → Focus Test** on a G3 with a calibrated lift and rotary mode off. The test uses the middle of the field. Place a flat sample with a fresh area there, check clearance above and below, and use **Frame** to verify placement. The lines occupy 12 × 10.5 mm. Check the source, speed, power, frequency and pulse width before starting. Use the enclosure and keep the cover closed during marking.
+Choose **Laser Tools → Focus Test** on a G3 with a calibrated lift and rotary mode off. The test uses the middle of the field. Place a flat sample with a fresh area there, check clearance above and below, and use **Frame** to verify placement. The pattern occupies 19.2 × 25 mm. Check the source, speed, power, frequency and pulse width before starting. Use the enclosure and keep the cover closed during marking.
 
-**Start** marks seven single-pass lines. The isolated line comes first, three steps above the starting height. The fourth line is the starting height. The seventh is three steps below it. The lift normally returns to the start. After a stop or fault, check the lift before moving or retrying.
+**Start** marks seven rows. Count from the isolated row at the high end. Row 1 is three steps above the starting height, row 4 is the starting height and row 7 is three steps below it. The lift normally returns to the start. After a stop or fault, check the lift before moving or retrying.
 
-Compare the narrowest continuous lines under magnification. Use fresh material for each run. For example, if line five wins at a step of 0.2 mm, close the test after the return, lower the lift 0.2 mm using two 0.1 mm steps and repeat with 0.1 mm spacing. If the best line is an endpoint, center another test there before choosing a final position.
+Each row has two focus cues. Compare the same columns across rows in consistent light.
 
-With the lift at the verified position, reopen the test, select the same source and confirm **Save focus position**. This measures the current surface again. It does not move to a line for you. **Reset focus** removes that source’s adjustment for this setup. Use **Measure height** for a fresh camera reading. The G3’s physical Up and Down buttons can change its counter in the same direction. The diagnostic axis counter cannot establish the head height. Recheck focus if you change lenses.
+- **Stripes** get closer together across five patches, with center spacings of 0.20, 0.15, 0.10, 0.05 and 0.03 mm. Look for the row where the finest visible stripes stay distinct and continuous. You can ignore columns that look solid in every row.
+- **Squares** sit across a wider gap beside the finest stripes. Each uses 0.05 mm spacing at half the selected power, rounded to whole percentages for fiber. Look for strong, even contrast against the card. The coating and settings affect contrast, so a brighter square alone does not prove best focus.
+
+If the patterns agree, repeat around the best row on a fresh area. For example, if row 5 wins at a step of 0.2 mm, close the test after the return, lower the lift 0.2 mm using two 0.1 mm steps and repeat at 0.1 mm spacing. If the best row is an endpoint, center another test there. If all rows look alike or the patterns disagree, keep your current reference until you can distinguish a repeatable result.
+
+With the lift at the verified position, reopen the test, select the same source and confirm **Save focus position**. This measures the current surface again. Set the lift yourself before saving. **Reset focus** removes that source’s adjustment for this setup. Use **Measure height** for a fresh camera reading. The G3’s physical Up and Down buttons can change its counter in the same direction. The diagnostic axis counter cannot establish the head height. Recheck focus if you change lenses.
 
 ## Working with two sources
 

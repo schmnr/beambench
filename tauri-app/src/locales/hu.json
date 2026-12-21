@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Fókusz teszt",
-      "sweep": "Az indítás hét vonalat jelöl +{span} és −{span} mm között, majd visszaállítja a kezdőmagasságot. Hasonlítsa össze a legvékonyabb folytonos vonalakat.",
-      "save_here": "Előbb állítsa be a legjobb vonal magasságát. Menti a mért magasságot ehhez a forráshoz: {source}?",
+      "sweep": "Hasonlítsa össze a csíkok elkülönülését és a négyzetek kontrasztját ({power}% teljesítmény). Az emelő hét sor után visszatér (±{span} mm).",
+      "save_here": "Előbb állítsa be a legjobb sor magasságát. Menti a mért magasságot ehhez a forráshoz: {source}?",
       "reset_here": "Törli a fókuszkorrekciót ennél a forrásnál: {source}?",
       "reset": "Fókusz visszaállítása",
       "check": "Ellenőrizze a lépést, sebességet és teljesítményt.",

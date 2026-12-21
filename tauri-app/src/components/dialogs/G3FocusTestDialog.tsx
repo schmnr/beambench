@@ -24,6 +24,18 @@ const saveAction = 'save_test';
 const resetAction = 'reset_test';
 type ReferenceAction = typeof saveAction | typeof resetAction;
 
+// A schematic for matching the seven rows to a card at a glance.
+// The exact 0.20–0.03 mm line spacing is visible in the zoomable preview.
+function FocusRow() {
+  return <svg aria-hidden="true" width="96" height="12" viewBox="0 0 96 12" fill="currentColor">
+    {[3, 4, 5, 7, 9].map((count, column) => <g key={count}>
+      {Array.from({ length: count }, (_, line) => <rect key={line}
+        x={column * 16} y={11 * line / (count - 1)} width="12" height="1" />)}
+    </g>)}
+    <rect x="84" width="12" height="12" />
+  </svg>;
+}
+
 export function G3FocusTestDialog({ profile, galvo, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const units = useAppStore(s => s.settings?.display_unit) ?? 'mm';
@@ -58,8 +70,12 @@ export function G3FocusTestDialog({ profile, galvo, onClose }: Props) {
   const request: QualityTestRequest = { kind: 'g3_focus', profile_id: profile.id,
     step_mm: step, speed_mm_min: speed, power_percent: power, galvo: pen };
   const limit = Math.min(profile.max_power_percent, source?.max_power_percent ?? 100, 100);
+  // Mirror the controller's whole-percent fiber settings for both patches.
+  const effectivePower = (value: number) => source?.kind === 'fiber'
+    ? Math.min(Math.round(value), Math.floor(limit)) : value;
+  const squarePower = effectivePower(power / 2);
   const invalid = !source || !steps.includes(step) || !(speed > 0 && power > 0 && power <= limit)
-    || (source.kind === 'fiber' && power < 0.5);
+    || squarePower <= 0 || squarePower >= effectivePower(power);
 
   async function changeTarget(action: ReferenceAction) {
     if (!ready || !source || saving) return;
@@ -101,11 +117,13 @@ export function G3FocusTestDialog({ profile, galvo, onClose }: Props) {
         {Array.from({ length: 7 }, (_, i) => <li key={i}
           className={'flex items-center gap-2 ' + (i === 0 ? 'mb-3 ' : '') + (i === 3 ? 'text-bb-accent' : 'text-bb-text-soft')}>
           <span className="w-4 text-right">{i + 1}</span>
-          <span aria-hidden className="h-px w-16 bg-current" />
+          <FocusRow />
           <span className="w-16 text-right">{i < 3 ? '+' : ''}{mm((3 - i) * step)} {lengthUnitLabel()}</span>
         </li>)}
       </ol>
-      <p className="text-label text-bb-text-soft">{t('dialog.focus_test.sweep', { span: mm(step * 3) })}</p>
+      <p className="text-label text-bb-text-soft">{t('dialog.focus_test.sweep', {
+        span: mm(step * 3), power: mm(squarePower),
+      })}</p>
     </div>
     {source && <div className="space-y-2 border-t border-bb-border pt-2">
       {confirm && <p className="text-label">{confirm === 'save_test'

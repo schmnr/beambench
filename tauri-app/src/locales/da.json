@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Fokustest",
-      "sweep": "Start markerer syv linjer fra +{span} til −{span} mm og går tilbage til starthøjden. Sammenlign de tyndeste ubrudte linjer.",
-      "save_here": "Indstil først højden for den bedste linje. Gem den aktuelle kamerahøjde for {source}?",
+      "sweep": "Sammenlign afstanden mellem striberne og firkanternes kontrast ({power} % effekt). Efter syv rækker (±{span} mm) vender liften tilbage.",
+      "save_here": "Indstil først højden for den bedste række. Gem den aktuelle kamerahøjde for {source}?",
       "reset_here": "Fjern fokusjusteringen for {source}?",
       "reset": "Nulstil fokus",
       "check": "Kontrollér trin, hastighed og effekt.",

@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Test fokusa",
-      "sweep": "Zagon označi sedem črt od +{span} do −{span} mm in povrne začetno višino. Primerjajte najtanjše neprekinjene črte.",
-      "save_here": "Najprej nastavite višino najboljše črte. Shranim trenutno višino kamere za {source}?",
+      "sweep": "Primerjajte razločnost prog in kontrast kvadratov (moč {power} %). Po sedmih vrsticah (±{span} mm) se dvigalo vrne na začetno višino.",
+      "save_here": "Najprej nastavite višino najboljše vrstice. Shranim trenutno višino kamere za {source}?",
       "reset_here": "Odstranim popravek ostrenja za {source}?",
       "reset": "Ponastavi ostrenje",
       "check": "Preverite korak, hitrost in moč.",

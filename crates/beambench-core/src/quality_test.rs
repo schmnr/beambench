@@ -270,7 +270,7 @@ pub struct QualityTestSettings {
     pub active_material_recipe_id: Option<String>,
 }
 
-/// A transient seven-line G3 test, centered on the current lift position.
+/// A transient seven-row G3 test, centered on the current lift position.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct G3FocusTest {
     pub profile_id: crate::MachineProfileId,
@@ -282,6 +282,21 @@ pub struct G3FocusTest {
 
 impl G3FocusTest {
     pub const ROWS: usize = 7;
+    // Integer micrometres keep the two edge lines exactly one patch apart.
+    pub const SIZE_UM: usize = 2400;
+    pub const PITCHES_UM: [usize; 5] = [200, 150, 100, 50, 30];
+    pub const SQUARE_PITCH_UM: usize = 50;
+
+    pub fn stripe_count() -> usize {
+        Self::PITCHES_UM
+            .iter()
+            .map(|pitch| Self::SIZE_UM / pitch + 1)
+            .sum()
+    }
+
+    pub fn strokes_per_row() -> usize {
+        Self::stripe_count() + Self::SIZE_UM / Self::SQUARE_PITCH_UM + 1
+    }
 
     pub fn offset(row: usize, step: f64) -> f64 {
         (3.0 - row as f64) * step

@@ -2083,6 +2083,18 @@ describe('G3 focus sweep', () => {
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'bsl_height_action')).toBe(false);
   });
 
+  it('shows the rounded square power and blocks identical fiber powers', async () => {
+    g3();
+    await mount('focus');
+    expect(screen.getByText(/square.*15%/i)).toBeVisible();
+    type('Power (%)', '1');
+    expect(testId('qt-focus-preview')).toBeDisabled();
+    expect(testId('qt-focus-start')).toBeDisabled();
+    type('Power (%)', '25');
+    expect(screen.getByText(/square.*13%/i)).toBeVisible();
+    expect(testId('qt-focus-start')).toBeEnabled();
+  });
+
   it('requires confirmation before saving a source-specific camera target', async () => {
     g3();
     route({ bsl_height_action: { kind: 'saved', height_mm: 91.26 } });

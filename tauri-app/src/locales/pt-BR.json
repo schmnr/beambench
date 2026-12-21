@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Teste de foco",
-      "sweep": "Iniciar marca sete linhas de +{span} a −{span} mm e retorna à altura inicial. Compare as linhas contínuas mais finas.",
-      "save_here": "Ajuste primeiro a altura da melhor linha. Salvar a altura atual medida para {source}?",
+      "sweep": "Compare a separação das listras e o contraste dos quadrados ({power}% de potência). O eixo volta ao início após sete fileiras (±{span} mm).",
+      "save_here": "Ajuste primeiro a altura da melhor fileira. Salvar a altura atual medida para {source}?",
       "reset_here": "Remover o ajuste de foco de {source}?",
       "reset": "Redefinir foco",
       "check": "Verifique passo, velocidade e potência.",

@@ -643,7 +643,7 @@ pub(in crate::ops) fn check_bsl_job_instructions(
                 .map(|w| w.message.clone()),
             fixed_focus: prepared.fixed_focus().map(|original| {
                 if let Some(step) = project.g3_focus_test_step_mm {
-                    format!("Seven focus lines, {step:.1} mm apart in Z, centered on the current lift position.")
+                    format!("Seven focus rows, {step:.1} mm apart in Z, centered on the current lift position.")
                 } else { original }
             }),
             source_selection,
@@ -1113,9 +1113,42 @@ mod tests {
                 galvo: settings.clone(),
             });
             let (plan, project) = crate::ops::quality_test::offline_galvo_test(&request, &profile);
-            let y = |i: usize| project.objects[i].bounds.min.y;
-            assert_eq!(y(1) - y(0), if top_left { 3. } else { -3. });
-            assert_eq!(y(6) - y(5), if top_left { 1.5 } else { -1.5 });
+            let count = G3FocusTest::strokes_per_row();
+            assert_eq!(count, 234);
+            assert_eq!(project.objects.len(), 7 * count);
+            let y = |row: usize| project.objects[row * count].bounds.min.y;
+            let direction = if top_left { 1. } else { -1. };
+            assert!((y(1) - y(0) - direction * 5.1).abs() < 1e-8);
+            assert!((y(6) - y(5) - direction * 3.5).abs() < 1e-8);
+            for (row, objects) in project.objects.chunks_exact(count).enumerate() {
+                let mut first = 0;
+                for (column, pitch) in [200, 150, 100, 50, 30, 50].into_iter().enumerate() {
+                    let layer = &project.layers[row * 2 + usize::from(column == 5)];
+                    assert_eq!(
+                        layer.entries[0].power_percent,
+                        if column == 5 { 10. } else { 20. }
+                    );
+                    let x = 85. - 9.6
+                        + if column == 5 {
+                            16.8
+                        } else {
+                            column as f64 * 3.2
+                        };
+                    for i in 0..=2400 / pitch {
+                        let obj = &objects[first + i];
+                        assert_eq!(obj.layer_id, layer.id);
+                        assert!((obj.bounds.min.x - x).abs() < 1e-7);
+                        assert!((obj.bounds.width() - 2.4).abs() < 1e-7);
+                        assert!(
+                            (obj.bounds.min.y - y(row) - direction * (i * pitch) as f64 / 1000.)
+                                .abs()
+                                < 1e-7
+                        );
+                    }
+                    first += 2400 / pitch + 1;
+                }
+                assert_eq!(first, count);
+            }
             let check =
                 |p: &Project| check_bsl_job_instructions(&plan, p, &profile, Some(area.clone()));
             let (checks, prepared) = check(&project).unwrap();
@@ -1123,6 +1156,17 @@ mod tests {
             checks.fixed_focus.unwrap();
             checks.calibrated_staging.unwrap().unwrap();
             assert!(prepared.moves_lift());
+            for group in &prepared.job.groups {
+                let powers: Vec<_> = group
+                    .operations
+                    .iter()
+                    .filter_map(|op| match op {
+                        ListCall::NSetLaserPower { percent } => Some(*percent),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(powers, [20, 10]);
+            }
             let per_step = (step_mm * 6400.) as i32;
             assert_eq!(
                 prepared

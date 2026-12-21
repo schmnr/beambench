@@ -557,8 +557,8 @@
     },
     "focus_test": {
       "title": "Focustest",
-      "sweep": "Start markeert zeven lijnen van +{span} tot −{span} mm en herstelt de beginhoogte. Vergelijk de dunste doorlopende lijnen.",
-      "save_here": "Stel eerst de hoogte van de beste lijn in. Huidige camerahoogte voor {source} opslaan?",
+      "sweep": "Vergelijk de zichtbaarheid van de strepen en het contrast van de vierkanten ({power}% vermogen). De lift keert na zeven rijen (±{span} mm) terug.",
+      "save_here": "Stel eerst de hoogte van de beste rij in. Huidige camerahoogte voor {source} opslaan?",
       "reset_here": "Focuscorrectie voor {source} verwijderen?",
       "reset": "Focus herstellen",
       "check": "Controleer stap, snelheid en vermogen.",
