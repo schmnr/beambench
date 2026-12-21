@@ -704,9 +704,8 @@ impl<'a> Run<'a> {
         if !reuse {
             let (off, a) = verified_red_frame(
                 initial,
-                self.capture.needs_warmup(),
                 || {
-                    // Reopen the stream with both pilots on. Never use this
+                    // Recheck the stream with both pilots on. Never use this
                     // frame for detection or continue at a new position.
                     let (_, axes) = self.still_frame(PilotFrame::Both)?;
                     if axes != start || self.pilot_outputs()? != initial {
@@ -790,13 +789,12 @@ impl<'a> Run<'a> {
 /// outputs were restored exactly. Never retry motion or a camera error.
 fn verified_red_frame<T>(
     initial: u32,
-    warmup: bool,
     mut prepare: impl FnMut() -> Result<(), String>,
     mut set_pilot: impl FnMut(bool) -> Result<u32, String>,
     mut read: impl FnMut() -> Result<(T, u32), String>,
 ) -> Result<T, String> {
     for attempt in 0..2 {
-        if warmup || attempt != 0 {
+        if attempt != 0 {
             prepare()?;
         }
         let low = set_pilot(false)?;
@@ -2054,12 +2052,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn idle_camera_warms_before_pilot_off_and_rejects_contaminated_frame() {
+    fn recheck_stream_only_after_rejecting_contaminated_frame() {
         let events = std::cell::RefCell::new(Vec::new());
         let mut frames = [("invalid", 9), ("fresh", 8)].into_iter();
         let frame = verified_red_frame(
             9,
-            true,
             || {
                 events.borrow_mut().push("warm");
                 Ok(())
@@ -2077,7 +2074,7 @@ mod tests {
         assert_eq!(frame, "fresh");
         assert_eq!(
             *events.borrow(),
-            ["warm", "off", "read", "on", "warm", "off", "read", "on"]
+            ["off", "read", "on", "warm", "off", "read", "on"]
         );
     }
 
@@ -2088,7 +2085,6 @@ mod tests {
             let mut warmups = 0;
             let result = verified_red_frame(
                 9,
-                false,
                 || {
                     warmups += 1;
                     Ok(())
@@ -2111,7 +2107,6 @@ mod tests {
             let mut switches = Vec::new();
             let result = verified_red_frame(
                 9,
-                false,
                 || Err(STOPPED.into()),
                 |on| {
                     switches.push(on);

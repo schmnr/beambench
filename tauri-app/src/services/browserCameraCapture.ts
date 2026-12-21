@@ -39,6 +39,8 @@ interface BrowserCameraCaptureOptions {
   size?: CameraCaptureSize;
   /** New frames to let pass before the capture, so it shows the scene as it is now. */
   settleFrames?: number;
+  /** The focus operation owns this stream until it ends, including during lift travel. */
+  focusRun?: AbortSignal;
   onStage?: (stage: BrowserCameraCaptureStage) => void;
 }
 
@@ -47,6 +49,7 @@ interface BrowserCameraSession {
   size?: CameraCaptureSize;
   stream: MediaStream;
   video: HTMLVideoElement;
+  focusRun?: AbortSignal;
   idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -322,6 +325,7 @@ const createBrowserCameraSession = async (
   deviceId: string,
   size?: CameraCaptureSize,
   onStage?: (stage: BrowserCameraCaptureStage) => void,
+  focusRun?: AbortSignal,
 ): Promise<BrowserCameraSession> => {
   onStage?.('opening');
   let stream: MediaStream;
@@ -339,38 +343,57 @@ const createBrowserCameraSession = async (
   video.playsInline = true;
   video.srcObject = stream;
 
+  // The session isn't visible to disposeBrowserCameraSession until warmup
+  // completes. Release its tracks immediately if Stop arrives in that gap.
+  const stopOpening = () => {
+    stopStream(stream);
+    video.srcObject = null;
+  };
   try {
+    focusRun?.throwIfAborted();
+    focusRun?.addEventListener('abort', stopOpening, { once: true });
     await startVideoPlayback(video);
     await waitForVideoReady(video);
     onStage?.('warming');
     await waitForWarmupFrames(video);
+    focusRun?.throwIfAborted();
   } catch (error) {
-    stopStream(stream);
-    video.srcObject = null;
+    if (video.srcObject) stopOpening();
     throw error;
+  } finally {
+    focusRun?.removeEventListener('abort', stopOpening);
   }
 
-  return { deviceId, size, stream, video, idleTimer: null };
+  return { deviceId, size, stream, video, idleTimer: null, focusRun };
 };
 
 const acquireBrowserCameraSession = async (
   deviceId: string,
   size?: CameraCaptureSize,
   onStage?: (stage: BrowserCameraCaptureStage) => void,
+  focusRun?: AbortSignal,
 ): Promise<BrowserCameraSession> => {
-  if (activeSession?.deviceId === deviceId
+  if (activeSession?.deviceId === deviceId && activeSession.focusRun === focusRun
     && activeSession.size?.width === size?.width
     && activeSession.size?.height === size?.height
     && activeSession.size?.native === size?.native
     && sessionIsLive(activeSession)) {
-    clearSessionIdleTimer(activeSession);
+    const session = activeSession;
+    clearSessionIdleTimer(session);
     onStage?.('warming');
-    await waitForWarmupFrames(activeSession.video, 1);
-    return activeSession;
+    await waitForWarmupFrames(session.video, 1);
+    return session;
   }
 
   disposeBrowserCameraSession();
-  const session = await createBrowserCameraSession(deviceId, size, onStage);
+  const session = await createBrowserCameraSession(deviceId, size, onStage, focusRun);
+  // Stop may have released the run while getUserMedia or video startup was pending.
+  if (focusRun?.aborted || activeSession) {
+    stopStream(session.stream);
+    session.video.srcObject = null;
+    focusRun?.throwIfAborted();
+    throw new Error(CAMERA_BUSY_MESSAGE);
+  }
   activeSession = session;
   return session;
 };
@@ -436,6 +459,7 @@ export async function openBrowserCameraMonitor(
   size?: { width: number; height: number },
 ): Promise<MediaStream> {
   owner.signal.throwIfAborted();
+  if (activeSession?.focusRun) throw new Error(CAMERA_BUSY_MESSAGE);
   disposeBrowserCameraSession();
   monitorOwner = owner;
   const input = await resolveBrowserVideoInput(device, devices, owner.signal);
@@ -466,12 +490,17 @@ export const captureBrowserCameraFrame = async (
     throw new Error(i18n.t('errors.camera.unavailable'));
   }
 
+  const { focusRun } = options;
+  focusRun?.throwIfAborted();
+  if (activeSession?.focusRun && activeSession.focusRun !== focusRun) throw new Error(CAMERA_BUSY_MESSAGE);
   options.onStage?.('resolving');
   monitorOwner?.abort();
-  const browserDevice = await resolveBrowserVideoInput(device, cameraDevices);
+  const browserDevice = await resolveBrowserVideoInput(device, cameraDevices, focusRun);
   let lastError: unknown = null;
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    focusRun?.throwIfAborted();
+    if (activeSession?.focusRun && activeSession.focusRun !== focusRun) throw new Error(CAMERA_BUSY_MESSAGE);
     if (attempt > 0) {
       options.onStage?.('retrying');
       disposeBrowserCameraSession();
@@ -479,7 +508,8 @@ export const captureBrowserCameraFrame = async (
 
     let session: BrowserCameraSession | null = null;
     try {
-      session = await acquireBrowserCameraSession(browserDevice.deviceId, options.size, options.onStage);
+      session = await acquireBrowserCameraSession(browserDevice.deviceId, options.size, options.onStage, focusRun);
+      focusRun?.throwIfAborted();
       const video = session.video;
       const widthPx = video.videoWidth;
       const heightPx = video.videoHeight;
@@ -507,7 +537,10 @@ export const captureBrowserCameraFrame = async (
 
       options.onStage?.('encoding');
       const imageData = await encodeCanvasPng(canvas);
-      scheduleSessionDisposal(session);
+      focusRun?.throwIfAborted();
+      // withFocusCamera releases its own session in finally. Only standalone
+      // stills need an idle timer. No frames are requested during a move.
+      if (!focusRun) scheduleSessionDisposal(session);
 
       return {
         imageData,

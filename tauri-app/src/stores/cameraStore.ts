@@ -74,8 +74,8 @@ export async function captureProfileCameraFrame(
  * One fresh image for autofocus, in the sensor mode the machine's height
  * table was made in. It is not kept and does not change the camera overlay.
  */
-export function captureBslFocusFrame(device: CameraDeviceInfo, devices: CameraDeviceInfo[]) {
-  return captureBrowserCameraFrame(device, devices, { size: BSL_FACTORY_CAMERA_SIZE, settleFrames: 6 });
+export function captureBslFocusFrame(device: CameraDeviceInfo, devices: CameraDeviceInfo[], focusRun: AbortSignal) {
+  return captureBrowserCameraFrame(device, devices, { size: BSL_FACTORY_CAMERA_SIZE, settleFrames: 6, focusRun });
 }
 
 const notifyError = (msg: string) => useNotificationStore.getState().push(wrapBackendError(msg), 'error');
@@ -89,7 +89,7 @@ export type CameraCaptureStage =
   | 'error';
 
 interface CameraStoreState {
-  autofocusing: boolean;
+  focusRun: AbortSignal | null;
   devices: CameraDeviceInfo[];
   selectedCameraId: string | null;
   overlayState: CameraOverlayState | null;
@@ -267,7 +267,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   alignment: null,
   alignmentPreview: null,
   loading: false,
-  autofocusing: false,
+  focusRun: null,
   captureStage: 'idle',
   error: null,
   measuredArea: null,
@@ -476,7 +476,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
 
   captureFrame: async (workspace) => {
     const isCurrent = captureCameraSelection();
-    if (get().loading) return;
+    if (get().loading || get().focusRun) return;
     void workspace;
     set({ loading: true, captureStage: 'resolving', error: null });
     try {

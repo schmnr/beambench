@@ -73,7 +73,7 @@ export function useCameraLiveView(
   const [error, setError] = useState('');
   const [fps, setFps] = useState<number | null>(null);
   const remote = useRemoteHostStore(s => s.enabled);
-  const busy = useCameraStore(s => s.loading || s.autofocusing);
+  const busy = useCameraStore(s => s.loading || !!s.focusRun);
   const [playing, setPlaying] = useState(false);
 
   const sessionKey = remote || !device ? '' : `${resetKey}:${device.camera_id}`;

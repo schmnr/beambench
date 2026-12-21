@@ -292,6 +292,74 @@ describe('browserCameraCapture', () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps one focus stream through long lift moves, then releases it without changing snapshot expiry', async () => {
+    const { withFocusCamera } = await import('../components/machine/bslUi');
+    const { captureBslFocusFrame, useCameraStore } = await import('../stores/cameraStore');
+    vi.useFakeTimers();
+    const device = cameraDevice('LP-OCM-G160U2C-J');
+    const stop = vi.fn();
+    const draw = vi.fn();
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({ drawImage: draw } as unknown as CanvasRenderingContext2D);
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 3264 });
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => 2448 });
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice(device.display_name, 'g3')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+
+    await withFocusCamera(async () => {
+      const run = useCameraStore.getState().focusRun!;
+      const read = () => captureBslFocusFrame(device, [device], run);
+      await read();
+      await vi.advanceTimersByTimeAsync(42_000);
+      expect(draw).toHaveBeenCalledTimes(1);
+      await expect(captureBrowserCameraFrame(device)).rejects.toThrow('already in use');
+      await expect(withFocusCamera(vi.fn())).rejects.toThrow('busy');
+      await read();
+      await vi.advanceTimersByTimeAsync(81_000);
+      expect(draw).toHaveBeenCalledTimes(2);
+      await read();
+      expect(draw).toHaveBeenCalledTimes(3);
+      expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+      expect(stop).not.toHaveBeenCalled();
+    });
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(useCameraStore.getState().focusRun).toBeNull();
+
+    await captureBrowserCameraFrame(device);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes the focus stream on failure and ignores camera access arriving after Stop', async () => {
+    const { withFocusCamera } = await import('../components/machine/bslUi');
+    const { useCameraStore } = await import('../stores/cameraStore');
+    const device = cameraDevice('Camera');
+    const stop = vi.fn();
+    vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('Camera', 'g3')]);
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(mediaStream(stop));
+    const read = () => captureBrowserCameraFrame(device, [device], { focusRun: useCameraStore.getState().focusRun! });
+    await expect(withFocusCamera(async () => {
+      await read();
+      throw new Error('Stopped');
+    })).rejects.toThrow('Stopped');
+    expect(stop).toHaveBeenCalledTimes(1);
+
+    let provide!: (stream: MediaStream) => void;
+    let pending!: ReturnType<typeof read>;
+    await withFocusCamera(async () => {
+      await new Promise<void>((opening) => {
+        vi.mocked(navigator.mediaDevices.getUserMedia).mockImplementationOnce(() => new Promise((resolve) => {
+          provide = resolve;
+          opening();
+        }));
+        pending = read();
+      });
+    });
+    provide(mediaStream(stop));
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(useCameraStore.getState().focusRun).toBeNull();
+  });
+
   it('reopens the same camera for a different sensor mode and rejects substituted frames', async () => {
     const device = cameraDevice('LP-OCM-G160U2C-J');
     const stop = vi.fn();

@@ -366,7 +366,7 @@ describe('CameraAlignmentDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(adoptSavedAlignment).toHaveBeenCalledWith(solvedAlignment);
     expect(captureFrame).toHaveBeenCalled();
-    expect(useCameraStore.getState().autofocusing).toBe(false);
+    expect(useCameraStore.getState().focusRun).toBeNull();
   });
 
   it('offers Stop and stays open while a galvo laser aligns itself', async () => {

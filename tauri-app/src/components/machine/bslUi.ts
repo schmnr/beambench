@@ -40,13 +40,17 @@ export function useBslAccess(): { status: boolean } {
 
 /** Run something that needs the laser's focus camera, and let go of the camera after. */
 export async function withFocusCamera<T>(run: () => Promise<T>): Promise<T> {
-  useCameraStore.setState({ autofocusing: true });
+  const { focusRun, loading } = useCameraStore.getState();
+  if (focusRun || loading) throw new Error('The laser is busy.');
+  const owner = new AbortController();
+  useCameraStore.setState({ focusRun: owner.signal });
   try {
     disposeBrowserCameraSession();
     return await run();
   } finally {
-    // Where the window took the focus images, let go of the camera again.
+    // Also cancel any window request still opening the camera after Stop.
+    owner.abort();
     disposeBrowserCameraSession();
-    useCameraStore.setState({ autofocusing: false });
+    useCameraStore.setState({ focusRun: null });
   }
 }

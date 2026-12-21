@@ -37,7 +37,7 @@ export function CameraWorkspace({ wide = false }: { wide?: boolean }) {
   const devices = useCameraStore((s) => s.devices) ?? [];
   const selectedCameraId = useCameraStore((s) => s.selectedCameraId);
   const overlayState = useCameraStore((s) => s.overlayState);
-  const loading = useCameraStore((s) => s.loading);
+  const loading = useCameraStore((s) => s.loading || !!s.focusRun);
   const refreshDevices = useCameraStore((s) => s.refreshDevices);
   const selectCamera = useCameraStore((s) => s.selectCamera);
   const refreshOverlayState = useCameraStore((s) => s.refreshOverlayState);

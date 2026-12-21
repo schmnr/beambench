@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Fix G3 autofocus verification after long lift moves on macOS. Beam Bench
-  warms the camera before taking the next focus reading and retries once
-  if the blue pilot comes back on during capture.
+- Keep the G3 camera open throughout autofocus on macOS so long lift moves
+  no longer interrupt verification. Beam Bench releases the camera when
+  autofocus ends and retries a reading once if the blue pilot comes back
+  on during capture.
 
 - Measure G3 camera height without moving the lift from the Focus card.
 - Recalibrate G3 height in Device Settings on macOS and Windows. The

@@ -1158,8 +1158,10 @@ function App() {
     const cameraId = payload.camera_id;
     if (!requestId || !cameraId) return;
     try {
+      const { focusRun } = useCameraStore.getState();
+      if (!focusRun) throw new Error('The focus measurement was stopped.');
       const device = await resolveCameraDevice(cameraId);
-      const capture = await captureBslFocusFrame(device, useCameraStore.getState().devices);
+      const capture = await captureBslFocusFrame(device, useCameraStore.getState().devices, focusRun);
       await machineService.completeBslFocusFrame(requestId, capture.imageData);
     } catch (error) {
       // The run may have ended already. Then there is nobody to tell.

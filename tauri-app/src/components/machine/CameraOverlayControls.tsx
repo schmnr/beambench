@@ -32,7 +32,7 @@ interface CameraCaptureActionsProps {
 /** Looks for cameras again. */
 export function RescanCamerasButton({ onRescan }: { onRescan: () => void }) {
   const { t } = useTranslation();
-  const loading = useCameraStore((s) => s.loading);
+  const loading = useCameraStore((s) => s.loading || !!s.focusRun);
   return (
     <ToolButton label={t('panels.machine.camera.rescan_cameras')} icon={<RefreshCw size={16} aria-hidden />}
       onClick={onRescan} disabled={loading} />
@@ -49,6 +49,7 @@ export function CameraCaptureActions({
 }: CameraCaptureActionsProps) {
   const { t } = useTranslation();
   const loading = useCameraStore((s) => s.loading);
+  const focusing = useCameraStore((s) => !!s.focusRun);
   const captureStage = useCameraStore((s) => s.captureStage);
   const error = useCameraStore((s) => s.error);
   const hasPreviousFrame = useCameraStore((s) => Boolean(s.overlayState?.frame));
@@ -65,7 +66,7 @@ export function CameraCaptureActions({
         <ToolButton
           label={t('panels.machine.camera.capture_new_image')}
           tone="primary"
-          disabled={!controlsEnabled}
+          disabled={!controlsEnabled || focusing}
           busy={loading}
           onClick={onCapture}
           icon={<Camera size={16} aria-hidden />}

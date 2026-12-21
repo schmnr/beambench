@@ -109,23 +109,9 @@ pub(super) struct FocusCapture {
     worker: std::cell::OnceCell<Worker>,
     #[cfg(target_os = "macos")]
     camera: std::cell::OnceCell<super::mac_camera::MacCamera>,
-    #[cfg(target_os = "macos")]
-    last_request: std::cell::Cell<Option<std::time::Instant>>,
 }
 
 impl FocusCapture {
-    pub(super) fn needs_warmup(&self) -> bool {
-        // WebKit closes the stream after 30 s (browserCameraCapture.ts).
-        // Leave time for the controller checks before requesting a frame.
-        #[cfg(target_os = "macos")]
-        return self
-            .last_request
-            .get()
-            .is_some_and(|t| t.elapsed() >= std::time::Duration::from_secs(25));
-        #[cfg(not(target_os = "macos"))]
-        false
-    }
-
     pub(super) fn read(
         &self,
         _ctx: &ServiceContext,
@@ -148,7 +134,6 @@ impl FocusCapture {
                 if cancelled() {
                     return Err(super::STOPPED.into());
                 }
-                self.last_request.set(Some(std::time::Instant::now()));
                 fresh_frame(_ctx, &setup.camera, true, cancelled)
             };
             if matches!(kind, PilotFrame::Normal) {
@@ -175,19 +160,5 @@ impl FocusCapture {
             }
             fresh_frame(_ctx, &setup.camera, false, cancelled)
         }
-    }
-}
-
-#[cfg(all(test, target_os = "macos"))]
-#[test]
-fn warm_only_after_a_long_camera_gap() {
-    use std::time::{Duration, Instant};
-    let capture = FocusCapture::default();
-    assert!(!capture.needs_warmup());
-    for (seconds, warm) in [(20, false), (30, true), (81, true)] {
-        capture
-            .last_request
-            .set(Some(Instant::now() - Duration::from_secs(seconds)));
-        assert_eq!(capture.needs_warmup(), warm);
     }
 }
