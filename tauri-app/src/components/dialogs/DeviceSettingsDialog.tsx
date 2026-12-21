@@ -1004,7 +1004,21 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
             {connectionRunState ? t(`panels.machine.status.run_state.${connectionRunState}`) : stateLabels[sessionState]}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <DialogButton
+          tone={isConnected ? DIALOG_TONE.secondary : DIALOG_TONE.primary}
+          onClick={handleConnect}
+          disabled={!isConnected && isConnectDisabled}
+        >
+          {isConnected ? t('dialog.device_settings.disconnect') : t('dialog.device_settings.connect')}
+        </DialogButton>
+      </div>
+
+      {((isConnected && runtimeControllerModel === 'xtool_v2') ||
+        (!isConnected &&
+          transportKind === NETWORK_TRANSPORT &&
+          xtoolV2Selected &&
+          Boolean(error?.includes(XTOOL_V2_PAIRING_REQUIRED)))) && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {isConnected && runtimeControllerModel === 'xtool_v2' && (
             <DialogButton
               tone={DIALOG_TONE.secondary}
@@ -1032,15 +1046,8 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
                 {t('dialog.device_settings.xtool_v2_pair')}
               </DialogButton>
             )}
-          <DialogButton
-            tone={isConnected ? DIALOG_TONE.secondary : DIALOG_TONE.primary}
-            onClick={handleConnect}
-            disabled={!isConnected && isConnectDisabled}
-          >
-            {isConnected ? t('dialog.device_settings.disconnect') : t('dialog.device_settings.connect')}
-          </DialogButton>
         </div>
-      </div>
+      )}
 
       {active && isConnected && !remoteEnabled && <ExperimentalDriverLink onOpen={onDiagnostics} />}
 

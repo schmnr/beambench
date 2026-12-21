@@ -6055,6 +6055,7 @@ mod tests {
                 "laser-pecker",
                 "xtool-m1",
                 "xtool-d1",
+                "xtool-v2",
                 "marlin",
                 "snapmaker",
                 "smoothieware",
@@ -6099,9 +6100,11 @@ mod tests {
                 "laser-pecker",
                 "xtool-m1",
                 "xtool-d1",
+                "xtool-v2",
                 "ruida"
             ]
         );
+        assert_eq!(NetworkControllerArg::XtoolV2.default_port(), 28900);
         assert_eq!(NetworkControllerArg::LaserPecker.default_port(), 8888);
         assert_eq!(NetworkControllerArg::XtoolM1.default_port(), 8080);
         assert_eq!(NetworkControllerArg::XtoolD1.default_port(), 8080);

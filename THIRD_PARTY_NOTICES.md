@@ -91,9 +91,13 @@ mapping reference in `crates/beambench-core/src/import_lbdev.rs` (referencing
 `crates/core/src/jcz.rs`), the galvo rotary strip-splitting and BSL/JCZ rotary
 motor modules in `crates/beambench-galvo/src/rotary.rs`, `bsl/rotary.rs`, and
 `jcz/rotary.rs` (adapted from `crates/core/src/galvo_rotary.rs`, `bsl.rs`, and
-`jcz.rs`), and the DIY galvo field calibration solver in
+`jcz.rs`), the DIY galvo field calibration solver in
 `crates/beambench-galvo/src/field_cal.rs` (adapted from
-`crates/core/src/galvo_cal.rs`). The MIT permission and warranty
+`crates/core/src/galvo_cal.rs`), and the xTool V2 TLS WebSocket transport and
+job compilers in `crates/beambench-xtool/src/v2/` and
+`crates/beambench-xtool/src/v2_*.rs` (adapted from `crates/xtool/src/v2.rs`,
+`crates/core/src/xtool_gs.rs`, `xtool_p3.rs`, `xtool_v2.rs`, and
+`src-tauri/src/session/xtool_v2/`). The MIT permission and warranty
 text reproduced above applies to these adapted modules. Beam Bench does not
 include any third-party vendor binaries, firmware, material libraries, or lens
 calibration data.

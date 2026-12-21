@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add experimental xTool V2 controller support (TLS WebSocket port 28900) and
+  eight built-in presets covering the F1, F1 Ultra, F2 Ultra (MOPA + Diode),
+  F2 Ultra UV, P2, P2S, P3, and X1 — including physical button-press pairing
+  (with tokens stripped from exported profiles), `.xf` / `.bgcode` /
+  `PROCESSING.zip` job compilation, framing, `Measure` autofocus, native camera
+  snapshots, pause, and confirmed stop.
 - Choose a row after a G3 Focus Test to move to its height, verify it with the camera and save it as the autofocus target for that source. The dialog shows the saved height when reopened.
 - Add UV laser source support for JCZ LMC galvo controllers alongside audit
   fixes for frequency period clamping, stop-list draining, and disconnect-safe
