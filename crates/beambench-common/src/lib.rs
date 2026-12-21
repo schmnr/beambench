@@ -2,6 +2,7 @@
 
 pub mod barcode;
 pub mod camera;
+pub mod capture_redact;
 pub mod color;
 pub mod connected_library;
 pub mod console;

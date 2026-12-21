@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Tanılamayı kaydet",
-      "send": "Beam Bench'e gönder"
+      "send": "Beam Bench'e gönder",
+      "capture": {
+        "title": "Protokol Yakalama (İsteğe Bağlı)",
+        "privacy_note": "Yalnızca yerel loopback trafiğini kaydeder ve kaydetmeden önce belirteçleri, parolaları, seri numaralarını ve yolları otomatik olarak gizler. Hiçbir şey otomatik olarak yüklenmez.",
+        "mode": "Mod",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Seri",
+        "target_label": "Hedef ana bilgisayar:port",
+        "serial_port_label": "Seri port",
+        "baud_label": "Baud hızı",
+        "listen_port_label": "Yerel port (isteğe bağlı)",
+        "listen_port_placeholder": "Otomatik (127.0.0.1)",
+        "start": "Yakalamayı Başlat",
+        "stop": "Durdur ve Gizlenmiş Paketi Kaydet",
+        "listening_on": "{addr} üzerinde dinleniyor",
+        "stats": "{connections} bağl. · {frames} çerçeve · {bytes} B · {redacted} gizlendi",
+        "saved_bundle": "Gizlenmiş paket kaydedildi:",
+        "reveal_bundle": "Paketi Göster",
+        "invalid_target": "Geçerli bir ana bilgisayar:port hedefi girin.",
+        "invalid_serial": "Bir seri port ve baud hızı girin."
+      }
     },
     "variable_text": {
       "mode_normal": "Normal",

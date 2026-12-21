@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Guardar diagnóstico",
-      "send": "Enviar a Beam Bench"
+      "send": "Enviar a Beam Bench",
+      "capture": {
+        "title": "Captura de protocolo (opcional)",
+        "privacy_note": "Registra únicamente tráfico local de loopback y censura automáticamente tokens, contraseñas, números de serie y rutas antes de guardar. No se sube nada de forma automática.",
+        "mode": "Modo",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Serie",
+        "target_label": "Destino host:puerto",
+        "serial_port_label": "Puerto serie",
+        "baud_label": "Velocidad en baudios",
+        "listen_port_label": "Puerto local (opcional)",
+        "listen_port_placeholder": "Automático (127.0.0.1)",
+        "start": "Iniciar captura",
+        "stop": "Detener y guardar paquete censurado",
+        "listening_on": "Escuchando en {addr}",
+        "stats": "{connections} conex. · {frames} tramas · {bytes} B · {redacted} censurados",
+        "saved_bundle": "Paquete censurado guardado:",
+        "reveal_bundle": "Mostrar paquete",
+        "invalid_target": "Introduce un destino host:puerto válido.",
+        "invalid_serial": "Introduce un puerto serie y una velocidad en baudios."
+      }
     },
     "variable_text": {
       "mode_normal": "Normal",

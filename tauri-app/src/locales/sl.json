@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Shrani diagnostiko",
-      "send": "Pošlji v Beam Bench"
+      "send": "Pošlji v Beam Bench",
+      "capture": {
+        "title": "Zajemanje protokola (po izbiri)",
+        "privacy_note": "Beleži samo lokalni promet loopback in pred shranjevanjem samodejno prikrije žetone, gesla, serijske številke in poti. Nič se ne naloži samodejno.",
+        "mode": "Način",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Serijski",
+        "target_label": "Cilj gostitelj:vrata",
+        "serial_port_label": "Serijska vrata",
+        "baud_label": "Hitrost prenosa",
+        "listen_port_label": "Lokalna vrata (izbirno)",
+        "listen_port_placeholder": "Samodejno (127.0.0.1)",
+        "start": "Začni zajemanje",
+        "stop": "Ustavi in shrani očiščen paket",
+        "listening_on": "Posluša na {addr}",
+        "stats": "{connections} pov. · {frames} okvirjev · {bytes} B · {redacted} prikrito",
+        "saved_bundle": "Očiščen paket shranjen:",
+        "reveal_bundle": "Prikaži paket",
+        "invalid_target": "Vnesite veljaven cilj gostitelj:vrata.",
+        "invalid_serial": "Vnesite serijska vrata in hitrost prenosa."
+      }
     },
     "variable_text": {
       "mode_normal": "Navadno",

@@ -11,6 +11,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+mod capture;
 mod host;
 mod workflows;
 
@@ -131,6 +132,11 @@ enum Commands {
     Diagnostics {
         #[command(subcommand)]
         command: DiagnosticsCmd,
+    },
+    /// Opt-in auto-redacting protocol capture utilities
+    Capture {
+        #[command(subcommand)]
+        command: capture::CaptureCmd,
     },
     /// Bug-report and feedback operations
     Feedback {
@@ -1821,6 +1827,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Commands::Vector { command } => handle_vector(command, cli.json)?,
         Commands::Design { command } => handle_design(command, cli.json)?,
         Commands::Diagnostics { command } => handle_diagnostics(command, cli.json)?,
+        Commands::Capture { command } => capture::handle_capture(command, cli.json)?,
         Commands::Feedback { command } => handle_feedback(command, cli.json)?,
         Commands::LaserCatalog { command } => handle_laser_catalog(command, cli.json)?,
         Commands::Profile { command } => handle_profile(command, cli.json)?,

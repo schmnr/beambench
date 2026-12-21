@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "保存诊断",
-      "send": "发送到 Beam Bench"
+      "send": "发送到 Beam Bench",
+      "capture": {
+        "title": "协议捕获（可选）",
+        "privacy_note": "仅记录本地回环流量，并在保存前自动脱敏令牌、密码、序列号和路径。不会自动上传任何内容。",
+        "mode": "模式",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "串口",
+        "target_label": "目标 主机:端口",
+        "serial_port_label": "串口",
+        "baud_label": "波特率",
+        "listen_port_label": "本地端口（可选）",
+        "listen_port_placeholder": "自动 (127.0.0.1)",
+        "start": "开始捕获",
+        "stop": "停止并保存脱敏包",
+        "listening_on": "正在监听 {addr}",
+        "stats": "{connections} 连接 · {frames} 帧 · {bytes} B · 已脱敏 {redacted} 项",
+        "saved_bundle": "已保存脱敏包：",
+        "reveal_bundle": "显示数据包",
+        "invalid_target": "请输入有效的主机:端口目标。",
+        "invalid_serial": "请输入串口和波特率。"
+      }
     },
     "variable_text": {
       "mode_normal": "普通",

@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Salva diagnostica",
-      "send": "Invia a Beam Bench"
+      "send": "Invia a Beam Bench",
+      "capture": {
+        "title": "Cattura protocollo (facoltativa)",
+        "privacy_note": "Registra solo traffico loopback locale e oscura automaticamente token, password, numeri di serie e percorsi prima del salvataggio. Nulla viene caricato automaticamente.",
+        "mode": "Modalità",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Seriale",
+        "target_label": "Destinazione host:porta",
+        "serial_port_label": "Porta seriale",
+        "baud_label": "Velocità baud",
+        "listen_port_label": "Porta locale (facoltativa)",
+        "listen_port_placeholder": "Automatica (127.0.0.1)",
+        "start": "Avvia cattura",
+        "stop": "Ferma e salva pacchetto oscurato",
+        "listening_on": "In ascolto su {addr}",
+        "stats": "{connections} conn. · {frames} frame · {bytes} B · {redacted} oscurati",
+        "saved_bundle": "Pacchetto oscurato salvato:",
+        "reveal_bundle": "Mostra pacchetto",
+        "invalid_target": "Inserisci una destinazione host:porta valida.",
+        "invalid_serial": "Inserisci una porta seriale e una velocità baud."
+      }
     },
     "variable_text": {
       "mode_normal": "Normale",

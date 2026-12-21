@@ -266,6 +266,57 @@ export interface SubmitFeedbackResponse {
   report_id: string;
 }
 
+export type ProtocolCaptureMode =
+  | {
+      kind: 'tcp_proxy';
+      target_host: string;
+      target_port: number;
+      listen_port?: number | null;
+    }
+  | {
+      kind: 'udp_proxy';
+      target_host: string;
+      target_port: number;
+      listen_port?: number | null;
+    }
+  | {
+      kind: 'serial_bridge';
+      port: string;
+      baud_rate: number;
+      listen_port?: number | null;
+    };
+
+export interface ProtocolCaptureConfig {
+  mode: ProtocolCaptureMode;
+  output_path?: string | null;
+  max_bytes?: number | null;
+  label?: string | null;
+}
+
+export interface ProtocolCaptureStatus {
+  active: boolean;
+  listen_addr?: string | null;
+  mode?: ProtocolCaptureMode | null;
+  started_at?: string | null;
+  bytes_captured: number;
+  frames_captured: number;
+  connections: number;
+  redacted_items_count: number;
+  max_bytes: number;
+  truncated: boolean;
+  output_path?: string | null;
+}
+
+export interface ProtocolCaptureResult {
+  output_path: string;
+  bytes_captured: number;
+  frames_captured: number;
+  connections: number;
+  redacted_items_count: number;
+  preview_lines: string[];
+  truncated: boolean;
+}
+
 export const SUBMIT_FEEDBACK_DISCLOSURE_FIELDS = [
   'schema_version',
   'kind',

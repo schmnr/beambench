@@ -23,6 +23,7 @@ pub mod planning;
 pub mod preferences;
 pub mod profiles;
 pub mod project;
+pub mod protocol_capture;
 pub mod quality_test;
 mod system_diagnostics;
 pub mod usb_access;

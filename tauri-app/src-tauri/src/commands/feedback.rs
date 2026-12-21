@@ -7,6 +7,9 @@ use beambench_common::feedback::{
 };
 use beambench_service::ServiceContext;
 use beambench_service::ops::feedback;
+use beambench_service::ops::protocol_capture::{
+    self, ProtocolCaptureConfig, ProtocolCaptureResult, ProtocolCaptureStatus,
+};
 use tauri::State;
 use tauri_plugin_opener::OpenerExt;
 
@@ -252,6 +255,23 @@ pub fn reveal_feedback_report(app: tauri::AppHandle, path: String) -> Result<(),
     app.opener()
         .reveal_item_in_dir(PathBuf::from(path))
         .map_err(|e| format!("Failed to reveal report: {e}"))
+}
+
+#[tauri::command]
+pub fn start_protocol_capture(
+    config: ProtocolCaptureConfig,
+) -> Result<ProtocolCaptureStatus, String> {
+    protocol_capture::start_protocol_capture(config).map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn stop_protocol_capture() -> Result<ProtocolCaptureResult, String> {
+    protocol_capture::stop_protocol_capture().map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn get_protocol_capture_status() -> Result<ProtocolCaptureStatus, String> {
+    Ok(protocol_capture::protocol_capture_status())
 }
 
 fn feedback_error_message(status: reqwest::StatusCode, text: &str) -> String {

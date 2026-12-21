@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Zapisz diagnostykę",
-      "send": "Wyślij do Beam Bench"
+      "send": "Wyślij do Beam Bench",
+      "capture": {
+        "title": "Przechwytywanie protokołu (opcjonalne)",
+        "privacy_note": "Rejestruje wyłącznie lokalny ruch loopback i przed zapisaniem automatycznie usuwa tokeny, hasła, numery seryjne oraz ścieżki. Nic nie jest wysyłane automatycznie.",
+        "mode": "Tryb",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Szeregowy",
+        "target_label": "Cel host:port",
+        "serial_port_label": "Port szeregowy",
+        "baud_label": "Prędkość transmisji",
+        "listen_port_label": "Port lokalny (opcjonalny)",
+        "listen_port_placeholder": "Automatyczny (127.0.0.1)",
+        "start": "Rozpocznij przechwytywanie",
+        "stop": "Zatrzymaj i zapisz zanonimizowany pakiet",
+        "listening_on": "Nasłuchiwanie na {addr}",
+        "stats": "{connections} poł. · {frames} ramek · {bytes} B · {redacted} ukryto",
+        "saved_bundle": "Zapisano zanonimizowany pakiet:",
+        "reveal_bundle": "Pokaż pakiet",
+        "invalid_target": "Wprowadź prawidłowy cel host:port.",
+        "invalid_serial": "Wprowadź port szeregowy i prędkość transmisji."
+      }
     },
     "variable_text": {
       "mode_normal": "Normalny",

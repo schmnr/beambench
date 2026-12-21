@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "儲存診斷",
-      "send": "傳送至 Beam Bench"
+      "send": "傳送至 Beam Bench",
+      "capture": {
+        "title": "通訊協定擷取（選用）",
+        "privacy_note": "僅記錄本機迴路流量，並在儲存前自動遮蔽權杖、密碼、序號與路徑。不會自動上傳任何內容。",
+        "mode": "模式",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "序列埠",
+        "target_label": "目標 主機:連接埠",
+        "serial_port_label": "序列埠",
+        "baud_label": "鮑率",
+        "listen_port_label": "本機連接埠（選填）",
+        "listen_port_placeholder": "自動 (127.0.0.1)",
+        "start": "開始擷取",
+        "stop": "停止並儲存去識別化封包",
+        "listening_on": "正在監聽 {addr}",
+        "stats": "{connections} 連線 · {frames} 訊框 · {bytes} B · 已遮蔽 {redacted} 項",
+        "saved_bundle": "已儲存去識別化封包：",
+        "reveal_bundle": "顯示封包",
+        "invalid_target": "請輸入有效的主機:連接埠目標。",
+        "invalid_serial": "請輸入序列埠與鮑率。"
+      }
     },
     "variable_text": {
       "mode_normal": "一般",

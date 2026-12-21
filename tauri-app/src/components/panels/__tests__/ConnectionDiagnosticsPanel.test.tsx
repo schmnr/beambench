@@ -13,6 +13,9 @@ vi.mock('../../../services/feedbackService', () => ({
     previewReport: vi.fn(),
     submitReport: vi.fn(),
     revealReport: vi.fn(),
+    startProtocolCapture: vi.fn(),
+    stopProtocolCapture: vi.fn(),
+    getProtocolCaptureStatus: vi.fn(),
   },
 }));
 
@@ -51,6 +54,41 @@ beforeEach(() => {
   vi.mocked(feedbackService.saveReport).mockResolvedValue({
     path: '/tmp/beambench-report-connectivity.json',
     size_bytes: 1024,
+  });
+  vi.mocked(feedbackService.getProtocolCaptureStatus).mockResolvedValue({
+    active: false,
+    listen_addr: null,
+    mode: null,
+    started_at: null,
+    bytes_captured: 0,
+    frames_captured: 0,
+    connections: 0,
+    redacted_items_count: 0,
+    max_bytes: 16 * 1024 * 1024,
+    truncated: false,
+    output_path: null,
+  });
+  vi.mocked(feedbackService.startProtocolCapture).mockResolvedValue({
+    active: true,
+    listen_addr: '127.0.0.1:41234',
+    mode: { kind: 'tcp_proxy', target_host: '192.168.1.50', target_port: 8080, listen_port: null },
+    started_at: '2026-05-15T12:00:00Z',
+    bytes_captured: 0,
+    frames_captured: 0,
+    connections: 0,
+    redacted_items_count: 0,
+    max_bytes: 16 * 1024 * 1024,
+    truncated: false,
+    output_path: '/tmp/protocol-capture.zip',
+  });
+  vi.mocked(feedbackService.stopProtocolCapture).mockResolvedValue({
+    output_path: '/tmp/protocol-capture.zip',
+    bytes_captured: 256,
+    frames_captured: 4,
+    connections: 1,
+    redacted_items_count: 3,
+    preview_lines: [],
+    truncated: false,
   });
 });
 
@@ -161,5 +199,45 @@ describe('ConnectionDiagnosticsPanel', () => {
     expect(await screen.findByText('Connection events')).toBeDefined();
     expect(await screen.findByText(/banner_timeout/)).toBeDefined();
     expect(await screen.findByText(/Timeout waiting for GRBL banner/)).toBeDefined();
+  });
+
+  it('keeps Protocol Capture collapsed by default and supports starting, stopping, and revealing a redacted bundle', async () => {
+    render(<ConnectionDiagnosticsPanel />);
+    await screen.findByText('/dev/cu.usbserial-test');
+
+    const toggle = screen.getByRole('button', { name: 'Protocol Capture (Opt-In)' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Start Capture' })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    const targetInput = screen.getByPlaceholderText('192.168.1.50:8080');
+    fireEvent.change(targetInput, { target: { value: '192.168.1.50:8080' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start Capture' }));
+
+    await waitFor(() => {
+      expect(feedbackService.startProtocolCapture).toHaveBeenCalledWith({
+        mode: {
+          kind: 'tcp_proxy',
+          target_host: '192.168.1.50',
+          target_port: 8080,
+          listen_port: null,
+        },
+      });
+    });
+
+    expect(await screen.findByText('Listening on 127.0.0.1:41234')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop & Save Redacted Bundle' }));
+    await waitFor(() => {
+      expect(feedbackService.stopProtocolCapture).toHaveBeenCalledTimes(1);
+    });
+
+    expect(await screen.findByText('/tmp/protocol-capture.zip')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Reveal Bundle' }));
+    await waitFor(() => {
+      expect(feedbackService.revealReport).toHaveBeenCalledWith('/tmp/protocol-capture.zip');
+    });
   });
 });

@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Diagnose opslaan",
-      "send": "Naar Beam Bench sturen"
+      "send": "Naar Beam Bench sturen",
+      "capture": {
+        "title": "Protocolopname (opt-in)",
+        "privacy_note": "Legt alleen lokaal loopback-verkeer vast en verwijdert tokens, wachtwoorden, serienummers en paden automatisch vóór het opslaan. Er wordt niets automatisch geüpload.",
+        "mode": "Modus",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Serieel",
+        "target_label": "Doel host:poort",
+        "serial_port_label": "Seriële poort",
+        "baud_label": "Baudrate",
+        "listen_port_label": "Lokale poort (optioneel)",
+        "listen_port_placeholder": "Automatisch (127.0.0.1)",
+        "start": "Opname starten",
+        "stop": "Stoppen en geanonimiseerd pakket opslaan",
+        "listening_on": "Luistert op {addr}",
+        "stats": "{connections} verb. · {frames} frames · {bytes} B · {redacted} gemaskeerd",
+        "saved_bundle": "Geanonimiseerd pakket opgeslagen:",
+        "reveal_bundle": "Pakket tonen",
+        "invalid_target": "Voer een geldig host:poort-doel in.",
+        "invalid_serial": "Voer een seriële poort en baudrate in."
+      }
     },
     "variable_text": {
       "mode_normal": "Normaal",

@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "진단 저장",
-      "send": "Beam Bench로 보내기"
+      "send": "Beam Bench로 보내기",
+      "capture": {
+        "title": "프로토콜 캡처(선택 사항)",
+        "privacy_note": "로컬 루프백 트래픽만 기록하며 저장 전에 토큰, 비밀번호, 일련번호, 경로를 자동으로 가립니다. 자동으로 업로드되지 않습니다.",
+        "mode": "모드",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "시리얼",
+        "target_label": "대상 호스트:포트",
+        "serial_port_label": "시리얼 포트",
+        "baud_label": "보드레이트",
+        "listen_port_label": "로컬 포트(선택)",
+        "listen_port_placeholder": "자동 (127.0.0.1)",
+        "start": "캡처 시작",
+        "stop": "중지 및 민감정보 제거 번들 저장",
+        "listening_on": "{addr}에서 수신 대기 중",
+        "stats": "{connections} 연결 · {frames} 프레임 · {bytes} B · {redacted}건 가림",
+        "saved_bundle": "민감정보 제거 번들 저장됨:",
+        "reveal_bundle": "번들 보기",
+        "invalid_target": "유효한 호스트:포트 대상을 입력하세요.",
+        "invalid_serial": "시리얼 포트와 보드레이트를 입력하세요."
+      }
     },
     "variable_text": {
       "mode_normal": "일반",

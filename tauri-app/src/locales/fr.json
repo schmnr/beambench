@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Enregistrer le diagnostic",
-      "send": "Envoyer à Beam Bench"
+      "send": "Envoyer à Beam Bench",
+      "capture": {
+        "title": "Capture de protocole (facultative)",
+        "privacy_note": "Enregistre uniquement le trafic local de bouclage et masque automatiquement jetons, mots de passe, numéros de série et chemins avant l'enregistrement. Rien n'est envoyé automatiquement.",
+        "mode": "Mode",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Série",
+        "target_label": "Cible hôte:port",
+        "serial_port_label": "Port série",
+        "baud_label": "Débit en bauds",
+        "listen_port_label": "Port local (facultatif)",
+        "listen_port_placeholder": "Automatique (127.0.0.1)",
+        "start": "Démarrer la capture",
+        "stop": "Arrêter et enregistrer l'archive masquée",
+        "listening_on": "À l'écoute sur {addr}",
+        "stats": "{connections} conn. · {frames} trames · {bytes} o · {redacted} masqués",
+        "saved_bundle": "Archive masquée enregistrée :",
+        "reveal_bundle": "Afficher l'archive",
+        "invalid_target": "Saisissez une cible hôte:port valide.",
+        "invalid_serial": "Saisissez un port série et un débit en bauds."
+      }
     },
     "variable_text": {
       "mode_normal": "Normal",

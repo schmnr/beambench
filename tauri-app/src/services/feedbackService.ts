@@ -6,6 +6,9 @@ import type {
   DiagnosticBundleV1,
   FeedbackKind,
   FeedbackReportInput,
+  ProtocolCaptureConfig,
+  ProtocolCaptureResult,
+  ProtocolCaptureStatus,
   SavedReport,
   SubmitFeedbackResponse,
 } from '../types/feedback';
@@ -59,5 +62,17 @@ export const feedbackService = {
 
   revealReport(path: string): Promise<void> {
     return invoke<void>('reveal_feedback_report', { path });
+  },
+
+  startProtocolCapture(config: ProtocolCaptureConfig): Promise<ProtocolCaptureStatus> {
+    return invoke<ProtocolCaptureStatus>('start_protocol_capture', { config });
+  },
+
+  stopProtocolCapture(): Promise<ProtocolCaptureResult> {
+    return invoke<ProtocolCaptureResult>('stop_protocol_capture');
+  },
+
+  getProtocolCaptureStatus(): Promise<ProtocolCaptureStatus> {
+    return invoke<ProtocolCaptureStatus>('get_protocol_capture_status');
   },
 };

@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Gem diagnosticering",
-      "send": "Send til Beam Bench"
+      "send": "Send til Beam Bench",
+      "capture": {
+        "title": "Protokoloptagelse (tilvalg)",
+        "privacy_note": "Optager kun lokal loopback-trafik og redigerer automatisk tokens, adgangskoder, serienumre og stier før lagring. Intet uploades automatisk.",
+        "mode": "Tilstand",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Seriel",
+        "target_label": "Mål host:port",
+        "serial_port_label": "Seriel port",
+        "baud_label": "Baudrate",
+        "listen_port_label": "Lokal port (valgfri)",
+        "listen_port_placeholder": "Automatisk (127.0.0.1)",
+        "start": "Start optagelse",
+        "stop": "Stop og gem redigeret pakke",
+        "listening_on": "Lytter på {addr}",
+        "stats": "{connections} forb. · {frames} rammer · {bytes} B · {redacted} redigeret",
+        "saved_bundle": "Redigeret pakke gemt:",
+        "reveal_bundle": "Vis pakke",
+        "invalid_target": "Indtast et gyldigt host:port-mål.",
+        "invalid_serial": "Indtast en seriel port og baudrate."
+      }
     },
     "variable_text": {
       "mode_normal": "Normal",

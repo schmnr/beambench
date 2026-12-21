@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Αποθήκευση διαγνωστικών",
-      "send": "Αποστολή στο Beam Bench"
+      "send": "Αποστολή στο Beam Bench",
+      "capture": {
+        "title": "Καταγραφή πρωτοκόλλου (προαιρετική)",
+        "privacy_note": "Καταγράφει μόνο τοπική κίνηση loopback και αποκρύπτει αυτόματα διακριτικά, κωδικούς, σειριακούς αριθμούς και διαδρομές πριν την αποθήκευση. Τίποτα δεν αποστέλλεται αυτόματα.",
+        "mode": "Λειτουργία",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Σειριακή",
+        "target_label": "Προορισμός host:port",
+        "serial_port_label": "Σειριακή θύρα",
+        "baud_label": "Ρυθμός baud",
+        "listen_port_label": "Τοπική θύρα (προαιρετικά)",
+        "listen_port_placeholder": "Αυτόματα (127.0.0.1)",
+        "start": "Έναρξη καταγραφής",
+        "stop": "Διακοπή και αποθήκευση ανωνυμοποιημένου πακέτου",
+        "listening_on": "Ακρόαση σε {addr}",
+        "stats": "{connections} συνδ. · {frames} πλαίσια · {bytes} B · {redacted} αποκρύφθηκαν",
+        "saved_bundle": "Αποθηκευμένο ανωνυμοποιημένο πακέτο:",
+        "reveal_bundle": "Εμφάνιση πακέτου",
+        "invalid_target": "Εισαγάγετε έγκυρο προορισμό host:port.",
+        "invalid_serial": "Εισαγάγετε σειριακή θύρα και ρυθμό baud."
+      }
     },
     "variable_text": {
       "mode_normal": "Κανονικό",

@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Lagre diagnostikk",
-      "send": "Send til Beam Bench"
+      "send": "Send til Beam Bench",
+      "capture": {
+        "title": "Protokollopptak (valgfritt)",
+        "privacy_note": "Registrerer kun lokal loopback-trafikk og sladder automatisk tokener, passord, serienumre og stier før lagring. Ingenting lastes opp automatisk.",
+        "mode": "Modus",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Seriell",
+        "target_label": "Mål vert:port",
+        "serial_port_label": "Seriell port",
+        "baud_label": "Baudrate",
+        "listen_port_label": "Lokal port (valgfritt)",
+        "listen_port_placeholder": "Automatisk (127.0.0.1)",
+        "start": "Start opptak",
+        "stop": "Stopp og lagre sladdet pakke",
+        "listening_on": "Lytter på {addr}",
+        "stats": "{connections} tilk. · {frames} rammer · {bytes} B · {redacted} sladdet",
+        "saved_bundle": "Sladdet pakke lagret:",
+        "reveal_bundle": "Vis pakke",
+        "invalid_target": "Skriv inn et gyldig vert:port-mål.",
+        "invalid_serial": "Skriv inn seriell port og baudrate."
+      }
     },
     "variable_text": {
       "mode_normal": "Normal",

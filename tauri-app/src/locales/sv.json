@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Spara diagnostik",
-      "send": "Skicka till Beam Bench"
+      "send": "Skicka till Beam Bench",
+      "capture": {
+        "title": "Protokollinspelning (valfri)",
+        "privacy_note": "Spelar endast in lokal loopback-trafik och maskerar automatiskt token, lösenord, serienummer och sökvägar innan de sparas. Inget laddas upp automatiskt.",
+        "mode": "Läge",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Seriell",
+        "target_label": "Mål värd:port",
+        "serial_port_label": "Seriell port",
+        "baud_label": "Baudhastighet",
+        "listen_port_label": "Lokal port (valfri)",
+        "listen_port_placeholder": "Automatisk (127.0.0.1)",
+        "start": "Starta inspelning",
+        "stop": "Stoppa och spara maskerat paket",
+        "listening_on": "Lyssnar på {addr}",
+        "stats": "{connections} ansl. · {frames} ramar · {bytes} B · {redacted} maskerade",
+        "saved_bundle": "Maskerat paket sparat:",
+        "reveal_bundle": "Visa paket",
+        "invalid_target": "Ange ett giltigt värd:port-mål.",
+        "invalid_serial": "Ange en seriell port och baudhastighet."
+      }
     },
     "variable_text": {
       "mode_normal": "Normal",

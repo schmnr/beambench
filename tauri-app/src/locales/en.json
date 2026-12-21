@@ -2656,7 +2656,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Save Diagnostics",
-      "send": "Send to Beam Bench"
+      "send": "Send to Beam Bench",
+      "capture": {
+        "title": "Protocol Capture (Opt-In)",
+        "privacy_note": "Records local loopback traffic only and auto-redacts tokens, passwords, serials, and paths before saving. Nothing is uploaded automatically.",
+        "mode": "Mode",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Serial",
+        "target_label": "Target host:port",
+        "serial_port_label": "Serial port",
+        "baud_label": "Baud rate",
+        "listen_port_label": "Local port (optional)",
+        "listen_port_placeholder": "Auto (127.0.0.1)",
+        "start": "Start Capture",
+        "stop": "Stop & Save Redacted Bundle",
+        "listening_on": "Listening on {addr}",
+        "stats": "{connections} conn · {frames} frames · {bytes} B · {redacted} redacted",
+        "saved_bundle": "Saved redacted bundle:",
+        "reveal_bundle": "Reveal Bundle",
+        "invalid_target": "Enter a valid host:port target.",
+        "invalid_serial": "Enter a serial port and baud rate."
+      }
     },
     "measurement": {
       "object": "Object",

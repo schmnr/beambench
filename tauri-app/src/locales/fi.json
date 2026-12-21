@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Tallenna diagnostiikka",
-      "send": "Lähetä Beam Benchiin"
+      "send": "Lähetä Beam Benchiin",
+      "capture": {
+        "title": "Protokollakaappaus (valinnainen)",
+        "privacy_note": "Tallentaa vain paikallisen loopback-liikenteen ja peittää tunnisteet, salasanat, sarjanumerot ja polut automaattisesti ennen tallennusta. Mitään ei lähetetä automaattisesti.",
+        "mode": "Tila",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Sarjaportti",
+        "target_label": "Kohde isäntä:portti",
+        "serial_port_label": "Sarjaportti",
+        "baud_label": "Baudinopeus",
+        "listen_port_label": "Paikallinen portti (valinnainen)",
+        "listen_port_placeholder": "Automaattinen (127.0.0.1)",
+        "start": "Aloita kaappaus",
+        "stop": "Pysäytä ja tallenna suojattu paketti",
+        "listening_on": "Kuunnellaan osoitteessa {addr}",
+        "stats": "{connections} yht. · {frames} kehystä · {bytes} t · {redacted} peitetty",
+        "saved_bundle": "Suojattu paketti tallennettu:",
+        "reveal_bundle": "Näytä paketti",
+        "invalid_target": "Anna kelvollinen kohde muodossa isäntä:portti.",
+        "invalid_serial": "Anna sarjaportti ja baudinopeus."
+      }
     },
     "variable_text": {
       "mode_normal": "Normaali",

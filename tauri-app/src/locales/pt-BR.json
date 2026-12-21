@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Salvar diagnóstico",
-      "send": "Enviar ao Beam Bench"
+      "send": "Enviar ao Beam Bench",
+      "capture": {
+        "title": "Captura de protocolo (opcional)",
+        "privacy_note": "Grava apenas tráfego local de loopback e oculta automaticamente tokens, senhas, números de série e caminhos antes de salvar. Nada é enviado automaticamente.",
+        "mode": "Modo",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Serial",
+        "target_label": "Destino host:porta",
+        "serial_port_label": "Porta serial",
+        "baud_label": "Taxa de baud",
+        "listen_port_label": "Porta local (opcional)",
+        "listen_port_placeholder": "Automática (127.0.0.1)",
+        "start": "Iniciar captura",
+        "stop": "Parar e salvar pacote redigido",
+        "listening_on": "Escutando em {addr}",
+        "stats": "{connections} conex. · {frames} quadros · {bytes} B · {redacted} ocultados",
+        "saved_bundle": "Pacote redigido salvo:",
+        "reveal_bundle": "Mostrar pacote",
+        "invalid_target": "Informe um destino host:porta válido.",
+        "invalid_serial": "Informe uma porta serial e uma taxa de baud."
+      }
     },
     "variable_text": {
       "mode_normal": "Normal",

@@ -1,9 +1,14 @@
 import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Send, Save, RefreshCw } from '../../icons';
+import { Send, Save, RefreshCw, Play, Square, FolderOpen } from '../../icons';
 import { feedbackService } from '../../services/feedbackService';
-import type { ConnectionDiagnosticsSnapshot } from '../../types/feedback';
+import type {
+  ConnectionDiagnosticsSnapshot,
+  ProtocolCaptureConfig,
+  ProtocolCaptureResult,
+  ProtocolCaptureStatus,
+} from '../../types/feedback';
 import { openFeedbackReport } from '../../feedbackEvents';
 import { useNotificationStore } from '../../stores/notificationStore';
 import i18n from '../../i18n';
@@ -33,6 +38,282 @@ function TrafficBlock({ heading, hex, ascii }: { heading: string; hex: string; a
     <Section title={heading}>
       <div className="break-all font-mono text-hint text-bb-text">{hex || t('panels.diagnostics.none_captured')}</div>
       <div className="break-all font-mono text-hint text-bb-text-dim">{ascii || ''}</div>
+    </Section>
+  );
+}
+
+function parseHostPortInput(raw: string): { host: string; port: number } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let host: string;
+  let portStr: string;
+  if (trimmed.startsWith('[')) {
+    const closeIdx = trimmed.indexOf(']:');
+    if (closeIdx <= 1) return null;
+    host = trimmed.slice(1, closeIdx).trim();
+    portStr = trimmed.slice(closeIdx + 2).trim();
+  } else {
+    const colonIdx = trimmed.lastIndexOf(':');
+    if (colonIdx <= 0) return null;
+    host = trimmed.slice(0, colonIdx).trim();
+    portStr = trimmed.slice(colonIdx + 1).trim();
+  }
+  const port = Number(portStr);
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return { host, port };
+}
+
+type CaptureModeChoice = 'tcp' | 'udp' | 'serial';
+const CAPTURE_MODES: readonly CaptureModeChoice[] = ['tcp', 'udp', 'serial'];
+const DEFAULT_SERIAL_PLACEHOLDER = '/dev/ttyUSB0';
+
+function ProtocolCaptureSection({ detectedPorts }: { detectedPorts: string[] }) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const [modeChoice, setModeChoice] = useState<CaptureModeChoice>('tcp');
+  const [target, setTarget] = useState('');
+  const [serialPort, setSerialPort] = useState('');
+  const [baudRate, setBaudRate] = useState('115200');
+  const [listenPort, setListenPort] = useState('');
+  const [status, setStatus] = useState<ProtocolCaptureStatus | null>(null);
+  const [lastResult, setLastResult] = useState<ProtocolCaptureResult | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const isActive = Boolean(status?.active);
+
+  useEffect(() => {
+    if (!expanded) return;
+    let cancelled = false;
+    const syncOnce = async () => {
+      try {
+        if (!feedbackService.getProtocolCaptureStatus) return;
+        const next = await feedbackService.getProtocolCaptureStatus();
+        if (!cancelled) setStatus(next);
+      } catch {
+        // Ignore transient status fetch failures.
+      }
+    };
+    void syncOnce();
+    return () => {
+      cancelled = true;
+    };
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      if (!feedbackService.getProtocolCaptureStatus) return;
+      void feedbackService.getProtocolCaptureStatus()
+        .then((next) => { if (!cancelled) setStatus(next); })
+        .catch(() => {});
+    }, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isActive]);
+
+  const effectiveSerialPort = serialPort || detectedPorts[0] || '';
+
+  const startCapture = async () => {
+    const parsedListenPort = listenPort.trim() ? Number(listenPort.trim()) : null;
+    if (
+      parsedListenPort !== null
+      && (!Number.isInteger(parsedListenPort) || parsedListenPort < 1 || parsedListenPort > 65535)
+    ) {
+      useNotificationStore.getState().push(t('panels.diagnostics.capture.invalid_target'), 'warning');
+      return;
+    }
+
+    let config: ProtocolCaptureConfig;
+    if (modeChoice === 'serial') {
+      const port = effectiveSerialPort.trim();
+      const baud = Number(baudRate.trim());
+      if (!port || !Number.isInteger(baud) || baud <= 0) {
+        useNotificationStore.getState().push(t('panels.diagnostics.capture.invalid_serial'), 'warning');
+        return;
+      }
+      config = {
+        mode: {
+          kind: 'serial_bridge',
+          port,
+          baud_rate: baud,
+          listen_port: parsedListenPort,
+        },
+      };
+    } else {
+      const parsed = parseHostPortInput(target);
+      if (!parsed) {
+        useNotificationStore.getState().push(t('panels.diagnostics.capture.invalid_target'), 'warning');
+        return;
+      }
+      config = {
+        mode: {
+          kind: modeChoice === 'tcp' ? 'tcp_proxy' : 'udp_proxy',
+          target_host: parsed.host,
+          target_port: parsed.port,
+          listen_port: parsedListenPort,
+        },
+      };
+    }
+
+    setBusy(true);
+    try {
+      const next = await feedbackService.startProtocolCapture(config);
+      setStatus(next);
+      setLastResult(null);
+    } catch (error) {
+      useNotificationStore.getState().push(wrapBackendError(String(error)), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stopCapture = async () => {
+    setBusy(true);
+    try {
+      const result = await feedbackService.stopProtocolCapture();
+      setLastResult(result);
+      setStatus((prev) => (prev ? { ...prev, active: false } : null));
+    } catch (error) {
+      useNotificationStore.getState().push(wrapBackendError(String(error)), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revealBundle = async () => {
+    if (!lastResult) return;
+    try {
+      await feedbackService.revealReport(lastResult.output_path);
+    } catch (error) {
+      useNotificationStore.getState().push(wrapBackendError(String(error)), 'error');
+    }
+  };
+
+  return (
+    <Section
+      title={t('panels.diagnostics.capture.title')}
+      expanded={expanded}
+      onToggleExpanded={() => setExpanded((prev) => !prev)}
+      testId="protocol-capture-section"
+    >
+      <div className="space-y-2 text-hint">
+        <p className="text-bb-text-dim leading-snug">{t('panels.diagnostics.capture.privacy_note')}</p>
+
+        <div className="flex items-center gap-1.5">
+          <span className="text-bb-text-muted">{t('panels.diagnostics.capture.mode')}</span>
+          <div className="ml-auto inline-flex gap-1" role="group" aria-label={t('panels.diagnostics.capture.mode')}>
+            {CAPTURE_MODES.map((choice) => (
+              <Button
+                key={choice}
+                tone={modeChoice === choice ? 'tint' : 'default'}
+                disabled={isActive}
+                onClick={() => setModeChoice(choice)}
+              >
+                {t(`panels.diagnostics.capture.mode_${choice}`)}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        {modeChoice === 'serial' ? (
+          <div className="grid grid-cols-2 gap-1.5">
+            <label className="flex flex-col gap-0.5">
+              <span className="text-bb-text-muted">{t('panels.diagnostics.capture.serial_port_label')}</span>
+              <input
+                type="text"
+                value={effectiveSerialPort}
+                disabled={isActive}
+                onChange={(e) => setSerialPort(e.target.value)}
+                placeholder={detectedPorts[0] ?? DEFAULT_SERIAL_PLACEHOLDER}
+                className="h-bb-control rounded-bb-control border border-bb-control-border bg-bb-surface px-2 font-mono text-hint text-bb-text"
+              />
+            </label>
+            <label className="flex flex-col gap-0.5">
+              <span className="text-bb-text-muted">{t('panels.diagnostics.capture.baud_label')}</span>
+              <input
+                type="number"
+                value={baudRate}
+                disabled={isActive}
+                onChange={(e) => setBaudRate(e.target.value)}
+                className="h-bb-control rounded-bb-control border border-bb-control-border bg-bb-surface px-2 font-mono text-hint text-bb-text"
+              />
+            </label>
+          </div>
+        ) : (
+          <label className="flex flex-col gap-0.5">
+            <span className="text-bb-text-muted">{t('panels.diagnostics.capture.target_label')}</span>
+            <input
+              type="text"
+              value={target}
+              disabled={isActive}
+              onChange={(e) => setTarget(e.target.value)}
+              placeholder="192.168.1.50:8080"
+              className="h-bb-control rounded-bb-control border border-bb-control-border bg-bb-surface px-2 font-mono text-hint text-bb-text"
+            />
+          </label>
+        )}
+
+        <label className="flex flex-col gap-0.5">
+          <span className="text-bb-text-muted">{t('panels.diagnostics.capture.listen_port_label')}</span>
+          <input
+            type="number"
+            value={listenPort}
+            disabled={isActive}
+            onChange={(e) => setListenPort(e.target.value)}
+            placeholder={t('panels.diagnostics.capture.listen_port_placeholder')}
+            className="h-bb-control rounded-bb-control border border-bb-control-border bg-bb-surface px-2 font-mono text-hint text-bb-text"
+          />
+        </label>
+
+        {isActive && status && (
+          <div className="space-y-1 rounded-bb-control border border-bb-border bg-bb-surface px-2 py-1.5 font-mono">
+            {status.listen_addr && (
+              <div className="text-bb-text">
+                {t('panels.diagnostics.capture.listening_on', { addr: status.listen_addr })}
+              </div>
+            )}
+            <div className="text-bb-text-dim">
+              {t('panels.diagnostics.capture.stats', {
+                connections: status.connections,
+                frames: status.frames_captured,
+                bytes: status.bytes_captured,
+                redacted: status.redacted_items_count,
+              })}
+            </div>
+          </div>
+        )}
+
+        {!isActive ? (
+          <Button fill icon={<Play size={13} />} busy={busy} onClick={() => { void startCapture(); }}>
+            {t('panels.diagnostics.capture.start')}
+          </Button>
+        ) : (
+          <Button fill tone="danger" icon={<Square size={13} />} busy={busy} onClick={() => { void stopCapture(); }}>
+            {t('panels.diagnostics.capture.stop')}
+          </Button>
+        )}
+
+        {lastResult && (
+          <div className="space-y-1 rounded-bb-control border border-bb-border bg-bb-surface px-2 py-1.5">
+            <div className="text-bb-text-muted">{t('panels.diagnostics.capture.saved_bundle')}</div>
+            <div className="break-all font-mono text-bb-text">{lastResult.output_path}</div>
+            <div className="font-mono text-bb-text-dim">
+              {t('panels.diagnostics.capture.stats', {
+                connections: lastResult.connections,
+                frames: lastResult.frames_captured,
+                bytes: lastResult.bytes_captured,
+                redacted: lastResult.redacted_items_count,
+              })}
+            </div>
+            <Button tone="quiet" icon={<FolderOpen size={13} />} onClick={() => { void revealBundle(); }}>
+              {t('panels.diagnostics.capture.reveal_bundle')}
+            </Button>
+          </div>
+        )}
+      </div>
     </Section>
   );
 }
@@ -207,6 +488,7 @@ export function ConnectionDiagnosticsPanel() {
         )}
         <TrafficBlock heading={t('panels.diagnostics.tx')} hex={snapshot?.recent_serial.tx_hex ?? ''} ascii={snapshot?.recent_serial.tx_ascii ?? ''} />
         <TrafficBlock heading={t('panels.diagnostics.rx')} hex={snapshot?.recent_serial.rx_hex ?? ''} ascii={snapshot?.recent_serial.rx_ascii ?? ''} />
+        <ProtocolCaptureSection detectedPorts={(snapshot?.ports_detected ?? []).map((p) => p.name)} />
       </section>
 
       <div

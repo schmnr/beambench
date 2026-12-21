@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Diagnosztika mentése",
-      "send": "Küldés a Beam Benchnek"
+      "send": "Küldés a Beam Benchnek",
+      "capture": {
+        "title": "Protokollrögzítés (választható)",
+        "privacy_note": "Csak helyi loopback forgalmat rögzít, és mentés előtt automatikusan kitakarja a tokeneket, jelszavakat, sorozatszámokat és elérési utakat. Semmi sem töltődik fel automatikusan.",
+        "mode": "Mód",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Soros",
+        "target_label": "Cél állomás:port",
+        "serial_port_label": "Soros port",
+        "baud_label": "Baudráta",
+        "listen_port_label": "Helyi port (opcionális)",
+        "listen_port_placeholder": "Automatikus (127.0.0.1)",
+        "start": "Rögzítés indítása",
+        "stop": "Leállítás és kitakart csomag mentése",
+        "listening_on": "Figyelés itt: {addr}",
+        "stats": "{connections} kapcs. · {frames} keret · {bytes} B · {redacted} kitakarva",
+        "saved_bundle": "Kitakart csomag mentve:",
+        "reveal_bundle": "Csomag megnyitása",
+        "invalid_target": "Adjon meg érvényes állomás:port célt.",
+        "invalid_serial": "Adjon meg soros portot és baudrátát."
+      }
     },
     "variable_text": {
       "mode_normal": "Normál",

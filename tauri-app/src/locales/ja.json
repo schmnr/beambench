@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "診断を保存",
-      "send": "Beam Bench に送信"
+      "send": "Beam Bench に送信",
+      "capture": {
+        "title": "プロトコルキャプチャ（オプトイン）",
+        "privacy_note": "ローカルのループバック通信のみを記録し、保存前にトークン・パスワード・シリアル番号・パスを自動で伏字化します。自動アップロードは行われません。",
+        "mode": "モード",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "シリアル",
+        "target_label": "接続先 ホスト:ポート",
+        "serial_port_label": "シリアルポート",
+        "baud_label": "ボーレート",
+        "listen_port_label": "ローカルポート（任意）",
+        "listen_port_placeholder": "自動 (127.0.0.1)",
+        "start": "キャプチャ開始",
+        "stop": "停止して伏字化バンドルを保存",
+        "listening_on": "{addr} で待機中",
+        "stats": "{connections} 接続 · {frames} フレーム · {bytes} B · {redacted} 件を伏字化",
+        "saved_bundle": "伏字化バンドルを保存しました:",
+        "reveal_bundle": "バンドルを表示",
+        "invalid_target": "有効な ホスト:ポート を入力してください。",
+        "invalid_serial": "シリアルポートとボーレートを入力してください。"
+      }
     },
     "variable_text": {
       "mode_normal": "通常",

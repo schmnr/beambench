@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Uložit diagnostiku",
-      "send": "Odeslat do Beam Bench"
+      "send": "Odeslat do Beam Bench",
+      "capture": {
+        "title": "Zachycení protokolu (volitelné)",
+        "privacy_note": "Zaznamenává pouze místní provoz přes loopback a před uložením automaticky rediguje tokeny, hesla, sériová čísla a cesty. Nic se automaticky nenahrává.",
+        "mode": "Režim",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Sériový",
+        "target_label": "Cílový host:port",
+        "serial_port_label": "Sériový port",
+        "baud_label": "Přenosová rychlost",
+        "listen_port_label": "Místní port (volitelný)",
+        "listen_port_placeholder": "Automaticky (127.0.0.1)",
+        "start": "Spustit zachycení",
+        "stop": "Zastavit a uložit redigovaný balíček",
+        "listening_on": "Naslouchá na {addr}",
+        "stats": "{connections} spoj. · {frames} rámců · {bytes} B · {redacted} redigováno",
+        "saved_bundle": "Redigovaný balíček uložen:",
+        "reveal_bundle": "Zobrazit balíček",
+        "invalid_target": "Zadejte platný cíl host:port.",
+        "invalid_serial": "Zadejte sériový port a přenosovou rychlost."
+      }
     },
     "variable_text": {
       "mode_normal": "Normální",

@@ -4291,7 +4291,28 @@
       "tx": "TX",
       "rx": "RX",
       "save": "Diagnose speichern",
-      "send": "An Beam Bench senden"
+      "send": "An Beam Bench senden",
+      "capture": {
+        "title": "Protokollaufzeichnung (Opt-in)",
+        "privacy_note": "Zeichnet nur lokalen Loopback-Verkehr auf und schwärzt Token, Passwörter, Seriennummern und Pfade automatisch vor dem Speichern. Nichts wird automatisch hochgeladen.",
+        "mode": "Modus",
+        "mode_tcp": "TCP",
+        "mode_udp": "UDP",
+        "mode_serial": "Seriell",
+        "target_label": "Ziel-Host:Port",
+        "serial_port_label": "Serieller Port",
+        "baud_label": "Baudrate",
+        "listen_port_label": "Lokaler Port (optional)",
+        "listen_port_placeholder": "Automatisch (127.0.0.1)",
+        "start": "Aufzeichnung starten",
+        "stop": "Stoppen & bereinigtes Paket speichern",
+        "listening_on": "Wartet auf {addr}",
+        "stats": "{connections} Verb. · {frames} Frames · {bytes} B · {redacted} geschwärzt",
+        "saved_bundle": "Bereinigtes Paket gespeichert:",
+        "reveal_bundle": "Paket anzeigen",
+        "invalid_target": "Geben Sie ein gültiges Ziel im Format Host:Port ein.",
+        "invalid_serial": "Geben Sie einen seriellen Port und eine Baudrate ein."
+      }
     },
     "variable_text": {
       "mode_normal": "Normal",
