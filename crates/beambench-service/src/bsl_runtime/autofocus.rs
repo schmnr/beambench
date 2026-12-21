@@ -702,35 +702,41 @@ impl<'a> Run<'a> {
             *axes == start && *mask == initial && when.elapsed() < Duration::from_secs(4) && *n < 5
         });
         if !reuse {
-            // Restore only an output we successfully switched off.
-            let low = sdk::set_focus_pilot_at(&self.port, &self.guard, false)?;
-            let capture = (|| -> Result<_, String> {
-                trace.add(json!({"event":"pilot_off","outputs":low,"counter":start[axis]}));
-
-                let image = self.still_frame(PilotFrame::RedOnly)?;
-                let held = self.pilot_outputs()?;
-                trace.add(
-                    json!({"event":"red_frame","outputs":held,"ms":started.elapsed().as_millis()}),
-                );
-                if held != low {
-                    return Err("Pilot output changed before camera readout.".into());
-                }
-                Ok(image)
-            })();
-            // Put the observed pilot back even after a camera error. Never
-            // restore a different controller, a busy board or other bits.
-            let restored =
-                sdk::set_focus_pilot_at(&self.port, &self.guard, true).map_err(|restore| {
-                    match &capture {
-                        Ok(_) => restore,
-                        Err(reason) => format!("{reason} Restoring the pilot failed: {restore}"),
+            let (off, a) = verified_red_frame(
+                initial,
+                self.capture.needs_warmup(),
+                || {
+                    // Reopen the stream with both pilots on. Never use this
+                    // frame for detection or continue at a new position.
+                    let (_, axes) = self.still_frame(PilotFrame::Both)?;
+                    if axes != start || self.pilot_outputs()? != initial {
+                        return Err("Machine changed while preparing the focus camera.".into());
                     }
-                })?;
-            trace.add(json!({"event":"pilot_restored","outputs":restored}));
-            if restored != initial {
-                return Err("Outputs changed during pilot capture.".into());
-            }
-            let (off, a) = capture?;
+                    self.check()
+                },
+                |enabled| {
+                    if !enabled {
+                        self.check()?;
+                    }
+                    let mask = sdk::set_focus_pilot_at(&self.port, &self.guard, enabled)?;
+                    let event = if enabled {
+                        "pilot_restored"
+                    } else {
+                        "pilot_off"
+                    };
+                    trace.add(json!({"event":event,"outputs":mask,"counter":start[axis],"ms":started.elapsed().as_millis()}));
+                    Ok(mask)
+                },
+                || {
+                    let image = self.still_frame(PilotFrame::RedOnly)?;
+                    if image.1 != start {
+                        return Err("Position changed before the red focus image.".into());
+                    }
+                    let held = self.pilot_outputs()?;
+                    trace.add(json!({"event":"red_frame","outputs":held,"ms":started.elapsed().as_millis()}));
+                    Ok((image, held))
+                },
+            )?;
             *background = Some((a, initial, Instant::now(), 0, off));
         }
         let (a, _, _, uses, off) = background.as_mut().ok_or("Missing red pilot frame")?;
@@ -777,6 +783,45 @@ impl<'a> Run<'a> {
         }
         Ok((frame, before))
     }
+}
+
+/// The blue pilot can come back on during a slow camera read. Discard
+/// that frame and retry once with a warm stream, only if the original
+/// outputs were restored exactly. Never retry motion or a camera error.
+fn verified_red_frame<T>(
+    initial: u32,
+    warmup: bool,
+    mut prepare: impl FnMut() -> Result<(), String>,
+    mut set_pilot: impl FnMut(bool) -> Result<u32, String>,
+    mut read: impl FnMut() -> Result<(T, u32), String>,
+) -> Result<T, String> {
+    for attempt in 0..2 {
+        if warmup || attempt != 0 {
+            prepare()?;
+        }
+        let low = set_pilot(false)?;
+        let capture = if low == initial & !1 {
+            read()
+        } else {
+            Err("Outputs changed before pilot capture.".into())
+        };
+        // Restore only the pilot bit, even on Stop or a failed capture.
+        let restored = set_pilot(true).map_err(|restore| match &capture {
+            Ok(_) => restore,
+            Err(reason) => format!("{reason} Restoring the pilot failed: {restore}"),
+        })?;
+        if restored != initial {
+            return Err("Outputs changed during pilot capture.".into());
+        }
+        let (frame, held) = capture?;
+        if held == low {
+            return Ok(frame);
+        }
+        if held != initial {
+            return Err("Outputs changed during pilot capture.".into());
+        }
+    }
+    Err("The blue pilot came back on during focus measurement. Try again.".into())
 }
 
 // Cache only the red background at one unchanged position, for at most
@@ -2007,6 +2052,83 @@ pub fn save_bsl_focus(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_camera_warms_before_pilot_off_and_rejects_contaminated_frame() {
+        let events = std::cell::RefCell::new(Vec::new());
+        let mut frames = [("invalid", 9), ("fresh", 8)].into_iter();
+        let frame = verified_red_frame(
+            9,
+            true,
+            || {
+                events.borrow_mut().push("warm");
+                Ok(())
+            },
+            |on| {
+                events.borrow_mut().push(if on { "on" } else { "off" });
+                Ok(8 | u32::from(on))
+            },
+            || {
+                events.borrow_mut().push("read");
+                Ok(frames.next().unwrap())
+            },
+        )
+        .unwrap();
+        assert_eq!(frame, "fresh");
+        assert_eq!(
+            *events.borrow(),
+            ["warm", "off", "read", "on", "warm", "off", "read", "on"]
+        );
+    }
+
+    #[test]
+    fn retry_only_when_the_pilot_alone_returned_and_never_twice() {
+        for (held, restored, attempts) in [(9, 9, 2), (10, 9, 1), (9, 11, 1), (8, 11, 1)] {
+            let mut switches = Vec::new();
+            let mut warmups = 0;
+            let result = verified_red_frame(
+                9,
+                false,
+                || {
+                    warmups += 1;
+                    Ok(())
+                },
+                |on| {
+                    switches.push(on);
+                    Ok(if on { restored } else { 8 })
+                },
+                || Ok(((), held)),
+            );
+            assert!(result.is_err());
+            assert_eq!(switches, [false, true].repeat(attempts));
+            assert_eq!(warmups, attempts - 1);
+        }
+    }
+
+    #[test]
+    fn stop_during_capture_or_recheck_leaves_pilot_restored() {
+        for stop_during_capture in [false, true] {
+            let mut switches = Vec::new();
+            let result = verified_red_frame(
+                9,
+                false,
+                || Err(STOPPED.into()),
+                |on| {
+                    switches.push(on);
+                    Ok(8 | u32::from(on))
+                },
+                || {
+                    if stop_during_capture {
+                        Err(STOPPED.into())
+                    } else {
+                        Ok(((), 9))
+                    }
+                },
+            );
+            assert_eq!(result.unwrap_err(), STOPPED);
+            assert_eq!(switches, [false, true]);
+        }
+    }
 
     #[test]
     fn focus_paired_saved_method_is_per_source_and_replaced_with_ordinary_save() {
