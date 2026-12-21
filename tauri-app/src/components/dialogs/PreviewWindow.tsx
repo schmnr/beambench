@@ -162,7 +162,7 @@ export function PreviewWindow({
   } | null>(null);
   const [isPanning, setIsPanning] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
-  const [showTravel, setShowTravel] = useState(true);
+  const [showTravel, setShowTravel] = useState(!g3FocusTest);
   const [showBurnProgress, setShowBurnProgress] = useState(true);
   const [showOverscan, setShowOverscan] = useState(true);
   const [colorBySource, setColorBySource] = useState(false);
@@ -261,6 +261,15 @@ export function PreviewWindow({
     if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }, [canvasSize]);
 
+  // The G3 focus pattern sits at the field center. Fit its marking bounds
+  // so the patches are legible, using the same starting view for pan and zoom.
+  const defaultVp = useMemo(() => {
+    const bounds = workspace && !g3FocusTest
+      ? { min: { x: 0, y: 0 }, max: { x: workspace.bed_width_mm, y: workspace.bed_height_mm } }
+      : (timeline?.jobBounds ?? { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } });
+    return zoomToFitBounds(bounds, canvasSize.width, canvasSize.height, 30);
+  }, [workspace, g3FocusTest, timeline, canvasSize]);
+
   // Render function
   const renderFrame = useCallback(() => {
     const canvas = canvasRef.current;
@@ -275,11 +284,6 @@ export function PreviewWindow({
     ctx.fillStyle = canvasTheme.canvasBg;
     ctx.fillRect(0, 0, canvasSize.width, canvasSize.height);
 
-    // Compute viewport: user override → bed bounds → job bounds fallback.
-    const bedBounds = workspace
-      ? { min: { x: 0, y: 0 }, max: { x: workspace.bed_width_mm, y: workspace.bed_height_mm } }
-      : timeline.jobBounds;
-    const defaultVp = zoomToFitBounds(bedBounds, canvasSize.width, canvasSize.height, 30);
     const displayVp = {
       offset: vpOverride?.offset ?? defaultVp.offset,
       zoom: vpOverride?.zoom ?? defaultVp.zoom,
@@ -333,6 +337,7 @@ export function PreviewWindow({
     previewDarkBed,
     canvasTheme,
     vpOverride,
+    defaultVp,
     workspace,
   ]);
 
@@ -638,13 +643,6 @@ export function PreviewWindow({
             onWheel={(e) => {
               e.preventDefault();
               // Compute the current viewport so we zoom around the mouse
-              const bedBounds = workspace
-                ? {
-                    min: { x: 0, y: 0 },
-                    max: { x: workspace.bed_width_mm, y: workspace.bed_height_mm },
-                  }
-                : (timeline?.jobBounds ?? { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } });
-              const defaultVp = zoomToFitBounds(bedBounds, canvasSize.width, canvasSize.height, 30);
               const cur = vpOverride ?? defaultVp;
               const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
               const newZoom = Math.max(5, Math.min(2000, cur.zoom * factor));
@@ -667,13 +665,6 @@ export function PreviewWindow({
             }}
             onMouseDown={(e) => {
               if (e.button !== 0) return;
-              const bedBounds = workspace
-                ? {
-                    min: { x: 0, y: 0 },
-                    max: { x: workspace.bed_width_mm, y: workspace.bed_height_mm },
-                  }
-                : (timeline?.jobBounds ?? { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } });
-              const defaultVp = zoomToFitBounds(bedBounds, canvasSize.width, canvasSize.height, 30);
               const cur = vpOverride ?? defaultVp;
               dragRef.current = {
                 startX: e.clientX,
@@ -684,13 +675,6 @@ export function PreviewWindow({
             }}
             onMouseMove={(e) => {
               if (!dragRef.current) return;
-              const bedBounds = workspace
-                ? {
-                    min: { x: 0, y: 0 },
-                    max: { x: workspace.bed_width_mm, y: workspace.bed_height_mm },
-                  }
-                : (timeline?.jobBounds ?? { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } });
-              const defaultVp = zoomToFitBounds(bedBounds, canvasSize.width, canvasSize.height, 30);
               const cur = vpOverride ?? defaultVp;
               const scale = pxPerMm(cur.zoom);
               const dx = (e.clientX - dragRef.current.startX) / scale;

@@ -1117,9 +1117,22 @@ mod tests {
             assert_eq!(count, 234);
             assert_eq!(project.objects.len(), 7 * count);
             let y = |row: usize| project.objects[row * count].bounds.min.y;
-            let direction = if top_left { 1. } else { -1. };
-            assert!((y(1) - y(0) - direction * 5.1).abs() < 1e-8);
-            assert!((y(6) - y(5) - direction * 3.5).abs() < 1e-8);
+            let bounds = beambench_planner::calculate_work_bounds(&plan.segments);
+            assert!((bounds.width() - 19.2).abs() < 1e-5);
+            assert!((bounds.height() - 25.).abs() < 1e-5);
+            let first_mark = plan
+                .segments
+                .iter()
+                .find(|seg| !matches!(seg, beambench_planner::PlanSegment::Travel { .. }))
+                .unwrap();
+            let first_y =
+                beambench_planner::calculate_work_bounds(std::slice::from_ref(first_mark))
+                    .min
+                    .y;
+            let high_edge = if top_left { bounds.min.y } else { bounds.max.y };
+            assert!((first_y - high_edge).abs() < 1e-5);
+            assert!((y(1) - y(0) - 5.1).abs() < 1e-8);
+            assert!((y(6) - y(5) - 3.5).abs() < 1e-8);
             for (row, objects) in project.objects.chunks_exact(count).enumerate() {
                 let mut first = 0;
                 for (column, pitch) in [200, 150, 100, 50, 30, 50].into_iter().enumerate() {
@@ -1140,9 +1153,7 @@ mod tests {
                         assert!((obj.bounds.min.x - x).abs() < 1e-7);
                         assert!((obj.bounds.width() - 2.4).abs() < 1e-7);
                         assert!(
-                            (obj.bounds.min.y - y(row) - direction * (i * pitch) as f64 / 1000.)
-                                .abs()
-                                < 1e-7
+                            (obj.bounds.min.y - y(row) - (i * pitch) as f64 / 1000.).abs() < 1e-7
                         );
                     }
                     first += 2400 / pitch + 1;

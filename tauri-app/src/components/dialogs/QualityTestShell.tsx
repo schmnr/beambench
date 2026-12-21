@@ -181,9 +181,11 @@ export function QualityTestShell({
   );
 
   const project = useProjectStore((s) => s.project);
-  const projectWorkspace = project?.workspace ?? null;
 
   const request = buildRequest();
+  // A G3 test uses the selected machine field even with an empty project.
+  const previewWorkspace: Workspace | null = request.kind === 'g3_focus' && activeProfile
+    ? activeProfile : project?.workspace ?? null;
   const previewKey = JSON.stringify([activeProfileId, activeProfile?.galvo, activeProfile?.max_power_percent, request]);
   const [lastPreview, setLastPreview] = useState<{ key: string; response: QualityTestPreviewResponse } | null>(null);
   const previewResp = lastPreview?.key === previewKey ? lastPreview.response : null;
@@ -623,7 +625,7 @@ export function QualityTestShell({
           g3FocusTest={request.kind === 'g3_focus'}
           previewState="current"
           layers={previewLayers}
-          workspace={projectWorkspace as Workspace | null}
+          workspace={previewWorkspace}
           onClose={() => setShowPreview(false)}
         />
       )}

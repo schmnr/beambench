@@ -4,7 +4,8 @@
 
 - Show camera measurements on the imported G3 profile instead of treating the controller’s drifting axis counter as the lift position. Include lift time in Focus Test previews.
 - Compare five stripe spacings and a half-power contrast square at each of
-  seven heights in the G3 Focus Test. Save a verified
+  seven heights in the G3 Focus Test. The preview fits the pattern and keeps
+  the highest row at the top for either workspace origin. Save a verified
   camera height for each source or reset it without changing the imported
   height table or camera alignment.
 

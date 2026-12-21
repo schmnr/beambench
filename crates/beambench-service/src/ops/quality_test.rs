@@ -271,7 +271,7 @@ pub fn build_synthetic_project(
             // project with different Z offsets cannot enable lift motion.
             synthetic.g3_focus_test_step_mm = Some(s.step_mm);
             synthetic.material_height_mm = None;
-            generate_g3_focus_test(request, s, machine_profile.origin)
+            generate_g3_focus_test(request, s)
         }
         QualityTestRequest::Material(s) => generate_material_test(s, galvo),
         QualityTestRequest::Focus(s) => generate_focus_test(s, &proj_ctx.seed_entry),
@@ -1169,15 +1169,11 @@ fn make_outline_rect(
 fn generate_g3_focus_test(
     request: &QualityTestRequest,
     settings: &G3FocusTest,
-    origin: beambench_core::WorkspaceOrigin,
 ) -> (Vec<Layer>, Vec<ProjectObject>, Vec<ProjectObject>) {
     let mut layers = Vec::with_capacity(2 * G3FocusTest::ROWS);
     let mut objects = Vec::with_capacity(G3FocusTest::ROWS * G3FocusTest::strokes_per_row());
-    let direction = if origin == beambench_core::WorkspaceOrigin::BottomLeft {
-        -1.
-    } else {
-        1.
-    };
+    // Canvas Y always increases downwards. The planner converts to the
+    // machine origin once, just as it does for normal artwork.
     let side = G3FocusTest::SIZE_UM as f64 / 1000.;
     for row in 0..G3FocusTest::ROWS {
         // Extra space after the highest row identifies it on a rotated card.
@@ -1218,7 +1214,7 @@ fn generate_g3_focus_test(
             for (column, &pitch) in pitches.iter().enumerate() {
                 let x = left + column as f64 * 3.2;
                 for line in 0..=G3FocusTest::SIZE_UM / pitch {
-                    let line_y = direction * (y + (line * pitch) as f64 / 1000.);
+                    let line_y = y + (line * pitch) as f64 / 1000.;
                     objects.push(make_horizontal_line(
                         id,
                         x,
@@ -1376,6 +1372,8 @@ pub fn quality_test_preview(
     let plan = build_placed_transient_plan(&synthetic, &profile, request, false)?;
     let mut preview = distill_preview(&plan);
     if let Some(step) = synthetic.g3_focus_test_step_mm {
+        // Fit the swatches, excluding the initial jump from the field origin.
+        preview.bounds = calculate_work_bounds(&plan.segments);
         preview.stats.estimated_duration_secs += focus_test_lift_seconds(&profile, step)?;
     }
     let cell_layer_ids = grid_layer_ids(&synthetic, request);
