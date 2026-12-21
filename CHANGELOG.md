@@ -2,47 +2,33 @@
 
 ## Unreleased
 
-- Keep transparent pixels clear after dithering and prevent hidden colors
-  from changing sharpened edges. Match inverted 3D Sliced previews to the
-  planned passes, including partially transparent pixels.
-- Stop live view when switching profiles without reopening the camera or
-  requesting the default webcam during cancellation.
-
-- Detect paused GRBL controllers before identification and keep checking
-  Stop when a failed job is being disconnected.
-- Let Stop interrupt G3 focus parameter retries. Refresh focus data after
-  setup changes and explain when to check the profile or focus manually.
-- Keep jog controls steady as readings change. Label origin actions, lock
-  edits during jobs, and show the selected Job Origin point with positioning help.
-- Keep one set of driver recording controls and link to review from Diagnostics.
-
-- Keep Job Origin guidance beside the placement controls and hide the
-  unused origin picker in Absolute Coords. Fit frame speed in narrow panels.
-- Compact the Move and machine profile controls with labeled icons. Keep
-  changed overrides visible and hide idle readings when both values are zero.
-- Move the optional driver recording offer to Connection Diagnostics and
-  wrap long recording options. Experimental drivers have a dismissible link
-  in setup. Run shows active recordings and reviews.
-
-- Show Adjust Image tone adjustments and layer Negative Image on the
-  workspace canvas, keep transparent PNG backgrounds unburned when
-  inverted or darkened, and rename the preview-only Invert Display toggle
-  to Dark material preview.
-- Show camera live view in the latest capture preview slot instead of
-  rendering both previews at the same time.
-- Return BSL galvo mirrors to the center of the field when framing stops,
-  so the blue positioning dot does not stay off to one side.
-
-- Move galvo service readings, simulations and the timed Stop test out of
-  Run and into Connection Diagnostics in development builds. Older profiles
-  still get guided door setup when needed.
+## 0.2.61
 
 - Read G3 autofocus parameters automatically on connection. Retry from
   the Focus card without importing a new profile or changing camera alignment.
-
-- Explain when a GRBL laser is paused during connection and how to reconnect.
-  Keep a failed pause from appearing as a paused job and warn if the controller
-  does not confirm a stop after a job error.
+  Stop can interrupt retries. Focus data refreshes after setup changes.
+- Explain how to reconnect when a GRBL controller is already paused.
+  A failed pause no longer shows the job as paused. Keep checking Stop
+  during disconnect after a job error and warn if the controller does
+  not confirm the stop.
+- Show Adjust Image tone changes and Negative Image on the canvas.
+  The preview-only Invert Display option is now called Dark material preview.
+- Keep transparent backgrounds clear through inversion, darkening and
+  dithering. Ignore hidden colors when sharpening edges. Match inverted
+  3D Sliced previews to the planned passes, including partial transparency.
+- Show live video in the latest capture slot. Switching profiles stops
+  live view without reopening the camera or requesting the default webcam.
+- Return BSL galvo mirrors to the center of the field when framing stops.
+- Show the selected Job Origin point beside the placement guidance.
+  Hide the unused picker in Absolute Coords and lock origin edits during jobs.
+- Keep jog controls steady as readings change. Use compact icons in Move
+  and machine profiles, keep changed overrides visible and fit frame speed
+  in narrow panels.
+- Move optional driver recording controls to Connection Diagnostics.
+  Run shows active recordings and links to review them.
+- Move galvo service readings, simulations and the timed Stop test from Run
+  to developer diagnostics. Older profiles still get guided door setup
+  when needed.
 
 ## 0.2.60
 
