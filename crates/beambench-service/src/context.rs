@@ -217,6 +217,7 @@ pub struct ServiceContext {
     /// Single-flight reverse-RPC requests for browser capture and canvas render.
     pub pending_camera_capture_request: Mutex<Option<PendingCameraCaptureRequest>>,
     pub pending_camera_overlay_render_request: Mutex<Option<PendingCameraOverlayRenderRequest>>,
+    pub(crate) height_draft: Mutex<Option<crate::bsl_runtime::autofocus::height::Draft>>,
     pub pending_bsl_focus_frame: Mutex<Option<PendingBslFocusFrame>>,
     /// Last emitted job progress snapshot to avoid noisy websocket churn.
     pub last_job_progress: Mutex<Option<JobProgress>>,
@@ -352,6 +353,7 @@ impl ServiceContext {
             camera_agent_bridge_connected: AtomicBool::new(false),
             pending_camera_capture_request: Mutex::new(None),
             pending_camera_overlay_render_request: Mutex::new(None),
+            height_draft: Mutex::new(None),
             pending_bsl_focus_frame: Mutex::new(None),
             last_job_progress: Mutex::new(None),
             last_terminal_job: Mutex::new(None),
@@ -431,6 +433,7 @@ impl ServiceContext {
             camera_agent_bridge_connected: AtomicBool::new(false),
             pending_camera_capture_request: Mutex::new(None),
             pending_camera_overlay_render_request: Mutex::new(None),
+            height_draft: Mutex::new(None),
             pending_bsl_focus_frame: Mutex::new(None),
             last_job_progress: Mutex::new(None),
             last_terminal_job: Mutex::new(None),

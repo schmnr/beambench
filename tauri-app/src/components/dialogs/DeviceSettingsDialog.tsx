@@ -1,6 +1,7 @@
 import { ExperimentalDriverLink } from '../machine/FirstUsePanel';
 import { useUiStore } from '../../stores/uiStore';
 import { ToolButton } from '../shared/ToolButton';
+import { BslHeightWizard } from '../machine/BslHeightWizard';
 import { BslParameters } from '../machine/BslParameters';
 import { isProbedSerialDriver, type ControllerSetup, type GalvoSetupRecord } from '../../types/onboarding';
 import { onboardingService } from '../../services/onboardingService';
@@ -781,6 +782,12 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
       <div className="space-y-2 px-3" data-testid="connection-tab">
         <LaserConnectionMode />
         {profileControl}
+        {(isConnected || sessionState === 'validating') && (activeProfile.galvo?.g3_import || activeProfile.galvo?.g3_focus_distance)
+          && !activeProfile.galvo.other_bsl_machine && activeProfile.galvo.g3_lift_half_mm_pulses != null
+          && activeProfile.galvo.sources.some(source => source.kind === 'fiber')
+          && !activeProfile.rotary_enabled && activeProfile.galvo.g3_z_axis_index === 1
+          && <BslHeightWizard key={activeProfile.id} profileId={activeProfile.id}
+            ready={!loading && sessionState === 'ready'} />}
         {activeProfile.galvo?.g3_import && <BslParameters key={activeProfile.id} galvo={activeProfile.galvo} profileId={activeProfile.id} />}
         {activeProfile.galvo?.g3_import && <BslImportedValues record={activeProfile.galvo.g3_import} />}
         {isConnected ? (

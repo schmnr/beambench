@@ -1,7 +1,7 @@
 import { sourceDisplayName } from '../../canvas/previewSources';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Focus, Save } from '../../icons';
+import { ChevronRight, Focus, Ruler, Save } from '../../icons';
 import { backendErrorMessage, focusProblem, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import type { BslFocusReference, GalvoProfileSource as Source } from '../../types/machine';
@@ -10,6 +10,8 @@ import { markingRows } from '../../utils/marking';
 import { isMacPlatform, isWindowsPlatform } from '../../utils/platform';
 import { focusCalibration } from './focusCapabilities';
 import { Button } from '../shared/Button';
+import { ToolButton } from '../shared/ToolButton';
+import { useMachineStore } from '../../stores/machineStore';
 import { Tooltip } from '../shared/Tooltip';
 import { BSL_SUMMARY, BSL_SUMMARY_CARET, withFocusCamera } from './bslUi';
 
@@ -43,7 +45,8 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
   onBusy?(busy: boolean): void;
 }) {
   const { t, i18n } = useTranslation();
-  const [pending, setPending] = useState<'focus' | 'save' | 'confirm' | null>(null);
+  const profileId = useMachineStore(s => s.activeProfileId);
+  const [pending, setPending] = useState<'measure' | 'focus' | 'save' | 'confirm' | null>(null);
   const [lastResult, setResult] = useState<Result>(null);
   const [saveResult, setSaveResult] = useState<Result>(null);
   const [reading, setReading] = useState(false);
@@ -118,6 +121,27 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
     }
   }
 
+  const canMeasure = ready && !reading && !pending && factoryMode && !blocked && !!profileId
+    && !!reference?.height_table && reference.imported_distance_mm != null && factory.length > 0;
+  async function measure() {
+    if (!canMeasure || !profileId) return;
+    onBusy?.(true);
+    setPending('measure');
+    setResult(null);
+    try {
+      const reading = await withFocusCamera(() => machineService.bslHeightAction(profileId, { kind: 'measure' }));
+      if (reading.kind === 'measured') {
+        setResult({ text: t('panels.machine.camera.height_reading', { height: mm(reading.height_mm) }),
+          liftRevision, failed: false });
+      }
+    } catch (e) {
+      setResult({ text: localizeBackendMessage(backendErrorMessage(e)), liftRevision, failed: true });
+    } finally {
+      onBusy?.(false);
+      setPending(null);
+    }
+  }
+
   async function focus() {
     if (!canFocus || !target) return;
     const source = target;
@@ -128,12 +152,12 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
     try {
       const report = await withFocusCamera(() => machineService.autofocusBsl(source.id));
       const error = Math.abs(report.residual_mm).toLocaleString(i18n.language, { maximumFractionDigits: 2 });
-      const reference = factoryMode
+      const summary = factoryMode && !reference?.local_height
         ? t('panels.machine.camera.focus_factory_result', { source: name(source), error })
         : t('panels.machine.camera.focus_reference_result', { source: name(source), error });
       setResult({
         sourceId: source.id, liftRevision,
-        text: `${reference} ${t('panels.machine.camera.focus_check')}`,
+        text: `${summary} ${t('panels.machine.camera.focus_check')}`,
         failed: false,
       });
     } catch (e) {
@@ -168,9 +192,11 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
   // Highlight discrepancies larger than a full 2 mm autofocus step.
   // This is a visual warning only. Each source has its own camera offset.
   const imported = reference?.imported_distance_mm;
-  const focusHint = factoryMode && target && imported != null && factory.includes(target.id)
-    ? `${name(target)} · ${t('panels.machine.camera.focus_imported', { distance: mm(imported) })}`
-    : target ? `${focusLabel} · ${name(target)}` : focusLabel;
+  const focusHint = reference?.local_height && target
+    ? `${name(target)} · ${t('panels.machine.camera.height_local')}`
+    : factoryMode && target && imported != null && factory.includes(target.id)
+      ? `${name(target)} · ${t('panels.machine.camera.focus_imported', { distance: mm(imported) })}`
+      : target ? `${focusLabel} · ${name(target)}` : focusLabel;
   const checkDistance = !factoryMode && imported != null && sources.some(source => {
     const height = reference?.saved_heights_mm?.[source.id];
     return height != null && Math.abs(height - imported) > 2;
@@ -218,13 +244,16 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
       <p role="alert" className="text-bb-warning-fg">{reference?.separate_diode_focus && target.kind === 'diode'
         ? t('panels.machine.camera.focus_diode_manual')
         : t('panels.machine.camera.focus_factory_blocked')}</p>}
-    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+    <div className="flex flex-wrap items-center justify-center gap-1.5">
       <Tooltip label={focusHint}>
         <Button tone="tint" wrap disabled={!canFocus}
           icon={<Focus size={16} aria-hidden />} onClick={() => void focus()}>
           {focusLabel}
         </Button>
       </Tooltip>
+      {factoryMode && <ToolButton label={t('panels.machine.camera.height_measure')}
+        icon={<Ruler size={16} aria-hidden />} disabled={!canMeasure} busy={pending === 'measure'}
+        onClick={() => void measure()} />}
       {manualControls}
     </div>
     {(pending === 'focus' || result) && <p role={result?.failed ? 'alert' : 'status'} className={result?.failed ? 'text-bb-warning-fg' : 'text-bb-text-muted'}>

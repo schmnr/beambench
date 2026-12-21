@@ -1,3 +1,5 @@
+import { Channel } from '@tauri-apps/api/core';
+import type { HeightAction, HeightProgress, HeightResult } from '../types/machine';
 import { invoke } from './invoke';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import i18n from '../i18n';
@@ -266,6 +268,12 @@ export const machineService = {
 
   async stepBslLift(up: boolean, distanceMm: number) {
     return invoke<BslAxisReading>('step_bsl_lift', { up, distanceMm });
+  },
+
+  async bslHeightAction(profileId: string, action: HeightAction, update?: (value: HeightProgress) => void) {
+    const progress = new Channel<HeightProgress>();
+    progress.onmessage = value => update?.(value);
+    return invoke<HeightResult>('bsl_height_action', { profileId, action, progress });
   },
 
   async autofocusBsl(source: string) {

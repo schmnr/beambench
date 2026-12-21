@@ -402,6 +402,27 @@ pub async fn read_bsl_axes(
 }
 
 #[tauri::command]
+pub async fn bsl_height_action(
+    svc: State<'_, Arc<ServiceContext>>,
+    profile_id: MachineProfileId,
+    action: discovery::HeightAction,
+    progress: tauri::ipc::Channel<discovery::HeightProgress>,
+) -> Result<discovery::HeightResult, String> {
+    let svc = Arc::clone(svc.inner());
+    let request = action.request(&svc).map_err(String::from)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        discovery::bsl_height_action(&svc, request, profile_id, action, |update| {
+            progress
+                .send(update)
+                .map_err(|_| "Height calibration window closed.".to_string())
+        })
+    })
+    .await
+    .map_err(|e| format!("Height capture failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
 pub async fn autofocus_bsl(
     svc: State<'_, Arc<ServiceContext>>,
     source: String,

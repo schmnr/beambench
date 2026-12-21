@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Measure G3 camera height without moving the lift from the Focus card.
+- Recalibrate G3 height in Device Settings on macOS and Windows. The
+  guided scan uses the imported camera track and keeps the new curve
+  and ruler reference on this computer. Restore the factory calibration
+  at any time.
+
 - G3 autofocus now uses the full measured correction in one continuous
   move when the dots are within the factory calibration range. It checks
   focus again at rest and confirms any remaining correction before moving.

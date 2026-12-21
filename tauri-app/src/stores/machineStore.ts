@@ -298,6 +298,7 @@ interface MachineStoreState {
   dismissJobFailure: () => void;
   emergencyStopGeneration: number;
   /** Manual lift distance belongs to the connection, even across panel remounts and Stop. */
+  bslHeightRevision: number;
   bslLiftStepMm: number;
   /** Monotonic counter bumped on job launches and terminal/disconnect events so delayed IPC replies cannot overwrite newer state. */
   jobLifecycleGeneration: number;
@@ -420,6 +421,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   lastJobFailure: null,
   dismissJobFailure: () => set({ lastJobFailure: null }),
   emergencyStopGeneration: 0,
+  bslHeightRevision: 0,
   bslLiftStepMm: 10,
   jobLifecycleGeneration: 0,
   preflightReport: null,

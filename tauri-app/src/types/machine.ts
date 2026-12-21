@@ -431,7 +431,16 @@ export interface BslSetupCandidates {
 }
 
 /** Which sources of the active laser have a saved focus position. */
+export type HeightAction = { kind: 'status' | 'measure' | 'scan' | 'restore' } | { kind: 'save'; draft: string };
+export type HeightProgress = { completed: number; total: number };
+export type HeightResult =
+  | { kind: 'status'; local: boolean }
+  | { kind: 'measured' | 'saved'; height_mm: number }
+  | { kind: 'scanned'; draft: string; points: number }
+  | { kind: 'restored' };
+
 export interface BslFocusReference {
+  local_height?: boolean;
   /** Beam Bench has this laser's height table. */
   height_table: boolean;
   imported_distance_mm?: number;

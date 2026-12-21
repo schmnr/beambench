@@ -659,6 +659,7 @@ fn main() {
             commands::machine::observe_bsl_cover,
             commands::machine::read_bsl_axes,
             commands::machine::step_bsl_lift,
+            commands::machine::bsl_height_action,
             commands::machine::autofocus_bsl,
             commands::machine::save_bsl_focus,
             commands::machine::bsl_focus_reference,

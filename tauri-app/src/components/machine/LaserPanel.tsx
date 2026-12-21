@@ -233,6 +233,7 @@ function LocalLaserPanel() {
   const machineStatus = useMachineStore((s) => s.machineStatus);
   const preflightReport = useMachineStore((s) => s.preflightReport);
   const emergencyStop = useMachineStore((s) => s.emergencyStop);
+  const heightRevision = useMachineStore(s => s.bslHeightRevision);
   const stopCount = useMachineStore((s) => s.emergencyStopGeneration);
   const lastJobFailure = useMachineStore((s) => s.lastJobFailure);
   const dismissJobFailure = useMachineStore((s) => s.dismissJobFailure);
@@ -814,7 +815,7 @@ function LocalLaserPanel() {
             {project && bslProfile.galvo.sources.length > 1 && <BslSourcePass project={project} profileId={bslProfile.id}
               sources={bslProfile.galvo.sources} disabled={isJobActive || startInFlight || loading} />}
             {bslControls && focus.method === 'saved_camera_height' && (
-              <BslFocusCard key={JSON.stringify([bslProfile.id, bslProfile.selected_camera_id, stopCount, bslProfile.rotary_enabled,
+              <BslFocusCard key={JSON.stringify([bslProfile.id, bslProfile.selected_camera_id, stopCount, heightRevision, bslProfile.rotary_enabled,
                 bslProfile.galvo.g3_import?.imported_at, bslProfile.galvo.g3_focus_distance,
                 focus.lift.axis, focus.lift.halfMmPulses])}
                 onSetup={openFocusSetup}

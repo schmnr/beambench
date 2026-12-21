@@ -195,6 +195,7 @@ impl Calibration {
 pub struct FocusReferenceStatus {
     /// Beam Bench has this laser's height table.
     pub height_table: bool,
+    pub local_height: bool,
     pub separate_diode_focus: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub imported_distance_mm: Option<f64>,
@@ -489,6 +490,7 @@ fn single_controller(
 
 mod approach;
 mod capture;
+pub(crate) mod height;
 mod images;
 #[cfg(target_os = "macos")]
 mod mac_camera;
@@ -1339,14 +1341,19 @@ pub fn autofocus_bsl(
     let live = factory_mode(&setup.profile)
         .then(|| session_focus(ctx, &setup.profile, false))
         .transpose()?;
-    let plan = focus_plan(
+    let mut plan = focus_plan(
         &setup,
         source,
         crate::ops::bsl_setup::height_table_path(setup.profile.id).ok(),
         live.as_ref(),
     )?;
-    let factory_range = if matches!(plan.origin, PlanOrigin::Imported(_)) {
+    let factory = matches!(plan.origin, PlanOrigin::Imported(_));
+    if factory {
         require_factory_camera(ctx, &setup.profile)?;
+    }
+    let run = Run::claim(ctx, &setup, Some(&plan), generation, epoch)?;
+    let local = factory && height::apply_local(&run, &mut plan)?;
+    let factory_range = if factory {
         Some(
             bsl_height::inspect_text(&plan.table, None)
                 .map_err(ServiceError::invalid_input)?
@@ -1357,7 +1364,6 @@ pub fn autofocus_bsl(
     };
     let max_step_mm =
         max_lift_step_mm(setup.half_mm, factory_range).map_err(ServiceError::invalid_input)?;
-    let run = Run::claim(ctx, &setup, Some(&plan), generation, epoch)?;
     let FocusPlan {
         table,
         target,
@@ -1424,6 +1430,7 @@ pub fn autofocus_bsl(
                     let height = spot.calibration.table_height_mm;
                     trace.add(json!({"event":"sample","ms":started.elapsed().as_millis(),"counter":a[axis],"absolute_blue_x":spot.image_x_px,"absolute_blue_row":spot.image_row_px,"height_mm":height,"error_mm":target-height}));
                 }
+                Reading::Outside(_) if local => return Err(height::OUTSIDE.into()),
                 Reading::Outside(p) => {
                     background = None;
                     trace.add(json!({"event":"outside","ms":started.elapsed().as_millis(),"counter":a[axis],"absolute_blue_x":p.x,"absolute_blue_row":p.row,"edge_row":p.edge,"direction":p.direction}));
@@ -1529,6 +1536,7 @@ fn reference_status(
 ) -> FocusReferenceStatus {
     let mut status = FocusReferenceStatus {
         height_table: table.is_some(),
+        local_height: false,
         separate_diode_focus: false,
         sources: saved.map(Calibration::sources).unwrap_or_default(),
         imported_distance_mm: None,
@@ -1571,7 +1579,8 @@ pub fn bsl_focus_reference(
             .ok()
             .and_then(|p| std::fs::read(p).ok())
             .ok_or_else(|| ServiceError::invalid_state(TABLE_MISSING))?;
-        let status = factory_status(&profile, Some(&table), &live);
+        let mut status = factory_status(&profile, Some(&table), &live);
+        status.local_height = height::path(&profile).is_some_and(|p| p.exists());
         if status.imported_distance_mm.is_none() {
             return Err(ServiceError::invalid_state(TABLE_MISMATCH));
         }

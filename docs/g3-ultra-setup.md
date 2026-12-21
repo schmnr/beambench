@@ -24,7 +24,20 @@ For an imported profile, open **Advanced laser parameters** in connection settin
 
 In the saved profile, expand **Advanced laser parameters**. **Pointer offset** stores the measured difference between the pointer and a corresponding mark in drawing axes. Use the original uncorrected measurement. Enter pointer minus mark, in mm. The total offset is limited to 5 mm by this editor. Disconnect to edit. Framing subtracts this offset and checks field bounds. Marking geometry and the correction tables are unchanged. Enter zero on both axes to remove compensation.
 
-Open **Autofocus height table** to inspect the imported camera calibration. The graph shows camera row against table height. Enter a Y pixel row for its interpolated X and table height. This does not move the lift. Table height is a calibration value, not a movement command or a measurement of available travel. The existing Focus card saves separate camera references for the sources. The table viewer cannot rebuild a factory table.
+Open **Autofocus height table** to inspect the imported camera calibration. The graph shows camera row against table height. Enter a Y pixel row for its interpolated X and table height. This does not move the lift. Table height is a calibration value, not a movement command or a measurement of available travel. The graph always shows the factory table.
+
+## Measure and calibrate height on macOS and Windows
+
+Use the ruler icon **Measure height** beside **Autofocus** to take a stationary camera reading. It uses the active height curve. The value is in camera calibration coordinates, which differ from the relative Z counter and the physical gap you measure with a ruler.
+
+For a G3 with an imported camera table and focus distance, open **Device Settings → Calibrate height**. The original camera must be selected. If the controller files no longer match, import the current machine settings first.
+
+1. Clear the bed, lay a flat matte sheet under both dots and start within the calibrated range. Leave the lift path clear. Stay at the machine throughout the scan. Use **Stop** to interrupt it.
+2. Choose **Start scan**. The camera locates the low end of its calibrated track without seeking a limit switch. The lift then rises in 2 mm intervals. The camera checks each position against the controller counters. Allow several minutes.
+3. When the scan ends, use the arrows and a ruler to set the physical focus distance specified for your lens. Remove the ruler and choose **Save focus position**. Beam Bench checks fresh images before replacing the local curve. Canceling leaves the previous calibration in place and the lift at its current position.
+4. To remove the local curve, choose **Restore factory calibration** and confirm. The controller files and camera overlay alignment remain unchanged.
+
+A new scan needs a readable, matching factory table. It cannot initialize a blank controller. The wizard rejects a ruler reference more than 5% of the factory height span away from the original focus region. If a dot is outside the track, move closer to the normal working height before retrying.
 
 ## Working with two sources
 
@@ -40,7 +53,7 @@ An interrupted run is not a completed run. A ready reply with activity 3 can occ
 | Laser | Source limits in device settings. Power, frequency and pulse width in layer settings. | The inspector shows the imported source data. It does not rewrite the board's power curves or verify permitted frequency and pulse combinations. |
 | Ports | Setup shows the door input and source output. The Laser panel has board checks. | No reassignment of external start, autofocus, auxiliary or safety signals. |
 | Indicator | Framing has rectangle, hull and contour options. Camera work light has separate brightness presets and Apply on G3 profiles with a selector. | The camera lamp is separate from the positioning pointer. On uses 23. Off and thirteen measured nonzero levels are available. Pointer offset is separate from source alignment. No pointer scale or speed editor. |
-| Height | Lift and autofocus on the Laser panel use the imported calibration. | No new absolute travel, limit tests or visual height calibration routine. |
+| Height | Lift and autofocus on the Laser panel use the imported calibration. | Local recalibration needs an existing factory table. No limit-switch homing or controller calibration writes. |
 | Timing | Machine and sub-layer timing controls include jump speed and settling, laser on/off and corner delay. | The direct BSL encoder does not apply the separate scanner mark-end field. Timing options from another controller may have a different meaning. |
 | Materials | Use Beam Bench's material library and material tests. | Attaching a factory project for analysis does not import its artwork or convert its presets. |
 | Parameter | Read from USB, inspect, back up, reopen a folder, save a local machine profile. | No board writes or factory reset. |

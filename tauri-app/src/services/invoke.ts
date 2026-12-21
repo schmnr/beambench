@@ -53,6 +53,7 @@ const localMachineCommands = new Set([
   'quality_test_bsl_frame',
   'step_bsl_lift',
   'autofocus_bsl',
+  'bsl_height_action',
   'save_bsl_focus',
   'bsl_focus_reference',
   'confirm_bsl_focus_controller',
