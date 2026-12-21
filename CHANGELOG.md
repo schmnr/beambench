@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Keep Job Origin guidance beside the placement controls and hide the
+  unused origin picker in Absolute Coords. Fit frame speed in narrow panels.
+- Compact the Move and machine profile controls with labeled icons. Keep
+  changed overrides visible and hide idle readings when both values are zero.
+- Move the optional driver recording offer to Connection Diagnostics and
+  wrap long recording options. Run still shows active recordings and reviews.
+
 - Return BSL galvo mirrors to the center of the field when framing stops,
   so the blue positioning dot does not stay off to one side.
 

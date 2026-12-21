@@ -7,9 +7,9 @@ interface SegmentedControlProps<T extends string> {
   value: T;
   /**
    * `ariaLabel` names an option whose label is an icon; it also shows as the
-   * option's tooltip. `testId` sets the option's data-testid.
+   * option's tooltip unless `hint` provides more detail. `testId` sets the option's data-testid.
    */
-  options: ReadonlyArray<{ value: T; label: ReactNode; ariaLabel?: string; testId?: string }>;
+  options: ReadonlyArray<{ value: T; label: ReactNode; ariaLabel?: string; hint?: string; testId?: string }>;
   onChange: (v: T) => void;
   disabled?: boolean;
   /** `sm`: a 22 px tall switch for a section heading row (the Transform mm | in). */
@@ -83,6 +83,7 @@ export function SegmentedControl<T extends string>({
             role="radio"
             aria-checked={selected}
             aria-label={option.ariaLabel}
+            aria-description={option.hint}
             data-testid={option.testId}
             disabled={disabled}
             tabIndex={index === selectedIndex ? 0 : -1}
@@ -97,8 +98,9 @@ export function SegmentedControl<T extends string>({
             {option.label}
           </button>
         );
-        return option.ariaLabel
-          ? <Tooltip key={option.value} label={option.ariaLabel}>{button}</Tooltip>
+        const tooltip = option.hint ?? option.ariaLabel;
+        return tooltip
+          ? <Tooltip key={option.value} label={tooltip}>{button}</Tooltip>
           : button;
       })}
     </div>

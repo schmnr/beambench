@@ -9,6 +9,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import i18n from '../../i18n';
 import { wrapBackendError } from '../../i18n/errors';
 import { usePanelHost } from '../../panels';
+import { FirstUsePanel } from '../machine/FirstUsePanel';
 import { BslDeveloperTools } from '../machine/BslBoardPanel';
 import { Section } from '../shared/Panel';
 import { Button } from '../shared/Button';
@@ -188,6 +189,7 @@ export function ConnectionDiagnosticsPanel() {
       </section>
 
       <section data-diagnostics-region="traffic">
+        <FirstUsePanel diagnostics />
         {import.meta.env.DEV && <BslDeveloperTools />}
         {snapshot && snapshot.connection_events.length > 0 && (
           <Section title={t('panels.diagnostics.connection_events')}>

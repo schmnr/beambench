@@ -3395,9 +3395,9 @@
         "start_from_label": "Start From",
         "start_from_rotary_note": "Rotary Mode is on, so jobs start where the laser head is.",
         "start_from_status": {
-          "absolute_coords": "Job Origin is ignored. Artwork runs at its workspace coordinates.",
-          "current_position": "Job Origin anchors output relative to the current head position.",
-          "user_origin": "Job Origin anchors output relative to the stored user origin."
+          "absolute_coords": "Artwork runs where you placed it on the bed. Job Origin has no effect.",
+          "current_position": "Choose the point on your artwork that lines up with the current laser head position.",
+          "user_origin": "Choose the point on your artwork that lines up with your saved User Origin."
         },
         "user_origin_not_set": "Not set",
         "user_origin_saved": "Saved at X {x}, Y {y} mm",

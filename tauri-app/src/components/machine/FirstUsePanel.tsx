@@ -24,7 +24,9 @@ const box = 'space-y-2 rounded-bb-control border border-bb-border p-2 text-label
 const physicalOptions = ['unobserved', 'matched', 'different'] as const;
 const outcomes: Observation[] = ['unobserved', 'matched', 'different', 'noOutput'];
 
-export function FirstUsePanel() {
+// Offer recording in Diagnostics. Keep opted-in recording and review visible in Run
+// even when the user closes Diagnostics to start their job.
+export function FirstUsePanel({ diagnostics = false }: { diagnostics?: boolean }) {
   const { t } = useTranslation();
   const { armed, series, current, review, revision } = useFirstUse();
   const runtime = useMachineStore((s) => s.firstUseRuntime);
@@ -39,6 +41,8 @@ export function FirstUsePanel() {
     if(armed&&(!runtime||!active||identity(active,runtime,profile?.preset_id,profile?.preset_version).key!==armed.key||
       (profile?.preset_id??null)!==armed.preset))arm();
   },[armed,runtime,active,profile]);
+  if (!diagnostics && !armed && !current && !review && !receipt) return null;
+  if (diagnostics && review) return null;
   if (review) return <Review key={review.start} onSent={show} />;
   if (current)
     return (
@@ -77,7 +81,7 @@ export function FirstUsePanel() {
       <strong>{t('firstUse.offer')}</strong>
       <p>{t('firstUse.info')}</p>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button
+        <Button wrap
           onClick={() => {
             repeat(-1);
             arm(id);
@@ -85,10 +89,10 @@ export function FirstUsePanel() {
         >
           {t('firstUse.optIn')}
         </Button>
-        {runtime.product_tier==='experimental'&&<Button onClick={()=>{repeat(-1);arm(id,true);}}>
+        {runtime.product_tier==='experimental'&&<Button wrap onClick={()=>{repeat(-1);arm(id,true);}}>
           {t('firstUse.series')}
         </Button>}
-        <Button
+        <Button wrap
           onClick={() => {
             repeat(-1);
             decline(id);

@@ -7,12 +7,15 @@ import {
   Cable,
   ChevronRight,
   Crosshair,
+  Flag,
   Flame,
   LocateFixed,
   MachineHome,
   MapPin,
   Navigation,
   RefreshCw,
+  Save,
+  Settings,
   RotateCcw,
   Square,
   Trash2,
@@ -30,6 +33,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { NumberInput } from '../shared/NumberInput';
 import { TextInput } from '../shared/TextInput';
 import { Button } from '../shared/Button';
+import { ToolButton } from '../shared/ToolButton';
 import { IconButton } from '../shared/IconButton';
 import { Tooltip } from '../shared/Tooltip';
 import { Section } from '../shared/Panel';
@@ -86,8 +90,6 @@ function storedSavedPositionsOpen(): boolean | null {
 
 /** Stacks a NumberInput's label above its field. */
 const STACKED_FIELD = '[&>label]:flex-col [&>label]:items-stretch [&>label]:gap-1';
-/** Two-up wrapping button group: each button takes half a row, never below its text. */
-const HALF_ROW = 'basis-[40%]';
 /** Held Hold to Fire: solid amber over the caution tone. */
 const FIRE_HELD = '!bg-bb-warning !text-bb-on-warning !shadow-none animate-pulse motion-reduce:animate-none';
 
@@ -202,6 +204,8 @@ export function MovePanel(): React.ReactElement {
   const manualFireSupported = capabilities?.can_manual_fire === true;
   const machineZeroReady = supportsAbsolutePositioning && readyIdle && machineCoordinatesValid;
   const machineZeroNeedsHome = supportsAbsolutePositioning && readyIdle && !machineCoordinatesValid;
+  const showHomingNote = connected && supportsAbsolutePositioning && homeSupported
+    && !machineCoordinatesValid && machineStatus?.run_state !== 'home' && !activeProfile?.rotary_enabled;
   const jogging = machineStatus?.run_state === 'jog';
   const hasSelection = !!project && selectedObjectIds.length > 0;
   const hasProject = !!project;
@@ -676,7 +680,7 @@ export function MovePanel(): React.ReactElement {
   const stepOptions = [
     ...stepSizes.map((size) => ({ value: String(size), label: String(size) })),
     ...(continuousJogSupported ? [{
-      value: 'continuous', label: '∞', ariaLabel: t('panels.move.continuous_jog'),
+      value: 'continuous', label: '∞', ariaLabel: t('panels.move.continuous_jog'), hint: t('panels.move.hold_to_jog'),
     }] : []),
   ];
   const selectStep = (size: string) => {
@@ -766,14 +770,13 @@ export function MovePanel(): React.ReactElement {
             />
             <span className="truncate">{stateWord}</span>
           </span>
-          <Button
+          <ToolButton
             tone="quiet"
-            icon={<RefreshCw size={14} />}
+            label={t('panels.move.get_position')}
+            icon={<RefreshCw size={16} aria-hidden />}
             onClick={() => void refreshStatus()}
             disabled={!connected || !supportsAbsolutePositioning}
-          >
-            {t('panels.move.get_position')}
-          </Button>
+          />
         </div>
         <div
           role="group"
@@ -789,9 +792,7 @@ export function MovePanel(): React.ReactElement {
             ]}
           />
         </div>
-        {connected && supportsAbsolutePositioning && homeSupported
-          && !machineCoordinatesValid && machineStatus?.run_state !== 'home'
-          && activeProfile?.rotary_enabled !== true && (
+        {showHomingNote && (
           <p className="m-0 text-hint text-bb-text-muted" role="status">
             {t('panels.move.position_not_homed')}
           </p>
@@ -824,10 +825,9 @@ export function MovePanel(): React.ReactElement {
       <Section
         title={t('panels.move.jog')}
         bottomSection="jog"
-        hint={continuousJogSupported ? t('panels.move.hold_to_jog') : undefined}
         className={wide ? undefined : 'shadow-[inset_0_1px_0_rgb(var(--bb-border))]'}
       >
-        <div className="flex flex-wrap items-center gap-3.5">
+        <div className="flex flex-wrap items-center justify-center gap-3.5">
           <JogDial
             disabled={!jogSupported || !jogControlsReady || finiteJogPending}
             labels={jogLabels}
@@ -958,49 +958,37 @@ export function MovePanel(): React.ReactElement {
             {t('panels.move.use_current')}
           </Button>
         </div>
-        {machineZeroNeedsHome && (
+        {machineZeroNeedsHome && !showHomingNote && (
           <p className="m-0 text-hint text-bb-text-muted">{t('errors.machine_zero_requires_home')}</p>
         )}
       </Section>
 
       <Section title={t('panels.move.origin_finish')} bottomSection="origin">
-        <div className="flex flex-wrap gap-1.5">
-          <Button
-            fill
-            className={HALF_ROW}
-            icon={<Crosshair size={14} />}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <ToolButton
+            label={t('panels.move.set_user_origin')}
+            icon={<Crosshair size={16} aria-hidden />}
             disabled={!supportsAbsolutePositioning || !readyIdle || !hasProject}
             onClick={() => void setWorkOrigin()}
-          >
-            {t('panels.move.set_user_origin')}
-          </Button>
-          <Button
-            fill
-            className={HALF_ROW}
-            icon={<RotateCcw size={14} />}
+          />
+          <ToolButton
+            label={t('panels.move.clear_user_origin')}
+            icon={<RotateCcw size={16} aria-hidden />}
             disabled={!supportsAbsolutePositioning || !hasProject || !project?.user_origin}
             onClick={() => void resetWorkOrigin()}
-          >
-            {t('panels.move.clear_user_origin')}
-          </Button>
-          <Button
-            fill
-            className={HALF_ROW}
-            icon={<Navigation size={14} />}
+          />
+          <ToolButton
+            label={t('panels.move.go_to_user_origin')}
+            icon={<Navigation size={16} aria-hidden />}
             disabled={!supportsAbsolutePositioning || !readyIdle || !project?.user_origin}
             onClick={() => void handleGoOrigin()}
-          >
-            {t('panels.move.go_to_user_origin')}
-          </Button>
-          <Button
-            fill
-            className={HALF_ROW}
-            icon={<MapPin size={14} />}
+          />
+          <ToolButton
+            label={t('panels.move.set_finish_position')}
+            icon={<Flag size={16} aria-hidden />}
             disabled={!supportsAbsolutePositioning || !workPosition || !hasProject}
             onClick={() => void handleSetFinish()}
-          >
-            {t('panels.move.set_finish_position')}
-          </Button>
+          />
         </div>
         {/* Tall layout: Laser to Selection belongs to this section. Wide: its own group. */}
         {!wide && (
@@ -1026,26 +1014,26 @@ export function MovePanel(): React.ReactElement {
             {t('panels.move.saved_positions')} ({savedPositionList.length})
           </button>
           <span className="flex-1" />
-          <Button
+          <ToolButton
             tone="quiet"
+            label={t('panels.move.save_current')}
+            icon={<Save size={16} aria-hidden />}
             disabled={!supportsAbsolutePositioning || !workPosition}
             onClick={() => {
               setSaveModalOpen(true);
               setSavedOpen(true);
             }}
-          >
-            {t('panels.move.save_current')}
-          </Button>
-          <Button
+          />
+          {savedPositionList.length > 0 && <ToolButton
             tone="quiet"
+            label={t('panels.move.manage')}
+            hint={t('panels.move.manage_positions')}
+            icon={<Settings size={16} aria-hidden />}
             onClick={() => {
               setManageOpen(true);
               setSavedOpen(true);
             }}
-            disabled={savedPositionList.length === 0}
-          >
-            {t('panels.move.manage')}
-          </Button>
+          />}
         </div>
         {savedOpen && (
           <>

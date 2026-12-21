@@ -6,7 +6,7 @@
  */
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MovePanel } from '../MovePanel';
 import { STATE_TONE_DOT_CLASS } from '../stateColors';
 import { useMachineStore } from '../../../stores/machineStore';
@@ -211,28 +211,42 @@ describe('Move panel parity: connected and idle', () => {
     expect(button('Unlock').disabled).toBe(true);
   });
 
-  it('2.2 readout, not-homed note, telemetry line and the DEV preview toggle', async () => {
+  it('2.2 idle readout, one homing note and the DEV preview toggle', async () => {
     await renderMove(connectedIdle);
     const readout = screen.getByLabelText('Current: X 12, Y 34 mm');
     expect(within(readout).getByText('12.00')).toBeInTheDocument();
     expect(within(readout).getByText('34.00')).toBeInTheDocument();
     expect(within(readout).queryByText('Z')).toBeNull();
     expect(screen.getByText(/Position not homed/).getAttribute('role')).toBe('status');
-    const telemetry = screen.getByTestId('move-status-telemetry');
-    for (const label of ['Feed:', 'Laser S:', 'Overrides:']) {
-      expect(within(telemetry).getByText(label, { exact: false })).toBeInTheDocument();
-    }
+    expect(screen.queryByTestId('move-status-telemetry')).toBeNull();
     expect(screen.getByRole('checkbox', { name: /Preview connected UI/ })).toBeInTheDocument();
   });
 
   it('2.2b telemetry line can wrap between pairs at panel width, values never break', async () => {
-    await renderMove(connectedIdle);
+    await renderMove(() => {
+      connectedIdle();
+      useMachineStore.setState({ sessionState: 'running', machineStatus: makeMachineStatus({
+        run_state: 'run', feed_rate: 1200, spindle_speed: 400, feed_override: 90,
+      }) });
+    });
     const telemetry = screen.getByTestId('move-status-telemetry');
+    expect(telemetry).toHaveTextContent('90%');
     expect(telemetry.className).toContain('flex-wrap');
     expect(telemetry.className).not.toContain('whitespace-nowrap');
     const values = telemetry.querySelectorAll('b');
     expect(values.length).toBe(3);
     for (const value of values) expect(value.className).toContain('whitespace-nowrap');
+  });
+
+  it('keeps changed overrides and nonzero laser readings visible while idle', async () => {
+    await renderMove(() => {
+      connectedIdle();
+      useMachineStore.setState({ machineStatus: makeMachineStatus({ rapid_override: 50 }) });
+    });
+    expect(screen.getByTestId('move-status-telemetry')).toHaveTextContent('50%');
+    act(() => useMachineStore.setState({ machineStatus: makeMachineStatus({ spindle_speed: 400 }) }));
+    expect(screen.getByTestId('move-status-telemetry')).toHaveTextContent('Laser S: 400');
+    expect(screen.getByTestId('move-status-telemetry')).not.toHaveTextContent('Overrides:');
   });
 
   it('2.3 feed rate input', async () => {
@@ -251,7 +265,7 @@ describe('Move panel parity: connected and idle', () => {
     expect((screen.getByTestId('goto-button') as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByTestId('goto-machine-zero-button') as HTMLButtonElement).disabled).toBe(true);
     expect(button('Use Current').disabled).toBe(false);
-    expect(screen.getByText('Home the machine first to return to homed XY.')).toBeInTheDocument();
+    expect(screen.queryByText('Home the machine first to return to homed XY.')).toBeNull();
   });
 
   it('2.4 Return to Homed XY explains itself by tooltip when enabled', async () => {
@@ -275,9 +289,9 @@ describe('Move panel parity: connected and idle', () => {
     for (const size of ['0.1', '1', '10', '100']) {
       expect(within(steps).getByRole('radio', { name: size })).toBeInTheDocument();
     }
-    const hint = screen.getByText('Select ∞ and hold an arrow to jog continuously.');
-    // Written through Section's hint, in the Jog heading row.
-    expect(screen.getByRole('heading', { name: 'Jog' }).parentElement).toContainElement(hint);
+    expect(screen.queryByText(/Select ∞/)).toBeNull();
+    fireEvent.focus(within(steps).getByRole('radio', { name: 'Continuous jog' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Select ∞ and hold an arrow to jog continuously.');
     expect(screen.queryByTestId('auxiliary-axis-jog-positive')).toBeNull();
     expect(screen.queryByTestId('stop-jog-button')).toBeNull();
   });
@@ -372,7 +386,7 @@ describe('Move panel parity: machine variants', () => {
     expect(screen.queryByText('No saved positions')).toBeNull();
     fireEvent.click(savedToggle());
     expect(screen.getByText('No saved positions')).toBeInTheDocument();
-    expect(button('Manage').disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Manage' })).toBeNull();
     expect(button('+ Save Current').disabled).toBe(true);
     expect((screen.getByTestId('goto-button') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Open a project to use selection, origin, and finish controls.')).toBeInTheDocument();

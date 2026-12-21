@@ -59,7 +59,9 @@ afterEach(() => {
 describe('first-use driver check', () => {
   it('centers the compact driver check and opens the offer without recording', () => {
     useMachineStore.setState({ firstUseRuntime: { ...runtime, product_tier: 'supported' } });
-    render(<FirstUsePanel />);
+    const view = render(<FirstUsePanel />);
+    expect(screen.queryByRole('button', { name: 'Optional driver check' })).toBeNull();
+    view.rerender(<FirstUsePanel diagnostics />);
     const check = screen.getByRole('button', { name: 'Optional driver check' });
     expect(check.classList.contains('mx-auto')).toBe(true);
     expect(check.classList.contains('w-fit')).toBe(true);
@@ -69,12 +71,13 @@ describe('first-use driver check', () => {
   });
 
   it('records only one opted-in normal job, discards drafts and requires new consent for a retry', async () => {
-    render(<FirstUsePanel />);
+    const view = render(<FirstUsePanel diagnostics />);
     const job = vi
       .spyOn(machineService, 'startJob')
       .mockResolvedValue(makeJobProgress({ state: 'running', sent_lines: 4 }));
     vi.spyOn(useProjectStore.getState(), 'advanceAutoVariableText').mockResolvedValue(false);
     click(/Record next job/);
+    view.rerender(<FirstUsePanel />);
     expect(job).not.toHaveBeenCalled();
     act(() =>
       useMachineStore.setState({

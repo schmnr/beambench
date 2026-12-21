@@ -265,9 +265,9 @@ describe('Laser panel parity: connected and idle', () => {
     const mode = screen.getByRole('combobox', { name: 'Laser connection' });
     expect(mode).toBeDisabled();
     expect(mode).toHaveTextContent('This computer');
-    expect(
-      screen.getByText('Disconnect the laser from this computer before choosing a remote host.'),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Disconnect the laser from this computer/)).toBeNull();
+    fireEvent.focus(screen.getByRole('group', { name: 'Laser connection' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Disconnect the laser from this computer before choosing a remote host.');
   });
 
   it('3.2 connection state row with the detailed label', async () => {
@@ -334,7 +334,7 @@ describe('Laser panel parity: connected and idle', () => {
   it('3.10 machine profile, Manage Machine Profiles, Start From status and Job Origin', async () => {
     await renderLaser(connectedIdle);
     expect(screen.getByRole('combobox', { name: 'Machine profile' })).toBeDisabled();
-    expect(screen.getByTestId('devices-button')).toHaveTextContent('Manage Machine Profiles...');
+    expect(screen.getByTestId('devices-button')).toHaveAccessibleName('Manage Machine Profiles...');
     const status = screen.getByTestId('start-from-status');
     expect(status).toHaveAttribute('role', 'status');
     expect(within(status).getByText(/Saved at X 10.0, Y 20.0 mm/)).toBeInTheDocument();
@@ -797,7 +797,7 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
     expect(screen.getByTestId('devices-button').className).toContain('bg-transparent');
   });
 
-  it('placement: Job Origin is disabled with the ignored hint in Absolute Coords', async () => {
+  it('placement: Absolute Coords keeps one explanation and hides the unused picker', async () => {
     const setJobOrigin = vi.fn().mockResolvedValue(undefined);
     await renderLaser(() => {
       connectedIdle();
@@ -806,9 +806,8 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
         setJobOrigin,
       });
     });
-    expect(screen.getByText('Job Origin is ignored in Absolute Coords')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Bottom right' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('radio', { name: 'Bottom right' }));
+    expect(screen.getByTestId('start-from-status')).toHaveTextContent('Job Origin has no effect.');
+    expect(screen.queryByRole('radiogroup', { name: 'Job Origin' })).toBeNull();
     expect(setJobOrigin).not.toHaveBeenCalled();
   });
 

@@ -273,7 +273,7 @@ describe('MovePanel', () => {
     await waitFor(() => {
       expect(machineService.getSavedPositions).toHaveBeenCalled();
     });
-    expect(screen.getByText('Home the machine first to return to homed XY.')).toBeDefined();
+    expect(screen.getByText(/Position not homed/)).toBeDefined();
     expect((screen.getByTestId('goto-machine-zero-button') as HTMLButtonElement).disabled).toBe(
       true,
     );
@@ -971,9 +971,9 @@ describe('Move panel: go to, saved positions and fire', () => {
     expect(toggle.textContent).toContain('(0)');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('No saved positions')).toBeNull();
-    // Save Current and Manage stay outside the fold.
+    // Offer Save immediately. There is nothing to manage yet.
     expect(screen.getByRole('button', { name: '+ Save Current' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Manage' })).toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('No saved positions')).toBeInTheDocument();

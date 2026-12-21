@@ -8,6 +8,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Square,
@@ -19,6 +20,7 @@ import { SegmentedControl } from '../shared/SegmentedControl';
 import { Select } from '../shared/Select';
 import { Toggle } from '../shared/Toggle';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
+import { ToolButton } from '../shared/ToolButton';
 import { Tooltip } from '../shared/Tooltip';
 import { JobOriginPicker } from './JobOriginPicker';
 import { MachineStateBanner, MACHINE_STATE_BANNER_TONE_CLASS } from './MachineStateBanner';
@@ -97,8 +99,8 @@ const FRAME_MODE_RECTANGULAR: FrameMode = 'rectangular';
 const FRAME_MODE_RUBBER_BAND: FrameMode = 'rubber_band';
 const FRAME_MODE_CONTOUR: FrameMode = 'contour';
 
-/** Placement selects: up to the mockup's 156px, narrower when the label needs the room. */
-const PLACEMENT_SELECT_CLASS = 'min-w-0 max-w-[156px] flex-1 overflow-hidden';
+/** Align both placement selects, allowing room for the profile settings button. */
+const PLACEMENT_SELECT_CLASS = 'min-w-0 max-w-[180px] flex-1 overflow-hidden';
 
 const START_FROM_STATUS_KEYS: Record<StartFromMode, string> = {
   absolute_coords: 'panels.machine.laser.start_from_status.absolute_coords',
@@ -974,6 +976,7 @@ function LocalLaserPanel() {
               {frameModeControl(!canFrame)}
             </div>
             <NumberInput
+              wrapLabel
               label={labelWithUnit(t('panels.machine.laser.frame_speed'), speedUnitLabel(displayUnit, speedTimeUnit))}
               value={speedInputValue(frameSpeed, displayUnit, speedTimeUnit)}
               onChange={(value) => setFrameSpeed(displaySpeedToMmMin(value, displayUnit, speedTimeUnit))}
@@ -981,7 +984,7 @@ function LocalLaserPanel() {
               max={speedInputValue(10000, displayUnit, speedTimeUnit)}
               step={speedStepForUnit(displayUnit, speedTimeUnit)}
               disabled={!canConfigureFrame || frameConfirm}
-              inputWidthClassName="w-[124px]"
+              inputWidthClassName="w-24"
             />
             {frameSelectionToggle(!canConfigureFrame || frameConfirm)}
             <Tooltip label={t('panels.machine.laser.laser_on_frame_warning')}>
@@ -1382,25 +1385,35 @@ function LocalLaserPanel() {
           galvo={isGalvo}
           title={isGalvo ? t('dialog.device_settings.tab_machine') : t('panels.machine.laser.section_placement')}
         >
-        <Tooltip label={isConnected ? t('panels.machine.laser.profile_select_connected_title') : ''}>
-          <div className="flex flex-col [&_button:disabled]:pointer-events-none" data-testid="devices-row"
-            role="group" aria-label={t('panels.machine.laser.profile_select')} tabIndex={isConnected ? 0 : undefined}>
-            <Select
-              label={t('panels.machine.laser.profile_select')}
-              testId="profile-select"
-              value={activeProfileId ?? ''}
-              options={[
-                { value: '', label: t('panels.machine.laser.no_machine') },
-                ...profiles.map((profile) => ({ value: profile.id, label: profile.name })),
-              ]}
-              disabled={profiles.length === 0 || isConnected || loading}
-              onChange={(value) => {
-                void setActiveProfile(value === '' ? null : value);
-              }}
-              selectClassName={PLACEMENT_SELECT_CLASS}
-            />
-          </div>
-        </Tooltip>
+        <div className="flex items-center gap-1.5">
+          <Tooltip label={isConnected ? t('panels.machine.laser.profile_select_connected_title') : ''}>
+            <div className="flex min-w-0 flex-1 flex-col [&_button:disabled]:pointer-events-none" data-testid="devices-row"
+              role="group" aria-label={t('panels.machine.laser.profile_select')} tabIndex={isConnected ? 0 : undefined}>
+              <Select
+                label={t('panels.machine.laser.profile_select')}
+                wrapLabel
+                testId="profile-select"
+                value={activeProfileId ?? ''}
+                options={[
+                  { value: '', label: t('panels.machine.laser.no_machine') },
+                  ...profiles.map((profile) => ({ value: profile.id, label: profile.name })),
+                ]}
+                disabled={profiles.length === 0 || isConnected || loading}
+                onChange={(value) => {
+                  void setActiveProfile(value === '' ? null : value);
+                }}
+                selectClassName="min-w-0 max-w-[146px] flex-1 overflow-hidden"
+              />
+            </div>
+          </Tooltip>
+          <ToolButton
+            data-testid="devices-button"
+            tone="quiet"
+            label={t('panels.machine.laser.manage_machine_profiles')}
+            icon={<Settings size={16} aria-hidden />}
+            onClick={() => setShowDevicesDialog(true)}
+          />
+        </div>
 
         {galvoTall && connectionStatus}
 
@@ -1408,6 +1421,7 @@ function LocalLaserPanel() {
             shows there when the project is set to something else and needs fixing. */}
         {(!isGalvo || !isAbsoluteStart) && <>
         <Select
+          wrapLabel
           label={t('panels.machine.laser.start_from_label')}
           value={startFrom}
           options={START_FROM_OPTIONS.map((opt) => ({ value: opt.value, label: t(opt.labelKey) }))}
@@ -1426,10 +1440,22 @@ function LocalLaserPanel() {
               {t('panels.machine.laser.start_from_rotary_note')}
             </div>
           )}
-          <div>{t(START_FROM_STATUS_KEYS[startFrom])}</div>
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              {!isGalvo && <div className="mb-1 font-medium text-bb-text">{t('panels.machine.laser.job_origin')}</div>}
+              <p className="m-0 text-bb-text-soft">{t(START_FROM_STATUS_KEYS[startFrom])}</p>
+            </div>
+            {!isGalvo && !isAbsoluteStart && (
+              <JobOriginPicker
+                value={jobOrigin}
+                onChange={(anchor) => void setJobOrigin(anchor)}
+                labels={{ group: t('panels.machine.laser.job_origin'), anchors: anchorLabels }}
+              />
+            )}
+          </div>
           {startFrom === 'user_origin' && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`min-w-0 flex-1 ${project?.user_origin ? 'text-bb-success-fg' : 'text-bb-warning-fg'}`}>
+              <span className={`min-w-0 flex-auto ${project?.user_origin ? 'text-bb-success-fg' : 'text-bb-warning-fg'}`}>
                 {project?.user_origin
                   ? t('panels.machine.laser.user_origin_saved', {
                       x: project.user_origin[0].toFixed(1),
@@ -1459,35 +1485,6 @@ function LocalLaserPanel() {
           )}
         </div>
         </>}
-
-        {/* 11. Job Origin: unused in Absolute Coordinates, which a galvo always uses */}
-        {!isGalvo && (
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-bb-text-muted">{t('panels.machine.laser.job_origin')}</div>
-              {isAbsoluteStart && (
-                <p className="m-0 mt-0.5 text-hint text-bb-text-dim">
-                  {t('panels.machine.laser.job_origin_ignored_title')}
-                </p>
-              )}
-            </div>
-            <JobOriginPicker
-              value={jobOrigin}
-              onChange={(anchor) => void setJobOrigin(anchor)}
-              disabled={isAbsoluteStart}
-              labels={{ group: t('panels.machine.laser.job_origin'), anchors: anchorLabels }}
-            />
-          </div>
-        )}
-
-        <Button
-          data-testid="devices-button"
-          tone="quiet"
-          className={isGalvo ? undefined : '-ml-2.5 self-start'}
-          onClick={() => setShowDevicesDialog(true)}
-        >
-          {t('panels.machine.laser.manage_machine_profiles')}
-        </Button>
         </SectionCard>
       </section>
   );
@@ -1527,9 +1524,7 @@ function LocalLaserPanel() {
 
 
 export function LaserPanel() {
-  const { t } = useTranslation();
   const enabled = useRemoteHostStore((s) => s.enabled);
-  const localSession = useMachineStore((s) => s.sessionState);
   const { orientation } = usePanelHost();
   const isGalvo = useActiveMachineIsGalvo();
   // Line up with the panel below: tall sections are inset 14px (a galvo's cards 12px);
@@ -1538,7 +1533,6 @@ export function LaserPanel() {
   return <div className="flex min-w-0 flex-col gap-3">
     <div className={`flex flex-col gap-1 pt-2.5 ${inset}`} data-testid="laser-connection-block">
       <LaserConnectionMode />
-      {!enabled && localSession !== 'disconnected' && <p className="text-hint text-bb-text-muted">{t('remote_host.disconnect_local')}</p>}
     </div>
     {enabled ? <div className={`pb-3 ${inset}`}><RemoteHostPanel /></div> : <LocalLaserPanel />}
   </div>;

@@ -658,7 +658,7 @@ describe('LaserPanel', () => {
     expect(screen.getByTestId('profile-select')).toBeDefined();
 
     const devicesBtn = screen.getByTestId('devices-button');
-    expect(devicesBtn.textContent).toBe('Manage Machine Profiles...');
+    expect(devicesBtn.getAttribute('aria-label')).toBe('Manage Machine Profiles...');
 
     fireEvent.click(devicesBtn);
     expect(screen.getByTestId('devices-dialog')).toBeDefined();
@@ -1317,7 +1317,7 @@ describe('LaserPanel', () => {
     expect(useUiStore.getState().showLastPosition).toBe(false);
   });
 
-  it('disables Job Origin in Absolute Coords without mutating the saved anchor', () => {
+  it('hides the Job Origin picker in Absolute Coords without mutating the saved anchor', () => {
     useMachineStore.setState({
       sessionState: 'ready',
       machineStatus: makeMachineStatus({ run_state: 'idle' }),
@@ -1335,12 +1335,8 @@ describe('LaserPanel', () => {
 
     render(<LaserPanel />);
 
-    const centerAnchor = screen.getByRole('radio', { name: 'Center' }) as HTMLButtonElement;
-    const bottomRightAnchor = screen.getByRole('radio', { name: 'Bottom right' }) as HTMLButtonElement;
-    expect(centerAnchor.disabled).toBe(true);
-    expect(bottomRightAnchor.disabled).toBe(true);
-
-    fireEvent.click(bottomRightAnchor);
+    expect(screen.queryByRole('radiogroup', { name: 'Job Origin' })).toBeNull();
+    expect(screen.getByTestId('start-from-status').textContent).toContain('Job Origin has no effect.');
     expect(useProjectStore.getState().project?.job_origin).toBe('center');
   });
 
@@ -1361,7 +1357,7 @@ describe('LaserPanel', () => {
 
     const { rerender } = render(<LaserPanel />);
     expect(
-      screen.getByText('Job Origin is ignored. Artwork runs at its workspace coordinates.'),
+      screen.getByText('Artwork runs where you placed it on the bed. Job Origin has no effect.'),
     ).toBeDefined();
 
     act(() => {
@@ -1369,7 +1365,7 @@ describe('LaserPanel', () => {
     });
     rerender(<LaserPanel />);
     expect(
-      screen.getByText('Job Origin anchors output relative to the current head position.'),
+      screen.getByText('Choose the point on your artwork that lines up with the current laser head position.'),
     ).toBeDefined();
 
     act(() => {
@@ -1377,7 +1373,7 @@ describe('LaserPanel', () => {
     });
     rerender(<LaserPanel />);
     expect(
-      screen.getByText('Job Origin anchors output relative to the stored user origin.'),
+      screen.getByText('Choose the point on your artwork that lines up with your saved User Origin.'),
     ).toBeDefined();
   });
 
