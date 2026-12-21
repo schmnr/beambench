@@ -228,3 +228,22 @@ the camera image. Use additional marks at the same height to check placement.
 
 Calibration affects the camera overlay only. It does not change machine steps,
 homing, job coordinates, or laser motion.
+
+## Inspecting G3 autofocus images
+
+For a local diagnostic run, launch Beam Bench with the environment variable
+`BEAMBENCH_FOCUS_IMAGES=1`. This saves the original camera frames used by
+paired autofocus, including pairs rejected by the detector. Image recording
+is off by default. Use `BEAMBENCH_FOCUS_TRACE=1` alone for measurements
+without pictures.
+
+Look in `focus-traces` under the Beam Bench data directory. Each run has a
+JSON file and a matching image folder. For example, pair 1 uses
+`0001-red-only.png` and `0001-both.png`. The trace records the lift counter,
+any reuse of the first frame, and any intermediate pairs skipped when storage
+cannot keep up. The recorder keeps the final pair for writing after motion
+ends.
+
+Images may show the entire work area and consume considerable disk space.
+They stay on this computer. Remove the diagnostic files when finished and
+restart without the variable to stop recording.

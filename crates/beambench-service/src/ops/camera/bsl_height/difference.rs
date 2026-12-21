@@ -91,6 +91,8 @@ pub(crate) fn observe(table: &str, off: &RgbImage, on: &RgbImage) -> Result<Read
     }
     let points = parse_points(table)?;
     let window = Window::from_track(&points)?;
+    let off = Frame::new(window, off);
+    let on = Frame::new(window, on);
     let red = red_center(window, off)?;
     let [lo, hi] = inspect_points(&points, None)?.image_row_range_px;
     let bright = blue_center(window, off, on, &points, Mask::Bright)?;
@@ -98,14 +100,14 @@ pub(crate) fn observe(table: &str, off: &RgbImage, on: &RgbImage) -> Result<Read
         // At the ends, don't let a bright reflection hide a second, dimmer
         // switched spot. The two masks may see different parts of one core.
         if (!(lo..=hi).contains(&red.1) || !(lo..=hi).contains(&y))
-            && blue_center(window, off, on, &points, Mask::Blue(bright))?.is_some()
+            && blue_center(window, off, on, &points, Mask::Diffuse(bright))?.is_some()
         {
             return Err(AMBIGUOUS.into());
         }
         (x, y)
     } else {
         // A diffuse spot can guide recovery, never supply a precision height.
-        blue_center(window, off, on, &points, Mask::Blue(None))?
+        blue_center(window, off, on, &points, Mask::Diffuse(None))?
             .filter(|(_, y)| !(lo..=hi).contains(y))
             .ok_or(NO_BLUE)?
     };
@@ -153,49 +155,81 @@ pub(crate) fn observe(table: &str, off: &RgbImage, on: &RgbImage) -> Result<Read
     }))
 }
 
-fn red_center(window: Window, off: &RgbImage) -> Result<(f64, f64), String> {
-    let mut result = None;
-    let mut red_pixels = 0;
-    window.visit(
-        |x, y| {
-            let [r, g, b] = off.get_pixel(x, y).0;
-            // A saturated white core can join two red lobes.
-            (r > 80 && r.saturating_sub(g) > 45 && r >= b) || r.min(g).min(b) > 240
-        },
-        |group| {
-            let mut colored = 0;
-            let (mut bright, mut edge, mut core) = (0, 0, 0);
-            for &(x, y) in group.pixels {
-                let [r, g, b] = off.get_pixel(x, y).0;
-                if r.min(g).min(b) > 240 {
-                    continue;
-                }
-                red_pixels += 1;
-                colored += 1;
-                if r.saturating_sub(b) > 45 {
-                    edge += 1;
-                    if r > 160 {
-                        bright += 1;
-                    }
-                }
-                if r > 160 {
-                    core += 1;
-                }
+/// Value (brightest channel) preserves a saturated pilot of any hue, as
+/// well as neutral white. Estimate each exposure's background separately.
+#[derive(Clone, Copy)]
+struct Frame<'a> {
+    image: &'a RgbImage,
+    background: u8,
+}
+
+fn value([r, g, b]: [u8; 3]) -> u8 {
+    r.max(g).max(b)
+}
+
+impl<'a> Frame<'a> {
+    fn new(window: Window, image: &'a RgbImage) -> Self {
+        let mut levels = Vec::new();
+        for y in (window.top..=window.bottom).step_by(8) {
+            for x in (window.left..=window.right).step_by(8) {
+                levels.push(value(image.get_pixel(x, y).0));
             }
-            // Some coatings clip the red center to magenta. In that case
-            // require a single compact red fringe with a bright core.
-            if bright < 12 && !(edge >= 12 && core >= 5 && group.span() <= 20) {
+        }
+        let mid = levels.len() / 2;
+        let background = *levels.select_nth_unstable(mid).1;
+        Self { image, background }
+    }
+
+    fn strength(self, x: u32, y: u32) -> u8 {
+        value(self.image.get_pixel(x, y).0).saturating_sub(self.background)
+    }
+
+    fn switched(self, off: Self, x: u32, y: u32) -> bool {
+        let before = off.strength(x, y);
+        let after = self.strength(x, y);
+        let a = self.image.get_pixel(x, y).0;
+        let b = off.image.get_pixel(x, y).0;
+        // A darker background alone must never make an unchanged glint
+        // look switched. Require an increase in the original pixels too.
+        if after.saturating_sub(before) > 80 && value(a).saturating_sub(value(b)) > 80 {
+            return true;
+        }
+        // Saturated overlap: the first pilot may already fill one channel.
+        // Require added light overall, not just a change in hue.
+        let sum = |rgb: [u8; 3]| rgb.into_iter().map(i16::from).sum::<i16>();
+        before > 160
+            && after >= before.saturating_sub(10)
+            && value(a) >= value(b).saturating_sub(10)
+            && sum(a) - sum(b) > 80
+            && a.into_iter().zip(b).any(|(u, v)| u.saturating_sub(v) > 80)
+    }
+}
+
+fn red_center(window: Window, off: Frame<'_>) -> Result<(f64, f64), String> {
+    let mut result = None;
+    let mut lit = 0;
+    window.visit(
+        |x, y| off.strength(x, y) > 80,
+        |group| {
+            let n = group.pixels.len();
+            lit += n;
+            let core = group
+                .pixels
+                .iter()
+                .filter(|&&(x, y)| off.strength(x, y) > 160)
+                .count();
+            if n < 12 || core < 5 || (core < 12 && group.span() > 20) {
                 return Ok(());
             }
-            if result.is_some() || group.clipped || group.span() > 48 {
+            if result.is_some() || group.clipped || group.span() > 48 || !group.compact() {
                 return Err("The camera cannot isolate the red focus spot.".into());
             }
-            result = Some((group.center(), bright >= 12, colored));
+            result = Some((group.center(), core, n));
             Ok(())
         },
     )?;
     result
-        .filter(|(_, bright, count)| *bright || *count == red_pixels)
+        .filter(|(_, core, count)| *core >= 12 || *count == lit)
         .map(|(center, ..)| center)
         .ok_or_else(|| {
             "The red focus spot is unclear. Check that it falls on the workpiece.".into()
@@ -205,48 +239,45 @@ fn red_center(window: Window, off: &RgbImage) -> Result<(f64, f64), String> {
 #[derive(Clone, Copy)]
 enum Mask {
     Bright,
-    /// Lower threshold. An existing bright core can have a broad blue halo.
-    Blue(Option<(f64, f64)>),
+    /// Lower threshold. An existing bright core can have a broad halo.
+    Diffuse(Option<(f64, f64)>),
 }
 
 fn blue_center(
     window: Window,
-    off: &RgbImage,
-    on: &RgbImage,
+    off: Frame<'_>,
+    on: Frame<'_>,
     points: &[[f64; 3]],
     mask: Mask,
 ) -> Result<Option<(f64, f64)>, String> {
-    let dim = matches!(mask, Mask::Blue(_));
+    let dim = matches!(mask, Mask::Diffuse(_));
     let [lo, hi] = inspect_points(points, None)?.image_row_range_px;
     let mut result = None;
+    let threshold = if dim { 120 } else { 200 };
     window.visit(
-        |x, y| {
-            let [r, g, b] = on.get_pixel(x, y).0;
-            if dim {
-                // Short exposures can leave only a diffuse blue spot at
-                // the ends. Never mix this mask into a bright centroid.
-                b > 120 && b.saturating_sub(r.max(g)) > 55
-            } else {
-                b > 200 && b >= r
-            }
-        },
+        |x, y| on.strength(x, y) > threshold,
         |group| {
             let n = group.pixels.len();
             let mut switched = 0;
-            let mut blue = 0;
+            let mut distinct = 0;
+            let mut min = u8::MAX;
+            let mut max = 0;
             let (mut sx, mut sy, mut weight) = (0u64, 0u64, 0u64);
             for &(x, y) in group.pixels {
-                let [r, g, b] = on.get_pixel(x, y).0;
-                if b.saturating_sub(off.get_pixel(x, y).0[2]) > 80 {
+                let strength = on.strength(x, y);
+                min = min.min(strength);
+                max = max.max(strength);
+                if on.switched(off, x, y) {
                     switched += 1;
-                    if b.saturating_sub(r.max(g)) > 30 {
-                        blue += 1;
+                    let [r, g, b] = on.image.get_pixel(x, y).0;
+                    if r.max(g).max(b) - r.min(g).min(b) > 30 {
+                        distinct += 1;
                     }
                 }
-                // Different exposures: only the combined frame supplies position.
-                sx += u64::from(x) * u64::from(b);
-                sy += u64::from(y) * u64::from(b);
-                weight += u64::from(b);
+                // Locate the complete core in the combined frame only.
+                sx += u64::from(x) * u64::from(strength);
+                sy += u64::from(y) * u64::from(strength);
+                weight += u64::from(strength);
             }
             if switched * 2 < n || (dim && n < 64) {
                 return Ok(());
@@ -261,7 +292,7 @@ fn blue_center(
             if (reference.reference_x_px - x).abs() > 80. {
                 return Ok(());
             }
-            if let Mask::Blue(Some((cx, cy))) = mask
+            if let Mask::Diffuse(Some((cx, cy))) = mask
                 && !group.clipped
                 && group.span() <= 72
                 && (cx - x).hypot(cy - y) <= 8.
@@ -276,8 +307,12 @@ fn blue_center(
             if group.clipped || group.span() > 48 || !(24..=1800).contains(&n) {
                 return Err(NO_BLUE.into());
             }
-            if (dim || outside || broad || n < 150)
-                && (switched * 5 < n * 4 || blue * 4 < n || !group.compact())
+            // Reject thin streaks, flat pinprick glints and weak changes.
+            // A small core with little intensity variation can also be
+            // corroborated by chroma, regardless of the dominant channel.
+            if !group.compact()
+                || ((dim || outside || broad || n < 150) && switched * 5 < n * 4)
+                || (n < 80 && max - min < 12 && distinct * 4 < n)
             {
                 return Err(NO_BLUE.into());
             }
@@ -292,7 +327,7 @@ fn blue_center(
 mod tests {
     use super::*;
     #[test]
-    fn focus_absolute_blue_coating_needs_red_edge_and_core() {
+    fn weak_first_pilot_needs_a_bright_core_and_no_other_spots() {
         let table = "[HCALIB]\nPointCount=2\nPoint0=1000,800,0\nPoint1=1000,1000,200";
         let mut a = RgbImage::new(3264, 2448);
         let mut b = a.clone();
@@ -432,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn focus_pair_small_spot_needs_localized_blue_and_a_strong_change() {
+    fn focus_pair_small_spot_rejects_flat_glints_and_weak_changes() {
         let mut off = RgbImage::new(3264, 2448);
         paint(&mut off, 1310, 1170, 6, 6, [220, 0, 0]);
         for (x, w, h, rgb) in [
@@ -511,5 +546,51 @@ mod tests {
         ));
         paint(&mut on, 1300, 1480, 9, 9, [0, 10, 155]);
         assert_eq!(observe(OFFSET, &off, &on).unwrap_err(), AMBIGUOUS);
+    }
+    #[test]
+    fn neutral_pilots_and_saturated_cores_work_across_background_changes() {
+        for rgb in [[255; 3], [238, 110, 255], [0, 255, 0]] {
+            let mut off = RgbImage::from_pixel(3264, 2448, image::Rgb([38; 3]));
+            paint(&mut off, 1230, 1210, 12, 12, rgb);
+            let mut on = RgbImage::from_pixel(3264, 2448, image::Rgb([5; 3]));
+            paint(&mut on, 1230, 1210, 12, 12, [225; 3]);
+            paint(&mut on, 1305, 1195, 11, 11, [255; 3]);
+            let spot = measure(OFFSET, &off, &on).unwrap();
+            assert_eq!((spot.image_x_px, spot.image_row_px), (1310., 1200.));
+            assert_eq!(spot.calibration.table_height_mm, 100.);
+            paint(&mut on, 1305, 1250, 11, 11, [255; 3]);
+            assert_eq!(measure(OFFSET, &off, &on).unwrap_err(), AMBIGUOUS);
+        }
+    }
+
+    #[test]
+    fn small_grayscale_core_with_falloff_and_neutral_coarse_spot() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1170, 1600, 12, 12, [255; 3]);
+        let mut on = off.clone();
+        paint(&mut on, 1307, 1197, 7, 7, [211; 3]);
+        paint(&mut on, 1308, 1198, 5, 5, [255; 3]);
+        assert_eq!(measure(OFFSET, &off, &on).unwrap().image_row_px, 1200.);
+        let mut on = off.clone();
+        paint(&mut on, 1290, 1520, 20, 20, [180; 3]);
+        let Reading::Outside(p) = observe(OFFSET, &off, &on).unwrap() else {
+            panic!()
+        };
+        assert_eq!(p.direction, 1.);
+    }
+
+    #[test]
+    fn rejects_multiple_red_candidates_and_constant_glare_when_background_darkens() {
+        let mut off = RgbImage::from_pixel(3264, 2448, image::Rgb([90; 3]));
+        paint(&mut off, 1300, 1200, 12, 12, [255; 3]);
+        let mut on = RgbImage::new(3264, 2448);
+        paint(&mut on, 1300, 1200, 12, 12, [255; 3]);
+        assert!(observe(OFFSET, &off, &on).is_err());
+        paint(&mut off, 1220, 1240, 12, 12, [255; 3]);
+        assert!(
+            observe(OFFSET, &off, &on)
+                .unwrap_err()
+                .contains("isolate the red")
+        );
     }
 }

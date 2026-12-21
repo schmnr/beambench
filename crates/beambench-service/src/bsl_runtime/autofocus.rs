@@ -489,6 +489,7 @@ fn single_controller(
 
 mod approach;
 mod capture;
+mod images;
 #[cfg(target_os = "macos")]
 mod mac_camera;
 use capture::{FocusCapture, PilotFrame};
@@ -744,6 +745,7 @@ impl<'a> Run<'a> {
         if start != a || a != b || self.pilot_outputs()? != initial {
             return Err("Machine changed during pilot capture.".into());
         }
+        trace.pair(off, &on, a[axis], reuse);
         let spot = bsl_height::difference::observe(table, off, &on)?;
         Ok((spot, on, a))
     }
@@ -827,17 +829,51 @@ const NOTHING_SAVED: &str = "No focus position is saved for this laser yet. Focu
 #[derive(Default)]
 struct FocusTrace {
     events: std::cell::RefCell<Vec<serde_json::Value>>,
+    images: std::cell::RefCell<Option<images::Recorder>>,
 }
 
 impl FocusTrace {
+    fn for_run() -> Self {
+        let trace = Self::default();
+        if std::env::var("BEAMBENCH_FOCUS_IMAGES").as_deref() == Ok("1")
+            && let Some(dir) = crate::persist::data_dir()
+        {
+            match images::Recorder::start(dir) {
+                Ok(writer) => *trace.images.borrow_mut() = Some(writer),
+                Err(err) => {
+                    eprintln!("Failed to start local focus images: {err}");
+                }
+            };
+        }
+        trace
+    }
+
+    fn pair(&self, red: &image::RgbImage, both: &image::RgbImage, counter: u32, reused: bool) {
+        if let Some(writer) = self.images.borrow_mut().as_mut() {
+            let (pair, skipped) = writer.capture(red, both);
+            if let Some(number) = skipped {
+                self.add(json!({"event":"images_skipped","pair":number}));
+            }
+            self.add(json!({"event":"images","pair":pair,"counter":counter,"reused_red":reused}));
+        }
+    }
+
     fn add(&self, event: serde_json::Value) {
         self.events.borrow_mut().push(event);
     }
 
     fn write(&self, dir: &Path) -> std::io::Result<()> {
+        let mut id = Uuid::new_v4();
+        if let Some(writer) = self.images.take() {
+            id = writer.id;
+            if let Err(err) = writer.finish() {
+                eprintln!("Failed to save local focus images: {err}");
+                self.add(json!({"event":"image_error","reason":err.to_string()}));
+            }
+        }
         let dir = dir.join("focus-traces");
         std::fs::create_dir_all(&dir)?;
-        let file = std::fs::File::create_new(dir.join(format!("{}.json", Uuid::new_v4())))?;
+        let file = std::fs::File::create_new(dir.join(format!("{id}.json")))?;
         serde_json::to_writer_pretty(file, &*self.events.borrow())?;
         Ok(())
     }
@@ -1314,7 +1350,7 @@ pub fn autofocus_bsl(
     }
     let sampled = Cell::new(None);
     let compact_locked = Cell::new(false);
-    let trace = FocusTrace::default();
+    let trace = FocusTrace::for_run();
     let started = Instant::now();
     let axis = usize::from(setup.axis);
     trace.add(json!({"event":"start","axis":axis,"target_mm":target,
@@ -1416,7 +1452,9 @@ pub fn autofocus_bsl(
     }
     trace.add(json!({"event":"finish","ms":started.elapsed().as_millis(),
         "converged":outcome.is_ok(),"residual_mm":outcome.as_ref().ok().map(|h| h.residual_mm)}));
-    if std::env::var_os("BEAMBENCH_FOCUS_TRACE").is_some()
+    let save_trace =
+        trace.images.borrow().is_some() || std::env::var_os("BEAMBENCH_FOCUS_TRACE").is_some();
+    if save_trace
         && let Some(dir) = crate::persist::data_dir()
         && let Err(err) = trace.write(&dir)
     {
@@ -1975,6 +2013,40 @@ mod tests {
                 .paired_sources
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn diagnostic_images_preserve_rejected_frames_and_trace_order() {
+        let tmp = tempfile::tempdir().unwrap();
+        let trace = FocusTrace::default();
+        let red = image::RgbImage::from_pixel(16, 12, image::Rgb([255, 254, 250]));
+        let mut both = red.clone();
+        trace.pair(&red, &both, 123, false);
+        assert!(trace.events.borrow().is_empty());
+        let recorder = images::Recorder::start(tmp.path().to_path_buf()).unwrap();
+        let id = recorder.id;
+        trace.images.replace(Some(recorder));
+        trace.pair(&red, &both, 123, false);
+        both.put_pixel(5, 4, image::Rgb([34, 56, 78]));
+        trace.pair(&red, &both, 123, true);
+        trace.add(json!({"event":"error","reason":"rejected"}));
+        trace.add(json!({"event":"finish","converged":false}));
+        trace.write(tmp.path()).unwrap();
+        let root = tmp.path().join("focus-traces");
+        let read = |name: &str| {
+            image::open(root.join(id.to_string()).join(name))
+                .unwrap()
+                .to_rgb8()
+        };
+        assert_eq!(read("0001-both.png"), red);
+        assert_eq!(read("0002-red-only.png"), red);
+        assert_eq!(read("0002-both.png"), both);
+        let events: Vec<serde_json::Value> =
+            serde_json::from_slice(&std::fs::read(root.join(format!("{id}.json"))).unwrap())
+                .unwrap();
+        assert_eq!(events[1]["pair"], 2);
+        assert_eq!(events[1]["reused_red"], true);
+        assert_eq!(events[2]["reason"], "rejected");
     }
 
     #[test]

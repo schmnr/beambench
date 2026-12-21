@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- G3 autofocus now detects the pilot dots by brightness, shape, and the
+  change between camera frames, including dots that appear white on coated
+  materials. Opt-in local diagnostics can save the original image pairs.
+
 - G3 autofocus can now bring the focus dot back into the camera's
   calibrated range in small, verified steps before focusing. It stops if
   the lift status or dot movement is unexpected.
