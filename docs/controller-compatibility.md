@@ -533,10 +533,11 @@ switched off, framing drew nothing. Stop during a lift step has not been run
 from a Mac.
 
 Stopping an engraving can leave the blue positioning dot off to one side.
-Stop never requests another move. The next **Autofocus** or **Save focus
-position** centers the mirrors before measuring the spot. Beam Bench waits
-for the controller to acknowledge the move and cancels the measurement if
-it fails. The controller cannot verify the optical position of the dots.
+Stopping an engraving never requests another move. The next **Autofocus** or
+**Save focus position** centers the mirrors before measuring the spot. Beam
+Bench waits for the controller to acknowledge the move and cancels the
+measurement if it fails. The controller cannot verify the optical position of
+the dots.
 
 For G3 autofocus on Windows and macOS, use **Set up galvo laser → Read
 from the laser** and apply the settings. This reads the camera height table,

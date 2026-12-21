@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Return BSL galvo mirrors to the center of the field when framing stops,
+  so the blue positioning dot does not stay off to one side.
+
 - Move galvo service readings, simulations and the timed Stop test out of
   Run and into Connection Diagnostics in development builds. Older profiles
   still get guided door setup when needed.

@@ -175,7 +175,11 @@ fn run_batch(
     controller.stop()?;
     let expected = idle(controller)?.mark_count.wrapping_add(1);
     let started = controller.elapsed();
-    let timeout = batch.travel * 2 + Duration::from_secs(2);
+    let timeout = if centering {
+        Duration::from_secs(1)
+    } else {
+        batch.travel * 2 + Duration::from_secs(2)
+    };
     let late = |now: Duration| {
         (now - started >= timeout).then(|| {
             if centering {
@@ -372,8 +376,8 @@ impl LiveOutline {
     }
 }
 
-/// Trace until stopped. Cancellation includes emergency stop and shutdown.
-/// Never restart the list executor for cleanup.
+/// Trace `list` until `cancelled`, then stop and send the mirrors back to the
+/// centre. Every ending sends Stop, which also switches laser output off.
 pub(super) fn preview(
     controller: &mut impl Controller,
     list: &MirrorList,
@@ -406,6 +410,7 @@ pub(super) fn preview_live(
     // from the centre, every later one from the corner the last one ended on.
     let opening = batch(map, speed, None, &points)?;
     let mut laps = batch(map, speed, points.last().copied(), &points[1..])?;
+    let park = center_batch(map)?;
     if cancelled() {
         return idle(controller)?.board();
     }
@@ -429,7 +434,9 @@ pub(super) fn preview_live(
     })();
     let stopped = controller.stop().and_then(|()| confirm_idle(controller));
     match (run, stopped) {
-        (Ok(()), Ok(board)) => Ok(board),
+        // The mirrors stand wherever Stop found them along the outline.
+        (Ok(()), Ok(_)) => park_mirrors(controller, &park, &|| false)
+            .map_err(|cleanup| format!("Frame cleanup failed: {cleanup}")),
         (Ok(()), Err(cleanup)) => Err(format!("Frame cleanup failed: {cleanup}")),
         (Err(error), Ok(_)) => Err(format!(
             "{error} The stop request was accepted and the laser reported idle."
@@ -632,7 +639,7 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_stops_without_restarting_the_executor() {
+    fn a_frame_runs_in_batches_until_stop_and_then_returns_to_the_centre() {
         let map = made_up(9, 10.0);
         let mut board = Board::new();
         // Stop once the third batch has been started.
@@ -641,10 +648,12 @@ mod tests {
         let idle = result.unwrap();
         assert!(idle.cache_ready);
         // Output off ahead of every batch: two whole ones and a third that
-        // Stop ended. No new list may run after that.
+        // Stop ended. Output off, the return to the centre, output off.
         assert_eq!(
             board.log,
-            ["stop", "run", "stop", "run", "stop", "run", "stop"]
+            [
+                "stop", "run", "stop", "run", "stop", "run", "stop", "stop", "run", "stop"
+            ]
         );
         let opening = [
             "0208080000000000",
@@ -677,7 +686,12 @@ mod tests {
         assert_eq!(second[12][4..8], [0x02, 0x9a, 0, 80]);
         assert!(is_opening(&second[43..46]));
         assert_eq!(second[second.len() - 2][4..8], [0x02, 0x9a, 0, 100]);
-        assert_eq!(board.lists.len(), 3);
+        // The return to the centre holds one jump and its mark.
+        assert_eq!(board.lists.len(), 4);
+        let park = board.lists.last().unwrap();
+        assert_eq!(park.len(), 2);
+        assert_eq!(hex(&park[0]), centre);
+        assert_eq!(park[1], COMPLETION_MARK);
     }
 
     #[test]
@@ -691,6 +705,8 @@ mod tests {
             "{error}"
         );
         assert_eq!(board.log.last().unwrap(), "stop");
+        // A controller fault during framing stops without trying to park.
+        assert_eq!(board.lists.len(), 1);
     }
 
     #[test]
