@@ -14,6 +14,7 @@ beambench-planner = { path = "../beambench-planner" }
 md-5 = "0.11"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = { workspace = true }
+tar = "0.4"
 thiserror = { workspace = true }
 uuid = { workspace = true }
 zip = { workspace = true }

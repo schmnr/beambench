@@ -12,6 +12,11 @@ mod d1_serial;
 mod protocol;
 mod runtime;
 pub mod v2;
+pub mod v2_bgcode;
+pub mod v2_compiler;
+pub mod v2_galvo_xf;
+pub mod v2_pseries;
+pub mod v2_x1_zip;
 
 pub use compiler::{
     M1CompileConfig, M1CompileError, M1CompiledJob, compile_m1_job, package_m1_gcode,
@@ -30,6 +35,13 @@ pub use protocol::{
     parse_m1_status, probe_m1_identity,
 };
 pub use runtime::{M1Runtime, M1RuntimeError, M1RuntimePhase, M1RuntimeSnapshot};
+pub use v2_bgcode::{decode_bgcode, encode_bgcode, format_gcode_num};
+pub use v2_compiler::{
+    XTOOL_V2_S_MAX, XToolV2CompileConfig, XToolV2CompileError, XToolV2CompiledJob,
+    XToolV2JobFormat, XToolV2LaserSource, XToolV2LayerSettings, XToolV2Model, compile_v2_frame,
+    compile_v2_job,
+};
+pub use v2_x1_zip::X1Focus;
 
 pub const M1_DEFAULT_PORT: u16 = 8080;
 pub const M1_WORKSPACE_WIDTH_MM: f64 = 385.0;
