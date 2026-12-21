@@ -1527,6 +1527,9 @@ fn try_grbl_status_handshake(
     }
 
     if session.status_report_count() > status_count {
+        // A positive GRBL status ends auto-detection, even when the laser
+        // is paused. Do not probe its identity or reopen it as another driver.
+        check_grbl_connect_state(&mut session, "during the serial status query")?;
         session
             .begin_validation_from_fresh_status(status_count)
             .map_err(|error| ServiceError::machine(error.to_string()))?;
@@ -1885,7 +1888,7 @@ fn connect_grbl(
         &port_name,
         Some(active_baud),
         false,
-        false,
+        true,
         true,
     )?;
     Ok((
@@ -2961,6 +2964,7 @@ pub(crate) fn refresh_bsl_session(ctx: &ServiceContext) {
     if let Some(MachineSessionHandle::Bsl(session)) = handle.as_mut() {
         session.lens_maps = lens_maps;
         session.other_machine = other_machine;
+        session.invalidate_focus();
     }
 }
 
@@ -6817,16 +6821,18 @@ fn failed_job_stop_warning(error: String) -> String {
 
 /// Stop and drop the session, returning why the stop attempt failed, if it did.
 fn drop_stale_machine_session_reporting(ctx: &ServiceContext) -> Option<String> {
+    let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let mut session = ctx
         .session
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
-    stop_stale_session_locked(ctx, &mut session)
+    stop_stale_session_locked(ctx, &mut session, generation)
 }
 
 fn stop_stale_session_locked(
     ctx: &ServiceContext,
     session_lock: &mut Option<MachineSessionHandle>,
+    generation: u64,
 ) -> Option<String> {
     let mut stop_error = None;
     if let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut() {
@@ -6836,9 +6842,24 @@ fn stop_stale_session_locked(
         let baseline = session.status_report_count();
         let reset = session.soft_reset().map_err(|error| error.to_string());
         let _ = session.send_command("M5");
-        stop_error = reset
-            .and_then(|()| confirm_grbl_reset(session, baseline))
-            .err();
+        let requested = || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation;
+        let mut result =
+            reset.and_then(|()| confirm_grbl_reset_until(session, baseline, requested));
+        if requested() {
+            // The caller cannot take the same serial handle. Give its Stop
+            // priority over waiting for a failed job's reset to settle.
+            if result.is_err() {
+                result = send_grbl_emergency_stop(session).or_else(|initial| {
+                    reconnect_and_recheck_grbl_emergency_stop(ctx, session)
+                        .map_err(|retry| format!("{initial}. Stop recheck failed: {retry}"))
+                });
+            }
+            let request = ctx.emergency_stop_generation.load(Ordering::Acquire);
+            *ctx.failed_grbl_stop
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some((request, result.clone()));
+        }
+        stop_error = result.err();
     }
     if let Some(session) = session_lock.as_mut()
         && let Err(error) = session.disconnect()
@@ -7181,6 +7202,7 @@ fn tick_job_step(
     ctx: &ServiceContext,
     job_lock: std::sync::MutexGuard<'_, Option<ActiveJobHandle>>,
 ) -> ServiceResult<Option<JobProgress>> {
+    let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let mut job_lock = job_lock;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
 
@@ -7368,15 +7390,15 @@ fn tick_job_step(
         _ => None,
     });
 
-    // Keep both locks until the failed session has been stopped. No other
-    // operation may use or replace it after the job slot has been cleared.
+    // The terminal job and resources have been removed. Keep exclusive
+    // ownership of the port, but release the job lock before waiting for USB.
+    drop(job_lock);
     let failed_disconnect = failed_active_message.map(|message| {
-        let warning =
-            stop_stale_session_locked(ctx, &mut session_lock).map(failed_job_stop_warning);
+        let warning = stop_stale_session_locked(ctx, &mut session_lock, generation)
+            .map(failed_job_stop_warning);
         (message, warning)
     });
     drop(session_lock);
-    drop(job_lock);
     if let Some(ended) = ended_recording {
         ended.close();
     }
@@ -9535,7 +9557,19 @@ fn confirm_grbl_reset(
     session: &mut GrblRuntimeSession,
     status_report_count: u64,
 ) -> Result<(), String> {
+    confirm_grbl_reset_until(session, status_report_count, || false)
+}
+
+fn confirm_grbl_reset_until(
+    session: &mut GrblRuntimeSession,
+    status_report_count: u64,
+    interrupted: impl Fn() -> bool,
+) -> Result<(), String> {
+    const QUERY_AFTER: usize = 5;
     for poll_index in 0..EMERGENCY_STOP_CONFIRM_POLLS {
+        if interrupted() {
+            return Err("Emergency Stop requested during reset confirmation.".into());
+        }
         let responses = session.poll().map_err(|error| error.to_string())?;
         // A Hold or Run following a banner in the same read overrides it.
         // Ignore acknowledgements and other lines that say nothing about motion.
@@ -9546,6 +9580,26 @@ fn confirm_grbl_reset(
                 }
                 GrblResponse::Status(_) => {
                     let status = session.last_status();
+                    // A reply already in transit can arrive before the reset
+                    // banner. Never count an active reply as confirmation.
+                    // Wait for newer evidence unless this batch already
+                    // established reset or the explicit query has gone out.
+                    if poll_index <= QUERY_AFTER
+                        && responses.iter().all(|reply| {
+                            !matches!(
+                                reply,
+                                GrblResponse::Banner(_)
+                                    | GrblResponse::Alarm(_)
+                                    | GrblResponse::AlarmText(_)
+                            )
+                        })
+                        && (!matches!(
+                            status.run_state,
+                            MachineRunState::Idle | MachineRunState::Alarm
+                        ) || status.spindle_speed > 0.0)
+                    {
+                        break;
+                    }
                     if !matches!(
                         status.run_state,
                         MachineRunState::Idle | MachineRunState::Alarm
@@ -9570,7 +9624,7 @@ fn confirm_grbl_reset(
         // Some GRBL-family controllers do not emit a banner after Ctrl-X. Ask
         // for an explicit status once the reset has had time to settle, then
         // accept only the resulting fresh response as confirmation.
-        if poll_index == 5 {
+        if poll_index == QUERY_AFTER {
             session.poll_status().map_err(|error| error.to_string())?;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -9758,7 +9812,10 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
     // Signal cancellation before any helper can wait for a controller lock.
-    ctx.emergency_stop_generation.fetch_add(1, Ordering::AcqRel);
+    let request = ctx
+        .emergency_stop_generation
+        .fetch_add(1, Ordering::AcqRel)
+        .wrapping_add(1);
     let d1_serial_connected = interrupt_d1_serial(ctx);
     let _ = force_laser_fire_stop(ctx, "emergency_stop");
     ctx.machine_coordinates_valid
@@ -9783,9 +9840,16 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // Do not take `job` here: start/frame hold it through planning, which can
     // take seconds. The stop only needs the session.
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-    let session = session_lock
-        .as_mut()
-        .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    let Some(session) = session_lock.as_mut() else {
+        let mut cleanup = ctx
+            .failed_grbl_stop
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some((_, result)) = cleanup.take_if(|(id, _)| *id == request) {
+            return result.map_err(|error| ServiceError::machine(failed_job_stop_warning(error)));
+        }
+        return Err(ServiceError::invalid_state("Not connected"));
+    };
 
     let mut recovered_after_reopen = false;
     let stop_result: Result<(), String> = match session {
@@ -11694,6 +11758,27 @@ pub(crate) mod tests {
             lost.message.starts_with("[controller_connection_lost]"),
             "{lost}"
         );
+    }
+
+    #[test]
+    fn serial_hold_ends_detection_before_identity_or_reset() {
+        for allow_reset in [false, true] {
+            let ctx = ServiceContext::new();
+            let transport = MockSerialTransport::new("COM3");
+            let handle = transport.handle();
+            handle.enqueue_response("<Hold:0|MPos:0,0,0|FS:0,0>");
+            let mut port = Some(transport);
+            let error =
+                detect_grbl_connection(&ctx, "COM3", 115_200, allow_reset, |baud, reset| {
+                    assert!(!reset);
+                    try_grbl_status_handshake(&ctx, baud, port.take().unwrap())
+                })
+                .err()
+                .unwrap();
+            assert!(error.message.contains("[controller_paused_on_connect]"));
+            assert_eq!(handle.sent_bytes(), [b"?"]);
+            assert!(handle.sent_lines().is_empty());
+        }
     }
 
     #[test]
@@ -19227,6 +19312,18 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn failed_pause_resets_even_if_session_already_reports_ready() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        if let Some(MachineSessionHandle::Grbl(grbl)) = ctx.session.lock().unwrap().as_mut() {
+            grbl.stop().unwrap();
+        }
+        assert!(pause_job(&ctx).is_err());
+        assert_eq!(tick_job(&ctx).unwrap().unwrap().state, JobState::Failed);
+        assert!(ctx.session.lock().unwrap().is_none());
+        assert_eq!(sent_soft_resets(&transport), 1);
+    }
+
+    #[test]
     fn failed_pause_cannot_be_revived_by_a_late_hold() {
         let (ctx, transport) = grbl_context_with_running_job();
         transport.lock().unwrap().fail_byte_writes = 1;
@@ -19262,6 +19359,50 @@ pub(crate) mod tests {
                 .unwrap()
                 .contains("[emergency_stop_unconfirmed]")
         );
+    }
+
+    #[test]
+    fn a_delayed_hold_before_the_banner_waits_for_reset_evidence() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        let mut lock = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(grbl)) = lock.as_mut() else {
+            unreachable!()
+        };
+        let baseline = grbl.status_report_count();
+        grbl.soft_reset().unwrap();
+        // The empty line ends the first poll, separating the two reads.
+        transport.lock().unwrap().rx.extend([
+            "<Hold:0|MPos:0,0,0|FS:0,0>".into(),
+            String::new(),
+            "Grbl 1.1h".into(),
+        ]);
+        confirm_grbl_reset(grbl, baseline).unwrap();
+    }
+
+    #[test]
+    fn emergency_stop_during_failed_job_cleanup_rechecks_before_disconnect() {
+        let (ctx, transport) = grbl_context_with_running_job();
+        {
+            let mut state = transport.lock().unwrap();
+            state.rx.push_back("error:20".into());
+            state.status_on_query.clear();
+            state.banner_on_reopen = true;
+        }
+        std::thread::scope(|scope| {
+            let tick = scope.spawn(|| tick_job(&ctx).unwrap().unwrap());
+            let start = Instant::now();
+            while sent_soft_resets(&transport) == 0 {
+                assert!(start.elapsed() < Duration::from_secs(3));
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert!(ctx.job.try_lock().unwrap().is_none());
+            transport.lock().unwrap().fail_byte_writes = 1;
+            emergency_stop(&ctx).unwrap();
+            assert_eq!(tick.join().unwrap().state, JobState::Failed);
+        });
+        assert!(ctx.session.lock().unwrap().is_none());
+        assert_eq!(transport.lock().unwrap().open_count, 2);
+        assert!(emergency_stop(&ctx).is_err());
     }
 
     #[test]

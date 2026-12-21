@@ -57,16 +57,28 @@ const POLLS: usize = 200;
 
 /// Every file the board holds, in the order the laser's software reads them.
 pub fn read_all(link: &mut dyn ControlLink) -> Result<Vec<BoardFile>, String> {
-    read_selected(link, &NAMES)
+    read_selected(link, &NAMES, &|| false)
 }
 
 /// Preserve the board's original file numbers even for a subset.
-pub(crate) fn read_focus_files(link: &mut dyn ControlLink) -> Result<Vec<BoardFile>, String> {
-    read_selected(link, &["ccd/calib1/hcalib.cfg", "config/uiparam.cfg"])
+pub(crate) fn read_focus_files(
+    link: &mut dyn ControlLink,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<BoardFile>, String> {
+    read_selected(
+        link,
+        &["ccd/calib1/hcalib.cfg", "config/uiparam.cfg"],
+        cancelled,
+    )
 }
 
-fn read_selected(link: &mut dyn ControlLink, names: &[&str]) -> Result<Vec<BoardFile>, String> {
+fn read_selected(
+    link: &mut dyn ControlLink,
+    names: &[&str],
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<BoardFile>, String> {
     let mut board = Board {
+        cancelled,
         link,
         sequence: 0,
         stream: Vec::new(),
@@ -76,6 +88,12 @@ fn read_selected(link: &mut dyn ControlLink, names: &[&str]) -> Result<Vec<Board
         .map_err(|error| attach_stage(error, "clear"))?;
     let files = read_files(&mut board, names);
     // Leave no file open on the board, whatever happened.
+    if cancelled() {
+        // One best-effort close, without waiting for more file data or polling.
+        board.cancelled = &|| false;
+        let _ = board.send(&inner(CLOSE, &[]));
+        return Err("Focus read stopped.".into());
+    }
     let closed = board
         .call(CLOSE, &[])
         .map_err(|error| attach_stage(error, "final close"));
@@ -195,6 +213,7 @@ const MAX_ANSWER: usize = 8 + CHUNK as usize + 2;
 const CLEARING_POLLS: usize = 50;
 
 struct Board<'a> {
+    cancelled: &'a dyn Fn() -> bool,
     link: &'a mut dyn ControlLink,
     sequence: u8,
     /// Answer bytes received and not yet taken apart.
@@ -205,6 +224,9 @@ impl Board<'_> {
     /// Send one frame and keep what its reply carries. Returns how many bytes
     /// that was.
     fn send(&mut self, inner: &[u8]) -> Result<usize, String> {
+        if (self.cancelled)() {
+            return Err("Focus read stopped.".into());
+        }
         self.sequence = self.sequence.wrapping_add(1);
         let request = frame(self.sequence, inner);
         let reply = self.link.exchange(&request)?;
@@ -541,11 +563,24 @@ mod tests {
     const CONTENTS: [&[u8]; 3] = [b"camera calibration", b"camera settings", b"height table"];
 
     #[test]
+    fn cancelled_focus_read_closes_without_more_polls() {
+        let mut link = FakeBoard::new(&CONTENTS);
+        let checks = std::cell::Cell::new(0);
+        let result = read_focus_files(&mut link, &|| {
+            checks.set(checks.get() + 1);
+            checks.get() > 7
+        });
+        assert!(result.is_err());
+        assert_eq!(link.sent.len(), 8);
+        assert_eq!(link.sent.last().unwrap()[15], CLOSE);
+    }
+
+    #[test]
     fn focus_check_reads_only_the_original_height_and_parameter_slots() {
         let mut contents = [b"ignored".as_slice(); 8];
         contents[2] = b"height";
         contents[7] = b"parameters";
-        let files = read_focus_files(&mut FakeBoard::new(&contents)).unwrap();
+        let files = read_focus_files(&mut FakeBoard::new(&contents), &|| false).unwrap();
         assert_eq!(files.len(), 2);
         assert_eq!(files[0].path, NAMES[2]);
         assert_eq!(files[0].bytes, b"height");

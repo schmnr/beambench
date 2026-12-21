@@ -195,6 +195,7 @@ impl Calibration {
 pub struct FocusReferenceStatus {
     /// Beam Bench has this laser's height table.
     pub height_table: bool,
+    pub separate_diode_focus: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub imported_distance_mm: Option<f64>,
     /// Present on factory-mode profiles. Empty means blocked, never try a stale save.
@@ -606,7 +607,10 @@ impl<'a> Run<'a> {
             // during verification must abort before even centering the mirrors.
             run.check().map_err(ServiceError::machine)?;
             require_single_controller(&run.port)?;
-            let files = beambench_galvo::bsl::native::read_focus_files(&run.port, &run.guard)
+            let files =
+                beambench_galvo::bsl::native::read_focus_files(&run.port, &run.guard, &|| {
+                    run.cancelled()
+                })
                 .map_err(ServiceError::machine)?;
             verify_factory_files(&files, table, *target, *kind)
                 .map_err(ServiceError::invalid_state)?;
@@ -839,11 +843,15 @@ impl FocusTrace {
 }
 
 const IMPORT_AGAIN: &str = "The focus parameters changed or could not be verified. Reconnect the laser to read them again.";
-const TABLE_MISMATCH: &str =
-    "The laser's height table does not match this profile. Check the selected laser.";
+const TABLE_MISSING: &str = "[focus_table_missing] Run galvo setup to import the height table.";
+const SETUP_REQUIRED: &str = "[focus_setup_required] Complete galvo setup for this profile.";
+const ROTARY: &str = "[focus_rotary] Turn off rotary mode before using autofocus.";
+const MULTIPLE: &str = "[focus_multiple] Connect only the selected laser to verify focus.";
+const TABLE_MISMATCH: &str = "[focus_table_mismatch] The laser's height table does not match this profile. Check the selected laser.";
 const READ_FAILED: &str =
     "Could not read focus parameters. Check the USB connection and make sure the laser is idle.";
-const INVALID_FOCUS: &str = "The controller has no valid focus distance for this height table.";
+const INVALID_FOCUS: &str =
+    "[focus_invalid_distance] The controller has no valid focus distance for this height table.";
 
 /// Only the open USB session owns this result. Never install a new profile or
 /// rewrite the camera calibration as a side effect of a connection.
@@ -859,37 +867,66 @@ struct LiveFocus {
 }
 
 impl super::BslStatusSession {
-    pub(crate) fn read_focus_on_connect(&mut self, profile: &MachineProfile) {
-        if !factory_mode(profile)
-            || !self.lens_maps
+    pub(crate) fn invalidate_focus(&mut self) {
+        self.focus_read = None;
+        self.focus_revision = self.focus_revision.wrapping_add(1);
+    }
+
+    fn parameter_guard(
+        &self,
+        profile: &MachineProfile,
+    ) -> Result<beambench_galvo::bsl::cover::FocusGuard, &'static str> {
+        if profile.rotary_enabled {
+            return Err(ROTARY);
+        }
+        if !self.lens_maps
             || self.other_machine
-            || self.state().0 != SessionState::Ready
             || !matches!(
                 FocusMethod::for_profile(profile),
                 FocusMethod::SavedCameraHeight { .. }
             )
         {
+            return Err(SETUP_REQUIRED);
+        }
+        self.focus_preflight(profile).map_err(|_| READ_FAILED)
+    }
+
+    pub(crate) fn read_focus_on_connect(&mut self, profile: &MachineProfile) {
+        if !factory_mode(profile) || self.state().0 != SessionState::Ready {
             return;
         }
-        let result = self.read_focus_parameters(profile);
+        let result = self.parameter_guard(profile).and_then(|guard| {
+            read_focus_parameters(&self.port_path, &guard, profile.id, &|| false)
+        });
         self.focus_read = Some(SessionFocus {
             profile_id: profile.id,
             result,
         });
     }
+}
 
-    fn read_focus_parameters(&self, profile: &MachineProfile) -> Result<LiveFocus, &'static str> {
-        let guard = self.focus_preflight(profile).map_err(|_| READ_FAILED)?;
-        require_single_controller(&self.port_path)
-            .map_err(|_| "Connect only the selected laser to verify focus.")?;
-        let table = crate::ops::bsl_setup::height_table_path(profile.id)
-            .ok()
-            .and_then(|path| std::fs::read(path).ok())
-            .ok_or(TABLE_MISMATCH)?;
-        let files = beambench_galvo::bsl::native::read_focus_files(&self.port_path, &guard)
-            .map_err(|_| READ_FAILED)?;
-        parse_live_focus(&files, &table)
+fn read_focus_parameters(
+    port: &str,
+    guard: &beambench_galvo::bsl::cover::FocusGuard,
+    id: MachineProfileId,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<LiveFocus, &'static str> {
+    let table = crate::ops::bsl_setup::height_table_path(id)
+        .ok()
+        .and_then(|path| std::fs::read(path).ok())
+        .ok_or(TABLE_MISSING)?;
+    if cancelled() {
+        return Err(STOPPED);
     }
+    let boards =
+        beambench_galvo::usb_identity::list_galvo_usb_identities().map_err(|_| READ_FAILED)?;
+    single_controller(port, &boards).map_err(|_| MULTIPLE)?;
+    if cancelled() {
+        return Err(STOPPED);
+    }
+    let files = beambench_galvo::bsl::native::read_focus_files(port, guard, cancelled)
+        .map_err(|_| READ_FAILED)?;
+    parse_live_focus(&files, &table)
 }
 
 fn parse_live_focus(
@@ -930,6 +967,29 @@ fn session_focus(
     profile: &MachineProfile,
     retry: bool,
 ) -> ServiceResult<LiveFocus> {
+    session_focus_with(
+        ctx,
+        profile,
+        retry,
+        |board| board.parameter_guard(profile),
+        |port, guard, cancelled| read_focus_parameters(port, &guard, profile.id, cancelled),
+    )
+}
+
+fn session_focus_with<G>(
+    ctx: &ServiceContext,
+    profile: &MachineProfile,
+    retry: bool,
+    prepare: impl FnOnce(&super::BslStatusSession) -> Result<G, &'static str>,
+    read: impl FnOnce(&str, G, &dyn Fn() -> bool) -> Result<LiveFocus, &'static str>,
+) -> ServiceResult<LiveFocus> {
+    let epoch = ctx.session_epoch.load(Ordering::Acquire);
+    let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let changed = || {
+        ctx.shutting_down.load(Ordering::Acquire)
+            || ctx.session_epoch.load(Ordering::Acquire) != epoch
+            || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    };
     let busy = || ServiceError::busy(READ_FAILED);
     let cached = |board: &super::BslStatusSession| {
         board
@@ -950,19 +1010,73 @@ fn session_focus(
     }
     // Retry, or the first idle read after connecting with a different profile.
     let job = ctx.job.try_lock().map_err(|_| busy())?;
-    if job.is_some() || ctx.shutting_down.load(Ordering::Acquire) {
+    if job.is_some() || changed() || active_profile(ctx)? != *profile {
         return Err(busy());
     }
     let mut session = ctx.session.lock().map_err(|_| busy())?;
     let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
         return Err(busy());
     };
-    if retry || cached(board).is_none() {
-        board.reap_wait();
-        board.focus_read = None;
-        board.read_focus_on_connect(profile);
+    if !retry && let Some(result) = cached(board) {
+        return result;
     }
-    cached(board).ok_or_else(busy)?
+    board.reap_wait();
+    if board.wait.is_none() && board.board.is_none() {
+        board.poll().map_err(|_| busy())?;
+    }
+    if changed()
+        || board.wait.is_some()
+        || board.marking_started
+        || board.state().0 != SessionState::Ready
+    {
+        return Err(busy());
+    }
+    board.invalidate_focus();
+    let revision = board.focus_revision;
+    let guard = prepare(board).map_err(ServiceError::invalid_state)?;
+    let port = board.port_path.clone();
+    let (cancel, requests) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    board.board = None;
+    board.wait = Some(WaitOwner {
+        cancel,
+        released,
+        frame_idle: None,
+        busy: Arc::default(),
+        paused: Arc::default(),
+        returning_lift: Arc::default(),
+        leave_lift: Arc::default(),
+    });
+    drop(session);
+    drop(job);
+
+    let stopped = Cell::new(false);
+    let cancelled = || {
+        if changed() || !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+            stopped.set(true);
+        }
+        stopped.get()
+    };
+    let result = read(&port, guard, &cancelled);
+    let interrupted = cancelled();
+    // Stop may be holding the session lock while it waits for this release.
+    drop(release);
+    if interrupted || changed() || active_profile(ctx)? != *profile {
+        return Err(ServiceError::invalid_state(STOPPED));
+    }
+    let mut session = ctx.session.lock().map_err(|_| busy())?;
+    let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
+        return Err(busy());
+    };
+    board.reap_wait();
+    if changed() || revision != board.focus_revision || port != board.port_path {
+        return Err(ServiceError::invalid_state(STOPPED));
+    }
+    board.focus_read = Some(SessionFocus {
+        profile_id: profile.id,
+        result: result.clone(),
+    });
+    result.map_err(ServiceError::invalid_state)
 }
 
 fn factory_mode(profile: &MachineProfile) -> bool {
@@ -1052,6 +1166,7 @@ fn factory_status(
     // Never substitute a stored distance or a saved camera reference for a failed read.
     let mut status = reference_status(profile, None, None);
     status.height_table = bytes.is_some();
+    status.separate_diode_focus = !live.diode_supported;
     status.imported_distance_mm = bytes
         .and_then(|table| distance_target(&live.distance, table))
         .map(|(mm, _)| mm);
@@ -1339,6 +1454,7 @@ fn reference_status(
 ) -> FocusReferenceStatus {
     let mut status = FocusReferenceStatus {
         height_table: table.is_some(),
+        separate_diode_focus: false,
         sources: saved.map(Calibration::sources).unwrap_or_default(),
         imported_distance_mm: None,
         factory_sources: None,
@@ -1379,7 +1495,7 @@ pub fn bsl_focus_reference(
         let table = crate::ops::bsl_setup::height_table_path(profile.id)
             .ok()
             .and_then(|p| std::fs::read(p).ok())
-            .ok_or_else(|| ServiceError::invalid_state(TABLE_MISMATCH))?;
+            .ok_or_else(|| ServiceError::invalid_state(TABLE_MISSING))?;
         let status = factory_status(&profile, Some(&table), &live);
         if status.imported_distance_mm.is_none() {
             return Err(ServiceError::invalid_state(TABLE_MISMATCH));
@@ -1984,6 +2100,120 @@ mod tests {
         assert!(lift_pulses(-6400, 1.).is_err());
     }
 
+    fn retry_context() -> (ServiceContext, MachineProfile) {
+        let ctx = ServiceContext::new();
+        let profile = MachineProfile {
+            firmware_type: "bsl".into(),
+            ..Default::default()
+        };
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            settings.active_profile_id = Some(profile.id);
+            settings.machine_profiles = vec![profile.clone()];
+        }
+        let idle = super::super::BoardStatus {
+            connected: true,
+            cache_ready: true,
+            free_4k_blocks: 255,
+            list_state: Some(super::super::ListState::Idle),
+        };
+        let mut board = super::super::BslStatusSession::from_board("test".into(), idle).unwrap();
+        // Simulate a just-finished operation with a confirmed idle reply.
+        let (cancel, _) = mpsc::channel();
+        let (_, released) = mpsc::channel();
+        let (tx, rx) = mpsc::channel();
+        tx.send(board.board.take().unwrap()).unwrap();
+        board.wait = Some(WaitOwner {
+            cancel,
+            released,
+            frame_idle: Some(rx),
+            busy: Arc::default(),
+            paused: Arc::default(),
+            returning_lift: Arc::default(),
+            leave_lift: Arc::default(),
+        });
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Bsl(board));
+        (ctx, profile)
+    }
+
+    #[test]
+    fn focus_retry_releases_both_locks_and_responds_to_stop() {
+        let (ctx, profile) = retry_context();
+        let (tx, rx) = mpsc::channel();
+        std::thread::scope(|s| {
+            let worker = s.spawn(|| {
+                session_focus_with(
+                    &ctx,
+                    &profile,
+                    true,
+                    |_| Ok(()),
+                    |_, _, cancelled| {
+                        tx.send(()).unwrap();
+                        let start = Instant::now();
+                        while !cancelled() {
+                            assert!(start.elapsed() < Duration::from_secs(3));
+                            std::thread::yield_now();
+                        }
+                        Err(READ_FAILED)
+                    },
+                )
+            });
+            rx.recv_timeout(Duration::from_secs(3)).unwrap();
+            assert!(ctx.job.try_lock().unwrap().is_none());
+            let lock = ctx.session.try_lock().unwrap();
+            let Some(MachineSessionHandle::Bsl(board)) = lock.as_ref() else {
+                panic!()
+            };
+            board
+                .wait
+                .as_ref()
+                .unwrap()
+                .ask_to_stop(true, Duration::from_secs(2))
+                .unwrap();
+            drop(lock);
+            assert_eq!(worker.join().unwrap().err().unwrap().message, STOPPED);
+        });
+    }
+
+    #[test]
+    fn profile_refresh_during_retry_cannot_reinstall_obsolete_focus() {
+        let (ctx, profile) = retry_context();
+        let result = session_focus_with(
+            &ctx,
+            &profile,
+            true,
+            |_| Ok(()),
+            |_, _, _| {
+                crate::ops::machine::refresh_bsl_session(&ctx);
+                Err(TABLE_MISMATCH)
+            },
+        );
+        assert_eq!(result.err().unwrap().message, STOPPED);
+        let session = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Bsl(board)) = session.as_ref() else {
+            panic!()
+        };
+        assert!(board.focus_read.is_none());
+        assert!(board.wait.is_none());
+    }
+
+    #[test]
+    fn focus_retry_after_job_caches_failure_only_until_profile_refresh() {
+        let (ctx, profile) = retry_context();
+        let r = session_focus_with(&ctx, &profile, true, |_| Ok(()), |_, _, _| Err(READ_FAILED));
+        assert_eq!(r.err().unwrap().message, READ_FAILED);
+        assert_eq!(
+            session_focus(&ctx, &profile, false).err().unwrap().message,
+            READ_FAILED
+        );
+        crate::ops::machine::refresh_bsl_session(&ctx);
+        let session = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Bsl(board)) = session.as_ref() else {
+            panic!()
+        };
+        assert!(board.focus_read.is_none());
+    }
+
     #[test]
     fn focus_preparation_requires_acknowledgement_and_honors_stop() {
         let ctx = ServiceContext::new();
@@ -2142,6 +2372,7 @@ mod tests {
         files[1].bytes =
             encode_settings(&json!({"fBestFocalDistance":102.5, "fBestFocalDistance_B":103.}));
         let live = parse_live_focus(&files, table).unwrap();
+        assert!(factory_status(&profile, Some(table), &live).separate_diode_focus);
         assert_eq!(
             factory_status(&profile, Some(table), &live)
                 .factory_sources

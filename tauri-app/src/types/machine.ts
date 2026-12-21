@@ -437,6 +437,7 @@ export interface BslFocusReference {
   imported_distance_mm?: number;
   /** Present for imported G3 autofocus, even when setup is incomplete. */
   factory_sources?: string[];
+  separate_diode_focus?: boolean;
   saved_heights_mm?: Record<string, number>;
   sources: string[];
   confirm_controller?: string;

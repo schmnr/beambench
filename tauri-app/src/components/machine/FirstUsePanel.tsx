@@ -15,7 +15,9 @@ import {
   useFirstUse,
   type Observation,
 } from '../../services/firstUse';
+import { useUiStore } from '../../stores/uiStore';
 import { useMachineStore } from '../../stores/machineStore';
+import { ArrowUpRight } from '../../icons';
 import { Button } from '../shared/Button';
 import type { FeedbackReportInput } from '../../types/feedback';
 
@@ -23,6 +25,24 @@ const field = 'w-full min-w-0 rounded-bb-control bg-bb-bg px-2 py-1 text-label';
 const box = 'space-y-2 rounded-bb-control border border-bb-border p-2 text-label text-bb-text';
 const physicalOptions = ['unobserved', 'matched', 'different'] as const;
 const outcomes: Observation[] = ['unobserved', 'matched', 'different', 'noOutput'];
+
+// A one-time route for experimental drivers. Recording still requires a
+// separate opt-in in Diagnostics and a review before anything is sent.
+export function ExperimentalDriverLink({ onOpen }: { onOpen(): void }) {
+  const { t } = useTranslation();
+  const { armed, current, review } = useFirstUse();
+  const runtime = useMachineStore(s => s.firstUseRuntime);
+  const profile = useMachineStore(s => s.profiles.find(p => p.id === s.activeProfileId));
+  const idle = useMachineStore(s => s.sessionState === 'ready' && !s.connectionPreview && !s.activeJobPurpose);
+  if (!idle || !profile || profile.cnc_machine || runtime?.product_tier !== 'experimental' ||
+      armed || current || review) return null;
+  const id = identity(profile.id, runtime, profile.preset_id, profile.preset_version);
+  if (alreadyOffered(id)) return null;
+  return <div className="flex flex-wrap items-center justify-center gap-2">
+    <Button wrap icon={<ArrowUpRight size={14} aria-hidden />} onClick={onOpen}>{t('firstUse.again')}</Button>
+    <Button wrap tone="quiet" onClick={() => decline(id)}>{t('firstUse.skip')}</Button>
+  </div>;
+}
 
 // Offer recording in Diagnostics. Keep opted-in recording and review visible in Run
 // even when the user closes Diagnostics to start their job.
@@ -42,7 +62,17 @@ export function FirstUsePanel({ diagnostics = false }: { diagnostics?: boolean }
       (profile?.preset_id??null)!==armed.preset))arm();
   },[armed,runtime,active,profile]);
   if (!diagnostics && !armed && !current && !review && !receipt) return null;
-  if (diagnostics && review) return null;
+  if (diagnostics && (armed || current || review)) {
+    const showLaser = () => {
+      const ui = useUiStore.getState();
+      if (ui.workspaceMode !== 'run') ui.setWorkspaceMode('run');
+      useUiStore.getState().showPanel('laser');
+    };
+    // Keep a single set of recording controls, even when both panels are open.
+    return <Button centered wrap icon={<ArrowUpRight size={14} aria-hidden />} onClick={showLaser}>
+      {review ? t('firstUse.ready') : [t('firstUse.again'), t('panels.registry.laser')].join(' · ')}
+    </Button>;
+  }
   if (review) return <Review key={review.start} onSent={show} />;
   if (current)
     return (

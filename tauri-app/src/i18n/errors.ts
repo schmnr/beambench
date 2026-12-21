@@ -160,6 +160,20 @@ export function isInstructionMessage(message: string): boolean {
   return instructionTexts.has(message);
 }
 
+const focusProblems = {
+  focus_table_missing: 'panels.machine.camera.focus_no_height_table',
+  focus_setup_required: 'dialog.device_settings.bsl_setup',
+  focus_rotary: 'panels.machine.camera.focus_rotary',
+  focus_multiple: 'panels.machine.camera.focus_multiple',
+  focus_table_mismatch: 'panels.machine.camera.focus_table_mismatch',
+  focus_invalid_distance: 'panels.machine.camera.focus_invalid_distance',
+} as const;
+
+export function focusProblem(detail: string) {
+  return (Object.keys(focusProblems) as Array<keyof typeof focusProblems>)
+    .find(code => detail.includes(`[${code}]`));
+}
+
 function localizeReportedMessage(normalized: string): string | undefined {
   const code = normalized.match(MESSAGE_CODE)?.[1];
   const entry = code ? REPORTED_MESSAGES[code] : undefined;
@@ -186,6 +200,8 @@ export function wrapBackendError(detail: string): string {
     return i18n.t('errors.galvo_output_may_be_active');
   }
   if (!UNCONFIRMED_SAFETY_TEXT.test(normalized) && !SAFETY_TAG.test(normalized)) {
+    const problem = focusProblem(normalized);
+    if (problem) return asInstruction(i18n.t(focusProblems[problem]));
     const bslHandshake = normalized.match(BSL_HANDSHAKE_CODE);
     if (bslHandshake) {
       return i18n.t(`errors.${bslHandshake[1]}`);

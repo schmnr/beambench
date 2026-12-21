@@ -3,6 +3,7 @@ import { ControllerInputs, GrblPauseNotice } from './ControllerStatus';
 import { MarkingSummary } from './MarkingSummary';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import {
+  ArrowUpRight,
   FileCode,
   FrameTrace,
   Pause,
@@ -273,7 +274,9 @@ function LocalLaserPanel() {
   const openPreflightDialog = useMachineStore((s) => s.openPreflightDialog);
   const closePreflightDialog = useMachineStore((s) => s.closePreflightDialog);
 
-  const [showDevicesDialog, setShowDevicesDialog] = useState(false);
+  const [showDevicesDialog, setShowDevicesDialog] = useState<boolean | 'focus'>(false);
+  const openFocusSetup = () => setShowDevicesDialog('focus');
+  const deviceSetup = showDevicesDialog === 'focus' ? { kind: 'bsl_setup' as const } : undefined;
   const [frameConfirm, setFrameConfirm] = useState(false);
   const [frameLaserOnConfirm, setFrameLaserOnConfirm] = useState(false);
   const [frameShiftArmed, setFrameShiftArmed] = useState(false);
@@ -375,6 +378,7 @@ function LocalLaserPanel() {
     jobProgress?.state === 'ready_to_run' ||
     jobProgress?.state === 'running' ||
     jobProgress?.state === 'paused';
+  const placementLocked = isJobActive || startInFlight || sessionState === 'running' || sessionState === 'paused';
   const continuousFrame = isJobActive ? jobProgress?.continuous_frame : undefined;
   // A frame the JCZ driver repeats follows the artwork while it runs.
   const liveFrame = jczSession && isGalvo && continuousFrame !== undefined;
@@ -810,9 +814,10 @@ function LocalLaserPanel() {
             {project && bslProfile.galvo.sources.length > 1 && <BslSourcePass project={project} profileId={bslProfile.id}
               sources={bslProfile.galvo.sources} disabled={isJobActive || startInFlight || loading} />}
             {bslControls && focus.method === 'saved_camera_height' && (
-              <BslFocusCard key={JSON.stringify([bslProfile.id, bslProfile.selected_camera_id, stopCount,
+              <BslFocusCard key={JSON.stringify([bslProfile.id, bslProfile.selected_camera_id, stopCount, bslProfile.rotary_enabled,
                 bslProfile.galvo.g3_import?.imported_at, bslProfile.galvo.g3_focus_distance,
                 focus.lift.axis, focus.lift.halfMmPulses])}
+                onSetup={openFocusSetup}
                 project={project} sources={bslProfile.galvo.sources}
                 ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
                 zAxisIndex={focus.lift.axis}
@@ -1386,8 +1391,8 @@ function LocalLaserPanel() {
           title={isGalvo ? t('dialog.device_settings.tab_machine') : t('panels.machine.laser.section_placement')}
         >
         <div className="flex items-center gap-1.5">
-          <Tooltip label={isConnected ? t('panels.machine.laser.profile_select_connected_title') : ''}>
-            <div className="flex min-w-0 flex-1 flex-col [&_button:disabled]:pointer-events-none" data-testid="devices-row"
+          <Tooltip label={isConnected ? [activeProfile?.name, t('panels.machine.laser.profile_select_connected_title')].filter(Boolean).join(' · ') : ''}>
+            <div className="bb-machine-profile flex min-w-0 flex-1 flex-col [&_button:disabled]:pointer-events-none" data-testid="devices-row"
               role="group" aria-label={t('panels.machine.laser.profile_select')} tabIndex={isConnected ? 0 : undefined}>
               <Select
                 label={t('panels.machine.laser.profile_select')}
@@ -1425,7 +1430,7 @@ function LocalLaserPanel() {
           label={t('panels.machine.laser.start_from_label')}
           value={startFrom}
           options={START_FROM_OPTIONS.map((opt) => ({ value: opt.value, label: t(opt.labelKey) }))}
-          disabled={rotaryLocksStartFrom}
+          disabled={rotaryLocksStartFrom || placementLocked}
           onChange={(value) => void setStartFrom(value as StartFromMode)}
           selectClassName={PLACEMENT_SELECT_CLASS}
         />
@@ -1442,18 +1447,24 @@ function LocalLaserPanel() {
           )}
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
-              {!isGalvo && <div className="mb-1 font-medium text-bb-text">{t('panels.machine.laser.job_origin')}</div>}
-              <p className="m-0 text-bb-text-soft">{t(START_FROM_STATUS_KEYS[startFrom])}</p>
+              {!isGalvo && <div className="mb-1 font-medium text-bb-text">
+                <span>{t('panels.machine.laser.job_origin')}</span>
+                {!isAbsoluteStart && <span className="text-bb-text-soft"> · {anchorLabels[jobOrigin]}</span>}
+              </div>}
+              <p className="m-0 text-bb-text-soft">{isGalvo
+                ? t('panels.machine.laser.galvo_absolute', { mode: t('panels.machine.laser.start_from.absolute_coords') })
+                : t(START_FROM_STATUS_KEYS[startFrom])}</p>
             </div>
             {!isGalvo && !isAbsoluteStart && (
               <JobOriginPicker
                 value={jobOrigin}
+                disabled={placementLocked}
                 onChange={(anchor) => void setJobOrigin(anchor)}
                 labels={{ group: t('panels.machine.laser.job_origin'), anchors: anchorLabels }}
               />
             )}
           </div>
-          {startFrom === 'user_origin' && (
+          {!isGalvo && startFrom === 'user_origin' && (
             <div className="flex flex-wrap items-center gap-2">
               <span className={`min-w-0 flex-auto ${project?.user_origin ? 'text-bb-success-fg' : 'text-bb-warning-fg'}`}>
                 {project?.user_origin
@@ -1465,24 +1476,23 @@ function LocalLaserPanel() {
               </span>
               <Button
                 tone="tint"
-                disabled={!canUseMotionControls || loading}
+                disabled={!canUseMotionControls || placementLocked || loading}
                 onClick={() => void setWorkOrigin()}
               >
                 {t('panels.machine.laser.set_user_origin_here')}
               </Button>
             </div>
           )}
-          {startFrom !== 'absolute_coords' && (
-            <Button
-              tone="quiet"
-              className="-ml-2.5 self-start"
-              onClick={() => {
-                void appService.openExternalUrl(positioningHelpUrl(i18n.resolvedLanguage));
-              }}
-            >
-              {t('panels.machine.laser.positioning_help')}
-            </Button>
-          )}
+          <Button
+            tone="quiet"
+            icon={<ArrowUpRight size={14} aria-hidden />}
+            className="-ml-2.5 self-start"
+            onClick={() => {
+              void appService.openExternalUrl(positioningHelpUrl(i18n.resolvedLanguage));
+            }}
+          >
+            {t('panels.machine.laser.positioning_help')}
+          </Button>
         </div>
         </>}
         </SectionCard>
@@ -1517,7 +1527,8 @@ function LocalLaserPanel() {
       )}
 
       {/* Devices dialog */}
-      {showDevicesDialog && <DeviceSettingsDialog onClose={() => setShowDevicesDialog(false)} />}
+      {showDevicesDialog && <DeviceSettingsDialog
+        initialSetup={deviceSetup} onClose={() => setShowDevicesDialog(false)} />}
     </div>
   );
 }

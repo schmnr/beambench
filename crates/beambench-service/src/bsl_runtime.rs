@@ -418,6 +418,7 @@ pub struct BslStatusSession {
     last_read: Instant,
     connection: Option<sdk::BoardConnection>,
     focus_read: Option<autofocus::SessionFocus>,
+    focus_revision: u64,
     /// A job needs the profile's lens maps. Set when the connection is opened
     /// for a profile that has them.
     pub(crate) lens_maps: bool,
@@ -506,6 +507,7 @@ impl BslStatusSession {
             last_read: Instant::now(),
             connection: None,
             focus_read: None,
+            focus_revision: 0,
             lens_maps: false,
             other_machine: false,
             live_frame: None,
@@ -553,7 +555,7 @@ impl BslStatusSession {
         if self.wait.is_some() {
             return Ok(());
         }
-        if self.last_read.elapsed() < Duration::from_millis(250) {
+        if self.board.is_some() && self.last_read.elapsed() < Duration::from_millis(250) {
             return Ok(());
         }
         self.board = None;

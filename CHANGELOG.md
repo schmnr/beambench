@@ -2,12 +2,21 @@
 
 ## Unreleased
 
+- Detect paused GRBL controllers before identification and keep checking
+  Stop when a failed job is being disconnected.
+- Let Stop interrupt G3 focus parameter retries. Refresh focus data after
+  setup changes and explain when to check the profile or focus manually.
+- Keep jog controls steady as readings change. Label origin actions, lock
+  edits during jobs, and show the selected Job Origin point with positioning help.
+- Keep one set of driver recording controls and link to review from Diagnostics.
+
 - Keep Job Origin guidance beside the placement controls and hide the
   unused origin picker in Absolute Coords. Fit frame speed in narrow panels.
 - Compact the Move and machine profile controls with labeled icons. Keep
   changed overrides visible and hide idle readings when both values are zero.
 - Move the optional driver recording offer to Connection Diagnostics and
-  wrap long recording options. Run still shows active recordings and reviews.
+  wrap long recording options. Experimental drivers have a dismissible link
+  in setup. Run shows active recordings and reviews.
 
 - Show Adjust Image tone adjustments and layer Negative Image on the
   workspace canvas, keep transparent PNG backgrounds unburned when

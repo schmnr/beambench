@@ -1,3 +1,5 @@
+import { ExperimentalDriverLink } from '../machine/FirstUsePanel';
+import { useUiStore } from '../../stores/uiStore';
 import { ToolButton } from '../shared/ToolButton';
 import { BslParameters } from '../machine/BslParameters';
 import { isProbedSerialDriver, type ControllerSetup, type GalvoSetupRecord } from '../../types/onboarding';
@@ -194,6 +196,11 @@ export function DeviceSettingsDialog({
     onClose();
   }, [machineCloseGuard, onClose]);
 
+  const openDiagnostics = () => {
+    useUiStore.getState().showPanel('connection_diagnostics');
+    handleRequestClose();
+  };
+
   const handleSaveAndClose = async () => {
     const guard = machineCloseGuard;
     if (!guard) {
@@ -310,7 +317,7 @@ export function DeviceSettingsDialog({
           {/* Sections sit directly on the dialog surface, one column. The tab names the panel. */}
           <div className="mx-auto max-w-3xl">
             <div className="pb-2">
-              <ConnectionTab onSetup={connect} key={setup.revision} initialSetup={setup.target} onOnboard={openOnboarding} active={activeTab === 'connection' && !onboarding.active} />
+              <ConnectionTab onDiagnostics={openDiagnostics} onSetup={connect} key={setup.revision} initialSetup={setup.target} onOnboard={openOnboarding} active={activeTab === 'connection' && !onboarding.active} />
               <MachineTab
                 active={activeTab === 'machine'}
                 onCloseGuardChange={setMachineCloseGuard}
@@ -329,7 +336,8 @@ export function DeviceSettingsDialog({
   );
 }
 
-function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
+function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics }: {
+  onDiagnostics(): void;
   onSetup: (target: ControllerSetup) => void;
   active: boolean; onOnboard: () => void; initialSetup?: ControllerSetup;
 }) {
@@ -959,6 +967,8 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup }: {
           {isConnected ? t('dialog.device_settings.disconnect') : t('dialog.device_settings.connect')}
         </DialogButton>
       </div>
+
+      {active && isConnected && !remoteEnabled && <ExperimentalDriverLink onOpen={onDiagnostics} />}
 
       {error && (
         <DialogNotice tone={DIALOG_TONE.error} role="alert" testId="device-settings-connection-error">

@@ -2,7 +2,7 @@ import { sourceDisplayName } from '../../canvas/previewSources';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Focus, Save } from '../../icons';
-import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
+import { backendErrorMessage, focusProblem, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
 import type { BslFocusReference, GalvoProfileSource as Source } from '../../types/machine';
 import type { Project } from '../../types/project';
@@ -32,12 +32,13 @@ function focusTarget(project: Project | null, sources: Source[]) {
 }
 
 /** The service selects factory autofocus or the legacy saved-reference method. */
-export function BslAutofocus({ project = null, sources, ready, liftRevision = 0, onMoved, onBusy, manualControls }: {
+export function BslAutofocus({ project = null, sources, ready, liftRevision = 0, onMoved, onBusy, onSetup, manualControls }: {
   project?: Project | null;
   sources: Source[]; ready: boolean;
   // Called after a run that may have moved the lift, whether it succeeded or not.
   manualControls?: ReactNode;
   liftRevision?: number;
+  onSetup?(): void;
   onMoved?(): void;
   onBusy?(busy: boolean): void;
 }) {
@@ -45,6 +46,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
   const [pending, setPending] = useState<'focus' | 'save' | 'confirm' | null>(null);
   const [lastResult, setResult] = useState<Result>(null);
   const [saveResult, setSaveResult] = useState<Result>(null);
+  const [reading, setReading] = useState(false);
   const [referenceError, setReferenceError] = useState('');
   // Keep automatic movement unavailable until the selected source is known.
   const [reference, setReference] = useState<BslFocusReference | null>(null);
@@ -61,6 +63,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
   useEffect(() => {
     if (!ready) return;
     let current = true;
+    setReading(true);
     const asked = saves.current;
     void (async () => {
       try {
@@ -74,8 +77,10 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
       } catch (error) {
         if (current && saves.current === asked) {
           setReference(null);
-          setReferenceError(localizeBackendMessage(backendErrorMessage(error)));
+          setReferenceError(backendErrorMessage(error));
         }
+      } finally {
+        if (current) setReading(false);
       }
     })();
     return () => { current = false; };
@@ -91,7 +96,7 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
   const factoryMode = factory !== undefined;
   const needsConfirmation = reference?.confirm_controller;
   const blocked = !!needsConfirmation || !!reference?.controller_mismatch;
-  const canFocus = ready && !pending && !blocked && reference?.height_table && target &&
+  const canFocus = ready && !reading && !pending && !blocked && reference?.height_table && target &&
     (factoryMode ? reference.imported_distance_mm != null && factory.includes(target.id) : saved(target.id));
   const focusLabel = t('panels.machine.camera.autofocus');
 
@@ -175,16 +180,24 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
   const noneSaved = !factoryMode && reference !== null && savedNames.length === 0;
   const missingTarget = !factoryMode && target && reference && !blocked && !saved(target.id);
   const incomplete = factoryMode && !blocked && (!reference?.height_table || imported == null);
+  const issue = focusProblem(referenceError);
+  const setup = incomplete || issue === 'focus_table_missing' || issue === 'focus_setup_required';
+  const problem = incomplete
+    ? t(reference?.height_table ? 'panels.machine.camera.focus_invalid_distance' : 'panels.machine.camera.focus_no_height_table')
+    : referenceError && localizeBackendMessage(referenceError);
   return <div className="space-y-1.5">
-    {(referenceError || incomplete) && <div className="flex flex-wrap items-center justify-center gap-2">
-      <p role="alert" className="text-bb-warning-fg">
-        {referenceError || t('dialog.device_settings.bsl_setup_height_table') + ' · ' + t('dialog.device_settings.bsl_setup_not_found_value')}
-      </p>
-      <Button disabled={!ready || pending !== null} onClick={() => {
+    {reading && ready ? <p role="status" className="text-bb-text-muted">
+      {t('dialog.device_settings.bsl_setup_reading')}
+    </p> : problem && <div className="flex flex-wrap items-center justify-center gap-2">
+      <p role="alert" className="text-bb-warning-fg">{problem}</p>
+      {setup && onSetup && <Button wrap disabled={!ready || !!pending} onClick={onSetup}>
+        {t('dialog.device_settings.bsl_setup_this_laser')}
+      </Button>}
+      {!issue && !incomplete && <Button disabled={!ready || !!pending} onClick={() => {
         setReferenceError('');
         setReference(null);
         setAttempt(value => value + 1);
-      }}>{t('dialog.onboarding.try_again')}</Button>
+      }}>{t('dialog.onboarding.try_again')}</Button>}
     </div>}
     {missingTarget && !noneSaved &&
       <p className="text-bb-warning-fg">{name(target)} · {t('panels.machine.camera.focus_none_saved')}</p>}
@@ -202,7 +215,9 @@ export function BslAutofocus({ project = null, sources, ready, liftRevision = 0,
     {!target && <p role="alert" className="text-bb-warning-fg">{t('dialog.preview.source_unknown')}</p>}
     {target && mixed && <p className="text-bb-text-muted">{t('panels.machine.camera.focus_mixed')}</p>}
     {factoryMode && target && !blocked && !incomplete && !factory.includes(target.id) &&
-      <p role="alert" className="text-bb-warning-fg">{t('panels.machine.camera.focus_factory_blocked')}</p>}
+      <p role="alert" className="text-bb-warning-fg">{reference?.separate_diode_focus && target.kind === 'diode'
+        ? t('panels.machine.camera.focus_diode_manual')
+        : t('panels.machine.camera.focus_factory_blocked')}</p>}
     <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
       <Tooltip label={focusHint}>
         <Button tone="tint" wrap disabled={!canFocus}

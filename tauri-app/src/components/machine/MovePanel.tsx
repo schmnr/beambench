@@ -210,6 +210,8 @@ export function MovePanel(): React.ReactElement {
   const hasSelection = !!project && selectedObjectIds.length > 0;
   const hasProject = !!project;
   const activeJob = isJobActive(jobProgress?.state);
+  const jobPurpose = useMachineStore((s) => s.activeJobPurpose);
+  const canChangeOrigin = supportsAbsolutePositioning && readyIdle && !activeJob && !jobPurpose;
   const tone = useMachineTone();
   const runState = machineStatus?.run_state;
   const stateWord = !connected
@@ -797,7 +799,7 @@ export function MovePanel(): React.ReactElement {
             {t('panels.move.position_not_homed')}
           </p>
         )}
-        {connected && <StatusDisplay />}
+        {wide && connected && <StatusDisplay />}
         <div className="flex flex-wrap gap-1.5">
           <Button
             fill
@@ -825,6 +827,7 @@ export function MovePanel(): React.ReactElement {
       <Section
         title={t('panels.move.jog')}
         bottomSection="jog"
+        hint={continuousSelected && continuousJogSupported ? t('panels.move.hold_arrow') : undefined}
         className={wide ? undefined : 'shadow-[inset_0_1px_0_rgb(var(--bb-border))]'}
       >
         <div className="flex flex-wrap items-center justify-center gap-3.5">
@@ -933,7 +936,7 @@ export function MovePanel(): React.ReactElement {
         <div className="flex flex-wrap gap-1.5">
           <Tooltip label={t('panels.move.return_homed_xy_help')}>
             <Button
-              fill
+              fill wrap
               icon={<MapPin size={14} />}
               disabled={!machineZeroReady}
               onClick={() => void handleGoMachineZero()}
@@ -964,31 +967,23 @@ export function MovePanel(): React.ReactElement {
       </Section>
 
       <Section title={t('panels.move.origin_finish')} bottomSection="origin">
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <ToolButton
-            label={t('panels.move.set_user_origin')}
-            icon={<Crosshair size={16} aria-hidden />}
-            disabled={!supportsAbsolutePositioning || !readyIdle || !hasProject}
-            onClick={() => void setWorkOrigin()}
-          />
-          <ToolButton
-            label={t('panels.move.clear_user_origin')}
-            icon={<RotateCcw size={16} aria-hidden />}
-            disabled={!supportsAbsolutePositioning || !hasProject || !project?.user_origin}
-            onClick={() => void resetWorkOrigin()}
-          />
-          <ToolButton
-            label={t('panels.move.go_to_user_origin')}
-            icon={<Navigation size={16} aria-hidden />}
-            disabled={!supportsAbsolutePositioning || !readyIdle || !project?.user_origin}
-            onClick={() => void handleGoOrigin()}
-          />
-          <ToolButton
-            label={t('panels.move.set_finish_position')}
-            icon={<Flag size={16} aria-hidden />}
-            disabled={!supportsAbsolutePositioning || !workPosition || !hasProject}
-            onClick={() => void handleSetFinish()}
-          />
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button wrap icon={<Crosshair size={16} aria-hidden />}
+            disabled={!canChangeOrigin || !hasProject} onClick={() => void setWorkOrigin()}>
+            {t('panels.move.set_user_origin')}
+          </Button>
+          <Button wrap icon={<RotateCcw size={16} aria-hidden />}
+            disabled={!canChangeOrigin || !project?.user_origin} onClick={() => void resetWorkOrigin()}>
+            {t('panels.move.clear_user_origin')}
+          </Button>
+          <Button wrap icon={<Flag size={16} aria-hidden />}
+            disabled={!canChangeOrigin || !workPosition || !hasProject} onClick={() => void handleSetFinish()}>
+            {t('panels.move.set_finish_position')}
+          </Button>
+          <Button wrap tone="tint" icon={<Navigation size={16} aria-hidden />}
+            disabled={!canChangeOrigin || !project?.user_origin} onClick={() => void handleGoOrigin()}>
+            {t('panels.move.go_to_user_origin')}
+          </Button>
         </div>
         {/* Tall layout: Laser to Selection belongs to this section. Wide: its own group. */}
         {!wide && (
@@ -1152,6 +1147,7 @@ export function MovePanel(): React.ReactElement {
         </Section>
       )}
 
+      {!wide && connected && <div className="px-3.5"><StatusDisplay /></div>}
       {SHOW_CONNECTION_PREVIEW && (
         <div className={wide ? 'space-y-0.5' : 'space-y-0.5 px-3.5 pt-2'}>
           <Toggle

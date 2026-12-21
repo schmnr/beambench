@@ -226,6 +226,19 @@ input[type='number'] {
   display: none;
 }
 
+/* Give narrow panels the full profile name while keeping the accessible label. */
+.bb-machine-profile { container-type: inline-size; }
+@container (max-width: 220px) {
+  .bb-machine-profile > div > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .bb-machine-profile button[role='combobox'] { max-width: 100%; }
+}
+
 /* Wide panel composition used by the full-width bottom dock. The panel host
  * exposes placement semantically; content switches structure without guessing
  * its position from the global layout (which is ambiguous for duplicate tabs). */

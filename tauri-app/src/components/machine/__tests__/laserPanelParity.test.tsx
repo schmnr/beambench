@@ -341,6 +341,7 @@ describe('Laser panel parity: connected and idle', () => {
     expect(within(status).getByRole('button', { name: 'Set here' })).toBeEnabled();
     expect(within(status).getByRole('button', { name: 'Positioning help' })).toBeInTheDocument();
     expect(screen.getByText('Job Origin')).toBeInTheDocument();
+    expect(status).toHaveTextContent(/Job Origin · (Top|Center|Bottom)/);
     for (const name of [
       'Top left', 'Top center', 'Top right', 'Center left', 'Center', 'Center right',
       'Bottom left', 'Bottom center', 'Bottom right',
@@ -350,6 +351,24 @@ describe('Laser panel parity: connected and idle', () => {
     expect(screen.getByRole('radio', { name: 'Center' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByTestId('devices-button'));
     expect(screen.getByTestId('devices-dialog')).toBeInTheDocument();
+  });
+
+  it.each([running, paused])('locks placement edits during a job (%s)', async (fixture) => {
+    await renderLaser(fixture);
+    expect(screen.getByRole('combobox', { name: 'Start From' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Center' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Set here' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Positioning help' })).toBeEnabled();
+  });
+
+  it('directs a galvo project to absolute placement without asking for an unavailable anchor', async () => {
+    await renderLaser(() => {
+      galvoBsl();
+      useProjectStore.setState({ project: makeProject({ start_from: 'user_origin' }) });
+    });
+    expect(screen.getByTestId('start-from-status')).toHaveTextContent('For a galvo, select Absolute Coords.');
+    expect(screen.queryByRole('button', { name: 'Set here' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Job Origin' })).toBeNull();
   });
 
   it('3.10 Start From is a select named "Start From"', async () => {
@@ -807,6 +826,7 @@ describe('Laser panel look: overrides, frame, placement and options', () => {
       });
     });
     expect(screen.getByTestId('start-from-status')).toHaveTextContent('Job Origin has no effect.');
+    expect(screen.getByRole('button', { name: 'Positioning help' })).toBeEnabled();
     expect(screen.queryByRole('radiogroup', { name: 'Job Origin' })).toBeNull();
     expect(setJobOrigin).not.toHaveBeenCalled();
   });

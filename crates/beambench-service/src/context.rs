@@ -176,6 +176,9 @@ pub struct ServiceContext {
     /// Bumped by every emergency stop, before it waits on any lock. A job or
     /// frame start that began planning before the stop must not proceed.
     pub emergency_stop_generation: Arc<AtomicU64>,
+    /// A Stop pressed while a failed GRBL job owns the port shares that
+    /// cleanup's confirmation. Only the matching Stop request can consume it.
+    pub(crate) failed_grbl_stop: Mutex<Option<(u64, Result<(), String>)>>,
     /// Bumped each time a machine session is installed, so work prepared for
     /// one connection is never started on another.
     pub session_epoch: AtomicU64,
@@ -330,6 +333,7 @@ impl ServiceContext {
             macro_interrupt_requests: AtomicU64::new(0),
             active_jog: AtomicBool::new(false),
             emergency_stop_generation: Arc::new(AtomicU64::new(0)),
+            failed_grbl_stop: Mutex::new(None),
             session_epoch: AtomicU64::new(0),
             document_epoch: AtomicU64::new(0),
             xtool_stop_endpoint: Mutex::new(None),
@@ -408,6 +412,7 @@ impl ServiceContext {
             macro_interrupt_requests: AtomicU64::new(0),
             active_jog: AtomicBool::new(false),
             emergency_stop_generation: Arc::new(AtomicU64::new(0)),
+            failed_grbl_stop: Mutex::new(None),
             session_epoch: AtomicU64::new(0),
             document_epoch: AtomicU64::new(0),
             xtool_stop_endpoint: Mutex::new(None),

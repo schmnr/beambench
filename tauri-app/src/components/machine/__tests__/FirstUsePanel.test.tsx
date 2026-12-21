@@ -6,7 +6,7 @@ import { makeJobProgress, makeMachineProfile } from '../../../test-utils/project
 import { machineService } from '../../../services/machineService';
 import { feedbackService } from '../../../services/feedbackService';
 import { invoke } from '../../../services/invoke';
-import { FirstUsePanel } from '../FirstUsePanel';
+import { ExperimentalDriverLink, FirstUsePanel } from '../FirstUsePanel';
 import * as session from '../../../services/firstUse';
 import type { MachineRuntimeState } from '../../../types/machine';
 
@@ -57,6 +57,18 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe('first-use driver check', () => {
+  it('offers experimental drivers a dismissible route to Diagnostics without arming a recording', () => {
+    const open = vi.fn();
+    const view = render(<ExperimentalDriverLink onOpen={open} />);
+    click(/Optional driver check/);
+    expect(open).toHaveBeenCalledOnce();
+    expect(session.useFirstUse.getState().armed).toBeUndefined();
+    click(/Skip this offer/);
+    expect(screen.queryByText('Optional driver check')).toBeNull();
+    view.rerender(<FirstUsePanel diagnostics />);
+    expect(screen.getByText('Optional driver check')).toBeTruthy();
+  });
+
   it('centers the compact driver check and opens the offer without recording', () => {
     useMachineStore.setState({ firstUseRuntime: { ...runtime, product_tier: 'supported' } });
     const view = render(<FirstUsePanel />);
@@ -77,7 +89,8 @@ describe('first-use driver check', () => {
       .mockResolvedValue(makeJobProgress({ state: 'running', sent_lines: 4 }));
     vi.spyOn(useProjectStore.getState(), 'advanceAutoVariableText').mockResolvedValue(false);
     click(/Record next job/);
-    view.rerender(<FirstUsePanel />);
+    view.rerender(<><FirstUsePanel diagnostics /><FirstUsePanel /></>);
+    expect(screen.getAllByRole('button', { name: 'Cancel recording' })).toHaveLength(1);
     expect(job).not.toHaveBeenCalled();
     act(() =>
       useMachineStore.setState({
@@ -89,6 +102,7 @@ describe('first-use driver check', () => {
     act(() => useMachineStore.setState({ activeJobPurpose: null }));
     await act(async () => useMachineStore.getState().startJob());
     expect(job).toHaveBeenCalledOnce();
+    expect(screen.getAllByText('Recording driver diagnostics locally')).toHaveLength(1);
     expect(job.mock.calls[0][2]).toBe(session.useFirstUse.getState().current?.start);
     act(() =>
       useMachineStore.setState({
@@ -107,6 +121,7 @@ describe('first-use driver check', () => {
       'completed',
     ]);
     expect(screen.getByText(/No job console samples/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /ready for review in the Laser panel/ })).toBeTruthy();
     expect(vi.mocked(invoke).mock.calls.map((c) => c[0])).toEqual(['first_use_console']);
     click(/Discard draft/);
     expect(session.alreadyOffered(id)).toBe(true);

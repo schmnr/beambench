@@ -293,8 +293,8 @@ it('never substitutes an old save when factory setup is incomplete', async () =>
     height_table: true, factory_sources: [], sources: ['fiber'],
   });
   render(<BslAutofocus sources={both} project={fiberJob} ready />);
-  expect(await screen.findByRole('alert')).toHaveTextContent(/Autofocus height table/);
-  expect(screen.queryByText(/Set up galvo laser/)).toBeNull();
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Invalid focus distance/);
+  expect(screen.queryByText('Try again')).toBeNull();
   expect(autofocusButton()).toBeDisabled();
   expect(screen.queryByText(/Save focus position/)).toBeNull();
 });
@@ -418,4 +418,48 @@ it('retains focus on an unchanged read and invalidates it permanently on an exte
   fireEvent.click(refresh);
   await screen.findByText('Z +1.00 mm');
   expect(screen.queryByText(/is within/)).toBeNull();
+});
+
+it('offers setup for a missing table and does not repeat an ineffective USB read', async () => {
+  const setup = vi.fn();
+  vi.mocked(machineService.bslFocusReference).mockRejectedValueOnce('[focus_table_missing] Missing');
+  render(<BslAutofocus sources={both} project={fiberJob} ready onSetup={setup} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/no height table/);
+  expect(screen.queryByText('Try again')).toBeNull();
+  fireEvent.click(screen.getByText('Set up this laser'));
+  expect(setup).toHaveBeenCalledOnce();
+  expect(autofocusButton()).toBeDisabled();
+});
+
+it('explains why a diode with a separate distance requires manual focus', async () => {
+  vi.mocked(machineService.bslFocusReference).mockResolvedValue({
+    height_table: true, imported_distance_mm: 99, factory_sources: ['fiber'], sources: [], separate_diode_focus: true,
+  });
+  render(<BslAutofocus sources={both} project={diodeJob} ready />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/diode manually/);
+  expect(screen.queryByText('Try again')).toBeNull();
+  expect(autofocusButton()).toBeDisabled();
+});
+
+it('shows an in-progress retry and keeps autofocus unavailable', async () => {
+  vi.mocked(machineService.bslFocusReference).mockRejectedValueOnce('USB busy')
+    .mockReturnValueOnce(new Promise(() => {}));
+  render(<BslAutofocus sources={both} project={fiberJob} ready />);
+  fireEvent.click(await screen.findByText('Try again'));
+  expect(await screen.findByText(/Reading your laser/)).toBeInTheDocument();
+  expect(screen.queryByText('Try again')).toBeNull();
+  expect(autofocusButton()).toBeDisabled();
+});
+
+it.each([
+  ['focus_table_mismatch', /Check the selected laser profile/],
+  ['focus_rotary', /Turn off rotary mode/],
+  ['focus_multiple', /Connect only the selected laser/],
+  ['focus_invalid_distance', /Invalid focus distance/],
+] as const)('explains %s without offering another read', async (code, message) => {
+  vi.mocked(machineService.bslFocusReference).mockRejectedValueOnce(new Error(`[${code}] Details`));
+  render(<BslAutofocus sources={both} project={fiberJob} ready />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  expect(screen.queryByText('Try again')).toBeNull();
+  expect(autofocusButton()).toBeDisabled();
 });

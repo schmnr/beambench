@@ -290,6 +290,9 @@ describe('Move panel parity: connected and idle', () => {
       expect(within(steps).getByRole('radio', { name: size })).toBeInTheDocument();
     }
     expect(screen.queryByText(/Select ∞/)).toBeNull();
+    expect(screen.queryByText('Hold an arrow to jog')).toBeNull();
+    fireEvent.click(within(steps).getByRole('radio', { name: 'Continuous jog' }));
+    expect(screen.getByText('Hold an arrow to jog')).toBeInTheDocument();
     fireEvent.focus(within(steps).getByRole('radio', { name: 'Continuous jog' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent('Select ∞ and hold an arrow to jog continuously.');
     expect(screen.queryByTestId('auxiliary-axis-jog-positive')).toBeNull();
@@ -353,6 +356,12 @@ describe('Move panel parity: connected and idle', () => {
     expect(button('Clear Origin').disabled).toBe(false);
     expect(button('Go Origin').disabled).toBe(false);
     expect(button('Set Finish').disabled).toBe(false);
+    for (const state of ['running', 'paused'] as const) {
+      act(() => useMachineStore.setState({ sessionState: state }));
+      for (const name of ['Set Finish', 'Clear Origin', 'Go Origin', 'Set Origin']) {
+        expect(button(name)).toBeDisabled();
+      }
+    }
   });
 
   it('2.8 laser to selection', async () => {

@@ -189,7 +189,7 @@ export function ConnectionDiagnosticsPanel() {
       </section>
 
       <section data-diagnostics-region="traffic">
-        <FirstUsePanel diagnostics />
+        <div className="px-2.5 py-2 empty:hidden"><FirstUsePanel diagnostics /></div>
         {import.meta.env.DEV && <BslDeveloperTools />}
         {snapshot && snapshot.connection_events.length > 0 && (
           <Section title={t('panels.diagnostics.connection_events')}>

@@ -453,9 +453,16 @@ describe('LaserPanel', () => {
     useMachineStore.setState({
       runtimeControllerModel: 'bsl', capabilities: { ...grblCapabilities, can_frame: false }, jobProgress: null,
     });
-    vi.mocked(machineService.checkBslStop).mockResolvedValue({ outcome: 'stopped', first_busy_ms: 8, elapsed_ms: 1200, stop_to_idle_ms: 27 });
+    let finish!: () => void;
+    vi.mocked(machineService.checkBslStop).mockReturnValueOnce(new Promise(resolve => {
+      finish = () => resolve({ outcome: 'stopped', first_busy_ms: 8, elapsed_ms: 1200, stop_to_idle_ms: 27 });
+    }));
     render(<><LaserPanel /><BslDeveloperTools /></>);
     fireEvent.click(screen.getByRole('button', { name: /12-second wait/i }));
+    act(() => useMachineStore.setState({ sessionState: 'validating' }));
+    act(() => useMachineStore.setState({ sessionState: 'running' }));
+    await act(async () => finish());
+    act(() => useMachineStore.setState({ sessionState: 'ready' }));
     expect(await screen.findByText(/27 ms after Beam Bench sent Stop/)).toBeTruthy();
     for (const state of ['ready', 'validating', 'running', 'paused', 'alarm'] as const) {
       act(() => useMachineStore.setState({ sessionState: state }));

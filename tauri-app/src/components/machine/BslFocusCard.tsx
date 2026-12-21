@@ -21,8 +21,9 @@ const LIFT_STEPS_MM = [0.1, 0.5, 1, 2, 5, 10];
  * counter turned into millimetres with the profile's measured lift step, and
  * it is only read when asked: on a click, after a lift step or after autofocus.
  */
-export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPulses }: {
+export function BslFocusCard({ onSetup, project, sources, ready, zAxisIndex, liftHalfMmPulses }: {
   project?: Project | null;
+  onSetup?(): void;
   sources: GalvoProfileSource[]; ready: boolean;
   zAxisIndex: number; liftHalfMmPulses?: number | null;
 }) {
@@ -116,7 +117,7 @@ export function BslFocusCard({ project, sources, ready, zAxisIndex, liftHalfMmPu
     </div>
     {error && <p role="alert" className="text-bb-warning-fg">{error}</p>}
     {sources.length > 0
-      ? <BslAutofocus project={project} onBusy={setMeasuring} sources={sources} ready={ready && !pending}
+      ? <BslAutofocus onSetup={onSetup} project={project} onBusy={setMeasuring} sources={sources} ready={ready && !pending}
           manualControls={manualControls} liftRevision={liftRevision} onMoved={hasLift ? afterFocus : undefined} />
       : hasLift && <div className="flex justify-center">{manualControls}</div>}
   </section>;

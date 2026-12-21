@@ -34,7 +34,7 @@ function storedOpen(): boolean {
   }
 }
 
-function BslStopCheck() {
+function BslStopCheck({ disabled }: { disabled: boolean }) {
   const { t } = useTranslation();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -59,7 +59,7 @@ function BslStopCheck() {
     }
   }
   return <>
-    <Button wrap disabled={pending} onClick={() => void check()}>
+    <Button wrap disabled={disabled || pending} onClick={() => void check()}>
       {t('dialog.device_settings.bsl_wait_check')}
     </Button>
     {(pending || message) && <BslResult title={t('dialog.device_settings.bsl_tools_stop')}>
@@ -111,12 +111,15 @@ export function BslDeveloperTools() {
   const bsl = useMachineStore((s) => s.runtimeControllerModel === 'bsl');
   const alarm = useMachineStore((s) => s.machineStatus?.run_state === 'alarm');
   const connected = bsl && session === 'ready';
-  if (remote || alarm || (!connected && session !== 'disconnected')) return null;
-  return <BslBoardPanel key={profile?.id} connected={connected}
+  if (remote || (!bsl && session !== 'disconnected')) return null;
+  // The timed test itself changes session state. Hide unavailable tools
+  // without discarding the pending request or its result.
+  return <BslBoardPanel key={profile?.id} connected={connected && !alarm} inactive={alarm || (!connected && session !== 'disconnected')}
     hasBslProfile={profile?.firmware_type.toLowerCase() === 'bsl' && !!profile.galvo} />;
 }
 
-export function BslBoardPanel({ hasBslProfile, connected }: {
+export function BslBoardPanel({ hasBslProfile, connected, inactive = false }: {
+  inactive?: boolean;
   hasBslProfile: boolean; connected: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -158,7 +161,7 @@ export function BslBoardPanel({ hasBslProfile, connected }: {
     }
   }
 
-  if (!canRead && !connected && !(hasBslProfile && project)) return null;
+  if (!inactive && !canRead && !connected && !(hasBslProfile && project)) return null;
   const reading = result?.project === project ? result : null;
   const frame = reading?.frame;
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
@@ -168,7 +171,7 @@ export function BslBoardPanel({ hasBslProfile, connected }: {
   const practiceTitle = t('dialog.device_settings.bsl_tools_practice');
   const toolGroup = 'space-y-1.5 border-t border-bb-border pt-2';
   const toolRow = 'flex flex-wrap items-center justify-center gap-1.5';
-  return <section className="rounded-bb-panel bg-bb-panel text-label shadow-bb-panel" aria-label={t('dialog.device_settings.bsl_service_tools')}>
+  return <section hidden={inactive} className="rounded-bb-panel bg-bb-panel text-label shadow-bb-panel" aria-label={t('dialog.device_settings.bsl_service_tools')}>
     <Tooltip label={t('dialog.device_settings.bsl_service_tools_hint')}>
       <button type="button" aria-expanded={open} onClick={toggle}
         className="flex w-full items-center gap-2 rounded-bb-panel px-2.5 py-2 text-left hover:bg-bb-hover">
@@ -196,9 +199,9 @@ export function BslBoardPanel({ hasBslProfile, connected }: {
               disabled={!!pending} onClick={() => void run(ARTWORK_ACTION)} />
           </div>
         </div>}
-        {connected && <div className={toolGroup}>
+        {(connected || inactive) && <div className={toolGroup}>
           <h4 className={BSL_CARD_TITLE}>{t('dialog.device_settings.bsl_tools_stop')}</h4>
-          <div className={toolRow}><BslStopCheck /></div>
+          <div className={toolRow}><BslStopCheck disabled={!connected} /></div>
         </div>}
         {reading && (reading.artwork || reading.frame || reading.error) && <BslResult title={practiceTitle}>
     {reading?.artwork && <div role="status">

@@ -1826,6 +1826,7 @@ mod usb {
     pub fn read_focus_files(
         port: &str,
         guard: &crate::bsl::cover::FocusGuard,
+        cancelled: &dyn Fn() -> bool,
     ) -> Result<Vec<crate::bsl::board_files::BoardFile>, String> {
         let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
         let mut controller = wait_lock()?;
@@ -1835,7 +1836,7 @@ mod usb {
         }
         link.session.exchange(|pipe| {
             let drained = super::discard_old_replies(pipe)?;
-            crate::bsl::board_files::read_focus_files(&mut FileLink(pipe))
+            crate::bsl::board_files::read_focus_files(&mut FileLink(pipe), cancelled)
                 .map_err(|error| format!("{error}{}", drained.note()))
         })
     }
