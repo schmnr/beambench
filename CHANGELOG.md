@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- G3 autofocus now adapts to the brightness of each pilot dot on dark
+  materials and checks for competing reflections throughout the focus range.
+
 - G3 autofocus now detects the pilot dots by brightness, shape, and the
   change between camera frames, including dots that appear white on coated
   materials. Opt-in local diagnostics can save the original image pairs.

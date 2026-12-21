@@ -24,7 +24,7 @@ impl Window {
     /// The table describes only the blue center. Pad by fractions of its
     /// native row span for the red pilot's diagonal travel and full spots
     /// at both ends. These margins never extend the valid height range.
-    fn from_track(points: &[[f64; 3]]) -> Result<Self, String> {
+    fn from_track(points: &[[f64; 3]]) -> Result<(Self, Self), String> {
         let [lo, hi] = inspect_points(points, None)?.image_row_range_px;
         if lo < 1. || hi >= 2447. || points.iter().any(|p| !(80.0..3184.0).contains(&p[0])) {
             return Err("Invalid camera track.".into());
@@ -38,17 +38,24 @@ impl Window {
         // The observed red path extends farther left at the lower end.
         let left_margin = (span * 5. / 16.).ceil().max(80.) as u32;
         let right_margin = (span / 4.).ceil().max(80.) as u32;
-        Ok(Self {
+        let search = Self {
             left: (left.floor() as u32).saturating_sub(left_margin),
             right: (right.ceil() as u32 + right_margin).min(3263),
             top: (lo.floor() as u32).saturating_sub((span / 4.).ceil().max(40.) as u32),
             bottom: (hi.ceil() as u32 + (span * 0.4).ceil().max(40.) as u32).min(2447),
-        })
+        };
+        let track = Self {
+            left: left.floor() as u32 - 80,
+            right: right.ceil() as u32 + 80,
+            ..search
+        };
+        Ok((search, track))
     }
 }
 
 const AMBIGUOUS: &str =
     "More than one possible blue focus spot. Check for reflections on the workpiece.";
+const NO_RED: &str = "The red focus spot is unclear. Check that it falls on the workpiece.";
 const NO_BLUE: &str =
     "The camera could not isolate the blue focus spot. Check that both dots fall on the workpiece.";
 const OUT_OF_RANGE: &str =
@@ -90,24 +97,27 @@ pub(crate) fn observe(table: &str, off: &RgbImage, on: &RgbImage) -> Result<Read
         return Err("Incompatible pilot frames.".into());
     }
     let points = parse_points(table)?;
-    let window = Window::from_track(&points)?;
+    let (window, track) = Window::from_track(&points)?;
     let off = Frame::new(window, off);
     let on = Frame::new(window, on);
-    let red = red_center(window, off)?;
+    let red_peak = contrast(window, 5, |x, y| off.strength(x, y)).ok_or(NO_RED)?;
+    let red = red_center(window, off, red_peak)?;
+    // Estimate the second pilot from added light near its own track.
+    // A bright first pilot or a distant reflection must not set its scale.
+    let gain = |x, y| on.gain(off, x, y, red_peak);
+    let blue_peak = contrast(track, 12, gain).ok_or(NO_BLUE)?;
+    let find = |mask| blue_center(window, on, &points, mask, blue_peak, gain);
     let [lo, hi] = inspect_points(&points, None)?.image_row_range_px;
-    let bright = blue_center(window, off, on, &points, Mask::Bright)?;
+    let bright = find(Mask::Bright)?;
     let (x, y) = if let Some((x, y)) = bright {
-        // At the ends, don't let a bright reflection hide a second, dimmer
-        // switched spot. The two masks may see different parts of one core.
-        if (!(lo..=hi).contains(&red.1) || !(lo..=hi).contains(&y))
-            && blue_center(window, off, on, &points, Mask::Diffuse(bright))?.is_some()
-        {
+        // Check for a second, dimmer switched spot at every height.
+        if find(Mask::Diffuse(bright))?.is_some() {
             return Err(AMBIGUOUS.into());
         }
         (x, y)
     } else {
         // A diffuse spot can guide recovery, never supply a precision height.
-        blue_center(window, off, on, &points, Mask::Diffuse(None))?
+        find(Mask::Diffuse(None))?
             .filter(|(_, y)| !(lo..=hi).contains(y))
             .ok_or(NO_BLUE)?
     };
@@ -184,41 +194,77 @@ impl<'a> Frame<'a> {
         value(self.image.get_pixel(x, y).0).saturating_sub(self.background)
     }
 
-    fn switched(self, off: Self, x: u32, y: u32) -> bool {
-        let before = off.strength(x, y);
-        let after = self.strength(x, y);
+    fn gain(self, off: Self, x: u32, y: u32, red_peak: u8) -> u8 {
         let a = self.image.get_pixel(x, y).0;
         let b = off.image.get_pixel(x, y).0;
-        // A darker background alone must never make an unchanged glint
-        // look switched. Require an increase in the original pixels too.
-        if after.saturating_sub(before) > 80 && value(a).saturating_sub(value(b)) > 80 {
-            return true;
+        let before = value(b).saturating_sub(off.background);
+        let after = value(a).saturating_sub(self.background);
+        // A darker background alone cannot make an unchanged glint switch on.
+        let mut gain = after
+            .saturating_sub(before)
+            .min(value(a).saturating_sub(value(b)));
+        if before > fraction(red_peak, 3, 4)
+            && after >= before - before / 24
+            && value(a) >= value(b) - value(b) / 24
+        {
+            // At overlap a channel may already be saturated. Require added
+            // light overall as well as a rise in an individual channel.
+            let sum = |rgb: [u8; 3]| rgb.into_iter().map(i16::from).sum::<i16>();
+            let extra = (sum(a) - sum(b)).clamp(0, 255) as u8;
+            let channel = a
+                .into_iter()
+                .zip(b)
+                .map(|(u, v)| u.saturating_sub(v))
+                .max()
+                .unwrap();
+            gain = gain.max(channel.min(extra));
         }
-        // Saturated overlap: the first pilot may already fill one channel.
-        // Require added light overall, not just a change in hue.
-        let sum = |rgb: [u8; 3]| rgb.into_iter().map(i16::from).sum::<i16>();
-        before > 160
-            && after >= before.saturating_sub(10)
-            && value(a) >= value(b).saturating_sub(10)
-            && sum(a) - sum(b) > 80
-            && a.into_iter().zip(b).any(|(u, v)| u.saturating_sub(v) > 80)
+        // Exposure drift at the first pilot alone can be much stronger
+        // than background noise. Require meaningful change there too.
+        if gain <= before / 3 { 0 } else { gain }
     }
 }
 
-fn red_center(window: Window, off: Frame<'_>) -> Result<(f64, f64), String> {
+fn fraction(level: u8, numerator: u16, denominator: u16) -> u8 {
+    (u16::from(level) * numerator / denominator) as u8
+}
+
+/// Use the Nth brightest pixel to ignore isolated hot pixels. Compare
+/// against the upper tail of the background, allowing for quantization.
+fn contrast(window: Window, support: u32, signal: impl Fn(u32, u32) -> u8) -> Option<u8> {
+    let mut histogram = [0u32; 256];
+    for y in window.top..=window.bottom {
+        for x in window.left..=window.right {
+            histogram[signal(x, y) as usize] += 1;
+        }
+    }
+    let ranked = |rank| {
+        let mut count = 0;
+        (0..=255u8).rev().find(|&v| {
+            count += histogram[v as usize];
+            count >= rank
+        })
+    };
+    let peak = ranked(support)?;
+    let area = (window.right - window.left + 1) * (window.bottom - window.top + 1);
+    let noise = ranked(area / 20)?.max(1);
+    (u16::from(peak) >= 6 * u16::from(noise)).then_some(peak)
+}
+
+fn red_center(window: Window, off: Frame<'_>, peak: u8) -> Result<(f64, f64), String> {
     let mut result = None;
     let mut lit = 0;
     window.visit(
-        |x, y| off.strength(x, y) > 80,
+        |x, y| off.strength(x, y) > peak / 3,
         |group| {
             let n = group.pixels.len();
             lit += n;
             let core = group
                 .pixels
                 .iter()
-                .filter(|&&(x, y)| off.strength(x, y) > 160)
+                .filter(|&&(x, y)| off.strength(x, y) > fraction(peak, 3, 4))
                 .count();
-            if n < 12 || core < 5 || (core < 12 && group.span() > 20) {
+            if n < 12 || (n < 24 && core == n) || core < 5 || (core < 12 && group.span() > 20) {
                 return Ok(());
             }
             if result.is_some() || group.clipped || group.span() > 48 || !group.compact() {
@@ -231,9 +277,7 @@ fn red_center(window: Window, off: Frame<'_>) -> Result<(f64, f64), String> {
     result
         .filter(|(_, core, count)| *core >= 12 || *count == lit)
         .map(|(center, ..)| center)
-        .ok_or_else(|| {
-            "The red focus spot is unclear. Check that it falls on the workpiece.".into()
-        })
+        .ok_or_else(|| NO_RED.into())
 }
 
 #[derive(Clone, Copy)]
@@ -245,15 +289,20 @@ enum Mask {
 
 fn blue_center(
     window: Window,
-    off: Frame<'_>,
     on: Frame<'_>,
     points: &[[f64; 3]],
     mask: Mask,
+    peak: u8,
+    gain: impl Fn(u32, u32) -> u8,
 ) -> Result<Option<(f64, f64)>, String> {
     let dim = matches!(mask, Mask::Diffuse(_));
     let [lo, hi] = inspect_points(points, None)?.image_row_range_px;
     let mut result = None;
-    let threshold = if dim { 120 } else { 200 };
+    let threshold = if dim {
+        fraction(peak, 3, 8)
+    } else {
+        fraction(peak, 3, 4)
+    };
     window.visit(
         |x, y| on.strength(x, y) > threshold,
         |group| {
@@ -267,10 +316,10 @@ fn blue_center(
                 let strength = on.strength(x, y);
                 min = min.min(strength);
                 max = max.max(strength);
-                if on.switched(off, x, y) {
+                if gain(x, y) > peak / 3 {
                     switched += 1;
                     let [r, g, b] = on.image.get_pixel(x, y).0;
-                    if r.max(g).max(b) - r.min(g).min(b) > 30 {
+                    if r.max(g).max(b) - r.min(g).min(b) > r.max(g).max(b) / 8 {
                         distinct += 1;
                     }
                 }
@@ -312,7 +361,7 @@ fn blue_center(
             // corroborated by chroma, regardless of the dominant channel.
             if !group.compact()
                 || ((dim || outside || broad || n < 150) && switched * 5 < n * 4)
-                || (n < 80 && max - min < 12 && distinct * 4 < n)
+                || (n < 80 && max - min <= max / 20 && distinct * 4 < n)
             {
                 return Err(NO_BLUE.into());
             }
@@ -508,6 +557,41 @@ mod tests {
     }
 
     #[test]
+    fn dim_pilots_use_local_contrast_and_keep_the_same_height() {
+        for blue in [18, 34, 165, 250] {
+            let mut off = RgbImage::from_pixel(3264, 2448, image::Rgb([5; 3]));
+            paint(&mut off, 1170, 1600, 7, 7, [60; 3]);
+            paint(&mut off, 1171, 1601, 5, 5, [140; 3]);
+            let mut on = off.clone();
+            // A much brighter reflection off the track cannot set the scale.
+            paint(&mut on, 1160, 1450, 10, 10, [255; 3]);
+            paint(&mut on, 1300, 1460, 12, 12, [blue; 3]);
+            let spot = measure(OFFSET, &off, &on).unwrap();
+            assert_eq!((spot.image_x_px, spot.image_row_px), (1305.5, 1465.5));
+            assert!((spot.calibration.table_height_mm - 11.5).abs() < 1e-6);
+            paint(&mut on, 1300, 1400, 12, 12, [5 + (blue - 5) / 2; 3]);
+            assert_eq!(observe(OFFSET, &off, &on).unwrap_err(), AMBIGUOUS);
+        }
+    }
+
+    #[test]
+    fn exposure_drift_noise_and_hot_pixels_are_not_a_second_pilot() {
+        let mut off = RgbImage::new(3264, 2448);
+        assert!(observe(OFFSET, &off, &off).is_err());
+        paint(&mut off, 1300, 1200, 16, 16, [100; 3]);
+        let mut on = off.clone();
+        paint(&mut on, 1300, 1200, 16, 16, [120; 3]);
+        assert_eq!(observe(OFFSET, &off, &on).unwrap_err(), NO_BLUE);
+        paint(&mut on, 1300, 1250, 3, 3, [255; 3]);
+        assert_eq!(observe(OFFSET, &off, &on).unwrap_err(), NO_BLUE);
+        for y in (900..1500).step_by(4) {
+            paint(&mut on, 1220, y, 180, 1, [4; 3]);
+        }
+        paint(&mut on, 1300, 1250, 14, 14, [16; 3]);
+        assert_eq!(observe(OFFSET, &off, &on).unwrap_err(), NO_BLUE);
+    }
+
+    #[test]
     fn outside_motion_needs_unique_compact_switched_blue_and_matching_red() {
         let mut off = RgbImage::new(3264, 2448);
         paint(&mut off, 1170, 1600, 8, 8, [235, 0, 0]);
@@ -518,7 +602,6 @@ mod tests {
             (1340, 1530, 12, 12, [0, 0, 255]),
             (1300, 1580, 12, 12, [0, 0, 255]),
             (1320, 875, 12, 12, [0, 0, 255]),
-            (1300, 1460, 12, 12, [0, 0, 165]),
         ] {
             let mut on = off.clone();
             paint(&mut on, x, y, w, h, rgb);
