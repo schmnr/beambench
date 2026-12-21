@@ -317,4 +317,116 @@ describe('FeedbackReportDialog', () => {
       }),
     ));
   });
+
+  it('renders the hardware verification checklist only for machine_test presentation', () => {
+    const { rerender } = render(
+      <FeedbackReportDialog kind="connectivity" presentation="machine_request" onClose={vi.fn()} />,
+    );
+    expect(screen.queryByTestId('hardware-verification-checklist')).toBeNull();
+
+    rerender(<FeedbackReportDialog kind="bug" onClose={vi.fn()} />);
+    expect(screen.queryByTestId('hardware-verification-checklist')).toBeNull();
+
+    rerender(<FeedbackReportDialog kind="connectivity" presentation="machine_test" onClose={vi.fn()} />);
+    expect(screen.getByTestId('hardware-verification-checklist')).toBeDefined();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('submits a machine_test report using only the interactive checklist with blank freeform notes', async () => {
+    render(
+      <FeedbackReportDialog
+        kind="connectivity"
+        presentation="machine_test"
+        sourceContext={{ source: 'machine_preset_panel', feature: 'machine_test_report' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Manufacturer and exact model'), {
+      target: { value: 'Sculpfun S9' },
+    });
+    fireEvent.click(screen.getByTestId('checklist-connect_identity-pass'));
+    fireEvent.click(screen.getByTestId('checklist-zero_power_frame-pass'));
+    fireEvent.click(screen.getByTestId('checklist-hardware_stop-pass'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Beam Bench' }));
+    await waitFor(() => expect(screen.getByText('r-abc12345')).toBeDefined());
+
+    expect(feedbackService.submitReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'connectivity',
+        title: 'Sculpfun S9',
+        include_project_file: false,
+        source_context: { source: 'machine_preset_panel', feature: 'machine_test_report' },
+        notes: [
+          '## Hardware Verification Checklist',
+          '- [PASS] Connect & identity / status (connect_identity)',
+          '- [PASS] Zero-power jog & frame (zero_power_frame)',
+          '- [NOT_RUN] Low-power test mark (low_power_test_mark)',
+          '- [NOT_RUN] Pause & resume (pause_resume)',
+          '- [PASS] Hardware Stop / Cancel (hardware_stop)',
+        ].join('\n'),
+      }),
+    );
+  });
+
+  it('combines checklist selections and freeform notes cleanly and reflects them in What gets sent preview', async () => {
+    render(
+      <FeedbackReportDialog
+        kind="connectivity"
+        presentation="machine_test"
+        sourceContext={{ source: 'machine_preset_panel', feature: 'machine_test_report' }}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Manufacturer and exact model'), {
+      target: { value: 'Longer RAY5 10W' },
+    });
+    fireEvent.change(screen.getByTestId('checklist-firmware-input'), {
+      target: { value: 'Stock GRBL 1.1h' },
+    });
+    fireEvent.click(screen.getByTestId('checklist-connect_identity-pass'));
+    fireEvent.click(screen.getByTestId('checklist-low_power_test_mark-fail'));
+    fireEvent.change(screen.getByTestId('checklist-note-low_power_test_mark'), {
+      target: { value: 'Power lower than expected' },
+    });
+    fireEvent.change(screen.getByLabelText('Test results and setup'), {
+      target: { value: 'Tested on cardboard at 10% power.' },
+    });
+
+    const expectedNotes = [
+      '## Hardware Verification Checklist',
+      'Firmware / modifications: Stock GRBL 1.1h',
+      '- [PASS] Connect & identity / status (connect_identity)',
+      '- [NOT_RUN] Zero-power jog & frame (zero_power_frame)',
+      '- [FAIL] Low-power test mark (low_power_test_mark): Power lower than expected',
+      '- [NOT_RUN] Pause & resume (pause_resume)',
+      '- [NOT_RUN] Hardware Stop / Cancel (hardware_stop)',
+      '',
+      'Tested on cardboard at 10% power.',
+    ].join('\n');
+
+    fireEvent.click(screen.getByRole('button', { name: 'What gets sent' }));
+    await waitFor(() => expect(feedbackService.previewReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'connectivity',
+        title: 'Longer RAY5 10W',
+        notes: expectedNotes,
+        include_project_file: false,
+      }),
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Beam Bench' }));
+    await waitFor(() => expect(screen.getByText('r-abc12345')).toBeDefined());
+    expect(feedbackService.submitReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'connectivity',
+        title: 'Longer RAY5 10W',
+        notes: expectedNotes,
+        include_project_file: false,
+        source_context: { source: 'machine_preset_panel', feature: 'machine_test_report' },
+      }),
+    );
+  });
 });

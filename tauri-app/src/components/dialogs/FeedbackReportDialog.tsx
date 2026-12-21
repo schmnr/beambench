@@ -28,6 +28,13 @@ import { IconButton } from '../shared/IconButton';
 import { Button } from '../shared/Button';
 import { TextInput } from '../shared/TextInput';
 import { TextArea } from '../shared/TextArea';
+import {
+  HardwareVerificationChecklist,
+  createInitialVerificationChecklistState,
+  formatVerificationChecklistReport,
+  hasVerificationChecklistInput,
+  type HardwareVerificationChecklistState,
+} from './HardwareVerificationChecklist';
 
 const PRIVACY_POLICY_URL = 'https://beambench.com/privacy#post-job-feedback';
 const TITLE_ID = 'feedback-report-heading';
@@ -69,6 +76,9 @@ export function FeedbackReportDialog({
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
   const [notes, setNotes] = useState(initialNotes);
+  const [checklist, setChecklist] = useState<HardwareVerificationChecklistState>(
+    () => createInitialVerificationChecklistState(),
+  );
   const [replyToEmail, setReplyToEmail] = useState('');
   const [includeProjectFile, setIncludeProjectFile] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -81,23 +91,32 @@ export function FeedbackReportDialog({
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   const isJobCompatibility = presentation === 'job_compatibility';
-  const isMachineReport = presentation === 'machine_request' || presentation === 'machine_test';
+  const isMachineTest = presentation === 'machine_test';
+  const isMachineReport = presentation === 'machine_request' || isMachineTest;
 
   const doneRef = useRef<HTMLButtonElement>(null);
   const requiresDescription = kind === 'bug' || kind === 'crash';
   const requiresConnectionNote = kind === 'connectivity' && !isJobCompatibility;
   const busy = busyAction !== null;
   const projectTooLarge = projectSize !== null && projectSize > MAX_PROJECT_ATTACHMENT_RAW_BYTES;
+  const hasChecklistInput = useMemo(
+    () => isMachineTest && hasVerificationChecklistInput(checklist),
+    [checklist, isMachineTest],
+  );
+  const composedNotes = useMemo(
+    () => (isMachineTest ? formatVerificationChecklistReport(checklist, notes) : notes),
+    [checklist, isMachineTest, notes],
+  );
 
   const input = useMemo(() => ({
     kind,
     title: title.trim() || null,
     description: description.trim() || null,
-    notes: notes.trim() || null,
+    notes: composedNotes.trim() || null,
     reply_to_email: replyToEmail.trim() || null,
     include_project_file: isJobCompatibility || isMachineReport ? false : includeProjectFile,
     source_context: sourceContext ?? null,
-  }), [description, includeProjectFile, isJobCompatibility, isMachineReport, kind, notes, replyToEmail, sourceContext, title]);
+  }), [composedNotes, description, includeProjectFile, isJobCompatibility, isMachineReport, kind, replyToEmail, sourceContext, title]);
 
   useEffect(() => {
     previewRequestVersion.current += 1;
@@ -130,7 +149,7 @@ export function FeedbackReportDialog({
     if (requiresDescription && description.trim().length === 0) {
       return t('dialog.feedback.validation_description_required');
     }
-    if (requireSubmissionContext && requiresConnectionNote && notes.trim().length === 0) {
+    if (requireSubmissionContext && requiresConnectionNote && composedNotes.trim().length === 0) {
       return t(isMachineReport
         ? 'dialog.feedback.validation_machine_details_required'
         : 'dialog.feedback.validation_connection_note_required');
@@ -141,7 +160,7 @@ export function FeedbackReportDialog({
     if (description.length > MAX_FEEDBACK_DESCRIPTION_CHARS) {
       return t('dialog.feedback.validation_description_max', { max: MAX_FEEDBACK_DESCRIPTION_CHARS });
     }
-    if (notes.length > MAX_FEEDBACK_DESCRIPTION_CHARS) {
+    if (composedNotes.length > MAX_FEEDBACK_DESCRIPTION_CHARS) {
       return t('dialog.feedback.validation_note_max', { max: MAX_FEEDBACK_DESCRIPTION_CHARS });
     }
     if (replyToEmail.length > MAX_FEEDBACK_REPLY_TO_EMAIL_CHARS) {
@@ -362,6 +381,14 @@ export function FeedbackReportDialog({
         />
         {presentation === 'machine_request' && <PresetMatches query={title} />}
 
+        {isMachineTest && (
+          <HardwareVerificationChecklist
+            value={checklist}
+            onChange={setChecklist}
+            disabled={busy}
+          />
+        )}
+
         <TextArea
           label={isMachineReport
             ? t(presentation === 'machine_request'
@@ -374,8 +401,8 @@ export function FeedbackReportDialog({
                 : t('dialog.feedback.field_description')}
           value={kind === 'connectivity' ? notes : description}
           maxLength={MAX_FEEDBACK_DESCRIPTION_CHARS}
-          required={requiresDescription || requiresConnectionNote}
-          rows={5}
+          required={requiresDescription || (requiresConnectionNote && !hasChecklistInput)}
+          rows={isMachineTest ? 4 : 5}
           onChange={(value) => {
             if (kind === 'connectivity') setNotes(value);
             else setDescription(value);

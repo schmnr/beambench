@@ -81,6 +81,27 @@ identity is inconclusive, it asks the user to choose a controller instead of
 silently treating the machine as GRBL. The complete probe and reset policy is
 recorded in the [controller detection matrix](controller-detection-matrix.md).
 
+## Community-Verified Machines
+
+Owners can submit physical-machine verification reports directly from Beam Bench
+using **Share machine test results** beside the preset picker in **Machine
+Profiles** or **Device Settings** (no account required). The built-in 5-step
+**Hardware Verification Checklist** records **Pass**, **Fail**, **Not run**, or
+**N/A** for connect & identity/status, zero-power jog & frame, low-power test
+mark, pause & resume, and hardware Stop / Cancel, along with firmware version
+and hardware modifications. Reports go to Beam Bench's existing privacy-minimized
+intake and are reviewed before any model is added below. See the
+[owner validation process](machine-presets.md#owner-validation) for full details.
+
+Each row in this table covers **only** the exact reported model, controller
+adapter, firmware/hardware modifications, and operations tested. A report never
+establishes brand-wide compatibility, and a community-tested preset does not
+automatically remove a controller adapter's `Experimental` status above.
+
+| Model | Controller Adapter | Tested Operations | Beam Bench Version | Firmware & Hardware Scope | Evidence Record |
+| --- | --- | --- | --- | --- | --- |
+| *(No community-verified owner reports finalized yet)* | — | Submit results via **Share machine test results** in Beam Bench | — | Exact model, firmware, and stock/modified scope recorded on review | [Owner validation process](machine-presets.md#owner-validation) |
+
 ## 3D Sliced on GRBL gantries
 
 Select a GRBL, grblHAL or FluidNC gantry profile. Import a height map and
