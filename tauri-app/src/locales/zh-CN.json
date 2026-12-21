@@ -1431,7 +1431,19 @@
       "delete": "删除",
       "set_active": "设置为活动状态",
       "enable_laser_fire_button": "启用出光按钮",
-      "default_fire_power_percent": "出光功率 (%)"
+      "default_fire_power_percent": "出光功率 (%)",
+      "import_device_file": "导入设备文件",
+      "device_file_filter": "设备文件 (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "检查设备文件导入",
+      "device_file_summary": "可导入 {importable} 项；不支持 {unsupported} 项",
+      "device_file_notice": "仅导入受支持的设置。已保存的端口和 Wi-Fi 凭据会被排除。使用前请检查映射的设置和警告。",
+      "device_file_mapped": "已映射的设置",
+      "device_file_warnings": "警告",
+      "device_file_status_supported": "受支持",
+      "device_file_status_experimental": "实验性",
+      "device_file_status_unsupported": "不支持",
+      "device_file_imported": "已导入设备配置文件：{count}",
+      "device_file_select_device": "选择 {name}"
     },
     "hotkey_editor": {
       "title": "编辑热键",

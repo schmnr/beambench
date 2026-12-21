@@ -1431,7 +1431,19 @@
       "delete": "Verwijderen",
       "set_active": "Actief instellen",
       "enable_laser_fire_button": "Vuurknop inschakelen",
-      "default_fire_power_percent": "Vuurvermogen (%)"
+      "default_fire_power_percent": "Vuurvermogen (%)",
+      "import_device_file": "Apparaatbestand importeren",
+      "device_file_filter": "Apparaatbestanden (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Import van apparaatbestand controleren",
+      "device_file_summary": "{importable} importeerbaar; {unsupported} niet ondersteund",
+      "device_file_notice": "Alleen ondersteunde instellingen worden geïmporteerd. Opgeslagen poorten en Wi-Fi-gegevens worden uitgesloten. Controleer toegewezen instellingen en waarschuwingen voor gebruik.",
+      "device_file_mapped": "Toegewezen instellingen",
+      "device_file_warnings": "Waarschuwingen",
+      "device_file_status_supported": "Ondersteund",
+      "device_file_status_experimental": "Experimenteel",
+      "device_file_status_unsupported": "Niet ondersteund",
+      "device_file_imported": "Geïmporteerde apparaatprofielen: {count}",
+      "device_file_select_device": "{name} selecteren"
     },
     "hotkey_editor": {
       "title": "Sneltoetsen bewerken",

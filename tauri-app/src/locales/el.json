@@ -1431,7 +1431,19 @@
       "delete": "Διαγραφή",
       "set_active": "Ορίστε Ενεργό",
       "enable_laser_fire_button": "Ενεργοποίηση κουμπιού πυροδότησης",
-      "default_fire_power_percent": "Ισχύς πυροδότησης (%)"
+      "default_fire_power_percent": "Ισχύς πυροδότησης (%)",
+      "import_device_file": "Εισαγωγή αρχείου συσκευής",
+      "device_file_filter": "Αρχεία συσκευής (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Έλεγχος εισαγωγής αρχείου συσκευής",
+      "device_file_summary": "Προς εισαγωγή: {importable}· μη υποστηριζόμενες: {unsupported}",
+      "device_file_notice": "Εισάγονται μόνο οι υποστηριζόμενες ρυθμίσεις. Οι αποθηκευμένες θύρες και τα διαπιστευτήρια Wi-Fi εξαιρούνται. Ελέγξτε τις ρυθμίσεις και τις προειδοποιήσεις πριν από τη χρήση.",
+      "device_file_mapped": "Αντιστοιχισμένες ρυθμίσεις",
+      "device_file_warnings": "Προειδοποιήσεις",
+      "device_file_status_supported": "Υποστηρίζεται",
+      "device_file_status_experimental": "Πειραματικό",
+      "device_file_status_unsupported": "Δεν υποστηρίζεται",
+      "device_file_imported": "Εισήχθησαν προφίλ συσκευής: {count}",
+      "device_file_select_device": "Επιλογή {name}"
     },
     "hotkey_editor": {
       "title": "Επεξεργασία πλήκτρων πρόσβασης",

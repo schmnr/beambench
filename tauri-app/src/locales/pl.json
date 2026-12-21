@@ -1431,7 +1431,19 @@
       "delete": "Usuń",
       "set_active": "Ustaw jako aktywny",
       "enable_laser_fire_button": "Włącz przycisk wystrzału",
-      "default_fire_power_percent": "Moc wystrzału (%)"
+      "default_fire_power_percent": "Moc wystrzału (%)",
+      "import_device_file": "Importuj plik urządzenia",
+      "device_file_filter": "Pliki urządzeń (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Sprawdź import pliku urządzenia",
+      "device_file_summary": "Do importu: {importable}; nieobsługiwane: {unsupported}",
+      "device_file_notice": "Importowane są tylko obsługiwane ustawienia. Zapisane porty i dane logowania Wi-Fi są pomijane. Przed użyciem sprawdź zmapowane ustawienia i ostrzeżenia.",
+      "device_file_mapped": "Zmapowane ustawienia",
+      "device_file_warnings": "Ostrzeżenia",
+      "device_file_status_supported": "Obsługiwany",
+      "device_file_status_experimental": "Eksperymentalny",
+      "device_file_status_unsupported": "Nieobsługiwany",
+      "device_file_imported": "Zaimportowane profile urządzeń: {count}",
+      "device_file_select_device": "Wybierz {name}"
     },
     "hotkey_editor": {
       "title": "Edytuj skróty klawiszowe",

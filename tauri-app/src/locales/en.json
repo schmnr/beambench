@@ -1587,7 +1587,19 @@
       "delete": "Delete",
       "set_active": "Set Active",
       "enable_laser_fire_button": "Enable Fire button",
-      "default_fire_power_percent": "Fire Power (%)"
+      "default_fire_power_percent": "Fire Power (%)",
+      "import_device_file": "Import device file",
+      "device_file_filter": "Device files (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Review device file import",
+      "device_file_summary": "{importable} importable; {unsupported} unsupported",
+      "device_file_notice": "Only supported settings are imported. Saved ports and Wi-Fi credentials are excluded. Review mapped settings and warnings for your laser before use.",
+      "device_file_mapped": "Mapped settings",
+      "device_file_warnings": "Warnings",
+      "device_file_status_supported": "Supported",
+      "device_file_status_experimental": "Experimental",
+      "device_file_status_unsupported": "Unsupported",
+      "device_file_imported": "Imported device profiles: {count}",
+      "device_file_select_device": "Select {name}"
     },
     "unsaved_changes": {
       "title": "Unsaved Changes",

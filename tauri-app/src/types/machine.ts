@@ -1008,3 +1008,43 @@ export const DEFAULT_QUALITY_TEST_SETTINGS: QualityTestSettings = {
   material_recipes: [],
   active_material_recipe_id: null,
 };
+
+export type DeviceFileFormat = 'lbdev' | 'lbzip' | 'lbvendor';
+
+export type ImportedControllerFamily =
+  | 'grbl'
+  | 'marlin'
+  | 'smoothieware'
+  | 'ruida'
+  | 'bsl'
+  | 'jcz'
+  | 'unsupported';
+
+export type ImportedControllerSupport = 'supported' | 'experimental' | 'unsupported';
+
+export interface DeviceFileVendorMetadata {
+  vendor_name?: string | null;
+  vendor_url?: string | null;
+  support_url?: string | null;
+}
+
+export interface ImportedDeviceReview {
+  source_file: string;
+  display_name: string;
+  source_controller: string;
+  controller_family: ImportedControllerFamily;
+  firmware_type: string;
+  support_status: ImportedControllerSupport;
+  importable: boolean;
+  found: string[];
+  warnings: string[];
+  redacted_macro_count: number;
+  profile?: MachineProfile | null;
+}
+
+export interface DeviceFileImportReport {
+  format: DeviceFileFormat;
+  vendor?: DeviceFileVendorMetadata | null;
+  devices: ImportedDeviceReview[];
+  warnings: string[];
+}

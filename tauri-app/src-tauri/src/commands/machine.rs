@@ -939,6 +939,25 @@ pub fn import_machine_profile(
 }
 
 #[tauri::command]
+pub async fn preview_device_file_import(
+    path: String,
+) -> Result<beambench_core::import_lbdev::DeviceFileImportReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        profiles::preview_device_file_import(&PathBuf::from(path)).map_err(Into::into)
+    })
+    .await
+    .map_err(|e| format!("Device file preview failed: {e}"))?
+}
+
+#[tauri::command]
+pub fn apply_device_file_import(
+    profiles: Vec<MachineProfile>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<MachineProfile>, String> {
+    crate::commands::machine::profiles::apply_device_file_import(&svc, profiles).map_err(Into::into)
+}
+
+#[tauri::command]
 pub fn delete_machine_profile(
     profile_id: MachineProfileId,
     svc: State<'_, Arc<ServiceContext>>,

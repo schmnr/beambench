@@ -1431,7 +1431,19 @@
       "delete": "削除",
       "set_active": "アクティブに設定",
       "enable_laser_fire_button": "照射ボタンを有効にする",
-      "default_fire_power_percent": "照射出力 (%)"
+      "default_fire_power_percent": "照射出力 (%)",
+      "import_device_file": "デバイスファイルをインポート",
+      "device_file_filter": "デバイスファイル (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "デバイスファイルのインポートを確認",
+      "device_file_summary": "インポート可能: {importable}件、非対応: {unsupported}件",
+      "device_file_notice": "対応する設定のみがインポートされます。保存されたポートやWi-Fi認証情報は除外されます。使用前にマッピングされた設定と警告を確認してください。",
+      "device_file_mapped": "マッピングされた設定",
+      "device_file_warnings": "警告",
+      "device_file_status_supported": "対応",
+      "device_file_status_experimental": "実験的",
+      "device_file_status_unsupported": "非対応",
+      "device_file_imported": "インポートしたデバイスプロファイル: {count}件",
+      "device_file_select_device": "{name} を選択"
     },
     "hotkey_editor": {
       "title": "ホットキーの編集",

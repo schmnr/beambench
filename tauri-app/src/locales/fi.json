@@ -1431,7 +1431,19 @@
       "delete": "Poista",
       "set_active": "Aseta aktiiviseksi",
       "enable_laser_fire_button": "Ota laukaisupainike käyttöön",
-      "default_fire_power_percent": "Laukaisuteho (%)"
+      "default_fire_power_percent": "Laukaisuteho (%)",
+      "import_device_file": "Tuo laitetiedosto",
+      "device_file_filter": "Laitetiedostot (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Tarkista laitetiedoston tuonti",
+      "device_file_summary": "Tuotavissa: {importable}; ei tuettu: {unsupported}",
+      "device_file_notice": "Vain tuetut asetukset tuodaan. Tallennetut portit ja Wi-Fi-tunnukset jätetään pois. Tarkista yhdistetyt asetukset ja varoitukset ennen käyttöä.",
+      "device_file_mapped": "Yhdistetyt asetukset",
+      "device_file_warnings": "Varoitukset",
+      "device_file_status_supported": "Tuettu",
+      "device_file_status_experimental": "Kokeellinen",
+      "device_file_status_unsupported": "Ei tuettu",
+      "device_file_imported": "Tuodut laiteprofiilit: {count}",
+      "device_file_select_device": "Valitse {name}"
     },
     "hotkey_editor": {
       "title": "Muokkaa pikanäppäimiä",

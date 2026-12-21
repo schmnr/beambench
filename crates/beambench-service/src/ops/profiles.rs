@@ -1,9 +1,13 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use beambench_common::{CameraAlignment, CameraCalibration};
 use beambench_core::WorkspaceOrigin;
+use beambench_core::import_lbdev::{
+    DeviceFileImportReport, MAX_DEVICE_FILE_BYTES, MAX_DEVICES_PER_IMPORT, parse_device_file_bytes,
+};
 use beambench_core::{
     MachineConnectionPreference, MachineProfile, MachineProfileId, QualityTestSettings, RotaryAxis,
     RotaryType, RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, TransferMode,
@@ -4306,6 +4310,79 @@ pub fn import_machine_profile_from_path(
     Ok(imported)
 }
 
+/// Read and parse a `.lbdev`, `.lbzip`, or `.lbvendor` device file into a
+/// pre-import review report without modifying any application state.
+pub fn preview_device_file_import(path: &Path) -> ServiceResult<DeviceFileImportReport> {
+    let file = fs::File::open(path)
+        .map_err(|e| ServiceError::persistence(format!("Failed to read device file: {e}")))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_DEVICE_FILE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| ServiceError::persistence(format!("Failed to read device file: {e}")))?;
+
+    let file_name = path.file_name().and_then(|name| name.to_str());
+    parse_device_file_bytes(&bytes, file_name).map_err(ServiceError::invalid_input)
+}
+
+/// Atomically validate and save reviewed device profiles selected by the user.
+/// Imported profiles receive fresh IDs, unique names, stripped local bindings,
+/// and are never automatically activated.
+pub fn apply_device_file_import(
+    ctx: &ServiceContext,
+    profiles: Vec<MachineProfile>,
+) -> ServiceResult<Vec<MachineProfile>> {
+    if profiles.is_empty() {
+        return Err(ServiceError::invalid_input(
+            "Select at least one device profile to import",
+        ));
+    }
+    if profiles.len() > MAX_DEVICES_PER_IMPORT {
+        return Err(ServiceError::invalid_input(format!(
+            "Cannot import more than {MAX_DEVICES_PER_IMPORT} device profiles at once"
+        )));
+    }
+
+    let mut sanitized = Vec::with_capacity(profiles.len());
+    for profile in profiles {
+        let mut clean = portable_profile(profile);
+        super::output::normalize_scanning_offsets(&mut clean.scanning_offsets);
+        validate_profile(&clean)?;
+        sanitized.push(clean);
+    }
+
+    let imported = {
+        let _settings_edit = ctx.lock_settings_edits();
+        let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+        let mut candidate = settings.clone();
+        let mut added = Vec::with_capacity(sanitized.len());
+
+        for mut profile in sanitized {
+            profile.id = fresh_profile_id(&candidate.machine_profiles);
+            profile.name = unique_imported_profile_name(&profile.name, &candidate.machine_profiles);
+            candidate.machine_profiles.push(profile.clone());
+            added.push(profile);
+        }
+
+        crate::persist::save_settings(&candidate).map_err(|e| {
+            ServiceError::persistence(format!("Failed to persist imported device profiles: {e}"))
+        })?;
+        *settings = candidate;
+        added
+    };
+
+    for profile in &imported {
+        ctx.emit_event(
+            "profile.imported",
+            json!({
+                "profile": events::profile_summary(profile),
+                "source": "device_file",
+            }),
+        );
+    }
+
+    Ok(imported)
+}
+
 pub(super) fn insert_draft_profile(
     ctx: &ServiceContext,
     profile: MachineProfile,
@@ -6259,6 +6336,102 @@ mod tests {
 
         assert_eq!(list_profiles(&ctx).unwrap().len(), 1);
         assert_eq!(get_active_profile_id(&ctx).unwrap(), Some(active_id));
+    }
+
+    #[test]
+    fn device_file_import_preview_and_apply_saves_reviewed_profiles_atomically() {
+        let _guard = PersistTestGuard::new();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("machines.lbdev");
+        fs::write(
+            &path,
+            r#"{
+                "DeviceList": [
+                    {
+                        "DisplayName": "Workshop GRBL",
+                        "Name": "GRBL",
+                        "Width": 400,
+                        "Height": 400,
+                        "CommPort": "COM5",
+                        "Settings": { "BaudRate": 115200, "S_Scale": 1000 }
+                    },
+                    {
+                        "DisplayName": "Shop Ruida",
+                        "Name": "Ruida",
+                        "Width": 700,
+                        "Height": 500
+                    },
+                    {
+                        "DisplayName": "Unsupported TW",
+                        "Name": "TopWisdom",
+                        "Width": 600,
+                        "Height": 400
+                    }
+                ]
+            }"#,
+        )
+        .unwrap();
+
+        let active = MachineProfile {
+            name: "Workshop GRBL".to_string(),
+            ..MachineProfile::default()
+        };
+        let active_id = active.id;
+        let ctx = ServiceContext::with_settings(AppSettings {
+            machine_profiles: vec![active],
+            active_profile_id: Some(active_id),
+            ..AppSettings::default()
+        });
+
+        let report = preview_device_file_import(&path).unwrap();
+        assert_eq!(report.devices.len(), 3);
+        assert!(report.devices[0].importable);
+        assert!(report.devices[1].importable);
+        assert!(!report.devices[2].importable);
+        assert_eq!(list_profiles(&ctx).unwrap().len(), 1);
+
+        let selected: Vec<MachineProfile> = report
+            .devices
+            .into_iter()
+            .filter_map(|d| d.profile)
+            .collect();
+        let saved = apply_device_file_import(&ctx, selected).unwrap();
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[0].name, "Workshop GRBL (Imported)");
+        assert_eq!(saved[0].firmware_type, "grbl");
+        assert!(saved[0].connection_preference.is_none());
+        assert_eq!(saved[1].name, "Shop Ruida");
+        assert_eq!(saved[1].firmware_type, "ruida");
+        assert_ne!(saved[0].id, active_id);
+        assert_ne!(saved[1].id, active_id);
+        assert_ne!(saved[0].id, saved[1].id);
+        assert_eq!(get_active_profile_id(&ctx).unwrap(), Some(active_id));
+
+        let persisted = crate::persist::load_settings();
+        assert_eq!(persisted.machine_profiles.len(), 3);
+        assert_eq!(persisted.active_profile_id, Some(active_id));
+    }
+
+    #[test]
+    fn device_file_import_apply_rejects_empty_or_invalid_batch_without_mutating() {
+        let _guard = PersistTestGuard::new();
+        let active = MachineProfile::default();
+        let active_id = active.id;
+        let ctx = ServiceContext::with_settings(AppSettings {
+            machine_profiles: vec![active],
+            active_profile_id: Some(active_id),
+            ..AppSettings::default()
+        });
+
+        assert!(apply_device_file_import(&ctx, Vec::new()).is_err());
+
+        let invalid = MachineProfile {
+            name: "Bad".to_string(),
+            bed_width_mm: -5.0,
+            ..MachineProfile::default()
+        };
+        assert!(apply_device_file_import(&ctx, vec![MachineProfile::default(), invalid]).is_err());
+        assert_eq!(list_profiles(&ctx).unwrap().len(), 1);
     }
 
     #[test]

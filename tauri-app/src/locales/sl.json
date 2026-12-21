@@ -1431,7 +1431,19 @@
       "delete": "Izbriši",
       "set_active": "Nastavi aktivno",
       "enable_laser_fire_button": "Omogoči gumb za proženje",
-      "default_fire_power_percent": "Moč proženja (%)"
+      "default_fire_power_percent": "Moč proženja (%)",
+      "import_device_file": "Uvozi datoteko naprave",
+      "device_file_filter": "Datoteke naprav (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Pregled uvoza datoteke naprave",
+      "device_file_summary": "Za uvoz: {importable}; nepodprto: {unsupported}",
+      "device_file_notice": "Uvozijo se samo podprte nastavitve. Shranjena vrata in poverilnice Wi-Fi so izključeni. Pred uporabo preglejte preslikane nastavitve in opozorila.",
+      "device_file_mapped": "Preslikane nastavitve",
+      "device_file_warnings": "Opozorila",
+      "device_file_status_supported": "Podprto",
+      "device_file_status_experimental": "Eksperimentalno",
+      "device_file_status_unsupported": "Nepodprto",
+      "device_file_imported": "Uvoženi profili naprav: {count}",
+      "device_file_select_device": "Izberi {name}"
     },
     "hotkey_editor": {
       "title": "Urejanje hitrih tipk",

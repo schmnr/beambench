@@ -21,6 +21,7 @@ pub mod import;
 pub mod import_clb;
 pub mod import_dxf;
 pub mod import_gcode;
+pub mod import_lbdev;
 pub mod import_lbrn;
 pub mod import_pdf;
 pub mod layer;

@@ -1431,7 +1431,19 @@
       "delete": "Smazat",
       "set_active": "Nastavte Aktivní",
       "enable_laser_fire_button": "Povolit tlačítko výstřelu",
-      "default_fire_power_percent": "Výkon výstřelu (%)"
+      "default_fire_power_percent": "Výkon výstřelu (%)",
+      "import_device_file": "Importovat soubor zařízení",
+      "device_file_filter": "Soubory zařízení (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Kontrola importu souboru zařízení",
+      "device_file_summary": "K importu: {importable}; nepodporováno: {unsupported}",
+      "device_file_notice": "Importují se pouze podporovaná nastavení. Uložené porty a přihlašovací údaje Wi-Fi jsou vyloučeny. Před použitím zkontrolujte namapovaná nastavení a upozornění.",
+      "device_file_mapped": "Namapovaná nastavení",
+      "device_file_warnings": "Upozornění",
+      "device_file_status_supported": "Podporováno",
+      "device_file_status_experimental": "Experimentální",
+      "device_file_status_unsupported": "Nepodporováno",
+      "device_file_imported": "Importované profily zařízení: {count}",
+      "device_file_select_device": "Vybrat {name}"
     },
     "hotkey_editor": {
       "title": "Upravit klávesové zkratky",

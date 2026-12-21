@@ -1431,7 +1431,19 @@
       "delete": "Slet",
       "set_active": "Indstil Aktiv",
       "enable_laser_fire_button": "Aktivér affyringsknappen",
-      "default_fire_power_percent": "Affyringseffekt (%)"
+      "default_fire_power_percent": "Affyringseffekt (%)",
+      "import_device_file": "Importer enhedsfil",
+      "device_file_filter": "Enhedsfiler (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Gennemgå import af enhedsfil",
+      "device_file_summary": "{importable} kan importeres; {unsupported} ikke understøttet",
+      "device_file_notice": "Kun understøttede indstillinger importeres. Gemte porte og Wi-Fi-legitimationsoplysninger udelades. Gennemgå tilknyttede indstillinger og advarsler før brug.",
+      "device_file_mapped": "Tilknyttede indstillinger",
+      "device_file_warnings": "Advarsler",
+      "device_file_status_supported": "Understøttet",
+      "device_file_status_experimental": "Eksperimentel",
+      "device_file_status_unsupported": "Ikke understøttet",
+      "device_file_imported": "Importerede enhedsprofiler: {count}",
+      "device_file_select_device": "Vælg {name}"
     },
     "hotkey_editor": {
       "title": "Rediger genvejstaster",

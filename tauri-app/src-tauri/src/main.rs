@@ -709,6 +709,8 @@ fn main() {
             commands::machine::save_machine_profile,
             commands::machine::export_machine_profile,
             commands::machine::import_machine_profile,
+            commands::machine::preview_device_file_import,
+            commands::machine::apply_device_file_import,
             commands::machine::delete_machine_profile,
             commands::machine::get_machine_profile_presets,
             commands::machine::suggest_machine_profile_preset,

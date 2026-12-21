@@ -1431,7 +1431,19 @@
       "delete": "Törölje",
       "set_active": "Állítsa be az aktív",
       "enable_laser_fire_button": "Lövés gomb engedélyezése",
-      "default_fire_power_percent": "Lövés teljesítménye (%)"
+      "default_fire_power_percent": "Lövés teljesítménye (%)",
+      "import_device_file": "Eszközfájl importálása",
+      "device_file_filter": "Eszközfájlok (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Eszközfájl importálásának áttekintése",
+      "device_file_summary": "Importálható: {importable}; nem támogatott: {unsupported}",
+      "device_file_notice": "Csak a támogatott beállítások kerülnek importálásra. A mentett portok és Wi-Fi hitelesítő adatok kimaradnak. Használat előtt ellenőrizze a leképezett beállításokat és figyelmeztetéseket.",
+      "device_file_mapped": "Leképezett beállítások",
+      "device_file_warnings": "Figyelmeztetések",
+      "device_file_status_supported": "Támogatott",
+      "device_file_status_experimental": "Kísérleti",
+      "device_file_status_unsupported": "Nem támogatott",
+      "device_file_imported": "Importált eszközprofilok: {count}",
+      "device_file_select_device": "{name} kijelölése"
     },
     "hotkey_editor": {
       "title": "Gyorsbillentyűk szerkesztése",

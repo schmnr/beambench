@@ -12,7 +12,8 @@ import { useMachineStore } from '../../stores/machineStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { machineService } from '../../services/machineService';
 import { BED_DIMENSION_MAX_MM, DEFAULT_QUALITY_TEST_SETTINGS } from '../../types/machine';
-import type { MachineProfile, ScanningOffsetEntry } from '../../types/machine';
+import type { DeviceFileImportReport, MachineProfile, ScanningOffsetEntry } from '../../types/machine';
+import { DeviceFileImportReview } from './DeviceFileImportReview';
 import { TextInput } from '../shared/TextInput';
 import { TextArea } from '../shared/TextArea';
 import { NumberInput } from '../shared/NumberInput';
@@ -65,6 +66,9 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
   const [isDirty, setIsDirty] = useState(false);
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(null);
   const [closePromptVisible, setClosePromptVisible] = useState(false);
+  const [deviceFileReview, setDeviceFileReview] = useState<DeviceFileImportReport | null>(null);
+  const [deviceFileImporting, setDeviceFileImporting] = useState(false);
+  const [deviceFileError, setDeviceFileError] = useState<string | null>(null);
   const editingProfileExists = editingProfile !== null
     && profiles.some((profile) => profile.id === editingProfile.id);
 
@@ -198,6 +202,43 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
         `${t('menus.file.import')} ${t('dialog.device_settings.profile')}: ${formatErrorMessage(error)}`,
         'error',
       );
+    }
+  };
+
+  const handleImportDeviceFile = async () => {
+    try {
+      const path = await machineService.pickDeviceFileImportPath();
+      if (!path) return;
+      const report = await machineService.previewDeviceFileImport(path);
+      setDeviceFileError(null);
+      setDeviceFileReview(report);
+    } catch (error) {
+      useNotificationStore.getState().push(
+        `${t('dialog.machine_profile.import_device_file')}: ${formatErrorMessage(error)}`,
+        'error',
+      );
+    }
+  };
+
+  const handleConfirmDeviceFileImport = async (selectedProfiles: MachineProfile[]) => {
+    setDeviceFileImporting(true);
+    setDeviceFileError(null);
+    try {
+      const imported = await machineService.applyDeviceFileImport(selectedProfiles);
+      await loadProfiles();
+      if (!isDirty && imported[0]) {
+        setEditingProfile(cloneProfile(imported[0]));
+        setIsDirty(false);
+      }
+      setDeviceFileReview(null);
+      useNotificationStore.getState().push(
+        t('dialog.machine_profile.device_file_imported', { count: imported.length }),
+        'success',
+      );
+    } catch (error) {
+      setDeviceFileError(formatErrorMessage(error));
+    } finally {
+      setDeviceFileImporting(false);
     }
   };
 
@@ -444,6 +485,14 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                 {t('menus.file.export')}
               </DialogButton>
             </div>
+            <DialogButton
+              icon={<Download size={13} />}
+              onClick={() => void handleImportDeviceFile()}
+              className="w-full px-2"
+              data-testid="import-device-file-button"
+            >
+              {t('dialog.machine_profile.import_device_file')}
+            </DialogButton>
           </div>
 
           {/* Right column: Edit form */}
@@ -750,6 +799,18 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
           </div>
         </div>
       </div>
+      {deviceFileReview && (
+        <DeviceFileImportReview
+          report={deviceFileReview}
+          importing={deviceFileImporting}
+          error={deviceFileError}
+          onCancel={() => {
+            setDeviceFileReview(null);
+            setDeviceFileError(null);
+          }}
+          onImport={(selected) => void handleConfirmDeviceFileImport(selected)}
+        />
+      )}
     </MovableResizableDialogFrame>,
     document.body
   );

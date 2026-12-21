@@ -1431,7 +1431,19 @@
       "delete": "Löschen",
       "set_active": "Aktiv setzen",
       "enable_laser_fire_button": "Feuern-Taste aktivieren",
-      "default_fire_power_percent": "Feuerleistung (%)"
+      "default_fire_power_percent": "Feuerleistung (%)",
+      "import_device_file": "Gerätedatei importieren",
+      "device_file_filter": "Gerätedateien (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Gerätedatei-Import prüfen",
+      "device_file_summary": "{importable} importierbar; {unsupported} nicht unterstützt",
+      "device_file_notice": "Es werden nur unterstützte Einstellungen importiert. Gespeicherte Ports und WLAN-Zugangsdaten werden ausgeschlossen. Prüfen Sie zugeordnete Einstellungen und Hinweise vor der Nutzung.",
+      "device_file_mapped": "Zugeordnete Einstellungen",
+      "device_file_warnings": "Warnungen",
+      "device_file_status_supported": "Unterstützt",
+      "device_file_status_experimental": "Experimentell",
+      "device_file_status_unsupported": "Nicht unterstützt",
+      "device_file_imported": "Importierte Geräteprofile: {count}",
+      "device_file_select_device": "{name} auswählen"
     },
     "hotkey_editor": {
       "title": "Hotkeys bearbeiten",

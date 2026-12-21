@@ -1431,7 +1431,19 @@
       "delete": "Eliminar",
       "set_active": "Establecer activo",
       "enable_laser_fire_button": "Activar el botón de disparo",
-      "default_fire_power_percent": "Potencia de disparo (%)"
+      "default_fire_power_percent": "Potencia de disparo (%)",
+      "import_device_file": "Importar archivo de dispositivo",
+      "device_file_filter": "Archivos de dispositivo (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Revisar importación de archivo de dispositivo",
+      "device_file_summary": "{importable} importables; {unsupported} no compatibles",
+      "device_file_notice": "Solo se importan los ajustes compatibles. Los puertos guardados y las credenciales de Wi-Fi se excluyen. Revisa los ajustes asignados y las advertencias antes de usar.",
+      "device_file_mapped": "Ajustes asignados",
+      "device_file_warnings": "Advertencias",
+      "device_file_status_supported": "Compatible",
+      "device_file_status_experimental": "Experimental",
+      "device_file_status_unsupported": "No compatible",
+      "device_file_imported": "Perfiles de dispositivo importados: {count}",
+      "device_file_select_device": "Seleccionar {name}"
     },
     "hotkey_editor": {
       "title": "Editar teclas de acceso rápido",

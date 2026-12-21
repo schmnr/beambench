@@ -1431,7 +1431,19 @@
       "delete": "Supprimer",
       "set_active": "Définir actif",
       "enable_laser_fire_button": "Activer le bouton de tir",
-      "default_fire_power_percent": "Puissance de tir (%)"
+      "default_fire_power_percent": "Puissance de tir (%)",
+      "import_device_file": "Importer un fichier d’appareil",
+      "device_file_filter": "Fichiers d’appareil (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Vérifier l’importation du fichier d’appareil",
+      "device_file_summary": "{importable} importables ; {unsupported} non pris en charge",
+      "device_file_notice": "Seuls les paramètres pris en charge sont importés. Les ports enregistrés et les identifiants Wi-Fi sont exclus. Vérifiez les paramètres mappés et les avertissements avant utilisation.",
+      "device_file_mapped": "Paramètres mappés",
+      "device_file_warnings": "Avertissements",
+      "device_file_status_supported": "Pris en charge",
+      "device_file_status_experimental": "Expérimental",
+      "device_file_status_unsupported": "Non pris en charge",
+      "device_file_imported": "Profils d’appareil importés : {count}",
+      "device_file_select_device": "Sélectionner {name}"
     },
     "hotkey_editor": {
       "title": "Modifier les raccourcis clavier",

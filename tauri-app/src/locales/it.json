@@ -1431,7 +1431,19 @@
       "delete": "Elimina",
       "set_active": "Imposta attivo",
       "enable_laser_fire_button": "Attiva il pulsante di sparo",
-      "default_fire_power_percent": "Potenza di sparo (%)"
+      "default_fire_power_percent": "Potenza di sparo (%)",
+      "import_device_file": "Importa file dispositivo",
+      "device_file_filter": "File dispositivo (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Verifica importazione file dispositivo",
+      "device_file_summary": "{importable} importabili; {unsupported} non supportati",
+      "device_file_notice": "Vengono importate solo le impostazioni supportate. Le porte salvate e le credenziali Wi-Fi sono escluse. Verifica le impostazioni mappate e gli avvisi prima dell’uso.",
+      "device_file_mapped": "Impostazioni mappate",
+      "device_file_warnings": "Avvisi",
+      "device_file_status_supported": "Supportato",
+      "device_file_status_experimental": "Sperimentale",
+      "device_file_status_unsupported": "Non supportato",
+      "device_file_imported": "Profili dispositivo importati: {count}",
+      "device_file_select_device": "Seleziona {name}"
     },
     "hotkey_editor": {
       "title": "Modifica tasti di scelta rapida",

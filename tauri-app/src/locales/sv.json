@@ -1431,7 +1431,19 @@
       "delete": "Ta bort",
       "set_active": "Ställ in Aktiv",
       "enable_laser_fire_button": "Aktivera avfyrningsknappen",
-      "default_fire_power_percent": "Avfyrningseffekt (%)"
+      "default_fire_power_percent": "Avfyrningseffekt (%)",
+      "import_device_file": "Importera enhetsfil",
+      "device_file_filter": "Enhetsfiler (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Granska import av enhetsfil",
+      "device_file_summary": "{importable} importerbara; {unsupported} stöds inte",
+      "device_file_notice": "Endast inställningar som stöds importeras. Sparade portar och Wi-Fi-uppgifter utesluts. Granska mappade inställningar och varningar före användning.",
+      "device_file_mapped": "Mappade inställningar",
+      "device_file_warnings": "Varningar",
+      "device_file_status_supported": "Stöds",
+      "device_file_status_experimental": "Experimentell",
+      "device_file_status_unsupported": "Stöds inte",
+      "device_file_imported": "Importerade enhetsprofiler: {count}",
+      "device_file_select_device": "Välj {name}"
     },
     "hotkey_editor": {
       "title": "Redigera snabbtangenter",

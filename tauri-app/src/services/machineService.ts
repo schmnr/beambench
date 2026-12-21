@@ -27,6 +27,7 @@ import type {
   BslSetupCandidates,
   BslFocusReference,
   BslSetupDraft,
+  DeviceFileImportReport,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
 import type { ConsoleEntry } from '../types/console';
@@ -59,6 +60,7 @@ interface BslFrameRehearsal {
 
 const MAX_GRBL_SETTING_ID = 0xffff;
 const MACHINE_PROFILE_EXTENSION = 'bbprofile';
+const DEVICE_FILE_EXTENSIONS = ['lbdev', 'lbzip', 'lbvendor'];
 
 function machineProfileDefaultPath(profileName: string): string {
   const safeName = profileName
@@ -492,6 +494,29 @@ export const machineService = {
 
   async importMachineProfile(path: string): Promise<MachineProfile> {
     return invoke<MachineProfile>('import_machine_profile', { path });
+  },
+
+  async pickDeviceFileImportPath(): Promise<string | null> {
+    const selected = await open({
+      title: i18n.t('dialog.machine_profile.import_device_file'),
+      multiple: false,
+      directory: false,
+      filters: [
+        {
+          name: i18n.t('dialog.machine_profile.device_file_filter'),
+          extensions: DEVICE_FILE_EXTENSIONS,
+        },
+      ],
+    });
+    return typeof selected === 'string' ? selected : null;
+  },
+
+  async previewDeviceFileImport(path: string): Promise<DeviceFileImportReport> {
+    return invoke<DeviceFileImportReport>('preview_device_file_import', { path });
+  },
+
+  async applyDeviceFileImport(profiles: MachineProfile[]): Promise<MachineProfile[]> {
+    return invoke<MachineProfile[]>('apply_device_file_import', { profiles });
   },
 
   async exportMachineProfile(profileId: string, path: string): Promise<void> {

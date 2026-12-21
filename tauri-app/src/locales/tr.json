@@ -1431,7 +1431,19 @@
       "delete": "Sil",
       "set_active": "Aktif Olarak Ayarla",
       "enable_laser_fire_button": "Ateşleme düğmesini etkinleştir",
-      "default_fire_power_percent": "Ateşleme gücü (%)"
+      "default_fire_power_percent": "Ateşleme gücü (%)",
+      "import_device_file": "Aygıt dosyasını içe aktar",
+      "device_file_filter": "Aygıt dosyaları (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Aygıt dosyası içe aktarımını incele",
+      "device_file_summary": "{importable} içe aktarılabilir; {unsupported} desteklenmiyor",
+      "device_file_notice": "Yalnızca desteklenen ayarlar içe aktarılır. Kayıtlı portlar ve Wi-Fi kimlik bilgileri hariç tutulur. Kullanmadan önce eşlenen ayarları ve uyarıları inceleyin.",
+      "device_file_mapped": "Eşlenen ayarlar",
+      "device_file_warnings": "Uyarılar",
+      "device_file_status_supported": "Destekleniyor",
+      "device_file_status_experimental": "Deneysel",
+      "device_file_status_unsupported": "Desteklenmiyor",
+      "device_file_imported": "İçe aktarılan aygıt profilleri: {count}",
+      "device_file_select_device": "{name} seç"
     },
     "hotkey_editor": {
       "title": "Kısayol Tuşlarını Düzenle",

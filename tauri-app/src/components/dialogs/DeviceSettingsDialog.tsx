@@ -24,12 +24,14 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { machineService } from '../../services/machineService';
 import { BED_DIMENSION_MAX_MM } from '../../types/machine';
 import type {
+  DeviceFileImportReport,
   DiscoveryCandidate,
   GalvoConnectionOptions,
   MachineProfile,
   ScanningOffsetEntry,
   SessionState,
 } from '../../types/machine';
+import { DeviceFileImportReview } from '../machine/DeviceFileImportReview';
 import { TextInput } from '../shared/TextInput';
 import { TextArea } from '../shared/TextArea';
 import { NumberInput } from '../shared/NumberInput';
@@ -2192,6 +2194,9 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(
     null,
   );
+  const [deviceFileReview, setDeviceFileReview] = useState<DeviceFileImportReport | null>(null);
+  const [deviceFileImporting, setDeviceFileImporting] = useState(false);
+  const [deviceFileError, setDeviceFileError] = useState<string | null>(null);
   const editingProfileExists =
     editingProfile !== null && profiles.some((profile) => profile.id === editingProfile.id);
 
@@ -2333,6 +2338,47 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
           `${t('menus.file.import')} ${t('dialog.device_settings.profile')}: ${formatErrorMessage(error)}`,
           'error',
         );
+    }
+  };
+
+  const handleImportDeviceFile = async () => {
+    try {
+      const path = await machineService.pickDeviceFileImportPath();
+      if (!path) return;
+      const report = await machineService.previewDeviceFileImport(path);
+      setDeviceFileError(null);
+      setDeviceFileReview(report);
+    } catch (error) {
+      useNotificationStore
+        .getState()
+        .push(
+          `${t('dialog.machine_profile.import_device_file')}: ${formatErrorMessage(error)}`,
+          'error',
+        );
+    }
+  };
+
+  const handleConfirmDeviceFileImport = async (selectedProfiles: MachineProfile[]) => {
+    setDeviceFileImporting(true);
+    setDeviceFileError(null);
+    try {
+      const imported = await machineService.applyDeviceFileImport(selectedProfiles);
+      await loadProfiles();
+      if (!isDirty && imported[0]) {
+        setEditingProfile(cloneProfile(imported[0]));
+        setIsDirty(false);
+      }
+      setDeviceFileReview(null);
+      useNotificationStore
+        .getState()
+        .push(
+          t('dialog.machine_profile.device_file_imported', { count: imported.length }),
+          'success',
+        );
+    } catch (error) {
+      setDeviceFileError(formatErrorMessage(error));
+    } finally {
+      setDeviceFileImporting(false);
     }
   };
 
@@ -2538,6 +2584,12 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
             data-testid="profiles-record-feature"
           >
             {t('dialog.device_settings.record_laser_or_feature')}
+          </DialogButton>
+          <DialogButton
+            onClick={() => void handleImportDeviceFile()}
+            data-testid="import-device-file-button"
+          >
+            {t('dialog.machine_profile.import_device_file')}
           </DialogButton>
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             <ToolButton label={t('menus.file.import')} icon={<Upload size={16} aria-hidden />}
@@ -2855,6 +2907,18 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
             {t('dialog.device_settings.set_active')}
           </DialogButton>
         </div>
+      )}
+      {deviceFileReview && (
+        <DeviceFileImportReview
+          report={deviceFileReview}
+          importing={deviceFileImporting}
+          error={deviceFileError}
+          onCancel={() => {
+            setDeviceFileReview(null);
+            setDeviceFileError(null);
+          }}
+          onImport={(selected) => void handleConfirmDeviceFileImport(selected)}
+        />
       )}
     </div>
   );

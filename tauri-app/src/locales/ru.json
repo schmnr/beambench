@@ -1431,7 +1431,19 @@
       "delete": "Удалить",
       "set_active": "Установить активным",
       "enable_laser_fire_button": "Включить кнопку выстрела",
-      "default_fire_power_percent": "Мощность выстрела (%)"
+      "default_fire_power_percent": "Мощность выстрела (%)",
+      "import_device_file": "Импортировать файл устройства",
+      "device_file_filter": "Файлы устройств (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Проверить импорт файла устройства",
+      "device_file_summary": "К импорту: {importable}; не поддерживаются: {unsupported}",
+      "device_file_notice": "Импортируются только поддерживаемые настройки. Сохранённые порты и учётные данные Wi-Fi исключены. Проверьте сопоставленные настройки и предупреждения перед использованием.",
+      "device_file_mapped": "Сопоставленные настройки",
+      "device_file_warnings": "Предупреждения",
+      "device_file_status_supported": "Поддерживается",
+      "device_file_status_experimental": "Экспериментальный",
+      "device_file_status_unsupported": "Не поддерживается",
+      "device_file_imported": "Импортировано профилей устройств: {count}",
+      "device_file_select_device": "Выбрать {name}"
     },
     "hotkey_editor": {
       "title": "Редактировать горячие клавиши",

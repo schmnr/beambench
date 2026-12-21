@@ -1431,7 +1431,19 @@
       "delete": "刪除",
       "set_active": "設定為活動狀態",
       "enable_laser_fire_button": "啟用出光按鈕",
-      "default_fire_power_percent": "出光功率 (%)"
+      "default_fire_power_percent": "出光功率 (%)",
+      "import_device_file": "匯入裝置檔案",
+      "device_file_filter": "裝置檔案 (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "檢視裝置檔案匯入",
+      "device_file_summary": "可匯入 {importable} 項；不支援 {unsupported} 項",
+      "device_file_notice": "僅匯入支援的設定。已儲存的連接埠與 Wi-Fi 認證資料將被排除。使用前請檢視對應的設定與警告。",
+      "device_file_mapped": "已對應的設定",
+      "device_file_warnings": "警告",
+      "device_file_status_supported": "支援",
+      "device_file_status_experimental": "實驗性",
+      "device_file_status_unsupported": "不支援",
+      "device_file_imported": "已匯入裝置設定檔：{count}",
+      "device_file_select_device": "選擇 {name}"
     },
     "hotkey_editor": {
       "title": "編輯熱鍵",

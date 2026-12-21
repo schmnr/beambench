@@ -1431,7 +1431,19 @@
       "delete": "Slett",
       "set_active": "Sett Aktiv",
       "enable_laser_fire_button": "Aktiver avfyringsknappen",
-      "default_fire_power_percent": "Avfyringseffekt (%)"
+      "default_fire_power_percent": "Avfyringseffekt (%)",
+      "import_device_file": "Importer enhetsfil",
+      "device_file_filter": "Enhetsfiler (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "Se gjennom import av enhetsfil",
+      "device_file_summary": "{importable} kan importeres; {unsupported} ikke støttet",
+      "device_file_notice": "Bare støttede innstillinger importeres. Lagrede porter og Wi-Fi-påloggingsdata utelates. Kontroller tilordnede innstillinger og advarsler før bruk.",
+      "device_file_mapped": "Tilordnede innstillinger",
+      "device_file_warnings": "Advarsler",
+      "device_file_status_supported": "Støttet",
+      "device_file_status_experimental": "Eksperimentell",
+      "device_file_status_unsupported": "Ikke støttet",
+      "device_file_imported": "Importerte enhetsprofiler: {count}",
+      "device_file_select_device": "Velg {name}"
     },
     "hotkey_editor": {
       "title": "Rediger hurtigtaster",

@@ -1431,7 +1431,19 @@
       "delete": "삭제",
       "set_active": "활성으로 설정",
       "enable_laser_fire_button": "발사 버튼 사용",
-      "default_fire_power_percent": "발사 출력 (%)"
+      "default_fire_power_percent": "발사 출력 (%)",
+      "import_device_file": "장치 파일 가져오기",
+      "device_file_filter": "장치 파일 (.lbdev, .lbzip, .lbvendor)",
+      "device_file_review_title": "장치 파일 가져오기 검토",
+      "device_file_summary": "가져오기 가능: {importable}개, 지원되지 않음: {unsupported}개",
+      "device_file_notice": "지원되는 설정만 가져옵니다. 저장된 포트와 Wi-Fi 자격 증명은 제외됩니다. 사용 전에 매핑된 설정과 경고를 검토하세요.",
+      "device_file_mapped": "매핑된 설정",
+      "device_file_warnings": "경고",
+      "device_file_status_supported": "지원됨",
+      "device_file_status_experimental": "실험적",
+      "device_file_status_unsupported": "지원되지 않음",
+      "device_file_imported": "가져온 장치 프로필: {count}개",
+      "device_file_select_device": "{name} 선택"
     },
     "hotkey_editor": {
       "title": "단축키 편집",
