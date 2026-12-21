@@ -12,6 +12,7 @@ import { DialogButton } from '../shared/DialogPrimitives';
 
 const SOURCE_FIBER: GalvoSourceKind = 'fiber';
 const SOURCE_CO2: GalvoSourceKind = 'co2';
+const SOURCE_UV: GalvoSourceKind = 'uv';
 const SWAP_XY = 'swap_xy';
 const FLIP_X = 'flip_x';
 const FLIP_Y = 'flip_y';
@@ -107,6 +108,7 @@ export function GalvoConnectionSetup({
           { value: '', label: t('controller_choice.galvo_source_choose') },
           { value: SOURCE_FIBER, label: t('controller_choice.galvo_source_fiber') },
           { value: SOURCE_CO2, label: t('controller_choice.galvo_source_co2') },
+          { value: SOURCE_UV, label: t('controller_choice.galvo_source_uv') },
         ]}
         onChange={(value) =>
           onChange({ ...options, source_kind: value === '' ? null : (value as GalvoSourceKind) })

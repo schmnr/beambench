@@ -354,6 +354,7 @@ impl JczRuntimeSession {
         let source = match self.session.config().source {
             JczSourceMode::Fiber => "Fiber",
             JczSourceMode::Co2 => "CO2",
+            JczSourceMode::Uv => "UV",
         };
         let mut info = HashMap::from([
             ("Controller".to_string(), "JCZ LMC galvo board".to_string()),
@@ -458,6 +459,15 @@ impl JczRuntimeSession {
         let result = self.emergency_stop();
         self.connected = false;
         result
+    }
+}
+
+impl Drop for JczRuntimeSession {
+    fn drop(&mut self) {
+        if self.connected && self.active.is_some() {
+            let _ = self.stop_outputs();
+            self.connected = false;
+        }
     }
 }
 
@@ -1311,5 +1321,29 @@ mod tests {
         .unwrap();
         let error = build_jcz_mark_job(&inputs, &plan, layers, Some(&small)).unwrap_err();
         assert!(error.starts_with("[cylinder_out_of_reach] "), "{error}");
+    }
+
+    #[test]
+    fn dropping_an_active_session_shuts_off_fiber_mo_and_port() {
+        let board = SharedBoard::new();
+        {
+            let mut session = connect(&board);
+            let layer = Layer::new("Mark", OperationType::Line);
+            let built = build_jcz_mark_job(
+                &session.job_inputs(),
+                &mark_plan(&layer, 40.0),
+                std::slice::from_ref(&layer),
+                None,
+            )
+            .unwrap();
+            let mut job = session.start_job(built).unwrap();
+            // Advance past ResetList, WritePort(1), and FiberSetMo(1).
+            for _ in 0..3 {
+                job.tick(&mut session);
+            }
+            assert!(board.with(|board| board.mo_open()));
+        }
+        // Dropping the session while a job is active stops execution, closes MO, and clears port.
+        assert!(board.with(|board| board.is_dark()));
     }
 }

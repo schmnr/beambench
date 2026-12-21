@@ -269,6 +269,10 @@ pub fn travel_distance(from: (u16, u16), to: (u16, u16)) -> u16 {
     }
 }
 
+/// Default Q-pulse / power-ratio word for JCZ UV sources (`0x0190` = 400),
+/// recorded from physical USB captures of a ComMarker Omni 1 UV LMC board.
+pub const UV_DEFAULT_POWER_RATIO: u16 = 0x0190;
+
 /// Q-switch period for a fiber source from a pulse frequency in kHz.
 pub fn fiber_qswitch_period(frequency_khz: f64) -> u16 {
     period(20_000.0, frequency_khz)
@@ -279,8 +283,24 @@ pub fn pwm_frequency(frequency_khz: f64) -> u16 {
     period(10_000.0, frequency_khz)
 }
 
+/// Mark frequency word for a UV source from a frequency in kHz, in 0.1 us
+/// pulse-period ticks (for example 30 kHz -> 333, 40 kHz -> 250).
+pub fn uv_frequency(frequency_khz: f64) -> u16 {
+    period(10_000.0, frequency_khz)
+}
+
+/// First pulse killer timing word for a UV source: one-fifth of the encoded
+/// pulse period (for example 333 -> 67, 250 -> 50).
+pub fn uv_first_pulse_killer(period_word: u16) -> u16 {
+    (f64::from(period_word) * 0.2)
+        .round_ties_even()
+        .clamp(0.0, f64::from(u16::MAX)) as u16
+}
+
 fn period(base: f64, frequency_khz: f64) -> u16 {
-    ((base / frequency_khz).round_ties_even() as i64 & 0xFFFF) as u16
+    (base / frequency_khz)
+        .round_ties_even()
+        .clamp(1.0, f64::from(u16::MAX)) as u16
 }
 
 /// Fiber power in percent as a 12-bit current value.
@@ -416,6 +436,22 @@ mod tests {
         // 12.5 rounds to 12 and 13.5 to 14 under round-half-to-even.
         assert_eq!(period(125.0, 10.0), 12);
         assert_eq!(period(135.0, 10.0), 14);
+    }
+
+    #[test]
+    fn uv_conversions_match_omni1_capture_and_clamp_extremes() {
+        assert_eq!(UV_DEFAULT_POWER_RATIO, 0x0190);
+        assert_eq!(uv_frequency(30.0), 333);
+        assert_eq!(uv_frequency(40.0), 250);
+        assert_eq!(uv_frequency(20.0), 500);
+        assert_eq!(uv_first_pulse_killer(uv_frequency(30.0)), 67);
+        assert_eq!(uv_first_pulse_killer(uv_frequency(40.0)), 50);
+        assert_eq!(uv_first_pulse_killer(uv_frequency(20.0)), 100);
+        // Extreme frequencies clamp instead of wrapping modulo 65536 or sending zero.
+        assert_eq!(uv_frequency(0.1), u16::MAX);
+        assert_eq!(fiber_qswitch_period(0.1), u16::MAX);
+        assert_eq!(uv_frequency(100_000.0), 1);
+        assert_eq!(fiber_qswitch_period(100_000.0), 1);
     }
 
     #[test]

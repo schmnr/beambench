@@ -353,9 +353,16 @@ impl<Io: JczUsbIo> JczSession<Io> {
         )?;
         self.single(SingleCommand::SetPwmHalfPeriod, &[init.pwm_half_period])?;
         self.single(SingleCommand::SetPwmPulseWidth, &[init.pwm_pulse_width])?;
-        self.single(SingleCommand::FiberSetMo, &[0])?;
+        if self.config.source != JczSourceMode::Uv {
+            self.single(SingleCommand::FiberSetMo, &[0])?;
+        }
         self.single(SingleCommand::SetFpkParam2, &init.first_pulse_killer_2)?;
         self.single(SingleCommand::SetFlyRes, &init.fly_resolution)?;
+        if self.config.source == JczSourceMode::Uv {
+            // UV boards never use FiberSetMo (0x0033); ensure the output/pointer
+            // port starts dark during initialization.
+            self.single(SingleCommand::WritePort, &[0])?;
+        }
         self.single(SingleCommand::EnableZ, &[])?;
         self.single(SingleCommand::WriteAnalogPort1, &[init.analog_port_1])?;
         self.single(SingleCommand::EnableZ, &[])?;
@@ -626,7 +633,6 @@ impl<Io: JczUsbIo> JczSession<Io> {
     /// `verify` is set, the board then reported idle.
     fn shut_off(&mut self, verify: bool) -> bool {
         let fiber = self.config.source == JczSourceMode::Fiber;
-        let was_executing = self.executing;
         let mut clean = self.single(SingleCommand::StopExecute, &[]).is_ok();
         if fiber {
             clean &= self.single(SingleCommand::FiberSetMo, &[0]).is_ok();
@@ -636,9 +642,9 @@ impl<Io: JczUsbIo> JczSession<Io> {
         // longer than `stop_timeout` to give its answer.
         let deadline = Instant::now() + self.config.stop_timeout;
         if clean {
-            // As the reference does, push one empty list through so the
-            // board is left with a finished list rather than a cut one.
-            clean = self.flush_empty_list(was_executing, deadline).is_ok();
+            // Push and execute one empty list so the board finishes cleanly
+            // rather than keeping a cut list or an unexecuted closing packet.
+            clean = self.flush_empty_list(deadline).is_ok();
         }
         // Whatever happened above, close the source and clear the port.
         if fiber {
@@ -651,7 +657,7 @@ impl<Io: JczUsbIo> JczSession<Io> {
         clean
     }
 
-    fn flush_empty_list(&mut self, was_executing: bool, deadline: Instant) -> Result<(), JczError> {
+    fn flush_empty_list(&mut self, deadline: Instant) -> Result<(), JczError> {
         // Always ask at least once, even with the deadline already passed.
         loop {
             let reply = self
@@ -671,9 +677,9 @@ impl<Io: JczUsbIo> JczSession<Io> {
                 source,
             })?;
         self.single(SingleCommand::SetEndOfList, &[0])?;
-        if !was_executing {
-            self.single(SingleCommand::ExecuteList, &[])?;
-        }
+        // StopExecute and ResetList always halt execution above, so ExecuteList
+        // is required here to drain the closing EndOfList packet on the board.
+        self.single(SingleCommand::ExecuteList, &[])?;
         Ok(())
     }
 
@@ -1179,6 +1185,77 @@ mod tests {
     }
 
     #[test]
+    fn a_uv_session_never_sends_fiber_mo_and_marks_with_uv_words() {
+        let mut session = ready_session(JczSourceMode::Uv);
+        assert_eq!(session.io().single_count(SingleCommand::FiberSetMo), 0);
+        session.start(mark_job(2, JczSourceMode::Uv)).unwrap();
+        run_to_completion(&mut session);
+        assert_eq!(session.io().single_count(SingleCommand::FiberSetMo), 0);
+        assert_eq!(session.io().marks().len(), 2);
+        for mark in session.io().marks() {
+            assert!(!mark.mo_open);
+            assert!(marking_bit_set(mark.port_bits));
+            assert_eq!(mark.current, None);
+            assert_eq!(mark.qswitch_period, None);
+            assert_eq!(mark.mark_frequency, Some(333));
+            assert_eq!(mark.co2_fpk, Some([67, 67]));
+            assert_eq!(mark.power_ratio, Some(0x0190));
+        }
+        assert!(session.io().is_dark());
+
+        // Stopping a UV session also never touches FiberSetMo.
+        session.io_mut().set_commands_per_poll(20);
+        session.start(mark_job(50, JczSourceMode::Uv)).unwrap();
+        while session.io().marks().len() == 2 {
+            session.advance().unwrap();
+        }
+        assert_eq!(session.stop(), JczStopOutcome::Stopped);
+        assert_eq!(session.io().single_count(SingleCommand::FiberSetMo), 0);
+        assert_eq!(session.io().pending_list_commands(), 0);
+        assert!(session.io().is_dark());
+    }
+
+    #[test]
+    fn stopping_mid_frame_clears_red_pointer_and_runs_multi_packet_frames() {
+        let mut commands = vec![GalvoCommand::Pointer { on: true }];
+        for step in 0..300_u16 {
+            let x = 0x4000 + (step % 16) * 0x0400;
+            let y = 0x4000 + (step / 16) * 0x0400;
+            commands.push(GalvoCommand::Jump(FieldPoint::new(x, y)));
+        }
+        commands.push(GalvoCommand::Pointer { on: false });
+        commands.push(GalvoCommand::End);
+        let multi_frame = build_jcz_job(
+            &GalvoCommandList { commands },
+            &list_config(JczSourceMode::Uv),
+        )
+        .unwrap();
+        assert!(multi_frame.packets.len() >= 2);
+
+        // Full multi-packet frame executes every jump without early EndOfList termination.
+        let mut full = ready_session(JczSourceMode::Uv);
+        full.start(multi_frame.clone()).unwrap();
+        run_to_completion(&mut full);
+        assert_eq!(full.io().jumps(), 300);
+        assert!(full.io().marks().is_empty());
+        assert_eq!(full.io().single_count(SingleCommand::FiberSetMo), 0);
+        assert!(full.io().is_dark());
+
+        // Stopping while the red pointer bit (0x0100) is raised clears WritePort to 0.
+        let mut stopped = ready_session(JczSourceMode::Uv);
+        stopped.io_mut().set_commands_per_poll(10);
+        stopped.start(multi_frame).unwrap();
+        while stopped.io().port_bits() != 0x0100 {
+            stopped.advance().unwrap();
+        }
+        assert_eq!(stopped.io().port_bits(), 0x0100);
+        assert_eq!(stopped.stop(), JczStopOutcome::Stopped);
+        assert_eq!(stopped.io().port_bits(), 0);
+        assert_eq!(stopped.io().pending_list_commands(), 0);
+        assert!(stopped.io().is_dark());
+    }
+
+    #[test]
     fn a_job_for_the_wrong_source_is_refused() {
         let mut session = ready_session(JczSourceMode::Fiber);
         assert!(matches!(
@@ -1219,9 +1296,8 @@ mod tests {
                 marks_before,
                 "no mark after a stop (after {stop_after} steps)"
             );
-            // At most the closing packet of end-of-list commands is left
-            // queued; the next job resets the list before sending anything.
-            assert!(session.io().pending_list_commands() <= 256);
+            // The closing empty packet was executed and drained.
+            assert_eq!(session.io().pending_list_commands(), 0);
         }
     }
 

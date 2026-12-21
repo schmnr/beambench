@@ -35,6 +35,8 @@ pub struct VirtualLmcMark {
     pub current: Option<u16>,
     pub qswitch_period: Option<u16>,
     pub pulse_width: Option<u16>,
+    pub mark_frequency: Option<u16>,
+    pub co2_fpk: Option<[u16; 2]>,
     pub power_ratio: Option<u16>,
     pub mark_speed: Option<u16>,
 }
@@ -44,6 +46,8 @@ struct ListState {
     current: Option<u16>,
     qswitch_period: Option<u16>,
     pulse_width: Option<u16>,
+    mark_frequency: Option<u16>,
+    co2_fpk: Option<[u16; 2]>,
     power_ratio: Option<u16>,
     mark_speed: Option<u16>,
 }
@@ -291,6 +295,8 @@ impl VirtualLmcBoard {
                         current: self.list_state.current,
                         qswitch_period: self.list_state.qswitch_period,
                         pulse_width: self.list_state.pulse_width,
+                        mark_frequency: self.list_state.mark_frequency,
+                        co2_fpk: self.list_state.co2_fpk,
                         power_ratio: self.list_state.power_ratio,
                         mark_speed: self.list_state.mark_speed,
                     });
@@ -312,6 +318,12 @@ impl VirtualLmcBoard {
                 Some(ListCommand::FiberPulseWidth) => {
                     self.list_state.pulse_width = Some(arguments[0]);
                 }
+                Some(ListCommand::MarkFrequency) => {
+                    self.list_state.mark_frequency = Some(arguments[0]);
+                }
+                Some(ListCommand::SetCo2Fpk) => {
+                    self.list_state.co2_fpk = Some([arguments[0], arguments[1]]);
+                }
                 Some(ListCommand::MarkPowerRatio) => {
                     self.list_state.power_ratio = Some(arguments[0]);
                 }
@@ -321,10 +333,8 @@ impl VirtualLmcBoard {
                     | ListCommand::JumpSpeed
                     | ListCommand::LaserOnDelay
                     | ListCommand::LaserOffDelay
-                    | ListCommand::MarkFrequency
                     | ListCommand::JumpDelay
-                    | ListCommand::PolygonDelay
-                    | ListCommand::SetCo2Fpk,
+                    | ListCommand::PolygonDelay,
                 )
                 | None => {}
             }
@@ -348,6 +358,7 @@ impl VirtualLmcBoard {
                 self.laser_enabled = false;
                 self.mo_open = false;
                 self.port_bits = 0;
+                self.list_state = ListState::default();
                 self.stop_list();
             }
             SingleCommand::EnableLaser => self.laser_enabled = true,
@@ -650,5 +661,39 @@ mod tests {
             .unwrap();
         assert!(board.read_reply(TIMEOUT).is_err());
         assert_eq!(board.correction_lines(), 1);
+    }
+
+    #[test]
+    fn uv_words_are_recorded_and_early_end_of_list_stops_queued_packets() {
+        let mut board = VirtualLmcBoard::new();
+        let uv_packet = packet(&[
+            encode_list(ListCommand::ReadyMark, &[]),
+            encode_list(ListCommand::WritePort, &[1]),
+            encode_list(ListCommand::MarkFrequency, &[333]),
+            encode_list(ListCommand::SetCo2Fpk, &[67, 67]),
+            encode_list(ListCommand::MarkPowerRatio, &[0x0190]),
+            encode_list(ListCommand::JumpTo, &[100, 100, 0, 10]),
+            encode_list(ListCommand::MarkTo, &[200, 100, 0, 100]),
+            encode_list(ListCommand::EndOfList, &[]),
+        ]);
+        // A second packet queued behind a padded EndOfList must not execute,
+        // matching physical JCZ board behavior observed on Omni 1 captures.
+        let second_packet = packet(&[
+            encode_list(ListCommand::JumpTo, &[300, 300, 0, 10]),
+            encode_list(ListCommand::MarkTo, &[400, 300, 0, 100]),
+            encode_list(ListCommand::EndOfList, &[]),
+        ]);
+        board.write(&uv_packet, TIMEOUT).unwrap();
+        board.write(&second_packet, TIMEOUT).unwrap();
+        let status = single(&mut board, SingleCommand::ExecuteList, &[]);
+        assert!(!status.is_busy());
+        assert_eq!(board.marks().len(), 1);
+        let mark = board.marks()[0];
+        assert!(!mark.mo_open);
+        assert_eq!(mark.current, None);
+        assert_eq!(mark.qswitch_period, None);
+        assert_eq!(mark.mark_frequency, Some(333));
+        assert_eq!(mark.co2_fpk, Some([67, 67]));
+        assert_eq!(mark.power_ratio, Some(0x0190));
     }
 }

@@ -15,8 +15,9 @@ use crate::command::{FieldPoint, GalvoCommand, GalvoCommandList, GalvoListParams
 
 use super::protocol::{
     COMMAND_SIZE, COMMANDS_PER_PACKET, DEFAULT_POINTER_PORT_BIT, JczUnits, ListCommand,
-    PORT_BIT_MARKING, encode_list, fiber_current, fiber_qswitch_period, polygon_delay,
-    pwm_first_pulse_killer, pwm_frequency, pwm_power_ratio, signed_delay, travel_distance,
+    PORT_BIT_MARKING, UV_DEFAULT_POWER_RATIO, encode_list, fiber_current, fiber_qswitch_period,
+    polygon_delay, pwm_first_pulse_killer, pwm_frequency, pwm_power_ratio, signed_delay,
+    travel_distance, uv_first_pulse_killer, uv_frequency,
 };
 
 /// Pulse widths in nanoseconds the reference offers for MOPA fiber sources.
@@ -35,6 +36,8 @@ pub enum JczSourceMode {
     Fiber,
     /// CO2 source driven by a pulse-width signal.
     Co2,
+    /// UV source driven by pulse period, first-pulse-killer timing and Q-pulse ratio.
+    Uv,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +80,8 @@ impl JczListConfig {
         let mode = match source.kind {
             GalvoSourceKind::Fiber => JczSourceMode::Fiber,
             GalvoSourceKind::Co2 => JczSourceMode::Co2,
-            kind @ (GalvoSourceKind::Diode | GalvoSourceKind::Uv) => {
+            GalvoSourceKind::Uv => JczSourceMode::Uv,
+            kind @ GalvoSourceKind::Diode => {
                 return Err(JczListError::UnsupportedSourceKind { kind });
             }
         };
@@ -322,7 +326,10 @@ pub fn build_jcz_job_with_marks(
         for words in chunk {
             packet.extend_from_slice(words);
         }
-        // Unused room is filled with end-of-list commands.
+        // Physical JCZ boards stop executing as soon as they hit EndOfList
+        // (0x8002). Every full 256-command packet carries real commands with
+        // zero EndOfList padding; only the final packet is padded after the
+        // list's explicit EndOfList.
         while packet.len() < COMMAND_SIZE * COMMANDS_PER_PACKET {
             packet.extend_from_slice(&encode_list(ListCommand::EndOfList, &[]));
         }
@@ -562,7 +569,7 @@ impl<'a> Builder<'a> {
                     self.push(ListCommand::FiberPulseWidth, &[width as u16]);
                 }
             }
-            (JczSourceMode::Co2, Some(_)) => {
+            (JczSourceMode::Co2 | JczSourceMode::Uv, Some(_)) => {
                 return Err(JczListError::PulseWidthOnNonFiberSource);
             }
             (_, None) => {}
@@ -598,6 +605,23 @@ impl<'a> Builder<'a> {
                     self.push(ListCommand::SetCo2Fpk, &[killer, killer]);
                 }
                 let ratio = pwm_power_ratio(params.power_percent, params.frequency_khz);
+                if self.power_word != Some(ratio) {
+                    self.power_word = Some(ratio);
+                    self.push(ListCommand::MarkPowerRatio, &[ratio]);
+                }
+            }
+            JczSourceMode::Uv => {
+                let frequency = uv_frequency(params.frequency_khz);
+                if self.frequency_word != Some(frequency) {
+                    self.frequency_word = Some(frequency);
+                    self.push(ListCommand::MarkFrequency, &[frequency]);
+                }
+                let killer = uv_first_pulse_killer(frequency);
+                if self.first_pulse_killer != Some(killer) {
+                    self.first_pulse_killer = Some(killer);
+                    self.push(ListCommand::SetCo2Fpk, &[killer, killer]);
+                }
+                let ratio = UV_DEFAULT_POWER_RATIO;
                 if self.power_word != Some(ratio) {
                     self.power_word = Some(ratio);
                     self.push(ListCommand::MarkPowerRatio, &[ratio]);
@@ -1295,12 +1319,18 @@ mod tests {
                 .source,
             JczSourceMode::Co2
         );
-        for kind in [GalvoSourceKind::Diode, GalvoSourceKind::Uv] {
-            assert_eq!(
-                JczListConfig::from_profile(&one(kind), FieldPoint::CENTRE),
-                Err(JczListError::UnsupportedSourceKind { kind })
-            );
-        }
+        assert_eq!(
+            JczListConfig::from_profile(&one(GalvoSourceKind::Uv), FieldPoint::CENTRE)
+                .unwrap()
+                .source,
+            JczSourceMode::Uv
+        );
+        assert_eq!(
+            JczListConfig::from_profile(&one(GalvoSourceKind::Diode), FieldPoint::CENTRE),
+            Err(JczListError::UnsupportedSourceKind {
+                kind: GalvoSourceKind::Diode,
+            })
+        );
         let mut two = one(GalvoSourceKind::Fiber);
         two.sources.push(GalvoSource {
             id: "second".to_owned(),
@@ -1377,6 +1407,106 @@ mod tests {
                 Some(corner),
                 None,
             ]
+        );
+    }
+
+    #[test]
+    fn uv_list_sends_period_fpk_and_q_word_without_fiber_opcodes() {
+        let mut at_40khz = params();
+        at_40khz.frequency_khz = 40.0;
+        at_40khz.power_percent = 80.0;
+        let job = build_jcz_job(
+            &marking(vec![
+                GalvoCommand::set_parameters(params()),
+                GalvoCommand::Jump(point(0x4000, 0x4000)),
+                GalvoCommand::Mark(point(0xC000, 0x4000)),
+                GalvoCommand::set_parameters(at_40khz),
+                GalvoCommand::Jump(point(0x4000, 0x5000)),
+                GalvoCommand::Mark(point(0xC000, 0x5000)),
+                GalvoCommand::End,
+            ]),
+            &config(JczSourceMode::Uv),
+        )
+        .unwrap();
+        let commands = decode_packet(&job.packets[0])[..job.command_count].to_vec();
+        let words = |command: ListCommand| {
+            commands
+                .iter()
+                .filter(|(opcode, _)| *opcode == command.opcode())
+                .map(|(_, args)| *args)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            words(ListCommand::MarkFrequency),
+            vec![[333, 0, 0, 0, 0], [250, 0, 0, 0, 0]]
+        );
+        assert_eq!(
+            words(ListCommand::SetCo2Fpk),
+            vec![[67, 67, 0, 0, 0], [50, 50, 0, 0, 0]]
+        );
+        // Constant UV Q-pulse word is emitted once and deduplicated across parameter sets.
+        assert_eq!(
+            words(ListCommand::MarkPowerRatio),
+            vec![[UV_DEFAULT_POWER_RATIO, 0, 0, 0, 0]]
+        );
+        assert!(words(ListCommand::MarkCurrent).is_empty());
+        assert!(words(ListCommand::QSwitchPeriod).is_empty());
+        assert!(words(ListCommand::FiberPulseWidth).is_empty());
+        // No 8 ms fiber master-oscillator open delay at the start of the list.
+        assert_eq!(words(ListCommand::DelayTime), vec![[30, 0, 0, 0, 0]]);
+    }
+
+    #[test]
+    fn uv_refuses_mopa_pulse_width() {
+        let mut with_width = params();
+        with_width.pulse_width_ns = Some(100);
+        assert_eq!(
+            build_jcz_job(
+                &marking(vec![
+                    GalvoCommand::set_parameters(with_width),
+                    GalvoCommand::End,
+                ]),
+                &config(JczSourceMode::Uv),
+            ),
+            Err(JczListError::PulseWidthOnNonFiberSource)
+        );
+    }
+
+    #[test]
+    fn multi_packet_frame_list_never_pads_intermediate_packets_with_end_of_list() {
+        let mut commands = vec![GalvoCommand::Pointer { on: true }];
+        for step in 0..320_u16 {
+            let x = 0x4000 + (step % 16) * 0x0400;
+            let y = 0x4000 + (step / 16) * 0x0400;
+            commands.push(GalvoCommand::Jump(point(x, y)));
+        }
+        commands.push(GalvoCommand::Pointer { on: false });
+        commands.push(GalvoCommand::End);
+
+        let job = build_jcz_job(&marking(commands), &config(JczSourceMode::Uv)).unwrap();
+        assert_eq!(job.kind, JczJobKind::Frame);
+        assert!(job.packets.len() >= 2);
+        // Every non-final packet must contain 256 real commands and zero EndOfList
+        // words, because physical JCZ boards stop execution on the first 0x8002.
+        for packet in &job.packets[..job.packets.len() - 1] {
+            let decoded = decode_packet(packet);
+            assert_eq!(decoded.len(), COMMANDS_PER_PACKET);
+            assert!(
+                decoded
+                    .iter()
+                    .all(|(opcode, _)| *opcode != ListCommand::EndOfList.opcode()),
+                "intermediate frame packet must not contain EndOfList"
+            );
+        }
+        let last = decode_packet(job.packets.last().unwrap());
+        let first_end = last
+            .iter()
+            .position(|(opcode, _)| *opcode == ListCommand::EndOfList.opcode())
+            .expect("final packet must end with EndOfList");
+        assert!(
+            last[first_end..]
+                .iter()
+                .all(|(opcode, args)| *opcode == ListCommand::EndOfList.opcode() && *args == [0; 5])
         );
     }
 }

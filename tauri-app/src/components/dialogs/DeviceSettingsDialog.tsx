@@ -454,7 +454,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
     }
     const kind = rememberedGalvo.sources.length === 1 ? rememberedGalvo.sources[0].kind : null;
     setGalvoOptions({
-      source_kind: kind === 'fiber' || kind === 'co2' ? kind : null,
+      source_kind: kind === 'fiber' || kind === 'co2' || kind === 'uv' ? kind : null,
       swap_xy: rememberedGalvo.swap_xy,
       flip_x: rememberedGalvo.flip_x,
       flip_y: rememberedGalvo.flip_y,

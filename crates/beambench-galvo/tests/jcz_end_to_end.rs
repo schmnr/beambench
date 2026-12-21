@@ -404,3 +404,82 @@ fn a_fill_that_turns_each_round_runs_to_the_end_on_a_jcz_laser() {
     // The rounds are no longer four copies of the first.
     assert_ne!(turned, still);
 }
+
+#[test]
+fn uv_project_runs_end_to_end_without_fiber_mo_and_matches_neutral_marks() {
+    use beambench_galvo::jcz::protocol::{
+        SingleCommand, UV_DEFAULT_POWER_RATIO, uv_first_pulse_killer, uv_frequency,
+    };
+
+    let project = beambench_project::persistence::load_project_from_bytes(FIXTURES[2].1).unwrap();
+    let plan = build_plan(&project).unwrap();
+    let side = project
+        .workspace
+        .bed_width_mm
+        .max(project.workspace.bed_height_mm);
+    let settings = GalvoProfileSettings {
+        field_width_mm: side,
+        field_height_mm: side,
+        sources: vec![GalvoSource {
+            id: "uv".to_owned(),
+            name: "UV".to_owned(),
+            kind: GalvoSourceKind::Uv,
+            frequency_khz_min: 1.0,
+            frequency_khz_max: 200.0,
+            default_frequency_khz: 30.0,
+            ..GalvoSource::default()
+        }],
+        ..GalvoProfileSettings::default()
+    };
+    let program = lower_plan_to_galvo(&plan, &project.layers, &settings).unwrap();
+    let list = compile_galvo_program(&program, &settings, &GalvoCompileConfig::default()).unwrap();
+
+    let mut neutral = VirtualGalvoBoard::new(settings.sources.len());
+    neutral.load(list.clone());
+    neutral.run_to_end().unwrap();
+
+    let job = jcz_job(&list, &settings);
+    assert_eq!(job.kind, JczJobKind::Mark);
+    assert_eq!(job.source, JczSourceMode::Uv);
+
+    let mut session = JczSession::connect(
+        VirtualLmcBoard::new(),
+        JczSessionConfig::new(JczSourceMode::Uv),
+    )
+    .unwrap();
+    session.initialize(None).unwrap();
+    session.start(job).unwrap();
+    let mut ticks = 0;
+    while !session.advance().unwrap().completed {
+        ticks += 1;
+        assert!(ticks < 1_000_000, "UV job did not finish");
+    }
+    assert_eq!(session.phase(), JczPhase::Ready);
+
+    let board = session.io();
+    assert!(board.is_dark());
+    assert_eq!(board.single_count(SingleCommand::FiberSetMo), 0);
+    let expected = neutral
+        .marks()
+        .iter()
+        .map(|mark| (mark.from, mark.to))
+        .collect::<Vec<_>>();
+    let actual = board
+        .marks()
+        .iter()
+        .map(|mark| (mark.from, mark.to))
+        .collect::<Vec<_>>();
+    assert!(!actual.is_empty());
+    assert_eq!(actual, expected);
+    let expected_freq = uv_frequency(30.0);
+    let expected_fpk = uv_first_pulse_killer(expected_freq);
+    assert!(board.marks().iter().all(|mark| {
+        !mark.mo_open
+            && marking_bit_set(mark.port_bits)
+            && mark.current.is_none()
+            && mark.qswitch_period.is_none()
+            && mark.mark_frequency == Some(expected_freq)
+            && mark.co2_fpk == Some([expected_fpk, expected_fpk])
+            && mark.power_ratio == Some(UV_DEFAULT_POWER_RATIO)
+    }));
+}

@@ -316,7 +316,7 @@ export interface JczUsbDeviceInfo {
 }
 
 /** Laser sources a JCZ LMC board can drive. */
-export type GalvoSourceKind = 'fiber' | 'co2';
+export type GalvoSourceKind = 'fiber' | 'co2' | 'uv';
 
 /** What the user chose for a galvo connection. The source has no default. */
 export interface GalvoConnectionOptions {

@@ -2306,10 +2306,10 @@ fn jcz_galvo_settings(
     options: &GalvoConnectionOptions,
 ) -> ServiceResult<GalvoProfileSettings> {
     let kind = match options.source_kind {
-        Some(kind @ (GalvoSourceKind::Fiber | GalvoSourceKind::Co2)) => kind,
+        Some(kind @ (GalvoSourceKind::Fiber | GalvoSourceKind::Co2 | GalvoSourceKind::Uv)) => kind,
         Some(_) => {
             return Err(ServiceError::invalid_input(
-                "A JCZ galvo board drives a fiber or a CO2 source",
+                "A JCZ galvo board drives a fiber, CO2, or UV source",
             ));
         }
         None => {
@@ -2338,6 +2338,14 @@ fn jcz_galvo_settings(
                 frequency_khz_min: 1.0,
                 frequency_khz_max: 100.0,
                 default_frequency_khz: 20.0,
+                ..GalvoSource::default()
+            },
+            GalvoSourceKind::Uv => GalvoSource {
+                name: "UV".to_owned(),
+                kind,
+                frequency_khz_min: 1.0,
+                frequency_khz_max: 200.0,
+                default_frequency_khz: 30.0,
                 ..GalvoSource::default()
             },
             _ => GalvoSource {

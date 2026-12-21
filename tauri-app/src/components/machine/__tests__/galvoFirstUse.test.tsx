@@ -138,6 +138,8 @@ describe('galvo connection setup', () => {
     expect(selectedOptionLabel('Laser source')).toBe('Choose the laser source');
     await chooseOption('Laser source', 'CO2');
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ source_kind: 'co2' }));
+    await chooseOption('Laser source', 'UV');
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ source_kind: 'uv' }));
     expect(screen.getByTestId('galvo-connection-setup').textContent).toContain('110 x 110 mm');
     expect(screen.queryByTestId('galvo-needs-firmware')).toBeNull();
   });

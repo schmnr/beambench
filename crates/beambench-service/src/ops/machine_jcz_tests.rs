@@ -773,3 +773,96 @@ fn a_plain_galvo_project_marks_the_same_on_every_run() {
     assert_eq!(first, second);
     assert_eq!(*ctx.project.lock().unwrap(), before);
 }
+
+#[test]
+fn uv_jcz_connects_marks_frames_and_runs_frequency_test_without_fiber_mo() {
+    use crate::ops::quality_test::{QualityTestLaunch, quality_test_start};
+    use beambench_galvo::jcz::protocol::{
+        UV_DEFAULT_POWER_RATIO, uv_first_pulse_killer, uv_frequency,
+    };
+
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(continuous(settings_with_galvo_profile()));
+    let board = SharedBoard::new();
+    let options = GalvoConnectionOptions {
+        source_kind: Some(GalvoSourceKind::Uv),
+        first_use_acknowledged: true,
+        ..GalvoConnectionOptions::default()
+    };
+    let galvo = jcz_galvo_settings(&active_profile(&ctx).unwrap(), &options).unwrap();
+    finish_jcz_usb_connection(&ctx, board.clone(), virtual_device(), galvo, &options).unwrap();
+
+    // Stored profile and controller info identify the UV source.
+    let stored = active_profile(&ctx).unwrap().galvo.unwrap();
+    assert_eq!(stored.sources.len(), 1);
+    assert_eq!(stored.sources[0].kind, GalvoSourceKind::Uv);
+    assert_eq!(
+        runtime_state(&ctx)
+            .unwrap()
+            .controller_info
+            .unwrap()
+            .get("Laser source")
+            .map(String::as_str),
+        Some("UV")
+    );
+    assert_eq!(
+        board.with(|board| board.single_count(SingleCommand::FiberSetMo)),
+        0
+    );
+
+    // Marking emits UV words (MarkFrequency, SetCo2Fpk, MarkPowerRatio=0x0190)
+    // and never sends FiberSetMo or MarkCurrent.
+    load_rectangle_project(&ctx);
+    assert_eq!(start_job(&ctx).unwrap().state, JobState::Running);
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    let marks = board.with(|board| board.marks().to_vec());
+    assert!(!marks.is_empty());
+    let expected_freq = uv_frequency(30.0);
+    let expected_fpk = uv_first_pulse_killer(expected_freq);
+    assert!(marks.iter().all(|mark| {
+        !mark.mo_open
+            && mark.current.is_none()
+            && mark.qswitch_period.is_none()
+            && mark.mark_frequency == Some(expected_freq)
+            && mark.co2_fpk == Some([expected_fpk, expected_fpk])
+            && mark.power_ratio == Some(UV_DEFAULT_POWER_RATIO)
+    }));
+    assert!(board.with(|board| board.is_dark()));
+
+    // Continuous framing loops cleanly and emergency stop leaves port dark.
+    let id = frame(&ctx).continuous_frame.unwrap().id;
+    assert_ne!(id, uuid::Uuid::nil());
+    for _ in 0..20 {
+        let progress = tick_job(&ctx).unwrap().unwrap();
+        assert_ne!(progress.state, JobState::Failed);
+    }
+    emergency_stop(&ctx).unwrap();
+    assert!(board.with(|board| board.is_dark() && board.port_bits() == 0));
+
+    // A material test sweeping frequency produces distinct UV period and FPK words.
+    let before_test = board.with(|board| board.marks().len());
+    let request = frequency_material_test(6.0);
+    assert_eq!(
+        quality_test_start(&ctx, &request, QualityTestLaunch::capture(&ctx))
+            .unwrap()
+            .state,
+        JobState::Running
+    );
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    let test_marks = board.with(|board| board.marks()[before_test..].to_vec());
+    assert!(!test_marks.is_empty());
+    let distinct_freqs: std::collections::BTreeSet<_> =
+        test_marks.iter().map(|mark| mark.mark_frequency).collect();
+    let distinct_fpks: std::collections::BTreeSet<_> =
+        test_marks.iter().map(|mark| mark.co2_fpk).collect();
+    assert!(distinct_freqs.len() >= 3);
+    assert!(distinct_fpks.len() >= 3);
+    assert!(test_marks.iter().all(|mark| {
+        !mark.mo_open && mark.current.is_none() && mark.power_ratio == Some(UV_DEFAULT_POWER_RATIO)
+    }));
+    assert_eq!(
+        board.with(|board| board.single_count(SingleCommand::FiberSetMo)),
+        0
+    );
+    assert!(board.with(|board| board.is_dark()));
+}
