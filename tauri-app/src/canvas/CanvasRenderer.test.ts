@@ -1096,13 +1096,17 @@ describe('CanvasRenderer', () => {
     expect(strokeCalls2.mock.calls.length).toBeGreaterThan(countWithNodeEdit);
   });
 
-  it('draws in-flight node edits from nodeToWorld mapping instead of rebasing temp path data', () => {
+  it.each<ProjectObject['data']>([
+    { type: 'vector_path', path_data: 'M 0 0 L 10 0 L 10 10 Z', closed: true },
+    // Not a path yet: it becomes one with the first edit.
+    { type: 'shape', kind: 'rectangle', width: 40, height: 40, corner_radius: 0 },
+  ])('draws in-flight node edits of a $type from the live nodes', (data) => {
     const obj: ProjectObject = makeProjectObject({
       id: 'path1',
       name: 'Path',
       bounds: { min: { x: 10, y: 10 }, max: { x: 50, y: 50 } },
       layer_id: 'layer1',
-      data: { type: 'vector_path', path_data: 'M 0 0 L 10 0 L 10 10 Z', closed: true },
+      data,
     });
     const layer: Layer = makeLayer({
       id: 'layer1',

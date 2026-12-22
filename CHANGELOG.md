@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Choosing the Node tool no longer turns a shape, text or rotated path into a
+  plain path. That now happens with your first edit, and one Undo takes back both.
+- In Node Edit, dragging a straight side to bend it now works, including the
+  closing side of a shape and perfectly level or upright lines.
+- Notes you typed are now kept when you switch to another panel tab without
+  pressing Save.
+- The Radius and Tabs tools no longer change locked objects.
+- Dragging the Power Scale slider is now one Undo step.
+- The grid and ruler numbers now stay visible when zoomed far out.
+
 ## 0.2.62
 
 - Fix objects drifting away from the cursor, or sticking to a snap point, while

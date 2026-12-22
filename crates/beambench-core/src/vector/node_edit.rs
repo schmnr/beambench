@@ -212,27 +212,37 @@ fn last_draw_idx(subpath: &SubPath) -> Option<usize> {
     None
 }
 
-/// Returns the index of the next draw command after `cmd_idx`, wrapping around
-/// for closed subpaths (skipping Close back to the first draw command after MoveTo).
-fn next_draw_idx(subpath: &SubPath, cmd_idx: usize) -> Option<usize> {
-    let next = cmd_idx + 1;
-    if next < subpath.commands.len() {
-        match subpath.commands[next] {
-            PathCommand::LineTo { .. }
-            | PathCommand::QuadTo { .. }
-            | PathCommand::CubicTo { .. } => return Some(next),
-            PathCommand::Close if subpath.closed => {
-                return first_draw_idx(subpath);
-            }
-            _ => return None,
-        }
+/// The drawn segment that ends on the start node of a closed subpath. `None`
+/// when `Close` itself draws the last side as a plain line: the last drawn
+/// segment then ends on a different node and its handles belong there.
+fn closing_draw_idx(subpath: &SubPath, start: Point2D) -> Option<usize> {
+    if !subpath.closed {
+        return None;
     }
-    // Out of bounds — wrap for closed paths
-    if subpath.closed {
-        first_draw_idx(subpath)
-    } else {
-        None
-    }
+    last_draw_idx(subpath).filter(|&idx| {
+        endpoint_of(&subpath.commands[idx])
+            .is_some_and(|(x, y)| points_coincident(Point2D::new(x, y), start))
+    })
+}
+
+/// The drawn segment that leaves the node at `cmd_idx`. A closed subpath only
+/// carries on into its first segment from a node that sits on the start node.
+fn outgoing_draw_idx(
+    subpath: &SubPath,
+    cmd_idx: usize,
+    node_pos: Point2D,
+    start: Point2D,
+) -> Option<usize> {
+    next_explicit_draw_idx(subpath, cmd_idx).or_else(|| {
+        (closing_draw_idx(subpath, start) == Some(cmd_idx) && points_coincident(node_pos, start))
+            .then(|| first_draw_idx(subpath))
+            .flatten()
+    })
+}
+
+fn start_position(subpath: &SubPath) -> Option<Point2D> {
+    let (x, y) = endpoint_of(subpath.commands.first()?)?;
+    Some(Point2D::new(x, y))
 }
 
 /// Returns the index of the previous draw command before `cmd_idx`, scanning backward
@@ -281,8 +291,7 @@ fn get_incoming_handle(subpath: &SubPath, cmd_idx: usize, node_pos: Point2D) -> 
     // For MoveTo (cmd_idx == 0) in a closed path, the incoming handle
     // is c2/cx of the last draw command (the closing segment curves into MoveTo).
     if cmd_idx == 0
-        && subpath.closed
-        && let Some(last_idx) = last_draw_idx(subpath)
+        && let Some(last_idx) = closing_draw_idx(subpath, node_pos)
     {
         return match subpath.commands[last_idx] {
             PathCommand::CubicTo { c2x, c2y, .. } => {
@@ -319,7 +328,10 @@ pub fn move_node(path: &mut VecPath, node_id: NodeId, new_pos: Point2D) -> bool 
     let Some(subpath) = path.subpaths.get_mut(node_id.subpath_idx) else {
         return false;
     };
-    let Some(cmd) = subpath.commands.get_mut(node_id.command_idx) else {
+    let Some(start) = start_position(subpath) else {
+        return false;
+    };
+    let Some(cmd) = subpath.commands.get(node_id.command_idx) else {
         return false;
     };
 
@@ -333,9 +345,13 @@ pub fn move_node(path: &mut VecPath, node_id: NodeId, new_pos: Point2D) -> bool 
 
     let dx = new_pos.x - old_x;
     let dy = new_pos.y - old_y;
+    // Which segments meet at this node depends on where the nodes are now.
+    let old_pos = Point2D::new(old_x, old_y);
+    let outgoing_idx = outgoing_draw_idx(subpath, node_id.command_idx, old_pos, start);
+    let closing_idx = closing_draw_idx(subpath, start).filter(|_| node_id.command_idx == 0);
 
     // Move the endpoint
-    match cmd {
+    match &mut subpath.commands[node_id.command_idx] {
         PathCommand::MoveTo { x, y } | PathCommand::LineTo { x, y } => {
             *x = new_pos.x;
             *y = new_pos.y;
@@ -357,7 +373,7 @@ pub fn move_node(path: &mut VecPath, node_id: NodeId, new_pos: Point2D) -> bool 
 
     // Also adjust the outgoing handle of this node (c1 of the next draw command),
     // wrapping for closed paths.
-    if let Some(next_idx) = next_draw_idx(subpath, node_id.command_idx) {
+    if let Some(next_idx) = outgoing_idx {
         match &mut subpath.commands[next_idx] {
             PathCommand::CubicTo { c1x, c1y, .. } => {
                 *c1x += dx;
@@ -371,39 +387,23 @@ pub fn move_node(path: &mut VecPath, node_id: NodeId, new_pos: Point2D) -> bool 
         }
     }
 
-    // For MoveTo (cmd_idx == 0) in a closed path, also adjust the incoming handle
-    // (c2 of the last draw command) — it visually attaches to this node.
-    if node_id.command_idx == 0
-        && subpath.closed
-        && let Some(last_idx) = last_draw_idx(subpath)
-    {
+    // The start node of a closed path is also the end of its closing segment:
+    // carry that segment's end and incoming handle along.
+    if let Some(last_idx) = closing_idx {
         match &mut subpath.commands[last_idx] {
-            PathCommand::CubicTo { c2x, c2y, .. } => {
+            PathCommand::CubicTo { c2x, c2y, x, y, .. } => {
                 *c2x += dx;
                 *c2y += dy;
+                *x = new_pos.x;
+                *y = new_pos.y;
             }
-            PathCommand::QuadTo { cx, cy, .. } => {
+            PathCommand::QuadTo { cx, cy, x, y } => {
                 *cx += dx;
                 *cy += dy;
+                *x = new_pos.x;
+                *y = new_pos.y;
             }
-            _ => {}
-        }
-    }
-
-    // For MoveTo (cmd_idx == 0) in a closed path, if the last draw command's
-    // endpoint coincides with the old MoveTo position (merged close-point),
-    // update that endpoint too so it stays merged.
-    if node_id.command_idx == 0
-        && subpath.closed
-        && let Some(last_idx) = last_draw_idx(subpath)
-        && let Some((lx, ly)) = endpoint_of(&subpath.commands[last_idx])
-        && (lx - old_x).abs() < 1e-9
-        && (ly - old_y).abs() < 1e-9
-    {
-        match &mut subpath.commands[last_idx] {
-            PathCommand::CubicTo { x, y, .. }
-            | PathCommand::QuadTo { x, y, .. }
-            | PathCommand::LineTo { x, y } => {
+            PathCommand::LineTo { x, y } => {
                 *x = new_pos.x;
                 *y = new_pos.y;
             }
@@ -414,78 +414,78 @@ pub fn move_node(path: &mut VecPath, node_id: NodeId, new_pos: Point2D) -> bool 
     true
 }
 
-/// Move a bezier handle to a new position.
+/// Move a bezier handle to a new position. A straight segment gains handles
+/// when one of its ends is given one, including the side that `Close` draws.
 pub fn move_handle(
     path: &mut VecPath,
     node_id: NodeId,
     handle_type: HandleType,
     new_pos: Point2D,
 ) -> bool {
-    let Some(subpath) = path.subpaths.get_mut(node_id.subpath_idx) else {
+    let Some(segment) = handle_segment(path, node_id, handle_type) else {
         return false;
     };
+    let is_straight = matches!(
+        path.subpaths[segment.subpath_idx].commands[segment.command_idx],
+        PathCommand::LineTo { .. } | PathCommand::Close
+    );
+    if is_straight && !convert_segment_to_curve(path, segment) {
+        return false;
+    }
+    move_existing_handle(path, node_id, handle_type, new_pos)
+}
 
+/// Move a handle a curve already has. A straight segment is left straight, and
+/// the result is `false`.
+fn move_existing_handle(
+    path: &mut VecPath,
+    node_id: NodeId,
+    handle_type: HandleType,
+    new_pos: Point2D,
+) -> bool {
+    let Some(segment) = handle_segment(path, node_id, handle_type) else {
+        return false;
+    };
+    match (
+        &mut path.subpaths[segment.subpath_idx].commands[segment.command_idx],
+        handle_type,
+    ) {
+        (PathCommand::CubicTo { c2x, c2y, .. }, HandleType::In) => {
+            *c2x = new_pos.x;
+            *c2y = new_pos.y;
+        }
+        (PathCommand::CubicTo { c1x, c1y, .. }, HandleType::Out) => {
+            *c1x = new_pos.x;
+            *c1y = new_pos.y;
+        }
+        (PathCommand::QuadTo { cx, cy, .. }, _) => {
+            *cx = new_pos.x;
+            *cy = new_pos.y;
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn handle_segment(path: &VecPath, node_id: NodeId, handle_type: HandleType) -> Option<NodeId> {
+    let subpath = path.subpaths.get(node_id.subpath_idx)?;
+    Some(NodeId {
+        command_idx: handle_segment_idx(subpath, node_id.command_idx, handle_type)?,
+        ..node_id
+    })
+}
+
+/// The command that draws the segment a node's handle belongs to.
+fn handle_segment_idx(subpath: &SubPath, cmd_idx: usize, handle_type: HandleType) -> Option<usize> {
+    let (x, y) = endpoint_of(subpath.commands.get(cmd_idx)?)?;
+    let node_pos = Point2D::new(x, y);
+    let start = start_position(subpath)?;
+    let close_idx = || close_command_idx(subpath).filter(|_| subpath.closed);
     match handle_type {
-        HandleType::In => {
-            // For MoveTo (cmd_idx == 0) in a closed path, the "in" handle is
-            // c2/cx of the last draw command (the closing segment).
-            if node_id.command_idx == 0 && subpath.closed {
-                let Some(last_idx) = last_draw_idx(subpath) else {
-                    return false;
-                };
-                let cmd = &mut subpath.commands[last_idx];
-                return match cmd {
-                    PathCommand::CubicTo { c2x, c2y, .. } => {
-                        *c2x = new_pos.x;
-                        *c2y = new_pos.y;
-                        true
-                    }
-                    PathCommand::QuadTo { cx, cy, .. } => {
-                        *cx = new_pos.x;
-                        *cy = new_pos.y;
-                        true
-                    }
-                    _ => false,
-                };
-            }
-            // The "in" handle is c2 of the current CubicTo
-            let Some(cmd) = subpath.commands.get_mut(node_id.command_idx) else {
-                return false;
-            };
-            match cmd {
-                PathCommand::CubicTo { c2x, c2y, .. } => {
-                    *c2x = new_pos.x;
-                    *c2y = new_pos.y;
-                    true
-                }
-                PathCommand::QuadTo { cx, cy, .. } => {
-                    *cx = new_pos.x;
-                    *cy = new_pos.y;
-                    true
-                }
-                _ => false,
-            }
-        }
-        HandleType::Out => {
-            // The "out" handle is c1 of the next draw command, wrapping for closed paths.
-            let Some(next_idx) = next_draw_idx(subpath, node_id.command_idx) else {
-                return false;
-            };
-            let cmd = &mut subpath.commands[next_idx];
-            match cmd {
-                PathCommand::CubicTo { c1x, c1y, .. } => {
-                    *c1x = new_pos.x;
-                    *c1y = new_pos.y;
-                    true
-                }
-                PathCommand::QuadTo { cx, cy, .. } => {
-                    *cx = new_pos.x;
-                    *cy = new_pos.y;
-                    true
-                }
-                _ => false,
-            }
-        }
+        HandleType::In if cmd_idx == 0 => closing_draw_idx(subpath, start).or_else(close_idx),
+        HandleType::In => Some(cmd_idx),
+        HandleType::Out => outgoing_draw_idx(subpath, cmd_idx, node_pos, start)
+            .or_else(|| close_idx().filter(|&close| close == cmd_idx + 1)),
     }
 }
 
@@ -888,8 +888,8 @@ pub fn set_node_type(path: &mut VecPath, node_id: NodeId, node_type: NodeType) -
     match node_type {
         NodeType::Corner => {
             let mut changed = false;
-            changed |= move_handle(path, node_id, HandleType::In, node_pos);
-            changed |= move_handle(path, node_id, HandleType::Out, node_pos);
+            changed |= move_existing_handle(path, node_id, HandleType::In, node_pos);
+            changed |= move_existing_handle(path, node_id, HandleType::Out, node_pos);
             changed
         }
         NodeType::Smooth => {
@@ -912,7 +912,7 @@ pub fn set_node_type(path: &mut VecPath, node_id: NodeId, node_type: NodeType) -
                 })
                 .unwrap_or(false);
                 if (needs_materialized_close
-                    || !move_handle(path, node_id, HandleType::In, handle_pos))
+                    || !move_existing_handle(path, node_id, HandleType::In, handle_pos))
                     && !materialize_in_handle(path, node_id, handle_pos)
                 {
                     return false;
@@ -933,7 +933,7 @@ pub fn set_node_type(path: &mut VecPath, node_id: NodeId, node_type: NodeType) -
                 })
                 .unwrap_or(false);
                 if (needs_materialized_close
-                    || !move_handle(path, node_id, HandleType::Out, handle_pos))
+                    || !move_existing_handle(path, node_id, HandleType::Out, handle_pos))
                     && !materialize_out_handle(path, node_id, handle_pos)
                 {
                     return false;
@@ -1509,17 +1509,15 @@ mod tests {
 
     #[test]
     fn move_node_closed_path_wraps_outgoing_handle() {
-        // M0 0 C5 10 15 10 20 0 L10 -5 Z
-        // Move last node (cmd 2, LineTo at (10,-5)) by (+2, +3)
-        // → c1 of cmd 1 (the CubicTo) should be displaced: (5+2, 10+3) = (7, 13)
-        let mut path = VecPath::parse_svg_d("M0 0 C5 10 15 10 20 0 L10 -5 Z");
+        // The last node sits on the start node, so the path carries on from it
+        // into cmd 1. Moving it by (+2, +3) takes c1 of cmd 1 to (7, 13).
+        let mut path = VecPath::parse_svg_d("M0 0 C5 10 15 10 20 0 L0 0 Z");
         let last_cmd_idx = 2; // LineTo
         let node_id = NodeId {
             subpath_idx: 0,
             command_idx: last_cmd_idx,
         };
-        assert!(move_node(&mut path, node_id, Point2D::new(12.0, -2.0)));
-        // c1 of cmd 1 (wrapping: next_draw_idx of cmd 2 → cmd 1)
+        assert!(move_node(&mut path, node_id, Point2D::new(2.0, 3.0)));
         if let PathCommand::CubicTo { c1x, c1y, .. } = path.subpaths[0].commands[1] {
             assert!((c1x - 7.0).abs() < 1e-10);
             assert!((c1y - 13.0).abs() < 1e-10);
@@ -1605,25 +1603,20 @@ mod tests {
     }
 
     #[test]
-    fn helper_next_draw_idx_basics() {
-        let path = VecPath::parse_svg_d("M0 0 C5 10 15 10 20 0 L30 5 Z");
-        let sp = &path.subpaths[0];
-        // cmd 0 = MoveTo, cmd 1 = CubicTo, cmd 2 = LineTo, cmd 3 = Close
-        assert_eq!(next_draw_idx(sp, 0), Some(1)); // MoveTo → CubicTo
-        assert_eq!(next_draw_idx(sp, 1), Some(2)); // CubicTo → LineTo
-        assert_eq!(next_draw_idx(sp, 2), Some(1)); // LineTo → Close → wraps to 1
-
-        // Open path: no wrapping
-        let open = VecPath::parse_svg_d("M0 0 L10 0 L20 0");
-        let sp_open = &open.subpaths[0];
-        assert_eq!(next_draw_idx(sp_open, 2), None); // Last cmd, no wrap
-
-        // Degenerate closed subpath with no draw commands (M … Z)
-        let degen = SubPath {
-            commands: vec![PathCommand::MoveTo { x: 0.0, y: 0.0 }, PathCommand::Close],
-            closed: true,
+    fn a_closed_path_carries_on_only_from_a_node_on_its_start() {
+        let outgoing = |d: &str, cmd_idx: usize| {
+            let path = VecPath::parse_svg_d(d);
+            let subpath = &path.subpaths[0];
+            let (x, y) = endpoint_of(&subpath.commands[cmd_idx]).unwrap();
+            let start = start_position(subpath).unwrap();
+            outgoing_draw_idx(subpath, cmd_idx, Point2D::new(x, y), start)
         };
-        assert_eq!(next_draw_idx(&degen, 0), None); // No draw command to wrap to
+        let straight_close = "M0 0 C5 10 15 10 20 0 L30 5 Z";
+        assert_eq!(outgoing(straight_close, 0), Some(1));
+        assert_eq!(outgoing(straight_close, 1), Some(2));
+        assert_eq!(outgoing(straight_close, 2), None);
+        assert_eq!(outgoing("M0 0 C5 10 15 10 20 0 L0 0 Z", 2), Some(1));
+        assert_eq!(outgoing("M0 0 L10 0 L20 0", 2), None);
     }
 
     #[test]
@@ -2171,5 +2164,105 @@ mod tests {
     fn toggle_invalid_subpath_index() {
         let mut path = VecPath::parse_svg_d("M0 0 L10 10");
         assert!(!toggle_path_closed(&mut path, 5));
+    }
+
+    fn node(command_idx: usize) -> NodeId {
+        NodeId {
+            subpath_idx: 0,
+            command_idx,
+        }
+    }
+
+    #[test]
+    fn moving_a_handle_on_a_line_bends_it() {
+        let mut path = VecPath::parse_svg_d("M0 0 L30 0");
+        let to = Point2D::new(10.0, 8.0);
+        assert!(move_handle(&mut path, node(0), HandleType::Out, to));
+        assert_eq!(
+            path.subpaths[0].commands[1],
+            PathCommand::CubicTo {
+                c1x: 10.0,
+                c1y: 8.0,
+                c2x: 20.0,
+                c2y: 0.0,
+                x: 30.0,
+                y: 0.0,
+            }
+        );
+        let to = Point2D::new(20.0, 8.0);
+        assert!(move_handle(&mut path, node(1), HandleType::In, to));
+        assert!(matches!(
+            path.subpaths[0].commands[1],
+            PathCommand::CubicTo { c1y, c2y, .. } if c1y == 8.0 && c2y == 8.0
+        ));
+    }
+
+    #[test]
+    fn bending_the_closing_side_leaves_the_other_sides_alone() {
+        // Either end of the side may be moved first.
+        for out_first in [true, false] {
+            let mut path = VecPath::parse_svg_d("M0 0 L30 0 L30 30 L0 30 Z");
+            let out = (node(3), HandleType::Out, Point2D::new(-8.0, 20.0));
+            let into = (node(0), HandleType::In, Point2D::new(-8.0, 10.0));
+            let moves = if out_first { [out, into] } else { [into, out] };
+            for (id, handle, to) in moves {
+                assert!(move_handle(&mut path, id, handle, to));
+            }
+            let commands = &path.subpaths[0].commands;
+            for side in &commands[1..4] {
+                assert!(matches!(side, PathCommand::LineTo { .. }), "{commands:?}");
+            }
+            assert_eq!(
+                commands[4],
+                PathCommand::CubicTo {
+                    c1x: -8.0,
+                    c1y: 20.0,
+                    c2x: -8.0,
+                    c2y: 10.0,
+                    x: 0.0,
+                    y: 0.0,
+                }
+            );
+            assert_eq!(commands[5], PathCommand::Close);
+        }
+    }
+
+    #[test]
+    fn a_straight_closing_side_has_no_handles_from_its_neighbors() {
+        let mut path = VecPath::parse_svg_d("M0 0 C5 -5 25 -5 30 0 L30 30 C25 35 5 35 0 30 Z");
+        let nodes = EditablePath::from_vecpath(&path).remove(0).nodes;
+        assert_eq!(nodes[0].handle_in, None);
+        assert_eq!(nodes[3].handle_out, None);
+
+        // Moving either end of the closing side must not drag a handle that
+        // belongs to a different node.
+        assert!(move_node(&mut path, node(0), Point2D::new(1.0, 1.0)));
+        assert!(move_node(&mut path, node(3), Point2D::new(2.0, 29.0)));
+        assert!(matches!(
+            path.subpaths[0].commands[1],
+            PathCommand::CubicTo { c1x, c1y, .. } if (c1x, c1y) == (6.0, -4.0)
+        ));
+        assert!(matches!(
+            path.subpaths[0].commands[3],
+            PathCommand::CubicTo { c2x, c2y, .. } if (c2x, c2y) == (7.0, 34.0)
+        ));
+    }
+
+    #[test]
+    fn making_a_plain_corner_a_corner_leaves_its_straight_sides_alone() {
+        for cmd_idx in 0..4 {
+            let before = VecPath::parse_svg_d("M0 0 L30 0 L30 30 L0 30 Z");
+            let mut path = before.clone();
+            assert!(!set_node_type(&mut path, node(cmd_idx), NodeType::Corner));
+            assert_eq!(path, before);
+        }
+
+        // Where a curve meets a straight side only the curve loses its handle.
+        let mut path = VecPath::parse_svg_d("M0 0 C10 -10 20 -10 30 0 L60 0");
+        assert!(set_node_type(&mut path, node(1), NodeType::Corner));
+        assert!(matches!(
+            path.subpaths[0].commands[2],
+            PathCommand::LineTo { .. }
+        ));
     }
 }

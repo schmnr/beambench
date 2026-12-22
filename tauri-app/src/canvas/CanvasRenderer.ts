@@ -1751,8 +1751,7 @@ export class CanvasRenderer {
 
       if (
         toolOverlay.type === 'node-edit' &&
-        toolOverlay.objectId === obj.id &&
-        obj.data.type === 'vector_path'
+        toolOverlay.objectId === obj.id
       ) {
         const needsLayerContext = isToolLayer || layerDisabled || fillOpacity < 1;
         if (needsLayerContext) {
@@ -2013,8 +2012,7 @@ export class CanvasRenderer {
 
         if (
           toolOverlay.type === 'node-edit' &&
-          toolOverlay.objectId === obj.id &&
-          obj.data.type === 'vector_path'
+          toolOverlay.objectId === obj.id
         ) {
           const needsLayerContext = isToolLayer || layerDisabled || fillOpacity < 1;
           if (needsLayerContext) {

@@ -81,15 +81,60 @@ describe('ProjectNotesPanel', () => {
 });
 
 describe('ProjectNotesPanel commit timing and look (Task 13)', () => {
-  it('characterisation: typing and leaving the field do not write; only Save does', async () => {
+  it('typing does not write; leaving the field saves the notes once', async () => {
     useProjectStore.setState({ project: project('p1', '') });
     const updateProjectNotes = vi.spyOn(useProjectStore.getState(), 'updateProjectNotes').mockResolvedValue(true);
     render(<ProjectNotesPanel />);
     const textarea = screen.getByRole('textbox', { name: 'Project Notes' });
     fireEvent.change(textarea, { target: { value: 'Draft' } });
-    fireEvent.blur(textarea);
     expect(updateProjectNotes).not.toHaveBeenCalled();
-    expect((screen.getByTestId('notes-save') as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => {
+      fireEvent.blur(textarea);
+      expect(updateProjectNotes).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByTestId('notes-save'));
+    });
+    expect(updateProjectNotes.mock.calls).toEqual([['Draft']]);
+  });
+
+  it('leaving the field without a change writes nothing', () => {
+    useProjectStore.setState({ project: project('p1', 'Same') });
+    const updateProjectNotes = vi.spyOn(useProjectStore.getState(), 'updateProjectNotes').mockResolvedValue(true);
+    const view = render(<ProjectNotesPanel />);
+    fireEvent.blur(screen.getByTestId('notes-textarea'));
+    view.unmount();
+    expect(updateProjectNotes).not.toHaveBeenCalled();
+  });
+
+  it('keeps typed notes when the panel is closed or another tab replaces it', () => {
+    useProjectStore.setState({ project: project('p1', '') });
+    const updateProjectNotes = vi.spyOn(useProjectStore.getState(), 'updateProjectNotes').mockResolvedValue(true);
+    const view = render(<ProjectNotesPanel />);
+    fireEvent.change(screen.getByTestId('notes-textarea'), { target: { value: 'Not saved yet' } });
+    view.unmount();
+    expect(updateProjectNotes.mock.calls).toEqual([['Not saved yet']]);
+  });
+
+  it('closing the panel after leaving the field does not write the same notes twice', () => {
+    useProjectStore.setState({ project: project('p1', '') });
+    const updateProjectNotes = vi.spyOn(useProjectStore.getState(), 'updateProjectNotes')
+      .mockReturnValue(new Promise(() => {}));
+    const view = render(<ProjectNotesPanel />);
+    fireEvent.change(screen.getByTestId('notes-textarea'), { target: { value: 'Once' } });
+    fireEvent.blur(screen.getByTestId('notes-textarea'));
+    view.unmount();
+    expect(updateProjectNotes.mock.calls).toEqual([['Once']]);
+  });
+
+  it('never writes a draft into a different project', () => {
+    useProjectStore.setState({ project: project('p1', '') });
+    const updateProjectNotes = vi.spyOn(useProjectStore.getState(), 'updateProjectNotes').mockResolvedValue(true);
+    const view = render(<ProjectNotesPanel />);
+    fireEvent.change(screen.getByTestId('notes-textarea'), { target: { value: 'For p1' } });
+    act(() => {
+      useProjectStore.setState({ project: project('p2', 'Notes B') });
+      view.unmount();
+    });
+    expect(updateProjectNotes).not.toHaveBeenCalled();
   });
 
   it('keys typed in the notes never reach window shortcuts; Save is the primary button', () => {

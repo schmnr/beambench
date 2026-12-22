@@ -21,10 +21,26 @@ describe('computeRulerTicks', () => {
     expect(ticks[5].label).toBe('50');
   });
 
-  it('returns empty array if screen spacing too small', () => {
-    // At zoom=1, 10mm spacing = 0.02px — way below MIN_GRID_SCREEN_PX
-    const ticks = computeRulerTicks(10, 400, makeVp(1), 'x');
-    expect(ticks.length).toBe(0);
+  it('spaces the ticks out when zoomed out, instead of dropping them', () => {
+    // At zoom 20 a 10 mm step is 4 px, too tight to draw. 20 mm is 8 px.
+    const ticks = computeRulerTicks(10, 400, makeVp(20), 'x');
+    expect(ticks).toHaveLength(21);
+    expect(ticks.filter((tick) => tick.isMajor).map((tick) => tick.label))
+      .toEqual(['0', '100', '200', '300', '400']);
+  });
+
+  it.each([39, 20, 10, 5, 1])('keeps readable ruler ticks at zoom %d', (zoom) => {
+    const ticks = computeRulerTicks(10, 3000, makeVp(zoom), 'x');
+    expect(ticks.length).toBeGreaterThan(1);
+    expect(ticks[1].screenPos - ticks[0].screenPos).toBeGreaterThanOrEqual(8);
+    // Every tick still sits on one of the project's own grid lines.
+    expect((ticks[1].screenPos - ticks[0].screenPos) / (2 * zoom / 100) / 10 % 1).toBeCloseTo(0, 6);
+  });
+
+  it('draws nothing for a grid spacing that is not a real size', () => {
+    for (const spacing of [0, -5, Number.NaN]) {
+      expect(computeRulerTicks(spacing, 400, makeVp(100), 'x')).toEqual([]);
+    }
   });
 
   it('computes y axis ticks', () => {
@@ -260,5 +276,27 @@ describe('drawGrid', () => {
     const lines = recordVerticalLines(false);
     expect(lines[0].x).toBe(420);
     expect(lines[lines.length - 1].x).toBe(620);
+  });
+});
+
+describe('drawGrid when zoomed out', () => {
+  it('draws the same lines the ruler marks', () => {
+    const verticals: number[] = [];
+    const ctx = {
+      save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn(), stroke: vi.fn(),
+      moveTo: vi.fn((x: number, y: number) => { last = { x, y }; }),
+      lineTo: vi.fn((x: number) => { if (x === last.x) verticals.push(x); }),
+      strokeStyle: '',
+      lineWidth: 1,
+    } as unknown as CanvasRenderingContext2D;
+    let last = { x: 0, y: 0 };
+    const vp = makeVp(20);
+
+    drawGrid(ctx, { bed_width_mm: 400, bed_height_mm: 400, origin: 'top_left' }, vp, 10, DARK_THEME);
+
+    const ticks = computeRulerTicks(10, 400, vp, 'x').map((tick) => tick.screenPos);
+    expect(verticals.length).toBeGreaterThan(0);
+    // The ruler also marks the bed's own edge at 0.
+    expect(verticals).toEqual(ticks.slice(1));
   });
 });

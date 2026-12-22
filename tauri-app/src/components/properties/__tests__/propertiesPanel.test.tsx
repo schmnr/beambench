@@ -326,7 +326,7 @@ describe('PropertiesPanel', () => {
     expect(screen.queryByText('Locked')).toBeNull();
   });
 
-  it('uses the shared inspector card and power slider', () => {
+  it('uses the shared inspector card and power slider', async () => {
     const updateObject = vi.fn();
     useProjectStore.setState({
       project: makeProject({ power_scale: 0.5 }),
@@ -345,7 +345,45 @@ describe('PropertiesPanel', () => {
     expect(powerSlider.value).toBe('50');
 
     fireEvent.change(powerSlider, { target: { value: '65' } });
+    await act(async () => { fireEvent.pointerUp(powerSlider); });
     expect(updateObject).toHaveBeenCalledWith('obj1', { power_scale: 0.65 });
+  });
+
+  it('a Power Scale drag moves the slider live but is one change', async () => {
+    const updateObject = vi.fn();
+    useProjectStore.setState({
+      project: makeProject({ power_scale: 0.5 }),
+      selectedObjectIds: ['obj1'],
+      updateObject,
+    });
+    render(<PropertiesPanel />);
+    const slider = screen.getByTestId('properties-power-scale-slider') as HTMLInputElement;
+
+    for (const value of ['55', '60', '72']) {
+      fireEvent.change(slider, { target: { value } });
+      expect(slider.value).toBe(value);
+    }
+    expect(updateObject).not.toHaveBeenCalled();
+
+    await act(async () => { fireEvent.pointerUp(slider); });
+    expect(updateObject.mock.calls).toEqual([['obj1', { power_scale: 0.72 }]]);
+  });
+
+  it('Power Scale follows the object when Undo or a new selection changes it', async () => {
+    useProjectStore.setState({
+      project: makeProject({ power_scale: 0.5 }),
+      selectedObjectIds: ['obj1'],
+      updateObject: vi.fn(),
+    });
+    render(<PropertiesPanel />);
+    const slider = () => screen.getByTestId('properties-power-scale-slider') as HTMLInputElement;
+    fireEvent.change(slider(), { target: { value: '72' } });
+    await act(async () => { fireEvent.pointerUp(slider()); });
+
+    act(() => useProjectStore.setState({ project: makeProject({ power_scale: 0.72 }) }));
+    expect(slider().value).toBe('72');
+    act(() => useProjectStore.setState({ project: makeProject({ power_scale: 0.5 }) }));
+    expect(slider().value).toBe('50');
   });
 
   it('renders Sides input for polygon objects', () => {

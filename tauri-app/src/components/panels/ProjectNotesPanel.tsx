@@ -20,18 +20,36 @@ export function ProjectNotesPanel() {
     sourceRef.current = { projectId, notes: existingNotes };
   }, [draft, existingNotes, projectId]);
 
+  // The text of a save still under way, so leaving the field and then closing
+  // the panel does not write the same notes twice.
+  const pendingRef = useRef<string | null>(null);
+
   const saveNotes = async () => {
-    if (!projectId || saving || draft === existingNotes) return;
+    if (!projectId || draft === existingNotes || draft === pendingRef.current) return;
     const currentProjectId = useProjectStore.getState().project?.metadata.project_id ?? null;
     if (currentProjectId !== projectId) return;
 
+    pendingRef.current = draft;
     setSaving(true);
     try {
       await useProjectStore.getState().updateProjectNotes(draft);
     } finally {
-      setSaving(false);
+      if (pendingRef.current === draft) {
+        pendingRef.current = null;
+        setSaving(false);
+      }
     }
   };
+
+  // Switching to another tab removes this panel, and nothing asks about the
+  // draft first, so keep what was typed.
+  const saveNotesRef = useRef(saveNotes);
+  useEffect(() => {
+    saveNotesRef.current = saveNotes;
+  });
+  useEffect(() => () => {
+    void saveNotesRef.current();
+  }, []);
 
   if (!projectId) {
     return (
@@ -50,6 +68,7 @@ export function ProjectNotesPanel() {
         aria-label={t('dialog.notes.title')}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => void saveNotes()}
         onKeyDown={(event) => {
           if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
             event.preventDefault();

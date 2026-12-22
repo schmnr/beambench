@@ -111,16 +111,6 @@ function makeVectorPathObj(
   });
 }
 
-function makeTransformedVectorPathObj(
-  id: string,
-  bounds: Bounds,
-): ProjectObject {
-  return {
-    ...makeVectorPathObj(id, bounds),
-    transform: { a: 0, b: 1, c: -1, d: 0, tx: 5, ty: 6 },
-  };
-}
-
 function makeMouseEvent(overrides: Partial<CanvasMouseEvent> = {}): CanvasMouseEvent {
   return {
     screenX: 0,
@@ -498,40 +488,301 @@ describe('NodeTool', () => {
     expect(overlay.nodeToWorld(freshPaths[0].nodes[2].position)).toEqual({ x: 110, y: 110 });
   });
 
-  it('auto-converts shapes to vector paths when entering node edit', async () => {
-    const convertedObj = makeVectorPathObj('shape1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
-    vi.mocked(vectorService.convertToPath).mockResolvedValueOnce(convertedObj);
+  it.each([
+    ['shape', { type: 'shape', kind: 'rectangle', width: 10, height: 10, corner_radius: 0 }],
+    ['polygon', { type: 'polygon', sides: 6, radius: 5 }],
+    ['star', { type: 'star', points: 5, bulge: 0, ratio: 0.5, dual_radius: false, ratio2: null, corner_radius: 0, corner_radii: [] }],
+  ] as [string, ProjectObject['data']][])('shows the nodes of a %s without converting it', async (_name, data) => {
+    // The backend gives an unconverted object's nodes in canvas coordinates.
     vi.mocked(vectorService.getEditablePath).mockResolvedValueOnce([
-      { closed: true, nodes: [] },
+      makeLineEditablePath(0, { x: 20, y: 30 }, { x: 60, y: 30 }, true),
     ]);
+    const object = {
+      ...makeShapeObj('obj1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } }),
+      transform: { a: 0, b: 1, c: -1, d: 0, tx: 5, ty: 6 },
+      data,
+    };
 
-    const shape = makeShapeObj('shape1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
-    const ctx = makeToolContext({
-      selectedObjectIds: ['shape1'],
-      objects: [shape],
-    });
+    await tool.prepareForSelection(makeToolContext({ selectedObjectIds: ['obj1'], objects: [object] }));
 
-    await tool.prepareForSelection(ctx);
-
-    expect(vectorService.convertToPath).toHaveBeenCalledWith('shape1');
+    expect(vectorService.convertToPath).not.toHaveBeenCalled();
+    const overlay = tool.getOverlay();
+    if (overlay.type !== 'node-edit' || !overlay.nodeToWorld) throw new Error('Expected node-edit overlay');
+    expect(overlay.nodeToWorld({ x: 60, y: 30 })).toEqual({ x: 60, y: 30 });
   });
 
-  it('auto-converts transformed vector paths to bake in transform', async () => {
-    const transformed = makeTransformedVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
-    const convertedObj = makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
-    vi.mocked(vectorService.convertToPath).mockResolvedValueOnce(convertedObj);
-    vi.mocked(vectorService.getEditablePath).mockResolvedValueOnce([
-      { closed: true, nodes: [] },
+  it('dragging a node of an unconverted shape sends one edit and takes over the converted object', async () => {
+    const shape = makeShapeObj('shape1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
+    useProjectStore.setState({ project: { objects: [shape] } as unknown as Project });
+    vi.mocked(vectorService.getEditablePath).mockResolvedValue([
+      makeLineEditablePath(0, { x: 0, y: 0 }, { x: 10, y: 0 }, true),
     ]);
-    const ctx = makeToolContext({
-      selectedObjectIds: ['path1'],
-      objects: [transformed],
-    });
-
+    const converted = makeVectorPathObj('shape1', { min: { x: 0, y: 0 }, max: { x: 14, y: 10 } });
+    vi.mocked(vectorService.updateNodesBatch).mockResolvedValue(converted);
+    const ctx = makeToolContext({ selectedObjectIds: ['shape1'], objects: [shape] });
     await tool.prepareForSelection(ctx);
 
-    expect(vectorService.convertToPath).toHaveBeenCalledWith('path1');
-    expect(vectorService.getEditablePath).toHaveBeenCalledWith('path1');
+    const at = (x: number, y: number) => {
+      const screen = worldToScreen({ x, y }, ctx.vp);
+      return makeMouseEvent({ screenX: screen.x, screenY: screen.y, worldX: x, worldY: y, snappedX: x, snappedY: y });
+    };
+    tool.onMouseDown(at(10, 0), ctx);
+    tool.onMouseMove(at(14, 3), ctx);
+    tool.onMouseUp(at(14, 3), ctx);
+    await vi.waitFor(() => {
+      expect(useProjectStore.getState().project?.objects[0].data.type).toBe('vector_path');
+    });
+
+    expect(vectorService.convertToPath).not.toHaveBeenCalled();
+    expect(vectorService.updateNodesBatch).toHaveBeenCalledTimes(1);
+    expect(vectorService.updateNodesBatch).toHaveBeenCalledWith('shape1', [
+      { node_id: { subpath_idx: 0, command_idx: 1 }, x: 14, y: 3, handle_type: null },
+    ]);
+  });
+
+  it('shows and moves the nodes of a rotated path where they are drawn, without baking the rotation', async () => {
+    // A quarter turn about the middle (5, 5).
+    const rotated = {
+      ...makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } }),
+      transform: { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 },
+    };
+    const square: EditablePath = {
+      closed: true,
+      nodes: ([[0, 0], [10, 0], [10, 10]] as const).map(([x, y], command_idx) => ({
+        id: { subpath_idx: 0, command_idx },
+        incoming_segment: command_idx === 0 ? 'move' : 'line',
+        position: { x, y },
+        handle_in: null,
+        handle_out: null,
+        node_type: 'corner',
+      })),
+    };
+    vi.mocked(vectorService.getEditablePath).mockResolvedValue([square]);
+    vi.mocked(vectorService.updateNodesBatch).mockResolvedValue(rotated);
+    const ctx = makeToolContext({ selectedObjectIds: ['path1'], objects: [rotated] });
+    await tool.prepareForSelection(ctx);
+
+    expect(vectorService.convertToPath).not.toHaveBeenCalled();
+    const overlay = tool.getOverlay();
+    if (overlay.type !== 'node-edit' || !overlay.nodeToWorld) throw new Error('Expected node-edit overlay');
+    expect(overlay.nodeToWorld({ x: 10, y: 0 })).toEqual({ x: 10, y: 10 });
+
+    // Drag the node drawn at (10, 10) two to the right: up by two in the path's own coordinates.
+    const at = (x: number, y: number) => {
+      const screen = worldToScreen({ x, y }, ctx.vp);
+      return makeMouseEvent({ screenX: screen.x, screenY: screen.y, worldX: x, worldY: y, snappedX: x, snappedY: y });
+    };
+    tool.onMouseDown(at(10, 10), ctx);
+    tool.onMouseMove(at(12, 10), ctx);
+    tool.onMouseUp(at(12, 10), ctx);
+    const [, updates] = vi.mocked(vectorService.updateNodesBatch).mock.calls[0];
+    expect(updates).toHaveLength(1);
+    expect(updates[0].node_id.command_idx).toBe(1);
+    expect(updates[0].x).toBeCloseTo(10, 9);
+    expect(updates[0].y).toBeCloseTo(-2, 9);
+  });
+
+  it.each([
+    ['the edit reloads the nodes', false],
+    ['the canvas reloads them as well', true],
+  ])('holding an arrow key on a rotated path adds up the later steps when %s', async (_name, canvasReloads) => {
+    // The first edit stores the path unturned, so nudges measured against the
+    // turned one must not be sent after it.
+    const rotated = {
+      ...makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } }),
+      transform: { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 },
+    };
+    const stored = makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 15, y: 10 } });
+    useProjectStore.setState({ project: { objects: [rotated] } as unknown as Project });
+    const nodes = (points: [number, number][]): EditablePath[] => [{
+      closed: true,
+      nodes: points.map(([x, y], command_idx) => ({
+        id: { subpath_idx: 0, command_idx },
+        incoming_segment: command_idx === 0 ? 'move' : 'line',
+        position: { x, y },
+        handle_in: null,
+        handle_out: null,
+        node_type: 'corner',
+      })),
+    }];
+    vi.mocked(vectorService.getEditablePath)
+      .mockResolvedValueOnce(nodes([[0, 0], [10, 0], [10, 10]]))
+      .mockResolvedValueOnce(nodes([[10, 0], [15, 10], [0, 10]]))
+      .mockImplementation(() => new Promise((resolve) => {
+        setTimeout(() => resolve(nodes([[10, 0], [15, 10], [0, 10]])), 20);
+      }));
+    const first = deferred<ProjectObject>();
+    vi.mocked(vectorService.updateNodesBatch).mockReturnValueOnce(first.promise).mockResolvedValue(stored);
+    const ctx = makeToolContext({ selectedObjectIds: ['path1'], objects: [rotated] });
+    await tool.prepareForSelection(ctx);
+    // @ts-expect-error private state setup
+    tool.selectOnly({ kind: 'node', nodeId: { subpath_idx: 0, command_idx: 1 } });
+
+    for (let i = 0; i < 3; i++) tool.onKeyDown(new KeyboardEvent('keydown', { key: 'ArrowRight' }), ctx);
+    expect(vectorService.updateNodesBatch).toHaveBeenCalledTimes(1);
+    // The canvas prepares the tool again whenever the project changes.
+    const unsubscribe = canvasReloads
+      ? useProjectStore.subscribe(() => queueMicrotask(() => void tool.prepareForSelection(ctx)))
+      : () => {};
+    first.resolve(stored);
+
+    await vi.waitFor(() => expect(vectorService.updateNodesBatch).toHaveBeenCalledTimes(2));
+    unsubscribe();
+    expect(vi.mocked(vectorService.updateNodesBatch).mock.calls[1][1]).toEqual([
+      { node_id: { subpath_idx: 0, command_idx: 1 }, x: 25, y: 10, handle_type: null },
+    ]);
+  });
+
+  it('bends a perfectly level line', () => {
+    const obj = primeStraightPathTool(tool);
+    const ctx = makeToolContext({ vp: originVp, selectedObjectIds: ['path1'], objects: [obj] });
+    vi.mocked(vectorService.updateNodesBatch).mockResolvedValue(obj);
+    const near = { ...ctx, vp: { ...originVp, zoom: 1000 } };
+    const nearAt = (x: number, y: number) => {
+      const screen = worldToScreen({ x, y }, near.vp);
+      return makeMouseEvent({ screenX: screen.x, screenY: screen.y, worldX: x, worldY: y, snappedX: x, snappedY: y });
+    };
+    tool.onMouseDown(nearAt(5, 0), near);
+    tool.onMouseMove(nearAt(5, 1), near);
+    tool.onMouseMove(nearAt(5, 4), near);
+    tool.onMouseUp(nearAt(5, 4), near);
+
+    const [, updates] = vi.mocked(vectorService.updateNodesBatch).mock.calls[0];
+    expect(updates.map((update) => update.handle_type).sort()).toEqual(['in', 'out']);
+    expect(updates.some((update) => Math.abs(update.y) > 1)).toBe(true);
+  });
+
+  it('bends the closing side of a closed shape', async () => {
+    const shape = makeShapeObj('shape1', { min: { x: 0, y: 0 }, max: { x: 100, y: 100 } });
+    vi.mocked(vectorService.getEditablePath).mockResolvedValue([{
+      closed: true,
+      nodes: ([[0, 0], [100, 0], [100, 100], [0, 100]] as const).map(([x, y], command_idx) => ({
+        id: { subpath_idx: 0, command_idx },
+        incoming_segment: command_idx === 0 ? 'move' : 'line',
+        position: { x, y },
+        handle_in: null,
+        handle_out: null,
+        node_type: 'corner',
+      })),
+    }]);
+    vi.mocked(vectorService.updateNodesBatch).mockResolvedValue(shape);
+    const ctx = makeToolContext({ selectedObjectIds: ['shape1'], objects: [shape] });
+    await tool.prepareForSelection(ctx);
+    const at = (x: number, y: number) => {
+      const screen = worldToScreen({ x, y }, ctx.vp);
+      return makeMouseEvent({ screenX: screen.x, screenY: screen.y, worldX: x, worldY: y, snappedX: x, snappedY: y });
+    };
+
+    // The left side has no command of its own: Close draws it.
+    tool.onMouseDown(at(0, 50), ctx);
+    tool.onMouseMove(at(-10, 50), ctx);
+    tool.onMouseMove(at(-20, 50), ctx);
+    tool.onMouseUp(at(-20, 50), ctx);
+
+    const [, updates] = vi.mocked(vectorService.updateNodesBatch).mock.calls[0];
+    expect(updates.map(({ node_id, handle_type }) => [node_id.command_idx, handle_type]).sort())
+      .toEqual([[0, 'in'], [3, 'out']]);
+  });
+
+  it('a nudge right after another edit of a rotated path waits for the new nodes', async () => {
+    const rotated = {
+      ...makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } }),
+      transform: { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 },
+    };
+    const stored = makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
+    useProjectStore.setState({ project: { objects: [rotated] } as unknown as Project });
+    vi.mocked(vectorService.getEditablePath)
+      .mockResolvedValueOnce([makeLineEditablePath(0, { x: 0, y: 0 }, { x: 10, y: 10 })])
+      .mockResolvedValue([makeLineEditablePath(0, { x: 10, y: 0 }, { x: 0, y: 10 })]);
+    const pending = deferred<ProjectObject>();
+    vi.mocked(vectorService.setNodeType).mockReturnValueOnce(pending.promise);
+    vi.mocked(vectorService.updateNodesBatch).mockResolvedValue(stored);
+    const ctx = makeToolContext({ selectedObjectIds: ['path1'], objects: [rotated] });
+    await tool.prepareForSelection(ctx);
+    // @ts-expect-error private state setup
+    tool.selectOnly({ kind: 'node', nodeId: { subpath_idx: 0, command_idx: 1 } });
+
+    tool.onKeyDown(new KeyboardEvent('keydown', { key: 's' }), ctx);
+    expect(vectorService.setNodeType).toHaveBeenCalledTimes(1);
+    tool.onKeyDown(new KeyboardEvent('keydown', { key: 'ArrowRight' }), ctx);
+    expect(vectorService.updateNodesBatch).not.toHaveBeenCalled();
+    pending.resolve(stored);
+
+    await vi.waitFor(() => expect(vectorService.updateNodesBatch).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(vectorService.updateNodesBatch).mock.calls[0][1]).toEqual([
+      { node_id: { subpath_idx: 0, command_idx: 1 }, x: 5, y: 10, handle_type: null },
+    ]);
+  });
+
+  it.each([
+    ['a refused edit does not release a waiting nudge early', ['ArrowRight', 'ArrowRight', 'c'], 2],
+    ['waiting nudges that cancel out send nothing', ['ArrowRight', 'ArrowRight', 'ArrowLeft'], 1],
+  ])('%s', async (_name, keys, sent) => {
+    const rotated = {
+      ...makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } }),
+      transform: { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 },
+    };
+    const stored = makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
+    useProjectStore.setState({ project: { objects: [rotated] } as unknown as Project });
+    const reload = deferred<EditablePath[]>();
+    vi.mocked(vectorService.getEditablePath)
+      .mockResolvedValueOnce([makeLineEditablePath(0, { x: 0, y: 0 }, { x: 10, y: 10 })])
+      .mockReturnValueOnce(reload.promise)
+      .mockResolvedValue([makeLineEditablePath(0, { x: 10, y: 0 }, { x: 0, y: 10 })]);
+    vi.mocked(vectorService.updateNodesBatch).mockResolvedValue(stored);
+    vi.mocked(vectorService.setNodeType).mockRejectedValueOnce(new Error('Node type is already set'));
+    const ctx = makeToolContext({ selectedObjectIds: ['path1'], objects: [rotated] });
+    await tool.prepareForSelection(ctx);
+    // @ts-expect-error private state setup
+    tool.selectOnly({ kind: 'node', nodeId: { subpath_idx: 0, command_idx: 1 } });
+
+    for (const key of keys) tool.onKeyDown(new KeyboardEvent('keydown', { key }), ctx);
+    // The refusal arrives while the first nudge is still reloading its nodes.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(vectorService.updateNodesBatch).toHaveBeenCalledTimes(1);
+    reload.resolve([makeLineEditablePath(0, { x: 10, y: 0 }, { x: 0, y: 10 })]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(vectorService.updateNodesBatch).toHaveBeenCalledTimes(sent);
+    if (sent === 2) {
+      expect(vi.mocked(vectorService.updateNodesBatch).mock.calls[1][1]).toEqual([
+        { node_id: { subpath_idx: 0, command_idx: 1 }, x: 5, y: 10, handle_type: null },
+      ]);
+    }
+  });
+
+  it('puts the real path back on screen when an edit is refused', async () => {
+    const obj = primeStraightPathTool(tool);
+    const stored = makeLineEditablePath(0, { x: 0, y: 0 }, { x: 10, y: 0 });
+    vi.mocked(vectorService.getEditablePath).mockResolvedValue([stored]);
+    vi.mocked(vectorService.updateNodesBatch).mockRejectedValueOnce(new Error('refused'));
+    const ctx = makeToolContext({ vp: originVp, selectedObjectIds: ['path1'], objects: [obj] });
+    const at = (x: number, y: number) => {
+      const screen = worldToScreen({ x, y }, ctx.vp);
+      return makeMouseEvent({ screenX: screen.x, screenY: screen.y, worldX: x, worldY: y, snappedX: x, snappedY: y });
+    };
+    tool.onMouseDown(at(10, 0), ctx);
+    tool.onMouseMove(at(30, 0), ctx);
+    tool.onMouseUp(at(30, 0), ctx);
+
+    await vi.waitFor(() => {
+      const overlay = tool.getOverlay();
+      expect(overlay.type === 'node-edit' && overlay.paths[0].nodes[1].position).toEqual({ x: 10, y: 0 });
+    });
+  });
+
+  it('a click on another selected shape switches to its nodes without converting it', async () => {
+    const path = primeStraightPathTool(tool);
+    const shape = makeShapeObj('shape2', { min: { x: 100, y: 100 }, max: { x: 140, y: 140 } });
+    vi.mocked(vectorService.getEditablePath).mockResolvedValue([
+      makeLineEditablePath(0, { x: 100, y: 100 }, { x: 140, y: 100 }, true),
+    ]);
+    const ctx = makeToolContext({ selectedObjectIds: ['path1', 'shape2'], objects: [path, shape] });
+    const screen = worldToScreen({ x: 120, y: 100 }, ctx.vp);
+    tool.onMouseDown(makeMouseEvent({ screenX: screen.x, screenY: screen.y, worldX: 120, worldY: 100 }), ctx);
+
+    await vi.waitFor(() => expect(vectorService.getEditablePath).toHaveBeenCalledWith('shape2'));
+    expect(vectorService.convertToPath).not.toHaveBeenCalled();
   });
 
   it('reloads editable paths when the selected object data changes', async () => {
@@ -666,58 +917,6 @@ describe('NodeTool', () => {
 
   it('getCursor returns "default" for idle state', () => {
     expect(tool.getCursor()).toBe('default');
-  });
-
-  it('triggers convertToPath for polygon objects', async () => {
-    const convertedObj = makeVectorPathObj('poly1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
-    vi.mocked(vectorService.convertToPath).mockResolvedValueOnce(convertedObj);
-    vi.mocked(vectorService.getEditablePath).mockResolvedValueOnce([
-      { closed: true, nodes: [] },
-    ]);
-
-    const polygon: ProjectObject = makeProjectObject({
-      id: 'poly1',
-      name: 'poly1',
-      transform: identity,
-      bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } },
-      layer_id: 'layer1',
-      // schema-correct polygon data (no phantom path_data/closed).
-      data: { type: 'polygon', sides: 6, radius: 5 },
-    });
-    const ctx = makeToolContext({
-      selectedObjectIds: ['poly1'],
-      objects: [polygon],
-    });
-
-    await tool.prepareForSelection(ctx);
-
-    expect(vectorService.convertToPath).toHaveBeenCalledWith('poly1');
-  });
-
-  it('triggers convertToPath for star objects', async () => {
-    const convertedObj = makeVectorPathObj('star1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
-    vi.mocked(vectorService.convertToPath).mockResolvedValueOnce(convertedObj);
-    vi.mocked(vectorService.getEditablePath).mockResolvedValueOnce([
-      { closed: true, nodes: [] },
-    ]);
-
-    const star: ProjectObject = makeProjectObject({
-      id: 'star1',
-      name: 'star1',
-      transform: identity,
-      bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } },
-      layer_id: 'layer1',
-      // schema-correct star data matches the production ObjectData union.
-      data: { type: 'star', points: 5, bulge: 0, ratio: 0.5, dual_radius: false, ratio2: null, corner_radius: 0, corner_radii: [] },
-    });
-    const ctx = makeToolContext({
-      selectedObjectIds: ['star1'],
-      objects: [star],
-    });
-
-    await tool.prepareForSelection(ctx);
-
-    expect(vectorService.convertToPath).toHaveBeenCalledWith('star1');
   });
 
   it('uses the last active open subpath for close path when no node is currently selected', async () => {

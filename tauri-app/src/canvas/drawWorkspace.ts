@@ -164,6 +164,21 @@ function gridLineOffset(axisLengthMm: number, spacing: number, step: number, cen
   return (centered ? axisLengthMm / 2 : 0) + step * spacing;
 }
 
+/**
+ * The spacing to draw a mm grid and its ruler at. Zoomed out, lines closer than
+ * MIN_GRID_SCREEN_PX thin out to every 2nd, 5th, 10th, 20th... grid line, so
+ * each one drawn is still a line the project snaps to. Null for no usable grid.
+ */
+function visibleGridSpacing(gridSpacingMm: number, zoom: number): number | null {
+  const screenSpacing = worldToScreenDist(gridSpacingMm, zoom);
+  if (!Number.isFinite(screenSpacing) || screenSpacing <= 0) return null;
+  for (let decade = 1; ; decade *= 10) {
+    for (const step of [1, 2, 5]) {
+      if (screenSpacing * step * decade >= MIN_GRID_SCREEN_PX) return gridSpacingMm * step * decade;
+    }
+  }
+}
+
 export function drawGrid(
   ctx: CanvasRenderingContext2D,
   workspace: Workspace,
@@ -181,14 +196,11 @@ export function drawGrid(
     spacing = chosen.spacingMm;
     majorEvery = chosen.majorEvery;
   } else {
-    spacing = gridSpacingMm;
+    const visible = visibleGridSpacing(gridSpacingMm, vp.zoom);
+    if (visible === null) return;
+    spacing = visible;
     majorEvery = MAJOR_GRID_INTERVAL;
   }
-
-  const screenSpacing = worldToScreenDist(spacing, vp.zoom);
-
-  // Don't draw if lines would be too close together
-  if (screenSpacing < MIN_GRID_SCREEN_PX) return;
 
   const bedTopLeft = worldToScreen({ x: 0, y: 0 }, vp);
   const bedW = worldToScreenDist(workspace.bed_width_mm, vp.zoom);
@@ -298,15 +310,15 @@ export function computeRulerTicks(
     return ticks;
   }
 
-  // --- mm mode: use grid spacing directly ---
-  const screenSpacing = worldToScreenDist(gridSpacingMm, vp.zoom);
-  if (screenSpacing < MIN_GRID_SCREEN_PX) return [];
+  // --- mm mode: the same lines drawGrid draws ---
+  const spacing = visibleGridSpacing(gridSpacingMm, vp.zoom);
+  if (spacing === null) return [];
 
-  const { first, last } = stepRange(gridSpacingMm);
+  const { first, last } = stepRange(spacing);
   const ticks: { screenPos: number; label: string; isMajor: boolean }[] = [];
 
   for (let i = first; i <= last; i++) {
-    const axisVal = i * gridSpacingMm;
+    const axisVal = i * spacing;
     const worldVal = worldFor(axisVal);
     const worldPt = axis === 'x' ? { x: worldVal, y: 0 } : { x: 0, y: worldVal };
     const screenPt = worldToScreen(worldPt, vp);

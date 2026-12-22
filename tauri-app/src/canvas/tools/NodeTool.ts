@@ -1,7 +1,7 @@
 import type { CanvasTool, CanvasMouseEvent, ToolContext } from './types';
 import type { ToolOverlay } from '../CanvasRenderer';
 import type { EditablePath, NodeBatchUpdate, NodeId, NodeSelectionTarget } from '../../types/vector';
-import type { Point2D, Bounds, ProjectObject } from '../../types/project';
+import type { Point2D, Bounds, ProjectObject, Transform2D } from '../../types/project';
 import { vectorService as rawVectorService } from '../../services/vectorService';
 import { guardDocumentReplies, isStaleDocument, getDocumentGeneration, requireCurrentDocument } from '../../stores/documentGeneration';
 import { useProjectStore } from '../../stores/projectStore';
@@ -9,7 +9,7 @@ import { useUiStore } from '../../stores/uiStore';
 import { useUndoStore } from '../../stores/undoStore';
 import { usePreviewStore } from '../../stores/previewStore';
 import { worldToScreen } from '../ViewportTransform';
-import { parsePathData, computePathBBox, mapPathCoordToBounds, type PathBBox } from '../drawObjects';
+import { parsePathData, computePathBBox, type PathBBox } from '../drawObjects';
 import { DRAG_THRESHOLD_PX, NODE_HIT_SIZE } from '../constants';
 import { resolveCanvasPointerSnap } from '../pointerSnap';
 import { hitTestPointAll } from '../hitTest';
@@ -23,6 +23,24 @@ const vectorService = guardDocumentReplies(rawVectorService);
 
 function reportNodeError(ctx: { setStatusMessage: (message: string) => void }, error: unknown): void {
   if (!isStaleDocument(error)) ctx.setStatusMessage(wrapBackendError(String(error)));
+}
+
+const NODE_EDITABLE_TYPES: ReadonlySet<ProjectObject['data']['type']> = new Set([
+  'vector_path', 'shape', 'polygon', 'star', 'text',
+]);
+
+/** Applies only the turning and stretching part of a transform. */
+function applyLinear(transform: Transform2D, x: number, y: number): Point2D {
+  return { x: transform.a * x + transform.c * y, y: transform.b * x + transform.d * y };
+}
+
+function applyInverseLinear(transform: Transform2D, x: number, y: number): Point2D {
+  const det = transform.a * transform.d - transform.b * transform.c;
+  if (Math.abs(det) < 1e-12) return { x, y };
+  return {
+    x: (transform.d * x - transform.c * y) / det,
+    y: (transform.a * y - transform.b * x) / det,
+  };
 }
 
 export type NodeImmediateAction = 'midpoint' | 'align' | 'trim' | 'extend' | 'close_open' | 'auto_join';
@@ -91,8 +109,11 @@ export class NodeTool implements CanvasTool {
   private editablePaths: EditablePath[] = [];
   private objectId: string | null = null;
   private activeSubpathIdx: number | null = null;
+  // How a path's stored coordinates reach the canvas. All null for an object
+  // that is not a path yet: its nodes are already in canvas coordinates.
   private objectBounds: Bounds | null = null;
   private pathBBox: PathBBox | null = null;
+  private objectTransform: Transform2D | null = null;
   private loadedSignature: string | null = null;
   /** Hovered segment for visual feedback in insert/delete_segment modes */
   private hoveredSegment: { nodeId: NodeId; t: number } | null = null;
@@ -103,7 +124,9 @@ export class NodeTool implements CanvasTool {
   private deletingNodes = false;
   private pendingNodeCommit: Promise<void> | null = null;
   private loadRequestId = 0;
+  private latestLoad: Promise<void> | null = null;
   private localNodeDirty = false;
+  private queuedNudge: { objectId: string; dx: number; dy: number; ctx: ToolContext } | null = null;
   private gestureGeneration = 0;
   private releasedGeneration = -1;
 
@@ -143,12 +166,9 @@ export class NodeTool implements CanvasTool {
     const obj = ctx.objects.find((o) => o.id === objId);
     if (!obj) return;
 
-    // Convert supported objects lazily, then replay this click
-    if (obj.data.type !== 'vector_path') {
-      void this.prepareForSelection(ctx).then(() => {
-        if (documentToken !== getDocumentGeneration()) return;
-        if (this.objectId && this.editablePaths.length > 0) this.replayMouseDown(generation, e, ctx, true);
-      });
+    // Says why this object has no nodes to edit
+    if (!NODE_EDITABLE_TYPES.has(obj.data.type)) {
+      void this.prepareForSelection(ctx);
       return;
     }
 
@@ -160,6 +180,11 @@ export class NodeTool implements CanvasTool {
           this.replayMouseDown(generation, e, ctx, false);
         }
       });
+      return;
+    }
+
+    if (this.awaitingUnturnedPath()) {
+      void this.pendingNodeCommit?.then(() => this.replayMouseDown(generation, e, ctx, allowObjectSwitch));
       return;
     }
 
@@ -463,7 +488,7 @@ export class NodeTool implements CanvasTool {
               requireCurrentDocument(documentToken, await useUndoStore.getState().refresh());
               requireCurrentDocument(documentToken, await this.loadEditablePath(objectId, ctx, { preserveSelection: true }));
             })
-            .catch((err) => reportNodeError(ctx, err));
+            .catch((err) => this.discardLocalEdit(objectId, ctx, err));
           this.trackNodeCommit(commit);
           return;
         }
@@ -478,7 +503,7 @@ export class NodeTool implements CanvasTool {
               requireCurrentDocument(documentToken, await this.loadEditablePath(objectId, ctx, { preserveSelection: true }));
               this.localNodeDirty = false;
             })
-          .catch((err) => reportNodeError(ctx, err));
+          .catch((err) => this.discardLocalEdit(objectId, ctx, err));
         this.trackNodeCommit(commit);
         return;
       }
@@ -488,7 +513,6 @@ export class NodeTool implements CanvasTool {
   }
 
   onKeyDown(e: KeyboardEvent, ctx: ToolContext): void {
-    const documentToken = getDocumentGeneration();
     const setSubMode = useUiStore.getState().setNodeSubMode;
     const hasSelection = this.selectedTargets.length > 0 && this.objectId;
 
@@ -651,32 +675,46 @@ export class NodeTool implements CanvasTool {
           return;
       }
       e.preventDefault();
-      for (const target of this.selectedTargets) {
-        if (target.kind === 'node') {
-          const world = this.getTargetWorld(target);
-          if (world) {
-            this.setNodeWorldPosition(target.nodeId, { x: world.x + dx, y: world.y + dy });
-          }
-        } else {
-          const world = this.getTargetWorld(target);
-          if (world) {
-            this.moveHandleLocally(target.nodeId, target.handleType, { x: world.x + dx, y: world.y + dy });
-          }
-        }
-      }
-      const updates = this.buildBatchUpdates();
-      const commit = vectorService
-        .updateNodesBatch(this.objectId, updates)
-        .then(async (updated) => {
-          if (documentToken !== getDocumentGeneration()) return;
-          this.applyUpdatedObject(updated);
-          void useUndoStore.getState().refresh();
-          requireCurrentDocument(documentToken, await this.loadEditablePath(this.objectId!, ctx, { preserveSelection: true }));
-          this.localNodeDirty = false;
-        })
-        .catch((err) => reportNodeError(ctx, err));
-      this.trackNodeCommit(commit);
+      this.nudgeSelection(dx, dy, ctx);
     }
+  }
+
+  private nudgeSelection(dx: number, dy: number, ctx: ToolContext): void {
+    const objectId = this.objectId;
+    if (!objectId || this.selectedTargets.length === 0) return;
+    if (this.awaitingUnturnedPath()) {
+      const queued = this.queuedNudge?.objectId === objectId ? this.queuedNudge : null;
+      this.queuedNudge = { objectId, dx: dx + (queued?.dx ?? 0), dy: dy + (queued?.dy ?? 0), ctx };
+      return;
+    }
+    const documentToken = getDocumentGeneration();
+    for (const target of this.selectedTargets) {
+      const world = this.getTargetWorld(target);
+      if (!world) continue;
+      const moved = { x: world.x + dx, y: world.y + dy };
+      if (target.kind === 'node') {
+        this.setNodeWorldPosition(target.nodeId, moved);
+      } else {
+        this.moveHandleLocally(target.nodeId, target.handleType, moved);
+      }
+    }
+    const commit = vectorService
+      .updateNodesBatch(objectId, this.buildBatchUpdates())
+      .then(async (updated) => {
+        if (documentToken !== getDocumentGeneration()) return;
+        this.applyUpdatedObject(updated);
+        void useUndoStore.getState().refresh();
+        requireCurrentDocument(documentToken, await this.loadEditablePath(objectId, ctx, { preserveSelection: true }));
+        this.localNodeDirty = false;
+      })
+      .catch((err) => this.discardLocalEdit(objectId, ctx, err));
+    this.trackNodeCommit(commit);
+  }
+
+  /** An edit stores a turned path unturned, in new coordinates. Until its nodes
+   *  reload, a second move measured against the old ones would land elsewhere. */
+  private awaitingUnturnedPath(): boolean {
+    return this.objectTransform !== null && this.pendingNodeCommit !== null;
   }
 
   getCursor(): string {
@@ -714,7 +752,9 @@ export class NodeTool implements CanvasTool {
       // in sync when bounds change via the properties panel (Bug 2 fix)
       const project = useProjectStore.getState().project;
       const obj = project?.objects.find((o) => o.id === this.objectId);
-      if (obj && obj.data.type === 'vector_path') {
+      // A turned path keeps its loaded placement: an edit stores it unturned,
+      // and these nodes are still in the old coordinates until they reload.
+      if (obj && obj.data.type === 'vector_path' && !this.objectTransform) {
         this.objectBounds = { min: { ...obj.bounds.min }, max: { ...obj.bounds.max } };
       }
 
@@ -756,6 +796,7 @@ export class NodeTool implements CanvasTool {
     this.activeSubpathIdx = null;
     this.objectBounds = null;
     this.pathBBox = null;
+    this.objectTransform = null;
     this.loadedSignature = null;
     this.hoveredSegment = null;
     this.hoveredEndpoint = null;
@@ -763,7 +804,9 @@ export class NodeTool implements CanvasTool {
     this.selectedTargets = [];
     this.primaryTarget = null;
     this.loadRequestId++;
+    this.latestLoad = null;
     this.localNodeDirty = false;
+    this.queuedNudge = null;
     useUiStore.getState().setNodeSubMode('select');
     useUiStore.getState().setNodeEditNodeCount(0);
     useUiStore.getState().setNodeEditOpenPathObjectId(null);
@@ -905,26 +948,55 @@ export class NodeTool implements CanvasTool {
   /** Map a path_data-space position to world (bounds) space */
   private nodeToWorld(pos: Point2D): Point2D {
     if (!this.pathBBox || !this.objectBounds) return pos;
-    const b = this.objectBounds;
-    const boundsW = b.max.x - b.min.x;
-    const boundsH = b.max.y - b.min.y;
-    return mapPathCoordToBounds(pos.x, pos.y, this.pathBBox, b.min.x, b.min.y, boundsW, boundsH);
+    const { min, max } = this.objectBounds;
+    const bbox = this.pathBBox;
+    // A level or upright line has no height or width to scale by.
+    const placed = {
+      x: bbox.width > 0 ? ((pos.x - bbox.minX) / bbox.width) * (max.x - min.x) + min.x : pos.x - bbox.minX + min.x,
+      y: bbox.height > 0 ? ((pos.y - bbox.minY) / bbox.height) * (max.y - min.y) + min.y : pos.y - bbox.minY + min.y,
+    };
+    if (!this.objectTransform) return placed;
+    const cx = (min.x + max.x) / 2;
+    const cy = (min.y + max.y) / 2;
+    const turned = applyLinear(this.objectTransform, placed.x - cx, placed.y - cy);
+    return { x: turned.x + this.objectTransform.tx + cx, y: turned.y + this.objectTransform.ty + cy };
   }
 
-  /** Map a world (bounds) space position back to path_data space */
+  /** Map a world space position back to path_data space */
   private worldToNode(pos: Point2D): Point2D {
     if (!this.pathBBox || !this.objectBounds) return pos;
-    const b = this.objectBounds;
+    const { min, max } = this.objectBounds;
     const bbox = this.pathBBox;
-    const boundsW = b.max.x - b.min.x;
-    const boundsH = b.max.y - b.min.y;
-    const nx = boundsW > 0 ? (pos.x - b.min.x) / boundsW * bbox.width + bbox.minX : bbox.minX + bbox.width / 2;
-    const ny = boundsH > 0 ? (pos.y - b.min.y) / boundsH * bbox.height + bbox.minY : bbox.minY + bbox.height / 2;
-    return { x: nx, y: ny };
+    let placed = pos;
+    if (this.objectTransform) {
+      const cx = (min.x + max.x) / 2;
+      const cy = (min.y + max.y) / 2;
+      const local = applyInverseLinear(
+        this.objectTransform,
+        pos.x - this.objectTransform.tx - cx,
+        pos.y - this.objectTransform.ty - cy,
+      );
+      placed = { x: local.x + cx, y: local.y + cy };
+    }
+    const delta = this.boundsDeltaToNode(placed.x - min.x, placed.y - min.y);
+    return { x: bbox.minX + delta.x, y: bbox.minY + delta.y };
+  }
+
+  /** Scale a distance inside the object's bounds to path_data space */
+  private boundsDeltaToNode(dx: number, dy: number): Point2D {
+    if (!this.pathBBox || !this.objectBounds) return { x: dx, y: dy };
+    const { min, max } = this.objectBounds;
+    const scale = (distance: number, boundsSize: number, pathSize: number) => {
+      if (pathSize <= 0) return distance;
+      return boundsSize > 0 ? distance / boundsSize * pathSize : 0;
+    };
+    return {
+      x: scale(dx, max.x - min.x, this.pathBBox.width),
+      y: scale(dy, max.y - min.y, this.pathBBox.height),
+    };
   }
 
   async prepareForSelection(ctx: ToolContext): Promise<void> {
-    const documentToken = getDocumentGeneration();
     if (ctx.selectedObjectIds.length === 0) {
       this.reset();
       ctx.setStatusMessage(i18n.t('canvas_status.select_vector_path_nodes'));
@@ -947,46 +1019,38 @@ export class NodeTool implements CanvasTool {
       return;
     }
 
-    if (
-      obj.data.type === 'shape' ||
-      obj.data.type === 'polygon' ||
-      obj.data.type === 'star' ||
-      obj.data.type === 'text' ||
-      (obj.data.type === 'vector_path' && !this.isIdentityTransform(obj.transform))
-    ) {
-      try {
-        const updated = requireCurrentDocument(documentToken, await vectorService.convertToPath(obj.id));
-        this.applyUpdatedObject(updated);
-      } catch (err) {
-        if (isStaleDocument(err)) return;
-        this.reset();
-        reportNodeError(ctx, err);
-        return;
-      }
-    } else if (obj.data.type !== 'vector_path') {
+    if (!NODE_EDITABLE_TYPES.has(obj.data.type)) {
       this.reset();
       ctx.setStatusMessage(i18n.t('canvas_status.nodes_vector_only'));
       return;
     }
 
-    const currentObj = useProjectStore.getState().project?.objects.find((o) => o.id === objId)
-      ?? ctx.objects.find((o) => o.id === objId);
-    const currentSignature = currentObj ? this.objectSignature(currentObj) : null;
-
     if (
       this.objectId !== objId ||
       this.editablePaths.length === 0 ||
-      this.loadedSignature !== currentSignature
+      this.loadedSignature !== this.objectSignature(obj)
     ) {
       const preserveSelection = this.objectId === objId && this.editablePaths.length > 0;
       await this.loadEditablePath(objId, ctx, { preserveSelection });
     }
   }
 
-  private async loadEditablePath(
+  /** Resolves once the newest load is done, even when it replaced this one, so
+   *  a caller never carries on with nodes from before its edit. */
+  private loadEditablePath(
     objId: string,
     ctx: ToolContext,
     options: LoadEditablePathOptions = {},
+  ): Promise<void> {
+    const load = this.fetchEditablePath(objId, ctx, options);
+    this.latestLoad = load;
+    return load;
+  }
+
+  private async fetchEditablePath(
+    objId: string,
+    ctx: ToolContext,
+    options: LoadEditablePathOptions,
   ): Promise<void> {
     const documentToken = getDocumentGeneration();
     const requestId = ++this.loadRequestId;
@@ -1003,12 +1067,14 @@ export class NodeTool implements CanvasTool {
 
     try {
       const paths = requireCurrentDocument(documentToken, await vectorService.getEditablePath(objId));
-      if (requestId !== this.loadRequestId) return;
+      if (requestId !== this.loadRequestId) {
+        await this.latestLoad;
+        return;
+      }
+      const hasOpenPath = paths.some((path) => !path.closed && path.nodes.length >= 2);
       this.objectId = objId;
       this.editablePaths = paths;
-      useUiStore.getState().setNodeEditOpenPathObjectId(
-        paths.some((path) => !path.closed && path.nodes.length >= 2) ? objId : null,
-      );
+      useUiStore.getState().setNodeEditOpenPathObjectId(hasOpenPath ? objId : null);
       this.state = { type: 'idle' };
       const nextSelection = this.normalizeSelectionForPaths(
         paths,
@@ -1029,15 +1095,21 @@ export class NodeTool implements CanvasTool {
         this.objectBounds = { min: { ...obj.bounds.min }, max: { ...obj.bounds.max } };
         this.pathBBox = this.computeEditablePathBBox(paths)
           ?? computePathBBox(parsePathData(obj.data.path_data));
-        this.loadedSignature = this.objectSignature(obj);
+        this.objectTransform = this.isIdentityTransform(obj.transform) ? null : { ...obj.transform };
       } else {
-        this.loadedSignature = null;
+        this.objectBounds = null;
+        this.pathBBox = null;
+        this.objectTransform = null;
       }
+      this.loadedSignature = obj ? this.objectSignature(obj) : null;
 
       useUiStore.getState().setNodeEditNodeCount(this.getNodeCount());
       ctx.requestRender();
     } catch (err) {
-      if (requestId !== this.loadRequestId) return;
+      if (requestId !== this.loadRequestId) {
+        await this.latestLoad;
+        return;
+      }
       reportNodeError(ctx, err);
     }
   }
@@ -1152,7 +1224,8 @@ export class NodeTool implements CanvasTool {
       (object) =>
         object.id !== currentObjectId &&
         ctx.selectedObjectIds.includes(object.id) &&
-        object.data.type === 'vector_path',
+        !object.locked &&
+        NODE_EDITABLE_TYPES.has(object.data.type),
     );
     if (selectedVectors.length === 0) return null;
     return hitTestPointAll(screenPt, selectedVectors, ctx.vp)[0] ?? null;
@@ -1466,30 +1539,9 @@ export class NodeTool implements CanvasTool {
     excludedPoints: Point2D[];
     mirroredTarget: NodeSelectionTarget;
   } | null {
-    const path = this.editablePaths.find((entry) =>
-      entry.nodes.some(
-        (candidate) =>
-          candidate.id.subpath_idx === segment.nodeId.subpath_idx &&
-          candidate.id.command_idx === segment.nodeId.command_idx,
-      ),
-    );
-    if (!path) return null;
-    const nodeIndex = path.nodes.findIndex(
-      (candidate) =>
-        candidate.id.subpath_idx === segment.nodeId.subpath_idx &&
-        candidate.id.command_idx === segment.nodeId.command_idx,
-    );
-
-    let prevNode: typeof path.nodes[0] | null = null;
-    let currNode: typeof path.nodes[0] | null = null;
-    if (nodeIndex > 0) {
-      prevNode = path.nodes[nodeIndex - 1];
-      currNode = path.nodes[nodeIndex];
-    } else if (path.closed && nodeIndex === -1 && path.nodes.length >= 2) {
-      prevNode = path.nodes[path.nodes.length - 1];
-      currNode = path.nodes[0];
-    }
-    if (!prevNode || !currNode) return null;
+    const nodes = this.getSegmentNodes(segment);
+    if (!nodes) return null;
+    const { prevNode, currNode } = nodes;
 
     const prevWorld = this.nodeToWorld(prevNode.position);
     const currWorld = this.nodeToWorld(currNode.position);
@@ -1598,15 +1650,8 @@ export class NodeTool implements CanvasTool {
     const node = this.findNode(nodeId);
     if (!node) return;
 
-    // Convert world-space delta to path_data-space delta using bounds/pathBBox ratio
-    let pdx = dx;
-    let pdy = dy;
-    if (this.pathBBox && this.objectBounds) {
-      const boundsW = this.objectBounds.max.x - this.objectBounds.min.x;
-      const boundsH = this.objectBounds.max.y - this.objectBounds.min.y;
-      pdx = boundsW > 0 ? dx / boundsW * this.pathBBox.width : 0;
-      pdy = boundsH > 0 ? dy / boundsH * this.pathBBox.height : 0;
-    }
+    const inBounds = this.objectTransform ? applyInverseLinear(this.objectTransform, dx, dy) : { x: dx, y: dy };
+    const { x: pdx, y: pdy } = this.boundsDeltaToNode(inBounds.x, inBounds.y);
 
     node.position.x += pdx;
     node.position.y += pdy;
@@ -1710,15 +1755,16 @@ export class NodeTool implements CanvasTool {
     if (!objectId) return;
     this.activeSubpathIdx = segment.nodeId.subpath_idx;
 
-    vectorService
+    const commit = vectorService
       .insertNode(objectId, segment.nodeId.subpath_idx, segment.nodeId.command_idx, t)
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx, { preserveSelection: true });
+        await this.loadEditablePath(objectId, ctx, { preserveSelection: true });
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   private deleteNodeById(nodeId: NodeId, ctx: ToolContext): void {
@@ -1731,16 +1777,17 @@ export class NodeTool implements CanvasTool {
     }
     this.activeSubpathIdx = nodeId.subpath_idx;
 
-    vectorService
+    const commit = vectorService
       .deleteNode(objectId, nodeId.subpath_idx, nodeId.command_idx)
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         this.state = { type: 'idle' };
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx);
+        await this.loadEditablePath(objectId, ctx);
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   private deleteSelectedNodes(ctx: ToolContext): void {
@@ -1758,18 +1805,19 @@ export class NodeTool implements CanvasTool {
     }
 
     this.deletingNodes = true;
-    vectorService
+    const commit = vectorService
       .deleteNodes(objectId, nodeIds)
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         this.selectOnly(null);
         this.state = { type: 'idle' };
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx);
+        await this.loadEditablePath(objectId, ctx);
       })
       .catch((err) => reportNodeError(ctx, err))
       .finally(() => { this.deletingNodes = false; });
+    this.trackNodeCommit(commit);
   }
 
   private removeEditedObject(objectId: string, ctx: ToolContext): void {
@@ -1813,16 +1861,17 @@ export class NodeTool implements CanvasTool {
     if (!objectId) return;
     this.activeSubpathIdx = nodeId.subpath_idx;
 
-    vectorService
+    const commit = vectorService
       .breakPathAtNode(objectId, nodeId.subpath_idx, nodeId.command_idx)
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         this.state = { type: 'idle' };
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx);
+        await this.loadEditablePath(objectId, ctx);
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   private convertSegmentToLine(segment: { nodeId: NodeId; t: number }, ctx: ToolContext): void {
@@ -1831,16 +1880,17 @@ export class NodeTool implements CanvasTool {
     if (!objectId) return;
     this.activeSubpathIdx = segment.nodeId.subpath_idx;
 
-    vectorService
+    const commit = vectorService
       .convertSegmentToLine(objectId, segment.nodeId.subpath_idx, segment.nodeId.command_idx)
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         this.state = { type: 'idle' };
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx);
+        await this.loadEditablePath(objectId, ctx);
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   private convertNodeInboundSegmentToLine(nodeId: NodeId, ctx: ToolContext): void {
@@ -1861,19 +1911,20 @@ export class NodeTool implements CanvasTool {
         ]
       : [{ kind: 'node', nodeId: segment.nodeId }];
 
-    vectorService
+    const commit = vectorService
       .convertSegmentToCurve(objectId, segment.nodeId.subpath_idx, segment.nodeId.command_idx)
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         this.state = { type: 'idle' };
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx, {
+        await this.loadEditablePath(objectId, ctx, {
           selectTargets: targets,
           primaryTarget: targets[targets.length - 1] ?? null,
         });
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   private setNodeTypeById(
@@ -1887,20 +1938,21 @@ export class NodeTool implements CanvasTool {
     this.activeSubpathIdx = nodeId.subpath_idx;
     const target: NodeSelectionTarget = { kind: 'node', nodeId };
 
-    vectorService
+    const commit = vectorService
       .setNodeType(objectId, nodeId.subpath_idx, nodeId.command_idx, nodeType)
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         this.selectOnly(target);
         this.state = { type: 'idle' };
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx, {
+        await this.loadEditablePath(objectId, ctx, {
           selectTargets: [target],
           primaryTarget: target,
         });
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   private trimSegmentToIntersection(segment: { nodeId: NodeId; t: number }, ctx: ToolContext): void {
@@ -1910,7 +1962,7 @@ export class NodeTool implements CanvasTool {
     const world = this.segmentScreenToWorld(segment, ctx);
     this.activeSubpathIdx = segment.nodeId.subpath_idx;
 
-    vectorService
+    const commit = vectorService
       .trimSegmentToIntersection(
         objectId,
         segment.nodeId.subpath_idx,
@@ -1918,13 +1970,14 @@ export class NodeTool implements CanvasTool {
         world.x,
         world.y,
       )
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx);
+        await this.loadEditablePath(objectId, ctx);
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   private extendEndpointToIntersection(nodeId: NodeId, ctx: ToolContext): void {
@@ -1933,15 +1986,16 @@ export class NodeTool implements CanvasTool {
     if (!objectId) return;
     this.activeSubpathIdx = nodeId.subpath_idx;
 
-    vectorService
+    const commit = vectorService
       .extendEndpointToIntersection(objectId, nodeId)
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx);
+        await this.loadEditablePath(objectId, ctx);
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   private alignSelectionToSegment(segment: { nodeId: NodeId; t: number }, ctx: ToolContext): void {
@@ -1969,18 +2023,19 @@ export class NodeTool implements CanvasTool {
     }
     const objectIds = ctx.selectedObjectIds.length > 0 ? ctx.selectedObjectIds : [objectId];
 
-    useProjectStore.getState().rotateObjectsAndBakeActivePath(
+    const commit = useProjectStore.getState().rotateObjectsAndBakeActivePath(
       objectIds,
       deltaDeg,
       endpoints.midpoint,
       objectId,
     )
-      .then(() => {
+      .then(async () => {
         if (documentToken !== getDocumentGeneration()) return;
         ctx.setStatusMessage(i18n.t('canvas_status.aligned_selection', { deg: targetDeg.toFixed(0) }));
-        void this.loadEditablePath(objectId, ctx);
+        await this.loadEditablePath(objectId, ctx);
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   // --- Sub-mode handlers ---
@@ -2328,15 +2383,16 @@ export class NodeTool implements CanvasTool {
       return;
     }
 
-    vectorService
+    const commit = vectorService
       .togglePathClosed(objectId, subpathIdx)
-      .then((updated) => {
+      .then(async (updated) => {
         if (documentToken !== getDocumentGeneration()) return;
         this.applyUpdatedObject(updated);
         void useUndoStore.getState().refresh();
-        void this.loadEditablePath(objectId, ctx);
+        await this.loadEditablePath(objectId, ctx);
       })
       .catch((err) => reportNodeError(ctx, err));
+    this.trackNodeCommit(commit);
   }
 
   private resolveOpenSubpathForClose(): number | null {
@@ -2754,10 +2810,27 @@ export class NodeTool implements CanvasTool {
     usePreviewStore.getState().invalidate();
   }
 
+  /** The project refused the edit: show the path it still has, not the drag. */
+  private async discardLocalEdit(objectId: string, ctx: ToolContext, error: unknown): Promise<void> {
+    if (isStaleDocument(error)) return;
+    reportNodeError(ctx, error);
+    this.localNodeDirty = false;
+    this.queuedNudge = null;
+    if (this.objectId === objectId) await this.loadEditablePath(objectId, ctx, { preserveSelection: true });
+  }
+
   private trackNodeCommit(commit: Promise<void>): void {
-    const tracked = commit.finally(() => {
+    // Edits can overlap: nothing is settled until every one before this is too.
+    const previous = this.pendingNodeCommit;
+    const settled = previous ? Promise.all([previous, commit]).then(() => undefined) : commit;
+    const tracked = settled.finally(() => {
       if (this.pendingNodeCommit === tracked) {
         this.pendingNodeCommit = null;
+        const queued = this.queuedNudge;
+        this.queuedNudge = null;
+        if (queued && queued.objectId === this.objectId && (queued.dx !== 0 || queued.dy !== 0)) {
+          this.nudgeSelection(queued.dx, queued.dy, queued.ctx);
+        }
       }
     });
     this.pendingNodeCommit = tracked;

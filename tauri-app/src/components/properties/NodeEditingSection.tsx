@@ -203,7 +203,7 @@ export function NodeEditingSection({ className }: { className?: string }) {
     ? project?.objects.find((object) => object.id === selectedObjectIds[0]) ?? null
     : null;
   const activeMode = NODE_MODES.find((mode) => mode.mode === nodeSubMode) ?? NODE_MODES[0];
-  const canClosePath = selectedObject?.data.type === 'vector_path'
+  const canClosePath = selectedObject !== null
     && nodeEditOpenPathObjectId === selectedObject.id
     && !selectedObject.locked;
 

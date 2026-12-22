@@ -1935,6 +1935,13 @@ pub fn get_path_vertices(
     Ok(path_ops_core::get_path_vertices(&vp))
 }
 
+fn ensure_unlocked(object: &ProjectObject) -> Result<(), String> {
+    if object.locked {
+        return Err(format!("{} is locked", object.name));
+    }
+    Ok(())
+}
+
 pub fn apply_radius(
     svc: &Arc<ServiceContext>,
     object_id: String,
@@ -1947,12 +1954,14 @@ pub fn apply_radius(
             let guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
             let project = guard.as_ref().ok_or("No project open")?;
             let obj = project.find_object(oid).ok_or("Object not found")?;
+            ensure_unlocked(obj)?;
             return Ok(obj.clone());
         }
         let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
         let project = guard.as_mut().ok_or("No project open")?;
 
         let obj = project.find_object(oid).ok_or("Object not found")?;
+        ensure_unlocked(obj)?;
         let resolved = project.resolve_clone(obj);
         let effective = resolved.as_ref().unwrap_or(obj);
 
@@ -2116,6 +2125,7 @@ fn apply_corner_radius_inner(
         let project = guard.as_mut().ok_or("No project open")?;
 
         let obj = project.find_object(oid).ok_or("Object not found")?;
+        ensure_unlocked(obj)?;
         let resolved = project.resolve_clone(obj);
         let effective = resolved.as_ref().unwrap_or(obj);
 
@@ -3671,6 +3681,7 @@ pub fn add_tabs(
 
         // Guard: auto-distribute tabs converts to VectorPath — require it already be one
         let obj = project.find_object(oid).ok_or("Object not found")?;
+        ensure_unlocked(obj)?;
         let resolved = project.resolve_clone(obj);
         let effective = resolved.as_ref().unwrap_or(obj);
         if !matches!(effective.data, ObjectData::VectorPath { .. }) {
@@ -4100,6 +4111,7 @@ fn place_tab_inner(
         let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
         let project = guard.as_mut().ok_or("No project open")?;
         let source = project.find_object(oid).ok_or("Object not found")?.clone();
+        ensure_unlocked(&source)?;
         let vp = object_to_world_vecpath_resolved(&source, project)
             .ok_or_else(|| "[object_not_vector] Object is not a vector type".to_string())?;
         let click = Point2D::new(world_x, world_y);
@@ -4162,6 +4174,7 @@ fn clear_tabs_inner(svc: &ServiceContext, oid: ObjectId) -> Result<ProjectObject
         let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
         let project = guard.as_mut().ok_or("No project open")?;
         let source = project.find_object(oid).ok_or("Object not found")?.clone();
+        ensure_unlocked(&source)?;
         if source.tabs.is_empty() {
             return Ok(source);
         }
@@ -4189,6 +4202,7 @@ fn remove_tab_inner(
         let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
         let project = guard.as_mut().ok_or("No project open")?;
         let source = project.find_object(oid).ok_or("Object not found")?.clone();
+        ensure_unlocked(&source)?;
         if source.tabs.is_empty() {
             return Ok(source);
         }
@@ -6183,6 +6197,39 @@ mod tests {
                 .len(),
             1
         );
+        assert!(!svc.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
+    fn radius_and_tab_tools_leave_a_locked_object_alone() {
+        let (mut project, layer_id) = test_project();
+        let id = add_vecpath(&mut project, layer_id, "Badge", "M0 0 L40 0 L40 40 L0 40 Z");
+        let object = project.find_object_mut(id).unwrap();
+        object.tabs.push(beambench_core::object::TabAnchor {
+            subpath_index: 0,
+            position: 0.125,
+        });
+        object.locked = true;
+        let before = object.clone();
+        let svc = Arc::new(svc_with_project(project));
+
+        let results = [
+            apply_radius(&svc, id.to_string(), 5.0),
+            apply_radius(&svc, id.to_string(), 0.0),
+            apply_corner_radius_inner(&svc, id, 0, 0, 5.0),
+            add_tabs(&svc, id.to_string(), 2, 1.0),
+            place_tab_inner(&svc, id, 20.0, 40.0),
+            remove_tab_inner(&svc, id, 20.0, 0.0),
+            clear_tabs_inner(&svc, id),
+        ];
+
+        for result in results {
+            assert_eq!(result.unwrap_err(), "Badge is locked");
+        }
+        let guard = svc.project.lock().unwrap();
+        let after = guard.as_ref().unwrap().find_object(id).unwrap();
+        assert_eq!(*after, before);
+        drop(guard);
         assert!(!svc.undo_state().unwrap().can_undo);
     }
 

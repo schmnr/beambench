@@ -360,6 +360,16 @@ mod tests {
     #[tokio::test]
     async fn editable_path_rejects_non_vector_object() {
         let (ctx, shape_id, _vector_id) = seed_project();
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            let object = project
+                .objects
+                .iter_mut()
+                .find(|object| object.id.to_string() == shape_id)
+                .unwrap();
+            object.data = beambench_core::ObjectData::Group { children: vec![] };
+        }
         let app = crate::routes::build_router(ctx);
 
         let response = app

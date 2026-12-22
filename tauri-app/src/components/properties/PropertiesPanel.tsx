@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getDocumentGeneration, useProjectStore } from '../../stores/projectStore';
 import { TextInput } from '../shared/TextInput';
@@ -44,6 +44,7 @@ import {
 import { usePanelHost } from '../../panels';
 import { SelectionLayerControl } from './SelectionLayerControl';
 
+const COMMIT_ON_BLUR = 'blur' as const;
 const TOAST_SUCCESS = 'success' as const;
 const TOAST_ERROR = 'error' as const;
 const VECTOR_BUTTON_SIZE = 'xs' as const;
@@ -53,6 +54,37 @@ const MASK_KEEP_INSIDE = 'keep_inside' as const;
 const MASK_KEEP_OUTSIDE = 'keep_outside' as const;
 /** A tool card's one Section sits flush in the card flow (no hairline above it). */
 const TOOL_CARD_SECTION_CLASS = '!p-0';
+
+/** Follows the drag on screen and saves once, on release: one Undo step per change. */
+function PowerScaleInput({ percent, onCommit }: {
+  percent: number;
+  /** May return a promise that settles once the project has the value. */
+  onCommit: (percent: number) => unknown;
+}) {
+  const { t } = useTranslation();
+  const [live, setLive] = useState<number | null>(null);
+  useEffect(() => setLive(null), [percent]);
+
+  const commit = async (next: number) => {
+    // Hold the new value until the project has it, so the slider does not jump back.
+    if (next !== percent) await onCommit(next);
+    setLive((current) => (current === next ? null : current));
+  };
+
+  return (
+    <RangeInput
+      label={t('panels.properties.power_scale_percent')}
+      value={live ?? percent}
+      onChange={setLive}
+      onCommit={(next) => void commit(next)}
+      numberCommit={COMMIT_ON_BLUR}
+      step={1}
+      min={0}
+      max={100}
+      testId="properties-power-scale-slider"
+    />
+  );
+}
 
 export function PropertiesPanel() {
   const { t } = useTranslation();
@@ -343,14 +375,10 @@ export function PropertiesPanel() {
           defaultValue: 'Hidden objects are excluded from the job. Restore them in the Outliner.',
         })}
       </div>
-      <RangeInput
-        label={t('panels.properties.power_scale_percent')}
-        value={powerScalePercent}
-        onChange={(v) => updateObject(selectedObject.id, { power_scale: v / 100 })}
-        step={1}
-        min={0}
-        max={100}
-        testId="properties-power-scale-slider"
+      <PowerScaleInput
+        key={selectedObject.id}
+        percent={powerScalePercent}
+        onCommit={(percent) => updateObject(selectedObject.id, { power_scale: percent / 100 })}
       />
       <div className={`-mt-1.5 ${INSPECTOR_HELP_TEXT_CLASS}`} data-property-helper>
         {t('panels.properties.power_scale_help', {

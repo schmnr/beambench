@@ -2054,6 +2054,27 @@ pub(crate) fn ungroup_objects_in_project(
     Ok(children)
 }
 
+/// Ready an object for a node edit. A shape or text becomes a path here, inside
+/// the edit, so looking at its nodes changes nothing and one Undo takes back
+/// the conversion together with the edit.
+fn prepare_node_edit(project: &mut Project, object_id: ObjectId) -> ServiceResult<()> {
+    project
+        .ensure_resolved(object_id)
+        .map_err(ServiceError::internal)?;
+    let object = project
+        .find_object_mut(object_id)
+        .ok_or_else(|| ServiceError::not_found("Object not found"))?;
+    if matches!(object.data, ObjectData::VectorPath { .. }) {
+        path_ops_core::ensure_denormalized(object);
+        return Ok(());
+    }
+    convert_to_path_in_project(project, ConvertToPathInput { object_id })?;
+    Ok(())
+}
+
+/// The nodes a node edit would work on. A path's nodes are in its own stored
+/// coordinates; any other object's are in canvas coordinates, exactly as
+/// `prepare_node_edit` would store them.
 pub fn get_editable_path(
     ctx: &ServiceContext,
     object_id: ObjectId,
@@ -2068,6 +2089,13 @@ pub fn get_editable_path(
     // Resolve VirtualClone to its source geometry (transient, no mutation)
     let resolved = project.resolve_clone(obj);
     let effective = resolved.as_ref().unwrap_or(obj);
+    if !matches!(effective.data, ObjectData::VectorPath { .. })
+        && let Some(world) = object_to_world_vecpath(effective)
+    {
+        let mut path = VecPath::parse_svg_d(&world.to_svg_d());
+        path.prune_orphan_subpaths();
+        return Ok(EditablePath::from_vecpath(&path));
+    }
     let mut vec_path = require_vector_path(effective)?;
     // Transient denormalization — show clean path in node-edit mode
     for entry in &effective.start_point_edits {
@@ -2114,14 +2142,7 @@ pub fn paste_nodes(ctx: &ServiceContext, input: PasteNodesInput) -> ServiceResul
         let project = guard
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let object = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2176,14 +2197,7 @@ pub fn extract_nodes_to_path(
         let project = guard
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let copied = selected_node_path(project, input.object_id, &input.node_ids)?;
         let source = project
             .find_object(input.object_id)
@@ -2261,14 +2275,7 @@ pub fn update_node(ctx: &ServiceContext, input: UpdateNodeInput) -> ServiceResul
 
         ctx.push_project_undo_snapshot(project)
             .map_err(ServiceError::internal)?;
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
 
         let obj = project
             .find_object(input.object_id)
@@ -2328,14 +2335,7 @@ pub fn update_nodes_batch(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
 
         let obj = project
             .find_object(input.object_id)
@@ -2391,14 +2391,7 @@ pub fn set_node_type(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2454,14 +2447,7 @@ pub fn delete_node(ctx: &ServiceContext, input: DeleteNodeInput) -> ServiceResul
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2525,14 +2511,7 @@ pub fn delete_nodes(ctx: &ServiceContext, input: DeleteNodesInput) -> ServiceRes
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2624,14 +2603,7 @@ pub fn insert_node(ctx: &ServiceContext, input: InsertNodeInput) -> ServiceResul
 
         ctx.push_project_undo_snapshot(project)
             .map_err(ServiceError::internal)?;
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2679,14 +2651,7 @@ pub fn convert_segment_to_line(
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
         // Prepare and validate before pushing undo snapshot
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2732,14 +2697,7 @@ pub fn convert_segment_to_curve(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2781,14 +2739,7 @@ pub fn delete_segment(ctx: &ServiceContext, input: SegmentOpInput) -> ServiceRes
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2832,14 +2783,7 @@ pub fn break_path_at_node(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2883,14 +2827,7 @@ pub fn toggle_path_closed(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -2931,18 +2868,14 @@ pub fn align_segment_to_angle(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
-        let mut vec_path = require_vector_path(obj)?;
+        // Level means level on the canvas, whatever rotation the object carries.
+        let mut vec_path = object_to_world_vecpath(obj).ok_or_else(|| {
+            ServiceError::invalid_input("[object_not_vector] Object is not a vector type")
+        })?;
         let ruler_guide_axis = get_vector_path_meta(obj)?;
         let node_id = NodeId {
             subpath_idx: input.subpath_idx,
@@ -2960,7 +2893,7 @@ pub fn align_segment_to_angle(
         let obj = project
             .find_object_mut(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
-        write_local_path_to_object(obj, &vec_path, ruler_guide_axis);
+        write_world_path_to_object(obj, &vec_path, ruler_guide_axis);
         let result = obj.clone();
         project.dirty = true;
 
@@ -2990,14 +2923,7 @@ pub fn trim_segment_to_intersection(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -3066,14 +2992,7 @@ pub fn extend_endpoint_to_intersection(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -3186,14 +3105,7 @@ pub fn join_subpaths(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        project
-            .ensure_resolved(input.object_id)
-            .map_err(ServiceError::internal)?;
-        path_ops_core::ensure_denormalized(
-            project
-                .find_object_mut(input.object_id)
-                .ok_or_else(|| ServiceError::not_found("Object not found"))?,
-        );
+        prepare_node_edit(project, input.object_id)?;
         let obj = project
             .find_object(input.object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -5691,6 +5603,11 @@ mod tests {
     #[test]
     fn editable_path_rejects_non_vector_objects() {
         let (ctx, _layer_id, id_a, _id_b) = sample_project();
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            let object = guard.as_mut().unwrap().find_object_mut(id_a).unwrap();
+            object.data = ObjectData::Group { children: vec![] };
+        }
         let err = get_editable_path(&ctx, id_a).unwrap_err();
         assert_eq!(err.code, crate::error::ServiceErrorCode::InvalidInput);
     }
@@ -6894,5 +6811,205 @@ mod edit_regressions {
             "trimmed vertical line turned: {after:?}"
         );
         assert!(after.height() > 1.0, "{after:?}");
+    }
+
+    fn shape_context(data: ObjectData, transform: Transform2D) -> (ServiceContext, ObjectId) {
+        let (ctx, id) = path_context("M0 0 L1 0", rect(10.0, 20.0, 30.0, 40.0), transform);
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            let object = guard.as_mut().unwrap().find_object_mut(id).unwrap();
+            object.data = data;
+        }
+        (ctx, id)
+    }
+
+    fn node_move(object_id: ObjectId, x: f64, y: f64) -> UpdateNodesBatchInput {
+        UpdateNodesBatchInput {
+            object_id,
+            updates: vec![BatchNodeUpdate {
+                node_id: NodeId {
+                    subpath_idx: 0,
+                    command_idx: 0,
+                },
+                x,
+                y,
+                handle_type: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn looking_at_a_shapes_nodes_leaves_the_shape_alone() {
+        let rectangle = ObjectData::Shape {
+            kind: beambench_core::ShapeKind::Rectangle,
+            width: 30.0,
+            height: 40.0,
+            corner_radius: 0.0,
+        };
+        let polygon = ObjectData::Polygon {
+            sides: 6,
+            radius: 15.0,
+        };
+        for data in [rectangle, polygon] {
+            let (ctx, id) = shape_context(data, Transform2D::rotate(0.5));
+            let before = ctx.project.lock().unwrap().clone().unwrap();
+
+            let shown = get_editable_path(&ctx, id).unwrap();
+
+            let after = ctx.project.lock().unwrap().clone().unwrap();
+            assert_eq!(
+                after.find_object(id).unwrap(),
+                before.find_object(id).unwrap()
+            );
+            assert!(!ctx.undo_state().unwrap().can_undo);
+            // The nodes on screen are the nodes the first edit will work on.
+            convert_to_path(&ctx, ConvertToPathInput { object_id: id }).unwrap();
+            assert_eq!(shown, get_editable_path(&ctx, id).unwrap());
+        }
+    }
+
+    #[test]
+    fn first_node_edit_converts_a_shape_in_one_undo_step() {
+        let data = ObjectData::Shape {
+            kind: beambench_core::ShapeKind::Rectangle,
+            width: 30.0,
+            height: 40.0,
+            corner_radius: 0.0,
+        };
+        let (ctx, id) = shape_context(data.clone(), Transform2D::identity());
+
+        let updated = update_nodes_batch(&ctx, node_move(id, 5.0, 6.0)).unwrap();
+
+        assert!(matches!(updated.data, ObjectData::VectorPath { .. }));
+        let nodes = get_editable_path(&ctx, id).unwrap().remove(0).nodes;
+        assert_eq!(nodes[0].position, Point2D::new(5.0, 6.0));
+        assert_eq!(nodes[2].position, Point2D::new(40.0, 60.0));
+
+        crate::ops::project::undo_project(&ctx).unwrap();
+        assert_eq!(
+            ctx.project
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .find_object(id)
+                .unwrap()
+                .data,
+            data
+        );
+        assert!(!ctx.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
+    fn every_node_edit_accepts_an_unconverted_shape() {
+        type Edit = fn(&ServiceContext, ObjectId) -> ServiceResult<ProjectObject>;
+        fn seg(object_id: ObjectId) -> SegmentOpInput {
+            SegmentOpInput {
+                object_id,
+                subpath_idx: 0,
+                command_idx: 1,
+            }
+        }
+        fn first(command_idx: usize) -> NodeId {
+            NodeId {
+                subpath_idx: 0,
+                command_idx,
+            }
+        }
+        let edits: Vec<(&str, Edit)> = vec![
+            ("update", |ctx, id| {
+                update_node(
+                    ctx,
+                    UpdateNodeInput {
+                        object_id: id,
+                        subpath_idx: 0,
+                        command_idx: 0,
+                        x: 1.0,
+                        y: 1.0,
+                        handle_type: None,
+                    },
+                )
+            }),
+            ("delete", |ctx, id| {
+                delete_node(
+                    ctx,
+                    DeleteNodeInput {
+                        object_id: id,
+                        subpath_idx: 0,
+                        command_idx: 1,
+                    },
+                )
+            }),
+            ("delete many", |ctx, id| {
+                delete_nodes(
+                    ctx,
+                    DeleteNodesInput {
+                        object_id: id,
+                        node_ids: vec![first(1)],
+                    },
+                )
+            }),
+            ("insert", |ctx, id| {
+                insert_node(
+                    ctx,
+                    InsertNodeInput {
+                        object_id: id,
+                        subpath_idx: 0,
+                        command_idx: 1,
+                        t: 0.5,
+                    },
+                )
+            }),
+            ("curve", |ctx, id| convert_segment_to_curve(ctx, seg(id))),
+            ("delete side", |ctx, id| delete_segment(ctx, seg(id))),
+            ("align", |ctx, id| align_segment_to_angle(ctx, seg(id))),
+            ("extract", |ctx, id| {
+                extract_nodes_to_path(
+                    ctx,
+                    ExtractNodesInput {
+                        object_id: id,
+                        node_ids: vec![first(0), first(1)],
+                    },
+                )
+            }),
+        ];
+        for (name, edit) in edits {
+            let (ctx, id) = shape_context(
+                ObjectData::Shape {
+                    kind: beambench_core::ShapeKind::Rectangle,
+                    width: 30.0,
+                    height: 40.0,
+                    corner_radius: 0.0,
+                },
+                Transform2D::rotate(0.2),
+            );
+            let result = edit(&ctx, id);
+            assert!(result.is_ok(), "{name}: {result:?}");
+        }
+    }
+
+    #[test]
+    fn aligning_a_side_of_a_rotated_path_uses_its_angle_on_the_canvas() {
+        // Drawn flat, then turned 10 degrees: on the canvas the side is not level.
+        let (ctx, id) = path_context(
+            "M0 0 L10 0 L10 10 L0 10 Z",
+            rect(0.0, 0.0, 10.0, 10.0),
+            Transform2D::rotate(10f64.to_radians()),
+        );
+        let updated = align_segment_to_angle(
+            &ctx,
+            SegmentOpInput {
+                object_id: id,
+                subpath_idx: 0,
+                command_idx: 1,
+            },
+        )
+        .unwrap();
+        let world = object_to_world_vecpath(&updated).unwrap();
+        let ends: Vec<_> = EditablePath::from_vecpath(&world)[0].nodes[..2]
+            .iter()
+            .map(|node| node.position)
+            .collect();
+        assert!((ends[0].y - ends[1].y).abs() < 1e-6, "{ends:?}");
     }
 }
