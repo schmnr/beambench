@@ -3512,7 +3512,7 @@ fn connect_from_candidate(
                 })?;
             apply_active_profile(ctx, &mut session);
             if let Ok(profile) = active_profile(ctx) {
-                session.read_focus_on_connect(&profile);
+                session.read_focus_on_connect(ctx, &profile);
             }
             ctx.record_support_diagnostic(
                 BSL_LOG,

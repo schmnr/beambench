@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The G3 Focus card now retries interrupted USB reads automatically before
+  asking you to try again. Autofocus stays disabled until the laser's focus
+  settings are verified.
+
 - Fixed quick drags when selecting objects or nodes, pulling pen handles,
   panning, adjusting camera alignment, and cropping or panning images.
   Slanted objects now stay in place while saving.

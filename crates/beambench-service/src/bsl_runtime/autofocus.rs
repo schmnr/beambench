@@ -1019,6 +1019,20 @@ pub(super) struct SessionFocus {
     result: Result<LiveFocus, &'static str>,
 }
 
+impl SessionFocus {
+    fn on_connect(
+        profile_id: MachineProfileId,
+        result: Result<LiveFocus, &'static str>,
+    ) -> Option<Self> {
+        // Defer recovery to the first card request. Only then is the session
+        // registered and stoppable. Later reads cache even a terminal failure.
+        match result {
+            Err(READ_FAILED) => None,
+            result => Some(Self { profile_id, result }),
+        }
+    }
+}
+
 #[derive(Clone)]
 struct LiveFocus {
     distance: BslFocusDistance,
@@ -1050,21 +1064,38 @@ impl super::BslStatusSession {
         self.focus_preflight(profile).map_err(|_| READ_FAILED)
     }
 
-    pub(crate) fn read_focus_on_connect(&mut self, profile: &MachineProfile) {
+    pub(crate) fn read_focus_on_connect(&mut self, ctx: &ServiceContext, profile: &MachineProfile) {
         if !factory_mode(profile) || self.state().0 != SessionState::Ready {
             return;
         }
         let result = self.parameter_guard(profile).and_then(|guard| {
-            read_focus_parameters(&self.port_path, &guard, profile.id, &|| false)
+            read_focus_parameters(ctx, &self.port_path, &guard, profile.id, &|| false)
         });
-        self.focus_read = Some(SessionFocus {
-            profile_id: profile.id,
-            result,
-        });
+        self.focus_read = SessionFocus::on_connect(profile.id, result);
     }
 }
 
+// Keep the failure stage and known transport codes for support, without
+// retaining paths, controller identifiers or bytes from the settings files.
+fn focus_read_failed(ctx: &ServiceContext, stage: &str, error: &str) -> &'static str {
+    let code = [
+        "bsl_setup_send_timeout",
+        "bsl_setup_receive_timeout",
+        "bsl_status_timeout",
+        "bsl_unexpected_reply",
+    ]
+    .into_iter()
+    .find(|code| error.contains(code));
+    ctx.record_support_diagnostic(
+        crate::ops::machine::BSL_LOG,
+        "failed",
+        json!({"focus_read": stage, "code": code}),
+    );
+    READ_FAILED
+}
+
 fn read_focus_parameters(
+    ctx: &ServiceContext,
     port: &str,
     guard: &beambench_galvo::bsl::cover::FocusGuard,
     id: MachineProfileId,
@@ -1077,15 +1108,25 @@ fn read_focus_parameters(
     if cancelled() {
         return Err(STOPPED);
     }
-    let boards =
-        beambench_galvo::usb_identity::list_galvo_usb_identities().map_err(|_| READ_FAILED)?;
+    let boards = beambench_galvo::usb_identity::list_galvo_usb_identities()
+        .map_err(|e| focus_read_failed(ctx, "enumerate", &e))?;
     single_controller(port, &boards).map_err(|_| MULTIPLE)?;
     if cancelled() {
         return Err(STOPPED);
     }
-    let files = beambench_galvo::bsl::native::read_focus_files(port, guard, cancelled)
-        .map_err(|_| READ_FAILED)?;
-    parse_live_focus(&files, &table)
+    let files =
+        beambench_galvo::bsl::native::read_focus_files(port, guard, cancelled).map_err(|e| {
+            if cancelled() {
+                STOPPED
+            } else {
+                focus_read_failed(ctx, "files", &e)
+            }
+        })?;
+    parse_live_focus(&files, &table).inspect_err(|&error| {
+        if error == READ_FAILED {
+            focus_read_failed(ctx, "incomplete", "");
+        }
+    })
 }
 
 fn parse_live_focus(
@@ -1131,7 +1172,11 @@ fn session_focus(
         profile,
         retry,
         |board| board.parameter_guard(profile),
-        |port, guard, cancelled| read_focus_parameters(port, &guard, profile.id, cancelled),
+        |port, guard, cancelled| {
+            // A failed transfer can leave the previous idle sample stale.
+            sdk::read_idle_ports_at(port).map_err(|e| focus_read_failed(ctx, "idle", &e))?;
+            read_focus_parameters(ctx, port, guard, profile.id, cancelled)
+        },
     )
 }
 
@@ -1140,7 +1185,7 @@ fn session_focus_with<G>(
     profile: &MachineProfile,
     retry: bool,
     prepare: impl FnOnce(&super::BslStatusSession) -> Result<G, &'static str>,
-    read: impl FnOnce(&str, G, &dyn Fn() -> bool) -> Result<LiveFocus, &'static str>,
+    mut read: impl FnMut(&str, &G, &dyn Fn() -> bool) -> Result<LiveFocus, &'static str>,
 ) -> ServiceResult<LiveFocus> {
     let epoch = ctx.session_epoch.load(Ordering::Acquire);
     let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
@@ -1168,7 +1213,21 @@ fn session_focus_with<G>(
         }
     }
     // Retry, or the first idle read after connecting with a different profile.
-    let job = ctx.job.try_lock().map_err(|_| busy())?;
+    // Let a brief status tick finish, without queuing behind a job or macro.
+    let deadline = Instant::now() + Duration::from_millis(150);
+    let job = loop {
+        match ctx.job.try_lock() {
+            Ok(job) => break job,
+            Err(std::sync::TryLockError::WouldBlock)
+                if !changed()
+                    && !ctx.macro_running.load(Ordering::Acquire)
+                    && Instant::now() < deadline =>
+            {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(_) => return Err(busy()),
+        }
+    };
     if job.is_some() || changed() || active_profile(ctx)? != *profile {
         return Err(busy());
     }
@@ -1216,7 +1275,29 @@ fn session_focus_with<G>(
         }
         stopped.get()
     };
-    let result = read(&port, guard, &cancelled);
+    // Repeat only the read-only parameter check, always under the original
+    // reservation. A mismatched table or invalid distance is conclusive.
+    let mut delays = [100, 250].into_iter();
+    let result = loop {
+        if cancelled() {
+            break Err(STOPPED);
+        }
+        let result = read(&port, &guard, &cancelled);
+        if !matches!(result, Err(READ_FAILED)) || cancelled() {
+            break result;
+        }
+        let Some(delay_ms) = delays.next() else {
+            break result;
+        };
+        if !matches!(
+            requests.recv_timeout(Duration::from_millis(delay_ms)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ) || active_profile(ctx).as_ref().ok() != Some(profile)
+        {
+            stopped.set(true);
+            break Err(STOPPED);
+        }
+    };
     let interrupted = cancelled();
     // Stop may be holding the session lock while it waits for this release.
     drop(release);
@@ -2490,6 +2571,125 @@ mod tests {
     }
 
     #[test]
+    fn focus_connection_defers_only_read_failures_and_redacts_transport_details() {
+        let (ctx, profile) = retry_context();
+        let error = focus_read_failed(&ctx, "files", "[bsl_setup_receive_timeout] private data");
+        assert!(SessionFocus::on_connect(profile.id, Err(error)).is_none());
+        assert!(SessionFocus::on_connect(profile.id, Err(TABLE_MISMATCH)).is_some());
+        let entries = ctx.frame_diagnostics.lock().unwrap();
+        let message = &entries.back().unwrap().message;
+        assert!(message.contains("bsl_setup_receive_timeout"));
+        assert!(!message.contains("private data"));
+    }
+
+    #[test]
+    fn focus_read_waits_out_a_brief_status_tick() {
+        let (ctx, profile) = retry_context();
+        std::thread::scope(|scope| {
+            let job = ctx.job.lock().unwrap();
+            let worker = scope.spawn(|| {
+                session_focus_with(
+                    &ctx,
+                    &profile,
+                    true,
+                    |_| Ok(()),
+                    |_, _, _| Err(TABLE_MISMATCH),
+                )
+            });
+            std::thread::sleep(Duration::from_millis(20));
+            drop(job);
+            assert_eq!(
+                worker.join().unwrap().err().unwrap().message,
+                TABLE_MISMATCH
+            );
+        });
+    }
+
+    #[test]
+    fn focus_recovers_on_third_read_and_caches_only_the_verified_result() {
+        let (ctx, profile) = retry_context();
+        let mut attempts = 0;
+        let result = session_focus_with(
+            &ctx,
+            &profile,
+            false,
+            |_| Ok(()),
+            |port, _, cancelled| {
+                assert_eq!(port, "test");
+                assert!(!cancelled());
+                assert!(ctx.job.try_lock().unwrap().is_none());
+                assert!(ctx.session.try_lock().is_ok());
+                attempts += 1;
+                if attempts < 3 {
+                    return Err(READ_FAILED);
+                }
+                Ok(LiveFocus {
+                    distance: BslFocusDistance {
+                        mm: 96.75,
+                        table_sha256: "test".into(),
+                    },
+                    diode_supported: true,
+                })
+            },
+        );
+        assert_eq!(result.unwrap().distance.mm, 96.75);
+        assert_eq!(attempts, 3);
+        assert_eq!(
+            session_focus(&ctx, &profile, false).unwrap().distance.mm,
+            96.75
+        );
+    }
+
+    #[test]
+    fn focus_does_not_retry_invalid_parameters_or_a_different_controller() {
+        for error in [
+            TABLE_MISSING,
+            TABLE_MISMATCH,
+            INVALID_FOCUS,
+            MULTIPLE,
+            STOPPED,
+        ] {
+            let (ctx, profile) = retry_context();
+            let mut attempts = 0;
+            let result = session_focus_with(
+                &ctx,
+                &profile,
+                true,
+                |_| Ok(()),
+                |_, _, _| {
+                    attempts += 1;
+                    Err(error)
+                },
+            );
+            assert_eq!(result.err().unwrap().message, error);
+            assert_eq!(attempts, 1);
+        }
+    }
+
+    #[test]
+    fn focus_stop_between_reads_prevents_another_attempt() {
+        let (ctx, profile) = retry_context();
+        let mut attempts = 0;
+        let result = session_focus_with(
+            &ctx,
+            &profile,
+            false,
+            |_| Ok(()),
+            |_, _, _| {
+                attempts += 1;
+                let lock = ctx.session.lock().unwrap();
+                let Some(MachineSessionHandle::Bsl(board)) = lock.as_ref() else {
+                    panic!()
+                };
+                board.wait.as_ref().unwrap().cancel.send(()).unwrap();
+                Err(READ_FAILED)
+            },
+        );
+        assert_eq!(result.err().unwrap().message, STOPPED);
+        assert_eq!(attempts, 1);
+    }
+
+    #[test]
     fn focus_retry_releases_both_locks_and_responds_to_stop() {
         let (ctx, profile) = retry_context();
         let (tx, rx) = mpsc::channel();
@@ -2553,8 +2753,19 @@ mod tests {
     #[test]
     fn focus_retry_after_job_caches_failure_only_until_profile_refresh() {
         let (ctx, profile) = retry_context();
-        let r = session_focus_with(&ctx, &profile, true, |_| Ok(()), |_, _, _| Err(READ_FAILED));
+        let mut attempts = 0;
+        let r = session_focus_with(
+            &ctx,
+            &profile,
+            true,
+            |_| Ok(()),
+            |_, _, _| {
+                attempts += 1;
+                Err(READ_FAILED)
+            },
+        );
         assert_eq!(r.err().unwrap().message, READ_FAILED);
+        assert_eq!(attempts, 3);
         assert_eq!(
             session_focus(&ctx, &profile, false).err().unwrap().message,
             READ_FAILED
