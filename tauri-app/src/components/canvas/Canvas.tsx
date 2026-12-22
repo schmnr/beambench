@@ -165,6 +165,8 @@ type CameraOverlayAdjustDrag = {
   preDragDirty: boolean;
 };
 
+type PointerGesture = { id: number; button: number; tool: CanvasTool | null; generation: number };
+
 type SelectionPickerState = { x: number; y: number; objectIds: string[] } | null;
 
 export function Canvas() {
@@ -183,7 +185,7 @@ export function Canvas() {
   const pendingPointerMoveRef = useRef<MouseEventLike | null>(null);
   const isPanningRef = useRef(false);
   const panStartRef = useRef({ x: 0, y: 0 });
-  const pointerGestureRef = useRef<{ id: number; button: number; tool: CanvasTool | null } | null>(null);
+  const pointerGestureRef = useRef<PointerGesture | null>(null);
   const spaceHeldRef = useRef(false);
   // A right-button press: it pans once it has moved, and opens the menu on
   // release if it has not. `lastRightUp` swallows the browser's own
@@ -1205,13 +1207,18 @@ export function Canvas() {
     if (gesture?.tool) {
       const ctx = buildToolContext();
       const cancellable = gesture.tool as CanvasTool & { cancelDrag?: (ctx: ToolContext) => boolean };
-      if (!cancellable.cancelDrag?.(ctx)) gesture.tool.reset();
+      // Never restore preview bounds onto a newly opened document.
+      if (gesture.generation !== getDocumentGeneration() || !cancellable.cancelDrag?.(ctx)) gesture.tool.reset();
     }
     const canvas = overlayCanvasRef.current;
     if (gesture && canvas?.hasPointerCapture(gesture.id)) canvas.releasePointerCapture(gesture.id);
     scheduleInteractionStop();
     requestRender();
   }, [buildToolContext, requestRender, scheduleInteractionStop]);
+
+  const handlePointerInterruption = (e: React.PointerEvent) => {
+    if (pointerGestureRef.current?.id === e.pointerId) cancelPointerGesture();
+  };
 
   const cancelPointerGestureRef = useRef(cancelPointerGesture);
   cancelPointerGestureRef.current = cancelPointerGesture;
@@ -1229,6 +1236,8 @@ export function Canvas() {
 
   const processPointerMove = useCallback(
     (e: MouseEventLike) => {
+      const gesture = pointerGestureRef.current;
+      if (gesture && gesture.generation !== getDocumentGeneration()) return;
       const canvas = overlayCanvasRef.current;
       if (canvas) {
         const rect = canvas.getBoundingClientRect();
@@ -1374,7 +1383,10 @@ export function Canvas() {
       // An outline left after a pattern line-up was saved goes at the next press.
       useCameraStore.getState().endLingeringMeasuredArea();
       if (pointerGestureRef.current) cancelPointerGesture();
-      pointerGestureRef.current = { id: e.pointerId, button: e.button, tool: null };
+      const gesture: PointerGesture = {
+        id: e.pointerId, button: e.button, tool: null, generation: getDocumentGeneration(),
+      };
+      pointerGestureRef.current = gesture;
       pendingPointerMoveRef.current = null;
       cancelAnimationFrame(pointerMoveRafRef.current);
       pointerMoveRafRef.current = 0;
@@ -1559,7 +1571,7 @@ export function Canvas() {
         const pointerTool = TOOL_INSTANCES[
           resolveWorkspaceCanvasTool(liveUi.workspaceMode, liveUi.activeTool)
         ];
-        pointerGestureRef.current = { id: e.pointerId, button: e.button, tool: pointerTool };
+        gesture.tool = pointerTool;
         pointerTool.onMouseDown(me, ctx);
       }
     },
@@ -1590,7 +1602,9 @@ export function Canvas() {
       const gesture = pointerGestureRef.current;
       if (gesture && gesture.id !== e.pointerId) return;
       if (gesture && (e.buttons & (gesture.button === 1 ? 4 : gesture.button === 2 ? 2 : 1)) === 0) {
-        cancelPointerGesture();
+        // A buttonless sample can precede pointerup. While captured, let
+        // pointerup finish the drag or lostpointercapture cancel it.
+        if (e.buttons !== 0 || !overlayCanvasRef.current?.hasPointerCapture(gesture.id)) cancelPointerGesture();
         return;
       }
       const rightPress = rightPressRef.current;
@@ -1641,6 +1655,10 @@ export function Canvas() {
     (e: React.PointerEvent) => {
       const gesture = pointerGestureRef.current;
       if (!gesture || gesture.id !== e.pointerId) return;
+      if (gesture.generation !== getDocumentGeneration()) {
+        cancelPointerGesture();
+        return;
+      }
       pointerGestureRef.current = null;
       // WebKit can defer every pointermove in a short drag until the same
       // animation frame as pointerup. Commit that final move before releasing
@@ -1708,6 +1726,7 @@ export function Canvas() {
       project,
       requestRender,
       scheduleInteractionStop,
+      cancelPointerGesture,
       flushPointerMove,
     ],
   );
@@ -2177,8 +2196,8 @@ export function Canvas() {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={cancelPointerGesture}
-        onLostPointerCapture={() => { if (pointerGestureRef.current) cancelPointerGesture(); }}
+        onPointerCancel={handlePointerInterruption}
+        onLostPointerCapture={handlePointerInterruption}
         onDoubleClick={handleDoubleClick}
         onPointerLeave={handleMouseLeave}
         onContextMenu={handleCanvasContextMenu}

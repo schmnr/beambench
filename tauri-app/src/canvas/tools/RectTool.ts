@@ -6,7 +6,7 @@ import { dragBoundsWithModifiers } from './modifierGeometry';
 
 type RectState =
   | { type: 'idle' }
-  | { type: 'drawing'; startWorld: Point2D; currentWorld: Point2D; previewBoundsMin: Point2D; previewBoundsMax: Point2D };
+  | { type: 'drawing'; startWorld: Point2D; previewBoundsMin: Point2D; previewBoundsMax: Point2D };
 
 export class RectTool implements CanvasTool {
   name = 'rect';
@@ -16,7 +16,6 @@ export class RectTool implements CanvasTool {
     this.state = {
       type: 'drawing',
       startWorld: { x: e.snappedX, y: e.snappedY },
-      currentWorld: { x: e.snappedX, y: e.snappedY },
       previewBoundsMin: { x: e.snappedX, y: e.snappedY },
       previewBoundsMax: { x: e.snappedX, y: e.snappedY },
     };
@@ -25,8 +24,7 @@ export class RectTool implements CanvasTool {
 
   onMouseMove(e: CanvasMouseEvent, ctx: ToolContext): void {
     if (this.state.type === 'drawing') {
-      this.state.currentWorld = { x: e.snappedX, y: e.snappedY };
-      const bounds = dragBoundsWithModifiers(this.state.startWorld, this.state.currentWorld, e.shiftKey, e.ctrlKey);
+      const bounds = dragBoundsWithModifiers(this.state.startWorld, e);
       this.state.previewBoundsMin = bounds.min;
       this.state.previewBoundsMax = bounds.max;
       ctx.requestRender();
@@ -36,8 +34,7 @@ export class RectTool implements CanvasTool {
   onMouseUp(e: CanvasMouseEvent, ctx: ToolContext): void {
     if (this.state.type !== 'drawing') return;
 
-    const { startWorld, currentWorld } = this.state;
-    const bounds = dragBoundsWithModifiers(startWorld, currentWorld, e.shiftKey, e.ctrlKey);
+    const bounds = dragBoundsWithModifiers(this.state.startWorld, e);
     const width = bounds.max.x - bounds.min.x;
     const height = bounds.max.y - bounds.min.y;
 

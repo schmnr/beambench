@@ -20,7 +20,8 @@ type SelectState =
   | { type: 'idle' }
   | { type: 'maybe-drag'; startScreen: Point2D; startWorld: Point2D; objectId: string; shiftKey: boolean; ctrlKey: boolean; startedAt?: number }
   | { type: 'dragging'; startWorld: Point2D; /** Where grid moves are measured from. */ gridStart: Point2D; objectIds: string[];
-      origBounds: Map<string, Bounds>; snapOrigin?: Point2D }
+      origBounds: Map<string, Bounds>; snapOrigin?: Point2D;
+      preview?: { event: CanvasMouseEvent; objects: ProjectObject[] } }
   | { type: 'rubber-band'; startScreen: Point2D; currentScreen: Point2D; crossing: boolean;
       candidateObjectIds?: string[]; selectionMode?: SelectionModifierMode }
   | { type: 'handle-drag'; handleId: HandleId; startWorld: Point2D; lastWorld: Point2D; objectIds: string[];
@@ -302,6 +303,55 @@ export class SelectTool implements CanvasTool {
     }
 
     const isolationRootId = ctx.selectionIsolationPath?.[ctx.selectionIsolationPath.length - 1] ?? null;
+    if (this.state.type === 'maybe-drag') {
+      const dx = screenPt.x - this.state.startScreen.x;
+      const dy = screenPt.y - this.state.startScreen.y;
+      if (Math.hypot(dx, dy) <= DRAG_THRESHOLD_PX) return;
+      if (isTransformLocked(ctx.transformLocks, 'position')) {
+        notifyTransformLocked('position');
+        return;
+      }
+      const { objectId, shiftKey, ctrlKey, startWorld } = this.state;
+      const mode = selectionModifierMode(shiftKey, ctrlKey);
+      let dragSelectionIds: string[];
+      const currentSelectionIds = normalizeSelectableIds(ctx.selectedObjectIds, ctx.objects, isolationRootId);
+
+      if (mode === 'replace') {
+        if (!currentSelectionIds.includes(objectId)) {
+          ctx.selectObjects([objectId]);
+          dragSelectionIds = [objectId];
+        } else {
+          dragSelectionIds = [...currentSelectionIds];
+        }
+      } else {
+        const nextSelectionIds = applySelectionModifierToOne(currentSelectionIds, objectId, mode);
+        ctx.selectObjects(nextSelectionIds);
+        if ((mode === 'toggle' && currentSelectionIds.includes(objectId)) || mode === 'remove') {
+          this.state = { type: 'idle' };
+          ctx.requestRender();
+          return;
+        }
+        dragSelectionIds = nextSelectionIds;
+      }
+      if (selectionIncludesLockedObjects(dragSelectionIds, ctx.objects)) {
+        notifyObjectLocked();
+        this.state = { type: 'idle' };
+        ctx.requestRender();
+        return;
+      }
+      const dragIds = expandTransformObjectIds(dragSelectionIds, ctx.objects, isolationRootId);
+
+      // The threshold distinguishes a click from a drag. The first move may
+      // also be the last, so apply it below from the original press.
+      this.state = {
+        type: 'dragging',
+        startWorld,
+        gridStart: snapPointToGrid(startWorld, ctx.gridSpacingMm, ctx.gridOriginMm),
+        objectIds: dragIds,
+        origBounds: captureOrigBounds(ctx, dragIds),
+      };
+    }
+
     switch (this.state.type) {
       case 'idle': {
         const hit = normalizeHitObjects(
@@ -331,64 +381,6 @@ export class SelectTool implements CanvasTool {
         if (changed) ctx.requestOverlayRender?.();
         break;
       }
-      case 'maybe-drag': {
-        const dx = screenPt.x - this.state.startScreen.x;
-        const dy = screenPt.y - this.state.startScreen.y;
-        if (Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD_PX) {
-          if (isTransformLocked(ctx.transformLocks, 'position')) {
-            notifyTransformLocked('position');
-            return;
-          }
-          // Transition to dragging
-          const { objectId, shiftKey, ctrlKey } = this.state;
-          const mode = selectionModifierMode(shiftKey, ctrlKey);
-          let dragSelectionIds: string[];
-          const currentSelectionIds = normalizeSelectableIds(ctx.selectedObjectIds, ctx.objects, isolationRootId);
-
-          if (mode === 'replace') {
-            if (!currentSelectionIds.includes(objectId)) {
-              ctx.selectObjects([objectId]);
-              dragSelectionIds = [objectId];
-            } else {
-              dragSelectionIds = [...currentSelectionIds];
-            }
-          } else {
-            const nextSelectionIds = applySelectionModifierToOne(currentSelectionIds, objectId, mode);
-            ctx.selectObjects(nextSelectionIds);
-            if ((mode === 'toggle' && currentSelectionIds.includes(objectId)) || mode === 'remove') {
-              this.state = { type: 'idle' };
-              ctx.requestRender();
-              break;
-            }
-            dragSelectionIds = nextSelectionIds;
-          }
-          if (selectionIncludesLockedObjects(dragSelectionIds, ctx.objects)) {
-            notifyObjectLocked();
-            this.state = { type: 'idle' };
-            ctx.requestRender();
-            break;
-          }
-          const dragIds = expandTransformObjectIds(dragSelectionIds, ctx.objects, isolationRootId);
-
-          const origBounds = new Map<string, Bounds>();
-          for (const id of dragIds) {
-            const o = ctx.objects.find((ob) => ob.id === id);
-            if (o) origBounds.set(id, { min: { ...o.bounds.min }, max: { ...o.bounds.max } });
-          }
-
-          const rawStart = { x: e.worldX, y: e.worldY };
-          this.state = {
-            type: 'dragging',
-            startWorld: rawStart,
-            // From grid point to grid point, so the object moves by whole steps.
-            gridStart: snapPointToGrid(rawStart, ctx.gridSpacingMm, ctx.gridOriginMm),
-            objectIds: dragIds,
-            origBounds,
-          };
-        }
-        break;
-      }
-
       case 'dragging': {
         if (isTransformLocked(ctx.transformLocks, 'position')) {
           notifyTransformLocked('position');
@@ -566,6 +558,7 @@ export class SelectTool implements CanvasTool {
           obj.bounds.max.x = from.max.x + dx;
           obj.bounds.max.y = from.max.y + dy;
         }
+        this.state.preview = { event: e, objects: ctx.objects };
         ctx.requestRender();
         break;
       }
@@ -821,6 +814,21 @@ export class SelectTool implements CanvasTool {
     if (ctx.readOnly && (this.state.type === 'dragging' || this.state.type === 'handle-drag')) {
       this.cancelDrag(ctx);
       return;
+    }
+
+    // A quick drag may reach the release point before any move event.
+    if (this.state.type === 'maybe-drag') {
+      this.onMouseMove(e, ctx);
+    } else if (this.state.type === 'dragging') {
+      const { preview, startWorld } = this.state;
+      if (e.worldX !== (preview?.event.worldX ?? startWorld.x) ||
+          e.worldY !== (preview?.event.worldY ?? startWorld.y)) {
+        this.onMouseMove(e, ctx);
+      } else if (preview && preview.objects !== ctx.objects) {
+        // A previous edit's refresh replaced the preview. Replay the move
+        // with its original modifiers before committing the new bounds.
+        this.onMouseMove(preview.event, ctx);
+      }
     }
 
     switch (this.state.type) {

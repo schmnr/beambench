@@ -5,6 +5,7 @@ import { makeLayer, makeProject, makeProjectObject, makeTextObjectData } from '.
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useProjectStore } from '../../../stores/projectStore';
+import { beginNewDocument } from '../../../stores/documentGeneration';
 import { NodeTool } from '../../../canvas/tools/NodeTool';
 
 vi.mock('../../../hooks/useCanvasSize', () => ({ useCanvasSize: () => ({ width: 800, height: 600 }) }));
@@ -38,7 +39,7 @@ function flush() {
 }
 function pointer(target: Element, type: string, values: Record<string, number>) {
   const event = new MouseEvent(type, { bubbles: true, ...values });
-  Object.defineProperty(event, 'pointerId', { value: 1 });
+  Object.defineProperty(event, 'pointerId', { value: values.pointerId ?? 1 });
   fireEvent(target, event);
 }
 
@@ -237,8 +238,8 @@ describe('Canvas interrupted gestures', () => {
   });
 });
 
-describe('cancelled canvas gestures', () => {
-  async function setup(activeTool: 'select' | 'two_point_rotate_scale', selected: boolean) {
+describe('canvas drags', () => {
+  async function setup(activeTool: 'select' | 'two_point_rotate_scale' | 'rect' | 'ellipse' | 'polygon' | 'star', selected: boolean) {
     const obj = makeProjectObject({ id: 'gesture-obj', layer_id: 'layer1', bounds: { min: { x: 10, y: 10 }, max: { x: 20, y: 20 } }, data: { type: 'shape', kind: 'rectangle', width: 10, height: 10, corner_radius: 0 } });
     useProjectStore.setState({ project: makeProject({ objects: [obj], layers: [makeLayer({ id: 'layer1' })] }), selectedObjectIds: selected ? [obj.id] : [] });
     useUiStore.setState({ activeTool, zoom: 100, gridVisible: false, snapToGrid: false, snapToObjects: false });
@@ -246,6 +247,114 @@ describe('cancelled canvas gestures', () => {
     act(() => useUiStore.setState({ viewportOffset: { x: 0, y: 0 }, zoom: 100 }));
     return { obj, overlay: container.querySelectorAll('canvas')[1] };
   }
+
+  it.each([
+    ['no move event', null],
+    ['one queued move', 470],
+    ['a move short of the release', 450],
+  ] as const)('moves the full distance from press to release with %s', async (_, moveX) => {
+    const updateObjectBoundsBatch = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ updateObjectBoundsBatch });
+    const { obj, overlay } = await setup('select', false);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 430, clientY: 330 });
+    if (moveX) pointer(overlay, 'pointermove', { buttons: 1, clientX: moveX, clientY: 330 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 470, clientY: 330 });
+    flush();
+    expect(updateObjectBoundsBatch).toHaveBeenCalledExactlyOnceWith([
+      { id: obj.id, bounds: { min: { x: 30, y: 10 }, max: { x: 40, y: 20 } } },
+    ]);
+  });
+
+  it('keeps the previewed move when a project refresh arrives just before release', async () => {
+    const updateObjectBoundsBatch = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ updateObjectBoundsBatch });
+    const { obj, overlay } = await setup('select', true);
+    const project = structuredClone(useProjectStore.getState().project);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 430, clientY: 330 });
+    pointer(overlay, 'pointermove', { buttons: 1, clientX: 470, clientY: 330 });
+    flush();
+    expect(obj.bounds.min.x).toBe(30);
+    act(() => useProjectStore.setState({ project }));
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 470, clientY: 330 });
+    expect(updateObjectBoundsBatch).toHaveBeenCalledExactlyOnceWith([{ id: obj.id, bounds: obj.bounds }]);
+  });
+
+  it.each(['rect', 'ellipse', 'polygon', 'star'] as const)('draws a quick %s out to the release point', async (tool) => {
+    const addObject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ addObject });
+    const { overlay } = await setup(tool, false);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 460, clientY: 360 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 500, clientY: 390 });
+    expect(addObject).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.any(String), expect.any(Object),
+      { min: { x: 30, y: 30 }, max: { x: 50, y: 45 } });
+  });
+
+  it('accepts a captured release after a move with no buttons held', async () => {
+    const addObject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ addObject });
+    const { overlay } = await setup('rect', false);
+    overlay.hasPointerCapture = vi.fn().mockReturnValue(true);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 460, clientY: 360 });
+    pointer(overlay, 'pointermove', { buttons: 1, clientX: 480, clientY: 375 });
+    flush();
+    pointer(overlay, 'pointermove', { buttons: 0, clientX: 500, clientY: 390 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 500, clientY: 390 });
+    flush();
+    expect(addObject).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.any(String), expect.any(Object),
+      { min: { x: 30, y: 30 }, max: { x: 50, y: 45 } });
+  });
+
+  it('does not create a shape on a click or after cancellation', async () => {
+    const addObject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ addObject });
+    const { overlay } = await setup('rect', false);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 460, clientY: 360 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 460, clientY: 360 });
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 460, clientY: 360 });
+    pointer(overlay, 'pointercancel', {});
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 500, clientY: 390 });
+    expect(addObject).not.toHaveBeenCalled();
+  });
+
+  it.each(['pointercancel', 'lostpointercapture'])('ignores %s from another pointer during a move', async (end) => {
+    const updateObjectBoundsBatch = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ updateObjectBoundsBatch });
+    const { overlay } = await setup('select', false);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 430, clientY: 330 });
+    pointer(overlay, end, { pointerId: 2 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 470, clientY: 330 });
+    expect(updateObjectBoundsBatch).toHaveBeenCalledOnce();
+  });
+
+  it('never applies a drag to a different document with the same object IDs', async () => {
+    const updateObjectBoundsBatch = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ updateObjectBoundsBatch });
+    const { overlay } = await setup('select', true);
+    const project = structuredClone(useProjectStore.getState().project!);
+    project.objects[0].bounds = { min: { x: 60, y: 10 }, max: { x: 70, y: 20 } };
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 430, clientY: 330 });
+    pointer(overlay, 'pointermove', { buttons: 1, clientX: 470, clientY: 330 });
+    flush();
+    beginNewDocument();
+    act(() => useProjectStore.setState({ project }));
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 470, clientY: 330 });
+    expect(updateObjectBoundsBatch).not.toHaveBeenCalled();
+    expect(project.objects[0].bounds.min.x).toBe(60);
+  });
+
+  it('cancels a captured drag when only another button is still down', async () => {
+    const updateObjectBoundsBatch = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ updateObjectBoundsBatch });
+    const { obj, overlay } = await setup('select', true);
+    overlay.hasPointerCapture = vi.fn().mockReturnValue(true);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 430, clientY: 330 });
+    pointer(overlay, 'pointermove', { buttons: 1, clientX: 470, clientY: 330 });
+    flush();
+    expect(obj.bounds.min.x).toBe(30);
+    pointer(overlay, 'pointermove', { buttons: 2, clientX: 470, clientY: 330 });
+    expect(obj.bounds.min.x).toBe(10);
+    expect(updateObjectBoundsBatch).not.toHaveBeenCalled();
+  });
 
   it('switching tools mid-drag puts the object back', async () => {
     const { obj, overlay } = await setup('select', false);

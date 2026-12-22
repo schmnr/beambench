@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed quick canvas drags that could leave objects behind or discard a new
+  rectangle, ellipse, polygon, or star. Moves also survive a project refresh
+  just before release.
+
 - Promoted established controller adapters and documentation-backed presets
   from Experimental to Beta: FluidNC (Serial and TCP), grblHAL (Serial and
   TCP), GRBL Network (TCP), Generic GRBL-compatible, LaserPecker (Serial, TCP,

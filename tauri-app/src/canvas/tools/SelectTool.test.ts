@@ -455,7 +455,7 @@ describe('SelectTool crossing/enclosing selection', () => {
     expect(updateObjectBoundsBatch.mock.calls[0][0]).toEqual([
       {
         id: 'side-segment',
-        bounds: { min: { x: 20, y: 10 }, max: { x: 20, y: 30 } },
+        bounds: { min: { x: 30, y: 10 }, max: { x: 30, y: 30 } },
       },
     ]);
   });
@@ -713,9 +713,9 @@ describe('SelectTool grouped object selection', () => {
     expect(updateObjectBoundsBatch).toHaveBeenCalledOnce();
     const entries = updateObjectBoundsBatch.mock.calls[0][0] as Array<{ id: string; bounds: Bounds }>;
     expect(entries.map((entry) => entry.id)).toEqual(['group-1', 'child-a', 'child-b']);
-    expect(entries.find((entry) => entry.id === 'group-1')?.bounds.min.x).toBe(20);
-    expect(entries.find((entry) => entry.id === 'child-a')?.bounds.min.x).toBe(20);
-    expect(entries.find((entry) => entry.id === 'child-b')?.bounds.min.x).toBe(40);
+    expect(entries.find((entry) => entry.id === 'group-1')?.bounds.min.x).toBe(30);
+    expect(entries.find((entry) => entry.id === 'child-a')?.bounds.min.x).toBe(30);
+    expect(entries.find((entry) => entry.id === 'child-b')?.bounds.min.x).toBe(50);
   });
 });
 
@@ -1135,11 +1135,7 @@ describe('SelectTool alt-force object snap during drag', () => {
     // No snap guides yet — snapToObjects is false and alt not held
     expect(tool.getOverlay().type).not.toBe('snap-guides');
 
-    // The first move only transitions into drag state; it does not apply motion yet.
-    // Keep the target within the Alt-expanded threshold for the unchanged drag bounds.
-    // At zoom=100 (px/mm=2), SNAP_THRESHOLD_PX=5 and Alt expands to 3.75mm.
-    // dragObj.max.x=10, target.min.x=13.5 → 3.5mm gap → within threshold.
-    // With Alt held, object snap must engage and emit snap guides.
+    // The right edge is now at 15 mm, within snapping range of 13.5 mm.
     tool.onMouseMove(makeMouseEvent({
       screenX: 420, screenY: 310,
       worldX: 10, worldY: 5,
@@ -1642,21 +1638,19 @@ describe('SelectTool cancelDrag (right-click / context-menu cancel path)', () =>
       worldX: 7, worldY: 4,
       snappedX: 7, snappedY: 4,
     }), ctx);
-    // First move transitions maybe-drag → dragging; the next move applies an
-    // incremental delta from there (+10 in x)
     tool.onMouseMove(makeMouseEvent({
       screenX: 434, screenY: 308,
       worldX: 17, worldY: 4,
       snappedX: 17, snappedY: 4,
     }), ctx);
+    expect(obj.bounds.min.x).toBeCloseTo(10);
     tool.onMouseMove(makeMouseEvent({
       screenX: 454, screenY: 308,
       worldX: 27, worldY: 4,
       snappedX: 27, snappedY: 4,
     }), ctx);
 
-    // Drag in progress: bounds shifted by +10 in x
-    expect(obj.bounds.min.x).toBeCloseTo(10);
+    expect(obj.bounds.min.x).toBeCloseTo(20);
 
     const cancelled = tool.cancelDrag(ctx);
 
@@ -1776,12 +1770,13 @@ describe('SelectTool drag stays with the cursor', () => {
 
     tool.onMouseDown(at(13, 17, 10), ctx);
     tool.onMouseMove(at(17, 17, 10), ctx);
-    tool.onMouseMove(at(26, 17, 10), ctx);
     expect(dragged.bounds.min).toEqual({ x: 10, y: 0 });
+    tool.onMouseMove(at(26, 17, 10), ctx);
+    expect(dragged.bounds.min).toEqual({ x: 20, y: 0 });
 
     // Alt asks for object snap. With nothing near, the object must not jump.
     tool.onMouseMove({ ...at(26, 17, 10), altKey: true }, ctx);
-    expect(dragged.bounds.min).toEqual({ x: 10, y: 0 });
+    expect(dragged.bounds.min).toEqual({ x: 20, y: 0 });
   });
 
   it('does not jump when Ctrl is pressed mid-drag with snapping off', () => {
@@ -1796,7 +1791,7 @@ describe('SelectTool drag stays with the cursor', () => {
     tool.onMouseMove({ ...at(24, 17), ctrlKey: true }, ctx);
 
     expect(dragged.bounds.min).toEqual(before);
-    expect(before.x).toBeCloseTo(1);
+    expect(before.x).toBeCloseTo(11);
   });
 
   it('keeps Shift on its axis with the grid on', () => {
@@ -1810,7 +1805,7 @@ describe('SelectTool drag stays with the cursor', () => {
     tool.onMouseMove(at(17, 17, 10), ctx);
     tool.onMouseMove({ ...at(26, 18, 10), shiftKey: true }, ctx);
 
-    expect(dragged.bounds.min.x).toBeCloseTo(9);
+    expect(dragged.bounds.min.x).toBeCloseTo(13);
     expect(dragged.bounds.min.y).toBeCloseTo(0);
   });
 

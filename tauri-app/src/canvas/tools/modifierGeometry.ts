@@ -1,3 +1,4 @@
+import type { CanvasMouseEvent } from './types';
 import type { Bounds, Point2D } from '../../types/project';
 
 export function constrainAngle(from: Point2D, to: Point2D): Point2D {
@@ -17,12 +18,10 @@ export function constrainAngle(from: Point2D, to: Point2D): Point2D {
 
 export function dragBoundsWithModifiers(
   start: Point2D,
-  current: Point2D,
-  shiftKey: boolean,
-  ctrlOrCmd: boolean,
+  { snappedX, snappedY, shiftKey, ctrlKey }: CanvasMouseEvent,
 ): Bounds {
-  const rawDx = current.x - start.x;
-  const rawDy = current.y - start.y;
+  const rawDx = snappedX - start.x;
+  const rawDy = snappedY - start.y;
   let dx = rawDx;
   let dy = rawDy;
 
@@ -32,7 +31,7 @@ export function dragBoundsWithModifiers(
     dy = (rawDy < 0 ? -1 : 1) * size;
   }
 
-  if (ctrlOrCmd) {
+  if (ctrlKey) {
     return {
       min: { x: start.x - Math.abs(dx), y: start.y - Math.abs(dy) },
       max: { x: start.x + Math.abs(dx), y: start.y + Math.abs(dy) },
