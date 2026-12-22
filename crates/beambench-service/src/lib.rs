@@ -28,6 +28,8 @@ mod xtool_d1_serial_tests;
 #[cfg(test)]
 mod xtool_d1_tests;
 mod xtool_runtime;
+#[cfg(test)]
+mod xtool_v2_galvo_tests;
 pub mod xtool_v2_runtime;
 #[cfg(test)]
 mod xtool_v2_tests;

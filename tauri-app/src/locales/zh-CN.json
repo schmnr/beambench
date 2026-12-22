@@ -3314,7 +3314,10 @@
         "save_rd": "保存 .rd",
         "save_trocen_ud5": "保存 .ud5（实验性）",
         "save_topwisdom_out": "保存 .out（实验性）",
-        "save_hpgl_plt": "保存 .plt（实验性）"
+        "save_hpgl_plt": "保存 .plt（实验性）",
+        "xtool_v2_camera_lid": "机盖相机",
+        "xtool_v2_camera_head": "激光头相机",
+        "xtool_v2_thickness_prompt": "开始前请设置材料厚度或执行测距。"
       },
       "panel": {
         "positioning": "定位",

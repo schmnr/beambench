@@ -3314,7 +3314,10 @@
         "save_rd": ".rd opslaan",
         "save_trocen_ud5": ".ud5 opslaan (Experimenteel)",
         "save_topwisdom_out": ".out opslaan (Experimenteel)",
-        "save_hpgl_plt": ".plt opslaan (Experimenteel)"
+        "save_hpgl_plt": ".plt opslaan (Experimenteel)",
+        "xtool_v2_camera_lid": "Dekselcamera",
+        "xtool_v2_camera_head": "Kopcamera",
+        "xtool_v2_thickness_prompt": "Stel de materiaaldikte in of voer een meting uit vóór het starten."
       },
       "panel": {
         "positioning": "Positionering",

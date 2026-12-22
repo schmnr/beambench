@@ -3314,7 +3314,10 @@
         "save_rd": ".rd speichern",
         "save_trocen_ud5": ".ud5 speichern (Experimentell)",
         "save_topwisdom_out": ".out speichern (Experimentell)",
-        "save_hpgl_plt": ".plt speichern (Experimentell)"
+        "save_hpgl_plt": ".plt speichern (Experimentell)",
+        "xtool_v2_camera_lid": "Deckelkamera",
+        "xtool_v2_camera_head": "Kopfkamera",
+        "xtool_v2_thickness_prompt": "Materialstärke eingeben oder vor dem Start messen."
       },
       "panel": {
         "positioning": "Positionierung",

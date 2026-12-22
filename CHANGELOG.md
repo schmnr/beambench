@@ -25,6 +25,17 @@
   and TopWisdom profiles, exposed the Ruida lift table axis and feed controls in
   Device Settings, and hid GRBL-only Output policy and manual laser fire
   settings on Ruida profiles.
+- Wired per-layer laser source, frequency (kHz), and MOPA pulse width (ns)
+  settings into the xTool V2 galvo (`.xf`) compiler, populated default laser
+  sources on the xTool F1, F1 Ultra, F2 Ultra, and F2 Ultra UV presets, and
+  added xTool X1 Lid/Head camera capture controls plus a P3/X1 thickness
+  measurement prompt in the Laser panel (xTool V2 remains Experimental).
+- Straightened xTool V2 P2/P2S overview and F-series/F2 Ultra field camera
+  snapshots using the machine's factory calibration grid (`global_calib.json`)
+  with fail-soft fallback to the raw photo, added a 180° flip for F1/F1 Ultra
+  field photos, disabled and fail-closed refused framing on xTool P2 and P2S,
+  and defaulted xTool F2 Ultra autofocus material-thickness measurement to the
+  7.62 mm bare-bed lift reference.
 - Promoted established controller adapters and documentation-backed presets
   from Experimental to Beta: FluidNC (Serial and TCP), grblHAL (Serial and
   TCP), GRBL Network (TCP), Generic GRBL-compatible, LaserPecker (Serial, TCP,

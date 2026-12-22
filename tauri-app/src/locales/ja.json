@@ -3314,7 +3314,10 @@
         "save_rd": ".rd を保存",
         "save_trocen_ud5": ".ud5 を保存（試験的）",
         "save_topwisdom_out": ".out を保存（試験的）",
-        "save_hpgl_plt": ".plt を保存（試験的）"
+        "save_hpgl_plt": ".plt を保存（試験的）",
+        "xtool_v2_camera_lid": "蓋カメラ",
+        "xtool_v2_camera_head": "ヘッドカメラ",
+        "xtool_v2_thickness_prompt": "開始前に材料の厚さを設定するか、測定を実行してください。"
       },
       "panel": {
         "positioning": "位置決め",

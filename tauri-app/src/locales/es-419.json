@@ -3314,7 +3314,10 @@
         "save_rd": "Guardar .rd",
         "save_trocen_ud5": "Guardar .ud5 (Experimental)",
         "save_topwisdom_out": "Guardar .out (Experimental)",
-        "save_hpgl_plt": "Guardar .plt (Experimental)"
+        "save_hpgl_plt": "Guardar .plt (Experimental)",
+        "xtool_v2_camera_lid": "Cámara de la tapa",
+        "xtool_v2_camera_head": "Cámara del cabezal",
+        "xtool_v2_thickness_prompt": "Define el grosor del material o ejecuta Medir antes de iniciar."
       },
       "panel": {
         "positioning": "Posicionamiento",

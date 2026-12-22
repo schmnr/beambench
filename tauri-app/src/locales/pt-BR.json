@@ -3314,7 +3314,10 @@
         "save_rd": "Salvar .rd",
         "save_trocen_ud5": "Salvar .ud5 (Experimental)",
         "save_topwisdom_out": "Salvar .out (Experimental)",
-        "save_hpgl_plt": "Salvar .plt (Experimental)"
+        "save_hpgl_plt": "Salvar .plt (Experimental)",
+        "xtool_v2_camera_lid": "Câmera da tampa",
+        "xtool_v2_camera_head": "Câmera da cabeça",
+        "xtool_v2_thickness_prompt": "Defina a espessura do material ou execute a medição antes de iniciar."
       },
       "panel": {
         "positioning": "Posicionamento",

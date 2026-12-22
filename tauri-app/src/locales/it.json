@@ -3314,7 +3314,10 @@
         "save_rd": "Salva .rd",
         "save_trocen_ud5": "Salva .ud5 (Sperimentale)",
         "save_topwisdom_out": "Salva .out (Sperimentale)",
-        "save_hpgl_plt": "Salva .plt (Sperimentale)"
+        "save_hpgl_plt": "Salva .plt (Sperimentale)",
+        "xtool_v2_camera_lid": "Fotocamera coperchio",
+        "xtool_v2_camera_head": "Fotocamera testa",
+        "xtool_v2_thickness_prompt": "Imposta lo spessore del materiale o esegui la misura prima di avviare."
       },
       "panel": {
         "positioning": "Posizionamento",

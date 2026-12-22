@@ -3560,7 +3560,10 @@
         "save_rd": "Save .rd",
         "save_trocen_ud5": "Save .ud5 (Experimental)",
         "save_topwisdom_out": "Save .out (Experimental)",
-        "save_hpgl_plt": "Save .plt (Experimental)"
+        "save_hpgl_plt": "Save .plt (Experimental)",
+        "xtool_v2_camera_lid": "Lid camera",
+        "xtool_v2_camera_head": "Head camera",
+        "xtool_v2_thickness_prompt": "Set material thickness or run Measure before starting."
       },
       "panel": {
         "positioning": "Positioning",

@@ -2894,6 +2894,12 @@ fn save_xtool_v2_profile_metadata(
             profile.xtool_v2_model = Some(key);
             changed = true;
         }
+        if profile.galvo.is_none()
+            && let Some(galvo) = crate::xtool_v2_runtime::default_v2_galvo_profile(model)
+        {
+            profile.galvo = Some(galvo);
+            changed = true;
+        }
     }
     if let Some(creds) = credentials {
         let stored = to_stored_credentials(creds);

@@ -41,6 +41,7 @@ export function machineCapabilities(
   const bsl = driver === 'bsl' || firmware === 'bsl';
   const jcz = ['jcz', 'jcz_galvo', 'jcz_lmc', 'ezcad2', 'ezcad2_lite'].includes(driver ?? '') ||
     ['jcz', 'jcz_galvo', 'jcz_lmc', 'ezcad2', 'ezcad2_lite'].includes(firmware ?? '');
+  const xtoolV2 = driver === 'xtool_v2' || firmware === 'xtool_v2';
   const galvo = bsl || jcz || !!profile?.galvo;
   const galvoRotary = bsl || jcz;
   const grbl = !galvo && (driver == null ||
@@ -53,7 +54,9 @@ export function machineCapabilities(
   };
   const lift = profile?.galvo?.g3_lift_half_mm_pulses;
   return {
-    driver, galvo, bsl, jcz, galvoRotary, grbl, source,
+    driver, galvo, bsl, jcz, xtoolV2, galvoRotary, grbl, source,
+    galvoTiming: !xtoolV2,
+    cylinderCorrection: !!profile?.galvo && !xtoolV2,
     // Only a lift that has been calibrated can be moved during a job.
     focusStep: bsl && !profile?.rotary_enabled && !!profile?.galvo && !profile.galvo.other_bsl_machine &&
       profile.galvo.g3_z_axis_index === 1 && Number.isInteger(lift) &&

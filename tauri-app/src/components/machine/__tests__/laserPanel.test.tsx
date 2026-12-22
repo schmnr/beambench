@@ -1839,3 +1839,43 @@ describe('Ruida and offline DSP panel workflow', () => {
     await waitFor(() => expect(exportOfflineMachineFile).toHaveBeenCalledWith(format));
   });
 });
+
+describe('xTool V2 controls in LaserPanel', () => {
+  it('shows Lid and Head camera buttons and a Measure thickness prompt on X1 when thickness is unset', () => {
+    setConnectedWithProject();
+    const captureXToolV2Camera = vi.fn().mockResolvedValue(undefined);
+    const x1Profile = makeMachineProfile({ firmware_type: 'xtool_v2', xtool_v2_model: 'x1' });
+    const project = useProjectStore.getState().project!;
+    useProjectStore.setState({ project: { ...project, material_height_mm: null } });
+    useMachineStore.setState({
+      profiles: [x1Profile],
+      activeProfileId: x1Profile.id,
+      runtimeControllerModel: 'xtool_v2',
+      captureXToolV2Camera,
+    });
+
+    render(<LaserPanel />);
+    expect(screen.getByTestId('xtool-v2-thickness-prompt')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('xtool-v2-camera-button'));
+    expect(captureXToolV2Camera).toHaveBeenCalledWith('x1_lid');
+    fireEvent.click(screen.getByTestId('xtool-v2-camera-head-button'));
+    expect(captureXToolV2Camera).toHaveBeenCalledWith('x1_head');
+  });
+
+  it('hides Frame controls on xTool V2 when can_frame is false (P2/P2S)', () => {
+    setConnectedWithProject();
+    const p2sProfile = makeMachineProfile({ firmware_type: 'xtool_v2', xtool_v2_model: 'p2s' });
+    useMachineStore.setState({
+      profiles: [p2sProfile],
+      activeProfileId: p2sProfile.id,
+      runtimeControllerModel: 'xtool_v2',
+      capabilities: {
+        ...grblCapabilities,
+        can_frame: false,
+      },
+    });
+
+    render(<LaserPanel />);
+    expect(screen.queryByTestId('frame-button')).toBeNull();
+  });
+});

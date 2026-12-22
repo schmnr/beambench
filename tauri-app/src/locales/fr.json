@@ -3314,7 +3314,10 @@
         "save_rd": "Enregistrer .rd",
         "save_trocen_ud5": "Enregistrer .ud5 (Expérimental)",
         "save_topwisdom_out": "Enregistrer .out (Expérimental)",
-        "save_hpgl_plt": "Enregistrer .plt (Expérimental)"
+        "save_hpgl_plt": "Enregistrer .plt (Expérimental)",
+        "xtool_v2_camera_lid": "Caméra du couvercle",
+        "xtool_v2_camera_head": "Caméra de la tête",
+        "xtool_v2_thickness_prompt": "Définissez l'épaisseur du matériau ou lancez une mesure avant de démarrer."
       },
       "panel": {
         "positioning": "Positionnement",

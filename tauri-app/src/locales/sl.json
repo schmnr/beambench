@@ -3314,7 +3314,10 @@
         "save_rd": "Shrani .rd",
         "save_trocen_ud5": "Shrani .ud5 (Poskusno)",
         "save_topwisdom_out": "Shrani .out (Poskusno)",
-        "save_hpgl_plt": "Shrani .plt (Poskusno)"
+        "save_hpgl_plt": "Shrani .plt (Poskusno)",
+        "xtool_v2_camera_lid": "Kamera pokrova",
+        "xtool_v2_camera_head": "Kamera glave",
+        "xtool_v2_thickness_prompt": "Pred začetkom nastavite debelino materiala ali izvedite meritev."
       },
       "panel": {
         "positioning": "Pozicioniranje",

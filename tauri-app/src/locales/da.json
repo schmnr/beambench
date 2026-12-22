@@ -3314,7 +3314,10 @@
         "save_rd": "Gem .rd",
         "save_trocen_ud5": "Gem .ud5 (Eksperimentel)",
         "save_topwisdom_out": "Gem .out (Eksperimentel)",
-        "save_hpgl_plt": "Gem .plt (Eksperimentel)"
+        "save_hpgl_plt": "Gem .plt (Eksperimentel)",
+        "xtool_v2_camera_lid": "Lågkamera",
+        "xtool_v2_camera_head": "Hovedkamera",
+        "xtool_v2_thickness_prompt": "Angiv materialetykkelse eller kør måling før start."
       },
       "panel": {
         "positioning": "Positionering",

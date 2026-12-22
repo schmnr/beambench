@@ -3314,7 +3314,10 @@
         "save_rd": "Tallenna .rd",
         "save_trocen_ud5": "Tallenna .ud5 (Kokeellinen)",
         "save_topwisdom_out": "Tallenna .out (Kokeellinen)",
-        "save_hpgl_plt": "Tallenna .plt (Kokeellinen)"
+        "save_hpgl_plt": "Tallenna .plt (Kokeellinen)",
+        "xtool_v2_camera_lid": "Kansikamera",
+        "xtool_v2_camera_head": "Pääkamera",
+        "xtool_v2_thickness_prompt": "Aseta materiaalin paksuus tai suorita mittaus ennen aloitusta."
       },
       "panel": {
         "positioning": "Paikannus",

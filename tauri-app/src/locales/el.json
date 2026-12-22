@@ -3314,7 +3314,10 @@
         "save_rd": "Αποθήκευση .rd",
         "save_trocen_ud5": "Αποθήκευση .ud5 (Πειραματικό)",
         "save_topwisdom_out": "Αποθήκευση .out (Πειραματικό)",
-        "save_hpgl_plt": "Αποθήκευση .plt (Πειραματικό)"
+        "save_hpgl_plt": "Αποθήκευση .plt (Πειραματικό)",
+        "xtool_v2_camera_lid": "Κάμερα καπακιού",
+        "xtool_v2_camera_head": "Κάμερα κεφαλής",
+        "xtool_v2_thickness_prompt": "Ορίστε το πάχος υλικού ή εκτελέστε μέτρηση πριν την έναρξη."
       },
       "panel": {
         "positioning": "Τοποθέτηση",

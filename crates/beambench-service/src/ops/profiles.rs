@@ -4676,9 +4676,24 @@ fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePres
     profile.preferred_default_origin = preset.preferred_default_origin;
     if preset.firmware_type == "xtool_v2" {
         let model_key = preset.id.strip_prefix("xtool_v2_").map(str::to_string);
-        if profile.xtool_v2_model != model_key {
-            profile.xtool_v2_model = model_key;
+        let model_changed = profile.xtool_v2_model != model_key;
+        if model_changed {
+            profile.xtool_v2_model = model_key.clone();
             profile.xtool_v2_focus_v_mm = None;
+        }
+        let default_galvo = model_key
+            .as_deref()
+            .and_then(crate::xtool_v2_runtime::parse_v2_model)
+            .and_then(crate::xtool_v2_runtime::default_v2_galvo_profile);
+        match default_galvo {
+            Some(galvo) => {
+                if model_changed || profile.galvo.is_none() {
+                    profile.galvo = Some(galvo);
+                }
+            }
+            None => {
+                profile.galvo = None;
+            }
         }
     } else {
         profile.xtool_v2_model = None;

@@ -3314,7 +3314,10 @@
         "save_rd": "Spara .rd",
         "save_trocen_ud5": "Spara .ud5 (Experimentell)",
         "save_topwisdom_out": "Spara .out (Experimentell)",
-        "save_hpgl_plt": "Spara .plt (Experimentell)"
+        "save_hpgl_plt": "Spara .plt (Experimentell)",
+        "xtool_v2_camera_lid": "Lockkamera",
+        "xtool_v2_camera_head": "Huvudkamera",
+        "xtool_v2_thickness_prompt": "Ange materialtjocklek eller kör mätning innan du startar."
       },
       "panel": {
         "positioning": "Positionering",

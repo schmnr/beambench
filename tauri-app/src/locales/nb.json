@@ -3314,7 +3314,10 @@
         "save_rd": "Lagre .rd",
         "save_trocen_ud5": "Lagre .ud5 (Eksperimentell)",
         "save_topwisdom_out": "Lagre .out (Eksperimentell)",
-        "save_hpgl_plt": "Lagre .plt (Eksperimentell)"
+        "save_hpgl_plt": "Lagre .plt (Eksperimentell)",
+        "xtool_v2_camera_lid": "Lokkamera",
+        "xtool_v2_camera_head": "Hodekamera",
+        "xtool_v2_thickness_prompt": "Angi materialtykkelse eller kjør måling før start."
       },
       "panel": {
         "positioning": "Posisjonering",

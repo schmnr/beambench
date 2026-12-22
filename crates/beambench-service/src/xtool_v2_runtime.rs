@@ -13,6 +13,7 @@ use beambench_common::machine::{
     ControllerEvidenceState, ControllerFamily, ControllerModel, ControllerProductTier,
     DeviceCapabilities, JobProgress, JobState, MachineRunState, MachineStatus, SessionState,
 };
+use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
 use beambench_core::{Layer, MachineProfile, XToolV2StoredCredentials};
 use beambench_planner::{ExecutionPlan, PlanSegment};
 use beambench_xtool::v2::{
@@ -21,8 +22,8 @@ use beambench_xtool::v2::{
     V2ProcessAction, V2UploadTarget, V2WorkMode, X1_BED_BELOW_FOCUS, generate_task_id,
 };
 use beambench_xtool::{
-    X1Focus, XToolV2CompileConfig, XToolV2CompiledJob, XToolV2JobFormat, XToolV2LayerSettings,
-    XToolV2Model, compile_v2_frame, compile_v2_job, v2_x1_zip,
+    X1Focus, XToolV2CompileConfig, XToolV2CompiledJob, XToolV2JobFormat, XToolV2LaserSource,
+    XToolV2LayerSettings, XToolV2Model, compile_v2_frame, compile_v2_job, v2_x1_zip,
 };
 
 /// Default TLS-WebSocket port for xTool V2 controllers.
@@ -150,6 +151,129 @@ pub fn to_stored_credentials(creds: &V2PairedCredentials) -> XToolV2StoredCreden
     }
 }
 
+/// Standard MOPA pulse widths (ns) offered on xTool F2 Ultra (`200` ns default first).
+const XTOOL_V2_F2_ULTRA_MOPA_PULSE_WIDTHS_NS: &[u32] = &[
+    200, 1, 2, 4, 6, 9, 13, 20, 30, 45, 55, 60, 80, 100, 150, 250, 300, 350, 500,
+];
+
+/// Build the default [`GalvoProfileSettings`] for an xTool V2 galvo model, or `None` for gantry
+/// models (`P2`, `P2S`, `P3`, `X1`).
+///
+/// The first source in `sources` matches [`XToolV2LayerSettings::default_for_model`] so layers
+/// without an explicit `source_id` select the model's expected default source.
+pub fn default_v2_galvo_profile(model: XToolV2Model) -> Option<GalvoProfileSettings> {
+    if !model.is_galvo() {
+        return None;
+    }
+    let (field_width_mm, field_height_mm) = model.default_bed_mm();
+    let diode_source = GalvoSource {
+        id: "diode".to_string(),
+        name: "Blue diode".to_string(),
+        kind: GalvoSourceKind::Diode,
+        max_power_percent: 100.0,
+        frequency_khz_min: 1.0,
+        frequency_khz_max: 200.0,
+        default_frequency_khz: 40.0,
+        pulse_widths_ns: Vec::new(),
+        ..GalvoSource::default()
+    };
+    let sources = match model {
+        XToolV2Model::F1 => vec![
+            diode_source,
+            GalvoSource {
+                id: "ir".to_string(),
+                name: "Infrared (1064 nm)".to_string(),
+                kind: GalvoSourceKind::Fiber,
+                max_power_percent: 100.0,
+                frequency_khz_min: 1.0,
+                frequency_khz_max: 200.0,
+                default_frequency_khz: 40.0,
+                pulse_widths_ns: Vec::new(),
+                ..GalvoSource::default()
+            },
+        ],
+        XToolV2Model::F1Ultra => vec![
+            GalvoSource {
+                id: "fiber".to_string(),
+                name: "Fiber (1064 nm)".to_string(),
+                kind: GalvoSourceKind::Fiber,
+                max_power_percent: 100.0,
+                frequency_khz_min: 1.0,
+                frequency_khz_max: 200.0,
+                default_frequency_khz: 65.0,
+                pulse_widths_ns: Vec::new(),
+                ..GalvoSource::default()
+            },
+            diode_source,
+        ],
+        XToolV2Model::F2Ultra => vec![
+            GalvoSource {
+                id: "fiber".to_string(),
+                name: "MOPA fiber (red)".to_string(),
+                kind: GalvoSourceKind::Fiber,
+                max_power_percent: 100.0,
+                frequency_khz_min: 1.0,
+                frequency_khz_max: 4000.0,
+                default_frequency_khz: 65.0,
+                pulse_widths_ns: XTOOL_V2_F2_ULTRA_MOPA_PULSE_WIDTHS_NS.to_vec(),
+                ..GalvoSource::default()
+            },
+            diode_source,
+        ],
+        XToolV2Model::F2UltraUv => vec![GalvoSource {
+            id: "uv".to_string(),
+            name: "UV".to_string(),
+            kind: GalvoSourceKind::Uv,
+            max_power_percent: 100.0,
+            frequency_khz_min: 1.0,
+            frequency_khz_max: 300.0,
+            default_frequency_khz: 40.0,
+            pulse_widths_ns: Vec::new(),
+            ..GalvoSource::default()
+        }],
+        XToolV2Model::P2 | XToolV2Model::P2S | XToolV2Model::P3 | XToolV2Model::X1 => return None,
+    };
+    Some(GalvoProfileSettings {
+        field_width_mm,
+        field_height_mm,
+        sources,
+        ..GalvoProfileSettings::default()
+    })
+}
+
+fn resolve_v2_galvo_source_id<'a>(
+    source_id: Option<&str>,
+    profile_galvo: Option<&'a GalvoProfileSettings>,
+    model: XToolV2Model,
+) -> (XToolV2LaserSource, Option<&'a GalvoSource>) {
+    let profile_source = profile_galvo.and_then(|galvo| match source_id {
+        Some(id) => galvo.source(id).map(|(_, src)| src),
+        None => galvo.sources.first(),
+    });
+    if model.is_uv() {
+        return (XToolV2LaserSource::Uv, profile_source);
+    }
+    if let Some(src) = profile_source {
+        let mapped = match src.kind {
+            GalvoSourceKind::Diode => XToolV2LaserSource::Diode,
+            GalvoSourceKind::Uv => XToolV2LaserSource::Uv,
+            GalvoSourceKind::Fiber => XToolV2LaserSource::Mopa,
+            GalvoSourceKind::Co2 => XToolV2LayerSettings::default_for_model(model).laser_source,
+        };
+        return (mapped, Some(src));
+    }
+    let fallback = source_id
+        .map(|raw| raw.trim().to_ascii_lowercase())
+        .and_then(|id| match id.as_str() {
+            "diode" | "blue" | "blue_diode" => Some(XToolV2LaserSource::Diode),
+            "uv" => Some(XToolV2LaserSource::Uv),
+            "fiber" | "mopa" | "ir" | "red" | "infrared" => Some(XToolV2LaserSource::Mopa),
+            _ => None,
+        })
+        .unwrap_or_else(|| XToolV2LayerSettings::default_for_model(model).laser_source);
+    (fallback, None)
+}
+
 /// Build an [`XToolV2CompileConfig`] from the active profile, resolved model, and optional layers.
 pub fn build_v2_compile_config(
     profile: &MachineProfile,
@@ -175,7 +299,43 @@ pub fn build_v2_compile_config(
         for layer in layers {
             for entry in &layer.entries {
                 let mut settings = XToolV2LayerSettings::default_for_model(model);
-                if !model.is_galvo() {
+                if model.is_galvo() {
+                    let entry_galvo = entry.galvo.as_ref();
+                    let (laser_source, profile_source) = resolve_v2_galvo_source_id(
+                        entry_galvo.and_then(|g| g.source_id.as_deref()),
+                        profile.galvo.as_ref(),
+                        model,
+                    );
+                    settings.laser_source = laser_source;
+                    if let Some(khz) = entry_galvo
+                        .and_then(|g| g.frequency_khz)
+                        .filter(|v| v.is_finite() && *v > 0.0)
+                    {
+                        settings.frequency_khz = khz;
+                    } else if let Some(src) = profile_source
+                        && src.default_frequency_khz.is_finite()
+                        && src.default_frequency_khz > 0.0
+                    {
+                        settings.frequency_khz = src.default_frequency_khz;
+                    }
+                    if laser_source == XToolV2LaserSource::Mopa {
+                        if let Some(ns) = entry_galvo
+                            .and_then(|g| g.pulse_width_ns)
+                            .filter(|&v| v > 0)
+                        {
+                            settings.pulse_width_ns = f64::from(ns);
+                        } else if let Some(&default_ns) = profile_source
+                            .and_then(|src| src.pulse_widths_ns.first())
+                            .filter(|&&v| v > 0)
+                        {
+                            settings.pulse_width_ns = f64::from(default_ns);
+                        }
+                    }
+                    // Beam Bench's planner already expands per-entry passes and layer global_passes
+                    // into ExecutionPlan segments. Keep `.xf` description.json `repeat = 1` (matching
+                    // xTool Studio captures) so passes and duration estimates are never double-counted.
+                    settings.repeat = 1;
+                } else {
                     settings.air_assist = entry.air_assist;
                     settings.air_level_percent = if entry.air_assist { 100.0 } else { 0.0 };
                 }

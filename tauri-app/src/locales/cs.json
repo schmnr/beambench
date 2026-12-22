@@ -3314,7 +3314,10 @@
         "save_rd": "Uložit .rd",
         "save_trocen_ud5": "Uložit .ud5 (Experimentální)",
         "save_topwisdom_out": "Uložit .out (Experimentální)",
-        "save_hpgl_plt": "Uložit .plt (Experimentální)"
+        "save_hpgl_plt": "Uložit .plt (Experimentální)",
+        "xtool_v2_camera_lid": "Kamera víka",
+        "xtool_v2_camera_head": "Kamera hlavy",
+        "xtool_v2_thickness_prompt": "Před spuštěním zadejte tloušťku materiálu nebo spusťte měření."
       },
       "panel": {
         "positioning": "Polohování",

@@ -3314,7 +3314,10 @@
         "save_rd": ".rd Kaydet",
         "save_trocen_ud5": ".ud5 Kaydet (Deneysel)",
         "save_topwisdom_out": ".out Kaydet (Deneysel)",
-        "save_hpgl_plt": ".plt Kaydet (Deneysel)"
+        "save_hpgl_plt": ".plt Kaydet (Deneysel)",
+        "xtool_v2_camera_lid": "Kapak kamerası",
+        "xtool_v2_camera_head": "Kafa kamerası",
+        "xtool_v2_thickness_prompt": "Başlamadan önce malzeme kalınlığını ayarlayın veya ölçüm yapın."
       },
       "panel": {
         "positioning": "Konumlandırma",

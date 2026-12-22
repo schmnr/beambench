@@ -3314,7 +3314,10 @@
         "save_rd": ".rd mentése",
         "save_trocen_ud5": ".ud5 mentése (Kísérleti)",
         "save_topwisdom_out": ".out mentése (Kísérleti)",
-        "save_hpgl_plt": ".plt mentése (Kísérleti)"
+        "save_hpgl_plt": ".plt mentése (Kísérleti)",
+        "xtool_v2_camera_lid": "Fedélkamera",
+        "xtool_v2_camera_head": "Fejkamera",
+        "xtool_v2_thickness_prompt": "Indítás előtt adja meg az anyagvastagságot vagy futtasson mérést."
       },
       "panel": {
         "positioning": "Elhelyezés",

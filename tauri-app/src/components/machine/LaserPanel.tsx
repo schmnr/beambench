@@ -75,6 +75,7 @@ import { JobProgressBar } from './JobProgressBar';
 import { OverrideControls } from './OverrideControls';
 import { PreflightDialog } from './PreflightDialog';
 import { DeviceSettingsDialog } from '../dialogs/DeviceSettingsDialog';
+import type { ControllerModel } from '../../types/machine';
 import type {
   StartFromMode,
   AnchorPoint,
@@ -100,6 +101,9 @@ type FrameMode = 'rectangular' | 'rubber_band' | 'contour';
 const FRAME_MODE_RECTANGULAR: FrameMode = 'rectangular';
 const FRAME_MODE_RUBBER_BAND: FrameMode = 'rubber_band';
 const FRAME_MODE_CONTOUR: FrameMode = 'contour';
+const XTOOL_V2_CAMERA_X1_LID = 'x1_lid';
+const XTOOL_V2_CAMERA_X1_HEAD = 'x1_head';
+const XTOOL_V2_MODEL: ControllerModel = 'xtool_v2';
 
 /** Align both placement selects, allowing room for the profile settings button. */
 const PLACEMENT_SELECT_CLASS = 'min-w-0 max-w-[180px] flex-1 overflow-hidden';
@@ -351,6 +355,16 @@ function LocalLaserPanel() {
   const isRuida = activeDriver === 'ruida';
   const laserOffFrameOnly = driverLaserOffFrameOnly || isRuida;
   const machineFileExport = machineFileExportTarget(activeProfile, runtimeControllerModel);
+  const xtoolV2Model = (activeProfile?.xtool_v2_model ?? '').toLowerCase();
+  const xtoolV2IsX1 = xtoolV2Model === 'x1';
+  const xtoolV2NeedsThicknessPrompt =
+    (xtoolV2Model === 'p3' || xtoolV2IsX1) &&
+    project != null &&
+    project.material_height_mm == null;
+  const showCylinderCorrection =
+    machineCapabilities(activeProfile, xtoolV2Session ? XTOOL_V2_MODEL : undefined).cylinderCorrection &&
+    project != null &&
+    !activeProfile?.rotary_enabled;
   // Rotary jobs always start where the head is. The project keeps its own
   // choice for when rotary is switched off.
   const rotaryLocksStartFrom = rotaryUsesCurrentPosition(activeProfile);
@@ -412,7 +426,8 @@ function LocalLaserPanel() {
     !isJobActive &&
     positioningReady;
   const canConfigureFrame = capabilities?.can_frame === true && canUseMotionControls;
-  const showFrameControls = isConnected && !isJobActive && (!bslSession || capabilities?.can_frame === true);
+  const showFrameControls =
+    isConnected && !isJobActive && ((!bslSession && !xtoolV2Session) || capabilities?.can_frame === true);
   const canFrame = canConfigureFrame && positioningReady && !loading;
   const canPause = jobProgress?.state === 'running';
   const showResume = pauseAvailable && jobProgress?.state === 'paused';
@@ -852,29 +867,61 @@ function LocalLaserPanel() {
 
         {/* xTool V2 distance measurement and built-in camera snapshot actions. */}
         {xtoolV2Session && isConnected && (
-          <div className="flex flex-wrap gap-1.5" data-testid="xtool-v2-controls">
-            <Button
-              data-testid="xtool-v2-measure-button"
-              fill
-              disabled={isJobActive || startInFlight || loading}
-              onClick={() => void xtoolV2Measure()}
-            >
-              {t('panels.machine.laser.xtool_v2_measure')}
-            </Button>
-            <Button
-              data-testid="xtool-v2-camera-button"
-              fill
-              disabled={isJobActive || startInFlight || loading}
-              onClick={() => void captureXToolV2Camera()}
-            >
-              {t('panels.machine.laser.xtool_v2_camera')}
-            </Button>
+          <div className="flex flex-col gap-1.5" data-testid="xtool-v2-controls">
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                data-testid="xtool-v2-measure-button"
+                fill
+                disabled={isJobActive || startInFlight || loading}
+                onClick={() => void xtoolV2Measure()}
+              >
+                {t('panels.machine.laser.xtool_v2_measure')}
+              </Button>
+              {xtoolV2IsX1 ? (
+                <>
+                  <Button
+                    data-testid="xtool-v2-camera-button"
+                    fill
+                    disabled={isJobActive || startInFlight || loading}
+                    onClick={() => void captureXToolV2Camera(XTOOL_V2_CAMERA_X1_LID)}
+                  >
+                    {t('panels.machine.laser.xtool_v2_camera_lid')}
+                  </Button>
+                  <Button
+                    data-testid="xtool-v2-camera-head-button"
+                    fill
+                    disabled={isJobActive || startInFlight || loading}
+                    onClick={() => void captureXToolV2Camera(XTOOL_V2_CAMERA_X1_HEAD)}
+                  >
+                    {t('panels.machine.laser.xtool_v2_camera_head')}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  data-testid="xtool-v2-camera-button"
+                  fill
+                  disabled={isJobActive || startInFlight || loading}
+                  onClick={() => void captureXToolV2Camera()}
+                >
+                  {t('panels.machine.laser.xtool_v2_camera')}
+                </Button>
+              )}
+            </div>
+            {xtoolV2NeedsThicknessPrompt && (
+              <p
+                role="status"
+                data-testid="xtool-v2-thickness-prompt"
+                className="m-0 text-hint text-bb-warning-fg"
+              >
+                {t('panels.machine.laser.xtool_v2_thickness_prompt')}
+              </p>
+            )}
           </div>
         )}
 
-        {/* Marking on a round object that stays still: any galvo laser, no rotary. */}
-        {activeProfile?.galvo && project && !activeProfile.rotary_enabled && (
-          <CylinderCorrectionCard project={project} profile={activeProfile} displayUnit={displayUnit}
+        {/* Marking on a round object that stays still: supported galvo lasers, no rotary. */}
+        {showCylinderCorrection && (
+          <CylinderCorrectionCard project={project!} profile={activeProfile!} displayUnit={displayUnit}
             disabled={isJobActive || startInFlight} />
         )}
 

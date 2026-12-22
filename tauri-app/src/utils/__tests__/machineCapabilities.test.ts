@@ -95,6 +95,50 @@ describe('machine capabilities', () => {
     expect(machineCapabilities(galvo).pauseResume).toBe(false);
     expect(machineCapabilities(makeMachineProfile(), 'grbl', { ...runtime, can_pause_resume: false }).pauseResume).toBe(false);
   });
+
+  it('recognizes xTool V2 galvo profiles without exposing BSL/JCZ-only timing or cylinder controls', () => {
+    const f2Ultra = makeMachineProfile({
+      firmware_type: 'xtool_v2',
+      xtool_v2_model: 'f2_ultra',
+      galvo: {
+        ...galvo.galvo!,
+        sources: [
+          {
+            id: 'fiber',
+            name: 'MOPA fiber (red)',
+            kind: 'fiber',
+            max_power_percent: 100,
+            frequency_khz_min: 1,
+            frequency_khz_max: 4000,
+            default_frequency_khz: 65,
+            pulse_widths_ns: [200, 100, 50],
+          },
+          {
+            id: 'diode',
+            name: 'Blue diode',
+            kind: 'diode',
+            max_power_percent: 100,
+            frequency_khz_min: 1,
+            frequency_khz_max: 200,
+            default_frequency_khz: 40,
+            pulse_widths_ns: [],
+          },
+        ],
+      },
+    });
+    const caps = machineCapabilities(f2Ultra, 'xtool_v2');
+    expect(caps).toMatchObject({
+      galvo: true,
+      xtoolV2: true,
+      bsl: false,
+      jcz: false,
+      galvoTiming: false,
+      cylinderCorrection: false,
+      rotary: false,
+    });
+    expect(caps.acceptsRecipe({ source_id: 'fiber', frequency_khz: 80, pulse_width_ns: 100 })).toBe(true);
+    expect(caps.acceptsRecipe({ source_id: 'diode', frequency_khz: 40 })).toBe(true);
+  });
 });
 
 it.each([

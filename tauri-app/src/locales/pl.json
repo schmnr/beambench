@@ -3314,7 +3314,10 @@
         "save_rd": "Zapisz .rd",
         "save_trocen_ud5": "Zapisz .ud5 (Eksperymentalne)",
         "save_topwisdom_out": "Zapisz .out (Eksperymentalne)",
-        "save_hpgl_plt": "Zapisz .plt (Eksperymentalne)"
+        "save_hpgl_plt": "Zapisz .plt (Eksperymentalne)",
+        "xtool_v2_camera_lid": "Kamera pokrywy",
+        "xtool_v2_camera_head": "Kamera głowicy",
+        "xtool_v2_thickness_prompt": "Przed rozpoczęciem ustaw grubość materiału lub uruchom pomiar."
       },
       "panel": {
         "positioning": "Pozycjonowanie",
