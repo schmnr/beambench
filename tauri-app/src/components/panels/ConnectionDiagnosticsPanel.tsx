@@ -18,6 +18,7 @@ import { FirstUsePanel } from '../machine/FirstUsePanel';
 import { BslDeveloperTools } from '../machine/BslBoardPanel';
 import { Section } from '../shared/Panel';
 import { Button } from '../shared/Button';
+import { TextInput } from '../shared/TextInput';
 import { Tooltip } from '../shared/Tooltip';
 import { DialogNotice, DIALOG_TONE } from '../shared/DialogPrimitives';
 
@@ -220,53 +221,45 @@ function ProtocolCaptureSection({ detectedPorts }: { detectedPorts: string[] }) 
 
         {modeChoice === 'serial' ? (
           <div className="grid grid-cols-2 gap-1.5">
-            <label className="flex flex-col gap-0.5">
-              <span className="text-bb-text-muted">{t('panels.diagnostics.capture.serial_port_label')}</span>
-              <input
-                type="text"
-                value={effectiveSerialPort}
-                disabled={isActive}
-                onChange={(e) => setSerialPort(e.target.value)}
-                placeholder={detectedPorts[0] ?? DEFAULT_SERIAL_PLACEHOLDER}
-                className="h-bb-control rounded-bb-control border border-bb-control-border bg-bb-surface px-2 font-mono text-hint text-bb-text"
-              />
-            </label>
-            <label className="flex flex-col gap-0.5">
-              <span className="text-bb-text-muted">{t('panels.diagnostics.capture.baud_label')}</span>
-              <input
-                type="number"
-                value={baudRate}
-                disabled={isActive}
-                onChange={(e) => setBaudRate(e.target.value)}
-                className="h-bb-control rounded-bb-control border border-bb-control-border bg-bb-surface px-2 font-mono text-hint text-bb-text"
-              />
-            </label>
+            <TextInput
+              stacked
+              label={t('panels.diagnostics.capture.serial_port_label')}
+              value={effectiveSerialPort}
+              disabled={isActive}
+              onChange={setSerialPort}
+              placeholder={detectedPorts[0] ?? DEFAULT_SERIAL_PLACEHOLDER}
+              autoComplete="off"
+            />
+            <TextInput
+              stacked
+              label={t('panels.diagnostics.capture.baud_label')}
+              value={baudRate}
+              disabled={isActive}
+              onChange={setBaudRate}
+              autoComplete="off"
+            />
           </div>
         ) : (
-          <label className="flex flex-col gap-0.5">
-            <span className="text-bb-text-muted">{t('panels.diagnostics.capture.target_label')}</span>
-            <input
-              type="text"
-              value={target}
-              disabled={isActive}
-              onChange={(e) => setTarget(e.target.value)}
-              placeholder="192.168.1.50:8080"
-              className="h-bb-control rounded-bb-control border border-bb-control-border bg-bb-surface px-2 font-mono text-hint text-bb-text"
-            />
-          </label>
+          <TextInput
+            stacked
+            label={t('panels.diagnostics.capture.target_label')}
+            value={target}
+            disabled={isActive}
+            onChange={setTarget}
+            placeholder="192.168.1.50:8080"
+            autoComplete="off"
+          />
         )}
 
-        <label className="flex flex-col gap-0.5">
-          <span className="text-bb-text-muted">{t('panels.diagnostics.capture.listen_port_label')}</span>
-          <input
-            type="number"
-            value={listenPort}
-            disabled={isActive}
-            onChange={(e) => setListenPort(e.target.value)}
-            placeholder={t('panels.diagnostics.capture.listen_port_placeholder')}
-            className="h-bb-control rounded-bb-control border border-bb-control-border bg-bb-surface px-2 font-mono text-hint text-bb-text"
-          />
-        </label>
+        <TextInput
+          stacked
+          label={t('panels.diagnostics.capture.listen_port_label')}
+          value={listenPort}
+          disabled={isActive}
+          onChange={setListenPort}
+          placeholder={t('panels.diagnostics.capture.listen_port_placeholder')}
+          autoComplete="off"
+        />
 
         {isActive && status && (
           <div className="space-y-1 rounded-bb-control border border-bb-border bg-bb-surface px-2 py-1.5 font-mono">

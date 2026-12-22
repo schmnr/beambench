@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Extend the Minisign-signed laser catalog format with schema-validated
+  declarative machine profiles (with an allowlisted G-code safety validator
+  that refuses `$` EEPROM writes and firing power overrides, honest evidence
+  levels, and seamless merging into the machine preset picker), add
+  `beambench laser-catalog validate-profile` for local validation, and publish
+  `docs/for-laser-manufacturers.md` for OEM submissions.
+- Add an opt-in, zero-privilege, auto-redacting protocol capture utility
+  (`beambench capture tcp|udp|serial|redact` and a collapsible Protocol Capture
+  section in Connection Diagnostics) that records loopback TCP, UDP, or serial
+  traffic and saves a local redacted ZIP bundle with tokens, passwords, Wi-Fi
+  details, serial numbers, emails, and user paths scrubbed before saving.
+- Upgrade the account-free **Share machine test results** dialog with an
+  interactive five-step **Hardware Verification Checklist** (Connect &
+  Identity, Zero-Power Jog & Frame, Low-Power Test Mark, Pause & Resume, and
+  Hardware Stop / Cancel) and add a **Community-Verified Machines** table to
+  `docs/controller-compatibility.md`.
 - Add experimental xTool V2 controller support (TLS WebSocket port 28900) and
   eight built-in presets covering the F1, F1 Ultra, F2 Ultra (MOPA + Diode),
   F2 Ultra UV, P2, P2S, P3, and X1 — including physical button-press pairing
