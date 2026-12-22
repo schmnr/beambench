@@ -29,6 +29,7 @@ pub const ZMTP_FLAG_COMMAND: u8 = 0x04;
 pub enum Val {
     Str(String),
     I32(i32),
+    I64(i64),
     F64(f64),
     Obj(Vec<(String, Val)>),
 }
@@ -50,6 +51,7 @@ fn put_fields(out: &mut Vec<u8>, fields: &[(String, Val)]) {
                 encoded.extend_from_slice(text.as_bytes());
             }
             Val::I32(n) => encoded.extend_from_slice(&n.to_le_bytes()),
+            Val::I64(n) => encoded.extend_from_slice(&n.to_le_bytes()),
             Val::F64(n) => encoded.extend_from_slice(&n.to_le_bytes()),
             Val::Obj(nested) => put_fields(&mut encoded, nested),
         }

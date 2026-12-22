@@ -1,0 +1,106 @@
+=== BOUNDS ===
+x0=251.981293 y0=239.341110 x1=299.014008 y1=276.112121 w=47.032715 h=36.771011
+=== ZIP_MEMBERS ===
+al_info.json Deflated
+platform.png Deflated
+border.png Deflated
+preview_333x222.png Deflated
+work.gcode Deflated
+border.gcode Deflated
+=== PNG_MANIFEST ===
+platform.png 1729x1318 ink=474 rgba_sha256=65d67b050c303a23e3a0cd6b91286adb8364443f274060cb79acdc20e2180fc2
+border.png 135x106 ink=474 rgba_sha256=1b3f95c1a3cf85f780e6cbef56d8a22cdcc8cbdbc0d45d204a2e4f7b48dac409
+preview_333x222.png 333x222 ink=944 rgba_sha256=f49b9ea226a31290724a3fc7ea401e45c0bf77a33240ced374e1b561b84a30db
+=== BORDER_GCODE ===
+G00 G17 G40 G21 G54 G90
+G91
+G1X47.033F9000
+G1Y36.771F9000
+G1X-47.033F9000
+G1Y-36.771F9000
+G90
+M2
+=== WORK_GCODE ===
+G00 G17 G40 G21 G54 G90
+G91
+M888S1
+M4L15
+M106S500
+M108S300
+M8S130
+G4P800
+M4S0
+G1X47.033S273F24000
+G1Y36.771
+G1X-47.033
+G1Y-36.771
+M4S0
+M888S0
+G90
+M5
+M400
+DISABLE_LID_DETECTION
+M9
+M107T30
+M109T30
+G0Z0
+G0X0Y0
+G28
+M2
+=== AL_INFO_JSON ===
+{
+  "header": {
+    "date": "2026-12-08",
+    "format": "tar",
+    "software_product": "PiLight",
+    "software_version": "test",
+    "time": "09:52:28",
+    "version": 3
+  },
+  "laser": {
+    "model": "X1-PW20-01",
+    "power": 20.0
+  },
+  "machine": {
+    "height": 465.0,
+    "model": "X1",
+    "width": 610.0
+  },
+  "material": {
+    "angle": 0,
+    "category": "",
+    "diameter": 0,
+    "name": "Unknown Material",
+    "thickness": 0
+  },
+  "work": {
+    "cross_laser_offset_with_start_x": 0,
+    "cross_laser_offset_with_start_y": 0,
+    "duration_time": 419,
+    "has_cutting": false,
+    "has_engraving": true,
+    "height": 36.771011000000016,
+    "left_overscan_distance": 0,
+    "legal_end_x": 562.967285,
+    "legal_end_y": 428.22898899999996,
+    "legal_start_x": 0,
+    "legal_start_y": 0,
+    "location_x": 299.014008,
+    "location_y": 276.112121,
+    "max_cutting_power": 0,
+    "max_cutting_speed": 0,
+    "max_engraving_power": 273.0,
+    "max_engraving_speed": 400.0,
+    "min_cutting_power": 0,
+    "min_cutting_speed": 0,
+    "min_engraving_power": 273.0,
+    "min_engraving_speed": 400.0,
+    "mode": 1,
+    "origin_type": 1,
+    "right_overscan_distance": 0,
+    "start_a": 0,
+    "start_x": 251.981293,
+    "start_y": 239.34111,
+    "width": 47.032714999999996
+  }
+}

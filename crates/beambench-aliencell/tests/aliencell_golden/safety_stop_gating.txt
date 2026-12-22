@@ -1,0 +1,22 @@
+# Beam Bench Aliencell Wi-Fi fail-closed safety gating specification
+# Verified against a recording loopback controller in aliencell_golden.rs.
+# Format: <scenario> | <expected_outcome> | <allowed_non_info_commands>
+stop_idle_2 | AlreadyIdle | NONE
+stop_armed_4_disarm_to_2 | CancelledArmedTask | CancelReadyTask
+stop_preparing_3 | PhysicalStopRequired | NONE
+stop_preparing_5 | PhysicalStopRequired | NONE
+stop_running_6 | PhysicalStopRequired | NONE
+stop_paused_7 | PhysicalStopRequired | NONE
+stop_finishing_8 | PhysicalStopRequired | NONE
+stop_paused_9 | PhysicalStopRequired | NONE
+stop_taking_photo_10 | PhysicalStopRequired | NONE
+stop_framing_11 | PhysicalStopRequired | NONE
+stop_uploading_16 | PhysicalStopRequired | NONE
+stop_unknown_99 | PhysicalStopRequired | NONE
+stop_stale_armed_4_live_running_6 | PhysicalStopRequired | NONE
+stop_race_cancel_4_to_6 | PhysicalStopRequired | CancelReadyTask
+stop_stuck_cancel_4_to_4 | PhysicalStopRequired | CancelReadyTask
+stop_disconnected_live_info_error | PhysicalStopRequired | NONE
+pause_wifi | UnsupportedOverWifi:Pause | NONE
+resume_wifi | UnsupportedOverWifi:Resume | NONE
+jog_wifi | UnsupportedOverWifi:Jog | NONE

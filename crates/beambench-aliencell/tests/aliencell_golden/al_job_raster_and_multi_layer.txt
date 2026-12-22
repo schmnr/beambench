@@ -1,0 +1,127 @@
+=== BOUNDS ===
+x0=95.000000 y0=115.000000 x1=145.678000 y1=155.432000 w=50.678000 h=40.432000
+=== ZIP_MEMBERS ===
+al_info.json Deflated
+platform.png Deflated
+border.png Deflated
+preview_333x222.png Deflated
+work.gcode Deflated
+border.gcode Deflated
+=== PNG_MANIFEST ===
+platform.png 1729x1318 ink=928 rgba_sha256=13e568bb6a1947e146d8e0de15dd82c34d38e727dbbb923e2502d6b3924534b7
+border.png 145x116 ink=924 rgba_sha256=04f4887fea2dd37de4fca6ce92538f19ff149cd6c58f0542086674c18a22be98
+preview_333x222.png 333x222 ink=1495 rgba_sha256=43480d03ad26c7f04e0e12e2d38f0cb782ca216ff415b17446fe3e5f13852981
+=== BORDER_GCODE ===
+G00 G17 G40 G21 G54 G90
+G91
+G1X50.678F9000
+G1Y40.432F9000
+G1X-50.678F9000
+G1Y-40.432F9000
+G90
+M2
+=== WORK_GCODE ===
+G00 G17 G40 G21 G54 G90
+G91
+M888S1
+M4L15
+M106S500
+M108S300
+M8S130
+G4P800
+M4S0
+G0X5.123Y5.333
+G1X12.334S0F7200
+G1X16.332S150
+G1X12.199S455
+G0Y5.124
+G1X-12.199S0
+G1X-16.332S455
+G1X-12.334S150
+G0Y5.123
+G1X12.334S0
+G1X16.332S150
+G1X12.199S455
+G0Y5.124
+G1X-12.199S0
+G1X-16.332S455
+G1X-12.334S150
+G0Y5.123
+G1X12.334S0
+G1X16.332S150
+G1X12.199S455
+G0X-45.988Y-25.827
+G1X50.678S850F900
+G1Y40.432
+G1X-50.678
+G1Y-40.432
+M4S0
+M888S0
+G90
+M5
+M400
+DISABLE_LID_DETECTION
+M9
+M107T30
+M109T30
+G0Z0
+G0X0Y0
+G28
+M2
+=== AL_INFO_JSON ===
+{
+  "header": {
+    "date": "2026-12-08",
+    "format": "tar",
+    "software_product": "PiLight",
+    "software_version": "test",
+    "time": "09:52:28",
+    "version": 3
+  },
+  "laser": {
+    "model": "X1-PW20-01",
+    "power": 20.0
+  },
+  "machine": {
+    "height": 465.0,
+    "model": "X1",
+    "width": 610.0
+  },
+  "material": {
+    "angle": 0,
+    "category": "",
+    "diameter": 0,
+    "name": "Unknown Material",
+    "thickness": 0
+  },
+  "work": {
+    "cross_laser_offset_with_start_x": 0,
+    "cross_laser_offset_with_start_y": 0,
+    "duration_time": 14657,
+    "has_cutting": false,
+    "has_engraving": true,
+    "height": 40.43199999999999,
+    "left_overscan_distance": 0,
+    "legal_end_x": 559.322,
+    "legal_end_y": 424.568,
+    "legal_start_x": 0,
+    "legal_start_y": 0,
+    "location_x": 145.678,
+    "location_y": 155.432,
+    "max_cutting_power": 0,
+    "max_cutting_speed": 0,
+    "max_engraving_power": 850.0,
+    "max_engraving_speed": 120.0,
+    "min_cutting_power": 0,
+    "min_cutting_speed": 0,
+    "min_engraving_power": 150.0,
+    "min_engraving_speed": 15.0,
+    "mode": 1,
+    "origin_type": 1,
+    "right_overscan_distance": 0,
+    "start_a": 0,
+    "start_x": 95.0,
+    "start_y": 115.0,
+    "width": 50.678
+  }
+}

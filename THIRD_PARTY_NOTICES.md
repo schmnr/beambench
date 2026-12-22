@@ -107,7 +107,9 @@ and `crates/beambench-service/src/ops/protocol_capture.rs` (adapted from
 `crates/laserlink/src/redact.rs` and `recorder.rs`), the Aliencell Wi-Fi
 ZMTP 3.1 + HTTP client, `.al` ZIP job packager, and dual-camera bed stitcher in
 `crates/beambench-aliencell/` (adapted from `crates/core/src/aliencell.rs`,
-`src-tauri/src/aliencell.rs`, and `session/aliencell.rs`) along with Aliencell
+`src-tauri/src/aliencell.rs`, and `session/aliencell.rs`), together with the
+deterministic golden parity fixtures generated from those unmodified modules in
+`crates/beambench-aliencell/tests/aliencell_golden/` and Aliencell
 USB preset parameters referenced from `devices/com.aliencell.*/device.json`, and
 the Beta offline TopWisdom `.out` and Trocen `.ud5` encoders in
 `crates/beambench-service/src/ops/offline_exporters.rs` (adapted from

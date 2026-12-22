@@ -364,7 +364,7 @@ fn handle_feed_client(
                         ("d.z".to_string(), Val::F64(0.0)),
                     ]),
                 ),
-                ("d.task_exec_seconds".to_string(), Val::I32(exec_ms as i32)),
+                ("d.task_exec_seconds".to_string(), Val::I64(exec_ms)),
             ],
         );
         if socket.send_frame(0x00, &rt_body).is_err() {
@@ -621,11 +621,13 @@ mod tests {
                 .contains(&"CancelReadyTask".to_string())
         );
 
-        // Controller starts firing -> state 6 (Running).
+        // Controller starts firing -> state 6 (Running), and elapsed task_exec_seconds (i64 ms) updates.
+        mock.state().lock().unwrap().task_exec_ms = 17_500;
         mock.set_raw_state(6);
         poll_until(&mut session, Duration::from_secs(2), |s, _| {
             s.machine_state() == AliencellMachineState::Running
                 && s.job_phase() == AliencellJobPhase::Running
+                && s.task_exec_ms() == 17_500
         });
 
         // Controller finishes job -> state 2 (Idle).

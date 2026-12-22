@@ -22,6 +22,14 @@
   moves, Trocen panel preview bitmaps, and fail-closed refusals (grayscale, Z
   moves, rotary, and `> 120` layers). Both remain offline file export only with
   physical hardware validation pending; HPGL (`.plt`) remains Experimental.
+- Aliencell Wi-Fi (Experimental): added deterministic golden parity tests
+  covering ZMTP 3.1/Fields wire framing, `.al` vector and mixed raster+vector
+  job archives, HTTP multipart uploads with MD5 verification, dual-camera
+  affine stitching, and fail-closed `PhysicalStopRequired` safety gating; fixed
+  `RealtimeData` elapsed task-time (`d.task_exec_seconds`) 64-bit encoding in
+  the Aliencell wire codec and virtual controller. Aliencell Wi-Fi remains
+  Experimental because the controller lacks software Stop while a job is
+  running or paused.
 - Fixed quick canvas drags that could leave objects behind or discard a new
   rectangle, ellipse, polygon, or star. Moves also survive a project refresh
   just before release.
