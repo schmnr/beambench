@@ -1514,7 +1514,14 @@
           "p131": "Curso máximo eixo Y",
           "p132": "Curso máximo eixo Z"
         }
-      }
+      },
+      "z_axis": "Eixo Z",
+      "z_mode": "Modo Z",
+      "z_mode_relative_temporary": "Relativo ao foco atual",
+      "z_mode_absolute_work_coord": "Coordenadas de trabalho absolutas",
+      "z_reverse_direction": "Inverter direção Z",
+      "optimize_z_moves": "Otimizar movimentos Z",
+      "rotary_axis_a": "Eixo A (4º eixo rotativo)"
     },
     "machine_profile": {
       "title": "Perfis de Máquina",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Frequência de limpeza (kHz)",
       "depth_cleanup_pulse_width": "Largura de pulso Q de limpeza (ns)",
       "depth_cleanup_line_interval": "Intervalo de linha de limpeza",
-      "depth_cleanup_same_as_layer": "Igual à camada"
+      "depth_cleanup_same_as_layer": "Igual à camada",
+      "z_step_per_pass_mm": "Passo Z por passada",
+      "z_step_per_pass_hint": "Deslocamento Z total: {total} em {passes} passadas",
+      "power_mode": "Modo de potência",
+      "power_mode_inherit": "Herdar (padrão da máquina)",
+      "power_mode_dynamic_m4": "Dinâmica (M4)",
+      "power_mode_constant_m3": "Constante (M3)",
+      "set_power_on_machine_panel": "Ajuste a potência no painel da máquina"
     },
     "cut_settings": {
       "title": "Configurações de corte",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Salvar .plt (Experimental)",
         "xtool_v2_camera_lid": "Câmera da tampa",
         "xtool_v2_camera_head": "Câmera da cabeça",
-        "xtool_v2_thickness_prompt": "Defina a espessura do material ou execute a medição antes de iniciar."
+        "xtool_v2_thickness_prompt": "Defina a espessura do material ou execute a medição antes de iniciar.",
+        "rotary_active_pill": "Modo rotativo ativo",
+        "rotary_active_summary": "{type} · Eixo {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Rotativo",
+        "pause_between_layers": "Pausar entre camadas"
       },
       "panel": {
         "positioning": "Posicionamento",

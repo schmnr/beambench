@@ -1514,7 +1514,14 @@
           "p131": "Y軸 最大移動量",
           "p132": "Z軸 最大移動量"
         }
-      }
+      },
+      "z_axis": "Z軸",
+      "z_mode": "Zモード",
+      "z_mode_relative_temporary": "現在の焦点からの相対移動",
+      "z_mode_absolute_work_coord": "絶対ワーク座標",
+      "z_reverse_direction": "Z方向を反転",
+      "optimize_z_moves": "Z移動を最適化",
+      "rotary_axis_a": "A軸（第4回転軸）"
     },
     "machine_profile": {
       "title": "マシンプロファイル",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "クリーニング周波数 (kHz)",
       "depth_cleanup_pulse_width": "クリーニングのQパルス幅 (ns)",
       "depth_cleanup_line_interval": "クリーニングのライン間隔",
-      "depth_cleanup_same_as_layer": "レイヤーと同じ"
+      "depth_cleanup_same_as_layer": "レイヤーと同じ",
+      "z_step_per_pass_mm": "パスごとのZステップ",
+      "z_step_per_pass_hint": "合計Z移動量: {total}（{passes}パス）",
+      "power_mode": "出力モード",
+      "power_mode_inherit": "継承（マシン既定）",
+      "power_mode_dynamic_m4": "ダイナミック（M4）",
+      "power_mode_constant_m3": "定出力（M3）",
+      "set_power_on_machine_panel": "本体パネルで出力を設定"
     },
     "cut_settings": {
       "title": "カット設定",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": ".plt を保存（試験的）",
         "xtool_v2_camera_lid": "蓋カメラ",
         "xtool_v2_camera_head": "ヘッドカメラ",
-        "xtool_v2_thickness_prompt": "開始前に材料の厚さを設定するか、測定を実行してください。"
+        "xtool_v2_thickness_prompt": "開始前に材料の厚さを設定するか、測定を実行してください。",
+        "rotary_active_pill": "ロータリーモード有効",
+        "rotary_active_summary": "{type} · {axis}軸 · Ø {diameter} {unit}（{circumference} {unit}）",
+        "rotary_quick_toggle": "ロータリー",
+        "pause_between_layers": "レイヤー間で一時停止"
       },
       "panel": {
         "positioning": "位置決め",

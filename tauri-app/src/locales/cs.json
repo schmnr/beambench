@@ -1514,7 +1514,14 @@
           "p131": "Max. pojezd osy Y",
           "p132": "Max. pojezd osy Z"
         }
-      }
+      },
+      "z_axis": "Osa Z",
+      "z_mode": "Režim osy Z",
+      "z_mode_relative_temporary": "Relativní k aktuálnímu ohnisku",
+      "z_mode_absolute_work_coord": "Absolutní pracovní souřadnice",
+      "z_reverse_direction": "Obrátit směr osy Z",
+      "optimize_z_moves": "Optimalizovat pohyby Z",
+      "rotary_axis_a": "Osa A (4. rotační osa)"
     },
     "machine_profile": {
       "title": "Profily strojů",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Frekvence čištění (kHz)",
       "depth_cleanup_pulse_width": "Šířka Q-pulzu čištění (ns)",
       "depth_cleanup_line_interval": "Interval čar čištění",
-      "depth_cleanup_same_as_layer": "Stejné jako vrstva"
+      "depth_cleanup_same_as_layer": "Stejné jako vrstva",
+      "z_step_per_pass_mm": "Krok Z na průchod",
+      "z_step_per_pass_hint": "Celkový posun Z: {total} za {passes} průchodů",
+      "power_mode": "Režim výkonu",
+      "power_mode_inherit": "Zdědit (výchozí nastavení stroje)",
+      "power_mode_dynamic_m4": "Dynamický (M4)",
+      "power_mode_constant_m3": "Konstantní (M3)",
+      "set_power_on_machine_panel": "Nastavte výkon na panelu stroje"
     },
     "cut_settings": {
       "title": "Nastavení řezu",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Uložit .plt (Experimentální)",
         "xtool_v2_camera_lid": "Kamera víka",
         "xtool_v2_camera_head": "Kamera hlavy",
-        "xtool_v2_thickness_prompt": "Před spuštěním zadejte tloušťku materiálu nebo spusťte měření."
+        "xtool_v2_thickness_prompt": "Před spuštěním zadejte tloušťku materiálu nebo spusťte měření.",
+        "rotary_active_pill": "Rotační režim aktivní",
+        "rotary_active_summary": "{type} · Osa {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Rotační",
+        "pause_between_layers": "Pozastavit mezi vrstvami"
       },
       "panel": {
         "positioning": "Polohování",

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use beambench_common::{
@@ -184,9 +184,27 @@ impl LihuiyuRuntimeSession {
         compiled: &LihuiyuCompiledJob,
         frame: bool,
     ) -> Result<LihuiyuRuntimeJob, String> {
+        self.start_staged_job(vec![compiled.clone()], frame)
+    }
+
+    /// Stage a multi-layer job whose stages pause cleanly between distinct
+    /// layers so the operator can adjust the analog K40 power dial before
+    /// clicking Resume.
+    pub fn start_staged_job(
+        &mut self,
+        stages: Vec<LihuiyuCompiledJob>,
+        frame: bool,
+    ) -> Result<LihuiyuRuntimeJob, String> {
+        let mut queue: VecDeque<LihuiyuCompiledJob> = stages.into_iter().collect();
+        let Some(first) = queue.pop_front() else {
+            return Err("Lihuiyu job contains no compiled stages".to_string());
+        };
+        let total_packets: usize =
+            first.packets.len() + queue.iter().map(|stage| stage.packets.len()).sum::<usize>();
+        let current_stage_packets = first.packets.len();
         let snapshot = self
             .runtime
-            .begin_job_transfer(compiled)
+            .begin_job_transfer(&first)
             .map_err(|error| error.to_string())?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(LihuiyuRuntimeJob {
@@ -196,11 +214,24 @@ impl LihuiyuRuntimeSession {
             started_at: Instant::now(),
             paused_at: None,
             paused_duration: Duration::ZERO,
+            completed_stage_packets: 0,
+            current_stage_packets,
             acknowledged_packets: 0,
-            total_packets: compiled.packets.len(),
+            total_packets,
+            remaining_stages: queue,
+            waiting_between_layers: false,
             error_message: None,
             frame,
         })
+    }
+
+    fn begin_stage_transfer(&mut self, compiled: &LihuiyuCompiledJob) -> Result<(), String> {
+        let snapshot = self
+            .runtime
+            .begin_job_transfer(compiled)
+            .map_err(|error| error.to_string())?;
+        self.machine_status = machine_status_from_snapshot(&snapshot);
+        Ok(())
     }
 
     pub fn is_transferring(&self) -> bool {
@@ -288,8 +319,12 @@ pub struct LihuiyuRuntimeJob {
     started_at: Instant,
     paused_at: Option<Instant>,
     paused_duration: Duration,
+    completed_stage_packets: usize,
+    current_stage_packets: usize,
     acknowledged_packets: usize,
     total_packets: usize,
+    remaining_stages: VecDeque<LihuiyuCompiledJob>,
+    waiting_between_layers: bool,
     error_message: Option<String>,
     frame: bool,
 }
@@ -302,6 +337,12 @@ impl LihuiyuRuntimeJob {
         ) {
             return self.progress();
         }
+        // Between distinct layers the previous stage is already complete with
+        // the beam off; hold Paused until the operator adjusts the K40 dial
+        // and clicks Resume (or cancels the job).
+        if self.waiting_between_layers {
+            return self.progress();
+        }
         // While the transfer is staged, each tick advances it by one bounded
         // step; once every packet is acknowledged the runtime enters Running
         // and ticks poll for execution completion as before.
@@ -312,9 +353,23 @@ impl LihuiyuRuntimeJob {
         };
         match result {
             Ok(snapshot) => {
-                self.acknowledged_packets = snapshot.packets_acknowledged;
+                self.acknowledged_packets = self
+                    .completed_stage_packets
+                    .saturating_add(snapshot.packets_acknowledged);
                 match snapshot.phase {
-                    LihuiyuRuntimePhase::Completed => self.state = JobState::Completed,
+                    LihuiyuRuntimePhase::Completed => {
+                        self.completed_stage_packets = self
+                            .completed_stage_packets
+                            .saturating_add(self.current_stage_packets);
+                        self.acknowledged_packets = self.completed_stage_packets;
+                        if self.remaining_stages.is_empty() {
+                            self.state = JobState::Completed;
+                        } else {
+                            self.waiting_between_layers = true;
+                            self.paused_at.get_or_insert_with(Instant::now);
+                            self.state = JobState::Paused;
+                        }
+                    }
                     LihuiyuRuntimePhase::Paused => self.state = JobState::Paused,
                     LihuiyuRuntimePhase::Transferring => {
                         self.state = JobState::Preparing;
@@ -351,6 +406,9 @@ impl LihuiyuRuntimeJob {
     }
 
     pub fn pause(&mut self, session: &mut LihuiyuRuntimeSession) -> Result<JobProgress, String> {
+        if self.waiting_between_layers {
+            return Ok(self.progress());
+        }
         if session.is_transferring() {
             return Err(
                 "The job is still transferring to the controller; stop the job instead of pausing"
@@ -364,6 +422,21 @@ impl LihuiyuRuntimeJob {
     }
 
     pub fn resume(&mut self, session: &mut LihuiyuRuntimeSession) -> Result<JobProgress, String> {
+        if self.waiting_between_layers {
+            let Some(next_stage) = self.remaining_stages.pop_front() else {
+                self.waiting_between_layers = false;
+                self.state = JobState::Completed;
+                return Ok(self.progress());
+            };
+            self.current_stage_packets = next_stage.packets.len();
+            session.begin_stage_transfer(&next_stage)?;
+            self.waiting_between_layers = false;
+            if let Some(paused_at) = self.paused_at.take() {
+                self.paused_duration += paused_at.elapsed();
+            }
+            self.state = JobState::Preparing;
+            return Ok(self.progress());
+        }
         session.resume_job()?;
         if let Some(paused_at) = self.paused_at.take() {
             self.paused_duration += paused_at.elapsed();
@@ -373,6 +446,13 @@ impl LihuiyuRuntimeJob {
     }
 
     pub fn cancel(&mut self, session: &mut LihuiyuRuntimeSession) -> Result<JobProgress, String> {
+        self.remaining_stages.clear();
+        if self.waiting_between_layers {
+            self.waiting_between_layers = false;
+            session.emergency_stop()?;
+            self.state = JobState::Cancelled;
+            return Ok(self.progress());
+        }
         session.cancel_job()?;
         self.state = JobState::Cancelled;
         Ok(self.progress())
@@ -553,6 +633,89 @@ mod tests {
         assert_eq!(job.resume(&mut session).unwrap().state, JobState::Running);
         assert_eq!(job.cancel(&mut session).unwrap().state, JobState::Cancelled);
         assert_eq!(session.session_state(), SessionState::Ready);
+        assert_eq!(session.machine_status().spindle_speed, 0.0);
+    }
+
+    struct SharedVirtualIo(std::sync::Arc<std::sync::Mutex<LihuiyuVirtualUsbIo>>);
+
+    impl LihuiyuUsbIo for SharedVirtualIo {
+        fn initialize_epp_1_9(&mut self, timeout: Duration) -> std::io::Result<()> {
+            self.0.lock().unwrap().initialize_epp_1_9(timeout)
+        }
+
+        fn bulk_write(&mut self, data: &[u8], timeout: Duration) -> std::io::Result<usize> {
+            self.0.lock().unwrap().bulk_write(data, timeout)
+        }
+
+        fn bulk_read(&mut self, maximum: usize, timeout: Duration) -> std::io::Result<Vec<u8>> {
+            self.0.lock().unwrap().bulk_read(maximum, timeout)
+        }
+    }
+
+    #[test]
+    fn staged_job_pauses_cleanly_between_layers_and_resumes_to_completion() {
+        let io = std::sync::Arc::new(std::sync::Mutex::new(LihuiyuVirtualUsbIo::m2_nano()));
+        let mut session =
+            LihuiyuRuntimeSession::connect(SharedVirtualIo(std::sync::Arc::clone(&io)), device())
+                .unwrap();
+        let stage1 = compiled_job();
+        let stage2 = compiled_job();
+        let total_packets = stage1.packets.len() + stage2.packets.len();
+
+        let mut job = session
+            .start_staged_job(vec![stage1, stage2], false)
+            .unwrap();
+        assert_eq!(job.progress().total_lines, total_packets);
+
+        // Pump stage 1 transfer, then signal hardware completion so it pauses between layers.
+        let mut guard = 0;
+        while session.is_transferring() {
+            job.tick(&mut session);
+            guard += 1;
+            assert!(guard < 10_000, "stage 1 transfer did not finish");
+        }
+        io.lock().unwrap().controller_mut().complete_job();
+        let paused = job.tick(&mut session);
+        assert_eq!(paused.state, JobState::Paused);
+        assert!(job.waiting_between_layers);
+        assert_eq!(session.machine_status().spindle_speed, 0.0);
+        // Subsequent ticks while waiting keep the job cleanly Paused.
+        assert_eq!(job.tick(&mut session).state, JobState::Paused);
+
+        // Operator adjusts K40 analog dial and clicks Resume -> stage 2 starts.
+        let resumed = job.resume(&mut session).unwrap();
+        assert_eq!(resumed.state, JobState::Preparing);
+        assert!(!job.waiting_between_layers);
+
+        let mut guard2 = 0;
+        while session.is_transferring() {
+            job.tick(&mut session);
+            guard2 += 1;
+            assert!(guard2 < 10_000, "stage 2 transfer did not finish");
+        }
+        io.lock().unwrap().controller_mut().complete_job();
+        let completed = job.tick(&mut session);
+        assert_eq!(completed.state, JobState::Completed);
+        assert_eq!(completed.acknowledged_lines, total_packets);
+    }
+
+    #[test]
+    fn staged_job_can_be_cancelled_while_paused_between_layers() {
+        let io = std::sync::Arc::new(std::sync::Mutex::new(LihuiyuVirtualUsbIo::m2_nano()));
+        let mut session =
+            LihuiyuRuntimeSession::connect(SharedVirtualIo(std::sync::Arc::clone(&io)), device())
+                .unwrap();
+        let mut job = session
+            .start_staged_job(vec![compiled_job(), compiled_job()], false)
+            .unwrap();
+        while session.is_transferring() {
+            job.tick(&mut session);
+        }
+        io.lock().unwrap().controller_mut().complete_job();
+        assert_eq!(job.tick(&mut session).state, JobState::Paused);
+        assert!(job.waiting_between_layers);
+        let cancelled = job.cancel(&mut session).unwrap();
+        assert_eq!(cancelled.state, JobState::Cancelled);
         assert_eq!(session.machine_status().spindle_speed, 0.0);
     }
 }

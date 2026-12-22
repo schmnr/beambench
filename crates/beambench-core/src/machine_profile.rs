@@ -117,6 +117,30 @@ pub enum RotaryAxis {
     /// Dedicated rotary interfaces, including the Genmitsu Kiosk, commonly
     /// expose the attachment as the controller's Z axis.
     Z,
+    /// Dedicated 4th rotary axis supported by grblHAL, FluidNC, Marlin,
+    /// and Smoothieware controllers.
+    A,
+}
+
+/// How Z-axis offsets and per-pass focus steps are interpreted during jobs.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ZAxisMode {
+    /// Wrap each Z offset move in a temporary relative block (`G91` / `G1 Z...` / `G90`),
+    /// relative to the machine's current focus height. Safest default.
+    #[default]
+    RelativeTemporary,
+    /// Emit absolute work-coordinate Z moves (`G1 Z<base + offset> F<feed>`).
+    AbsoluteWorkCoord,
+}
+
+impl ZAxisMode {
+    pub const fn to_focus_test_z_mode(self) -> crate::quality_test::FocusTestZMode {
+        match self {
+            Self::RelativeTemporary => crate::quality_test::FocusTestZMode::RelativeTemporary,
+            Self::AbsoluteWorkCoord => crate::quality_test::FocusTestZMode::AbsoluteWorkCoord,
+        }
+    }
 }
 
 /// Entry in the scanning-offset calibration table.
@@ -331,6 +355,16 @@ pub struct MachineProfile {
     /// Controlled Z move feed rate for GRBL Z offsets and Focus Test Z sweeps.
     #[serde(default = "default_z_move_feed_mm_min")]
     pub z_move_feed_mm_min: f64,
+    /// How Z-axis offsets and per-pass focus steps are interpreted during jobs.
+    #[serde(default)]
+    pub z_mode: ZAxisMode,
+    /// Invert Z movement direction for rising-bed vs. lowering-head machines.
+    #[serde(default)]
+    pub z_reverse_direction: bool,
+    /// Stay at the current Z height across consecutive cut entries instead of
+    /// retracting to starting Z between entries.
+    #[serde(default)]
+    pub optimize_z_moves: bool,
     /// Ruida controller channel used for bounded manual lift-table jogging.
     /// This does not enable automated Z moves in jobs or Focus Test actions.
     #[serde(default)]
@@ -450,6 +484,9 @@ impl Default for MachineProfile {
             enable_dot_width: false,
             supports_z_moves: false,
             z_move_feed_mm_min: default_z_move_feed_mm_min(),
+            z_mode: ZAxisMode::RelativeTemporary,
+            z_reverse_direction: false,
+            optimize_z_moves: false,
             ruida_table_axis: RuidaTableAxis::Disabled,
             marlin_laser_command_mode: MarlinLaserCommandMode::Standard,
             enable_laser_fire_button: false,
@@ -598,8 +635,50 @@ impl MachineProfile {
         }
         match self.rotary_axis {
             RotaryAxis::X => (circumference, self.bed_height_mm),
-            RotaryAxis::Y | RotaryAxis::Z => (self.bed_width_mm, circumference),
+            RotaryAxis::Y | RotaryAxis::Z | RotaryAxis::A => (self.bed_width_mm, circumference),
         }
+    }
+
+    /// Whether this machine profile's firmware family supports a dedicated 4th rotary axis (`A`).
+    pub fn supports_rotary_axis_a(&self) -> bool {
+        if self.galvo.is_some() {
+            return false;
+        }
+        let firmware = self.firmware_type.trim().to_ascii_lowercase();
+        let driver_supports = self
+            .connection_preference
+            .as_ref()
+            .map(|pref| match pref {
+                MachineConnectionPreference::Serial {
+                    controller_selection,
+                    ..
+                }
+                | MachineConnectionPreference::Network {
+                    controller_selection,
+                    ..
+                } => matches!(
+                    controller_selection,
+                    ControllerSelection::KnownDriver {
+                        driver: beambench_common::ControllerDriverId::GrblHal
+                            | beambench_common::ControllerDriverId::FluidNc
+                            | beambench_common::ControllerDriverId::Marlin
+                            | beambench_common::ControllerDriverId::Smoothieware
+                    }
+                ),
+            })
+            .unwrap_or(false);
+        driver_supports
+            || matches!(
+                firmware.as_str(),
+                "grblhal"
+                    | "grbl_hal"
+                    | "grbl-hal"
+                    | "fluidnc"
+                    | "fluid_nc"
+                    | "fluid-nc"
+                    | "marlin"
+                    | "smoothieware"
+            )
     }
 
     pub fn snapshot(&self) -> MachineProfileSnapshot {
@@ -1040,6 +1119,34 @@ mod tests {
     fn machine_profile_without_galvo_serializes_without_the_key() {
         let value = serde_json::to_value(MachineProfile::default()).unwrap();
         assert!(value.get("galvo").is_none());
+    }
+
+    #[test]
+    fn z_ergonomics_and_rotary_axis_a_roundtrip_and_default_compat() {
+        let mut p = MachineProfile::default();
+        assert_eq!(p.z_mode, ZAxisMode::RelativeTemporary);
+        assert!(!p.z_reverse_direction);
+        assert!(!p.optimize_z_moves);
+        assert!(!p.supports_rotary_axis_a());
+
+        p.firmware_type = "grblhal".to_string();
+        assert!(p.supports_rotary_axis_a());
+        p.rotary_enabled = true;
+        p.rotary_axis = RotaryAxis::A;
+        p.rotary_object_diameter_mm = 60.0;
+        p.z_mode = ZAxisMode::AbsoluteWorkCoord;
+        p.z_reverse_direction = true;
+        p.optimize_z_moves = true;
+
+        let (width, height) = p.workspace_dimensions_mm();
+        assert_eq!(width, p.bed_width_mm);
+        assert!((height - 60.0 * std::f64::consts::PI).abs() < 1e-9);
+
+        let json = serde_json::to_string(&p).unwrap();
+        assert!(json.contains("\"z_mode\":\"absolute_work_coord\""));
+        assert!(json.contains("\"rotary_axis\":\"a\""));
+        let restored: MachineProfile = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, p);
     }
 
     #[test]

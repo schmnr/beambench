@@ -573,6 +573,23 @@ pub async fn galvo_rotary_turn(
 }
 
 #[tauri::command]
+pub async fn gcode_rotary_test_turn(
+    svc: State<'_, Arc<ServiceContext>>,
+    direction: i8,
+    axis: Option<beambench_core::RotaryAxis>,
+    mm_per_rotation: Option<f64>,
+    reverse_direction: Option<bool>,
+) -> Result<(), String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::gcode_rotary_test_turn(&svc, direction, axis, mm_per_rotation, reverse_direction)
+    })
+    .await
+    .map_err(|e| format!("G-code rotary test turn failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
 pub async fn step_bsl_lift(
     svc: State<'_, Arc<ServiceContext>>,
     up: bool,
@@ -979,6 +996,9 @@ pub fn save_machine_profile(
             enable_dot_width: profile.enable_dot_width,
             supports_z_moves: profile.supports_z_moves,
             z_move_feed_mm_min: profile.z_move_feed_mm_min,
+            z_mode: profile.z_mode,
+            z_reverse_direction: profile.z_reverse_direction,
+            optimize_z_moves: profile.optimize_z_moves,
             ruida_table_axis: profile.ruida_table_axis,
             marlin_laser_command_mode: profile.marlin_laser_command_mode,
             enable_laser_fire_button: profile.enable_laser_fire_button,

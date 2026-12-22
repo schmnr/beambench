@@ -36,6 +36,7 @@ import { focusCapabilities } from './focusCapabilities';
 import { BslFocusCard } from './BslFocusCard';
 import { BslLensField } from './BslLensField';
 import { CylinderCorrectionCard } from './CylinderCorrectionCard';
+import { RotaryQuickControl } from './RotaryQuickControl';
 import { BslWorkLight } from './BslWorkLight';
 import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
 import { BslFramePreview } from './BslFramePreview';
@@ -260,6 +261,7 @@ function LocalLaserPanel() {
   const startHere = useJobRecoveryStore((s) => s.startHere);
   const discardRecovery = useJobRecoveryStore((s) => s.discard);
   const setActiveProfile = useMachineStore((s) => s.setActiveProfile);
+  const saveProfile = useMachineStore((s) => s.saveProfile);
   const frameJob = useMachineStore((s) => s.frameJob);
   const finishFraming = useMachineStore((s) => s.finishFraming);
   const loading = useMachineStore((s) => s.loading);
@@ -352,8 +354,10 @@ function LocalLaserPanel() {
   }, []);
 
   const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : null;
-  const activeDriver = machineCapabilities(activeProfile, runtimeControllerModel, capabilities).driver;
+  const activeFeatures = machineCapabilities(activeProfile, runtimeControllerModel, capabilities);
+  const activeDriver = activeFeatures.driver;
   const isRuida = activeDriver === 'ruida';
+  const isLihuiyu = activeFeatures.lihuiyu;
   const laserOffFrameOnly = driverLaserOffFrameOnly || isRuida;
   const machineFileExport = machineFileExportTarget(activeProfile, runtimeControllerModel);
   const xtoolV2Model = (activeProfile?.xtool_v2_model ?? '').toLowerCase();
@@ -759,6 +763,17 @@ function LocalLaserPanel() {
         <PlainSection galvo={isGalvo}>
         {!galvoTall && connectionStatus}
 
+        {activeProfile && !isGalvo && activeFeatures.rotary && (
+          <RotaryQuickControl
+            profile={activeProfile}
+            displayUnit={displayUnit}
+            disabled={placementLocked || loading}
+            onToggle={(rotary_enabled) => {
+              void saveProfile({ ...activeProfile, rotary_enabled });
+            }}
+          />
+        )}
+
         {/* 3. Progress, then Start or Resume, then Pause and Stop (when connected) */}
         <GalvoCard on={isGalvo && (isConnected || bslCanStop)} title={t('panels.machine.laser.section_job')}>
         {bslStatusOnly && isConnected && (
@@ -854,6 +869,15 @@ function LocalLaserPanel() {
               {stopButton}
             </div>
           </div>
+        )}
+        {isLihuiyu && (
+          <Toggle
+            testId="lihuiyu-pause-between-layers-toggle"
+            label={t('panels.machine.laser.pause_between_layers')}
+            checked={jobOptions.pause_between_layers ?? false}
+            disabled={isJobActive || startInFlight || loading}
+            onChange={(pause_between_layers) => updateJobOptions({ pause_between_layers })}
+          />
         )}
         </GalvoCard>
 

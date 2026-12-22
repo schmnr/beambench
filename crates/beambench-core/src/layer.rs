@@ -463,6 +463,19 @@ pub enum LayerBatchToggle {
     },
 }
 
+/// Optional per-sub-layer override for G-code laser power mode (`M4` dynamic vs `M3` constant).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerPowerMode {
+    /// Follow the active machine profile's `use_constant_power` setting.
+    #[default]
+    Inherit,
+    /// Emit dynamic laser power (`M4`) for this sub-layer.
+    DynamicM4,
+    /// Emit constant laser power (`M3`) for this sub-layer.
+    ConstantM3,
+}
+
 /// M4: clipboard payload shape for `paste_layer_entries` — mirrors `CutEntry` minus `id`.
 ///
 /// The backend mints a fresh `CutEntryId` for every entry built from a template, so a single
@@ -481,6 +494,12 @@ pub struct CutEntryTemplate {
     pub power_min_percent: f64,
     #[serde(default)]
     pub z_offset_mm: f64,
+    /// Incremental Z focus step applied on each pass after the first (mm).
+    #[serde(default)]
+    pub z_step_per_pass_mm: f64,
+    /// Optional per-sub-layer override for G-code laser power mode (`M3`/`M4`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_mode: Option<LayerPowerMode>,
     #[serde(default)]
     pub gcode_prefix: String,
     #[serde(default)]
@@ -505,6 +524,8 @@ impl CutEntryTemplate {
             air_assist: entry.air_assist,
             power_min_percent: entry.power_min_percent,
             z_offset_mm: entry.z_offset_mm,
+            z_step_per_pass_mm: entry.z_step_per_pass_mm,
+            power_mode: entry.power_mode,
             gcode_prefix: entry.gcode_prefix.clone(),
             gcode_suffix: entry.gcode_suffix.clone(),
             output_enabled: entry.output_enabled,
@@ -524,6 +545,8 @@ impl CutEntryTemplate {
             air_assist: self.air_assist,
             power_min_percent: self.power_min_percent,
             z_offset_mm: self.z_offset_mm,
+            z_step_per_pass_mm: self.z_step_per_pass_mm,
+            power_mode: self.power_mode,
             gcode_prefix: self.gcode_prefix,
             gcode_suffix: self.gcode_suffix,
             output_enabled: self.output_enabled,
@@ -546,6 +569,12 @@ pub struct CutEntry {
     pub power_min_percent: f64,
     #[serde(default)]
     pub z_offset_mm: f64,
+    /// Incremental Z focus step applied on each pass after the first (mm).
+    #[serde(default)]
+    pub z_step_per_pass_mm: f64,
+    /// Optional per-sub-layer override for G-code laser power mode (`M3`/`M4`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_mode: Option<LayerPowerMode>,
     #[serde(default)]
     pub gcode_prefix: String,
     #[serde(default)]
@@ -574,6 +603,8 @@ impl CutEntry {
             air_assist: false,
             power_min_percent: 0.0,
             z_offset_mm: 0.0,
+            z_step_per_pass_mm: 0.0,
+            power_mode: None,
             gcode_prefix: String::new(),
             gcode_suffix: String::new(),
             output_enabled: false,
@@ -608,6 +639,8 @@ impl CutEntry {
             air_assist: false,
             power_min_percent: 0.0,
             z_offset_mm: 0.0,
+            z_step_per_pass_mm: 0.0,
+            power_mode: None,
             gcode_prefix: String::new(),
             gcode_suffix: String::new(),
             output_enabled: true,
@@ -670,6 +703,12 @@ impl CutEntry {
         }
         if let Some(z_offset_mm) = patch.z_offset_mm {
             next.z_offset_mm = z_offset_mm;
+        }
+        if let Some(z_step_per_pass_mm) = patch.z_step_per_pass_mm {
+            next.z_step_per_pass_mm = z_step_per_pass_mm;
+        }
+        if let Some(power_mode) = patch.power_mode {
+            next.power_mode = power_mode;
         }
         if let Some(gcode_prefix) = &patch.gcode_prefix {
             next.gcode_prefix = gcode_prefix.clone();
@@ -750,6 +789,15 @@ pub struct CutEntryPatch {
     pub power_min_percent: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub z_offset_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub z_step_per_pass_mm: Option<f64>,
+    /// `Some(None)` clears the override (inherits machine default); `None` leaves it unchanged.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::double_option::deserialize"
+    )]
+    pub power_mode: Option<Option<LayerPowerMode>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gcode_prefix: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1466,5 +1514,27 @@ mod tests {
             serde_json::from_value(serde_json::json!({ "galvo": galvo })).unwrap();
         assert!(patched.apply_patch(&set));
         assert_eq!(patched.galvo, Some(galvo));
+    }
+
+    #[test]
+    fn cut_entry_z_step_and_power_mode_roundtrip_and_patch() {
+        let mut entry = CutEntry::defaults_for(OperationType::Line);
+        assert_eq!(entry.z_step_per_pass_mm, 0.0);
+        assert_eq!(entry.power_mode, None);
+
+        let set: CutEntryPatch =
+            serde_json::from_str(r#"{"z_step_per_pass_mm":-0.75,"power_mode":"constant_m3"}"#)
+                .unwrap();
+        assert!(entry.apply_patch(&set));
+        assert_eq!(entry.z_step_per_pass_mm, -0.75);
+        assert_eq!(entry.power_mode, Some(LayerPowerMode::ConstantM3));
+
+        let copied = CutEntryTemplate::from_entry(&entry).into_entry();
+        assert_eq!(copied.z_step_per_pass_mm, -0.75);
+        assert_eq!(copied.power_mode, Some(LayerPowerMode::ConstantM3));
+
+        let clear: CutEntryPatch = serde_json::from_str(r#"{"power_mode":null}"#).unwrap();
+        assert!(entry.apply_patch(&clear));
+        assert_eq!(entry.power_mode, None);
     }
 }

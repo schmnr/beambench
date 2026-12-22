@@ -101,6 +101,7 @@ fn selected_clone_keeps_its_source_and_exports_to_pdf() {
             cut_selected_graphics: true,
             use_selection_origin: false,
             selected_object_ids: vec![clone_id.clone()],
+            pause_between_layers: false,
         },
     );
     let selected = selected.unwrap();
@@ -281,6 +282,7 @@ fn selected_image_preserves_mask() {
                 cut_selected_graphics: true,
                 use_selection_origin: false,
                 selected_object_ids: vec![id.clone()],
+                pause_between_layers: false,
             },
         )
         .unwrap();

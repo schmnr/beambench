@@ -59,6 +59,10 @@ pub struct SessionJobOptions {
     pub use_selection_origin: bool,
     #[serde(default)]
     pub selected_object_ids: Vec<String>,
+    /// Pause cleanly between distinct layers on hardware-panel-power K40
+    /// (Lihuiyu) jobs so the operator can adjust the analog power dial.
+    #[serde(default)]
+    pub pause_between_layers: bool,
 }
 
 impl SessionJobOptions {
@@ -1736,6 +1740,7 @@ mod tests {
                 cut_selected_graphics: true,
                 use_selection_origin: false,
                 selected_object_ids: vec![selected_id],
+                pause_between_layers: false,
             },
         )
         .unwrap();
@@ -1794,6 +1799,7 @@ mod tests {
                 cut_selected_graphics: true,
                 use_selection_origin: false,
                 selected_object_ids: vec![group_id, expected_id.clone()],
+                pause_between_layers: false,
             },
         )
         .expect("selected groups must include their artwork");
@@ -1862,6 +1868,7 @@ mod tests {
                 cut_selected_graphics: true,
                 use_selection_origin: false,
                 selected_object_ids: vec![selected_id],
+                pause_between_layers: false,
             },
         )
         .expect("locking is edit protection and must not suppress selected output");
@@ -1882,6 +1889,7 @@ mod tests {
                 cut_selected_graphics: true,
                 use_selection_origin: false,
                 selected_object_ids: Vec::new(),
+                pause_between_layers: false,
             },
         )
         .unwrap_err();
@@ -1908,6 +1916,7 @@ mod tests {
                 cut_selected_graphics: false,
                 use_selection_origin: true,
                 selected_object_ids: vec![selected_id],
+                pause_between_layers: false,
             },
         )
         .unwrap_err();

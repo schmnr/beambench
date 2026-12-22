@@ -75,14 +75,15 @@ pub use import_pdf::{
 pub use layer::{
     CutEntry, CutEntryId, CutEntryPatch, CutEntryTemplate, DEPTH_LAYERS_MAX, DepthCleanup,
     FOCUS_STEP_MAX_MM, FOCUS_STEP_TOTAL_MAX_MM, GLOBAL_PASSES_MAX, Layer, LayerBatchToggle,
-    LayerId, LayerPatch, OperationType, PatternLayoutTag, RasterSettings, VectorSettings,
-    focus_drop_mm, validate_focus_step, validate_focus_total, validate_focus_travel,
-    validate_global_passes, validate_round_angle_step,
+    LayerId, LayerPatch, LayerPowerMode, OperationType, PatternLayoutTag, RasterSettings,
+    VectorSettings, focus_drop_mm, validate_focus_step, validate_focus_total,
+    validate_focus_travel, validate_global_passes, validate_round_angle_step,
 };
 pub use machine_profile::{
     GrblJogMode, MachineConnectionPreference, MachineProfile, MachineProfileId,
     MachineProfileSnapshot, MarlinLaserCommandMode, RotaryAxis, RotaryType, RuidaTableAxis,
     SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode, XToolV2StoredCredentials,
+    ZAxisMode,
 };
 pub use macros::MacroDefinition;
 pub use material::{CutSettings, MaterialPreset};

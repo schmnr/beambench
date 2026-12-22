@@ -711,6 +711,10 @@ export type GrblJogMode = 'auto' | 'realtime_j' | 'g91_fallback';
 /** Match the maximum axis travel accepted by the onboarding service. */
 export const BED_DIMENSION_MAX_MM = 3000;
 
+export type ZAxisMode = 'relative_temporary' | 'absolute_work_coord';
+
+export type RotaryAxis = 'x' | 'y' | 'z' | 'a';
+
 export interface MachineProfile {
   speed_time_unit?: 'seconds' | 'minutes' | null;
   id: string;
@@ -770,6 +774,12 @@ export interface MachineProfile {
   supports_z_moves?: boolean;
   /** Controlled Z move feed rate for GRBL Z offsets and Focus Test sweeps. */
   z_move_feed_mm_min?: number;
+  /** How Z-axis offsets and per-pass focus steps are interpreted during jobs. */
+  z_mode?: ZAxisMode;
+  /** Invert Z movement direction for rising-bed vs. lowering-head machines. */
+  z_reverse_direction?: boolean;
+  /** Stay at the current Z height across consecutive cut entries instead of retracting between entries. */
+  optimize_z_moves?: boolean;
   /** Ruida controller channel used for finite manual lift-table jogging. */
   ruida_table_axis?: 'disabled' | 'z' | 'u';
   marlin_laser_command_mode?: 'standard' | 'fan_pwm';
@@ -782,7 +792,7 @@ export interface MachineProfile {
   /** Map G-code output to a configured rotary attachment. */
   rotary_enabled?: boolean;
   rotary_type?: 'roller' | 'chuck';
-  rotary_axis?: 'x' | 'y' | 'z';
+  rotary_axis?: RotaryAxis;
   /** Controller-coordinate millimetres that rotate the attachment once. */
   rotary_mm_per_rotation?: number;
   rotary_roller_diameter_mm?: number;

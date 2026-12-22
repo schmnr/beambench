@@ -17,6 +17,7 @@ import { useMachineStore } from '../../stores/machineStore';
 import { useAppStore } from '../../stores/appStore';
 import type {
   CutEntry,
+  LayerPowerMode,
   OffsetFillGroupingMode,
   OperationType,
   ProjectObject,
@@ -84,6 +85,9 @@ const CORE_FIELD_WIDTH = 'w-[118px]';
 /** Largest dot width correction a sub-layer can ask for. */
 const MAX_DOT_WIDTH_CORRECTION_MM = 1;
 const SLIDER_STEP_ANY = 'any' as const;
+const POWER_MODE_INHERIT = 'inherit' as const;
+const POWER_MODE_DYNAMIC_M4 = 'dynamic_m4' as const;
+const POWER_MODE_CONSTANT_M3 = 'constant_m3' as const;
 const GROUPING_OPTIONS = [
   { value: GROUP_ALL_SHAPES, labelKey: 'panels.sub_layer_stack.group_all_shapes' },
   { value: GROUPS_TOGETHER, labelKey: 'panels.sub_layer_stack.group_groups_together' },
@@ -726,7 +730,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     </p>
                   )}
                 </div>
-                <div data-cut-control="power">
+                <div data-cut-control="power" className={features.hardwareSetPower ? 'opacity-60' : undefined}>
                   <CommitRangeInput
                     label={t('panels.sub_layer_stack.power_percent')}
                     value={entry.power_percent}
@@ -734,11 +738,41 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     min={0}
                     max={100}
                     step={features.powerStep(entry.galvo)}
+                    disabled={features.hardwareSetPower}
                     inputWidthClassName={CORE_FIELD_WIDTH}
                     numberCommit={numberCommit}
                     testId={`sub-layer-power-slider-${entry.id}`}
                   />
+                  {features.hardwareSetPower && (
+                    <div
+                      role="note"
+                      data-testid="hardware-panel-power-badge"
+                      className="mt-1 inline-flex items-center rounded-bb-control border border-bb-border bg-bb-track px-2 py-0.5 text-hint font-medium text-bb-text-soft"
+                    >
+                      {t('panels.sub_layer_stack.set_power_on_machine_panel')}
+                    </div>
+                  )}
                 </div>
+                {features.layerPowerMode && (
+                  <div data-cut-control="advanced">
+                    <Select
+                      label={t('panels.sub_layer_stack.power_mode')}
+                      testId={`sub-layer-power-mode-${entry.id}`}
+                      value={entry.power_mode ?? POWER_MODE_INHERIT}
+                      options={[
+                        { value: POWER_MODE_INHERIT, label: t('panels.sub_layer_stack.power_mode_inherit') },
+                        { value: POWER_MODE_DYNAMIC_M4, label: t('panels.sub_layer_stack.power_mode_dynamic_m4') },
+                        { value: POWER_MODE_CONSTANT_M3, label: t('panels.sub_layer_stack.power_mode_constant_m3') },
+                      ]}
+                      onChange={(value) =>
+                        void updateCutEntry(layer.id, entry.id, {
+                          power_mode: value === POWER_MODE_INHERIT ? null : (value as LayerPowerMode),
+                        })
+                      }
+                      selectClassName="min-w-[170px]"
+                    />
+                  </div>
+                )}
                 {showMinPower && (
                   <div data-cut-control="advanced">
                     <NumberInput commit="blur"
@@ -791,7 +825,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                   </Button>
                 )}
                 {showZOffset && (
-                  <div data-cut-control="advanced">
+                  <div data-cut-control="advanced" className="flex flex-col gap-1.5">
                     <NumberInput commit="blur"
                       label={labelWithUnit(isBslGalvo
                         ? t('panels.sub_layer_stack.simulated_z_offset')
@@ -803,6 +837,44 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       step={lengthStep(displayUnit, 0.1, 0.005)}
                       inputWidthClassName={CORE_FIELD_WIDTH}
                     />
+                    {!isBslGalvo && passes > 1 && (
+                      <>
+                        <NumberInput commit="blur"
+                          label={labelWithUnit(
+                            t('panels.sub_layer_stack.z_step_per_pass_mm'),
+                            lengthUnitLabel(displayUnit),
+                          )}
+                          value={roundDisplayLength(
+                            mmToDisplay(entry.z_step_per_pass_mm ?? 0, displayUnit),
+                            displayUnit,
+                          )}
+                          onChange={(v) =>
+                            void updateCutEntry(layer.id, entry.id, {
+                              z_step_per_pass_mm: displayToMm(v, displayUnit),
+                            })
+                          }
+                          min={mmToDisplay(-50, displayUnit)}
+                          max={mmToDisplay(50, displayUnit)}
+                          step={lengthStep(displayUnit, 0.1, 0.005)}
+                          inputWidthClassName={CORE_FIELD_WIDTH}
+                          testId={`sub-layer-z-step-${entry.id}`}
+                        />
+                        {Math.abs(entry.z_step_per_pass_mm ?? 0) > 1e-9 && (
+                          <span
+                            className="text-hint text-bb-text-muted"
+                            data-testid={`sub-layer-z-step-hint-${entry.id}`}
+                          >
+                            {t('panels.sub_layer_stack.z_step_per_pass_hint', {
+                              total: `${roundDisplayLength(
+                                mmToDisplay((entry.z_step_per_pass_mm ?? 0) * (passes - 1), displayUnit),
+                                displayUnit,
+                              )} ${lengthUnitLabel(displayUnit)}`,
+                              passes,
+                            })}
+                          </span>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
 

@@ -57,6 +57,7 @@ pub fn generate_smoothieware_gcode(
     base.s_value_max = INTERNAL_POWER_MAXIMUM;
     base.emit_s_every_g1 = true;
     base.use_constant_power = true;
+    base.power_mode_cut_entry_ids.clear();
 
     let generated = generate_gcode(plan, &base)?;
     validate_base_layout(&generated)?;

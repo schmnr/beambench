@@ -1514,7 +1514,14 @@
           "p131": "Y-Achse Maximalverfahrweg",
           "p132": "Z-Achse Maximalverfahrweg"
         }
-      }
+      },
+      "z_axis": "Z-Achse",
+      "z_mode": "Z-Modus",
+      "z_mode_relative_temporary": "Relativ zum aktuellen Fokus",
+      "z_mode_absolute_work_coord": "Absolute Arbeitskoordinaten",
+      "z_reverse_direction": "Z-Richtung umkehren",
+      "optimize_z_moves": "Z-Bewegungen optimieren",
+      "rotary_axis_a": "A-Achse (4. Drehachse)"
     },
     "machine_profile": {
       "title": "Maschinenprofile",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Reinigungsfrequenz (kHz)",
       "depth_cleanup_pulse_width": "Q-Pulsbreite der Reinigung (ns)",
       "depth_cleanup_line_interval": "Linienabstand der Reinigung",
-      "depth_cleanup_same_as_layer": "Wie Ebene"
+      "depth_cleanup_same_as_layer": "Wie Ebene",
+      "z_step_per_pass_mm": "Z-Schritt pro Durchgang",
+      "z_step_per_pass_hint": "Gesamte Z-Verschiebung: {total} über {passes} Durchgänge",
+      "power_mode": "Leistungsmodus",
+      "power_mode_inherit": "Übernehmen (Maschinenstandard)",
+      "power_mode_dynamic_m4": "Dynamisch (M4)",
+      "power_mode_constant_m3": "Konstant (M3)",
+      "set_power_on_machine_panel": "Leistung am Bedienfeld der Maschine einstellen"
     },
     "cut_settings": {
       "title": "Schnitteinstellungen",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": ".plt speichern (Experimentell)",
         "xtool_v2_camera_lid": "Deckelkamera",
         "xtool_v2_camera_head": "Kopfkamera",
-        "xtool_v2_thickness_prompt": "Materialstärke eingeben oder vor dem Start messen."
+        "xtool_v2_thickness_prompt": "Materialstärke eingeben oder vor dem Start messen.",
+        "rotary_active_pill": "Drehmodus aktiv",
+        "rotary_active_summary": "{type} · Achse {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Drehvorrichtung",
+        "pause_between_layers": "Zwischen Ebenen pausieren"
       },
       "panel": {
         "positioning": "Positionierung",

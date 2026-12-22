@@ -1346,6 +1346,7 @@ mod tests {
                 before_s,
                 after_s,
                 round: 0,
+                pass: 0,
             };
             segment
         };

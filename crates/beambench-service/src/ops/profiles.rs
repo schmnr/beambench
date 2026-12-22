@@ -13,7 +13,7 @@ use beambench_core::import_lbdev::{
 use beambench_core::{
     GrblJogMode, MachineConnectionPreference, MachineProfile, MachineProfileId,
     MarlinLaserCommandMode, QualityTestSettings, RotaryAxis, RotaryType, RuidaTableAxis,
-    SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode,
+    SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode, ZAxisMode,
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -93,6 +93,9 @@ pub struct SaveProfileInput {
     pub enable_dot_width: bool,
     pub supports_z_moves: bool,
     pub z_move_feed_mm_min: f64,
+    pub z_mode: ZAxisMode,
+    pub z_reverse_direction: bool,
+    pub optimize_z_moves: bool,
     pub ruida_table_axis: RuidaTableAxis,
     pub marlin_laser_command_mode: MarlinLaserCommandMode,
     pub enable_laser_fire_button: bool,
@@ -5248,6 +5251,9 @@ pub fn save_profile(
         enable_dot_width: input.enable_dot_width,
         supports_z_moves: input.supports_z_moves,
         z_move_feed_mm_min: input.z_move_feed_mm_min,
+        z_mode: input.z_mode,
+        z_reverse_direction: input.z_reverse_direction,
+        optimize_z_moves: input.optimize_z_moves,
         ruida_table_axis: input.ruida_table_axis,
         marlin_laser_command_mode: input.marlin_laser_command_mode,
         enable_laser_fire_button: input.enable_laser_fire_button,
@@ -6827,6 +6833,9 @@ mod tests {
             enable_dot_width: false,
             supports_z_moves: false,
             z_move_feed_mm_min: 300.0,
+            z_mode: ZAxisMode::default(),
+            z_reverse_direction: false,
+            optimize_z_moves: false,
             ruida_table_axis: RuidaTableAxis::Disabled,
             marlin_laser_command_mode: MarlinLaserCommandMode::Standard,
             enable_laser_fire_button: false,

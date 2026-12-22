@@ -3348,6 +3348,7 @@ fn build_plan_inner(
                         before_s,
                         after_s,
                         round,
+                        pass: 0,
                     },
                 });
             }
@@ -3413,12 +3414,13 @@ fn build_plan_inner(
                 layer.primary_entry().operation,
                 OperationType::Image | OperationType::Fill
             ) {
-                for depth_spec in &image_passes {
+                for (image_pass_idx, depth_spec) in image_passes.iter().enumerate() {
                     let depth_spec = depth_spec.as_ref();
                     if depth_spec.is_some() && input.cancellation.should_cancel() {
                         return Err(PlannerError::Cancelled);
                     }
-                    order_boundaries.push(all_segments.len());
+                    let pass_segment_start = all_segments.len();
+                    order_boundaries.push(pass_segment_start);
                     for obj in &raster_objects {
                         if let ObjectData::RasterImage {
                             asset_key,
@@ -3812,6 +3814,13 @@ fn build_plan_inner(
                             }
                         }
                     }
+                    if depth_spec.is_none() && image_pass_idx > 0 {
+                        for seg in &mut all_segments[pass_segment_start..] {
+                            if let Some(wait) = seg.wait_mut() {
+                                wait.pass = image_pass_idx as u32;
+                            }
+                        }
+                    }
                 }
             }
 
@@ -3949,8 +3958,9 @@ fn build_plan_inner(
                         })
                         .collect();
                     let prepare_duration = prepare_started_at.elapsed();
-                    for _pass in 0..passes {
-                        order_boundaries.push(all_segments.len());
+                    for pass_idx in 0..passes {
+                        let pass_segment_start = all_segments.len();
+                        order_boundaries.push(pass_segment_start);
                         let total_tracks: usize = prepared_batches
                             .iter()
                             .flatten()
@@ -4129,8 +4139,16 @@ fn build_plan_inner(
                             operation = "offset_fill.emit_units",
                             layer_id = %layer.id,
                             duration_ms = emit_started_at.elapsed().as_secs_f64() * 1000.0,
-                            pass = _pass + 1,
+                            pass = pass_idx + 1,
                         );
+
+                        if pass_idx > 0 {
+                            for seg in &mut all_segments[pass_segment_start..] {
+                                if let Some(wait) = seg.wait_mut() {
+                                    wait.pass = pass_idx;
+                                }
+                            }
+                        }
 
                         if !pass_emitted_any {
                             warnings.push(PlanWarning {
@@ -4234,8 +4252,9 @@ fn build_plan_inner(
                                     return Err(PlannerError::InvalidSettings("[raster_plan_too_complex] Fill scan dimensions exceed 65,536 pixels. Increase the line interval or reduce the filled area.".into()));
                                 }
                             }
-                            for _pass in 0..fill_passes {
-                                order_boundaries.push(all_segments.len());
+                            for fill_pass_idx in 0..fill_passes {
+                                let fill_pass_start = all_segments.len();
+                                order_boundaries.push(fill_pass_start);
                                 let Some(processed) = rasterize_fill(
                                     &composited_polylines,
                                     &composite_bounds,
@@ -4379,6 +4398,13 @@ fn build_plan_inner(
                                         });
                                     }
                                 }
+                                if fill_pass_idx > 0 {
+                                    for seg in &mut all_segments[fill_pass_start..] {
+                                        if let Some(wait) = seg.wait_mut() {
+                                            wait.pass = fill_pass_idx;
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -4387,7 +4413,7 @@ fn build_plan_inner(
                     let vector_settings = layer.primary_entry().vector_settings.as_ref();
                     let passes = vector_settings.map(|s| s.passes).unwrap_or(1);
 
-                    for _pass in 0..passes {
+                    for pass_idx in 0..passes {
                         order_boundaries.push(all_segments.len());
                         let pre_vector_count = all_segments.len();
                         // Order every object's contours together, so containment
@@ -4523,6 +4549,14 @@ fn build_plan_inner(
                                 all_segments.drain(pre_vector_count..).collect();
                             apply_tabs(&mut layer_segments, tab_count, tab_width);
                             all_segments.extend(layer_segments);
+                        }
+
+                        if pass_idx > 0 {
+                            for seg in &mut all_segments[pre_vector_count..] {
+                                if let Some(wait) = seg.wait_mut() {
+                                    wait.pass = pass_idx;
+                                }
+                            }
                         }
 
                         // Compact only after ordering, kerf and both kinds of tabs.
@@ -12601,6 +12635,7 @@ mod tests {
             before_s: 2.0,
             after_s: 3.0,
             round: 0,
+            pass: 0,
         };
         let marks = || dwc_test_segment(0.0);
         // A fill row that dot width correction emptied.

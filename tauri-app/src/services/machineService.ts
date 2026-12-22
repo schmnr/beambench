@@ -293,6 +293,22 @@ export const machineService = {
     return invoke<boolean>('galvo_rotary_turn', { steps, stepsPerRotation });
   },
 
+  async gcodeRotaryTestTurn(
+    direction: 1 | -1,
+    options?: {
+      axis?: 'x' | 'y' | 'z' | 'a';
+      mmPerRotation?: number;
+      reverseDirection?: boolean;
+    },
+  ) {
+    return invoke<void>('gcode_rotary_test_turn', {
+      direction,
+      axis: options?.axis,
+      mmPerRotation: options?.mmPerRotation,
+      reverseDirection: options?.reverseDirection,
+    });
+  },
+
   async bslHeightAction(profileId: string, action: HeightAction, update?: (value: HeightProgress) => void) {
     const progress = new Channel<HeightProgress>();
     progress.onmessage = value => update?.(value);

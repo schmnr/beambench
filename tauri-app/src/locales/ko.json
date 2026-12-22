@@ -1514,7 +1514,14 @@
           "p131": "Y축 최대 이동 거리",
           "p132": "Z축 최대 이동 거리"
         }
-      }
+      },
+      "z_axis": "Z축",
+      "z_mode": "Z 모드",
+      "z_mode_relative_temporary": "현재 초점 기준 상대 이동",
+      "z_mode_absolute_work_coord": "절대 작업 좌표",
+      "z_reverse_direction": "Z 방향 반전",
+      "optimize_z_moves": "Z 이동 최적화",
+      "rotary_axis_a": "A축(4번째 회전축)"
     },
     "machine_profile": {
       "title": "기계 프로필",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "클리닝 주파수 (kHz)",
       "depth_cleanup_pulse_width": "클리닝 Q 펄스 폭 (ns)",
       "depth_cleanup_line_interval": "클리닝 라인 간격",
-      "depth_cleanup_same_as_layer": "레이어와 동일"
+      "depth_cleanup_same_as_layer": "레이어와 동일",
+      "z_step_per_pass_mm": "패스당 Z 스텝",
+      "z_step_per_pass_hint": "총 Z 이동: {total} ({passes}패스)",
+      "power_mode": "출력 모드",
+      "power_mode_inherit": "상속(기계 기본값)",
+      "power_mode_dynamic_m4": "동적 출력(M4)",
+      "power_mode_constant_m3": "정출력(M3)",
+      "set_power_on_machine_panel": "장비 패널에서 출력 설정"
     },
     "cut_settings": {
       "title": "컷 설정",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": ".plt 저장 (실험적)",
         "xtool_v2_camera_lid": "뚜껑 카메라",
         "xtool_v2_camera_head": "헤드 카메라",
-        "xtool_v2_thickness_prompt": "시작하기 전에 재료 두께를 설정하거나 측정을 실행하세요."
+        "xtool_v2_thickness_prompt": "시작하기 전에 재료 두께를 설정하거나 측정을 실행하세요.",
+        "rotary_active_pill": "로터리 모드 활성",
+        "rotary_active_summary": "{type} · {axis}축 · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "로터리",
+        "pause_between_layers": "레이어 사이 일시 정지"
       },
       "panel": {
         "positioning": "포지셔닝",

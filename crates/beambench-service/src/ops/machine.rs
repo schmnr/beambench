@@ -32,8 +32,8 @@ use beambench_grbl::{
 };
 use beambench_lihuiyu::{
     LihuiyuCompilationConfig, LihuiyuCompiledJob, LihuiyuCoordinateTransform, LihuiyuUsbDeviceInfo,
-    LihuiyuUsbError, LihuiyuUsbIo, LihuiyuUsbSelector, NativeLihuiyuUsbIo, USB_PRODUCT_ID,
-    USB_VENDOR_ID, compile_lihuiyu_job, enumerate_lihuiyu_usb_devices,
+    LihuiyuUsbError, LihuiyuUsbIo, LihuiyuUsbSelector, M2_MILLIMETRES_PER_STEP, NativeLihuiyuUsbIo,
+    USB_PRODUCT_ID, USB_VENDOR_ID, compile_lihuiyu_job, enumerate_lihuiyu_usb_devices,
 };
 use beambench_marlin::{
     MarlinGcodeConfig, MarlinLaserMode, MarlinPowerScale, MarlinSerialSession,
@@ -42,10 +42,11 @@ use beambench_marlin::{
 };
 use beambench_planner::PlannerError;
 use beambench_planner::{
-    ExecutionPlan, anchor_segments_to_target_for_origin, apply_workspace_origin_transform,
-    build_frame_plan, build_hull_frame_plan, calculate_job_origin_bounds, calculate_plan_bounds,
-    calculate_work_bounds, job_anchor_point_for_origin, object_contributes_to_job,
-    transform_bounds_for_origin, translate_segments,
+    ExecutionPlan, PlanSegment, anchor_segments_to_target_for_origin,
+    apply_workspace_origin_transform, build_frame_plan, build_hull_frame_plan,
+    calculate_job_origin_bounds, calculate_plan_bounds, calculate_work_bounds,
+    job_anchor_point_for_origin, object_contributes_to_job, transform_bounds_for_origin,
+    translate_segments,
 };
 use beambench_ruida::{
     RUIDA_USB_BAUD_RATE, RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RuidaCompilationConfig,
@@ -520,6 +521,16 @@ pub fn export_ruida_rd(
     Ok(result)
 }
 
+pub(crate) fn controller_supports_rotary_axis_a(model: ControllerModel) -> bool {
+    matches!(
+        model,
+        ControllerModel::GrblHal
+            | ControllerModel::FluidNc
+            | ControllerModel::Marlin
+            | ControllerModel::Smoothieware
+    )
+}
+
 pub(crate) fn compile_lihuiyu_execution_plan(
     plan: &ExecutionPlan,
     project: &Project,
@@ -541,6 +552,77 @@ pub(crate) fn compile_lihuiyu_execution_plan(
     };
     compile_lihuiyu_job(plan, &config)
         .map_err(|error| format!("Lihuiyu job compilation failed: {error}"))
+}
+
+fn segment_layer_id(segment: &PlanSegment) -> Option<&str> {
+    match segment {
+        PlanSegment::Vector { layer_id, .. }
+        | PlanSegment::Raster { layer_id, .. }
+        | PlanSegment::GalvoPath { layer_id, .. }
+        | PlanSegment::OffsetFill { layer_id, .. } => Some(layer_id.as_str()),
+        PlanSegment::Travel { .. } | PlanSegment::Frame { .. } => None,
+    }
+}
+
+pub(crate) fn compile_lihuiyu_execution_plan_stages(
+    plan: &ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+    pause_between_layers: bool,
+) -> Result<Vec<LihuiyuCompiledJob>, String> {
+    if !pause_between_layers {
+        return Ok(vec![compile_lihuiyu_execution_plan(
+            plan, project, profile,
+        )?]);
+    }
+    if project.start_from == StartFromMode::CurrentPosition {
+        return Err(
+            "Lihuiyu M2/M3 Nano does not report an absolute current position; choose Absolute Coordinates or User Origin before running the job"
+                .to_string(),
+        );
+    }
+    let mut groups: Vec<(Option<String>, Vec<PlanSegment>)> = Vec::new();
+    for segment in &plan.segments {
+        if matches!(segment, PlanSegment::Travel { .. }) {
+            continue;
+        }
+        let layer_key = segment_layer_id(segment).map(ToString::to_string);
+        if let Some((last_key, segs)) = groups.last_mut()
+            && *last_key == layer_key
+        {
+            segs.push(segment.clone());
+        } else {
+            groups.push((layer_key, vec![segment.clone()]));
+        }
+    }
+    if groups.len() <= 1 {
+        return Ok(vec![compile_lihuiyu_execution_plan(
+            plan, project, profile,
+        )?]);
+    }
+    let mut stages = Vec::with_capacity(groups.len());
+    let mut current_pos_mm = Point2D::zero();
+    for (_, segments) in groups {
+        let mut stage_plan = plan.clone();
+        stage_plan.segments = segments;
+        let config = LihuiyuCompilationConfig {
+            coordinate_transform: LihuiyuCoordinateTransform {
+                bed_width_mm: profile.bed_width_mm,
+                bed_height_mm: profile.bed_height_mm,
+                ..LihuiyuCoordinateTransform::default()
+            },
+            initial_position_mm: current_pos_mm,
+            ..LihuiyuCompilationConfig::default()
+        };
+        let compiled = compile_lihuiyu_job(&stage_plan, &config)
+            .map_err(|error| format!("Lihuiyu job compilation failed: {error}"))?;
+        current_pos_mm = Point2D::new(
+            f64::from(compiled.final_position_steps[0]) * M2_MILLIMETRES_PER_STEP,
+            f64::from(compiled.final_position_steps[1]) * M2_MILLIMETRES_PER_STEP,
+        );
+        stages.push(compiled);
+    }
+    Ok(stages)
 }
 
 /// Controller-agnostic preflight rows shared by every non-GRBL session:
@@ -5982,6 +6064,7 @@ fn held_step_scale(
         Some((RotaryAxis::X, scale)) => [x * scale, y, 0.0],
         Some((RotaryAxis::Y, scale)) => [x, y * scale, 0.0],
         Some((RotaryAxis::Z, scale)) => [x, 0.0, y * scale],
+        Some((RotaryAxis::A, _scale)) => [x, 0.0, 0.0],
         None => [x, y, 0.0],
     };
     let max_step = |rate: f64| rate * 0.15 / 60.0;
@@ -6301,22 +6384,38 @@ fn dispatch_locked_jog(
                 }
             }
             let mut z_mm = input.z_mm;
+            let mut a_mm: Option<f64> = None;
             let mut feed_rate = input.feed_rate;
             if let Some(scale) = rotary_scale {
                 let surface_distance = x_mm.hypot(y_mm);
-                let (command_x, command_y, command_z) = match profile.rotary_axis {
-                    beambench_core::RotaryAxis::X => (x_mm * scale, y_mm, None),
-                    beambench_core::RotaryAxis::Y => (x_mm, y_mm * scale, None),
-                    beambench_core::RotaryAxis::Z => (x_mm, 0.0, Some(y_mm * scale)),
+                let (command_x, command_y, command_z, command_a) = match profile.rotary_axis {
+                    beambench_core::RotaryAxis::X => (x_mm * scale, y_mm, None, None),
+                    beambench_core::RotaryAxis::Y => (x_mm, y_mm * scale, None, None),
+                    beambench_core::RotaryAxis::Z => (x_mm, 0.0, Some(y_mm * scale), None),
+                    beambench_core::RotaryAxis::A => (x_mm, 0.0, None, Some(y_mm * scale)),
                 };
+                if command_a.is_some()
+                    && !controller_supports_rotary_axis_a(session.controller_model())
+                {
+                    if input.continuous {
+                        ctx.active_jog.store(false, Ordering::Release);
+                    }
+                    return Err(ServiceError::invalid_state(
+                        "4th-axis A rotary requires grblHAL, FluidNC, Marlin, or Smoothieware",
+                    ));
+                }
                 if surface_distance > f64::EPSILON {
-                    let command_distance =
-                        command_x.hypot(command_y).hypot(command_z.unwrap_or(0.0));
+                    let command_distance = (command_x * command_x
+                        + command_y * command_y
+                        + command_z.unwrap_or(0.0).powi(2)
+                        + command_a.unwrap_or(0.0).powi(2))
+                    .sqrt();
                     feed_rate *= command_distance / surface_distance;
                 }
                 x_mm = command_x;
                 y_mm = command_y;
                 z_mm = command_z;
+                a_mm = command_a;
                 if feed_rate > profile.max_speed_mm_min + f64::EPSILON {
                     if input.continuous {
                         ctx.active_jog.store(false, Ordering::Release);
@@ -6356,7 +6455,12 @@ fn dispatch_locked_jog(
                     ));
                 }
             }
-            session.jog(x_mm, y_mm, z_mm, feed_rate).map_err(|e| {
+            let jog_result = if let Some(a_val) = a_mm {
+                session.send_command(&format!("$J=G21G91X{x_mm:.3}A{a_val:.3}F{feed_rate:.0}"))
+            } else {
+                session.jog(x_mm, y_mm, z_mm, feed_rate)
+            };
+            jog_result.map_err(|e| {
                 if input.continuous {
                     ctx.active_jog.store(false, Ordering::Release);
                 }
@@ -7047,6 +7151,8 @@ fn run_preflight_for_snapshot(
                     | MachineSessionHandle::Marlin(_)
                     | MachineSessionHandle::Smoothieware(_)
             ) && session.capabilities().supports_rotary;
+            let axis_a_ok = profile.rotary_axis != beambench_core::RotaryAxis::A
+                || controller_supports_rotary_axis_a(session.controller_model());
             let positioning_ok =
                 project_for_controller.start_from == StartFromMode::CurrentPosition;
             let calibration_ok = profile.rotary_command_scale().is_some();
@@ -7055,11 +7161,18 @@ fn run_preflight_for_snapshot(
                     .layers
                     .iter()
                     .flat_map(|layer| layer.entries.iter())
-                    .all(|entry| entry.z_offset_mm.abs() <= f64::EPSILON);
+                    .all(|entry| {
+                        entry.z_offset_mm.abs() <= f64::EPSILON
+                            && entry.z_step_per_pass_mm.abs() <= f64::EPSILON
+                    });
             let feed_error = super::output::validate_rotary_feed_limit(&plan, &profile).err();
             let feed_ok = feed_error.is_none();
-            let rotary_ok =
-                controller_ok && positioning_ok && calibration_ok && z_offset_ok && feed_ok;
+            let rotary_ok = controller_ok
+                && axis_a_ok
+                && positioning_ok
+                && calibration_ok
+                && z_offset_ok
+                && feed_ok;
             let message = if matches!(session, MachineSessionHandle::Grbl(_))
                 && !session.capabilities().supports_rotary
             {
@@ -7067,6 +7180,8 @@ fn run_preflight_for_snapshot(
             } else if !controller_ok {
                 "Rotary mode is currently supported only for GRBL-family, Marlin/Snapmaker, Smoothieware, and BSL/JCZ galvo sessions"
                     .to_string()
+            } else if !axis_a_ok {
+                "4th-axis A rotary requires grblHAL, FluidNC, Marlin, or Smoothieware".to_string()
             } else if !positioning_ok {
                 "Choose Start From Current Position before running a rotary job".to_string()
             } else if !calibration_ok {
@@ -7340,7 +7455,7 @@ enum BuiltJob {
     Marlin(ControllerDriverId, Vec<String>),
     Smoothieware(Vec<String>),
     Ruida(RuidaCompiledJob),
-    Lihuiyu(LihuiyuCompiledJob),
+    Lihuiyu(Vec<LihuiyuCompiledJob>),
     Jcz(Box<JczBuiltJob>),
     Bsl(Box<crate::bsl_runtime::PreparedBslJob>),
     XToolM1(M1CompiledJob),
@@ -7464,6 +7579,7 @@ pub fn start_job_at_generation(
         estop_generation,
         None,
         run,
+        job_options.pause_between_layers,
     )
 }
 
@@ -7501,11 +7617,13 @@ pub(super) fn start_prepared_job(
         Some(launch),
         // A generated test is not a part of the open project.
         None,
+        false,
     )
 }
 
 /// Build the controller output for a plan that passed its checks and start
 /// it on the connected machine.
+#[allow(clippy::too_many_arguments)]
 fn launch_preflighted_job(
     ctx: &ServiceContext,
     gate: JobLaunchGate<'_>,
@@ -7514,6 +7632,7 @@ fn launch_preflighted_job(
     estop_generation: u64,
     test: Option<&super::quality_test::QualityTestLaunch>,
     run: Option<RunRecord>,
+    pause_between_layers: bool,
 ) -> ServiceResult<JobProgress> {
     *ctx.pending_relative_frame_confirmation
         .lock()
@@ -7552,6 +7671,14 @@ fn launch_preflighted_job(
                 if profile.rotary_enabled && !session.capabilities().supports_rotary {
                     return Err(ServiceError::invalid_state(
                         "The connected controller does not support Beam Bench's generic rotary workflow",
+                    ));
+                }
+                if profile.rotary_enabled
+                    && profile.rotary_axis == beambench_core::RotaryAxis::A
+                    && !controller_supports_rotary_axis_a(session.controller_model())
+                {
+                    return Err(ServiceError::invalid_state(
+                        "4th-axis A rotary requires grblHAL, FluidNC, Marlin, or Smoothieware",
                     ));
                 }
                 super::output::apply_rotary_runtime(
@@ -7645,8 +7772,13 @@ fn launch_preflighted_job(
                 .map_err(ServiceError::machine)?,
         ),
         JobSessionInputs::Lihuiyu => BuiltJob::Lihuiyu(
-            compile_lihuiyu_execution_plan(&output_plan, &project_for_gcode, &profile)
-                .map_err(ServiceError::machine)?,
+            compile_lihuiyu_execution_plan_stages(
+                &output_plan,
+                &project_for_gcode,
+                &profile,
+                pause_between_layers,
+            )
+            .map_err(ServiceError::machine)?,
         ),
         JobSessionInputs::Jcz(inputs) => {
             if profile.rotary_enabled {
@@ -7793,8 +7925,8 @@ fn launch_preflighted_job(
             .start_job(&compiled, false)
             .map(ActiveJobHandle::Ruida)
             .map_err(|error| ServiceError::machine(format!("Ruida job start failed: {error}"))),
-        (MachineSessionHandle::Lihuiyu(session), BuiltJob::Lihuiyu(compiled)) => session
-            .start_job(&compiled, false)
+        (MachineSessionHandle::Lihuiyu(session), BuiltJob::Lihuiyu(stages)) => session
+            .start_staged_job(stages, false)
             .map(ActiveJobHandle::Lihuiyu)
             .map_err(|error| ServiceError::machine(format!("Lihuiyu job start failed: {error}"))),
         (MachineSessionHandle::Jcz(session), BuiltJob::Jcz(built)) => session
@@ -11697,6 +11829,9 @@ pub fn save_profile(
             enable_dot_width: profile.enable_dot_width,
             supports_z_moves: profile.supports_z_moves,
             z_move_feed_mm_min: profile.z_move_feed_mm_min,
+            z_mode: profile.z_mode,
+            z_reverse_direction: profile.z_reverse_direction,
+            optimize_z_moves: profile.optimize_z_moves,
             ruida_table_axis: profile.ruida_table_axis,
             marlin_laser_command_mode: profile.marlin_laser_command_mode,
             enable_laser_fire_button: profile.enable_laser_fire_button,
@@ -11788,6 +11923,105 @@ pub fn galvo_rotary_turn(
     };
     jcz.turn_rotary(steps, spr, &cancelled)
         .map_err(ServiceError::machine)
+}
+
+/// Perform a laser-off 1-rotation (`+360°` / `-360°`) test turn on the
+/// connected G-code controller's rotary axis using `M5`, `G21`, `G91`, a
+/// controlled `G1` move of `±mm_per_rotation`, and mandatory `G90` restoration.
+pub fn gcode_rotary_test_turn(
+    ctx: &ServiceContext,
+    direction: i8,
+    axis_override: Option<beambench_core::RotaryAxis>,
+    mm_per_rotation_override: Option<f64>,
+    reverse_override: Option<bool>,
+) -> ServiceResult<()> {
+    if direction != 1 && direction != -1 {
+        return Err(ServiceError::invalid_input(
+            "Rotary test turn direction must be +1 or -1.",
+        ));
+    }
+    let profile = active_profile(ctx)?;
+    let axis = axis_override.unwrap_or(profile.rotary_axis);
+    let mm_per_rotation = mm_per_rotation_override.unwrap_or(profile.rotary_mm_per_rotation);
+    if !mm_per_rotation.is_finite() || mm_per_rotation <= 0.0 || mm_per_rotation > 10_000.0 {
+        return Err(ServiceError::invalid_input(
+            "Rotary mm per rotation must be a finite positive number up to 10,000 mm.",
+        ));
+    }
+    let reverse = reverse_override.unwrap_or(profile.rotary_reverse_direction);
+    let sign = f64::from(direction) * if reverse { -1.0 } else { 1.0 };
+    let signed_distance = mm_per_rotation * sign;
+    let feed_mm_min = profile.max_speed_mm_min.clamp(60.0, 1200.0);
+
+    let job_lock = ctx.job.lock().map_err(|e| lock_err("job", e))?;
+    if job_lock.is_some() {
+        return Err(ServiceError::busy(
+            "Cannot run rotary test turn while a job is active.",
+        ));
+    }
+    drop(job_lock);
+
+    let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    let session = session_lock
+        .as_mut()
+        .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    let MachineSessionHandle::Grbl(grbl) = session else {
+        return Err(ServiceError::invalid_state(
+            "G-code rotary test turn requires a connected GRBL-family G-code controller.",
+        ));
+    };
+    if !grbl.capabilities().supports_rotary {
+        return Err(ServiceError::invalid_state(
+            "The connected controller does not support Beam Bench's rotary workflow.",
+        ));
+    }
+    if grbl.session_state() != SessionState::Ready
+        || !matches!(
+            grbl.last_status().run_state,
+            MachineRunState::Idle | MachineRunState::Unknown
+        )
+    {
+        return Err(ServiceError::busy(
+            "The laser must be idle before running a rotary test turn.",
+        ));
+    }
+    if axis == beambench_core::RotaryAxis::A
+        && !controller_supports_rotary_axis_a(grbl.controller_model())
+    {
+        return Err(ServiceError::invalid_state(
+            "4th-axis A rotary requires grblHAL, FluidNC, Marlin, or Smoothieware.",
+        ));
+    }
+    let axis_letter = match axis {
+        beambench_core::RotaryAxis::X => 'X',
+        beambench_core::RotaryAxis::Y => 'Y',
+        beambench_core::RotaryAxis::Z => 'Z',
+        beambench_core::RotaryAxis::A => 'A',
+    };
+    // Always ensure laser off + millimetres before switching to G91.
+    grbl.send_command("M5")
+        .map_err(|e| ServiceError::machine(e.to_string()))?;
+    grbl.send_command("G21")
+        .map_err(|e| ServiceError::machine(e.to_string()))?;
+    grbl.send_command("G91")
+        .map_err(|e| ServiceError::machine(e.to_string()))?;
+    let move_cmd = format!("G1 {axis_letter}{signed_distance:.3} F{feed_mm_min:.0}");
+    let move_res = grbl.send_command(&move_cmd);
+    // Always restore G90 absolute coordinates even if the G1 move fails.
+    let restore_res = grbl.send_command("G90");
+    move_res.map_err(|e| ServiceError::machine(e.to_string()))?;
+    restore_res.map_err(|e| ServiceError::machine(e.to_string()))?;
+
+    ctx.emit_event(
+        "machine.rotary.test_turn",
+        json!({
+            "axis": axis,
+            "direction": direction,
+            "distance_mm": signed_distance,
+            "feed_mm_min": feed_mm_min,
+        }),
+    );
+    Ok(())
 }
 
 pub fn delete_profile(ctx: &ServiceContext, profile_id: MachineProfileId) -> ServiceResult<()> {
@@ -23132,6 +23366,115 @@ mod worker_handoff_regressions {
         let status = machine_status(&ctx).unwrap();
         assert!((status.work_position.x - 800.0).abs() < 1e-6);
         assert!((status.work_position.y - 50.0).abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod rotary_and_lihuiyu_ergonomics_tests {
+    use super::*;
+    use beambench_common::geometry::{Bounds, Point2D};
+    use beambench_core::layer::{Layer, OperationType};
+    use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+    use beambench_core::{MachineProfile, RotaryAxis};
+
+    #[test]
+    fn gcode_rotary_test_turn_sends_laser_off_relative_move_and_restores_g90() {
+        let (ctx, wire) = tests::homed_grbl_context(false);
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let profile = &mut settings.machine_profiles[0];
+            profile.rotary_enabled = true;
+            profile.rotary_axis = RotaryAxis::Y;
+            profile.rotary_mm_per_rotation = 62.5;
+            profile.max_speed_mm_min = 900.0;
+        }
+
+        // Forward +360°
+        gcode_rotary_test_turn(&ctx, 1, None, None, None).unwrap();
+        {
+            let state = wire.lock().unwrap();
+            let tail: Vec<&str> = state
+                .lines
+                .iter()
+                .rev()
+                .take(5)
+                .rev()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(tail, vec!["M5", "G21", "G91", "G1 Y62.500 F900", "G90"]);
+        }
+
+        // Reverse -360° with reverse_override = true -> double negative = positive
+        gcode_rotary_test_turn(&ctx, -1, Some(RotaryAxis::Z), Some(40.0), Some(true)).unwrap();
+        {
+            let state = wire.lock().unwrap();
+            let tail: Vec<&str> = state
+                .lines
+                .iter()
+                .rev()
+                .take(5)
+                .rev()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(tail, vec!["M5", "G21", "G91", "G1 Z40.000 F900", "G90"]);
+        }
+
+        // 4th-axis A must be rejected on plain 3-axis GRBL (fail-closed)
+        let err = gcode_rotary_test_turn(&ctx, 1, Some(RotaryAxis::A), Some(360.0), Some(false))
+            .unwrap_err();
+        assert!(err.message.contains("4th-axis A"));
+    }
+
+    #[test]
+    fn lihuiyu_stage_compiler_splits_distinct_layers_with_continuous_positions() {
+        let mut project = Project::new("K40 Multi-Layer");
+        project.workspace.bed_width_mm = 300.0;
+        project.workspace.bed_height_mm = 200.0;
+        let engrave = Layer::new("Engrave", OperationType::Line);
+        let engrave_id = engrave.id;
+        let cut = Layer::new("Cut", OperationType::Line);
+        let cut_id = cut.id;
+        project.layers.push(engrave);
+        project.layers.push(cut);
+        project.add_object(ProjectObject::new(
+            "rect1",
+            engrave_id,
+            Bounds::new(Point2D::new(5.0, 5.0), Point2D::new(15.0, 15.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        ));
+        project.add_object(ProjectObject::new(
+            "rect2",
+            cut_id,
+            Bounds::new(Point2D::new(20.0, 5.0), Point2D::new(30.0, 15.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        ));
+        let mut profile = MachineProfile::default();
+        profile.firmware_type = "lihuiyu".to_string();
+        profile.bed_width_mm = 300.0;
+        profile.bed_height_mm = 200.0;
+
+        let plan = beambench_planner::build_plan(&project).unwrap();
+        let unpaused =
+            compile_lihuiyu_execution_plan_stages(&plan, &project, &profile, false).unwrap();
+        assert_eq!(unpaused.len(), 1);
+
+        let paused =
+            compile_lihuiyu_execution_plan_stages(&plan, &project, &profile, true).unwrap();
+        assert_eq!(paused.len(), 2);
+        assert_eq!(
+            paused[1].final_position_steps,
+            unpaused[0].final_position_steps
+        );
     }
 }
 

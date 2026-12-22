@@ -1514,7 +1514,14 @@
           "p131": "Y 轴最大行程",
           "p132": "Z 轴最大行程"
         }
-      }
+      },
+      "z_axis": "Z 轴",
+      "z_mode": "Z 轴模式",
+      "z_mode_relative_temporary": "相对于当前焦距",
+      "z_mode_absolute_work_coord": "绝对工作坐标",
+      "z_reverse_direction": "反转 Z 轴方向",
+      "optimize_z_moves": "优化 Z 轴移动",
+      "rotary_axis_a": "A 轴（第 4 旋转轴）"
     },
     "machine_profile": {
       "title": "机器简介",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "清理频率 (kHz)",
       "depth_cleanup_pulse_width": "清理 Q 脉冲宽度 (ns)",
       "depth_cleanup_line_interval": "清理线间距",
-      "depth_cleanup_same_as_layer": "与图层相同"
+      "depth_cleanup_same_as_layer": "与图层相同",
+      "z_step_per_pass_mm": "每次加工 Z 步进",
+      "z_step_per_pass_hint": "总 Z 偏移：{passes} 次加工共 {total}",
+      "power_mode": "功率模式",
+      "power_mode_inherit": "继承（设备默认）",
+      "power_mode_dynamic_m4": "动态功率（M4）",
+      "power_mode_constant_m3": "恒定功率（M3）",
+      "set_power_on_machine_panel": "请在设备面板上设置功率"
     },
     "cut_settings": {
       "title": "切割设置",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "保存 .plt（实验性）",
         "xtool_v2_camera_lid": "机盖相机",
         "xtool_v2_camera_head": "激光头相机",
-        "xtool_v2_thickness_prompt": "开始前请设置材料厚度或执行测距。"
+        "xtool_v2_thickness_prompt": "开始前请设置材料厚度或执行测距。",
+        "rotary_active_pill": "旋转模式已启用",
+        "rotary_active_summary": "{type} · {axis} 轴 · Ø {diameter} {unit}（{circumference} {unit}）",
+        "rotary_quick_toggle": "旋转轴",
+        "pause_between_layers": "图层之间暂停"
       },
       "panel": {
         "positioning": "定位",

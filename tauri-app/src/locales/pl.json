@@ -1514,7 +1514,14 @@
           "p131": "Maks. zakres ruchu osi Y",
           "p132": "Maks. zakres ruchu osi Z"
         }
-      }
+      },
+      "z_axis": "Oś Z",
+      "z_mode": "Tryb osi Z",
+      "z_mode_relative_temporary": "Względem bieżącej ogniskowej",
+      "z_mode_absolute_work_coord": "Bezwzględne współrzędne robocze",
+      "z_reverse_direction": "Odwróć kierunek Z",
+      "optimize_z_moves": "Optymalizuj ruchy Z",
+      "rotary_axis_a": "Oś A (4. oś obrotowa)"
     },
     "machine_profile": {
       "title": "Profile maszyn",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Częstotliwość czyszczenia (kHz)",
       "depth_cleanup_pulse_width": "Szerokość impulsu Q czyszczenia (ns)",
       "depth_cleanup_line_interval": "Interwał linii czyszczenia",
-      "depth_cleanup_same_as_layer": "Jak w warstwie"
+      "depth_cleanup_same_as_layer": "Jak w warstwie",
+      "z_step_per_pass_mm": "Krok Z na przebieg",
+      "z_step_per_pass_hint": "Łączne przesunięcie Z: {total} w {passes} przebiegach",
+      "power_mode": "Tryb mocy",
+      "power_mode_inherit": "Dziedzicz (domyślne maszyny)",
+      "power_mode_dynamic_m4": "Dynamiczny (M4)",
+      "power_mode_constant_m3": "Stały (M3)",
+      "set_power_on_machine_panel": "Ustaw moc na panelu maszyny"
     },
     "cut_settings": {
       "title": "Ustawienia cięcia",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Zapisz .plt (Eksperymentalne)",
         "xtool_v2_camera_lid": "Kamera pokrywy",
         "xtool_v2_camera_head": "Kamera głowicy",
-        "xtool_v2_thickness_prompt": "Przed rozpoczęciem ustaw grubość materiału lub uruchom pomiar."
+        "xtool_v2_thickness_prompt": "Przed rozpoczęciem ustaw grubość materiału lub uruchom pomiar.",
+        "rotary_active_pill": "Tryb obrotowy aktywny",
+        "rotary_active_summary": "{type} · Oś {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Obrotowy",
+        "pause_between_layers": "Wstrzymaj między warstwami"
       },
       "panel": {
         "positioning": "Pozycjonowanie",

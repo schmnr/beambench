@@ -43,6 +43,8 @@ function cutEntryTemplate(entry: CutEntry): CutEntryTemplate {
     air_assist: entry.air_assist,
     power_min_percent: entry.power_min_percent,
     z_offset_mm: entry.z_offset_mm,
+    z_step_per_pass_mm: entry.z_step_per_pass_mm ?? 0,
+    power_mode: entry.power_mode ?? null,
     gcode_prefix: entry.gcode_prefix,
     gcode_suffix: entry.gcode_suffix,
     output_enabled: entry.output_enabled,

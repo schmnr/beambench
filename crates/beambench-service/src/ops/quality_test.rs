@@ -1469,6 +1469,7 @@ fn quality_test_gcode_config(
     output::apply_project_gcode_metadata(&mut config, synthetic);
     if let QualityTestRequest::Focus(settings) = request {
         config.z_mode = settings.mode;
+        config.optimize_z_moves = true;
     }
     config
 }
@@ -1481,6 +1482,7 @@ fn quality_test_frame_gcode_config(
     let mut config = quality_test_gcode_config(synthetic, profile, request);
     config.z_moves_enabled = false;
     config.z_offset_cut_entry_ids.clear();
+    config.z_step_per_pass_cut_entry_ids.clear();
     config
 }
 

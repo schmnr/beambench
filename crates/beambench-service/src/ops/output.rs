@@ -1,7 +1,8 @@
 use beambench_common::StartFromMode;
 use beambench_common::machine::MachineStatus;
 use beambench_core::{
-    FinishPosition, MachineProfile, Project, ProjectOptimization, RotaryAxis, ScanningOffsetEntry,
+    FinishPosition, LayerPowerMode, MachineProfile, Project, ProjectOptimization, RotaryAxis,
+    ScanningOffsetEntry,
 };
 use beambench_grbl::{GcodeConfig, RotaryGcodeConfig};
 use beambench_planner::{ExecutionPlan, PlanSegment, PlannerCalibration, ScanAxis};
@@ -37,6 +38,9 @@ pub fn build_gcode_config(_opt: &ProjectOptimization, profile: &MachineProfile) 
         transfer_mode: profile.transfer_mode,
         z_moves_enabled: profile.supports_z_moves,
         z_move_feed_mm_min: profile.z_move_feed_mm_min,
+        z_mode: profile.z_mode.to_focus_test_z_mode(),
+        z_reverse_direction: profile.z_reverse_direction,
+        optimize_z_moves: profile.optimize_z_moves,
         scanning_offsets: scanning_offsets
             .iter()
             .map(|e| (e.speed_mm_min, e.offset_mm))
@@ -62,6 +66,30 @@ pub fn apply_project_gcode_metadata(config: &mut GcodeConfig, project: &Project)
         .flat_map(|layer| layer.entries.iter())
         .map(|entry| (entry.id.to_string(), entry.z_offset_mm))
         .collect();
+    config.z_step_per_pass_cut_entry_ids = project
+        .layers
+        .iter()
+        .flat_map(|layer| layer.entries.iter())
+        .filter(|entry| entry.z_step_per_pass_mm.abs() > f64::EPSILON)
+        .map(|entry| (entry.id.to_string(), entry.z_step_per_pass_mm))
+        .collect();
+    // Only apply per-sub-layer power mode overrides when the profile does not
+    // already force constant power (e.g. legacy M3-only controllers).
+    config.power_mode_cut_entry_ids = if config.use_constant_power {
+        Vec::new()
+    } else {
+        project
+            .layers
+            .iter()
+            .flat_map(|layer| layer.entries.iter())
+            .filter_map(|entry| {
+                entry
+                    .power_mode
+                    .filter(|mode| *mode != LayerPowerMode::Inherit)
+                    .map(|mode| (entry.id.to_string(), mode))
+            })
+            .collect()
+    };
 }
 
 /// The Start From mode a job, frame, preview or export uses with this machine.
@@ -107,7 +135,11 @@ pub fn apply_rotary_runtime(
         let uses_job_z_offsets = config
             .z_offset_cut_entry_ids
             .iter()
-            .any(|(_, offset)| offset.abs() > f64::EPSILON);
+            .any(|(_, offset)| offset.abs() > f64::EPSILON)
+            || config
+                .z_step_per_pass_cut_entry_ids
+                .iter()
+                .any(|(_, step)| step.abs() > f64::EPSILON);
         if uses_job_z_offsets {
             return Err("Z-axis rotary mode cannot be combined with layer Z offsets".to_string());
         }
@@ -123,6 +155,7 @@ pub fn apply_rotary_runtime(
             RotaryAxis::X => work.x,
             RotaryAxis::Y => work.y,
             RotaryAxis::Z => work.z,
+            RotaryAxis::A => 0.0,
         },
     });
     Ok(())
@@ -136,7 +169,7 @@ fn rotary_feed_factor(dx: f64, dy: f64, profile: &MachineProfile, command_scale:
     let (mapped_dx, mapped_dy, mapped_dz) = match profile.rotary_axis {
         RotaryAxis::X => (dx * command_scale, dy, 0.0),
         RotaryAxis::Y => (dx, dy * command_scale, 0.0),
-        RotaryAxis::Z => (dx, 0.0, dy * command_scale),
+        RotaryAxis::Z | RotaryAxis::A => (dx, 0.0, dy * command_scale),
     };
     mapped_dx.hypot(mapped_dy).hypot(mapped_dz) / surface_distance
 }
@@ -604,6 +637,7 @@ mod tests {
         let mut profile = MachineProfile::default();
         profile.supports_z_moves = true;
         profile.z_move_feed_mm_min = 333.0;
+        profile.z_mode = beambench_core::ZAxisMode::AbsoluteWorkCoord;
 
         let plan = build_plan(&project).expect("plan");
         let mut config = build_gcode_config(&project.optimization, &profile);
@@ -616,6 +650,18 @@ mod tests {
             .collect();
 
         assert_eq!(z_lines, vec!["G1 Z5.000 F333", "G1 Z0.000 F333"]);
+
+        // Default profile z_mode is RelativeTemporary (G91/G90 wrapped).
+        profile.z_mode = beambench_core::ZAxisMode::RelativeTemporary;
+        let mut rel_config = build_gcode_config(&project.optimization, &profile);
+        apply_project_gcode_metadata(&mut rel_config, &project);
+        let rel_gcode = generate_gcode(&plan, &rel_config).expect("relative gcode");
+        let rel_z_lines: Vec<&str> = rel_gcode
+            .iter()
+            .filter(|line| line.starts_with("G1 Z"))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(rel_z_lines, vec!["G1 Z5.000 F333", "G1 Z-5.000 F333"]);
     }
 
     #[test]
@@ -953,5 +999,103 @@ mod tests {
         assert!(!bsl_cal.enable_laser_offset);
         assert_eq!(bsl_cal.laser_offset_x_mm, 0.0);
         assert_eq!(bsl_cal.laser_offset_y_mm, 0.0);
+    }
+
+    #[test]
+    fn multi_pass_z_step_and_power_mode_flow_from_project_to_gcode() {
+        use beambench_common::geometry::{Bounds, Point2D};
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+        use beambench_grbl::generate_gcode;
+        use beambench_planner::build_plan;
+
+        let mut project = Project::new("Z Step and Power Mode");
+        let mut layer = Layer::new("Cut", OperationType::Line);
+        {
+            let entry = layer.primary_entry_mut();
+            entry.z_offset_mm = -0.5;
+            entry.z_step_per_pass_mm = -1.0;
+            entry.power_mode = Some(LayerPowerMode::ConstantM3);
+            entry.vector_settings.as_mut().unwrap().passes = 3;
+        }
+        let layer_id = layer.id;
+        project.layers.push(layer);
+        project.add_object(ProjectObject::new(
+            "rect",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 10.0,
+                height: 10.0,
+                corner_radius: 0.0,
+            },
+        ));
+
+        let mut profile = MachineProfile::default();
+        profile.supports_z_moves = true;
+        profile.z_move_feed_mm_min = 300.0;
+        // Default z_mode is RelativeTemporary.
+        assert_eq!(profile.z_mode, beambench_core::ZAxisMode::RelativeTemporary);
+
+        let plan = build_plan(&project).expect("plan");
+        let mut config = build_gcode_config(&project.optimization, &profile);
+        apply_project_gcode_metadata(&mut config, &project);
+        let gcode = generate_gcode(&plan, &config).expect("gcode");
+        let z_lines: Vec<&str> = gcode
+            .iter()
+            .filter(|line| line.starts_with("G1 Z"))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            z_lines,
+            vec![
+                "G1 Z-0.500 F300",
+                "G1 Z-1.000 F300",
+                "G1 Z-1.000 F300",
+                "G1 Z2.500 F300",
+            ]
+        );
+        assert!(gcode.iter().any(|line| line.starts_with("M3 S")));
+        assert!(!gcode.iter().any(|line| line.starts_with("M4 ")));
+
+        // When profile forces constant power, a DynamicM4 layer override is ignored (fail-closed).
+        project.layers[0].primary_entry_mut().power_mode = Some(LayerPowerMode::DynamicM4);
+        profile.use_constant_power = true;
+        let mut forced_config = build_gcode_config(&project.optimization, &profile);
+        apply_project_gcode_metadata(&mut forced_config, &project);
+        assert!(forced_config.power_mode_cut_entry_ids.is_empty());
+        let forced_gcode = generate_gcode(&plan, &forced_config).expect("forced gcode");
+        assert!(!forced_gcode.iter().any(|line| line.starts_with("M4 ")));
+    }
+
+    #[test]
+    fn z_rotary_rejects_z_step_per_pass_and_axis_a_anchors_cleanly() {
+        let mut project = Project::new("Rotary");
+        project.start_from = StartFromMode::CurrentPosition;
+        let mut layer =
+            beambench_core::layer::Layer::new("Cut", beambench_core::OperationType::Line);
+        layer.primary_entry_mut().z_step_per_pass_mm = -0.5;
+        project.layers.push(layer);
+
+        let status = MachineStatus::default();
+        let mut z_rotary = MachineProfile {
+            rotary_enabled: true,
+            rotary_axis: RotaryAxis::Z,
+            rotary_mm_per_rotation: 50.0,
+            rotary_roller_diameter_mm: 16.0,
+            supports_z_moves: true,
+            ..MachineProfile::default()
+        };
+        let mut cfg = build_gcode_config(&project.optimization, &z_rotary);
+        apply_project_gcode_metadata(&mut cfg, &project);
+        assert!(apply_rotary_runtime(&mut cfg, &project, &z_rotary, &status).is_err());
+
+        z_rotary.rotary_axis = RotaryAxis::A;
+        let mut cfg_a = build_gcode_config(&project.optimization, &z_rotary);
+        apply_project_gcode_metadata(&mut cfg_a, &project);
+        apply_rotary_runtime(&mut cfg_a, &project, &z_rotary, &status).unwrap();
+        assert_eq!(cfg_a.rotary.unwrap().axis, RotaryAxis::A);
+        assert!(cfg_a.z_moves_enabled);
     }
 }

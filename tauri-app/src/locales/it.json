@@ -1514,7 +1514,14 @@
           "p131": "Corsa massima asse Y",
           "p132": "Corsa massima asse Z"
         }
-      }
+      },
+      "z_axis": "Asse Z",
+      "z_mode": "Modalità Z",
+      "z_mode_relative_temporary": "Relativa alla messa a fuoco corrente",
+      "z_mode_absolute_work_coord": "Coordinate di lavoro assolute",
+      "z_reverse_direction": "Inverti direzione Z",
+      "optimize_z_moves": "Ottimizza movimenti Z",
+      "rotary_axis_a": "Asse A (4° asse rotativo)"
     },
     "machine_profile": {
       "title": "Profili macchina",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Frequenza di pulizia (kHz)",
       "depth_cleanup_pulse_width": "Larghezza impulso Q di pulizia (ns)",
       "depth_cleanup_line_interval": "Intervallo linee di pulizia",
-      "depth_cleanup_same_as_layer": "Come il livello"
+      "depth_cleanup_same_as_layer": "Come il livello",
+      "z_step_per_pass_mm": "Passo Z per passata",
+      "z_step_per_pass_hint": "Spostamento Z totale: {total} su {passes} passate",
+      "power_mode": "Modalità potenza",
+      "power_mode_inherit": "Eredita (predefinito macchina)",
+      "power_mode_dynamic_m4": "Dinamica (M4)",
+      "power_mode_constant_m3": "Costante (M3)",
+      "set_power_on_machine_panel": "Imposta la potenza sul pannello della macchina"
     },
     "cut_settings": {
       "title": "Impostazioni di taglio",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Salva .plt (Sperimentale)",
         "xtool_v2_camera_lid": "Fotocamera coperchio",
         "xtool_v2_camera_head": "Fotocamera testa",
-        "xtool_v2_thickness_prompt": "Imposta lo spessore del materiale o esegui la misura prima di avviare."
+        "xtool_v2_thickness_prompt": "Imposta lo spessore del materiale o esegui la misura prima di avviare.",
+        "rotary_active_pill": "Modalità rotativa attiva",
+        "rotary_active_summary": "{type} · Asse {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Rotativo",
+        "pause_between_layers": "Pausa tra i livelli"
       },
       "panel": {
         "positioning": "Posizionamento",

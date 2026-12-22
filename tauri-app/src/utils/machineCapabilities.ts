@@ -47,6 +47,12 @@ export function machineCapabilities(
   const grbl = !galvo && (driver == null ||
     ['grbl', 'fluid_nc', 'fluidnc', 'grbl_hal', 'grblhal', 'laser_pecker'].includes(driver));
   const acknowledgedGcode = !galvo && ['marlin', 'snapmaker', 'smoothieware'].includes(driver ?? '');
+  const lihuiyu = !galvo && (driver === 'lihuiyu' || driver === 'lihuiyu_m2_nano' || firmware === 'lihuiyu');
+  const rotaryAxisA = !galvo && [driver, firmware].some((value) =>
+    ['grbl_hal', 'grblhal', 'fluid_nc', 'fluidnc', 'marlin', 'smoothieware'].includes(value ?? ''),
+  );
+  const supportsDynamicPower = !galvo && !lihuiyu &&
+    (grbl || ['marlin', 'snapmaker'].includes(driver ?? ''));
   const source = (settings?: GalvoEntrySettings | null) => {
     const sources = profile?.galvo?.sources;
     return jobSource(settings?.source_id
@@ -55,7 +61,9 @@ export function machineCapabilities(
   };
   const lift = profile?.galvo?.g3_lift_half_mm_pulses;
   return {
-    driver, galvo, bsl, jcz, xtoolV2, galvoRotary, grbl, source,
+    driver, galvo, bsl, jcz, xtoolV2, galvoRotary, grbl, lihuiyu, rotaryAxisA, source,
+    hardwareSetPower: lihuiyu,
+    layerPowerMode: supportsDynamicPower && !profile?.use_constant_power,
     galvoTiming: !xtoolV2,
     cylinderCorrection: !!profile?.galvo && !xtoolV2,
     // Only a lift that has been calibrated can be moved during a job.

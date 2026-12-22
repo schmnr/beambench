@@ -1514,7 +1514,14 @@
           "p131": "Y-as maximumbereik",
           "p132": "Z-as maximumbereik"
         }
-      }
+      },
+      "z_axis": "Z-as",
+      "z_mode": "Z-modus",
+      "z_mode_relative_temporary": "Relatief t.o.v. huidige focus",
+      "z_mode_absolute_work_coord": "Absolute werkcoördinaten",
+      "z_reverse_direction": "Z-richting omkeren",
+      "optimize_z_moves": "Z-bewegingen optimaliseren",
+      "rotary_axis_a": "A-as (4e draaias)"
     },
     "machine_profile": {
       "title": "Machineprofielen",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Reinigingsfrequentie (kHz)",
       "depth_cleanup_pulse_width": "Q-pulsbreedte reiniging (ns)",
       "depth_cleanup_line_interval": "Lijninterval reiniging",
-      "depth_cleanup_same_as_layer": "Zelfde als laag"
+      "depth_cleanup_same_as_layer": "Zelfde als laag",
+      "z_step_per_pass_mm": "Z-stap per doorgang",
+      "z_step_per_pass_hint": "Totale Z-verschuiving: {total} over {passes} doorgangen",
+      "power_mode": "Vermogensmodus",
+      "power_mode_inherit": "Overerven (machinestandaard)",
+      "power_mode_dynamic_m4": "Dynamisch (M4)",
+      "power_mode_constant_m3": "Constant vermogen (M3)",
+      "set_power_on_machine_panel": "Stel vermogen in op het machinepaneel"
     },
     "cut_settings": {
       "title": "Snij-instellingen",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": ".plt opslaan (Experimenteel)",
         "xtool_v2_camera_lid": "Dekselcamera",
         "xtool_v2_camera_head": "Kopcamera",
-        "xtool_v2_thickness_prompt": "Stel de materiaaldikte in of voer een meting uit vóór het starten."
+        "xtool_v2_thickness_prompt": "Stel de materiaaldikte in of voer een meting uit vóór het starten.",
+        "rotary_active_pill": "Draaimodus actief",
+        "rotary_active_summary": "{type} · As {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Draaias",
+        "pause_between_layers": "Pauzeren tussen lagen"
       },
       "panel": {
         "positioning": "Positionering",

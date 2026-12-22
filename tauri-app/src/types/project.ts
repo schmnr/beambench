@@ -223,6 +223,8 @@ export interface GalvoWobble {
  * The backend mints fresh `CutEntryId`s for each entry on every paste, so a single clipboard
  * can be pasted onto N target layers without aliasing.
  */
+export type LayerPowerMode = 'inherit' | 'dynamic_m4' | 'constant_m3';
+
 export interface CutEntryTemplate {
   galvo?: GalvoEntrySettings | null;
   operation: OperationType;
@@ -233,6 +235,8 @@ export interface CutEntryTemplate {
   air_assist: boolean;
   power_min_percent: number;
   z_offset_mm: number;
+  z_step_per_pass_mm?: number;
+  power_mode?: LayerPowerMode | null;
   gcode_prefix: string;
   gcode_suffix: string;
   output_enabled: boolean;
@@ -260,6 +264,8 @@ export interface CutEntry {
   air_assist: boolean;
   power_min_percent: number;
   z_offset_mm: number;
+  z_step_per_pass_mm?: number;
+  power_mode?: LayerPowerMode | null;
   gcode_prefix: string;
   gcode_suffix: string;
   output_enabled: boolean;
@@ -276,6 +282,8 @@ export interface CutEntryPatch {
   air_assist?: boolean;
   power_min_percent?: number;
   z_offset_mm?: number;
+  z_step_per_pass_mm?: number;
+  power_mode?: LayerPowerMode | null;
   gcode_prefix?: string;
   gcode_suffix?: string;
   output_enabled?: boolean;

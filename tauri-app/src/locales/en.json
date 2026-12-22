@@ -1670,7 +1670,14 @@
           "p131": "Y-axis max travel",
           "p132": "Z-axis max travel"
         }
-      }
+      },
+      "z_axis": "Z-Axis",
+      "z_mode": "Z Mode",
+      "z_mode_relative_temporary": "Relative to Current Focus",
+      "z_mode_absolute_work_coord": "Absolute Work Coordinates",
+      "z_reverse_direction": "Reverse Z Direction",
+      "optimize_z_moves": "Optimize Z Moves",
+      "rotary_axis_a": "A Axis (4th rotary axis)"
     },
     "machine_profile": {
       "title": "Machine Profiles",
@@ -3260,7 +3267,14 @@
       "depth_cleanup_frequency": "Cleanup frequency (kHz)",
       "depth_cleanup_pulse_width": "Cleanup Q-Pulse Width (ns)",
       "depth_cleanup_line_interval": "Cleanup line interval",
-      "depth_cleanup_same_as_layer": "Same as layer"
+      "depth_cleanup_same_as_layer": "Same as layer",
+      "z_step_per_pass_mm": "Z Step per Pass",
+      "z_step_per_pass_hint": "Total Z shift: {total} across {passes} passes",
+      "power_mode": "Power Mode",
+      "power_mode_inherit": "Inherit (Machine Default)",
+      "power_mode_dynamic_m4": "Dynamic (M4)",
+      "power_mode_constant_m3": "Constant (M3)",
+      "set_power_on_machine_panel": "Set power on machine panel"
     },
     "cut_settings": {
       "title": "Cut settings",
@@ -3661,7 +3675,11 @@
         "save_hpgl_plt": "Save .plt (Experimental)",
         "xtool_v2_camera_lid": "Lid camera",
         "xtool_v2_camera_head": "Head camera",
-        "xtool_v2_thickness_prompt": "Set material thickness or run Measure before starting."
+        "xtool_v2_thickness_prompt": "Set material thickness or run Measure before starting.",
+        "rotary_active_pill": "Rotary Mode Active",
+        "rotary_active_summary": "{type} · Axis {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Rotary",
+        "pause_between_layers": "Pause between layers"
       },
       "panel": {
         "positioning": "Positioning",

@@ -1514,7 +1514,14 @@
           "p131": "Y tengely max. elmozdulás",
           "p132": "Z tengely max. elmozdulás"
         }
-      }
+      },
+      "z_axis": "Z tengely",
+      "z_mode": "Z mód",
+      "z_mode_relative_temporary": "Aktuális fókuszhoz viszonyítva",
+      "z_mode_absolute_work_coord": "Abszolút munkakoordináták",
+      "z_reverse_direction": "Z irány megfordítása",
+      "optimize_z_moves": "Z mozgások optimalizálása",
+      "rotary_axis_a": "A tengely (4. forgatótengely)"
     },
     "machine_profile": {
       "title": "Gépprofilok",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Tisztítás frekvenciája (kHz)",
       "depth_cleanup_pulse_width": "Tisztítás Q-impulzusszélessége (ns)",
       "depth_cleanup_line_interval": "Tisztítás vonalköze",
-      "depth_cleanup_same_as_layer": "Ugyanaz, mint a rétegé"
+      "depth_cleanup_same_as_layer": "Ugyanaz, mint a rétegé",
+      "z_step_per_pass_mm": "Z lépés menetenként",
+      "z_step_per_pass_hint": "Teljes Z eltolás: {total} ({passes} menet)",
+      "power_mode": "Teljesítménymód",
+      "power_mode_inherit": "Örökölt (gép alapértelmezett)",
+      "power_mode_dynamic_m4": "Dinamikus (M4)",
+      "power_mode_constant_m3": "Állandó (M3)",
+      "set_power_on_machine_panel": "Állítsa be a teljesítményt a gép paneljén"
     },
     "cut_settings": {
       "title": "Vágási beállítások",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": ".plt mentése (Kísérleti)",
         "xtool_v2_camera_lid": "Fedélkamera",
         "xtool_v2_camera_head": "Fejkamera",
-        "xtool_v2_thickness_prompt": "Indítás előtt adja meg az anyagvastagságot vagy futtasson mérést."
+        "xtool_v2_thickness_prompt": "Indítás előtt adja meg az anyagvastagságot vagy futtasson mérést.",
+        "rotary_active_pill": "Forgató mód aktív",
+        "rotary_active_summary": "{type} · {axis} tengely · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Forgató",
+        "pause_between_layers": "Szünet a rétegek között"
       },
       "panel": {
         "positioning": "Elhelyezés",

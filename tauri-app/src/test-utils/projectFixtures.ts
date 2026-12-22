@@ -127,6 +127,8 @@ export type LayerFixtureOverrides = Partial<Layer> & {
   air_assist?: boolean;
   power_min_percent?: number;
   z_offset_mm?: number;
+  z_step_per_pass_mm?: number;
+  power_mode?: 'inherit' | 'dynamic_m4' | 'constant_m3' | null;
   gcode_prefix?: string;
   gcode_suffix?: string;
 };
@@ -143,6 +145,8 @@ export function makeLayer(overrides: LayerFixtureOverrides = {}): Layer {
     air_assist: overrides.air_assist ?? false,
     power_min_percent: overrides.power_min_percent ?? 0,
     z_offset_mm: overrides.z_offset_mm ?? 0,
+    z_step_per_pass_mm: overrides.z_step_per_pass_mm ?? 0,
+    power_mode: overrides.power_mode ?? null,
     gcode_prefix: overrides.gcode_prefix ?? '',
     gcode_suffix: overrides.gcode_suffix ?? '',
     output_enabled: !isToolLayer,

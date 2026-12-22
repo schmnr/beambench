@@ -63,7 +63,11 @@ pub fn job_recovery_eligibility(
     let has_z_offset = config
         .z_offset_cut_entry_ids
         .iter()
-        .any(|(_, offset)| *offset != 0.0);
+        .any(|(_, offset)| *offset != 0.0)
+        || config
+            .z_step_per_pass_cut_entry_ids
+            .iter()
+            .any(|(_, step)| *step != 0.0);
     if config.z_moves_enabled || has_z_offset {
         return Err(ContinueBlocker::ZMoves);
     }

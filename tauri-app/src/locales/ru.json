@@ -1514,7 +1514,14 @@
           "p131": "Макс. ход оси Y",
           "p132": "Макс. ход оси Z"
         }
-      }
+      },
+      "z_axis": "Ось Z",
+      "z_mode": "Режим оси Z",
+      "z_mode_relative_temporary": "Относительно текущего фокуса",
+      "z_mode_absolute_work_coord": "Абсолютные рабочие координаты",
+      "z_reverse_direction": "Инвертировать направление Z",
+      "optimize_z_moves": "Оптимизировать перемещения Z",
+      "rotary_axis_a": "Ось A (4-я поворотная ось)"
     },
     "machine_profile": {
       "title": "Профили машин",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Частота очистки (кГц)",
       "depth_cleanup_pulse_width": "Длительность Q-импульса очистки (нс)",
       "depth_cleanup_line_interval": "Интервал линий очистки",
-      "depth_cleanup_same_as_layer": "Как у слоя"
+      "depth_cleanup_same_as_layer": "Как у слоя",
+      "z_step_per_pass_mm": "Шаг Z за проход",
+      "z_step_per_pass_hint": "Общее смещение Z: {total} за {passes} проходов",
+      "power_mode": "Режим мощности",
+      "power_mode_inherit": "Наследовать (по умолчанию станка)",
+      "power_mode_dynamic_m4": "Динамический (M4)",
+      "power_mode_constant_m3": "Постоянный (M3)",
+      "set_power_on_machine_panel": "Установите мощность на панели станка"
     },
     "cut_settings": {
       "title": "Параметры резки",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Сохранить .plt (Экспериментально)",
         "xtool_v2_camera_lid": "Камера крышки",
         "xtool_v2_camera_head": "Камера головки",
-        "xtool_v2_thickness_prompt": "Перед запуском укажите толщину материала или выполните измерение."
+        "xtool_v2_thickness_prompt": "Перед запуском укажите толщину материала или выполните измерение.",
+        "rotary_active_pill": "Поворотный режим активен",
+        "rotary_active_summary": "{type} · Ось {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Поворотная",
+        "pause_between_layers": "Пауза между слоями"
       },
       "panel": {
         "positioning": "Позиционирование",

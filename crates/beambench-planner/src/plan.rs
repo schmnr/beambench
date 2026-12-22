@@ -171,6 +171,10 @@ pub struct PlanWait {
     /// same (see [`PlanSegment::marks_the_same_as`]).
     #[serde(default, skip_serializing_if = "is_first_round")]
     pub round: u32,
+    /// Zero-based pass index within a cut entry's multi-pass loop, used for
+    /// gantry `z_step_per_pass_mm` focus stepping between passes.
+    #[serde(default, skip_serializing_if = "is_first_round")]
+    pub pass: u32,
 }
 
 fn is_first_round(round: &u32) -> bool {
@@ -179,7 +183,7 @@ fn is_first_round(round: &u32) -> bool {
 
 impl PlanWait {
     pub fn is_none(&self) -> bool {
-        self.before_s == 0.0 && self.after_s == 0.0 && self.round == 0
+        self.before_s == 0.0 && self.after_s == 0.0 && self.round == 0 && self.pass == 0
     }
 
     pub fn total_secs(&self) -> f64 {

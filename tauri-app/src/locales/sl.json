@@ -1514,7 +1514,14 @@
           "p131": "Maks. hod osi Y",
           "p132": "Maks. hod osi Z"
         }
-      }
+      },
+      "z_axis": "Os Z",
+      "z_mode": "Način osi Z",
+      "z_mode_relative_temporary": "Relativno glede na trenutni fokus",
+      "z_mode_absolute_work_coord": "Absolutne delovne koordinate",
+      "z_reverse_direction": "Obrni smer Z",
+      "optimize_z_moves": "Optimiziraj premike Z",
+      "rotary_axis_a": "Os A (4. rotacijska os)"
     },
     "machine_profile": {
       "title": "Strojni profili",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Frekvenca čiščenja (kHz)",
       "depth_cleanup_pulse_width": "Širina impulza Q čiščenja (ns)",
       "depth_cleanup_line_interval": "Interval črt čiščenja",
-      "depth_cleanup_same_as_layer": "Enako kot plast"
+      "depth_cleanup_same_as_layer": "Enako kot plast",
+      "z_step_per_pass_mm": "Korak Z na prehod",
+      "z_step_per_pass_hint": "Skupni pomik Z: {total} v {passes} prehodih",
+      "power_mode": "Način moči",
+      "power_mode_inherit": "Podeduj (privzeto za stroj)",
+      "power_mode_dynamic_m4": "Dinamična (M4)",
+      "power_mode_constant_m3": "Stalna (M3)",
+      "set_power_on_machine_panel": "Nastavite moč na plošči stroja"
     },
     "cut_settings": {
       "title": "Nastavitve reza",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Shrani .plt (Poskusno)",
         "xtool_v2_camera_lid": "Kamera pokrova",
         "xtool_v2_camera_head": "Kamera glave",
-        "xtool_v2_thickness_prompt": "Pred začetkom nastavite debelino materiala ali izvedite meritev."
+        "xtool_v2_thickness_prompt": "Pred začetkom nastavite debelino materiala ali izvedite meritev.",
+        "rotary_active_pill": "Rotacijski način aktiven",
+        "rotary_active_summary": "{type} · Os {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Rotacija",
+        "pause_between_layers": "Premor med plastmi"
       },
       "panel": {
         "positioning": "Pozicioniranje",

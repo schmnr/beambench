@@ -1514,7 +1514,14 @@
           "p131": "Recorrido máx. eje Y",
           "p132": "Recorrido máx. eje Z"
         }
-      }
+      },
+      "z_axis": "Eje Z",
+      "z_mode": "Modo Z",
+      "z_mode_relative_temporary": "Relativo al enfoque actual",
+      "z_mode_absolute_work_coord": "Coordenadas de trabajo absolutas",
+      "z_reverse_direction": "Invertir dirección Z",
+      "optimize_z_moves": "Optimizar movimientos Z",
+      "rotary_axis_a": "Eje A (4.º eje giratorio)"
     },
     "machine_profile": {
       "title": "Perfiles de máquina",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Frecuencia de limpieza (kHz)",
       "depth_cleanup_pulse_width": "Ancho de pulso Q de limpieza (ns)",
       "depth_cleanup_line_interval": "Intervalo de líneas de limpieza",
-      "depth_cleanup_same_as_layer": "Igual que la capa"
+      "depth_cleanup_same_as_layer": "Igual que la capa",
+      "z_step_per_pass_mm": "Paso Z por pasada",
+      "z_step_per_pass_hint": "Desplazamiento Z total: {total} en {passes} pasadas",
+      "power_mode": "Modo de potencia",
+      "power_mode_inherit": "Heredar (valor predeterminado de máquina)",
+      "power_mode_dynamic_m4": "Dinámica (M4)",
+      "power_mode_constant_m3": "Constante (M3)",
+      "set_power_on_machine_panel": "Ajusta la potencia en el panel de la máquina"
     },
     "cut_settings": {
       "title": "Ajustes de corte",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Guardar .plt (Experimental)",
         "xtool_v2_camera_lid": "Cámara de la tapa",
         "xtool_v2_camera_head": "Cámara del cabezal",
-        "xtool_v2_thickness_prompt": "Establece el grosor del material o ejecuta Medir antes de empezar."
+        "xtool_v2_thickness_prompt": "Establece el grosor del material o ejecuta Medir antes de empezar.",
+        "rotary_active_pill": "Modo giratorio activo",
+        "rotary_active_summary": "{type} · Eje {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Giratorio",
+        "pause_between_layers": "Pausar entre capas"
       },
       "panel": {
         "positioning": "Posicionamiento",

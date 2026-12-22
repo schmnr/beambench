@@ -34,6 +34,22 @@
   release/timeout/disconnect, emission-time rotary support without EEPROM
   mutation, and an opt-in `marlin_laser_command_mode: fan_pwm` (`M106`/`M107`)
   profile option for legacy Marlin boards.
+- Added gantry Z-axis ergonomics: `z_mode` (`relative_temporary` default vs.
+  `absolute_work_coord`), `z_reverse_direction`, and `optimize_z_moves` on
+  machine profiles and Device Settings (shown when Z moves are enabled), plus
+  per-sub-layer `z_step_per_pass_mm` for multi-pass focus stepping with safe
+  return to starting Z.
+- Added gantry rotary ergonomics: active-rotary warning pill and quick
+  enable/disable toggle in the Laser panel, laser-off G-code Rotary Test Turn
+  (`+360°` / `-360°`) in Device Settings, and 4th-axis `A` rotary output gated
+  to grblHAL, FluidNC, Marlin, and Smoothieware profiles.
+- Added per-sub-layer Power Mode (`Inherit`, `Dynamic (M4)`, `Constant (M3)`)
+  for G-code controllers that support dynamic power when the active machine
+  profile does not already force constant power.
+- Improved K40 Lihuiyu panel-power UX by dimming/locking software Power % with
+  a `"Set power on machine panel"` badge and adding an optional `"Pause between
+  layers"` toggle on Lihuiyu jobs so operators can adjust the analog power dial
+  between distinct layers before resuming.
 
 - Fixed quick drags when selecting objects or nodes, pulling pen handles,
   panning, adjusting camera alignment, and cropping or panning images.

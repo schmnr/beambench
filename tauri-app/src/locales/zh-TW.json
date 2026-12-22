@@ -1514,7 +1514,14 @@
           "p131": "Y 軸最大行程",
           "p132": "Z 軸最大行程"
         }
-      }
+      },
+      "z_axis": "Z 軸",
+      "z_mode": "Z 軸模式",
+      "z_mode_relative_temporary": "相對於目前焦距",
+      "z_mode_absolute_work_coord": "絕對工作座標",
+      "z_reverse_direction": "反轉 Z 軸方向",
+      "optimize_z_moves": "最佳化 Z 軸移動",
+      "rotary_axis_a": "A 軸（第 4 旋轉軸）"
     },
     "machine_profile": {
       "title": "機器簡介",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "清理頻率 (kHz)",
       "depth_cleanup_pulse_width": "清理 Q 脈衝寬度 (ns)",
       "depth_cleanup_line_interval": "清理線間距",
-      "depth_cleanup_same_as_layer": "與圖層相同"
+      "depth_cleanup_same_as_layer": "與圖層相同",
+      "z_step_per_pass_mm": "每次加工 Z 步進",
+      "z_step_per_pass_hint": "總 Z 偏移：{passes} 次加工共 {total}",
+      "power_mode": "功率模式",
+      "power_mode_inherit": "繼承（裝置預設）",
+      "power_mode_dynamic_m4": "動態功率（M4）",
+      "power_mode_constant_m3": "恆定功率（M3）",
+      "set_power_on_machine_panel": "請在裝置面板上設定功率"
     },
     "cut_settings": {
       "title": "切割設定",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "儲存 .plt（實驗性）",
         "xtool_v2_camera_lid": "機蓋相機",
         "xtool_v2_camera_head": "雷射頭相機",
-        "xtool_v2_thickness_prompt": "開始前請設定材料厚度或執行測距。"
+        "xtool_v2_thickness_prompt": "開始前請設定材料厚度或執行測距。",
+        "rotary_active_pill": "旋轉模式已啟用",
+        "rotary_active_summary": "{type} · {axis} 軸 · Ø {diameter} {unit}（{circumference} {unit}）",
+        "rotary_quick_toggle": "旋轉軸",
+        "pause_between_layers": "圖層之間暫停"
       },
       "panel": {
         "positioning": "定位",

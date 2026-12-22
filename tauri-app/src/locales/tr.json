@@ -1514,7 +1514,14 @@
           "p131": "Y ekseni maks. hareket",
           "p132": "Z ekseni maks. hareket"
         }
-      }
+      },
+      "z_axis": "Z Ekseni",
+      "z_mode": "Z Modu",
+      "z_mode_relative_temporary": "Mevcut odağa göre göreceli",
+      "z_mode_absolute_work_coord": "Mutlak çalışma koordinatları",
+      "z_reverse_direction": "Z yönünü ters çevir",
+      "optimize_z_moves": "Z hareketlerini optimize et",
+      "rotary_axis_a": "A Ekseni (4. döner eksen)"
     },
     "machine_profile": {
       "title": "Makine Profilleri",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Temizleme frekansı (kHz)",
       "depth_cleanup_pulse_width": "Temizleme Q darbe genişliği (ns)",
       "depth_cleanup_line_interval": "Temizleme çizgi aralığı",
-      "depth_cleanup_same_as_layer": "Katmanla aynı"
+      "depth_cleanup_same_as_layer": "Katmanla aynı",
+      "z_step_per_pass_mm": "Geçiş başına Z adımı",
+      "z_step_per_pass_hint": "Toplam Z kayması: {passes} geçişte {total}",
+      "power_mode": "Güç Modu",
+      "power_mode_inherit": "Devral (Makine Varsayılanı)",
+      "power_mode_dynamic_m4": "Dinamik (M4)",
+      "power_mode_constant_m3": "Sabit (M3)",
+      "set_power_on_machine_panel": "Gücü makine panelinden ayarlayın"
     },
     "cut_settings": {
       "title": "Kesim ayarları",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": ".plt Kaydet (Deneysel)",
         "xtool_v2_camera_lid": "Kapak kamerası",
         "xtool_v2_camera_head": "Kafa kamerası",
-        "xtool_v2_thickness_prompt": "Başlamadan önce malzeme kalınlığını ayarlayın veya ölçüm yapın."
+        "xtool_v2_thickness_prompt": "Başlamadan önce malzeme kalınlığını ayarlayın veya ölçüm yapın.",
+        "rotary_active_pill": "Döner Mod Etkin",
+        "rotary_active_summary": "{type} · Eksen {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Döner",
+        "pause_between_layers": "Katmanlar arasında duraklat"
       },
       "panel": {
         "positioning": "Konumlandırma",

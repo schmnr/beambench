@@ -54,6 +54,11 @@ struct SaveProfileRequest {
     quality_test_settings: Option<beambench_core::QualityTestSettings>,
     supports_z_moves: Option<bool>,
     z_move_feed_mm_min: Option<f64>,
+    z_mode: Option<beambench_core::ZAxisMode>,
+    #[serde(default)]
+    z_reverse_direction: Option<bool>,
+    #[serde(default)]
+    optimize_z_moves: Option<bool>,
     name: Option<String>,
     #[serde(default)]
     preset_id: Option<Option<String>>,
@@ -280,6 +285,11 @@ fn create_save_input(
         z_move_feed_mm_min: body
             .z_move_feed_mm_min
             .unwrap_or(defaults.z_move_feed_mm_min),
+        z_mode: body.z_mode.unwrap_or(defaults.z_mode),
+        z_reverse_direction: body
+            .z_reverse_direction
+            .unwrap_or(defaults.z_reverse_direction),
+        optimize_z_moves: body.optimize_z_moves.unwrap_or(defaults.optimize_z_moves),
         ruida_table_axis: body.ruida_table_axis.unwrap_or(defaults.ruida_table_axis),
         marlin_laser_command_mode: body
             .marlin_laser_command_mode
@@ -398,6 +408,11 @@ fn merge_save_input(
         z_move_feed_mm_min: body
             .z_move_feed_mm_min
             .unwrap_or(existing.z_move_feed_mm_min),
+        z_mode: body.z_mode.unwrap_or(existing.z_mode),
+        z_reverse_direction: body
+            .z_reverse_direction
+            .unwrap_or(existing.z_reverse_direction),
+        optimize_z_moves: body.optimize_z_moves.unwrap_or(existing.optimize_z_moves),
         ruida_table_axis: body.ruida_table_axis.unwrap_or(existing.ruida_table_axis),
         marlin_laser_command_mode: body
             .marlin_laser_command_mode

@@ -1514,7 +1514,14 @@
           "p131": "Μέγιστη διαδρομή άξονα Y",
           "p132": "Μέγιστη διαδρομή άξονα Z"
         }
-      }
+      },
+      "z_axis": "Άξονας Z",
+      "z_mode": "Λειτουργία Z",
+      "z_mode_relative_temporary": "Σχετικά με την τρέχουσα εστίαση",
+      "z_mode_absolute_work_coord": "Απόλυτες συντεταγμένες εργασίας",
+      "z_reverse_direction": "Αντιστροφή κατεύθυνσης Z",
+      "optimize_z_moves": "Βελτιστοποίηση κινήσεων Z",
+      "rotary_axis_a": "Άξονας A (4ος περιστροφικός άξονας)"
     },
     "machine_profile": {
       "title": "Προφίλ μηχανημάτων",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Συχνότητα καθαρισμού (kHz)",
       "depth_cleanup_pulse_width": "Πλάτος παλμού Q καθαρισμού (ns)",
       "depth_cleanup_line_interval": "Διάστημα γραμμής καθαρισμού",
-      "depth_cleanup_same_as_layer": "Ίδιο με τη στρώση"
+      "depth_cleanup_same_as_layer": "Ίδιο με τη στρώση",
+      "z_step_per_pass_mm": "Βήμα Z ανά πέρασμα",
+      "z_step_per_pass_hint": "Συνολική μετατόπιση Z: {total} σε {passes} περάσματα",
+      "power_mode": "Λειτουργία ισχύος",
+      "power_mode_inherit": "Κληρονόμηση (προεπιλογή μηχανής)",
+      "power_mode_dynamic_m4": "Δυναμική (M4)",
+      "power_mode_constant_m3": "Σταθερή (M3)",
+      "set_power_on_machine_panel": "Ρυθμίστε την ισχύ στον πίνακα της μηχανής"
     },
     "cut_settings": {
       "title": "Ρυθμίσεις κοπής",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Αποθήκευση .plt (Πειραματικό)",
         "xtool_v2_camera_lid": "Κάμερα καπακιού",
         "xtool_v2_camera_head": "Κάμερα κεφαλής",
-        "xtool_v2_thickness_prompt": "Ορίστε το πάχος υλικού ή εκτελέστε μέτρηση πριν την έναρξη."
+        "xtool_v2_thickness_prompt": "Ορίστε το πάχος υλικού ή εκτελέστε μέτρηση πριν την έναρξη.",
+        "rotary_active_pill": "Περιστροφική λειτουργία ενεργή",
+        "rotary_active_summary": "{type} · Άξονας {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Περιστροφικός",
+        "pause_between_layers": "Παύση μεταξύ στρώσεων"
       },
       "panel": {
         "positioning": "Τοποθέτηση",

@@ -2,7 +2,7 @@
 
 use crate::error::GrblError;
 use beambench_common::geometry::Point2D;
-use beambench_core::{FinishPosition, FocusTestZMode, RotaryAxis, TransferMode};
+use beambench_core::{FinishPosition, FocusTestZMode, LayerPowerMode, RotaryAxis, TransferMode};
 use beambench_planner::{
     ExecutionPlan, PlanSegment, PowerMode, ScanAxis, ScanDirection, Scanline, z_offset_command,
 };
@@ -73,9 +73,22 @@ pub struct GcodeConfig {
     /// Z movement interpretation for per-entry offsets.
     #[serde(default)]
     pub z_mode: FocusTestZMode,
+    /// Invert Z offset and per-pass step direction for rising-bed vs. lowering-head machines.
+    #[serde(default)]
+    pub z_reverse_direction: bool,
+    /// Keep current Z depth across consecutive entries instead of retracting
+    /// to starting Z between distinct cut entries.
+    #[serde(default = "default_optimize_z_moves")]
+    pub optimize_z_moves: bool,
     /// Cut-entry IDs and their configured Z offsets in mm.
     #[serde(default)]
     pub z_offset_cut_entry_ids: Vec<(String, f64)>,
+    /// Cut-entry IDs and their incremental Z focus step per pass in mm.
+    #[serde(default)]
+    pub z_step_per_pass_cut_entry_ids: Vec<(String, f64)>,
+    /// Optional per-cut-entry power mode overrides (`M4` dynamic vs `M3` constant).
+    #[serde(default)]
+    pub power_mode_cut_entry_ids: Vec<(String, LayerPowerMode)>,
     /// Optional runtime rotary mapping. Artwork remains expressed in surface
     /// millimetres; this transform maps the rotary dimension to controller
     /// coordinates at emission time.
@@ -111,6 +124,10 @@ fn default_z_move_feed_mm_min() -> f64 {
     300.0
 }
 
+fn default_optimize_z_moves() -> bool {
+    true
+}
+
 impl Default for GcodeConfig {
     fn default() -> Self {
         Self {
@@ -136,7 +153,11 @@ impl Default for GcodeConfig {
             z_move_feed_mm_min: default_z_move_feed_mm_min(),
             z_base_mm: 0.0,
             z_mode: FocusTestZMode::AbsoluteWorkCoord,
+            z_reverse_direction: false,
+            optimize_z_moves: default_optimize_z_moves(),
             z_offset_cut_entry_ids: Vec::new(),
+            z_step_per_pass_cut_entry_ids: Vec::new(),
+            power_mode_cut_entry_ids: Vec::new(),
             rotary: None,
         }
     }
@@ -147,11 +168,12 @@ struct MappedPoint {
     x: Option<f64>,
     y: Option<f64>,
     z: Option<f64>,
+    a: Option<f64>,
 }
 
 impl MappedPoint {
     fn words(self) -> String {
-        let mut words = Vec::with_capacity(3);
+        let mut words = Vec::with_capacity(4);
         if let Some(x) = self.x {
             words.push(format!("X{x:.3}"));
         }
@@ -160,6 +182,9 @@ impl MappedPoint {
         }
         if let Some(z) = self.z {
             words.push(format!("Z{z:.3}"));
+        }
+        if let Some(a) = self.a {
+            words.push(format!("A{a:.3}"));
         }
         words.join(" ")
     }
@@ -196,6 +221,7 @@ fn map_point(point: Point2D, config: &GcodeConfig) -> MappedPoint {
             x: Some(point.x),
             y: Some(point.y),
             z: None,
+            a: None,
         };
     };
     match rotary.axis {
@@ -206,6 +232,7 @@ fn map_point(point: Point2D, config: &GcodeConfig) -> MappedPoint {
             ),
             y: Some(point.y),
             z: None,
+            a: None,
         },
         RotaryAxis::Y => MappedPoint {
             x: Some(point.x),
@@ -214,11 +241,22 @@ fn map_point(point: Point2D, config: &GcodeConfig) -> MappedPoint {
                     + (point.y - rotary.surface_origin_y_mm) * rotary.command_scale,
             ),
             z: None,
+            a: None,
         },
         RotaryAxis::Z => MappedPoint {
             x: Some(point.x),
             y: None,
             z: Some(
+                rotary.axis_origin_mm
+                    + (point.y - rotary.surface_origin_y_mm) * rotary.command_scale,
+            ),
+            a: None,
+        },
+        RotaryAxis::A => MappedPoint {
+            x: Some(point.x),
+            y: None,
+            z: None,
+            a: Some(
                 rotary.axis_origin_mm
                     + (point.y - rotary.surface_origin_y_mm) * rotary.command_scale,
             ),
@@ -246,7 +284,8 @@ fn mapped_feed(
     let dx = mapped_end.x.unwrap_or(0.0) - mapped_start.x.unwrap_or(0.0);
     let dy = mapped_end.y.unwrap_or(0.0) - mapped_start.y.unwrap_or(0.0);
     let dz = mapped_end.z.unwrap_or(0.0) - mapped_start.z.unwrap_or(0.0);
-    let command_distance = (dx * dx + dy * dy + dz * dz).sqrt();
+    let da = mapped_end.a.unwrap_or(0.0) - mapped_start.a.unwrap_or(0.0);
+    let command_distance = (dx * dx + dy * dy + dz * dz + da * da).sqrt();
     surface_feed_mm_min * command_distance / surface_distance
 }
 
@@ -452,9 +491,20 @@ pub fn generate_gcode_indexed_to(
         .iter()
         .map(|(id, z)| (id.as_str(), *z))
         .collect();
+    let z_steps: HashMap<&str, f64> = config
+        .z_step_per_pass_cut_entry_ids
+        .iter()
+        .map(|(id, step)| (id.as_str(), *step))
+        .collect();
+    let power_modes: HashMap<&str, LayerPowerMode> = config
+        .power_mode_cut_entry_ids
+        .iter()
+        .map(|(id, mode)| (id.as_str(), *mode))
+        .collect();
     let mut air_assist_active = false;
     let mut current_absolute_z: Option<f64> = None;
     let mut current_relative_z_offset = 0.0;
+    let mut last_z_cut_entry_id: Option<&str> = None;
     let mut segment_first_line = Vec::with_capacity(plan.segments.len());
     let mut segment_air_assist = Vec::with_capacity(plan.segments.len());
 
@@ -489,15 +539,17 @@ pub fn generate_gcode_indexed_to(
             segment,
             config,
             &z_offsets,
+            &z_steps,
             &mut current_absolute_z,
             &mut current_relative_z_offset,
+            &mut last_z_cut_entry_id,
         );
         lines.check()?;
         segment_first_line.push(lines.count);
         segment_air_assist.push(air_assist_active);
         lines.segment = index;
         lines.air_assist = air_assist_active;
-        generate_segment(&mut lines, segment, config)?;
+        generate_segment(&mut lines, segment, config, &power_modes)?;
         lines.check()?;
     }
     let body_end_line = lines.count;
@@ -655,13 +707,16 @@ fn z_values_equal(a: f64, b: f64) -> bool {
     (a - b).abs() <= 0.000_5
 }
 
-fn emit_z_if_needed(
+#[allow(clippy::too_many_arguments)]
+fn emit_z_if_needed<'a>(
     lines: &mut LineSink<'_>,
-    segment: &PlanSegment,
+    segment: &'a PlanSegment,
     config: &GcodeConfig,
     z_offsets: &HashMap<&str, f64>,
+    z_steps: &HashMap<&str, f64>,
     current_absolute_z: &mut Option<f64>,
     current_relative_z_offset: &mut f64,
+    last_z_cut_entry_id: &mut Option<&'a str>,
 ) {
     if !config.z_moves_enabled {
         return;
@@ -669,10 +724,58 @@ fn emit_z_if_needed(
     let Some(cut_entry_id) = segment_cut_entry_id(segment) else {
         return;
     };
-    let target_offset = z_offsets.get(cut_entry_id).copied().unwrap_or(0.0);
+    let base_offset = z_offsets.get(cut_entry_id).copied().unwrap_or(0.0);
+    let step_per_pass = z_steps.get(cut_entry_id).copied().unwrap_or(0.0);
+    let pass_index = segment.wait().pass;
+    let raw_offset = base_offset + f64::from(pass_index) * step_per_pass;
+    let target_offset = if config.z_reverse_direction {
+        -raw_offset
+    } else {
+        raw_offset
+    };
+
+    // When Optimize Z Moves is off, retract back to starting focus height when
+    // switching between distinct cut entries before plunging to the next depth.
+    if !config.optimize_z_moves
+        && last_z_cut_entry_id.is_some_and(|prev| prev != cut_entry_id)
+        && !z_values_equal(target_offset, 0.0)
+    {
+        match config.z_mode {
+            FocusTestZMode::AbsoluteWorkCoord => {
+                if current_absolute_z
+                    .is_some_and(|current| !z_values_equal(current, config.z_base_mm))
+                {
+                    push_custom_gcode(
+                        lines,
+                        &z_offset_command(
+                            config.z_base_mm,
+                            FocusTestZMode::AbsoluteWorkCoord,
+                            config.z_move_feed_mm_min,
+                        ),
+                    );
+                    *current_absolute_z = Some(config.z_base_mm);
+                }
+            }
+            FocusTestZMode::RelativeTemporary => {
+                if !z_values_equal(*current_relative_z_offset, 0.0) {
+                    push_custom_gcode(
+                        lines,
+                        &z_offset_command(
+                            -*current_relative_z_offset,
+                            FocusTestZMode::RelativeTemporary,
+                            config.z_move_feed_mm_min,
+                        ),
+                    );
+                    *current_relative_z_offset = 0.0;
+                }
+            }
+        }
+    }
+
     match config.z_mode {
         FocusTestZMode::AbsoluteWorkCoord => {
             if current_absolute_z.is_none() && z_values_equal(target_offset, 0.0) {
+                *last_z_cut_entry_id = Some(cut_entry_id);
                 return;
             }
             let target_z = config.z_base_mm + target_offset;
@@ -703,6 +806,7 @@ fn emit_z_if_needed(
             }
         }
     }
+    *last_z_cut_entry_id = Some(cut_entry_id);
 }
 
 fn emit_final_z_return(
@@ -760,9 +864,22 @@ fn rotate_to_world(x: f64, y: f64, origin: &Point2D, cos_a: f64, sin_a: f64) -> 
     )
 }
 
-/// Return the laser-on command string: M3 or M4 based on config.
-fn laser_on_command(config: &GcodeConfig, s_value: u32) -> String {
-    if config.use_constant_power {
+/// Resolve whether constant power (`M3`) or dynamic power (`M4`) applies to a segment.
+fn effective_constant_power(
+    config: &GcodeConfig,
+    power_modes: &HashMap<&str, LayerPowerMode>,
+    cut_entry_id: Option<&str>,
+) -> bool {
+    match cut_entry_id.and_then(|id| power_modes.get(id).copied()) {
+        Some(LayerPowerMode::ConstantM3) => true,
+        Some(LayerPowerMode::DynamicM4) => false,
+        Some(LayerPowerMode::Inherit) | None => config.use_constant_power,
+    }
+}
+
+/// Return the laser-on command string: M3 or M4.
+fn laser_on_command(use_constant_power: bool, s_value: u32) -> String {
+    if use_constant_power {
         format!("M3 S{s_value}")
     } else {
         format!("M4 S{s_value}")
@@ -770,8 +887,8 @@ fn laser_on_command(config: &GcodeConfig, s_value: u32) -> String {
 }
 
 /// Return the laser-on-at-zero command: "M3 S0" or "M4 S0".
-fn laser_on_zero(config: &GcodeConfig) -> String {
-    if config.use_constant_power {
+fn laser_on_zero(use_constant_power: bool) -> String {
+    if use_constant_power {
         "M3 S0".to_string()
     } else {
         "M4 S0".to_string()
@@ -1149,7 +1266,10 @@ fn generate_segment(
     lines: &mut LineSink<'_>,
     segment: &PlanSegment,
     config: &GcodeConfig,
+    power_modes: &HashMap<&str, LayerPowerMode>,
 ) -> Result<(), GrblError> {
+    let use_constant_power =
+        effective_constant_power(config, power_modes, segment_cut_entry_id(segment));
     match segment {
         PlanSegment::GalvoPath { .. } => {
             return Err(GrblError::GcodeError(
@@ -1220,7 +1340,7 @@ fn generate_segment(
                     while traveled < seg_len - 1e-9 {
                         if in_on_phase {
                             if !laser_on {
-                                lines.push(laser_on_command(config, s_value));
+                                lines.push(laser_on_command(use_constant_power, s_value));
                                 laser_on = true;
                             }
                             let advance = (seg_len - traveled).min(remaining_on);
@@ -1288,7 +1408,7 @@ fn generate_segment(
                 }
             } else {
                 // Continuous cutting mode
-                lines.push(laser_on_command(config, s_value));
+                lines.push(laser_on_command(use_constant_power, s_value));
 
                 for pair in emission_polyline.windows(2) {
                     let start = pair[0];
@@ -1320,7 +1440,7 @@ fn generate_segment(
             let laser_on = *power_percent > 0.0;
             let s_value = percent_to_s_value(*power_percent, config);
             if laser_on {
-                lines.push(laser_on_command(config, s_value));
+                lines.push(laser_on_command(use_constant_power, s_value));
             }
 
             for pair in path.windows(2) {
@@ -1383,7 +1503,7 @@ fn generate_segment(
                 // Every feed move carries an inline S value, including S0 for
                 // acceleration zones and white gaps, so repeating M3/M4 for
                 // every power change only wastes serial bandwidth.
-                lines.push(laser_on_zero(config));
+                lines.push(laser_on_zero(use_constant_power));
             }
             for scanline in scanlines {
                 lines.check()?;
@@ -4687,6 +4807,7 @@ mod tests {
             },
             &segment,
             &config,
+            &HashMap::new(),
         )
         .unwrap();
         let gcode = lines.join("\n");
@@ -4775,6 +4896,7 @@ mod tests {
             },
             &segment,
             &config,
+            &HashMap::new(),
         )
         .unwrap();
 
@@ -5331,5 +5453,223 @@ mod tests {
         assert!(gcode.contains("G0 X388.000 Y50.000"), "{gcode}");
         assert!(gcode.contains("G1 X389.000 F3000 S1000"), "{gcode}");
         assert!(gcode.contains("G1 X390.000 S251"), "{gcode}");
+    }
+
+    #[test]
+    fn z_step_per_pass_emits_incremental_relative_steps_and_returns_to_start() {
+        let mut pass0 = z_test_vector("cut-1", 0.0);
+        let mut pass1 = z_test_vector("cut-1", 0.0);
+        let mut pass2 = z_test_vector("cut-1", 0.0);
+        pass0.wait_mut().unwrap().pass = 0;
+        pass1.wait_mut().unwrap().pass = 1;
+        pass2.wait_mut().unwrap().pass = 2;
+        let plan = make_plan(vec![pass0, pass1, pass2]);
+        let config = GcodeConfig {
+            z_moves_enabled: true,
+            z_mode: FocusTestZMode::RelativeTemporary,
+            z_move_feed_mm_min: 300.0,
+            z_offset_cut_entry_ids: vec![("cut-1".to_string(), -0.5)],
+            z_step_per_pass_cut_entry_ids: vec![("cut-1".to_string(), -1.0)],
+            ..GcodeConfig::default()
+        };
+
+        let gcode = generate_gcode(&plan, &config).unwrap();
+        let z_lines: Vec<&str> = gcode
+            .iter()
+            .filter(|line| line.starts_with("G1 Z"))
+            .map(String::as_str)
+            .collect();
+        // Pass 0: -0.5, Pass 1: -1.0 (total -1.5), Pass 2: -1.0 (total -2.5), Return: +2.5.
+        assert_eq!(
+            z_lines,
+            vec![
+                "G1 Z-0.500 F300",
+                "G1 Z-1.000 F300",
+                "G1 Z-1.000 F300",
+                "G1 Z2.500 F300",
+            ]
+        );
+    }
+
+    #[test]
+    fn z_reverse_direction_inverts_offset_and_step_per_pass() {
+        let mut pass0 = z_test_vector("cut-1", 0.0);
+        let mut pass1 = z_test_vector("cut-1", 0.0);
+        pass0.wait_mut().unwrap().pass = 0;
+        pass1.wait_mut().unwrap().pass = 1;
+        let plan = make_plan(vec![pass0, pass1]);
+        let config = GcodeConfig {
+            z_moves_enabled: true,
+            z_mode: FocusTestZMode::RelativeTemporary,
+            z_reverse_direction: true,
+            z_move_feed_mm_min: 240.0,
+            z_offset_cut_entry_ids: vec![("cut-1".to_string(), -1.0)],
+            z_step_per_pass_cut_entry_ids: vec![("cut-1".to_string(), -0.5)],
+            ..GcodeConfig::default()
+        };
+
+        let gcode = generate_gcode(&plan, &config).unwrap();
+        let z_lines: Vec<&str> = gcode
+            .iter()
+            .filter(|line| line.starts_with("G1 Z"))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            z_lines,
+            vec!["G1 Z1.000 F240", "G1 Z0.500 F240", "G1 Z-1.500 F240"]
+        );
+    }
+
+    #[test]
+    fn optimize_z_moves_controls_retract_between_distinct_entries() {
+        let plan = make_plan(vec![
+            z_test_vector("entry-a", 0.0),
+            z_test_vector("entry-b", 10.0),
+        ]);
+        let base_config = GcodeConfig {
+            z_moves_enabled: true,
+            z_mode: FocusTestZMode::RelativeTemporary,
+            z_move_feed_mm_min: 300.0,
+            z_offset_cut_entry_ids: vec![
+                ("entry-a".to_string(), -2.0),
+                ("entry-b".to_string(), -2.0),
+            ],
+            ..GcodeConfig::default()
+        };
+
+        let unoptimized = generate_gcode(
+            &plan,
+            &GcodeConfig {
+                optimize_z_moves: false,
+                ..base_config.clone()
+            },
+        )
+        .unwrap();
+        let unopt_z: Vec<&str> = unoptimized
+            .iter()
+            .filter(|line| line.starts_with("G1 Z"))
+            .map(String::as_str)
+            .collect();
+        // Retracts to 0 between distinct entries when optimize_z_moves is false.
+        assert_eq!(
+            unopt_z,
+            vec![
+                "G1 Z-2.000 F300",
+                "G1 Z2.000 F300",
+                "G1 Z-2.000 F300",
+                "G1 Z2.000 F300",
+            ]
+        );
+
+        let optimized = generate_gcode(
+            &plan,
+            &GcodeConfig {
+                optimize_z_moves: true,
+                ..base_config
+            },
+        )
+        .unwrap();
+        let opt_z: Vec<&str> = optimized
+            .iter()
+            .filter(|line| line.starts_with("G1 Z"))
+            .map(String::as_str)
+            .collect();
+        // Keeps Z at -2.0 across both entries and retracts once at job end.
+        assert_eq!(opt_z, vec!["G1 Z-2.000 F300", "G1 Z2.000 F300"]);
+    }
+
+    #[test]
+    fn rotary_axis_a_emits_a_coordinates_and_allows_z_moves() {
+        let plan = make_plan(vec![z_test_vector("entry-a", 0.0)]);
+        let config = GcodeConfig {
+            z_moves_enabled: true,
+            z_mode: FocusTestZMode::RelativeTemporary,
+            z_offset_cut_entry_ids: vec![("entry-a".to_string(), -1.0)],
+            rotary: Some(RotaryGcodeConfig {
+                axis: RotaryAxis::A,
+                command_scale: 2.0,
+                surface_origin_x_mm: 0.0,
+                surface_origin_y_mm: 0.0,
+                axis_origin_mm: 0.0,
+            }),
+            ..GcodeConfig::default()
+        };
+
+        let gcode = generate_gcode(&plan, &config).unwrap();
+        assert!(
+            gcode.iter().any(|line| line.contains("A")),
+            "expected A-axis motion in {gcode:?}"
+        );
+        assert!(
+            !gcode
+                .iter()
+                .any(|line| (line.starts_with("G0 ") || line.starts_with("G1 "))
+                    && line.contains(" Y")),
+            "Y axis must not be driven when rotary axis A is active: {gcode:?}"
+        );
+        assert!(
+            gcode.iter().any(|line| line == "G1 Z-1.000 F300"),
+            "RotaryAxis::A should allow simultaneous Z focus offsets: {gcode:?}"
+        );
+    }
+
+    #[test]
+    fn per_layer_power_mode_switches_between_m4_and_m3_cleanly() {
+        let raster_seg = PlanSegment::Raster {
+            wait: Default::default(),
+            scanlines: vec![Scanline {
+                y_mm: 5.0,
+                direction: ScanDirection::LeftToRight,
+                runs: vec![ScanRun {
+                    start_x_mm: 2.0,
+                    end_x_mm: 8.0,
+                    power_values: vec![],
+                }]
+                .into(),
+            }],
+            line_interval_mm: 0.1,
+            direction_mode: DirectionMode::Bidirectional,
+            power_mode: PowerMode::Binary,
+            speed_mm_min: 1500.0,
+            layer_id: "L1".to_string(),
+            cut_entry_id: "fill-entry".to_string(),
+            scan_angle_deg: 0.0,
+            scan_origin: Point2D::zero(),
+            overscan_mm: 0.0,
+            outlines: vec![],
+            scan_axis: ScanAxis::Horizontal,
+            power_max_percent: 60.0,
+            power_min_percent: 0.0,
+            dot_width_correction_mm: 0.0,
+            ramp_length_mm: 0.0,
+            x_pixel_mm: 0.0,
+            depth_pass: None,
+        };
+        let cut_seg = z_test_vector("cut-entry", 0.0);
+        let inherit_seg = z_test_vector("inherit-entry", 10.0);
+        let plan = make_plan(vec![raster_seg, cut_seg, inherit_seg]);
+        let config = GcodeConfig {
+            use_constant_power: false,
+            power_mode_cut_entry_ids: vec![
+                ("fill-entry".to_string(), LayerPowerMode::DynamicM4),
+                ("cut-entry".to_string(), LayerPowerMode::ConstantM3),
+                ("inherit-entry".to_string(), LayerPowerMode::Inherit),
+            ],
+            ..GcodeConfig::default()
+        };
+
+        let gcode = generate_gcode(&plan, &config).unwrap();
+        let laser_modes: Vec<&str> = gcode
+            .iter()
+            .filter(|line| {
+                line.starts_with("M3 ") || line.starts_with("M4 ") || line.as_str() == "M5"
+            })
+            .map(String::as_str)
+            .collect();
+        // Preamble M5, raster M4 S0 -> M5, cut M3 S500 -> M5, inherit M4 S500 -> M5, postamble M5.
+        assert_eq!(
+            laser_modes,
+            vec!["M5", "M4 S0", "M5", "M3 S500", "M5", "M4 S500", "M5", "M5"]
+        );
     }
 }

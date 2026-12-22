@@ -1514,7 +1514,14 @@
           "p131": "Y-akse maks. vandring",
           "p132": "Z-akse maks. vandring"
         }
-      }
+      },
+      "z_axis": "Z-akse",
+      "z_mode": "Z-tilstand",
+      "z_mode_relative_temporary": "Relativ til aktuelt fokus",
+      "z_mode_absolute_work_coord": "Absolutte arbejdskoordinater",
+      "z_reverse_direction": "Omvend Z-retning",
+      "optimize_z_moves": "Optimer Z-bevægelser",
+      "rotary_axis_a": "A-akse (4. rotationsakse)"
     },
     "machine_profile": {
       "title": "Maskinprofiler",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Rensefrekvens (kHz)",
       "depth_cleanup_pulse_width": "Q-pulsbredde for rens (ns)",
       "depth_cleanup_line_interval": "Linjeinterval for rens",
-      "depth_cleanup_same_as_layer": "Samme som laget"
+      "depth_cleanup_same_as_layer": "Samme som laget",
+      "z_step_per_pass_mm": "Z-trin pr. gennemløb",
+      "z_step_per_pass_hint": "Samlet Z-forskydning: {total} over {passes} gennemløb",
+      "power_mode": "Effekttilstand",
+      "power_mode_inherit": "Nedarv (maskinstandard)",
+      "power_mode_dynamic_m4": "Dynamisk (M4)",
+      "power_mode_constant_m3": "Konstant (M3)",
+      "set_power_on_machine_panel": "Indstil effekt på maskinens panel"
     },
     "cut_settings": {
       "title": "Skæreindstillinger",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Gem .plt (Eksperimentel)",
         "xtool_v2_camera_lid": "Lågkamera",
         "xtool_v2_camera_head": "Hovedkamera",
-        "xtool_v2_thickness_prompt": "Angiv materialetykkelse eller kør måling før start."
+        "xtool_v2_thickness_prompt": "Angiv materialetykkelse eller kør måling før start.",
+        "rotary_active_pill": "Rotationstilstand aktiv",
+        "rotary_active_summary": "{type} · Akse {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Rotation",
+        "pause_between_layers": "Pause mellem lag"
       },
       "panel": {
         "positioning": "Positionering",

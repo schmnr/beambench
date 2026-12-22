@@ -39,6 +39,7 @@ import { Toggle } from '../shared/Toggle';
 import { LaserOffsetFields } from '../machine/LaserOffsetFields';
 import { SerialAdvancedFields } from '../machine/SerialAdvancedFields';
 import { GrblMachineSettingsEditor } from './GrblMachineSettingsEditor';
+import { ZAxisFields } from '../machine/ZAxisFields';
 import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
@@ -132,6 +133,7 @@ const ROTARY_TYPE_CHUCK = 'chuck' as const;
 const ROTARY_AXIS_X = 'x' as const;
 const ROTARY_AXIS_Y = 'y' as const;
 const ROTARY_AXIS_Z = 'z' as const;
+const ROTARY_AXIS_A = 'a' as const;
 type CloseGuardResult = Promise<boolean>;
 type CandidateAction = Promise<void>;
 type PendingProfileAction =
@@ -1243,6 +1245,13 @@ function MachineTab({
     features.galvoRotary &&
     sessionState === 'ready' &&
     (model === 'bsl' || model === 'jcz_lmc');
+  const canTestGcodeRotary =
+    !features.galvoRotary &&
+    !isRuida &&
+    !features.lihuiyu &&
+    features.rotary &&
+    sessionState === 'ready' &&
+    runtime?.supports_rotary === true;
 
   const handleGalvoRotaryTestTurn = async (direction: 1 | -1) => {
     if (!editProfile || rotaryTurning) return;
@@ -1252,6 +1261,23 @@ function MachineTab({
     setRotaryTurnError(null);
     try {
       await machineService.galvoRotaryTurn(steps, spr);
+    } catch (error) {
+      setRotaryTurnError(backendErrorMessage(error));
+    } finally {
+      setRotaryTurning(false);
+    }
+  };
+
+  const handleGcodeRotaryTestTurn = async (direction: 1 | -1) => {
+    if (!editProfile || rotaryTurning) return;
+    setRotaryTurning(true);
+    setRotaryTurnError(null);
+    try {
+      await machineService.gcodeRotaryTestTurn(direction, {
+        axis: editProfile.rotary_axis ?? ROTARY_AXIS_Y,
+        mmPerRotation: editProfile.rotary_mm_per_rotation ?? 50,
+        reverseDirection: editProfile.rotary_reverse_direction ?? false,
+      });
     } catch (error) {
       setRotaryTurnError(backendErrorMessage(error));
     } finally {
@@ -1401,6 +1427,21 @@ function MachineTab({
         </>)}
       </div>
 
+      {!features.galvo && !isRuida && !features.lihuiyu && (
+        <DeviceSection testId="z-axis-settings" title={t('dialog.device_settings.z_axis')}>
+          <ZAxisFields
+            profile={editProfile}
+            displayUnit={displayUnit}
+            speedTimeUnit={speedTimeUnit}
+            onChangeSupportsZ={(v) => updateField('supports_z_moves', v)}
+            onChangeFeed={(v) => updateField('z_move_feed_mm_min', v)}
+            onChangeMode={(v) => updateField('z_mode', v)}
+            onChangeReverse={(v) => updateField('z_reverse_direction', v)}
+            onChangeOptimize={(v) => updateField('optimize_z_moves', v)}
+          />
+        </DeviceSection>
+      )}
+
       {(features.rotary || editProfile.rotary_enabled) && (
         <DeviceSection testId="rotary-settings" title={t('dialog.device_settings.rotary_attachment')}>
           <Toggle
@@ -1468,8 +1509,11 @@ function MachineTab({
                       { value: ROTARY_AXIS_X, label: t('dialog.device_settings.rotary_axis_x') },
                       { value: ROTARY_AXIS_Y, label: t('dialog.device_settings.rotary_axis_y') },
                       { value: ROTARY_AXIS_Z, label: t('dialog.device_settings.rotary_axis_z') },
+                      ...((features.rotaryAxisA || editProfile.rotary_axis === ROTARY_AXIS_A)
+                        ? [{ value: ROTARY_AXIS_A, label: t('dialog.device_settings.rotary_axis_a') }]
+                        : []),
                     ]}
-                    onChange={(v) => updateField('rotary_axis', v as 'x' | 'y' | 'z')}
+                    onChange={(v) => updateField('rotary_axis', v as MachineProfile['rotary_axis'])}
                   />
                   <NumberInput
                     label={labelWithUnit(
@@ -1551,20 +1595,30 @@ function MachineTab({
                   {t('dialog.device_settings.rotary_z_note')}
                 </div>
               )}
-              {canTestGalvoRotary && (
-                <div className="space-y-1 pt-1">
+              {(canTestGalvoRotary || canTestGcodeRotary) && (
+                <div className="space-y-1 pt-1" data-testid="rotary-test-turn-controls">
                   <div className="flex gap-1.5">
                     <Button
                       size="compact"
+                      data-testid="rotary-test-turn-forward"
                       disabled={rotaryTurning}
-                      onClick={() => void handleGalvoRotaryTestTurn(1)}
+                      onClick={() =>
+                        void (canTestGalvoRotary
+                          ? handleGalvoRotaryTestTurn(1)
+                          : handleGcodeRotaryTestTurn(1))
+                      }
                     >
                       {t('dialog.device_settings.galvo_rotary_test_turn')}
                     </Button>
                     <Button
                       size="compact"
+                      data-testid="rotary-test-turn-reverse"
                       disabled={rotaryTurning}
-                      onClick={() => void handleGalvoRotaryTestTurn(-1)}
+                      onClick={() =>
+                        void (canTestGalvoRotary
+                          ? handleGalvoRotaryTestTurn(-1)
+                          : handleGcodeRotaryTestTurn(-1))
+                      }
                     >
                       {t('dialog.device_settings.galvo_rotary_test_reverse')}
                     </Button>
@@ -2297,6 +2351,9 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
       scanning_offsets: [],
       supports_z_moves: false,
       z_move_feed_mm_min: 300,
+      z_mode: 'relative_temporary',
+      z_reverse_direction: false,
+      optimize_z_moves: false,
       enable_laser_fire_button: false,
       default_fire_power_percent: 1,
     };

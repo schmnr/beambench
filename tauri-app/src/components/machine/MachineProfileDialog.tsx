@@ -28,11 +28,11 @@ import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel 
 import { useAppStore } from '../../stores/appStore';
 import { SERIAL_BAUD_RATE_OPTIONS } from '../../constants/serial';
 import { LaserOffsetFields } from './LaserOffsetFields';
+import { ZAxisFields } from './ZAxisFields';
 import { Download, Plus, Save, Trash2, Upload, X } from '../../icons';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, dialogControlClassName } from '../shared/DialogPrimitives';
 import { Section } from '../shared/Panel';
 import { IconButton } from '../shared/IconButton';
-import { Tooltip } from '../shared/Tooltip';
 import { Button } from '../shared/Button';
 
 interface MachineProfileDialogProps {
@@ -135,6 +135,9 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
       scanning_offsets: [],
       supports_z_moves: false,
       z_move_feed_mm_min: 300,
+      z_mode: 'relative_temporary',
+      z_reverse_direction: false,
+      optimize_z_moves: false,
       ruida_table_axis: 'disabled',
       enable_laser_fire_button: false,
       default_fire_power_percent: 1,
@@ -731,26 +734,16 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                         )}
                       </>
                     ) : (
-                      <>
-                        <Tooltip label={t('dialog.machine_profile.supports_z_title')}>
-                          <div>
-                            <Toggle
-                              label={t('dialog.machine_profile.supports_z_moves')}
-                              checked={editingProfile.supports_z_moves ?? false}
-                              onChange={(v) => updateField('supports_z_moves', v)}
-                            />
-                          </div>
-                        </Tooltip>
-                        {(editingProfile.supports_z_moves ?? false) && (
-                          <NumberInput
-                            label={labelWithUnit(t('dialog.machine_profile.z_feed'), speedUnitLabel(displayUnit, speedTimeUnit))}
-                            value={speedInputValue(editingProfile.z_move_feed_mm_min ?? 300, displayUnit, speedTimeUnit)}
-                            onChange={(v) => updateField('z_move_feed_mm_min', Math.max(1, displaySpeedToMmMin(v, displayUnit, speedTimeUnit)))}
-                            min={speedInputValue(1, displayUnit, speedTimeUnit)}
-                            step={speedStepForUnit(displayUnit, speedTimeUnit)}
-                          />
-                        )}
-                      </>
+                      <ZAxisFields
+                        profile={editingProfile}
+                        displayUnit={displayUnit}
+                        speedTimeUnit={speedTimeUnit}
+                        onChangeSupportsZ={(v) => updateField('supports_z_moves', v)}
+                        onChangeFeed={(v) => updateField('z_move_feed_mm_min', v)}
+                        onChangeMode={(v) => updateField('z_mode', v)}
+                        onChangeReverse={(v) => updateField('z_reverse_direction', v)}
+                        onChangeOptimize={(v) => updateField('optimize_z_moves', v)}
+                      />
                     )}
                 </Section>
                 </>)}

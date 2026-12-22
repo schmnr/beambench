@@ -1514,7 +1514,14 @@
           "p131": "Y-axel max slaglängd",
           "p132": "Z-axel max slaglängd"
         }
-      }
+      },
+      "z_axis": "Z-axel",
+      "z_mode": "Z-läge",
+      "z_mode_relative_temporary": "Relativt aktuellt fokus",
+      "z_mode_absolute_work_coord": "Absoluta arbetskoordinater",
+      "z_reverse_direction": "Omvänd Z-riktning",
+      "optimize_z_moves": "Optimera Z-rörelser",
+      "rotary_axis_a": "A-axel (4:e rotationsaxel)"
     },
     "machine_profile": {
       "title": "Maskinprofiler",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Rengöringsfrekvens (kHz)",
       "depth_cleanup_pulse_width": "Q-pulsbredd för rengöring (ns)",
       "depth_cleanup_line_interval": "Linjeintervall för rengöring",
-      "depth_cleanup_same_as_layer": "Samma som lagret"
+      "depth_cleanup_same_as_layer": "Samma som lagret",
+      "z_step_per_pass_mm": "Z-steg per pass",
+      "z_step_per_pass_hint": "Total Z-förflyttning: {total} över {passes} pass",
+      "power_mode": "Effektläge",
+      "power_mode_inherit": "Ärv (maskinstandard)",
+      "power_mode_dynamic_m4": "Dynamisk (M4)",
+      "power_mode_constant_m3": "Konstant (M3)",
+      "set_power_on_machine_panel": "Ställ in effekt på maskinens panel"
     },
     "cut_settings": {
       "title": "Skärinställningar",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Spara .plt (Experimentell)",
         "xtool_v2_camera_lid": "Lockkamera",
         "xtool_v2_camera_head": "Huvudkamera",
-        "xtool_v2_thickness_prompt": "Ange materialtjocklek eller kör mätning innan du startar."
+        "xtool_v2_thickness_prompt": "Ange materialtjocklek eller kör mätning innan du startar.",
+        "rotary_active_pill": "Rotationsläge aktivt",
+        "rotary_active_summary": "{type} · Axel {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Rotation",
+        "pause_between_layers": "Pausa mellan lager"
       },
       "panel": {
         "positioning": "Positionering",

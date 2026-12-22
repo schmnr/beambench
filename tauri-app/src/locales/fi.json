@@ -1514,7 +1514,14 @@
           "p131": "Y-akselin maksimiliike",
           "p132": "Z-akselin maksimiliike"
         }
-      }
+      },
+      "z_axis": "Z-akseli",
+      "z_mode": "Z-tila",
+      "z_mode_relative_temporary": "Suhteessa nykyiseen tarkennukseen",
+      "z_mode_absolute_work_coord": "Absoluuttiset työkoordinaatit",
+      "z_reverse_direction": "Käännä Z-suunta",
+      "optimize_z_moves": "Optimoi Z-liikkeet",
+      "rotary_axis_a": "A-akseli (4. pyöritysakseli)"
     },
     "machine_profile": {
       "title": "Koneen profiilit",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Puhdistustaajuus (kHz)",
       "depth_cleanup_pulse_width": "Puhdistuksen Q-pulssin leveys (ns)",
       "depth_cleanup_line_interval": "Puhdistuksen viivaväli",
-      "depth_cleanup_same_as_layer": "Sama kuin tasolla"
+      "depth_cleanup_same_as_layer": "Sama kuin tasolla",
+      "z_step_per_pass_mm": "Z-askel per kierros",
+      "z_step_per_pass_hint": "Kokonais-Z-siirtymä: {total} ({passes} kierrosta)",
+      "power_mode": "Tehotila",
+      "power_mode_inherit": "Peri (koneen oletus)",
+      "power_mode_dynamic_m4": "Dynaaminen (M4)",
+      "power_mode_constant_m3": "Vakioteho (M3)",
+      "set_power_on_machine_panel": "Säädä teho koneen paneelista"
     },
     "cut_settings": {
       "title": "Leikkausasetukset",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Tallenna .plt (Kokeellinen)",
         "xtool_v2_camera_lid": "Kansikamera",
         "xtool_v2_camera_head": "Pääkamera",
-        "xtool_v2_thickness_prompt": "Aseta materiaalin paksuus tai suorita mittaus ennen aloitusta."
+        "xtool_v2_thickness_prompt": "Aseta materiaalin paksuus tai suorita mittaus ennen aloitusta.",
+        "rotary_active_pill": "Pyöritystila käytössä",
+        "rotary_active_summary": "{type} · Akseli {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Pyöritys",
+        "pause_between_layers": "Tauko tasojen välillä"
       },
       "panel": {
         "positioning": "Paikannus",

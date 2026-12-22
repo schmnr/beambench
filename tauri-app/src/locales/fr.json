@@ -1514,7 +1514,14 @@
           "p131": "Course maximale axe Y",
           "p132": "Course maximale axe Z"
         }
-      }
+      },
+      "z_axis": "Axe Z",
+      "z_mode": "Mode Z",
+      "z_mode_relative_temporary": "Relatif à la mise au point actuelle",
+      "z_mode_absolute_work_coord": "Coordonnées de travail absolues",
+      "z_reverse_direction": "Inverser le sens Z",
+      "optimize_z_moves": "Optimiser les mouvements Z",
+      "rotary_axis_a": "Axe A (4e axe rotatif)"
     },
     "machine_profile": {
       "title": "Profils de machines",
@@ -3014,7 +3021,14 @@
       "depth_cleanup_frequency": "Fréquence de nettoyage (kHz)",
       "depth_cleanup_pulse_width": "Largeur d’impulsion Q de nettoyage (ns)",
       "depth_cleanup_line_interval": "Intervalle de ligne de nettoyage",
-      "depth_cleanup_same_as_layer": "Comme le calque"
+      "depth_cleanup_same_as_layer": "Comme le calque",
+      "z_step_per_pass_mm": "Pas Z par passe",
+      "z_step_per_pass_hint": "Décalage Z total : {total} sur {passes} passes",
+      "power_mode": "Mode de puissance",
+      "power_mode_inherit": "Hériter (défaut machine)",
+      "power_mode_dynamic_m4": "Dynamique (M4)",
+      "power_mode_constant_m3": "Constante (M3)",
+      "set_power_on_machine_panel": "Régler la puissance sur le panneau de la machine"
     },
     "cut_settings": {
       "title": "Paramètres de coupe",
@@ -3415,7 +3429,11 @@
         "save_hpgl_plt": "Enregistrer .plt (Expérimental)",
         "xtool_v2_camera_lid": "Caméra du couvercle",
         "xtool_v2_camera_head": "Caméra de la tête",
-        "xtool_v2_thickness_prompt": "Définissez l'épaisseur du matériau ou lancez une mesure avant de démarrer."
+        "xtool_v2_thickness_prompt": "Définissez l'épaisseur du matériau ou lancez une mesure avant de démarrer.",
+        "rotary_active_pill": "Mode rotatif actif",
+        "rotary_active_summary": "{type} · Axe {axis} · Ø {diameter} {unit} ({circumference} {unit})",
+        "rotary_quick_toggle": "Rotatif",
+        "pause_between_layers": "Pause entre les calques"
       },
       "panel": {
         "positioning": "Positionnement",

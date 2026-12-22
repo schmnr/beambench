@@ -42,6 +42,10 @@ pub fn compile_d1_job(
             .z_offset_cut_entry_ids
             .iter()
             .any(|(_, z)| !z.is_finite() || z.abs() > 1e-9)
+        || base
+            .z_step_per_pass_cut_entry_ids
+            .iter()
+            .any(|(_, z)| !z.is_finite() || z.abs() > 1e-9)
         || base.s_value_max != 1000
     {
         return Err(

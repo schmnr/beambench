@@ -53,6 +53,7 @@ const localMachineCommands = new Set([
   'quality_test_bsl_frame',
   'step_bsl_lift',
   'galvo_rotary_turn',
+  'gcode_rotary_test_turn',
   'autofocus_bsl',
   'bsl_height_action',
   'save_bsl_focus',

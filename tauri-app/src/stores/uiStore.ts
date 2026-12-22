@@ -177,11 +177,13 @@ export const DEFAULT_NEST_SETTINGS: NestOptions = {
 export interface JobOptions {
   cut_selected_graphics: boolean;
   use_selection_origin: boolean;
+  pause_between_layers?: boolean;
 }
 
 export const DEFAULT_JOB_OPTIONS: JobOptions = {
   cut_selected_graphics: false,
   use_selection_origin: false,
+  pause_between_layers: false,
 };
 
 const EMPTY_TEXT_EDIT_STATE = {
