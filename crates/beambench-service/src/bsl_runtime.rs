@@ -390,7 +390,9 @@ pub fn set_work_light(ctx: &ServiceContext, level: BslWorkLight) -> ServiceResul
             "The laser must be idle to switch its work light.",
         ));
     }
-    work_light::set_bsl_work_light_at(&session.port_path, level).map_err(ServiceError::machine)
+    work_light::set_bsl_work_light_at(&session.port_path, level).map_err(ServiceError::machine)?;
+    session.work_light = Some(level);
+    Ok(())
 }
 
 /// Read the selected board, or default to the idle connection or only board.
@@ -513,6 +515,9 @@ pub struct BslStatusSession {
     cover_trial: Option<cover::Comparison>,
     last_read: Instant,
     connection: Option<sdk::BoardConnection>,
+    // The board cannot report brightness. Only remember acknowledged
+    // requests on this connection, including the saved setting on connect.
+    work_light: Option<BslWorkLight>,
     focus_read: Option<autofocus::SessionFocus>,
     focus_revision: u64,
     /// A job needs the profile's lens maps. Set when the connection is opened
@@ -602,6 +607,7 @@ impl BslStatusSession {
             cover_trial: None,
             last_read: Instant::now(),
             connection: None,
+            work_light: None,
             focus_read: None,
             focus_revision: 0,
             lens_maps: false,

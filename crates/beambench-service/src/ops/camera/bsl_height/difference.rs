@@ -656,6 +656,91 @@ fn small_spot_center(
     center.ok_or_else(|| NO_BLUE.into())
 }
 
+/// A wide pilot can overlap the red fringe at one height and clear it at
+/// the next. Subtract the red-only frame in the blue channel *before*
+/// locating the center, so the overlap does not cut a wedge out of the dot.
+/// This only refines an already validated spot, never finds a new one.
+fn wide_blue_center(
+    patch: &Group<'_>,
+    window: Window,
+    on: Frame<'_>,
+    red: &RedSpot<'_>,
+    peak: u8,
+    center: (f64, f64),
+) -> Result<(f64, f64), String> {
+    let added = |x, y| on.image.get_pixel(x, y).0[2].saturating_sub(red.image.get_pixel(x, y).0[2]);
+    let bright = fraction(peak, 3, 4);
+    let mut core = patch.pixels.iter().filter(|&&(x, y)| {
+        let [r, g, b] = on.image.get_pixel(x, y).0;
+        added(x, y) > bright && b.saturating_sub(r.max(g)) > b / 8
+    });
+    // Keep the small-spot estimator for narrow cores. Blend in the
+    // wider footprint over a full support interval as exposure changes.
+    let Some(&seed) = core.next() else {
+        return Ok(center);
+    };
+    let count = 1 + core.count();
+    let support = BLUE_SUPPORT as usize;
+    if count <= 3 * support {
+        return Ok(center);
+    }
+    // Far apart, there is no red fringe to compensate for. Fade the
+    // correction out as the gap grows to the width of the bright core.
+    let gap = red
+        .pixels
+        .iter()
+        .map(|&(x, y)| (f64::from(x) - center.0).hypot(f64::from(y) - center.1))
+        .fold(f64::INFINITY, f64::min);
+    let width = f64::from(patch.span() + 1);
+    let proximity = (2. * (1. - gap / width)).clamp(0., 1.);
+    if proximity == 0. {
+        return Ok(center);
+    }
+    let mut result = center;
+    neighborhood(patch, window).visit(
+        |x, y| added(x, y) > fraction(peak, 3, 8),
+        |g| {
+            if !g.pixels.contains(&seed) {
+                if g.pixels
+                    .iter()
+                    .filter(|&&(x, y)| added(x, y) > bright)
+                    .count()
+                    >= support
+                {
+                    return Err(AMBIGUOUS.into());
+                }
+                return Ok(());
+            }
+            if g.clipped
+                || !g.compact()
+                || g.span() > 2 * patch.span()
+                || g.pixels.len() < count + support
+            {
+                return Ok(());
+            }
+            let (mut sx, mut sy, mut sum) = (0., 0., 0.);
+            for &(x, y) in g.pixels {
+                let w = f64::from(added(x, y));
+                sx += w * f64::from(x);
+                sy += w * f64::from(y);
+                sum += w;
+            }
+            let dx = sx / sum - center.0;
+            let dy = sy / sum - center.1;
+            // A wider region must still agree with the validated core.
+            // A conflicting centroid is ambiguous, not a reason to jump
+            // back to the cut-off core at the next exposure.
+            if dx.hypot(dy) > 1. {
+                return Err(AMBIGUOUS.into());
+            }
+            let weight = proximity * ((count - 3 * support) as f64 / support as f64).min(1.);
+            result = (center.0 + weight * dx, center.1 + weight * dy);
+            Ok(())
+        },
+    )?;
+    Ok(result)
+}
+
 fn blue_center(
     window: Window,
     on: Frame<'_>,
@@ -716,6 +801,17 @@ fn blue_center(
                 && n < 150
                 && group.span() <= 40
                 && switched >= BLUE_SUPPORT as usize;
+            let refine = |center: (f64, f64)| -> Result<_, String> {
+                if !candidate || !(lo..=hi).contains(&center.1) {
+                    return Ok(center);
+                }
+                let point = wide_blue_center(&group, window, on, red, peak, center)?;
+                Ok(if (lo..=hi).contains(&point.1) {
+                    point
+                } else {
+                    center
+                })
+            };
             let overlaps = candidate && group.pixels.iter().any(|p| red.pixels.contains(p));
             let mixed = candidate && red_growth && blue_core >= BLUE_SUPPORT;
             let check_touch = candidate && (n < MIN_BLUE_PIXELS || overlaps);
@@ -742,7 +838,7 @@ fn blue_center(
                     if result.is_some() {
                         return Err(AMBIGUOUS.into());
                     }
-                    result = Some(center);
+                    result = Some(refine(center)?);
                     return Ok(());
                 }
             }
@@ -802,18 +898,17 @@ fn blue_center(
             };
             // Refine only a verified, in-range spot. A different feature
             // must never displace a calibrated reading or change an endpoint.
-            result = Some(
-                if candidate
-                    && !overlaps
-                    && !outside
-                    && let Some((bx, by)) = resolved_blue(&group, window, on, peak, &gain, red)?
-                    && (lo..=hi).contains(&by)
-                {
-                    refine_center(center, (bx, by))
-                } else {
-                    center
-                },
-            );
+            let center = if candidate
+                && !overlaps
+                && !outside
+                && let Some((bx, by)) = resolved_blue(&group, window, on, peak, &gain, red)?
+                && (lo..=hi).contains(&by)
+            {
+                refine_center(center, (bx, by))
+            } else {
+                center
+            };
+            result = Some(refine(center)?);
             Ok(())
         },
     )?;
@@ -990,6 +1085,71 @@ mod tests {
         let dim = capture(false);
         let bright = capture(true);
         assert!((dim - bright).abs() < 0.1, "{dim}, {bright}");
+    }
+
+    #[test]
+    fn wide_refinement_only_compensates_for_nearby_red_light() {
+        let mut off = RgbImage::new(64, 64);
+        let mut on = off.clone();
+        paint(&mut off, 28, 36, 8, 6, [220, 0, 0]);
+        paint(&mut on, 26, 26, 12, 12, [0, 0, 120]);
+        paint(&mut on, 28, 28, 8, 8, [0, 0, 210]);
+        let window = Window {
+            left: 0,
+            right: 63,
+            top: 0,
+            bottom: 63,
+        };
+        let mut red = red_spot(window, Frame::new(window, &off), 220).unwrap();
+        let blue = Frame::new(window, &on);
+        let mut visited = false;
+        window
+            .visit(
+                |x, y| on.get_pixel(x, y).0[2] > 180,
+                |group| {
+                    visited = true;
+                    let core = (31.5, 31.);
+                    let point = wide_blue_center(&group, window, blue, &red, 210, core)?;
+                    assert!(point.1 > core.1 && point.1 <= 31.5);
+                    // A distant pilot cannot mask part of this spot.
+                    for p in &mut red.pixels {
+                        p.1 += 16;
+                    }
+                    assert_eq!(
+                        wide_blue_center(&group, window, blue, &red, 210, core)?,
+                        core
+                    );
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert!(visited);
+    }
+
+    #[test]
+    fn wide_pilot_keeps_its_center_when_a_red_fringe_overlaps_it() {
+        // Red is unchanged in both frames. Its bright edge overlaps the
+        // lower rows of a wider, blue-only halo in the first capture.
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1306, 1204, 8, 6, [210, 20, 10]);
+        for top in [1194, 1191] {
+            let mut on = off.clone();
+            for y in top..top + 12 {
+                for x in 1304..1316 {
+                    let core = (1306..1314).contains(&x) && (top + 2..top + 10).contains(&y);
+                    on.get_pixel_mut(x, y).0[2] += if core { 210 } else { 110 };
+                }
+            }
+            let spot = measure(OFFSET, &off, &on).unwrap();
+            assert!(
+                (spot.image_row_px - (f64::from(top) + 5.5)).abs() < 0.02,
+                "{}",
+                spot.image_row_px
+            );
+            let mut second = on.clone();
+            paint(&mut second, 1320, 1196, 8, 8, [5, 10, 210]);
+            assert!(measure(OFFSET, &off, &second).is_err());
+        }
     }
 
     #[test]

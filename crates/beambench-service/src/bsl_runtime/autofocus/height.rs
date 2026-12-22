@@ -656,6 +656,7 @@ pub fn bsl_height_action(
             .ok_or_else(|| ServiceError::invalid_state(CHANGED))?;
         draft = Some(pending.table.clone());
     }
+    let _light = run.pause_light()?;
     run.prepare_pair()?;
     let mut camera = Camera {
         run: &run,
@@ -705,7 +706,7 @@ pub fn bsl_height_action(
         action,
         HeightAction::Measure | HeightAction::SaveTest { .. } | HeightAction::UseTestRow { .. }
     ) {
-        camera.trace.add(json!({"event":"stationary","source":source,"signed_half_mm_pulses":setup.half_mm,
+        camera.trace.add(json!({"event":"stationary","source":source,"signed_half_mm_pulses":setup.half_mm,"work_light_before":run.work_light,
             "counter":camera.axes[usize::from(setup.axis)],"result_mm":reading.as_ref().ok().map(height),"error":reading.as_ref().err()}));
         camera.trace.finish();
     }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Improve G3 focus measurements when broad aiming dots overlap. Autofocus can
+  make one more small correction after a verified improvement. Focus captures
+  temporarily switch off the camera work light and restore its brightness afterward.
+
 - Harden xTool D1/D1 Pro USB serial streaming around all `[MSG:Pgm End]`
   completion variants and tail-window pause/stop handling, verify strict
   one-line-at-a-time synchronous streaming, and add three experimental xTool S1

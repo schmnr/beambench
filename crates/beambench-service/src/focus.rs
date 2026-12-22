@@ -72,7 +72,7 @@ pub(crate) enum Capture {
 }
 
 // These are optical agreement limits in mm, independent of the lift pitch.
-// Keep the existing coarse checks and allow only one final fine correction.
+// A second fine adjustment must be small and improve on the first.
 const FINE_TOLERANCE_MM: f64 = 0.10;
 const MAX_MEDIAN_DRIFT_MM: f64 = 0.05;
 const UNSETTLED: &str = "The focus readings did not settle. Check the workpiece and retry.";
@@ -193,7 +193,7 @@ pub(crate) fn converge_mode(
     let mut response: f64 = 1.;
     let mut signed_travel = 0.;
     let mut reliable_checks = 0;
-    let mut fine_move = false;
+    let mut fine_moves = 0;
     loop {
         if !error.is_finite() {
             return Err("Invalid focus measurement.".into());
@@ -205,12 +205,9 @@ pub(crate) fn converge_mode(
                 residual_mm: error,
             });
         }
-        if fine_move {
-            return Err(
-                "The final focus correction missed the target. Check focus manually.".into(),
-            );
+        if factory && error.abs() <= fine_band {
+            fine_moves += 1;
         }
-        fine_move = factory && error.abs() <= fine_band;
         if !absolute_blue && error.abs() <= tolerance_mm {
             let check = read_error()?;
             if check.abs() <= tolerance_mm {
@@ -315,6 +312,22 @@ pub(crate) fn converge_mode(
                 next = check;
             }
             response = ((initial - next) / signed_travel).clamp(1., 1.8);
+            if fine_moves > 0 && next.abs() > goal {
+                // A retry needs two settled bursts at the new counter, a
+                // smaller residual beyond the drift margin and room in the
+                // original travel budget. Never chase another reversal.
+                if fine_moves >= 2
+                    || next.abs() > (2. * goal).min(fine_band)
+                    || error.abs() - next.abs() <= MAX_MEDIAN_DRIFT_MM
+                {
+                    return Err(
+                        "The final focus correction missed the target. Check focus manually."
+                            .into(),
+                    );
+                }
+                // Dampen a reversal when the last correction overshot.
+                response = response.max((projected(next) / delta.abs()).clamp(1., 1.8));
+            }
             error = next;
             continue;
         }

@@ -1,4 +1,4 @@
-use super::{Ordering, SessionState, WaitOwner, sdk};
+use super::{BslWorkLight, Ordering, SessionState, WaitOwner, sdk};
 use crate::context::{PendingBslFocusFrame, ServiceContext};
 use crate::error::{ServiceError, ServiceResult};
 use crate::focus::{Capture, FocusMethod, converge};
@@ -497,8 +497,39 @@ mod images;
 mod mac_camera;
 use capture::{FocusCapture, PilotFrame};
 
+/// Keep the user's LED setting intact while acquiring focus images. The
+/// guard borrows the run so restoration happens before releasing the board.
+struct PausedLight<F: Fn(BslWorkLight) -> Result<(), String>> {
+    restore: Option<BslWorkLight>,
+    switch: F,
+}
+
+impl<F: Fn(BslWorkLight) -> Result<(), String>> PausedLight<F> {
+    fn new(level: Option<BslWorkLight>, switch: F) -> Result<Self, String> {
+        let guard = Self {
+            restore: level.filter(|l| *l != BslWorkLight::Off),
+            switch,
+        };
+        if guard.restore.is_some() {
+            (guard.switch)(BslWorkLight::Off)?;
+        }
+        Ok(guard)
+    }
+}
+
+impl<F: Fn(BslWorkLight) -> Result<(), String>> Drop for PausedLight<F> {
+    fn drop(&mut self) {
+        if let Some(level) = self.restore
+            && let Err(error) = (self.switch)(level)
+        {
+            tracing::warn!(%error, "Could not restore the camera work light after focus");
+        }
+    }
+}
+
 /// The idle laser, held for one focus run. Stop and disconnect end the run.
 struct Run<'a> {
+    work_light: Option<BslWorkLight>,
     guard: beambench_galvo::bsl::cover::FocusGuard,
     ctx: &'a ServiceContext,
     setup: &'a Setup,
@@ -586,6 +617,7 @@ impl<'a> Run<'a> {
             leave_lift: Arc::default(),
         });
         let run = Self {
+            work_light: board.work_light,
             guard,
             ctx,
             epoch,
@@ -672,6 +704,22 @@ impl<'a> Run<'a> {
     fn pilot_outputs(&self) -> Result<u32, String> {
         let ports = sdk::read_idle_ports_at(&self.port)?;
         Ok(ports.output_mask)
+    }
+
+    fn pause_light(&self) -> ServiceResult<impl Drop + '_> {
+        self.check().map_err(ServiceError::machine)?;
+        PausedLight::new(self.work_light, |level| {
+            // Never switch a replacement connection or issue commands after
+            // an emergency stop. An ordinary cancelled capture can clean up.
+            if self.ctx.session_epoch.load(Ordering::Acquire) != self.epoch
+                || self.ctx.emergency_stop_generation.load(Ordering::Acquire) != self.generation
+                || self.ctx.shutting_down.load(Ordering::Acquire)
+            {
+                return Err(STOPPED.into());
+            }
+            super::work_light::set_bsl_work_light_at(&self.port, level)
+        })
+        .map_err(ServiceError::machine)
     }
 
     fn prepare_pair(&self) -> ServiceResult<()> {
@@ -1440,6 +1488,7 @@ pub fn autofocus_bsl(
     let paired = saved.is_none_or(|c| c.paired_sources.contains_key(source));
     let compact = saved.and_then(|c| c.compact_pilots.get(source));
     let spot_row = saved.and_then(|c| c.source_rows_px.get(source));
+    let _light = run.pause_light()?;
     if paired {
         run.prepare_pair()?;
     }
@@ -1448,7 +1497,7 @@ pub fn autofocus_bsl(
     let trace = FocusTrace::for_run();
     let started = Instant::now();
     let axis = usize::from(setup.axis);
-    trace.add(json!({"event":"start","axis":axis,"target_mm":target,
+    trace.add(json!({"event":"start","axis":axis,"target_mm":target,"work_light_before":run.work_light,
         "reference_row":row,"signed_half_mm_pulses":setup.half_mm,"tolerance_mm":setup.tolerance_mm}));
     let mut last_frame = None;
     let adjust = |delta: f64| {
@@ -1989,6 +2038,7 @@ pub fn save_bsl_focus(
     }
     let backend = paired.then(|| paired_backend(&setup, source)).transpose()?;
     let run = Run::claim(ctx, &setup, None, generation, epoch)?;
+    let _light = run.pause_light()?;
     if paired {
         run.prepare_pair()?;
     }
@@ -2182,6 +2232,40 @@ mod tests {
                 .paired_sources
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn focus_pauses_only_a_known_lit_board_and_restores_the_actual_level() {
+        use BslWorkLight::{Level21, Level80, Off};
+        for level in [None, Some(Off), Some(Level21), Some(Level80)] {
+            let calls = std::cell::RefCell::new(vec![]);
+            let capture = || -> Result<(), String> {
+                let _light = PausedLight::new(level, |v| {
+                    calls.borrow_mut().push(v);
+                    Ok(())
+                })?;
+                assert!(calls.borrow().iter().all(|v| *v == Off));
+                Err("camera failed".into())
+            };
+            assert_eq!(capture().unwrap_err(), "camera failed");
+            let expected = match level {
+                Some(v) if v != Off => vec![Off, v],
+                _ => vec![],
+            };
+            assert_eq!(calls.into_inner(), expected);
+        }
+        let calls = std::cell::RefCell::new(vec![]);
+        let result = PausedLight::new(Some(Level21), |v| {
+            calls.borrow_mut().push(v);
+            if v == Off {
+                Err("no acknowledgement".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert!(result.is_err());
+        drop(result);
+        assert_eq!(calls.into_inner(), [Off, Level21]);
     }
 
     #[test]
@@ -2509,6 +2593,7 @@ mod tests {
         let (_cancel, requests) = mpsc::channel();
         let (release, released) = mpsc::channel();
         let run = Run {
+            work_light: None,
             guard: beambench_galvo::bsl::cover::FocusGuard::standalone(&"a".repeat(64)).unwrap(),
             ctx: &ctx,
             setup: &setup,
@@ -2533,6 +2618,7 @@ mod tests {
             let (_cancel, requests) = mpsc::channel();
             let (release, _released) = mpsc::channel();
             let run = Run {
+                work_light: None,
                 guard: beambench_galvo::bsl::cover::FocusGuard::standalone(&"a".repeat(64))
                     .unwrap(),
                 ctx: &ctx,

@@ -293,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn factory_does_not_chase_drift_or_move_twice_for_a_fine_error() {
+    fn factory_does_not_chase_drift_or_retry_without_clear_progress() {
         for tail in [
             vec![0.22, 0.22, 0.22, 0.30, 0.30, 0.30],
             vec![0.05, 0.21, 0.25],
@@ -309,12 +309,70 @@ mod tests {
         }
         for sign in [-1., 1.] {
             let mut samples = vec![100. - sign * 0.27; 8];
-            samples.extend([100. - sign * 0.12; 8]);
+            samples.extend([100. + sign * 0.21; 8]);
             let (error, steps) = simulate(true, &samples);
             assert!(error.contains("final focus correction"));
             assert_eq!(steps.len(), 1);
             assert!((steps[0] - sign * 0.27).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn one_small_retry_after_a_settled_miss_is_verified_in_both_directions() {
+        for sign in [-1., 1.] {
+            for residual in [-0.117, 0.117] {
+                let mut input = [0.267; 8].into_iter().chain([residual; 8]).chain([0.02; 8]);
+                let count = Cell::new(0);
+                let mut steps = vec![];
+                let mut fresh = vec![];
+                let result = focus(
+                    0.25,
+                    100.,
+                    1.,
+                    true,
+                    |kind| {
+                        if kind == Capture::FreshPair {
+                            fresh.push(count.get());
+                        }
+                        count.set(count.get() + 1);
+                        Ok(image(100. - sign * input.next().unwrap()))
+                    },
+                    |d| {
+                        steps.push((count.get(), d * sign));
+                        Ok(())
+                    },
+                )
+                .unwrap();
+                assert_eq!(fresh, [5, 13, 21]);
+                assert_eq!(result.moves, 2);
+                assert_eq!((steps[0].0, steps[1].0), (8, 16));
+                assert!((steps[0].1 - 0.267).abs() < 1e-6);
+                assert_eq!(steps[1].1.signum(), residual.signum());
+                assert!((0.08..=0.118).contains(&steps[1].1.abs()));
+                assert!(input.next().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn fine_retry_cannot_repeat_or_use_unsettled_or_missing_frames() {
+        let mut samples = vec![99.73; 8];
+        samples.extend([100.12; 5]);
+        assert_eq!(simulate(true, &samples).1.len(), 1);
+        let mut unstable = samples.clone();
+        unstable.extend([100.12, 100.18, 100.24]);
+        assert_eq!(simulate(true, &unstable).1.len(), 1);
+        samples.extend([100.12; 3]);
+        assert_eq!(simulate(true, &samples).1.len(), 2);
+        samples.extend([99.89; 8]);
+        let (error, steps) = simulate(true, &samples);
+        assert!(error.contains("final focus correction"));
+        assert_eq!(steps.len(), 2);
+        let samples = [99.84; 8]
+            .into_iter()
+            .chain([100.12; 8])
+            .collect::<Vec<_>>();
+        assert_eq!(simulate(true, &samples).1.len(), 1);
     }
 
     #[test]
