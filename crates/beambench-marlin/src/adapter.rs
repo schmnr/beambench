@@ -32,7 +32,7 @@ impl MarlinSerialAdapter {
             product_tier: ControllerProductTier::Beta,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Serial,
-            capabilities: DeviceCapabilities::experimental_acknowledged_gcode(),
+            capabilities: DeviceCapabilities::acknowledged_gcode_live(),
         }
     }
 }
@@ -53,7 +53,7 @@ impl SnapmakerSerialAdapter {
             product_tier: ControllerProductTier::Beta,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Serial,
-            capabilities: DeviceCapabilities::experimental_acknowledged_gcode(),
+            capabilities: DeviceCapabilities::acknowledged_gcode_live(),
         }
     }
 }
@@ -73,8 +73,16 @@ mod tests {
         assert_eq!(descriptor.transport_kind, TransportKind::Serial);
         assert!(descriptor.capabilities.can_run_job);
         assert!(descriptor.capabilities.can_frame);
-        assert!(!descriptor.capabilities.can_pause_resume);
-        assert!(!descriptor.capabilities.can_jog);
+        assert!(descriptor.capabilities.can_jog);
+        assert!(!descriptor.capabilities.can_jog_continuous);
+        assert!(descriptor.capabilities.can_home);
+        assert!(descriptor.capabilities.reports_absolute_position);
+        assert!(descriptor.capabilities.can_set_origin);
+        assert!(descriptor.capabilities.can_pause_resume);
+        assert!(descriptor.capabilities.can_manual_fire);
+        assert!(descriptor.capabilities.supports_rotary);
+        assert!(!descriptor.capabilities.can_unlock);
+        assert!(!descriptor.capabilities.can_adjust_overrides);
     }
 
     #[test]
@@ -86,6 +94,14 @@ mod tests {
         assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(descriptor.evidence_state, ControllerEvidenceState::Emulated);
         assert!(descriptor.capabilities.can_run_job);
-        assert!(!descriptor.capabilities.can_pause_resume);
+        assert!(descriptor.capabilities.can_frame);
+        assert!(descriptor.capabilities.can_jog);
+        assert!(!descriptor.capabilities.can_jog_continuous);
+        assert!(descriptor.capabilities.can_home);
+        assert!(descriptor.capabilities.reports_absolute_position);
+        assert!(descriptor.capabilities.can_set_origin);
+        assert!(descriptor.capabilities.can_pause_resume);
+        assert!(descriptor.capabilities.can_manual_fire);
+        assert!(descriptor.capabilities.supports_rotary);
     }
 }

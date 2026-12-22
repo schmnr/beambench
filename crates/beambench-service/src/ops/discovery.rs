@@ -438,6 +438,7 @@ pub fn bootstrap_profile(
             supports_z_moves: false,
             z_move_feed_mm_min: 300.0,
             ruida_table_axis: beambench_core::RuidaTableAxis::Disabled,
+            marlin_laser_command_mode: beambench_core::MarlinLaserCommandMode::Standard,
             enable_laser_fire_button: false,
             default_fire_power_percent: 1.0,
             speed_time_unit: None,

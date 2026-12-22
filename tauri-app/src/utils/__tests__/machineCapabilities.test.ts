@@ -92,6 +92,11 @@ describe('machine capabilities', () => {
     expect(machineCapabilities(makeMachineProfile(), 'grbl', runtime)).toMatchObject({
       grbl: true, pauseResume: true, rotary: true, galvoRotary: false, depthMap: true, overscan: true, perforation: true,
     });
+    for (const model of ['marlin', 'snapmaker', 'smoothieware'] as const) {
+      expect(machineCapabilities(makeMachineProfile({ firmware_type: model }))).toMatchObject({
+        grbl: false, rotary: true, galvoRotary: false, depthMap: false, overscan: true, perforation: true,
+      });
+    }
     expect(machineCapabilities(galvo).pauseResume).toBe(false);
     expect(machineCapabilities(makeMachineProfile(), 'grbl', { ...runtime, can_pause_resume: false }).pauseResume).toBe(false);
   });

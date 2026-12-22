@@ -82,6 +82,18 @@ pub enum RuidaTableAxis {
     U,
 }
 
+/// Laser power command family used on standard Marlin profiles.
+///
+/// Defaults to `Standard` (`M3`/`M5`). Legacy Marlin boards wired to the
+/// part-cooling fan pin can opt into `FanPwm` (`M106`/`M107`).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarlinLaserCommandMode {
+    #[default]
+    Standard,
+    FanPwm,
+}
+
 /// Mechanical style of a rotary attachment.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -323,6 +335,10 @@ pub struct MachineProfile {
     /// This does not enable automated Z moves in jobs or Focus Test actions.
     #[serde(default)]
     pub ruida_table_axis: RuidaTableAxis,
+    /// Explicit laser command mode for standard Marlin boards (`M3`/`M5` vs
+    /// legacy `M106`/`M107` fan-PWM output). Ignored by non-Marlin adapters.
+    #[serde(default)]
+    pub marlin_laser_command_mode: MarlinLaserCommandMode,
     /// Whether the operator has explicitly enabled the manual fire button.
     #[serde(default)]
     pub enable_laser_fire_button: bool,
@@ -435,6 +451,7 @@ impl Default for MachineProfile {
             supports_z_moves: false,
             z_move_feed_mm_min: default_z_move_feed_mm_min(),
             ruida_table_axis: RuidaTableAxis::Disabled,
+            marlin_laser_command_mode: MarlinLaserCommandMode::Standard,
             enable_laser_fire_button: false,
             default_fire_power_percent: default_fire_power_percent(),
             quality_test_settings: QualityTestSettings::default(),

@@ -81,8 +81,8 @@ pub use layer::{
 };
 pub use machine_profile::{
     GrblJogMode, MachineConnectionPreference, MachineProfile, MachineProfileId,
-    MachineProfileSnapshot, RotaryAxis, RotaryType, RuidaTableAxis, SavedCameraConfig,
-    ScanningOffsetEntry, SerialDtrMode, TransferMode, XToolV2StoredCredentials,
+    MachineProfileSnapshot, MarlinLaserCommandMode, RotaryAxis, RotaryType, RuidaTableAxis,
+    SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode, XToolV2StoredCredentials,
 };
 pub use macros::MacroDefinition;
 pub use material::{CutSettings, MaterialPreset};

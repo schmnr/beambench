@@ -772,6 +772,7 @@ export interface MachineProfile {
   z_move_feed_mm_min?: number;
   /** Ruida controller channel used for finite manual lift-table jogging. */
   ruida_table_axis?: 'disabled' | 'z' | 'u';
+  marlin_laser_command_mode?: 'standard' | 'fan_pwm';
   /** Manual fire button is hidden unless this is explicitly enabled. */
   enable_laser_fire_button?: boolean;
   /** Manual fire power in 0-100 percent units. 1 means 1%. */

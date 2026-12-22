@@ -3,17 +3,19 @@
 use std::time::{Duration, Instant};
 
 use beambench_gcode::{
-    AckFlowConfig, AckFlowError, AckFlowProgress, AcknowledgedLineFlow, LineProtocolEvent,
-    classify_marlin_response,
+    AckFlowConfig, AckFlowError, AckFlowProgress, AcknowledgedLineFlow, FiniteMotionError,
+    LineProtocolEvent, M114Position, classify_marlin_response, format_absolute_move_g0,
+    format_relative_jog_g0, parse_m114_position,
 };
 use beambench_serial::{SerialError, SerialTransport};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    MARLIN_FINISH_MOVES_COMMAND, MarlinDialect, MarlinIdentity, MarlinIdentityDetector,
-    MarlinIdentityProbeOutcome, MarlinIdentityProbeResult, MarlinIdentityProbeSequence,
-    MarlinIdentityStatus,
+    MARLIN_FAN_LASER_OFF_COMMAND, MARLIN_FINISH_MOVES_COMMAND, MARLIN_LASER_OFF_COMMAND,
+    MarlinDialect, MarlinIdentity, MarlinIdentityDetector, MarlinIdentityProbeOutcome,
+    MarlinIdentityProbeResult, MarlinIdentityProbeSequence, MarlinIdentityStatus,
+    MarlinLaserCommandError, MarlinLaserCommands, MarlinLaserMode, MarlinPowerScale,
 };
 
 /// Marlin's host-side full-shutdown command.
@@ -36,6 +38,7 @@ pub enum MarlinSessionState {
     Validating,
     Ready,
     Running,
+    Paused,
     RecoveryRequired,
     Error,
 }
@@ -54,6 +57,7 @@ pub enum MarlinJobOutcome {
 pub struct MarlinSerialSessionConfig {
     pub acknowledgement_flow: AckFlowConfig,
     pub identity_timeout: Duration,
+    pub homing_timeout: Duration,
     pub poll_interval: Duration,
 }
 
@@ -62,6 +66,7 @@ impl Default for MarlinSerialSessionConfig {
         Self {
             acknowledgement_flow: AckFlowConfig::default(),
             identity_timeout: Duration::from_secs(5),
+            homing_timeout: Duration::from_secs(120),
             poll_interval: Duration::from_millis(5),
         }
     }
@@ -73,6 +78,10 @@ pub enum MarlinSessionError {
     Serial(#[from] SerialError),
     #[error(transparent)]
     Acknowledgement(#[from] AckFlowError),
+    #[error(transparent)]
+    Motion(#[from] FiniteMotionError),
+    #[error(transparent)]
+    LaserCommand(#[from] MarlinLaserCommandError),
     #[error(
         "[emergency_stop_unconfirmed] {job_error}; emergency halt M112 failed: {stop_error}. Use the machine's physical emergency stop or disconnect laser power now."
     )]
@@ -85,6 +94,16 @@ pub enum MarlinSessionError {
         action: &'static str,
         state: MarlinSessionState,
     },
+    #[error("cannot {action} while manual laser fire is active")]
+    ManualFireActive { action: &'static str },
+    #[error("manual fire power percent must be finite and greater than 0 and at most 100")]
+    InvalidFirePower,
+    #[error("controller rejected `{command}`: {message}")]
+    CommandRejected { command: String, message: String },
+    #[error("controller timed out waiting for acknowledgement of `{command}`")]
+    CommandTimedOut { command: String },
+    #[error("controller did not return parseable X/Y coordinates in response to M114")]
+    UnparseablePositionResponse,
     #[error("the Marlin identity probe has not completed")]
     MissingIdentityProbe,
     #[error("the Marlin identity probe ended with {outcome:?}")]
@@ -106,8 +125,174 @@ pub enum MarlinSessionError {
     UnsafeJobBoundary { reason: &'static str },
 }
 
+#[derive(Debug, Clone, Default)]
+struct MarlinModalState {
+    relative_mode: bool,
+    inches_mode: bool,
+    uses_fan_pwm: bool,
+    active_laser_command: Option<String>,
+    active_inline_prefix: Option<&'static str>,
+    last_feed_word: Option<String>,
+}
+
+impl MarlinModalState {
+    fn observe_sent_line(&mut self, raw: &str) {
+        let uncommented = raw.split(';').next().unwrap_or_default().trim();
+        if uncommented.is_empty() || uncommented.starts_with('(') {
+            return;
+        }
+        let tokens: Vec<&str> = uncommented.split_ascii_whitespace().collect();
+        let Some(first) = tokens.first() else {
+            return;
+        };
+        let cmd = first.to_ascii_uppercase();
+        match cmd.as_str() {
+            "G90" => self.relative_mode = false,
+            "G91" => self.relative_mode = true,
+            "G21" => self.inches_mode = false,
+            "G20" => self.inches_mode = true,
+            "M5" | "M5I" => {
+                self.active_laser_command = None;
+                self.active_inline_prefix = None;
+            }
+            "M107" => {
+                self.uses_fan_pwm = true;
+                self.active_laser_command = None;
+            }
+            "M106" => {
+                self.uses_fan_pwm = true;
+                let zero = tokens
+                    .iter()
+                    .skip(1)
+                    .any(|token| token.eq_ignore_ascii_case("S0"));
+                self.active_laser_command = (!zero).then(|| uncommented.to_string());
+            }
+            "M3" | "M4" | "M3I" | "M4I" => {
+                let inline = cmd.ends_with('I')
+                    || tokens
+                        .iter()
+                        .skip(1)
+                        .any(|token| token.eq_ignore_ascii_case("I"));
+                if inline {
+                    self.active_inline_prefix = Some(if cmd.starts_with("M3") {
+                        "M3 I"
+                    } else {
+                        "M4 I"
+                    });
+                    self.active_laser_command = None;
+                } else {
+                    let zero = tokens
+                        .iter()
+                        .skip(1)
+                        .any(|token| token.eq_ignore_ascii_case("S0"));
+                    self.active_inline_prefix = None;
+                    self.active_laser_command = (!zero).then(|| uncommented.to_string());
+                }
+            }
+            "G0" | "G1" | "G2" | "G3" => {
+                for token in tokens.iter().skip(1) {
+                    if token.len() > 1 && token.as_bytes()[0].eq_ignore_ascii_case(&b'F') {
+                        self.last_feed_word = Some(token.to_ascii_uppercase());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn pause_commands(&self) -> Vec<String> {
+        if self.uses_fan_pwm {
+            vec![
+                MARLIN_FAN_LASER_OFF_COMMAND.to_string(),
+                MARLIN_LASER_OFF_COMMAND.to_string(),
+                MARLIN_FINISH_MOVES_COMMAND.to_string(),
+            ]
+        } else {
+            vec![
+                MARLIN_LASER_OFF_COMMAND.to_string(),
+                MARLIN_FINISH_MOVES_COMMAND.to_string(),
+            ]
+        }
+    }
+
+    fn resume_commands(&self, next_job_line: Option<&str>) -> Vec<String> {
+        let mut commands = Vec::new();
+        commands.push(if self.relative_mode {
+            "G91".to_string()
+        } else {
+            "G90".to_string()
+        });
+        if self.inches_mode {
+            commands.push("G20".to_string());
+        } else {
+            commands.push("G21".to_string());
+        }
+
+        let next_uncommented = next_job_line
+            .map(|line| line.split(';').next().unwrap_or_default().trim())
+            .unwrap_or_default();
+        let next_tokens: Vec<&str> = next_uncommented.split_ascii_whitespace().collect();
+        let next_cmd = next_tokens
+            .first()
+            .map(|token| token.to_ascii_uppercase())
+            .unwrap_or_default();
+        let next_is_cutting = matches!(next_cmd.as_str(), "G1" | "G2" | "G3");
+        let next_has_feed = next_tokens
+            .iter()
+            .skip(1)
+            .any(|token| token.len() > 1 && token.as_bytes()[0].eq_ignore_ascii_case(&b'F'));
+
+        if next_is_cutting
+            && !next_has_feed
+            && let Some(feed_word) = &self.last_feed_word
+        {
+            commands.push(format!("G0 {feed_word}"));
+        }
+
+        if let Some(inline_prefix) = self.active_inline_prefix {
+            commands.push(format!("{inline_prefix} S0"));
+        } else if next_is_cutting && let Some(laser_cmd) = &self.active_laser_command {
+            commands.push(laser_cmd.clone());
+        }
+
+        commands
+    }
+}
+
+#[derive(Debug, Clone)]
+struct SideSequence {
+    commands: Vec<String>,
+    next_index: usize,
+    in_flight_since: Option<Instant>,
+}
+
+impl SideSequence {
+    fn new(commands: Vec<String>) -> Self {
+        Self {
+            commands,
+            next_index: 0,
+            in_flight_since: None,
+        }
+    }
+
+    fn is_complete(&self) -> bool {
+        self.in_flight_since.is_none() && self.next_index >= self.commands.len()
+    }
+}
+
+#[derive(Debug, Clone)]
+enum PausePhase {
+    /// Pause requested while a job line is still waiting for `ok`.
+    AwaitingInFlightAck { pause_commands: Vec<String> },
+    /// Streaming pause safety commands (`M5` + `M400` or `M107` + `M5` + `M400`).
+    DrainingPause(SideSequence),
+    /// Streaming modal restoration commands before resuming the job flow.
+    RestoringModal(SideSequence),
+}
+
 /// A standard-Marlin serial session with exact identity activation,
-/// one-command-per-ack flow, controller-confirmed `M400` completion, and a
+/// one-command-per-ack flow, controller-confirmed `M400` completion, live
+/// finite motion / `M114` / `G92` / host-boundary pause / deadman fire, and a
 /// fail-closed `M112` cancellation contract.
 pub struct MarlinSerialSession {
     transport: Box<dyn SerialTransport>,
@@ -115,7 +300,12 @@ pub struct MarlinSerialSession {
     state: MarlinSessionState,
     identity_detector: MarlinIdentityDetector,
     last_identity_probe: Option<MarlinIdentityProbeResult>,
+    last_position: Option<M114Position>,
     job_flow: Option<AcknowledgedLineFlow>,
+    job_modal: MarlinModalState,
+    pause_phase: Option<PausePhase>,
+    manual_fire_active: bool,
+    manual_fire_fan_pwm: bool,
     job_outcome: Option<MarlinJobOutcome>,
 }
 
@@ -127,7 +317,12 @@ impl MarlinSerialSession {
             state: MarlinSessionState::Disconnected,
             identity_detector: MarlinIdentityDetector::default(),
             last_identity_probe: None,
+            last_position: None,
             job_flow: None,
+            job_modal: MarlinModalState::default(),
+            pause_phase: None,
+            manual_fire_active: false,
+            manual_fire_fan_pwm: false,
             job_outcome: None,
         }
     }
@@ -148,6 +343,21 @@ impl MarlinSerialSession {
         self.last_identity_probe.as_ref()
     }
 
+    pub const fn last_position(&self) -> Option<M114Position> {
+        self.last_position
+    }
+
+    pub const fn is_manual_fire_active(&self) -> bool {
+        self.manual_fire_active
+    }
+
+    pub const fn is_pausing(&self) -> bool {
+        matches!(
+            self.pause_phase,
+            Some(PausePhase::AwaitingInFlightAck { .. } | PausePhase::DrainingPause(_))
+        )
+    }
+
     pub const fn job_outcome(&self) -> Option<MarlinJobOutcome> {
         self.job_outcome
     }
@@ -164,7 +374,12 @@ impl MarlinSerialSession {
         }
         self.identity_detector = MarlinIdentityDetector::default();
         self.last_identity_probe = None;
+        self.last_position = None;
         self.job_flow = None;
+        self.job_modal = MarlinModalState::default();
+        self.pause_phase = None;
+        self.manual_fire_active = false;
+        self.manual_fire_fan_pwm = false;
         self.job_outcome = None;
         self.state = MarlinSessionState::Validating;
         Ok(())
@@ -280,14 +495,208 @@ impl MarlinSerialSession {
         Ok(())
     }
 
+    /// Execute an acknowledged finite relative jog (`G91` -> `G0` -> `G90` ->
+    /// `M400`). Uses `G0` rapid motion so the laser remains strictly off, and
+    /// restores `G90` even if the motion command is rejected.
+    pub fn jog(
+        &mut self,
+        dx: f64,
+        dy: f64,
+        dz: Option<f64>,
+        feed_mm_min: f64,
+    ) -> Result<(), MarlinSessionError> {
+        self.require_idle_without_fire("jog")?;
+        let move_command = format_relative_jog_g0(dx, dy, dz, feed_mm_min)?;
+        let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
+        self.send_acknowledged_command("G91", timeout)?;
+        let move_result = self.send_acknowledged_command(&move_command, timeout);
+        let restore_result = self.send_acknowledged_command("G90", timeout);
+        move_result?;
+        restore_result?;
+        self.send_acknowledged_command(MARLIN_FINISH_MOVES_COMMAND, timeout)?;
+        Ok(())
+    }
+
+    /// Execute an acknowledged absolute positioning move (`G90` -> `G0` -> `M400`).
+    pub fn move_to(
+        &mut self,
+        x: f64,
+        y: f64,
+        z: Option<f64>,
+        feed_mm_min: f64,
+    ) -> Result<(), MarlinSessionError> {
+        self.require_idle_without_fire("move to position")?;
+        let move_command = format_absolute_move_g0(x, y, z, feed_mm_min)?;
+        let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
+        self.send_acknowledged_command("G90", timeout)?;
+        self.send_acknowledged_command(&move_command, timeout)?;
+        self.send_acknowledged_command(MARLIN_FINISH_MOVES_COMMAND, timeout)?;
+        Ok(())
+    }
+
+    /// Run a gated homing cycle (`G28` when `home_z` is true, otherwise
+    /// `G28 X Y`) followed by `M400`.
+    pub fn home(&mut self, home_z: bool) -> Result<(), MarlinSessionError> {
+        self.require_idle_without_fire("home")?;
+        let home_command = if home_z { "G28" } else { "G28 X Y" };
+        let timeout = self.config.homing_timeout;
+        self.send_acknowledged_command(home_command, timeout)?;
+        self.send_acknowledged_command(MARLIN_FINISH_MOVES_COMMAND, timeout)?;
+        Ok(())
+    }
+
+    /// Query idle position via `M114` and parse X/Y/Z coordinates.
+    pub fn query_position(&mut self) -> Result<M114Position, MarlinSessionError> {
+        self.query_position_with_timeout(self.config.acknowledgement_flow.acknowledgement_timeout)
+    }
+
+    /// Query idle position via `M114` with an explicit bounded timeout.
+    pub fn query_position_with_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> Result<M114Position, MarlinSessionError> {
+        self.require_idle_without_fire("query position")?;
+        let lines = self.send_acknowledged_command("M114", timeout)?;
+        let position = lines
+            .iter()
+            .find_map(|line| parse_m114_position(line))
+            .ok_or(MarlinSessionError::UnparseablePositionResponse)?;
+        self.last_position = Some(position);
+        Ok(position)
+    }
+
+    /// Set the current laser position as `(0, 0)` using `G92 X0 Y0`.
+    pub fn set_user_origin(&mut self) -> Result<(), MarlinSessionError> {
+        self.require_idle_without_fire("set user origin")?;
+        let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
+        self.send_acknowledged_command("G92 X0 Y0", timeout)?;
+        Ok(())
+    }
+
+    /// Clear `G92` work-coordinate offsets using `G92.1`.
+    pub fn reset_user_origin(&mut self) -> Result<(), MarlinSessionError> {
+        self.require_idle_without_fire("reset user origin")?;
+        let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
+        self.send_acknowledged_command("G92.1", timeout)?;
+        Ok(())
+    }
+
+    /// Start stationary low-power manual test fire (`M3 S…` or `M106 S…` in
+    /// explicit FanPwm mode). Caller must pair with a deadman timer and
+    /// [`manual_fire_off`](Self::manual_fire_off).
+    pub fn manual_fire_on(
+        &mut self,
+        mode: MarlinLaserMode,
+        power_scale: MarlinPowerScale,
+        power_percent: f64,
+    ) -> Result<u32, MarlinSessionError> {
+        self.require_idle_without_fire("start manual fire")?;
+        if !power_percent.is_finite() || power_percent <= 0.0 || power_percent > 100.0 {
+            return Err(MarlinSessionError::InvalidFirePower);
+        }
+        // Stationary test fire must use a non-motion activation command:
+        // FanPwm uses M106; Standard/Inline/Snapmaker use M3.
+        let stationary_mode = match mode {
+            MarlinLaserMode::FanPwm => MarlinLaserMode::FanPwm,
+            MarlinLaserMode::Standard
+            | MarlinLaserMode::ContinuousInline
+            | MarlinLaserMode::DynamicInline => MarlinLaserMode::Standard,
+        };
+        let commands = MarlinLaserCommands::new(stationary_mode, power_scale)?;
+        let raw_s = commands.power_value(power_percent)?.max(1);
+        let fire_command = match stationary_mode {
+            MarlinLaserMode::FanPwm => format!("M106 S{raw_s}"),
+            _ => format!("M3 S{raw_s}"),
+        };
+        let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
+        self.manual_fire_active = true;
+        self.manual_fire_fan_pwm = stationary_mode == MarlinLaserMode::FanPwm;
+        if let Err(error) = self.send_acknowledged_command(&fire_command, timeout) {
+            let _ = self.manual_fire_off();
+            return Err(error);
+        }
+        Ok(raw_s)
+    }
+
+    /// Stop manual test fire, unconditionally sending `M5` (and `M107` first
+    /// when FanPwm fire was active).
+    pub fn manual_fire_off(&mut self) -> Result<(), MarlinSessionError> {
+        if !self.manual_fire_active && self.state != MarlinSessionState::Ready {
+            return Err(MarlinSessionError::InvalidState {
+                action: "stop manual fire",
+                state: self.state,
+            });
+        }
+        let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
+        let fan_result = if self.manual_fire_fan_pwm {
+            self.send_acknowledged_command(MARLIN_FAN_LASER_OFF_COMMAND, timeout)
+                .map(|_| ())
+        } else {
+            Ok(())
+        };
+        let m5_result = self
+            .send_acknowledged_command(MARLIN_LASER_OFF_COMMAND, timeout)
+            .map(|_| ());
+        if fan_result.is_ok() && m5_result.is_ok() {
+            self.manual_fire_active = false;
+            self.manual_fire_fan_pwm = false;
+        }
+        fan_result?;
+        m5_result?;
+        Ok(())
+    }
+
     pub fn start_job(&mut self, commands: Vec<String>) -> Result<(), MarlinSessionError> {
-        self.require_state("start a job", MarlinSessionState::Ready)?;
+        self.require_idle_without_fire("start a job")?;
         validate_job_completion_contract(&commands)?;
         self.job_flow = Some(AcknowledgedLineFlow::new(
             commands,
             self.config.acknowledgement_flow,
         )?);
+        self.job_modal = MarlinModalState::default();
+        self.pause_phase = None;
         self.job_outcome = None;
+        self.state = MarlinSessionState::Running;
+        Ok(())
+    }
+
+    /// Request a host-boundary pause: stop feeding further job lines, wait for
+    /// any single in-flight line acknowledgement, then send `M5` + `M400`
+    /// (plus `M107` in FanPwm jobs). Once `M400` is acknowledged, the session
+    /// enters [`MarlinSessionState::Paused`].
+    pub fn pause_job(&mut self) -> Result<(), MarlinSessionError> {
+        self.require_state("pause a job", MarlinSessionState::Running)?;
+        if self.is_pausing() {
+            return Ok(());
+        }
+        let pause_commands = self.job_modal.pause_commands();
+        let in_flight = self
+            .job_flow
+            .as_ref()
+            .is_some_and(|flow| flow.progress().in_flight_index.is_some());
+        self.pause_phase = Some(if in_flight {
+            PausePhase::AwaitingInFlightAck { pause_commands }
+        } else {
+            PausePhase::DrainingPause(SideSequence::new(pause_commands))
+        });
+        let result = self.tick_inner(Instant::now()).map(|_| ());
+        if let Err(job_error) = result {
+            return Err(self.fail_job_with_emergency_stop(job_error));
+        }
+        Ok(())
+    }
+
+    /// Resume a paused job: restore modal positioning/feed/laser state safely
+    /// and continue feeding the remaining lines in order.
+    pub fn resume_job(&mut self) -> Result<(), MarlinSessionError> {
+        self.require_state("resume a job", MarlinSessionState::Paused)?;
+        let next_line = self
+            .job_flow
+            .as_ref()
+            .and_then(|flow| flow.ready_line().map(|ready| ready.line));
+        let restore_commands = self.job_modal.resume_commands(next_line);
+        self.pause_phase = (!restore_commands.is_empty())
+            .then(|| PausePhase::RestoringModal(SideSequence::new(restore_commands)));
         self.state = MarlinSessionState::Running;
         Ok(())
     }
@@ -298,78 +707,254 @@ impl MarlinSerialSession {
     /// ack latency, not the service tick cadence. The tick never blocks
     /// waiting for the controller.
     pub fn tick(&mut self, now: Instant) -> Result<Vec<LineProtocolEvent>, MarlinSessionError> {
+        if self.state == MarlinSessionState::Paused {
+            return Ok(Vec::new());
+        }
         self.require_state("advance a job", MarlinSessionState::Running)?;
         let result = self.tick_inner(now);
         if let Err(job_error) = result {
-            // A failed job (lost acknowledgements, a controller error, a link
-            // fault) does not prove the controller stopped: queued moves may
-            // still be running with the laser on. Halt it, best effort.
-            if let Some(flow) = self.job_flow.as_mut() {
-                flow.cancel();
-            }
-            self.state = MarlinSessionState::RecoveryRequired;
-            self.job_outcome = Some(MarlinJobOutcome::FailedRecoveryRequired);
-            return Err(match self.transport.write_line(MARLIN_CANCEL_COMMAND) {
-                Ok(()) => job_error,
-                Err(stop_error) => MarlinSessionError::EmergencyStopFailed {
-                    job_error: Box::new(job_error),
-                    stop_error,
-                },
-            });
+            return Err(self.fail_job_with_emergency_stop(job_error));
         }
         result
     }
 
-    fn tick_inner(&mut self, now: Instant) -> Result<Vec<LineProtocolEvent>, MarlinSessionError> {
-        let flow = self
-            .job_flow
-            .as_mut()
-            .expect("running Marlin session must own a job flow");
-        flow.check_timeout(now)?;
+    fn fail_job_with_emergency_stop(
+        &mut self,
+        job_error: MarlinSessionError,
+    ) -> MarlinSessionError {
+        // A failed job (lost acknowledgements, a controller error, a link
+        // fault) does not prove the controller stopped: queued moves may
+        // still be running with the laser on. Halt it, best effort.
+        if let Some(flow) = self.job_flow.as_mut() {
+            flow.cancel();
+        }
+        self.pause_phase = None;
+        self.state = MarlinSessionState::RecoveryRequired;
+        self.job_outcome = Some(MarlinJobOutcome::FailedRecoveryRequired);
+        match self.transport.write_line(MARLIN_CANCEL_COMMAND) {
+            Ok(()) => job_error,
+            Err(stop_error) => MarlinSessionError::EmergencyStopFailed {
+                job_error: Box::new(job_error),
+                stop_error,
+            },
+        }
+    }
 
+    fn tick_inner(&mut self, now: Instant) -> Result<Vec<LineProtocolEvent>, MarlinSessionError> {
         let mut events = Vec::new();
         let mut sent = 0;
+
         loop {
-            // Ack-gated send: ready_line is None while a line is in flight.
             let mut progressed = false;
-            if sent < MAX_LINES_PER_TICK
-                && let Some(line) = flow.ready_line().map(|ready| ready.line.to_string())
-            {
-                self.transport.write_line(&line)?;
-                flow.mark_sent(now)?;
-                sent += 1;
-                progressed = true;
+            match self.pause_phase.take() {
+                Some(PausePhase::AwaitingInFlightAck { pause_commands }) => {
+                    let flow = self
+                        .job_flow
+                        .as_mut()
+                        .expect("running Marlin session must own a job flow");
+                    flow.check_timeout(now)?;
+                    while let Some(line) = self.transport.read_line()? {
+                        let event = classify_marlin_response(&line);
+                        flow.observe(&event, now)?;
+                        events.push(event);
+                        progressed = true;
+                        if flow.progress().in_flight_index.is_none() {
+                            break;
+                        }
+                    }
+                    if flow.progress().in_flight_index.is_none() {
+                        if flow.is_complete() {
+                            self.state = MarlinSessionState::Ready;
+                            self.job_outcome = Some(MarlinJobOutcome::Completed);
+                            break;
+                        }
+                        self.pause_phase =
+                            Some(PausePhase::DrainingPause(SideSequence::new(pause_commands)));
+                        progressed = true;
+                    } else {
+                        self.pause_phase = Some(PausePhase::AwaitingInFlightAck { pause_commands });
+                    }
+                }
+                Some(PausePhase::DrainingPause(mut seq)) => {
+                    let step_progressed =
+                        self.pump_side_sequence(&mut seq, now, &mut sent, &mut events)?;
+                    progressed |= step_progressed;
+                    if seq.is_complete() {
+                        self.state = MarlinSessionState::Paused;
+                        break;
+                    }
+                    self.pause_phase = Some(PausePhase::DrainingPause(seq));
+                }
+                Some(PausePhase::RestoringModal(mut seq)) => {
+                    let step_progressed =
+                        self.pump_side_sequence(&mut seq, now, &mut sent, &mut events)?;
+                    progressed |= step_progressed;
+                    if !seq.is_complete() {
+                        self.pause_phase = Some(PausePhase::RestoringModal(seq));
+                    } else {
+                        progressed = true;
+                    }
+                }
+                None => {
+                    let flow = self
+                        .job_flow
+                        .as_mut()
+                        .expect("running Marlin session must own a job flow");
+                    flow.check_timeout(now)?;
+                    if sent < MAX_LINES_PER_TICK
+                        && let Some(line) = flow.ready_line().map(|ready| ready.line.to_string())
+                    {
+                        self.transport.write_line(&line)?;
+                        flow.mark_sent(now)?;
+                        self.job_modal.observe_sent_line(&line);
+                        sent += 1;
+                        progressed = true;
+                    }
+                    while let Some(line) = self.transport.read_line()? {
+                        let event = classify_marlin_response(&line);
+                        flow.observe(&event, now)?;
+                        events.push(event);
+                        progressed = true;
+                    }
+                    if flow.is_complete() {
+                        self.state = MarlinSessionState::Ready;
+                        self.job_outcome = Some(MarlinJobOutcome::Completed);
+                        break;
+                    }
+                }
             }
-            while let Some(line) = self.transport.read_line()? {
-                let event = classify_marlin_response(&line);
-                flow.observe(&event, now)?;
-                events.push(event);
-                progressed = true;
-            }
-            // Pump until the job completes or this tick can make no further
-            // progress (awaiting an acknowledgement that has not arrived).
-            if flow.is_complete() || !progressed {
+
+            if !progressed || sent >= MAX_LINES_PER_TICK {
                 break;
             }
         }
 
-        if flow.is_complete() {
-            self.state = MarlinSessionState::Ready;
-            self.job_outcome = Some(MarlinJobOutcome::Completed);
-        }
         Ok(events)
+    }
+
+    fn pump_side_sequence(
+        &mut self,
+        seq: &mut SideSequence,
+        now: Instant,
+        sent: &mut usize,
+        events: &mut Vec<LineProtocolEvent>,
+    ) -> Result<bool, MarlinSessionError> {
+        let timeout = self.config.acknowledgement_flow.acknowledgement_timeout;
+        if let Some(in_flight_since) = seq.in_flight_since
+            && now.saturating_duration_since(in_flight_since) >= timeout
+        {
+            let command = seq
+                .commands
+                .get(seq.next_index.saturating_sub(1))
+                .cloned()
+                .unwrap_or_default();
+            return Err(MarlinSessionError::CommandTimedOut { command });
+        }
+
+        let mut progressed = false;
+        if *sent < MAX_LINES_PER_TICK
+            && seq.in_flight_since.is_none()
+            && let Some(command) = seq.commands.get(seq.next_index).cloned()
+        {
+            self.transport.write_line(&command)?;
+            seq.next_index += 1;
+            seq.in_flight_since = Some(now);
+            *sent += 1;
+            progressed = true;
+        }
+
+        while let Some(line) = self.transport.read_line()? {
+            let event = classify_marlin_response(&line);
+            progressed = true;
+            match &event {
+                LineProtocolEvent::Acknowledged { .. } => {
+                    if seq.in_flight_since.take().is_none() {
+                        return Err(AckFlowError::UnexpectedAcknowledgement.into());
+                    }
+                }
+                LineProtocolEvent::Busy { .. } => {
+                    if let Some(in_flight) = seq.in_flight_since.as_mut() {
+                        *in_flight = now;
+                    }
+                }
+                LineProtocolEvent::CommandError { message }
+                | LineProtocolEvent::RetryRequested { message, .. } => {
+                    let command = seq
+                        .commands
+                        .get(seq.next_index.saturating_sub(1))
+                        .cloned()
+                        .unwrap_or_default();
+                    return Err(MarlinSessionError::CommandRejected {
+                        command,
+                        message: message.clone(),
+                    });
+                }
+                LineProtocolEvent::Informational { .. } => {}
+            }
+            events.push(event);
+            if seq.in_flight_since.is_none() {
+                break;
+            }
+        }
+        Ok(progressed)
+    }
+
+    fn send_acknowledged_command(
+        &mut self,
+        command: &str,
+        timeout: Duration,
+    ) -> Result<Vec<String>, MarlinSessionError> {
+        self.transport.write_line(command)?;
+        let mut last_activity = Instant::now();
+        let mut lines = Vec::new();
+        loop {
+            let mut received_line = false;
+            while let Some(line) = self.transport.read_line()? {
+                received_line = true;
+                last_activity = Instant::now();
+                let event = classify_marlin_response(&line);
+                lines.push(line);
+                match event {
+                    LineProtocolEvent::Acknowledged { .. } => return Ok(lines),
+                    LineProtocolEvent::Busy { .. } | LineProtocolEvent::Informational { .. } => {}
+                    LineProtocolEvent::CommandError { message }
+                    | LineProtocolEvent::RetryRequested { message, .. } => {
+                        return Err(MarlinSessionError::CommandRejected {
+                            command: command.to_string(),
+                            message,
+                        });
+                    }
+                }
+            }
+            if last_activity.elapsed() >= timeout {
+                return Err(MarlinSessionError::CommandTimedOut {
+                    command: command.to_string(),
+                });
+            }
+            if !received_line && !self.config.poll_interval.is_zero() {
+                std::thread::sleep(self.config.poll_interval);
+            }
+        }
     }
 
     /// Request Marlin's immediate full shutdown and require a reconnect before
     /// any further command. Sending the command is not reported as a confirmed
     /// physical emergency stop.
     pub fn cancel_job(&mut self) -> Result<(), MarlinSessionError> {
-        self.require_state("cancel a job", MarlinSessionState::Running)?;
+        if !matches!(
+            self.state,
+            MarlinSessionState::Running | MarlinSessionState::Paused
+        ) {
+            return Err(MarlinSessionError::InvalidState {
+                action: "cancel a job",
+                state: self.state,
+            });
+        }
         self.emergency_shutdown()
     }
 
-    /// Send Marlin's full-shutdown command from either Ready or Running and
-    /// require reconnect/recovery before any further command.
+    /// Send Marlin's full-shutdown command from Ready, Running, Paused, or
+    /// RecoveryRequired and require reconnect/recovery before any further command.
     pub fn emergency_shutdown(&mut self) -> Result<(), MarlinSessionError> {
         // RecoveryRequired is included: after a failed job or a first
         // shutdown attempt, the halt must still be sendable.
@@ -377,6 +962,7 @@ impl MarlinSerialSession {
             self.state,
             MarlinSessionState::Ready
                 | MarlinSessionState::Running
+                | MarlinSessionState::Paused
                 | MarlinSessionState::RecoveryRequired
         ) {
             return Err(MarlinSessionError::InvalidState {
@@ -387,6 +973,9 @@ impl MarlinSerialSession {
         if let Some(flow) = self.job_flow.as_mut() {
             flow.cancel();
         }
+        self.pause_phase = None;
+        self.manual_fire_active = false;
+        self.manual_fire_fan_pwm = false;
         self.state = MarlinSessionState::RecoveryRequired;
 
         match self.transport.write_line(MARLIN_CANCEL_COMMAND) {
@@ -401,22 +990,48 @@ impl MarlinSerialSession {
         }
     }
 
-    /// Close a non-running session. A running job must first take the explicit
-    /// cancellation path so closing a serial port never masquerades as a stop.
+    /// Close a non-running session. A running or paused job must first take the
+    /// explicit cancellation path so closing a serial port never masquerades as
+    /// a stop. If manual fire is active, sends `M5` (and `M107` in FanPwm) before
+    /// closing the port.
     pub fn disconnect(&mut self) -> Result<(), MarlinSessionError> {
-        if self.state == MarlinSessionState::Running {
+        if matches!(
+            self.state,
+            MarlinSessionState::Running | MarlinSessionState::Paused
+        ) {
             return Err(MarlinSessionError::InvalidState {
                 action: "disconnect before cancelling the active job",
                 state: self.state,
             });
         }
-        if self.transport.is_open() {
-            self.transport.close()?;
-        }
+        let fire_stop_result = if self.manual_fire_active && self.transport.is_open() {
+            self.manual_fire_off()
+        } else {
+            Ok(())
+        };
+        let close_result = if self.transport.is_open() {
+            self.transport.close().map_err(MarlinSessionError::from)
+        } else {
+            Ok(())
+        };
         self.identity_detector = MarlinIdentityDetector::default();
         self.last_identity_probe = None;
+        self.last_position = None;
         self.job_flow = None;
+        self.pause_phase = None;
+        self.manual_fire_active = false;
+        self.manual_fire_fan_pwm = false;
         self.state = MarlinSessionState::Disconnected;
+        fire_stop_result?;
+        close_result?;
+        Ok(())
+    }
+
+    fn require_idle_without_fire(&self, action: &'static str) -> Result<(), MarlinSessionError> {
+        self.require_state(action, MarlinSessionState::Ready)?;
+        if self.manual_fire_active {
+            return Err(MarlinSessionError::ManualFireActive { action });
+        }
         Ok(())
     }
 
@@ -445,10 +1060,10 @@ fn validate_job_completion_contract(commands: &[String]) -> Result<(), MarlinSes
     let before_barrier = &commands[..commands.len() - 1];
     let Some(final_off_index) = before_barrier
         .iter()
-        .rposition(|line| matches!(line.trim(), "M5" | "M5 I"))
+        .rposition(|line| matches!(line.trim(), "M5" | "M5 I" | "M107"))
     else {
         return Err(MarlinSessionError::UnsafeJobBoundary {
-            reason: "a final M5 or M5 I is required before M400",
+            reason: "a final M5, M5 I, or M107 is required before M400",
         });
     };
 
@@ -469,6 +1084,7 @@ fn is_laser_activation(line: &str) -> bool {
         || command.eq_ignore_ascii_case("M4")
         || command.eq_ignore_ascii_case("M3I")
         || command.eq_ignore_ascii_case("M4I")
+        || command.eq_ignore_ascii_case("M106")
 }
 
 #[cfg(test)]
@@ -623,6 +1239,7 @@ mod tests {
                 acknowledgement_timeout: Duration::from_secs(1),
             },
             identity_timeout: Duration::from_millis(50),
+            homing_timeout: Duration::from_millis(200),
             poll_interval: Duration::ZERO,
         };
         (
@@ -830,5 +1447,407 @@ mod tests {
             session.job_outcome(),
             Some(MarlinJobOutcome::FailedRecoveryRequired)
         );
+    }
+
+    #[derive(Debug, Default)]
+    struct VirtualMarlinState {
+        x: f64,
+        y: f64,
+        z: f64,
+        relative: bool,
+        reject_next_g0: bool,
+        rx: VecDeque<String>,
+        tx: Vec<String>,
+        manual_ack: bool,
+        snapmaker: bool,
+    }
+
+    struct VirtualMarlinTransport {
+        open: bool,
+        state: Arc<Mutex<VirtualMarlinState>>,
+    }
+
+    impl VirtualMarlinTransport {
+        fn new(snapmaker: bool) -> (Self, Arc<Mutex<VirtualMarlinState>>) {
+            let state = Arc::new(Mutex::new(VirtualMarlinState {
+                snapmaker,
+                ..VirtualMarlinState::default()
+            }));
+            (
+                Self {
+                    open: false,
+                    state: Arc::clone(&state),
+                },
+                state,
+            )
+        }
+    }
+
+    impl SerialTransport for VirtualMarlinTransport {
+        fn open(&mut self) -> Result<(), SerialError> {
+            self.open = true;
+            Ok(())
+        }
+
+        fn close(&mut self) -> Result<(), SerialError> {
+            self.open = false;
+            Ok(())
+        }
+
+        fn is_open(&self) -> bool {
+            self.open
+        }
+
+        fn write_bytes(&mut self, data: &[u8]) -> Result<usize, SerialError> {
+            if !self.open {
+                return Err(SerialError::NotOpen);
+            }
+            Ok(data.len())
+        }
+
+        fn write_line(&mut self, line: &str) -> Result<(), SerialError> {
+            if !self.open {
+                return Err(SerialError::NotOpen);
+            }
+            let mut state = self.state.lock().unwrap();
+            state.tx.push(line.to_string());
+            if line == "M115" {
+                if state.snapmaker {
+                    state.rx.extend(snapmaker_identity());
+                } else {
+                    state.rx.extend(standard_identity(true));
+                }
+                return Ok(());
+            }
+            if line == MARLIN_CANCEL_COMMAND {
+                return Ok(());
+            }
+            if state.manual_ack {
+                return Ok(());
+            }
+            match line {
+                "G91" => {
+                    state.relative = true;
+                    state.rx.push_back("ok".to_string());
+                }
+                "G90" => {
+                    state.relative = false;
+                    state.rx.push_back("ok".to_string());
+                }
+                "G28" => {
+                    state.x = 0.0;
+                    state.y = 0.0;
+                    state.z = 0.0;
+                    state.rx.push_back("echo:busy: processing".to_string());
+                    state.rx.push_back("ok".to_string());
+                }
+                "G28 X Y" => {
+                    state.x = 0.0;
+                    state.y = 0.0;
+                    state.rx.push_back("echo:busy: processing".to_string());
+                    state.rx.push_back("ok".to_string());
+                }
+                "G92 X0 Y0" => {
+                    state.x = 0.0;
+                    state.y = 0.0;
+                    state.rx.push_back("ok".to_string());
+                }
+                "G92.1" => {
+                    state.rx.push_back("ok".to_string());
+                }
+                "M114" => {
+                    let x = state.x;
+                    let y = state.y;
+                    let z = state.z;
+                    state.rx.push_back(format!(
+                        "X:{x:.2} Y:{y:.2} Z:{z:.2} E:0.00 Count X:{} Y:{} Z:{}",
+                        (x * 80.0).round() as i64,
+                        (y * 80.0).round() as i64,
+                        (z * 400.0).round() as i64
+                    ));
+                    state.rx.push_back("ok".to_string());
+                }
+                other if other.starts_with("G0 ") => {
+                    if state.reject_next_g0 {
+                        state.reject_next_g0 = false;
+                        state
+                            .rx
+                            .push_back("Error:Travel outside limits".to_string());
+                        return Ok(());
+                    }
+                    for token in other.split_ascii_whitespace().skip(1) {
+                        if let Some(v) = token.strip_prefix('X').and_then(|s| s.parse::<f64>().ok())
+                        {
+                            if state.relative {
+                                state.x += v;
+                            } else {
+                                state.x = v;
+                            }
+                        } else if let Some(v) =
+                            token.strip_prefix('Y').and_then(|s| s.parse::<f64>().ok())
+                        {
+                            if state.relative {
+                                state.y += v;
+                            } else {
+                                state.y = v;
+                            }
+                        } else if let Some(v) =
+                            token.strip_prefix('Z').and_then(|s| s.parse::<f64>().ok())
+                        {
+                            if state.relative {
+                                state.z += v;
+                            } else {
+                                state.z = v;
+                            }
+                        }
+                    }
+                    state.rx.push_back("ok".to_string());
+                }
+                _ => state.rx.push_back("ok".to_string()),
+            }
+            Ok(())
+        }
+
+        fn read_available(&mut self) -> Result<Vec<u8>, SerialError> {
+            Ok(Vec::new())
+        }
+
+        fn read_line(&mut self) -> Result<Option<String>, SerialError> {
+            Ok(self.state.lock().unwrap().rx.pop_front())
+        }
+
+        fn flush(&mut self) -> Result<(), SerialError> {
+            Ok(())
+        }
+
+        fn port_name(&self) -> &str {
+            "virtual-marlin"
+        }
+    }
+
+    fn virtual_session(snapmaker: bool) -> (MarlinSerialSession, Arc<Mutex<VirtualMarlinState>>) {
+        let (transport, state) = VirtualMarlinTransport::new(snapmaker);
+        let config = MarlinSerialSessionConfig {
+            acknowledgement_flow: AckFlowConfig {
+                max_line_bytes: 256,
+                acknowledgement_timeout: Duration::from_secs(1),
+            },
+            identity_timeout: Duration::from_millis(50),
+            homing_timeout: Duration::from_millis(200),
+            poll_interval: Duration::ZERO,
+        };
+        let mut session = MarlinSerialSession::new(Box::new(transport), config);
+        session.connect().unwrap();
+        session.probe_identity().unwrap();
+        if snapmaker {
+            session.activate_snapmaker().unwrap();
+        } else {
+            session.activate().unwrap();
+        }
+        (session, state)
+    }
+
+    #[test]
+    fn finite_jog_home_m114_and_origin_work_on_virtual_marlin_and_snapmaker() {
+        for snapmaker in [false, true] {
+            let (mut session, state) = virtual_session(snapmaker);
+            session.jog(12.5, -4.0, Some(1.5), 1500.0).unwrap();
+            let pos = session.query_position().unwrap();
+            assert_eq!(
+                pos,
+                M114Position {
+                    x: 12.5,
+                    y: -4.0,
+                    z: 1.5
+                }
+            );
+            assert!(!state.lock().unwrap().relative);
+
+            session.set_user_origin().unwrap();
+            let zeroed = session.query_position().unwrap();
+            assert_eq!(zeroed.x, 0.0);
+            assert_eq!(zeroed.y, 0.0);
+            assert_eq!(zeroed.z, 1.5);
+
+            session.move_to(25.0, 30.0, None, 2000.0).unwrap();
+            let moved = session.query_position().unwrap();
+            assert_eq!(moved.x, 25.0);
+            assert_eq!(moved.y, 30.0);
+
+            session.home(snapmaker).unwrap();
+            let homed = session.query_position().unwrap();
+            assert_eq!(homed.x, 0.0);
+            assert_eq!(homed.y, 0.0);
+            assert_eq!(homed.z, if snapmaker { 0.0 } else { 1.5 });
+
+            let tx = state.lock().unwrap().tx.clone();
+            assert!(tx.contains(&"G91".to_string()));
+            assert!(tx.contains(&"G0 X12.500 Y-4.000 Z1.500 F1500".to_string()));
+            assert!(tx.contains(&"G90".to_string()));
+            assert!(tx.contains(&"G92 X0 Y0".to_string()));
+            assert!(tx.contains(&if snapmaker {
+                "G28".to_string()
+            } else {
+                "G28 X Y".to_string()
+            }));
+        }
+    }
+
+    #[test]
+    fn failed_jog_still_restores_g90_absolute_mode() {
+        let (mut session, state) = virtual_session(false);
+        state.lock().unwrap().reject_next_g0 = true;
+
+        let error = session.jog(10.0, 0.0, None, 1000.0).unwrap_err();
+        assert!(matches!(error, MarlinSessionError::CommandRejected { .. }));
+        assert!(
+            !state.lock().unwrap().relative,
+            "G90 must be restored even if G0 fails"
+        );
+        assert_eq!(
+            state.lock().unwrap().tx.last().map(String::as_str),
+            Some("G90")
+        );
+    }
+
+    #[test]
+    fn host_boundary_pause_waits_for_in_flight_ack_sends_m5_m400_and_restores_modal_state() {
+        let (mut session, state) = virtual_session(false);
+        state.lock().unwrap().manual_ack = true;
+        session
+            .start_job(vec![
+                "G90".to_string(),
+                "G21".to_string(),
+                "M3 S128".to_string(),
+                "G1 X10 Y0 F1200".to_string(),
+                "G1 X20 Y0".to_string(),
+                "M5".to_string(),
+                "M400".to_string(),
+            ])
+            .unwrap();
+
+        let now = Instant::now();
+        // Send and ack G90, G21, M3 S128, then leave G1 X10 Y0 F1200 in flight.
+        for _ in 0..3 {
+            session.tick(now).unwrap();
+            state.lock().unwrap().rx.push_back("ok".to_string());
+        }
+        session.tick(now).unwrap(); // acks M3 S128 and sends G1 X10 Y0 F1200 (now in flight)
+        assert_eq!(session.job_progress().unwrap().sent_lines, 4);
+        assert_eq!(session.job_progress().unwrap().acknowledged_lines, 3);
+
+        // Request pause while G1 X10 Y0 F1200 is in flight.
+        session.pause_job().unwrap();
+        assert_eq!(session.state(), MarlinSessionState::Running);
+        assert!(session.is_pausing());
+        assert_eq!(
+            state.lock().unwrap().tx.last().map(String::as_str),
+            Some("G1 X10 Y0 F1200"),
+            "must wait for in-flight ack before sending M5"
+        );
+
+        // Controller acknowledges G1 X10 Y0 F1200 -> session sends M5.
+        state.lock().unwrap().rx.push_back("ok".to_string());
+        session.tick(now).unwrap();
+        assert_eq!(
+            state.lock().unwrap().tx.last().map(String::as_str),
+            Some("M5")
+        );
+        // Ack M5 -> session sends M400.
+        state.lock().unwrap().rx.push_back("ok".to_string());
+        session.tick(now).unwrap();
+        assert_eq!(
+            state.lock().unwrap().tx.last().map(String::as_str),
+            Some("M400")
+        );
+        // Ack M400 -> session enters Paused.
+        state.lock().unwrap().rx.push_back("ok".to_string());
+        session.tick(now).unwrap();
+        assert_eq!(session.state(), MarlinSessionState::Paused);
+        // Refuses M114 while paused.
+        assert!(session.query_position().is_err());
+
+        // Resume restores G90, G21, G0 F1200, M3 S128 before G1 X20 Y0.
+        session.resume_job().unwrap();
+        assert_eq!(session.state(), MarlinSessionState::Running);
+        state.lock().unwrap().manual_ack = false;
+        session.tick(now).unwrap();
+        assert_eq!(session.state(), MarlinSessionState::Ready);
+        assert_eq!(session.job_outcome(), Some(MarlinJobOutcome::Completed));
+
+        let tx = state.lock().unwrap().tx.clone();
+        let pause_idx = tx
+            .windows(2)
+            .position(|pair| pair == ["M5", "M400"])
+            .expect("M5 + M400 pause sequence");
+        let after_pause = &tx[pause_idx + 2..];
+        assert_eq!(
+            after_pause,
+            [
+                "G90",
+                "G21",
+                "G0 F1200",
+                "M3 S128",
+                "G1 X20 Y0",
+                "M5",
+                "M400"
+            ]
+        );
+    }
+
+    #[test]
+    fn paused_job_can_be_cancelled_with_m112() {
+        let (mut session, state) = virtual_session(false);
+        session
+            .start_job(vec![
+                "G90".to_string(),
+                "M5".to_string(),
+                "M400".to_string(),
+            ])
+            .unwrap();
+        // Pause before any line is sent -> immediately drains M5 + M400.
+        session.pause_job().unwrap();
+        assert_eq!(session.state(), MarlinSessionState::Paused);
+        assert!(session.disconnect().is_err());
+
+        session.cancel_job().unwrap();
+        assert_eq!(session.state(), MarlinSessionState::RecoveryRequired);
+        assert_eq!(
+            state.lock().unwrap().tx.last().map(String::as_str),
+            Some("M112")
+        );
+    }
+
+    #[test]
+    fn manual_fire_blocks_motion_and_always_sends_m5_on_off_and_disconnect() {
+        let (mut session, state) = virtual_session(false);
+        let s = session
+            .manual_fire_on(MarlinLaserMode::Standard, MarlinPowerScale::Pwm255, 2.0)
+            .unwrap();
+        assert_eq!(s, 5);
+        assert!(session.is_manual_fire_active());
+        assert!(matches!(
+            session.jog(1.0, 0.0, None, 1000.0),
+            Err(MarlinSessionError::ManualFireActive { .. })
+        ));
+        assert!(matches!(
+            session.home(false),
+            Err(MarlinSessionError::ManualFireActive { .. })
+        ));
+
+        session.manual_fire_off().unwrap();
+        assert!(!session.is_manual_fire_active());
+        assert_eq!(
+            state.lock().unwrap().tx.last().map(String::as_str),
+            Some("M5")
+        );
+
+        // FanPwm fire sends M106 and disconnect must turn off M107 + M5.
+        session
+            .manual_fire_on(MarlinLaserMode::FanPwm, MarlinPowerScale::Pwm255, 5.0)
+            .unwrap();
+        session.disconnect().unwrap();
+        let tx = state.lock().unwrap().tx.clone();
+        assert_eq!(&tx[tx.len() - 3..], ["M106 S13", "M107", "M5"]);
     }
 }

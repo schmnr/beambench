@@ -21,8 +21,8 @@ use beambench_common::machine::{
 };
 use beambench_core::object::ObjectData;
 use beambench_core::{
-    GrblJogMode, MachineProfile, MachineProfileId, Project, RuidaTableAxis, SerialDtrMode,
-    Workspace,
+    GrblJogMode, MachineProfile, MachineProfileId, MarlinLaserCommandMode, Project, RuidaTableAxis,
+    SerialDtrMode, Workspace,
 };
 use beambench_grbl::{
     FluidNcNetworkAdapter, FluidNcSerialAdapter, GrblError, GrblFamilyAdapter,
@@ -36,8 +36,9 @@ use beambench_lihuiyu::{
     USB_VENDOR_ID, compile_lihuiyu_job, enumerate_lihuiyu_usb_devices,
 };
 use beambench_marlin::{
-    MarlinGcodeConfig, MarlinPowerScale, MarlinSerialSession, MarlinSerialSessionConfig,
-    SnapmakerGcodeConfig, SnapmakerLaserMode, generate_marlin_gcode, generate_snapmaker_gcode,
+    MarlinGcodeConfig, MarlinLaserMode, MarlinPowerScale, MarlinSerialSession,
+    MarlinSerialSessionConfig, SnapmakerGcodeConfig, SnapmakerLaserMode, generate_marlin_gcode,
+    generate_snapmaker_gcode,
 };
 use beambench_planner::PlannerError;
 use beambench_planner::{
@@ -335,11 +336,25 @@ fn invalid_capability(action: &str, family: ControllerFamily) -> ServiceError {
 }
 
 pub(crate) fn marlin_gcode_config(gcode: beambench_grbl::GcodeConfig) -> MarlinGcodeConfig {
+    marlin_gcode_config_with_mode(gcode, MarlinLaserCommandMode::Standard)
+}
+
+pub(crate) fn marlin_gcode_config_with_mode(
+    gcode: beambench_grbl::GcodeConfig,
+    command_mode: MarlinLaserCommandMode,
+) -> MarlinGcodeConfig {
     let maximum = gcode.s_value_max;
-    MarlinGcodeConfig {
-        gcode,
-        power_scale: MarlinPowerScale::Custom { maximum },
-        ..MarlinGcodeConfig::default()
+    match command_mode {
+        MarlinLaserCommandMode::Standard => MarlinGcodeConfig {
+            gcode,
+            laser_mode: MarlinLaserMode::Standard,
+            power_scale: MarlinPowerScale::Custom { maximum },
+        },
+        MarlinLaserCommandMode::FanPwm => MarlinGcodeConfig {
+            gcode,
+            laser_mode: MarlinLaserMode::FanPwm,
+            power_scale: MarlinPowerScale::Pwm255,
+        },
     }
 }
 
@@ -352,6 +367,29 @@ fn snapmaker_gcode_config(gcode: beambench_grbl::GcodeConfig) -> SnapmakerGcodeC
     SnapmakerGcodeConfig { gcode, laser_mode }
 }
 
+pub(crate) fn acknowledged_gcode_commands_for_profile(
+    driver: ControllerDriverId,
+    plan: &beambench_planner::ExecutionPlan,
+    gcode: beambench_grbl::GcodeConfig,
+    profile: &MachineProfile,
+) -> Result<Vec<String>, String> {
+    match driver {
+        ControllerDriverId::Marlin => generate_marlin_gcode(
+            plan,
+            &marlin_gcode_config_with_mode(gcode, profile.marlin_laser_command_mode),
+        )
+        .map_err(|error| format!("Marlin G-code generation failed: {error}")),
+        ControllerDriverId::Snapmaker => {
+            generate_snapmaker_gcode(plan, &snapmaker_gcode_config(gcode))
+                .map_err(|error| format!("Snapmaker G-code generation failed: {error}"))
+        }
+        _ => Err(format!(
+            "{driver:?} is not an acknowledged Marlin-derived G-code driver"
+        )),
+    }
+}
+
+#[allow(dead_code)]
 pub(crate) fn acknowledged_gcode_commands(
     driver: ControllerDriverId,
     plan: &beambench_planner::ExecutionPlan,
@@ -3836,15 +3874,22 @@ fn home_after_connect(ctx: &ServiceContext) -> ServiceResult<()> {
     }
     {
         let session = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-        let Some(MachineSessionHandle::Grbl(grbl)) = session.as_ref() else {
-            return Ok(());
-        };
-        // A profile's Homing checkbox is not a firmware setting. An explicit
-        // opt-in can use OEM firmware that omits $22, but never overrides $22=0.
-        if grbl.settings().get(22) == Some(0.0) {
-            ctx.push_connection_event("home_on_connect_skipped", None, None,
-                Some("Home on connect skipped: controller homing is disabled ($22=0). Configure homing in Machine Settings.".to_string()), None);
-            return Ok(());
+        match session.as_ref() {
+            Some(MachineSessionHandle::Grbl(grbl)) => {
+                // A profile's Homing checkbox is not a firmware setting. An explicit
+                // opt-in can use OEM firmware that omits $22, but never overrides $22=0.
+                if grbl.settings().get(22) == Some(0.0) {
+                    ctx.push_connection_event("home_on_connect_skipped", None, None,
+                        Some("Home on connect skipped: controller homing is disabled ($22=0). Configure homing in Machine Settings.".to_string()), None);
+                    return Ok(());
+                }
+            }
+            Some(MachineSessionHandle::Marlin(_) | MachineSessionHandle::Smoothieware(_)) => {
+                if !profile.homing_enabled {
+                    return Ok(());
+                }
+            }
+            _ => return Ok(()),
         }
     }
     // Reuse all manual Home guards and completion tracking. A failure to home
@@ -5574,7 +5619,7 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
             }
             Some(
                 session @ (MachineSessionHandle::Marlin(_) | MachineSessionHandle::Smoothieware(_)),
-            ) if job_active => Some(stop_session_output(session)),
+            ) if job_active || fire_stop_failed => Some(stop_session_output(session)),
             _ => None,
         };
         if job_active
@@ -5658,6 +5703,10 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
 pub fn machine_status(ctx: &ServiceContext) -> ServiceResult<MachineStatus> {
     let job = read_job_status(ctx)?;
     let active_job = job.busy || job_is_active(job.progress.as_ref());
+    let fire_active = ctx
+        .active_laser_fire
+        .lock()
+        .is_ok_and(|fire| fire.is_some());
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let session = session_lock
         .as_mut()
@@ -5667,6 +5716,25 @@ pub fn machine_status(ctx: &ServiceContext) -> ServiceResult<MachineStatus> {
             drop(session_lock);
             handle_idle_connection_loss(ctx, &loss);
             return Err(loss.error);
+        }
+        if !fire_active {
+            match session {
+                MachineSessionHandle::Marlin(marlin)
+                    if marlin.session_state() == SessionState::Ready =>
+                {
+                    marlin
+                        .refresh_position_with_timeout(Duration::from_secs(1))
+                        .map_err(ServiceError::machine)?;
+                }
+                MachineSessionHandle::Smoothieware(smooth)
+                    if smooth.session_state() == SessionState::Ready =>
+                {
+                    smooth
+                        .refresh_position_with_timeout(Duration::from_secs(1))
+                        .map_err(ServiceError::machine)?;
+                }
+                _ => {}
+            }
         }
         update_grbl_position_trust(ctx, session);
     }
@@ -5711,7 +5779,8 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
             "Cannot home while a job is active. Cancel the job or wait for it to finish.",
         ));
     }
-    if active_profile(ctx)?.rotary_enabled {
+    let profile = active_profile(ctx)?;
+    if profile.rotary_enabled {
         return Err(ServiceError::invalid_state(
             "Homing is disabled while rotary mode is active. Disable rotary mode and reconnect the normal axes before homing.",
         ));
@@ -5752,9 +5821,35 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
                 .map_err(|e| ServiceError::machine(e.to_string()))?;
             false
         }
-        MachineSessionHandle::Marlin(_)
-        | MachineSessionHandle::Smoothieware(_)
-        | MachineSessionHandle::XToolD1(_)
+        MachineSessionHandle::Marlin(session) => {
+            if !profile.homing_enabled {
+                return Err(ServiceError::invalid_state(
+                    "Homing is disabled in the active machine profile. Enable homing in Device Settings if your machine has limit switches.",
+                ));
+            }
+            ctx.machine_coordinates_valid
+                .store(false, Ordering::Release);
+            let home_z =
+                session.driver() == ControllerDriverId::Snapmaker || profile.supports_z_moves;
+            session.home(home_z).map_err(ServiceError::machine)?;
+            ctx.machine_coordinates_valid.store(true, Ordering::Release);
+            true
+        }
+        MachineSessionHandle::Smoothieware(session) => {
+            if !profile.homing_enabled {
+                return Err(ServiceError::invalid_state(
+                    "Homing is disabled in the active machine profile. Enable homing in Device Settings if your machine has limit switches.",
+                ));
+            }
+            ctx.machine_coordinates_valid
+                .store(false, Ordering::Release);
+            session
+                .home(profile.supports_z_moves)
+                .map_err(ServiceError::machine)?;
+            ctx.machine_coordinates_valid.store(true, Ordering::Release);
+            true
+        }
+        MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::XToolV2(_)
         | MachineSessionHandle::AliencellWifi(_) => {
@@ -6273,9 +6368,29 @@ fn dispatch_locked_jog(
                 session.forget_held_jog();
             }
         }
-        MachineSessionHandle::Marlin(_)
-        | MachineSessionHandle::Smoothieware(_)
-        | MachineSessionHandle::XToolD1(_)
+        MachineSessionHandle::Marlin(session) => {
+            if input.continuous {
+                return Err(ServiceError::invalid_state(
+                    "Continuous press-and-hold jogging is not available for Marlin; use finite jog steps",
+                ));
+            }
+            let (x_mm, y_mm, z_mm, feed_rate) = prepare_acknowledged_gcode_jog(profile, &input)?;
+            session
+                .jog(x_mm, y_mm, z_mm, feed_rate)
+                .map_err(ServiceError::machine)?;
+        }
+        MachineSessionHandle::Smoothieware(session) => {
+            if input.continuous {
+                return Err(ServiceError::invalid_state(
+                    "Continuous press-and-hold jogging is not available for Smoothieware; use finite jog steps",
+                ));
+            }
+            let (x_mm, y_mm, z_mm, feed_rate) = prepare_acknowledged_gcode_jog(profile, &input)?;
+            session
+                .jog(x_mm, y_mm, z_mm, feed_rate)
+                .map_err(ServiceError::machine)?;
+        }
+        MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::XToolV2(_) => {
             validate_optional_z(profile, input.z_mm, "Jog")?;
@@ -6360,6 +6475,46 @@ fn dispatch_locked_jog(
     Ok(step_token)
 }
 
+fn prepare_acknowledged_gcode_jog(
+    profile: &MachineProfile,
+    input: &JogMachineInput,
+) -> ServiceResult<(f64, f64, Option<f64>, f64)> {
+    if profile.rotary_enabled {
+        if input.z_mm.is_some() {
+            return Err(ServiceError::invalid_state(
+                "Manual Z jogging is unavailable while rotary mode is active",
+            ));
+        }
+        let scale = profile.rotary_command_scale().ok_or_else(|| {
+            ServiceError::invalid_state(
+                "Rotary calibration is invalid; check mm per rotation and diameter values",
+            )
+        })?;
+        let surface_distance = input.x_mm.hypot(input.y_mm);
+        let (command_x, command_y, command_z) = match profile.rotary_axis {
+            beambench_core::RotaryAxis::X => (input.x_mm * scale, input.y_mm, None),
+            beambench_core::RotaryAxis::Y => (input.x_mm, input.y_mm * scale, None),
+            beambench_core::RotaryAxis::Z => (input.x_mm, 0.0, Some(input.y_mm * scale)),
+        };
+        let mut feed_rate = input.feed_rate;
+        if surface_distance > f64::EPSILON {
+            let command_distance = command_x.hypot(command_y).hypot(command_z.unwrap_or(0.0));
+            feed_rate *= command_distance / surface_distance;
+        }
+        if feed_rate > profile.max_speed_mm_min + f64::EPSILON {
+            return Err(ServiceError::invalid_state(format!(
+                "Rotary feed compensation requires {feed_rate:.0} mm/min, above the machine profile limit of {:.0} mm/min. Lower the jog speed or correct the machine maximum speed.",
+                profile.max_speed_mm_min
+            )));
+        }
+        return Ok((command_x, command_y, command_z, feed_rate));
+    }
+
+    validate_optional_z(profile, input.z_mm, "Jog")?;
+    let bounded_feed = input.feed_rate.min(profile.max_speed_mm_min.max(1.0));
+    Ok((input.x_mm, input.y_mm, input.z_mm, bounded_feed))
+}
+
 const JOG_ZERO_MM: f64 = 0.001;
 
 /// Limit a press-and-hold jog to the travel left inside the bed.
@@ -6410,9 +6565,17 @@ pub fn jog_cancel(ctx: &ServiceContext) -> ServiceResult<()> {
             }
             result.map_err(|e| ServiceError::machine(e.to_string()))?;
         }
-        MachineSessionHandle::Marlin(_)
-        | MachineSessionHandle::Smoothieware(_)
-        | MachineSessionHandle::XToolD1(_)
+        MachineSessionHandle::Marlin(_) => {
+            return Err(ServiceError::invalid_state(
+                "Marlin uses finite acknowledged jog steps; there is no active continuous jog to cancel",
+            ));
+        }
+        MachineSessionHandle::Smoothieware(_) => {
+            return Err(ServiceError::invalid_state(
+                "Smoothieware uses finite acknowledged jog steps; there is no active continuous jog to cancel",
+            ));
+        }
+        MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::XToolV2(_)
         | MachineSessionHandle::AliencellWifi(_) => {
@@ -6878,8 +7041,12 @@ fn run_preflight_for_snapshot(
                 report.outcome = PreflightOutcome::Fail;
             }
         } else {
-            let controller_ok = matches!(session, MachineSessionHandle::Grbl(_))
-                && session.capabilities().supports_rotary;
+            let controller_ok = matches!(
+                session,
+                MachineSessionHandle::Grbl(_)
+                    | MachineSessionHandle::Marlin(_)
+                    | MachineSessionHandle::Smoothieware(_)
+            ) && session.capabilities().supports_rotary;
             let positioning_ok =
                 project_for_controller.start_from == StartFromMode::CurrentPosition;
             let calibration_ok = profile.rotary_command_scale().is_some();
@@ -6898,7 +7065,7 @@ fn run_preflight_for_snapshot(
             {
                 "The connected controller uses a different rotary workflow".to_string()
             } else if !controller_ok {
-                "Rotary mode is currently supported only for GRBL-family G-code and BSL/JCZ galvo sessions"
+                "Rotary mode is currently supported only for GRBL-family, Marlin/Snapmaker, Smoothieware, and BSL/JCZ galvo sessions"
                     .to_string()
             } else if !positioning_ok {
                 "Choose Start From Current Position before running a rotary job".to_string()
@@ -7400,8 +7567,24 @@ fn launch_preflighted_job(
                     work_offset,
                 )))
             }
-            MachineSessionHandle::Marlin(session) => JobSessionInputs::Marlin(session.driver()),
+            MachineSessionHandle::Marlin(session) => {
+                super::output::apply_rotary_runtime(
+                    &mut gcode_config,
+                    &project_for_gcode,
+                    &profile,
+                    session.machine_status(),
+                )
+                .map_err(ServiceError::invalid_state)?;
+                JobSessionInputs::Marlin(session.driver())
+            }
             MachineSessionHandle::Smoothieware(session) => {
+                super::output::apply_rotary_runtime(
+                    &mut gcode_config,
+                    &project_for_gcode,
+                    &profile,
+                    session.machine_status(),
+                )
+                .map_err(ServiceError::invalid_state)?;
                 JobSessionInputs::Smoothieware(session.laser_maximum_s_value())
             }
             MachineSessionHandle::Ruida(_) => JobSessionInputs::Ruida,
@@ -7450,7 +7633,7 @@ fn launch_preflighted_job(
         }
         JobSessionInputs::Marlin(driver) => BuiltJob::Marlin(
             driver,
-            acknowledged_gcode_commands(driver, &output_plan, gcode_config)
+            acknowledged_gcode_commands_for_profile(driver, &output_plan, gcode_config, &profile)
                 .map_err(ServiceError::machine)?,
         ),
         JobSessionInputs::Smoothieware(scale) => BuiltJob::Smoothieware(
@@ -9574,12 +9757,16 @@ fn start_frame_with_policy(
     // must say so before any placement or position message.
     if active_profile(ctx)?.rotary_enabled {
         let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-        if session_lock
-            .as_ref()
-            .is_some_and(|session| !matches!(session, MachineSessionHandle::Grbl(_)))
-        {
+        if session_lock.as_ref().is_some_and(|session| {
+            !matches!(
+                session,
+                MachineSessionHandle::Grbl(_)
+                    | MachineSessionHandle::Marlin(_)
+                    | MachineSessionHandle::Smoothieware(_)
+            )
+        }) {
             return Err(ServiceError::invalid_state(
-                "Rotary mode is currently supported only for GRBL-family G-code sessions",
+                "Rotary mode is currently supported only for GRBL-family, Marlin/Snapmaker, and Smoothieware G-code sessions",
             ));
         }
     }
@@ -9648,9 +9835,16 @@ fn start_frame_with_policy(
         // Again, now that the session cannot change under the frame.
         require_galvo_for_traced_frame(session)?;
     }
-    if profile.rotary_enabled && !matches!(session, MachineSessionHandle::Grbl(_)) {
+    if profile.rotary_enabled
+        && !matches!(
+            session,
+            MachineSessionHandle::Grbl(_)
+                | MachineSessionHandle::Marlin(_)
+                | MachineSessionHandle::Smoothieware(_)
+        )
+    {
         return Err(ServiceError::invalid_state(
-            "Rotary mode is currently supported only for GRBL-family G-code sessions",
+            "Rotary mode is currently supported only for GRBL-family, Marlin/Snapmaker, and Smoothieware G-code sessions",
         ));
     }
     if profile.rotary_enabled && !session.capabilities().supports_rotary {
@@ -9680,16 +9874,41 @@ fn start_frame_with_policy(
                 separate_status_queries: grbl.separate_status_queries(&profile),
             }
         }
-        MachineSessionHandle::Marlin(marlin) => PreparedFrame::Marlin(
-            acknowledged_gcode_commands(marlin.driver(), &output_plan, frame_gcode_config)
+        MachineSessionHandle::Marlin(marlin) => {
+            let mut config = frame_gcode_config;
+            super::output::apply_rotary_runtime(
+                &mut config,
+                &project,
+                &profile,
+                marlin.machine_status(),
+            )
+            .map_err(ServiceError::invalid_state)?;
+            PreparedFrame::Marlin(
+                acknowledged_gcode_commands_for_profile(
+                    marlin.driver(),
+                    &output_plan,
+                    config,
+                    &profile,
+                )
                 .map_err(ServiceError::machine)?,
-            frame_plan.estimated_duration_secs,
-        ),
-        MachineSessionHandle::Smoothieware(smooth) => PreparedFrame::Smoothieware(
-            smoothieware_gcode_commands(smooth, &output_plan, frame_gcode_config)
-                .map_err(ServiceError::machine)?,
-            frame_plan.estimated_duration_secs,
-        ),
+                frame_plan.estimated_duration_secs,
+            )
+        }
+        MachineSessionHandle::Smoothieware(smooth) => {
+            let mut config = frame_gcode_config;
+            super::output::apply_rotary_runtime(
+                &mut config,
+                &project,
+                &profile,
+                smooth.machine_status(),
+            )
+            .map_err(ServiceError::invalid_state)?;
+            PreparedFrame::Smoothieware(
+                smoothieware_gcode_commands(smooth, &output_plan, config)
+                    .map_err(ServiceError::machine)?,
+                frame_plan.estimated_duration_secs,
+            )
+        }
         MachineSessionHandle::Ruida(_) => PreparedFrame::Ruida(
             compile_ruida_execution_plan(&output_plan, &project, &profile)
                 .map_err(ServiceError::machine)?,
@@ -10074,9 +10293,19 @@ pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResu
                 ))
                 .map_err(|e| ServiceError::machine(e.to_string()))?;
         }
-        MachineSessionHandle::Marlin(_)
-        | MachineSessionHandle::Smoothieware(_)
-        | MachineSessionHandle::XToolD1(_)
+        MachineSessionHandle::Marlin(session) => {
+            let bounded_feed = input.feed_rate.min(profile.max_speed_mm_min.max(1.0));
+            session
+                .move_to(input.x, input.y, input.z, bounded_feed)
+                .map_err(ServiceError::machine)?;
+        }
+        MachineSessionHandle::Smoothieware(session) => {
+            let bounded_feed = input.feed_rate.min(profile.max_speed_mm_min.max(1.0));
+            session
+                .move_to(input.x, input.y, input.z, bounded_feed)
+                .map_err(ServiceError::machine)?;
+        }
+        MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::XToolV2(_)
         | MachineSessionHandle::AliencellWifi(_) => {
@@ -10153,20 +10382,59 @@ pub fn return_to_homed_xy(ctx: &ServiceContext, feed_rate: f64) -> ServiceResult
     }
     update_grbl_position_trust(ctx, session);
     require_idle_ready_for_motion(session, "Return to homed XY")?;
-    let MachineSessionHandle::Grbl(grbl) = session else {
-        return Err(ServiceError::invalid_state(
-            "Return to homed XY is only supported on GCode/GRBL controllers",
-        ));
+    let target = match session {
+        MachineSessionHandle::Grbl(grbl) => {
+            if !ctx.machine_coordinates_valid.load(Ordering::Acquire)
+                || grbl.homed_position().is_none()
+            {
+                return Err(ServiceError::invalid_state(
+                    "[machine_zero_requires_home] Home the machine again to establish a verified return position",
+                ));
+            }
+            ensure_no_emergency_stop_since(ctx, generation)?;
+            grbl.return_to_homed_xy(feed_rate)
+                .map_err(|e| ServiceError::machine(e.to_string()))?
+        }
+        MachineSessionHandle::Marlin(marlin) => {
+            if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
+                return Err(ServiceError::invalid_state(
+                    "[machine_zero_requires_home] Home the machine again to establish a verified return position",
+                ));
+            }
+            ensure_no_emergency_stop_since(ctx, generation)?;
+            let offset = marlin.work_to_machine_offset().unwrap_or((0.0, 0.0));
+            marlin
+                .move_to(-offset.0, -offset.1, None, feed_rate)
+                .map_err(ServiceError::machine)?;
+            beambench_common::machine::MachinePosition {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            }
+        }
+        MachineSessionHandle::Smoothieware(smooth) => {
+            if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
+                return Err(ServiceError::invalid_state(
+                    "[machine_zero_requires_home] Home the machine again to establish a verified return position",
+                ));
+            }
+            ensure_no_emergency_stop_since(ctx, generation)?;
+            let offset = smooth.work_to_machine_offset().unwrap_or((0.0, 0.0));
+            smooth
+                .move_to(-offset.0, -offset.1, None, feed_rate)
+                .map_err(ServiceError::machine)?;
+            beambench_common::machine::MachinePosition {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            }
+        }
+        _ => {
+            return Err(ServiceError::invalid_state(
+                "Return to homed XY is only supported on GCode controllers",
+            ));
+        }
     };
-    if !ctx.machine_coordinates_valid.load(Ordering::Acquire) || grbl.homed_position().is_none() {
-        return Err(ServiceError::invalid_state(
-            "[machine_zero_requires_home] Home the machine again to establish a verified return position",
-        ));
-    }
-    ensure_no_emergency_stop_since(ctx, generation)?;
-    let target = grbl
-        .return_to_homed_xy(feed_rate)
-        .map_err(|e| ServiceError::machine(e.to_string()))?;
     ctx.emit_event(
         "machine.move.started",
         json!({
@@ -10285,10 +10553,19 @@ fn force_laser_fire_stop(ctx: &ServiceContext, reason: &str) -> ServiceResult<()
 
     {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-        if let Some(MachineSessionHandle::Grbl(session)) = session_lock.as_mut() {
-            session
-                .send_command(grbl_commands::laser_fire_off())
-                .map_err(|e| ServiceError::machine(e.to_string()))?;
+        match session_lock.as_mut() {
+            Some(MachineSessionHandle::Grbl(session)) => {
+                session
+                    .send_command(grbl_commands::laser_fire_off())
+                    .map_err(|e| ServiceError::machine(e.to_string()))?;
+            }
+            Some(MachineSessionHandle::Marlin(session)) => {
+                session.manual_fire_off().map_err(ServiceError::machine)?;
+            }
+            Some(MachineSessionHandle::Smoothieware(session)) => {
+                session.manual_fire_off().map_err(ServiceError::machine)?;
+            }
+            _ => {}
         }
     }
 
@@ -10367,7 +10644,7 @@ pub fn laser_fire_start(
             "active profile maximum power prevents manual fire",
         ));
     }
-    let s_value = fire_s_value(&profile, effective_percent);
+    let mut s_value = fire_s_value(&profile, effective_percent);
     let token = uuid::Uuid::new_v4().to_string();
     let now = Instant::now();
     {
@@ -10382,41 +10659,82 @@ pub fn laser_fire_start(
         let session = session_lock
             .as_mut()
             .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
-        require_idle_ready_for_motion(session, "Manual fire")?;
-        let MachineSessionHandle::Grbl(session) = session else {
-            return Err(ServiceError::invalid_state(
-                "Manual fire is only supported on GCode/GRBL controllers",
+        if !session.capabilities().can_manual_fire {
+            return Err(invalid_capability(
+                "Manual fire",
+                session.controller_family(),
             ));
-        };
+        }
+        require_idle_ready_for_motion(session, "Manual fire")?;
         *active_guard = Some(LaserFireState {
             token: token.clone(),
             expires_at: now + FIRE_KEEPALIVE_GRACE,
             max_expires_at: now + FIRE_MAX_HOLD,
             stop_requested: false,
         });
-        if let Err(error) = session.send_command(&grbl_commands::laser_fire_on(s_value)) {
-            // The M3 line may have reached the controller before the write
+        let start_and_fallback: Result<(), (String, Result<(), String>)> = match session {
+            MachineSessionHandle::Grbl(session) => session
+                .send_command(&grbl_commands::laser_fire_on(s_value))
+                .map_err(|error| {
+                    (
+                        error.to_string(),
+                        session
+                            .send_command(grbl_commands::laser_fire_off())
+                            .map_err(|e| e.to_string()),
+                    )
+                }),
+            MachineSessionHandle::Marlin(session) => {
+                let (mode, scale) = if session.driver() == ControllerDriverId::Snapmaker {
+                    (MarlinLaserMode::Standard, MarlinPowerScale::Pwm255)
+                } else if profile.marlin_laser_command_mode == MarlinLaserCommandMode::FanPwm {
+                    (MarlinLaserMode::FanPwm, MarlinPowerScale::Pwm255)
+                } else {
+                    (
+                        MarlinLaserMode::Standard,
+                        MarlinPowerScale::Custom {
+                            maximum: profile.s_value_max.max(1),
+                        },
+                    )
+                };
+                match session.manual_fire_on(mode, scale, effective_percent) {
+                    Ok(actual_s) => {
+                        s_value = actual_s;
+                        Ok(())
+                    }
+                    Err(error) => Err((error, session.manual_fire_off())),
+                }
+            }
+            MachineSessionHandle::Smoothieware(session) => session
+                .manual_fire_on(effective_percent)
+                .map_err(|error| (error, session.manual_fire_off())),
+            _ => {
+                *active_guard = None;
+                return Err(ServiceError::invalid_state(
+                    "Manual fire is not supported by the connected controller",
+                ));
+            }
+        };
+        if let Err((error, fallback)) = start_and_fallback {
+            // The fire-on line may have reached the controller before the write
             // reported failure (for example a flush timeout). Stop now,
             // retaining the armed state for retries if the stop also fails.
-            return Err(
-                match session.send_command(grbl_commands::laser_fire_off()) {
-                    Ok(()) => {
-                        *active_guard = None;
-                        ServiceError::machine(format!("Manual fire could not start: {error}"))
-                    }
-                    Err(stop_error) => {
-                        let active = active_guard
-                            .as_mut()
-                            .expect("fire stop responsibility is armed");
-                        active.stop_requested = true;
-                        active.expires_at = Instant::now();
-                        spawn_laser_fire_deadman(Arc::clone(&ctx), token.clone());
-                        ServiceError::machine(format!(
-                            "[emergency_stop_unconfirmed] Manual fire failed to start and the laser-off command also failed: {error}; {stop_error}. Use the machine's physical emergency stop or disconnect laser power now."
-                        ))
-                    }
-                },
-            );
+            return Err(match fallback {
+                Ok(()) => {
+                    *active_guard = None;
+                    ServiceError::machine(format!("Manual fire could not start: {error}"))
+                }
+                Err(stop_error) => {
+                    let active = active_guard
+                        .as_mut()
+                        .expect("fire stop responsibility is armed");
+                    active.stop_requested = true;
+                    active.expires_at = Instant::now();
+                    spawn_laser_fire_deadman(Arc::clone(&ctx), token.clone());
+                    ServiceError::machine(format!(
+                        "[emergency_stop_unconfirmed] Manual fire failed to start and the laser-off command also failed: {error}; {stop_error}. Use the machine's physical emergency stop or disconnect laser power now."
+                    ))
+                }
+            });
         }
     }
 
@@ -11095,9 +11413,29 @@ pub fn set_work_origin(ctx: &ServiceContext) -> ServiceResult<(f64, f64)> {
                         })?;
                     (position.x, position.y)
                 }
-                MachineSessionHandle::Marlin(_)
-                | MachineSessionHandle::Smoothieware(_)
-                | MachineSessionHandle::XToolD1(_)
+                MachineSessionHandle::Marlin(session) => {
+                    if session.session_state() != SessionState::Ready {
+                        return Err(ServiceError::invalid_state(
+                            "Set work origin requires a ready idle controller",
+                        ));
+                    }
+                    let position = session.set_user_origin().map_err(|error| {
+                        ServiceError::machine(format!("Could not set the user origin: {error}"))
+                    })?;
+                    (position.x, position.y)
+                }
+                MachineSessionHandle::Smoothieware(session) => {
+                    if session.session_state() != SessionState::Ready {
+                        return Err(ServiceError::invalid_state(
+                            "Set work origin requires a ready idle controller",
+                        ));
+                    }
+                    let position = session.set_user_origin().map_err(|error| {
+                        ServiceError::machine(format!("Could not set the user origin: {error}"))
+                    })?;
+                    (position.x, position.y)
+                }
+                MachineSessionHandle::XToolD1(_)
                 | MachineSessionHandle::XToolM1(_)
                 | MachineSessionHandle::XToolV2(_)
                 | MachineSessionHandle::AliencellWifi(_) => {
@@ -11148,15 +11486,33 @@ pub fn reset_work_origin(ctx: &ServiceContext) -> ServiceResult<()> {
     ctx.atomic_edit(|| {
         // Verify connected (release lock before touching project)
         {
-            let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+            let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
             let session = session_lock
-                .as_ref()
+                .as_mut()
                 .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
             match session {
                 MachineSessionHandle::Grbl(_) | MachineSessionHandle::Dsp(_) => {}
-                MachineSessionHandle::Marlin(_)
-                | MachineSessionHandle::Smoothieware(_)
-                | MachineSessionHandle::XToolD1(_)
+                MachineSessionHandle::Marlin(session) => {
+                    if session.session_state() != SessionState::Ready {
+                        return Err(ServiceError::invalid_state(
+                            "Reset work origin requires a ready idle controller",
+                        ));
+                    }
+                    session.reset_user_origin().map_err(|error| {
+                        ServiceError::machine(format!("Could not reset the user origin: {error}"))
+                    })?;
+                }
+                MachineSessionHandle::Smoothieware(session) => {
+                    if session.session_state() != SessionState::Ready {
+                        return Err(ServiceError::invalid_state(
+                            "Reset work origin requires a ready idle controller",
+                        ));
+                    }
+                    session.reset_user_origin().map_err(|error| {
+                        ServiceError::machine(format!("Could not reset the user origin: {error}"))
+                    })?;
+                }
+                MachineSessionHandle::XToolD1(_)
                 | MachineSessionHandle::XToolM1(_)
                 | MachineSessionHandle::XToolV2(_)
                 | MachineSessionHandle::AliencellWifi(_) => {
@@ -11342,6 +11698,7 @@ pub fn save_profile(
             supports_z_moves: profile.supports_z_moves,
             z_move_feed_mm_min: profile.z_move_feed_mm_min,
             ruida_table_axis: profile.ruida_table_axis,
+            marlin_laser_command_mode: profile.marlin_laser_command_mode,
             enable_laser_fire_button: profile.enable_laser_fire_button,
             default_fire_power_percent: profile.default_fire_power_percent,
             speed_time_unit: profile.speed_time_unit,
@@ -15060,7 +15417,14 @@ pub(crate) mod tests {
         let capabilities = state.capabilities.unwrap();
         assert!(capabilities.can_run_job);
         assert!(capabilities.can_frame);
-        assert!(!capabilities.can_jog);
+        assert!(capabilities.can_jog);
+        assert!(!capabilities.can_jog_continuous);
+        assert!(capabilities.can_home);
+        assert!(capabilities.reports_absolute_position);
+        assert!(capabilities.can_set_origin);
+        assert!(capabilities.can_pause_resume);
+        assert!(capabilities.can_manual_fire);
+        assert!(capabilities.supports_rotary);
 
         let mut session_guard = ctx.session.lock().unwrap();
         let MachineSessionHandle::Marlin(session) = session_guard.as_mut().unwrap() else {
@@ -15151,7 +15515,14 @@ pub(crate) mod tests {
         let capabilities = state.capabilities.unwrap();
         assert!(capabilities.can_run_job);
         assert!(capabilities.can_frame);
-        assert!(!capabilities.can_pause_resume);
+        assert!(capabilities.can_jog);
+        assert!(!capabilities.can_jog_continuous);
+        assert!(capabilities.can_home);
+        assert!(capabilities.reports_absolute_position);
+        assert!(capabilities.can_set_origin);
+        assert!(capabilities.can_pause_resume);
+        assert!(capabilities.can_manual_fire);
+        assert!(capabilities.supports_rotary);
 
         let mut session_guard = ctx.session.lock().unwrap();
         let MachineSessionHandle::Marlin(session) = session_guard.as_mut().unwrap() else {
@@ -15261,7 +15632,14 @@ pub(crate) mod tests {
         let capabilities = state.capabilities.unwrap();
         assert!(capabilities.can_run_job);
         assert!(capabilities.can_frame);
-        assert!(!capabilities.can_jog);
+        assert!(capabilities.can_jog);
+        assert!(!capabilities.can_jog_continuous);
+        assert!(capabilities.can_home);
+        assert!(capabilities.reports_absolute_position);
+        assert!(capabilities.can_set_origin);
+        assert!(capabilities.can_pause_resume);
+        assert!(capabilities.can_manual_fire);
+        assert!(capabilities.supports_rotary);
 
         let mut session_guard = ctx.session.lock().unwrap();
         let MachineSessionHandle::Smoothieware(session) = session_guard.as_mut().unwrap() else {

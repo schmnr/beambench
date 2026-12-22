@@ -216,6 +216,30 @@ impl DeviceCapabilities {
         }
     }
 
+    /// Protocol-safe live control capabilities for acknowledged G-code
+    /// adapters (Standard Marlin, Snapmaker 2.0, and Smoothieware): finite
+    /// relative jogs (never continuous cancelable jog), gated `G28` homing,
+    /// idle `M114` position readback, `G92` user origin, host-boundary
+    /// pause/resume, deadman manual fire, and emission-time rotary math.
+    pub const fn acknowledged_gcode_live() -> Self {
+        Self {
+            can_home: true,
+            can_jog_continuous: false,
+            can_jog: true,
+            can_unlock: false,
+            can_pause_resume: true,
+            can_set_origin: true,
+            can_frame: true,
+            can_run_job: true,
+            reports_absolute_position: true,
+            can_manual_fire: true,
+            can_adjust_overrides: false,
+            supports_rotary: true,
+            supports_cylinder: false,
+            supports_camera_alignment: false,
+        }
+    }
+
     /// Capabilities for Aliencell Wi-Fi controllers (Experimental).
     ///
     /// Aliencell's Wi-Fi protocol supports red-cross framing, job upload with
@@ -775,6 +799,25 @@ mod tests {
         assert!(capabilities.can_set_origin);
         assert!(capabilities.can_frame);
         assert!(capabilities.can_run_job);
+    }
+
+    #[test]
+    fn acknowledged_gcode_live_enables_finite_controls_without_continuous_jog() {
+        let capabilities = DeviceCapabilities::acknowledged_gcode_live();
+        assert!(capabilities.can_home);
+        assert!(capabilities.can_jog);
+        assert!(!capabilities.can_jog_continuous);
+        assert!(!capabilities.can_unlock);
+        assert!(capabilities.can_pause_resume);
+        assert!(capabilities.can_set_origin);
+        assert!(capabilities.can_frame);
+        assert!(capabilities.can_run_job);
+        assert!(capabilities.reports_absolute_position);
+        assert!(capabilities.can_manual_fire);
+        assert!(!capabilities.can_adjust_overrides);
+        assert!(capabilities.supports_rotary);
+        assert!(!capabilities.supports_cylinder);
+        assert!(!capabilities.supports_camera_alignment);
     }
 
     #[test]

@@ -22,8 +22,8 @@ use beambench_grbl::{
     firmware_requires_g91_jog_fallback,
 };
 use beambench_marlin::{
-    MarlinIdentityProbeResult, MarlinSerialAdapter, MarlinSerialSession, MarlinSessionState,
-    SnapmakerSerialAdapter,
+    MarlinIdentityProbeResult, MarlinLaserMode, MarlinPowerScale, MarlinSerialAdapter,
+    MarlinSerialSession, MarlinSessionError, MarlinSessionState, SnapmakerSerialAdapter,
 };
 use beambench_smoothieware::{
     SmoothiewareIdentityProbeResult, SmoothiewareSerialAdapter, SmoothiewareSerialSession,
@@ -309,6 +309,8 @@ pub struct SmoothiewareRuntimeSession {
     product_tier: ControllerProductTier,
     evidence_state: ControllerEvidenceState,
     machine_status: MachineStatus,
+    g92_offset: (f64, f64),
+    position_valid: bool,
 }
 
 impl SmoothiewareRuntimeSession {
@@ -325,6 +327,8 @@ impl SmoothiewareRuntimeSession {
             product_tier: descriptor.product_tier,
             evidence_state: descriptor.evidence_state,
             machine_status: MachineStatus::default(),
+            g92_offset: (0.0, 0.0),
+            position_valid: false,
         }
     }
 
@@ -362,6 +366,7 @@ impl SmoothiewareRuntimeSession {
             SmoothiewareSessionState::Validating => SessionState::Validating,
             SmoothiewareSessionState::Ready => SessionState::Ready,
             SmoothiewareSessionState::Running => SessionState::Running,
+            SmoothiewareSessionState::Paused => SessionState::Paused,
             SmoothiewareSessionState::RecoveryRequired | SmoothiewareSessionState::Error => {
                 SessionState::Error
             }
@@ -407,9 +412,133 @@ impl SmoothiewareRuntimeSession {
         &self.machine_status
     }
 
+    pub fn work_to_machine_offset(&self) -> Option<(f64, f64)> {
+        self.position_valid.then_some(self.g92_offset)
+    }
+
+    pub fn refresh_position_with_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> Result<MachinePosition, String> {
+        let pos = self
+            .session
+            .query_position_with_timeout(timeout)
+            .map_err(|error| error.to_string())?;
+        let work = MachinePosition {
+            x: pos.x,
+            y: pos.y,
+            z: pos.z,
+        };
+        self.machine_status.work_position = work;
+        self.machine_status.machine_position = MachinePosition {
+            x: work.x + self.g92_offset.0,
+            y: work.y + self.g92_offset.1,
+            z: work.z,
+        };
+        self.position_valid = true;
+        Ok(work)
+    }
+
+    pub fn jog(
+        &mut self,
+        dx: f64,
+        dy: f64,
+        dz: Option<f64>,
+        feed_mm_min: f64,
+    ) -> Result<(), String> {
+        self.session
+            .jog(dx, dy, dz, feed_mm_min)
+            .map_err(|error| error.to_string())?;
+        let _ = self.refresh_position_with_timeout(Duration::from_millis(500));
+        Ok(())
+    }
+
+    pub fn move_to(
+        &mut self,
+        x: f64,
+        y: f64,
+        z: Option<f64>,
+        feed_mm_min: f64,
+    ) -> Result<(), String> {
+        self.session
+            .move_to(x, y, z, feed_mm_min)
+            .map_err(|error| error.to_string())?;
+        let _ = self.refresh_position_with_timeout(Duration::from_millis(500));
+        Ok(())
+    }
+
+    pub fn home(&mut self, home_z: bool) -> Result<(), String> {
+        self.session
+            .home(home_z)
+            .map_err(|error| error.to_string())?;
+        self.g92_offset = (0.0, 0.0);
+        if self
+            .refresh_position_with_timeout(Duration::from_millis(500))
+            .is_err()
+        {
+            self.machine_status.work_position.x = 0.0;
+            self.machine_status.work_position.y = 0.0;
+            self.machine_status.machine_position.x = 0.0;
+            self.machine_status.machine_position.y = 0.0;
+            if home_z {
+                self.machine_status.work_position.z = 0.0;
+                self.machine_status.machine_position.z = 0.0;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_user_origin(&mut self) -> Result<MachinePosition, String> {
+        let prev_machine = self.machine_status.machine_position;
+        self.session
+            .set_user_origin()
+            .map_err(|error| error.to_string())?;
+        self.g92_offset = (prev_machine.x, prev_machine.y);
+        self.refresh_position_with_timeout(Duration::from_secs(1))
+    }
+
+    pub fn reset_user_origin(&mut self) -> Result<(), String> {
+        self.session
+            .reset_user_origin()
+            .map_err(|error| error.to_string())?;
+        self.g92_offset = (0.0, 0.0);
+        let _ = self.refresh_position_with_timeout(Duration::from_millis(500));
+        Ok(())
+    }
+
+    pub fn manual_fire_on(&mut self, power_percent: f64) -> Result<(), String> {
+        self.session
+            .manual_fire_on(power_percent)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn manual_fire_off(&mut self) -> Result<(), String> {
+        self.session
+            .manual_fire_off()
+            .map_err(|error| error.to_string())
+    }
+
     pub fn start_job(&mut self, commands: Vec<String>) -> Result<(), String> {
         self.session
             .start_job(commands)
+            .map_err(|error| error.to_string())?;
+        self.machine_status.run_state = MachineRunState::Run;
+        Ok(())
+    }
+
+    pub fn pause_job(&mut self) -> Result<(), String> {
+        self.session
+            .pause_job()
+            .map_err(|error| error.to_string())?;
+        if self.session.state() == SmoothiewareSessionState::Paused {
+            self.machine_status.run_state = MachineRunState::Hold;
+        }
+        Ok(())
+    }
+
+    pub fn resume_job(&mut self) -> Result<(), String> {
+        self.session
+            .resume_job()
             .map_err(|error| error.to_string())?;
         self.machine_status.run_state = MachineRunState::Run;
         Ok(())
@@ -419,8 +548,14 @@ impl SmoothiewareRuntimeSession {
         self.session
             .tick(Instant::now())
             .map_err(|error| error.to_string())?;
-        if self.session.state() == SmoothiewareSessionState::Ready {
-            self.machine_status.run_state = MachineRunState::Idle;
+        match self.session.state() {
+            SmoothiewareSessionState::Ready => {
+                self.machine_status.run_state = MachineRunState::Idle
+            }
+            SmoothiewareSessionState::Paused => {
+                self.machine_status.run_state = MachineRunState::Hold
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -495,11 +630,49 @@ impl SmoothiewareRuntimeJob {
         if let Err(error) = session.tick_job() {
             self.state = JobState::Failed;
             self.error_message = Some(error);
-        } else if session.session_state() == SessionState::Ready {
-            self.state = JobState::Completed;
+        } else {
+            match session.session_state() {
+                SessionState::Ready => self.state = JobState::Completed,
+                SessionState::Paused => self.state = JobState::Paused,
+                _ => {}
+            }
         }
         self.capture_flow(session);
         self.progress()
+    }
+
+    pub fn pause(
+        &mut self,
+        session: &mut SmoothiewareRuntimeSession,
+    ) -> Result<JobProgress, String> {
+        if self.state != JobState::Running {
+            return Err(format!(
+                "Cannot pause Smoothieware job in state {:?}",
+                self.state
+            ));
+        }
+        session.pause_job()?;
+        if session.session_state() == SessionState::Paused {
+            self.state = JobState::Paused;
+        }
+        self.capture_flow(session);
+        Ok(self.progress())
+    }
+
+    pub fn resume(
+        &mut self,
+        session: &mut SmoothiewareRuntimeSession,
+    ) -> Result<JobProgress, String> {
+        if self.state != JobState::Paused {
+            return Err(format!(
+                "Cannot resume Smoothieware job in state {:?}",
+                self.state
+            ));
+        }
+        session.resume_job()?;
+        self.state = JobState::Running;
+        self.capture_flow(session);
+        Ok(self.progress())
     }
 
     pub fn cancel(
@@ -586,6 +759,8 @@ pub struct MarlinRuntimeSession {
     product_tier: ControllerProductTier,
     evidence_state: ControllerEvidenceState,
     machine_status: MachineStatus,
+    g92_offset: (f64, f64),
+    position_valid: bool,
 }
 
 impl MarlinRuntimeSession {
@@ -604,6 +779,8 @@ impl MarlinRuntimeSession {
             product_tier: descriptor.product_tier,
             evidence_state: descriptor.evidence_state,
             machine_status: MachineStatus::default(),
+            g92_offset: (0.0, 0.0),
+            position_valid: false,
         }
     }
 
@@ -641,6 +818,7 @@ impl MarlinRuntimeSession {
             MarlinSessionState::Validating => SessionState::Validating,
             MarlinSessionState::Ready => SessionState::Ready,
             MarlinSessionState::Running => SessionState::Running,
+            MarlinSessionState::Paused => SessionState::Paused,
             MarlinSessionState::RecoveryRequired | MarlinSessionState::Error => SessionState::Error,
         }
     }
@@ -674,9 +852,141 @@ impl MarlinRuntimeSession {
         &self.machine_status
     }
 
+    pub fn work_to_machine_offset(&self) -> Option<(f64, f64)> {
+        self.position_valid.then_some(self.g92_offset)
+    }
+
+    pub fn refresh_position_with_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> Result<MachinePosition, String> {
+        let pos = self
+            .session
+            .query_position_with_timeout(timeout)
+            .map_err(|error| error.to_string())?;
+        let work = MachinePosition {
+            x: pos.x,
+            y: pos.y,
+            z: pos.z,
+        };
+        self.machine_status.work_position = work;
+        self.machine_status.machine_position = MachinePosition {
+            x: work.x + self.g92_offset.0,
+            y: work.y + self.g92_offset.1,
+            z: work.z,
+        };
+        self.position_valid = true;
+        Ok(work)
+    }
+
+    pub fn jog(
+        &mut self,
+        dx: f64,
+        dy: f64,
+        dz: Option<f64>,
+        feed_mm_min: f64,
+    ) -> Result<(), String> {
+        self.session
+            .jog(dx, dy, dz, feed_mm_min)
+            .map_err(|error| error.to_string())?;
+        let _ = self.refresh_position_with_timeout(Duration::from_millis(500));
+        Ok(())
+    }
+
+    pub fn move_to(
+        &mut self,
+        x: f64,
+        y: f64,
+        z: Option<f64>,
+        feed_mm_min: f64,
+    ) -> Result<(), String> {
+        self.session
+            .move_to(x, y, z, feed_mm_min)
+            .map_err(|error| error.to_string())?;
+        let _ = self.refresh_position_with_timeout(Duration::from_millis(500));
+        Ok(())
+    }
+
+    pub fn home(&mut self, home_z: bool) -> Result<(), String> {
+        self.session
+            .home(home_z)
+            .map_err(|error| error.to_string())?;
+        self.g92_offset = (0.0, 0.0);
+        if self
+            .refresh_position_with_timeout(Duration::from_millis(500))
+            .is_err()
+        {
+            self.machine_status.work_position.x = 0.0;
+            self.machine_status.work_position.y = 0.0;
+            self.machine_status.machine_position.x = 0.0;
+            self.machine_status.machine_position.y = 0.0;
+            if home_z {
+                self.machine_status.work_position.z = 0.0;
+                self.machine_status.machine_position.z = 0.0;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_user_origin(&mut self) -> Result<MachinePosition, String> {
+        let prev_machine = self.machine_status.machine_position;
+        self.session
+            .set_user_origin()
+            .map_err(|error| error.to_string())?;
+        self.g92_offset = (prev_machine.x, prev_machine.y);
+        self.refresh_position_with_timeout(Duration::from_secs(1))
+    }
+
+    pub fn reset_user_origin(&mut self) -> Result<(), String> {
+        match self.session.reset_user_origin() {
+            Ok(()) => {}
+            Err(MarlinSessionError::CommandRejected { message, .. })
+                if message.to_ascii_lowercase().contains("unknown command") => {}
+            Err(error) => return Err(error.to_string()),
+        }
+        self.g92_offset = (0.0, 0.0);
+        let _ = self.refresh_position_with_timeout(Duration::from_millis(500));
+        Ok(())
+    }
+
+    pub fn manual_fire_on(
+        &mut self,
+        mode: MarlinLaserMode,
+        power_scale: MarlinPowerScale,
+        power_percent: f64,
+    ) -> Result<u32, String> {
+        self.session
+            .manual_fire_on(mode, power_scale, power_percent)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn manual_fire_off(&mut self) -> Result<(), String> {
+        self.session
+            .manual_fire_off()
+            .map_err(|error| error.to_string())
+    }
+
     pub fn start_job(&mut self, commands: Vec<String>) -> Result<(), String> {
         self.session
             .start_job(commands)
+            .map_err(|error| error.to_string())?;
+        self.machine_status.run_state = MachineRunState::Run;
+        Ok(())
+    }
+
+    pub fn pause_job(&mut self) -> Result<(), String> {
+        self.session
+            .pause_job()
+            .map_err(|error| error.to_string())?;
+        if self.session.state() == MarlinSessionState::Paused {
+            self.machine_status.run_state = MachineRunState::Hold;
+        }
+        Ok(())
+    }
+
+    pub fn resume_job(&mut self) -> Result<(), String> {
+        self.session
+            .resume_job()
             .map_err(|error| error.to_string())?;
         self.machine_status.run_state = MachineRunState::Run;
         Ok(())
@@ -686,8 +996,10 @@ impl MarlinRuntimeSession {
         self.session
             .tick(Instant::now())
             .map_err(|error| error.to_string())?;
-        if self.session.state() == MarlinSessionState::Ready {
-            self.machine_status.run_state = MachineRunState::Idle;
+        match self.session.state() {
+            MarlinSessionState::Ready => self.machine_status.run_state = MachineRunState::Idle,
+            MarlinSessionState::Paused => self.machine_status.run_state = MachineRunState::Hold,
+            _ => {}
         }
         Ok(())
     }
@@ -762,11 +1074,40 @@ impl MarlinRuntimeJob {
         if let Err(error) = session.tick_job() {
             self.state = JobState::Failed;
             self.error_message = Some(error);
-        } else if session.session_state() == SessionState::Ready {
-            self.state = JobState::Completed;
+        } else {
+            match session.session_state() {
+                SessionState::Ready => self.state = JobState::Completed,
+                SessionState::Paused => self.state = JobState::Paused,
+                _ => {}
+            }
         }
         self.capture_flow(session);
         self.progress()
+    }
+
+    pub fn pause(&mut self, session: &mut MarlinRuntimeSession) -> Result<JobProgress, String> {
+        if self.state != JobState::Running {
+            return Err(format!("Cannot pause Marlin job in state {:?}", self.state));
+        }
+        session.pause_job()?;
+        if session.session_state() == SessionState::Paused {
+            self.state = JobState::Paused;
+        }
+        self.capture_flow(session);
+        Ok(self.progress())
+    }
+
+    pub fn resume(&mut self, session: &mut MarlinRuntimeSession) -> Result<JobProgress, String> {
+        if self.state != JobState::Paused {
+            return Err(format!(
+                "Cannot resume Marlin job in state {:?}",
+                self.state
+            ));
+        }
+        session.resume_job()?;
+        self.state = JobState::Running;
+        self.capture_flow(session);
+        Ok(self.progress())
     }
 
     pub fn cancel(&mut self, session: &mut MarlinRuntimeSession) -> Result<JobProgress, String> {
@@ -1131,6 +1472,8 @@ impl MachineSessionHandle {
                 ))
             }
             Self::Grbl(_) => None,
+            Self::Marlin(session) => session.work_to_machine_offset(),
+            Self::Smoothieware(session) => session.work_to_machine_offset(),
             Self::XToolD1(_) | Self::XToolV2(_) | Self::AliencellWifi(_) | Self::Bsl(_) => None,
             _ => {
                 let status = self.machine_status();
@@ -1280,6 +1623,8 @@ impl MachineSessionHandle {
                 }
                 Ok(Some(session.last_status().work_position))
             }
+            Self::Marlin(session) => session.refresh_position_with_timeout(timeout).map(Some),
+            Self::Smoothieware(session) => session.refresh_position_with_timeout(timeout).map(Some),
             Self::Dsp(session) => Ok(Some(session.machine_status.work_position)),
             _ => Ok(None),
         }
@@ -1528,6 +1873,8 @@ impl ActiveJobHandle {
         matches!(
             self,
             Self::Grbl(_)
+                | Self::Marlin(_)
+                | Self::Smoothieware(_)
                 | Self::Ruida(_)
                 | Self::Lihuiyu(_)
                 | Self::Jcz(_)
@@ -1558,6 +1905,10 @@ impl ActiveJobHandle {
                 job.pause(session).map_err(|e| e.to_string())?;
                 Ok(job.progress())
             }
+            (Self::Marlin(job), MachineSessionHandle::Marlin(session)) => job.pause(session),
+            (Self::Smoothieware(job), MachineSessionHandle::Smoothieware(session)) => {
+                job.pause(session)
+            }
             (Self::Ruida(job), MachineSessionHandle::Ruida(session)) => job.pause(session),
             (Self::Lihuiyu(job), MachineSessionHandle::Lihuiyu(session)) => job.pause(session),
             (Self::Jcz(job), MachineSessionHandle::Jcz(session)) => job.pause(session),
@@ -1577,6 +1928,10 @@ impl ActiveJobHandle {
             (Self::Grbl(job), MachineSessionHandle::Grbl(session)) => {
                 job.resume(session).map_err(|e| e.to_string())?;
                 Ok(job.progress())
+            }
+            (Self::Marlin(job), MachineSessionHandle::Marlin(session)) => job.resume(session),
+            (Self::Smoothieware(job), MachineSessionHandle::Smoothieware(session)) => {
+                job.resume(session)
             }
             (Self::Ruida(job), MachineSessionHandle::Ruida(session)) => job.resume(session),
             (Self::Lihuiyu(job), MachineSessionHandle::Lihuiyu(session)) => job.resume(session),

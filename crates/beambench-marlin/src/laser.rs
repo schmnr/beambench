@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub const MARLIN_LASER_OFF_COMMAND: &str = "M5";
+pub const MARLIN_FAN_LASER_OFF_COMMAND: &str = "M107";
 pub const MARLIN_FINISH_MOVES_COMMAND: &str = "M400";
 
 /// Marlin's laser power application mode.
@@ -22,6 +23,9 @@ pub enum MarlinLaserMode {
     ContinuousInline,
     /// Feed-rate-adjusted inline mode selected by `M4 I`.
     DynamicInline,
+    /// Legacy fan-pin PWM mode (`M106 S…` / `M107`) for Marlin boards whose
+    /// laser PWM is wired to the part-cooling fan output.
+    FanPwm,
 }
 
 impl MarlinLaserMode {
@@ -30,6 +34,7 @@ impl MarlinLaserMode {
             Self::Standard => "M3",
             Self::ContinuousInline => "M3 I",
             Self::DynamicInline => "M4 I",
+            Self::FanPwm => "M106",
         }
     }
 
@@ -37,6 +42,7 @@ impl MarlinLaserMode {
         match self {
             Self::Standard => MARLIN_LASER_OFF_COMMAND,
             Self::ContinuousInline | Self::DynamicInline => "M5 I",
+            Self::FanPwm => MARLIN_FAN_LASER_OFF_COMMAND,
         }
     }
 }
@@ -135,7 +141,12 @@ impl MarlinLaserCommands {
 
     /// Turn laser output off without changing the selected inline mode.
     pub const fn laser_off_command(&self) -> &'static str {
-        MARLIN_LASER_OFF_COMMAND
+        match self.mode {
+            MarlinLaserMode::FanPwm => MARLIN_FAN_LASER_OFF_COMMAND,
+            MarlinLaserMode::Standard
+            | MarlinLaserMode::ContinuousInline
+            | MarlinLaserMode::DynamicInline => MARLIN_LASER_OFF_COMMAND,
+        }
     }
 
     /// Commands for either side of a job boundary.
@@ -184,6 +195,7 @@ mod tests {
         assert_eq!(command_for(MarlinLaserMode::Standard), "M3 S204");
         assert_eq!(command_for(MarlinLaserMode::ContinuousInline), "M3 I S204");
         assert_eq!(command_for(MarlinLaserMode::DynamicInline), "M4 I S204");
+        assert_eq!(command_for(MarlinLaserMode::FanPwm), "M106 S204");
     }
 
     #[test]
@@ -193,11 +205,15 @@ mod tests {
         let inline =
             MarlinLaserCommands::new(MarlinLaserMode::DynamicInline, MarlinPowerScale::Pwm255)
                 .unwrap();
+        let fan_pwm =
+            MarlinLaserCommands::new(MarlinLaserMode::FanPwm, MarlinPowerScale::Pwm255).unwrap();
 
         assert_eq!(standard.laser_off_command(), "M5");
         assert_eq!(standard.boundary_commands(), ["M5", "M400"]);
         assert_eq!(inline.laser_off_command(), "M5");
         assert_eq!(inline.boundary_commands(), ["M5 I", "M400"]);
+        assert_eq!(fan_pwm.laser_off_command(), "M107");
+        assert_eq!(fan_pwm.boundary_commands(), ["M107", "M400"]);
     }
 
     #[test]

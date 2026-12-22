@@ -265,4 +265,34 @@ mod tests {
         assert!(lines.iter().any(|line| line == "M3 P80"));
         assert!(lines.iter().any(|line| line == "M2000 L30 P1"));
     }
+
+    #[test]
+    fn snapmaker_rotary_scales_output_axis_without_eeprom_mutation() {
+        let segment = PlanSegment::Vector {
+            wait: Default::default(),
+            polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(0.0, 10.0)],
+            closed: false,
+            power_percent: 50.0,
+            speed_mm_min: 1_000.0,
+            layer_id: "rotary".to_string(),
+            cut_entry_id: "rotary".to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        };
+        let mut config = SnapmakerGcodeConfig::default();
+        config.gcode.rotary = Some(beambench_grbl::RotaryGcodeConfig {
+            axis: beambench_core::RotaryAxis::Z,
+            command_scale: 1.5,
+            surface_origin_x_mm: 0.0,
+            surface_origin_y_mm: 0.0,
+            axis_origin_mm: 5.0,
+        });
+
+        let lines = generate_snapmaker_gcode(&plan(vec![segment]), &config).unwrap();
+        assert!(lines.iter().any(|line| line == "G1 X0.000 Z20.000 F1500"));
+        assert!(!lines.iter().any(|line| line.starts_with("M92")));
+    }
 }

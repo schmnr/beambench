@@ -165,6 +165,7 @@ fn versioned_smoothieware_live_session_transcripts_are_stable() {
                 acknowledgement_timeout: Duration::from_secs(1),
             },
             probe_timeout: Duration::from_millis(50),
+            homing_timeout: Duration::from_millis(200),
             poll_interval: Duration::ZERO,
         };
         let mut session = SmoothiewareSerialSession::new(Box::new(transport), config);

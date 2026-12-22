@@ -530,7 +530,11 @@ pub fn sync_current_position(ctx: &ServiceContext) -> ServiceResult<()> {
     let (live_pos, coordinates_trusted) = if start_from == StartFromMode::CurrentPosition {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         match session_lock.as_mut() {
-            Some(session @ MachineSessionHandle::Grbl(_)) => {
+            Some(
+                session @ (MachineSessionHandle::Grbl(_)
+                | MachineSessionHandle::Marlin(_)
+                | MachineSessionHandle::Smoothieware(_)),
+            ) => {
                 let position = session
                     .fresh_work_position(Duration::from_secs(1))
                     .map_err(|error| {

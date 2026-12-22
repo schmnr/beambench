@@ -2238,8 +2238,13 @@ fn stream_job(
         }
         MachineSessionHandle::Marlin(session) => {
             let driver = session.driver();
-            let commands = machine::acknowledged_gcode_commands(driver, &plan, gcode_config)
-                .map_err(ServiceError::machine)?;
+            let commands = machine::acknowledged_gcode_commands_for_profile(
+                driver,
+                &plan,
+                gcode_config,
+                profile,
+            )
+            .map_err(ServiceError::machine)?;
             launch.check(ctx)?;
             ActiveJobHandle::Marlin(
                 MarlinRuntimeJob::start_with_duration(

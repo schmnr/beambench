@@ -25,6 +25,15 @@
   and emitting finite `G91 G0` / `G90` moves on pre-1.1f GRBL firmware)
   end-to-end across machine profiles, serial transport, GRBL sessions, and an
   expandable Serial Advanced section in Device Settings.
+- Unlocked protocol-safe live controls for Standard Marlin, Snapmaker 2.0, and
+  Smoothieware serial sessions: bounded finite acknowledged `G91`/`G0`/`G90`/`M400`
+  jogging (without claiming continuous cancelable jog), profile-gated `G28` /
+  `G28 X Y` homing, idle `M114` position readback and absolute `Go` positioning,
+  `G92 X0 Y0` user origin, host-boundary Pause/Resume (`M5` + `M400` with modal
+  restoration on resume), deadman Manual Fire with mandatory laser-off on
+  release/timeout/disconnect, emission-time rotary support without EEPROM
+  mutation, and an opt-in `marlin_laser_command_mode: fan_pwm` (`M106`/`M107`)
+  profile option for legacy Marlin boards.
 
 - Fixed quick drags when selecting objects or nodes, pulling pen handles,
   panning, adjusting camera alignment, and cropping or panning images.

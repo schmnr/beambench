@@ -6,8 +6,8 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use beambench_common::{CameraAlignment, CameraCalibration, Id};
 use beambench_core::{
-    MachineProfileId, RotaryAxis, RotaryType, RuidaTableAxis, ScanningOffsetEntry, TransferMode,
-    WorkspaceOrigin,
+    MachineProfileId, MarlinLaserCommandMode, RotaryAxis, RotaryType, RuidaTableAxis,
+    ScanningOffsetEntry, TransferMode, WorkspaceOrigin,
 };
 use beambench_service::ServiceContext;
 use beambench_service::ops::bsl_setup;
@@ -122,6 +122,8 @@ struct SaveProfileRequest {
     #[serde(default)]
     enable_dot_width: Option<bool>,
     ruida_table_axis: Option<RuidaTableAxis>,
+    #[serde(default)]
+    marlin_laser_command_mode: Option<MarlinLaserCommandMode>,
     #[serde(default)]
     enable_laser_fire_button: Option<bool>,
     default_fire_power_percent: Option<f64>,
@@ -279,6 +281,9 @@ fn create_save_input(
             .z_move_feed_mm_min
             .unwrap_or(defaults.z_move_feed_mm_min),
         ruida_table_axis: body.ruida_table_axis.unwrap_or(defaults.ruida_table_axis),
+        marlin_laser_command_mode: body
+            .marlin_laser_command_mode
+            .unwrap_or(defaults.marlin_laser_command_mode),
         enable_laser_fire_button: body
             .enable_laser_fire_button
             .unwrap_or(defaults.enable_laser_fire_button),
@@ -394,6 +399,9 @@ fn merge_save_input(
             .z_move_feed_mm_min
             .unwrap_or(existing.z_move_feed_mm_min),
         ruida_table_axis: body.ruida_table_axis.unwrap_or(existing.ruida_table_axis),
+        marlin_laser_command_mode: body
+            .marlin_laser_command_mode
+            .unwrap_or(existing.marlin_laser_command_mode),
         enable_laser_fire_button: body
             .enable_laser_fire_button
             .unwrap_or(existing.enable_laser_fire_button),

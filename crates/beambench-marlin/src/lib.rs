@@ -21,8 +21,8 @@ pub use identity::{
     MarlinIdentityEvidence, MarlinIdentityStatus,
 };
 pub use laser::{
-    MARLIN_FINISH_MOVES_COMMAND, MARLIN_LASER_OFF_COMMAND, MarlinLaserCommandError,
-    MarlinLaserCommands, MarlinLaserMode, MarlinPowerScale,
+    MARLIN_FAN_LASER_OFF_COMMAND, MARLIN_FINISH_MOVES_COMMAND, MARLIN_LASER_OFF_COMMAND,
+    MarlinLaserCommandError, MarlinLaserCommands, MarlinLaserMode, MarlinPowerScale,
 };
 pub use probe::{
     MARLIN_IDENTITY_COMMAND, MarlinIdentityProbeOutcome, MarlinIdentityProbeResult,

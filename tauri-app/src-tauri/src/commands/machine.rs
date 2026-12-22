@@ -980,6 +980,7 @@ pub fn save_machine_profile(
             supports_z_moves: profile.supports_z_moves,
             z_move_feed_mm_min: profile.z_move_feed_mm_min,
             ruida_table_axis: profile.ruida_table_axis,
+            marlin_laser_command_mode: profile.marlin_laser_command_mode,
             enable_laser_fire_button: profile.enable_laser_fire_button,
             default_fire_power_percent: profile.default_fire_power_percent,
             speed_time_unit: profile.speed_time_unit,

@@ -333,4 +333,39 @@ mod tests {
             assert!(lines.iter().any(|line| line == expected), "{expected}");
         }
     }
+
+    #[test]
+    fn rotary_math_emits_explicit_power_without_config_mutation() {
+        let segment = PlanSegment::Vector {
+            wait: Default::default(),
+            polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(0.0, 10.0)],
+            closed: false,
+            power_percent: 50.0,
+            speed_mm_min: 1_000.0,
+            layer_id: "rotary".to_string(),
+            cut_entry_id: "rotary".to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        };
+        let mut config = SmoothiewareGcodeConfig::default();
+        config.gcode.rotary = Some(beambench_grbl::RotaryGcodeConfig {
+            axis: beambench_core::RotaryAxis::Y,
+            command_scale: 2.0,
+            surface_origin_x_mm: 0.0,
+            surface_origin_y_mm: 0.0,
+            axis_origin_mm: 0.0,
+        });
+
+        let lines = generate_smoothieware_gcode(&plan(vec![segment]), &config).unwrap();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line == "G1 X0.000 Y20.000 F2000 S0.5")
+        );
+        assert!(!lines.iter().any(|line| line.starts_with("M92")));
+        assert!(!lines.iter().any(|line| line.starts_with("M500")));
+    }
 }

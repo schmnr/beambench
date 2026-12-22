@@ -46,6 +46,7 @@ export function machineCapabilities(
   const galvoRotary = bsl || jcz;
   const grbl = !galvo && (driver == null ||
     ['grbl', 'fluid_nc', 'fluidnc', 'grbl_hal', 'grblhal', 'laser_pecker'].includes(driver));
+  const acknowledgedGcode = !galvo && ['marlin', 'snapmaker', 'smoothieware'].includes(driver ?? '');
   const source = (settings?: GalvoEntrySettings | null) => {
     const sources = profile?.galvo?.sources;
     return jobSource(settings?.source_id
@@ -66,7 +67,7 @@ export function machineCapabilities(
       bsl && source(settings)?.kind !== 'fiber' ? 0.01 : 1,
     // The connected controller says whether its jobs can be paused.
     pauseResume: runtime?.can_pause_resume === true,
-    rotary: galvoRotary || (!galvo && (runtime?.supports_rotary ?? grbl)),
+    rotary: galvoRotary || (!galvo && (runtime?.supports_rotary ?? (grbl || acknowledgedGcode))),
     overscan: !galvo,
     rasterRamp: !galvo && driver !== 'lihuiyu' && firmware !== 'lihuiyu',
     perforation: !galvo,

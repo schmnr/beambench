@@ -12,8 +12,8 @@ use beambench_core::import_lbdev::{
 };
 use beambench_core::{
     GrblJogMode, MachineConnectionPreference, MachineProfile, MachineProfileId,
-    QualityTestSettings, RotaryAxis, RotaryType, RuidaTableAxis, SavedCameraConfig,
-    ScanningOffsetEntry, SerialDtrMode, TransferMode,
+    MarlinLaserCommandMode, QualityTestSettings, RotaryAxis, RotaryType, RuidaTableAxis,
+    SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode,
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -94,6 +94,7 @@ pub struct SaveProfileInput {
     pub supports_z_moves: bool,
     pub z_move_feed_mm_min: f64,
     pub ruida_table_axis: RuidaTableAxis,
+    pub marlin_laser_command_mode: MarlinLaserCommandMode,
     pub enable_laser_fire_button: bool,
     pub default_fire_power_percent: f64,
     pub speed_time_unit: Option<beambench_core::SpeedTimeUnit>,
@@ -5248,6 +5249,7 @@ pub fn save_profile(
         supports_z_moves: input.supports_z_moves,
         z_move_feed_mm_min: input.z_move_feed_mm_min,
         ruida_table_axis: input.ruida_table_axis,
+        marlin_laser_command_mode: input.marlin_laser_command_mode,
         enable_laser_fire_button: input.enable_laser_fire_button,
         default_fire_power_percent: input.default_fire_power_percent,
         speed_time_unit: input.speed_time_unit,
@@ -6826,6 +6828,7 @@ mod tests {
             supports_z_moves: false,
             z_move_feed_mm_min: 300.0,
             ruida_table_axis: RuidaTableAxis::Disabled,
+            marlin_laser_command_mode: MarlinLaserCommandMode::Standard,
             enable_laser_fire_button: false,
             default_fire_power_percent: 1.0,
             speed_time_unit: None,

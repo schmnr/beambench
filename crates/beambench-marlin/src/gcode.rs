@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    MARLIN_FINISH_MOVES_COMMAND, MarlinLaserCommandError, MarlinLaserCommands, MarlinLaserMode,
-    MarlinPowerScale,
+    MARLIN_FAN_LASER_OFF_COMMAND, MARLIN_FINISH_MOVES_COMMAND, MarlinLaserCommandError,
+    MarlinLaserCommands, MarlinLaserMode, MarlinPowerScale,
 };
 
 /// Marlin-specific output settings layered over the established plan emitter.
@@ -51,7 +51,10 @@ pub fn generate_marlin_gcode(
 
     base.s_value_max = laser.power_scale().maximum();
     base.use_constant_power = !matches!(config.laser_mode, MarlinLaserMode::DynamicInline);
-    if !matches!(config.laser_mode, MarlinLaserMode::Standard) {
+    if matches!(
+        config.laser_mode,
+        MarlinLaserMode::ContinuousInline | MarlinLaserMode::DynamicInline
+    ) {
         base.emit_s_every_g1 = true;
     }
 
@@ -128,8 +131,24 @@ fn adapt_generated_laser_commands(
         return vec![line];
     }
 
+    if mode == MarlinLaserMode::FanPwm {
+        if line == "M3 S0" {
+            return Vec::new();
+        }
+        if line == "M5" {
+            return vec![MARLIN_FAN_LASER_OFF_COMMAND.to_string()];
+        }
+        if let Some(power) = line.strip_prefix("M3 S") {
+            return vec![format!("M106 S{power}")];
+        }
+        if let Some((motion, power)) = separate_inline_power(&line) {
+            return vec![format!("M106 S{power}"), motion];
+        }
+        return vec![line];
+    }
+
     let (source, replacement) = match mode {
-        MarlinLaserMode::Standard => unreachable!(),
+        MarlinLaserMode::Standard | MarlinLaserMode::FanPwm => unreachable!(),
         MarlinLaserMode::ContinuousInline => ("M3 S", "M3 I S"),
         MarlinLaserMode::DynamicInline => ("M4 S", "M4 I S"),
     };
@@ -342,5 +361,101 @@ mod tests {
                 .iter()
                 .any(|line| line.starts_with("G1 ") && line.contains(" S"))
         );
+    }
+
+    #[test]
+    fn fan_pwm_mode_emits_m106_and_m107_for_vector_and_raster_jobs() {
+        let segments = vec![
+            PlanSegment::Vector {
+                wait: Default::default(),
+                polyline: vec![Point2D::new(1.0, 2.0), Point2D::new(5.0, 2.0)],
+                closed: false,
+                power_percent: 50.0,
+                speed_mm_min: 1_000.0,
+                layer_id: "vector".to_string(),
+                cut_entry_id: "vector".to_string(),
+                perforation_enabled: false,
+                perforation_on_ms: 0.0,
+                perforation_off_ms: 0.0,
+                source_object_id: None,
+                source_subpath_index: None,
+            },
+            PlanSegment::Raster {
+                wait: Default::default(),
+                scanlines: vec![Scanline {
+                    y_mm: 10.0,
+                    runs: vec![ScanRun {
+                        start_x_mm: 0.0,
+                        end_x_mm: 2.0,
+                        power_values: vec![64, 192],
+                    }]
+                    .into(),
+                    direction: ScanDirection::LeftToRight,
+                }],
+                line_interval_mm: 0.1,
+                direction_mode: DirectionMode::Bidirectional,
+                power_mode: PowerMode::Grayscale,
+                speed_mm_min: 2_000.0,
+                layer_id: "raster".to_string(),
+                cut_entry_id: "raster".to_string(),
+                scan_angle_deg: 0.0,
+                scan_origin: Point2D::new(1.0, 10.0),
+                overscan_mm: 0.0,
+                outlines: vec![],
+                scan_axis: ScanAxis::Horizontal,
+                power_max_percent: 100.0,
+                power_min_percent: 0.0,
+                dot_width_correction_mm: 0.0,
+                ramp_length_mm: 0.0,
+                x_pixel_mm: 1.0,
+                depth_pass: None,
+            },
+        ];
+        let config = MarlinGcodeConfig {
+            laser_mode: MarlinLaserMode::FanPwm,
+            power_scale: MarlinPowerScale::Pwm255,
+            ..MarlinGcodeConfig::default()
+        };
+
+        let lines = generate_marlin_gcode(&plan(segments), &config).unwrap();
+        assert_eq!(lines[0..4], ["G90", "G21", "M107", "M400"]);
+        assert!(lines.iter().any(|line| line == "M106 S128"));
+        assert!(lines.iter().any(|line| line == "M106 S64"));
+        assert!(lines.iter().any(|line| line == "M106 S192"));
+        assert!(!lines.iter().any(|line| line.starts_with("M3")));
+        assert!(!lines.iter().any(|line| line == "M5"));
+        assert_eq!(lines.last().map(String::as_str), Some("M400"));
+        assert!(lines[..lines.len() - 1].iter().any(|line| line == "M107"));
+    }
+
+    #[test]
+    fn rotary_math_is_applied_at_emission_time_without_eeprom_commands() {
+        let segment = PlanSegment::Vector {
+            wait: Default::default(),
+            polyline: vec![Point2D::new(0.0, 0.0), Point2D::new(0.0, 10.0)],
+            closed: false,
+            power_percent: 40.0,
+            speed_mm_min: 1_000.0,
+            layer_id: "rotary".to_string(),
+            cut_entry_id: "rotary".to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        };
+        let mut config = MarlinGcodeConfig::default();
+        config.gcode.rotary = Some(beambench_grbl::RotaryGcodeConfig {
+            axis: beambench_core::RotaryAxis::Y,
+            command_scale: 2.0,
+            surface_origin_x_mm: 0.0,
+            surface_origin_y_mm: 0.0,
+            axis_origin_mm: 0.0,
+        });
+
+        let lines = generate_marlin_gcode(&plan(vec![segment]), &config).unwrap();
+        assert!(lines.iter().any(|line| line == "G1 X0.000 Y20.000 F2000"));
+        assert!(!lines.iter().any(|line| line.starts_with("M92")));
+        assert!(!lines.iter().any(|line| line.starts_with("M500")));
     }
 }

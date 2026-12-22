@@ -37,5 +37,7 @@ mod event_stream_scenarios;
 mod group_edit_scenarios;
 #[cfg(test)]
 mod image_scenarios;
+#[cfg(test)]
+mod machine_acknowledged_gcode_tests;
 
 pub mod workflows;
