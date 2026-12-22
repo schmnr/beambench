@@ -445,7 +445,12 @@ fn touching_center(
                 return Ok(());
             }
             let (mut sx, mut sy, mut weight) = (0., 0., 0.);
+            // Gain on the first pilot can include exposure drift. Keep it
+            // out of the centroid as well as the support count.
             for &(x, y) in g.pixels {
+                if red.pixels.contains(&(x, y)) {
+                    continue;
+                }
                 let w = f64::from(gain(x, y));
                 sx += f64::from(x) * w;
                 sy += f64::from(y) * w;
@@ -569,7 +574,7 @@ fn blue_center(
                 && n < 150
                 && group.span() <= 40
                 && switched >= BLUE_SUPPORT as usize
-                && (switched * 5 < n * 4 || n < MIN_BLUE_PIXELS)
+                && (n < MIN_BLUE_PIXELS || group.pixels.iter().any(|p| red.pixels.contains(p)))
                 && let Some(center) = touching_center(&group, window, on, peak, &gain, red)?
                 && (lo..=hi).contains(&center.1)
             {
@@ -771,6 +776,23 @@ mod tests {
                     "width {width}, gap {gap}, y {y}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn touching_pilots_keep_the_same_center_as_exposure_changes() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1315, 1193, 5, 5, [220, 40, 40]);
+        // Exactly four fifths of the patch switch on. A brighter second
+        // exposure must not pull the center toward the first pilot.
+        for brightness in [180, 230] {
+            let mut on = off.clone();
+            paint(&mut on, 1304, 1194, 12, 12, [100; 3]);
+            paint(&mut on, 1315, 1193, 5, 5, [brightness, 40, 40]);
+            paint(&mut on, 1305, 1195, 10, 10, [0, 40, 200]);
+            let spot = measure(OFFSET, &off, &on).unwrap();
+            assert!((spot.image_x_px - 1309.5).abs() < 0.15);
+            assert!((spot.image_row_px - 1199.5).abs() < 0.15);
         }
     }
 
