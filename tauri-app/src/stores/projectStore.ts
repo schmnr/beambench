@@ -2796,7 +2796,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     try {
       const currentProject = get().project;
       if (!currentProject) return;
-      const targetIds = expandArrangementSelectionMembers(currentProject, objectIds);
+      const targetIds = expandArrangementSelectionMembers(currentProject, objectIds, openGroupId());
       const targetObjects = targetIds
         .map((id) => currentProject.objects.find((object) => object.id === id))
         .filter(Boolean) as ProjectObject[];

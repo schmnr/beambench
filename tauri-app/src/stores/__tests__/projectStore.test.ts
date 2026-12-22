@@ -718,6 +718,17 @@ describe('projectStore — new actions', () => {
       expect(mockedProject.rotateObjects).toHaveBeenCalledWith(['obj1'], 90, undefined);
       expect(mockedProject.flipObjects).toHaveBeenCalledWith(['obj1'], 'horizontal');
     });
+
+    it('moves only the selected member to a place on the page', async () => {
+      openGroup();
+      mockedProject.updateObjectBoundsBatch.mockResolvedValue(undefined);
+
+      await useProjectStore.getState().moveObjectsTo(['obj1'], 100, 100);
+
+      const moved = mockedProject.updateObjectBoundsBatch.mock.lastCall?.[0];
+      expect(moved?.map((object: { id: string }) => object.id)).toEqual(['obj1']);
+      expect(moved?.[0].bounds.min).toEqual({ x: 100, y: 100 });
+    });
   });
 
   it('removeObjects can delete a selected ruler guide on a tool layer', async () => {

@@ -488,10 +488,22 @@ pub(crate) fn layout_text_on_path_resolved_with_options_and_normal_offset(
     normal_offset: f64,
     guide: &VecPath,
 ) -> Option<PathTextResult> {
+    // RTL: reverse character order per line before glyph layout so characters
+    // read right-to-left along the path without mirror-reversing each glyph.
+    let layout_content = if rtl {
+        content
+            .lines()
+            .map(|line| line.chars().rev().collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        content.to_string()
+    };
+
     // Resolve text glyphs with properties — use Left alignment, no v_spacing
     // (single-line path text), and very large box so nothing clips.
     let resolved = resolve_text_in_box_with_options(
-        content,
+        &layout_content,
         font_family,
         font_size_mm,
         bold,
@@ -554,32 +566,6 @@ pub(crate) fn layout_text_on_path_resolved_with_options_and_normal_offset(
                         *c1x += path_offset;
                         *c2x += path_offset;
                         *x += path_offset;
-                    }
-                    PathCommand::Close => {}
-                }
-            }
-        }
-    }
-
-    // RTL: mirror glyph positions so text reads right-to-left along the path.
-    // We reflect all x-coordinates around the text center so the first glyph
-    // ends up at the rightmost position and the last glyph at the leftmost.
-    if rtl && let Some(bounds) = text_path.bounds() {
-        let center_x = (bounds.min.x + bounds.max.x) / 2.0;
-        for subpath in &mut text_path.subpaths {
-            for cmd in &mut subpath.commands {
-                match cmd {
-                    PathCommand::MoveTo { x, .. } | PathCommand::LineTo { x, .. } => {
-                        *x = 2.0 * center_x - *x;
-                    }
-                    PathCommand::QuadTo { cx, x, .. } => {
-                        *cx = 2.0 * center_x - *cx;
-                        *x = 2.0 * center_x - *x;
-                    }
-                    PathCommand::CubicTo { c1x, c2x, x, .. } => {
-                        *c1x = 2.0 * center_x - *c1x;
-                        *c2x = 2.0 * center_x - *c2x;
-                        *x = 2.0 * center_x - *x;
                     }
                     PathCommand::Close => {}
                 }
@@ -678,14 +664,16 @@ pub(crate) fn layout_text_on_path_resolved_with_options_and_normal_offset(
         missing_glyphs: missing_glyphs.clone(),
     };
 
-    // Welded: boolean-union adjacent glyphs into a single merged contour
+    // Welded: boolean-union adjacent glyphs into a single merged contour.
+    // Group subpaths by glyph range so multi-contour glyphs (O, A, B, e, 8)
+    // keep their inner counters/holes intact during the boolean union.
     if welded {
-        // Split into per-glyph subpaths (each closed subpath is a glyph contour)
-        let glyph_paths: Vec<VecPath> = result
-            .subpaths
+        let glyph_paths: Vec<VecPath> = glyph_ranges
             .iter()
-            .map(|sp| VecPath {
-                subpaths: vec![sp.clone()],
+            .filter_map(|range| {
+                (range.start < range.end && range.end <= result.subpaths.len()).then(|| VecPath {
+                    subpaths: result.subpaths[range.start..range.end].to_vec(),
+                })
             })
             .collect();
         if !glyph_paths.is_empty() {

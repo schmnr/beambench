@@ -1,9 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import {
   mmToDisplay, displayToMm, roundDisplayLength, lengthUnitLabel, lengthStep, labelWithUnit,
+  displayGridSpacing, gridSpacingFromDisplay,
 } from './lengthUnits';
 
 describe('lengthUnits', () => {
+  it('shows every inch grid size as it was typed', () => {
+    for (const inches of [1, 0.5, 0.1, 1 / 16, 1 / 32, 1 / 64, 0.005]) {
+      expect(displayGridSpacing(gridSpacingFromDisplay(inches, 'inches'), 'inches')).toBe(inches);
+    }
+    expect(displayGridSpacing(gridSpacingFromDisplay(0.12345, 'inches'), 'inches')).toBe(0.1235);
+    expect(displayGridSpacing(gridSpacingFromDisplay(0.001, 'inches'), 'inches')).toBe(0.005);
+  });
+  it('treats metric grid sizes as metric and shows the nearest inch size', () => {
+    expect([1, 2.5, 5, 10, 25].map((mm) => displayGridSpacing(mm, 'inches'))).toEqual([0.05, 0.1, 0.25, 0.5, 1]);
+    expect(gridSpacingFromDisplay(0.01, 'mm')).toBe(0.1);
+  });
   it('mmToDisplay leaves mm unchanged and converts inches', () => {
     expect(mmToDisplay(25.4, 'mm')).toBe(25.4);
     expect(mmToDisplay(25.4, 'inches')).toBeCloseTo(1, 10);

@@ -1627,6 +1627,39 @@ describe('CanvasRenderer', () => {
     expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
   });
 
+  it('drops the old outline when a barcode goes back to a number that already failed', async () => {
+    const barcode = (data: string) => makeProjectObject({
+      id: 'barcode5',
+      name: 'Serial',
+      bounds: { min: { x: 0, y: 0 }, max: { x: 60, y: 20 } },
+      layer_id: 'layer1',
+      data: {
+        type: 'barcode', barcode_type: 'ean8', data, width: 60, height: 20,
+        options: { show_text: true, qr_error_correction: 'medium', data_matrix_force_square: false },
+      },
+    });
+    const layers = [makeLayer({ id: 'layer1', operation: 'cut', color_tag: '#ff0000' })];
+    useNotificationStore.setState({ push: vi.fn() });
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation((_, args) => (
+      (args as { data: string }).data === '123'
+        ? Promise.reject(new Error('bad barcode'))
+        : Promise.resolve('M 0 0 L 10 0 L 10 10 L 0 10 Z')
+    ));
+    const show = async (data: string) => {
+      renderer.render({ ...baseParams, objects: [barcode(data)], layers });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+
+    await show('5512345');
+    await show('123');
+    await show('5512345');
+    expect(renderer.barcodePathCache.size).toBe(1);
+
+    await show('123');
+    expect(renderer.barcodePathCache.size).toBe(0);
+  });
+
   it('asks for a barcode with its number at the size on the canvas and keeps the old one while it resizes', async () => {
     const barcode = (width: number) => makeProjectObject({
       id: 'barcode4',

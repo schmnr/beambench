@@ -310,6 +310,7 @@ describe('PropertiesPanel', () => {
     render(<PropertiesPanel />);
     const radius = screen.getAllByRole('spinbutton').find((input) => (input as HTMLInputElement).value === '5');
     expect(radius?.matches(':disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Convert to Path' }).matches(':disabled')).toBe(true);
   });
 
   it('hides corner radius field for non-rectangle objects', () => {

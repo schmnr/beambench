@@ -6,18 +6,39 @@ export const MM_PER_INCH = 25.4;
 
 export const GRID_PRESETS_INCHES = [0.05, 0.1, 0.25, 0.5, 1] as const;
 
+/** Smallest grid spacing, in each display unit. */
+export function minGridSpacing(unit: DisplayUnit): number {
+  return unit === 'inches' ? 0.005 : 0.1;
+}
+
+/** Sizes people choose in inches: up to four decimals, or a fraction down to 1/64. */
+function isInchGridSize(inches: number): boolean {
+  return [10_000, 64].some((parts) => Math.abs(inches * parts - Math.round(inches * parts)) < 1e-4);
+}
+
 /**
  * The grid spacing in use. A metric spacing such as the 10 mm default makes an
  * odd inch grid (0.3937 in), so in inches it becomes the nearest common size
  * until an inch size is chosen.
  */
 export function gridSpacingForUnit(spacingMm: number, unit: DisplayUnit): number {
-  if (unit !== 'inches') return spacingMm;
-  const tenThousandths = (spacingMm / MM_PER_INCH) * 10_000;
-  if (Math.abs(tenThousandths - Math.round(tenThousandths)) < 1e-4) return spacingMm;
+  if (unit !== 'inches' || isInchGridSize(spacingMm / MM_PER_INCH)) return spacingMm;
   const distance = (inches: number) => Math.abs(Math.log((inches * MM_PER_INCH) / spacingMm));
   const nearest = GRID_PRESETS_INCHES.reduce((best, next) => (distance(next) < distance(best) ? next : best));
   return nearest * MM_PER_INCH;
+}
+
+/** The grid spacing in use, as shown in a field. */
+export function displayGridSpacing(spacingMm: number, unit: DisplayUnit): number {
+  const value = mmToDisplay(gridSpacingForUnit(spacingMm, unit), unit);
+  // 1/64 in is 0.015625.
+  return unit === 'inches' ? Number(value.toFixed(6)) : roundDisplayLength(value, unit);
+}
+
+/** The spacing to save for a value typed into a grid field. */
+export function gridSpacingFromDisplay(value: number, unit: DisplayUnit): number {
+  const size = unit === 'inches' && !isInchGridSize(value) ? roundDisplayLength(value, unit) : value;
+  return displayToMm(Math.max(minGridSpacing(unit), size), unit);
 }
 
 /** Convert an internal millimeter value to the user's display unit. */

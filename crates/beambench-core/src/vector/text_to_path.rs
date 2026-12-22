@@ -150,10 +150,10 @@ pub fn can_resolve_font(font_family: &str, bold: bool, italic: bool) -> bool {
         "fantasy" => Some(Family::Fantasy),
         _ => None,
     };
-    let families = if let Some(generic) = generic {
-        [generic, Family::Name(font_family)]
+    let families: Vec<Family<'_>> = if let Some(generic) = generic {
+        vec![generic, Family::Name(font_family)]
     } else {
-        [Family::Name(font_family), Family::SansSerif]
+        vec![Family::Name(font_family)]
     };
     let query = Query {
         families: &families,
@@ -334,14 +334,19 @@ fn resolved_line_width(glyphs: &[ResolvedGlyph], letter_spacing: f64) -> f64 {
 fn line_width(face: &Face<'_>, text: &str, scale_x: f64, letter_spacing: f64) -> f64 {
     let mut width = 0.0;
     let mut glyph_count = 0usize;
+    let fallback_unit = scale_x * face.units_per_em() as f64;
     for ch in text.chars() {
         if let Some(glyph_id) = face.glyph_index(ch) {
             width += face
                 .glyph_hor_advance(glyph_id)
                 .map(|advance| advance as f64 * scale_x)
                 .unwrap_or(0.0);
-            glyph_count += 1;
+        } else if ch.is_whitespace() {
+            width += fallback_unit * 0.33;
+        } else {
+            width += fallback_unit * 0.6;
         }
+        glyph_count += 1;
     }
     if glyph_count > 1 {
         width += letter_spacing * (glyph_count - 1) as f64;
@@ -410,47 +415,29 @@ fn resolve_text_content_for_object(
     }
 }
 
-fn wrap_lines(
-    face: &Face<'_>,
-    text: &str,
-    scale_x: f64,
-    letter_spacing: f64,
-    max_width: Option<f64>,
-    allow_wrap: bool,
-) -> Vec<String> {
-    let Some(max_width) = max_width.filter(|w| *w > 0.0 && w.is_finite()) else {
-        return text.split('\n').map(ToString::to_string).collect();
-    };
-    let mut wrapped = Vec::new();
-    for raw_line in text.split('\n') {
-        if !allow_wrap || line_width(face, raw_line, scale_x, letter_spacing) <= max_width {
-            wrapped.push(raw_line.to_string());
-            continue;
-        }
-        let words: Vec<&str> = raw_line.split_whitespace().collect();
-        if words.is_empty() {
-            wrapped.push(String::new());
-            continue;
-        }
-        let mut current = String::new();
-        for word in words {
-            let candidate = if current.is_empty() {
-                word.to_string()
-            } else {
-                format!("{current} {word}")
-            };
-            if current.is_empty()
-                || line_width(face, &candidate, scale_x, letter_spacing) <= max_width
-            {
-                current = candidate;
-            } else {
-                wrapped.push(current);
-                current = word.to_string();
+fn tokenize_line_preserving_spaces(line: &str) -> Vec<(&str, bool)> {
+    let mut tokens = Vec::new();
+    let mut start = 0;
+    let mut current_ws: Option<bool> = None;
+    for (idx, ch) in line.char_indices() {
+        let is_ws = ch.is_whitespace();
+        match current_ws {
+            None => {
+                start = idx;
+                current_ws = Some(is_ws);
             }
+            Some(prev_ws) if prev_ws != is_ws => {
+                tokens.push((&line[start..idx], prev_ws));
+                start = idx;
+                current_ws = Some(is_ws);
+            }
+            _ => {}
         }
-        wrapped.push(current);
     }
-    wrapped
+    if let Some(prev_ws) = current_ws {
+        tokens.push((&line[start..], prev_ws));
+    }
+    tokens
 }
 
 fn wrap_lines_resolved<F>(
@@ -471,32 +458,79 @@ where
             wrapped.push(raw_line.to_string());
             continue;
         }
-        let words: Vec<&str> = raw_line.split_whitespace().collect();
-        if words.is_empty() {
+        let tokens = tokenize_line_preserving_spaces(raw_line);
+        if tokens.is_empty() {
             wrapped.push(String::new());
             continue;
         }
         let mut current = String::new();
-        for word in words {
-            let candidate = if current.is_empty() {
-                word.to_string()
-            } else {
-                format!("{current} {word}")
-            };
-            if current.is_empty() || line_width(&candidate) <= max_width {
+        for (tok, is_ws) in tokens {
+            if is_ws {
+                if current.is_empty() {
+                    if line_width(tok) <= max_width {
+                        current.push_str(tok);
+                    }
+                    continue;
+                }
+                let candidate = format!("{current}{tok}");
+                if line_width(&candidate) <= max_width {
+                    current = candidate;
+                } else {
+                    wrapped.push(current.trim_end().to_string());
+                    current.clear();
+                }
+                continue;
+            }
+
+            let candidate = format!("{current}{tok}");
+            if !current.is_empty() && line_width(&candidate) <= max_width {
                 current = candidate;
+                continue;
+            }
+            if !current.is_empty() {
+                if !current.trim().is_empty() {
+                    wrapped.push(current.trim_end().to_string());
+                }
+                current.clear();
+            }
+
+            if line_width(tok) <= max_width {
+                current.push_str(tok);
             } else {
-                wrapped.push(current);
-                current = word.to_string();
+                // Single word exceeds max_width: break at character boundaries.
+                for ch in tok.chars() {
+                    let mut next = current.clone();
+                    next.push(ch);
+                    if !current.is_empty() && line_width(&next) > max_width {
+                        wrapped.push(current);
+                        current = ch.to_string();
+                    } else {
+                        current = next;
+                    }
+                }
             }
         }
-        wrapped.push(current);
+        wrapped.push(current.trim_end().to_string());
     }
     wrapped
 }
 
+fn wrap_lines(
+    face: &Face<'_>,
+    text: &str,
+    scale_x: f64,
+    letter_spacing: f64,
+    max_width: Option<f64>,
+    allow_wrap: bool,
+) -> Vec<String> {
+    wrap_lines_resolved(text, max_width, allow_wrap, |line| {
+        line_width(face, line, scale_x, letter_spacing)
+    })
+}
+
 fn outline_resolved_glyph(
     glyph: &ResolvedGlyph,
+    font_size_mm: f64,
     stretch_x: f64,
     offset_x: f64,
     baseline_y: f64,
@@ -513,11 +547,7 @@ fn outline_resolved_glyph(
             let db = system_db();
             db.with_face_data(id, |data, index| {
                 let face = Face::parse(data, index).ok()?;
-                let scale_y = glyph.advance_mm
-                    / face
-                        .glyph_hor_advance(glyph_id)
-                        .map(|advance| advance.max(1) as f64)
-                        .unwrap_or(face.units_per_em() as f64 * 0.5);
+                let scale_y = font_size_mm / face.units_per_em().max(1) as f64;
                 let scale_x = scale_y * stretch_x;
                 let mut builder = GlyphPathBuilder::new(scale_x, scale_y, offset_x, baseline_y);
                 face.outline_glyph(glyph_id, &mut builder)?;
@@ -530,11 +560,7 @@ fn outline_resolved_glyph(
             let Some(face) = fallback_face() else {
                 return Vec::new();
             };
-            let scale_y = glyph.advance_mm
-                / face
-                    .glyph_hor_advance(glyph_id)
-                    .map(|advance| advance.max(1) as f64)
-                    .unwrap_or(face.units_per_em() as f64 * 0.5);
+            let scale_y = font_size_mm / face.units_per_em().max(1) as f64;
             let scale_x = scale_y * stretch_x;
             let mut builder = GlyphPathBuilder::new(scale_x, scale_y, offset_x, baseline_y);
             if face.outline_glyph(glyph_id, &mut builder).is_some() {
@@ -648,7 +674,8 @@ fn render_text_with_system_fallback(
 
         let mut pen_x = start_x;
         for glyph in &glyphs {
-            let glyph_paths = outline_resolved_glyph(glyph, stretch_x, pen_x, baseline_y);
+            let glyph_paths =
+                outline_resolved_glyph(glyph, font_size_mm, stretch_x, pen_x, baseline_y);
             if !glyph_paths.is_empty() {
                 glyph_starts.push(subpaths.len());
                 subpaths.extend(glyph_paths);
@@ -1643,7 +1670,12 @@ pub fn refresh_text_object_cache_with_guide(
             }
             *resolved_font_source = Some(resolved.resolved_font_source);
             *resolved_font_key = Some(resolved.resolved_font_key);
-            *resolved_path_data = Some(normalize_path_to_origin(resolved.path).to_svg_d());
+            let path_to_store = if max_width.is_some_and(|w| w > 0.0 && w.is_finite()) {
+                resolved.path
+            } else {
+                normalize_path_to_origin(resolved.path)
+            };
+            *resolved_path_data = Some(path_to_store.to_svg_d());
             *missing_font = resolved.missing_font;
             *missing_glyphs = resolved.missing_glyphs;
         }

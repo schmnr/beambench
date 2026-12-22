@@ -32,14 +32,15 @@
 - Barcodes with "Show text" on now engrave the number under the bars, as the
   canvas shows it. The bars are a little shorter to make room, so check the
   preview before running an older project that has one.
-- Locked objects can no longer be changed with the Node tool, or through their
-  text and shape settings.
-- In inches, the grid, rulers and snapping now use the grid spacing you choose.
+- Locked objects can no longer be changed with the Node tool, the Convert to Path
+  button, or through their text and shape settings.
+- In inches, the grid, rulers, snapping and Settings now all use the grid spacing
+  you choose, including small fractions such as 1/32 in (0.03125).
 - The job preview now shows each fill and image in its own layer's color when
   another layer is turned off or empty.
-- Inside an opened group, Align, Distribute, Group, Make Same Size and Move
-  Together now work on the objects you selected there, and Rotate and Flip no
-  longer turn the whole group.
+- Inside an opened group, Align, Distribute, Group, Make Same Size, Move Together,
+  Center on Page and Move to Page now work on the objects you selected there, and
+  Rotate and Flip no longer turn the whole group.
 - Dragging a Speed, Power or Passes slider is now one Undo step.
 
 ## 0.2.62

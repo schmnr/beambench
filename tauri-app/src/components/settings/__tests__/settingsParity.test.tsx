@@ -352,7 +352,8 @@ describe('Preferences: Units & Grid', () => {
     expect(unitChoice('inches')).toHaveAttribute('aria-checked', 'true');
     const unit = lengthUnitLabel('inches');
     expect(screen.getByText(labelWithUnit(t('dialog.settings.grid_spacing'), unit))).toBeInTheDocument();
-    expect(screen.getByTestId('input-grid-spacing')).toHaveValue(0.3937);
+    // The inch size the canvas uses for a 10 mm grid.
+    expect(screen.getByTestId('input-grid-spacing')).toHaveValue(0.5);
     expect(numberField(labelWithUnit(t('dialog.settings.nudge_step'), unit))).toHaveValue(0.1969);
     expect(numberField(labelWithUnit(t('dialog.settings.nudge_fine'), unit))).toHaveValue(0.0394);
     expect(numberField(labelWithUnit(t('dialog.settings.nudge_coarse'), unit))).toHaveValue(0.7874);
@@ -363,6 +364,21 @@ describe('Preferences: Units & Grid', () => {
       display_unit: 'inches',
       nudge_step_mm: 12.7,
     })));
+  });
+
+  it('types a fraction of an inch as the grid spacing and keeps it', async () => {
+    const { save } = openSettings();
+    openTab('units_grid');
+    fireEvent.click(unitChoice('inches'));
+    const grid = () => screen.getByTestId('input-grid-spacing');
+    // Leading zeros on the way to the number are not a size of their own.
+    fireEvent.change(grid(), { target: { value: '0' } });
+    expect(grid()).toHaveValue(0);
+    fireEvent.change(grid(), { target: { value: '0.03125' } });
+    fireEvent.blur(grid());
+    expect(grid()).toHaveValue(0.03125);
+    fireEvent.click(screen.getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ grid_spacing_mm: 0.79375 })));
   });
 
   it('speed time unit min | sec saves', async () => {
@@ -385,6 +401,7 @@ describe('Preferences: Units & Grid', () => {
     expect(grid).toHaveAttribute('min', '0.1');
     expect(grid).toHaveAttribute('step', '0.1');
     fireEvent.change(grid, { target: { value: '0.01' } });
+    fireEvent.blur(grid);
     expect(screen.getByTestId('input-grid-spacing')).toHaveValue(0.1);
 
     const snap = screen.getByTestId('input-snap-threshold');

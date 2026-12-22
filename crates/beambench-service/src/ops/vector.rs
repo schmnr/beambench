@@ -1072,6 +1072,12 @@ pub(crate) fn convert_to_path_in_project(
     let obj = project
         .find_object(input.object_id)
         .ok_or_else(|| ServiceError::not_found("Object not found"))?;
+    if obj.locked {
+        return Err(ServiceError::invalid_input(format!(
+            "{} is locked",
+            obj.name
+        )));
+    }
     let vec_path = object_to_world_vecpath(obj)
         .ok_or_else(|| ServiceError::invalid_input("Cannot convert this object type to a path"))?;
     let current_layer = obj.layer_id;
@@ -4035,6 +4041,23 @@ mod tests {
         assert!(result.transform.is_identity());
         assert_eq!(result.bounds.min.x, 15.0);
         assert_eq!(result.bounds.min.y, 26.0);
+    }
+
+    #[test]
+    fn convert_to_path_refuses_a_locked_object() {
+        let (ctx, _layer_id, id_a, _id_b) = sample_project();
+        ctx.project
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .find_object_mut(id_a)
+            .unwrap()
+            .locked = true;
+
+        let error = convert_to_path(&ctx, ConvertToPathInput { object_id: id_a }).unwrap_err();
+
+        assert!(error.to_string().contains("is locked"), "{error}");
     }
 
     #[test]

@@ -8,21 +8,20 @@ import { Button } from '../shared/Button';
 import { IconButton } from '../shared/IconButton';
 import { Tooltip } from '../shared/Tooltip';
 import {
-  displayToMm,
   labelWithUnit,
   lengthStep,
   lengthUnitLabel,
   GRID_PRESETS_INCHES,
-  gridSpacingForUnit,
-  mmToDisplay,
+  displayGridSpacing,
+  gridSpacingFromDisplay,
+  minGridSpacing,
   roundDisplayLength,
 } from '../../utils/lengthUnits';
 
 const GRID_PRESETS_MM = [1, 2.5, 5, 10, 25] as const;
-const MIN_GRID_SPACING_MM = 0.1;
 
 function formatSpacing(value: number, displayUnit: 'mm' | 'inches'): string {
-  return String(roundDisplayLength(value, displayUnit));
+  return String(displayUnit === 'inches' ? value : roundDisplayLength(value, displayUnit));
 }
 
 export function GridSpacingControl({ label }: { label: string }) {
@@ -31,10 +30,10 @@ export function GridSpacingControl({ label }: { label: string }) {
   const setGridSpacing = useUiStore((state) => state.setGridSpacing);
   const displayUnit = settings?.display_unit === 'inches' ? 'inches' : 'mm';
   const unit = lengthUnitLabel(displayUnit);
-  const displayedSpacing = roundDisplayLength(mmToDisplay(gridSpacingForUnit(gridSpacingMm, displayUnit), displayUnit), displayUnit);
+  const displayedSpacing = displayGridSpacing(gridSpacingMm, displayUnit);
   const presets = displayUnit === 'inches' ? GRID_PRESETS_INCHES : GRID_PRESETS_MM;
   const step = lengthStep(displayUnit, 1, 0.05);
-  const minimum = mmToDisplay(MIN_GRID_SPACING_MM, displayUnit);
+  const minimum = minGridSpacing(displayUnit);
   const inputLabel = labelWithUnit(label, unit);
 
   const [open, setOpen] = useState(false);
@@ -88,7 +87,7 @@ export function GridSpacingControl({ label }: { label: string }) {
       setDraft(null);
       return;
     }
-    const spacingMm = Math.max(MIN_GRID_SPACING_MM, displayToMm(displayValue, displayUnit));
+    const spacingMm = gridSpacingFromDisplay(displayValue, displayUnit);
     setDraft(null);
     setGridSpacing(spacingMm);
     saveSettingsOrNotify({ grid_spacing_mm: spacingMm });
@@ -155,7 +154,9 @@ export function GridSpacingControl({ label }: { label: string }) {
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') event.currentTarget.blur();
                 }}
-                onBlur={(event) => applyDisplayedSpacing(Number(event.currentTarget.value))}
+                onBlur={(event) => {
+                  if (draft !== null) applyDisplayedSpacing(Number(event.currentTarget.value));
+                }}
                 className="min-w-0 flex-1 bg-transparent px-0.5 text-label tabular-nums text-bb-text outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
               <span className="shrink-0 text-hint text-bb-text-muted" aria-hidden="true">{unit}</span>

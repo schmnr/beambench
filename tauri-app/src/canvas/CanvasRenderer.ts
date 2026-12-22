@@ -611,7 +611,11 @@ export class CanvasRenderer {
 
     const existing = this.barcodePathCache.get(cacheKey) ?? null;
     if (existing !== null && (cacheKey === request || this.barcodeRequests.get(cacheKey) === request)) return existing;
-    if (this.barcodeErrorCache.has(request)) return null;
+    if (this.barcodeErrorCache.has(request)) {
+      // Outlines of an earlier number would be wrong now.
+      this.barcodePathCache.delete(cacheKey);
+      return null;
+    }
     // One request at a time per barcode. A drag asks for the newest size next.
     if (this.barcodeLoading.has(cacheKey)) return existing;
     if (!(width > 0 && height > 0)) return existing;

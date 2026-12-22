@@ -182,6 +182,33 @@ describe('MainToolbar', () => {
     expect(screen.getByTestId('toolbar-grid-spacing-trigger').textContent).toContain('0.5 in');
   });
 
+  it('keeps small inch sizes and leaves the saved spacing alone until it is edited', () => {
+    const updateSettings = vi.fn().mockResolvedValue(undefined);
+    useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches', grid_spacing_mm: 10 }), updateSettings });
+    useUiStore.setState({ gridSpacingMm: 10 });
+    render(<MainToolbar />);
+    const trigger = screen.getByTestId('toolbar-grid-spacing-trigger');
+    fireEvent.click(trigger);
+    const input = screen.getByRole('spinbutton', { name: 'Grid spacing (in)' });
+
+    // Passing through the field is not an edit.
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(updateSettings).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '0.03125' } });
+    fireEvent.blur(input);
+    expect(trigger.textContent).toContain('0.03125 in');
+    expect(useUiStore.getState().gridSpacingMm).toBeCloseTo(0.79375, 8);
+
+    // Minus from the smallest preset stops at a size the grid can use.
+    fireEvent.click(screen.getByRole('button', { name: 'Grid spacing: 0.05 in' }));
+    const minus = screen.getByRole('button', { name: 'Grid spacing: −0.05 in' });
+    fireEvent.click(minus);
+    expect(trigger.textContent).toContain('0.005 in');
+    expect(minus.matches(':disabled')).toBe(true);
+  });
+
   it('keeps the grid spacing popover tab order and its typed-value commit rules', () => {
     const updateSettings = vi.fn().mockResolvedValue(undefined);
     useAppStore.setState({

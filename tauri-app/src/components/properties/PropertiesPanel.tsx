@@ -486,6 +486,7 @@ export function PropertiesPanel() {
         <Tooltip label={isTextObject ? t('panels.text_properties.convert_hint') : ''}>
           <Button
             wrap centered
+            disabled={selectedObject.locked}
             onClick={() => {
               vectorService
                 .convertToPath(selectedObject.id)

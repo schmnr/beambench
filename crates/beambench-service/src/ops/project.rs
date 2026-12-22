@@ -261,13 +261,17 @@ fn refresh_dependent_text_objects(project: &mut Project, guide_id: ObjectId) {
                 None
             })
             .collect();
+        let project_snapshot = project.clone();
         for text_id in dependent_ids {
-            if let Some(obj) = project.find_object_mut(text_id) {
-                refresh_text_object_cache_with_guide(
-                    &mut obj.data,
-                    &obj.bounds,
+            if let Some(obj) = project.find_object_mut(text_id)
+                && let Some(mb) = refresh_text_object_cache_with_project_context(
+                    &project_snapshot,
+                    obj,
                     guide_vecpath.as_ref(),
-                );
+                )
+            {
+                obj.bounds = mb;
+                obj.transform = Transform2D::identity();
             }
         }
     }
@@ -3051,7 +3055,17 @@ fn apply_update_object_patch_in_project(
         if let Some(data) = data {
             let placement_bounds = obj.bounds;
             let previous_mapped_scale = if text_uses_mapped_bounds(&current_data) {
-                intrinsic_text_bounds(&current_data).and_then(|intrinsic| {
+                let prev_unscaled = match &current_data {
+                    ObjectData::Text {
+                        resolved_path_data: Some(d),
+                        ..
+                    } => {
+                        let parsed = VecPath::parse_svg_d(d);
+                        parsed.visual_bounds().or_else(|| parsed.bounds())
+                    }
+                    _ => intrinsic_text_bounds(&current_data),
+                };
+                prev_unscaled.and_then(|intrinsic| {
                     (intrinsic.width() > 1e-9 && intrinsic.height() > 1e-9).then_some((
                         placement_bounds.width() / intrinsic.width(),
                         placement_bounds.height() / intrinsic.height(),
@@ -3339,6 +3353,12 @@ pub fn resize_text_area(
         let current = project
             .find_object(object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
+        if current.locked {
+            return Err(ServiceError::invalid_input(format!(
+                "{} is locked",
+                current.name
+            )));
+        }
         if straight_text_area_width(&current.data).is_none() {
             return Err(ServiceError::invalid_input(
                 "Object is not straight area text",
@@ -3347,6 +3367,7 @@ pub fn resize_text_area(
 
         ctx.push_project_undo_snapshot(project)
             .map_err(ServiceError::internal)?;
+        let project_snapshot = project.clone();
         let obj = project
             .find_object_mut(object_id)
             .ok_or_else(|| ServiceError::not_found("Object not found"))?;
@@ -3354,7 +3375,7 @@ pub fn resize_text_area(
             *max_width = Some(width);
         }
         obj.bounds = bounds;
-        refresh_text_object_cache(&mut obj.data, &obj.bounds);
+        refresh_text_object_cache_with_project_context(&project_snapshot, obj, None);
         project.dirty = true;
         let updated = project
             .find_object(object_id)
@@ -3470,8 +3491,19 @@ pub fn set_text_guide_path(
         if !matches!(text_obj.data, ObjectData::Text { .. }) {
             return Err(ServiceError::invalid_input("Object is not a text object"));
         }
+        if text_obj.locked {
+            return Err(ServiceError::invalid_input(format!(
+                "{} is locked",
+                text_obj.name
+            )));
+        }
         // Validate guide path object exists and has usable geometry (if setting, not clearing)
         let guide_vecpath = if let Some(gid) = guide_path_id {
+            if gid == text_id {
+                return Err(ServiceError::invalid_input(
+                    "Text object cannot use itself as a guide path",
+                ));
+            }
             let guide_obj = project
                 .find_object(gid)
                 .ok_or_else(|| ServiceError::not_found("Guide path object not found"))?;
@@ -3494,6 +3526,7 @@ pub fn set_text_guide_path(
             guide_path_id: gid,
             layout_mode,
             on_path,
+            transform_style,
             ..
         } = &mut obj.data
         {
@@ -3501,10 +3534,22 @@ pub fn set_text_guide_path(
             if guide_path_id.is_some() {
                 *layout_mode = TextLayoutMode::Path;
                 *on_path = true;
+                *transform_style = beambench_core::TextTransformStyle::None;
             } else {
                 *layout_mode = TextLayoutMode::Straight;
                 *on_path = false;
             }
+        }
+        if guide_path_id.is_none()
+            && straight_text_area_width(&obj.data).is_none()
+            && let Some(intrinsic_bounds) = intrinsic_text_bounds(&obj.data)
+        {
+            obj.bounds = rebuild_text_bounds_aligned(
+                &obj.bounds,
+                intrinsic_bounds.width().max(0.0),
+                intrinsic_bounds.height().max(0.0),
+                &obj.data,
+            );
         }
         let mapped_bounds = refresh_text_object_cache_with_project_context(
             &project_snapshot,
@@ -3532,8 +3577,10 @@ pub fn set_text_guide_path(
     })
 }
 
-/// Auto-unlink any text objects whose guide_path_id matches one of the removed IDs.
+/// Auto-unlink any text objects whose guide_path_id matches one of the removed IDs,
+/// refitting their bounds and refreshing cached geometry back to straight text.
 fn unlink_guide_path_references(project: &mut Project, removed_ids: &[ObjectId]) {
+    let mut unlinked_ids = Vec::new();
     for obj in &mut project.objects {
         if let ObjectData::Text {
             guide_path_id,
@@ -3547,6 +3594,26 @@ fn unlink_guide_path_references(project: &mut Project, removed_ids: &[ObjectId])
             *guide_path_id = None;
             *layout_mode = TextLayoutMode::Straight;
             *on_path = false;
+            unlinked_ids.push(obj.id);
+        }
+    }
+    if unlinked_ids.is_empty() {
+        return;
+    }
+    let project_snapshot = project.clone();
+    for text_id in unlinked_ids {
+        if let Some(obj) = project.find_object_mut(text_id) {
+            if straight_text_area_width(&obj.data).is_none()
+                && let Some(intrinsic_bounds) = intrinsic_text_bounds(&obj.data)
+            {
+                obj.bounds = rebuild_text_bounds_aligned(
+                    &obj.bounds,
+                    intrinsic_bounds.width().max(0.0),
+                    intrinsic_bounds.height().max(0.0),
+                    &obj.data,
+                );
+            }
+            refresh_text_object_cache_with_project_context(&project_snapshot, obj, None);
         }
     }
 }

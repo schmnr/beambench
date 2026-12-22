@@ -13,7 +13,7 @@ import { Select } from '../shared/Select';
 import { SegmentedControl } from '../shared/SegmentedControl';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
 import { DeviceSection } from '../machine/DeviceSection';
-import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
+import { displayGridSpacing, gridSpacingFromDisplay, minGridSpacing, mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import type { AppSettings, ArtworkDisplayMode, UiTheme } from '../../types/commands';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { Download, FileInput, FolderOpen, History, Keyboard, Monitor, RotateCcw, Ruler, Save, Settings2, Upload, UserRound } from '../../icons';
@@ -584,9 +584,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                         // Remounts with the unit, so the field's accessible name follows its label.
                         key={`grid_spacing-${content.displayUnit}`}
                         label={labelWithUnit(t('dialog.settings.grid_spacing'), lengthUnitLabel(content.displayUnit))}
-                        value={roundDisplayLength(mmToDisplay(content.gridSpacing, content.displayUnit), content.displayUnit)}
-                        onChange={(v) => updateDraft('gridSpacing', Math.max(0.1, displayToMm(v, content.displayUnit)))}
-                        min={mmToDisplay(0.1, content.displayUnit)}
+                        value={displayGridSpacing(content.gridSpacing, content.displayUnit)}
+                        onChange={(v) => updateDraft('gridSpacing', gridSpacingFromDisplay(v, content.displayUnit))}
+                        min={minGridSpacing(content.displayUnit)}
+                        // Typing 0.25 passes through 0, which is not a spacing.
+                        commit="blur"
                         step={lengthStep(content.displayUnit, 0.1, 0.005)}
                         testId="input-grid-spacing"
                       />
