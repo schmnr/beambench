@@ -16,6 +16,7 @@
   the desktop export API (strictly offline file exports, not live controllers;
   refuses unsupported rotary, Z-move, and grayscale modulation).
 - Fix G3 autofocus and height measurement missing the blue dot when its bright center or halo touches the red dot.
+- Improve G3 autofocus and height measurement when the camera work light changes or the edges of the focus dots touch.
 - G3 autofocus now checks that fresh camera readings agree before accepting the height or making a final fine adjustment.
 - Match the focus test, hardware checklist and device import controls to the rest of the app.
 - Extend the Minisign-signed laser catalog format with schema-validated

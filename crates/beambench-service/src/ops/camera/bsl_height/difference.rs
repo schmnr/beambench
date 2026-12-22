@@ -262,6 +262,22 @@ struct RedSpot<'a> {
     pixels: Vec<(u32, u32)>,
 }
 
+impl RedSpot<'_> {
+    fn steady(&self, on: Frame<'_>) -> bool {
+        // The original pilot must still be lit. A shifted frame can otherwise
+        // produce a compact positive difference right beside the original dot.
+        let steady = self
+            .pixels
+            .iter()
+            .filter(|&&(x, y)| {
+                let old = value(self.image.get_pixel(x, y).0);
+                value(on.image.get_pixel(x, y).0) >= fraction(old, 2, 3)
+            })
+            .count();
+        steady * 5 >= self.pixels.len() * 4
+    }
+}
+
 fn red_spot(window: Window, off: Frame<'_>, peak: u8) -> Result<RedSpot<'_>, String> {
     let mut result = None;
     let mut lit = 0;
@@ -356,6 +372,137 @@ fn neighborhood(core: &Group<'_>, window: Window) -> Window {
     }
 }
 
+/// For a resolved blue pilot, use the same connected footprint either side
+/// of the small-core cutoff. The first pilot's red halo can change exposure
+/// between frames, so require actual added blue away from the first pilot.
+fn resolved_blue(
+    patch: &Group<'_>,
+    window: Window,
+    on: Frame<'_>,
+    peak: u8,
+    gain: impl Fn(u32, u32) -> u8,
+    red: &RedSpot<'_>,
+) -> Result<Option<(f64, f64)>, String> {
+    let bright = fraction(peak, 3, 4);
+    let signal = |x, y| {
+        let [r, g, b] = on.image.get_pixel(x, y).0;
+        if b.saturating_sub(r.max(g)) <= b / 8 || red.pixels.contains(&(x, y)) {
+            return 0;
+        }
+        gain(x, y).min(b.saturating_sub(red.image.get_pixel(x, y).0[2]))
+    };
+    let Some(&seed) = patch.pixels.iter().find(|&&(x, y)| signal(x, y) > bright) else {
+        return Ok(None);
+    };
+    let local = neighborhood(patch, window);
+    let mut core = None;
+    local.visit(
+        |x, y| signal(x, y) > bright,
+        |g| {
+            if g.pixels.len() < BLUE_SUPPORT as usize {
+                return Ok(());
+            }
+            if core.is_some() || !g.pixels.contains(&seed) {
+                return Err(AMBIGUOUS.into());
+            }
+            if !g.clipped && g.compact() && g.pixels.iter().all(|p| patch.pixels.contains(p)) {
+                core = Some((g.center(), g.span(), g.pixels.len()));
+            }
+            Ok(())
+        },
+    )?;
+    let Some(((cx, cy), span, count)) = core else {
+        return Ok(None);
+    };
+    let mut center = None;
+    local.visit(
+        |x, y| signal(x, y) > peak / 4,
+        |g| {
+            if !g.pixels.contains(&seed) {
+                return if g.pixels.len() >= BLUE_SUPPORT as usize {
+                    Err(AMBIGUOUS.into())
+                } else {
+                    Ok(())
+                };
+            }
+            if g.clipped
+                || !g.compact()
+                || g.span() > 2 * span
+                || g.pixels.len() < count + BLUE_SUPPORT as usize
+            {
+                return Ok(());
+            }
+            // Only the immediate fringe of the stationary red pilot may
+            // account for the rest of this connected bright patch.
+            for &(x, y) in patch.pixels {
+                if g.pixels.contains(&(x, y)) || red.pixels.contains(&(x, y)) {
+                    continue;
+                }
+                let [r, green, b] = on.image.get_pixel(x, y).0;
+                if r <= green
+                    || b.saturating_sub(r) > b / 8
+                    || !red
+                        .pixels
+                        .iter()
+                        .any(|&(rx, ry)| x.abs_diff(rx) <= 2 && y.abs_diff(ry) <= 2)
+                {
+                    return Ok(());
+                }
+            }
+            let mut blue = (0., 0., 0.);
+            let mut green = (0., 0., 0.);
+            let mut plateau = 0;
+            let mut secondary = 0;
+            for &(x, y) in g.pixels {
+                let [_, g, b] = on.image.get_pixel(x, y).0;
+                let [_, g0, b0] = red.image.get_pixel(x, y).0;
+                let db = f64::from(b.saturating_sub(b0));
+                let dg = f64::from(g.saturating_sub(g0));
+                plateau += u32::from(b >= fraction(u8::MAX, 9, 10));
+                secondary += u32::from(dg > db / 16. && g < fraction(u8::MAX, 9, 10));
+                for (acc, w) in [(&mut blue, db), (&mut green, dg)] {
+                    acc.0 += f64::from(x) * w;
+                    acc.1 += f64::from(y) * w;
+                    acc.2 += w;
+                }
+            }
+            let (x, y) = (blue.0 / blue.2, blue.1 / blue.2);
+            if (x - cx).hypot(y - cy) > 1. {
+                return Ok(());
+            }
+            // Near clipping, the blue plateau loses its intensity gradient.
+            // Use unsaturated green spill at the same pixels only when it
+            // independently corroborates this center.
+            if plateau >= BLUE_SUPPORT && secondary >= BLUE_SUPPORT {
+                let (gx, gy) = (green.0 / green.2, green.1 / green.2);
+                if (gx - x).hypot(gy - y) <= 0.5 && (gx - cx).hypot(gy - cy) <= 1. {
+                    center = Some((gx, gy));
+                    return Ok(());
+                }
+            }
+            center = Some((x, y));
+            Ok(())
+        },
+    )?;
+    Ok(center)
+}
+
+/// Limit refinement of an isolated spot to a quarter pixel. Fade the
+/// correction out as the two estimates disagree, so small exposure changes
+/// at the limit cannot switch the entire correction on or off.
+fn refine_center(center: (f64, f64), refined: (f64, f64)) -> (f64, f64) {
+    const LIMIT: f64 = 0.25;
+    let dx = refined.0 - center.0;
+    let dy = refined.1 - center.1;
+    let distance = dx.hypot(dy);
+    if distance <= LIMIT {
+        return refined;
+    }
+    let shift = (3. * LIMIT - distance).clamp(0., LIMIT);
+    let weight = shift / distance;
+    (center.0 + weight * dx, center.1 + weight * dy)
+}
+
 /// Two distinct cores can form one connected patch in the combined frame.
 /// Only use the difference when the new core is clear of the first pilot
 /// and its larger, dimmer footprint touches that pilot. A centroid of the
@@ -363,7 +510,6 @@ fn neighborhood(core: &Group<'_>, window: Window) -> Window {
 fn touching_center(
     patch: &Group<'_>,
     window: Window,
-    on: Frame<'_>,
     peak: u8,
     gain: impl Fn(u32, u32) -> u8,
     red: &RedSpot<'_>,
@@ -376,21 +522,10 @@ fn touching_center(
     };
     let bright = fraction(peak, 3, 4);
     let dim = fraction(peak, 3, 8);
-    // The original pilot must still be lit. A shifted frame can otherwise
-    // produce a compact positive difference right beside the original dot.
-    let steady = red
+    if patch
         .pixels
         .iter()
-        .filter(|&&(x, y)| {
-            let old = value(red.image.get_pixel(x, y).0);
-            value(on.image.get_pixel(x, y).0) >= fraction(old, 2, 3)
-        })
-        .count();
-    if steady * 5 < red.pixels.len() * 4
-        || patch
-            .pixels
-            .iter()
-            .any(|&(x, y)| gain(x, y) <= dim && !touches_red(x, y))
+        .any(|&(x, y)| gain(x, y) <= dim && !touches_red(x, y))
     {
         return Ok(None);
     }
@@ -550,6 +685,8 @@ fn blue_center(
             }
             let mut switched = 0;
             let mut distinct = 0;
+            let mut red_growth = false;
+            let mut blue_core = 0;
             let mut min = u8::MAX;
             let mut max = 0;
             let (mut sx, mut sy, mut weight) = (0u64, 0u64, 0u64);
@@ -557,9 +694,14 @@ fn blue_center(
                 let strength = on.strength(x, y);
                 min = min.min(strength);
                 max = max.max(strength);
-                if gain(x, y) > peak / 3 {
+                let added = gain(x, y);
+                if added > peak / 3 {
                     switched += 1;
                     let [r, g, b] = on.image.get_pixel(x, y).0;
+                    if !dim && n < 150 && added > threshold && !red.pixels.contains(&(x, y)) {
+                        red_growth |= r.saturating_sub(g.max(b)) > r / 8;
+                        blue_core += u32::from(b.saturating_sub(r.max(g)) > b / 8);
+                    }
                     if r.max(g).max(b) - r.min(g).min(b) > r.max(g).max(b) / 8 {
                         distinct += 1;
                     }
@@ -569,20 +711,40 @@ fn blue_center(
                 sy += u64::from(y) * u64::from(strength);
                 weight += u64::from(strength);
             }
-            if !dim
+            let candidate = !dim
                 && !group.clipped
                 && n < 150
                 && group.span() <= 40
-                && switched >= BLUE_SUPPORT as usize
-                && (n < MIN_BLUE_PIXELS || group.pixels.iter().any(|p| red.pixels.contains(p)))
-                && let Some(center) = touching_center(&group, window, on, peak, &gain, red)?
-                && (lo..=hi).contains(&center.1)
-            {
-                if result.is_some() {
-                    return Err(AMBIGUOUS.into());
+                && switched >= BLUE_SUPPORT as usize;
+            let overlaps = candidate && group.pixels.iter().any(|p| red.pixels.contains(p));
+            let mixed = candidate && red_growth && blue_core >= BLUE_SUPPORT;
+            let check_touch = candidate && (n < MIN_BLUE_PIXELS || overlaps);
+            let steady = (mixed || check_touch) && red.steady(on);
+            if mixed && !steady {
+                return Err(NO_BLUE.into());
+            }
+            if check_touch && steady {
+                let mut center = touching_center(&group, window, peak, &gain, red)?;
+                // A red halo can join the switched region and make its
+                // outline too broad. Only recover a distinct blue core
+                // when the first pilot is still present at the same spot.
+                if overlaps
+                    && switched * 5 < n * 4
+                    && !partial_overlap(group.pixels, red, on, peak, &gain)
+                    && (lo..=hi).contains(&(sy as f64 / weight as f64))
+                    && (center.is_none() || mixed)
+                {
+                    center = resolved_blue(&group, window, on, peak, &gain, red)?;
                 }
-                result = Some(center);
-                return Ok(());
+                if let Some(center) = center
+                    && (lo..=hi).contains(&center.1)
+                {
+                    if result.is_some() {
+                        return Err(AMBIGUOUS.into());
+                    }
+                    result = Some(center);
+                    return Ok(());
+                }
             }
             if switched * 2 < n || (dim && n < 64) {
                 return Ok(());
@@ -626,7 +788,7 @@ fn blue_center(
             {
                 return Err(NO_BLUE.into());
             }
-            if n < MIN_BLUE_PIXELS {
+            let center = if n < MIN_BLUE_PIXELS {
                 if dim || outside || n < BLUE_SUPPORT as usize || switched != n {
                     return Err(NO_BLUE.into());
                 }
@@ -634,10 +796,24 @@ fn blue_center(
                 if !(lo..=hi).contains(&center.1) {
                     return Err(NO_BLUE.into());
                 }
-                result = Some(center);
+                center
             } else {
-                result = Some((x, y));
-            }
+                (x, y)
+            };
+            // Refine only a verified, in-range spot. A different feature
+            // must never displace a calibrated reading or change an endpoint.
+            result = Some(
+                if candidate
+                    && !overlaps
+                    && !outside
+                    && let Some((bx, by)) = resolved_blue(&group, window, on, peak, &gain, red)?
+                    && (lo..=hi).contains(&by)
+                {
+                    refine_center(center, (bx, by))
+                } else {
+                    center
+                },
+            );
             Ok(())
         },
     )?;
@@ -748,6 +924,72 @@ mod tests {
                 img.put_pixel(i, j, image::Rgb(color));
             }
         }
+    }
+
+    #[test]
+    fn red_halo_can_expand_beside_a_distinct_switched_blue_core() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1300, 1197, 6, 6, [220, 20, 20]);
+        let mut on = off.clone();
+        paint(&mut on, 1307, 1197, 6, 6, [10, 20, 85]);
+        paint(&mut on, 1308, 1198, 4, 4, [20, 30, 200]);
+        // The first pilot grows two pixels into the dim part of the second.
+        paint(&mut on, 1306, 1197, 2, 6, [180, 20, 30]);
+        let p = measure(OFFSET, &off, &on).unwrap();
+        assert_eq!(p.image_row_px, 1199.5);
+        assert!((p.image_x_px - 1309.5).abs() < 0.5);
+        assert!(measure(OFFSET, &on, &off).is_err());
+        let mut changed = on.clone();
+        paint(&mut changed, 1300, 1197, 6, 6, [0; 3]);
+        assert!(measure(OFFSET, &off, &changed).is_err());
+        let mut glint = on.clone();
+        paint(&mut glint, 1307, 1197, 1, 6, [190; 3]);
+        assert!(measure(OFFSET, &off, &glint).is_err());
+        let mut reflection = on.clone();
+        paint(&mut reflection, 1318, 1198, 4, 4, [20, 30, 200]);
+        assert!(measure(OFFSET, &off, &reflection).is_err());
+        // A static blue skirt does not count towards the minimum support.
+        let mut before = off.clone();
+        paint(&mut before, 1307, 1197, 6, 6, [10, 20, 85]);
+        paint(&mut before, 1308, 1198, 4, 4, [0; 3]);
+        assert!(measure(OFFSET, &before, &on).is_err());
+    }
+
+    #[test]
+    fn subpixel_refinement_is_continuous_and_bounded() {
+        let center = (12., 20.);
+        let at = |dy| refine_center(center, (12., 20. + dy)).1;
+        assert_eq!(at(0.), 20.);
+        assert_eq!(at(0.249), 20.249);
+        assert_eq!(at(0.251), 20.25);
+        assert_eq!(at(-0.375), 19.75);
+        assert_eq!(at(0.625), 20.125);
+        assert_eq!(at(0.75), 20.);
+        assert_eq!(refine_center(center, (12.6, 20.6)), center);
+    }
+
+    #[test]
+    fn bright_blue_plateau_uses_detail_from_the_same_spot() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1319, 1180, 6, 6, [220, 20, 20]);
+        let capture = |bright: bool| {
+            let mut on = off.clone();
+            paint(&mut on, 1307, 1197, 7, 7, [5, 10, 75]);
+            if bright {
+                // A saturated top row pulls the intensity center upward.
+                // Its lower green spill still locates the real center.
+                paint(&mut on, 1308, 1198, 5, 5, [5, 30, 245]);
+                paint(&mut on, 1308, 1198, 5, 1, [5, 20, 245]);
+                paint(&mut on, 1308, 1202, 5, 1, [5, 40, 245]);
+            } else {
+                paint(&mut on, 1308, 1199, 5, 3, [5, 25, 180]);
+                paint(&mut on, 1308, 1202, 5, 1, [5, 20, 175]);
+            }
+            measure(OFFSET, &off, &on).unwrap().image_row_px
+        };
+        let dim = capture(false);
+        let bright = capture(true);
+        assert!((dim - bright).abs() < 0.1, "{dim}, {bright}");
     }
 
     #[test]
