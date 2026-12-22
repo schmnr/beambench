@@ -81,6 +81,18 @@ describe('TwoPointRotateScaleTool', () => {
     expect(ctx.rotateObjects).toHaveBeenCalledWith(['obj'], 90, { x: 0, y: 0 });
   });
 
+  it('shows the final two-point rotation even when release precedes the first move', () => {
+    const ctx = makeToolContext();
+    const tool = new TwoPointRotateScaleTool();
+    tool.onMouseDown(makeMouseEvent({ snappedX: 0, snappedY: 0 }), ctx);
+    tool.onMouseDown(makeMouseEvent({ snappedX: 10, snappedY: 0 }), ctx);
+    tool.onMouseUp(makeMouseEvent({ snappedX: 0, snappedY: 10 }), ctx);
+
+    expect(ctx.rotateObjects).toHaveBeenCalledExactlyOnceWith(['obj'], 90, { x: 0, y: 0 });
+    expect(ctx.objects[0].transform.b).toBeCloseTo(1);
+    expect(ctx.objects[0].bounds.min.y).toBeCloseTo(10);
+  });
+
   it('scales around the pivot when Shift is held during release', async () => {
     const ctx = makeToolContext();
     const tool = new TwoPointRotateScaleTool();

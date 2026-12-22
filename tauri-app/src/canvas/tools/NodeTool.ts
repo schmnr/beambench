@@ -100,6 +100,7 @@ type NodeToolState =
       initialPoints: DragPointSnapshot[];
       excludedPoints: Point2D[];
       preferredTargetKey: string | null;
+      lastWorld?: Point2D;
       /** How far a dragged handle travels for each mm the pointer moves. */
       handleReach: number;
     };
@@ -129,16 +130,16 @@ export class NodeTool implements CanvasTool {
   private localNodeDirty = false;
   private queuedNudge: { objectId: string; dx: number; dy: number; ctx: ToolContext } | null = null;
   private gestureGeneration = 0;
-  private releasedGeneration = -1;
+  private releaseEvent: CanvasMouseEvent | null = null;
 
   onMouseDown(e: CanvasMouseEvent, ctx: ToolContext): void {
     this.gestureGeneration++;
+    this.releaseEvent = null;
     this.handleMouseDown(e, ctx, true);
   }
 
-  // Replay a click deferred by path loading. A newer gesture or reset drops it.
-  // If the button already came up, finish it as a click so the node is still
-  // selected, without reviving a drag.
+  // Path loading can outlast the entire drag. Replay the press and its
+  // actual release together unless another gesture or cancellation intervened.
   private replayMouseDown(
     generation: number,
     e: CanvasMouseEvent,
@@ -147,7 +148,7 @@ export class NodeTool implements CanvasTool {
   ): void {
     if (generation !== this.gestureGeneration) return;
     this.handleMouseDown(e, ctx, allowObjectSwitch);
-    if (this.releasedGeneration === generation) this.onMouseUp(e, ctx);
+    if (this.releaseEvent) this.onMouseUp(this.releaseEvent, ctx);
   }
 
   private handleMouseDown(e: CanvasMouseEvent, ctx: ToolContext, allowObjectSwitch: boolean): void {
@@ -184,8 +185,13 @@ export class NodeTool implements CanvasTool {
       return;
     }
 
-    if (this.awaitingUnturnedPath()) {
-      void this.pendingNodeCommit?.then(() => this.replayMouseDown(generation, e, ctx, allowObjectSwitch));
+    // The previous edit reloads the nodes and clears the active drag. Start
+    // the next one against that result, even on an unrotated path.
+    if (this.pendingNodeCommit && (subMode === 'select' || this.objectTransform)) {
+      void this.pendingNodeCommit.then(() => {
+        if (documentToken !== getDocumentGeneration() || this.objectId !== objId) return;
+        this.replayMouseDown(generation, e, ctx, allowObjectSwitch);
+      });
       return;
     }
 
@@ -313,6 +319,7 @@ export class NodeTool implements CanvasTool {
     }
 
     if (this.state.type === 'dragging') {
+      this.state.lastWorld = rawWorld;
       const project = useProjectStore.getState().project;
       const snapResult = resolveCanvasPointerSnap({
         world: rawWorld,
@@ -400,9 +407,21 @@ export class NodeTool implements CanvasTool {
     }
   }
 
-  onMouseUp(_e: CanvasMouseEvent, ctx: ToolContext): void {
+  onMouseUp(e: CanvasMouseEvent, ctx: ToolContext): void {
     const documentToken = getDocumentGeneration();
-    this.releasedGeneration = this.gestureGeneration;
+    this.releaseEvent = e;
+    // Finish through the same snapping, handle and endpoint-join logic as
+    // a preview. A stationary release preserves the last constrained move.
+    if (this.state.type === 'maybe-drag' || this.state.type === 'maybe-drag-segment') {
+      const { startScreen } = this.state;
+      if (Math.hypot(e.screenX - startScreen.x, e.screenY - startScreen.y) > DRAG_THRESHOLD_PX) {
+        this.onMouseMove(e, ctx);
+      }
+    } else if (this.state.type === 'dragging') {
+      const last = this.state.lastWorld ?? this.state.startWorld;
+      if (e.worldX !== last.x || e.worldY !== last.y) this.onMouseMove(e, ctx);
+    }
+
     switch (this.state.type) {
       case 'maybe-drag':
       case 'maybe-drag-segment':
@@ -527,6 +546,7 @@ export class NodeTool implements CanvasTool {
     // otherwise switch mode
     switch (e.key.toLowerCase()) {
       case 'escape':
+        this.gestureGeneration++;
         e.preventDefault();
         e.stopImmediatePropagation();
         setSubMode('select');

@@ -279,6 +279,39 @@ describe('canvas drags', () => {
     expect(updateObjectBoundsBatch).toHaveBeenCalledExactlyOnceWith([{ id: obj.id, bounds: obj.bounds }]);
   });
 
+  it.each(['no move', 'queued move', 'project refresh'])('resizes through release with %s', async (timing) => {
+    const updateObjectBoundsBatch = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ updateObjectBoundsBatch });
+    const { obj, overlay } = await setup('select', true);
+    const project = structuredClone(useProjectStore.getState().project);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 440, clientY: 340 });
+    if (timing === 'queued move') pointer(overlay, 'pointermove', { buttons: 1, clientX: 450, clientY: 350 });
+    if (timing === 'project refresh') {
+      pointer(overlay, 'pointermove', { buttons: 1, clientX: 460, clientY: 360 });
+      flush();
+      act(() => useProjectStore.setState({ project }));
+    }
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 460, clientY: 360 });
+    const bounds = { min: { x: 10, y: 10 }, max: { x: 30, y: 30 } };
+    expect(updateObjectBoundsBatch).toHaveBeenCalledExactlyOnceWith([{ id: obj.id, bounds }]);
+    expect(useProjectStore.getState().project?.objects[0].bounds).toEqual(bounds);
+  });
+
+  it.each([false, true])('keeps the release angle visible while saving a rotation (preview %s)', async (preview) => {
+    const rotateObjects = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ rotateObjects });
+    const { obj, overlay } = await setup('select', true);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 430, clientY: 296 });
+    if (preview) {
+      pointer(overlay, 'pointermove', { buttons: 1, clientX: 450, clientY: 310 });
+      flush();
+    }
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 464, clientY: 330 });
+    expect(rotateObjects).toHaveBeenCalledExactlyOnceWith([obj.id], 90, { x: 15, y: 15 });
+    expect(obj.transform.a).toBeCloseTo(0);
+    expect(obj.transform.b).toBeCloseTo(1);
+  });
+
   it.each(['rect', 'ellipse', 'polygon', 'star'] as const)('draws a quick %s out to the release point', async (tool) => {
     const addObject = vi.fn().mockResolvedValue(undefined);
     useProjectStore.setState({ addObject });

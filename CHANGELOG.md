@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed quick resizes and node drags that could stop short or disappear on
+  release. Rotations now stay visible while the edit is saved.
+
 - Fixed quick canvas drags that could leave objects behind or discard a new
   rectangle, ellipse, polygon, or star. Moves also survive a project refresh
   just before release.

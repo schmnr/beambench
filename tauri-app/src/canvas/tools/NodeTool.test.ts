@@ -318,6 +318,65 @@ describe('NodeTool', () => {
     }));
   });
 
+  it.each(['no move', 'partial move', 'loading'])('uses the release point for a fast node drag with %s', async (timing) => {
+    const obj = makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 0 } });
+    const ctx = makeToolContext({ selectedObjectIds: [obj.id], objects: [obj], vp: originVp });
+    const path = makeLineEditablePath(0, { x: 0, y: 0 }, { x: 10, y: 0 });
+    const pending = deferred<EditablePath[]>();
+    vi.mocked(vectorService.getEditablePath).mockResolvedValue([path]);
+    vi.mocked(vectorService.updateNodesBatch).mockResolvedValue(obj);
+    if (timing === 'loading') vi.mocked(vectorService.getEditablePath).mockReturnValueOnce(pending.promise);
+    else await tool.prepareForSelection(ctx);
+
+    tool.onMouseDown(makeMouseEvent({ screenX: 420, screenY: 300, worldX: 10, worldY: 0 }), ctx);
+    if (timing === 'partial move') {
+      tool.onMouseMove(makeMouseEvent({ screenX: 428, screenY: 304, worldX: 14, worldY: 2 }), ctx);
+    }
+    tool.onMouseUp(makeMouseEvent({ screenX: 440, screenY: 310, worldX: 20, worldY: 5 }), ctx);
+    pending.resolve([path]);
+    await vi.waitFor(() => expect(vectorService.updateNodesBatch).toHaveBeenCalledExactlyOnceWith('path1', [
+      { node_id: { subpath_idx: 0, command_idx: 1 }, x: 20, y: 5, handle_type: null },
+    ]));
+    expect(tool.getCursor()).not.toBe('grabbing');
+  });
+
+  it('waits for the previous node edit to reload before finishing the next drag', async () => {
+    const obj = primeStraightPathTool(tool);
+    const ctx = makeToolContext({ selectedObjectIds: [obj.id], objects: [obj], vp: originVp });
+    const pending = deferred<ProjectObject>();
+    const edited = { ...obj, bounds: { min: { x: 0, y: 0 }, max: { x: 20, y: 0 } } };
+    useProjectStore.setState({ project: { objects: [obj] } as unknown as Project });
+    vi.mocked(vectorService.getEditablePath).mockResolvedValue([
+      makeLineEditablePath(0, { x: 0, y: 0 }, { x: 20, y: 0 }),
+    ]);
+    vi.mocked(vectorService.updateNodesBatch).mockReturnValueOnce(pending.promise).mockResolvedValue(edited);
+    const at = (x: number) => makeMouseEvent({ screenX: 400 + 2 * x, screenY: 300, worldX: x, worldY: 0 });
+    tool.onMouseDown(at(10), ctx);
+    tool.onMouseUp(at(20), ctx);
+    tool.onMouseDown(at(20), ctx);
+    tool.onMouseUp(at(30), ctx);
+    expect(vectorService.updateNodesBatch).toHaveBeenCalledOnce();
+    pending.resolve(edited);
+
+    await vi.waitFor(() => expect(vectorService.updateNodesBatch).toHaveBeenCalledTimes(2));
+    expect(vectorService.updateNodesBatch).toHaveBeenLastCalledWith('path1', [
+      { node_id: { subpath_idx: 0, command_idx: 1 }, x: 30, y: 0, handle_type: null },
+    ]);
+  });
+
+  it('Escape cancels a drag whose path has not loaded yet', async () => {
+    const pending = deferred<EditablePath[]>();
+    vi.mocked(vectorService.getEditablePath).mockReturnValue(pending.promise);
+    const obj = makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 0 } });
+    const ctx = makeToolContext({ selectedObjectIds: [obj.id], objects: [obj], vp: originVp });
+    tool.onMouseDown(makeMouseEvent({ screenX: 420, screenY: 300, worldX: 10 }), ctx);
+    tool.onKeyDown(new KeyboardEvent('keydown', { key: 'Escape' }), ctx);
+    tool.onMouseUp(makeMouseEvent({ screenX: 440, screenY: 300, worldX: 20 }), ctx);
+    pending.resolve([makeLineEditablePath(0, { x: 0, y: 0 }, { x: 10, y: 0 })]);
+    await vi.waitFor(() => expect(tool.getNodeCount()).toBe(2));
+    expect(vectorService.updateNodesBatch).not.toHaveBeenCalled();
+  });
+
   it.each(['release', 'reset'])('does not revive a drag when node loading finishes after %s', async (end) => {
     const pending = deferred<EditablePath[]>();
     vi.mocked(vectorService.getEditablePath).mockReturnValue(pending.promise);
@@ -656,7 +715,7 @@ describe('NodeTool', () => {
     ]);
   });
 
-  it('bends a perfectly level line', () => {
+  it.each([false, true])('bends a perfectly level line (preview %s)', (preview) => {
     const obj = primeStraightPathTool(tool);
     const ctx = makeToolContext({ vp: originVp, selectedObjectIds: ['path1'], objects: [obj] });
     vi.mocked(vectorService.updateNodesBatch).mockResolvedValue(obj);
@@ -666,8 +725,10 @@ describe('NodeTool', () => {
       return makeMouseEvent({ screenX: screen.x, screenY: screen.y, worldX: x, worldY: y, snappedX: x, snappedY: y });
     };
     tool.onMouseDown(nearAt(5, 0), near);
-    tool.onMouseMove(nearAt(5, 1), near);
-    tool.onMouseMove(nearAt(5, 4), near);
+    if (preview) {
+      tool.onMouseMove(nearAt(5, 1), near);
+      tool.onMouseMove(nearAt(5, 4), near);
+    }
     tool.onMouseUp(nearAt(5, 4), near);
 
     const [, updates] = vi.mocked(vectorService.updateNodesBatch).mock.calls[0];

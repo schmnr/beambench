@@ -16,20 +16,23 @@ import { setLiveResizedTextIds } from '../drawObjects';
 import { queryWorldBoundsCandidates } from '../sceneIndex';
 import i18n from '../../i18n';
 
+type DragPreview = { event: CanvasMouseEvent; objects: ProjectObject[] };
+
 type SelectState =
   | { type: 'idle' }
   | { type: 'maybe-drag'; startScreen: Point2D; startWorld: Point2D; objectId: string; shiftKey: boolean; ctrlKey: boolean; startedAt?: number }
   | { type: 'dragging'; startWorld: Point2D; /** Where grid moves are measured from. */ gridStart: Point2D; objectIds: string[];
       origBounds: Map<string, Bounds>; snapOrigin?: Point2D;
-      preview?: { event: CanvasMouseEvent; objects: ProjectObject[] } }
+      preview?: DragPreview }
   | { type: 'rubber-band'; startScreen: Point2D; currentScreen: Point2D; crossing: boolean;
       candidateObjectIds?: string[]; selectionMode?: SelectionModifierMode }
-  | { type: 'handle-drag'; handleId: HandleId; startWorld: Point2D; lastWorld: Point2D; objectIds: string[];
+  | { type: 'handle-drag'; handleId: HandleId; startWorld: Point2D; preview?: DragPreview; objectIds: string[];
       origBounds: Map<string, Bounds>; origTransforms: Map<string, Transform2D>;
       sharedCenter: Point2D; selectionWidth: number; selectionHeight: number;
       origVisualSelBounds?: Bounds;
       localResizeObjectId?: string;
       startAngle?: number;
+      rotationDeg?: number;
       slant?: SlantDirection | null };
 
 /**
@@ -189,7 +192,6 @@ export class SelectTool implements CanvasTool {
           type: 'handle-drag',
           handleId,
           startWorld: worldPt,
-          lastWorld: worldPt,
           objectIds: transformIds,
           origBounds,
           origTransforms,
@@ -205,7 +207,6 @@ export class SelectTool implements CanvasTool {
           type: 'handle-drag',
           handleId,
           startWorld: worldPt,
-          lastWorld: worldPt,
           objectIds: transformIds,
           origBounds,
           origTransforms,
@@ -593,6 +594,7 @@ export class SelectTool implements CanvasTool {
             deltaDeg = Math.round(deltaDeg / ROTATION_SNAP_CTRL_DEG) * ROTATION_SNAP_CTRL_DEG;
           }
 
+          this.state.rotationDeg = deltaDeg;
           const deltaRad = deltaDeg * (Math.PI / 180);
           const cosA = Math.cos(deltaRad);
           const sinA = Math.sin(deltaRad);
@@ -664,6 +666,7 @@ export class SelectTool implements CanvasTool {
           ctx.requestRender();
         } else if (isResizeHandle) {
           if (isTransformLocked(ctx.transformLocks, 'scale')) break;
+          this.state.preview = { event: e, objects: ctx.objects };
 
           // A single object's frame follows its own transformed axes. Convert
           // the pointer delta back into the object's local bounds space so the
@@ -820,7 +823,8 @@ export class SelectTool implements CanvasTool {
     // A quick drag may reach the release point before any move event.
     if (this.state.type === 'maybe-drag') {
       this.onMouseMove(e, ctx);
-    } else if (this.state.type === 'dragging') {
+    } else if (this.state.type === 'dragging' ||
+        (this.state.type === 'handle-drag' && this.state.handleId !== 'rotate' && !this.state.handleId.startsWith('shear_'))) {
       const { preview, startWorld } = this.state;
       if (e.worldX !== (preview?.event.worldX ?? startWorld.x) ||
           e.worldY !== (preview?.event.worldY ?? startWorld.y)) {
@@ -952,31 +956,15 @@ export class SelectTool implements CanvasTool {
         const isShearHandle = handleId.startsWith('shear_');
 
         if (isRotateHandle) {
-          // Restore originals first
-          for (const id of hIds) {
-            const obj = ctx.objects.find((o) => o.id === id);
-            const ob = origBounds.get(id);
-            const ot = origTransforms.get(id);
-            if (obj && ob && ot) {
-              obj.bounds = { min: { ...ob.min }, max: { ...ob.max } };
-              obj.transform = { ...ot };
-            }
+          // Keep the final angle visible until the project reloads, even
+          // when the release was the first sample beyond the knob.
+          this.onMouseMove(e, ctx);
+          const degrees = this.state.rotationDeg ?? 0;
+          if (Math.abs(degrees) <= 0.1 || isTransformLocked(ctx.transformLocks, 'rotation')) {
+            this.cancelDrag(ctx);
+            return;
           }
-
-          // Compute final rotation angle
-          const rawWorldPt = { x: e.worldX, y: e.worldY };
-          const currentAngle = Math.atan2(rawWorldPt.y - sharedCenter.y, rawWorldPt.x - sharedCenter.x);
-          let deltaDeg = (currentAngle - this.state.startAngle!) * (180 / Math.PI);
-
-          if (e.shiftKey) {
-            deltaDeg = Math.round(deltaDeg / ROTATION_SNAP_SHIFT_DEG) * ROTATION_SNAP_SHIFT_DEG;
-          } else if (e.ctrlKey) {
-            deltaDeg = Math.round(deltaDeg / ROTATION_SNAP_CTRL_DEG) * ROTATION_SNAP_CTRL_DEG;
-          }
-
-          if (Math.abs(deltaDeg) > 0.1) {
-            void ctx.rotateObjects(hIds, deltaDeg, sharedCenter);
-          }
+          void ctx.rotateObjects(hIds, degrees, sharedCenter);
         } else if (isShearHandle) {
           // Restore originals first
           for (const id of hIds) {

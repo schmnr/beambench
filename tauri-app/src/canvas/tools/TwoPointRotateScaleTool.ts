@@ -218,6 +218,7 @@ export class TwoPointRotateScaleTool implements CanvasTool {
       return;
     }
 
+    this.applyLivePreview(state, ctx, target, shouldScale);
     this.reset();
     ctx.setStatusMessage('');
     ctx.requestRender();

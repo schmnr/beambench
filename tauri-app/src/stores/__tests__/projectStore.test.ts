@@ -1536,6 +1536,19 @@ describe('projectStore — new actions', () => {
     expect(mockedProject.getProject).toHaveBeenCalled();
   });
 
+  it('restores the saved transform when the backend rejects a rotation preview', async () => {
+    const saved = makeProject();
+    const preview = structuredClone(saved);
+    preview.objects[0].transform = { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 };
+    useProjectStore.setState({ project: preview });
+    mockedProject.rotateObjects.mockRejectedValueOnce(new Error('Rotation failed'));
+    mockedProject.getProject.mockResolvedValueOnce(saved);
+
+    await useProjectStore.getState().rotateObjects(['obj1'], 90);
+
+    expect(useProjectStore.getState().project?.objects[0].transform).toEqual(saved.objects[0].transform);
+  });
+
   it('rotateObjects expands selected groups and rotates around the group center', async () => {
     const project = makeProject();
     const group = makeProjectObject({
