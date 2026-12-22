@@ -591,18 +591,21 @@ fn with_halo(
     if !tiny {
         return Ok(halo);
     }
-    // A complete skirt reveals the center even when the core saturates
-    // unevenly. Where the two pilots touch, downweight the truncated edge.
+    // With few core pixels, a bright plateau can be skewed even
+    // though the surrounding light is symmetric. Use the shape of the
+    // whole spot only if the core has a complete skirt.
     let surrounded = core.pixels.iter().all(|&(x, y)| {
         [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
             .iter()
             .all(|p| spot.pixels.contains(p))
     });
     if surrounded {
-        Ok(spot.center())
-    } else {
-        Ok(((center.0 + halo.0) * 0.5, (center.1 + halo.1) * 0.5))
+        let shape = spot.center();
+        if (shape.0 - halo.0).hypot(shape.1 - halo.1) < 0.25 {
+            return Ok(((shape.0 + halo.0) * 0.5, (shape.1 + halo.1) * 0.5));
+        }
     }
+    Ok(((center.0 + halo.0) * 0.5, (center.1 + halo.1) * 0.5))
 }
 
 fn neighborhood(core: &Group<'_>, window: Window) -> Window {
