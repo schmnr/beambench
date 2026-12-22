@@ -7653,7 +7653,7 @@ mod tests {
         .unwrap();
         let png = png.into_inner();
         assert_eq!(
-            profile_presets()
+            builtin_profile_presets()
                 .iter()
                 .filter(|preset| preset.id.starts_with("atomstack_"))
                 .count(),
@@ -7661,7 +7661,7 @@ mod tests {
         );
 
         assert_eq!(
-            profile_presets()
+            builtin_profile_presets()
                 .iter()
                 .filter(|preset| preset.id.starts_with("artilume_"))
                 .count(),
@@ -7702,7 +7702,7 @@ mod tests {
                     }),
             );
         assert_eq!(
-            profile_presets()
+            builtin_profile_presets()
                 .iter()
                 .filter(|preset| preset.id.starts_with("monport_"))
                 .count(),
@@ -10358,6 +10358,171 @@ mod tests {
                     .contains("software Stop, Pause, and Jog are NOT supported over Wi-Fi"),
                 "{id}"
             );
+        }
+    }
+
+    #[test]
+    fn embedded_declarative_profiles_convert_validate_and_plan_vector_and_raster_without_builtin_collisions()
+     {
+        use beambench_common::RasterMode;
+        use beambench_common::laser_catalog::{ProfileEvidenceLevel, parse_laser_catalog};
+        use beambench_core::asset::{Asset, AssetMediaType};
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+        use beambench_core::workspace::Workspace;
+        use beambench_grbl::generate_gcode;
+        use beambench_planner::{PlanSegment, build_plan};
+
+        let raw_catalog = include_bytes!("../../assets/laser-catalog.json");
+        let catalog = parse_laser_catalog(raw_catalog).expect("embedded catalog parses");
+        assert!(
+            catalog.skipped.is_empty(),
+            "embedded catalog skipped entries: {:?}",
+            catalog.skipped
+        );
+        assert!(
+            !catalog.declarative_profiles.is_empty(),
+            "embedded catalog must contain declarative_profiles"
+        );
+
+        let builtin_ids: HashSet<String> = builtin_profile_presets()
+            .into_iter()
+            .map(|p| p.id.to_string())
+            .collect();
+
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageLuma8(
+            image::GrayImage::from_raw(4, 4, vec![0, 64, 192, 255].repeat(4)).unwrap(),
+        )
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+        let png = png.into_inner();
+
+        let mut seen_catalog_ids = HashSet::new();
+        for entry in catalog.declarative_profiles {
+            let id = entry.id.clone();
+            assert!(
+                seen_catalog_ids.insert(id.clone()),
+                "duplicate declarative profile id in embedded catalog: {id}"
+            );
+            assert!(
+                !builtin_ids.contains(&id),
+                "declarative profile id '{id}' collides with a built-in preset"
+            );
+            assert_eq!(
+                entry.evidence.level,
+                ProfileEvidenceLevel::DocumentationBased,
+                "embedded declarative profile '{id}' must have documentation_based evidence"
+            );
+
+            let preset = declarative_profile_to_preset(entry).unwrap_or_else(|| {
+                panic!("declarative_profile_to_preset returned None for '{id}'")
+            });
+
+            let mut profile = MachineProfile::default();
+            apply_preset_fields(&mut profile, &preset);
+            validate_profile(&profile)
+                .unwrap_or_else(|e| panic!("invalid MachineProfile for '{id}': {}", e.message));
+
+            let mut project = Project::new("Embedded catalog smoke plan");
+            project.machine_profile_id = Some(profile.id);
+            project.machine_profile_snapshot = Some(profile.snapshot());
+            project.workspace = Workspace {
+                bed_width_mm: profile.bed_width_mm,
+                bed_height_mm: profile.bed_height_mm,
+                origin: profile.origin,
+            };
+
+            let box_size =
+                (profile.bed_width_mm.min(profile.bed_height_mm) * 0.25).clamp(2.0, 20.0);
+            let margin = 2.0_f64
+                .min((profile.bed_width_mm - box_size) / 2.0)
+                .max(0.0);
+
+            // Vector layer + rectangle
+            let mut vec_layer = Layer::new("Vector", OperationType::Line);
+            vec_layer.primary_entry_mut().power_percent = 30.0;
+            vec_layer.primary_entry_mut().speed_mm_min = 1200.0_f64.min(profile.max_speed_mm_min);
+            let vec_layer_id = vec_layer.id;
+            project.add_layer(vec_layer);
+            project.add_object(ProjectObject::new(
+                "Sample Rect",
+                vec_layer_id,
+                Bounds::new(
+                    Point2D::new(margin, margin),
+                    Point2D::new(margin + box_size, margin + box_size),
+                ),
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: box_size,
+                    height: box_size,
+                    corner_radius: 0.0,
+                },
+            ));
+
+            // Raster layer + sample image
+            let mut raster_layer = Layer::new("Raster", OperationType::Image);
+            raster_layer.primary_entry_mut().power_percent = 25.0;
+            raster_layer.primary_entry_mut().speed_mm_min =
+                1200.0_f64.min(profile.max_speed_mm_min);
+            let raster_settings = raster_layer
+                .primary_entry_mut()
+                .raster_settings
+                .as_mut()
+                .unwrap();
+            raster_settings.dpi = 127;
+            raster_settings.mode = RasterMode::Threshold;
+            let raster_layer_id = raster_layer.id;
+            project.add_layer(raster_layer);
+
+            let asset = Asset::new(
+                "sample.png",
+                AssetMediaType::Png,
+                png.len() as u64,
+                Some(4),
+                Some(4),
+            );
+            let asset_key = asset.id.to_string();
+            project.add_asset(asset, png.clone());
+            project.add_object(ProjectObject::new(
+                "Sample Image",
+                raster_layer_id,
+                Bounds::new(
+                    Point2D::new(margin, margin),
+                    Point2D::new(margin + 2.0, margin + 2.0),
+                ),
+                ObjectData::RasterImage {
+                    asset_key,
+                    original_width_px: 4,
+                    original_height_px: 4,
+                    adjustments: None,
+                    masks: Vec::new(),
+                },
+            ));
+
+            let plan = build_plan(&project)
+                .unwrap_or_else(|e| panic!("build_plan failed for '{id}': {e}"));
+            assert!(
+                plan.segments
+                    .iter()
+                    .any(|s| matches!(s, PlanSegment::Vector { .. })),
+                "'{id}': expected vector segments in plan"
+            );
+            assert!(
+                plan.segments
+                    .iter()
+                    .any(|s| matches!(s, PlanSegment::Raster { .. })),
+                "'{id}': expected raster segments in plan"
+            );
+
+            if profile.firmware_type == "grbl" {
+                let mut config =
+                    super::super::output::build_gcode_config(&project.optimization, &profile);
+                super::super::output::apply_project_gcode_metadata(&mut config, &project);
+                let gcode = generate_gcode(&plan, &config)
+                    .unwrap_or_else(|e| panic!("generate_gcode failed for '{id}': {e}"));
+                assert!(gcode.iter().any(|line| line == "M5"), "'{id}': missing M5");
+            }
         }
     }
 }

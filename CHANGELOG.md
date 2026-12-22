@@ -30,6 +30,10 @@
   the Aliencell wire codec and virtual controller. Aliencell Wi-Fi remains
   Experimental because the controller lacks software Stop while a job is
   running or paused.
+- Populated the embedded signed laser catalog (`schema: 1`, serial `2`) with
+  156 documentation-based declarative machine profiles across GRBL, rear-left
+  Ruida CO2 (Thunder Laser and generic), JCZ LMC galvo, and BSL galvo machines,
+  including laser source capabilities and pulse frequency ranges.
 - Fixed quick canvas drags that could leave objects behind or discard a new
   rectangle, ellipse, polygon, or star. Moves also survive a project refresh
   just before release.

@@ -138,6 +138,16 @@ fn refresh_at(
     key: &str,
     app_version: &str,
 ) -> CatalogRefresh {
+    refresh_at_with_embedded(path, fetcher, key, app_version, embedded_catalog())
+}
+
+fn refresh_at_with_embedded(
+    path: Option<&Path>,
+    fetcher: &dyn CatalogFetcher,
+    key: &str,
+    app_version: &str,
+    embedded: LaserCatalog,
+) -> CatalogRefresh {
     let kept = |reason: String| CatalogRefresh::Kept { reason };
     // Until the catalog key exists there is nothing to trust: do not ask.
     if key.trim().is_empty() {
@@ -170,7 +180,7 @@ fn refresh_at(
     // Only the compare and the write hold the lock, so a slow server never
     // holds up a read of the catalog in use.
     let _lock = catalog_lock();
-    let in_use = current_at(Some(path), key, app_version).serial;
+    let in_use = current_at_with_embedded(Some(path), key, app_version, embedded).serial;
     if catalog.serial <= in_use {
         return CatalogRefresh::Unchanged;
     }
@@ -206,14 +216,27 @@ pub(crate) fn current_catalog_with(key: &str, app_version: &str) -> LaserCatalog
 }
 
 fn current_locked(path: Option<&Path>, key: &str, app_version: &str) -> LaserCatalog {
+    current_locked_with_embedded(path, key, app_version, embedded_catalog())
+}
+
+fn current_locked_with_embedded(
+    path: Option<&Path>,
+    key: &str,
+    app_version: &str,
+    embedded: LaserCatalog,
+) -> LaserCatalog {
     let _lock = catalog_lock();
-    current_at(path, key, app_version)
+    current_at_with_embedded(path, key, app_version, embedded)
 }
 
 /// The caller holds the catalog lock. The kept copy is checked again on
 /// every read, so a copy changed on disk is never used.
-fn current_at(path: Option<&Path>, key: &str, app_version: &str) -> LaserCatalog {
-    let embedded = embedded_catalog();
+fn current_at_with_embedded(
+    path: Option<&Path>,
+    key: &str,
+    app_version: &str,
+    embedded: LaserCatalog,
+) -> LaserCatalog {
     let kept = path
         .and_then(|path| std::fs::read_to_string(path).ok())
         .and_then(|text| serde_json::from_str::<KeptCatalog>(&text).ok())
@@ -332,8 +355,38 @@ mod tests {
         }
     }
 
+    fn synthetic_embedded_serial_1() -> LaserCatalog {
+        parse_laser_catalog(
+            br#"{"schema":1,"serial":1,"published":"2026-12-15","min_app_version":"0.0.0"}"#,
+        )
+        .unwrap()
+    }
+
+    fn refresh_from_serial_1(
+        fetcher: &dyn CatalogFetcher,
+        key: &str,
+        app_version: &str,
+    ) -> CatalogRefresh {
+        refresh_at_with_embedded(
+            laser_catalog_cache_path().as_deref(),
+            fetcher,
+            key,
+            app_version,
+            synthetic_embedded_serial_1(),
+        )
+    }
+
+    fn current_from_serial_1(key: &str, app_version: &str) -> LaserCatalog {
+        current_locked_with_embedded(
+            laser_catalog_cache_path().as_deref(),
+            key,
+            app_version,
+            synthetic_embedded_serial_1(),
+        )
+    }
+
     fn serial_in_use() -> u64 {
-        current_catalog_with(TEST_KEY, APP).serial
+        current_from_serial_1(TEST_KEY, APP).serial
     }
 
     #[test]
@@ -341,7 +394,7 @@ mod tests {
         let _guard = crate::test_support::PersistTestGuard::new();
         assert_eq!(serial_in_use(), 1);
         assert_eq!(
-            refresh_with(&Fake::signed(), TEST_KEY, APP),
+            refresh_from_serial_1(&Fake::signed(), TEST_KEY, APP),
             CatalogRefresh::Updated { serial: 2 }
         );
         assert_eq!(serial_in_use(), 2);
@@ -356,10 +409,10 @@ mod tests {
     #[test]
     fn an_older_or_equal_serial_changes_nothing() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        refresh_with(&Fake::signed(), TEST_KEY, APP);
+        refresh_from_serial_1(&Fake::signed(), TEST_KEY, APP);
         let before = std::fs::read(laser_catalog_cache_path().unwrap()).unwrap();
         assert_eq!(
-            refresh_with(&Fake::signed(), TEST_KEY, APP),
+            refresh_from_serial_1(&Fake::signed(), TEST_KEY, APP),
             CatalogRefresh::Unchanged
         );
         assert_eq!(
@@ -371,7 +424,7 @@ mod tests {
     #[test]
     fn a_bad_signature_keeps_the_last_good_copy() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        refresh_with(&Fake::signed(), TEST_KEY, APP);
+        refresh_from_serial_1(&Fake::signed(), TEST_KEY, APP);
         let changed = String::from_utf8(SIGNED.to_vec())
             .unwrap()
             .replace("\"serial\": 2", "\"serial\": 9");
@@ -380,7 +433,7 @@ mod tests {
             signature: Ok(SIGNATURE.to_string()),
         };
         assert!(matches!(
-            refresh_with(&tampered, TEST_KEY, APP),
+            refresh_from_serial_1(&tampered, TEST_KEY, APP),
             CatalogRefresh::Kept { .. }
         ));
         assert_eq!(serial_in_use(), 2);
@@ -389,21 +442,21 @@ mod tests {
     #[test]
     fn a_catalog_for_a_newer_app_is_kept_aside() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        let result = refresh_with(&Fake::signed(), TEST_KEY, "0.2.52");
+        let result = refresh_from_serial_1(&Fake::signed(), TEST_KEY, "0.2.52");
         assert!(matches!(result, CatalogRefresh::Kept { .. }), "{result:?}");
-        assert_eq!(current_catalog_with(TEST_KEY, "0.2.52").serial, 1);
+        assert_eq!(current_from_serial_1(TEST_KEY, "0.2.52").serial, 1);
         assert!(!laser_catalog_cache_path().unwrap().exists());
     }
 
     #[test]
     fn a_network_failure_keeps_the_last_good_copy() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        refresh_with(&Fake::signed(), TEST_KEY, APP);
+        refresh_from_serial_1(&Fake::signed(), TEST_KEY, APP);
         let offline = Fake {
             catalog: Err("no network".into()),
             signature: Err("no network".into()),
         };
-        let result = refresh_with(&offline, TEST_KEY, APP);
+        let result = refresh_from_serial_1(&offline, TEST_KEY, APP);
         assert!(
             matches!(&result, CatalogRefresh::Kept { reason } if reason.contains("no network")),
             "{result:?}"
@@ -414,7 +467,7 @@ mod tests {
     #[test]
     fn a_kept_copy_changed_on_disk_is_ignored() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        refresh_with(&Fake::signed(), TEST_KEY, APP);
+        refresh_from_serial_1(&Fake::signed(), TEST_KEY, APP);
         let path = laser_catalog_cache_path().unwrap();
         let mut kept: KeptCatalog =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -429,7 +482,17 @@ mod tests {
         let path = dir.path().join("laser-catalog-cache.json");
         let results: Vec<CatalogRefresh> = std::thread::scope(|scope| {
             let runs: Vec<_> = (0..2)
-                .map(|_| scope.spawn(|| refresh_at(Some(&path), &Fake::signed(), TEST_KEY, APP)))
+                .map(|_| {
+                    scope.spawn(|| {
+                        refresh_at_with_embedded(
+                            Some(&path),
+                            &Fake::signed(),
+                            TEST_KEY,
+                            APP,
+                            synthetic_embedded_serial_1(),
+                        )
+                    })
+                })
                 .collect();
             runs.into_iter().map(|run| run.join().unwrap()).collect()
         });
@@ -438,7 +501,11 @@ mod tests {
             "{results:?}"
         );
         assert!(results.contains(&CatalogRefresh::Unchanged), "{results:?}");
-        assert_eq!(current_at(Some(&path), TEST_KEY, APP).serial, 2);
+        assert_eq!(
+            current_at_with_embedded(Some(&path), TEST_KEY, APP, synthetic_embedded_serial_1())
+                .serial,
+            2
+        );
     }
 
     /// Holds each download until told to go on.
@@ -472,11 +539,27 @@ mod tests {
         };
         let slow = &slow;
         std::thread::scope(|scope| {
-            let refresh = scope.spawn(move || refresh_at(Some(path), slow, TEST_KEY, APP));
+            let refresh = scope.spawn(move || {
+                refresh_at_with_embedded(
+                    Some(path),
+                    slow,
+                    TEST_KEY,
+                    APP,
+                    synthetic_embedded_serial_1(),
+                )
+            });
             entered.recv_timeout(Duration::from_secs(10)).unwrap();
             let (read_tx, read_rx) = std::sync::mpsc::channel();
             scope.spawn(move || {
-                let _ = read_tx.send(current_locked(Some(path), TEST_KEY, APP).serial);
+                let _ = read_tx.send(
+                    current_locked_with_embedded(
+                        Some(path),
+                        TEST_KEY,
+                        APP,
+                        synthetic_embedded_serial_1(),
+                    )
+                    .serial,
+                );
             });
             let read = read_rx.recv_timeout(Duration::from_secs(2));
             go.send(()).unwrap();
@@ -492,23 +575,40 @@ mod tests {
     #[test]
     fn an_older_app_ignores_a_kept_copy_made_for_a_newer_one() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        refresh_with(&Fake::signed(), TEST_KEY, APP);
-        assert_eq!(current_catalog_with(TEST_KEY, "0.2.52").serial, 1);
-        assert_eq!(current_catalog_with(TEST_KEY, APP).serial, 2);
+        refresh_from_serial_1(&Fake::signed(), TEST_KEY, APP);
+        assert_eq!(current_from_serial_1(TEST_KEY, "0.2.52").serial, 1);
+        assert_eq!(current_from_serial_1(TEST_KEY, APP).serial, 2);
     }
 
     #[test]
     fn the_embedded_catalog_parses_with_nothing_skipped() {
         let catalog = parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).unwrap();
         assert!(catalog.skipped.is_empty(), "{:?}", catalog.skipped);
-        assert_eq!(catalog.serial, 1);
-        assert!(catalog.declarative_profiles.is_empty());
+        assert_eq!(catalog.serial, 2);
+        assert_eq!(catalog.published, "2026-12-22");
+        assert!(
+            !catalog.declarative_profiles.is_empty(),
+            "embedded catalog should include declarative machine profiles"
+        );
+        for profile in &catalog.declarative_profiles {
+            assert_eq!(
+                profile.evidence.level,
+                beambench_common::laser_catalog::ProfileEvidenceLevel::DocumentationBased,
+                "embedded profile {} must be documentation_based",
+                profile.id
+            );
+        }
     }
 
     #[test]
     fn catalog_declarative_profiles_returns_entries_from_current_catalog() {
         let _guard = crate::test_support::PersistTestGuard::new();
-        assert!(catalog_declarative_profiles().is_empty());
+        let profiles = catalog_declarative_profiles();
+        assert!(!profiles.is_empty());
+        assert!(profiles.iter().any(|p| p.controller_family == "grbl"));
+        assert!(profiles.iter().any(|p| p.controller_family == "ruida"));
+        assert!(profiles.iter().any(|p| p.controller_family == "jcz"));
+        assert!(profiles.iter().any(|p| p.controller_family == "bsl"));
     }
 
     #[test]
