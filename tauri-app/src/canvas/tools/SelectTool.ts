@@ -2,6 +2,7 @@ import type { CanvasTool, CanvasMouseEvent, ToolContext } from './types';
 import type { ToolOverlay } from '../CanvasRenderer';
 import type { HandleId } from '../../types/canvas';
 import type { Point2D, Transform2D, Bounds, ProjectObject } from '../../types/project';
+import { getSlantDirection, type SlantDirection } from '../drawSelection';
 import { hitTestPointAll, hitTestRect, hitTestRectContained, hitTestHandle, hitTestSelectionEdge, hitTestSnapPoint } from '../hitTest';
 import { DRAG_THRESHOLD_PX, SNAP_THRESHOLD_PX, ROTATION_SNAP_SHIFT_DEG, ROTATION_SNAP_CTRL_DEG } from '../constants';
 import { computePointSnap, computeSelectionPivot, computeSelectionSnap, computeVisualBoundsWorld, getCombinedBounds, getObjectSnapPoints, getRulerGuideAxis, applyAroundCenter, type SnapLine } from '../alignment';
@@ -27,7 +28,8 @@ type SelectState =
       sharedCenter: Point2D; selectionWidth: number; selectionHeight: number;
       origVisualSelBounds?: Bounds;
       localResizeObjectId?: string;
-      startAngle?: number };
+      startAngle?: number;
+      slant?: SlantDirection | null };
 
 /**
  * Smallest allowed resize scale factor. Prevents handle drags past the
@@ -100,7 +102,10 @@ export class SelectTool implements CanvasTool {
 
     // Check handles first (only if something is selected)
     ctx.closeSelectionPicker?.();
-    this.hoverFeedback = null;
+    if (this.hoverFeedback) {
+      this.hoverFeedback = null;
+      ctx.requestOverlayRender?.();
+    }
     const isolationRootId = ctx.selectionIsolationPath?.[ctx.selectionIsolationPath.length - 1] ?? null;
     const selectionIds = normalizeSelectableIds(ctx.selectedObjectIds, ctx.objects, isolationRootId);
     const transformIds = expandTransformObjectIds(selectionIds, ctx.objects, isolationRootId);
@@ -207,6 +212,9 @@ export class SelectTool implements CanvasTool {
           selectionHeight,
           origVisualSelBounds,
           localResizeObjectId,
+          slant: handleId === 'shear_s' || handleId === 'shear_e'
+            ? getSlantDirection(handleId, selectedObjects, ctx.vp, ctx.objects)
+            : undefined,
         };
       }
       return;
@@ -1223,26 +1231,17 @@ function getHandleCursor(handleId: HandleId): string {
 
 // --- Helpers ---
 
-/**
- * Slant amounts that keep the grabbed edge moving with the pointer. The handle
- * may sit on any side once the object is turned, so where it was grabbed
- * decides the axis and the direction.
- */
+/** Slant amounts that keep the grabbed edge moving the way the pointer does. */
 function shearFromDrag(
-  drag: { handleId: HandleId; startWorld: Point2D; sharedCenter: Point2D; selectionWidth: number; selectionHeight: number },
+  drag: { slant?: SlantDirection | null; startWorld: Point2D; selectionWidth: number; selectionHeight: number },
   current: Point2D,
 ): { shearX: number; shearY: number } {
-  const fromCenterX = drag.startWorld.x - drag.sharedCenter.x;
-  const fromCenterY = drag.startWorld.y - drag.sharedCenter.y;
-  // Near 45 degrees either axis fits, so each handle leans toward its own and
-  // the two never end up slanting the same way.
-  const lean = drag.handleId === 'shear_s' ? 0.8 : 1.25;
-  const horizontalEdge = Math.abs(fromCenterY) >= Math.abs(fromCenterX) * lean;
-  if (horizontalEdge && drag.selectionHeight > 0) {
-    return { shearX: Math.sign(fromCenterY) * (current.x - drag.startWorld.x) / drag.selectionHeight, shearY: 0 };
+  const { slant, startWorld, selectionWidth, selectionHeight } = drag;
+  if (slant?.sideways && selectionHeight > 0) {
+    return { shearX: slant.side * (current.x - startWorld.x) / selectionHeight, shearY: 0 };
   }
-  if (!horizontalEdge && drag.selectionWidth > 0) {
-    return { shearX: 0, shearY: Math.sign(fromCenterX) * (current.y - drag.startWorld.y) / drag.selectionWidth };
+  if (slant && !slant.sideways && selectionWidth > 0) {
+    return { shearX: 0, shearY: slant.side * (current.y - startWorld.y) / selectionWidth };
   }
   return { shearX: 0, shearY: 0 };
 }

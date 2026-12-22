@@ -260,6 +260,36 @@ describe('getSelectionHandles', () => {
 
     expect(at('rotate').screenY).toBeLessThan(at('center').screenY);
     expect(at('shear_s').screenY).toBeGreaterThan(at('center').screenY);
+    expect(at('shear_e').screenX).toBeGreaterThan(at('center').screenX);
+  });
+
+  it('keeps the knob and slant handles straight out from their edges on a slanted object', () => {
+    const handles = getSelectionHandles([makeObj({ transform: { ...identity, c: 1.5 } })], defaultVp);
+    const at = (id: string) => handles.find((h) => h.id === id)!;
+
+    expect(at('rotate').screenX).toBeCloseTo(at('n').screenX);
+    expect(at('rotate').screenY).toBeCloseTo(at('n').screenY - ROTATE_KNOB_OFFSET);
+    expect(at('rotate').angle).toBeCloseTo(-Math.PI / 2);
+    expect(at('shear_s').screenX).toBeCloseTo(at('s').screenX);
+    expect(at('shear_s').screenY).toBeCloseTo(at('s').screenY + SHEAR_HANDLE_OFFSET);
+  });
+
+  it('runs the knob stem down to the outline when there is no resize bar in between', () => {
+    const stemStart = (size_enabled: boolean) => {
+      const moves: number[][] = [];
+      const ctx = new Proxy({} as Record<string, unknown>, {
+        get: (target, key: string) => target[key] ?? ((...args: number[]) => {
+          if (key === 'moveTo') moves.push(args);
+        }),
+      }) as unknown as CanvasRenderingContext2D;
+      drawSelectionHighlight(ctx, [makeObj()], defaultVp, DARK_THEME, {
+        move_enabled: false, size_enabled, rotate_enabled: true, shear_enabled: false,
+      });
+      // The stem is the first line of the knob, the arrowhead the second.
+      return moves[moves.length - 2][1];
+    };
+    expect(stemStart(false)).toBeCloseTo(ROTATE_KNOB_OFFSET);
+    expect(stemStart(true)).toBeLessThan(ROTATE_KNOB_OFFSET);
   });
 
   it('shortens the side bars on a small selection so they clear the corner dots', () => {

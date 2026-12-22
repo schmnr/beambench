@@ -143,11 +143,15 @@ export function hitTestHandle(
       if (Math.hypot(dx, dy) <= ROTATE_KNOB_RADIUS + 2) return handle.id;
       continue;
     }
+    if (handle.length == null) {
+      if (Math.hypot(dx, dy) <= half) return handle.id;
+      continue;
+    }
     // Measure along the handle's own edge, so a bar is grabbable end to end.
-    const angle = handle.length == null ? 0 : handle.angle ?? 0;
+    const angle = handle.angle ?? 0;
     const along = dx * Math.cos(angle) + dy * Math.sin(angle);
     const across = dy * Math.cos(angle) - dx * Math.sin(angle);
-    if (Math.abs(along) <= Math.max(half, (handle.length ?? 0) / 2) && Math.abs(across) <= half) {
+    if (Math.abs(along) <= Math.max(half, handle.length / 2) && Math.abs(across) <= half) {
       return handle.id;
     }
   }

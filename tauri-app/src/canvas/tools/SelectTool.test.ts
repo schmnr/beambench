@@ -575,6 +575,18 @@ describe('SelectTool professional selection feedback', () => {
     expect(tool.getOverlay()).toEqual({ type: 'none' });
   });
 
+  it('takes the hover name away as soon as the mouse is pressed', () => {
+    const tool = new SelectTool();
+    const requestOverlayRender = vi.fn();
+    const ctx = makeToolContext({ objects: [makeVectorObject('hovered', bounds)], requestOverlayRender });
+    const event = makeMouseEvent({ screenX: 430, screenY: 330, worldX: 15, worldY: 15 });
+    tool.onMouseMove(event, ctx);
+    requestOverlayRender.mockClear();
+    tool.onMouseDown(event, ctx);
+    expect(tool.getOverlay()).toEqual({ type: 'none' });
+    expect(requestOverlayRender).toHaveBeenCalledOnce();
+  });
+
   it('reports live marquee candidates and modifier mode', () => {
     const tool = new SelectTool();
     const ctx = makeToolContext({ objects: [makeVectorObject('candidate', bounds)] });
@@ -1489,6 +1501,19 @@ describe('SelectTool slant and rotate handles', () => {
       name: 'the edge under the handle of an object on its side',
       transform: { ...identity, a: 0, b: 1, c: -1, d: 0 }, from: { x: -7.5, y: 25 }, to: { x: -7.5, y: 35 }, shear: [0, -0.2],
     },
+    {
+      name: 'the bottom edge of an already slanted object',
+      transform: { ...identity, c: 1.5 }, from: { x: 62.5, y: 57.5 }, to: { x: 52.5, y: 57.5 }, shear: [-0.2, 0],
+    },
+    {
+      // Slanted by 1.5, the object is 125 mm wide.
+      name: 'the right edge of an already slanted object',
+      transform: { ...identity, c: 1.5 }, from: { x: 54.16, y: 18.76 }, to: { x: 54.16, y: 28.76 }, shear: [0, 0.08],
+    },
+    {
+      name: 'the right side of an object flipped left to right',
+      transform: { ...identity, a: -1 }, from: { x: 57.5, y: 25 }, to: { x: 57.5, y: 35 }, shear: [0, 0.2],
+    },
   ])('slants $name along with the pointer', ({ transform, from, to, shear }) => {
     const ctx = dragHandle({ ...makeRasterImageObject('image', bounds), transform }, from, to);
 
@@ -1510,6 +1535,17 @@ describe('SelectTool slant and rotate handles', () => {
     const [, rightX, rightY] = vi.mocked(right.shearObjects).mock.calls[0];
     expect([bottomX > 0, bottomY]).toEqual([true, 0]);
     expect([rightX, rightY > 0]).toEqual([0, true]);
+  });
+
+  it('slants the same way wherever on the handle it was grabbed', () => {
+    const c = Math.SQRT1_2;
+    const object = { ...makeRasterImageObject('image', bounds), transform: { a: c, b: c, c: -c, d: c, tx: 0, ty: 0 } };
+    // Near the end of the bottom handle, on the side facing the object.
+    const from = { x: 25 - 33.9 * c, y: 25 + 27.1 * c };
+    const ctx = dragHandle(object, from, { x: from.x + 15, y: from.y + 15 });
+
+    const [, shearX, shearY] = vi.mocked(ctx.shearObjects).mock.calls[0];
+    expect([shearX > 0, shearY]).toEqual([true, 0]);
   });
 
   it('rotates from the knob above the selection', () => {

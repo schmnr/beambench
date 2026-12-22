@@ -3,6 +3,7 @@ import { hitTestPoint, hitTestRect, hitTestHandle, hitTestSelectionEdge, hitTest
 import type { ProjectObject, Transform2D, Bounds, TransformLocks } from '../types/project';
 import type { ViewportParams } from './ViewportTransform';
 import { makeProjectObject } from '../test-utils/projectFixtures';
+import { worldToScreen } from './ViewportTransform';
 import { ROTATE_KNOB_OFFSET, ROTATE_KNOB_RADIUS } from './constants';
 import * as alignment from './alignment';
 
@@ -271,6 +272,19 @@ describe('hitTestHandle', () => {
     expect(hitTestHandle({ x: 408, y: 200 }, [makeObj('a', bounds, 1)], defaultVp)).toBe('n');
     const turned = { ...makeObj('a', bounds, 1), transform: { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 } };
     expect(hitTestHandle({ x: 500, y: 308 }, [turned], defaultVp)).toBe('n');
+  });
+
+  it('grabs the end of a side bar, not the corner beside it, on a small turned object', () => {
+    const c = Math.SQRT1_2;
+    const small = {
+      ...makeObj('a', { min: { x: 194, y: 194 }, max: { x: 206, y: 206 } }, 1),
+      transform: { a: c, b: c, c: -c, d: c, tx: 0, ty: 0 },
+    };
+    // The bar on the 24 px edge starts 8 px from the corner.
+    const grab = (x: number, y: number) => hitTestHandle({ x, y }, [small], defaultVp);
+    const corner = worldToScreen({ x: 200, y: 200 - 12 * c }, defaultVp);
+    expect(grab(corner.x, corner.y)).toBe('nw');
+    expect(grab(corner.x + 5.7, corner.y + 5.7)).toBe('n');
   });
 
   it('returns the center move handle at the midpoint of a selected flat line', () => {

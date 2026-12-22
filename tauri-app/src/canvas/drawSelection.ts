@@ -46,13 +46,12 @@ export interface HandleInfo {
   id: HandleId;
   screenX: number;
   screenY: number;
-  /** Screen-space direction from the selection center to a rotation handle. */
   /**
    * Screen angle in radians: along the edge for the side and slant handles,
    * away from the selection for the rotate knob.
    */
   angle?: number;
-  /** Drawn length along the edge, for the side and slant handles. */
+  /** Drawn length: along the edge for the side and slant handles, the stem for the rotate knob. */
   length?: number;
 }
 
@@ -135,7 +134,7 @@ function drawHandle(ctx: CanvasRenderingContext2D, handle: HandleInfo, theme: Ca
 
   switch (handle.id) {
     case 'rotate':
-      drawRotateKnob(ctx, handle.angle ?? -Math.PI / 2, theme);
+      drawRotateKnob(ctx, handle.angle ?? -Math.PI / 2, handle.length ?? ROTATE_KNOB_OFFSET, theme);
       break;
     case 'center':
       // A white halo keeps the plus readable on dark artwork.
@@ -189,12 +188,11 @@ function strokePlus(ctx: CanvasRenderingContext2D, color: string, width: number)
 }
 
 /** A round knob on a short stem. The arrow's opening faces the artwork. */
-function drawRotateKnob(ctx: CanvasRenderingContext2D, outward: number, theme: CanvasTheme): void {
+function drawRotateKnob(ctx: CanvasRenderingContext2D, outward: number, stem: number, theme: CanvasTheme): void {
   const dx = Math.cos(outward);
   const dy = Math.sin(outward);
-  const stemStart = ROTATE_KNOB_OFFSET - SIDE_HANDLE_THICKNESS / 2;
   ctx.beginPath();
-  ctx.moveTo(-dx * stemStart, -dy * stemStart);
+  ctx.moveTo(-dx * stem, -dy * stem);
   ctx.lineTo(-dx * ROTATE_KNOB_RADIUS, -dy * ROTATE_KNOB_RADIUS);
   ctx.stroke();
 
@@ -297,7 +295,8 @@ export function getSelectionHandles(
   const sideLength = sideHandleLength(frame.nw, frame.sw);
 
   // Resize handles (8) — hidden when size_enabled === false
-  if (!singleGuideSelected && transformLocks?.size_enabled !== false) {
+  const showSizeHandles = !singleGuideSelected && transformLocks?.size_enabled !== false;
+  if (showSizeHandles) {
     handles.push(
       handleAt('nw', frame.nw),
       { ...handleAt('n', frame.n), angle: topAngle, length: topLength },
@@ -315,17 +314,16 @@ export function getSelectionHandles(
     handles.push(handleAt('center', frame.center));
   }
 
-  // The knob belongs to the object's own top edge and turns with it. A mirrored
-  // object may have that edge at the bottom, so it uses whichever edge is higher.
-  const mirrored = (frame.ne.x - frame.nw.x) * (frame.sw.y - frame.nw.y)
-    < (frame.ne.y - frame.nw.y) * (frame.sw.x - frame.nw.x);
-  const [top, bottom] = mirrored && frame.s.y < frame.n.y ? [frame.s, frame.n] : [frame.n, frame.s];
+  const { top, bottom, right } = outerHandleEdges(frame);
 
   // Rotate knob — hidden when rotate_enabled === false
   if (!singleGuideSelected && transformLocks?.rotate_enabled !== false) {
+    const outward = outwardAngle(topAngle, top, frame.center);
     handles.push({
-      ...offsetHandleFromCenter('rotate', top, frame.center, ROTATE_KNOB_OFFSET),
-      angle: Math.atan2(top.y - frame.center.y, top.x - frame.center.x),
+      ...handleOutsideEdge('rotate', top, outward, ROTATE_KNOB_OFFSET),
+      angle: outward,
+      // The top resize bar covers the end of the stem.
+      length: ROTATE_KNOB_OFFSET - (showSizeHandles ? SIDE_HANDLE_THICKNESS / 2 : 0),
     });
   }
 
@@ -333,12 +331,12 @@ export function getSelectionHandles(
   if (!singleGuideSelected && transformLocks?.shear_enabled !== false) {
     handles.push(
       {
-        ...offsetHandleFromCenter('shear_s', bottom, frame.center, SHEAR_HANDLE_OFFSET),
+        ...handleOutsideEdge('shear_s', bottom, outwardAngle(topAngle, bottom, frame.center), SHEAR_HANDLE_OFFSET),
         angle: topAngle,
         length: SHEAR_HALF_LENGTH * 2,
       },
       {
-        ...offsetHandleFromCenter('shear_e', frame.e, frame.center, SHEAR_HANDLE_OFFSET),
+        ...handleOutsideEdge('shear_e', right, outwardAngle(sideAngle, right, frame.center), SHEAR_HANDLE_OFFSET),
         angle: sideAngle,
         length: SHEAR_HALF_LENGTH * 2,
       },
@@ -346,6 +344,55 @@ export function getSelectionHandles(
   }
 
   return handles;
+}
+
+/**
+ * Middles of the edges that carry the rotate knob and the slant handles. They
+ * belong to the object and turn with it. A mirrored object may have its own top
+ * edge at the bottom, so its knob goes on whichever of the two is higher.
+ */
+function outerHandleEdges(frame: SelectionFrameScreen): { top: Point2D; bottom: Point2D; right: Point2D } {
+  const mirrored = (frame.ne.x - frame.nw.x) * (frame.sw.y - frame.nw.y)
+    < (frame.ne.y - frame.nw.y) * (frame.sw.x - frame.nw.x);
+  if (!mirrored) return { top: frame.n, bottom: frame.s, right: frame.e };
+  return frame.s.y < frame.n.y
+    ? { top: frame.s, bottom: frame.n, right: frame.e }
+    : { top: frame.n, bottom: frame.s, right: frame.w };
+}
+
+export interface SlantDirection {
+  /** The grabbed edge slides left and right. Otherwise it slides up and down. */
+  sideways: boolean;
+  /** 1 when that edge is below or to the right of the center, -1 when above or left. */
+  side: number;
+}
+
+/**
+ * How a slant handle moves its edge. Slants run along the page, so on a turned
+ * object each handle takes the direction its edge is closer to, and the two
+ * handles never take the same one.
+ */
+export function getSlantDirection(
+  handleId: 'shear_s' | 'shear_e',
+  objects: ProjectObject[],
+  vp: ViewportParams,
+  allObjects?: ProjectObject[],
+): SlantDirection | null {
+  const frame = getSelectionFrameScreen(objects, vp, allObjects);
+  if (!frame) return null;
+  const { bottom, right } = outerHandleEdges(frame);
+  const along = { x: frame.ne.x - frame.nw.x, y: frame.ne.y - frame.nw.y };
+  const down = { x: frame.sw.x - frame.nw.x, y: frame.sw.y - frame.nw.y };
+  const level = Math.abs(along.x * down.y);
+  const upright = Math.abs(along.y * down.x);
+  // Exactly between the two, rounding must not decide.
+  const bottomSlidesSideways = level >= upright * (1 - 1e-9);
+  const sideways = (handleId === 'shear_s') === bottomSlidesSideways;
+  const edge = handleId === 'shear_s' ? bottom : right;
+  return {
+    sideways,
+    side: Math.sign(sideways ? edge.y - frame.center.y : edge.x - frame.center.x),
+  };
 }
 
 /** Side bars shrink on a short edge so they stay clear of the corner dots. */
@@ -357,20 +404,18 @@ function handleAt(id: HandleId, point: Point2D): HandleInfo {
   return { id, screenX: point.x, screenY: point.y };
 }
 
-function offsetHandleFromCenter(
-  id: HandleId,
-  point: Point2D,
-  center: Point2D,
-  distance: number,
-): HandleInfo {
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-  const length = Math.hypot(dx, dy) || 1;
-  return {
-    id,
-    screenX: point.x + (dx / length) * distance,
-    screenY: point.y + (dy / length) * distance,
-  };
+/** Screen angle pointing straight out from an edge, away from the center. */
+function outwardAngle(edgeAngle: number, edgeMiddle: Point2D, center: Point2D): number {
+  const normal = edgeAngle + Math.PI / 2;
+  const away = (edgeMiddle.x - center.x) * Math.cos(normal) + (edgeMiddle.y - center.y) * Math.sin(normal);
+  return away < 0 ? edgeAngle - Math.PI / 2 : normal;
+}
+
+function handleOutsideEdge(id: HandleId, edgeMiddle: Point2D, outward: number, distance: number): HandleInfo {
+  return handleAt(id, {
+    x: edgeMiddle.x + Math.cos(outward) * distance,
+    y: edgeMiddle.y + Math.sin(outward) * distance,
+  });
 }
 
 function midpoint(a: Point2D, b: Point2D): Point2D {

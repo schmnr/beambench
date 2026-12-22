@@ -1856,7 +1856,7 @@ export class CanvasRenderer {
     }
 
     // Isolation shading is stable scene content. Keep it on the opaque base
-    // canvas so animated selection-overlay clears can never expose an
+    // canvas so overlay clears can never expose an
     // intermediate undimmed frame on Windows/WebView2.
     drawSelectionIsolationSpotlight(ctx, params.selectionIsolationObjectId, objects, vp);
   }
