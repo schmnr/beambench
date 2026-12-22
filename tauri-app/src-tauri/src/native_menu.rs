@@ -14,6 +14,7 @@ pub const NATIVE_MENU_EVENT: &str = "native-menu-command";
 
 pub mod command {
     pub const APP_ABOUT: &str = "app.about";
+    pub const APP_CHECK_FOR_UPDATES: &str = "app.check_for_updates";
     pub const APP_PREFERENCES: &str = "app.preferences";
     pub const APP_QUIT: &str = "app.quit";
 
@@ -276,6 +277,12 @@ const APP_MENU: &[NativeMenuEntry] = &[
     NativeMenuEntry::Command {
         id: command::APP_ABOUT,
         title: "About Beam Bench",
+        accelerator: None,
+        enabled: true,
+    },
+    NativeMenuEntry::Command {
+        id: command::APP_CHECK_FOR_UPDATES,
+        title: "Check for Updates...",
         accelerator: None,
         enabled: true,
     },
@@ -3326,6 +3333,19 @@ mod tests {
             offenders.is_empty(),
             "disabled items with accelerators: {offenders:?}"
         );
+    }
+
+    #[test]
+    fn app_menu_offers_an_update_check_right_after_about() {
+        let titles: Vec<_> = menu_spec()[0]
+            .entries
+            .iter()
+            .filter_map(|entry| match entry {
+                NativeMenuEntry::Command { title, .. } => Some(*title),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(titles[..2], ["About Beam Bench", "Check for Updates..."]);
     }
 
     #[test]

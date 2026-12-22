@@ -18,6 +18,7 @@ import { usePreviewStore } from '../stores/previewStore';
 import { useUiStore } from '../stores/uiStore';
 import { useUndoStore } from '../stores/undoStore';
 import { useAppStore } from '../stores/appStore';
+import { useUpdateStore } from '../stores/updateStore';
 import { makeAppSettings, makeMachineProfile, makeProject, makeProjectObject, makeTextObjectData } from '../test-utils/projectFixtures';
 import { clearCanvasViewportSize, setCanvasViewportSize } from '../canvas/canvasViewportRegistry';
 import { DEFAULT_TOOLBAR_VISIBILITY } from '../panels';
@@ -52,6 +53,12 @@ describe('app command bridge', () => {
     expect([...getAppCommandState().items].reverse().find((item) => item.id === APP_COMMANDS.TOOLS_PERSONALIZE_TEXT)?.enabled).toBe(kind === 'text');
     await executeAppCommand(APP_COMMANDS.TOOLS_PERSONALIZE_TEXT, { openPersonalizeText });
     expect(openPersonalizeText).toHaveBeenCalledTimes(kind === 'text' ? 1 : 0);
+  });
+
+  it('checks for updates from the Mac app menu', async () => {
+    const checkForUpdates = vi.spyOn(useUpdateStore.getState(), 'checkForUpdates').mockResolvedValue(null);
+    await executeAppCommand(APP_COMMANDS.APP_CHECK_FOR_UPDATES);
+    expect(checkForUpdates).toHaveBeenCalledExactlyOnceWith('manual');
   });
 
   it('activates core inspector panels without toggling their visibility', async () => {

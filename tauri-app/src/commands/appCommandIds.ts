@@ -1,5 +1,6 @@
 export const APP_COMMANDS = {
   APP_ABOUT: 'app.about',
+  APP_CHECK_FOR_UPDATES: 'app.check_for_updates',
   APP_PREFERENCES: 'app.preferences',
   APP_QUIT: 'app.quit',
 

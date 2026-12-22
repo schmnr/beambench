@@ -1388,6 +1388,7 @@ pub fn menu_command_covered(command: &str) -> bool {
 pub fn ignored_menu_command_patterns() -> Vec<&'static str> {
     vec![
         "app.about",
+        "app.check_for_updates",
         "app.quit",
         "file.recent.*",
         "file.recent.empty",

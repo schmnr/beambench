@@ -13,6 +13,7 @@ import { useUiStore, type ArtworkDisplayMode, type ToolType } from '../stores/ui
 import { useUndoStore } from '../stores/undoStore';
 import { guardUnsavedChanges } from '../stores/unsavedGuardStore';
 import { useMachineStore } from '../stores/machineStore';
+import { useUpdateStore } from '../stores/updateStore';
 import { reportedPosition } from '../utils/workspaceCoordinates';
 import { activeMachineIsGalvo, panelUnusedByMachine, supportsFocusTest } from '../utils/galvoUi';
 import { getPanelTypeId, getWorkspacePanelLayout } from '../panels';
@@ -539,6 +540,9 @@ export async function executeAppCommand(
     case APP_COMMANDS.APP_ABOUT:
     case APP_COMMANDS.HELP_ABOUT:
       dialogActions.openAbout?.();
+      return;
+    case APP_COMMANDS.APP_CHECK_FOR_UPDATES:
+      await useUpdateStore.getState().checkForUpdates('manual');
       return;
     case APP_COMMANDS.HELP_QUICK_HELP:
       await runCommand(() => appService.openExternalUrl(QUICK_HELP_DOCS_URL));
