@@ -40,7 +40,8 @@ fn capabilities_for_model(model: ControllerModel) -> DeviceCapabilities {
         | ControllerModel::Ezcad2
         | ControllerModel::Ezcad2Lite
         | ControllerModel::Bsl
-        | ControllerModel::JczLmc => DeviceCapabilities::default(),
+        | ControllerModel::JczLmc
+        | ControllerModel::AliencellWifi => DeviceCapabilities::default(),
     }
 }
 
@@ -71,7 +72,8 @@ fn compatibility_for_model(
         | ControllerModel::Ezcad2
         | ControllerModel::Ezcad2Lite
         | ControllerModel::Bsl
-        | ControllerModel::JczLmc => (
+        | ControllerModel::JczLmc
+        | ControllerModel::AliencellWifi => (
             Some(ControllerProductTier::Unavailable),
             Some(ControllerEvidenceState::Emulated),
         ),

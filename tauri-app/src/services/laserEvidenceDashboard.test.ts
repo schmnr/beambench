@@ -57,7 +57,7 @@ it('distinguishes a likely reply from one supported by unique evidence',()=>{
 import {compareControllers,formatHint,compressedSummary} from './laserEvidenceReview';
 it('checks all model labels, keeping USB hints separate from reply identity',()=>{
   const samples=compareControllers([{action:'idle',frames:[{direction:'in',hex:'4772626c20312e31',us:0}]}],{vendor:0x04b4,product:0x1004});
-  expect(samples).toHaveLength(19);
+  expect(samples).toHaveLength(20);
   expect(samples.filter(c=>c.recordings.length).map(c=>c.model)).toEqual(['grbl']);
   expect(samples.filter(c=>c.device).map(c=>c.model)).toEqual(['bsl']);
 });

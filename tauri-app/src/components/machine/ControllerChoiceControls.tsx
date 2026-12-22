@@ -28,6 +28,7 @@ type ControllerSelectionValue =
   | 'ruida'
   | 'lihuiyu'
   | 'jcz_galvo'
+  | 'aliencell_wifi'
   | 'generic_grbl_compatible';
 
 export function controllerSelectionValue(selection: ControllerSelection): ControllerSelectionValue {
@@ -46,6 +47,7 @@ export function controllerSelectionValue(selection: ControllerSelection): Contro
     if (selection.driver === 'ruida') return 'ruida';
     if (selection.driver === 'lihuiyu') return 'lihuiyu';
     if (selection.driver === 'jcz_galvo') return 'jcz_galvo';
+    if (selection.driver === 'aliencell_wifi') return 'aliencell_wifi';
     return 'grbl';
   }
   return 'auto_detect';
@@ -66,6 +68,7 @@ export function controllerSelectionFromValue(value: string): ControllerSelection
     case 'ruida':
     case 'lihuiyu':
     case 'jcz_galvo':
+    case 'aliencell_wifi':
       return { mode: 'known_driver', driver: value };
     case 'generic_grbl_compatible':
       return { mode: 'generic_grbl_compatible' };
@@ -145,6 +148,7 @@ export function ControllerChoiceControls({
     { value: 'xtool_m1', label: t('controller_choice.option_xtool_m1') },
     { value: 'xtool_v2', label: t('controller_choice.option_xtool_v2') },
     { value: 'ruida', label: t('controller_choice.option_ruida') },
+    { value: 'aliencell_wifi', label: t('controller_choice.option_aliencell_wifi') },
   ];
   const usbOptions = [
     { value: 'lihuiyu', label: t('controller_choice.option_lihuiyu') },
@@ -172,6 +176,7 @@ export function ControllerChoiceControls({
             'xtool_d1',
             'xtool_v2',
             'ruida',
+            'aliencell_wifi',
           ]
         : transportKind === 'usb_packet'
           ? ['lihuiyu', 'jcz_galvo']

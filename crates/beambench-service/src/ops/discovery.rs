@@ -265,6 +265,7 @@ fn firmware_type_for_model(model: ControllerModel) -> String {
         ControllerModel::Ezcad2Lite => "ezcad2_lite",
         ControllerModel::Bsl => "bsl",
         ControllerModel::JczLmc => "jcz_lmc",
+        ControllerModel::AliencellWifi => "aliencell_wifi",
     }
     .to_string()
 }
@@ -297,6 +298,7 @@ fn controller_selection_for_model(model: ControllerModel) -> ControllerSelection
         ControllerModel::Smoothieware => ControllerDriverId::Smoothieware,
         ControllerModel::Ruida => ControllerDriverId::Ruida,
         ControllerModel::LihuiyuM2Nano => ControllerDriverId::Lihuiyu,
+        ControllerModel::AliencellWifi => ControllerDriverId::AliencellWifi,
         ControllerModel::Unknown
         | ControllerModel::Trocen
         | ControllerModel::Topwisdom

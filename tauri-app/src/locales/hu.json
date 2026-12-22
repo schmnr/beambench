@@ -113,7 +113,8 @@
     "galvo_correction_file": "Lencsekorrekciós fájl (nem kötelező)",
     "galvo_correction_none": "Nincs kiválasztva. A jelölés a mező szélei felé torzulhat.",
     "galvo_correction_choose": "Fájl kiválasztása",
-    "galvo_correction_clear": "Eltávolítás"
+    "galvo_correction_clear": "Eltávolítás",
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
   },
   "galvo_first_use": {
     "title": "Mielőtt csatlakoztatja ezt a galvo kártyát",
@@ -1408,7 +1409,8 @@
       "galvo_rotary_front_to_back": "Munkadarab elölről hátra fekszik (szeletelés X mentén)",
       "galvo_rotary_test_turn": "Tesztforgatás (1 fordulat)",
       "galvo_rotary_test_reverse": "Tesztforgatás visszafelé (1 fordulat)",
-      "xtool_v2_pair": "xTool V2 párosítása"
+      "xtool_v2_pair": "xTool V2 párosítása",
+      "aliencell_wifi_safety_notice": "Aliencell Wi-Fi (Experimental): a feladatok a gép fizikai indítógombjára várnak. A szoftveres leállítás, szüneteltetés és kézi mozgatás Wi-Fi-n keresztül nem támogatott — mindig közvetlenül a lézer gombjával vagy főkapcsolójával állítsa le vagy szüneteltesse a munkát."
     },
     "machine_profile": {
       "title": "Gépprofilok",
@@ -4832,7 +4834,9 @@
     "bsl_unexpected_reply": "A BSL galvo vezérlőkártya válaszolt, de nem a Beam Bench által várt állapotválasszal. Ez a lézer valószínűleg másik BSL-protokollváltozatot használ. Küldje el a kézfogási adatokat, vagy rögzítse a gyártó szoftverét Windows alatt, hogy támogatást adhassunk hozzá.",
     "bsl_setup_send_timeout": "A Beam Bench nem tudta időben elküldeni a beállításkérést a BSL galvo kártyának. Zárja be a többi lézerszoftvert, ellenőrizze az USB-kábelt, és próbálja újra.",
     "bsl_setup_receive_timeout": "A BSL galvo kártya elfogadta a kérést, de nem küldte vissza időben a beállításait. Ez a lézer valószínűleg másik BSL-protokollváltozatot használ. Küldje el a lézer adatait, vagy rögzítse a gyártó szoftverét Windows alatt.",
-    "xtool_v2_pairing_required": "Nyomja meg a fizikai gombot az xTool V2 gépen a Beam Bench programmal való párosításhoz."
+    "xtool_v2_pairing_required": "Nyomja meg a fizikai gombot az xTool V2 gépen a Beam Bench programmal való párosításhoz.",
+    "aliencell_physical_stop_required": "Az Aliencell Wi-Fi nem támogatja a szoftveres leállítást futó feladat közben. Állítsa le a lézert közvetlenül a fizikai gombjával vagy a főkapcsolóval.",
+    "aliencell_wifi_unsupported": "Az Aliencell Wi-Fi nem támogatja a szoftveres szüneteltetést, folytatást és kézi mozgatást. Használja helyette a lézer fizikai gombját."
   },
   "import": {
     "drop_to_import": "Húzd ide a fájlokat az importáláshoz",

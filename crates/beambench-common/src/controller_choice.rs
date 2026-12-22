@@ -37,6 +37,8 @@ pub enum ControllerDriverId {
     Lihuiyu,
     /// JCZ LMC galvo board over direct USB.
     JczGalvo,
+    /// Aliencell X1 / X1 Lite / E1 Wi-Fi controller (ZMTP 3.1 + HTTP, default TCP port 6688).
+    AliencellWifi,
     #[default]
     #[serde(other)]
     Unknown,
@@ -492,6 +494,13 @@ mod tests {
             })
             .unwrap(),
             serde_json::json!({ "mode": "known_driver", "driver": "lihuiyu" })
+        );
+        assert_eq!(
+            serde_json::to_value(ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::AliencellWifi,
+            })
+            .unwrap(),
+            serde_json::json!({ "mode": "known_driver", "driver": "aliencell_wifi" })
         );
         assert_eq!(
             serde_json::to_value(ControllerSelection::GenericGrblCompatible).unwrap(),

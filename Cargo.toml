@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "vendor/u-nesting-d2",
     "crates/beambench-buildinfo",
+    "crates/beambench-aliencell",
     "crates/beambench-common",
     "crates/beambench-camera",
     "crates/beambench-core",

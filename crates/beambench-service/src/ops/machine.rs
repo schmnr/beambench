@@ -63,6 +63,10 @@ use beambench_xtool::{M1CompileConfig, M1CompiledJob, compile_m1_job};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::aliencell_runtime::{
+    ALIENCELL_PHYSICAL_STOP_REQUIRED_TAG, AliencellCompiledFrame, AliencellCompiledJob,
+    AliencellRuntimeJob, AliencellRuntimeSession, compile_aliencell_frame, compile_aliencell_job,
+};
 use crate::context::{LaserFireState, ServiceContext};
 use crate::error::{ServiceError, ServiceResult};
 use crate::events;
@@ -145,7 +149,8 @@ fn protocol_for_selection(selection: &ControllerSelection) -> Option<SerialContr
                 | ControllerDriverId::JczGalvo
                 | ControllerDriverId::XToolD1
                 | ControllerDriverId::XToolM1
-                | ControllerDriverId::XToolV2,
+                | ControllerDriverId::XToolV2
+                | ControllerDriverId::AliencellWifi,
         } => None,
         ControllerSelection::KnownDriver { .. } | ControllerSelection::GenericGrblCompatible => {
             Some(SerialControllerProtocol::Grbl)
@@ -2909,6 +2914,57 @@ fn finish_xtool_v2_network_connection(
     })
 }
 
+fn finish_aliencell_wifi_network_connection(
+    ctx: &ServiceContext,
+    host: String,
+    port: u16,
+) -> ServiceResult<ControllerConnectionResult> {
+    let endpoint = ControllerConnectionEndpoint::Tcp {
+        host: host.clone(),
+        port,
+    };
+    let device_identity = network_device_identity(&host, port);
+    ctx.push_connection_event(
+        "identity_probe",
+        Some(endpoint.display_name()),
+        None,
+        Some("Connecting to Aliencell Wi-Fi controller (ZMTP 3.1)".to_string()),
+        None,
+    );
+    let session = AliencellRuntimeSession::connect(&host, port).map_err(|error| {
+        ServiceError::machine(format!("Aliencell Wi-Fi connection failed: {error}"))
+    })?;
+    let detected_identity = session.detected_identity();
+    let choice = ResolvedControllerChoice {
+        selection: ExplicitControllerSelection::KnownDriver {
+            driver: ControllerDriverId::AliencellWifi,
+        },
+        driver: ControllerDriverId::AliencellWifi,
+        source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
+        detected_identity: Some(detected_identity),
+        requires_experimental_mode: true,
+        mismatch: false,
+        override_scope: None,
+        requires_experimental_compatibility_handshake: false,
+    };
+    let state = register_machine_session(
+        ctx,
+        MachineSessionHandle::AliencellWifi(Box::new(session)),
+        json!({
+            "target": endpoint,
+            "device": device_identity,
+            "selection": choice.selection,
+        }),
+        None,
+        Some(&choice),
+    )?;
+    Ok(ControllerConnectionResult::Connected {
+        session_state: state,
+        endpoint,
+        choice,
+    })
+}
+
 /// Pair with an xTool V2 controller using its physical button press, persist
 /// the returned credentials on the active profile (local-only, never exported),
 /// and register the live connected session.
@@ -3496,6 +3552,7 @@ fn register_machine_session(
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::XToolV2(_)
+        | MachineSessionHandle::AliencellWifi(_)
         | MachineSessionHandle::Dsp(_)
         | MachineSessionHandle::Galvo(_)
         | MachineSessionHandle::Bsl(_) => None,
@@ -3736,6 +3793,9 @@ fn validate_resolved_controller_adapter(
                 "The resolved xTool driver requires its dedicated native network session",
             ))
         }
+        ControllerDriverId::AliencellWifi => Err(ServiceError::invalid_state(
+            "The resolved Aliencell Wi-Fi driver requires its dedicated ZMTP network session",
+        )),
         ControllerDriverId::Unknown => Err(ServiceError::invalid_state(
             "The resolved controller driver is not available in this build",
         )),
@@ -4439,7 +4499,8 @@ pub fn begin_network_controller_connection(
                 | ControllerDriverId::Ruida
                 | ControllerDriverId::XToolD1
                 | ControllerDriverId::XToolM1
-                | ControllerDriverId::XToolV2,
+                | ControllerDriverId::XToolV2
+                | ControllerDriverId::AliencellWifi,
         } => {}
         ControllerSelection::KnownDriver {
             driver: ControllerDriverId::Lihuiyu,
@@ -4524,6 +4585,13 @@ pub fn begin_network_controller_connection(
         }
     ) {
         finish_xtool_v2_network_connection(ctx, host, input.port)
+    } else if matches!(
+        input.selection,
+        ControllerSelection::KnownDriver {
+            driver: ControllerDriverId::AliencellWifi
+        }
+    ) {
+        finish_aliencell_wifi_network_connection(ctx, host, input.port)
     } else if matches!(
         input.selection,
         ControllerSelection::KnownDriver {
@@ -5495,7 +5563,8 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
-        | MachineSessionHandle::XToolV2(_) => {
+        | MachineSessionHandle::XToolV2(_)
+        | MachineSessionHandle::AliencellWifi(_) => {
             return Err(invalid_capability("Home", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(session) => {
@@ -5560,7 +5629,8 @@ pub fn unlock(ctx: &ServiceContext) -> ServiceResult<()> {
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
-        | MachineSessionHandle::XToolV2(_) => {
+        | MachineSessionHandle::XToolV2(_)
+        | MachineSessionHandle::AliencellWifi(_) => {
             return Err(invalid_capability("Unlock", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(_) => {
@@ -5932,6 +6002,11 @@ fn dispatch_locked_jog(
             validate_optional_z(profile, input.z_mm, "Jog")?;
             return Err(invalid_capability("Jog", ControllerFamily::Gcode));
         }
+        MachineSessionHandle::AliencellWifi(session) => {
+            session
+                .jog(input.x_mm, input.y_mm, input.feed_rate)
+                .map_err(ServiceError::invalid_state)?;
+        }
         MachineSessionHandle::Ruida(session) => {
             if input.continuous {
                 return Err(ServiceError::invalid_state(
@@ -6054,7 +6129,8 @@ pub fn jog_cancel(ctx: &ServiceContext) -> ServiceResult<()> {
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
-        | MachineSessionHandle::XToolV2(_) => {
+        | MachineSessionHandle::XToolV2(_)
+        | MachineSessionHandle::AliencellWifi(_) => {
             return Err(invalid_capability("Jog cancel", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(_) => {
@@ -6798,6 +6874,7 @@ enum JobSessionInputs {
     XToolM1,
     XToolD1,
     XToolV2(beambench_xtool::XToolV2Model),
+    AliencellWifi,
     Dsp,
     Galvo,
 }
@@ -6814,6 +6891,7 @@ enum BuiltJob {
     XToolM1(M1CompiledJob),
     XToolD1(D1CompiledJob),
     XToolV2(Box<beambench_xtool::XToolV2CompiledJob>, bool),
+    AliencellWifi(AliencellCompiledJob),
     Dsp,
     Galvo,
 }
@@ -7047,6 +7125,7 @@ fn launch_preflighted_job(
             MachineSessionHandle::XToolM1(_) => JobSessionInputs::XToolM1,
             MachineSessionHandle::XToolD1(_) => JobSessionInputs::XToolD1,
             MachineSessionHandle::XToolV2(session) => JobSessionInputs::XToolV2(session.model()),
+            MachineSessionHandle::AliencellWifi(_) => JobSessionInputs::AliencellWifi,
             MachineSessionHandle::Dsp(_) => JobSessionInputs::Dsp,
             MachineSessionHandle::Bsl(_) => {
                 JobSessionInputs::Bsl(Box::new(bsl_job.ok_or_else(|| {
@@ -7163,6 +7242,9 @@ fn launch_preflighted_job(
             .map_err(ServiceError::machine)?;
             BuiltJob::XToolV2(Box::new(compiled), is_engraving)
         }
+        JobSessionInputs::AliencellWifi => BuiltJob::AliencellWifi(
+            compile_aliencell_job(&output_plan, &gcode_config).map_err(ServiceError::machine)?,
+        ),
         JobSessionInputs::Dsp => BuiltJob::Dsp,
         JobSessionInputs::Galvo => BuiltJob::Galvo,
     };
@@ -7271,6 +7353,13 @@ fn launch_preflighted_job(
             )
             .map(ActiveJobHandle::XToolV2)
             .map_err(|error| ServiceError::machine(format!("xTool V2 job upload failed: {error}")))
+        }
+        (MachineSessionHandle::AliencellWifi(session), BuiltJob::AliencellWifi(compiled)) => {
+            AliencellRuntimeJob::start_job(&compiled, session, Some(plan.estimated_duration_secs))
+                .map(ActiveJobHandle::AliencellWifi)
+                .map_err(|error| {
+                    ServiceError::machine(format!("Aliencell Wi-Fi job upload failed: {error}"))
+                })
         }
         (MachineSessionHandle::Dsp(session), BuiltJob::Dsp) => {
             Ok(ActiveJobHandle::Dsp(session.start_job(&output_plan)))
@@ -7999,7 +8088,8 @@ fn job_tick_interval(ctx: &ServiceContext) -> Duration {
             Some(
                 ActiveJobHandle::XToolD1(_)
                     | ActiveJobHandle::XToolM1(_)
-                    | ActiveJobHandle::XToolV2(_),
+                    | ActiveJobHandle::XToolV2(_)
+                    | ActiveJobHandle::AliencellWifi(_),
             )
         )
     });
@@ -8491,6 +8581,7 @@ pub(crate) enum PreparedFrame {
     Jcz(Box<JczBuiltJob>),
     XToolD1(D1CompiledJob),
     XToolV2(XToolV2CompiledFrame),
+    AliencellWifi(AliencellCompiledFrame),
     Dsp,
     Galvo,
 }
@@ -8558,6 +8649,16 @@ impl PreparedFrame {
                     .map_err(|error| FrameStartError {
                         error: ServiceError::machine(format!(
                             "xTool V2 frame upload failed: {error}"
+                        )),
+                        sent: true,
+                    })
+            }
+            (Self::AliencellWifi(compiled), MachineSessionHandle::AliencellWifi(session)) => {
+                AliencellRuntimeJob::start_frame(compiled, session)
+                    .map(ActiveJobHandle::AliencellWifi)
+                    .map_err(|error| FrameStartError {
+                        error: ServiceError::machine(format!(
+                            "Aliencell Wi-Fi frame upload failed: {error}"
                         )),
                         sent: true,
                     })
@@ -9111,6 +9212,7 @@ fn start_frame_with_policy(
                     | MachineSessionHandle::Jcz(_)
                     | MachineSessionHandle::XToolD1(_)
                     | MachineSessionHandle::XToolV2(_)
+                    | MachineSessionHandle::AliencellWifi(_)
             )
         )
     };
@@ -9242,6 +9344,10 @@ fn start_frame_with_policy(
                 .map_err(ServiceError::machine)?,
             )
         }
+        MachineSessionHandle::AliencellWifi(_) => PreparedFrame::AliencellWifi(
+            compile_aliencell_frame(&output_plan, &profile, frame_feed_rate)
+                .map_err(ServiceError::machine)?,
+        ),
         MachineSessionHandle::Dsp(_) => PreparedFrame::Dsp,
         MachineSessionHandle::Bsl(_) => {
             return Err(invalid_capability("Frame", ControllerFamily::Galvo));
@@ -9571,7 +9677,8 @@ pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResu
         | MachineSessionHandle::Smoothieware(_)
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
-        | MachineSessionHandle::XToolV2(_) => {
+        | MachineSessionHandle::XToolV2(_)
+        | MachineSessionHandle::AliencellWifi(_) => {
             return Err(invalid_capability("Go", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(_) => {
@@ -10322,6 +10429,7 @@ fn stop_session_output(session: &mut MachineSessionHandle) -> Result<(), String>
         MachineSessionHandle::XToolV2(session) => session
             .emergency_stop()
             .map_err(|error| format!("Emergency stop failed: {error}")),
+        MachineSessionHandle::AliencellWifi(session) => session.emergency_stop(),
         MachineSessionHandle::Dsp(session) => {
             session.machine_status.run_state = MachineRunState::Idle;
             Ok(())
@@ -10471,7 +10579,9 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
         _ => stop_session_output(session),
     };
     let stop_result = stop_result.map_err(|error| {
-        if error.contains("[emergency_stop_unconfirmed]") {
+        if error.contains("[emergency_stop_unconfirmed]")
+            || error.contains(ALIENCELL_PHYSICAL_STOP_REQUIRED_TAG)
+        {
             error
         } else {
             format!(
@@ -10567,7 +10677,8 @@ pub fn set_work_origin(ctx: &ServiceContext) -> ServiceResult<(f64, f64)> {
                 | MachineSessionHandle::Smoothieware(_)
                 | MachineSessionHandle::XToolD1(_)
                 | MachineSessionHandle::XToolM1(_)
-                | MachineSessionHandle::XToolV2(_) => {
+                | MachineSessionHandle::XToolV2(_)
+                | MachineSessionHandle::AliencellWifi(_) => {
                     return Err(invalid_capability(
                         "Set work origin",
                         ControllerFamily::Gcode,
@@ -10625,7 +10736,8 @@ pub fn reset_work_origin(ctx: &ServiceContext) -> ServiceResult<()> {
                 | MachineSessionHandle::Smoothieware(_)
                 | MachineSessionHandle::XToolD1(_)
                 | MachineSessionHandle::XToolM1(_)
-                | MachineSessionHandle::XToolV2(_) => {
+                | MachineSessionHandle::XToolV2(_)
+                | MachineSessionHandle::AliencellWifi(_) => {
                     return Err(invalid_capability(
                         "Reset work origin",
                         ControllerFamily::Gcode,
@@ -10743,6 +10855,7 @@ fn send_air_assist_lines(ctx: &ServiceContext, gcode: &str) -> ServiceResult<()>
         | MachineSessionHandle::XToolD1(_)
         | MachineSessionHandle::XToolM1(_)
         | MachineSessionHandle::XToolV2(_)
+        | MachineSessionHandle::AliencellWifi(_)
         | MachineSessionHandle::Dsp(_)
         | MachineSessionHandle::Bsl(_)
         | MachineSessionHandle::Galvo(_) => Err(ServiceError::invalid_state(

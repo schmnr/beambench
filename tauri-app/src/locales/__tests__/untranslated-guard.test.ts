@@ -136,6 +136,7 @@ const ALLOWED_EVERYWHERE: Record<string, string> = {
   'controller_choice.option_ruida': 'controller',
   'controller_choice.option_lihuiyu': 'controller',
   'controller_choice.option_jcz_galvo': 'controller',
+  'controller_choice.option_aliencell_wifi': 'controller',
   'dialog.barcode.type_code128': 'symbology',
   'dialog.barcode.type_code39': 'symbology',
   'dialog.barcode.type_code93': 'symbology',

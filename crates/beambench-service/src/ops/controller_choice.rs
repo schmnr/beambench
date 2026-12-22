@@ -251,6 +251,9 @@ fn driver_for_identity(identity: &PositiveControllerIdentity) -> Option<Controll
             Some(ControllerDriverId::Lihuiyu)
         }
         (ControllerFamily::Galvo, ControllerModel::JczLmc) => Some(ControllerDriverId::JczGalvo),
+        (ControllerFamily::Gcode, ControllerModel::AliencellWifi) => {
+            Some(ControllerDriverId::AliencellWifi)
+        }
         _ => None,
     }
 }
@@ -280,7 +283,9 @@ fn driver_is_available(driver: ControllerDriverId) -> bool {
         ControllerDriverId::Ruida => {
             RuidaEthernetAdapter::new().descriptor().transport_kind == TransportKind::Udp
         }
-        ControllerDriverId::Lihuiyu | ControllerDriverId::JczGalvo => true,
+        ControllerDriverId::Lihuiyu
+        | ControllerDriverId::JczGalvo
+        | ControllerDriverId::AliencellWifi => true,
         ControllerDriverId::Unknown => false,
     }
 }
@@ -300,6 +305,7 @@ fn driver_runs_experimentally(driver: ControllerDriverId) -> bool {
             | ControllerDriverId::XToolD1
             | ControllerDriverId::XToolM1
             | ControllerDriverId::XToolV2
+            | ControllerDriverId::AliencellWifi
     )
 }
 
@@ -328,7 +334,10 @@ fn driver_supports_transport(driver: ControllerDriverId, transport: TransportKin
         }
         (ControllerDriverId::LaserPecker, TransportKind::Tcp) => true,
         (
-            ControllerDriverId::XToolD1 | ControllerDriverId::XToolM1 | ControllerDriverId::XToolV2,
+            ControllerDriverId::XToolD1
+            | ControllerDriverId::XToolM1
+            | ControllerDriverId::XToolV2
+            | ControllerDriverId::AliencellWifi,
             TransportKind::Tcp,
         ) => true,
         (ControllerDriverId::XToolD1, TransportKind::Serial) => true,

@@ -3156,4 +3156,28 @@ describe('DeviceSettingsDialog', () => {
       useOnboardingStore.getState().reset();
     }
   });
+
+  it('shows the Aliencell Wi-Fi physical-button safety notice and defaults port to 6688', async () => {
+    const profile = makeProfile({
+      id: 'prof-aliencell',
+      name: 'Aliencell X1 (Wi-Fi)',
+      firmware_type: 'aliencell_wifi',
+      preset_id: 'aliencell_x1_wifi',
+      bed_width_mm: 610,
+      bed_height_mm: 465,
+    });
+    useMachineStore.setState({
+      profiles: [profile],
+      activeProfileId: profile.id,
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+
+    render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="connection" />);
+
+    const notice = await screen.findByTestId('aliencell-wifi-safety-notice');
+    expect(notice.textContent).toContain('physical start button');
+    expect(notice.textContent).toContain('Software Stop, Pause, and Jog are not supported over Wi-Fi');
+    expect((screen.getByTestId('device-settings-network-port') as HTMLInputElement).value).toBe('6688');
+  });
 });

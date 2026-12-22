@@ -113,7 +113,8 @@
     "galvo_correction_file": "Mercek düzeltme dosyası (isteğe bağlı)",
     "galvo_correction_none": "Seçilmedi. Markalama alanın kenarlarına doğru bozulabilir.",
     "galvo_correction_choose": "Dosya seç",
-    "galvo_correction_clear": "Kaldır"
+    "galvo_correction_clear": "Kaldır",
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
   },
   "galvo_first_use": {
     "title": "Bu galvo kartını bağlamadan önce",
@@ -1408,7 +1409,8 @@
       "galvo_rotary_front_to_back": "Nesne önden arkaya uzanır (X boyunca böl)",
       "galvo_rotary_test_turn": "Test dönüşü (1 tur)",
       "galvo_rotary_test_reverse": "Ters test dönüşü (1 tur)",
-      "xtool_v2_pair": "xTool V2 eşleştir"
+      "xtool_v2_pair": "xTool V2 eşleştir",
+      "aliencell_wifi_safety_notice": "Aliencell Wi-Fi (Experimental): işler makinenin fiziksel başlatma düğmesini bekler. Wi-Fi üzerinden yazılımla durdurma, duraklatma ve manuel hareket desteklenmez — her zaman doğrudan lazerin üzerindeki düğmeden veya güç anahtarından durdurun ya da duraklatın."
     },
     "machine_profile": {
       "title": "Makine Profilleri",
@@ -4832,7 +4834,9 @@
     "bsl_unexpected_reply": "BSL galvo kartı yanıt verdi ancak Beam Bench'in beklediği durum yanıtı değil. Bu lazer muhtemelen farklı bir BSL protokol çeşidi kullanıyor. Destek eklenebilmesi için el sıkışma ayrıntılarını gönderin veya üretici yazılımını Windows üzerinde kaydedin.",
     "bsl_setup_send_timeout": "Beam Bench, ayar isteğini BSL galvo kartına zamanında gönderemedi. Diğer lazer yazılımlarını kapatın, USB kablosunu kontrol edin ve tekrar deneyin.",
     "bsl_setup_receive_timeout": "BSL galvo kartı isteği kabul etti ancak ayarlarını zamanında geri göndermedi. Bu lazer farklı bir BSL protokol çeşidi kullanıyor olabilir. Lazer ayrıntılarını gönderin veya üretici yazılımını Windows üzerinde kaydedin.",
-    "xtool_v2_pairing_required": "Beam Bench ile eşleştirmek için xTool V2 makinenizdeki fiziksel düğmeye basın."
+    "xtool_v2_pairing_required": "Beam Bench ile eşleştirmek için xTool V2 makinenizdeki fiziksel düğmeye basın.",
+    "aliencell_physical_stop_required": "Aliencell Wi-Fi, bir iş çalışırken yazılımla durdurmayı desteklemez. Lazeri doğrudan fiziksel düğmesinden veya güç anahtarından durdurun.",
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi yazılımla duraklatma, devam ettirme veya manuel hareketi desteklemez. Bunun yerine lazer üzerindeki fiziksel düğmeyi kullanın."
   },
   "import": {
     "drop_to_import": "İçe aktarmak için dosyaları bırakın",

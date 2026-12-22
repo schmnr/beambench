@@ -223,6 +223,7 @@ function LocalLaserPanel() {
   const bslSession = useMachineStore((s) => s.runtimeControllerModel === 'bsl');
   const jczSession = useMachineStore(isJczSession);
   const xtoolV2Session = useMachineStore((s) => s.runtimeControllerModel === 'xtool_v2');
+  const aliencellWifiSession = useMachineStore((s) => s.runtimeControllerModel === 'aliencell_wifi');
   const xtoolV2Measure = useMachineStore((s) => s.xtoolV2Measure);
   const captureXToolV2Camera = useMachineStore((s) => s.captureXToolV2Camera);
   // A galvo frame is traced by the pointer with the source closed, always.
@@ -230,6 +231,7 @@ function LocalLaserPanel() {
     s.controllerSelection.mode === 'known_driver' &&
     (s.controllerSelection.driver === 'xtool_d1' ||
       s.controllerSelection.driver === 'xtool_v2' ||
+      s.controllerSelection.driver === 'aliencell_wifi' ||
       s.controllerSelection.driver === 'jcz_galvo'),
   );
   const profiles = useMachineStore((s) => s.profiles) ?? [];
@@ -807,6 +809,15 @@ function LocalLaserPanel() {
           </div>
         )}
         </GalvoCard>
+
+        {aliencellWifiSession && isConnected && (
+          <MachineStateBanner
+            tone="paused"
+            testId="aliencell-wifi-panel-safety-notice"
+            icon={<TriangleAlert size={16} />}
+            title={t('dialog.device_settings.aliencell_wifi_safety_notice')}
+          />
+        )}
 
         {/* xTool V2 distance measurement and built-in camera snapshot actions. */}
         {xtoolV2Session && isConnected && (

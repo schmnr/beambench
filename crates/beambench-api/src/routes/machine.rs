@@ -336,6 +336,9 @@ async fn connect_controller_network(
         ControllerSelection::KnownDriver {
             driver: ControllerDriverId::XToolV2,
         } => 28900,
+        ControllerSelection::KnownDriver {
+            driver: ControllerDriverId::AliencellWifi,
+        } => 6688,
         _ => 23,
     });
     let connection_ctx = ctx.clone();

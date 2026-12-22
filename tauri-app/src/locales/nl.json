@@ -113,7 +113,8 @@
     "galvo_correction_file": "Lenscorrectiebestand (optioneel)",
     "galvo_correction_none": "Geen gekozen. Markeringen kunnen naar de randen van het veld vervormd zijn.",
     "galvo_correction_choose": "Bestand kiezen",
-    "galvo_correction_clear": "Verwijderen"
+    "galvo_correction_clear": "Verwijderen",
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
   },
   "galvo_first_use": {
     "title": "Voordat u deze galvokaart verbindt",
@@ -1408,7 +1409,8 @@
       "galvo_rotary_front_to_back": "Object ligt van voor naar achter (langs X verdelen)",
       "galvo_rotary_test_turn": "Testdraai (1 omwenteling)",
       "galvo_rotary_test_reverse": "Testdraai achteruit (1 omwenteling)",
-      "xtool_v2_pair": "xTool V2 koppelen"
+      "xtool_v2_pair": "xTool V2 koppelen",
+      "aliencell_wifi_safety_notice": "Aliencell Wi-Fi (Experimental): opdrachten wachten op de fysieke startknop van de machine. Softwarematig stoppen, pauzeren en verplaatsen worden niet ondersteund via Wi-Fi — stop of pauzeer altijd rechtstreeks met de knop of netschakelaar op de laser."
     },
     "machine_profile": {
       "title": "Machineprofielen",
@@ -4832,7 +4834,9 @@
     "bsl_unexpected_reply": "De BSL-galvokaart heeft geantwoord, maar niet met het statusantwoord dat Beam Bench verwacht. Deze laser gebruikt waarschijnlijk een andere BSL-protocolvariant. Stuur handshakedetails of neem de fabrikantsoftware op onder Windows zodat ondersteuning kan worden toegevoegd.",
     "bsl_setup_send_timeout": "Beam Bench kon het instellingenverzoek niet op tijd naar de BSL-galvokaart sturen. Sluit andere lasersoftware, controleer de USB-kabel en probeer het opnieuw.",
     "bsl_setup_receive_timeout": "De BSL-galvokaart accepteerde het verzoek, maar stuurde de instellingen niet op tijd terug. Deze laser gebruikt mogelijk een andere BSL-protocolvariant. Stuur lasergegevens of neem de fabrikantsoftware op onder Windows.",
-    "xtool_v2_pairing_required": "Druk op de fysieke knop op uw xTool V2-machine om te koppelen met Beam Bench."
+    "xtool_v2_pairing_required": "Druk op de fysieke knop op uw xTool V2-machine om te koppelen met Beam Bench.",
+    "aliencell_physical_stop_required": "Aliencell Wi-Fi ondersteunt geen softwarematige stop terwijl een opdracht draait. Stop de laser rechtstreeks met de fysieke knop of netschakelaar.",
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi ondersteunt softwarematig pauzeren, hervatten en verplaatsen niet. Gebruik in plaats daarvan de fysieke knop op de laser."
   },
   "import": {
     "drop_to_import": "Sleep bestanden om te importeren",

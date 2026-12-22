@@ -58,6 +58,7 @@ import { IconButton } from '../shared/IconButton';
 import { EmptyState } from '../shared/EmptyState';
 import {
   ACTIVE_CONNECTION_STATES,
+  ALIENCELL_WIFI_DEFAULT_PORT,
   GCODE_DEFAULT_PORT,
   GCODE_HOST_PLACEHOLDER,
   LASERPECKER_HOST_PLACEHOLDER,
@@ -413,6 +414,12 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
     controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'xtool_d1';
   const xtoolV2Selected =
     controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'xtool_v2';
+  const aliencellWifiSelected =
+    controllerSelection.mode === 'known_driver' && controllerSelection.driver === 'aliencell_wifi';
+  const showAliencellSafetyNotice =
+    aliencellWifiSelected ||
+    runtimeControllerModel === 'aliencell_wifi' ||
+    activeProfile?.firmware_type.trim().toLowerCase() === 'aliencell_wifi';
   const networkController: NetworkControllerKind = ruidaSelected
     ? 'ruida'
     : laserPeckerSelected
@@ -421,7 +428,9 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
         ? 'xtool_m1'
         : xtoolV2Selected
           ? 'xtool_v2'
-          : xtoolD1Selected ? 'xtool_d1' : 'gcode';
+          : aliencellWifiSelected
+            ? 'aliencell_wifi'
+            : xtoolD1Selected ? 'xtool_d1' : 'gcode';
   useEffect(() => {
     if (xtoolD1Selected && transportKind === SERIAL_TRANSPORT) setBaudRate(230400);
     if (ruidaSelected && transportKind === SERIAL_TRANSPORT) setBaudRate(115200);
@@ -528,6 +537,11 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
         setNetworkHost(XTOOL_V2_DEFAULT_HOST);
         setNetworkPort(XTOOL_V2_DEFAULT_PORT);
         setControllerSelection({ mode: 'known_driver', driver: 'xtool_v2' });
+      } else if (firmware === 'aliencell_wifi') {
+        previousNetworkController.current = 'aliencell_wifi';
+        setTransportKind(NETWORK_TRANSPORT);
+        setNetworkPort(ALIENCELL_WIFI_DEFAULT_PORT);
+        setControllerSelection({ mode: 'known_driver', driver: 'aliencell_wifi' });
       } else if (firmware === 'ruida') {
         setControllerSelection({ mode: 'known_driver', driver: 'ruida' });
         setBaudRate(115200);
@@ -555,7 +569,9 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
             : preference.controller_selection.mode === 'known_driver' && preference.controller_selection.driver === 'xtool_d1'
               ? 'xtool_d1'
               : preference.controller_selection.mode === 'known_driver' && preference.controller_selection.driver === 'xtool_v2'
-                ? 'xtool_v2' : 'gcode';
+                ? 'xtool_v2'
+                : preference.controller_selection.mode === 'known_driver' && preference.controller_selection.driver === 'aliencell_wifi'
+                  ? 'aliencell_wifi' : 'gcode';
     setControllerSelection(preference.controller_selection);
     if (preference.type === 'serial') {
       setTransportKind(SERIAL_TRANSPORT);
@@ -912,7 +928,7 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
                       ? xtoolM1Host
                       : xtoolV2Selected
                         ? XTOOL_V2_DEFAULT_HOST
-                        : xtoolD1Selected ? '192.168.1.100' : GCODE_HOST_PLACEHOLDER
+                        : xtoolD1Selected || aliencellWifiSelected ? '192.168.1.100' : GCODE_HOST_PLACEHOLDER
               }
               inputWidthClassName="min-w-[12rem]"
               data-testid="device-settings-network-host"
@@ -978,6 +994,12 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
       )}
 
       <ControllerChoiceControls disabled={isConnected} transportKind={transportKind} />
+
+      {showAliencellSafetyNotice && (
+        <DialogNotice tone={DIALOG_TONE.warning} role="status" testId="aliencell-wifi-safety-notice">
+          {t('dialog.device_settings.aliencell_wifi_safety_notice')}
+        </DialogNotice>
+      )}
 
       {transportKind === USB_TRANSPORT && galvoSelected && (
         <GalvoConnectionSetup

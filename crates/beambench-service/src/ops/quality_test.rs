@@ -35,6 +35,9 @@ use beambench_preview::{PreviewData, distill_preview};
 use beambench_streamer::JobController;
 use beambench_xtool::{M1CompileConfig, compile_m1_job};
 
+use crate::aliencell_runtime::{
+    AliencellRuntimeJob, compile_aliencell_frame, compile_aliencell_job,
+};
 use crate::context::ServiceContext;
 use crate::error::{ServiceError, ServiceResult};
 use crate::ops::{machine, output, planning};
@@ -2399,6 +2402,42 @@ fn stream_job(
                     .map_err(|error| {
                         ServiceError::machine(format!(
                             "xTool V2 quality-test upload failed: {error}"
+                        ))
+                    })?,
+                )
+            }
+        }
+        MachineSessionHandle::AliencellWifi(session) => {
+            if event_name == "job.frame.started" {
+                let frame = compile_aliencell_frame(
+                    &plan,
+                    profile,
+                    9000.0_f64.min(profile.max_speed_mm_min.max(1.0)),
+                )
+                .map_err(ServiceError::machine)?;
+                launch.check(ctx)?;
+                ActiveJobHandle::AliencellWifi(
+                    AliencellRuntimeJob::start_frame(&frame, session).map_err(|error| {
+                        ServiceError::machine(format!(
+                            "Aliencell Wi-Fi quality-test frame upload failed: {error}"
+                        ))
+                    })?,
+                )
+            } else {
+                let gcode_config =
+                    super::output::build_gcode_config(&project.optimization, profile);
+                let compiled =
+                    compile_aliencell_job(&plan, &gcode_config).map_err(ServiceError::machine)?;
+                launch.check(ctx)?;
+                ActiveJobHandle::AliencellWifi(
+                    AliencellRuntimeJob::start_job(
+                        &compiled,
+                        session,
+                        Some(plan.estimated_duration_secs),
+                    )
+                    .map_err(|error| {
+                        ServiceError::machine(format!(
+                            "Aliencell Wi-Fi quality-test upload failed: {error}"
                         ))
                     })?,
                 )

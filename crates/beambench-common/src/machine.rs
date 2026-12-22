@@ -44,6 +44,8 @@ pub enum ControllerModel {
     Bsl,
     /// JCZ LMC galvo board, driven directly over USB.
     JczLmc,
+    /// Aliencell X1 / X1 Lite / E1 Wi-Fi controller (ZMTP 3.1 + HTTP).
+    AliencellWifi,
 }
 
 /// Product availability for a controller implementation or exact compatibility row.
@@ -206,6 +208,30 @@ impl DeviceCapabilities {
             can_frame: true,
             can_run_job: true,
             reports_absolute_position: false,
+            can_manual_fire: false,
+            can_adjust_overrides: false,
+            supports_rotary: false,
+            supports_cylinder: false,
+            supports_camera_alignment: false,
+        }
+    }
+
+    /// Capabilities for Aliencell Wi-Fi controllers (Experimental).
+    ///
+    /// Aliencell's Wi-Fi protocol supports red-cross framing, job upload with
+    /// physical start-button confirmation, and live position reporting, but does
+    /// NOT support software jogging, pause/resume, or software stop while firing.
+    pub const fn experimental_aliencell_wifi() -> Self {
+        Self {
+            can_home: false,
+            can_jog_continuous: false,
+            can_jog: false,
+            can_unlock: false,
+            can_pause_resume: false,
+            can_set_origin: false,
+            can_frame: true,
+            can_run_job: true,
+            reports_absolute_position: true,
             can_manual_fire: false,
             can_adjust_overrides: false,
             supports_rotary: false,

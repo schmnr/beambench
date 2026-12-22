@@ -31,6 +31,7 @@ use beambench_smoothieware::{
 use beambench_streamer::JobController;
 
 use crate::{
+    aliencell_runtime::{AliencellRuntimeJob, AliencellRuntimeSession},
     lihuiyu_runtime::{LihuiyuRuntimeJob, LihuiyuRuntimeSession},
     ruida_runtime::{RuidaRuntimeJob, RuidaRuntimeSession},
     xtool_d1_runtime::{XToolD1RuntimeJob, XToolD1RuntimeSession},
@@ -118,6 +119,7 @@ impl GrblRuntimeSession {
                     ControllerDriverId::Ruida => ControllerModel::Ruida,
                     ControllerDriverId::Lihuiyu => ControllerModel::LihuiyuM2Nano,
                     ControllerDriverId::JczGalvo => ControllerModel::JczLmc,
+                    ControllerDriverId::AliencellWifi => ControllerModel::AliencellWifi,
                     ControllerDriverId::Unknown => ControllerModel::Unknown,
                 }
             });
@@ -170,6 +172,7 @@ impl GrblRuntimeSession {
             | ControllerDriverId::XToolD1
             | ControllerDriverId::XToolM1
             | ControllerDriverId::XToolV2
+            | ControllerDriverId::AliencellWifi
             | ControllerDriverId::Unknown => DeviceCapabilities::disabled(),
         };
         let (product_tier, evidence_state) = if let Some(descriptor) = adapter_descriptor {
@@ -823,6 +826,7 @@ pub enum MachineSessionHandle {
     XToolM1(XToolM1RuntimeSession),
     XToolD1(XToolD1RuntimeSession),
     XToolV2(Box<XToolV2RuntimeSession>),
+    AliencellWifi(Box<AliencellRuntimeSession>),
     /// Emulated test fixture, not Ruida/DSP support: Emergency Stop and jog
     /// only change local state. No connection path creates it, and
     /// `register_machine_session` refuses it.
@@ -838,7 +842,8 @@ impl MachineSessionHandle {
             | Self::Marlin(_)
             | Self::Smoothieware(_)
             | Self::XToolD1(_)
-            | Self::XToolM1(_) => ControllerFamily::Gcode,
+            | Self::XToolM1(_)
+            | Self::AliencellWifi(_) => ControllerFamily::Gcode,
             Self::XToolV2(session) => {
                 if session.model().is_galvo() {
                     ControllerFamily::Galvo
@@ -863,6 +868,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => session.controller_model(),
             Self::XToolM1(session) => session.controller_model(),
             Self::XToolV2(session) => session.controller_model(),
+            Self::AliencellWifi(session) => session.controller_model(),
             Self::Dsp(session) => session.model,
             Self::Galvo(session) => session.model,
         }
@@ -875,7 +881,7 @@ impl MachineSessionHandle {
             Self::Ruida(session) => session.transport_kind(),
             Self::Lihuiyu(_) | Self::Jcz(_) => TransportKind::UsbPacket,
             Self::XToolD1(session) => session.transport_kind(),
-            Self::XToolM1(_) | Self::XToolV2(_) => TransportKind::Tcp,
+            Self::XToolM1(_) | Self::XToolV2(_) | Self::AliencellWifi(_) => TransportKind::Tcp,
             Self::Dsp(_) => TransportKind::Tcp,
             Self::Bsl(_) | Self::Galvo(_) => TransportKind::UsbPacket,
         }
@@ -898,6 +904,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => session.capabilities(),
             Self::XToolM1(session) => session.capabilities(),
             Self::XToolV2(session) => session.capabilities(),
+            Self::AliencellWifi(session) => session.capabilities(),
             Self::Dsp(_) => dsp_capabilities(),
             Self::Galvo(_) => galvo_capabilities(),
         }
@@ -914,6 +921,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => Some(session.driver()),
             Self::XToolM1(session) => Some(session.driver()),
             Self::XToolV2(session) => Some(session.driver()),
+            Self::AliencellWifi(session) => Some(session.driver()),
             Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
     }
@@ -928,7 +936,8 @@ impl MachineSessionHandle {
             | Self::Jcz(_)
             | Self::XToolD1(_)
             | Self::XToolM1(_)
-            | Self::XToolV2(_) => true,
+            | Self::XToolV2(_)
+            | Self::AliencellWifi(_) => true,
             Self::Bsl(session) => session.other_machine,
             Self::Dsp(_) | Self::Galvo(_) => false,
         }
@@ -952,6 +961,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => Some(session.product_tier()),
             Self::XToolM1(session) => Some(session.product_tier()),
             Self::XToolV2(session) => Some(session.product_tier()),
+            Self::AliencellWifi(session) => Some(session.product_tier()),
             Self::Dsp(_) | Self::Galvo(_) => Some(ControllerProductTier::Unavailable),
         }
     }
@@ -972,6 +982,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => Some(session.evidence_state()),
             Self::XToolM1(session) => Some(session.evidence_state()),
             Self::XToolV2(session) => Some(session.evidence_state()),
+            Self::AliencellWifi(session) => Some(session.evidence_state()),
             Self::Dsp(_) | Self::Galvo(_) => Some(ControllerEvidenceState::Emulated),
         }
     }
@@ -993,6 +1004,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => Some(session.selection()),
             Self::XToolM1(session) => Some(session.selection()),
             Self::XToolV2(session) => Some(session.selection()),
+            Self::AliencellWifi(session) => Some(session.selection()),
             Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
     }
@@ -1008,6 +1020,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => Some(session.detected_identity()),
             Self::XToolM1(session) => Some(session.detected_identity()),
             Self::XToolV2(session) => Some(session.detected_identity()),
+            Self::AliencellWifi(session) => Some(session.detected_identity()),
             Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
     }
@@ -1024,6 +1037,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => session.session_state(),
             Self::XToolM1(session) => session.session_state(),
             Self::XToolV2(session) => session.session_state(),
+            Self::AliencellWifi(session) => session.session_state(),
             Self::Dsp(session) => session.session_state,
             Self::Galvo(session) => session.session_state,
         }
@@ -1044,6 +1058,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => session.machine_status().clone(),
             Self::XToolM1(session) => session.machine_status().clone(),
             Self::XToolV2(session) => session.machine_status().clone(),
+            Self::AliencellWifi(session) => session.machine_status().clone(),
             Self::Dsp(session) => session.status(),
             Self::Galvo(session) => session.status(),
         }
@@ -1062,7 +1077,7 @@ impl MachineSessionHandle {
                 ))
             }
             Self::Grbl(_) => None,
-            Self::XToolD1(_) | Self::XToolV2(_) | Self::Bsl(_) => None,
+            Self::XToolD1(_) | Self::XToolV2(_) | Self::AliencellWifi(_) | Self::Bsl(_) => None,
             _ => {
                 let status = self.machine_status();
                 Some((
@@ -1088,6 +1103,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => Some(session.controller_info()),
             Self::XToolM1(session) => Some(session.controller_info()),
             Self::XToolV2(session) => Some(session.controller_info()),
+            Self::AliencellWifi(session) => Some(session.controller_info()),
             Self::Dsp(_) | Self::Galvo(_) => None,
         }
     }
@@ -1100,6 +1116,7 @@ impl MachineSessionHandle {
             Self::XToolD1(session) => Some(session.endpoint_name()),
             Self::XToolM1(session) => Some(session.endpoint_name()),
             Self::XToolV2(session) => Some(session.endpoint_name()),
+            Self::AliencellWifi(session) => Some(session.endpoint_name()),
             Self::Ruida(_) | Self::Lihuiyu(_) | Self::Jcz(_) => None,
             Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
@@ -1114,7 +1131,8 @@ impl MachineSessionHandle {
             | Self::Lihuiyu(_)
             | Self::XToolD1(_)
             | Self::XToolM1(_)
-            | Self::XToolV2(_) => None,
+            | Self::XToolV2(_)
+            | Self::AliencellWifi(_) => None,
             Self::Jcz(_) | Self::Dsp(_) | Self::Galvo(_) | Self::Bsl(_) => None,
         }
     }
@@ -1136,6 +1154,7 @@ impl MachineSessionHandle {
             Self::Bsl(s) => s.poll(),
             Self::XToolD1(session) => session.poll_job().map(|_| ()),
             Self::XToolV2(session) => session.poll_events(Duration::from_millis(10)).map(|_| ()),
+            Self::AliencellWifi(session) => session.poll(),
             Self::XToolM1(_) => Ok(()),
             _ => Ok(()),
         }
@@ -1221,7 +1240,8 @@ impl MachineSessionHandle {
             | Self::Lihuiyu(_)
             | Self::XToolD1(_)
             | Self::XToolM1(_)
-            | Self::XToolV2(_) => Vec::new(),
+            | Self::XToolV2(_)
+            | Self::AliencellWifi(_) => Vec::new(),
             Self::Bsl(_) | Self::Jcz(_) | Self::Dsp(_) | Self::Galvo(_) => Vec::new(),
         }
     }
@@ -1247,6 +1267,7 @@ impl MachineSessionHandle {
             }
             Self::XToolD1(session) => session.disconnect(),
             Self::XToolV2(session) => session.disconnect(),
+            Self::AliencellWifi(session) => session.disconnect(),
             Self::Dsp(session) => {
                 session.disconnect();
                 Ok(())
@@ -1285,7 +1306,8 @@ impl MachineSessionHandle {
             | Self::Jcz(_)
             | Self::XToolD1(_)
             | Self::XToolM1(_)
-            | Self::XToolV2(_) => {}
+            | Self::XToolV2(_)
+            | Self::AliencellWifi(_) => {}
             Self::Dsp(session) => session.machine_status.run_state = MachineRunState::Run,
             Self::Galvo(session) => session.machine_status.run_state = MachineRunState::Run,
         }
@@ -1304,6 +1326,7 @@ pub enum ActiveJobHandle {
     XToolM1(XToolM1RuntimeJob),
     XToolD1(XToolD1RuntimeJob),
     XToolV2(XToolV2RuntimeJob),
+    AliencellWifi(AliencellRuntimeJob),
     Dsp(DspJob),
     Galvo(GalvoJob),
 }
@@ -1321,6 +1344,7 @@ impl ActiveJobHandle {
             Self::XToolD1(job) => job.progress(),
             Self::XToolM1(job) => job.progress(),
             Self::XToolV2(job) => job.progress(),
+            Self::AliencellWifi(job) => job.progress(),
             Self::Dsp(job) => job.progress(),
             Self::Galvo(job) => job.progress(),
         }
@@ -1343,6 +1367,9 @@ impl ActiveJobHandle {
             (Self::XToolD1(job), MachineSessionHandle::XToolD1(session)) => job.cancel(session),
             (Self::XToolM1(job), MachineSessionHandle::XToolM1(session)) => job.cancel(session),
             (Self::XToolV2(job), MachineSessionHandle::XToolV2(session)) => job.cancel(session),
+            (Self::AliencellWifi(job), MachineSessionHandle::AliencellWifi(session)) => {
+                job.cancel(session)
+            }
             (Self::Dsp(job), MachineSessionHandle::Dsp(session)) => {
                 session.machine_status.run_state = MachineRunState::Idle;
                 Ok(job.cancel())
@@ -1390,6 +1417,9 @@ impl ActiveJobHandle {
             (Self::XToolV2(job), Some(MachineSessionHandle::XToolV2(session))) => {
                 Ok(job.tick(session))
             }
+            (Self::AliencellWifi(job), Some(MachineSessionHandle::AliencellWifi(session))) => {
+                Ok(job.tick(session))
+            }
             (Self::Dsp(job), Some(MachineSessionHandle::Dsp(session))) => {
                 let progress = job.tick();
                 if matches!(
@@ -1423,6 +1453,7 @@ impl ActiveJobHandle {
             (Self::XToolD1(job), None) => Ok(job.progress()),
             (Self::XToolM1(job), None) => Ok(job.progress()),
             (Self::XToolV2(job), None) => Ok(job.progress()),
+            (Self::AliencellWifi(job), None) => Ok(job.progress()),
             _ => Err("Active job does not match connected controller".to_string()),
         }
     }
@@ -1461,7 +1492,8 @@ impl ActiveJobHandle {
             | Self::Lihuiyu(_)
             | Self::XToolD1(_)
             | Self::XToolM1(_)
-            | Self::XToolV2(_) => Vec::new(),
+            | Self::XToolV2(_)
+            | Self::AliencellWifi(_) => Vec::new(),
             Self::Bsl(_) | Self::Jcz(_) | Self::Dsp(_) | Self::Galvo(_) => Vec::new(),
         }
     }
@@ -1479,6 +1511,9 @@ impl ActiveJobHandle {
             (Self::XToolD1(job), MachineSessionHandle::XToolD1(session)) => job.pause(session),
             (Self::XToolM1(job), MachineSessionHandle::XToolM1(session)) => job.pause(session),
             (Self::XToolV2(job), MachineSessionHandle::XToolV2(session)) => job.pause(session),
+            (Self::AliencellWifi(job), MachineSessionHandle::AliencellWifi(session)) => {
+                job.pause(session)
+            }
             _ => Err("Pause is not supported by the connected controller".to_string()),
         }
     }
@@ -1496,6 +1531,9 @@ impl ActiveJobHandle {
             (Self::XToolD1(job), MachineSessionHandle::XToolD1(session)) => job.resume(session),
             (Self::XToolM1(job), MachineSessionHandle::XToolM1(session)) => job.resume(session),
             (Self::XToolV2(job), MachineSessionHandle::XToolV2(session)) => job.resume(session),
+            (Self::AliencellWifi(job), MachineSessionHandle::AliencellWifi(session)) => {
+                job.resume(session)
+            }
             _ => Err("Resume is not supported by the connected controller".to_string()),
         }
     }

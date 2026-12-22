@@ -113,7 +113,8 @@
     "galvo_correction_file": "Linsenkorrekturdatei (optional)",
     "galvo_correction_none": "Keine gewählt. Markierungen können zum Feldrand hin verzerrt sein.",
     "galvo_correction_choose": "Datei wählen",
-    "galvo_correction_clear": "Entfernen"
+    "galvo_correction_clear": "Entfernen",
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
   },
   "galvo_first_use": {
     "title": "Bevor Sie diese Galvo-Karte verbinden",
@@ -1408,7 +1409,8 @@
       "galvo_rotary_front_to_back": "Objekt liegt von vorn nach hinten (entlang X teilen)",
       "galvo_rotary_test_turn": "Testdrehung (1 Umdrehung)",
       "galvo_rotary_test_reverse": "Testdrehung rückwärts (1 Umdrehung)",
-      "xtool_v2_pair": "xTool V2 koppeln"
+      "xtool_v2_pair": "xTool V2 koppeln",
+      "aliencell_wifi_safety_notice": "Aliencell Wi-Fi (Experimental): Aufträge warten auf die physische Starttaste der Maschine. Software-Stopp, Pause und manuelles Verfahren werden über WLAN nicht unterstützt — stoppen oder pausieren Sie immer direkt an der Taste oder am Netzschalter des Lasers."
     },
     "machine_profile": {
       "title": "Maschinenprofile",
@@ -4832,7 +4834,9 @@
     "bsl_unexpected_reply": "Die BSL-Galvo-Steuerplatine hat geantwortet, aber nicht mit der Statusantwort, die Beam Bench erwartet. Dieser Laser verwendet wahrscheinlich eine andere BSL-Protokollvariante. Senden Sie Verbindungsdetails oder zeichnen Sie die Herstellersoftware unter Windows auf, damit Unterstützung hinzugefügt werden kann.",
     "bsl_setup_send_timeout": "Beam Bench konnte die Einstellungsanfrage nicht rechtzeitig an die BSL-Galvo-Steuerplatine senden. Schließen Sie andere Lasersoftware, prüfen Sie das USB-Kabel und versuchen Sie es erneut.",
     "bsl_setup_receive_timeout": "Die BSL-Galvo-Steuerplatine hat die Anfrage angenommen, aber ihre Einstellungen nicht rechtzeitig zurückgesendet. Dieser Laser verwendet möglicherweise eine andere BSL-Protokollvariante. Senden Sie Laserdetails oder zeichnen Sie die Herstellersoftware unter Windows auf.",
-    "xtool_v2_pairing_required": "Drücken Sie die physische Taste an Ihrem xTool V2-Gerät, um es mit Beam Bench zu koppeln."
+    "xtool_v2_pairing_required": "Drücken Sie die physische Taste an Ihrem xTool V2-Gerät, um es mit Beam Bench zu koppeln.",
+    "aliencell_physical_stop_required": "Aliencell Wi-Fi unterstützt keinen Software-Stopp während eines laufenden Auftrags. Stoppen Sie den Laser direkt über seine physische Taste oder den Netzschalter.",
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi unterstützt Pause, Fortsetzen und manuelles Verfahren per Software nicht. Verwenden Sie stattdessen die physische Taste am Laser."
   },
   "import": {
     "drop_to_import": "Dateien zum Importieren ablegen",

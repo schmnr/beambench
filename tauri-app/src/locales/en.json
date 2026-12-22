@@ -182,7 +182,8 @@
     "galvo_correction_file": "Lens correction file (optional)",
     "galvo_correction_none": "None chosen. Marks may be distorted towards the edges of the field.",
     "galvo_correction_choose": "Choose file",
-    "galvo_correction_clear": "Remove"
+    "galvo_correction_clear": "Remove",
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
   },
   "galvo_first_use": {
     "title": "Before you connect this galvo board",
@@ -1564,7 +1565,8 @@
       "galvo_rotary_front_to_back": "Object Lies Front-to-Back (Slice Along X)",
       "galvo_rotary_test_turn": "Test Turn (1 Rotation)",
       "galvo_rotary_test_reverse": "Test Reverse (1 Rotation)",
-      "xtool_v2_pair": "Pair xTool V2"
+      "xtool_v2_pair": "Pair xTool V2",
+      "aliencell_wifi_safety_notice": "Aliencell Wi-Fi (Experimental): jobs wait for the machine's physical start button. Software Stop, Pause, and Jog are not supported over Wi-Fi — always stop or pause directly at the laser's button or power switch."
     },
     "machine_profile": {
       "title": "Machine Profiles",
@@ -4901,7 +4903,9 @@
     "bsl_unexpected_reply": "The BSL galvo board answered, but not with the status reply Beam Bench expects. This laser likely uses a different BSL protocol variant. Send handshake details or record the manufacturer's software on Windows so support can be added.",
     "bsl_setup_send_timeout": "Beam Bench could not send the settings request to the BSL galvo board in time. Close any other laser software, check the USB cable, and try again.",
     "bsl_setup_receive_timeout": "The BSL galvo board accepted the request but did not send back its settings in time. This laser may use a different BSL protocol variant. Send laser details or record the manufacturer's software on Windows.",
-    "xtool_v2_pairing_required": "Press the physical button on your xTool V2 machine to pair with Beam Bench."
+    "xtool_v2_pairing_required": "Press the physical button on your xTool V2 machine to pair with Beam Bench.",
+    "aliencell_physical_stop_required": "Aliencell Wi-Fi does not support software Stop while a job is running. Stop the laser directly using its physical button or power switch.",
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi does not support software Pause, Resume, or Jog. Use the physical button on the laser instead."
   },
   "import": {
     "drop_to_import": "Drop files to import",

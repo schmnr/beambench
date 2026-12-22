@@ -113,7 +113,8 @@
     "galvo_correction_file": "レンズ補正ファイル（任意）",
     "galvo_correction_none": "未選択です。フィールドの端に向かってマーキングが歪むことがあります。",
     "galvo_correction_choose": "ファイルを選択",
-    "galvo_correction_clear": "解除"
+    "galvo_correction_clear": "解除",
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
   },
   "galvo_first_use": {
     "title": "このガルボボードを接続する前に",
@@ -1408,7 +1409,8 @@
       "galvo_rotary_front_to_back": "ワークを前後方向に配置（X軸に沿って分割）",
       "galvo_rotary_test_turn": "テスト回転（1回転）",
       "galvo_rotary_test_reverse": "逆方向テスト回転（1回転）",
-      "xtool_v2_pair": "xTool V2 をペアリング"
+      "xtool_v2_pair": "xTool V2 をペアリング",
+      "aliencell_wifi_safety_notice": "Aliencell Wi-Fi (Experimental): ジョブは本体の物理スタートボタンの押下を待ちます。Wi-Fi 経由でのソフトウェア停止・一時停止・ジョグ移動には対応していません。停止や一時停止は必ずレーザー本体のボタンまたは電源スイッチで行ってください。"
     },
     "machine_profile": {
       "title": "マシンプロファイル",
@@ -4832,7 +4834,9 @@
     "bsl_unexpected_reply": "BSLガルボ基板は応答しましたが、Beam Benchが期待するステータス応答ではありませんでした。別のBSLプロトコル仕様を使用している可能性があります。ハンドシェイク詳細を送信するか、Windowsでメーカー製ソフトを記録してください。",
     "bsl_setup_send_timeout": "Beam BenchはBSLガルボ基板へ設定要求を時間内に送信できませんでした。他のレーザーソフトを閉じ、USBケーブルを確認してからもう一度お試しください。",
     "bsl_setup_receive_timeout": "BSLガルボ基板は要求を受け付けましたが、設定を時間内に返しませんでした。別のBSLプロトコル仕様を使用している可能性があります。レーザー詳細を送信するか、Windowsでメーカー製ソフトを記録してください。",
-    "xtool_v2_pairing_required": "Beam Bench とペアリングするには、xTool V2 本体の物理ボタンを押してください。"
+    "xtool_v2_pairing_required": "Beam Bench とペアリングするには、xTool V2 本体の物理ボタンを押してください。",
+    "aliencell_physical_stop_required": "Aliencell Wi-Fi はジョブ実行中のソフトウェア停止に対応していません。レーザー本体の物理ボタンまたは電源スイッチで直接停止してください。",
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi はソフトウェアからの一時停止・再開・ジョグ移動に対応していません。代わりにレーザー本体の物理ボタンを使用してください。"
   },
   "import": {
     "drop_to_import": "ファイルをドロップしてインポート",

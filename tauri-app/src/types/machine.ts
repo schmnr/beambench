@@ -117,7 +117,8 @@ export type ControllerModel =
   | 'ezcad2'
   | 'ezcad2_lite'
   | 'jcz_lmc'
-  | 'bsl';
+  | 'bsl'
+  | 'aliencell_wifi';
 
 export type GrblFamilyDialect = 'unknown' | 'grbl' | 'fluid_nc' | 'grbl_hal';
 
@@ -171,6 +172,7 @@ export type ControllerDriverId =
   | 'ruida'
   | 'lihuiyu'
   | 'jcz_galvo'
+  | 'aliencell_wifi'
   | 'unknown';
 
 export type ExplicitControllerSelection =

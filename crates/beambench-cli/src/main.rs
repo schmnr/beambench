@@ -359,6 +359,7 @@ enum ControllerArg {
     Smoothieware,
     Ruida,
     Lihuiyu,
+    AliencellWifi,
     GenericGrblCompatible,
 }
 
@@ -378,6 +379,7 @@ impl ControllerArg {
             Self::Smoothieware => known_controller_selection("smoothieware"),
             Self::Ruida => known_controller_selection("ruida"),
             Self::Lihuiyu => known_controller_selection("lihuiyu"),
+            Self::AliencellWifi => known_controller_selection("aliencell_wifi"),
             Self::GenericGrblCompatible => {
                 serde_json::json!({ "mode": "generic_grbl_compatible" })
             }
@@ -426,6 +428,7 @@ enum NetworkControllerArg {
     XtoolD1,
     XtoolV2,
     Ruida,
+    AliencellWifi,
 }
 
 impl NetworkControllerArg {
@@ -439,6 +442,7 @@ impl NetworkControllerArg {
             Self::XtoolM1 => ControllerArg::XtoolM1.selection_json(),
             Self::XtoolV2 => ControllerArg::XtoolV2.selection_json(),
             Self::Ruida => ControllerArg::Ruida.selection_json(),
+            Self::AliencellWifi => ControllerArg::AliencellWifi.selection_json(),
         }
     }
 
@@ -449,6 +453,7 @@ impl NetworkControllerArg {
             Self::XtoolD1 => 8080,
             Self::XtoolM1 => 8080,
             Self::XtoolV2 => 28900,
+            Self::AliencellWifi => 6688,
             Self::AutoDetect | Self::FluidNc | Self::GrblHal => 23,
         }
     }
@@ -6115,6 +6120,7 @@ mod tests {
                 "smoothieware",
                 "ruida",
                 "lihuiyu",
+                "aliencell-wifi",
                 "generic-grbl-compatible",
             ]
         );
@@ -6155,8 +6161,14 @@ mod tests {
                 "xtool-m1",
                 "xtool-d1",
                 "xtool-v2",
-                "ruida"
+                "ruida",
+                "aliencell-wifi"
             ]
+        );
+        assert_eq!(NetworkControllerArg::AliencellWifi.default_port(), 6688);
+        assert_eq!(
+            NetworkControllerArg::AliencellWifi.selection_json(),
+            known_controller_selection("aliencell_wifi")
         );
         assert_eq!(NetworkControllerArg::XtoolV2.default_port(), 28900);
         assert_eq!(NetworkControllerArg::LaserPecker.default_port(), 8888);

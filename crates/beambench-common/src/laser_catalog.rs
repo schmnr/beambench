@@ -30,6 +30,7 @@ pub const SUPPORTED_CONTROLLER_FAMILIES: &[&str] = &[
     "xtool_m1",
     "laser_pecker",
     "lihuiyu",
+    "aliencell_wifi",
 ];
 
 /// Supported `source_capabilities.source_kind` values.

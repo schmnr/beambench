@@ -15,6 +15,10 @@ const JCZ_BOARD_NEEDS_FIRMWARE = '[jcz_board_needs_firmware]';
 export const USB_ACCESS_REFUSED = '[usb_access_refused]';
 /** xTool V2 controller requested physical button-press pairing. */
 export const XTOOL_V2_PAIRING_REQUIRED = '[xtool_v2_pairing_required]';
+/** Aliencell Wi-Fi cannot stop an actively running or paused job in software. */
+export const ALIENCELL_PHYSICAL_STOP_REQUIRED = '[aliencell_physical_stop_required]';
+/** Aliencell Wi-Fi does not support software Pause, Resume, or Jog. */
+export const ALIENCELL_WIFI_UNSUPPORTED = '[aliencell_wifi_unsupported]';
 const USB_ACCESS_NOT_ALLOWED = '[usb_access_not_allowed]';
 const USB_ACCESS_NO_PROMPT = '[usb_access_no_prompt]';
 const RUIDA_UNKNOWN_VARIANT = '[ruida_unknown_variant]';
@@ -142,6 +146,8 @@ const REPORTED_MESSAGES: Record<string, { instruction: boolean }> = {
   pdf_page_geometry_unsupported: { instruction: false },
   pdf_encrypted: { instruction: false },
   xtool_v2_pairing_required: { instruction: true },
+  aliencell_physical_stop_required: { instruction: true },
+  aliencell_wifi_unsupported: { instruction: true },
 };
 const MESSAGE_CODE = /\[([a-z0-9_]+)\]/u;
 const PDF_OPERATOR = /drawing operator '([^']+)'/u;

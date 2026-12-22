@@ -9,7 +9,7 @@ const banners:Record<Exclude<ControllerModel,'unknown'>,RegExp>={
   marlin:/\bmarlin\b/i,snapmaker:/\bsnapmaker\b/i,smoothieware:/\bsmoothieware\b/i,
   ruida:/\bruida\b/i,lihuiyu_m2_nano:/\b(lihuiyu|m2[ -]?nano)\b/i,trocen:/\btrocen\b/i,
   topwisdom:/\btopwisdom\b/i,ezcad2:/\bezcad2\b(?![ -]lite)/i,ezcad2_lite:/\bezcad2[ -]lite\b/i,
-  jcz_lmc:/\b(jcz|lmc[v0-9]+)\b/i,bsl:/\bbsl\b/i,
+  jcz_lmc:/\b(jcz|lmc[v0-9]+)\b/i,bsl:/\bbsl\b/i,aliencell_wifi:/\baliencell\b/i,
 };
 const ids:Record<string,string>={'1a86:5512':'lihuiyu_m2_nano','9588:9899':'jcz_lmc','9588:9980':'jcz_lmc','04b4:1004':'bsl'};
 export function compareControllers(inputs:Capture[],usb?:{vendor:number;product:number}){

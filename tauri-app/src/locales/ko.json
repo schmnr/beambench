@@ -113,7 +113,8 @@
     "galvo_correction_file": "렌즈 보정 파일(선택 사항)",
     "galvo_correction_none": "선택하지 않았습니다. 필드 가장자리로 갈수록 마킹이 왜곡될 수 있습니다.",
     "galvo_correction_choose": "파일 선택",
-    "galvo_correction_clear": "제거"
+    "galvo_correction_clear": "제거",
+    "option_aliencell_wifi": "Aliencell Wi-Fi (Experimental)"
   },
   "galvo_first_use": {
     "title": "이 갈보 보드를 연결하기 전에",
@@ -1408,7 +1409,8 @@
       "galvo_rotary_front_to_back": "공작물이 앞뒤로 배치됨(X축 기준 분할)",
       "galvo_rotary_test_turn": "테스트 회전(1회전)",
       "galvo_rotary_test_reverse": "역방향 테스트 회전(1회전)",
-      "xtool_v2_pair": "xTool V2 페어링"
+      "xtool_v2_pair": "xTool V2 페어링",
+      "aliencell_wifi_safety_notice": "Aliencell Wi-Fi (Experimental): 작업은 장비의 물리적 시작 버튼을 누를 때까지 대기합니다. Wi-Fi에서는 소프트웨어 정지, 일시정지, 수동 이동을 지원하지 않으므로 항상 레이저 본체의 버튼이나 전원 스위치로 직접 정지하거나 일시정지하세요."
     },
     "machine_profile": {
       "title": "기계 프로필",
@@ -4832,7 +4834,9 @@
     "bsl_unexpected_reply": "BSL 갈보 보드가 응답했지만 Beam Bench가 예상하는 상태 응답이 아닙니다. 이 레이저는 다른 BSL 프로토콜 변형을 사용할 가능성이 높습니다. 지원을 추가할 수 있도록 핸드셰이크 세부 정보를 보내거나 Windows에서 제조사 소프트웨어를 기록해 주세요.",
     "bsl_setup_send_timeout": "Beam Bench가 BSL 갈보 보드로 설정 요청을 제때 보내지 못했습니다. 다른 레이저 소프트웨어를 닫고 USB 케이블을 확인한 뒤 다시 시도해 주세요.",
     "bsl_setup_receive_timeout": "BSL 갈보 보드가 요청을 수락했지만 설정을 제때 돌려보내지 않았습니다. 이 레이저는 다른 BSL 프로토콜 변형을 사용할 수 있습니다. 레이저 세부 정보를 보내거나 Windows에서 제조사 소프트웨어를 기록해 주세요.",
-    "xtool_v2_pairing_required": "Beam Bench와 페어링하려면 xTool V2 장비의 물리 버튼을 누르세요."
+    "xtool_v2_pairing_required": "Beam Bench와 페어링하려면 xTool V2 장비의 물리 버튼을 누르세요.",
+    "aliencell_physical_stop_required": "Aliencell Wi-Fi는 작업 실행 중 소프트웨어 정지를 지원하지 않습니다. 레이저 본체의 물리적 버튼이나 전원 스위치로 직접 정지하세요.",
+    "aliencell_wifi_unsupported": "Aliencell Wi-Fi는 소프트웨어 일시정지, 재개 및 수동 이동을 지원하지 않습니다. 대신 레이저 본체의 물리적 버튼을 사용하세요."
   },
   "import": {
     "drop_to_import": "가져올 파일을 놓으세요",

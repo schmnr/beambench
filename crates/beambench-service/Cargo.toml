@@ -7,6 +7,7 @@ repository.workspace = true
 
 [dependencies]
 beambench-camera = { path = "../beambench-camera" }
+beambench-aliencell = { path = "../beambench-aliencell" }
 beambench-buildinfo = { path = "../beambench-buildinfo" }
 beambench-common = { path = "../beambench-common" }
 beambench-core = { path = "../beambench-core" }

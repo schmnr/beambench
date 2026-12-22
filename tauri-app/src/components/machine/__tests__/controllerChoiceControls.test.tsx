@@ -70,6 +70,13 @@ describe('ControllerChoiceControls', () => {
     expect(controllerSelectionValue({ mode: 'known_driver', driver: 'jcz_galvo' })).toBe(
       'jcz_galvo',
     );
+    expect(controllerSelectionFromValue('aliencell_wifi')).toEqual({
+      mode: 'known_driver',
+      driver: 'aliencell_wifi',
+    });
+    expect(controllerSelectionValue({ mode: 'known_driver', driver: 'aliencell_wifi' })).toBe(
+      'aliencell_wifi',
+    );
     expect(controllerSelectionFromValue('generic_grbl_compatible')).toEqual({
       mode: 'generic_grbl_compatible',
     });
@@ -156,6 +163,7 @@ describe('ControllerChoiceControls', () => {
       'Original xTool M1 (Experimental)',
       'xTool V2 (Experimental)',
       'Ruida (Experimental)',
+      'Aliencell Wi-Fi (Experimental)',
     ]);
   });
 
