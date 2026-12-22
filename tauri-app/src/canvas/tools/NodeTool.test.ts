@@ -684,6 +684,38 @@ describe('NodeTool', () => {
       .toEqual([[0, 'in'], [3, 'out']]);
   });
 
+  it.each([
+    ['the middle', 50, 0.5],
+    ['off center', 30, 0.3],
+  ])('pulls a side grabbed at %s into one bow under the pointer', async (_name, grabX, t) => {
+    const obj = makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 100, y: 0 } });
+    vi.mocked(vectorService.getEditablePath)
+      .mockResolvedValue([makeLineEditablePath(0, { x: 0, y: 0 }, { x: 100, y: 0 })]);
+    vi.mocked(vectorService.updateNodesBatch).mockResolvedValue(obj);
+    const ctx = makeToolContext({ selectedObjectIds: ['path1'], objects: [obj] });
+    await tool.prepareForSelection(ctx);
+    const at = (x: number, y: number) => {
+      const screen = worldToScreen({ x, y }, ctx.vp);
+      return makeMouseEvent({ screenX: screen.x, screenY: screen.y, worldX: x, worldY: y, snappedX: x, snappedY: y });
+    };
+
+    tool.onMouseDown(at(grabX, 0), ctx);
+    tool.onMouseMove(at(grabX, 10), ctx);
+    tool.onMouseMove(at(grabX, 20), ctx);
+    tool.onMouseUp(at(grabX, 20), ctx);
+
+    const [, updates] = vi.mocked(vectorService.updateNodesBatch).mock.calls[0];
+    const out = updates.find(({ handle_type }) => handle_type === 'out')!;
+    const into = updates.find(({ handle_type }) => handle_type === 'in')!;
+    // Both handles leave the line on the same side, by the same amount.
+    expect(out.y).toBeGreaterThan(0);
+    expect(into.y).toBeCloseTo(out.y);
+    const a = 3 * (1 - t) ** 2 * t;
+    const b = 3 * (1 - t) * t ** 2;
+    expect(a * out.x + b * into.x + t ** 3 * 100).toBeCloseTo(grabX);
+    expect(a * out.y + b * into.y).toBeCloseTo(20);
+  });
+
   it('a nudge right after another edit of a rotated path waits for the new nodes', async () => {
     const rotated = {
       ...makeVectorPathObj('path1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } }),
@@ -1589,7 +1621,7 @@ describe('NodeTool', () => {
       }],
       excludedPoints: [{ x: 0, y: 0 }],
       preferredTargetKey: null,
-      mirroredTarget: null,
+      handleReach: 1,
     };
 
     vi.mocked(resolveCanvasPointerSnap).mockImplementation((args) => {
@@ -2191,7 +2223,7 @@ describe('NodeTool', () => {
       initialPoints: [{ target: dragTarget, world: { x: 10, y: 0 } }],
       excludedPoints: [],
       preferredTargetKey: null,
-      mirroredTarget: null,
+      handleReach: 1,
     };
     // @ts-expect-error private state setup
     tool.joinTargetNodeId = { subpath_idx: 1, command_idx: 0 };

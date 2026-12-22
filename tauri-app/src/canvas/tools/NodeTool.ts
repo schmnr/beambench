@@ -100,7 +100,8 @@ type NodeToolState =
       initialPoints: DragPointSnapshot[];
       excludedPoints: Point2D[];
       preferredTargetKey: string | null;
-      mirroredTarget: NodeSelectionTarget | null;
+      /** How far a dragged handle travels for each mm the pointer moves. */
+      handleReach: number;
     };
 
 export class NodeTool implements CanvasTool {
@@ -269,7 +270,7 @@ export class NodeTool implements CanvasTool {
           initialPoints: this.state.initialPoints,
           excludedPoints: this.state.excludedPoints,
           preferredTargetKey: null,
-          mirroredTarget: null,
+          handleReach: 1,
         };
       }
     }
@@ -278,7 +279,7 @@ export class NodeTool implements CanvasTool {
       const dx = screenPt.x - this.state.startScreen.x;
       const dy = screenPt.y - this.state.startScreen.y;
       if (Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD_PX) {
-        const dragTarget = this.beginSegmentCurveDrag(this.state.segment, rawWorld);
+        const dragTarget = this.beginSegmentCurveDrag(this.state.segment);
         if (dragTarget) {
           this.state = {
             type: 'dragging',
@@ -287,7 +288,7 @@ export class NodeTool implements CanvasTool {
             initialPoints: dragTarget.initialPoints,
             excludedPoints: dragTarget.excludedPoints,
             preferredTargetKey: null,
-            mirroredTarget: dragTarget.mirroredTarget,
+            handleReach: dragTarget.handleReach,
           };
         } else {
           this.state = { type: 'idle' };
@@ -340,27 +341,6 @@ export class NodeTool implements CanvasTool {
       }
 
       for (const snapshot of this.state.initialPoints) {
-        if (
-          this.state.mirroredTarget &&
-          this.targetKey(snapshot.target) === this.targetKey(this.state.mirroredTarget) &&
-          this.state.target.kind === 'handle' &&
-          snapshot.target.kind === 'handle'
-        ) {
-          const mirroredWorld = this.computeMirroredHandleWorld(
-            this.state.target,
-            { x: snappedWorld.x, y: snappedWorld.y },
-            snapshot.target,
-          );
-          if (mirroredWorld) {
-            this.moveHandleLocally(
-              snapshot.target.nodeId,
-              snapshot.target.handleType,
-              mirroredWorld,
-              true,
-            );
-          }
-          continue;
-        }
         if (snapshot.target.kind === 'node') {
           this.setNodeWorldPosition(
             snapshot.target.nodeId,
@@ -370,7 +350,10 @@ export class NodeTool implements CanvasTool {
           this.moveHandleLocally(
             snapshot.target.nodeId,
             snapshot.target.handleType,
-            { x: snapshot.world.x + deltaX, y: snapshot.world.y + deltaY },
+            {
+              x: snapshot.world.x + deltaX * this.state.handleReach,
+              y: snapshot.world.y + deltaY * this.state.handleReach,
+            },
           );
         }
       }
@@ -1529,15 +1512,13 @@ export class NodeTool implements CanvasTool {
     return Boolean(segment && segment.prevNode.handle_out === null && segment.currNode.handle_in === null);
   }
 
-  private beginSegmentCurveDrag(
-    segment: { nodeId: NodeId; t: number },
-    rawWorld: Point2D,
-  ): {
+  /** Pull a straight side into a bow that passes under the pointer. */
+  private beginSegmentCurveDrag(segment: { nodeId: NodeId; t: number }): {
     target: NodeSelectionTarget;
     startWorld: Point2D;
     initialPoints: DragPointSnapshot[];
     excludedPoints: Point2D[];
-    mirroredTarget: NodeSelectionTarget;
+    handleReach: number;
   } | null {
     const nodes = this.getSegmentNodes(segment);
     if (!nodes) return null;
@@ -1545,65 +1526,35 @@ export class NodeTool implements CanvasTool {
 
     const prevWorld = this.nodeToWorld(prevNode.position);
     const currWorld = this.nodeToWorld(currNode.position);
-    const handleOutWorld = {
-      x: prevWorld.x + (currWorld.x - prevWorld.x) / 3,
-      y: prevWorld.y + (currWorld.y - prevWorld.y) / 3,
-    };
-    const handleInWorld = {
-      x: prevWorld.x + ((currWorld.x - prevWorld.x) * 2) / 3,
-      y: prevWorld.y + ((currWorld.y - prevWorld.y) * 2) / 3,
-    };
-    this.moveHandleLocally(prevNode.id, 'out', handleOutWorld, true);
-    this.moveHandleLocally(currNode.id, 'in', handleInWorld, true);
+    const pointAt = (t: number) => ({
+      x: prevWorld.x + (currWorld.x - prevWorld.x) * t,
+      y: prevWorld.y + (currWorld.y - prevWorld.y) * t,
+    });
+    const handleOut: NodeSelectionTarget = { kind: 'handle', nodeId: prevNode.id, handleType: 'out' };
+    const handleIn: NodeSelectionTarget = { kind: 'handle', nodeId: currNode.id, handleType: 'in' };
+    this.moveHandleLocally(prevNode.id, 'out', pointAt(1 / 3), true);
+    this.moveHandleLocally(currNode.id, 'in', pointAt(2 / 3), true);
 
-    const drivenHandle: NodeSelectionTarget =
-      segment.t <= 0.5
-        ? { kind: 'handle', nodeId: prevNode.id, handleType: 'out' }
-        : { kind: 'handle', nodeId: currNode.id, handleType: 'in' };
-    const mirroredHandle: NodeSelectionTarget =
-      drivenHandle.nodeId.command_idx === prevNode.id.command_idx
-        ? { kind: 'handle', nodeId: currNode.id, handleType: 'in' }
-        : { kind: 'handle', nodeId: prevNode.id, handleType: 'out' };
+    const target = segment.t <= 0.5 ? handleOut : handleIn;
+    this.selectedTargets = [handleOut, handleIn];
+    this.primaryTarget = target;
 
-    this.selectedTargets = [drivenHandle, mirroredHandle];
-    this.primaryTarget = drivenHandle;
-
-    const drivenWorld = this.getTargetWorld(drivenHandle);
-    const mirroredWorld = this.getTargetWorld(mirroredHandle);
-    if (!drivenWorld || !mirroredWorld) return null;
-
+    // With both handles moved alike, the curve moves 3t(1 - t) as far at t.
+    // Close to an end that nears zero, so stop the handles from shooting off.
+    const t = Math.min(Math.max(segment.t, 0.2), 0.8);
+    const startWorld = pointAt(segment.t);
     return {
-      target: drivenHandle,
-      startWorld: rawWorld,
+      target,
+      startWorld,
       initialPoints: [
-        { target: drivenHandle, world: drivenWorld },
-        { target: mirroredHandle, world: mirroredWorld },
+        { target: handleOut, world: pointAt(1 / 3) },
+        { target: handleIn, world: pointAt(2 / 3) },
       ],
-      excludedPoints: [drivenWorld],
-      mirroredTarget: mirroredHandle,
+      excludedPoints: [startWorld],
+      handleReach: 1 / (3 * t * (1 - t)),
     };
   }
 
-  private computeMirroredHandleWorld(
-    drivenTarget: NodeSelectionTarget,
-    drivenWorld: Point2D,
-    mirroredTarget: NodeSelectionTarget,
-  ): Point2D | null {
-    if (drivenTarget.kind !== 'handle' || mirroredTarget.kind !== 'handle') return null;
-    const drivenNode = this.findNode(drivenTarget.nodeId);
-    const mirroredNode = this.findNode(mirroredTarget.nodeId);
-    if (!drivenNode || !mirroredNode) return null;
-    const drivenNodeWorld = this.nodeToWorld(drivenNode.position);
-    const mirroredNodeWorld = this.nodeToWorld(mirroredNode.position);
-    const midpoint = {
-      x: (drivenNodeWorld.x + mirroredNodeWorld.x) / 2,
-      y: (drivenNodeWorld.y + mirroredNodeWorld.y) / 2,
-    };
-    return {
-      x: midpoint.x - (drivenWorld.x - midpoint.x),
-      y: midpoint.y - (drivenWorld.y - midpoint.y),
-    };
-  }
 
   private segmentScreenToWorld(
     hovered: { nodeId: NodeId; t: number },
