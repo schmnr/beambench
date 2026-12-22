@@ -23,6 +23,7 @@ pub struct RuidaRuntimeSession {
     transport_kind: TransportKind,
     mainboard_version: Option<String>,
     endpoint: String,
+    product_tier: ControllerProductTier,
     capabilities: DeviceCapabilities,
     machine_status: MachineStatus,
     connected: bool,
@@ -78,6 +79,7 @@ impl RuidaRuntimeSession {
             transport_kind,
             mainboard_version,
             endpoint,
+            product_tier: descriptor.product_tier,
             capabilities: descriptor.capabilities,
             machine_status,
             connected: true,
@@ -116,7 +118,7 @@ impl RuidaRuntimeSession {
     }
 
     pub const fn product_tier(&self) -> ControllerProductTier {
-        ControllerProductTier::Experimental
+        self.product_tier
     }
 
     pub const fn evidence_state(&self) -> ControllerEvidenceState {
@@ -175,6 +177,11 @@ impl RuidaRuntimeSession {
         } else {
             "Ethernet / UDP"
         };
+        let support_tier = match self.product_tier {
+            ControllerProductTier::Beta => "Beta",
+            ControllerProductTier::Supported => "Supported",
+            _ => "Experimental",
+        };
         let mut info = HashMap::from([
             (
                 "Controller".to_string(),
@@ -183,7 +190,7 @@ impl RuidaRuntimeSession {
             ("Card ID".to_string(), format!("{:#x}", self.target.card_id)),
             ("Transport".to_string(), transport_label.to_string()),
             ("Endpoint".to_string(), self.endpoint.clone()),
-            ("Support tier".to_string(), "Experimental".to_string()),
+            ("Support tier".to_string(), support_tier.to_string()),
         ]);
         if let Some(version) = &self.mainboard_version {
             info.insert("Mainboard version".to_string(), version.clone());

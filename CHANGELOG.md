@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Promoted established controller adapters and documentation-backed presets
+  from Experimental to Beta: FluidNC (Serial and TCP), grblHAL (Serial and
+  TCP), GRBL Network (TCP), Generic GRBL-compatible, LaserPecker (Serial, TCP,
+  and Slide Extension presets), Ruida Ethernet (UDP), Lihuiyu M2/M3 Nano
+  (Direct USB), Smoothieware (Serial and K40 presets), Standard Marlin,
+  Snapmaker 2.0, Original xTool M1, xTool D1 / D1 Pro (Wi-Fi and USB), Longer
+  Nano 6W / Nano Pro 12W, and Creality Falcon T1C. Ruida USB serial, JCZ galvo,
+  non-G3 BSL galvo boards, xTool V2, Aliencell Wi-Fi, offline machine-file
+  exporters, and presets with unconfirmed protocol assumptions (Longer Nano
+  Duo, WeCreat Lumos, xTool S1 USB, and legacy port 8780 xTool F1/F1 Ultra)
+  remain labelled Experimental.
 - Check for pending GRBL resets and alarms before starting a job or jogging.
   Wait for a fresh machine state after a restart. A held jog now needs
   progress in the requested direction before sending the next step.

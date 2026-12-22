@@ -73,20 +73,21 @@
     "udp_port": "Puerto UDP",
     "option_grbl": "GRBL",
     "option_auto": "Detección automática",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "xTool M1 original (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "xTool M1 original",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "No se ha encontrado ningún puerto COM para Ruida USB. En Windows, RDWorks instala el controlador FTDI D2XX, que oculta el puerto COM. Instala el controlador serie FTDI VCP o conéctate por Ethernet.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Compatible con GRBL genérico (Experimental)",
+    "option_generic": "Compatible con GRBL genérico",
     "unknown_controller": "controladora desconocida",
     "detected": "Detectado: {controller}{version}",
     "selection_required": "La detección automática no pudo identificar con exactitud la controladora. Elige qué tipo de controladora quieres probar.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, origen frontal izquierdo, S1000, asistencia de aire M8/M9. Comprueba $30, $32=1, los finales de carrera y la bomba. El retorno automático al origen está desactivado por defecto. Las máquinas modificadas requieren otra configuración."
           },
           "longer_nano_6w": {
-            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "description": "Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
             "advisory": "100 x 100 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 para seleccionar el modo de grabado. Usa un intervalo de línea de 0,06 o 0,09 mm y mantén el sobreescaneo dentro del área de trabajo. El retorno al origen y el aire asistido automático están desactivados. La ampliación deslizante y el accesorio rotativo requieren una configuración aparte."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "description": "Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
             "advisory": "100 x 100 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 para seleccionar el modo de grabado. Usa un intervalo de línea de 0,06 o 0,09 mm y mantén el sobreescaneo dentro del área de trabajo. El retorno al origen y el aire asistido automático están desactivados. La ampliación deslizante y el accesorio rotativo requieren una configuración aparte."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, origen delantero izquierdo, S1000, 921600 baudios, Potencia constante (M3). Cada trabajo envía primero $nano/work/mode=1 y $nano/laser/type=red para seleccionar el modo de grabado y el láser infrarrojo de 1064 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1064 nm. El retorno al origen y el aire asistido automático están desactivados. Los accesorios requieren una configuración aparte."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "description": "Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
             "advisory": "120 x 120 mm, origen delantero izquierdo, S1000, 115200 baudios. Cada trabajo envía primero M500 D12 para seleccionar el láser azul de 450 nm. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1030 nm. Enfoca con los controles de la propia máquina antes de un trabajo. El retorno al origen y el aire asistido automático están desactivados. Los accesorios requieren una configuración aparte."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
+            "description": "Preajuste USB basado en la configuración publicada por el fabricante. Pendiente de pruebas con la máquina.",
             "advisory": "120 x 120 mm, origen delantero izquierdo, S1000, 115200 baudios. Cada trabajo envía primero M500 D11 para seleccionar el láser infrarrojo de 1030 nm. El haz infrarrojo es invisible. La selección del láser aún no se ha confirmado en una máquina: usa protección ocular apta para 450 nm y 1030 nm. Enfoca con los controles de la propia máquina antes de un trabajo. El retorno al origen y el aire asistido automático están desactivados. Los accesorios requieren una configuración aparte."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "Bastidor original de 20 W, origen delante a la izquierda. Compruebe $30=1000 y $32=1. La asistencia de aire usa M8/M9."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Experimental). Pendiente de pruebas con la máquina.",
+            "description": "LaserPecker Slide Extension. Pendiente de pruebas con la máquina.",
             "advisory": "{width} x {height} mm, origen atrás a la izquierda. USB {baud} · S{scale}. Instala la extensión deslizante y comprueba la fuente láser. Cada trabajo activa el modo deslizante con M3031."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Experimental). Pendiente de pruebas con la máquina.",
+            "description": "Smoothieware USB. Pendiente de pruebas con la máquina.",
             "advisory": "{width} x {height} mm, origen delantero izquierdo. Smoothieware · USB {baud}. Comprueba la refrigeración y recorre el marco con el láser apagado."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Experimental). Pendiente de pruebas con la máquina.",
+            "description": "Smoothieware USB. Pendiente de pruebas con la máquina.",
             "advisory": "{width} x {height} mm, origen atrás a la izquierda. Smoothieware · USB {baud}. Comprueba la refrigeración y recorre el marco con el láser apagado."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Experimental) · USB directo. Pendiente de pruebas con la máquina.",
+            "description": "Lihuiyu M2/M3 Nano · USB directo. Pendiente de pruebas con la máquina.",
             "advisory": "{width} x {height} mm, origen atrás a la izquierda. Ajusta la potencia en el panel de la máquina. El programa solo enciende y apaga el haz. Comprueba la refrigeración y recorre el marco con el láser apagado."
           },
           "usb_flatbed": {

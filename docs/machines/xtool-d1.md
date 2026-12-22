@@ -1,14 +1,14 @@
 # xTool D1 and D1 Pro support
 
-- Status: Experimental native USB and Wi-Fi adapters with eight stock-module presets in 0.2.32. Physical validation is pending.
+- Status: Beta native USB and Wi-Fi adapters with eight stock-module presets. Physical validation is pending.
 - Sources checked: October 20, 2026.
 - First scope: stock blue-diode modules, flat work, native Wi-Fi. USB is deferred.
 - Physical testing: not run. No D1-family machine was connected.
 
 ## Wi-Fi setup
 
-Native USB and Wi-Fi support is included in 0.2.32. Both adapters remain Experimental and require physical validation.
-Choose **xTool D1 / D1 Pro USB / Wi-Fi (Experimental)** under **Network**, enter the
+Native USB and Wi-Fi support is part of Beta and awaits physical validation.
+Choose **xTool D1 / D1 Pro USB / Wi-Fi** under **Network**, enter the
 machine's LAN address and port **8080**, and allow status port **8081**.
 An inserted SD card and both services are required. Set up the machine's Wi-Fi
 with xTool's own software first, then close other controller applications.
@@ -30,13 +30,12 @@ outside this first adapter.
 
 ## Native USB setup
 
-Experimental USB support is included in 0.2.32 for the same stock
+Native USB support is included for the same stock
 blue-diode modules as Wi-Fi. Physical
 validation is pending.
 
 Choose the matching **USB** machine preset, then select **Serial**, the
-machine's COM/serial port, **230400 baud**, and **xTool D1 / D1 Pro USB / Wi-Fi
-(Experimental)**. Close other controller applications. Use **Current
+machine's COM/serial port, **230400 baud**, and **xTool D1 / D1 Pro USB / Wi-Fi**. Close other controller applications. Use **Current
 Position**, a top-left workspace and the actual laser spot as described above.
 Complete a laser-off Frame before Start. Both operations wait for the machine's
 physical button before streaming. After Pause, click Resume in Beam Bench and

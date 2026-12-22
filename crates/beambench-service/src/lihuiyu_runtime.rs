@@ -128,7 +128,7 @@ impl LihuiyuRuntimeSession {
             ),
             ("Transport".to_string(), "CH341 USB / EPP 1.9".to_string()),
             ("USB path".to_string(), self.device.stable_id()),
-            ("Support tier".to_string(), "Experimental".to_string()),
+            ("Support tier".to_string(), "Beta".to_string()),
             (
                 "Power control".to_string(),
                 "Binary beam; power set on machine panel".to_string(),
@@ -524,7 +524,7 @@ mod tests {
         );
         let info = session.controller_info();
         assert_eq!(info["USB ID"], "1a86:5512");
-        assert_eq!(info["Support tier"], "Experimental");
+        assert_eq!(info["Support tier"], "Beta");
         assert_eq!(info["USB driver"], "virtual-usb");
     }
 

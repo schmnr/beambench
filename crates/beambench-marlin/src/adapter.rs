@@ -29,7 +29,7 @@ impl MarlinSerialAdapter {
         MarlinAdapterDescriptor {
             driver: ControllerDriverId::Marlin,
             controller_model: ControllerModel::Marlin,
-            product_tier: ControllerProductTier::Experimental,
+            product_tier: ControllerProductTier::Beta,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Serial,
             capabilities: DeviceCapabilities::experimental_acknowledged_gcode(),
@@ -50,7 +50,7 @@ impl SnapmakerSerialAdapter {
         MarlinAdapterDescriptor {
             driver: ControllerDriverId::Snapmaker,
             controller_model: ControllerModel::Snapmaker,
-            product_tier: ControllerProductTier::Experimental,
+            product_tier: ControllerProductTier::Beta,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Serial,
             capabilities: DeviceCapabilities::experimental_acknowledged_gcode(),
@@ -68,7 +68,7 @@ mod tests {
 
         assert_eq!(descriptor.driver, ControllerDriverId::Marlin);
         assert_eq!(descriptor.controller_model, ControllerModel::Marlin);
-        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(descriptor.evidence_state, ControllerEvidenceState::Emulated);
         assert_eq!(descriptor.transport_kind, TransportKind::Serial);
         assert!(descriptor.capabilities.can_run_job);
@@ -83,7 +83,7 @@ mod tests {
 
         assert_eq!(descriptor.driver, ControllerDriverId::Snapmaker);
         assert_eq!(descriptor.controller_model, ControllerModel::Snapmaker);
-        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(descriptor.evidence_state, ControllerEvidenceState::Emulated);
         assert!(descriptor.capabilities.can_run_job);
         assert!(!descriptor.capabilities.can_pause_resume);

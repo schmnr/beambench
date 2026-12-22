@@ -73,20 +73,21 @@
     "udp_port": "UDP ポート",
     "option_grbl": "GRBL",
     "option_auto": "自動検出",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "初代 xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "初代 xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Ruida USB 用の COM ポートが見つかりません。Windows では RDWorks が FTDI D2XX ドライバーをインストールするため、COM ポートが非表示になります。FTDI VCP シリアルドライバーをインストールするか、Ethernet で接続してください。",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "汎用 GRBL 互換 (Experimental)",
+    "option_generic": "汎用 GRBL 互換",
     "unknown_controller": "不明なコントローラー",
     "detected": "検出: {controller}{version}",
     "selection_required": "自動検出ではコントローラーを正確に特定できませんでした。試すコントローラーの種類を選択してください。",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm、原点は手前左、S1000、M8/M9エアアシスト。$30、$32=1、リミットスイッチ、ポンプを確認してください。自動原点復帰は既定でオフです。改造機には別途設定が必要です。"
           },
           "longer_nano_6w": {
-            "description": "Experimental. メーカーが公開している設定に基づくUSB用プリセットです。実機でのテストは未実施です。",
+            "description": "メーカーが公開している設定に基づくUSB用プリセットです。実機でのテストは未実施です。",
             "advisory": "100 x 100 mm、原点は左手前、S1000、921600ボー、定電力(M3)。各ジョブの最初に$nano/work/mode=1を送信して彫刻モードを選択します。ライン間隔は0.06 mmまたは0.09 mmを使用し、オーバースキャンは作業エリア内に収めてください。原点復帰と自動エアアシストは無効です。スライド拡張とロータリーは個別の設定が必要です。"
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. メーカーが公開している設定に基づくUSB用プリセットです。実機でのテストは未実施です。",
+            "description": "メーカーが公開している設定に基づくUSB用プリセットです。実機でのテストは未実施です。",
             "advisory": "100 x 100 mm、原点は左手前、S1000、921600ボー、定電力(M3)。各ジョブの最初に$nano/work/mode=1を送信して彫刻モードを選択します。ライン間隔は0.06 mmまたは0.09 mmを使用し、オーバースキャンは作業エリア内に収めてください。原点復帰と自動エアアシストは無効です。スライド拡張とロータリーは個別の設定が必要です。"
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm、原点は左手前、S1000、921600ボー、定電力(M3)。各ジョブの最初に$nano/work/mode=1と$nano/laser/type=redを送信して、彫刻モードと1064 nm赤外線レーザーを選択します。赤外線ビームは目に見えません。レーザーの選択は実機ではまだ確認されていません。450 nmと1064 nmの両方に対応した保護メガネを着用してください。原点復帰と自動エアアシストは無効です。アクセサリーは個別の設定が必要です。"
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. メーカーが公開している設定に基づくUSB用プリセットです。実機でのテストは未実施です。",
+            "description": "メーカーが公開している設定に基づくUSB用プリセットです。実機でのテストは未実施です。",
             "advisory": "120 x 120 mm、原点は左手前、S1000、115200ボー。各ジョブの最初にM500 D12を送信して、450 nm青色レーザーを選択します。レーザーの選択は実機ではまだ確認されていません。450 nmと1030 nmの両方に対応した保護メガネを着用してください。ジョブの前に本体の操作でピントを合わせてください。原点復帰と自動エアアシストは無効です。アクセサリーは個別の設定が必要です。"
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. メーカーが公開している設定に基づくUSB用プリセットです。実機でのテストは未実施です。",
+            "description": "メーカーが公開している設定に基づくUSB用プリセットです。実機でのテストは未実施です。",
             "advisory": "120 x 120 mm、原点は左手前、S1000、115200ボー。各ジョブの最初にM500 D11を送信して、1030 nm赤外線レーザーを選択します。赤外線ビームは目に見えません。レーザーの選択は実機ではまだ確認されていません。450 nmと1030 nmの両方に対応した保護メガネを着用してください。ジョブの前に本体の操作でピントを合わせてください。原点復帰と自動エアアシストは無効です。アクセサリーは個別の設定が必要です。"
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "20W 標準フレーム用。原点は左手前です。$30=1000 と $32=1 を確認してください。エアアシストには M8/M9 を使用します。"
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (試験的)。実機でのテストは未実施です。",
+            "description": "LaserPecker Slide Extension。実機でのテストは未実施です。",
             "advisory": "{width} x {height} mm、原点は左奥。USB {baud} · S{scale}。スライド拡張機を取り付け、レーザー光源を確認してください。各ジョブでスライドモードを選択します（M3031）。"
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (試験的)。実機でのテストは未実施です。",
+            "description": "Smoothieware USB。実機でのテストは未実施です。",
             "advisory": "{width} x {height} mm、原点は左手前。Smoothieware · USB {baud}。冷却を確認し、レーザーをオフにして外枠を確認してください。"
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (試験的)。実機でのテストは未実施です。",
+            "description": "Smoothieware USB。実機でのテストは未実施です。",
             "advisory": "{width} x {height} mm、原点は左奥。Smoothieware · USB {baud}。冷却を確認し、レーザーをオフにして外枠を確認してください。"
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (試験的) · 直接 USB 接続。実機でのテストは未実施です。",
+            "description": "Lihuiyu M2/M3 Nano · 直接 USB 接続。実機でのテストは未実施です。",
             "advisory": "{width} x {height} mm、原点は左奥。出力は本体のパネルで設定します。ソフトウェアはビームのオンとオフのみを制御します。冷却を確認し、レーザーをオフにして外枠を確認してください。"
           },
           "usb_flatbed": {

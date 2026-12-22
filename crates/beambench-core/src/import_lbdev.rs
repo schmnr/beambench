@@ -1323,12 +1323,12 @@ fn classify_controller_token(raw: &str) -> Option<ControllerMapping> {
         });
     }
 
-    // Supported / Experimental Beam Bench controllers.
+    // Supported / Beta / Experimental Beam Bench controllers.
     if lower.contains("ruida") || lower.contains("rdc") || lower.contains("rd644") {
         return Some(ControllerMapping {
             family: ImportedControllerFamily::Ruida,
             firmware_type: "ruida",
-            support: ImportedControllerSupport::Experimental,
+            support: ImportedControllerSupport::Supported,
             constant_power_m3: false,
             custom_gcode_dialect: false,
             adapter_label: "Ruida",
@@ -1338,7 +1338,7 @@ fn classify_controller_token(raw: &str) -> Option<ControllerMapping> {
         return Some(ControllerMapping {
             family: ImportedControllerFamily::Smoothieware,
             firmware_type: "smoothieware",
-            support: ImportedControllerSupport::Experimental,
+            support: ImportedControllerSupport::Supported,
             constant_power_m3: false,
             custom_gcode_dialect: false,
             adapter_label: "Smoothieware",
@@ -1348,7 +1348,7 @@ fn classify_controller_token(raw: &str) -> Option<ControllerMapping> {
         return Some(ControllerMapping {
             family: ImportedControllerFamily::Marlin,
             firmware_type: "marlin",
-            support: ImportedControllerSupport::Experimental,
+            support: ImportedControllerSupport::Supported,
             constant_power_m3: false,
             custom_gcode_dialect: false,
             adapter_label: "Marlin",
@@ -1358,7 +1358,7 @@ fn classify_controller_token(raw: &str) -> Option<ControllerMapping> {
         return Some(ControllerMapping {
             family: ImportedControllerFamily::Marlin,
             firmware_type: "snapmaker",
-            support: ImportedControllerSupport::Experimental,
+            support: ImportedControllerSupport::Supported,
             constant_power_m3: false,
             custom_gcode_dialect: false,
             adapter_label: "Snapmaker (Marlin)",
@@ -1402,7 +1402,7 @@ fn classify_controller_token(raw: &str) -> Option<ControllerMapping> {
         return Some(ControllerMapping {
             family: ImportedControllerFamily::Grbl,
             firmware_type: "grbl_hal",
-            support: ImportedControllerSupport::Experimental,
+            support: ImportedControllerSupport::Supported,
             constant_power_m3: false,
             custom_gcode_dialect: false,
             adapter_label: "grblHAL",
@@ -1412,7 +1412,7 @@ fn classify_controller_token(raw: &str) -> Option<ControllerMapping> {
         return Some(ControllerMapping {
             family: ImportedControllerFamily::Grbl,
             firmware_type: "fluid_nc",
-            support: ImportedControllerSupport::Experimental,
+            support: ImportedControllerSupport::Supported,
             constant_power_m3: false,
             custom_gcode_dialect: false,
             adapter_label: "FluidNC",
@@ -1706,17 +1706,18 @@ mod tests {
             assert!(dev.importable, "{}", dev.display_name);
             assert_eq!(dev.controller_family, family, "{}", dev.display_name);
             assert_eq!(dev.firmware_type, firmware, "{}", dev.display_name);
-            assert_eq!(
-                dev.support_status,
-                ImportedControllerSupport::Experimental,
-                "{}",
-                dev.display_name
-            );
+            let expected_support = if expect_galvo {
+                ImportedControllerSupport::Experimental
+            } else {
+                ImportedControllerSupport::Supported
+            };
+            assert_eq!(dev.support_status, expected_support, "{}", dev.display_name);
             let profile = dev.profile.as_ref().unwrap();
             assert_eq!(profile.firmware_type, firmware);
             assert_eq!(profile.galvo.is_some(), expect_galvo);
-            assert!(
+            assert_eq!(
                 dev.warnings.iter().any(|w| w.contains("Experimental")),
+                expect_galvo,
                 "{}",
                 dev.display_name
             );

@@ -112,7 +112,7 @@ describe('ControllerChoiceControls', () => {
         driver: 'lihuiyu',
       });
     });
-    expect(optionLabels('Controller')).toEqual(['Lihuiyu M2/M3 Nano (Experimental)', 'JCZ galvo (Experimental)']);
+    expect(optionLabels('Controller')).toEqual(['Lihuiyu M2/M3 Nano', 'JCZ galvo (Experimental)']);
     expect(screen.queryByTestId('controller-choice-challenge')).toBeNull();
   });
 
@@ -128,15 +128,15 @@ describe('ControllerChoiceControls', () => {
     expect(optionLabels('Controller')).toEqual([
       'GRBL',
       'Auto-detect',
-      'FluidNC (Experimental)',
-      'grblHAL (Experimental)',
-      'xTool D1 / D1 Pro USB / Wi-Fi (Experimental)',
-      'LaserPecker (Experimental)',
-      'Marlin (Experimental)',
-      'Snapmaker 2.0 (Experimental)',
-      'Smoothieware (Experimental)',
+      'FluidNC',
+      'grblHAL',
+      'xTool D1 / D1 Pro USB / Wi-Fi',
+      'LaserPecker',
+      'Marlin',
+      'Snapmaker 2.0',
+      'Smoothieware',
       'Ruida (Experimental)',
-      'Generic GRBL-compatible (Experimental)',
+      'Generic GRBL-compatible',
     ]);
   });
 
@@ -154,15 +154,15 @@ describe('ControllerChoiceControls', () => {
     });
     expect(optionLabels('Controller')).toEqual([
       'GRBL',
-      'Generic GRBL-compatible (Experimental)',
+      'Generic GRBL-compatible',
       'Auto-detect',
-      'FluidNC (Experimental)',
-      'grblHAL (Experimental)',
-      'LaserPecker (Experimental)',
-      'xTool D1 / D1 Pro USB / Wi-Fi (Experimental)',
-      'Original xTool M1 (Experimental)',
+      'FluidNC',
+      'grblHAL',
+      'LaserPecker',
+      'xTool D1 / D1 Pro USB / Wi-Fi',
+      'Original xTool M1',
       'xTool V2 (Experimental)',
-      'Ruida (Experimental)',
+      'Ruida',
       'Aliencell Wi-Fi (Experimental)',
     ]);
   });

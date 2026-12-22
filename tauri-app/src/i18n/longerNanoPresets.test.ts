@@ -7,11 +7,12 @@ type Locale = {
 const locales = import.meta.glob<Locale>('../locales/*.json', { eager: true, import: 'default' });
 
 describe('Longer Nano preset guidance', () => {
-  it.each(Object.entries(locales))('keeps the Experimental label and setup facts in %s', (_path, locale) => {
+  it.each(Object.entries(locales))('keeps the Beta description and setup facts in %s', (_path, locale) => {
     for (const { presetId } of longerNanoPresetCases) {
       const entry = locale.panels.machine.preset.catalog[presetId];
       expect(entry, presetId).toBeDefined();
-      expect(entry.description, presetId).toMatch(/^Experimental\. \S/);
+      expect(entry.description, presetId).not.toMatch(/^Experimental\./);
+      expect(entry.description.trim().length, presetId).toBeGreaterThan(0);
       for (const setting of ['100 x 100', 'S1000', '921600', 'M3', '$nano/work/mode=1']) {
         expect(entry.advisory, presetId).toContain(setting);
       }
@@ -26,7 +27,8 @@ describe('Longer Nano preset guidance', () => {
     for (const { presetId, laserType, otherLaserType } of longerNanoDuoPresetCases) {
       const entry = catalog[presetId];
       expect(entry, presetId).toBeDefined();
-      expect(entry.description, presetId).toBe(catalog.longer_nano_6w.description);
+      expect(entry.description, presetId).toMatch(/^Experimental\. \S/);
+      expect(entry.description, presetId).toBe(`Experimental. ${catalog.longer_nano_6w.description}`);
       for (const setting of ['160 x 140', 'S1000', '921600', 'M3', '$nano/work/mode=1', `$nano/laser/type=${laserType}`, '450', '1064']) {
         expect(entry.advisory, presetId).toContain(setting);
       }

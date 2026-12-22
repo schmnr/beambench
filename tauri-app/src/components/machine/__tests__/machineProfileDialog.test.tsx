@@ -778,7 +778,10 @@ describe('MachineProfileDialog', () => {
       expect(screen.getByText(/Physical testing pending/)).toBeDefined();
     }
     if (presetId.startsWith('longer_nano_')) {
-      expect(screen.getByText(/^Experimental\. USB preset based on the manufacturer's published settings/)).toBeDefined();
+      const descriptionPattern = presetId.startsWith('longer_nano_duo_')
+        ? /^Experimental\. USB preset based on the manufacturer's published settings/
+        : /^USB preset based on the manufacturer's published settings/;
+      expect(screen.getByText(descriptionPattern)).toBeDefined();
       expect(screen.getByText(/Every job first sends \$nano\/work\/mode=1/).textContent).toContain('921600 baud');
     }
     if (presetId.startsWith('longer_nano_duo_')) {

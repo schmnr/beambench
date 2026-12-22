@@ -73,20 +73,21 @@
     "udp_port": "UDP 端口",
     "option_grbl": "GRBL",
     "option_auto": "自动检测",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "初代 xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "初代 xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "未找到 Ruida USB 的 COM 端口。在 Windows 上，RDWorks 会安装 FTDI D2XX 驱动，从而隐藏 COM 端口。请改用 FTDI VCP 串口驱动或通过以太网连接。",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "通用 GRBL 兼容 (Experimental)",
+    "option_generic": "通用 GRBL 兼容",
     "unknown_controller": "未知控制器",
     "detected": "已检测到：{controller}{version}",
     "selection_required": "自动检测无法准确识别控制器。请选择要尝试的控制器类型。",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm，前左原点，S1000，M8/M9 气辅。请核对 $30、$32=1、限位开关和气泵。默认关闭自动回零。改装机器需单独设置。"
           },
           "longer_nano_6w": {
-            "description": "Experimental. 基于制造商公开设置的 USB 预设。尚未进行实机测试。",
+            "description": "基于制造商公开设置的 USB 预设。尚未进行实机测试。",
             "advisory": "100 x 100 mm，原点位于左前方，S1000，921600 波特，恒功率（M3）。每个作业会先发送 $nano/work/mode=1 以选择雕刻模式。请使用 0.06 或 0.09 mm 的线距，并让过扫保持在工作区域内。回零和自动气辅已关闭。滑台扩展和旋转轴需要单独设置。"
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. 基于制造商公开设置的 USB 预设。尚未进行实机测试。",
+            "description": "基于制造商公开设置的 USB 预设。尚未进行实机测试。",
             "advisory": "100 x 100 mm，原点位于左前方，S1000，921600 波特，恒功率（M3）。每个作业会先发送 $nano/work/mode=1 以选择雕刻模式。请使用 0.06 或 0.09 mm 的线距，并让过扫保持在工作区域内。回零和自动气辅已关闭。滑台扩展和旋转轴需要单独设置。"
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm，原点位于左前方，S1000，921600 波特，恒功率（M3）。每个作业会先发送 $nano/work/mode=1 和 $nano/laser/type=red，以选择雕刻模式和1064 nm 红外激光。红外光束不可见。激光选择尚未在实机上确认：请佩戴同时适用于 450 nm 和 1064 nm 的防护眼镜。回零和自动气辅已关闭。配件需要单独设置。"
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. 基于制造商公开设置的 USB 预设。尚未进行实机测试。",
+            "description": "基于制造商公开设置的 USB 预设。尚未进行实机测试。",
             "advisory": "120 x 120 mm，原点位于左前方，S1000，115200 波特。每个作业会先发送 M500 D12，以选择 450 nm 蓝光激光。激光选择尚未在实机上确认：请佩戴同时适用于 450 nm 和 1030 nm 的防护眼镜。作业前请使用机器自身的控制功能对焦。回零和自动气辅已关闭。配件需要单独设置。"
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. 基于制造商公开设置的 USB 预设。尚未进行实机测试。",
+            "description": "基于制造商公开设置的 USB 预设。尚未进行实机测试。",
             "advisory": "120 x 120 mm，原点位于左前方，S1000，115200 波特。每个作业会先发送 M500 D11，以选择 1030 nm 红外激光。红外光束不可见。激光选择尚未在实机上确认：请佩戴同时适用于 450 nm 和 1030 nm 的防护眼镜。作业前请使用机器自身的控制功能对焦。回零和自动气辅已关闭。配件需要单独设置。"
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "适用于原装 20W 机架，原点在左前方。请检查 $30=1000 和 $32=1。辅助吹气使用 M8/M9。"
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (实验性)。尚未进行实机测试。",
+            "description": "LaserPecker Slide Extension。尚未进行实机测试。",
             "advisory": "{width} x {height} mm，左后方原点。USB {baud} · S{scale}。安装滑台并确认激光光源。每项作业都会选择滑台模式（M3031）。"
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (实验性)。尚未进行实机测试。",
+            "description": "Smoothieware USB。尚未进行实机测试。",
             "advisory": "{width} x {height} mm，原点位于左前方。Smoothieware · USB {baud}。检查冷却系统并在关闭激光的情况下走边框。"
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (实验性)。尚未进行实机测试。",
+            "description": "Smoothieware USB。尚未进行实机测试。",
             "advisory": "{width} x {height} mm，左后方原点。Smoothieware · USB {baud}。检查冷却系统并在关闭激光的情况下走边框。"
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (实验性) · 直连 USB。尚未进行实机测试。",
+            "description": "Lihuiyu M2/M3 Nano · 直连 USB。尚未进行实机测试。",
             "advisory": "{width} x {height} mm，左后方原点。请在机器面板上设置功率。软件只能控制光束的开关。检查冷却系统并在关闭激光的情况下走边框。"
           },
           "usb_flatbed": {

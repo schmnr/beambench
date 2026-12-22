@@ -290,22 +290,16 @@ fn driver_is_available(driver: ControllerDriverId) -> bool {
     }
 }
 
-fn driver_runs_experimentally(driver: ControllerDriverId) -> bool {
+fn driver_runs_experimentally(driver: ControllerDriverId, transport: TransportKind) -> bool {
     matches!(
-        driver,
-        ControllerDriverId::LaserPecker
-            | ControllerDriverId::FluidNc
-            | ControllerDriverId::GrblHal
-            | ControllerDriverId::Marlin
-            | ControllerDriverId::Snapmaker
-            | ControllerDriverId::Smoothieware
-            | ControllerDriverId::Ruida
-            | ControllerDriverId::Lihuiyu
-            | ControllerDriverId::JczGalvo
-            | ControllerDriverId::XToolD1
-            | ControllerDriverId::XToolM1
-            | ControllerDriverId::XToolV2
-            | ControllerDriverId::AliencellWifi
+        (driver, transport),
+        (ControllerDriverId::Ruida, TransportKind::Serial)
+            | (
+                ControllerDriverId::JczGalvo
+                    | ControllerDriverId::XToolV2
+                    | ControllerDriverId::AliencellWifi,
+                _,
+            )
     )
 }
 
@@ -520,6 +514,7 @@ fn resolved_normal(
     selection: ExplicitControllerSelection,
     source: ControllerChoiceSource,
     detected_identity: Option<PositiveControllerIdentity>,
+    transport_kind: TransportKind,
     mismatch: bool,
     override_update: ControllerOverrideUpdate,
 ) -> ControllerChoiceResolution {
@@ -531,7 +526,7 @@ fn resolved_normal(
                 selection,
                 source,
                 detected_identity,
-                requires_experimental_mode: driver_runs_experimentally(driver),
+                requires_experimental_mode: driver_runs_experimentally(driver, transport_kind),
                 mismatch,
                 override_scope: None,
                 requires_experimental_compatibility_handshake: false,
@@ -653,6 +648,7 @@ fn resolve_auto_detect(
         ExplicitControllerSelection::KnownDriver { driver },
         ControllerChoiceSource::AutoDetected,
         Some(identity.clone()),
+        input.transport_kind,
         false,
         override_update,
     )
@@ -739,7 +735,36 @@ fn resolve_explicit_selection(
                 selected,
                 ControllerChoiceSource::KnownDriverSelection,
                 None,
+                input.transport_kind,
                 false,
+                stale_override_update,
+            );
+        }
+        if matches!(
+            selected,
+            ExplicitControllerSelection::KnownDriver {
+                driver: ControllerDriverId::LaserPecker
+            } | ExplicitControllerSelection::GenericGrblCompatible
+        ) {
+            if input.decision.is_some() {
+                return invalid_decision(
+                    "The explicit controller selection did not request a decision",
+                    stale_override_update,
+                );
+            }
+            return resolution(
+                ControllerChoiceOutcome::Resolved {
+                    choice: ResolvedControllerChoice {
+                        driver: selected.driver(),
+                        selection: selected,
+                        source: ControllerChoiceSource::KnownDriverSelection,
+                        detected_identity: None,
+                        requires_experimental_mode: false,
+                        mismatch: false,
+                        override_scope: None,
+                        requires_experimental_compatibility_handshake: true,
+                    },
+                },
                 stale_override_update,
             );
         }
@@ -771,6 +796,7 @@ fn resolve_explicit_selection(
             selected,
             ControllerChoiceSource::KnownDriverSelection,
             Some(identity.clone()),
+            input.transport_kind,
             false,
             stale_override_update,
         );
@@ -813,6 +839,7 @@ fn resolve_explicit_selection(
                 ExplicitControllerSelection::KnownDriver { driver },
                 ControllerChoiceSource::DetectedDriverChoice,
                 Some(identity.clone()),
+                input.transport_kind,
                 true,
                 stale_override_update,
             )
@@ -1245,7 +1272,7 @@ mod tests {
         let (choice, _) = expect_resolved(result.resolution);
         assert_eq!(choice.driver, ControllerDriverId::FluidNc);
         assert_eq!(choice.source, ControllerChoiceSource::AutoDetected);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert!(!choice.requires_experimental_compatibility_handshake);
     }
 
@@ -1261,7 +1288,7 @@ mod tests {
         let (choice, _) = expect_resolved(result.resolution);
         assert_eq!(choice.driver, ControllerDriverId::GrblHal);
         assert_eq!(choice.source, ControllerChoiceSource::AutoDetected);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert!(!choice.requires_experimental_compatibility_handshake);
     }
 
@@ -1283,7 +1310,7 @@ mod tests {
             let (choice, _) = expect_resolved(result.resolution);
             assert_eq!(choice.driver, expected_driver);
             assert_eq!(choice.source, ControllerChoiceSource::AutoDetected);
-            assert!(choice.requires_experimental_mode);
+            assert!(!choice.requires_experimental_mode);
             assert!(!choice.requires_experimental_compatibility_handshake);
         }
     }
@@ -1323,7 +1350,7 @@ mod tests {
         let (choice, _) = expect_resolved(result.resolution);
         assert_eq!(choice.driver, ControllerDriverId::Marlin);
         assert_eq!(choice.source, ControllerChoiceSource::AutoDetected);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert!(!choice.requires_experimental_compatibility_handshake);
         assert_eq!(
             choice.detected_identity.unwrap().model,
@@ -1349,7 +1376,7 @@ mod tests {
         let (choice, _) = expect_resolved(result.resolution);
         assert_eq!(choice.driver, ControllerDriverId::Snapmaker);
         assert_eq!(choice.source, ControllerChoiceSource::AutoDetected);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert_eq!(
             choice.detected_identity.unwrap().model,
             ControllerModel::Snapmaker
@@ -1374,7 +1401,7 @@ mod tests {
         let (choice, _) = expect_resolved(result.resolution);
         assert_eq!(choice.driver, ControllerDriverId::Smoothieware);
         assert_eq!(choice.source, ControllerChoiceSource::AutoDetected);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert_eq!(
             choice.detected_identity.unwrap().model,
             ControllerModel::Smoothieware
@@ -1430,11 +1457,8 @@ mod tests {
         );
         let (choice, _) = expect_resolved(generic.resolution);
         assert_eq!(choice.driver, ControllerDriverId::Grbl);
-        assert!(choice.requires_experimental_mode);
-        assert_eq!(
-            choice.override_scope,
-            Some(ControllerOverrideScope::SessionOnly)
-        );
+        assert!(!choice.requires_experimental_mode);
+        assert_eq!(choice.override_scope, None);
         assert!(choice.requires_experimental_compatibility_handshake);
     }
 
@@ -1531,7 +1555,7 @@ mod tests {
         let (choice, override_update) = expect_resolved(resolve_controller_choice(&request));
         assert_eq!(choice.driver, ControllerDriverId::GrblHal);
         assert_eq!(choice.source, ControllerChoiceSource::AutoDetected);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert!(!choice.requires_experimental_compatibility_handshake);
         assert_eq!(override_update, ControllerOverrideUpdate::Keep);
     }
@@ -1546,7 +1570,7 @@ mod tests {
         let (choice, _) = expect_resolved(resolve_controller_choice(&request));
         assert_eq!(choice.driver, ControllerDriverId::GrblHal);
         assert_eq!(choice.source, ControllerChoiceSource::KnownDriverSelection);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert!(!choice.requires_experimental_compatibility_handshake);
     }
 
@@ -1560,11 +1584,8 @@ mod tests {
 
             let (choice, _) = expect_resolved(resolve_controller_choice(&request));
             assert_eq!(choice.driver, ControllerDriverId::LaserPecker);
-            assert_eq!(
-                choice.source,
-                ControllerChoiceSource::UserExperimentalOverride
-            );
-            assert!(choice.requires_experimental_mode);
+            assert_eq!(choice.source, ControllerChoiceSource::KnownDriverSelection);
+            assert!(!choice.requires_experimental_mode);
             assert!(choice.requires_experimental_compatibility_handshake);
         }
     }
@@ -1579,7 +1600,7 @@ mod tests {
         let (choice, _) = expect_resolved(resolve_controller_choice(&request));
         assert_eq!(choice.driver, ControllerDriverId::FluidNc);
         assert_eq!(choice.source, ControllerChoiceSource::KnownDriverSelection);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert!(!choice.requires_experimental_compatibility_handshake);
     }
 
@@ -1965,7 +1986,7 @@ mod tests {
         assert_eq!(choice.driver, ControllerDriverId::GrblHal);
         assert_eq!(choice.source, ControllerChoiceSource::DetectedDriverChoice);
         assert!(choice.mismatch);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert!(!choice.requires_experimental_compatibility_handshake);
         assert_eq!(choice.detected_identity, Some(identity));
     }
@@ -1992,7 +2013,7 @@ mod tests {
         let (choice, _) = expect_resolved(resolve_controller_choice(&request));
         assert_eq!(choice.driver, ControllerDriverId::FluidNc);
         assert_eq!(choice.source, ControllerChoiceSource::DetectedDriverChoice);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert!(!choice.requires_experimental_compatibility_handshake);
     }
 
@@ -2016,7 +2037,7 @@ mod tests {
         generic.protocol_compatible = true;
         let (choice, _) = expect_resolved(resolve_controller_choice(&generic));
         assert_eq!(choice.driver, ControllerDriverId::Grbl);
-        assert!(choice.requires_experimental_mode);
+        assert!(!choice.requires_experimental_mode);
         assert!(choice.requires_experimental_compatibility_handshake);
     }
 
@@ -2052,7 +2073,9 @@ mod tests {
 
     #[test]
     fn explicit_ruida_selection_is_available_over_serial_and_udp() {
-        for transport_kind in [TransportKind::Serial, TransportKind::Udp] {
+        for (transport_kind, expect_experimental) in
+            [(TransportKind::Serial, true), (TransportKind::Udp, false)]
+        {
             let mut request = input(ControllerSelection::KnownDriver {
                 driver: ControllerDriverId::Ruida,
             });
@@ -2060,7 +2083,7 @@ mod tests {
             request.detected_identity = Some(ruida_identity());
             let (choice, _) = expect_resolved(resolve_controller_choice(&request));
             assert_eq!(choice.driver, ControllerDriverId::Ruida);
-            assert!(choice.requires_experimental_mode);
+            assert_eq!(choice.requires_experimental_mode, expect_experimental);
         }
 
         let mut tcp_request = input(ControllerSelection::KnownDriver {

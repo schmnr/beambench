@@ -29,7 +29,7 @@ impl SmoothiewareSerialAdapter {
         SmoothiewareAdapterDescriptor {
             driver: ControllerDriverId::Smoothieware,
             controller_model: ControllerModel::Smoothieware,
-            product_tier: ControllerProductTier::Experimental,
+            product_tier: ControllerProductTier::Beta,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Serial,
             capabilities: DeviceCapabilities::experimental_acknowledged_gcode(),
@@ -46,7 +46,7 @@ mod tests {
         let descriptor = SmoothiewareSerialAdapter::new().descriptor();
         assert_eq!(descriptor.driver, ControllerDriverId::Smoothieware);
         assert_eq!(descriptor.controller_model, ControllerModel::Smoothieware);
-        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(descriptor.evidence_state, ControllerEvidenceState::Emulated);
         assert_eq!(descriptor.transport_kind, TransportKind::Serial);
         assert!(descriptor.capabilities.can_run_job);

@@ -73,20 +73,21 @@
     "udp_port": "UDP-port",
     "option_grbl": "GRBL",
     "option_auto": "Automatikus felismerés",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Eredeti xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Eredeti xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Nem található COM-port a Ruida USB-hez. Windows alatt az RDWorks az FTDI D2XX illesztőprogramot telepíti, amely elrejti a COM-portot. Telepítse az FTDI VCP soros illesztőprogramot, vagy csatlakozzon Etherneten keresztül.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Általános GRBL-kompatibilis (Experimental)",
+    "option_generic": "Általános GRBL-kompatibilis",
     "unknown_controller": "ismeretlen vezérlő",
     "detected": "Felismerve: {controller}{version}",
     "selection_required": "Az automatikus felismerés nem tudta pontosan azonosítani a vezérlőt. Válassza ki, melyik vezérlőtípust próbálja.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, bal elülső origó, S1000, M8/M9 levegőrásegítés. Ellenőrizze a $30, $32=1 értékeket, a végálláskapcsolókat és a szivattyút. Az automatikus alaphelyzetbe állás alapértelmezetten ki van kapcsolva. A módosított gépek külön beállítást igényelnek."
           },
           "longer_nano_6w": {
-            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "100 x 100 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1 parancsot a gravírozási mód kiválasztásához. Használjon 0,06 vagy 0,09 mm-es sorközt, és tartsa az overscant a munkaterületen belül. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A csúszó bővítés és a forgató egység külön beállítást igényel."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "100 x 100 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1 parancsot a gravírozási mód kiválasztásához. Használjon 0,06 vagy 0,09 mm-es sorközt, és tartsa az overscant a munkaterületen belül. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A csúszó bővítés és a forgató egység külön beállítást igényel."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, elöl bal oldali origó, S1000, 921600 baud, Állandó teljesítmény (M3). Minden munka először elküldi a $nano/work/mode=1 és a $nano/laser/type=red parancsot a gravírozási mód és az 1064 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1064 nm-re is alkalmas szemvédőt. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "120 x 120 mm, elöl bal oldali origó, S1000, 115200 baud. Minden munka először elküldi az M500 D12 parancsot a 450 nm-es kék lézer kiválasztásához. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1030 nm-re is alkalmas szemvédőt. Munka előtt állítsa be a fókuszt a gép saját kezelőszerveivel. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "A gyártó közzétett beállításain alapuló USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "120 x 120 mm, elöl bal oldali origó, S1000, 115200 baud. Minden munka először elküldi az M500 D11 parancsot az 1030 nm-es infravörös lézer kiválasztásához. Az infravörös sugár láthatatlan. A lézer kiválasztását gépen még nem ellenőrizték: viseljen 450 nm-re és 1030 nm-re is alkalmas szemvédőt. Munka előtt állítsa be a fókuszt a gép saját kezelőszerveivel. Az alaphelyzet-keresés és az automatikus levegőrásegítés ki van kapcsolva. A tartozékok külön beállítást igényelnek."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "Gyári 20 W-os keret, origó a bal első sarokban. Ellenőrizze a $30=1000 és $32=1 beállításokat. A levegőrásegítést az M8/M9 vezérli."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Kísérleti). A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "LaserPecker Slide Extension. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "{width} x {height} mm, bal hátsó origó. USB {baud} · S{scale}. Szerelje fel a csúszkát és ellenőrizze a lézerforrást. Minden feladat az M3031 paranccsal aktiválja a csúszkát."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Kísérleti). A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "Smoothieware USB. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "{width} x {height} mm, elöl bal oldali origó. Smoothieware · USB {baud}. Ellenőrizze a hűtést és járja körbe a keretet kikapcsolt lézerrel."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Kísérleti). A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "Smoothieware USB. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "{width} x {height} mm, bal hátsó origó. Smoothieware · USB {baud}. Ellenőrizze a hűtést és járja körbe a keretet kikapcsolt lézerrel."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Kísérleti) · Közvetlen USB. A fizikai gépen végzett tesztelés még hátravan.",
+            "description": "Lihuiyu M2/M3 Nano · Közvetlen USB. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "{width} x {height} mm, bal hátsó origó. A teljesítményt a gép kezelőpaneljén állítsa be. A szoftver csak be- és kikapcsolja a sugarat. Ellenőrizze a hűtést és járja körbe a keretet kikapcsolt lézerrel."
           },
           "usb_flatbed": {

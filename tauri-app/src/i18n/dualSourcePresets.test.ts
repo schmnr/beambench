@@ -16,8 +16,11 @@ describe('guidance for machines with two laser sources', () => {
     for (const { presetId, select, otherSelect, width, height, baud } of selectableSourcePresetCases) {
       const entry = catalog[presetId];
       expect(entry, presetId).toBeDefined();
-      // The same Experimental line as the other presets nobody has run on a machine.
-      expect(entry.description, presetId).toBe(catalog.longer_nano_6w.description);
+      // Falcon T1C is Beta (matching longer_nano_6w); WeCreat Lumos remains Experimental.
+      const expectedDescription = presetId.startsWith('wecreat_lumos_')
+        ? catalog.longer_nano_duo_450nm.description
+        : catalog.longer_nano_6w.description;
+      expect(entry.description, presetId).toBe(expectedDescription);
       for (const setting of [`${width} x ${height}`, 'S1000', String(baud), select]) {
         expect(entry.advisory, presetId).toContain(setting);
       }
@@ -38,7 +41,7 @@ describe('guidance for machines with two laser sources', () => {
     for (const { presetId, select, otherSelect, width, height } of xtoolF1PresetCases) {
       const entry = catalog[presetId];
       expect(entry, presetId).toBeDefined();
-      expect(entry.description, presetId).toBe(catalog.longer_nano_6w.description);
+      expect(entry.description, presetId).toBe(catalog.longer_nano_duo_450nm.description);
       for (const setting of [`${width} x ${height}`, 'S1000', 'USB', '201.234.3.1', '8780', select]) {
         expect(entry.advisory, presetId).toContain(setting);
       }

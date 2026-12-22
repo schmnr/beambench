@@ -99,7 +99,7 @@ impl GrblFamilyAdapter for FluidNcSerialAdapter {
             driver: ControllerDriverId::FluidNc,
             dialect: GrblFamilyDialect::FluidNc,
             controller_model: ControllerModel::FluidNc,
-            product_tier: ControllerProductTier::Experimental,
+            product_tier: ControllerProductTier::Beta,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Serial,
             capabilities: DeviceCapabilities::experimental_named_grbl_family(),
@@ -190,7 +190,7 @@ impl GrblFamilyAdapter for GrblHalSerialAdapter {
             driver: ControllerDriverId::GrblHal,
             dialect: GrblFamilyDialect::GrblHal,
             controller_model: ControllerModel::GrblHal,
-            product_tier: ControllerProductTier::Experimental,
+            product_tier: ControllerProductTier::Beta,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Serial,
             capabilities: DeviceCapabilities::experimental_named_grbl_family(),
@@ -308,7 +308,7 @@ mod tests {
         assert_eq!(descriptor.driver, ControllerDriverId::FluidNc);
         assert_eq!(descriptor.dialect, GrblFamilyDialect::FluidNc);
         assert_eq!(descriptor.controller_model, ControllerModel::FluidNc);
-        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(descriptor.evidence_state, ControllerEvidenceState::Emulated);
         assert_eq!(descriptor.transport_kind, TransportKind::Serial);
         assert!(descriptor.capabilities.can_home);
@@ -323,7 +323,7 @@ mod tests {
         let descriptor = FluidNcNetworkAdapter::new().descriptor();
         assert_eq!(descriptor.driver, ControllerDriverId::FluidNc);
         assert_eq!(descriptor.transport_kind, TransportKind::Tcp);
-        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(
             FluidNcNetworkAdapter::new().validate_probe(&exact_probe()),
             Ok(())
@@ -397,7 +397,7 @@ mod tests {
         assert_eq!(descriptor.driver, ControllerDriverId::GrblHal);
         assert_eq!(descriptor.dialect, GrblFamilyDialect::GrblHal);
         assert_eq!(descriptor.controller_model, ControllerModel::GrblHal);
-        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(descriptor.evidence_state, ControllerEvidenceState::Emulated);
         assert_eq!(descriptor.transport_kind, TransportKind::Serial);
         assert!(descriptor.capabilities.can_home);
@@ -412,7 +412,7 @@ mod tests {
         let descriptor = GrblHalNetworkAdapter::new().descriptor();
         assert_eq!(descriptor.driver, ControllerDriverId::GrblHal);
         assert_eq!(descriptor.transport_kind, TransportKind::Tcp);
-        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(
             GrblHalNetworkAdapter::new().validate_probe(&exact_grbl_hal_probe()),
             Ok(())

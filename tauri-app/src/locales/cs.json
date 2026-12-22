@@ -73,20 +73,21 @@
     "udp_port": "Port UDP",
     "option_grbl": "GRBL",
     "option_auto": "Automatická detekce",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Původní xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Původní xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Pro Ruida USB nebyl nalezen žádný COM port. V systému Windows instaluje RDWorks ovladač FTDI D2XX, který skrývá COM port. Nainstalujte sériový ovladač FTDI VCP nebo se připojte přes Ethernet.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Obecný kompatibilní s GRBL (Experimental)",
+    "option_generic": "Obecný kompatibilní s GRBL",
     "unknown_controller": "neznámý řadič",
     "detected": "Rozpoznáno: {controller}{version}",
     "selection_required": "Automatické rozpoznání nedokázalo přesně určit řadič. Vyberte, jaký typ řadiče se má vyzkoušet.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, počátek vpředu vlevo, S1000, ofuk M8/M9. Ověřte $30, $32=1, koncové spínače a čerpadlo. Automatické najetí do výchozí polohy je ve výchozím nastavení vypnuté. Upravené stroje vyžadují samostatné nastavení."
           },
           "longer_nano_6w": {
-            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "description": "Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
             "advisory": "100 x 100 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a zvolí tím režim gravírování. Použijte interval čáry 0,06 nebo 0,09 mm a udržujte overscan uvnitř pracovní plochy. Referování a automatický ofuk jsou vypnuté. Posuvné rozšíření a rotační nástavec vyžadují samostatné nastavení."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "description": "Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
             "advisory": "100 x 100 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a zvolí tím režim gravírování. Použijte interval čáry 0,06 nebo 0,09 mm a udržujte overscan uvnitř pracovní plochy. Referování a automatický ofuk jsou vypnuté. Posuvné rozšíření a rotační nástavec vyžadují samostatné nastavení."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, počátek vpředu vlevo, S1000, 921600 baud, Konstantní výkon (M3). Každá úloha nejprve odešle $nano/work/mode=1 a $nano/laser/type=red a zvolí tím režim gravírování a infračervený laser 1064 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1064 nm. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "description": "Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
             "advisory": "120 x 120 mm, počátek vpředu vlevo, S1000, 115200 baud. Každá úloha nejprve odešle M500 D12 a zvolí tím modrý laser 450 nm. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1030 nm. Před úlohou zaostřete pomocí ovládání na stroji. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
+            "description": "Předvolba USB podle nastavení zveřejněného výrobcem. Testování na stroji zatím neproběhlo.",
             "advisory": "120 x 120 mm, počátek vpředu vlevo, S1000, 115200 baud. Každá úloha nejprve odešle M500 D11 a zvolí tím infračervený laser 1030 nm. Infračervený paprsek není vidět. Volba laseru zatím nebyla ověřena na stroji: používejte ochranu očí určenou pro 450 nm i 1030 nm. Před úlohou zaostřete pomocí ovládání na stroji. Referování a automatický ofuk jsou vypnuté. Příslušenství vyžaduje samostatné nastavení."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "Standardní rám 20 W, počátek vlevo vpředu. Zkontrolujte $30=1000 a $32=1. Ofuk používá M8/M9."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Experimentální). Testování na stroji zatím neproběhlo.",
+            "description": "LaserPecker Slide Extension. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vzadu vlevo. USB {baud} · S{scale}. Připojte posuvný stůl a ověřte zdroj laseru. Každá úloha aktivuje posuv příkazem M3031."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Experimentální). Testování na stroji zatím neproběhlo.",
+            "description": "Smoothieware USB. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vpředu vlevo. Smoothieware · USB {baud}. Zkontrolujte chlazení a projeďte obrys s vypnutým laserem."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Experimentální). Testování na stroji zatím neproběhlo.",
+            "description": "Smoothieware USB. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vzadu vlevo. Smoothieware · USB {baud}. Zkontrolujte chlazení a projeďte obrys s vypnutým laserem."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Experimentální) · Přímé USB. Testování na stroji zatím neproběhlo.",
+            "description": "Lihuiyu M2/M3 Nano · Přímé USB. Testování na stroji zatím neproběhlo.",
             "advisory": "{width} x {height} mm, počátek vzadu vlevo. Výkon nastavte na panelu stroje. Software paprsek pouze zapíná a vypíná. Zkontrolujte chlazení a projeďte obrys s vypnutým laserem."
           },
           "usb_flatbed": {

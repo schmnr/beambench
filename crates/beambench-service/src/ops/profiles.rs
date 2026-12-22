@@ -506,7 +506,7 @@ fn longer_nano_preset(id: &'static str, name: &'static str) -> StaticProfilePres
         id,
         version: 1,
         name,
-        description: "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+        description: "USB preset based on the manufacturer's published settings. Physical testing pending.",
         guidance_key: None,
         advisory_text: Some(
             "100 x 100 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 to select engraving mode. Use a line interval of 0.06 or 0.09 mm and keep overscan inside the work area. Homing and automatic air assist are off. Slide and rotary accessories need separate setup.",
@@ -550,6 +550,7 @@ fn longer_nano_duo_preset(
     StaticProfilePreset {
         id,
         name,
+        description: "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
         guidance_key: None,
         advisory_text: Some(advisory_text),
         bed_width_mm: 160.0,
@@ -581,7 +582,7 @@ fn creality_falcon_t1c_preset(source: SelectableSource) -> StaticProfilePreset {
         id: source.id,
         version: 1,
         name: source.name,
-        description: "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+        description: "USB preset based on the manufacturer's published settings. Physical testing pending.",
         guidance_key: None,
         advisory_text: Some(source.advisory),
         firmware_type: "grbl",
@@ -614,6 +615,7 @@ const WECREAT_LUMOS_INFRARED_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-
 
 fn wecreat_lumos_preset(source: SelectableSource) -> StaticProfilePreset {
     StaticProfilePreset {
+        description: "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
         default_baud_rate: 1_000_000,
         bed_width_mm: 116.0,
         bed_height_mm: 116.0,
@@ -643,6 +645,7 @@ fn xtool_f1_preset(
     max_speed_mm_min: f64,
 ) -> StaticProfilePreset {
     StaticProfilePreset {
+        description: "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
         bed_width_mm: field_mm,
         bed_height_mm: field_mm,
         max_speed_mm_min,
@@ -711,7 +714,7 @@ fn k40_nano_preset(id: &'static str, name: &'static str) -> StaticProfilePreset 
         id,
         version: 1,
         name,
-        description: "Experimental Lihuiyu Direct USB preset. Physical testing pending.",
+        description: "Lihuiyu Direct USB preset. Physical testing pending.",
         guidance_key: Some("k40_nano"),
         advisory_text: Some(
             "300 x 200 mm, rear-left origin. Set power on the machine panel. Beam Bench sends on/off only. Check cooling and frame with the laser off.",
@@ -750,7 +753,7 @@ fn k40_smoothie_preset(
         id,
         version: 1,
         name,
-        description: "Experimental Smoothieware USB preset. Physical testing pending.",
+        description: "Smoothieware USB preset. Physical testing pending.",
         guidance_key: Some(if rear {
             "k40_smoothie_rear"
         } else {
@@ -794,7 +797,7 @@ fn laserpecker_slide_preset(
         id,
         version: 1,
         name,
-        description: "Experimental LaserPecker Slide Extension preset. Physical testing pending.",
+        description: "LaserPecker Slide Extension preset. Physical testing pending.",
         guidance_key: Some("laserpecker_slide"),
         advisory_text: Some(
             "160 x 300 mm. Attach the slide and verify the laser source. USB 460800 baud, S255. Each job selects slide mode (M3031).",
@@ -3352,7 +3355,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "xtool_d1_5w_10w_wifi",
             version: 1,
             name: "xTool D1 5W / 10W (Wi-Fi)",
-            description: "Experimental native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            description: "Native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
@@ -3381,7 +3384,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "xtool_d1_pro_5w_10w_wifi",
             version: 1,
             name: "xTool D1 Pro 5W / 10W (Wi-Fi)",
-            description: "Experimental native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            description: "Native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
@@ -3410,7 +3413,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "xtool_d1_pro_20w_wifi",
             version: 1,
             name: "xTool D1 Pro 20W (Wi-Fi)",
-            description: "Experimental native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            description: "Native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
@@ -3439,7 +3442,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "xtool_d1_pro_40w_wifi",
             version: 1,
             name: "xTool D1 Pro 40W (Wi-Fi)",
-            description: "Experimental native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            description: "Native Wi-Fi profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Network, port 8080; status also needs port 8081. Use Current Position at the laser spot. Frame and Start each upload a file, then wait for the physical button. Complete a laser-off Frame before Start. For USB, use the separate USB preset. Crosshair offsets, rotary and extensions are not supported.",
@@ -3468,7 +3471,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "xtool_d1_5w_10w_usb",
             version: 1,
             name: "xTool D1 5W / 10W (USB)",
-            description: "Experimental native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            description: "Native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
@@ -3497,7 +3500,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "xtool_d1_pro_5w_10w_usb",
             version: 1,
             name: "xTool D1 Pro 5W / 10W (USB)",
-            description: "Experimental native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            description: "Native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
@@ -3526,7 +3529,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "xtool_d1_pro_20w_usb",
             version: 1,
             name: "xTool D1 Pro 20W (USB)",
-            description: "Experimental native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            description: "Native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
@@ -3555,7 +3558,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "xtool_d1_pro_40w_usb",
             version: 1,
             name: "xTool D1 Pro 40W (USB)",
-            description: "Experimental native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
+            description: "Native USB profile for stock xTool D1 blue-diode modules. Physical validation pending.",
             guidance_key: None,
             advisory_text: Some(
                 "Select xTool D1 / D1 Pro under Serial at 230400 baud. Use Current Position at the laser spot. Frame and Start wait for the physical button before streaming. Resume also uses the physical button. Complete a laser-off Frame before Start. Crosshair offsets, rotary, extensions and IR are not supported.",
@@ -3675,7 +3678,7 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             id: "xtool_m1_original",
             version: 1,
             name: "xTool M1 (Original)",
-            description: "Experimental original xTool M1 HTTP profile for the 385 × 300 mm workspace.",
+            description: "Original xTool M1 HTTP profile for the 385 × 300 mm workspace.",
             guidance_key: None,
             advisory_text: Some(
                 "Connect through Network on port 8080. Set Material Thickness before each job. Beam Bench uploads the job, then the M1 waits for its physical start button.",
@@ -8850,7 +8853,11 @@ mod tests {
         ] {
             let preset = presets.iter().find(|preset| preset.id == id).unwrap();
             assert_eq!(preset.name, name);
-            assert!(preset.description.starts_with("Experimental"), "{id}");
+            assert!(!preset.description.starts_with("Experimental"), "{id}");
+            assert!(
+                preset.description.contains("Physical testing pending"),
+                "{id}"
+            );
             assert_eq!(preset.firmware_type, "grbl", "{id}");
             assert_eq!(preset.default_baud_rate, 921_600, "{id}");
             assert_eq!(preset.bed_width_mm, 100.0, "{id}");
@@ -9025,7 +9032,12 @@ mod tests {
         {
             let preset = find(id);
             assert_eq!(preset.name, name);
-            assert!(preset.description.starts_with("Experimental"), "{id}");
+            let expect_experimental = id.starts_with("wecreat_lumos_");
+            assert_eq!(
+                preset.description.starts_with("Experimental"),
+                expect_experimental,
+                "{id}"
+            );
             assert_eq!(preset.firmware_type, "grbl", "{id}");
             assert_eq!(preset.default_baud_rate, baud, "{id}");
             assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (bed, bed));

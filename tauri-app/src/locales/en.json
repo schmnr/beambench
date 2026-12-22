@@ -142,20 +142,21 @@
     "udp_port": "UDP port",
     "option_grbl": "GRBL",
     "option_auto": "Auto-detect",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Original xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Original xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "No COM port found for Ruida USB. On Windows, RDWorks installs the FTDI D2XX driver, which hides the COM port. Install the FTDI VCP serial driver or connect over Ethernet instead.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Generic GRBL-compatible (Experimental)",
+    "option_generic": "Generic GRBL-compatible",
     "unknown_controller": "unknown controller",
     "detected": "Detected: {controller}{version}",
     "selection_required": "Auto-detect could not establish an exact controller identity. Choose which controller path to try.",
@@ -3656,11 +3657,11 @@
             "advisory": "450 x 440 mm, front-left origin, S1000, M8/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup."
           },
           "longer_nano_6w": {
-            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "description": "USB preset based on the manufacturer's published settings. Physical testing pending.",
             "advisory": "100 x 100 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 to select engraving mode. Use a line interval of 0.06 or 0.09 mm and keep overscan inside the work area. Homing and automatic air assist are off. Slide and rotary accessories need separate setup."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "description": "USB preset based on the manufacturer's published settings. Physical testing pending.",
             "advisory": "100 x 100 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 to select engraving mode. Use a line interval of 0.06 or 0.09 mm and keep overscan inside the work area. Homing and automatic air assist are off. Slide and rotary accessories need separate setup."
           },
           "longer_nano_duo_450nm": {
@@ -3672,11 +3673,11 @@
             "advisory": "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and $nano/laser/type=red to select engraving mode and the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "description": "USB preset based on the manufacturer's published settings. Physical testing pending.",
             "advisory": "120 x 120 mm, front-left origin, S1000, 115200 baud. Every job first sends M500 D12 to select the 450 nm blue laser. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1030 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. USB preset based on the manufacturer's published settings. Physical testing pending.",
+            "description": "USB preset based on the manufacturer's published settings. Physical testing pending.",
             "advisory": "120 x 120 mm, front-left origin, S1000, 115200 baud. Every job first sends M500 D11 to select the 1030 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1030 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off. Accessories need separate setup."
           },
           "wecreat_lumos_455nm": {
@@ -4186,19 +4187,19 @@
             "advisory": "Stock 20W frame, front-left origin. Check $30=1000 and $32=1. Air assist uses M8/M9."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Experimental). Physical testing pending.",
+            "description": "LaserPecker Slide Extension. Physical testing pending.",
             "advisory": "{width} x {height} mm, rear-left origin. USB {baud} · S{scale}. Attach the slide and verify the laser source. Each job selects slide mode (M3031)."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Experimental). Physical testing pending.",
+            "description": "Smoothieware USB. Physical testing pending.",
             "advisory": "{width} x {height} mm, front-left origin. Smoothieware · USB {baud}. Check cooling and frame with the laser off."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Experimental). Physical testing pending.",
+            "description": "Smoothieware USB. Physical testing pending.",
             "advisory": "{width} x {height} mm, rear-left origin. Smoothieware · USB {baud}. Check cooling and frame with the laser off."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Experimental) · Direct USB. Physical testing pending.",
+            "description": "Lihuiyu M2/M3 Nano · Direct USB. Physical testing pending.",
             "advisory": "{width} x {height} mm, rear-left origin. Set power on the machine panel. Beam Bench sends on/off only. Check cooling and frame with the laser off."
           },
           "usb_flatbed": {

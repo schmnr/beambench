@@ -152,7 +152,11 @@ impl GrblRuntimeSession {
                 .as_ref()
                 .map(|descriptor| descriptor.capabilities.clone())
                 .unwrap_or_else(DeviceCapabilities::disabled),
-            ControllerDriverId::Grbl if experimental_mode => {
+            ControllerDriverId::Grbl
+                if experimental_mode
+                    || choice.selection.is_generic()
+                    || choice.requires_experimental_compatibility_handshake =>
+            {
                 DeviceCapabilities::experimental_grbl_compatible()
             }
             ControllerDriverId::LaserPecker => {
@@ -175,14 +179,22 @@ impl GrblRuntimeSession {
             | ControllerDriverId::AliencellWifi
             | ControllerDriverId::Unknown => DeviceCapabilities::disabled(),
         };
-        let (product_tier, evidence_state) = if let Some(descriptor) = adapter_descriptor {
+        let (product_tier, evidence_state) = if experimental_mode {
+            (
+                Some(ControllerProductTier::Experimental),
+                Some(ControllerEvidenceState::Emulated),
+            )
+        } else if let Some(descriptor) = adapter_descriptor {
             (
                 Some(descriptor.product_tier),
                 Some(descriptor.evidence_state),
             )
-        } else if experimental_mode {
+        } else if choice.driver == ControllerDriverId::LaserPecker
+            || choice.selection.is_generic()
+            || transport_kind == TransportKind::Tcp
+        {
             (
-                Some(ControllerProductTier::Experimental),
+                Some(ControllerProductTier::Beta),
                 Some(ControllerEvidenceState::Emulated),
             )
         } else {
@@ -929,15 +941,13 @@ impl MachineSessionHandle {
     pub fn experimental_mode(&self) -> bool {
         match self {
             Self::Grbl(session) => session.experimental_mode(),
-            Self::Marlin(_) => true,
-            Self::Smoothieware(_) => true,
-            Self::Ruida(_)
+            Self::Ruida(session) => session.product_tier() == ControllerProductTier::Experimental,
+            Self::Marlin(_)
+            | Self::Smoothieware(_)
             | Self::Lihuiyu(_)
-            | Self::Jcz(_)
             | Self::XToolD1(_)
-            | Self::XToolM1(_)
-            | Self::XToolV2(_)
-            | Self::AliencellWifi(_) => true,
+            | Self::XToolM1(_) => false,
+            Self::Jcz(_) | Self::XToolV2(_) | Self::AliencellWifi(_) => true,
             Self::Bsl(session) => session.other_machine,
             Self::Dsp(_) | Self::Galvo(_) => false,
         }
@@ -1687,7 +1697,7 @@ mod tests {
                 firmware_version: Some("4.0.3".to_string()),
                 evidence: vec!["Controller information response".to_string()],
             }),
-            requires_experimental_mode: true,
+            requires_experimental_mode: false,
             mismatch: false,
             override_scope: None,
             requires_experimental_compatibility_handshake: false,
@@ -1699,10 +1709,10 @@ mod tests {
             handle.controller_driver(),
             Some(ControllerDriverId::FluidNc)
         );
-        assert!(handle.experimental_mode());
+        assert!(!handle.experimental_mode());
         assert_eq!(
             handle.controller_product_tier(),
-            Some(ControllerProductTier::Experimental)
+            Some(ControllerProductTier::Beta)
         );
         assert_eq!(
             handle.controller_evidence_state(),
@@ -1734,7 +1744,7 @@ mod tests {
                 firmware_version: Some("1.1f.20260712".to_string()),
                 evidence: vec!["Firmware identity response".to_string()],
             }),
-            requires_experimental_mode: true,
+            requires_experimental_mode: false,
             mismatch: false,
             override_scope: None,
             requires_experimental_compatibility_handshake: false,
@@ -1746,10 +1756,10 @@ mod tests {
             handle.controller_driver(),
             Some(ControllerDriverId::GrblHal)
         );
-        assert!(handle.experimental_mode());
+        assert!(!handle.experimental_mode());
         assert_eq!(
             handle.controller_product_tier(),
-            Some(ControllerProductTier::Experimental)
+            Some(ControllerProductTier::Beta)
         );
         assert_eq!(
             handle.controller_evidence_state(),

@@ -73,20 +73,21 @@
     "udp_port": "UDP-portti",
     "option_grbl": "GRBL",
     "option_auto": "Automaattinen tunnistus",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Alkuperäinen xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Alkuperäinen xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Ruida USB -yhteydelle ei löytynyt COM-porttia. Windowsissa RDWorks asentaa FTDI D2XX -ohjaimen, joka piilottaa COM-portin. Asenna FTDI VCP -sarjaohjain tai yhdistä Ethernetin kautta.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Yleinen GRBL-yhteensopiva (Experimental)",
+    "option_generic": "Yleinen GRBL-yhteensopiva",
     "unknown_controller": "tuntematon ohjain",
     "detected": "Tunnistettu: {controller}{version}",
     "selection_required": "Automaattinen tunnistus ei pystynyt määrittämään ohjainta tarkasti. Valitse, mitä ohjaintyyppiä kokeillaan.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, origo edessä vasemmalla, S1000, M8/M9-ilma-avustus. Tarkista $30, $32=1, rajakytkimet ja pumppu. Automaattinen kotiajo on oletuksena pois käytöstä. Muokatut koneet vaativat erilliset asetukset."
           },
           "longer_nano_6w": {
-            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "description": "Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "100 x 100 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennon $nano/work/mode=1, joka valitsee kaiverrustilan. Käytä riviväliä 0,06 tai 0,09 mm ja pidä overscan työalueen sisällä. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Liukulaajennus ja pyörityslaite vaativat erillisen määrityksen."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "description": "Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "100 x 100 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennon $nano/work/mode=1, joka valitsee kaiverrustilan. Käytä riviväliä 0,06 tai 0,09 mm ja pidä overscan työalueen sisällä. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Liukulaajennus ja pyörityslaite vaativat erillisen määrityksen."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, origo edessä vasemmalla, S1000, 921600 baudia, Vakioteho (M3). Jokainen työ lähettää ensin komennot $nano/work/mode=1 ja $nano/laser/type=red, jotka valitsevat kaiverrustilan ja 1064 nm:n infrapunalaserin. Infrapunasäde on näkymätön. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 450 nm:n että 1064 nm:n aallonpituudelle. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "description": "Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "120 x 120 mm, origo edessä vasemmalla, S1000, 115200 baudia. Jokainen työ lähettää ensin komennon M500 D12, joka valitsee 450 nm:n sinisen laserin. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 450 nm:n että 1030 nm:n aallonpituudelle. Tarkenna koneen omilla säätimillä ennen työtä. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
+            "description": "Valmistajan julkaisemiin asetuksiin perustuva USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "120 x 120 mm, origo edessä vasemmalla, S1000, 115200 baudia. Jokainen työ lähettää ensin komennon M500 D11, joka valitsee 1030 nm:n infrapunalaserin. Infrapunasäde on näkymätön. Laserin valintaa ei ole vielä varmistettu koneella: käytä silmäsuojaimia, jotka on hyväksytty sekä 450 nm:n että 1030 nm:n aallonpituudelle. Tarkenna koneen omilla säätimillä ennen työtä. Kotihaku ja automaattinen ilma-avustus ovat pois käytöstä. Lisävarusteet vaativat erillisen määrityksen."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "20 W:n vakiokehys, origo vasemmassa etukulmassa. Tarkista $30=1000 ja $32=1. Ilma-avustus käyttää komentoja M8/M9."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Kokeellinen). Testaus fyysisellä koneella on tekemättä.",
+            "description": "LaserPecker Slide Extension. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, alkupiste takana vasemmalla. USB {baud} · S{scale}. Asenna liukualusta ja tarkista laserlähde. Jokainen työ aktivoi liukutilan komennolla M3031."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Kokeellinen). Testaus fyysisellä koneella on tekemättä.",
+            "description": "Smoothieware USB. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, origo edessä vasemmalla. Smoothieware · USB {baud}. Tarkista jäähdytys ja aja rajaus laser sammutettuna."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Kokeellinen). Testaus fyysisellä koneella on tekemättä.",
+            "description": "Smoothieware USB. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, alkupiste takana vasemmalla. Smoothieware · USB {baud}. Tarkista jäähdytys ja aja rajaus laser sammutettuna."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Kokeellinen) · Suora USB. Testaus fyysisellä koneella on tekemättä.",
+            "description": "Lihuiyu M2/M3 Nano · Suora USB. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "{width} x {height} mm, alkupiste takana vasemmalla. Aseta teho laitteen paneelista. Ohjelma vain kytkee säteen päälle ja pois. Tarkista jäähdytys ja aja rajaus laser sammutettuna."
           },
           "usb_flatbed": {

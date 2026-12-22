@@ -1,7 +1,9 @@
-# Longer Nano 6W, Nano Pro 12W and Nano Duo presets (Experimental)
+# Longer Nano 6W, Nano Pro 12W and Nano Duo presets
 
-- Evidence level: Documentation-based and labelled Experimental. The project
-  has never run these presets on a physical machine.
+- Evidence level: Documentation-based. Nano 6W and Nano Pro 12W are part of
+  Beta; Nano Duo remains labelled Experimental because its infrared laser
+  selection is inferred. The project has never run these presets on a physical
+  machine.
 - Sources checked: December 9, 2026.
 - Scope: stock Nano 6W and Nano Pro 12W over USB serial, base 100 × 100 mm
   field, no accessories. Stock Nano Duo over USB serial, base 160 × 140 mm
@@ -153,8 +155,8 @@ they also check that the laser selection follows the engraving-mode line,
 comes before any laser output, and that the other source's command never
 appears. A connected-controller test preserves `$30=255` through preview and
 apply. Catalog checks validate unique IDs and settings. UI tests preview and
-apply every entry with confirmation. Guidance is localized in all 23
-supported languages, with the Experimental label kept in each.
+apply every entry with confirmation. Guidance is localized in all 23 supported languages, with the Experimental label
+kept on the Nano Duo entries.
 
 No physical machine was connected or operated. Connect and reconnect,
 framing, vector and raster output, pause and resume, and cancel all need

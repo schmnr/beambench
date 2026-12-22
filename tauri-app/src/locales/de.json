@@ -73,20 +73,21 @@
     "udp_port": "UDP-Port",
     "option_grbl": "GRBL",
     "option_auto": "Automatisch erkennen",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Original xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Original xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Kein COM-Port für Ruida USB gefunden. Unter Windows installiert RDWorks den FTDI-D2XX-Treiber, der den COM-Port ausblendet. Installieren Sie stattdessen den seriellen FTDI-VCP-Treiber oder verbinden Sie sich über Ethernet.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Allgemein GRBL-kompatibel (Experimental)",
+    "option_generic": "Allgemein GRBL-kompatibel",
     "unknown_controller": "unbekannter Controller",
     "detected": "Erkannt: {controller}{version}",
     "selection_required": "Die automatische Erkennung konnte den Controller nicht eindeutig bestimmen. Wählen Sie, welchen Controller-Weg Sie versuchen möchten.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, Ursprung vorne links, S1000, M8/M9-Luftunterstützung. $30, $32=1, Endschalter und Pumpe prüfen. Automatisches Referenzieren ist standardmäßig aus. Modifizierte Maschinen separat einrichten."
           },
           "longer_nano_6w": {
-            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "description": "USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
             "advisory": "100 x 100 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1, um den Graviermodus zu wählen. Einen Linienabstand von 0,06 oder 0,09 mm verwenden und den Overscan innerhalb des Arbeitsbereichs halten. Referenzfahrt und automatische Luftunterstützung sind aus. Schiebeerweiterung und Rotationsachse müssen separat eingerichtet werden."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "description": "USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
             "advisory": "100 x 100 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1, um den Graviermodus zu wählen. Einen Linienabstand von 0,06 oder 0,09 mm verwenden und den Overscan innerhalb des Arbeitsbereichs halten. Referenzfahrt und automatische Luftunterstützung sind aus. Schiebeerweiterung und Rotationsachse müssen separat eingerichtet werden."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, Ursprung vorne links, S1000, 921600 Baud, Konstante Leistung (M3). Jeder Auftrag sendet zuerst $nano/work/mode=1 und $nano/laser/type=red, um den Graviermodus und den 1064-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1064 nm ausgelegt ist. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "description": "USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
             "advisory": "120 x 120 mm, Ursprung vorne links, S1000, 115200 Baud. Jeder Auftrag sendet zuerst M500 D12, um den blauen 450-nm-Laser zu wählen. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1030 nm ausgelegt ist. Vor einem Auftrag mit den Bedienelementen des Geräts fokussieren. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
+            "description": "USB-Voreinstellung auf Grundlage der veröffentlichten Einstellungen des Herstellers. Tests am Gerät stehen noch aus.",
             "advisory": "120 x 120 mm, Ursprung vorne links, S1000, 115200 Baud. Jeder Auftrag sendet zuerst M500 D11, um den 1030-nm-Infrarotlaser zu wählen. Der Infrarotstrahl ist unsichtbar. Die Laserauswahl wurde noch nicht an einem Gerät bestätigt: Augenschutz tragen, der für 450 nm und 1030 nm ausgelegt ist. Vor einem Auftrag mit den Bedienelementen des Geräts fokussieren. Referenzfahrt und automatische Luftunterstützung sind aus. Zubehör muss separat eingerichtet werden."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "Standardrahmen mit 20 W, Ursprung vorne links. $30=1000 und $32=1 prüfen. Die Luftunterstützung verwendet M8/M9."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Experimentell). Tests am Gerät stehen noch aus.",
+            "description": "LaserPecker Slide Extension. Tests am Gerät stehen noch aus.",
             "advisory": "{width} x {height} mm, Ursprung hinten links. USB {baud} · S{scale}. Schlitten montieren und Laserquelle prüfen. Jeder Auftrag aktiviert den Schlitten mit M3031."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Experimentell). Tests am Gerät stehen noch aus.",
+            "description": "Smoothieware USB. Tests am Gerät stehen noch aus.",
             "advisory": "{width} x {height} mm, Ursprung vorne links. Smoothieware · USB {baud}. Kühlung prüfen und den Rahmen bei ausgeschaltetem Laser abfahren."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Experimentell). Tests am Gerät stehen noch aus.",
+            "description": "Smoothieware USB. Tests am Gerät stehen noch aus.",
             "advisory": "{width} x {height} mm, Ursprung hinten links. Smoothieware · USB {baud}. Kühlung prüfen und den Rahmen bei ausgeschaltetem Laser abfahren."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Experimentell) · Direktes USB. Tests am Gerät stehen noch aus.",
+            "description": "Lihuiyu M2/M3 Nano · Direktes USB. Tests am Gerät stehen noch aus.",
             "advisory": "{width} x {height} mm, Ursprung hinten links. Leistung am Bedienfeld einstellen. Die Software schaltet den Strahl nur ein und aus. Kühlung prüfen und den Rahmen bei ausgeschaltetem Laser abfahren."
           },
           "usb_flatbed": {

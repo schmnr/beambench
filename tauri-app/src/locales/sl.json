@@ -73,20 +73,21 @@
     "udp_port": "Vrata UDP",
     "option_grbl": "GRBL",
     "option_auto": "Samodejno zaznavanje",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Izvirni xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Izvirni xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Za Ruida USB ni bilo mogoče najti vrat COM. V sistemu Windows RDWorks namesti gonilnik FTDI D2XX, ki skrije vrata COM. Namestite serijski gonilnik FTDI VCP ali se povežite prek omrežja Ethernet.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Splošni, združljiv z GRBL (Experimental)",
+    "option_generic": "Splošni, združljiv z GRBL",
     "unknown_controller": "neznan krmilnik",
     "detected": "Zaznano: {controller}{version}",
     "selection_required": "Samodejno zaznavanje ni moglo natančno ugotoviti krmilnika. Izberite, katero vrsto krmilnika želite preizkusiti.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, izhodišče spredaj levo, S1000, zračna podpora M8/M9. Preverite $30, $32=1, končna stikala in črpalko. Samodejno referenciranje je privzeto izklopljeno. Spremenjeni stroji zahtevajo ločeno nastavitev."
           },
           "longer_nano_6w": {
-            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "description": "Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
             "advisory": "100 x 100 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in s tem izbere način graviranja. Uporabite interval med črtami 0,06 ali 0,09 mm in ohranite overscan znotraj delovnega območja. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Drsna razširitev in rotacijska enota zahtevata ločeno nastavitev."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "description": "Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
             "advisory": "100 x 100 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in s tem izbere način graviranja. Uporabite interval med črtami 0,06 ali 0,09 mm in ohranite overscan znotraj delovnega območja. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Drsna razširitev in rotacijska enota zahtevata ločeno nastavitev."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, izhodišče spredaj levo, S1000, 921600 baud, Konstantna moč (M3). Vsako opravilo najprej pošlje $nano/work/mode=1 in $nano/laser/type=red ter s tem izbere način graviranja in infrardeči laser 1064 nm. Infrardeči žarek ni viden. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1064 nm. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "description": "Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
             "advisory": "120 x 120 mm, izhodišče spredaj levo, S1000, 115200 baud. Vsako opravilo najprej pošlje M500 D12 in s tem izbere modri laser 450 nm. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1030 nm. Pred opravilom izostrite z upravljalnimi elementi naprave. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
+            "description": "Prednastavitev USB na podlagi nastavitev, ki jih je objavil proizvajalec. Preizkusi na napravi še niso opravljeni.",
             "advisory": "120 x 120 mm, izhodišče spredaj levo, S1000, 115200 baud. Vsako opravilo najprej pošlje M500 D11 in s tem izbere infrardeči laser 1030 nm. Infrardeči žarek ni viden. Izbira laserja še ni bila potrjena na napravi: uporabljajte zaščito za oči, primerno za 450 nm in 1030 nm. Pred opravilom izostrite z upravljalnimi elementi naprave. Iskanje izhodišča in samodejni vpih zraka sta izklopljena. Dodatna oprema zahteva ločeno nastavitev."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "Standardni okvir 20 W, izhodišče spredaj levo. Preverite $30=1000 in $32=1. Zračni vpih krmilita ukaza M8/M9."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Poskusno). Preizkusi na napravi še niso opravljeni.",
+            "description": "LaserPecker Slide Extension. Preizkusi na napravi še niso opravljeni.",
             "advisory": "{width} x {height} mm, izhodišče zadaj levo. USB {baud} · S{scale}. Namestite drsno mizo in preverite vir laserja. Vsako opravilo vklopi drsni način z ukazom M3031."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Poskusno). Preizkusi na napravi še niso opravljeni.",
+            "description": "Smoothieware USB. Preizkusi na napravi še niso opravljeni.",
             "advisory": "{width} x {height} mm, izhodišče spredaj levo. Smoothieware · USB {baud}. Preverite hlajenje in se pomaknite po obrisu z izklopljenim laserjem."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Poskusno). Preizkusi na napravi še niso opravljeni.",
+            "description": "Smoothieware USB. Preizkusi na napravi še niso opravljeni.",
             "advisory": "{width} x {height} mm, izhodišče zadaj levo. Smoothieware · USB {baud}. Preverite hlajenje in se pomaknite po obrisu z izklopljenim laserjem."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Poskusno) · Neposredni USB. Preizkusi na napravi še niso opravljeni.",
+            "description": "Lihuiyu M2/M3 Nano · Neposredni USB. Preizkusi na napravi še niso opravljeni.",
             "advisory": "{width} x {height} mm, izhodišče zadaj levo. Moč nastavite na plošči stroja. Program žarek le vklopi in izklopi. Preverite hlajenje in se pomaknite po obrisu z izklopljenim laserjem."
           },
           "usb_flatbed": {

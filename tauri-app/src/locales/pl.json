@@ -73,20 +73,21 @@
     "udp_port": "Port UDP",
     "option_grbl": "GRBL",
     "option_auto": "Automatyczne wykrywanie",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Oryginalny xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Oryginalny xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Nie znaleziono portu COM dla Ruida USB. W systemie Windows program RDWorks instaluje sterownik FTDI D2XX, który ukrywa port COM. Zainstaluj sterownik szeregowy FTDI VCP lub połącz się przez Ethernet.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Ogólny zgodny z GRBL (Experimental)",
+    "option_generic": "Ogólny zgodny z GRBL",
     "unknown_controller": "nieznany kontroler",
     "detected": "Wykryto: {controller}{version}",
     "selection_required": "Automatyczne wykrywanie nie zdołało dokładnie ustalić kontrolera. Wybierz, jaki typ kontrolera wypróbować.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, początek z przodu po lewej, S1000, nadmuch M8/M9. Sprawdź $30, $32=1, krańcówki i pompę. Automatyczne bazowanie jest domyślnie wyłączone. Zmodyfikowane maszyny wymagają osobnej konfiguracji."
           },
           "longer_nano_6w": {
-            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "100 x 100 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1, aby wybrać tryb grawerowania. Użyj odstępu między liniami 0,06 lub 0,09 mm i utrzymuj overscan w obszarze roboczym. Bazowanie i automatyczny nadmuch są wyłączone. Rozszerzenie przesuwne i przystawka obrotowa wymagają osobnej konfiguracji."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "100 x 100 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1, aby wybrać tryb grawerowania. Użyj odstępu między liniami 0,06 lub 0,09 mm i utrzymuj overscan w obszarze roboczym. Bazowanie i automatyczny nadmuch są wyłączone. Rozszerzenie przesuwne i przystawka obrotowa wymagają osobnej konfiguracji."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, początek z przodu po lewej, S1000, 921600 bodów, Stała moc (M3). Każde zadanie najpierw wysyła $nano/work/mode=1 i $nano/laser/type=red, aby wybrać tryb grawerowania i laser podczerwony 1064 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1064 nm. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "120 x 120 mm, początek z przodu po lewej, S1000, 115200 bodów. Każde zadanie najpierw wysyła M500 D12, aby wybrać laser niebieski 450 nm. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1030 nm. Przed zadaniem ustaw ostrość elementami sterującymi maszyny. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Ustawienie USB oparte na ustawieniach opublikowanych przez producenta. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "120 x 120 mm, początek z przodu po lewej, S1000, 115200 bodów. Każde zadanie najpierw wysyła M500 D11, aby wybrać laser podczerwony 1030 nm. Wiązka podczerwona jest niewidoczna. Wybór lasera nie został jeszcze potwierdzony na maszynie: noś ochronę oczu przeznaczoną dla 450 nm i 1030 nm. Przed zadaniem ustaw ostrość elementami sterującymi maszyny. Bazowanie i automatyczny nadmuch są wyłączone. Akcesoria wymagają osobnej konfiguracji."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "Fabryczna rama 20 W, początek układu współrzędnych z przodu po lewej. Sprawdź $30=1000 i $32=1. Nadmuchem sterują polecenia M8/M9."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Eksperymentalny). Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "LaserPecker Slide Extension. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "{width} x {height} mm, początek z tyłu po lewej. USB {baud} · S{scale}. Zamontuj przystawkę przesuwną i sprawdź źródło lasera. Każde zadanie aktywuje tryb przesuwu poleceniem M3031."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Eksperymentalny). Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Smoothieware USB. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "{width} x {height} mm, początek z przodu po lewej. Smoothieware · USB {baud}. Sprawdź chłodzenie i przejedź po obrysie z wyłączonym laserem."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Eksperymentalny). Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Smoothieware USB. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "{width} x {height} mm, początek z tyłu po lewej. Smoothieware · USB {baud}. Sprawdź chłodzenie i przejedź po obrysie z wyłączonym laserem."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Eksperymentalny) · Bezpośrednie USB. Testy na maszynie nie zostały jeszcze wykonane.",
+            "description": "Lihuiyu M2/M3 Nano · Bezpośrednie USB. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "{width} x {height} mm, początek z tyłu po lewej. Ustaw moc na panelu maszyny. Program tylko włącza i wyłącza wiązkę. Sprawdź chłodzenie i przejedź po obrysie z wyłączonym laserem."
           },
           "usb_flatbed": {

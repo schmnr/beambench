@@ -145,7 +145,7 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 - [11 Carverall presets](machines/carverall-usb-presets.md) cover the
   K15 Pro, A1 Pro and X1 Pro (JL9).
 - [Five LaserPecker slide presets](machines/laserpecker-slide.md) cover
-  the LP2 Plus, LP4 and LP5 on the experimental LaserPecker adapter.
+  the LP2 Plus, LP4 and LP5 on the Beta LaserPecker adapter.
 - [Four K40 Smoothieware upgrades](machines/k40-controller-presets.md#smoothieware-upgrades)
   cover the OMTech K40+ Control Card, Cohesion3D LaserBoard and Mini,
   and Smoothieboard 4XC.
@@ -153,7 +153,7 @@ own specifications support an entry. Do not copy the S9 defaults across a brand.
 - [10 BlazeX USB presets](machines/blazex-usb-presets.md) cover additional
   M3 heads, M3 Pro and M2 Pro.
 - [Six K40 GRBL and Nano presets](machines/k40-controller-presets.md) cover the VMS
-  Tech LX2b and LX4s, Mini Gerbil 2 and 3, and experimental Lihuiyu M2
+  Tech LX2b and LX4s, Mini Gerbil 2 and 3, and Beta Lihuiyu M2
   and M3 Nano Direct USB.
 - [20 Genmitsu module presets](machines/genmitsu-laser-modules.md) cover
   Kiosk and Kortek IR, LC-60A 10W and laser-equipped CNC frames.
@@ -215,12 +215,12 @@ These four groups are documentation-based and await physical testing.
   documentation-based USB presets with model-specific workspaces and controls,
   physical testing pending. Includes the remaining LONGER candidates and blockers.
 - [Longer Nano 6W, Nano Pro 12W and Nano Duo, preset version 1](machines/longer-nano.md):
-  Experimental documentation-based USB presets at 921600 baud with the
-  engraving-mode job header. Nano and Nano Pro are 100 x 100 mm. The Nano Duo
-  is 160 x 140 mm with one preset per laser source. Physical testing pending.
-  Records what is inferred about the Nano Duo's laser selection.
+  Documentation-based USB presets at 921600 baud with the engraving-mode job
+  header. Nano 6W and Nano Pro 12W (100 x 100 mm) are part of Beta; Nano Duo
+  (160 x 140 mm, one preset per laser source) remains Experimental because its
+  IR laser selection is inferred. Physical testing pending.
 - [Creality Falcon T1C, preset version 1](machines/creality-falcon-t1c.md):
-  Experimental documentation-based USB presets, 120 x 120 mm, one per laser
+  Documentation-based USB presets (Beta), 120 x 120 mm, one per laser
   source (450 nm blue and 1030 nm infrared). Each job starts by selecting its
   laser. Physical testing pending.
 - [WeCreat Lumos, preset version 1](machines/wecreat-lumos.md): Experimental
@@ -241,8 +241,8 @@ These four groups are documentation-based and await physical testing.
   Kraft Dual Laser (laser chosen with the button on the machine), Hurricane
   and Glacier. Includes exact baud, travel and air-command differences.
   Documentation-based, physical testing pending.
-- [xTool D1/D1 Pro](machines/xtool-d1.md): eight Experimental stock-module
-  presets at version 1 in 0.2.32, four USB and four Wi-Fi. Physical testing pending.
+- [xTool D1/D1 Pro](machines/xtool-d1.md): eight Beta stock-module
+  presets at version 1, four USB and four Wi-Fi. Physical testing pending.
   USB uses 230400 baud and physical-button start/resume.
 - [xTool S1](machines/xtool-s1.md): three Experimental USB presets (10W, 20W, 40W) at version 1, 498 × 319 mm, synchronous one-line-at-a-time streaming. Documentation-based, physical testing pending.
 

@@ -73,20 +73,21 @@
     "udp_port": "UDP-poort",
     "option_grbl": "GRBL",
     "option_auto": "Automatisch detecteren",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Originele xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Originele xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Geen COM-poort gevonden voor Ruida USB. Op Windows installeert RDWorks het FTDI D2XX-stuurprogramma, waardoor de COM-poort verborgen blijft. Installeer het seriële FTDI VCP-stuurprogramma of verbind via Ethernet.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Algemeen GRBL-compatibel (Experimental)",
+    "option_generic": "Algemeen GRBL-compatibel",
     "unknown_controller": "onbekende controller",
     "detected": "Gedetecteerd: {controller}{version}",
     "selection_required": "Automatische detectie kon de controller niet precies vaststellen. Kies welk type controller je wilt proberen.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, oorsprong linksvoor, S1000, M8/M9-luchtondersteuning. Controleer $30, $32=1, eindschakelaars en pomp. Automatisch homen staat standaard uit. Aangepaste machines vereisen een aparte configuratie."
           },
           "longer_nano_6w": {
-            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "100 x 100 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 om de graveermodus te kiezen. Gebruik een lijninterval van 0,06 of 0,09 mm en houd de overscan binnen het werkgebied. Homen en automatische luchtondersteuning staan uit. De schuifuitbreiding en de rotatie-eenheid moeten apart worden ingesteld."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "100 x 100 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 om de graveermodus te kiezen. Gebruik een lijninterval van 0,06 of 0,09 mm en houd de overscan binnen het werkgebied. Homen en automatische luchtondersteuning staan uit. De schuifuitbreiding en de rotatie-eenheid moeten apart worden ingesteld."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, oorsprong linksvoor, S1000, 921600 baud, Constant vermogen (M3). Elke taak stuurt eerst $nano/work/mode=1 en $nano/laser/type=red om de graveermodus en de infrarode 1064 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1064 nm. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "120 x 120 mm, oorsprong linksvoor, S1000, 115200 baud. Elke taak stuurt eerst M500 D12 om de blauwe 450 nm-laser te kiezen. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1030 nm. Stel scherp met de bediening van de machine zelf voordat je een taak start. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "USB-voorinstelling op basis van de door de fabrikant gepubliceerde instellingen. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "120 x 120 mm, oorsprong linksvoor, S1000, 115200 baud. Elke taak stuurt eerst M500 D11 om de infrarode 1030 nm-laser te kiezen. De infrarode straal is onzichtbaar. De laserkeuze is nog niet op een machine bevestigd: draag oogbescherming die geschikt is voor zowel 450 nm als 1030 nm. Stel scherp met de bediening van de machine zelf voordat je een taak start. Homen en automatische luchtondersteuning staan uit. Accessoires moeten apart worden ingesteld."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "Standaardframe van 20 W, oorsprong linksvoor. Controleer $30=1000 en $32=1. De luchtondersteuning gebruikt M8/M9."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Experimenteel). Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "LaserPecker Slide Extension. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "{width} x {height} mm, oorsprong linksachter. USB {baud} · S{scale}. Monteer de slede en controleer de laserbron. Elke taak activeert de slede met M3031."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Experimenteel). Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "Smoothieware USB. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "{width} x {height} mm, oorsprong linksvoor. Smoothieware · USB {baud}. Controleer de koeling en volg het kader met de laser uit."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Experimenteel). Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "Smoothieware USB. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "{width} x {height} mm, oorsprong linksachter. Smoothieware · USB {baud}. Controleer de koeling en volg het kader met de laser uit."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Experimenteel) · Directe USB. Tests op de machine zijn nog niet uitgevoerd.",
+            "description": "Lihuiyu M2/M3 Nano · Directe USB. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "{width} x {height} mm, oorsprong linksachter. Stel het vermogen in op het bedieningspaneel. De software schakelt de straal alleen in en uit. Controleer de koeling en volg het kader met de laser uit."
           },
           "usb_flatbed": {

@@ -73,20 +73,21 @@
     "udp_port": "UDP bağlantı noktası",
     "option_grbl": "GRBL",
     "option_auto": "Otomatik algıla",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Orijinal xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Orijinal xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Ruida USB için COM bağlantı noktası bulunamadı. Windows'ta RDWorks, COM bağlantı noktasını gizleyen FTDI D2XX sürücüsünü yükler. Bunun yerine FTDI VCP seri sürücüsünü yükleyin veya Ethernet üzerinden bağlanın.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Genel GRBL uyumlu (Experimental)",
+    "option_generic": "Genel GRBL uyumlu",
     "unknown_controller": "bilinmeyen denetleyici",
     "detected": "Algılandı: {controller}{version}",
     "selection_required": "Otomatik algılama denetleyiciyi tam olarak belirleyemedi. Hangi denetleyici türünün deneneceğini seçin.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, ön sol başlangıç noktası, S1000, M8/M9 hava desteği. $30, $32=1, limit anahtarları ve pompayı doğrulayın. Otomatik referanslama varsayılan olarak kapalıdır. Değiştirilmiş makineler ayrı kurulum gerektirir."
           },
           "longer_nano_6w": {
-            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "100 x 100 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 komutunu göndererek kazıma modunu seçer. 0,06 veya 0,09 mm hat aralığı kullanın ve overscan'i çalışma alanının içinde tutun. Referansa dönüş ve otomatik hava desteği kapalıdır. Kızaklı genişletme ve döner eksen ayrı kurulum gerektirir."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "100 x 100 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 komutunu göndererek kazıma modunu seçer. 0,06 veya 0,09 mm hat aralığı kullanın ve overscan'i çalışma alanının içinde tutun. Referansa dönüş ve otomatik hava desteği kapalıdır. Kızaklı genişletme ve döner eksen ayrı kurulum gerektirir."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, sol ön başlangıç noktası, S1000, 921600 baud, Sabit Güç (M3). Her iş önce $nano/work/mode=1 ve $nano/laser/type=red komutlarını göndererek kazıma modunu ve 1064 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1064 nm için uygun göz koruması kullanın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "120 x 120 mm, sol ön başlangıç noktası, S1000, 115200 baud. Her iş önce M500 D12 komutunu göndererek 450 nm mavi lazeri seçer. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1030 nm için uygun göz koruması kullanın. İşten önce makinenin kendi kontrolleriyle odaklayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Üreticinin yayımladığı ayarlara dayalı USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "120 x 120 mm, sol ön başlangıç noktası, S1000, 115200 baud. Her iş önce M500 D11 komutunu göndererek 1030 nm kızılötesi lazeri seçer. Kızılötesi ışın görünmez. Lazer seçimi henüz bir makinede doğrulanmadı: hem 450 nm hem de 1030 nm için uygun göz koruması kullanın. İşten önce makinenin kendi kontrolleriyle odaklayın. Referansa dönüş ve otomatik hava desteği kapalıdır. Aksesuarlar ayrı kurulum gerektirir."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "Standart 20 W gövdede başlangıç noktası sol öndedir. $30=1000 ve $32=1 ayarlarını kontrol edin. Hava desteği M8/M9 ile denetlenir."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Deneysel). Fiziksel makine testleri henüz yapılmadı.",
+            "description": "LaserPecker Slide Extension. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, arka sol başlangıç noktası. USB {baud} · S{scale}. Kızağı takın ve lazer kaynağını doğrulayın. Her iş M3031 ile kızak modunu etkinleştirir."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Deneysel). Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Smoothieware USB. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, sol ön başlangıç noktası. Smoothieware · USB {baud}. Soğutmayı kontrol edin ve lazer kapalıyken çerçeveyi izleyin."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Deneysel). Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Smoothieware USB. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, arka sol başlangıç noktası. Smoothieware · USB {baud}. Soğutmayı kontrol edin ve lazer kapalıyken çerçeveyi izleyin."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Deneysel) · Doğrudan USB. Fiziksel makine testleri henüz yapılmadı.",
+            "description": "Lihuiyu M2/M3 Nano · Doğrudan USB. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "{width} x {height} mm, arka sol başlangıç noktası. Gücü makine panelinden ayarlayın. Yazılım ışını yalnızca açıp kapatır. Soğutmayı kontrol edin ve lazer kapalıyken çerçeveyi izleyin."
           },
           "usb_flatbed": {

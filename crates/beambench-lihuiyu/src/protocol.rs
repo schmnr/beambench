@@ -37,7 +37,7 @@ pub const LIHUIYU_M2_NANO_TARGET: LihuiyuCompatibilityTarget = LihuiyuCompatibil
     model: ControllerModel::LihuiyuM2Nano,
     vendor_id: USB_VENDOR_ID,
     product_id: USB_PRODUCT_ID,
-    product_tier: ControllerProductTier::Experimental,
+    product_tier: ControllerProductTier::Beta,
     evidence_state: ControllerEvidenceState::Emulated,
     transport_kind: TransportKind::UsbPacket,
     capabilities: DeviceCapabilities {
@@ -360,7 +360,7 @@ mod tests {
         assert_eq!(target.model, ControllerModel::LihuiyuM2Nano);
         assert_eq!(target.vendor_id, 0x1a86);
         assert_eq!(target.product_id, 0x5512);
-        assert_eq!(target.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(target.product_tier, ControllerProductTier::Beta);
         assert_eq!(target.evidence_state, ControllerEvidenceState::Emulated);
         assert!(target.hardware_set_power);
         assert!(!target.capabilities.can_set_origin);

@@ -1,7 +1,7 @@
-# Creality Falcon T1C presets (Experimental)
+# Creality Falcon T1C presets
 
-- Evidence level: Documentation-based and labelled Experimental. The project
-  has never run these presets on a physical machine.
+- Evidence level: Documentation-based (Beta). The project has never run these
+  presets on a physical machine.
 - Sources checked: December 10, 2026.
 - Scope: stock Falcon T1C over USB serial, base 120 × 120 mm field, no
   accessories, with one preset for each laser source.

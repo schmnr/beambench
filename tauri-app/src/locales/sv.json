@@ -73,20 +73,21 @@
     "udp_port": "UDP-port",
     "option_grbl": "GRBL",
     "option_auto": "Automatisk identifiering",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "Ursprunglig xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "Ursprunglig xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "Ingen COM-port hittades för Ruida USB. På Windows installerar RDWorks drivrutinen FTDI D2XX, som döljer COM-porten. Installera den seriella drivrutinen FTDI VCP eller anslut via Ethernet i stället.",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "Allmän GRBL-kompatibel (Experimental)",
+    "option_generic": "Allmän GRBL-kompatibel",
     "unknown_controller": "okänd styrenhet",
     "detected": "Identifierad: {controller}{version}",
     "selection_required": "Den automatiska identifieringen kunde inte fastställa exakt vilken styrenhet det är. Välj vilken typ av styrenhet som ska provas.",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm, origo fram till vänster, S1000, luftassistans M8/M9. Kontrollera $30, $32=1, gränslägesbrytare och pump. Automatisk hemkörning är av som standard. Modifierade maskiner kräver separat inställning."
           },
           "longer_nano_6w": {
-            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "description": "USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
             "advisory": "100 x 100 mm, origo fram till vänster, S1000, 921600 baud, Konstant effekt (M3). Varje jobb skickar först $nano/work/mode=1 för att välja graveringsläge. Använd ett linjeintervall på 0,06 eller 0,09 mm och håll overscan inom arbetsområdet. Referenskörning och automatisk luftassistans är avstängda. Glidutbyggnad och rotationsenhet kräver separat inställning."
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "description": "USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
             "advisory": "100 x 100 mm, origo fram till vänster, S1000, 921600 baud, Konstant effekt (M3). Varje jobb skickar först $nano/work/mode=1 för att välja graveringsläge. Använd ett linjeintervall på 0,06 eller 0,09 mm och håll overscan inom arbetsområdet. Referenskörning och automatisk luftassistans är avstängda. Glidutbyggnad och rotationsenhet kräver separat inställning."
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm, origo fram till vänster, S1000, 921600 baud, Konstant effekt (M3). Varje jobb skickar först $nano/work/mode=1 och $nano/laser/type=red för att välja graveringsläge och den infraröda 1064 nm-lasern. Den infraröda strålen är osynlig. Laservalet har ännu inte bekräftats på en maskin: använd ögonskydd som är godkända för både 450 nm och 1064 nm. Referenskörning och automatisk luftassistans är avstängda. Tillbehör kräver separat inställning."
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "description": "USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
             "advisory": "120 x 120 mm, origo fram till vänster, S1000, 115200 baud. Varje jobb skickar först M500 D12 för att välja den blå 450 nm-lasern. Laservalet har ännu inte bekräftats på en maskin: använd ögonskydd som är godkända för både 450 nm och 1030 nm. Fokusera med maskinens egna reglage före ett jobb. Referenskörning och automatisk luftassistans är avstängda. Tillbehör kräver separat inställning."
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
+            "description": "USB-förinställning baserad på tillverkarens publicerade inställningar. Tester på maskinen återstår.",
             "advisory": "120 x 120 mm, origo fram till vänster, S1000, 115200 baud. Varje jobb skickar först M500 D11 för att välja den infraröda 1030 nm-lasern. Den infraröda strålen är osynlig. Laservalet har ännu inte bekräftats på en maskin: använd ögonskydd som är godkända för både 450 nm och 1030 nm. Fokusera med maskinens egna reglage före ett jobb. Referenskörning och automatisk luftassistans är avstängda. Tillbehör kräver separat inställning."
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "Standardram för 20 W, origo framtill till vänster. Kontrollera $30=1000 och $32=1. Luftassistansen styrs med M8/M9."
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (Experimentell). Tester på maskinen återstår.",
+            "description": "LaserPecker Slide Extension. Tester på maskinen återstår.",
             "advisory": "{width} x {height} mm, origo bak till vänster. USB {baud} · S{scale}. Montera släden och kontrollera laserkällan. Varje jobb aktiverar släden med M3031."
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (Experimentell). Tester på maskinen återstår.",
+            "description": "Smoothieware USB. Tester på maskinen återstår.",
             "advisory": "{width} x {height} mm, origo fram till vänster. Smoothieware · USB {baud}. Kontrollera kylningen och kör ramen med lasern avstängd."
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (Experimentell). Tester på maskinen återstår.",
+            "description": "Smoothieware USB. Tester på maskinen återstår.",
             "advisory": "{width} x {height} mm, origo bak till vänster. Smoothieware · USB {baud}. Kontrollera kylningen och kör ramen med lasern avstängd."
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (Experimentell) · Direkt USB. Tester på maskinen återstår.",
+            "description": "Lihuiyu M2/M3 Nano · Direkt USB. Tester på maskinen återstår.",
             "advisory": "{width} x {height} mm, origo bak till vänster. Ställ in effekten på maskinens panel. Programmet slår bara på och av strålen. Kontrollera kylningen och kör ramen med lasern avstängd."
           },
           "usb_flatbed": {

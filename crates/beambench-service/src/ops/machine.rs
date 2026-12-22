@@ -2305,7 +2305,7 @@ fn finish_lihuiyu_usb_connection(
         driver: ControllerDriverId::Lihuiyu,
         source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
         detected_identity: Some(detected_identity),
-        requires_experimental_mode: true,
+        requires_experimental_mode: false,
         mismatch: false,
         override_scope: None,
         requires_experimental_compatibility_handshake: false,
@@ -2585,7 +2585,7 @@ fn finish_ruida_network_connection(
         driver: ControllerDriverId::Ruida,
         source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
         detected_identity: Some(detected_identity),
-        requires_experimental_mode: true,
+        requires_experimental_mode: false,
         mismatch: false,
         override_scope: None,
         requires_experimental_compatibility_handshake: false,
@@ -2733,7 +2733,7 @@ fn finish_xtool_m1_network_connection(
         driver: ControllerDriverId::XToolM1,
         source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
         detected_identity: Some(detected_identity),
-        requires_experimental_mode: true,
+        requires_experimental_mode: false,
         mismatch: false,
         override_scope: None,
         requires_experimental_compatibility_handshake: false,
@@ -2786,7 +2786,7 @@ fn finish_xtool_d1_network_connection(
         driver: ControllerDriverId::XToolD1,
         source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
         detected_identity: Some(detected_identity),
-        requires_experimental_mode: true,
+        requires_experimental_mode: false,
         mismatch: false,
         override_scope: None,
         requires_experimental_compatibility_handshake: false,
@@ -4185,7 +4185,7 @@ pub fn begin_controller_connection(
             source:
                 beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
             detected_identity: Some(session.detected_identity()),
-            requires_experimental_mode: true,
+            requires_experimental_mode: false,
             mismatch: false,
             override_scope: None,
             requires_experimental_compatibility_handshake: false,
@@ -4223,7 +4223,7 @@ pub fn begin_controller_connection(
         }
     ) {
         return Err(ServiceError::invalid_input(
-            "Lihuiyu M2/M3 Nano (Experimental) uses the Direct USB connection",
+            "Lihuiyu M2/M3 Nano uses the Direct USB connection",
         ));
     }
     if matches!(
@@ -4243,7 +4243,7 @@ pub fn begin_controller_connection(
         }
     ) {
         return Err(ServiceError::invalid_input(
-            "The original xTool M1 (Experimental) uses the Network connection on port 8080",
+            "The original xTool M1 uses the Network connection on port 8080",
         ));
     }
     if matches!(
@@ -4534,7 +4534,7 @@ pub fn begin_network_controller_connection(
             driver: ControllerDriverId::Lihuiyu,
         } => {
             return Err(ServiceError::invalid_input(
-                "Lihuiyu M2/M3 Nano (Experimental) uses the Direct USB connection",
+                "Lihuiyu M2/M3 Nano uses the Direct USB connection",
             ));
         }
         ControllerSelection::KnownDriver { driver } => {
@@ -4754,7 +4754,7 @@ pub fn begin_usb_controller_connection(
         } => true,
         _ => {
             return Err(ServiceError::invalid_input(
-                "The USB connection supports Lihuiyu M2/M3 Nano (Experimental) and JCZ galvo (Experimental)",
+                "The USB connection supports Lihuiyu M2/M3 Nano and JCZ galvo (Experimental)",
             ));
         }
     };
@@ -11395,10 +11395,8 @@ pub(crate) mod tests {
         let state = runtime_state(&ctx).unwrap();
         assert_eq!(state.controller_model, Some(ControllerModel::LihuiyuM2Nano));
         assert_eq!(state.transport_kind, Some(TransportKind::UsbPacket));
-        assert_eq!(
-            state.product_tier,
-            Some(ControllerProductTier::Experimental)
-        );
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
+        assert!(!state.experimental_mode);
         assert!(state.capabilities.unwrap().can_run_job);
 
         home(&ctx).unwrap();
@@ -13150,7 +13148,8 @@ pub(crate) mod tests {
         assert_eq!(state.controller_driver, Some(expected_driver));
         assert_eq!(state.controller_model, Some(expected_model));
         assert_eq!(state.transport_kind, Some(TransportKind::Tcp));
-        assert!(state.experimental_mode);
+        assert!(!state.experimental_mode);
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
 
         disconnect_machine(&ctx).unwrap();
         let diagnostics = crate::ops::feedback::get_connection_diagnostics(&ctx).unwrap();
@@ -13757,7 +13756,8 @@ pub(crate) mod tests {
         );
         assert_eq!(state.controller_model, Some(ControllerModel::LaserPecker));
         assert_eq!(state.transport_kind, Some(TransportKind::Tcp));
-        assert!(state.experimental_mode);
+        assert!(!state.experimental_mode);
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
         let capabilities = state.capabilities.unwrap();
         assert!(capabilities.can_run_job);
         assert!(!capabilities.supports_rotary);
@@ -13808,15 +13808,12 @@ pub(crate) mod tests {
         assert_eq!(state.controller_driver, Some(ControllerDriverId::Ruida));
         assert_eq!(state.controller_model, Some(ControllerModel::Ruida));
         assert_eq!(state.transport_kind, Some(TransportKind::Udp));
-        assert_eq!(
-            state.product_tier,
-            Some(ControllerProductTier::Experimental)
-        );
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
         assert_eq!(
             state.evidence_state,
             Some(ControllerEvidenceState::Emulated)
         );
-        assert!(state.experimental_mode);
+        assert!(!state.experimental_mode);
 
         disconnect_machine(&ctx).unwrap();
     }
@@ -13858,7 +13855,8 @@ pub(crate) mod tests {
         ));
         let state = runtime_state(&ctx).unwrap();
         let capabilities = state.capabilities.unwrap();
-        assert!(state.experimental_mode);
+        assert!(!state.experimental_mode);
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
         assert!(capabilities.can_run_job);
         assert!(capabilities.can_frame);
         assert!(capabilities.can_home);
@@ -14532,7 +14530,7 @@ pub(crate) mod tests {
             driver: ControllerDriverId::FluidNc,
             source: ControllerChoiceSource::AutoDetected,
             detected_identity: probe.identity.positive_identity(),
-            requires_experimental_mode: true,
+            requires_experimental_mode: false,
             mismatch: false,
             override_scope: None,
             requires_experimental_compatibility_handshake: false,
@@ -14577,11 +14575,8 @@ pub(crate) mod tests {
         let state = runtime_state(&ctx).unwrap();
         assert_eq!(state.controller_model, Some(ControllerModel::FluidNc));
         assert_eq!(state.controller_driver, Some(ControllerDriverId::FluidNc));
-        assert!(state.experimental_mode);
-        assert_eq!(
-            state.product_tier,
-            Some(ControllerProductTier::Experimental)
-        );
+        assert!(!state.experimental_mode);
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
         assert_eq!(
             state.evidence_state,
             Some(ControllerEvidenceState::Emulated)
@@ -14635,7 +14630,7 @@ pub(crate) mod tests {
             driver: ControllerDriverId::GrblHal,
             source: ControllerChoiceSource::AutoDetected,
             detected_identity: probe.identity.positive_identity(),
-            requires_experimental_mode: true,
+            requires_experimental_mode: false,
             mismatch: false,
             override_scope: None,
             requires_experimental_compatibility_handshake: false,
@@ -14680,11 +14675,8 @@ pub(crate) mod tests {
         let state = runtime_state(&ctx).unwrap();
         assert_eq!(state.controller_model, Some(ControllerModel::GrblHal));
         assert_eq!(state.controller_driver, Some(ControllerDriverId::GrblHal));
-        assert!(state.experimental_mode);
-        assert_eq!(
-            state.product_tier,
-            Some(ControllerProductTier::Experimental)
-        );
+        assert!(!state.experimental_mode);
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
         assert_eq!(
             state.evidence_state,
             Some(ControllerEvidenceState::Emulated)
@@ -14859,7 +14851,8 @@ pub(crate) mod tests {
         let state = runtime_state(&ctx).unwrap();
         assert_eq!(state.controller_model, Some(ControllerModel::Marlin));
         assert_eq!(state.controller_driver, Some(ControllerDriverId::Marlin));
-        assert!(state.experimental_mode);
+        assert!(!state.experimental_mode);
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
         let capabilities = state.capabilities.unwrap();
         assert!(capabilities.can_run_job);
         assert!(capabilities.can_frame);
@@ -14908,7 +14901,7 @@ pub(crate) mod tests {
             driver: ControllerDriverId::Snapmaker,
             source: ControllerChoiceSource::AutoDetected,
             detected_identity: probe.identity.positive_identity(),
-            requires_experimental_mode: true,
+            requires_experimental_mode: false,
             mismatch: false,
             override_scope: None,
             requires_experimental_compatibility_handshake: false,
@@ -14949,11 +14942,8 @@ pub(crate) mod tests {
         let state = runtime_state(&ctx).unwrap();
         assert_eq!(state.controller_model, Some(ControllerModel::Snapmaker));
         assert_eq!(state.controller_driver, Some(ControllerDriverId::Snapmaker));
-        assert!(state.experimental_mode);
-        assert_eq!(
-            state.product_tier,
-            Some(ControllerProductTier::Experimental)
-        );
+        assert!(!state.experimental_mode);
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
         let capabilities = state.capabilities.unwrap();
         assert!(capabilities.can_run_job);
         assert!(capabilities.can_frame);
@@ -15010,7 +15000,7 @@ pub(crate) mod tests {
             driver: ControllerDriverId::Smoothieware,
             source: ControllerChoiceSource::AutoDetected,
             detected_identity: probe.identity.positive_identity(),
-            requires_experimental_mode: true,
+            requires_experimental_mode: false,
             mismatch: false,
             override_scope: None,
             requires_experimental_compatibility_handshake: false,
@@ -15054,11 +15044,8 @@ pub(crate) mod tests {
             state.controller_driver,
             Some(ControllerDriverId::Smoothieware)
         );
-        assert!(state.experimental_mode);
-        assert_eq!(
-            state.product_tier,
-            Some(ControllerProductTier::Experimental)
-        );
+        assert!(!state.experimental_mode);
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
         assert_eq!(
             state
                 .controller_info

@@ -60,7 +60,7 @@ impl RuidaEthernetAdapter {
         RuidaAdapterDescriptor {
             driver: ControllerDriverId::Ruida,
             controller_model: ControllerModel::Ruida,
-            product_tier: ControllerProductTier::Experimental,
+            product_tier: ControllerProductTier::Beta,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Udp,
             capabilities: ruida_capabilities(),
@@ -110,7 +110,7 @@ mod tests {
         let descriptor = RuidaEthernetAdapter::new().descriptor();
         assert_eq!(descriptor.driver, ControllerDriverId::Ruida);
         assert_eq!(descriptor.controller_model, ControllerModel::Ruida);
-        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(descriptor.evidence_state, ControllerEvidenceState::Emulated);
         assert_eq!(descriptor.transport_kind, TransportKind::Udp);
         assert!(descriptor.capabilities.can_run_job);

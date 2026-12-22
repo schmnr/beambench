@@ -73,20 +73,21 @@
     "udp_port": "UDP 連接埠",
     "option_grbl": "GRBL",
     "option_auto": "自動偵測",
-    "option_fluidnc": "FluidNC (Experimental)",
-    "option_grblhal": "grblHAL (Experimental)",
-    "option_laserpecker": "LaserPecker (Experimental)",
-    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi (Experimental)",
-    "option_xtool_m1": "初代 xTool M1 (Experimental)",
+    "option_fluidnc": "FluidNC",
+    "option_grblhal": "grblHAL",
+    "option_laserpecker": "LaserPecker",
+    "option_xtool_d1": "xTool D1 / D1 Pro USB / Wi-Fi",
+    "option_xtool_m1": "初代 xTool M1",
     "option_xtool_v2": "xTool V2 (Experimental)",
-    "option_marlin": "Marlin (Experimental)",
-    "option_snapmaker": "Snapmaker 2.0 (Experimental)",
-    "option_smoothieware": "Smoothieware (Experimental)",
-    "option_ruida": "Ruida (Experimental)",
+    "option_marlin": "Marlin",
+    "option_snapmaker": "Snapmaker 2.0",
+    "option_smoothieware": "Smoothieware",
+    "option_ruida": "Ruida",
+    "option_ruida_usb": "Ruida (Experimental)",
     "ruida_usb_no_port_hint": "找不到 Ruida USB 的 COM 連接埠。在 Windows 上，RDWorks 會安裝 FTDI D2XX 驅動程式，導致 COM 連接埠被隱藏。請安裝 FTDI VCP 序列埠驅動程式，或改用乙太網路連線。",
-    "option_lihuiyu": "Lihuiyu M2/M3 Nano (Experimental)",
+    "option_lihuiyu": "Lihuiyu M2/M3 Nano",
     "option_jcz_galvo": "JCZ galvo (Experimental)",
-    "option_generic": "通用 GRBL 相容 (Experimental)",
+    "option_generic": "通用 GRBL 相容",
     "unknown_controller": "未知控制器",
     "detected": "已偵測到：{controller}{version}",
     "selection_required": "自動偵測無法準確識別控制器。請選擇要嘗試的控制器類型。",
@@ -3410,11 +3411,11 @@
             "advisory": "450 x 440 mm，前左原點，S1000，M8/M9 氣輔。請核對 $30、$32=1、限位開關和氣泵。預設關閉自動回零。改裝機器需個別設定。"
           },
           "longer_nano_6w": {
-            "description": "Experimental. 依據製造商公開設定建立的 USB 預設。尚未進行實機測試。",
+            "description": "依據製造商公開設定建立的 USB 預設。尚未進行實機測試。",
             "advisory": "100 x 100 mm，原點位於左前方，S1000，921600 鮑，恆功率（M3）。每個工作會先傳送 $nano/work/mode=1 以選擇雕刻模式。請使用 0.06 或 0.09 mm 的線距，並讓過掃保持在工作區域內。回零和自動氣輔已關閉。滑台擴充和旋轉軸需要另外設定。"
           },
           "longer_nano_pro_12w": {
-            "description": "Experimental. 依據製造商公開設定建立的 USB 預設。尚未進行實機測試。",
+            "description": "依據製造商公開設定建立的 USB 預設。尚未進行實機測試。",
             "advisory": "100 x 100 mm，原點位於左前方，S1000，921600 鮑，恆功率（M3）。每個工作會先傳送 $nano/work/mode=1 以選擇雕刻模式。請使用 0.06 或 0.09 mm 的線距，並讓過掃保持在工作區域內。回零和自動氣輔已關閉。滑台擴充和旋轉軸需要另外設定。"
           },
           "longer_nano_duo_450nm": {
@@ -3426,11 +3427,11 @@
             "advisory": "160 x 140 mm，原點位於左前方，S1000，921600 鮑，恆功率（M3）。每個工作會先傳送 $nano/work/mode=1 和 $nano/laser/type=red，以選擇雕刻模式和1064 nm 紅外線雷射。紅外線光束不可見。雷射選擇尚未在實機上確認：請配戴同時適用於 450 nm 和 1064 nm 的護目鏡。回零和自動氣輔已關閉。配件需要另外設定。"
           },
           "creality_falcon_t1c_450nm": {
-            "description": "Experimental. 依據製造商公開設定建立的 USB 預設。尚未進行實機測試。",
+            "description": "依據製造商公開設定建立的 USB 預設。尚未進行實機測試。",
             "advisory": "120 x 120 mm，原點位於左前方，S1000，115200 鮑。每個工作會先傳送 M500 D12，以選擇 450 nm 藍光雷射。雷射選擇尚未在實機上確認：請配戴同時適用於 450 nm 和 1030 nm 的護目鏡。工作前請使用機器本身的控制功能對焦。回零和自動氣輔已關閉。配件需要另外設定。"
           },
           "creality_falcon_t1c_1030nm": {
-            "description": "Experimental. 依據製造商公開設定建立的 USB 預設。尚未進行實機測試。",
+            "description": "依據製造商公開設定建立的 USB 預設。尚未進行實機測試。",
             "advisory": "120 x 120 mm，原點位於左前方，S1000，115200 鮑。每個工作會先傳送 M500 D11，以選擇 1030 nm 紅外線雷射。紅外線光束不可見。雷射選擇尚未在實機上確認：請配戴同時適用於 450 nm 和 1030 nm 的護目鏡。工作前請使用機器本身的控制功能對焦。回零和自動氣輔已關閉。配件需要另外設定。"
           },
           "wecreat_lumos_455nm": {
@@ -3940,19 +3941,19 @@
             "advisory": "適用於原廠 20W 機架，原點在左前方。請檢查 $30=1000 和 $32=1。輔助吹氣使用 M8/M9。"
           },
           "laserpecker_slide": {
-            "description": "LaserPecker Slide Extension (實驗性)。尚未進行實機測試。",
+            "description": "LaserPecker Slide Extension。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，左後方原點。USB {baud} · S{scale}。安裝滑台並確認雷射光源。每項工作都會選擇滑台模式（M3031）。"
           },
           "k40_smoothie_front": {
-            "description": "Smoothieware USB (實驗性)。尚未進行實機測試。",
+            "description": "Smoothieware USB。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，原點位於左前方。Smoothieware · USB {baud}。檢查冷卻系統並在關閉雷射的情況下走邊框。"
           },
           "k40_smoothie_rear": {
-            "description": "Smoothieware USB (實驗性)。尚未進行實機測試。",
+            "description": "Smoothieware USB。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，左後方原點。Smoothieware · USB {baud}。檢查冷卻系統並在關閉雷射的情況下走邊框。"
           },
           "k40_nano": {
-            "description": "Lihuiyu M2/M3 Nano (實驗性) · 直接 USB 連接。尚未進行實機測試。",
+            "description": "Lihuiyu M2/M3 Nano · 直接 USB 連接。尚未進行實機測試。",
             "advisory": "{width} x {height} mm，左後方原點。請在機器面板上設定功率。軟體只能控制光束的開關。檢查冷卻系統並在關閉雷射的情況下走邊框。"
           },
           "usb_flatbed": {

@@ -134,7 +134,7 @@ export function ControllerChoiceControls({
     { value: 'marlin', label: t('controller_choice.option_marlin') },
     { value: 'snapmaker', label: t('controller_choice.option_snapmaker') },
     { value: 'smoothieware', label: t('controller_choice.option_smoothieware') },
-    { value: 'ruida', label: t('controller_choice.option_ruida') },
+    { value: 'ruida', label: t('controller_choice.option_ruida_usb') },
     { value: 'generic_grbl_compatible', label: t('controller_choice.option_generic') },
   ];
   const networkOptions = [

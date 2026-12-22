@@ -1,7 +1,7 @@
 # LaserPecker Slide Extension presets
 
 Version 1, documentation-based. Sources checked December 16, 2026.
-The LaserPecker adapter is experimental. Physical testing is pending.
+The LaserPecker adapter is in Beta. Physical testing is pending.
 Use the matching slide accessory and confirm the selected source before
 starting a job. Return to the regular preset after removing the accessory.
 

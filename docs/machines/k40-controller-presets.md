@@ -25,7 +25,7 @@ Modified beds, wiring, Z lifts and rotary accessories need separate setup.
 Use the [M2 board guide](https://forum.makerforums.info/uploads/short-url/A9LPq7ZyivlkC40EwzmM4LyG5Fl.pdf)
 and [stock K40 setup](https://bernie.websolutis.com/k40-m2-nano-software-without-board-upgrade/)
 to identify the board and check the rear-left origin. Both presets use
-the [experimental Nano driver](../lihuiyu-feasibility.md) and binary EGV
+the [Lihuiyu Nano driver](../lihuiyu-feasibility.md) and binary EGV
 packets. Set optical power on the panel. There is no software power scale,
 M3-specific PWM or serial baud requirement. Device Settings offers Direct
 USB and leaves any older serial port preference unused. Select Absolute
@@ -33,7 +33,7 @@ Coordinates or User Origin. The board cannot report current position.
 
 ## Smoothieware upgrades
 
-These entries require the [experimental Smoothieware adapter](../controller-compatibility.md),
+These entries require the [Smoothieware adapter](../controller-compatibility.md),
 an identified Smoothieware controller and an enabled laser module. Check
 the board firmware and work origin independently of the end switches.
 Boards reflashed with GRBL-LPC need a different setup.
