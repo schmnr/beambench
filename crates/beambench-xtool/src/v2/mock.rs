@@ -151,6 +151,10 @@ pub struct VirtualXToolV2Config {
     pub require_file_beat_before_upload: bool,
     /// Delay before pulling upload chunks (useful to verify keep-alives).
     pub upload_pull_delay: Duration,
+    /// Optional delay before emitting GS `FOCUS_FINISHED` (for slow-measure abort tests).
+    pub gs_focus_delay: Duration,
+    /// Optional delay before answering P3 `laser_head` `go_to` moves (for slow-measure abort tests).
+    pub p3_move_delay: Duration,
     /// Chunk size requested by the virtual laser when pulling uploaded files.
     pub upload_chunk_size: usize,
     /// Number of initial stop commands to refuse before succeeding (for retry tests).
@@ -181,6 +185,8 @@ impl VirtualXToolV2Config {
             file_frame_type: model.default_file_frame_type(),
             require_file_beat_before_upload: matches!(model, VirtualXToolV2Model::P2S),
             upload_pull_delay: Duration::ZERO,
+            gs_focus_delay: Duration::ZERO,
+            p3_move_delay: Duration::ZERO,
             upload_chunk_size: 65_536,
             fail_stop_attempts: 0,
             refuse_idle_on_stop: false,
@@ -209,6 +215,7 @@ struct SharedState {
     issued_token: String,
     device_state: V2DeviceState,
     lid_open: bool,
+    p3_ir_on: bool,
     p3_coord: (f64, f64, f64),
     x1_coord: (f64, f64, f64),
     uploaded_files: Vec<(String, Vec<u8>)>,
@@ -274,6 +281,7 @@ impl SharedState {
                 busy: false,
             },
             lid_open,
+            p3_ir_on: false,
             p3_coord: (0.0, 0.0, 168.0),
             x1_coord: (0.0, 0.0, 0.0),
             uploaded_files: Vec::new(),
@@ -490,6 +498,10 @@ impl VirtualXToolV2 {
 
     pub fn stop_requests_received(&self) -> u32 {
         self.stop_requests_received.load(Ordering::Acquire)
+    }
+
+    pub fn p3_ir_on(&self) -> bool {
+        self.state.lock().map(|g| g.p3_ir_on).unwrap_or(false)
     }
 
     pub fn shutdown(&mut self) {
@@ -827,6 +839,7 @@ fn handle_instruction(
     }
 
     let mut pending_auth_tid: Option<(u64, Instant)> = None;
+    let mut pending_delayed_replies: Vec<(Instant, Vec<Value>)> = Vec::new();
     let mut tmp = [0u8; 8192];
 
     while !shutdown.load(Ordering::Acquire) {
@@ -834,6 +847,22 @@ fn handle_instruction(
             let body = msg.to_string();
             if server_send_ws(tls, T_JSON, body.as_bytes()).is_err() {
                 return;
+            }
+        }
+
+        // Flush any delayed responses/events whose timer has elapsed.
+        let now = Instant::now();
+        let mut idx = 0;
+        while idx < pending_delayed_replies.len() {
+            if pending_delayed_replies[idx].0 <= now {
+                let (_, msgs) = pending_delayed_replies.remove(idx);
+                for msg in msgs {
+                    if server_send_ws(tls, T_JSON, msg.to_string().as_bytes()).is_err() {
+                        return;
+                    }
+                }
+            } else {
+                idx += 1;
             }
         }
 
@@ -902,15 +931,26 @@ fn handle_instruction(
                 continue;
             }
 
-            let (reply, followups) =
+            let (reply, followups, delay) =
                 handle_json_request(conn_id, url, tid, &req, state, pings, stops);
-            if server_send_ws(tls, T_JSON, reply.to_string().as_bytes()).is_err() {
-                return;
-            }
-            for ev in followups {
-                if server_send_ws(tls, T_JSON, ev.to_string().as_bytes()).is_err() {
+            if delay.is_zero() {
+                if server_send_ws(tls, T_JSON, reply.to_string().as_bytes()).is_err() {
                     return;
                 }
+                for ev in followups {
+                    if server_send_ws(tls, T_JSON, ev.to_string().as_bytes()).is_err() {
+                        return;
+                    }
+                }
+            } else if followups.is_empty() {
+                // Delay the response itself (e.g. P3 slow head/lift move).
+                pending_delayed_replies.push((Instant::now() + delay, vec![reply]));
+            } else {
+                // Send immediate RPC ack, delay follow-up notification events (e.g. GS focus).
+                if server_send_ws(tls, T_JSON, reply.to_string().as_bytes()).is_err() {
+                    return;
+                }
+                pending_delayed_replies.push((Instant::now() + delay, followups));
             }
         }
     }
@@ -928,7 +968,7 @@ fn handle_json_request(
     state: &Arc<Mutex<SharedState>>,
     pings: &Arc<AtomicU32>,
     stops: &Arc<AtomicU32>,
-) -> (Value, Vec<Value>) {
+) -> (Value, Vec<Value>, Duration) {
     let ok = |data: Value| {
         json!({
             "type": "response",
@@ -943,10 +983,12 @@ fn handle_json_request(
         return (
             json!({"type": "response", "code": -1, "transactionId": tid, "message": "lock poisoned"}),
             vec![],
+            Duration::ZERO,
         );
     };
 
-    match url {
+    let mut delay = Duration::ZERO;
+    let (reply, followups) = match url {
         "/v1/user/ping" => {
             pings.fetch_add(1, Ordering::AcqRel);
             (
@@ -975,6 +1017,7 @@ fn handle_json_request(
                         "data": {},
                     }),
                     vec![],
+                    Duration::ZERO,
                 );
             }
             if !tok.is_empty() && g.authorized_tokens.contains(tok) {
@@ -991,6 +1034,7 @@ fn handle_json_request(
                         },
                     }),
                     vec![],
+                    Duration::ZERO,
                 );
             }
             (
@@ -1016,6 +1060,7 @@ fn handle_json_request(
                         "message": "unsupported on X1",
                     }),
                     vec![],
+                    Duration::ZERO,
                 );
             }
             (
@@ -1164,10 +1209,11 @@ fn handle_json_request(
                             "message": "controller busy, retry stop",
                         }),
                         vec![],
+                        Duration::ZERO,
                     );
                 }
                 if g.config.refuse_idle_on_stop {
-                    return (ok(json!({})), vec![]);
+                    return (ok(json!({})), vec![], Duration::ZERO);
                 }
                 g.device_state.mode = V2WorkMode::Idle;
                 g.device_state.raw_mode = "Idle".into();
@@ -1181,6 +1227,7 @@ fn handle_json_request(
                         "url": "/work/status",
                         "data": {"type": "WORK_STOPED"}
                     })],
+                    Duration::ZERO,
                 );
             }
             if action == "pause" {
@@ -1194,6 +1241,7 @@ fn handle_json_request(
                         "url": "/work/status",
                         "data": {"type": "WORK_PAUSED"}
                     })],
+                    Duration::ZERO,
                 );
             }
             (ok(json!({})), vec![])
@@ -1215,10 +1263,11 @@ fn handle_json_request(
                             "message": "controller busy, retry cancel",
                         }),
                         vec![],
+                        Duration::ZERO,
                     );
                 }
                 if g.config.refuse_idle_on_stop {
-                    return (ok(json!({})), vec![]);
+                    return (ok(json!({})), vec![], Duration::ZERO);
                 }
                 g.device_state.mode = V2WorkMode::Idle;
                 g.device_state.raw_mode = "Idle".into();
@@ -1230,6 +1279,7 @@ fn handle_json_request(
                         json!({"data": [{"name": "/v1/platform/device/process", "content": {"action": "cancel"}}]}),
                         json!({"data": { "/v1/platform/device/state": { "mode": "Idle" } }}),
                     ],
+                    Duration::ZERO,
                 );
             }
             if action == "PAUSE" {
@@ -1239,6 +1289,7 @@ fn handle_json_request(
                 return (
                     ok(json!({})),
                     vec![json!({"data": { "/v1/platform/device/state": { "mode": "WorkPause" } }})],
+                    Duration::ZERO,
                 );
             }
             (ok(json!({})), vec![])
@@ -1305,6 +1356,7 @@ fn handle_json_request(
                         if let Some(v) = req.pointer("/data/v").and_then(Value::as_f64) {
                             g.p3_coord.2 = v;
                         }
+                        delay = g.config.p3_move_delay;
                         (ok(json!({})), vec![])
                     } else {
                         (ok(json!({})), vec![])
@@ -1315,7 +1367,11 @@ fn handle_json_request(
                         .pointer("/data/action")
                         .and_then(Value::as_str)
                         .unwrap_or("");
-                    if action == "get_distance" {
+                    if action == "ir_light_control" {
+                        let on = req.pointer("/data/type").and_then(Value::as_str) == Some("on");
+                        g.p3_ir_on = on;
+                        (ok(json!({})), vec![])
+                    } else if action == "get_distance" {
                         // Simulate a fixed surface height regardless of current lift V:
                         // surface_focus_v = 168.0 + simulated_p3_surface_distance_mm - 142.3.
                         let target_lift_v =
@@ -1332,6 +1388,7 @@ fn handle_json_request(
         }
         "/v1/laser-head/focus/control" => {
             let z = g.config.simulated_gs_focus_z_mm;
+            delay = g.config.gs_focus_delay;
             (
                 ok(json!({})),
                 vec![
@@ -1378,7 +1435,8 @@ fn handle_json_request(
             )
         }
         _ => (ok(json!({})), vec![]),
-    }
+    };
+    (reply, followups, delay)
 }
 
 #[cfg(test)]
@@ -1784,5 +1842,55 @@ mod tests {
         server.set_lid_open(true);
         let blocked = client.capture_camera(V2CameraKind::x1_lid());
         assert!(matches!(blocked, Err(V2Error::LidBlocked(_))));
+    }
+
+    #[test]
+    fn stop_flag_aborts_slow_p3_measure_turns_off_ir_and_allows_confirmed_stop() {
+        let mut cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::P3);
+        cfg.p3_move_delay = Duration::from_secs(15);
+        let server = VirtualXToolV2::start(cfg).expect("start slow mock P3");
+
+        let creds = V2PairedCredentials {
+            token: "test-pair-token".into(),
+            ..Default::default()
+        };
+        let (mut client, _) =
+            V2Client::connect_and_identify(server.host(), server.port(), Some(&creds))
+                .expect("connect P3");
+        let stop_flag = client.stop_flag();
+        let stopper = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(180));
+            stop_flag.store(true, Ordering::Release);
+        });
+
+        let started = Instant::now();
+        let err = client
+            .measure_distance(V2MeasureRequest::P3BedLift {
+                x_mm: 150.0,
+                y_mm: 120.0,
+                bed_width_mm: 915.0,
+            })
+            .expect_err("slow measure must abort when stop_flag is raised");
+        let elapsed = started.elapsed();
+        stopper.join().expect("stopper thread");
+
+        assert!(
+            matches!(err, V2Error::Cancelled),
+            "expected V2Error::Cancelled, got {err:?}"
+        );
+        assert!(
+            elapsed < Duration::from_millis(2500),
+            "measure abort took {elapsed:?} (must be < 2.5s)"
+        );
+        assert!(
+            !server.p3_ir_on(),
+            "P3 IR laser must be turned off on stop abort"
+        );
+
+        let report = client
+            .stop()
+            .expect("stop must clear flag and confirm idle");
+        assert!(report.confirmed_idle);
+        assert!(!client.is_stop_requested());
     }
 }

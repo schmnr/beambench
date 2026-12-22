@@ -1,29 +1,44 @@
+use std::io::{Cursor, Read as _};
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use beambench_common::StartFromMode;
 use beambench_common::controller_choice::{
     ControllerChoiceOutcome, ControllerDriverId, ControllerSelection, ExplicitControllerSelection,
 };
 use beambench_common::geometry::{Bounds, Point2D};
 use beambench_common::machine::{ControllerModel, JobState, TransportKind};
-use beambench_core::{AppSettings, MachineProfile, XToolV2StoredCredentials};
+use beambench_core::{
+    AppSettings, MachineProfile, ObjectData, Project, ProjectObject, WorkspaceOrigin,
+    XToolV2StoredCredentials, object::ShapeKind,
+};
 use beambench_planner::{ExecutionPlan, PlanSegment};
 use beambench_xtool::XToolV2Model;
 use beambench_xtool::v2::{
-    VirtualPairingMode, VirtualXToolV2, VirtualXToolV2Config, VirtualXToolV2Model,
+    P3_BED_FOCUS_V, V2CameraKind, VirtualPairingMode, VirtualXToolV2, VirtualXToolV2Config,
+    VirtualXToolV2Model, X1_DEFAULT_BED_FOCUS_V,
 };
+use beambench_xtool::v2_bgcode::decode_bgcode;
 use chrono::Utc;
 use uuid::Uuid;
 
 use crate::ServiceContext;
+use crate::error::ServiceErrorCode;
 use crate::ops::controller_choice::{ResolveControllerChoiceInput, resolve_controller_choice};
+use crate::ops::machine::{
+    BeginNetworkControllerConnectionInput, begin_network_controller_connection,
+    capture_xtool_v2_camera, disconnect_machine, emergency_stop, frame_job, start_job,
+    xtool_v2_measure,
+};
 use crate::ops::profiles::{
     apply_profile_preset, export_machine_profile_to_path, import_machine_profile_from_path,
     profile_presets,
 };
 use crate::xtool_v2_runtime::{
     XTOOL_V2_PAIRING_REQUIRED_TAG, XToolV2RuntimeJob, XToolV2RuntimeSession,
-    compile_v2_frame_for_profile, compile_v2_job_for_profile, parse_v2_model, v2_model_key,
+    compile_v2_frame_for_profile, compile_v2_job_for_profile, parse_v2_model,
+    resolve_v2_material_thickness_mm, v2_camera_id, v2_model_key,
 };
 
 fn test_ctx_with_profile() -> (ServiceContext, beambench_core::MachineProfileId) {
@@ -360,4 +375,467 @@ fn xtool_v2_loopback_end_to_end_pair_connect_measure_camera_frame_job_stop() {
     session.emergency_stop().expect("confirmed emergency stop");
     let _ = active_job.tick(&mut session);
     session.disconnect().expect("clean disconnect");
+}
+
+fn make_v2_service_ctx(
+    model: XToolV2Model,
+    token: Option<&str>,
+    material_height_mm: Option<f64>,
+) -> Arc<ServiceContext> {
+    let (bed_w, bed_h) = model.default_bed_mm();
+    let mut profile = MachineProfile::default();
+    profile.firmware_type = "xtool_v2".to_string();
+    profile.bed_width_mm = bed_w;
+    profile.bed_height_mm = bed_h;
+    profile.origin = WorkspaceOrigin::TopLeft;
+    profile.xtool_v2_model = Some(v2_model_key(model).to_string());
+    if let Some(tok) = token {
+        profile.xtool_v2_credentials = Some(XToolV2StoredCredentials {
+            client_id: format!("test-client-{}", Uuid::new_v4()),
+            token: tok.to_string(),
+            device_sn: None,
+            device_model: None,
+        });
+    }
+    let profile_id = profile.id;
+    let mut settings = AppSettings::default();
+    settings.active_profile_id = Some(profile_id);
+    settings.machine_profiles = vec![profile];
+    let ctx = Arc::new(ServiceContext::with_settings(settings));
+
+    let mut project = Project::new("xTool V2 test project");
+    project.start_from = StartFromMode::AbsoluteCoords;
+    project.workspace.origin = WorkspaceOrigin::TopLeft;
+    project.workspace.bed_width_mm = bed_w;
+    project.workspace.bed_height_mm = bed_h;
+    project.material_height_mm = material_height_mm;
+    let layer = project.ensure_default_layer();
+    project.layers[0].entries[0].power_percent = 30.0;
+    project.layers[0].entries[0].speed_mm_min = 1800.0;
+    project.add_object(ProjectObject::new(
+        "Rect",
+        layer,
+        Bounds::new(Point2D::new(20.0, 20.0), Point2D::new(50.0, 40.0)),
+        ObjectData::Shape {
+            kind: ShapeKind::Rectangle,
+            width: 30.0,
+            height: 20.0,
+            corner_radius: 0.0,
+        },
+    ));
+    *ctx.project.lock().unwrap() = Some(project);
+    ctx
+}
+
+fn connect_v2_ctx(ctx: &ServiceContext, port: u16) {
+    begin_network_controller_connection(
+        ctx,
+        BeginNetworkControllerConnectionInput {
+            host: "127.0.0.1".to_string(),
+            port,
+            selection: ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::XToolV2,
+            },
+        },
+    )
+    .expect("connect xTool V2 over loopback");
+}
+
+#[test]
+fn xtool_v2_emergency_stop_aborts_slow_p3_measure_and_turns_off_ir_quickly() {
+    let mut cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::P3);
+    cfg.p3_move_delay = Duration::from_secs(15);
+    let server = VirtualXToolV2::start(cfg).expect("start slow-move virtual P3");
+    let ctx = make_v2_service_ctx(XToolV2Model::P3, Some("test-pair-token"), Some(5.0));
+    connect_v2_ctx(&ctx, server.port());
+
+    let ctx_bg = Arc::clone(&ctx);
+    let measure_thread =
+        std::thread::spawn(move || xtool_v2_measure(&ctx_bg, Some(150.0), Some(120.0)));
+
+    // Wait until P3 IR is turned on and the head move is in flight.
+    let wait_deadline = Instant::now() + Duration::from_secs(2);
+    while !server.p3_ir_on() && Instant::now() < wait_deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        server.p3_ir_on(),
+        "expected P3 IR to be enabled during measure"
+    );
+
+    let started = Instant::now();
+    emergency_stop(&ctx).expect("emergency stop must confirm idle");
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(2500),
+        "emergency_stop took {elapsed:?} while P3 measure was in flight (must be < 2.5s)"
+    );
+    assert!(
+        server.stop_requests_received() >= 1,
+        "controller must receive confirmed stop request"
+    );
+    assert!(
+        !server.p3_ir_on(),
+        "P3 IR laser must be turned off when measure is aborted by emergency stop"
+    );
+
+    let measure_res = measure_thread.join().expect("measure thread did not panic");
+    assert!(
+        measure_res.is_err(),
+        "in-flight measure must fail with cancellation error"
+    );
+
+    disconnect_machine(&ctx).expect("clean disconnect");
+}
+
+#[test]
+fn xtool_v2_emergency_stop_aborts_slow_gs_autofocus_and_slow_upload_quickly() {
+    // 1. Slow GS autofocus (30s focus delay) must abort in < 2.5s.
+    let mut gs_cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F2UltraUv);
+    gs_cfg.gs_focus_delay = Duration::from_secs(30);
+    let gs_server = VirtualXToolV2::start(gs_cfg).expect("start slow-focus virtual F2U-UV");
+    let gs_ctx = make_v2_service_ctx(XToolV2Model::F2UltraUv, None, Some(2.0));
+    connect_v2_ctx(&gs_ctx, gs_server.port());
+
+    let gs_bg = Arc::clone(&gs_ctx);
+    let focus_thread = std::thread::spawn(move || xtool_v2_measure(&gs_bg, None, None));
+    std::thread::sleep(Duration::from_millis(200));
+
+    let started = Instant::now();
+    emergency_stop(&gs_ctx).expect("emergency stop during GS autofocus");
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(2500),
+        "emergency_stop took {elapsed:?} during slow GS autofocus (must be < 2.5s)"
+    );
+    assert!(gs_server.stop_requests_received() >= 1);
+    assert!(focus_thread.join().unwrap().is_err());
+    disconnect_machine(&gs_ctx).expect("disconnect F2U-UV");
+
+    // 2. Slow P3 job upload (15s pull delay) must abort in < 2.5s.
+    let mut p3_cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::P3);
+    p3_cfg.upload_pull_delay = Duration::from_secs(15);
+    let p3_server = VirtualXToolV2::start(p3_cfg).expect("start slow-upload virtual P3");
+    let p3_ctx = make_v2_service_ctx(XToolV2Model::P3, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&p3_ctx, p3_server.port());
+
+    let p3_bg = Arc::clone(&p3_ctx);
+    let upload_thread = std::thread::spawn(move || start_job(&p3_bg));
+    std::thread::sleep(Duration::from_millis(250));
+
+    let started = Instant::now();
+    emergency_stop(&p3_ctx).expect("emergency stop during slow upload");
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(2500),
+        "emergency_stop took {elapsed:?} during slow upload (must be < 2.5s)"
+    );
+    assert!(p3_server.stop_requests_received() >= 1);
+    assert!(upload_thread.join().unwrap().is_err());
+    disconnect_machine(&p3_ctx).expect("disconnect P3");
+}
+
+#[test]
+fn xtool_v2_measure_saves_bare_bed_focus_reference_without_double_subtraction() {
+    let plan = sample_vector_plan();
+
+    // --- P3: 5.0 mm workpiece ---
+    // P3 mock computes target_lift_v = 168.0 + simulated_p3_surface_distance_mm - 142.3.
+    // For 5.0 mm material: target_lift_v = P3_BED_FOCUS_V - 5.0 = 174.85 => dist = 149.15.
+    let mut p3_cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::P3);
+    p3_cfg.simulated_p3_surface_distance_mm = 149.15;
+    let p3_server = VirtualXToolV2::start(p3_cfg).expect("start virtual P3");
+    let p3_ctx = make_v2_service_ctx(XToolV2Model::P3, Some("test-pair-token"), None);
+    connect_v2_ctx(&p3_ctx, p3_server.port());
+
+    let p3_measured = xtool_v2_measure(&p3_ctx, Some(150.0), Some(120.0)).expect("P3 measure");
+    assert!(
+        (p3_measured.material_height_mm - 5.0).abs() < 1e-6,
+        "expected 5.0 mm material height, got {}",
+        p3_measured.material_height_mm
+    );
+    assert_eq!(p3_measured.bed_focus_reference_mm, Some(P3_BED_FOCUS_V));
+
+    let p3_profile = p3_ctx
+        .settings
+        .lock()
+        .unwrap()
+        .machine_profiles
+        .first()
+        .cloned()
+        .unwrap();
+    let p3_project_height = p3_ctx
+        .project
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .material_height_mm
+        .expect("project material_height_mm updated by Measure");
+    assert_eq!(
+        p3_profile.xtool_v2_focus_v_mm,
+        Some(P3_BED_FOCUS_V),
+        "profile.xtool_v2_focus_v_mm must store bare-bed reference, not material focus_axis_mm"
+    );
+    assert!((p3_project_height - 5.0).abs() < 1e-6);
+
+    let (p3_compiled, _) = compile_v2_job_for_profile(
+        &plan,
+        &p3_profile,
+        XToolV2Model::P3,
+        p3_project_height,
+        None,
+    )
+    .expect("compile P3 job after measure");
+    let p3_gcode = decode_bgcode(&p3_compiled.bytes);
+    let expected_p3_lift = P3_BED_FOCUS_V - 5.0; // 174.85, NOT 169.85
+    assert!(
+        p3_gcode.contains("G00 V0174.85 F2400"),
+        "expected P3 lift V = {expected_p3_lift:.2} (single subtraction), got:\n{p3_gcode}"
+    );
+    assert!(
+        !p3_gcode.contains("V0169.85"),
+        "P3 lift double-subtracted material thickness:\n{p3_gcode}"
+    );
+    assert!(
+        p3_compiled.frame_gcode.contains("G0 V174.85 F2400"),
+        "expected P3 frame lift V = 174.85, got:\n{}",
+        p3_compiled.frame_gcode
+    );
+    disconnect_machine(&p3_ctx).expect("disconnect P3");
+
+    // --- X1: 5.0 mm workpiece ---
+    // X1 material_height = (bed_focus_v - (-2.08)) - surface = (151.157 + 2.08) - surface.
+    // For 5.0 mm material: surface = 153.237 - 5.0 = 148.237.
+    let mut x1_cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::X1);
+    x1_cfg.simulated_x1_bed_focus_v_mm = X1_DEFAULT_BED_FOCUS_V;
+    x1_cfg.simulated_x1_surface_v_mm = 148.237;
+    let x1_server = VirtualXToolV2::start(x1_cfg).expect("start virtual X1");
+    let x1_ctx = make_v2_service_ctx(XToolV2Model::X1, Some("test-pair-token"), None);
+    connect_v2_ctx(&x1_ctx, x1_server.port());
+
+    let x1_measured = xtool_v2_measure(&x1_ctx, Some(150.0), Some(120.0)).expect("X1 measure");
+    assert!(
+        (x1_measured.material_height_mm - 5.0).abs() < 1e-6,
+        "expected 5.0 mm material height on X1, got {}",
+        x1_measured.material_height_mm
+    );
+    assert_eq!(
+        x1_measured.bed_focus_reference_mm,
+        Some(X1_DEFAULT_BED_FOCUS_V)
+    );
+
+    let x1_profile = x1_ctx
+        .settings
+        .lock()
+        .unwrap()
+        .machine_profiles
+        .first()
+        .cloned()
+        .unwrap();
+    let x1_project_height = x1_ctx
+        .project
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .material_height_mm
+        .expect("project material_height_mm updated by X1 Measure");
+    assert_eq!(
+        x1_profile.xtool_v2_focus_v_mm,
+        Some(X1_DEFAULT_BED_FOCUS_V),
+        "X1 profile must save bare-bed focus reference, not measured surface V"
+    );
+
+    let (x1_compiled, _) = compile_v2_job_for_profile(
+        &plan,
+        &x1_profile,
+        XToolV2Model::X1,
+        x1_project_height,
+        None,
+    )
+    .expect("compile X1 job after measure");
+    let mut archive = zip::ZipArchive::new(Cursor::new(&x1_compiled.bytes)).unwrap();
+    let mut motor = String::new();
+    archive
+        .by_name("motor_0.gc")
+        .unwrap()
+        .read_to_string(&mut motor)
+        .unwrap();
+    assert!(
+        motor.contains("G0 V146.157 F2400"),
+        "expected X1 focus V = 151.157 - 5.0 = 146.157, got:\n{motor}"
+    );
+    disconnect_machine(&x1_ctx).expect("disconnect X1");
+}
+
+#[test]
+fn xtool_v2_p3_and_x1_refuse_unset_material_height_and_allow_explicit_zero() {
+    // Unit-level helper verification across models.
+    assert!(resolve_v2_material_thickness_mm(XToolV2Model::P3, None).is_err());
+    assert!(resolve_v2_material_thickness_mm(XToolV2Model::X1, None).is_err());
+    assert_eq!(
+        resolve_v2_material_thickness_mm(XToolV2Model::P3, Some(0.0)).unwrap(),
+        0.0
+    );
+    assert_eq!(
+        resolve_v2_material_thickness_mm(XToolV2Model::X1, Some(0.0)).unwrap(),
+        0.0
+    );
+    assert_eq!(
+        resolve_v2_material_thickness_mm(XToolV2Model::F2Ultra, None).unwrap(),
+        0.0
+    );
+
+    for (model, vmodel) in [
+        (XToolV2Model::P3, VirtualXToolV2Model::P3),
+        (XToolV2Model::X1, VirtualXToolV2Model::X1),
+    ] {
+        let server =
+            VirtualXToolV2::start(VirtualXToolV2Config::for_model(vmodel)).expect("start server");
+        let ctx = make_v2_service_ctx(model, Some("test-pair-token"), None);
+        connect_v2_ctx(&ctx, server.port());
+
+        // Start job with material_height_mm: None MUST be refused with InvalidState.
+        let job_err = start_job(&ctx).expect_err("start_job must refuse None material height");
+        assert_eq!(job_err.code, ServiceErrorCode::InvalidState);
+        assert!(
+            job_err.message.contains("Material thickness is not set"),
+            "unexpected error for {model:?}: {}",
+            job_err.message
+        );
+
+        // Frame job with material_height_mm: None MUST be refused with InvalidState.
+        let frame_err = frame_job(&ctx, "rectangular", &[], false, None)
+            .expect_err("frame_job must refuse None material height");
+        assert_eq!(frame_err.code, ServiceErrorCode::InvalidState);
+        assert!(
+            frame_err.message.contains("Material thickness is not set"),
+            "unexpected frame error for {model:?}: {}",
+            frame_err.message
+        );
+
+        // Explicit Some(0.0) MUST be allowed for both framing and starting a job.
+        ctx.project
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .material_height_mm = Some(0.0);
+
+        let frame_progress =
+            frame_job(&ctx, "rectangular", &[], false, None).expect("frame_job allows Some(0.0)");
+        assert_eq!(frame_progress.state, JobState::ReadyToRun);
+        emergency_stop(&ctx).expect("stop frame");
+
+        let job_progress = start_job(&ctx).expect("start_job allows Some(0.0)");
+        assert_eq!(job_progress.state, JobState::ReadyToRun);
+        emergency_stop(&ctx).expect("stop job");
+
+        disconnect_machine(&ctx).expect("disconnect");
+    }
+}
+
+#[test]
+fn xtool_v2_camera_id_is_scoped_by_device_and_camera_kind() {
+    // Distinct camera kinds on the same device must produce distinct camera_ids.
+    let x1_lid = v2_camera_id(
+        XToolV2Model::X1,
+        "192.168.1.50",
+        28900,
+        None,
+        V2CameraKind::x1_lid(),
+    );
+    let x1_head = v2_camera_id(
+        XToolV2Model::X1,
+        "192.168.1.50",
+        28900,
+        None,
+        V2CameraKind::x1_head(),
+    );
+    let x1_other_device_lid = v2_camera_id(
+        XToolV2Model::X1,
+        "192.168.1.51",
+        28900,
+        None,
+        V2CameraKind::x1_lid(),
+    );
+    assert_ne!(x1_lid, x1_head);
+    assert_ne!(x1_lid, x1_other_device_lid);
+    assert!(x1_lid.ends_with(":lid"), "{x1_lid}");
+    assert!(x1_head.ends_with(":head"), "{x1_head}");
+
+    // Same physical GS field camera keeps the same alignment ID regardless of IR light toggle.
+    let gs_no_ir = v2_camera_id(
+        XToolV2Model::F2Ultra,
+        "192.168.1.60",
+        28900,
+        Some("SN-F2U-1"),
+        V2CameraKind::GsField { ir_light: false },
+    );
+    let gs_with_ir = v2_camera_id(
+        XToolV2Model::F2Ultra,
+        "192.168.1.60",
+        28900,
+        Some("SN-F2U-1"),
+        V2CameraKind::GsField { ir_light: true },
+    );
+    assert_eq!(gs_no_ir, gs_with_ir);
+    assert!(gs_no_ir.ends_with(":field"), "{gs_no_ir}");
+
+    // End-to-end capture_xtool_v2_camera emits distinct camera_ids for X1 lid vs head and across devices.
+    let server_a = VirtualXToolV2::start(VirtualXToolV2Config::for_model(VirtualXToolV2Model::X1))
+        .expect("start X1 A");
+    let server_b = VirtualXToolV2::start(VirtualXToolV2Config::for_model(VirtualXToolV2Model::X1))
+        .expect("start X1 B");
+
+    let capture_event_camera_id = |ctx: &ServiceContext, kind: V2CameraKind| -> String {
+        let mut rx = ctx.events.subscribe();
+        let frame = capture_xtool_v2_camera(ctx, Some(kind)).expect("capture camera");
+        let _ = std::fs::remove_file(&frame.file_path);
+        while let Ok(raw) = rx.try_recv() {
+            let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            if v.get("type").and_then(serde_json::Value::as_str) == Some("camera.frame.captured") {
+                return v
+                    .pointer("/payload/camera_id")
+                    .and_then(serde_json::Value::as_str)
+                    .expect("camera_id in event payload")
+                    .to_string();
+            }
+        }
+        panic!("missing camera.frame.captured event");
+    };
+
+    let ctx_a = make_v2_service_ctx(XToolV2Model::X1, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&ctx_a, server_a.port());
+    if let Some(crate::runtime::MachineSessionHandle::XToolV2(s)) =
+        ctx_a.session.lock().unwrap().as_mut()
+    {
+        s.set_camera_settle_delay(Duration::ZERO);
+    }
+    let id_a_lid = capture_event_camera_id(&ctx_a, V2CameraKind::X1Lid { home_first: false });
+    let id_a_head = capture_event_camera_id(&ctx_a, V2CameraKind::X1Head { home_first: false });
+    disconnect_machine(&ctx_a).expect("disconnect A");
+
+    let ctx_b = make_v2_service_ctx(XToolV2Model::X1, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&ctx_b, server_b.port());
+    if let Some(crate::runtime::MachineSessionHandle::XToolV2(s)) =
+        ctx_b.session.lock().unwrap().as_mut()
+    {
+        s.set_camera_settle_delay(Duration::ZERO);
+    }
+    let id_b_lid = capture_event_camera_id(&ctx_b, V2CameraKind::X1Lid { home_first: false });
+    disconnect_machine(&ctx_b).expect("disconnect B");
+
+    assert_ne!(id_a_lid, id_a_head, "lid and head cameras must not collide");
+    assert_ne!(
+        id_a_lid, id_b_lid,
+        "different xTool devices must not share a camera alignment ID"
+    );
+    assert!(id_a_lid.ends_with(":lid"), "{id_a_lid}");
+    assert!(id_a_head.ends_with(":head"), "{id_a_head}");
+    assert!(
+        id_b_lid.contains(&server_b.port().to_string()),
+        "{id_b_lid}"
+    );
 }

@@ -81,6 +81,8 @@ pub enum V2Error {
     InvalidMeasurement(String),
     #[error("xTool V2 connection closed: {0}")]
     Closed(String),
+    #[error("xTool V2 operation aborted by emergency stop")]
+    Cancelled,
 }
 
 /// Which JSON request dialect a V2 xTool machine speaks over port 28900.

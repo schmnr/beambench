@@ -89,8 +89,8 @@ use crate::xtool_d1_runtime::{XToolD1RuntimeJob, XToolD1RuntimeSession};
 use crate::xtool_runtime::{XToolM1RuntimeJob, XToolM1RuntimeSession};
 use crate::xtool_v2_runtime::{
     XTOOL_V2_PAIRING_TIMEOUT, XToolV2CompiledFrame, XToolV2RuntimeJob, XToolV2RuntimeSession,
-    compile_v2_frame_for_profile, compile_v2_job_for_profile, to_stored_credentials,
-    to_transport_credentials, v2_model_key,
+    compile_v2_frame_for_profile, compile_v2_job_for_profile, resolve_v2_material_thickness_mm,
+    to_stored_credentials, to_transport_credentials, v2_model_key,
 };
 use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
 use beambench_galvo::jcz::{
@@ -3059,6 +3059,7 @@ pub fn xtool_v2_measure(
     x_mm: Option<f64>,
     y_mm: Option<f64>,
 ) -> ServiceResult<beambench_xtool::v2::V2MeasureResult> {
+    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let job_lock = lock_job_unless_macro(ctx)?;
     if job_lock.is_some() {
         return Err(ServiceError::invalid_state(
@@ -3068,6 +3069,7 @@ pub fn xtool_v2_measure(
     let profile = active_profile(ctx)?;
     let (result, model) = {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        ensure_no_emergency_stop_since(ctx, estop_generation)?;
         let Some(MachineSessionHandle::XToolV2(session)) = session_lock.as_mut() else {
             return Err(ServiceError::invalid_state(
                 "xTool V2 distance measurement requires a connected xTool V2 session",
@@ -3079,7 +3081,7 @@ pub fn xtool_v2_measure(
         (result, session.model())
     };
     drop(job_lock);
-    let _ = save_xtool_v2_profile_metadata(ctx, model, None, result.focus_axis_mm);
+    let _ = save_xtool_v2_profile_metadata(ctx, model, None, result.bed_focus_reference_mm);
     if let Ok(mut proj_guard) = ctx.project.lock()
         && let Some(project) = proj_guard.as_mut()
     {
@@ -3099,6 +3101,7 @@ pub fn capture_xtool_v2_camera(
     ctx: &ServiceContext,
     camera_kind: Option<beambench_xtool::v2::V2CameraKind>,
 ) -> ServiceResult<beambench_common::CameraFrameHandle> {
+    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
     let job_lock = lock_job_unless_macro(ctx)?;
     if job_lock.is_some() {
         return Err(ServiceError::invalid_state(
@@ -3115,8 +3118,9 @@ pub fn capture_xtool_v2_camera(
                 .and_then(|project| project.material_height_mm)
         })
         .unwrap_or(0.0);
-    let (snapshot, model) = {
+    let (snapshot, camera_id) = {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        ensure_no_emergency_stop_since(ctx, estop_generation)?;
         let Some(MachineSessionHandle::XToolV2(session)) = session_lock.as_mut() else {
             return Err(ServiceError::invalid_state(
                 "xTool V2 camera capture requires a connected xTool V2 session",
@@ -3127,10 +3131,10 @@ pub fn capture_xtool_v2_camera(
             .map_err(|error| {
                 ServiceError::machine(format!("xTool V2 camera capture failed: {error}"))
             })?;
-        (snapshot, session.model())
+        let camera_id = session.camera_id_for_kind(snapshot.kind);
+        (snapshot, camera_id)
     };
     drop(job_lock);
-    let camera_id = format!("xtool_v2:{}", v2_model_key(model));
     super::camera::store_xtool_v2_camera_jpeg(ctx, &camera_id, snapshot.jpeg_bytes)
 }
 
@@ -3615,6 +3619,12 @@ fn register_machine_session(
     if let Ok(mut stop) = ctx.xtool_d1_serial_stop.lock() {
         *stop = match &session {
             MachineSessionHandle::XToolD1(d1) => d1.serial_stop_handle(),
+            _ => None,
+        };
+    }
+    if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
+        *stop = match &session {
+            MachineSessionHandle::XToolV2(v2) => Some(v2.stop_flag()),
             _ => None,
         };
     }
@@ -5346,6 +5356,7 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
     interrupt_d1_serial(ctx);
+    interrupt_xtool_v2(ctx);
     let _connection_gate = ctx
         .controller_connection_gate
         .lock()
@@ -5446,6 +5457,9 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
         *endpoint = None;
     }
     if let Ok(mut stop) = ctx.xtool_d1_serial_stop.lock() {
+        *stop = None;
+    }
+    if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
         *stop = None;
     }
     ctx.machine_coordinates_valid
@@ -7231,7 +7245,9 @@ fn launch_preflighted_job(
             )
         }
         JobSessionInputs::XToolV2(model) => {
-            let material_thickness_mm = project_for_gcode.material_height_mm.unwrap_or(0.0);
+            let material_thickness_mm =
+                resolve_v2_material_thickness_mm(model, project_for_gcode.material_height_mm)
+                    .map_err(ServiceError::invalid_state)?;
             let (compiled, is_engraving) = compile_v2_job_for_profile(
                 &output_plan,
                 &profile,
@@ -8215,15 +8231,23 @@ pub fn resume_job(ctx: &ServiceContext) -> ServiceResult<()> {
 pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
+    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let interrupted_xtool_v2 = interrupt_xtool_v2(ctx);
     let mut job_lock = lock_job_unless_macro(ctx)?;
     ctx.job_resources
         .lock()
         .map_err(|e| lock_err("job_resources", e))?
         .repeat = None;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-    let job = job_lock
-        .as_mut()
-        .ok_or_else(|| ServiceError::invalid_state("No active job"))?;
+    let Some(job) = job_lock.as_mut() else {
+        if interrupted_xtool_v2
+            && ctx.emergency_stop_generation.load(Ordering::Acquire) == estop_generation
+            && let Some(MachineSessionHandle::XToolV2(session)) = session_lock.as_mut()
+        {
+            session.reset_stop_requested();
+        }
+        return Err(ServiceError::invalid_state("No active job"));
+    };
     let Some(session) = session_lock.as_mut() else {
         // Without a connection there is nothing to stop. Drop the stale job
         // now rather than leaving it for the next tick to report as a failure.
@@ -9333,7 +9357,9 @@ fn start_frame_with_policy(
             return Err(invalid_capability("Frame", ControllerFamily::Gcode));
         }
         MachineSessionHandle::XToolV2(session) => {
-            let material_thickness_mm = project.material_height_mm.unwrap_or(0.0);
+            let material_thickness_mm =
+                resolve_v2_material_thickness_mm(session.model(), project.material_height_mm)
+                    .map_err(ServiceError::invalid_state)?;
             PreparedFrame::XToolV2(
                 compile_v2_frame_for_profile(
                     &output_plan,
@@ -10447,6 +10473,7 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
     interrupt_d1_serial(ctx);
+    interrupt_xtool_v2(ctx);
     ctx.shutting_down.store(true, Ordering::Release);
     let result = (|| {
         let _connection_gate = ctx
@@ -10475,6 +10502,9 @@ pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
         };
         if stop_result.is_ok() {
             *session = None;
+            if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
+                *stop = None;
+            }
         }
         ctx.active_jog.store(false, Ordering::Release);
         ctx.machine_coordinates_valid
@@ -10512,6 +10542,19 @@ fn interrupt_d1_serial(ctx: &ServiceContext) -> bool {
     false
 }
 
+fn interrupt_xtool_v2(ctx: &ServiceContext) -> bool {
+    let flag = ctx
+        .xtool_v2_stop_flag
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().cloned());
+    if let Some(flag) = flag {
+        flag.store(true, Ordering::Release);
+        return true;
+    }
+    false
+}
+
 pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
@@ -10521,6 +10564,7 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
         .fetch_add(1, Ordering::AcqRel)
         .wrapping_add(1);
     let d1_serial_connected = interrupt_d1_serial(ctx);
+    let _ = interrupt_xtool_v2(ctx);
     let _ = force_laser_fire_stop(ctx, "emergency_stop");
     ctx.machine_coordinates_valid
         .store(false, Ordering::Release);
@@ -10599,6 +10643,9 @@ pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
             let _ = session.disconnect();
         }
         *session_lock = None;
+        if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
+            *stop = None;
+        }
     }
     // Lock-order invariant: job is always acquired BEFORE session (see
     // tick_job), so the session lock must drop first.

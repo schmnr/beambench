@@ -2,6 +2,7 @@
 //! (F1, F1 Ultra, F2 Ultra, F2 Ultra UV, P2, P2S, P3, X1) over TLS-WebSocket port 28900.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
@@ -290,6 +291,62 @@ pub fn compile_v2_frame_for_profile(
     }
 }
 
+/// Resolve the material thickness (mm) required to compile a job or frame for `model`.
+///
+/// On `P3` and `X1`, motorized focus depends directly on material thickness, so an unset
+/// (`None`) project material height is refused instead of silently defaulting to `0.0 mm`.
+/// Explicit `Some(0.0)` is allowed (for flat paper/bare bed or a `0.0 mm` Measure result).
+pub fn resolve_v2_material_thickness_mm(
+    model: XToolV2Model,
+    material_height_mm: Option<f64>,
+) -> Result<f64, String> {
+    match (model, material_height_mm) {
+        (XToolV2Model::P3 | XToolV2Model::X1, None) => Err(
+            "Material thickness is not set. Enter a material thickness or run Measure before starting a job on xTool P3 or X1."
+                .to_string(),
+        ),
+        (XToolV2Model::P3 | XToolV2Model::X1, Some(h)) if !h.is_finite() => Err(
+            "Material thickness must be a finite number before starting a job on xTool P3 or X1."
+                .to_string(),
+        ),
+        (_, Some(h)) if h.is_finite() => Ok(h),
+        (_, _) => Ok(0.0),
+    }
+}
+
+/// Stable camera kind key for camera alignment scoping (`lid` / `head` / `overview` / `field`).
+pub const fn v2_camera_kind_key(kind: V2CameraKind) -> &'static str {
+    match kind {
+        V2CameraKind::X1Lid { .. } | V2CameraKind::P3Lid { .. } => "lid",
+        V2CameraKind::X1Head { .. } => "head",
+        V2CameraKind::P2sOverview => "overview",
+        V2CameraKind::GsField { .. } => "field",
+    }
+}
+
+/// Build a unique, stable camera alignment ID scoped to both this xTool V2 device
+/// (`model`, `host:port`, and device SN when available) and the camera kind
+/// (`lid` / `head` / `overview` / `field`).
+pub fn v2_camera_id(
+    model: XToolV2Model,
+    host: &str,
+    port: u16,
+    device_sn: Option<&str>,
+    kind: V2CameraKind,
+) -> String {
+    let host_key = host.trim().to_ascii_lowercase();
+    let sn_suffix = device_sn
+        .map(str::trim)
+        .filter(|sn| !sn.is_empty())
+        .map(|sn| format!(":{sn}"))
+        .unwrap_or_default();
+    format!(
+        "xtool-v2:{}:{host_key}:{port}{sn_suffix}:{}",
+        v2_model_key(model),
+        v2_camera_kind_key(kind),
+    )
+}
+
 /// Pick the default built-in camera for an xTool V2 model.
 pub fn default_camera_kind(model: XToolV2Model, material_thickness_mm: f64) -> V2CameraKind {
     match model {
@@ -421,6 +478,27 @@ impl XToolV2RuntimeSession {
 
     pub fn endpoint_name(&self) -> String {
         format!("{}:{}", self.host, self.port)
+    }
+
+    /// Return a cloneable handle to the underlying client's cooperative emergency-stop flag.
+    pub fn stop_flag(&self) -> Arc<AtomicBool> {
+        self.client.stop_flag()
+    }
+
+    /// Clear any pending cooperative stop request on the underlying client.
+    pub fn reset_stop_requested(&self) {
+        self.client.reset_stop_requested();
+    }
+
+    /// Derive a unique camera alignment identifier scoped to this device AND camera kind.
+    pub fn camera_id_for_kind(&self, kind: V2CameraKind) -> String {
+        v2_camera_id(
+            self.model,
+            &self.host,
+            self.port,
+            self.info.device_sn.as_deref(),
+            kind,
+        )
     }
 
     pub fn capabilities(&self) -> DeviceCapabilities {

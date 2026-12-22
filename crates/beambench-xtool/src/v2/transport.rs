@@ -54,6 +54,9 @@ const MAX_DOWNLOAD_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SERVE_CHUNK_BYTES: usize = 4 * 1024 * 1024;
 const MAX_HELD_EVENTS: usize = 200;
 
+/// Maximum blocking socket read / poll slice so out-of-band Emergency Stop aborts within <= 200 ms.
+const POLL_SLICE: Duration = Duration::from_millis(100);
+
 /// A seekable reader used for streaming large job files (such as `.xf` relief jobs) without
 /// loading the entire file into memory.
 pub trait ReadSeek: Read + Seek {}
@@ -178,7 +181,7 @@ impl WsConn {
         })?;
         let sock = TcpStream::connect_timeout(&addr, Duration::from_secs(5))?;
         let _ = sock.set_nodelay(true);
-        let _ = sock.set_read_timeout(Some(Duration::from_millis(250)));
+        let _ = sock.set_read_timeout(Some(POLL_SLICE));
         let _ = sock.set_write_timeout(Some(Duration::from_secs(10)));
 
         let mut ws = Self {
@@ -285,8 +288,19 @@ impl WsConn {
     }
 
     fn recv(&mut self, wait: Duration) -> Result<Option<(u8, Vec<u8>)>, V2Error> {
+        self.recv_cancellable(wait, None)
+    }
+
+    fn recv_cancellable(
+        &mut self,
+        wait: Duration,
+        stop_flag: Option<&AtomicBool>,
+    ) -> Result<Option<(u8, Vec<u8>)>, V2Error> {
         let deadline = Instant::now() + wait;
         loop {
+            if stop_flag.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                return Err(V2Error::Cancelled);
+            }
             if let Some(frame) = self.take_ws_frame()? {
                 return Ok(Some(frame));
             }
@@ -449,6 +463,7 @@ pub struct V2Client {
     last_state: V2DeviceState,
     x1_bed_focus_v: Option<f64>,
     camera_settle_delay: Duration,
+    stop_requested: Arc<AtomicBool>,
 }
 
 impl V2Client {
@@ -477,6 +492,7 @@ impl V2Client {
             last_state: V2DeviceState::default(),
             x1_bed_focus_v: None,
             camera_settle_delay: Duration::from_millis(1500),
+            stop_requested: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -538,6 +554,45 @@ impl V2Client {
     /// Override the exposure settle delay used on X1 camera captures (default 1500 ms).
     pub fn set_camera_settle_delay(&mut self, delay: Duration) {
         self.camera_settle_delay = delay;
+    }
+
+    /// Return a clone of the shared stop flag checked by all blocking operations so an
+    /// out-of-band Emergency Stop can abort an in-flight measure, capture, or upload promptly.
+    pub fn stop_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.stop_requested)
+    }
+
+    /// Request immediate cooperative cancellation of any in-flight blocking operation.
+    pub fn request_stop(&self) {
+        self.stop_requested.store(true, Ordering::Release);
+    }
+
+    /// Clear a previously requested stop flag so subsequent operations may proceed.
+    pub fn reset_stop_requested(&self) {
+        self.stop_requested.store(false, Ordering::Release);
+    }
+
+    /// Returns `true` if an out-of-band stop has been requested.
+    pub fn is_stop_requested(&self) -> bool {
+        self.stop_requested.load(Ordering::Acquire)
+    }
+
+    fn check_stop_requested(&self) -> Result<(), V2Error> {
+        if self.stop_requested.load(Ordering::Acquire) {
+            Err(V2Error::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn sleep_cancellable(&self, duration: Duration) -> Result<(), V2Error> {
+        let deadline = Instant::now() + duration;
+        while Instant::now() < deadline {
+            self.check_stop_requested()?;
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            std::thread::sleep(remaining.min(Duration::from_millis(50)));
+        }
+        self.check_stop_requested()
     }
 
     pub fn host(&self) -> &str {
@@ -625,12 +680,14 @@ impl V2Client {
     }
 
     fn open_file_socket(&mut self) -> Result<WsConn, V2Error> {
+        self.check_stop_requested()?;
         let mut fs = WsConn::connect(&self.host, self.port, "file_stream", &self.conn_id)?;
         fs.send(T_BEAT, &[BEAT])?;
         let until = Instant::now() + Duration::from_secs(2);
         while Instant::now() < until {
+            self.check_stop_requested()?;
             if matches!(
-                fs.recv(Duration::from_millis(250))?,
+                fs.recv_cancellable(POLL_SLICE, Some(&self.stop_requested))?,
                 Some((ty, body)) if is_file_frame_type(ty) && body.as_slice() == [BEAT_ANSWER]
             ) {
                 break;
@@ -683,16 +740,37 @@ impl V2Client {
     }
 
     fn wait_response(&mut self, tid: u32, wait: Duration) -> Result<Option<Value>, V2Error> {
+        self.wait_response_inner(tid, wait, true)
+    }
+
+    fn wait_response_uncancellable(
+        &mut self,
+        tid: u32,
+        wait: Duration,
+    ) -> Result<Option<Value>, V2Error> {
+        self.wait_response_inner(tid, wait, false)
+    }
+
+    fn wait_response_inner(
+        &mut self,
+        tid: u32,
+        wait: Duration,
+        cancellable: bool,
+    ) -> Result<Option<Value>, V2Error> {
         let deadline = Instant::now() + wait;
         let mut last_ping = Instant::now();
         while Instant::now() < deadline {
+            if cancellable {
+                self.check_stop_requested()?;
+            }
             if last_ping.elapsed() > Duration::from_secs(3) && tid != PING_TID {
                 let _ = self.keepalive();
                 last_ping = Instant::now();
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
-            let slice = remaining.min(Duration::from_millis(250));
-            if let Some((_, bytes)) = self.ws.recv(slice)? {
+            let slice = remaining.min(POLL_SLICE);
+            let stop_flag = cancellable.then_some(self.stop_requested.as_ref());
+            if let Some((_, bytes)) = self.ws.recv_cancellable(slice, stop_flag)? {
                 let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
                 if is_response_to(&v, tid) {
                     return Ok(Some(v));
@@ -705,6 +783,7 @@ impl V2Client {
 
     /// Send a raw JSON request on the instruction socket and wait up to 8 seconds for its reply.
     pub fn request(&mut self, method: &str, url: &str, data: Value) -> Result<Value, V2Error> {
+        self.check_stop_requested()?;
         let tid = self.next_tid();
         self.send_request(method, url, data, tid)?;
         self.wait_response(tid, Duration::from_secs(8))?
@@ -727,6 +806,7 @@ impl V2Client {
         data: Value,
         wait: Duration,
     ) -> Result<Value, V2Error> {
+        self.check_stop_requested()?;
         let tid = self.next_tid();
         self.send_request_params(method, url, params, data, tid)?;
         let v = self
@@ -736,6 +816,38 @@ impl V2Client {
             })?;
         check_code(url, &v)?;
         Ok(v)
+    }
+
+    fn request_ok_params_uncancellable(
+        &mut self,
+        method: &str,
+        url: &str,
+        params: Value,
+        data: Value,
+        wait: Duration,
+    ) -> Result<Value, V2Error> {
+        let tid = self.next_tid();
+        self.send_request_params(method, url, params, data, tid)?;
+        let v = self
+            .wait_response_uncancellable(tid, wait)?
+            .ok_or_else(|| V2Error::Timeout {
+                operation: format!("{method} {url}"),
+            })?;
+        check_code(url, &v)?;
+        Ok(v)
+    }
+
+    fn send_request_best_effort(
+        &mut self,
+        method: &str,
+        url: &str,
+        params: Value,
+        data: Value,
+        wait: Duration,
+    ) -> Result<Option<Value>, V2Error> {
+        let tid = self.next_tid();
+        self.send_request_params(method, url, params, data, tid)?;
+        self.wait_response_uncancellable(tid, wait)
     }
 
     /// Verify link liveness via `GET /v1/user/ping`.
@@ -960,10 +1072,24 @@ impl V2Client {
 
     /// Query current controller runtime state.
     pub fn query_status(&mut self) -> Result<V2DeviceState, V2Error> {
+        self.query_status_inner(true)
+    }
+
+    fn query_status_inner(&mut self, cancellable: bool) -> Result<V2DeviceState, V2Error> {
         self.require_paired()?;
         match self.dialect {
             V2Dialect::Gs => {
-                let v = self.request_ok("GET", "/v1/device/runtime-infos", json!({}))?;
+                let v = if cancellable {
+                    self.request_ok("GET", "/v1/device/runtime-infos", json!({}))?
+                } else {
+                    self.request_ok_params_uncancellable(
+                        "GET",
+                        "/v1/device/runtime-infos",
+                        json!({}),
+                        json!({}),
+                        Duration::from_secs(8),
+                    )?
+                };
                 let mut state = if let Some(cur) = v.pointer("/data/curMode") {
                     let mode = cur.get("mode").and_then(Value::as_str).unwrap_or("");
                     let sub_mode = cur.get("subMode").and_then(Value::as_str).unwrap_or("");
@@ -987,8 +1113,18 @@ impl V2Client {
                         self.last_state.lid_open = Some(open);
                     }
                 }
-                if let Ok(lid) =
+                let lid_res = if cancellable {
                     self.request_ok("GET", "/v1/project/peripheral/lid-status", json!({}))
+                } else {
+                    self.request_ok_params_uncancellable(
+                        "GET",
+                        "/v1/project/peripheral/lid-status",
+                        json!({}),
+                        json!({}),
+                        Duration::from_secs(8),
+                    )
+                };
+                if let Ok(lid) = lid_res
                     && let Some(open) = lid.pointer("/data/lidStatus").and_then(Value::as_bool)
                 {
                     self.last_state.lid_open = Some(open);
@@ -1077,6 +1213,7 @@ impl V2Client {
         data: &mut dyn ReadSeek,
         filename: &str,
     ) -> Result<(), V2Error> {
+        self.check_stop_requested()?;
         let size_u64 = data.seek(io::SeekFrom::End(0))?;
         let size = usize::try_from(size_u64)
             .map_err(|_| V2Error::Upload(format!("file {filename} exceeds addressable size")))?;
@@ -1131,15 +1268,22 @@ impl V2Client {
         })();
 
         if result.is_err() {
-            let _ = self.request(
-                "PUT",
-                "/v1/filetransfer/finish",
-                json!({
-                    "channel": channel,
-                    "code": -1,
-                    "message": "file transfer cancel",
-                }),
-            );
+            let cancel_payload = json!({
+                "channel": channel,
+                "code": -1,
+                "message": "file transfer cancel",
+            });
+            if self.is_stop_requested() {
+                let _ = self.send_request_best_effort(
+                    "PUT",
+                    "/v1/filetransfer/finish",
+                    json!({}),
+                    cancel_payload,
+                    Duration::from_millis(200),
+                );
+            } else {
+                let _ = self.request("PUT", "/v1/filetransfer/finish", cancel_payload);
+            }
         }
         result
     }
@@ -1155,6 +1299,7 @@ impl V2Client {
         let mut served = 0usize;
         let mut last_beat = Instant::now();
         while served < size {
+            self.check_stop_requested()?;
             if Instant::now() > deadline {
                 return Err(V2Error::Upload(if served == 0 {
                     format!(
@@ -1165,7 +1310,8 @@ impl V2Client {
                 }));
             }
             self.beat_both(fs, &mut last_beat);
-            let Some((ty, body)) = fs.recv(Duration::from_millis(250))? else {
+            let Some((ty, body)) = fs.recv_cancellable(POLL_SLICE, Some(&self.stop_requested))?
+            else {
                 continue;
             };
             if !is_file_frame_type(ty) {
@@ -1177,6 +1323,7 @@ impl V2Client {
             if req_ch != channel {
                 continue;
             }
+            self.check_stop_requested()?;
             let clamped_len = req_len.min(MAX_SERVE_CHUNK_BYTES);
             let start = offset.min(size);
             let end = start.saturating_add(clamped_len).min(size);
@@ -1198,6 +1345,7 @@ impl V2Client {
         channel: u8,
         wait: Duration,
     ) -> Result<Option<i64>, V2Error> {
+        self.check_stop_requested()?;
         if let Some(pos) = self.held.iter().position(|v| {
             v.get("url").and_then(Value::as_str) == Some("/v1/filetransfer/finish")
                 && v.pointer("/data/channel").and_then(Value::as_u64) == Some(u64::from(channel))
@@ -1211,11 +1359,15 @@ impl V2Client {
         let deadline = Instant::now() + wait;
         let mut last_beat = Instant::now();
         while Instant::now() < deadline {
+            self.check_stop_requested()?;
             self.beat_both(fs, &mut last_beat);
             let slice = deadline
                 .saturating_duration_since(Instant::now())
-                .min(Duration::from_millis(250));
-            if let Some((_, bytes)) = self.ws.recv(slice)? {
+                .min(POLL_SLICE);
+            if let Some((_, bytes)) = self
+                .ws
+                .recv_cancellable(slice, Some(&self.stop_requested))?
+            {
                 let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
                 if v.get("url").and_then(Value::as_str) == Some("/v1/filetransfer/finish")
                     && v.pointer("/data/channel").and_then(Value::as_u64)
@@ -1235,6 +1387,7 @@ impl V2Client {
     /// verifying its MD5 digest when supplied.
     pub fn download_file(&mut self, filename: &str, filetype: u32) -> Result<Vec<u8>, V2Error> {
         self.require_paired()?;
+        self.check_stop_requested()?;
         let channel = self.next_channel();
         let mut fs = self.take_file_socket()?;
         let res = self.download_on(&mut fs, channel, filename, filetype);
@@ -1249,6 +1402,7 @@ impl V2Client {
         filename: &str,
         filetype: u32,
     ) -> Result<Vec<u8>, V2Error> {
+        self.check_stop_requested()?;
         let packet = self.packet_size();
         let v = self.request_ok(
             "PUT",
@@ -1283,10 +1437,30 @@ impl V2Client {
         let mut last_beat = Instant::now();
 
         while got < size {
+            if self.is_stop_requested() {
+                let _ = self.send_request_best_effort(
+                    "PUT",
+                    "/v1/filetransfer/finish",
+                    json!({}),
+                    json!({"channel": channel, "code": -1, "message": "file transfer cancel"}),
+                    Duration::from_millis(200),
+                );
+                return Err(V2Error::Cancelled);
+            }
             let req = encode_file_request(channel, 0, size.min(0x00FF_FFFF) as u32);
             fs.send(T_FILE, &req)?;
             let mut idle = Instant::now();
             while got < size {
+                if self.is_stop_requested() {
+                    let _ = self.send_request_best_effort(
+                        "PUT",
+                        "/v1/filetransfer/finish",
+                        json!({}),
+                        json!({"channel": channel, "code": -1, "message": "file transfer cancel"}),
+                        Duration::from_millis(200),
+                    );
+                    return Err(V2Error::Cancelled);
+                }
                 self.beat_both(fs, &mut last_beat);
                 if Instant::now() > deadline {
                     let _ = self.request(
@@ -1298,8 +1472,8 @@ impl V2Client {
                         "{filename}: controller stopped sending ({got} of {size} bytes)"
                     )));
                 }
-                match fs.recv(Duration::from_millis(250))? {
-                    Some((ty, body)) if is_file_frame_type(ty) => {
+                match fs.recv_cancellable(POLL_SLICE, Some(&self.stop_requested)) {
+                    Ok(Some((ty, body))) if is_file_frame_type(ty) => {
                         if let Some((ch, off, part)) = parse_file_data_header(&body)
                             && ch == channel
                         {
@@ -1316,9 +1490,20 @@ impl V2Client {
                             idle = Instant::now();
                         }
                     }
-                    Some(_) => {}
-                    None if idle.elapsed() > Duration::from_secs(2) => break,
-                    None => {}
+                    Ok(Some(_)) => {}
+                    Ok(None) if idle.elapsed() > Duration::from_secs(2) => break,
+                    Ok(None) => {}
+                    Err(V2Error::Cancelled) => {
+                        let _ = self.send_request_best_effort(
+                            "PUT",
+                            "/v1/filetransfer/finish",
+                            json!({}),
+                            json!({"channel": channel, "code": -1, "message": "file transfer cancel"}),
+                            Duration::from_millis(200),
+                        );
+                        return Err(V2Error::Cancelled);
+                    }
+                    Err(e) => return Err(e),
                 }
             }
         }
@@ -1362,6 +1547,7 @@ impl V2Client {
         payload: &mut dyn ReadSeek,
     ) -> Result<V2DeviceState, V2Error> {
         self.require_paired()?;
+        self.check_stop_requested()?;
         self.gs_translator.clear_stop_sent();
         match target {
             V2UploadTarget::X1Zip {
@@ -1381,11 +1567,18 @@ impl V2Client {
                     json!({"business": "DEVICE_OCCUPY", "enabled": true, "timeout": 60}),
                 )?;
                 let up = self.upload_reader(payload, "PROCESSING.zip");
-                let _ = self.request(
-                    "POST",
-                    "/v1/project/control/busy",
-                    json!({"business": "DEVICE_OCCUPY", "enabled": false}),
-                );
+                let release_busy = json!({"business": "DEVICE_OCCUPY", "enabled": false});
+                if self.is_stop_requested() {
+                    let _ = self.send_request_best_effort(
+                        "POST",
+                        "/v1/project/control/busy",
+                        json!({}),
+                        release_busy,
+                        Duration::from_millis(200),
+                    );
+                } else {
+                    let _ = self.request("POST", "/v1/project/control/busy", release_busy);
+                }
                 up?;
                 self.request_ok(
                     "PUT",
@@ -1490,6 +1683,7 @@ impl V2Client {
         payload: &[u8],
     ) -> Result<V2DeviceState, V2Error> {
         self.require_paired()?;
+        self.check_stop_requested()?;
         self.gs_translator.clear_stop_sent();
         match target {
             V2FrameTarget::X1Zip { workhead } => {
@@ -1593,6 +1787,9 @@ impl V2Client {
     /// Stop with custom retry and idle-confirmation timeouts.
     pub fn stop_with_options(&mut self, opts: V2StopOptions) -> Result<V2StopReport, V2Error> {
         self.require_paired()?;
+        // Clear any pending cooperative abort flag now that Stop owns the client and is
+        // delivering the confirmed stop command over the uncancellable path.
+        self.stop_requested.store(false, Ordering::Release);
         let max_attempts = opts.max_attempts.max(1);
         let was_active = !self.last_state.is_idle();
         let mut last_err: Option<String> = None;
@@ -1602,7 +1799,7 @@ impl V2Client {
             let send_res = match self.dialect {
                 V2Dialect::Gs => {
                     self.gs_translator.mark_stop_sent();
-                    self.request_ok_params(
+                    self.request_ok_params_uncancellable(
                         "PUT",
                         "/v1/processing/state",
                         json!({"action": "stop"}),
@@ -1612,7 +1809,7 @@ impl V2Client {
                     .map(|_| ())
                 }
                 V2Dialect::X1 => self
-                    .request_ok_params(
+                    .request_ok_params_uncancellable(
                         "POST",
                         "/v1/project/device/control",
                         json!({"action": "CANCEL"}),
@@ -1673,7 +1870,7 @@ impl V2Client {
 
                 match self.dialect {
                     V2Dialect::Gs => {
-                        if let Ok(state) = self.query_status()
+                        if let Ok(state) = self.query_status_inner(false)
                             && state.is_idle()
                         {
                             confirmed = true;
@@ -1736,6 +1933,7 @@ impl V2Client {
         request: V2MeasureRequest,
     ) -> Result<V2MeasureResult, V2Error> {
         self.require_paired()?;
+        self.check_stop_requested()?;
         match request {
             V2MeasureRequest::P3BedLift {
                 x_mm,
@@ -1743,9 +1941,11 @@ impl V2Client {
                 bed_width_mm,
             } => {
                 let aside = 610.0_f64.min(bed_width_mm * 2.0 / 3.0);
+                let mut ir_enabled = false;
                 let res = (|| -> Result<(f64, f64), V2Error> {
                     let (_, _, v0) = self.p3_coord()?;
                     self.p3_ir(true)?;
+                    ir_enabled = true;
                     self.p3_head_to(x_mm, y_mm)?;
                     let d1 = self.p3_distance()?;
                     let target = p3_focus_lift(v0, d1);
@@ -1771,8 +1971,22 @@ impl V2Client {
                     }
                     Ok((lift_v, d2))
                 })();
-                let _ = self.p3_ir(false);
-                let _ = self.p3_head_to(0.0, 0.0);
+                if ir_enabled {
+                    if self.is_stop_requested() {
+                        let _ = self.send_request_best_effort(
+                            "PUT",
+                            "/v1/peripheral/param",
+                            json!({"type": "ir_measure_distance"}),
+                            json!({"action": "ir_light_control", "type": "off"}),
+                            Duration::from_millis(300),
+                        );
+                    } else {
+                        let _ = self.p3_ir(false);
+                    }
+                }
+                if !self.is_stop_requested() {
+                    let _ = self.p3_head_to(0.0, 0.0);
+                }
                 let (lift_v, sensor_d) = res?;
                 let height_mm = (p3_height_for_lift(lift_v) * 10.0).round() / 10.0;
                 Ok(V2MeasureResult {
@@ -1833,6 +2047,7 @@ impl V2Client {
     /// Capture a JPEG snapshot from the specified camera and download it over `file_stream`.
     pub fn capture_camera(&mut self, kind: V2CameraKind) -> Result<V2CameraSnapshot, V2Error> {
         self.require_paired()?;
+        self.check_stop_requested()?;
         let (filename, jpeg_bytes) = match kind {
             V2CameraKind::X1Lid { home_first } => self.x1_snap_photo("far", home_first)?,
             V2CameraKind::X1Head { home_first } => self.x1_snap_photo("near", home_first)?,
@@ -2079,25 +2294,36 @@ impl V2Client {
             Ok((file, bytes))
         })();
 
-        let _ = self.request_ok_params(
-            "PUT",
-            "/v1/peripheral/param",
-            json!({"type": "ir_led"}),
-            json!({"action": "on", "index": 0}),
-            Duration::from_secs(5),
-        );
-        let _ = self.request_ok_params(
-            "PUT",
-            "/v1/laser-head/parameter",
-            json!({}),
-            json!({"action": "power", "ctrl": "set", "value": 21}),
-            Duration::from_secs(5),
-        );
+        if self.is_stop_requested() {
+            let _ = self.send_request_best_effort(
+                "PUT",
+                "/v1/peripheral/param",
+                json!({"type": "ir_led"}),
+                json!({"action": "off", "index": 0}),
+                Duration::from_millis(200),
+            );
+        } else {
+            let _ = self.request_ok_params(
+                "PUT",
+                "/v1/peripheral/param",
+                json!({"type": "ir_led"}),
+                json!({"action": "on", "index": 0}),
+                Duration::from_secs(5),
+            );
+            let _ = self.request_ok_params(
+                "PUT",
+                "/v1/laser-head/parameter",
+                json!({}),
+                json!({"action": "power", "ctrl": "set", "value": 21}),
+                Duration::from_secs(5),
+            );
+        }
         shot
     }
 
     pub fn gs_autofocus(&mut self) -> Result<(), V2Error> {
         self.require_paired()?;
+        self.check_stop_requested()?;
         let _ = self.request_ok_params(
             "PUT",
             "/v1/device/mode",
@@ -2120,13 +2346,18 @@ impl V2Client {
         let mut z = None;
         let mut last_ping = Instant::now();
         while Instant::now() < deadline {
+            self.check_stop_requested()?;
             if last_ping.elapsed() > Duration::from_secs(3) {
                 let _ = self.keepalive();
                 last_ping = Instant::now();
             }
-            let Some(v) = self.next_raw_event(Duration::from_millis(250))? else {
+            let slice = deadline
+                .saturating_duration_since(Instant::now())
+                .min(POLL_SLICE);
+            let Some(v) = self.next_raw_event(slice)? else {
                 continue;
             };
+            self.check_stop_requested()?;
             if v.get("url").and_then(Value::as_str) == Some("/laser_head/value")
                 && let Some(zz) = v.pointer("/data/info/z").and_then(Value::as_f64)
             {
@@ -2221,6 +2452,7 @@ impl V2Client {
     }
 
     fn wait_notify(&mut self, name: &str, wait: Duration) -> Result<Option<Value>, V2Error> {
+        self.check_stop_requested()?;
         let extract = |v: &Value| -> Option<Value> {
             v.get("data")?.as_array()?.iter().find_map(|ev| {
                 if ev.get("name").and_then(Value::as_str) == Some(name) {
@@ -2240,14 +2472,18 @@ impl V2Client {
         let deadline = Instant::now() + wait;
         let mut last_ping = Instant::now();
         while Instant::now() < deadline {
+            self.check_stop_requested()?;
             if last_ping.elapsed() > Duration::from_secs(3) {
                 let _ = self.keepalive();
                 last_ping = Instant::now();
             }
             let slice = deadline
                 .saturating_duration_since(Instant::now())
-                .min(Duration::from_millis(250));
-            if let Some((_, bytes)) = self.ws.recv(slice)? {
+                .min(POLL_SLICE);
+            if let Some((_, bytes)) = self
+                .ws
+                .recv_cancellable(slice, Some(&self.stop_requested))?
+            {
                 let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
                 if let Some(info) = extract(&v) {
                     return Ok(Some(info));
@@ -2310,8 +2546,18 @@ impl V2Client {
             }
             Ok(v_now + self.x1_laserdot_measure()?)
         })();
-        let _ = self.x1_move_v(0.0);
-        let _ = self.x1_red_dot(false);
+        if self.is_stop_requested() {
+            let _ = self.send_request_best_effort(
+                "POST",
+                "/v1/project/control/request-measure",
+                json!({}),
+                json!({"action": "off"}),
+                Duration::from_millis(300),
+            );
+        } else {
+            let _ = self.x1_move_v(0.0);
+            let _ = self.x1_red_dot(false);
+        }
         res
     }
 
@@ -2321,6 +2567,7 @@ impl V2Client {
         home: bool,
     ) -> Result<(String, Vec<u8>), V2Error> {
         self.require_paired()?;
+        self.check_stop_requested()?;
         let lid = self.request_ok("GET", "/v1/project/peripheral/lid-status", json!({}))?;
         if lid.pointer("/data/lidStatus").and_then(Value::as_bool) == Some(true) {
             return Err(V2Error::LidBlocked(
@@ -2335,7 +2582,8 @@ impl V2Client {
                 json!({}),
                 Duration::from_secs(20),
             )?;
-            let _ = self.wait_notify("/v1/project/device/go-home/result", Duration::from_secs(60));
+            let _ =
+                self.wait_notify("/v1/project/device/go-home/result", Duration::from_secs(60))?;
         }
         for side in ["left", "right"] {
             let _ = self.request_ok_params(
@@ -2346,10 +2594,10 @@ impl V2Client {
                 Duration::from_secs(10),
             );
         }
-        if !self.camera_settle_delay.is_zero() {
-            std::thread::sleep(self.camera_settle_delay);
-        }
         let result = (|| -> Result<(String, Vec<u8>), V2Error> {
+            if !self.camera_settle_delay.is_zero() {
+                self.sleep_cancellable(self.camera_settle_delay)?;
+            }
             let v = self.request_ok_params(
                 "POST",
                 "/v1/platform/camera/snap",
@@ -2368,13 +2616,23 @@ impl V2Client {
             Ok((file, bytes))
         })();
         for side in ["left", "right"] {
-            let _ = self.request_ok_params(
-                "PUT",
-                "/v1/project/peripheral/fill-light",
-                json!({"name": side}),
-                json!({"brightness": 0}),
-                Duration::from_secs(10),
-            );
+            if self.is_stop_requested() {
+                let _ = self.send_request_best_effort(
+                    "PUT",
+                    "/v1/project/peripheral/fill-light",
+                    json!({"name": side}),
+                    json!({"brightness": 0}),
+                    Duration::from_millis(200),
+                );
+            } else {
+                let _ = self.request_ok_params(
+                    "PUT",
+                    "/v1/project/peripheral/fill-light",
+                    json!({"name": side}),
+                    json!({"brightness": 0}),
+                    Duration::from_secs(10),
+                );
+            }
         }
         result
     }

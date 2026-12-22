@@ -95,23 +95,28 @@ fn air_s_value(s: &V2Section) -> i64 {
 }
 
 fn resolve_p3_lift(config: &XToolV2CompileConfig) -> Result<f64, XToolV2CompileError> {
-    if let Some(v) = config.focus_v_mm {
-        if !v.is_finite() || v < 0.0 || v > BED_FOCUS_V + MOST_BELOW {
-            return Err(XToolV2CompileError::FocusOutOfRange(format!(
-                "P3 bed lift V ({v:.3} mm) is outside 0..={:.2} mm",
-                BED_FOCUS_V + MOST_BELOW
-            )));
-        }
-        return Ok(v);
+    let bed_v = config.focus_v_mm.unwrap_or(BED_FOCUS_V);
+    if !bed_v.is_finite() || bed_v < 0.0 || bed_v > BED_FOCUS_V + MOST_BELOW {
+        return Err(XToolV2CompileError::FocusOutOfRange(format!(
+            "P3 bare-bed focus V ({bed_v:.3} mm) is outside 0..={:.2} mm",
+            BED_FOCUS_V + MOST_BELOW
+        )));
     }
     let h = config.material_thickness_mm;
-    if !h.is_finite() || h < -MOST_BELOW || h > BED_FOCUS_V {
+    if !h.is_finite() || h < -MOST_BELOW || h > bed_v {
         return Err(XToolV2CompileError::FocusOutOfRange(format!(
-            "P3 material thickness ({h:.3} mm) is outside {:.1}..={BED_FOCUS_V:.2} mm",
+            "P3 material thickness ({h:.3} mm) is outside {:.1}..={bed_v:.2} mm",
             -MOST_BELOW
         )));
     }
-    Ok(lift_for_height(h))
+    let lift = bed_v - h;
+    if !lift.is_finite() || lift < 0.0 || lift > BED_FOCUS_V + MOST_BELOW {
+        return Err(XToolV2CompileError::FocusOutOfRange(format!(
+            "P3 bed lift V ({lift:.3} mm) is outside 0..={:.2} mm",
+            BED_FOCUS_V + MOST_BELOW
+        )));
+    }
+    Ok(lift)
 }
 
 fn write_bitmap_block(

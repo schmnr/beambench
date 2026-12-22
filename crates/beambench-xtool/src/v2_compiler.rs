@@ -199,11 +199,11 @@ pub struct XToolV2CompileConfig {
     pub bed_height_mm: f64,
     /// Laser output in watts (used in X1 `# JS001 <W>W` markers).
     pub watts: f64,
-    /// Material thickness in mm (`0..=80` for X1; used to compute P3 lift when `focus_v_mm` is `None`).
+    /// Material thickness in mm (`0..=80` for X1; subtracted from bare-bed focus `focus_v_mm` on P3 and X1).
     pub material_thickness_mm: f64,
-    /// Optional explicit focus V/Z position in mm:
-    /// - P3: explicit bed lift `V` position; if `None`, derived via `lift_for_height(material_thickness_mm)`.
-    /// - X1: empty-bed focus `bed_v` (defaults to `DEFAULT_BED_FOCUS_V = 151.157`).
+    /// Optional bare-bed focus V/Z reference in mm:
+    /// - P3: empty-bed lift focus reference `bed_v` (defaults to `BED_FOCUS_V = 179.85`), from which `material_thickness_mm` is subtracted.
+    /// - X1: empty-bed focus `bed_v` (defaults to `DEFAULT_BED_FOCUS_V = 151.157`), from which `material_thickness_mm` is subtracted.
     /// - Galvo `.xf`: measured focus Z height required when `allow_experimental_galvo_z` is enabled.
     pub focus_v_mm: Option<f64>,
     /// Frame power in S-units (`0..=1000`, tenths of a percent).
