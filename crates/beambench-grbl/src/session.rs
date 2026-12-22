@@ -340,6 +340,10 @@ impl GrblSession {
             GrblResponse::Banner(_) => {
                 self.active_alarm_code = None;
                 // A controller restart loses the physical machine reference.
+                self.position_lost |= self.session_state() != SessionState::WaitingForBanner;
+                self.machine_position_valid = false;
+                self.work_position_valid = false;
+                self.last_status_had_position = false;
                 self.clear_pending_homing();
                 self.last_work_coordinate_offset = None;
                 self.machine_sides = JogSides::default();
@@ -539,8 +543,10 @@ impl GrblSession {
                 self.homing_acknowledged = true;
             }
             GrblResponse::Error(_) | GrblResponse::ErrorText(_) if self.is_homing() => {
+                // A rejection is not an Idle report. Keep motion blocked until
+                // the next actual status, even if this was a delayed error.
+                warn!(reply = raw_line, "GRBL rejected homing");
                 self.clear_pending_homing();
-                self.last_status.run_state = MachineRunState::Idle;
             }
             _ => {}
         }

@@ -240,6 +240,22 @@ impl JobController {
             return self.refuse_resend(reason);
         }
 
+        // An acknowledgement may free buffer space without answering the
+        // outstanding status query. Never refill that space after timeout.
+        // The idle health check does not run during a job, so detect a
+        // controller (or Wi-Fi bridge) that accepts writes but went silent.
+        if let Some(age) = session.status_response_wait_age()
+            && age > self.status_timeout
+            && !self.engine.homing_in_flight()
+        {
+            let message = format!(
+                "The controller stopped responding for {} seconds during the job. Streaming stopped. Check the machine and the connection.",
+                age.as_secs()
+            );
+            self.engine.fail(message.clone(), &mut self.progress);
+            return Err(StreamerError::JobFailed(message));
+        }
+
         if self.separate_status_queries {
             // A fresh Idle from a drained window cannot confirm a stall for
             // commands we have not sent yet.
@@ -257,20 +273,6 @@ impl JobController {
                 session.poll_status()?;
                 self.last_status_poll = Some(Instant::now());
             }
-        }
-
-        // The idle health check does not run during a job, so detect a
-        // controller (or Wi-Fi bridge) that accepts writes but went silent.
-        if let Some(age) = session.status_response_wait_age()
-            && age > self.status_timeout
-            && !self.engine.homing_in_flight()
-        {
-            let message = format!(
-                "The controller stopped responding for {} seconds during the job. Streaming stopped. Check the machine and the connection.",
-                age.as_secs()
-            );
-            self.engine.fail(message.clone(), &mut self.progress);
-            return Err(StreamerError::JobFailed(message));
         }
 
         // The stop override toggles. Never act on a cached pre-resume Hold.
@@ -1555,6 +1557,26 @@ mod tests {
         assert!(handle.sent_bytes().iter().any(|bytes| bytes == b"!"));
         assert_eq!(job.progress().state, JobState::Failed);
         assert!(job.is_failed());
+    }
+
+    #[test]
+    fn acknowledgement_after_status_timeout_does_not_release_more_motion() {
+        let (mut session, handle) = ready_session_with_laser_mode(1);
+        let config = GcodeConfig {
+            transfer_mode: beambench_core::TransferMode::Synchronous,
+            ..GcodeConfig::default()
+        };
+        let mut job = JobController::prepare(&make_plan(), &config).unwrap();
+        job.start(&mut session).unwrap();
+        session.poll_status().unwrap();
+        job.status_timeout = Duration::ZERO;
+        let before = handle.sent_lines();
+        handle.enqueue_response("ok");
+        let error = job.tick(&mut session).unwrap_err();
+        assert!(error.to_string().contains("stopped responding"), "{error}");
+        assert_eq!(job.progress().state, JobState::Failed);
+        assert_eq!(job.progress().acknowledged_lines, 1);
+        assert_eq!(handle.sent_lines(), before);
     }
 
     #[test]

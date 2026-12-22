@@ -182,6 +182,7 @@ pub fn build_bundle(
             &Utc::now().to_rfc3339(),
         ),
     );
+    let previous_failure = previous_failure_for_toast(ctx, input);
     let mut bundle = DiagnosticBundleV1 {
         schema_version: FEEDBACK_SCHEMA_VERSION,
         kind: input.kind,
@@ -191,14 +192,16 @@ pub fn build_bundle(
         machine,
         ports_detected,
         connection_events,
-        recent_serial: recent_serial_traffic(),
+        // Never mix a new job's raw commands into the old error report.
+        recent_serial: if previous_failure.is_some() {
+            Default::default()
+        } else {
+            recent_serial_traffic()
+        },
         recent_logs,
         recent_panics: recent_panic_reports_for_bundle(ctx),
-        terminal_job: ctx
-            .last_terminal_job
-            .lock()
-            .ok()
-            .and_then(|guard| guard.clone())
+        terminal_job: previous_failure
+            .or_else(|| ctx.last_terminal_job.lock().ok()?.clone())
             .map(|job| contextualize_terminal_job(job, input.source_context.as_ref())),
         project_metadata,
         known_issues,
@@ -681,6 +684,38 @@ fn object_type(object: &ObjectData) -> &'static str {
         ObjectData::Group { .. } => "group",
         ObjectData::VirtualClone { .. } => "virtual_clone",
     }
+}
+
+// Notification text can be translated. Match the notification creation time,
+// never the time the user opened the dialog or an unrelated help-menu report.
+fn previous_failure_for_toast(
+    ctx: &ServiceContext,
+    input: &FeedbackReportInput,
+) -> Option<beambench_common::feedback::DiagnosticTerminalJob> {
+    let source = input.source_context.as_ref()?;
+    if input.kind != FeedbackKind::Bug
+        || source.source != "error_toast"
+        || source.feature.as_deref() != Some("job_failure")
+    {
+        return None;
+    }
+    let toast = DateTime::parse_from_rfc3339(source.correlation_ts.as_deref()?).ok()?;
+    let last = ctx.last_terminal_job.lock().ok()?;
+    let previous = ctx.previous_failed_job.lock().ok()?;
+    let failure = previous.as_ref()?;
+    let captured = DateTime::parse_from_rfc3339(&failure.captured_at).ok()?;
+    let delay = (toast - captured).num_milliseconds();
+    if !(0..=2_000).contains(&delay)
+        || (Utc::now() - captured.with_timezone(&Utc)).num_seconds() > 300
+    {
+        return None;
+    }
+    if let Some(job) = last.as_ref()
+        && DateTime::parse_from_rfc3339(&job.captured_at).ok()? <= toast
+    {
+        return None;
+    }
+    Some(failure.clone())
 }
 
 fn contextualize_terminal_job(

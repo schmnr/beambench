@@ -1,3 +1,4 @@
+import { canProbeSerial } from '../../../services/onboardingNews';
 import { PrivateArchive } from './PrivateArchive';
 import { PresetMatches, type SetupHandler } from '../../machine/PresetMatches';
 import { ReportQuestion } from './ReportQuestion';
@@ -61,6 +62,8 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
   const hasEvidence = Object.entries(evidence).some(([key, value]) =>
     key === 'ownerSpecs' ? Boolean(ownerSpecs(value as Evidence['ownerSpecs'])) : Boolean(value),
   );
+  const canIdentify = !manual && !galvoReview && !networkOnly && !advanced && !hasEvidence &&
+    triage && !triage.probe_transcript.length && canProbeSerial(triage);
   const canRetryScan = (manual || (galvoReview && !fingerprintOverride)) && !hasEvidence;
   const hasTrace = Boolean(packet.idle || packet.connect || (withSessions && evidence.sessions?.length));
   const needsConsent = !!selected || hasTrace;
@@ -233,6 +236,13 @@ export function ReviewStep({ setup }: { setup?: SetupHandler }) {
         {dossier.motion_kind !== 'unknown' && <p>{t(`dialog.onboarding.motion_${dossier.motion_kind}`)}</p>}
         {triage && <p>{triage.tier === 'known_protocol' ? t('dialog.onboarding.found_known')
           : t('controller_choice.unknown_controller')}</p>}
+        {canIdentify && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{t('dialog.onboarding.choose_laser_port')}</span>
+            <Button disabled={!!busyAction || saving} onClick={() => goToStep('found')}
+              data-testid="review-identify-controller">{t('dialog.onboarding.title_found')}</Button>
+          </div>
+        )}
         {canRetryScan && (
           <Button disabled={!!busyAction || saving} onClick={retryScan}>{t('dialog.onboarding.title_scan')}</Button>
         )}

@@ -1085,7 +1085,14 @@ fn clear_retained_terminal_job(ctx: &ServiceContext) -> ServiceResult<()> {
         .last_terminal_job
         .lock()
         .map_err(|e| lock_err("last_terminal_job", e))?;
-    *guard = None;
+    if let Some(job) = guard.take()
+        && job.error.is_some()
+        && job.reason != "cancelled"
+    {
+        *ctx.previous_failed_job
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(job);
+    }
     Ok(())
 }
 
@@ -5801,6 +5808,26 @@ fn dispatch_locked_jog(
             }
         }
     }
+    // A single step must not race a pending alarm, reset or updated
+    // position. Never consume replies owned by an active job.
+    if !input.continuous
+        && let MachineSessionHandle::Grbl(grbl) = session
+        && grbl.session_state() == SessionState::Ready
+    {
+        let replies = grbl.poll();
+        distrust_position_after_grbl_alarm(ctx, grbl);
+        let replies = replies.map_err(|error| ServiceError::machine(error.to_string()))?;
+        if replies.iter().any(|reply| {
+            matches!(
+                reply,
+                GrblResponse::Banner(_) | GrblResponse::Alarm(_) | GrblResponse::AlarmText(_)
+            )
+        }) {
+            return Err(ServiceError::invalid_state(
+                "Controller interrupted before jog. Check the machine position.",
+            ));
+        }
+    }
     let mut step_token = None;
     require_idle_ready_for_motion(session, "Jog")?;
     let mut ruida_table_axis = None;
@@ -5946,6 +5973,54 @@ fn dispatch_locked_jog(
                         status.machine_position.y,
                         settings.max_travel_y(),
                     );
+                }
+            }
+            // Numeric steps either run at the requested distance or are
+            // refused. Check known physical travel after homing, independently
+            // of the profile dimensions and any work offset.
+            if !input.continuous
+                && machine_coordinates_valid(ctx)
+                && session.machine_position_valid()
+                && let Some(units) = session.settings().get(13)
+                && matches!(units, 0.0 | 1.0)
+            {
+                let scale = if units == 1.0 { 25.4 } else { 1.0 };
+                let pos = session.last_status().machine_position;
+                let (_, sides) = session.jog_negative_axes();
+                let rotary_x =
+                    profile.rotary_enabled && profile.rotary_axis == beambench_core::RotaryAxis::X;
+                let rotary_y = profile.rotary_enabled && !rotary_x;
+                for (step, position, travel, side, rotary) in [
+                    (
+                        x_mm,
+                        pos.x,
+                        session.settings().max_travel_x(),
+                        sides[0],
+                        rotary_x,
+                    ),
+                    (
+                        y_mm,
+                        pos.y,
+                        session.settings().max_travel_y(),
+                        sides[1],
+                        rotary_y,
+                    ),
+                ] {
+                    if rotary || step == 0.0 {
+                        continue;
+                    }
+                    let Some(size) = positive_finite(travel) else {
+                        continue;
+                    };
+                    let position = position * scale;
+                    let sent = (step * 1000.0).round() / 1000.0;
+                    let room =
+                        continuous_jog_travel(position, size, sent, side.unwrap_or(sent < 0.0));
+                    if sent.abs() > room.abs() + 1e-7 {
+                        return Err(ServiceError::invalid_state(
+                            "Jog exceeds controller travel. Choose a smaller step or move away from the limit.",
+                        ));
+                    }
                 }
             }
             let mut z_mm = input.z_mm;
@@ -7502,6 +7577,26 @@ fn drop_stale_machine_session_reporting(ctx: &ServiceContext) -> Option<String> 
     stop_stale_session_locked(ctx, &mut session, generation)
 }
 
+// Some controllers send a restart banner, a few acknowledgements and
+// then the reason for the restart. Inspect only immediately available
+// replies. The ordinary pre-reset drain and stop confirmation still run.
+fn alarm_after_restart(session: &mut Option<MachineSessionHandle>) -> Option<u8> {
+    let Some(MachineSessionHandle::Grbl(grbl)) = session else {
+        return None;
+    };
+    for _ in 0..8 {
+        match grbl.poll_response().ok()?? {
+            GrblResponse::Alarm(code) => return Some(code),
+            GrblResponse::Status(status) if status.run_state == MachineRunState::Alarm => {
+                return status.run_substate;
+            }
+            GrblResponse::Ok | GrblResponse::Message(_) | GrblResponse::Feedback(_) => {}
+            _ => break,
+        }
+    }
+    None
+}
+
 fn stop_stale_session_locked(
     ctx: &ServiceContext,
     session_lock: &mut Option<MachineSessionHandle>,
@@ -7992,7 +8087,7 @@ fn tick_job_step(
 
     // A GRBL pause can fail after sending hold but before changing the
     // local session state. Ready alone cannot rule out a buffered job.
-    let failed_active_message = progress.as_ref().and_then(|progress| {
+    let failed_active_message = progress.as_mut().and_then(|progress| {
         let failed_while_session_active = progress.state == JobState::Failed
             && session_lock.as_ref().is_some_and(|session| {
                 matches!(
@@ -8002,6 +8097,16 @@ fn tick_job_step(
                     if grbl.session_state() == SessionState::Ready)
             });
         failed_while_session_active.then(|| {
+            // Decide to stop before draining. A pending alarm must not
+            // bypass stop confirmation or replace an unrelated job error.
+            if progress
+                .error_message
+                .as_deref()
+                .is_some_and(|s| s.starts_with("[grbl_restart]"))
+                && let Some(code) = alarm_after_restart(&mut session_lock)
+            {
+                progress.error_message = Some(format!("GRBL alarm {code}"));
+            }
             progress.error_message.clone().unwrap_or_else(|| {
                 "Job failed while the machine session was still active".to_string()
             })
@@ -17265,14 +17370,76 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn rejected_home_does_not_validate_coordinates_or_retry_motion() {
-        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+    fn numeric_jog_checks_latest_homed_travel_before_writing_either_axis() {
+        let profile = MachineProfile {
+            bed_width_mm: 305.0,
+            bed_height_mm: 365.0,
+            ..MachineProfile::default()
+        };
+        let (ctx, transport) = ready_grbl_context(profile);
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .extend(["$13=0", "$22=1", "$130=365", "$131=305"].map(String::from));
         home(&ctx).unwrap();
         transport
             .lock()
             .unwrap()
             .rx
-            .extend(["error:1", "<Idle|MPos:0,0,0|WCO:0,0,0>"].map(String::from));
+            .extend(["ok", "<Idle|MPos:1,1,0|WCO:0,0,0>"].map(String::from));
+        machine_status(&ctx).unwrap();
+        assert!(machine_coordinates_valid(&ctx));
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .push_back("<Idle|MPos:10,304,0|WCO:0,300,0>".into());
+        let step = |y_mm| JogMachineInput {
+            x_mm: 1.0,
+            y_mm,
+            z_mm: None,
+            feed_rate: 1000.0,
+            continuous: false,
+        };
+        assert!(jog(&ctx, step(10.0)).is_err());
+        assert_eq!(sent_lines(&transport), ["$H"]);
+        jog(&ctx, step(-1.0)).unwrap();
+        assert_eq!(
+            sent_lines(&transport),
+            ["$H", "$J=G21G91X1.000Y-1.000F1000"]
+        );
+        transport.lock().unwrap().rx.push_back("Grbl 1.1h".into());
+        assert!(jog(&ctx, step(1.0)).is_err());
+        assert!(!machine_coordinates_valid(&ctx));
+        assert_eq!(sent_lines(&transport).len(), 2);
+    }
+
+    #[test]
+    fn rejected_home_does_not_validate_coordinates_or_retry_motion() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        home(&ctx).unwrap();
+        transport.lock().unwrap().rx.push_back("error:1".into());
+        assert_ne!(
+            machine_status(&ctx).unwrap().run_state,
+            MachineRunState::Idle
+        );
+        assert!(
+            jog(
+                &ctx,
+                JogMachineInput {
+                    continuous: false,
+                    y_mm: 1.0,
+                    ..held_up()
+                }
+            )
+            .is_err()
+        );
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .push_back("<Idle|MPos:0,0,0|WCO:0,0,0>".into());
         assert_eq!(
             machine_status(&ctx).unwrap().run_state,
             MachineRunState::Idle
@@ -20251,6 +20418,59 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn restart_followed_by_a_hard_limit_preserves_alarm_and_still_stops() {
+        for first in ["Grbl 1.1h", "error:2"] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            let mut job = JobController::prepare(&dummy_plan(), &GcodeConfig::default()).unwrap();
+            {
+                let mut guard = ctx.session.lock().unwrap();
+                let Some(MachineSessionHandle::Grbl(session)) = guard.as_mut() else {
+                    unreachable!()
+                };
+                job.start(session).unwrap();
+                // All commands are accepted, but the final travel is still
+                // running when the restart and alarm arrive.
+                while job.progress().acknowledged_lines < job.progress().total_lines {
+                    let progress = job.progress();
+                    assert!(progress.sent_lines > progress.acknowledged_lines);
+                    let mut io = transport.lock().unwrap();
+                    for _ in progress.acknowledged_lines..progress.sent_lines {
+                        io.rx.push_back("ok".into());
+                    }
+                    io.rx.push_back("<Run|MPos:13,14,0|FS:1000,0>".into());
+                    drop(io);
+                    job.tick(session).unwrap();
+                }
+                assert_eq!(job.progress().state, JobState::Running);
+            }
+            *ctx.job.lock().unwrap() = Some(ActiveJobHandle::Grbl(job));
+            transport.lock().unwrap().rx.extend(
+                [
+                    "<Run|MPos:0.300,0.325,0|FS:0,0>",
+                    first,
+                    "ok",
+                    "ok",
+                    "ALARM:1",
+                ]
+                .map(String::from),
+            );
+            let progress = tick_job(&ctx).unwrap().unwrap();
+            assert_eq!(progress.state, JobState::Failed);
+            let error = progress.error_message.as_deref().unwrap();
+            if first.starts_with("Grbl") {
+                assert_eq!(error, "GRBL alarm 1");
+            } else {
+                assert!(error.contains("error"), "{error}");
+            }
+            let retained = ctx.last_terminal_job.lock().unwrap();
+            assert_eq!(retained.as_ref().unwrap().error.as_deref(), Some(error));
+            assert!(ctx.session.lock().unwrap().is_none());
+            assert!(!ctx.machine_coordinates_valid.load(Ordering::Acquire));
+            assert!(sent_lines(&transport).iter().any(|line| line == "M5"));
+        }
+    }
+
+    #[test]
     fn grbl_error_failed_job_drops_stale_running_session() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
         let mut job = JobController::prepare(&dummy_plan(), &GcodeConfig::default()).unwrap();
@@ -20682,6 +20902,48 @@ pub(crate) mod tests {
         assert!(
             ctx.last_terminal_job.lock().unwrap().is_none(),
             "successful new job start should clear stale retained diagnostics"
+        );
+        let input = beambench_common::feedback::FeedbackReportInput {
+            kind: beambench_common::feedback::FeedbackKind::Bug,
+            title: Some("Job error".into()),
+            description: Some("Earlier job failed".into()),
+            notes: None,
+            reply_to_email: None,
+            include_project_file: false,
+            source_context: Some(beambench_common::feedback::FeedbackSourceContext {
+                source: "error_toast".into(),
+                feature: Some("job_failure".into()),
+                correlation_ts: ctx
+                    .previous_failed_job
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .map(|job| job.captured_at.clone()),
+                ..Default::default()
+            }),
+        };
+        let bundle = crate::ops::feedback::build_bundle(&input, &ctx).unwrap();
+        assert_eq!(
+            bundle.terminal_job.unwrap().error.as_deref(),
+            Some("old evidence")
+        );
+        assert_eq!(bundle.recent_serial, Default::default());
+        let mut other = input;
+        other.source_context.as_mut().unwrap().source = "help_menu".into();
+        assert!(
+            crate::ops::feedback::build_bundle(&other, &ctx)
+                .unwrap()
+                .terminal_job
+                .is_none()
+        );
+        let source = other.source_context.as_mut().unwrap();
+        source.source = "error_toast".into();
+        source.correlation_ts = Some((Utc::now() + chrono::Duration::seconds(4)).to_rfc3339());
+        assert!(
+            crate::ops::feedback::build_bundle(&other, &ctx)
+                .unwrap()
+                .terminal_job
+                .is_none()
         );
     }
 

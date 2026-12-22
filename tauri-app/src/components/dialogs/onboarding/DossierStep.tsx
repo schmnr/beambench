@@ -65,6 +65,11 @@ export function DossierStep({ setup }: { setup?: SetupHandler }) {
   );
   const [modelError, setModelError] = useState<string | null>(null);
 
+  // An adapter label alone cannot identify a laser. Leave reports possible
+  // for owners who only have a device name or a USB capture.
+  const adapterOnly = /^(?:(?:pci|usb)[ -]?serial(?: (?:port|device))?|usb[ -]?serial[ -]?ch34[01]|com\d+)(?: \(com\d+\))?$/i
+    .test(dossier.brand_and_model.trim());
+
   const motionOptions: ReadonlyArray<{ value: MotionKind; label: string }> = [
     { value: 'gantry', label: t('dialog.onboarding.motion_gantry') },
     { value: 'galvo', label: t('dialog.onboarding.motion_galvo') },
@@ -110,6 +115,9 @@ export function DossierStep({ setup }: { setup?: SetupHandler }) {
         />
       </Field>
 
+      {adapterOnly && (
+        <p role="status" className="text-hint text-bb-warning-fg">{t('dialog.onboarding.model_hint')}</p>
+      )}
       {setup && !advanced && !hasEvidence && <PresetMatches query={dossier.brand_and_model} setup={setup} galvo={dossier.motion_kind === 'galvo'} disabled={busy} />}
       {!galvoReview && <ReportQuestion />}
       {hasEvidence && <div className="flex items-center justify-between gap-2">

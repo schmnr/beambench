@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Refuse numeric GRBL jogs that would exceed known controller travel after
+  homing. Wait for a new status after a rejected Home command and discard
+  stale position readings after a controller restart.
+- Show a hard-limit alarm that follows a GRBL restart during a job. Stop
+  sending motion before refilling the buffer if a status request timed out.
+- Keep the failed job’s console available for its error report after another
+  job starts. Leave the new job’s serial traffic out of that report.
+- Offer a way back to controller identification when reviewing a USB report
+  after skipping the check. Prompt for the model when only a serial adapter
+  name was entered.
+
 - Choosing the Node tool no longer turns a shape, text or rotated path into a
   plain path. That now happens with your first edit, and one Undo takes back both.
 - In Node Edit, dragging a straight side now bends it into a smooth curve that

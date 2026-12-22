@@ -702,6 +702,25 @@ describe('LaserOnboardingDialog', () => {
     expect(onboardingService.runSafeProbe).toHaveBeenCalledExactlyOnceWith(override ? dialin : callout);
   });
 
+  it('offers identification again after skipping, without a probe or losing the report', async () => {
+    useOnboardingStore.setState({ step: 'found', triage: serialDiffTriage, rawDiff: serialDiffTriage.diff });
+    render(<LaserOnboardingDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('onboarding-skip-probe-btn'));
+    const model = screen.getByTestId('onboarding-model-input');
+    fireEvent.change(model, { target: { value: 'PCI Serial' } });
+    expect(screen.getByRole('status').textContent).toContain('Add the model number');
+    fireEvent.change(model, { target: { value: 'Z6' } });
+    fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'USB connection' } });
+    fireEvent.click(screen.getByTestId('onboarding-review-send-btn'));
+    fireEvent.click(await screen.findByTestId('review-identify-controller'));
+    expect((screen.getByTestId('onboarding-ask-laser-btn') as HTMLButtonElement).disabled).toBe(false);
+    expect(onboardingService.runSafeProbe).not.toHaveBeenCalled();
+    expect(feedbackService.submitReport).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('onboarding-skip-probe-btn'));
+    expect((screen.getByTestId('onboarding-model-input') as HTMLInputElement).value).toBe('Z6');
+    expect((screen.getByLabelText('Notes') as HTMLTextAreaElement).value).toBe('USB connection');
+  });
+
   it('does not guess between distinct macOS ports with identical USB IDs', () => {
     const serial_ports = ['/dev/cu.usbserial-1', '/dev/tty.usbserial-1', '/dev/cu.usbserial-2']
       .map(port_name => ({ ...serialDiffTriage.diff.serial_ports[0], port_name }));

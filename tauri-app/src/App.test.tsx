@@ -1936,6 +1936,7 @@ describe('Keyboard shortcuts', () => {
     const notifications = useNotificationStore.getState().notifications;
     expect(notifications[notifications.length - 1]).toMatchObject({
       type: 'error',
+      feedbackContext: { feature: 'job_failure' },
     });
     expect(notifications[notifications.length - 1]?.message).toContain('injected read failure');
   });
@@ -2004,6 +2005,7 @@ describe('Keyboard shortcuts', () => {
     expect(
       useNotificationStore.getState().notifications.some(
         (notification) => notification.type === 'error'
+          && notification.feedbackContext?.feature === 'job_failure'
           && notification.message.includes('GRBL error 2: Bad number format'),
       ),
     ).toBe(true);

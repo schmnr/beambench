@@ -1423,6 +1423,7 @@ function App() {
         // Jobs run unattended: keep the reason until the user has seen it.
         useMachineStore.setState({ lastJobFailure: localizeBackendMessage(message) });
         useNotificationStore.getState().push(wrapBackendError(message), 'error', {
+          feedbackContext: { feature: 'job_failure' },
           autoDismissMs: null,
         });
       }
@@ -1484,6 +1485,7 @@ function App() {
         lastJobFailure: localizeBackendMessage(message),
       });
       useNotificationStore.getState().push(wrapBackendError(message), 'error', {
+        feedbackContext: { feature: 'job_failure' },
         autoDismissMs: null,
       });
     }
