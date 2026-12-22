@@ -100,7 +100,12 @@ job compilers in `crates/beambench-xtool/src/v2/` and
 `src-tauri/src/session/xtool_v2/`), and the opt-in protocol capture redactor
 and loopback proxy reference in `crates/beambench-common/src/capture_redact.rs`
 and `crates/beambench-service/src/ops/protocol_capture.rs` (adapted from
-`crates/laserlink/src/redact.rs` and `recorder.rs`). The MIT permission and warranty
+`crates/laserlink/src/redact.rs` and `recorder.rs`), the Aliencell Wi-Fi
+ZMTP 3.1 + HTTP client in `crates/beambench-aliencell/` (adapted from
+`src-tauri/src/aliencell.rs` and `session/aliencell.rs`), and the experimental
+offline TopWisdom `.out` and Trocen `.ud5` encoders in
+`crates/beambench-service/src/ops/offline_exporters.rs` (adapted from
+`crates/core/src/topwisdom_job.rs`, `trocen_job.rs`, and `ruida_job.rs`). The MIT permission and warranty
 text reproduced above applies to these adapted modules. Beam Bench does not
 include any third-party vendor binaries, firmware, material libraries, or lens
 calibration data.

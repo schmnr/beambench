@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Harden xTool D1/D1 Pro USB serial streaming around all `[MSG:Pgm End]`
+  completion variants and tail-window pause/stop handling, verify strict
+  one-line-at-a-time synchronous streaming, and add three experimental xTool S1
+  USB presets (10W, 20W, 40W; physical testing pending).
+- Add experimental Aliencell Wi-Fi controller support (ZMTP 3.1 ports
+  6688/6699 + HTTP upload port 3661) and three experimental presets (Aliencell
+  X1, X1 Lite, and E1) with explicit fail-closed safety gating and UI notices
+  warning that software Stop, Pause, Resume, and Jog are unavailable over Wi-Fi
+  (use the machine's physical button or power switch).
+- Add experimental offline machine-file exporters for TopWisdom (`.out`),
+  Trocen (`.ud5`), and HPGL (`.plt`) via `beambench export machine-file` and
+  the desktop export API (strictly offline file exports, not live controllers;
+  refuses unsupported rotary, Z-move, and grayscale modulation).
 - Fix G3 autofocus and height measurement missing the blue dot when its bright center or halo touches the red dot.
 - G3 autofocus now checks that fresh camera readings agree before accepting the height or making a final fine adjustment.
 - Match the focus test, hardware checklist and device import controls to the rest of the app.
