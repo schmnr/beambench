@@ -404,8 +404,11 @@ fn apply(runs: &mut Vec<ScanRun>, transform: Transform) {
                 run.end_x_mm += dx;
             }
             Transform::Reflect(origin) => {
-                run.start_x_mm = origin - run.start_x_mm;
-                run.end_x_mm = origin - run.end_x_mm;
+                let start = origin - run.end_x_mm;
+                let end = origin - run.start_x_mm;
+                run.start_x_mm = start;
+                run.end_x_mm = end;
+                run.power_values.reverse();
             }
             Transform::Trim(trim) => {
                 run.start_x_mm += trim;
@@ -415,6 +418,9 @@ fn apply(runs: &mut Vec<ScanRun>, transform: Transform) {
         }
         true
     });
+    if matches!(transform, Transform::Reflect(_)) {
+        runs.reverse();
+    }
 }
 
 #[cfg(test)]
@@ -510,5 +516,40 @@ mod tests {
         assert!(row.is_empty());
         assert_eq!(row.iter().count(), 0);
         assert_eq!(row.x_extent(), None);
+    }
+
+    #[test]
+    fn reflect_preserves_ascending_bounds_run_order_and_reverses_grayscale_pixels() {
+        let mut explicit: ScanRuns = vec![
+            ScanRun {
+                start_x_mm: 10.0,
+                end_x_mm: 13.0,
+                power_values: vec![40, 120, 220],
+            },
+            ScanRun {
+                start_x_mm: 20.0,
+                end_x_mm: 22.0,
+                power_values: vec![80, 200],
+            },
+        ]
+        .into();
+
+        explicit.reflect(100.0);
+        let reflected: Vec<ScanRun> = explicit.iter().map(Cow::into_owned).collect();
+        assert_eq!(reflected.len(), 2);
+        // Second run [20, 22] reflects to [78, 80] and comes first in ascending machine X.
+        assert!((reflected[0].start_x_mm - 78.0).abs() < 1e-9);
+        assert!((reflected[0].end_x_mm - 80.0).abs() < 1e-9);
+        assert_eq!(reflected[0].power_values, vec![200, 80]);
+        // First run [10, 13] reflects to [87, 90] with reversed pixel powers so pixel 40 stays at x=89..90 (canvas 10..11).
+        assert!((reflected[1].start_x_mm - 87.0).abs() < 1e-9);
+        assert!((reflected[1].end_x_mm - 90.0).abs() < 1e-9);
+        assert_eq!(reflected[1].power_values, vec![220, 120, 40]);
+
+        // Reflecting again restores the original runs identically.
+        explicit.reflect(100.0);
+        let restored: Vec<ScanRun> = explicit.iter().map(Cow::into_owned).collect();
+        assert_eq!(restored[0].power_values, vec![40, 120, 220]);
+        assert_eq!(restored[1].power_values, vec![80, 200]);
     }
 }

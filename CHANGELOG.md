@@ -53,6 +53,15 @@
   156 documentation-based declarative machine profiles across GRBL, rear-left
   Ruida CO2 (Thunder Laser and generic), JCZ LMC galvo, and BSL galvo machines,
   including laser source capabilities and pulse frequency ranges.
+- Added rear-right (`TopRight`) workspace origin support end-to-end across the
+  planner (vector, horizontal/vertical/angled raster, framing, and Start From
+  anchors), GRBL and Ruida emitters, `.lbdev` device import (importing
+  rear-right origins without fallback warnings), canvas rulers, origin marker,
+  preview viewport, camera alignment, and profile dialogs.
+- Expanded the embedded signed laser catalog (`schema: 1`, serial `3`, 207
+  profiles) with 51 documentation-based rear-right machine profiles across
+  OMTech, Monport, Aeon Laser, and generic rear-right Ruida CO2 machines plus
+  Monport Reno45/Reno65 GRBL CO2 machines.
 - Fixed quick canvas drags that could leave objects behind or discard a new
   rectangle, ellipse, polygon, or star. Moves also survive a project refresh
   just before release.

@@ -430,12 +430,14 @@ pub(crate) fn bounds_exceeded_error(
     display_unit: DisplayUnit,
 ) -> ServiceError {
     let edge = match (violation.axis, violation.boundary, project.workspace.origin) {
+        (BoundsAxis::X, BoundsBoundary::Min, WorkspaceOrigin::TopRight) => "right",
+        (BoundsAxis::X, BoundsBoundary::Max, WorkspaceOrigin::TopRight) => "left",
         (BoundsAxis::X, BoundsBoundary::Min, _) => "left",
         (BoundsAxis::X, BoundsBoundary::Max, _) => "right",
-        (BoundsAxis::Y, BoundsBoundary::Min, WorkspaceOrigin::TopLeft) => "top",
         (BoundsAxis::Y, BoundsBoundary::Min, WorkspaceOrigin::BottomLeft) => "bottom",
-        (BoundsAxis::Y, BoundsBoundary::Max, WorkspaceOrigin::TopLeft) => "bottom",
         (BoundsAxis::Y, BoundsBoundary::Max, WorkspaceOrigin::BottomLeft) => "top",
+        (BoundsAxis::Y, BoundsBoundary::Min, _) => "top",
+        (BoundsAxis::Y, BoundsBoundary::Max, _) => "bottom",
     };
     let object_name = violation.source_object_id.as_deref().and_then(|source_id| {
         project
@@ -472,12 +474,14 @@ pub(crate) fn machine_bounds_exceeded_error(
     display_unit: DisplayUnit,
 ) -> ServiceError {
     let edge = match (violation.axis, violation.boundary, project.workspace.origin) {
+        (BoundsAxis::X, BoundsBoundary::Min, WorkspaceOrigin::TopRight) => "right",
+        (BoundsAxis::X, BoundsBoundary::Max, WorkspaceOrigin::TopRight) => "left",
         (BoundsAxis::X, BoundsBoundary::Min, _) => "left",
         (BoundsAxis::X, BoundsBoundary::Max, _) => "right",
-        (BoundsAxis::Y, BoundsBoundary::Min, WorkspaceOrigin::TopLeft) => "top",
         (BoundsAxis::Y, BoundsBoundary::Min, WorkspaceOrigin::BottomLeft) => "bottom",
-        (BoundsAxis::Y, BoundsBoundary::Max, WorkspaceOrigin::TopLeft) => "bottom",
         (BoundsAxis::Y, BoundsBoundary::Max, WorkspaceOrigin::BottomLeft) => "top",
+        (BoundsAxis::Y, BoundsBoundary::Min, _) => "top",
+        (BoundsAxis::Y, BoundsBoundary::Max, _) => "bottom",
     };
     let (amount, unit) = match display_unit {
         DisplayUnit::Mm => (format!("{:.2}", violation.amount_mm), "mm"),
@@ -938,15 +942,16 @@ pub fn cylinder_status(ctx: &ServiceContext) -> ServiceResult<Option<CylinderSta
     };
     // Object bounds are in drawing coordinates: put them where the plan
     // puts them, or a lens field smaller than the bed measures from the
-    // wrong line when Y runs upward.
+    // wrong line when an axis is flipped.
+    let width = project.workspace.bed_width_mm;
     let height = project.workspace.bed_height_mm;
-    // The flip is its own inverse: drawing to plan, and plan back to drawing.
+    // The workspace transform is its own inverse: drawing to plan, and plan back to drawing.
     let flip = |point: Point2D| {
-        if project.workspace.origin == WorkspaceOrigin::TopLeft {
-            point
-        } else {
-            Point2D::new(point.x, height - point.y)
-        }
+        let (x, y) = project
+            .workspace
+            .origin
+            .transform_xy(point.x, point.y, width, height);
+        Point2D::new(x, y)
     };
     let reach_mm = beambench_planner::calculate_job_origin_bounds(&project)
         .map(|bounds| cylinder.reach_of(&[flip(bounds.min), flip(bounds.max)]));
@@ -2288,5 +2293,40 @@ mod tests {
         let (up_reach, up_line) = reach(WorkspaceOrigin::BottomLeft);
         assert!((up_reach - 210.0).abs() < 1e-9);
         assert_eq!(up_line, 250.0);
+    }
+
+    #[test]
+    fn bounds_exceeded_error_maps_top_right_x_edges_correctly() {
+        let mut project = Project::new("TopRight Bounds");
+        project.workspace.origin = WorkspaceOrigin::TopRight;
+        project.workspace.bed_width_mm = 900.0;
+        project.workspace.bed_height_mm = 600.0;
+
+        let cases = [
+            (BoundsAxis::X, BoundsBoundary::Min, "right"),
+            (BoundsAxis::X, BoundsBoundary::Max, "left"),
+            (BoundsAxis::Y, BoundsBoundary::Min, "top"),
+            (BoundsAxis::Y, BoundsBoundary::Max, "bottom"),
+        ];
+        for (axis, boundary, expected_edge) in cases {
+            let err = bounds_exceeded_error(
+                &project,
+                BoundsViolation::new(axis, boundary, -5.0, 0.0, 0, "test", None),
+                DisplayUnit::Mm,
+            );
+            assert!(
+                err.message
+                    .contains(&format!("beyond the {expected_edge} edge")),
+                "axis={axis:?} boundary={boundary:?}: {}",
+                err.message
+            );
+            assert_eq!(
+                err.details
+                    .as_ref()
+                    .and_then(|d| d.get("workspace_origin"))
+                    .and_then(|v| v.as_str()),
+                Some("top_right")
+            );
+        }
     }
 }

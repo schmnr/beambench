@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "serial": 2,
+  "serial": 3,
   "published": "2026-12-22",
   "min_app_version": "0.0.0",
   "progress": [
@@ -23,6 +23,798 @@
   "galvo_facts": [],
   "presets": [],
   "declarative_profiles": [
+    {
+      "id": "aeon_mira_5",
+      "version": 1,
+      "name": "Aeon Laser Mira 5",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 5",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "500 x 300 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 500.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 5"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_5s",
+      "version": 1,
+      "name": "Aeon Laser Mira 5S",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 5S",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "500 x 300 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 500.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 5S"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_5s_rf",
+      "version": 1,
+      "name": "Aeon Laser Mira 5S RF",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 5S RF",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "500 x 300 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 500.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 210000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 5S RF"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_6x",
+      "version": 1,
+      "name": "Aeon Laser Mira 6X",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 6X",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "600 x 300 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job. For the CO2 laser source only; not for the optional fiber module."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 600.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 180000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 6X"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_7",
+      "version": 1,
+      "name": "Aeon Laser Mira 7",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 7",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "700 x 450 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 700.0,
+      "bed_height_mm": 450.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 7"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_7s",
+      "version": 1,
+      "name": "Aeon Laser Mira 7S",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 7S",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "700 x 500 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 700.0,
+      "bed_height_mm": 500.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 7S"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_7s_rf",
+      "version": 1,
+      "name": "Aeon Laser Mira 7S RF",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 7S RF",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "700 x 500 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 700.0,
+      "bed_height_mm": 500.0,
+      "max_speed_mm_min": 210000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 7S RF"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_9",
+      "version": 1,
+      "name": "Aeon Laser Mira 9",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 9",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 9"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_9s",
+      "version": 1,
+      "name": "Aeon Laser Mira 9S",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 9S",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 9S"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_9s_rf",
+      "version": 1,
+      "name": "Aeon Laser Mira 9S RF",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 9S RF",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 210000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 9S RF"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_9x",
+      "version": 1,
+      "name": "Aeon Laser Mira 9X",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira 9X",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 450 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job. For the CO2 laser source only; not for the optional fiber module."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 450.0,
+      "max_speed_mm_min": 180000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira 9X"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_mira_x",
+      "version": 1,
+      "name": "Aeon Laser Mira X",
+      "manufacturer": "Aeon Laser",
+      "model": "Mira X",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1000 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job. For the CO2 laser source only; not for the optional fiber module."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1000.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 180000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Mira X"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_nova_10",
+      "version": 1,
+      "name": "Aeon Laser Nova 10",
+      "manufacturer": "Aeon Laser",
+      "model": "Nova 10",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1000 x 700 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1000.0,
+      "bed_height_mm": 700.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Nova 10"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_nova_14",
+      "version": 1,
+      "name": "Aeon Laser Nova 14",
+      "manufacturer": "Aeon Laser",
+      "model": "Nova 14",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1400 x 900 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1400.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Nova 14"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_nova_7",
+      "version": 1,
+      "name": "Aeon Laser Nova 7",
+      "manufacturer": "Aeon Laser",
+      "model": "Nova 7",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "700 x 500 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 700.0,
+      "bed_height_mm": 500.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Nova 7"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_nova_elite_10",
+      "version": 1,
+      "name": "Aeon Laser Nova S / Nova Elite 10",
+      "manufacturer": "Aeon Laser",
+      "model": "Nova S / Nova Elite 10",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1000 x 700 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1000.0,
+      "bed_height_mm": 700.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Nova S / Nova Elite 10"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_nova_elite_14",
+      "version": 1,
+      "name": "Aeon Laser Nova S / Nova Elite 14",
+      "manufacturer": "Aeon Laser",
+      "model": "Nova S / Nova Elite 14",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1400 x 900 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1400.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Nova S / Nova Elite 14"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "aeon_nova_elite_16",
+      "version": 1,
+      "name": "Aeon Laser Nova S / Nova Elite 16",
+      "manufacturer": "Aeon Laser",
+      "model": "Nova S / Nova Elite 16",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1600 x 1000 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1600.0,
+      "bed_height_mm": 1000.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://aeonlaser.net/",
+          "Manufacturer published specifications for Aeon Laser Nova S / Nova Elite 16"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
     {
       "id": "aeon_pulsar_uv",
       "version": 1,
@@ -2927,6 +3719,270 @@
       }
     },
     {
+      "id": "monport_60w_24x16",
+      "version": 1,
+      "name": "Monport 60W (24 x 16 in)",
+      "manufacturer": "Monport",
+      "model": "60W (24 x 16 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "600 x 400 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 600.0,
+      "bed_height_mm": 400.0,
+      "max_speed_mm_min": 48000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/",
+          "Manufacturer published specifications for Monport 60W (24 x 16 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "monport_effi10s",
+      "version": 1,
+      "name": "Monport Effi10S",
+      "manufacturer": "Monport",
+      "model": "Effi10S",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1000 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1000.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 84000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/",
+          "Manufacturer published specifications for Monport Effi10S"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "monport_effi13s",
+      "version": 1,
+      "name": "Monport Effi13S",
+      "manufacturer": "Monport",
+      "model": "Effi13S",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1300 x 900 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1300.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 84000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/",
+          "Manufacturer published specifications for Monport Effi13S"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "monport_effi16s",
+      "version": 1,
+      "name": "Monport Effi16S",
+      "manufacturer": "Monport",
+      "model": "Effi16S",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1600 x 1000 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1600.0,
+      "bed_height_mm": 1000.0,
+      "max_speed_mm_min": 84000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/",
+          "Manufacturer published specifications for Monport Effi16S"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "monport_effi7",
+      "version": 1,
+      "name": "Monport Effi7 (28 x 20 in)",
+      "manufacturer": "Monport",
+      "model": "Effi7 (28 x 20 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "700 x 500 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 700.0,
+      "bed_height_mm": 500.0,
+      "max_speed_mm_min": 84000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/",
+          "Manufacturer published specifications for Monport Effi7 (28 x 20 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "monport_effi9s",
+      "version": 1,
+      "name": "Monport Effi9S",
+      "manufacturer": "Monport",
+      "model": "Effi9S",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 48000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/",
+          "Manufacturer published specifications for Monport Effi9S"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
       "id": "monport_ga20",
       "version": 1,
       "name": "Monport GA20 (20W Fiber)",
@@ -3939,6 +4995,140 @@
       }
     },
     {
+      "id": "monport_onyx_55w",
+      "version": 1,
+      "name": "Monport Onyx 55W",
+      "manufacturer": "Monport",
+      "model": "Onyx 55W",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "460 x 290 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 460.0,
+      "bed_height_mm": 290.0,
+      "max_speed_mm_min": 30000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/",
+          "Manufacturer published specifications for Monport Onyx 55W"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "monport_reno45",
+      "version": 1,
+      "name": "Monport Reno45",
+      "manufacturer": "Monport",
+      "model": "Reno45",
+      "description": {
+        "en": "Documentation-based GRBL CO2 USB profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "400 x 300 mm, rear-right origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Check cooling and frame with the laser off before starting a job. For the stock GRBL Reno45; Pro, Pro Vision, and SE variants use a TopWisdom controller."
+      },
+      "controller_family": "grbl",
+      "default_baud_rate": 115200,
+      "bed_width_mm": 400.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 30000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": true,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/",
+          "Manufacturer published specifications for Monport Reno45"
+        ],
+        "firmware_scope": "GRBL 1.1 compatible USB firmware"
+      }
+    },
+    {
+      "id": "monport_reno65",
+      "version": 1,
+      "name": "Monport Reno65",
+      "manufacturer": "Monport",
+      "model": "Reno65",
+      "description": {
+        "en": "Documentation-based GRBL CO2 USB profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "600 x 400 mm, rear-right origin, S1000, USB 115200 baud. Verify $30 and laser mode $32=1 before running a job. Check cooling and frame with the laser off before starting a job. For the stock GRBL Reno65; Pro, Pro Vision, and SE variants use a TopWisdom controller."
+      },
+      "controller_family": "grbl",
+      "default_baud_rate": 115200,
+      "bed_width_mm": 600.0,
+      "bed_height_mm": 400.0,
+      "max_speed_mm_min": 24000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 1000,
+      "homing_enabled": true,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "transfer_mode": "buffered",
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://monportlaser.com/",
+          "Manufacturer published specifications for Monport Reno65"
+        ],
+        "firmware_scope": "GRBL 1.1 compatible USB firmware"
+      }
+    },
+    {
       "id": "monport_x3_200w",
       "version": 1,
       "name": "Monport X3 200W MOPA (600 x 600 mm)",
@@ -3982,6 +5172,182 @@
           "Manufacturer published specifications for Monport X3 200W MOPA (600 x 600 mm)"
         ],
         "firmware_scope": "BSL USB galvo controller (600 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "omtech_af2028_mf2028",
+      "version": 1,
+      "name": "OMTech Maker AF2028 / MF2028 (20 x 28 in)",
+      "manufacturer": "OMTech",
+      "model": "Maker AF2028 / MF2028 (20 x 28 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "700 x 500 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 700.0,
+      "bed_height_mm": 500.0,
+      "max_speed_mm_min": 36000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Maker AF2028 / MF2028 (20 x 28 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_af2435",
+      "version": 1,
+      "name": "OMTech Maker AF2435 (24 x 35 in)",
+      "manufacturer": "OMTech",
+      "model": "Maker AF2435 (24 x 35 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 36000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Maker AF2435 (24 x 35 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_af3555",
+      "version": 1,
+      "name": "OMTech Maker AF3555 (35 x 55 in)",
+      "manufacturer": "OMTech",
+      "model": "Maker AF3555 (35 x 55 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1400 x 900 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1400.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 36000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Maker AF3555 (35 x 55 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_af4063",
+      "version": 1,
+      "name": "OMTech Maker AF4063 (40 x 63 in)",
+      "manufacturer": "OMTech",
+      "model": "Maker AF4063 (40 x 63 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1600 x 1000 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1600.0,
+      "bed_height_mm": 1000.0,
+      "max_speed_mm_min": 36000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Maker AF4063 (40 x 63 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
       }
     },
     {
@@ -4397,6 +5763,94 @@
       }
     },
     {
+      "id": "omtech_mf1220",
+      "version": 1,
+      "name": "OMTech Maker MF1220 (12 x 20 in)",
+      "manufacturer": "OMTech",
+      "model": "Maker MF1220 (12 x 20 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "500 x 300 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 500.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 36000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Maker MF1220 (12 x 20 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_mf1624",
+      "version": 1,
+      "name": "OMTech Maker MF1624 (16 x 24 in)",
+      "manufacturer": "OMTech",
+      "model": "Maker MF1624 (16 x 24 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "600 x 400 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 600.0,
+      "bed_height_mm": 400.0,
+      "max_speed_mm_min": 36000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Maker MF1624 (16 x 24 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
       "id": "omtech_mopa_autofocus",
       "version": 1,
       "name": "OMTech MOPA 20W / 30W / 60W Autofocus",
@@ -4535,6 +5989,754 @@
       }
     },
     {
+      "id": "omtech_polar_2",
+      "version": 1,
+      "name": "OMTech Polar 2",
+      "manufacturer": "OMTech",
+      "model": "Polar 2",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "710 x 360 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 710.0,
+      "bed_height_mm": 360.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Polar 2"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_polar_350",
+      "version": 1,
+      "name": "OMTech Polar 350",
+      "manufacturer": "OMTech",
+      "model": "Polar 350",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "510 x 300 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 510.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 30000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Polar 350"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_polar_lite",
+      "version": 1,
+      "name": "OMTech Polar Lite",
+      "manufacturer": "OMTech",
+      "model": "Polar Lite",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "510 x 300 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 510.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 30000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Polar Lite"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_polar_s",
+      "version": 1,
+      "name": "OMTech Polar S",
+      "manufacturer": "OMTech",
+      "model": "Polar S",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "600 x 305 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 600.0,
+      "bed_height_mm": 305.0,
+      "max_speed_mm_min": 60000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Polar S"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pro_2440",
+      "version": 1,
+      "name": "OMTech Pro 2440",
+      "manufacturer": "OMTech",
+      "model": "Pro 2440",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1000 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1000.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pro 2440"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pro_3655",
+      "version": 1,
+      "name": "OMTech Pro 3655",
+      "manufacturer": "OMTech",
+      "model": "Pro 3655",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1400 x 900 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1400.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pro 3655"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pro_quantum",
+      "version": 1,
+      "name": "OMTech Pro Quantum",
+      "manufacturer": "OMTech",
+      "model": "Pro Quantum",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1000 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1000.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 252000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pro Quantum"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pronto_35",
+      "version": 1,
+      "name": "OMTech Pronto 35",
+      "manufacturer": "OMTech",
+      "model": "Pronto 35",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "700 x 500 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 700.0,
+      "bed_height_mm": 500.0,
+      "max_speed_mm_min": 60000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pronto 35"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pronto_40",
+      "version": 1,
+      "name": "OMTech Pronto 40",
+      "manufacturer": "OMTech",
+      "model": "Pronto 40",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 48000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pronto 40"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pronto_45",
+      "version": 1,
+      "name": "OMTech Pronto 45",
+      "manufacturer": "OMTech",
+      "model": "Pronto 45",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1000 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1000.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 60000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pronto 45"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pronto_60",
+      "version": 1,
+      "name": "OMTech Pronto 60",
+      "manufacturer": "OMTech",
+      "model": "Pronto 60",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1300 x 900 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1300.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 48000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pronto 60"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pronto_75",
+      "version": 1,
+      "name": "OMTech Pronto 75",
+      "manufacturer": "OMTech",
+      "model": "Pronto 75",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1600 x 1000 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1600.0,
+      "bed_height_mm": 1000.0,
+      "max_speed_mm_min": 60000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pronto 75"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pronto_u1_40",
+      "version": 1,
+      "name": "OMTech Pronto U1 40",
+      "manufacturer": "OMTech",
+      "model": "Pronto U1 40",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pronto U1 40"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pronto_u1_45",
+      "version": 1,
+      "name": "OMTech Pronto U1 45",
+      "manufacturer": "OMTech",
+      "model": "Pronto U1 45",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1000 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1000.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pronto U1 45"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pronto_u1_60",
+      "version": 1,
+      "name": "OMTech Pronto U1 60",
+      "manufacturer": "OMTech",
+      "model": "Pronto U1 60",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1300 x 900 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1300.0,
+      "bed_height_mm": 900.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pronto U1 60"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_pronto_u1_75",
+      "version": 1,
+      "name": "OMTech Pronto U1 75",
+      "manufacturer": "OMTech",
+      "model": "Pronto U1 75",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "1600 x 1000 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 1600.0,
+      "bed_height_mm": 1000.0,
+      "max_speed_mm_min": 72000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech Pronto U1 75"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "omtech_sh_g350",
+      "version": 1,
+      "name": "OMTech SH-G350 (12 x 20 in)",
+      "manufacturer": "OMTech",
+      "model": "SH-G350 (12 x 20 in)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "500 x 300 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 500.0,
+      "bed_height_mm": 300.0,
+      "max_speed_mm_min": 36000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://omtechlaser.com/",
+          "Manufacturer published specifications for OMTech SH-G350 (12 x 20 in)"
+        ],
+        "firmware_scope": "Ruida DSP CO2 controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
       "id": "ortur_f10",
       "version": 1,
       "name": "Ortur F10",
@@ -4619,6 +6821,50 @@
         "sources": [
           "https://www.rd-acs.com/",
           "Manufacturer published specifications for Generic Ruida CO2 (Rear-Left)"
+        ],
+        "firmware_scope": "Ruida RDC6442 / RDC6445 DSP controller (Ethernet UDP / USB FTDI)"
+      }
+    },
+    {
+      "id": "ruida_co2_generic_rear_right",
+      "version": 1,
+      "name": "Generic Ruida CO2 (Rear-Right)",
+      "manufacturer": "Ruida",
+      "model": "Generic Ruida CO2 (Rear-Right)",
+      "description": {
+        "en": "Documentation-based Ruida DSP CO2 profile. Physical testing pending."
+      },
+      "advisory": {
+        "en": "900 x 600 mm, rear-right origin, Ruida DSP (Ethernet UDP port 50200 or USB FTDI). Confirm your controller's home corner, check cooling, and frame with the laser off before starting a job. Adjust bed dimensions to match your machine."
+      },
+      "controller_family": "ruida",
+      "default_baud_rate": 0,
+      "bed_width_mm": 900.0,
+      "bed_height_mm": 600.0,
+      "max_speed_mm_min": 60000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_right",
+      "preferred_default_origin": "top_right",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "co2"
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.rd-acs.com/",
+          "Manufacturer published specifications for Generic Ruida CO2 (Rear-Right)"
         ],
         "firmware_scope": "Ruida RDC6442 / RDC6445 DSP controller (Ethernet UDP / USB FTDI)"
       }

@@ -982,9 +982,11 @@ export function CameraAlignmentDialog({ onClose }: CameraAlignmentDialogProps) {
               {/* 4:3 by padding, which old WebKit lays out like aspect-ratio. */}
               <div className="relative h-0 rounded-bb-control border border-bb-control-border bg-bb-bg pb-[75%]">
                 {points.map((point, index) => {
-                  const left = Math.max(0, Math.min(100, (point.workspace_x_mm / bedWidth) * 100));
-                  const rawTop = Math.max(0, Math.min(100, (point.workspace_y_mm / bedHeight) * 100));
-                  const top = workspace?.origin === 'bottom_left' ? 100 - rawTop : rawTop;
+                  const canvasPt = workspace
+                    ? machineToCanvasPoint({ x: point.workspace_x_mm, y: point.workspace_y_mm }, workspace)
+                    : { x: point.workspace_x_mm, y: point.workspace_y_mm };
+                  const left = Math.max(0, Math.min(100, (canvasPt.x / bedWidth) * 100));
+                  const top = Math.max(0, Math.min(100, (canvasPt.y / bedHeight) * 100));
                   return (
                     <button key={index} type="button"
                       className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-hint font-semibold ${index === activePointIndex ? 'border-bb-accent bg-bb-bg text-bb-accent' : pickedPointIndexes.has(index) ? 'border-bb-success bg-bb-success text-bb-on-success' : 'border-bb-control-border bg-bb-surface text-bb-text'}`}

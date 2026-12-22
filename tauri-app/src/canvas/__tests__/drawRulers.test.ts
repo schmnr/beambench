@@ -82,6 +82,17 @@ describe('computeRulerTicks', () => {
     expect(bottomLeftTicks).toEqual(topLeftTicks);
   });
 
+  it('labels top-right X rulers from the right bed edge leftward and keeps Y top-down', () => {
+    const xTicks = computeRulerTicks(10, 100, makeVp(100), 'x', 'mm', 'top_right');
+    expect(xTicks[0]).toMatchObject({ label: '0', screenPos: 600, isMajor: true });
+    expect(xTicks[5]).toMatchObject({ label: '50', screenPos: 500, isMajor: true });
+    expect(xTicks[10]).toMatchObject({ label: '100', screenPos: 400, isMajor: true });
+
+    const topLeftYTicks = computeRulerTicks(10, 100, makeVp(100), 'y', 'mm', 'top_left');
+    const topRightYTicks = computeRulerTicks(10, 100, makeVp(100), 'y', 'mm', 'top_right');
+    expect(topRightYTicks).toEqual(topLeftYTicks);
+  });
+
   it('major ticks have labels, minor ticks do not', () => {
     const ticks = computeRulerTicks(10, 100, makeVp(100), 'x');
     const minors = ticks.filter((t) => !t.isMajor);
@@ -167,6 +178,18 @@ describe('drawOrigin', () => {
     expect((ctx.lineTo as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([412, 500]);
     expect((ctx.moveTo as ReturnType<typeof vi.fn>).mock.calls[1]).toEqual([400, 488]);
     expect((ctx.lineTo as ReturnType<typeof vi.fn>).mock.calls[1]).toEqual([400, 512]);
+  });
+
+  it('draws the origin marker at the upper-right for top-right origin workspaces', () => {
+    const ctx = createMockCtx();
+    const vp = makeVp(100);
+
+    drawOrigin(ctx, { bed_width_mm: 100, bed_height_mm: 100, origin: 'top_right' }, vp, DARK_THEME);
+
+    expect((ctx.moveTo as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([588, 300]);
+    expect((ctx.lineTo as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([612, 300]);
+    expect((ctx.moveTo as ReturnType<typeof vi.fn>).mock.calls[1]).toEqual([600, 288]);
+    expect((ctx.lineTo as ReturnType<typeof vi.fn>).mock.calls[1]).toEqual([600, 312]);
   });
 });
 

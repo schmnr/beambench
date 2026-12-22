@@ -1110,12 +1110,15 @@ fn render_trocen_preview(
     let scale = size as f64 / w.max(h).max(1) as f64;
     let edge = |dim: i64| ((size as f64 - dim as f64 * scale) / 2.0).floor();
     let (ex, ey) = (edge(w), edge(h));
-    // BottomLeft origin puts Y=0 at the front of the bed, so invert Y to show top-down from the front.
-    let flip_y = matches!(origin, WorkspaceOrigin::BottomLeft);
+    // BottomLeft puts Y=0 at the front and TopRight puts X=0 at the right;
+    // invert flipped axes so the panel preview shows top-down from the front.
+    let flip_x = origin.flips_x();
+    let flip_y = origin.flips_y();
     let to_dot = |x: i64, y: i64| {
+        let px = if flip_x { w - x } else { x };
         let py = if flip_y { h - y } else { y };
         (
-            (ex + x as f64 * scale).round().clamp(0.0, max),
+            (ex + px as f64 * scale).round().clamp(0.0, max),
             (ey + py as f64 * scale).round().clamp(0.0, max),
         )
     };
@@ -1291,19 +1294,26 @@ pub(crate) fn encode_hpgl_plt(
             "Nothing to export: no HPGL geometry provided.",
         ));
     }
-    let flip_y = matches!(profile.origin, WorkspaceOrigin::TopLeft)
+    let flip_x =
+        profile.origin.flips_x() && profile.bed_width_mm.is_finite() && profile.bed_width_mm > 0.0;
+    let flip_y = !profile.origin.flips_y()
         && profile.bed_height_mm.is_finite()
         && profile.bed_height_mm > 0.0;
     let to_hpgl = |x_um: i64, y_um: i64| -> (i64, i64) {
         let x_mm = x_um as f64 / 1000.0;
         let y_mm = y_um as f64 / 1000.0;
+        let x_hpgl = if flip_x {
+            profile.bed_width_mm - x_mm
+        } else {
+            x_mm
+        };
         let y_hpgl = if flip_y {
             profile.bed_height_mm - y_mm
         } else {
             y_mm
         };
         (
-            (x_mm * HPGL_UNITS_PER_MM).round() as i64,
+            (x_hpgl * HPGL_UNITS_PER_MM).round() as i64,
             (y_hpgl * HPGL_UNITS_PER_MM).round() as i64,
         )
     };

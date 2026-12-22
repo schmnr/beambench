@@ -63,6 +63,7 @@ function parseBoundsDetails(error: unknown): BoundsErrorDetails | null {
 
   const workspaceOrigin = details.workspace_origin === 'bottom_left'
     || details.workspace_origin === 'top_left'
+    || details.workspace_origin === 'top_right'
     ? details.workspace_origin
     : undefined;
   return {
@@ -84,9 +85,12 @@ function visualEdge(
   boundary: BoundsBoundary,
   origin: WorkspaceOrigin,
 ): 'left' | 'right' | 'top' | 'bottom' {
-  if (axis === 'x') return boundary === 'min' ? 'left' : 'right';
-  if (origin === 'top_left') return boundary === 'min' ? 'top' : 'bottom';
-  return boundary === 'min' ? 'bottom' : 'top';
+  if (axis === 'x') {
+    if (origin === 'top_right') return boundary === 'min' ? 'right' : 'left';
+    return boundary === 'min' ? 'left' : 'right';
+  }
+  if (origin === 'bottom_left') return boundary === 'min' ? 'bottom' : 'top';
+  return boundary === 'min' ? 'top' : 'bottom';
 }
 
 export function formatWorkspaceBoundsError(

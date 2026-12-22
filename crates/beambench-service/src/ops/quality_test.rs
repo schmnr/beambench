@@ -28,8 +28,9 @@ use beambench_core::{
 };
 use beambench_grbl::{GcodeConfig, generate_gcode};
 use beambench_planner::{
-    ExecutionPlan, OptimizationRuntime, PlanSegment, PlannerInput, anchor_segments_to_target,
-    build_frame_plan, build_plan_with_input, calculate_work_bounds,
+    ExecutionPlan, OptimizationRuntime, PlanSegment, PlannerInput,
+    anchor_segments_to_target_for_origin, build_frame_plan, build_plan_with_input,
+    calculate_work_bounds,
 };
 use beambench_preview::{PreviewData, distill_preview};
 use beambench_streamer::JobController;
@@ -1561,14 +1562,12 @@ fn apply_project_transforms(
         ),
     };
     if let Some(target) = target {
-        let y_flipped =
-            synthetic.workspace.origin != beambench_core::workspace::WorkspaceOrigin::TopLeft;
         let content_bounds = calculate_work_bounds(&plan.segments);
-        anchor_segments_to_target(
+        anchor_segments_to_target_for_origin(
             &mut plan.segments,
             synthetic.job_origin,
             &content_bounds,
-            y_flipped,
+            synthetic.workspace.origin,
             target,
         );
         // Translating an existing return move would shift its destination

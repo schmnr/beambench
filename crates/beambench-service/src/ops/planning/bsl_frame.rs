@@ -337,7 +337,10 @@ pub(crate) fn bed_field_point(
         bed.x - profile.bed_width_mm / 2.,
         bed.y - profile.bed_height_mm / 2.,
     );
-    if profile.origin != beambench_core::WorkspaceOrigin::TopLeft {
+    if profile.origin.flips_x() {
+        centered.x = -centered.x;
+    }
+    if profile.origin.flips_y() {
         centered.y = -centered.y;
     }
     beambench_galvo::compiler::oriented_centered_mm(centered, settings)
@@ -437,6 +440,7 @@ fn prepare_frame(
     apply_workspace_origin_transform(
         &mut plan.segments,
         workspace.origin,
+        workspace.bed_width_mm,
         workspace.bed_height_mm,
     );
     let [
@@ -814,7 +818,7 @@ mod tests {
                     start: bed,
                     end: bed,
                 }];
-                apply_workspace_origin_transform(&mut segments, origin, 170.);
+                apply_workspace_origin_transform(&mut segments, origin, 170., 170.);
                 let PlanSegment::Travel { start, .. } = segments[0] else {
                     unreachable!()
                 };

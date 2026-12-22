@@ -371,7 +371,7 @@ fn is_network_or_native_usb_controller(family: &str) -> bool {
 fn is_valid_origin(origin: &str) -> bool {
     matches!(
         origin,
-        "bottom_left" | "top_left" | "front_left" | "rear_left"
+        "bottom_left" | "top_left" | "top_right" | "front_left" | "rear_left" | "rear_right"
     )
 }
 
@@ -477,7 +477,7 @@ pub fn check_declarative_profile(profile: &DeclarativeMachineProfile) -> Result<
 
     if !is_valid_origin(&profile.origin) {
         return Err(format!(
-            "origin '{}' is not a supported WorkspaceOrigin (use 'bottom_left'/'front_left' or 'top_left'/'rear_left')",
+            "origin '{}' is not a supported WorkspaceOrigin (use 'bottom_left'/'front_left', 'top_left'/'rear_left', or 'top_right'/'rear_right')",
             profile.origin
         ));
     }
@@ -485,7 +485,7 @@ pub fn check_declarative_profile(profile: &DeclarativeMachineProfile) -> Result<
         && !is_valid_origin(preferred)
     {
         return Err(format!(
-            "preferred_default_origin '{preferred}' is not a supported WorkspaceOrigin (use 'bottom_left'/'front_left' or 'top_left'/'rear_left')"
+            "preferred_default_origin '{preferred}' is not a supported WorkspaceOrigin (use 'bottom_left'/'front_left', 'top_left'/'rear_left', or 'top_right'/'rear_right')"
         ));
     }
 
@@ -1395,5 +1395,29 @@ mod tests {
         assert_eq!(parsed.controller_family, "aliencell_wifi");
         assert_eq!(parsed.default_baud_rate, 0);
         assert_eq!(parsed.s_value_max, 0);
+    }
+
+    #[test]
+    fn declarative_profile_accepts_top_right_and_rear_right_origins() {
+        for origin in ["top_right", "rear_right"] {
+            let mut p = sample_declarative_profile();
+            p["id"] = json!(format!("omtech_ruida_{origin}"));
+            p["controller_family"] = json!("ruida");
+            p["default_baud_rate"] = json!(0);
+            p["s_value_max"] = json!(0);
+            p["origin"] = json!(origin);
+            p["preferred_default_origin"] = json!(origin);
+            let parsed = parse_declarative_profile(p.to_string().as_bytes()).unwrap();
+            assert_eq!(parsed.origin, origin);
+            assert_eq!(parsed.preferred_default_origin.as_deref(), Some(origin));
+        }
+
+        // Front-right / bottom-right remain rejected until supported.
+        for unsupported in ["bottom_right", "front_right"] {
+            let mut p = sample_declarative_profile();
+            p["origin"] = json!(unsupported);
+            let err = parse_declarative_profile(p.to_string().as_bytes()).unwrap_err();
+            assert!(err.contains("top_right"), "{err}");
+        }
     }
 }

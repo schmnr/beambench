@@ -53,7 +53,7 @@ entry to be rejected.
 | `max_power_percent` | `number` | Yes | Maximum allowed power percentage (finite, `> 0.0`, `<= 100.0`). Values above `100.0` are always rejected. |
 | `s_value_max` | `integer` | Yes | Controller power scale maximum (`<= 1000000`). Must be `>= 1` for G-code controllers; may be `0` for network/direct-USB controllers (`ruida`, `jcz`, `bsl`, `xtool_v2`, `lihuiyu`, `aliencell_wifi`). |
 | `homing_enabled` | `boolean` | No | Default `false`. Set `true` only when limit switches and homing are factory-fitted on the stock model. |
-| `origin` | `string` | Yes | Workspace coordinate origin matching Beam Bench's `WorkspaceOrigin`: `"bottom_left"` (front-left) or `"top_left"` (rear-left). The aliases `"front_left"` and `"rear_left"` are also accepted. |
+| `origin` | `string` | Yes | Workspace coordinate origin matching Beam Bench's `WorkspaceOrigin`: `"bottom_left"` (front-left), `"top_left"` (rear-left), or `"top_right"` (rear-right). The aliases `"front_left"`, `"rear_left"`, and `"rear_right"` are also accepted. |
 | `preferred_default_origin` | `string \| null` | No | Optional default origin recommended for the machine; same valid values as `origin`. |
 | `use_constant_power` | `boolean` | No | Default `false`. Set `true` if the controller requires constant power (`M3`) instead of dynamic power (`M4`). |
 | `emit_s_every_g1` | `boolean` | No | Default `false`. Set `true` for controllers (such as Smoothieware) that expect an `S` word on every cutting move. |

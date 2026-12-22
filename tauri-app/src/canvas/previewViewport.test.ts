@@ -47,4 +47,21 @@ describe('previewViewportForWorkspace', () => {
     expect(worldToScreen({ x: 25, y: 260 }, previewVp))
       .toEqual(worldToScreen({ x: 25, y: 40 }, vp));
   });
+
+  it('converts top-right workspaces to an X-left machine viewport and preserves screen positions', () => {
+    const workspace: Workspace = {
+      bed_width_mm: 900,
+      bed_height_mm: 600,
+      origin: 'top_right',
+    };
+    const previewVp = previewViewportForWorkspace(vp, workspace);
+
+    expect(previewVp).toEqual({
+      ...vp,
+      offset: { x: 875, y: 40 },
+      xAxis: 'left',
+    });
+    expect(worldToScreen({ x: 800, y: 50 }, previewVp))
+      .toEqual(worldToScreen({ x: 100, y: 50 }, vp));
+  });
 });

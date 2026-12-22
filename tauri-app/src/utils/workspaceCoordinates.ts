@@ -18,10 +18,9 @@ export function reportedPosition(
 }
 
 export function canvasToMachinePoint(point: Point2D, workspace: Workspace): Point2D {
-  if (workspace.origin !== 'bottom_left') return point;
   return {
-    x: point.x,
-    y: workspace.bed_height_mm - point.y,
+    x: workspace.origin === 'top_right' ? workspace.bed_width_mm - point.x : point.x,
+    y: workspace.origin === 'bottom_left' ? workspace.bed_height_mm - point.y : point.y,
   };
 }
 

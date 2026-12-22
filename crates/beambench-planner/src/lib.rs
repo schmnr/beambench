@@ -19,6 +19,7 @@ pub mod validate;
 pub mod wobble;
 
 pub use beambench_core::layer::OperationType;
+pub use beambench_core::workspace::WorkspaceOrigin;
 pub use builder::{
     build_frame_plan, build_hull_frame_plan, build_plan, build_plan_with_input,
     build_plan_with_input_and_cache, calculate_job_origin_bounds, calculate_plan_bounds,
@@ -28,8 +29,9 @@ pub use cylinder::{CylinderError, CylinderWarp};
 pub use depth::DepthMapOutput;
 pub use error::{BoundsAxis, BoundsBoundary, BoundsViolation, PlannerError};
 pub use extensions::{
-    air_assist_commands, anchor_segments_to_target, apply_tabs, apply_workspace_origin_transform,
-    flip_bounds_y, job_anchor_point, translate_segments, z_offset_command,
+    air_assist_commands, anchor_segments_to_target, anchor_segments_to_target_for_origin,
+    apply_tabs, apply_workspace_origin_transform, flip_bounds_y, job_anchor_point,
+    job_anchor_point_for_origin, transform_bounds_for_origin, translate_segments, z_offset_command,
 };
 pub use galvo::{
     GalvoMarkParams, GalvoPassMarker, GalvoPlanError, GalvoProgram, GalvoStroke, GalvoStrokeKind,

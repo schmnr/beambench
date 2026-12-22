@@ -341,6 +341,7 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
   const originOptions = [
     { value: 'bottom_left', label: t('dialog.machine_profile.origin_bottom_left') },
     { value: 'top_left', label: t('dialog.machine_profile.origin_top_left') },
+    { value: 'top_right', label: t('dialog.machine_profile.origin_top_right') },
   ];
   const airCommandOptions = [
     { value: 'M7', label: 'M7' },

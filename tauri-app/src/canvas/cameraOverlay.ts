@@ -505,7 +505,7 @@ export function translateCameraOverlayTransform(
   screenDy: number,
   vp: ViewportParams,
 ): SimilarityTransform {
-  const worldDx = screenDx / pxPerMm(vp.zoom);
+  const worldDx = (vp.xAxis === 'left' ? -screenDx : screenDx) / pxPerMm(vp.zoom);
   const worldDy = (vp.yAxis === 'up' ? -screenDy : screenDy) / pxPerMm(vp.zoom);
   return {
     ...transform,

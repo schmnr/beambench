@@ -729,7 +729,7 @@ export interface MachineProfile {
   connection_preference?: MachineConnectionPreference | null;
   /** Set once a galvo board has been connected with this profile. */
   galvo?: GalvoProfileSettings | null;
-  origin: 'top_left' | 'bottom_left';
+  origin: 'top_left' | 'top_right' | 'bottom_left';
   laser_offset_x: number;
   laser_offset_y: number;
   enable_laser_offset: boolean;
@@ -754,7 +754,7 @@ export interface MachineProfile {
   job_header_gcode?: string;
   job_footer_gcode?: string;
   transfer_mode?: 'buffered' | 'synchronous';
-  preferred_default_origin?: 'top_left' | 'bottom_left' | null;
+  preferred_default_origin?: 'top_left' | 'top_right' | 'bottom_left' | null;
   scanning_offsets: ScanningOffsetEntry[];
   enable_scanning_offset: boolean;
   dot_width_mm: number;
@@ -814,7 +814,7 @@ export interface MachineProfilePreset {
   max_power_percent: number;
   s_value_max: number;
   homing_enabled: boolean;
-  origin: 'top_left' | 'bottom_left';
+  origin: 'top_left' | 'top_right' | 'bottom_left';
   use_constant_power: boolean;
   emit_s_every_g1: boolean;
   use_g0_for_overscan: boolean;
@@ -824,7 +824,7 @@ export interface MachineProfilePreset {
   job_header_gcode: string;
   job_footer_gcode: string;
   transfer_mode: 'buffered' | 'synchronous';
-  preferred_default_origin: 'top_left' | 'bottom_left' | null;
+  preferred_default_origin: 'top_left' | 'top_right' | 'bottom_left' | null;
   source_capabilities?: {
     source_kind: string;
     frequency_min_khz?: number | null;

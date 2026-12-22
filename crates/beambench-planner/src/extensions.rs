@@ -546,6 +546,10 @@ pub fn translate_segments(segments: &mut [PlanSegment], dx: f64, dy: f64) {
     }
 }
 
+fn flip_point_x(point: &mut Point2D, bed_width_mm: f64) {
+    point.x = bed_width_mm - point.x;
+}
+
 fn flip_point_y(point: &mut Point2D, bed_height_mm: f64) {
     point.y = bed_height_mm - point.y;
 }
@@ -555,22 +559,43 @@ fn flip_point_y(point: &mut Point2D, bed_height_mm: f64) {
 pub fn apply_workspace_origin_transform(
     segments: &mut [PlanSegment],
     origin: WorkspaceOrigin,
+    bed_width_mm: f64,
     bed_height_mm: f64,
 ) {
-    if origin == WorkspaceOrigin::TopLeft {
+    let flip_x = origin.flips_x();
+    let flip_y = origin.flips_y();
+    if !flip_x && !flip_y {
         return;
     }
 
     for segment in segments.iter_mut() {
         match segment {
             PlanSegment::Travel { start, end } => {
-                flip_point_y(start, bed_height_mm);
-                flip_point_y(end, bed_height_mm);
+                if flip_x {
+                    flip_point_x(start, bed_width_mm);
+                    flip_point_x(end, bed_width_mm);
+                }
+                if flip_y {
+                    flip_point_y(start, bed_height_mm);
+                    flip_point_y(end, bed_height_mm);
+                }
             }
-            PlanSegment::GalvoPath { path, .. } => path.reflect(bed_height_mm),
+            PlanSegment::GalvoPath { path, .. } => {
+                if flip_x {
+                    path.reflect_x(bed_width_mm);
+                }
+                if flip_y {
+                    path.reflect(bed_height_mm);
+                }
+            }
             PlanSegment::Vector { polyline, .. } => {
                 for point in polyline.iter_mut() {
-                    flip_point_y(point, bed_height_mm);
+                    if flip_x {
+                        flip_point_x(point, bed_width_mm);
+                    }
+                    if flip_y {
+                        flip_point_y(point, bed_height_mm);
+                    }
                 }
             }
             PlanSegment::Raster {
@@ -584,39 +609,76 @@ pub fn apply_workspace_origin_transform(
                 if scan_angle_deg.abs() <= f64::EPSILON {
                     match scan_axis {
                         crate::plan::ScanAxis::Horizontal => {
-                            for scanline in scanlines.iter_mut() {
-                                scanline.y_mm = bed_height_mm - scanline.y_mm;
+                            if flip_x {
+                                for scanline in scanlines.iter_mut() {
+                                    scanline.runs.reflect(bed_width_mm);
+                                }
                             }
-                            // Source images are generated top row first. After
-                            // a bottom-left workspace flip, execute the lowest
-                            // physical row first so the raster begins at the
-                            // machine's near/bottom side without mirroring the
-                            // image itself.
-                            scanlines.reverse();
+                            if flip_y {
+                                for scanline in scanlines.iter_mut() {
+                                    scanline.y_mm = bed_height_mm - scanline.y_mm;
+                                }
+                                // Source images are generated top row first. After
+                                // a bottom-left workspace flip, execute the lowest
+                                // physical row first so the raster begins at the
+                                // machine's near/bottom side without mirroring the
+                                // image itself.
+                                scanlines.reverse();
+                            }
                         }
                         crate::plan::ScanAxis::Vertical => {
-                            for scanline in scanlines.iter_mut() {
-                                scanline.runs.reflect(bed_height_mm);
+                            if flip_x {
+                                for scanline in scanlines.iter_mut() {
+                                    scanline.y_mm = bed_width_mm - scanline.y_mm;
+                                }
+                                // Vertical scanlines step along X. After a top-right
+                                // workspace flip, reverse scanline order so execution
+                                // starts closest to the right-side machine X=0.
+                                scanlines.reverse();
+                            }
+                            if flip_y {
+                                for scanline in scanlines.iter_mut() {
+                                    scanline.runs.reflect(bed_height_mm);
+                                }
                             }
                         }
                     }
                 } else {
-                    scan_origin.y = bed_height_mm - scan_origin.y;
-                    *scan_angle_deg = -*scan_angle_deg;
-                    for scanline in scanlines.iter_mut() {
-                        scanline.y_mm = -scanline.y_mm;
+                    if flip_x {
+                        scan_origin.x = bed_width_mm - scan_origin.x;
+                        *scan_angle_deg = 180.0 - *scan_angle_deg;
+                        for scanline in scanlines.iter_mut() {
+                            scanline.y_mm = -scanline.y_mm;
+                        }
+                    }
+                    if flip_y {
+                        scan_origin.y = bed_height_mm - scan_origin.y;
+                        *scan_angle_deg = -*scan_angle_deg;
+                        for scanline in scanlines.iter_mut() {
+                            scanline.y_mm = -scanline.y_mm;
+                        }
                     }
                 }
 
                 for outline in outlines.iter_mut() {
                     for point in outline.points.iter_mut() {
-                        flip_point_y(point, bed_height_mm);
+                        if flip_x {
+                            flip_point_x(point, bed_width_mm);
+                        }
+                        if flip_y {
+                            flip_point_y(point, bed_height_mm);
+                        }
                     }
                 }
             }
             PlanSegment::Frame { path, .. } => {
                 for point in path.iter_mut() {
-                    flip_point_y(point, bed_height_mm);
+                    if flip_x {
+                        flip_point_x(point, bed_width_mm);
+                    }
+                    if flip_y {
+                        flip_point_y(point, bed_height_mm);
+                    }
                 }
             }
             PlanSegment::OffsetFill { .. } => {}
@@ -628,23 +690,31 @@ pub fn apply_workspace_origin_transform(
 ///
 /// Anchor names describe the design as the user sees it on the canvas
 /// ("Top Left" is the design's top-left corner on screen). When the
-/// workspace transform flipped Y (machine origin at the front-left,
-/// `WorkspaceOrigin::BottomLeft`), the canvas "top" is the machine-space
-/// max-Y side, so `y_flipped` selects which end of the bounds each
-/// vertical anchor refers to.
-pub fn job_anchor_point(origin: AnchorPoint, bounds: &Bounds, y_flipped: bool) -> (f64, f64) {
-    let fx = match origin {
+/// workspace transform flipped Y (`WorkspaceOrigin::BottomLeft`), the canvas
+/// "top" is the machine-space max-Y side; when it flipped X
+/// (`WorkspaceOrigin::TopRight`), the canvas "left" is the machine-space max-X
+/// side.
+pub fn job_anchor_point_for_origin(
+    anchor: AnchorPoint,
+    bounds: &Bounds,
+    workspace_origin: WorkspaceOrigin,
+) -> (f64, f64) {
+    let fx = match anchor {
         AnchorPoint::TopLeft | AnchorPoint::CenterLeft | AnchorPoint::BottomLeft => 0.0,
         AnchorPoint::TopCenter | AnchorPoint::Center | AnchorPoint::BottomCenter => 0.5,
         AnchorPoint::TopRight | AnchorPoint::CenterRight | AnchorPoint::BottomRight => 1.0,
     };
-    let fy = match origin {
+    let fy = match anchor {
         AnchorPoint::TopLeft | AnchorPoint::TopCenter | AnchorPoint::TopRight => 0.0,
         AnchorPoint::CenterLeft | AnchorPoint::Center | AnchorPoint::CenterRight => 0.5,
         AnchorPoint::BottomLeft | AnchorPoint::BottomCenter | AnchorPoint::BottomRight => 1.0,
     };
-    let x = bounds.min.x + fx * bounds.width();
-    let y = if y_flipped {
+    let x = if workspace_origin.flips_x() {
+        bounds.max.x - fx * bounds.width()
+    } else {
+        bounds.min.x + fx * bounds.width()
+    };
+    let y = if workspace_origin.flips_y() {
         bounds.max.y - fy * bounds.height()
     } else {
         bounds.min.y + fy * bounds.height()
@@ -652,13 +722,32 @@ pub fn job_anchor_point(origin: AnchorPoint, bounds: &Bounds, y_flipped: bool) -
     (x, y)
 }
 
+/// Machine-space position of the job-origin anchor on `bounds` (legacy Y-flip helper).
+pub fn job_anchor_point(origin: AnchorPoint, bounds: &Bounds, y_flipped: bool) -> (f64, f64) {
+    let workspace_origin = if y_flipped {
+        WorkspaceOrigin::BottomLeft
+    } else {
+        WorkspaceOrigin::TopLeft
+    };
+    job_anchor_point_for_origin(origin, bounds, workspace_origin)
+}
+
 /// Anchor non-absolute jobs: translate `segments` (already in machine space)
 /// so the `job_origin` anchor of `content_bounds` lands exactly on `target`
 /// (the live head position for Current Position, the stored origin for User
-/// Origin). This is the single shared implementation for jobs, framing, and
-/// quality tests; the previous code shifted by fractions of the content size
-/// without ever subtracting its position, so anything not parked at the
-/// canvas origin ran at an absolute-plus-offset garbage location.
+/// Origin).
+pub fn anchor_segments_to_target_for_origin(
+    segments: &mut [PlanSegment],
+    job_origin: AnchorPoint,
+    content_bounds: &Bounds,
+    workspace_origin: WorkspaceOrigin,
+    target: (f64, f64),
+) {
+    let anchor = job_anchor_point_for_origin(job_origin, content_bounds, workspace_origin);
+    translate_segments(segments, target.0 - anchor.0, target.1 - anchor.1);
+}
+
+/// Anchor non-absolute jobs (legacy Y-flip helper).
 pub fn anchor_segments_to_target(
     segments: &mut [PlanSegment],
     job_origin: AnchorPoint,
@@ -666,17 +755,45 @@ pub fn anchor_segments_to_target(
     y_flipped: bool,
     target: (f64, f64),
 ) {
-    let anchor = job_anchor_point(job_origin, content_bounds, y_flipped);
-    translate_segments(segments, target.0 - anchor.0, target.1 - anchor.1);
+    let workspace_origin = if y_flipped {
+        WorkspaceOrigin::BottomLeft
+    } else {
+        WorkspaceOrigin::TopLeft
+    };
+    anchor_segments_to_target_for_origin(
+        segments,
+        job_origin,
+        content_bounds,
+        workspace_origin,
+        target,
+    );
+}
+
+/// Mirror canvas-space bounds through the configured workspace origin transform
+/// so they describe the same region in machine space.
+pub fn transform_bounds_for_origin(
+    bounds: &Bounds,
+    origin: WorkspaceOrigin,
+    bed_width_mm: f64,
+    bed_height_mm: f64,
+) -> Bounds {
+    let (min_x, max_x) = if origin.flips_x() {
+        (bed_width_mm - bounds.max.x, bed_width_mm - bounds.min.x)
+    } else {
+        (bounds.min.x, bounds.max.x)
+    };
+    let (min_y, max_y) = if origin.flips_y() {
+        (bed_height_mm - bounds.max.y, bed_height_mm - bounds.min.y)
+    } else {
+        (bounds.min.y, bounds.max.y)
+    };
+    Bounds::new(Point2D::new(min_x, min_y), Point2D::new(max_x, max_y))
 }
 
 /// Mirror canvas-space bounds through the workspace Y flip so they describe
 /// the same region in machine space.
 pub fn flip_bounds_y(bounds: &Bounds, bed_height_mm: f64) -> Bounds {
-    Bounds::new(
-        Point2D::new(bounds.min.x, bed_height_mm - bounds.max.y),
-        Point2D::new(bounds.max.x, bed_height_mm - bounds.min.y),
-    )
+    transform_bounds_for_origin(bounds, WorkspaceOrigin::BottomLeft, 0.0, bed_height_mm)
 }
 
 /// Generate air assist G-code commands.
@@ -1345,5 +1462,276 @@ mod tests {
                 _ => {}
             }
         }
+    }
+
+    #[test]
+    fn top_right_workspace_origin_transforms_vector_frame_and_rasters_without_mirroring() {
+        use crate::plan::{
+            DirectionMode, PlanWait, PowerMode, ScanAxis, ScanDirection, ScanRun, Scanline,
+        };
+
+        let bed_w = 900.0;
+        let bed_h = 600.0;
+
+        // 1. Vector, Travel, Frame, Horizontal Grayscale Raster, Vertical Raster, and 45-deg Angled Raster.
+        let mut segments = vec![
+            PlanSegment::Travel {
+                start: Point2D::new(0.0, 0.0),
+                end: Point2D::new(100.0, 50.0),
+            },
+            PlanSegment::Vector {
+                layer_id: "l1".into(),
+                source_object_id: None,
+                source_subpath_index: None,
+                cut_entry_id: "e1".into(),
+                polyline: vec![
+                    Point2D::new(100.0, 50.0),
+                    Point2D::new(150.0, 50.0),
+                    Point2D::new(150.0, 80.0),
+                ],
+                closed: false,
+                power_percent: 50.0,
+                speed_mm_min: 1200.0,
+                perforation_enabled: false,
+                perforation_on_ms: 0.0,
+                perforation_off_ms: 0.0,
+                wait: PlanWait::default(),
+            },
+            PlanSegment::Frame {
+                path: vec![
+                    Point2D::new(100.0, 50.0),
+                    Point2D::new(150.0, 50.0),
+                    Point2D::new(150.0, 80.0),
+                    Point2D::new(100.0, 80.0),
+                    Point2D::new(100.0, 50.0),
+                ],
+                power_percent: 0.0,
+                speed_mm_min: 3000.0,
+            },
+            PlanSegment::Raster {
+                layer_id: "l2".into(),
+                cut_entry_id: "e2".into(),
+                scanlines: vec![Scanline {
+                    y_mm: 100.0,
+                    runs: vec![ScanRun {
+                        start_x_mm: 100.0,
+                        end_x_mm: 103.0,
+                        power_values: vec![30, 120, 240],
+                    }]
+                    .into(),
+                    direction: ScanDirection::LeftToRight,
+                }],
+                line_interval_mm: 0.1,
+                direction_mode: DirectionMode::Bidirectional,
+                speed_mm_min: 6000.0,
+                power_mode: PowerMode::Grayscale,
+                scan_angle_deg: 0.0,
+                scan_origin: Point2D::new(0.0, 0.0),
+                scan_axis: ScanAxis::Horizontal,
+                power_max_percent: 80.0,
+                power_min_percent: 0.0,
+                overscan_mm: 0.0,
+                dot_width_correction_mm: 0.0,
+                ramp_length_mm: 0.0,
+                x_pixel_mm: 0.0,
+                depth_pass: None,
+                outlines: Vec::new(),
+                wait: PlanWait::default(),
+            },
+            PlanSegment::Raster {
+                layer_id: "l3".into(),
+                cut_entry_id: "e3".into(),
+                scanlines: vec![
+                    Scanline {
+                        y_mm: 100.0,
+                        runs: vec![ScanRun {
+                            start_x_mm: 20.0,
+                            end_x_mm: 60.0,
+                            power_values: vec![],
+                        }]
+                        .into(),
+                        direction: ScanDirection::LeftToRight,
+                    },
+                    Scanline {
+                        y_mm: 110.0,
+                        runs: vec![ScanRun {
+                            start_x_mm: 20.0,
+                            end_x_mm: 60.0,
+                            power_values: vec![],
+                        }]
+                        .into(),
+                        direction: ScanDirection::RightToLeft,
+                    },
+                ],
+                line_interval_mm: 0.1,
+                direction_mode: DirectionMode::Bidirectional,
+                speed_mm_min: 6000.0,
+                power_mode: PowerMode::Binary,
+                scan_angle_deg: 0.0,
+                scan_origin: Point2D::new(0.0, 0.0),
+                scan_axis: ScanAxis::Vertical,
+                power_max_percent: 80.0,
+                power_min_percent: 0.0,
+                overscan_mm: 0.0,
+                dot_width_correction_mm: 0.0,
+                ramp_length_mm: 0.0,
+                x_pixel_mm: 0.0,
+                depth_pass: None,
+                outlines: Vec::new(),
+                wait: PlanWait::default(),
+            },
+            PlanSegment::Raster {
+                layer_id: "l4".into(),
+                cut_entry_id: "e4".into(),
+                scanlines: vec![Scanline {
+                    y_mm: 10.0,
+                    runs: vec![ScanRun {
+                        start_x_mm: 5.0,
+                        end_x_mm: 25.0,
+                        power_values: vec![50, 200],
+                    }]
+                    .into(),
+                    direction: ScanDirection::LeftToRight,
+                }],
+                line_interval_mm: 0.1,
+                direction_mode: DirectionMode::Bidirectional,
+                speed_mm_min: 6000.0,
+                power_mode: PowerMode::Grayscale,
+                scan_angle_deg: 35.0,
+                scan_origin: Point2D::new(200.0, 150.0),
+                scan_axis: ScanAxis::Horizontal,
+                power_max_percent: 80.0,
+                power_min_percent: 0.0,
+                overscan_mm: 0.0,
+                dot_width_correction_mm: 0.0,
+                ramp_length_mm: 0.0,
+                x_pixel_mm: 0.0,
+                depth_pass: None,
+                outlines: Vec::new(),
+                wait: PlanWait::default(),
+            },
+        ];
+
+        // Compute pre-transform world endpoints for the angled raster to prove exact preservation.
+        let orig_angle_rad = 35.0_f64.to_radians();
+        let orig_pt = |u: f64, v: f64| {
+            Point2D::new(
+                200.0 + u * orig_angle_rad.cos() - v * orig_angle_rad.sin(),
+                150.0 + u * orig_angle_rad.sin() + v * orig_angle_rad.cos(),
+            )
+        };
+        let p_start_canvas = orig_pt(5.0, 10.0);
+        let p_end_canvas = orig_pt(25.0, 10.0);
+
+        apply_workspace_origin_transform(&mut segments, WorkspaceOrigin::TopRight, bed_w, bed_h);
+
+        // Travel
+        if let PlanSegment::Travel { start, end } = &segments[0] {
+            assert_eq!((start.x, start.y), (900.0, 0.0));
+            assert_eq!((end.x, end.y), (800.0, 50.0));
+        } else {
+            panic!("expected Travel");
+        }
+
+        // Vector: X flipped (900 - x), Y unchanged.
+        if let PlanSegment::Vector { polyline, .. } = &segments[1] {
+            assert_eq!(polyline[0], Point2D::new(800.0, 50.0));
+            assert_eq!(polyline[1], Point2D::new(750.0, 50.0));
+            assert_eq!(polyline[2], Point2D::new(750.0, 80.0));
+        } else {
+            panic!("expected Vector");
+        }
+
+        // Frame
+        if let PlanSegment::Frame { path, .. } = &segments[2] {
+            assert_eq!(path[0], Point2D::new(800.0, 50.0));
+            assert_eq!(path[1], Point2D::new(750.0, 50.0));
+            assert_eq!(path[2], Point2D::new(750.0, 80.0));
+            assert_eq!(path[3], Point2D::new(800.0, 80.0));
+        } else {
+            panic!("expected Frame");
+        }
+
+        // Horizontal grayscale raster: Y unchanged (100), X reflected to [797, 800], powers reversed.
+        if let PlanSegment::Raster { scanlines, .. } = &segments[3] {
+            assert_eq!(scanlines[0].y_mm, 100.0);
+            let run = scanlines[0].runs.get(0).unwrap();
+            assert!((run.start_x_mm - 797.0).abs() < 1e-9);
+            assert!((run.end_x_mm - 800.0).abs() < 1e-9);
+            assert_eq!(run.power_values, vec![240, 120, 30]);
+        } else {
+            panic!("expected Horizontal Raster");
+        }
+
+        // Vertical raster: X scanlines reflected and reversed (790 then 800), Y runs unchanged [20, 60].
+        if let PlanSegment::Raster { scanlines, .. } = &segments[4] {
+            assert_eq!(scanlines[0].y_mm, 790.0);
+            assert_eq!(scanlines[1].y_mm, 800.0);
+            let r0 = scanlines[0].runs.get(0).unwrap();
+            assert_eq!((r0.start_x_mm, r0.end_x_mm), (20.0, 60.0));
+        } else {
+            panic!("expected Vertical Raster");
+        }
+
+        // Angled raster: rotated world points land at exact (bed_w - canvas.x, canvas.y)
+        // with pixel order untouched because local u still runs start -> end.
+        if let PlanSegment::Raster {
+            scanlines,
+            scan_angle_deg,
+            scan_origin,
+            ..
+        } = &segments[5]
+        {
+            let rad = scan_angle_deg.to_radians();
+            let run = scanlines[0].runs.get(0).unwrap();
+            assert_eq!(run.power_values, vec![50, 200]);
+            let v = scanlines[0].y_mm;
+            let mapped = |u: f64| {
+                Point2D::new(
+                    scan_origin.x + u * rad.cos() - v * rad.sin(),
+                    scan_origin.y + u * rad.sin() + v * rad.cos(),
+                )
+            };
+            let m_start = mapped(run.start_x_mm);
+            let m_end = mapped(run.end_x_mm);
+            assert!((m_start.x - (bed_w - p_start_canvas.x)).abs() < 1e-9);
+            assert!((m_start.y - p_start_canvas.y).abs() < 1e-9);
+            assert!((m_end.x - (bed_w - p_end_canvas.x)).abs() < 1e-9);
+            assert!((m_end.y - p_end_canvas.y).abs() < 1e-9);
+        } else {
+            panic!("expected Angled Raster");
+        }
+    }
+
+    #[test]
+    fn top_right_job_anchor_and_bounds_transform_flip_horizontal_anchors_only() {
+        let canvas = Bounds::new(Point2D::new(100.0, 50.0), Point2D::new(140.0, 70.0));
+        let machine = transform_bounds_for_origin(&canvas, WorkspaceOrigin::TopRight, 900.0, 600.0);
+        assert_eq!((machine.min.x, machine.min.y), (760.0, 50.0));
+        assert_eq!((machine.max.x, machine.max.y), (800.0, 70.0));
+
+        // Design TopLeft (canvas 100,50) is machine (800, 50) = (max.x, min.y).
+        assert_eq!(
+            job_anchor_point_for_origin(AnchorPoint::TopLeft, &machine, WorkspaceOrigin::TopRight),
+            (800.0, 50.0)
+        );
+        // Design TopRight (canvas 140,50) is machine (760, 50) = (min.x, min.y).
+        assert_eq!(
+            job_anchor_point_for_origin(AnchorPoint::TopRight, &machine, WorkspaceOrigin::TopRight),
+            (760.0, 50.0)
+        );
+        // Design BottomLeft (canvas 100,70) is machine (800, 70) = (max.x, max.y).
+        assert_eq!(
+            job_anchor_point_for_origin(
+                AnchorPoint::BottomLeft,
+                &machine,
+                WorkspaceOrigin::TopRight
+            ),
+            (800.0, 70.0)
+        );
+        assert_eq!(
+            job_anchor_point_for_origin(AnchorPoint::Center, &machine, WorkspaceOrigin::TopRight),
+            (780.0, 60.0)
+        );
     }
 }

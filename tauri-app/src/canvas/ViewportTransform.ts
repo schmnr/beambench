@@ -10,6 +10,8 @@ export interface ViewportParams {
   canvasWidth: number;
   /** Canvas element height in CSS pixels */
   canvasHeight: number;
+  /** World X-axis direction in screen space. Defaults to canvas-style X-right. */
+  xAxis?: 'right' | 'left';
   /** World Y-axis direction in screen space. Defaults to canvas-style Y-down. */
   yAxis?: 'down' | 'up';
 }
@@ -22,25 +24,25 @@ export function pxPerMm(zoom: number): number {
 /** Convert a world-space point (mm) to screen-space pixels */
 export function worldToScreen(pt: Point2D, vp: ViewportParams): Point2D {
   const scale = pxPerMm(vp.zoom);
+  const x = vp.xAxis === 'left'
+    ? (vp.offset.x - pt.x) * scale + vp.canvasWidth / 2
+    : (pt.x - vp.offset.x) * scale + vp.canvasWidth / 2;
   const y = vp.yAxis === 'up'
     ? (vp.offset.y - pt.y) * scale + vp.canvasHeight / 2
     : (pt.y - vp.offset.y) * scale + vp.canvasHeight / 2;
-  return {
-    x: (pt.x - vp.offset.x) * scale + vp.canvasWidth / 2,
-    y,
-  };
+  return { x, y };
 }
 
 /** Convert a screen-space pixel position to world-space (mm) */
 export function screenToWorld(pt: Point2D, vp: ViewportParams): Point2D {
   const scale = pxPerMm(vp.zoom);
+  const x = vp.xAxis === 'left'
+    ? vp.offset.x - (pt.x - vp.canvasWidth / 2) / scale
+    : (pt.x - vp.canvasWidth / 2) / scale + vp.offset.x;
   const y = vp.yAxis === 'up'
     ? vp.offset.y - (pt.y - vp.canvasHeight / 2) / scale
     : (pt.y - vp.canvasHeight / 2) / scale + vp.offset.y;
-  return {
-    x: (pt.x - vp.canvasWidth / 2) / scale + vp.offset.x,
-    y,
-  };
+  return { x, y };
 }
 
 /** Convert a world-space distance (mm) to screen pixels */

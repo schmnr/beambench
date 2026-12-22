@@ -239,7 +239,9 @@ export function drawOrigin(
 ): void {
   const originWorld = workspace.origin === 'bottom_left'
     ? { x: 0, y: workspace.bed_height_mm }
-    : { x: 0, y: 0 };
+    : workspace.origin === 'top_right'
+      ? { x: workspace.bed_width_mm, y: 0 }
+      : { x: 0, y: 0 };
   const origin = worldToScreen(originWorld, vp);
   const half = ORIGIN_SIZE;
 
@@ -276,10 +278,15 @@ export function computeRulerTicks(
     first: centered ? Math.ceil(-axisStart / spacing) : 0,
     last: Math.floor((axisLengthMm - axisStart) / spacing),
   });
-  const worldFor = (axisMm: number) =>
-    axis === 'y' && workspaceOrigin === 'bottom_left'
-      ? axisLengthMm - axisStart - axisMm
-      : axisStart + axisMm;
+  const worldFor = (axisMm: number) => {
+    if (axis === 'y' && workspaceOrigin === 'bottom_left') {
+      return axisLengthMm - axisStart - axisMm;
+    }
+    if (axis === 'x' && workspaceOrigin === 'top_right') {
+      return axisLengthMm - axisStart - axisMm;
+    }
+    return axisStart + axisMm;
+  };
 
   // The same lines drawGrid draws.
   const visible = visibleGrid(gridSpacingMm, vp.zoom, displayUnit);

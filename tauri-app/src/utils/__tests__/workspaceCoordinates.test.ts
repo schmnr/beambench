@@ -14,6 +14,12 @@ const bottomLeftWorkspace: Workspace = {
   origin: 'bottom_left',
 };
 
+const topRightWorkspace: Workspace = {
+  bed_width_mm: 900,
+  bed_height_mm: 600,
+  origin: 'top_right',
+};
+
 describe('workspace coordinate conversion', () => {
   it('keeps top-left workspace coordinates unchanged', () => {
     expect(canvasToMachinePoint({ x: 25, y: 40 }, topLeftWorkspace)).toEqual({ x: 25, y: 40 });
@@ -23,6 +29,13 @@ describe('workspace coordinate conversion', () => {
   it('flips Y across the bed height for bottom-left workspaces', () => {
     expect(canvasToMachinePoint({ x: 25, y: 40 }, bottomLeftWorkspace)).toEqual({ x: 25, y: 260 });
     expect(machineToCanvasPoint({ x: 25, y: 260 }, bottomLeftWorkspace)).toEqual({ x: 25, y: 40 });
+  });
+
+  it('flips X across the bed width for top-right workspaces', () => {
+    expect(canvasToMachinePoint({ x: 100, y: 50 }, topRightWorkspace)).toEqual({ x: 800, y: 50 });
+    expect(machineToCanvasPoint({ x: 800, y: 50 }, topRightWorkspace)).toEqual({ x: 100, y: 50 });
+    expect(canvasToDisplayPoint({ x: 900, y: 0 }, topRightWorkspace)).toEqual({ x: 0, y: 0 });
+    expect(displayToCanvasPoint({ x: 800, y: 50 }, topRightWorkspace)).toEqual({ x: 100, y: 50 });
   });
 
   it('counts displayed positions from the middle of the bed when centered', () => {

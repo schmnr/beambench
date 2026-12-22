@@ -61,6 +61,8 @@ pub fn wobble_point_count(length_mm: f64, wobble: &GalvoWobble) -> usize {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MotionPath {
     geometry: Arc<Geometry>,
+    #[serde(default)]
+    flip_x: Option<f64>,
     flip_y: Option<f64>,
     offset: Point2D,
 }
@@ -124,7 +126,7 @@ impl MotionPath {
         self.geometry.per_loop
     }
     pub fn reflected(&self) -> bool {
-        self.flip_y.is_some()
+        self.flip_x.is_some() || self.flip_y.is_some()
     }
     pub fn ends(&self) -> [Point2D; 4] {
         self.geometry.ends.map(|p| self.place(p))
@@ -133,14 +135,15 @@ impl MotionPath {
         let a = self.place(self.geometry.bounds.min);
         let b = self.place(self.geometry.bounds.max);
         Bounds::new(
-            Point2D::new(a.x, a.y.min(b.y)),
-            Point2D::new(b.x, a.y.max(b.y)),
+            Point2D::new(a.x.min(b.x), a.y.min(b.y)),
+            Point2D::new(a.x.max(b.x), a.y.max(b.y)),
         )
     }
     /// Valid while the owning plan lives. Includes placement for field checks.
-    pub fn identity(&self) -> (usize, Option<u64>, u64, u64) {
+    pub fn identity(&self) -> (usize, Option<u64>, Option<u64>, u64, u64) {
         (
             Arc::as_ptr(&self.geometry) as usize,
+            self.flip_x.map(f64::to_bits),
             self.flip_y.map(f64::to_bits),
             self.offset.x.to_bits(),
             self.offset.y.to_bits(),
@@ -148,13 +151,21 @@ impl MotionPath {
     }
     fn place(&self, p: Point2D) -> Point2D {
         Point2D::new(
-            p.x + self.offset.x,
+            self.flip_x.map_or(p.x, |w| w - p.x) + self.offset.x,
             self.flip_y.map_or(p.y, |h| h - p.y) + self.offset.y,
         )
     }
     pub fn translate(&mut self, dx: f64, dy: f64) {
         self.offset.x += dx;
         self.offset.y += dy;
+    }
+    pub(crate) fn reflect_x(&mut self, width: f64) {
+        if let Some(previous) = self.flip_x.take() {
+            self.offset.x = width - previous - self.offset.x;
+        } else {
+            self.flip_x = Some(width);
+            self.offset.x = -self.offset.x;
+        }
     }
     pub(crate) fn reflect(&mut self, height: f64) {
         if let Some(previous) = self.flip_y.take() {
@@ -268,6 +279,7 @@ impl PathCache {
         };
         Ok(Some(MotionPath {
             geometry,
+            flip_x: None,
             flip_y: None,
             offset: Point2D::zero(),
         }))

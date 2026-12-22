@@ -51,7 +51,9 @@ export function BslLensField({ project, fieldWidthMm, fieldHeightMm, mirrorDista
   const fieldH = fieldHeightMm * scale;
   const cx = VIEW / 2;
   const cy = VIEW / 2;
-  // A bottom-left workspace counts Y upward. The map is drawn as the design is seen.
+  // A bottom-left workspace counts Y upward; a top-right workspace counts X leftward.
+  // The map is drawn as the design is seen.
+  const xSign = project.workspace.origin === 'top_right' ? -1 : 1;
   const ySign = project.workspace.origin === 'bottom_left' ? -1 : 1;
   const lines: number[] = [];
   for (let mm = 10; mm < Math.max(fieldWidthMm, fieldHeightMm) / 2; mm += 10) lines.push(mm * scale);
@@ -59,7 +61,7 @@ export function BslLensField({ project, fieldWidthMm, fieldHeightMm, mirrorDista
     .toLocaleString(i18n.language, { maximumFractionDigits: 2 });
   const unit = lengthUnitLabel(displayUnit);
   const job = outline && {
-    x: cx + outline.outline_center_mm.x * scale - (outline.width_mm * scale) / 2,
+    x: cx + xSign * outline.outline_center_mm.x * scale - (outline.width_mm * scale) / 2,
     y: cy + ySign * outline.outline_center_mm.y * scale - (outline.height_mm * scale) / 2,
     w: Math.max(outline.width_mm * scale, 1.5),
     h: Math.max(outline.height_mm * scale, 1.5),

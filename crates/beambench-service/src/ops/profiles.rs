@@ -4447,6 +4447,7 @@ fn parse_declarative_origin(origin: &str) -> Option<WorkspaceOrigin> {
     match origin {
         "bottom_left" | "front_left" => Some(WorkspaceOrigin::BottomLeft),
         "top_left" | "rear_left" => Some(WorkspaceOrigin::TopLeft),
+        "top_right" | "rear_right" => Some(WorkspaceOrigin::TopRight),
         _ => None,
     }
 }
@@ -10524,6 +10525,35 @@ mod tests {
                 assert!(gcode.iter().any(|line| line == "M5"), "'{id}': missing M5");
             }
         }
+    }
+
+    #[test]
+    fn parse_declarative_origin_supports_top_right_and_rear_right() {
+        assert_eq!(
+            parse_declarative_origin("bottom_left"),
+            Some(WorkspaceOrigin::BottomLeft)
+        );
+        assert_eq!(
+            parse_declarative_origin("front_left"),
+            Some(WorkspaceOrigin::BottomLeft)
+        );
+        assert_eq!(
+            parse_declarative_origin("top_left"),
+            Some(WorkspaceOrigin::TopLeft)
+        );
+        assert_eq!(
+            parse_declarative_origin("rear_left"),
+            Some(WorkspaceOrigin::TopLeft)
+        );
+        assert_eq!(
+            parse_declarative_origin("top_right"),
+            Some(WorkspaceOrigin::TopRight)
+        );
+        assert_eq!(
+            parse_declarative_origin("rear_right"),
+            Some(WorkspaceOrigin::TopRight)
+        );
+        assert_eq!(parse_declarative_origin("bottom_right"), None);
     }
 }
 

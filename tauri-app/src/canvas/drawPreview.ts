@@ -49,17 +49,12 @@ export function applyRasterBitmapTransform(
   const screenOrigin = worldToScreen(cardinal ? { x: 0, y: 0 } : origin, vp);
   const rotation = cardinal ? 0 : angleDeg;
   const scale = pxPerMm(vp.zoom);
+  const sx = vp.xAxis === 'left' ? -scale : scale;
+  const sy = vp.yAxis === 'up' ? -scale : scale;
   ctx.translate(screenOrigin.x, screenOrigin.y);
-  if (vp.yAxis === 'up') {
-    ctx.scale(scale, -scale);
-    if (rotation !== 0) {
-      ctx.rotate((rotation * Math.PI) / 180);
-    }
-  } else {
-    if (rotation !== 0) {
-      ctx.rotate((rotation * Math.PI) / 180);
-    }
-    ctx.scale(scale, scale);
+  ctx.scale(sx, sy);
+  if (rotation !== 0) {
+    ctx.rotate((rotation * Math.PI) / 180);
   }
   if (cardinal && isVerticalScan) {
     // World mapping: worldX = localY, worldY = localX.

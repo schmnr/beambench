@@ -38,10 +38,10 @@ use beambench_marlin::{
 };
 use beambench_planner::PlannerError;
 use beambench_planner::{
-    ExecutionPlan, anchor_segments_to_target, apply_workspace_origin_transform, build_frame_plan,
-    build_hull_frame_plan, calculate_job_origin_bounds, calculate_plan_bounds,
-    calculate_work_bounds, flip_bounds_y, job_anchor_point, object_contributes_to_job,
-    translate_segments,
+    ExecutionPlan, anchor_segments_to_target_for_origin, apply_workspace_origin_transform,
+    build_frame_plan, build_hull_frame_plan, calculate_job_origin_bounds, calculate_plan_bounds,
+    calculate_work_bounds, job_anchor_point_for_origin, object_contributes_to_job,
+    transform_bounds_for_origin, translate_segments,
 };
 use beambench_ruida::{
     RUIDA_USB_BAUD_RATE, RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RuidaCompilationConfig,
@@ -9306,6 +9306,7 @@ fn plan_frame_motion(
     apply_workspace_origin_transform(
         &mut frame_plan.segments,
         project.workspace.origin,
+        project.workspace.bed_width_mm,
         project.workspace.bed_height_mm,
     );
 
@@ -9340,13 +9341,12 @@ fn plan_frame_motion(
         //   `target + pointer_offset` to match the burn placement.
         // In both cases the head returns to unshifted `target` so the pointer
         // stays on the placement origin for subsequent Frame/Start runs.
-        let y_flipped =
-            project.workspace.origin != beambench_core::workspace::WorkspaceOrigin::TopLeft;
-        let content_bounds = if y_flipped {
-            flip_bounds_y(&raw_bounds, project.workspace.bed_height_mm)
-        } else {
-            raw_bounds
-        };
+        let content_bounds = transform_bounds_for_origin(
+            &raw_bounds,
+            project.workspace.origin,
+            project.workspace.bed_width_mm,
+            project.workspace.bed_height_mm,
+        );
         let target = if project.start_from == StartFromMode::CurrentPosition {
             current_pos.unwrap_or((0.0, 0.0))
         } else {
@@ -9357,11 +9357,11 @@ fn plan_frame_motion(
         } else {
             target
         };
-        anchor_segments_to_target(
+        anchor_segments_to_target_for_origin(
             &mut frame_plan.segments,
             project.job_origin,
             &content_bounds,
-            y_flipped,
+            project.workspace.origin,
             frame_anchor,
         );
         position_frame_start(
@@ -9915,14 +9915,14 @@ pub fn move_laser_to_project_point(
         ));
     }
 
-    let y_flipped = project.workspace.origin != beambench_core::WorkspaceOrigin::TopLeft;
-    let machine_y = if y_flipped {
-        project.workspace.bed_height_mm - input.y
-    } else {
-        input.y
-    };
+    let (machine_x, machine_y) = project.workspace.origin.transform_xy(
+        input.x,
+        input.y,
+        project.workspace.bed_width_mm,
+        project.workspace.bed_height_mm,
+    );
     let mut mapped = MoveLaserInput {
-        x: input.x,
+        x: machine_x,
         y: machine_y,
         ..input
     };
@@ -9933,12 +9933,17 @@ pub fn move_laser_to_project_point(
                 "[no_enabled_output_to_position] The project has no enabled output to position",
             )
         })?;
-        let machine_bounds = if y_flipped {
-            flip_bounds_y(&canvas_bounds, project.workspace.bed_height_mm)
-        } else {
-            canvas_bounds
-        };
-        let anchor = job_anchor_point(project.job_origin, &machine_bounds, y_flipped);
+        let machine_bounds = transform_bounds_for_origin(
+            &canvas_bounds,
+            project.workspace.origin,
+            project.workspace.bed_width_mm,
+            project.workspace.bed_height_mm,
+        );
+        let anchor = job_anchor_point_for_origin(
+            project.job_origin,
+            &machine_bounds,
+            project.workspace.origin,
+        );
         let target = match project.start_from {
             StartFromMode::CurrentPosition => ctx
                 .optimization_runtime
@@ -14282,6 +14287,7 @@ pub(crate) mod tests {
         apply_workspace_origin_transform(
             &mut expected_plan.segments,
             project.workspace.origin,
+            project.workspace.bed_width_mm,
             project.workspace.bed_height_mm,
         );
         expected_plan.bounds = calculate_plan_bounds(&expected_plan.segments);
@@ -22523,6 +22529,94 @@ mod worker_handoff_regressions {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(ctx.job.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn top_right_origin_frame_motion_and_move_to_project_point_flip_x_only() {
+        let ctx = ServiceContext::new();
+        let mut profile = MachineProfile::default();
+        profile.bed_width_mm = 900.0;
+        profile.bed_height_mm = 600.0;
+        profile.origin = beambench_core::WorkspaceOrigin::TopRight;
+        profile.firmware_type = "ruida".into();
+
+        let mut project = Project::new("TopRight Frame");
+        project.workspace.bed_width_mm = 900.0;
+        project.workspace.bed_height_mm = 600.0;
+        project.workspace.origin = beambench_core::WorkspaceOrigin::TopRight;
+        let layer_id = project.ensure_default_layer();
+        project.add_object(beambench_core::ProjectObject::new(
+            "Sample Box",
+            layer_id,
+            Bounds::new(Point2D::new(100.0, 50.0), Point2D::new(150.0, 80.0)),
+            beambench_core::ObjectData::Shape {
+                kind: beambench_core::ShapeKind::Rectangle,
+                width: 50.0,
+                height: 30.0,
+                corner_radius: 0.0,
+            },
+        ));
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            settings.active_profile_id = Some(profile.id);
+            settings.machine_profiles = vec![profile.clone()];
+        }
+        *ctx.project.lock().unwrap() = Some(project.clone());
+
+        // Absolute framing maps canvas X 100..150, Y 50..80 -> machine X 750..800, Y 50..80.
+        let subject = frame_subject(&project, &[]).unwrap();
+        let (_frame_plan, bounds) = plan_frame_motion(
+            &ctx,
+            &project,
+            &profile,
+            "rectangular",
+            &subject,
+            0.0,
+            3000.0,
+        )
+        .unwrap();
+        assert!((bounds.min.x - 750.0).abs() < 1e-6);
+        assert!((bounds.max.x - 800.0).abs() < 1e-6);
+        assert!((bounds.min.y - 50.0).abs() < 1e-6);
+        assert!((bounds.max.y - 80.0).abs() < 1e-6);
+
+        // UserOrigin framing with TopLeft anchor at machine (200, 100) lands visual top-left
+        // (machine max.x, min.y) at (200, 100), so frame spans machine X 150..200, Y 100..130.
+        let mut rel_project = project.clone();
+        rel_project.start_from = StartFromMode::UserOrigin;
+        rel_project.user_origin = Some((200.0, 100.0));
+        rel_project.job_origin = beambench_common::AnchorPoint::TopLeft;
+        let (_rel_plan, rel_bounds) = plan_frame_motion(
+            &ctx,
+            &rel_project,
+            &profile,
+            "rectangular",
+            &subject,
+            0.0,
+            3000.0,
+        )
+        .unwrap();
+        assert!((rel_bounds.min.x - 150.0).abs() < 1e-6);
+        assert!((rel_bounds.max.x - 200.0).abs() < 1e-6);
+        assert!((rel_bounds.min.y - 100.0).abs() < 1e-6);
+        assert!((rel_bounds.max.y - 130.0).abs() < 1e-6);
+
+        // move_laser_to_project_point in AbsoluteCoords moves to (900 - 100, 50) = (800, 50).
+        let session = beambench_dsp::DspSession::connect(ControllerModel::Ruida, "mock".into());
+        *ctx.session.lock().unwrap() = Some(MachineSessionHandle::Dsp(session));
+        move_laser_to_project_point(
+            &ctx,
+            MoveLaserInput {
+                x: 100.0,
+                y: 50.0,
+                z: None,
+                feed_rate: 3000.0,
+            },
+        )
+        .unwrap();
+        let status = machine_status(&ctx).unwrap();
+        assert!((status.work_position.x - 800.0).abs() < 1e-6);
+        assert!((status.work_position.y - 50.0).abs() < 1e-6);
     }
 }
 

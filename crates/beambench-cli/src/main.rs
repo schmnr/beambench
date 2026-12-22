@@ -1609,8 +1609,12 @@ fn parse_workspace_origin(
 ) -> Result<beambench_core::WorkspaceOrigin, Box<dyn std::error::Error>> {
     match value {
         "top_left" => Ok(beambench_core::WorkspaceOrigin::TopLeft),
+        "top_right" => Ok(beambench_core::WorkspaceOrigin::TopRight),
         "bottom_left" => Ok(beambench_core::WorkspaceOrigin::BottomLeft),
-        _ => Err(format!("Invalid origin '{value}', expected top_left or bottom_left").into()),
+        _ => Err(
+            format!("Invalid origin '{value}', expected top_left, top_right, or bottom_left")
+                .into(),
+        ),
     }
 }
 

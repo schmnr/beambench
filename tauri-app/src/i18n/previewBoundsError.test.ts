@@ -104,4 +104,38 @@ describe('formatWorkspaceBoundsError', () => {
     expect(result?.message).toContain('Bottom right Job Origin');
     expect(result?.message).toContain('Move or reset User Origin at least 12.5 mm away');
   });
+
+  it('maps machine-space X bounds to the visual edge for a top-right origin', () => {
+    const rightOverrun = formatWorkspaceBoundsError({
+      details: {
+        kind: 'bounds_exceeded',
+        workspace_origin: 'top_right',
+        violation: {
+          axis: 'x',
+          boundary: 'min',
+          amount_mm: 3.5,
+        },
+      },
+    }, makeProject({
+      workspace: { bed_width_mm: 900, bed_height_mm: 600, origin: 'top_right' },
+      objects: [],
+    }));
+    expect(rightOverrun?.message).toContain('right edge');
+
+    const leftOverrun = formatWorkspaceBoundsError({
+      details: {
+        kind: 'bounds_exceeded',
+        workspace_origin: 'top_right',
+        violation: {
+          axis: 'x',
+          boundary: 'max',
+          amount_mm: 4.0,
+        },
+      },
+    }, makeProject({
+      workspace: { bed_width_mm: 900, bed_height_mm: 600, origin: 'top_right' },
+      objects: [],
+    }));
+    expect(leftOverrun?.message).toContain('left edge');
+  });
 });

@@ -758,18 +758,14 @@ fn convert_device_object(
             found.push("Origin: Rear-left (top-left)".to_string());
         }
         (true, true) => {
-            profile.origin = WorkspaceOrigin::TopLeft;
-            found.push("Origin: Rear-right -> mapped to top-left".to_string());
-            warnings.push(
-                "Source origin was rear-right (MirrorX + MirrorY); Beam Bench uses left-side origins (set to top-left). Verify workspace orientation before running jobs."
-                    .to_string(),
-            );
+            profile.origin = WorkspaceOrigin::TopRight;
+            found.push("Origin: Rear-right (top-right)".to_string());
         }
         (true, false) => {
             profile.origin = WorkspaceOrigin::BottomLeft;
             found.push("Origin: Front-right -> mapped to bottom-left".to_string());
             warnings.push(
-                "Source origin was front-right (MirrorX); Beam Bench uses left-side origins (set to bottom-left). Verify workspace orientation before running jobs."
+                "Source origin was front-right (MirrorX); Beam Bench does not yet support front-right origins (set to bottom-left). Verify workspace orientation before running jobs."
                     .to_string(),
             );
         }
@@ -1655,13 +1651,15 @@ mod tests {
         );
         assert_eq!(
             report.devices[2].profile.as_ref().unwrap().origin,
-            WorkspaceOrigin::TopLeft
+            WorkspaceOrigin::TopRight
         );
         assert!(
-            report.devices[2]
+            !report.devices[2]
                 .warnings
                 .iter()
-                .any(|w| w.contains("rear-right"))
+                .any(|w| w.contains("rear-right") || w.contains("origin")),
+            "rear-right should import cleanly without an origin fallback warning: {:?}",
+            report.devices[2].warnings
         );
         assert_eq!(
             report.devices[3].profile.as_ref().unwrap().origin,

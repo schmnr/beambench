@@ -12,7 +12,6 @@ use beambench_core::asset::AssetId;
 use beambench_core::layer::{Layer, OffsetFillGroupingMode, OperationType};
 use beambench_core::object::{ImageMaskPolarity, ObjectData, ObjectId, ProjectObject};
 use beambench_core::optimization::DirectionOrder;
-use beambench_core::workspace::WorkspaceOrigin;
 use beambench_core::{OptimizationOrderKey, ProjectOptimization};
 
 /// Returns the effective per-segment ramp length for a layer.
@@ -67,8 +66,8 @@ use tracing::info;
 
 use crate::error::PlannerError;
 use crate::extensions::{
-    anchor_segments_to_target, apply_positioned_tabs, apply_tabs, apply_workspace_origin_transform,
-    flip_bounds_y,
+    anchor_segments_to_target_for_origin, apply_positioned_tabs, apply_tabs,
+    apply_workspace_origin_transform, transform_bounds_for_origin,
 };
 use crate::fill_raster::rasterize_fill;
 use crate::optimize::order::{Orderable, order_nearest_next_generic};
@@ -4615,6 +4614,7 @@ fn build_plan_inner(
     apply_workspace_origin_transform(
         &mut all_segments,
         project.workspace.origin,
+        project.workspace.bed_width_mm,
         project.workspace.bed_height_mm,
     );
 
@@ -4622,7 +4622,7 @@ fn build_plan_inner(
     //     the content lands exactly on the start-from target. This must run
     //     AFTER the workspace transform: the target (live head position /
     //     stored user origin) is a controller work coordinate, and a
-    //     canvas-space rebase would be displaced by the Y flip.
+    //     canvas-space rebase would be displaced by an axis flip.
     //     When pointer-to-beam laser offset is enabled, the user positioned
     //     the pointer at `target`, so the burning beam anchors at
     //     `target + (laser_offset_x_mm, laser_offset_y_mm)` while finish
@@ -4642,7 +4642,6 @@ fn build_plan_inner(
     };
     if let Some(target) = relative_target {
         let burn_target = (target.0 + pointer_offset.0, target.1 + pointer_offset.1);
-        let y_flipped = project.workspace.origin != WorkspaceOrigin::TopLeft;
         // Frame and output must use the same object bounds for placement.
         // Emitted raster runs may omit white or transparent margins, so their
         // bounds are not a stable definition of the selected job origin.
@@ -4650,18 +4649,19 @@ fn build_plan_inner(
             .job_origin_bounds_override
             .or_else(|| calculate_job_origin_bounds(project))
             .map(|canvas_bounds| {
-                if y_flipped {
-                    flip_bounds_y(&canvas_bounds, project.workspace.bed_height_mm)
-                } else {
-                    canvas_bounds
-                }
+                transform_bounds_for_origin(
+                    &canvas_bounds,
+                    project.workspace.origin,
+                    project.workspace.bed_width_mm,
+                    project.workspace.bed_height_mm,
+                )
             })
             .unwrap_or_else(|| calculate_plan_bounds(&all_segments));
-        anchor_segments_to_target(
+        anchor_segments_to_target_for_origin(
             &mut all_segments,
             project.job_origin,
             &content_bounds,
-            y_flipped,
+            project.workspace.origin,
             burn_target,
         );
     } else if project.start_from == StartFromMode::UserOrigin {
@@ -5554,6 +5554,55 @@ mod tests {
             plan.bounds.min.y >= 39.9 && plan.bounds.max.y <= 50.1,
             "bottom-left origin should place visual Y 250..260 at machine Y 40..50, got {:?}",
             plan.bounds
+        );
+    }
+
+    #[test]
+    fn top_right_workspace_flips_vector_and_user_origin_x_to_machine_coordinates() {
+        let mut project = create_test_project();
+        project.workspace.origin = WorkspaceOrigin::TopRight;
+        project.workspace.bed_width_mm = 900.0;
+        project.workspace.bed_height_mm = 600.0;
+
+        let layer = Layer::new("Lines", OperationType::Line);
+        let layer_id = layer.id;
+        project.layers.push(layer);
+        // Canvas rectangle at x=100..150, y=50..80 -> machine x=750..800, y=50..80.
+        project.objects.push(ProjectObject::new(
+            "Left-side visual rectangle",
+            layer_id,
+            Bounds::new(Point2D::new(100.0, 50.0), Point2D::new(150.0, 80.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 50.0,
+                height: 30.0,
+                corner_radius: 0.0,
+            },
+        ));
+
+        let abs_plan = build_plan(&project).unwrap();
+        assert!(
+            (abs_plan.bounds.min.x - 750.0).abs() < 0.1
+                && (abs_plan.bounds.max.x - 800.0).abs() < 0.1
+                && (abs_plan.bounds.min.y - 50.0).abs() < 0.1
+                && (abs_plan.bounds.max.y - 80.0).abs() < 0.1,
+            "top-right origin should place visual X 100..150, Y 50..80 at machine X 750..800, Y 50..80, got {:?}",
+            abs_plan.bounds
+        );
+
+        // User origin at machine (200, 100) with TopLeft anchor (visual left = machine max.x):
+        // machine max.x lands on 200 -> rectangle extends rightward into machine 150..200, y 100..130.
+        project.start_from = StartFromMode::UserOrigin;
+        project.user_origin = Some((200.0, 100.0));
+        project.job_origin = beambench_common::AnchorPoint::TopLeft;
+        let rel_plan = build_plan(&project).unwrap();
+        assert!(
+            (rel_plan.bounds.min.x - 150.0).abs() < 0.1
+                && (rel_plan.bounds.max.x - 200.0).abs() < 0.1
+                && (rel_plan.bounds.min.y - 100.0).abs() < 0.1
+                && (rel_plan.bounds.max.y - 130.0).abs() < 0.1,
+            "top-right TopLeft anchor at (200, 100) should span machine X 150..200, Y 100..130, got {:?}",
+            rel_plan.bounds
         );
     }
 

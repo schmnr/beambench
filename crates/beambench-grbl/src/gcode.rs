@@ -5252,4 +5252,84 @@ mod tests {
             assert_head(&lines, point.line, (5.0, 5.0));
         }
     }
+
+    #[test]
+    fn top_right_origin_plan_emits_unmirrored_vector_and_grayscale_raster_gcode() {
+        use beambench_core::WorkspaceOrigin;
+        use beambench_planner::{
+            DirectionMode, PlanWait, ScanRun, apply_workspace_origin_transform,
+        };
+
+        let bed_w = 400.0;
+        let bed_h = 300.0;
+        // Canvas asymmetric vector (10,20)->(40,20)->(40,30) + horizontal grayscale run x=[10,12]
+        // with low power on canvas left (64 -> S251) and high power on canvas right (255 -> S1000).
+        let mut segments = vec![
+            PlanSegment::Vector {
+                layer_id: "vec".into(),
+                source_object_id: None,
+                source_subpath_index: None,
+                cut_entry_id: "e1".into(),
+                polyline: vec![
+                    Point2D::new(10.0, 20.0),
+                    Point2D::new(40.0, 20.0),
+                    Point2D::new(40.0, 30.0),
+                ],
+                closed: false,
+                power_percent: 50.0,
+                speed_mm_min: 1200.0,
+                perforation_enabled: false,
+                perforation_on_ms: 0.0,
+                perforation_off_ms: 0.0,
+                wait: PlanWait::default(),
+            },
+            PlanSegment::Raster {
+                layer_id: "img".into(),
+                cut_entry_id: "e2".into(),
+                scanlines: vec![Scanline {
+                    y_mm: 50.0,
+                    runs: vec![ScanRun {
+                        start_x_mm: 10.0,
+                        end_x_mm: 12.0,
+                        power_values: vec![64, 255],
+                    }]
+                    .into(),
+                    direction: ScanDirection::LeftToRight,
+                }],
+                line_interval_mm: 0.1,
+                direction_mode: DirectionMode::Bidirectional,
+                speed_mm_min: 3000.0,
+                power_mode: PowerMode::Grayscale,
+                scan_angle_deg: 0.0,
+                scan_origin: Point2D::new(0.0, 0.0),
+                scan_axis: ScanAxis::Horizontal,
+                power_max_percent: 100.0,
+                power_min_percent: 0.0,
+                overscan_mm: 0.0,
+                dot_width_correction_mm: 0.0,
+                ramp_length_mm: 0.0,
+                x_pixel_mm: 0.0,
+                depth_pass: None,
+                outlines: Vec::new(),
+                wait: PlanWait::default(),
+            },
+        ];
+
+        apply_workspace_origin_transform(&mut segments, WorkspaceOrigin::TopRight, bed_w, bed_h);
+        let plan = make_plan(segments);
+        let lines = generate_gcode(&plan, &GcodeConfig::default()).unwrap();
+        let gcode = lines.join("\n");
+
+        // Vector moves in TopRight machine coordinates: (390,20) -> (360,20) -> (360,30).
+        assert!(gcode.contains("G0 X390.000 Y20.000"), "{gcode}");
+        assert!(gcode.contains("G1 X360.000 Y20.000"), "{gcode}");
+        assert!(gcode.contains("G1 X360.000 Y30.000"), "{gcode}");
+
+        // Grayscale raster spans machine X=388..390 at Y=50.
+        // Machine X 388->389 is canvas X 11..12 (power 255 -> S1000).
+        // Machine X 389->390 is canvas X 10..11 (power 64 -> S251).
+        assert!(gcode.contains("G0 X388.000 Y50.000"), "{gcode}");
+        assert!(gcode.contains("G1 X389.000 F3000 S1000"), "{gcode}");
+        assert!(gcode.contains("G1 X390.000 S251"), "{gcode}");
+    }
 }

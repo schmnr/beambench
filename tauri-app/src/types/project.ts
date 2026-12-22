@@ -460,7 +460,7 @@ export interface ProjectObject {
 
 // --- Workspace ---
 
-export type WorkspaceOrigin = 'top_left' | 'bottom_left';
+export type WorkspaceOrigin = 'top_left' | 'top_right' | 'bottom_left';
 
 export interface Workspace {
   bed_width_mm: number;

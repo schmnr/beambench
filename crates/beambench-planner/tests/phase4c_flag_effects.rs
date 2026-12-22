@@ -71,10 +71,13 @@ fn add_rectangle(
 }
 
 fn expected_plan_point(project: &Project, x: f64, y: f64) -> Point2D {
-    match project.workspace.origin {
-        WorkspaceOrigin::TopLeft => Point2D::new(x, y),
-        WorkspaceOrigin::BottomLeft => Point2D::new(x, project.workspace.bed_height_mm - y),
-    }
+    let (tx, ty) = project.workspace.origin.transform_xy(
+        x,
+        y,
+        project.workspace.bed_width_mm,
+        project.workspace.bed_height_mm,
+    );
+    Point2D::new(tx, ty)
 }
 
 // ---- hide_backlash ----

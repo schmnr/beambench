@@ -1218,6 +1218,7 @@ function MachineTab({
   const originOptions = [
     { value: 'bottom_left', label: t('dialog.device_settings.origin_bottom_left') },
     { value: 'top_left', label: t('dialog.device_settings.origin_top_left') },
+    { value: 'top_right', label: t('dialog.device_settings.origin_top_right') },
   ];
   const ruidaTableAxisOptions = [
     { value: 'disabled', label: t('dialog.machine_profile.none') },
@@ -2684,6 +2685,7 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
   const originOptions = [
     { value: 'bottom_left', label: t('dialog.device_settings.origin_bottom_left') },
     { value: 'top_left', label: t('dialog.device_settings.origin_top_left') },
+    { value: 'top_right', label: t('dialog.device_settings.origin_top_right') },
   ];
   const transferModeOptions = [
     { value: 'buffered', label: t('dialog.device_settings.transfer_buffered') },

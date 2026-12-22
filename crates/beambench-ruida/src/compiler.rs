@@ -2054,4 +2054,52 @@ mod tests {
             Err(RuidaCompilationError::OutsideBed)
         ));
     }
+
+    #[test]
+    fn top_right_planned_ruida_job_matches_rear_right_bed_coordinates_without_double_flip() {
+        use beambench_planner::{PlanWait, WorkspaceOrigin, apply_workspace_origin_transform};
+
+        // Matches a 900x600 rear-right Ruida CO2 bed (OMTech/Monport/Aeon):
+        // canvas square (100,100)..(150,105) maps to machine (750,100)..(800,105).
+        let mut segments = vec![PlanSegment::Vector {
+            layer_id: "cut".into(),
+            source_object_id: None,
+            source_subpath_index: None,
+            cut_entry_id: "entry-1".into(),
+            polyline: vec![
+                Point2D::new(100.0, 100.0),
+                Point2D::new(150.0, 100.0),
+                Point2D::new(150.0, 105.0),
+                Point2D::new(100.0, 105.0),
+                Point2D::new(100.0, 100.0),
+            ],
+            closed: true,
+            power_percent: 60.0,
+            speed_mm_min: 1200.0,
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            wait: PlanWait::default(),
+        }];
+        apply_workspace_origin_transform(&mut segments, WorkspaceOrigin::TopRight, 900.0, 600.0);
+
+        let compiled = compile_ruida_job(
+            &plan(segments),
+            &RuidaCompilationConfig {
+                reference_point: RuidaReferencePoint::MachineZero,
+                coordinate_transform: RuidaCoordinateTransform {
+                    bed_width_mm: 900.0,
+                    bed_height_mm: 600.0,
+                    ..RuidaCoordinateTransform::default()
+                },
+                ..RuidaCompilationConfig::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            compiled.bounds_micrometres,
+            [750_000, 100_000, 800_000, 105_000]
+        );
+    }
 }
