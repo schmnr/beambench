@@ -107,25 +107,8 @@ pub(crate) fn observe(table: &str, off: &RgbImage, on: &RgbImage) -> Result<Read
     let red_peak = contrast(window, 5, |x, y| off.strength(x, y)).ok_or(NO_RED)?;
     let pilot = red_spot(window, off, red_peak)?;
     let red = pilot.center;
-    // Estimate the second pilot from added light near its own track.
-    // A bright first pilot or a distant reflection must not set its scale.
-    let gain = |x, y| on.gain(off, x, y, red_peak);
-    let blue_peak = contrast(track, BLUE_SUPPORT, gain).ok_or(NO_BLUE)?;
-    let find = |mask| blue_center(window, on, &points, mask, blue_peak, gain, &pilot);
     let [lo, hi] = inspect_points(&points, None)?.image_row_range_px;
-    let bright = find(Mask::Bright)?;
-    let (x, y) = if let Some((x, y)) = bright {
-        // Check for a second, dimmer switched spot at every height.
-        if find(Mask::Diffuse(bright))?.is_some() {
-            return Err(AMBIGUOUS.into());
-        }
-        (x, y)
-    } else {
-        // A diffuse spot can guide recovery, never supply a precision height.
-        find(Mask::Diffuse(None))?
-            .filter(|(_, y)| !(lo..=hi).contains(y))
-            .ok_or(NO_BLUE)?
-    };
+    let (x, y) = switched_center(track, off, on, &pilot, lo..=hi)?;
     // Separation is useful for diagnosing overlap but has no height calibration.
     tracing::debug!(
         red_x = red.0,
@@ -199,34 +182,23 @@ impl<'a> Frame<'a> {
         value(self.image.get_pixel(x, y).0).saturating_sub(self.background)
     }
 
-    fn gain(self, off: Self, x: u32, y: u32, red_peak: u8) -> u8 {
-        let a = self.image.get_pixel(x, y).0;
-        let b = off.image.get_pixel(x, y).0;
-        let before = value(b).saturating_sub(off.background);
-        let after = value(a).saturating_sub(self.background);
-        // A darker background alone cannot make an unchanged glint switch on.
-        let mut gain = after
-            .saturating_sub(before)
-            .min(value(a).saturating_sub(value(b)));
-        if before > fraction(red_peak, 3, 4)
-            && after >= before - before / 24
-            && value(a) >= value(b) - value(b) / 24
-        {
-            // At overlap a channel may already be saturated. Require added
-            // light overall as well as a rise in an individual channel.
-            let sum = |rgb: [u8; 3]| rgb.into_iter().map(i16::from).sum::<i16>();
-            let extra = (sum(a) - sum(b)).clamp(0, 255) as u8;
-            let channel = a
-                .into_iter()
-                .zip(b)
-                .map(|(u, v)| u.saturating_sub(v))
-                .max()
-                .unwrap();
-            gain = gain.max(channel.min(extra));
+    // Subtract *before* combining channels. Even where the first pilot
+    // saturates one channel another can still record the added light.
+    fn added(self, off: Self, x: u32, y: u32) -> u8 {
+        let before = off.image.get_pixel(x, y).0;
+        let after = self.image.get_pixel(x, y).0;
+        let rise = after
+            .into_iter()
+            .zip(before)
+            .map(|(a, b)| a.saturating_sub(b))
+            .max()
+            .unwrap();
+        let rise = rise.saturating_sub(self.background.saturating_sub(off.background));
+        if rise <= off.strength(x, y) / 3 || value(after) < value(before) - value(before) / 24 {
+            0
+        } else {
+            rise
         }
-        // Exposure drift at the first pilot alone can be much stronger
-        // than background noise. Require meaningful change there too.
-        if gain <= before / 3 { 0 } else { gain }
     }
 }
 
@@ -260,21 +232,43 @@ struct RedSpot<'a> {
     image: &'a RgbImage,
     center: (f64, f64),
     pixels: Vec<(u32, u32)>,
+    span: u32,
 }
 
 impl RedSpot<'_> {
+    // Check that the bright center stayed lit. Its dimmer fringe can
+    // change substantially as the camera adjusts between exposures.
     fn steady(&self, on: Frame<'_>) -> bool {
-        // The original pilot must still be lit. A shifted frame can otherwise
-        // produce a compact positive difference right beside the original dot.
-        let steady = self
+        let peak = self
             .pixels
             .iter()
-            .filter(|&&(x, y)| {
-                let old = value(self.image.get_pixel(x, y).0);
-                value(on.image.get_pixel(x, y).0) >= fraction(old, 2, 3)
-            })
-            .count();
-        steady * 5 >= self.pixels.len() * 4
+            .map(|&(x, y)| value(self.image.get_pixel(x, y).0))
+            .max()
+            .unwrap();
+        let mut total = 0;
+        let mut lit = 0;
+        for &(x, y) in &self.pixels {
+            let old = value(self.image.get_pixel(x, y).0);
+            if old > fraction(peak, 3, 4) {
+                total += 1;
+                if value(on.image.get_pixel(x, y).0) >= fraction(old, 2, 3) {
+                    lit += 1;
+                }
+            }
+        }
+        lit * 2 >= total
+    }
+
+    // Estimate the reference pilot's dominant channel from this capture.
+    // Its fringe can expand when exposure changes, even with no new dot.
+    fn dominant(&self) -> Option<usize> {
+        let mut sum = [0u32; 3];
+        for &(x, y) in &self.pixels {
+            for (s, v) in sum.iter_mut().zip(self.image.get_pixel(x, y).0) {
+                *s += u32::from(v);
+            }
+        }
+        (0..3).find(|&i| sum[i] * 3 > sum[(i + 1) % 3].max(sum[(i + 2) % 3]) * 4)
     }
 }
 
@@ -300,6 +294,7 @@ fn red_spot(window: Window, off: Frame<'_>, peak: u8) -> Result<RedSpot<'_>, Str
             result = Some((
                 RedSpot {
                     image: off.image,
+                    span: group.span(),
                     center: group.center(),
                     pixels: group.pixels.to_vec(),
                 },
@@ -315,51 +310,300 @@ fn red_spot(window: Window, off: Frame<'_>, peak: u8) -> Result<RedSpot<'_>, Str
         .ok_or_else(|| NO_RED.into())
 }
 
-#[derive(Clone, Copy)]
-enum Mask {
-    Bright,
-    /// Lower threshold. An existing bright core can have a broad halo.
-    Diffuse(Option<(f64, f64)>),
+// Minimum connected support for the bright core and its wider footprint.
+const SUPPORT: usize = 12;
+const BROAD: usize = 150;
+const MIN_AREA: usize = 24;
+
+fn weighted_center(pixels: &[(u32, u32)], signal: impl Fn(u32, u32) -> u8) -> (f64, f64) {
+    let (mut sx, mut sy, mut sum) = (0u64, 0u64, 0u64);
+    for &(x, y) in pixels {
+        let w = u64::from(signal(x, y));
+        sx += u64::from(x) * w;
+        sy += u64::from(y) * w;
+        sum += w;
+    }
+    (sx as f64 / sum as f64, sy as f64 / sum as f64)
 }
 
-const BLUE_SUPPORT: u32 = 12;
-
-/// When the dots touch, some of the combined core was already bright.
-/// Only discount unchanged pixels inside the detected red footprint.
-/// A real overlap must add blue light both across that boundary and on
-/// the first pilot itself. Brightening the red dot alone is not enough.
-fn partial_overlap(
-    pixels: &[(u32, u32)],
-    red: &RedSpot<'_>,
+// Find a single switched spot. Work in the difference image throughout so
+// the first pilot cannot pull the center toward it when the dots touch.
+fn switched_center(
+    track: Window,
+    off: Frame<'_>,
     on: Frame<'_>,
-    peak: u8,
-    gain: impl Fn(u32, u32) -> u8,
-) -> bool {
-    let mut edge = 0;
-    let mut shared = 0;
-    for &(x, y) in pixels {
-        let inside = red.pixels.contains(&(x, y));
-        if gain(x, y) <= peak / 3 {
-            if !inside {
-                return false;
+    pilot: &RedSpot<'_>,
+    range: std::ops::RangeInclusive<f64>,
+) -> Result<(f64, f64), String> {
+    let dominant = pilot.dominant();
+    let fringe = pilot.span as f64;
+
+    // Suppress expansion of the first pilot only where its own channel
+    // grew. Other channels at the same pixels can still carry the new dot.
+    let added = |x: u32, y: u32| {
+        let v = on.added(off, x, y);
+        if v > 0
+            && let Some(i) = dominant
+            && (x as f64 - pilot.center.0).abs() <= fringe
+            && (y as f64 - pilot.center.1).abs() <= fringe
+        {
+            let a = on.image.get_pixel(x, y).0;
+            if a[i].saturating_sub(off.image.get_pixel(x, y).0[i]) >= v
+                && a[i].saturating_sub(a[(i + 1) % 3].max(a[(i + 2) % 3])) > a[i] / 8
+            {
+                return 0;
             }
-            continue;
         }
-        let [r, g, b] = on.image.get_pixel(x, y).0;
-        let [old_r, _, old_b] = red.image.get_pixel(x, y).0;
-        if b.saturating_sub(r.max(g)) <= b / 8 || b.saturating_sub(old_b) <= peak / 3 {
-            continue;
+        v
+    };
+    let peak = contrast(track, SUPPORT as u32, added).ok_or(NO_BLUE)?;
+    let bright = fraction(peak, 3, 4);
+    // A clipped channel can hide part of the rise in overall brightness.
+    // Use that lower contrast only to check the shape in the lit image.
+    let gain = |x, y| on.strength(x, y).saturating_sub(off.strength(x, y));
+    let combined_bright = fraction(
+        contrast(track, SUPPORT as u32, gain)
+            .unwrap_or(peak)
+            .min(peak),
+        3,
+        4,
+    );
+    let dim = fraction(peak, 3, 8);
+    // A stronger disappearing spot can indicate a reversed pair or a
+    // shifted exposure. Do not interpret its residual fringe as a pilot.
+    let loss = |x, y| off.strength(x, y).saturating_sub(on.strength(x, y));
+    if !pilot.steady(on) || contrast(track, SUPPORT as u32, loss).is_some_and(|v| v > peak) {
+        return Err(NO_BLUE.into());
+    }
+    // Fully saturated pixels cannot get brighter. When an otherwise
+    // supported spot surrounds them, fill these holes before flood fill.
+    let signal = |x, y| {
+        let v = added(x, y);
+        if v <= dim
+            && off.strength(x, y) > bright
+            && on.strength(x, y) > bright
+            && off.image.get_pixel(x, y).0.iter().all(|&c| c >= 250)
+            && pilot.pixels.contains(&(x, y))
+        {
+            return on.strength(x, y);
         }
-        if !inside {
-            edge += 1;
-        } else if old_r > old_b {
-            shared += 1;
+        v
+    };
+    let mut result = None;
+    let mut isolated = false;
+    track.visit(
+        |x, y| signal(x, y) > dim,
+        |spot| {
+            let n = spot.pixels.len();
+            if n == 1 && !spot.clipped {
+                isolated = true;
+                return Ok(());
+            }
+            if n < SUPPORT || !spot.pixels.iter().any(|&(x, y)| added(x, y) > dim) {
+                return Ok(());
+            }
+            if result.is_some() {
+                return Err(AMBIGUOUS.into());
+            }
+            if spot.clipped || spot.span() > 72 {
+                return Err(NO_BLUE.into());
+            }
+            // Count cores independently, even when two spots share a halo.
+            let local = neighborhood(&spot, track);
+            let mut core = None;
+            local.visit(
+                |x, y| signal(x, y) >= bright,
+                |g| {
+                    if g.pixels.len() >= SUPPORT && spot.pixels.contains(&g.pixels[0]) {
+                        if core.is_some() {
+                            return Err(AMBIGUOUS.into());
+                        }
+                        core = Some((g.pixels.to_vec(), g.bounds, g.clipped));
+                    }
+                    Ok(())
+                },
+            )?;
+            let Some((pixels, bounds, clipped)) = core else {
+                if n >= MIN_AREA {
+                    return Err(AMBIGUOUS.into());
+                }
+                return Ok(());
+            };
+            let g = Group {
+                pixels: &pixels,
+                bounds,
+                clipped,
+            };
+            if g.clipped || g.span() > 48 || g.pixels.len() > 1800 || n < MIN_AREA {
+                return Err(NO_BLUE.into());
+            }
+            if g.pixels.iter().filter(|&&(x, y)| added(x, y) > dim).count() < SUPPORT {
+                return Err(NO_BLUE.into());
+            }
+            let center = weighted_center(g.pixels, signal);
+            let outside = !range.contains(&center.1);
+            let flat = g.pixels.len() == n;
+            if outside && g.pixels.len() < MIN_AREA || glare(g.pixels, on, flat || outside) {
+                return Err(NO_BLUE.into());
+            }
+            let combined = check_lit_patch(local, &g, flat, pilot, on, combined_bright, |x, y| {
+                (added(x, y) > dim, on.added(off, x, y) > dim)
+            })?;
+            let point = if let Some(point) = combined {
+                point
+            } else if !g.compact() {
+                return Err(NO_BLUE.into());
+            } else if outside || g.pixels.len() >= BROAD {
+                center
+            } else {
+                let refined = with_halo(&spot, &g, center, signal)?;
+                if range.contains(&refined.1) {
+                    refined
+                } else {
+                    center
+                }
+            };
+            if range.contains(&point.1) != range.contains(&center.1) {
+                return Err(NO_BLUE.into());
+            }
+            result = Some(point);
+            Ok(())
+        },
+    )?;
+    let point = result.ok_or(NO_BLUE)?;
+    if isolated
+        && (!range.contains(&point.1)
+            || pilot
+                .pixels
+                .iter()
+                .any(|&(x, y)| off.image.get_pixel(x, y).0 == [255; 3]))
+    {
+        return Err(NO_BLUE.into());
+    }
+    Ok(point)
+}
+
+// Small, flat, neutral reflections have neither falloff nor a distinct
+// channel. Also reject a narrow neutral streak joined to a tiny colored core.
+fn glare(core: &[(u32, u32)], on: Frame<'_>, require_detail: bool) -> bool {
+    if core.len() >= 80 {
+        return false;
+    }
+    let (mut low, mut high) = (255, 0);
+    let mut colored = 0;
+    for &(x, y) in core {
+        let c = on.image.get_pixel(x, y).0;
+        let v = value(c);
+        low = low.min(v);
+        high = high.max(v);
+        if v - *c.iter().min().unwrap() > v / 8 {
+            colored += 1;
         }
     }
-    edge >= BLUE_SUPPORT && shared >= BLUE_SUPPORT / 3
+    let streak = core.len() < MIN_AREA && colored >= SUPPORT && core.len() - colored >= SUPPORT / 3;
+    streak || (require_detail && high - low <= high / 20 && colored * 4 < core.len())
 }
 
-const MIN_BLUE_PIXELS: usize = 24;
+// Check for static glare on the lit patch. Broad saturated spots and
+// flat partial overlaps can have holes in the difference image. Preserve
+// the complete calibrated outline only when enough of it switched on.
+fn check_lit_patch(
+    local: Window,
+    core: &Group<'_>,
+    flat: bool,
+    pilot: &RedSpot<'_>,
+    on: Frame<'_>,
+    threshold: u8,
+    change: impl Fn(u32, u32) -> (bool, bool),
+) -> Result<Option<(f64, f64)>, String> {
+    let mut combined = None;
+    local.visit(
+        |x, y| on.strength(x, y) > threshold,
+        |patch| {
+            if !core.pixels.iter().any(|p| patch.pixels.contains(p)) {
+                return Ok(());
+            }
+            let size = patch.pixels.len();
+            let mut count = 0;
+            let mut unchanged = 0;
+            for &(x, y) in patch.pixels {
+                let (switched, changed) = change(x, y);
+                count += usize::from(switched);
+                unchanged += usize::from(!changed && !pilot.pixels.contains(&(x, y)));
+            }
+            let mostly_new = count * 5 >= size * 4;
+            if unchanged * 5 > size || (unchanged > 0 && !mostly_new && flat) {
+                return Err(NO_BLUE.into());
+            }
+            let mut use_outline = if size >= BROAD {
+                count * 2 >= size
+            } else {
+                unchanged > 0 && mostly_new
+            };
+            if !mostly_new && size < BROAD {
+                let shared = core
+                    .pixels
+                    .iter()
+                    .filter(|p| pilot.pixels.contains(p))
+                    .count();
+                if flat && shared < SUPPORT / 3
+                    || shared > 0 && core.pixels.len() - shared < SUPPORT
+                {
+                    return Err(NO_BLUE.into());
+                }
+                use_outline = flat;
+            }
+            if use_outline
+                && patch.compact()
+                && !patch.clipped
+                && patch.span() <= 48
+                && size <= 1800
+            {
+                if combined.is_some() {
+                    return Err(AMBIGUOUS.into());
+                }
+                combined = Some(weighted_center(patch.pixels, |x, y| on.strength(x, y)));
+            }
+            Ok(())
+        },
+    )?;
+    Ok(combined)
+}
+
+// The dimmer footprint gives small spots more samples. Do not let
+// a lopsided or clipped halo drag the center away from the core.
+fn with_halo(
+    spot: &Group<'_>,
+    core: &Group<'_>,
+    center: (f64, f64),
+    signal: impl Fn(u32, u32) -> u8,
+) -> Result<(f64, f64), String> {
+    let halo = weighted_center(spot.pixels, signal);
+    let tiny = core.pixels.len() < MIN_AREA;
+    if !spot.compact() || (halo.0 - center.0).hypot(halo.1 - center.1) > 1. {
+        return if tiny {
+            Err(NO_BLUE.into())
+        } else {
+            Ok(center)
+        };
+    }
+
+    if !tiny {
+        return Ok(halo);
+    }
+    // A complete skirt reveals the center even when the core saturates
+    // unevenly. Where the two pilots touch, downweight the truncated edge.
+    let surrounded = core.pixels.iter().all(|&(x, y)| {
+        [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+            .iter()
+            .all(|p| spot.pixels.contains(p))
+    });
+    if surrounded {
+        Ok(spot.center())
+    } else {
+        Ok(((center.0 + halo.0) * 0.5, (center.1 + halo.1) * 0.5))
+    }
+}
 
 fn neighborhood(core: &Group<'_>, window: Window) -> Window {
     let b = core.bounds;
@@ -370,599 +614,6 @@ fn neighborhood(core: &Group<'_>, window: Window) -> Window {
         top: b.top.saturating_sub(pad).max(window.top),
         bottom: (b.bottom + pad).min(window.bottom),
     }
-}
-
-/// For a resolved blue pilot, use the same connected footprint either side
-/// of the small-core cutoff. The first pilot's red halo can change exposure
-/// between frames, so require actual added blue away from the first pilot.
-fn resolved_blue(
-    patch: &Group<'_>,
-    window: Window,
-    on: Frame<'_>,
-    peak: u8,
-    gain: impl Fn(u32, u32) -> u8,
-    red: &RedSpot<'_>,
-) -> Result<Option<(f64, f64)>, String> {
-    let bright = fraction(peak, 3, 4);
-    let signal = |x, y| {
-        let [r, g, b] = on.image.get_pixel(x, y).0;
-        if b.saturating_sub(r.max(g)) <= b / 8 || red.pixels.contains(&(x, y)) {
-            return 0;
-        }
-        gain(x, y).min(b.saturating_sub(red.image.get_pixel(x, y).0[2]))
-    };
-    let Some(&seed) = patch.pixels.iter().find(|&&(x, y)| signal(x, y) > bright) else {
-        return Ok(None);
-    };
-    let local = neighborhood(patch, window);
-    let mut core = None;
-    local.visit(
-        |x, y| signal(x, y) > bright,
-        |g| {
-            if g.pixels.len() < BLUE_SUPPORT as usize {
-                return Ok(());
-            }
-            if core.is_some() || !g.pixels.contains(&seed) {
-                return Err(AMBIGUOUS.into());
-            }
-            if !g.clipped && g.compact() && g.pixels.iter().all(|p| patch.pixels.contains(p)) {
-                core = Some((g.center(), g.span(), g.pixels.len()));
-            }
-            Ok(())
-        },
-    )?;
-    let Some(((cx, cy), span, count)) = core else {
-        return Ok(None);
-    };
-    let mut center = None;
-    local.visit(
-        |x, y| signal(x, y) > peak / 4,
-        |g| {
-            if !g.pixels.contains(&seed) {
-                return if g.pixels.len() >= BLUE_SUPPORT as usize {
-                    Err(AMBIGUOUS.into())
-                } else {
-                    Ok(())
-                };
-            }
-            if g.clipped
-                || !g.compact()
-                || g.span() > 2 * span
-                || g.pixels.len() < count + BLUE_SUPPORT as usize
-            {
-                return Ok(());
-            }
-            // Only the immediate fringe of the stationary red pilot may
-            // account for the rest of this connected bright patch.
-            for &(x, y) in patch.pixels {
-                if g.pixels.contains(&(x, y)) || red.pixels.contains(&(x, y)) {
-                    continue;
-                }
-                let [r, green, b] = on.image.get_pixel(x, y).0;
-                if r <= green
-                    || b.saturating_sub(r) > b / 8
-                    || !red
-                        .pixels
-                        .iter()
-                        .any(|&(rx, ry)| x.abs_diff(rx) <= 2 && y.abs_diff(ry) <= 2)
-                {
-                    return Ok(());
-                }
-            }
-            let mut blue = (0., 0., 0.);
-            let mut green = (0., 0., 0.);
-            let mut plateau = 0;
-            let mut secondary = 0;
-            for &(x, y) in g.pixels {
-                let [_, g, b] = on.image.get_pixel(x, y).0;
-                let [_, g0, b0] = red.image.get_pixel(x, y).0;
-                let db = f64::from(b.saturating_sub(b0));
-                let dg = f64::from(g.saturating_sub(g0));
-                plateau += u32::from(b >= fraction(u8::MAX, 9, 10));
-                secondary += u32::from(dg > db / 16. && g < fraction(u8::MAX, 9, 10));
-                for (acc, w) in [(&mut blue, db), (&mut green, dg)] {
-                    acc.0 += f64::from(x) * w;
-                    acc.1 += f64::from(y) * w;
-                    acc.2 += w;
-                }
-            }
-            let (x, y) = (blue.0 / blue.2, blue.1 / blue.2);
-            if (x - cx).hypot(y - cy) > 1. {
-                return Ok(());
-            }
-            // Near clipping, the blue plateau loses its intensity gradient.
-            // Use unsaturated green spill at the same pixels only when it
-            // independently corroborates this center.
-            if plateau >= BLUE_SUPPORT && secondary >= BLUE_SUPPORT {
-                let (gx, gy) = (green.0 / green.2, green.1 / green.2);
-                if (gx - x).hypot(gy - y) <= 0.5 && (gx - cx).hypot(gy - cy) <= 1. {
-                    center = Some((gx, gy));
-                    return Ok(());
-                }
-            }
-            center = Some((x, y));
-            Ok(())
-        },
-    )?;
-    Ok(center)
-}
-
-/// Limit refinement of an isolated spot to a quarter pixel. Fade the
-/// correction out as the two estimates disagree, so small exposure changes
-/// at the limit cannot switch the entire correction on or off.
-fn refine_center(center: (f64, f64), refined: (f64, f64)) -> (f64, f64) {
-    const LIMIT: f64 = 0.25;
-    let dx = refined.0 - center.0;
-    let dy = refined.1 - center.1;
-    let distance = dx.hypot(dy);
-    if distance <= LIMIT {
-        return refined;
-    }
-    let shift = (3. * LIMIT - distance).clamp(0., LIMIT);
-    let weight = shift / distance;
-    (center.0 + weight * dx, center.1 + weight * dy)
-}
-
-/// Two distinct cores can form one connected patch in the combined frame.
-/// Only use the difference when the new core is clear of the first pilot
-/// and its larger, dimmer footprint touches that pilot. A centroid of the
-/// combined patch would move the reading toward the first dot.
-fn touching_center(
-    patch: &Group<'_>,
-    window: Window,
-    peak: u8,
-    gain: impl Fn(u32, u32) -> u8,
-    red: &RedSpot<'_>,
-) -> Result<Option<(f64, f64)>, String> {
-    let local = neighborhood(patch, window);
-    let touches_red = |x: u32, y: u32| {
-        red.pixels
-            .iter()
-            .any(|&(rx, ry)| x.abs_diff(rx) <= 1 && y.abs_diff(ry) <= 1)
-    };
-    let bright = fraction(peak, 3, 4);
-    let dim = fraction(peak, 3, 8);
-    if patch
-        .pixels
-        .iter()
-        .any(|&(x, y)| gain(x, y) <= dim && !touches_red(x, y))
-    {
-        return Ok(None);
-    }
-    let mut core = None;
-    local.visit(
-        |x, y| gain(x, y) > bright && patch.pixels.contains(&(x, y)),
-        |g| {
-            if g.clipped
-                || !g.compact()
-                || g.pixels.len() < BLUE_SUPPORT as usize
-                || g.pixels.iter().any(|p| red.pixels.contains(p))
-            {
-                return Ok(());
-            }
-            if core.is_some() {
-                return Err(AMBIGUOUS.into());
-            }
-            core = Some((g.center(), g.span(), g.pixels.len(), g.pixels[0]));
-            Ok(())
-        },
-    )?;
-    let Some(((cx, cy), span, count, seed)) = core else {
-        return Ok(None);
-    };
-    let mut center = None;
-    local.visit(
-        |x, y| gain(x, y) > dim,
-        |g| {
-            if !g.pixels.contains(&seed) {
-                return if g.pixels.len() >= BLUE_SUPPORT as usize {
-                    Err(AMBIGUOUS.into())
-                } else {
-                    Ok(())
-                };
-            }
-            if g.pixels
-                .iter()
-                .any(|&(x, y)| gain(x, y) > bright && !patch.pixels.contains(&(x, y)))
-            {
-                return Err(AMBIGUOUS.into());
-            }
-            // Light on the first pilot cannot supply the surrounding
-            // support for a flat glint or a change in exposure.
-            let separate = g.pixels.iter().filter(|p| !red.pixels.contains(p)).count();
-            if g.clipped
-                || !g.compact()
-                || g.span() > 2 * span
-                || separate < MIN_BLUE_PIXELS
-                || separate < count + BLUE_SUPPORT as usize
-                || !g.pixels.iter().any(|&(x, y)| touches_red(x, y))
-            {
-                return Ok(());
-            }
-            let (mut sx, mut sy, mut weight) = (0., 0., 0.);
-            // Gain on the first pilot can include exposure drift. Keep it
-            // out of the centroid as well as the support count.
-            for &(x, y) in g.pixels {
-                if red.pixels.contains(&(x, y)) {
-                    continue;
-                }
-                let w = f64::from(gain(x, y));
-                sx += f64::from(x) * w;
-                sy += f64::from(y) * w;
-                weight += w;
-            }
-            let (x, y) = (sx / weight, sy / weight);
-            if (cx - x).hypot(cy - y) > 1. {
-                return Ok(());
-            }
-            center = Some((x, y));
-            Ok(())
-        },
-    )?;
-    Ok(center)
-}
-
-/// A faint dot can have a small bright core surrounded by a larger,
-/// still well-defined spot. Check the connected light at half the core
-/// threshold and use its less quantized center only if the two agree.
-fn small_spot_center(
-    core: &Group<'_>,
-    window: Window,
-    on: Frame<'_>,
-    peak: u8,
-    gain: impl Fn(u32, u32) -> u8,
-    red: &RedSpot<'_>,
-) -> Result<(f64, f64), String> {
-    let local = neighborhood(core, window);
-    let mut center = None;
-    local.visit(
-        |x, y| on.strength(x, y) > fraction(peak, 3, 8),
-        |spot| {
-            if !spot.pixels.contains(&core.pixels[0]) {
-                return Ok(());
-            }
-            if spot.clipped || !spot.compact() || spot.span() > 2 * core.span() {
-                return Err(NO_BLUE.into());
-            }
-            let (mut sx, mut sy, mut weight) = (0u64, 0u64, 0u64);
-            let mut switched = 0;
-            for &(x, y) in spot.pixels {
-                let strength = on.strength(x, y);
-                if red.pixels.contains(&(x, y))
-                    || (strength > fraction(peak, 3, 4) && !core.pixels.contains(&(x, y)))
-                {
-                    return Err(NO_BLUE.into());
-                }
-                if gain(x, y) > peak / 3 {
-                    switched += 1;
-                }
-                sx += u64::from(x) * u64::from(strength);
-                sy += u64::from(y) * u64::from(strength);
-                weight += u64::from(strength);
-            }
-            let x = sx as f64 / weight as f64;
-            let y = sy as f64 / weight as f64;
-            let (cx, cy) = core.center();
-            if switched < MIN_BLUE_PIXELS
-                || switched * 5 < spot.pixels.len() * 4
-                || (x - cx).hypot(y - cy) > 1.
-            {
-                return Err(NO_BLUE.into());
-            }
-            center = Some((x, y));
-            Ok(())
-        },
-    )?;
-    center.ok_or_else(|| NO_BLUE.into())
-}
-
-/// A wide pilot can overlap the red fringe at one height and clear it at
-/// the next. Subtract the red-only frame in the blue channel *before*
-/// locating the center, so the overlap does not cut a wedge out of the dot.
-/// This only refines an already validated spot, never finds a new one.
-fn wide_blue_center(
-    patch: &Group<'_>,
-    window: Window,
-    on: Frame<'_>,
-    red: &RedSpot<'_>,
-    peak: u8,
-    center: (f64, f64),
-) -> Result<(f64, f64), String> {
-    let added = |x, y| on.image.get_pixel(x, y).0[2].saturating_sub(red.image.get_pixel(x, y).0[2]);
-    let bright = fraction(peak, 3, 4);
-    let is_core = |x, y| {
-        let [r, g, b] = on.image.get_pixel(x, y).0;
-        added(x, y) > bright && b.saturating_sub(r.max(g)) > b / 8
-    };
-    // Keep the small-spot estimator for narrow cores. Blend in the
-    // wider footprint over a full support interval as exposure changes.
-    let count = patch.pixels.iter().filter(|&&(x, y)| is_core(x, y)).count();
-    let support = BLUE_SUPPORT as usize;
-    if count <= 3 * support {
-        return Ok(center);
-    }
-    // Far apart, there is no red fringe to compensate for. Fade the
-    // correction out as the gap grows to the width of the bright core.
-    let gap = red
-        .pixels
-        .iter()
-        .map(|&(x, y)| (f64::from(x) - center.0).hypot(f64::from(y) - center.1))
-        .fold(f64::INFINITY, f64::min);
-    let width = f64::from(patch.span() + 1);
-    let proximity = (2. * (1. - gap / width)).clamp(0., 1.);
-    if proximity == 0. {
-        return Ok(center);
-    }
-    // Count bright cores independently of the dimmer footprint. Two
-    // reflections can share a halo, while one pilot can have two different
-    // centroid estimates when the red mask cuts into its edge.
-    let local = neighborhood(patch, window);
-    let mut core = None;
-    local.visit(is_core, |g| {
-        if g.pixels.len() < support {
-            return Ok(());
-        }
-        if core.is_some() {
-            return Err(AMBIGUOUS.into());
-        }
-        // Anchor the footprint in this connected core. A stray bright
-        // pixel may have appeared first in the patch.
-        let shared = g.pixels.iter().filter(|p| patch.pixels.contains(p)).count();
-        let point = (!g.clipped && g.compact() && shared == count).then(|| g.center());
-        core = Some((g.pixels[0], shared, point));
-        Ok(())
-    })?;
-    let (seed, shared, blue_core) = core.ok_or(NO_BLUE)?;
-    if shared < support {
-        return Err(NO_BLUE.into());
-    }
-    let mut result = center;
-    local.visit(
-        |x, y| added(x, y) > fraction(peak, 3, 8),
-        |g| {
-            if !g.pixels.contains(&seed) {
-                if g.pixels
-                    .iter()
-                    .filter(|&&(x, y)| added(x, y) > bright)
-                    .count()
-                    >= support
-                {
-                    return Err(AMBIGUOUS.into());
-                }
-                return Ok(());
-            }
-            if g.clipped
-                || !g.compact()
-                || g.span() > 2 * patch.span()
-                || g.pixels.len() < count + support
-            {
-                return Ok(());
-            }
-            let (mut sx, mut sy, mut sum) = (0., 0., 0.);
-            for &(x, y) in g.pixels {
-                let w = f64::from(added(x, y));
-                sx += w * f64::from(x);
-                sy += w * f64::from(y);
-                sum += w;
-            }
-            let dx = sx / sum - center.0;
-            let dy = sy / sum - center.1;
-            // Only a stationary red overlap can explain a larger shift.
-            // Both centers must agree within one pixel of the same compact
-            // blue core, and restoring the masked edge must move toward red.
-            if dx.hypot(dy) > 1. {
-                let (cx, cy) = blue_core.ok_or(NO_BLUE)?;
-                let toward_red = dx * (red.center.0 - center.0) + dy * (red.center.1 - center.1);
-                if toward_red <= 0.
-                    || (cx - center.0).hypot(cy - center.1) > 1.
-                    || (cx - sx / sum).hypot(cy - sy / sum) > 1.
-                    || !g.pixels.iter().any(|p| red.pixels.contains(p))
-                    || !red.steady(on)
-                {
-                    return Err(NO_BLUE.into());
-                }
-            }
-            let weight = proximity * ((count - 3 * support) as f64 / support as f64).min(1.);
-            result = (center.0 + weight * dx, center.1 + weight * dy);
-            Ok(())
-        },
-    )?;
-    Ok(result)
-}
-
-fn blue_center(
-    window: Window,
-    on: Frame<'_>,
-    points: &[[f64; 3]],
-    mask: Mask,
-    peak: u8,
-    gain: impl Fn(u32, u32) -> u8,
-    red: &RedSpot<'_>,
-) -> Result<Option<(f64, f64)>, String> {
-    let dim = matches!(mask, Mask::Diffuse(_));
-    let [lo, hi] = inspect_points(points, None)?.image_row_range_px;
-    let mut result = None;
-    let mut isolated_pixel = false;
-    let mut distinct_blue = false;
-    let threshold = if dim {
-        fraction(peak, 3, 8)
-    } else {
-        fraction(peak, 3, 4)
-    };
-    window.visit(
-        |x, y| on.strength(x, y) > threshold,
-        |group| {
-            let n = group.pixels.len();
-            // Exposure changes can light a few pixels of the existing red
-            // pilot. Suppress only a sub-minimum fragment wholly inside its
-            // measured footprint, regardless of which component comes first.
-            if n < MIN_BLUE_PIXELS && group.pixels.iter().all(|p| red.pixels.contains(p)) {
-                return Ok(());
-            }
-            let mut switched = 0;
-            let mut distinct = 0;
-            let mut red_growth = false;
-            let mut blue_core = 0;
-            let mut min = u8::MAX;
-            let mut max = 0;
-            let (mut sx, mut sy, mut weight) = (0u64, 0u64, 0u64);
-            for &(x, y) in group.pixels {
-                let strength = on.strength(x, y);
-                min = min.min(strength);
-                max = max.max(strength);
-                let added = gain(x, y);
-                if added > peak / 3 {
-                    switched += 1;
-                    let [r, g, b] = on.image.get_pixel(x, y).0;
-                    if !dim && n < 150 && added > threshold && !red.pixels.contains(&(x, y)) {
-                        red_growth |= r.saturating_sub(g.max(b)) > r / 8;
-                        blue_core += u32::from(b.saturating_sub(r.max(g)) > b / 8);
-                    }
-                    if r.max(g).max(b) - r.min(g).min(b) > r.max(g).max(b) / 8 {
-                        distinct += 1;
-                    }
-                }
-                // Locate the complete core in the combined frame only.
-                sx += u64::from(x) * u64::from(strength);
-                sy += u64::from(y) * u64::from(strength);
-                weight += u64::from(strength);
-            }
-            let candidate = !dim
-                && !group.clipped
-                && n < 150
-                && group.span() <= 40
-                && switched >= BLUE_SUPPORT as usize;
-            let refine = |center: (f64, f64)| -> Result<_, String> {
-                if !candidate || !(lo..=hi).contains(&center.1) {
-                    return Ok(center);
-                }
-                let point = wide_blue_center(&group, window, on, red, peak, center)?;
-                Ok(if (lo..=hi).contains(&point.1) {
-                    point
-                } else {
-                    center
-                })
-            };
-            let overlaps = candidate && group.pixels.iter().any(|p| red.pixels.contains(p));
-            let mixed = candidate && red_growth && blue_core >= BLUE_SUPPORT;
-            let check_touch = candidate && (n < MIN_BLUE_PIXELS || overlaps);
-            let steady = (mixed || check_touch) && red.steady(on);
-            if mixed && !steady {
-                return Err(NO_BLUE.into());
-            }
-            if check_touch && steady {
-                let mut center = touching_center(&group, window, peak, &gain, red)?;
-                // A red halo can join the switched region and make its
-                // outline too broad. Only recover a distinct blue core
-                // when the first pilot is still present at the same spot.
-                if overlaps
-                    && switched * 5 < n * 4
-                    && !partial_overlap(group.pixels, red, on, peak, &gain)
-                    && (lo..=hi).contains(&(sy as f64 / weight as f64))
-                    && (center.is_none() || mixed)
-                {
-                    center = resolved_blue(&group, window, on, peak, &gain, red)?;
-                }
-                if let Some(center) = center
-                    && (lo..=hi).contains(&center.1)
-                {
-                    if result.is_some() {
-                        return Err(AMBIGUOUS.into());
-                    }
-                    distinct_blue = blue_core >= BLUE_SUPPORT;
-                    result = Some(refine(center)?);
-                    return Ok(());
-                }
-            }
-            if switched * 2 < n || (dim && n < 64) {
-                return Ok(());
-            }
-            let x = sx as f64 / weight as f64;
-            let y = sy as f64 / weight as f64;
-            // The endpoint X is only a lateral filter for out-of-range dots.
-            // Never clamp the row used for the actual height lookup.
-            let reference = inspect_points(points, Some(y.clamp(lo, hi)))?
-                .row_lookup
-                .ok_or(NO_BLUE)?;
-            if (reference.reference_x_px - x).abs() > 80. {
-                return Ok(());
-            }
-            if let Mask::Diffuse(Some((cx, cy))) = mask
-                && !group.clipped
-                && group.span() <= 72
-                && (cx - x).hypot(cy - y) <= 8.
-            {
-                return Ok(());
-            }
-            // Defer an isolated pixel until the whole frame is checked.
-            // Keep even a one-pixel peak if it has a dimmer halo.
-            if n == 1 && !group.clipped {
-                let (x, y) = group.pixels[0];
-                let halo = fraction(peak, 3, 8);
-                if !(y - 1..=y + 1)
-                    .any(|j| (x - 1..=x + 1).any(|i| (i, j) != (x, y) && on.strength(i, j) > halo))
-                {
-                    isolated_pixel = true;
-                    return Ok(());
-                }
-            }
-            if result.is_some() {
-                return Err(AMBIGUOUS.into());
-            }
-            let outside = !(lo..=hi).contains(&y);
-            let broad = group.span() > 40 || n > 1200;
-            if group.clipped || group.span() > 48 || n > 1800 {
-                return Err(NO_BLUE.into());
-            }
-            // Reject thin streaks, flat pinprick glints and weak changes.
-            // A small core with little intensity variation can also be
-            // corroborated by chroma, regardless of the dominant channel.
-            if !group.compact() || (n < 80 && max - min <= max / 20 && distinct * 4 < n) {
-                return Err(NO_BLUE.into());
-            }
-            if switched * 5 < n * 4
-                && (dim
-                    || outside
-                    || broad
-                    || (n < 150 && !partial_overlap(group.pixels, red, on, peak, &gain)))
-            {
-                return Err(NO_BLUE.into());
-            }
-            let center = if n < MIN_BLUE_PIXELS {
-                if dim || outside || n < BLUE_SUPPORT as usize || switched != n {
-                    return Err(NO_BLUE.into());
-                }
-                let center = small_spot_center(&group, window, on, peak, &gain, red)?;
-                if !(lo..=hi).contains(&center.1) {
-                    return Err(NO_BLUE.into());
-                }
-                center
-            } else {
-                (x, y)
-            };
-            // Refine only a verified, in-range spot. A different feature
-            // must never displace a calibrated reading or change an endpoint.
-            let center = if candidate
-                && !overlaps
-                && !outside
-                && let Some((bx, by)) = resolved_blue(&group, window, on, peak, &gain, red)?
-                && (lo..=hi).contains(&by)
-            {
-                refine_center(center, (bx, by))
-            } else {
-                center
-            };
-            distinct_blue = blue_core >= BLUE_SUPPORT;
-            result = Some(refine(center)?);
-            Ok(())
-        },
-    )?;
-    // With fully saturated overlap or out-of-range feedback we cannot
-    // independently identify the blue core. Keep rejecting extra light.
-    if isolated_pixel && (!distinct_blue || result.is_none_or(|(_, y)| !(lo..=hi).contains(&y))) {
-        return Err(NO_BLUE.into());
-    }
-    Ok(result)
 }
 
 #[cfg(test)]
@@ -1101,19 +752,6 @@ mod tests {
     }
 
     #[test]
-    fn subpixel_refinement_is_continuous_and_bounded() {
-        let center = (12., 20.);
-        let at = |dy| refine_center(center, (12., 20. + dy)).1;
-        assert_eq!(at(0.), 20.);
-        assert_eq!(at(0.249), 20.249);
-        assert_eq!(at(0.251), 20.25);
-        assert_eq!(at(-0.375), 19.75);
-        assert_eq!(at(0.625), 20.125);
-        assert_eq!(at(0.75), 20.);
-        assert_eq!(refine_center(center, (12.6, 20.6)), center);
-    }
-
-    #[test]
     fn bright_blue_plateau_uses_detail_from_the_same_spot() {
         let mut off = RgbImage::new(3264, 2448);
         paint(&mut off, 1319, 1180, 6, 6, [220, 20, 20]);
@@ -1138,100 +776,48 @@ mod tests {
     }
 
     #[test]
-    fn wide_refinement_only_compensates_for_nearby_red_light() {
-        let mut off = RgbImage::new(64, 64);
-        let mut on = off.clone();
-        paint(&mut off, 28, 36, 8, 6, [220, 0, 0]);
-        paint(&mut on, 26, 26, 12, 12, [0, 0, 120]);
-        paint(&mut on, 28, 28, 8, 8, [0, 0, 210]);
-        let window = Window {
-            left: 0,
-            right: 63,
-            top: 0,
-            bottom: 63,
-        };
-        let mut red = red_spot(window, Frame::new(window, &off), 220).unwrap();
-        let blue = Frame::new(window, &on);
-        let mut visited = false;
-        window
-            .visit(
-                |x, y| on.get_pixel(x, y).0[2] > 180,
-                |group| {
-                    visited = true;
-                    let core = (31.5, 31.);
-                    let point = wide_blue_center(&group, window, blue, &red, 210, core)?;
-                    assert!(point.1 > core.1 && point.1 <= 31.5);
-                    // A distant pilot cannot mask part of this spot.
-                    for p in &mut red.pixels {
-                        p.1 += 16;
-                    }
-                    assert_eq!(
-                        wide_blue_center(&group, window, blue, &red, 210, core)?,
-                        core
-                    );
-                    Ok(())
-                },
-            )
-            .unwrap();
-        assert!(visited);
+    fn switched_dot_does_not_require_a_specific_color_or_a_stable_fringe() {
+        for (first, second) in [(0, 2), (2, 1), (1, 0)] {
+            let mut off = RgbImage::new(3264, 2448);
+            let color = |channel: usize, level| {
+                let mut c = [0; 3];
+                c[channel] = level;
+                c
+            };
+            paint(&mut off, 1305, 1204, 11, 11, color(first, 125));
+            paint(&mut off, 1308, 1207, 5, 5, color(first, 245));
+            let mut on = RgbImage::new(3264, 2448);
+            paint(&mut on, 1308, 1207, 5, 5, color(first, 245));
+            paint(&mut on, 1305, 1195, 11, 11, color(second, 135));
+            paint(&mut on, 1307, 1197, 7, 7, color(second, 250));
+            let spot = measure(OFFSET, &off, &on).unwrap();
+            assert_eq!((spot.image_x_px, spot.image_row_px), (1310., 1200.));
+            assert!(observe(OFFSET, &on, &off).is_err());
+        }
     }
 
     #[test]
-    fn wide_pilot_distinguishes_a_masked_edge_from_two_cores_in_one_halo() {
-        let window = Window {
-            left: 0,
-            right: 63,
-            top: 0,
-            bottom: 63,
-        };
-        let mut off = RgbImage::new(64, 64);
-        paint(&mut off, 28, 36, 8, 6, [220, 0, 0]);
-        let red = red_spot(window, Frame::new(window, &off), 220).unwrap();
+    fn disappearing_spot_cannot_be_replaced_by_a_weaker_glint() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1305, 1195, 12, 12, [220, 0, 0]);
         let mut on = off.clone();
-        // The blue halo extends onto the red spot, leaving one compact
-        // core at (31.5, 31.5) between the two estimates.
-        for y in 27..39 {
-            for x in 26..38 {
-                on.get_pixel_mut(x, y).0[2] = 110;
-            }
-        }
-        paint(&mut on, 28, 28, 8, 8, [0, 0, 210]);
-        let pixels: Vec<_> = (28..36)
-            .flat_map(|x| (28..36).map(move |y| (x, y)))
-            .collect();
-        let patch = Group {
-            pixels: &pixels,
-            bounds: Window {
-                left: 28,
-                right: 35,
-                top: 28,
-                bottom: 35,
-            },
-            clipped: false,
-        };
-        let refine = |frame: &RgbImage, y| {
-            wide_blue_center(
-                &patch,
-                window,
-                Frame::new(window, frame),
-                &red,
-                210,
-                (31.5, y),
-            )
-        };
-        let (_, y) = refine(&on, 30.75).unwrap();
-        // The proximity blend should restore the lower edge.
-        assert!((31.5..32.5).contains(&y), "{y}");
-        // Without corroboration, report a weak measurement, not a duplicate.
-        assert_eq!(refine(&on, 30.0).unwrap_err(), NO_BLUE);
-        let mut lost_red = on.clone();
-        paint(&mut lost_red, 28, 36, 8, 6, [0, 0, 110]);
-        assert_eq!(refine(&lost_red, 30.75).unwrap_err(), NO_BLUE);
-        // A second bright core connected by the same dim pixels is ambiguous.
-        for x in [24, 37] {
-            let mut reflection = on.clone();
-            paint(&mut reflection, x, 28, 3, 4, [0, 0, 210]);
-            assert_eq!(refine(&reflection, 31.5).unwrap_err(), AMBIGUOUS);
+        paint(&mut on, 1305, 1195, 3, 12, [0; 3]);
+        paint(&mut on, 1305, 1220, 9, 9, [0, 50, 110]);
+        assert!(observe(OFFSET, &off, &on).is_err());
+    }
+
+    #[test]
+    fn two_switched_cores_in_one_halo_are_still_ambiguous() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1306, 1204, 8, 6, [220, 0, 0]);
+        let mut on = off.clone();
+        paint(&mut on, 1304, 1192, 12, 12, [0, 0, 110]);
+        paint(&mut on, 1306, 1194, 8, 8, [0, 0, 210]);
+        assert_eq!(measure(OFFSET, &off, &on).unwrap().image_row_px, 1197.5);
+        for x in [1302, 1315] {
+            let mut other = on.clone();
+            paint(&mut other, x, 1194, 3, 4, [0, 0, 210]);
+            assert_eq!(measure(OFFSET, &off, &other).unwrap_err(), AMBIGUOUS);
         }
     }
 

@@ -9,6 +9,10 @@
   make one more small correction after a verified improvement. Focus captures
   temporarily switch off the camera work light and restore its brightness afterward.
 
+- Improve G3 autofocus and height measurement on slate and other surfaces by
+  locating the light that appears between camera shots, even when the aiming
+  dots overlap or the camera exposure changes.
+
 - Harden xTool D1/D1 Pro USB serial streaming around all `[MSG:Pgm End]`
   completion variants and tail-window pause/stop handling, verify strict
   one-line-at-a-time synchronous streaming, and add three experimental xTool S1
