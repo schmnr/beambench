@@ -163,8 +163,7 @@ export function DeviceFileImportReview({
                 data-testid={`device-file-review-item-${index}`}
               >
                 <div className="flex items-start gap-2.5">
-                  <input
-                    type="checkbox"
+                  <input type="checkbox"
                     className="mt-0.5 shrink-0"
                     checked={checked}
                     disabled={!canSelect || importing}
@@ -177,7 +176,7 @@ export function DeviceFileImportReview({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="break-words font-medium">{device.display_name}</span>
                       <span
-                        className={`rounded px-1.5 py-0.5 text-hint font-medium ${statusBadgeClass(device.support_status)}`}
+                        className={`rounded-bb-control px-1.5 py-0.5 text-hint font-medium ${statusBadgeClass(device.support_status)}`}
                       >
                         {statusLabel(device.support_status)}
                       </span>

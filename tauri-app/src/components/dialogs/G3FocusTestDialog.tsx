@@ -162,11 +162,11 @@ export function G3FocusTestDialog({ profile, galvo, onClose }: Props) {
             <FocusRow />
             <span className="w-16 text-right">{offset(n)} {lengthUnitLabel()}</span></>;
           return <li key={n} className={i === 0 ? 'mb-3' : ''}>
-            {test ? <button type="button" aria-pressed={n === row} disabled={saving || !!confirm}
-              className="flex items-center gap-2 rounded-bb-control border border-transparent px-1 py-1 hover:border-bb-border aria-pressed:border-bb-accent aria-pressed:text-bb-accent"
+            {test ? <Button tone="quiet" aria-pressed={n === row} disabled={saving || !!confirm}
+              className="border border-transparent hover:border-bb-border aria-pressed:border-bb-accent aria-pressed:text-bb-accent"
               onClick={() => setSelected(n === row ? null : { id: test.id, row: n })}>
               {content}
-            </button> : <span className={'flex items-center gap-2 ' + (n === 4 ? 'text-bb-accent' : 'text-bb-text-soft')}>
+            </Button> : <span className={'flex items-center gap-2 ' + (n === 4 ? 'text-bb-accent' : 'text-bb-text-soft')}>
               {content}
             </span>}
           </li>;

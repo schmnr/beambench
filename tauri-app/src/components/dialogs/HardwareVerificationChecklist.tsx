@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShieldCheck, TriangleAlert } from '../../icons';
 import { DIALOG_TONE, DialogNotice } from '../shared/DialogPrimitives';
+import { Button } from '../shared/Button';
 import { TextInput } from '../shared/TextInput';
 import {
   VERIFICATION_CHECKS,
@@ -42,8 +43,7 @@ const STATUS_LABEL_KEY: Record<VerificationCheckStatus, string> = {
 };
 
 function statusButtonClassName(status: VerificationCheckStatus, active: boolean): string {
-  const base =
-    'inline-flex h-6 items-center justify-center rounded-[5px] border px-2 text-[11px] leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+  const base = 'border';
   if (!active) {
     return `${base} border-transparent bg-transparent text-bb-text-muted hover:bg-bb-hover hover:text-bb-text`;
   }
@@ -191,9 +191,9 @@ export function HardwareVerificationChecklist({
                     {VERIFICATION_STATUS_ORDER.map((status) => {
                       const active = entry.status === status;
                       return (
-                        <button
+                        <Button
                           key={status}
-                          type="button"
+                          tone="quiet"
                           aria-pressed={active}
                           disabled={disabled}
                           data-testid={`checklist-${check.id}-${status}`}
@@ -201,35 +201,35 @@ export function HardwareVerificationChecklist({
                           onClick={() => updateCheckStatus(check.id, status)}
                         >
                           {t(STATUS_LABEL_KEY[status])}
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>
                 </div>
 
                 {showNoteInput ? (
-                  <input
-                    type="text"
+                  <TextInput
+                    labelHidden
                     value={entry.note}
                     disabled={disabled}
                     maxLength={MAX_CHECK_NOTE_CHARS}
                     placeholder={notePlaceholder}
-                    aria-label={t('dialog.feedback.checklist.note_aria_label', { check: checkTitle })}
+                    label={t('dialog.feedback.checklist.note_aria_label', { check: checkTitle })}
                     data-testid={`checklist-note-${check.id}`}
-                    onChange={(event) => updateCheckNote(check.id, event.target.value)}
-                    className="h-7 w-full min-w-0 rounded-bb-control border border-bb-control-border bg-bb-input px-2 text-hint text-bb-text transition-colors hover:border-bb-text-muted disabled:cursor-not-allowed disabled:opacity-50"
+                    onChange={(value) => updateCheckNote(check.id, value)}
+                    inputWidthClassName="w-full min-w-0"
                   />
                 ) : (
                   <div>
-                    <button
-                      type="button"
+                    <Button
+                      tone="quiet"
                       disabled={disabled}
                       data-testid={`checklist-add-note-${check.id}`}
                       onClick={() => setExpandedNotes((prev) => ({ ...prev, [check.id]: true }))}
-                      className="text-hint text-bb-text-muted underline-offset-2 hover:text-bb-text hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                      className="underline-offset-2 hover:underline"
                     >
                       {t('dialog.feedback.checklist.add_note')}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
