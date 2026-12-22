@@ -777,9 +777,7 @@ fn a_plain_galvo_project_marks_the_same_on_every_run() {
 #[test]
 fn uv_jcz_connects_marks_frames_and_runs_frequency_test_without_fiber_mo() {
     use crate::ops::quality_test::{QualityTestLaunch, quality_test_start};
-    use beambench_galvo::jcz::protocol::{
-        UV_DEFAULT_POWER_RATIO, uv_first_pulse_killer, uv_frequency,
-    };
+    use beambench_galvo::jcz::protocol::{uv_first_pulse_killer, uv_frequency, uv_power_ratio};
 
     let _guard = PersistTestGuard::new();
     let ctx = ServiceContext::with_settings(continuous(settings_with_galvo_profile()));
@@ -810,7 +808,7 @@ fn uv_jcz_connects_marks_frames_and_runs_frequency_test_without_fiber_mo() {
         0
     );
 
-    // Marking emits UV words (MarkFrequency, SetCo2Fpk, MarkPowerRatio=0x0190)
+    // Marking emits UV words (MarkFrequency, SetCo2Fpk, power-scaled MarkPowerRatio)
     // and never sends FiberSetMo or MarkCurrent.
     load_rectangle_project(&ctx);
     assert_eq!(start_job(&ctx).unwrap().state, JobState::Running);
@@ -819,13 +817,14 @@ fn uv_jcz_connects_marks_frames_and_runs_frequency_test_without_fiber_mo() {
     assert!(!marks.is_empty());
     let expected_freq = uv_frequency(30.0);
     let expected_fpk = uv_first_pulse_killer(expected_freq);
+    let expected_ratio = uv_power_ratio(LAYER_POWER_PERCENT, 30.0);
     assert!(marks.iter().all(|mark| {
         !mark.mo_open
             && mark.current.is_none()
             && mark.qswitch_period.is_none()
             && mark.mark_frequency == Some(expected_freq)
             && mark.co2_fpk == Some([expected_fpk, expected_fpk])
-            && mark.power_ratio == Some(UV_DEFAULT_POWER_RATIO)
+            && mark.power_ratio == Some(expected_ratio)
     }));
     assert!(board.with(|board| board.is_dark()));
 
@@ -855,10 +854,13 @@ fn uv_jcz_connects_marks_frames_and_runs_frequency_test_without_fiber_mo() {
         test_marks.iter().map(|mark| mark.mark_frequency).collect();
     let distinct_fpks: std::collections::BTreeSet<_> =
         test_marks.iter().map(|mark| mark.co2_fpk).collect();
+    let distinct_ratios: std::collections::BTreeSet<_> =
+        test_marks.iter().map(|mark| mark.power_ratio).collect();
     assert!(distinct_freqs.len() >= 3);
     assert!(distinct_fpks.len() >= 3);
+    assert!(distinct_ratios.len() >= 3);
     assert!(test_marks.iter().all(|mark| {
-        !mark.mo_open && mark.current.is_none() && mark.power_ratio == Some(UV_DEFAULT_POWER_RATIO)
+        !mark.mo_open && mark.current.is_none() && mark.power_ratio.is_some_and(|r| r > 0)
     }));
     assert_eq!(
         board.with(|board| board.single_count(SingleCommand::FiberSetMo)),

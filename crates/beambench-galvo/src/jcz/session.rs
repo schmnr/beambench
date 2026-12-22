@@ -1321,7 +1321,10 @@ mod tests {
             assert_eq!(mark.qswitch_period, None);
             assert_eq!(mark.mark_frequency, Some(333));
             assert_eq!(mark.co2_fpk, Some([67, 67]));
-            assert_eq!(mark.power_ratio, Some(0x0190));
+            assert_eq!(
+                mark.power_ratio,
+                Some(super::super::protocol::uv_power_ratio(40.0, 30.0))
+            );
         }
         assert!(session.io().is_dark());
 

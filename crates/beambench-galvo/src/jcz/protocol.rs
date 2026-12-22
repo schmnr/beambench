@@ -283,8 +283,9 @@ pub fn travel_distance(from: (u16, u16), to: (u16, u16)) -> u16 {
     }
 }
 
-/// Default Q-pulse / power-ratio word for JCZ UV sources (`0x0190` = 400),
-/// recorded from physical USB captures of a ComMarker Omni 1 UV LMC board.
+/// Reference Q-pulse / power-ratio word (`0x0190` = 400) observed in physical
+/// USB captures of a ComMarker Omni 1 UV LMC board (equivalent to 40% at
+/// 20 kHz, 60% at 30 kHz, or 80% at 40 kHz).
 pub const UV_DEFAULT_POWER_RATIO: u16 = 0x0190;
 
 /// Q-switch period for a fiber source from a pulse frequency in kHz.
@@ -309,6 +310,25 @@ pub fn uv_first_pulse_killer(period_word: u16) -> u16 {
     (f64::from(period_word) * 0.2)
         .round_ties_even()
         .clamp(0.0, f64::from(u16::MAX)) as u16
+}
+
+/// Q-pulse / power-ratio word for a UV source (`ListCommand::MarkPowerRatio`).
+///
+/// Scales linearly from `0` at `0%` power up to the full encoded pulse period
+/// (`2 * uv_frequency(frequency_khz)`, capped at `u16::MAX`) at `100%` power.
+/// Non-positive or non-finite inputs always return `0`.
+pub fn uv_power_ratio(power_percent: f64, frequency_khz: f64) -> u16 {
+    if !power_percent.is_finite()
+        || power_percent <= 0.0
+        || !frequency_khz.is_finite()
+        || frequency_khz <= 0.0
+    {
+        return 0;
+    }
+    let max_ratio = u32::from(uv_frequency(frequency_khz))
+        .saturating_mul(2)
+        .min(u32::from(u16::MAX)) as u16;
+    pwm_power_ratio(power_percent, frequency_khz).min(max_ratio)
 }
 
 fn period(base: f64, frequency_khz: f64) -> u16 {
@@ -466,6 +486,53 @@ mod tests {
         assert_eq!(fiber_qswitch_period(0.1), u16::MAX);
         assert_eq!(uv_frequency(100_000.0), 1);
         assert_eq!(fiber_qswitch_period(100_000.0), 1);
+    }
+
+    #[test]
+    fn uv_power_ratio_scales_monotonically_and_zeroes_at_zero_power() {
+        // Zero, negative, or non-finite inputs must never command laser output.
+        assert_eq!(uv_power_ratio(0.0, 30.0), 0);
+        assert_eq!(uv_power_ratio(-10.0, 30.0), 0);
+        assert_eq!(uv_power_ratio(f64::NAN, 30.0), 0);
+        assert_eq!(uv_power_ratio(50.0, 0.0), 0);
+        assert_eq!(uv_power_ratio(50.0, -30.0), 0);
+        assert_eq!(uv_power_ratio(50.0, f64::NAN), 0);
+
+        // At 30 kHz (half-period 333, full period 666), power scales linearly and
+        // stays bounded to the encoded pulse period.
+        assert_eq!(uv_power_ratio(10.0, 30.0), 67);
+        assert_eq!(uv_power_ratio(25.0, 30.0), 167);
+        assert_eq!(uv_power_ratio(50.0, 30.0), 333);
+        assert_eq!(uv_power_ratio(60.0, 30.0), UV_DEFAULT_POWER_RATIO);
+        assert_eq!(uv_power_ratio(100.0, 30.0), 666);
+        assert_eq!(uv_power_ratio(150.0, 30.0), 666);
+
+        // Strictly monotonic across power settings at typical UV frequencies.
+        for freq in [20.0, 30.0, 40.0, 100.0, 200.0] {
+            let max_period = u32::from(uv_frequency(freq))
+                .saturating_mul(2)
+                .min(u32::from(u16::MAX)) as u16;
+            let r0 = uv_power_ratio(0.0, freq);
+            let r10 = uv_power_ratio(10.0, freq);
+            let r25 = uv_power_ratio(25.0, freq);
+            let r50 = uv_power_ratio(50.0, freq);
+            let r100 = uv_power_ratio(100.0, freq);
+            assert_eq!(r0, 0, "freq={freq}");
+            assert!(
+                r0 < r10 && r10 < r25 && r25 < r50 && r50 < r100,
+                "freq={freq}"
+            );
+            assert!(r100 <= max_period, "freq={freq}");
+        }
+
+        // Reference capture word 0x0190 corresponds to 40% at 20 kHz / 80% at 40 kHz.
+        assert_eq!(uv_power_ratio(40.0, 20.0), UV_DEFAULT_POWER_RATIO);
+        assert_eq!(uv_power_ratio(80.0, 40.0), UV_DEFAULT_POWER_RATIO);
+
+        // Extreme frequencies clamp safely within u16::MAX / encoded period.
+        assert_eq!(uv_power_ratio(100.0, 0.1), u16::MAX);
+        assert_eq!(uv_power_ratio(0.0, 0.1), 0);
+        assert!(uv_power_ratio(100.0, 100_000.0) <= 2);
     }
 
     #[test]

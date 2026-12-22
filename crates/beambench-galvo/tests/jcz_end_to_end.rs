@@ -408,7 +408,7 @@ fn a_fill_that_turns_each_round_runs_to_the_end_on_a_jcz_laser() {
 #[test]
 fn uv_project_runs_end_to_end_without_fiber_mo_and_matches_neutral_marks() {
     use beambench_galvo::jcz::protocol::{
-        SingleCommand, UV_DEFAULT_POWER_RATIO, uv_first_pulse_killer, uv_frequency,
+        SingleCommand, uv_first_pulse_killer, uv_frequency, uv_power_ratio,
     };
 
     let project = beambench_project::persistence::load_project_from_bytes(FIXTURES[2].1).unwrap();
@@ -473,13 +473,14 @@ fn uv_project_runs_end_to_end_without_fiber_mo_and_matches_neutral_marks() {
     assert_eq!(actual, expected);
     let expected_freq = uv_frequency(30.0);
     let expected_fpk = uv_first_pulse_killer(expected_freq);
-    assert!(board.marks().iter().all(|mark| {
+    assert!(board.marks().iter().zip(neutral.marks()).all(|(mark, n)| {
+        let expected_ratio = uv_power_ratio(n.power_percent, n.frequency_khz);
         !mark.mo_open
             && marking_bit_set(mark.port_bits)
             && mark.current.is_none()
             && mark.qswitch_period.is_none()
             && mark.mark_frequency == Some(expected_freq)
             && mark.co2_fpk == Some([expected_fpk, expected_fpk])
-            && mark.power_ratio == Some(UV_DEFAULT_POWER_RATIO)
+            && mark.power_ratio == Some(expected_ratio)
     }));
 }

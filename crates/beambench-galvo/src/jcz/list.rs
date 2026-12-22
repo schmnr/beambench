@@ -15,9 +15,9 @@ use crate::command::{FieldPoint, GalvoCommand, GalvoCommandList, GalvoListParams
 
 use super::protocol::{
     COMMAND_SIZE, COMMANDS_PER_PACKET, DEFAULT_POINTER_PORT_BIT, JczUnits, ListCommand,
-    PORT_BIT_MARKING, UV_DEFAULT_POWER_RATIO, encode_list, fiber_current, fiber_qswitch_period,
-    polygon_delay, pwm_first_pulse_killer, pwm_frequency, pwm_power_ratio, signed_delay,
-    travel_distance, uv_first_pulse_killer, uv_frequency,
+    PORT_BIT_MARKING, encode_list, fiber_current, fiber_qswitch_period, polygon_delay,
+    pwm_first_pulse_killer, pwm_frequency, pwm_power_ratio, signed_delay, travel_distance,
+    uv_first_pulse_killer, uv_frequency, uv_power_ratio,
 };
 
 /// Pulse widths in nanoseconds the reference offers for MOPA fiber sources.
@@ -621,7 +621,7 @@ impl<'a> Builder<'a> {
                     self.first_pulse_killer = Some(killer);
                     self.push(ListCommand::SetCo2Fpk, &[killer, killer]);
                 }
-                let ratio = UV_DEFAULT_POWER_RATIO;
+                let ratio = uv_power_ratio(params.power_percent, params.frequency_khz);
                 if self.power_word != Some(ratio) {
                     self.power_word = Some(ratio);
                     self.push(ListCommand::MarkPowerRatio, &[ratio]);
@@ -1444,16 +1444,60 @@ mod tests {
             words(ListCommand::SetCo2Fpk),
             vec![[67, 67, 0, 0, 0], [50, 50, 0, 0, 0]]
         );
-        // Constant UV Q-pulse word is emitted once and deduplicated across parameter sets.
         assert_eq!(
             words(ListCommand::MarkPowerRatio),
-            vec![[UV_DEFAULT_POWER_RATIO, 0, 0, 0, 0]]
+            vec![
+                [uv_power_ratio(40.0, 30.0), 0, 0, 0, 0],
+                [uv_power_ratio(80.0, 40.0), 0, 0, 0, 0],
+            ]
         );
         assert!(words(ListCommand::MarkCurrent).is_empty());
         assert!(words(ListCommand::QSwitchPeriod).is_empty());
         assert!(words(ListCommand::FiberPulseWidth).is_empty());
         // No 8 ms fiber master-oscillator open delay at the start of the list.
         assert_eq!(words(ListCommand::DelayTime), vec![[30, 0, 0, 0, 0]]);
+    }
+
+    #[test]
+    fn uv_list_reemits_power_ratio_when_power_changes_at_same_frequency() {
+        let mut commands = Vec::new();
+        for (index, power) in [0.0, 25.0, 50.0, 100.0].into_iter().enumerate() {
+            let mut p = params();
+            p.frequency_khz = 30.0;
+            p.power_percent = power;
+            let y = 0x4000 + (index as u16) * 0x0800;
+            commands.push(GalvoCommand::set_parameters(p));
+            commands.push(GalvoCommand::Jump(point(0x4000, y)));
+            commands.push(GalvoCommand::Mark(point(0xC000, y)));
+        }
+        commands.push(GalvoCommand::End);
+
+        let job = build_jcz_job(&marking(commands), &config(JczSourceMode::Uv)).unwrap();
+        let decoded = decode_packet(&job.packets[0])[..job.command_count].to_vec();
+        let words = |command: ListCommand| {
+            decoded
+                .iter()
+                .filter(|(opcode, _)| *opcode == command.opcode())
+                .map(|(_, args)| args[0])
+                .collect::<Vec<_>>()
+        };
+
+        // Same frequency throughout: frequency and FPK are emitted once.
+        assert_eq!(words(ListCommand::MarkFrequency), vec![333]);
+        assert_eq!(words(ListCommand::SetCo2Fpk), vec![67]);
+        // Power changes at the same frequency must re-emit MarkPowerRatio every time,
+        // with 0% emitting 0 and higher powers strictly increasing.
+        let ratios = words(ListCommand::MarkPowerRatio);
+        assert_eq!(
+            ratios,
+            vec![
+                0,
+                uv_power_ratio(25.0, 30.0),
+                uv_power_ratio(50.0, 30.0),
+                uv_power_ratio(100.0, 30.0),
+            ]
+        );
+        assert!(ratios.windows(2).all(|pair| pair[0] < pair[1]));
     }
 
     #[test]

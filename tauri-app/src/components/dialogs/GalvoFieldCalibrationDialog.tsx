@@ -98,9 +98,73 @@ export function GalvoFieldCalibrationDialog({
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
 
+  const invalidateSolved = () => {
+    setSolved(null);
+    setStatusMessage('');
+  };
+
+  const handlePaperChange = (next: FieldCalPaper) => {
+    if (next === paper) return;
+    setPaper(next);
+    setPhotoAnalysis(null);
+    invalidateSolved();
+  };
+
+  const handleFieldWidthChange = (next: number) => {
+    if (next === fieldWidthMm) return;
+    setFieldWidthMm(next);
+    setPhotoAnalysis(null);
+    invalidateSolved();
+  };
+
+  const handleFieldHeightChange = (next: number) => {
+    if (next === fieldHeightMm) return;
+    setFieldHeightMm(next);
+    setPhotoAnalysis(null);
+    invalidateSolved();
+  };
+
+  const handleMeasureModeChange = (next: MeasureMode) => {
+    if (next === measureMode) return;
+    setMeasureMode(next);
+    invalidateSolved();
+  };
+
+  const handleScanModeChange = (next: boolean) => {
+    if (next === scanMode) return;
+    setScanMode(next);
+    invalidateSolved();
+  };
+
+  const handleScanDpiChange = (next: number) => {
+    if (next === scanDpi) return;
+    setScanDpi(next);
+    invalidateSolved();
+  };
+
+  const handleTopMmChange = (next: number) => {
+    if (next === topMm) return;
+    setTopMm(next);
+    invalidateSolved();
+  };
+
+  const handleLeftMmChange = (next: number) => {
+    if (next === leftMm) return;
+    setLeftMm(next);
+    invalidateSolved();
+  };
+
+  const updateRuler = (patch: Partial<FieldCalRulerLengths>) => {
+    setRuler((cur) => ({ ...cur, ...patch }));
+    invalidateSolved();
+  };
+
   useEffect(() => {
     let active = true;
     setError('');
+    setSolved(null);
+    setStatusMessage('');
+    setPlan(null);
     void galvoFieldCalService
       .planSheet(paper, fieldWidthMm, fieldHeightMm)
       .then((next) => {
@@ -114,7 +178,9 @@ export function GalvoFieldCalibrationDialog({
         setRuler({ top, right: left, bottom: top, left, down: diag, up: diag });
       })
       .catch((err) => {
-        if (active) setError(formatErr(err));
+        if (!active) return;
+        setPlan(null);
+        setError(formatErr(err));
       });
     return () => {
       active = false;
@@ -196,6 +262,8 @@ export function GalvoFieldCalibrationDialog({
       ],
     });
     if (typeof selected !== 'string') return;
+    setSolved(null);
+    setPhotoAnalysis(null);
     setBusy(true);
     try {
       const result = await galvoFieldCalService.analyzePhoto(
@@ -223,6 +291,7 @@ export function GalvoFieldCalibrationDialog({
     if (!plan || !photoAnalysis) return;
     setError('');
     setStatusMessage('');
+    setSolved(null);
     setBusy(true);
     try {
       const result = await galvoFieldCalService.solveFromPhoto(
@@ -244,6 +313,7 @@ export function GalvoFieldCalibrationDialog({
     if (!plan) return;
     setError('');
     setStatusMessage('');
+    setSolved(null);
     setBusy(true);
     try {
       const result = await galvoFieldCalService.solveFromRuler(plan.layout, ruler);
@@ -378,7 +448,8 @@ export function GalvoFieldCalibrationDialog({
                     { value: PAPER_A3, label: t('dialog.galvo_field_cal.paper_a3') },
                     { value: PAPER_TABLOID, label: t('dialog.galvo_field_cal.paper_tabloid') },
                   ]}
-                  onChange={(value) => setPaper(value as FieldCalPaper)}
+                  onChange={(value) => handlePaperChange(value as FieldCalPaper)}
+                  testId="galvo-field-cal-paper"
                 />
                 <NumberInput
                   label={t('dialog.galvo_field_cal.field_width')}
@@ -386,7 +457,7 @@ export function GalvoFieldCalibrationDialog({
                   min={20}
                   max={600}
                   step={5}
-                  onChange={setFieldWidthMm}
+                  onChange={handleFieldWidthChange}
                   testId="galvo-field-cal-width"
                 />
                 <NumberInput
@@ -395,7 +466,7 @@ export function GalvoFieldCalibrationDialog({
                   min={20}
                   max={600}
                   step={5}
-                  onChange={setFieldHeightMm}
+                  onChange={handleFieldHeightChange}
                   testId="galvo-field-cal-height"
                 />
               </div>
@@ -437,14 +508,14 @@ export function GalvoFieldCalibrationDialog({
               <div className="flex flex-wrap gap-2">
                 <DialogButton
                   tone={measureMode === MODE_PHOTO ? DIALOG_TONE.primary : DIALOG_TONE.secondary}
-                  onClick={() => setMeasureMode(MODE_PHOTO)}
+                  onClick={() => handleMeasureModeChange(MODE_PHOTO)}
                   data-testid="galvo-field-cal-mode-photo"
                 >
                   {t('dialog.galvo_field_cal.mode_photo')}
                 </DialogButton>
                 <DialogButton
                   tone={measureMode === MODE_RULER ? DIALOG_TONE.primary : DIALOG_TONE.secondary}
-                  onClick={() => setMeasureMode(MODE_RULER)}
+                  onClick={() => handleMeasureModeChange(MODE_RULER)}
                   data-testid="galvo-field-cal-mode-ruler"
                 >
                   {t('dialog.galvo_field_cal.mode_ruler')}
@@ -457,7 +528,7 @@ export function GalvoFieldCalibrationDialog({
                     <Toggle
                       label={t('dialog.galvo_field_cal.scan_mode')}
                       checked={scanMode}
-                      onChange={setScanMode}
+                      onChange={handleScanModeChange}
                       testId="galvo-field-cal-scan-mode"
                     />
                     {scanMode && (
@@ -467,7 +538,7 @@ export function GalvoFieldCalibrationDialog({
                         min={50}
                         max={4800}
                         step={50}
-                        onChange={setScanDpi}
+                        onChange={handleScanDpiChange}
                         testId="galvo-field-cal-scan-dpi"
                       />
                     )}
@@ -514,7 +585,7 @@ export function GalvoFieldCalibrationDialog({
                             min={1}
                             max={600}
                             step={0.1}
-                            onChange={setTopMm}
+                            onChange={handleTopMmChange}
                             testId="galvo-field-cal-photo-top"
                           />
                           {!photoAnalysis.read.sheet && (
@@ -524,7 +595,7 @@ export function GalvoFieldCalibrationDialog({
                               min={1}
                               max={600}
                               step={0.1}
-                              onChange={setLeftMm}
+                              onChange={handleLeftMmChange}
                               testId="galvo-field-cal-photo-left"
                             />
                           )}
@@ -552,7 +623,7 @@ export function GalvoFieldCalibrationDialog({
                       min={1}
                       max={600}
                       step={0.1}
-                      onChange={(v) => setRuler((cur) => ({ ...cur, top: v }))}
+                      onChange={(v) => updateRuler({ top: v })}
                       testId="galvo-field-cal-ruler-top"
                     />
                     <NumberInput
@@ -561,7 +632,7 @@ export function GalvoFieldCalibrationDialog({
                       min={1}
                       max={600}
                       step={0.1}
-                      onChange={(v) => setRuler((cur) => ({ ...cur, right: v }))}
+                      onChange={(v) => updateRuler({ right: v })}
                       testId="galvo-field-cal-ruler-right"
                     />
                     <NumberInput
@@ -570,7 +641,7 @@ export function GalvoFieldCalibrationDialog({
                       min={1}
                       max={600}
                       step={0.1}
-                      onChange={(v) => setRuler((cur) => ({ ...cur, bottom: v }))}
+                      onChange={(v) => updateRuler({ bottom: v })}
                       testId="galvo-field-cal-ruler-bottom"
                     />
                     <NumberInput
@@ -579,7 +650,7 @@ export function GalvoFieldCalibrationDialog({
                       min={1}
                       max={600}
                       step={0.1}
-                      onChange={(v) => setRuler((cur) => ({ ...cur, left: v }))}
+                      onChange={(v) => updateRuler({ left: v })}
                       testId="galvo-field-cal-ruler-left"
                     />
                     <NumberInput
@@ -588,7 +659,7 @@ export function GalvoFieldCalibrationDialog({
                       min={1}
                       max={900}
                       step={0.1}
-                      onChange={(v) => setRuler((cur) => ({ ...cur, down: v }))}
+                      onChange={(v) => updateRuler({ down: v })}
                       testId="galvo-field-cal-ruler-down"
                     />
                     <NumberInput
@@ -597,7 +668,7 @@ export function GalvoFieldCalibrationDialog({
                       min={1}
                       max={900}
                       step={0.1}
-                      onChange={(v) => setRuler((cur) => ({ ...cur, up: v }))}
+                      onChange={(v) => updateRuler({ up: v })}
                       testId="galvo-field-cal-ruler-up"
                     />
                   </div>
@@ -619,9 +690,9 @@ export function GalvoFieldCalibrationDialog({
 
         {step === STEP_EXPORT && (
           <DialogSection title={t('dialog.galvo_field_cal.step_export')}>
-            {solved ? (
-              <div className="space-y-3" data-testid="galvo-field-cal-results">
-                <div className="space-y-1 text-label">
+            <div className="space-y-3">
+              {solved ? (
+                <div className="space-y-1 text-label" data-testid="galvo-field-cal-results">
                   <p>
                     {t('dialog.galvo_field_cal.before_error', {
                       rms: solved.correction.beforeRmsMm.toFixed(3),
@@ -641,29 +712,32 @@ export function GalvoFieldCalibrationDialog({
                     })}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <DialogButton
-                    tone={DIALOG_TONE.primary}
-                    disabled={busy}
-                    onClick={() => void handleExportJczCor()}
-                    data-testid="galvo-field-cal-export-jcz"
-                  >
-                    {t('dialog.galvo_field_cal.export_jcz')}
-                  </DialogButton>
-                  <DialogButton
-                    disabled={busy}
-                    onClick={() => void handleExportBslLensMap()}
-                    data-testid="galvo-field-cal-export-bsl"
-                  >
-                    {t('dialog.galvo_field_cal.export_bsl')}
-                  </DialogButton>
-                </div>
+              ) : (
+                <p
+                  className="text-hint text-bb-text-muted"
+                  data-testid="galvo-field-cal-solve-first"
+                >
+                  {t('dialog.galvo_field_cal.solve_first')}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <DialogButton
+                  tone={DIALOG_TONE.primary}
+                  disabled={busy || !solved}
+                  onClick={() => void handleExportJczCor()}
+                  data-testid="galvo-field-cal-export-jcz"
+                >
+                  {t('dialog.galvo_field_cal.export_jcz')}
+                </DialogButton>
+                <DialogButton
+                  disabled={busy || !solved}
+                  onClick={() => void handleExportBslLensMap()}
+                  data-testid="galvo-field-cal-export-bsl"
+                >
+                  {t('dialog.galvo_field_cal.export_bsl')}
+                </DialogButton>
               </div>
-            ) : (
-              <p className="text-hint text-bb-text-muted">
-                {t('dialog.galvo_field_cal.solve_first')}
-              </p>
-            )}
+            </div>
           </DialogSection>
         )}
       </div>
