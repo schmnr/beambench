@@ -5,7 +5,15 @@
 - Fixed quick canvas drags that could leave objects behind or discard a new
   rectangle, ellipse, polygon, or star. Moves also survive a project refresh
   just before release.
-
+- Added Laser Pointer Offset settings in Device Settings and Machine Profiles
+  for non-galvo machines, and applied the configured X/Y pointer-to-beam shift
+  to G-code job planning and framing (pointer framing vs. laser-on framing).
+- Exposed per-layer Ramp Length (`ramp_length_mm`) in Image layer cut settings
+  for Threshold mode on controllers whose raster emitters support ramped power
+  output.
+- Fixed signed laser catalog declarative profiles to allow `aliencell_wifi`
+  with zero serial baud/S-value defaults and to preserve `source_capabilities`
+  when converting catalog profiles into presets.
 - Promoted established controller adapters and documentation-backed presets
   from Experimental to Beta: FluidNC (Serial and TCP), grblHAL (Serial and
   TCP), GRBL Network (TCP), Generic GRBL-compatible, LaserPecker (Serial, TCP,

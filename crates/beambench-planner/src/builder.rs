@@ -4623,12 +4623,25 @@ fn build_plan_inner(
     //     AFTER the workspace transform: the target (live head position /
     //     stored user origin) is a controller work coordinate, and a
     //     canvas-space rebase would be displaced by the Y flip.
+    //     When pointer-to-beam laser offset is enabled, the user positioned
+    //     the pointer at `target`, so the burning beam anchors at
+    //     `target + (laser_offset_x_mm, laser_offset_y_mm)` while finish
+    //     return still goes back to `target` (pointer on origin).
     let relative_target = match project.start_from {
         StartFromMode::AbsoluteCoords => None,
         StartFromMode::CurrentPosition => runtime_current_position,
         StartFromMode::UserOrigin => project.user_origin,
     };
+    let pointer_offset = if calibration.enable_laser_offset
+        && calibration.laser_offset_x_mm.is_finite()
+        && calibration.laser_offset_y_mm.is_finite()
+    {
+        (calibration.laser_offset_x_mm, calibration.laser_offset_y_mm)
+    } else {
+        (0.0, 0.0)
+    };
     if let Some(target) = relative_target {
+        let burn_target = (target.0 + pointer_offset.0, target.1 + pointer_offset.1);
         let y_flipped = project.workspace.origin != WorkspaceOrigin::TopLeft;
         // Frame and output must use the same object bounds for placement.
         // Emitted raster runs may omit white or transparent margins, so their
@@ -4649,7 +4662,7 @@ fn build_plan_inner(
             project.job_origin,
             &content_bounds,
             y_flipped,
-            target,
+            burn_target,
         );
     } else if project.start_from == StartFromMode::UserOrigin {
         warnings.push(PlanWarning {
@@ -12654,5 +12667,91 @@ mod tests {
         assert_ne!(plain, waiting);
         assert!(plain.marks_the_same_as(&waiting));
         assert!(!plain.marks_the_same_as(&dwc_test_segment(0.1)));
+    }
+
+    #[test]
+    fn pointer_offset_shifts_relative_burns_and_returns_to_unshifted_origin() {
+        let make_project = |start_from: StartFromMode| {
+            let mut project = Project::new("Pointer Offset Test");
+            project.workspace.bed_width_mm = 300.0;
+            project.workspace.bed_height_mm = 300.0;
+            project.workspace.origin = WorkspaceOrigin::TopLeft;
+            project.start_from = start_from;
+            project.job_origin = beambench_common::AnchorPoint::TopLeft;
+            project.user_origin = Some((80.0, 90.0));
+            let layer = Layer::new("Cut", OperationType::Cut);
+            let layer_id = layer.id;
+            project.layers.push(layer);
+            let obj = ProjectObject::new(
+                "Square",
+                layer_id,
+                Bounds::new(Point2D::new(50.0, 60.0), Point2D::new(70.0, 70.0)),
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: 20.0,
+                    height: 10.0,
+                    corner_radius: 0.0,
+                },
+            );
+            project.objects.push(obj);
+            project
+        };
+
+        let cal = PlannerCalibration {
+            enable_laser_offset: true,
+            laser_offset_x_mm: -16.0,
+            laser_offset_y_mm: 5.0,
+            ..PlannerCalibration::default()
+        };
+
+        // CurrentPosition: burn shifts by (-16, +5) relative to (80, 90) -> (64, 95),
+        // and FinishPosition::Origin returns to unshifted (80, 90).
+        let cp_project = make_project(StartFromMode::CurrentPosition);
+        let mut opt = ProjectOptimization::default();
+        opt.finish_position = FinishPosition::Origin;
+        let cp_input = PlannerInput::new(
+            opt.clone(),
+            OptimizationRuntime {
+                current_position: Some((80.0, 90.0)),
+                coordinates_trusted: true,
+            },
+            cal.clone(),
+        );
+        let cp_plan = build_plan_with_input(&cp_project, &cp_input).unwrap();
+        assert!((cp_plan.bounds.min.x - 64.0).abs() < 1e-6);
+        assert!((cp_plan.bounds.min.y - 95.0).abs() < 1e-6);
+        assert!((cp_plan.bounds.max.x - 84.0).abs() < 1e-6);
+        assert!((cp_plan.bounds.max.y - 105.0).abs() < 1e-6);
+        let last_end = cp_plan
+            .segments
+            .last()
+            .and_then(|s| s.motion_end())
+            .unwrap();
+        assert!((last_end.x - 80.0).abs() < 1e-6);
+        assert!((last_end.y - 90.0).abs() < 1e-6);
+
+        // UserOrigin: burn shifts by (-16, +5) relative to user_origin (80, 90) -> (64, 95),
+        // and FinishPosition::Origin returns to unshifted (80, 90).
+        let uo_project = make_project(StartFromMode::UserOrigin);
+        let uo_input = PlannerInput::new(opt.clone(), OptimizationRuntime::default(), cal.clone());
+        let uo_plan = build_plan_with_input(&uo_project, &uo_input).unwrap();
+        assert!((uo_plan.bounds.min.x - 64.0).abs() < 1e-6);
+        assert!((uo_plan.bounds.min.y - 95.0).abs() < 1e-6);
+        let last_end = uo_plan
+            .segments
+            .last()
+            .and_then(|s| s.motion_end())
+            .unwrap();
+        assert!((last_end.x - 80.0).abs() < 1e-6);
+        assert!((last_end.y - 90.0).abs() < 1e-6);
+
+        // AbsoluteCoords: burn stays at exact bed coordinates (50, 60) -> (70, 70).
+        let abs_project = make_project(StartFromMode::AbsoluteCoords);
+        let abs_input = PlannerInput::new(opt, OptimizationRuntime::default(), cal);
+        let abs_plan = build_plan_with_input(&abs_project, &abs_input).unwrap();
+        assert!((abs_plan.bounds.min.x - 50.0).abs() < 1e-6);
+        assert!((abs_plan.bounds.min.y - 60.0).abs() < 1e-6);
+        assert!((abs_plan.bounds.max.x - 70.0).abs() < 1e-6);
+        assert!((abs_plan.bounds.max.y - 70.0).abs() < 1e-6);
     }
 }

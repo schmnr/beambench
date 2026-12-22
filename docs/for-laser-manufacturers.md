@@ -45,13 +45,13 @@ entry to be rejected.
 | `model` | `string` | Yes | Exact stock machine model (non-empty). Separate distinct frames, extension kits, or dual-source heads into distinct profiles. |
 | `description` | `object` (`lang -> string`) | Yes | Localized short summary. English (`"en"`) is required and non-empty. |
 | `advisory` | `object` (`lang -> string`) | No | Optional localized setup guidance (workspace, origin, verification steps, safety reminders). If present and non-empty, `"en"` is required. |
-| `controller_family` | `string` | Yes | Must match a Beam Bench firmware type: `"grbl"`, `"marlin"`, `"smoothieware"`, `"ruida"`, `"jcz"`, `"bsl"`, `"xtool_d1"`, `"xtool_v2"`, `"xtool_m1"`, `"laser_pecker"`, or `"lihuiyu"`. |
-| `default_baud_rate` | `integer` | Yes | Serial baud rate (`<= 10000000`). Must be `> 0` for serial controllers (`grbl`, `marlin`, `smoothieware`, `xtool_d1`, `xtool_m1`, `laser_pecker`). May be `0` for network or direct-USB controllers (`ruida`, `jcz`, `bsl`, `xtool_v2`, `lihuiyu`). |
+| `controller_family` | `string` | Yes | Must match a Beam Bench firmware type: `"grbl"`, `"marlin"`, `"smoothieware"`, `"ruida"`, `"jcz"`, `"bsl"`, `"xtool_d1"`, `"xtool_v2"`, `"xtool_m1"`, `"laser_pecker"`, `"lihuiyu"`, or `"aliencell_wifi"`. |
+| `default_baud_rate` | `integer` | Yes | Serial baud rate (`<= 10000000`). Must be `> 0` for serial controllers (`grbl`, `marlin`, `smoothieware`, `xtool_d1`, `xtool_m1`, `laser_pecker`). May be `0` for network or direct-USB controllers (`ruida`, `jcz`, `bsl`, `xtool_v2`, `lihuiyu`, `aliencell_wifi`). |
 | `bed_width_mm` | `number` | Yes | Effective X work area in mm (finite, `> 0.0`, `<= 10000.0`). |
 | `bed_height_mm` | `number` | Yes | Effective Y work area in mm (finite, `> 0.0`, `<= 10000.0`). |
 | `max_speed_mm_min` | `number` | Yes | Upper travel/marking speed limit in mm/min (finite, `> 0.0`, `<= 1000000.0`). |
 | `max_power_percent` | `number` | Yes | Maximum allowed power percentage (finite, `> 0.0`, `<= 100.0`). Values above `100.0` are always rejected. |
-| `s_value_max` | `integer` | Yes | Controller power scale maximum (`<= 1000000`). Must be `>= 1` for G-code controllers; may be `0` for network/direct-USB controllers (`ruida`, `jcz`, `bsl`, `xtool_v2`, `lihuiyu`). |
+| `s_value_max` | `integer` | Yes | Controller power scale maximum (`<= 1000000`). Must be `>= 1` for G-code controllers; may be `0` for network/direct-USB controllers (`ruida`, `jcz`, `bsl`, `xtool_v2`, `lihuiyu`, `aliencell_wifi`). |
 | `homing_enabled` | `boolean` | No | Default `false`. Set `true` only when limit switches and homing are factory-fitted on the stock model. |
 | `origin` | `string` | Yes | Workspace coordinate origin matching Beam Bench's `WorkspaceOrigin`: `"bottom_left"` (front-left) or `"top_left"` (rear-left). The aliases `"front_left"` and `"rear_left"` are also accepted. |
 | `preferred_default_origin` | `string \| null` | No | Optional default origin recommended for the machine; same valid values as `origin`. |

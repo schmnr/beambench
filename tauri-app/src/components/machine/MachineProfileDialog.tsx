@@ -27,6 +27,7 @@ import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLab
 import { speedInputValue, displaySpeedToMmMin, speedStepForUnit, speedUnitLabel } from '../../utils/speedUnits';
 import { useAppStore } from '../../stores/appStore';
 import { SERIAL_BAUD_RATE_OPTIONS } from '../../constants/serial';
+import { LaserOffsetFields } from './LaserOffsetFields';
 import { Download, Plus, Save, Trash2, Upload, X } from '../../icons';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice, dialogControlClassName } from '../shared/DialogPrimitives';
 import { Section } from '../shared/Panel';
@@ -771,6 +772,13 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
                       />
                     )}
                     {!features.galvo && (<>
+                    <LaserOffsetFields
+                      profile={editingProfile}
+                      displayUnit={displayUnit}
+                      onChangeEnabled={(v) => updateField('enable_laser_offset', v)}
+                      onChangeX={(v) => updateField('laser_offset_x', v)}
+                      onChangeY={(v) => updateField('laser_offset_y', v)}
+                    />
                     <Toggle
                       label={t('dialog.machine_profile.enable_scanning_offset')}
                       checked={editingProfile.enable_scanning_offset ?? false}

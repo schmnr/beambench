@@ -262,12 +262,20 @@ pub fn validate_rotary_feed_limit(
 
 /// Build `PlannerCalibration` from the active machine profile.
 pub fn build_planner_calibration(profile: &MachineProfile) -> PlannerCalibration {
+    let (laser_offset_x_mm, laser_offset_y_mm, enable_laser_offset) =
+        match profile.active_laser_offset_mm() {
+            Some((ox, oy)) => (ox, oy, true),
+            None => (0.0, 0.0, false),
+        };
     PlannerCalibration {
         dot_width_mm: profile.dot_width_mm,
         enable_dot_width: profile.enable_dot_width,
         max_speed_mm_min: profile.max_speed_mm_min,
         acceleration_mm_s2: profile.acceleration_mm_s2,
         slow_overscan_approach: !profile.use_g0_for_overscan,
+        laser_offset_x_mm,
+        laser_offset_y_mm,
+        enable_laser_offset,
     }
 }
 
@@ -925,5 +933,25 @@ mod tests {
         assert_eq!(config.finish_position, FinishPosition::DontMove);
         assert_eq!(config.finish_x, None);
         assert_eq!(config.finish_y, None);
+    }
+
+    #[test]
+    fn build_planner_calibration_forwards_gantry_laser_offset_and_ignores_galvo() {
+        let mut profile = MachineProfile {
+            enable_laser_offset: true,
+            laser_offset_x: -16.0,
+            laser_offset_y: 4.5,
+            ..MachineProfile::default()
+        };
+        let cal = build_planner_calibration(&profile);
+        assert!(cal.enable_laser_offset);
+        assert_eq!(cal.laser_offset_x_mm, -16.0);
+        assert_eq!(cal.laser_offset_y_mm, 4.5);
+
+        profile.firmware_type = "bsl".to_string();
+        let bsl_cal = build_planner_calibration(&profile);
+        assert!(!bsl_cal.enable_laser_offset);
+        assert_eq!(bsl_cal.laser_offset_x_mm, 0.0);
+        assert_eq!(bsl_cal.laser_offset_y_mm, 0.0);
     }
 }

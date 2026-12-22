@@ -362,7 +362,10 @@ pub fn parse_declarative_profile(bytes: &[u8]) -> Result<DeclarativeMachineProfi
 }
 
 fn is_network_or_native_usb_controller(family: &str) -> bool {
-    matches!(family, "ruida" | "jcz" | "bsl" | "xtool_v2" | "lihuiyu")
+    matches!(
+        family,
+        "ruida" | "jcz" | "bsl" | "xtool_v2" | "lihuiyu" | "aliencell_wifi"
+    )
 }
 
 fn is_valid_origin(origin: &str) -> bool {
@@ -1377,5 +1380,20 @@ mod tests {
                 "error for {reason} ({script:?}) should name field: {err}"
             );
         }
+    }
+
+    #[test]
+    fn aliencell_wifi_declarative_profile_allows_zero_baud_and_zero_s_value_max() {
+        let mut p = sample_declarative_profile();
+        p["id"] = json!("aliencell_x1_catalog");
+        p["controller_family"] = json!("aliencell_wifi");
+        p["default_baud_rate"] = json!(0);
+        p["s_value_max"] = json!(0);
+        p["origin"] = json!("top_left");
+        p["preferred_default_origin"] = json!("top_left");
+        let parsed = parse_declarative_profile(p.to_string().as_bytes()).unwrap();
+        assert_eq!(parsed.controller_family, "aliencell_wifi");
+        assert_eq!(parsed.default_baud_rate, 0);
+        assert_eq!(parsed.s_value_max, 0);
     }
 }

@@ -602,3 +602,65 @@ describe('Sub-layer Mode select', () => {
     expect(lastPatch(update).operation).toBe('fill');
   });
 });
+
+describe('Raster ramp length capability gating', () => {
+  it('shows Ramp length on GRBL Image Threshold and commits on blur', async () => {
+    const update = await show(withEntry(imageLayer, (entry) => {
+      entry.raster_settings = makeRasterSettings({ mode: 'threshold', ramp_length_mm: 0, pass_through: false });
+    }));
+    const field = screen.getByRole('spinbutton', { name: 'Ramp length (mm)' });
+    expect(field).toHaveValue(0);
+    type(field, '1.5');
+    expect(lastPatch(update).raster_settings?.ramp_length_mm).toBeCloseTo(1.5, 6);
+  });
+
+  it('shows Ramp length on Ruida Image Threshold', async () => {
+    const ruidaProfile = makeMachineProfile({ id: 'ruida-1', firmware_type: 'ruida' });
+    await show(() => {
+      imageLayer();
+      layer().entries[0].raster_settings = makeRasterSettings({ mode: 'threshold', ramp_length_mm: 0.8 });
+      useMachineStore.setState({ profiles: [ruidaProfile], activeProfileId: ruidaProfile.id });
+    });
+    expect(screen.getByRole('spinbutton', { name: 'Ramp length (mm)' })).toHaveValue(0.8);
+  });
+
+  it('hides Ramp length for non-Threshold modes, Pass-Through, Fill, galvo, and Lihuiyu', async () => {
+    // Floyd-Steinberg image
+    await show(withEntry(imageLayer, (entry) => {
+      entry.raster_settings = makeRasterSettings({ mode: 'floyd_steinberg', ramp_length_mm: 1.0 });
+    }));
+    expect(screen.queryByRole('spinbutton', { name: 'Ramp length (mm)' })).toBeNull();
+    resetDesignStores();
+
+    // Pass-Through Threshold image
+    await show(withEntry(imageLayer, (entry) => {
+      entry.raster_settings = makeRasterSettings({ mode: 'threshold', pass_through: true, ramp_length_mm: 1.0 });
+    }));
+    expect(screen.queryByRole('spinbutton', { name: 'Ramp length (mm)' })).toBeNull();
+    resetDesignStores();
+
+    // Vector Fill
+    await show(fillLayer);
+    expect(screen.queryByRole('spinbutton', { name: 'Ramp length (mm)' })).toBeNull();
+    resetDesignStores();
+
+    // BSL galvo Image Threshold
+    await show(() => {
+      imageLayer();
+      layer().entries[0].raster_settings = makeRasterSettings({ mode: 'threshold', ramp_length_mm: 1.0 });
+      const galvo = bslProfile();
+      useMachineStore.setState({ profiles: [galvo], activeProfileId: galvo.id });
+    });
+    expect(screen.queryByRole('spinbutton', { name: 'Ramp length (mm)' })).toBeNull();
+    resetDesignStores();
+
+    // Lihuiyu K40 Image Threshold
+    await show(() => {
+      imageLayer();
+      layer().entries[0].raster_settings = makeRasterSettings({ mode: 'threshold', ramp_length_mm: 1.0 });
+      const lihuiyu = makeMachineProfile({ id: 'k40', firmware_type: 'lihuiyu' });
+      useMachineStore.setState({ profiles: [lihuiyu], activeProfileId: lihuiyu.id });
+    });
+    expect(screen.queryByRole('spinbutton', { name: 'Ramp length (mm)' })).toBeNull();
+  });
+});

@@ -6296,14 +6296,17 @@ fn relative_frame_fingerprint(
         StartFromMode::AbsoluteCoords => None,
     }
     .ok_or_else(|| ServiceError::invalid_state("Relative positioning target is unavailable"))?;
+    let (offset_x, offset_y) = profile.active_laser_offset_mm().unwrap_or((0.0, 0.0));
     Ok(Some(format!(
-        "{}:{:?}:{:?}:{:.3}:{:.3}:{}",
+        "{}:{:?}:{:?}:{:.3}:{:.3}:{}:{:.3}:{:.3}",
         planning::revision_hash(project)?,
         project.start_from,
         project.job_origin,
         target.0,
         target.1,
         profile.id,
+        offset_x,
+        offset_y,
     )))
 }
 
@@ -9209,14 +9212,29 @@ fn plan_frame_motion(
         (runtime.current_position, runtime.coordinates_trusted)
     };
 
+    let pointer_offset = profile.active_laser_offset_mm();
+    let framing_with_beam = frame_power > 0.0;
+
     if project.start_from == StartFromMode::CurrentPosition && current_pos.is_none() {
         return Err(ServiceError::invalid_state(
             "[current_position_unavailable] Current Position requires a connected machine with a reported work position.",
         )
         .with_details(json!({ "kind": "current_position_unavailable" })));
-    } else if project.start_from != StartFromMode::AbsoluteCoords {
-        // Anchor the frame exactly like the job: job-origin anchor of the
-        // content lands on the start-from target in controller work space.
+    } else if project.start_from == StartFromMode::AbsoluteCoords {
+        // In Absolute Coordinates the bed coordinate system is referenced to
+        // the burning laser beam. During laser-off framing, shift by -offset
+        // so the offset pointer traces the exact area the beam will burn.
+        if !framing_with_beam && let Some((ox, oy)) = pointer_offset {
+            translate_segments(&mut frame_plan.segments, -ox, -oy);
+        }
+    } else {
+        // Anchor the frame in controller work space:
+        // - Laser-off framing traces with the pointer, which is already at
+        //   `target` (zero shift).
+        // - Laser-on framing traces with the burning beam, so it shifts to
+        //   `target + pointer_offset` to match the burn placement.
+        // In both cases the head returns to unshifted `target` so the pointer
+        // stays on the placement origin for subsequent Frame/Start runs.
         let y_flipped =
             project.workspace.origin != beambench_core::workspace::WorkspaceOrigin::TopLeft;
         let content_bounds = if y_flipped {
@@ -9229,14 +9247,22 @@ fn plan_frame_motion(
         } else {
             project.user_origin.unwrap_or((0.0, 0.0))
         };
+        let frame_anchor = if framing_with_beam && let Some((ox, oy)) = pointer_offset {
+            (target.0 + ox, target.1 + oy)
+        } else {
+            target
+        };
         anchor_segments_to_target(
             &mut frame_plan.segments,
             project.job_origin,
             &content_bounds,
             y_flipped,
-            target,
+            frame_anchor,
         );
-        position_frame_start(&mut frame_plan, Point2D::new(target.0, target.1));
+        position_frame_start(
+            &mut frame_plan,
+            Point2D::new(frame_anchor.0, frame_anchor.1),
+        );
 
         // Framing must return to the exact placement target. Otherwise a
         // Current Position job would be re-anchored to the frame's final
@@ -18970,6 +18996,130 @@ pub(crate) mod tests {
                     assert!(
                         contains_xy(&burn_lines, x, y),
                         "burn missed ({x:.3},{y:.3}) for {start_from:?}/{origin:?}: {burn_lines:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pointer_offset_aligns_pointer_frame_laser_on_frame_and_burn() {
+        let status = "<Idle|MPos:150.000,140.000,0.000|WPos:80.707,49.646,0.000|WCO:69.293,90.354,0.000|FS:0,0>";
+        let ox = -16.0;
+        let oy = 5.0;
+        for start_from in [
+            StartFromMode::AbsoluteCoords,
+            StartFromMode::CurrentPosition,
+            StartFromMode::UserOrigin,
+        ] {
+            let make_context = || {
+                let profile = MachineProfile {
+                    bed_width_mm: 300.0,
+                    bed_height_mm: 300.0,
+                    enable_laser_offset: true,
+                    laser_offset_x: ox,
+                    laser_offset_y: oy,
+                    ..MachineProfile::default()
+                };
+                let (ctx, transport) = ready_grbl_context_with_status(profile, status);
+                if start_from == StartFromMode::CurrentPosition {
+                    transport
+                        .lock()
+                        .unwrap()
+                        .status_on_query
+                        .push_back(status.to_string());
+                }
+                ctx.machine_coordinates_valid.store(true, Ordering::Release);
+                let mut project = relative_frame_project(start_from);
+                project.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
+                if start_from == StartFromMode::UserOrigin {
+                    project.user_origin = Some((80.707, 49.646));
+                }
+                *ctx.project.lock().unwrap() = Some(project);
+                (ctx, transport)
+            };
+
+            let base = if start_from == StartFromMode::AbsoluteCoords {
+                (24.925, 142.549, 25.834, 143.458)
+            } else {
+                (21.895, 139.519, -9.166, 108.458)
+            };
+
+            // Laser-OFF framing traces with the pointer:
+            // - AbsoluteCoords: shifted by (-ox, -oy)
+            // - CurrentPosition / UserOrigin: unshifted around pointer target
+            let (off_frame_dx, off_frame_dy) = if start_from == StartFromMode::AbsoluteCoords {
+                (-ox, -oy)
+            } else {
+                (0.0, 0.0)
+            };
+            // Laser-ON framing and burn trace with the beam:
+            // - AbsoluteCoords: unshifted
+            // - CurrentPosition / UserOrigin: shifted by (+ox, +oy)
+            let (beam_dx, beam_dy) = if start_from == StartFromMode::AbsoluteCoords {
+                (0.0, 0.0)
+            } else {
+                (ox, oy)
+            };
+
+            let (frame_off_ctx, frame_off_transport) = make_context();
+            frame_job(&frame_off_ctx, "rectangular", &[], false, None).unwrap();
+            finish_recorded_job(&frame_off_ctx, &frame_off_transport);
+            let frame_off_lines = sent_lines(&frame_off_transport);
+
+            let (frame_on_ctx, frame_on_transport) = make_context();
+            frame_job(&frame_on_ctx, "rectangular", &[], true, None).unwrap();
+            finish_recorded_job(&frame_on_ctx, &frame_on_transport);
+            let frame_on_lines = sent_lines(&frame_on_transport);
+
+            let (burn_ctx, burn_transport) = make_context();
+            start_job_with_options_confirming_advisories(
+                &burn_ctx,
+                &planning::SessionJobOptions::default(),
+                true,
+            )
+            .unwrap();
+            finish_recorded_job(&burn_ctx, &burn_transport);
+            let burn_lines = sent_lines(&burn_transport);
+
+            for (x, y) in [
+                (base.0, base.2),
+                (base.0, base.3),
+                (base.1, base.2),
+                (base.1, base.3),
+            ] {
+                assert!(
+                    contains_xy(&frame_off_lines, x + off_frame_dx, y + off_frame_dy),
+                    "laser-off pointer frame missed ({:.3},{:.3}) for {start_from:?}: {frame_off_lines:?}",
+                    x + off_frame_dx,
+                    y + off_frame_dy
+                );
+                assert!(
+                    contains_xy(&frame_on_lines, x + beam_dx, y + beam_dy),
+                    "laser-on beam frame missed ({:.3},{:.3}) for {start_from:?}: {frame_on_lines:?}",
+                    x + beam_dx,
+                    y + beam_dy
+                );
+                assert!(
+                    contains_xy(&burn_lines, x + beam_dx, y + beam_dy),
+                    "burn missed ({:.3},{:.3}) for {start_from:?}: {burn_lines:?}",
+                    x + beam_dx,
+                    y + beam_dy
+                );
+            }
+
+            // Relative modes must return to the unshifted pointer position (80.707, 49.646)
+            // after both framing modes and after burning.
+            if start_from != StartFromMode::AbsoluteCoords {
+                for lines in [&frame_off_lines, &frame_on_lines, &burn_lines] {
+                    let last_move = lines
+                        .iter()
+                        .rev()
+                        .find(|line| line.contains(" X") && line.contains(" Y"))
+                        .unwrap();
+                    assert!(
+                        contains_xy(std::slice::from_ref(last_move), 80.707, 49.646),
+                        "expected return to unshifted pointer position for {start_from:?}: {last_move}"
                     );
                 }
             }

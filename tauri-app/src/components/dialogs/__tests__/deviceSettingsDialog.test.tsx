@@ -3180,4 +3180,57 @@ describe('DeviceSettingsDialog', () => {
     expect(notice.textContent).toContain('Software Stop, Pause, and Jog are not supported over Wi-Fi');
     expect((screen.getByTestId('device-settings-network-port') as HTMLInputElement).value).toBe('6688');
   });
+
+  it('exposes Laser Pointer Offset fields for gantry profiles and hides them for galvo profiles', async () => {
+    const saveProfile = vi.fn().mockResolvedValue(undefined);
+    const gantry = makeProfile({
+      id: 'prof-gantry',
+      name: 'Diode Crosshair',
+      firmware_type: 'grbl',
+      enable_laser_offset: false,
+      laser_offset_x: 0,
+      laser_offset_y: 0,
+    });
+    useMachineStore.setState({
+      profiles: [gantry],
+      activeProfileId: gantry.id,
+      saveProfile,
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const { unmount } = render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="machine" />);
+    const toggle = screen.getByRole('checkbox', { name: 'Enable Laser Pointer Offset' });
+    expect(screen.queryByLabelText('Pointer X Offset (mm)')).toBeNull();
+    fireEvent.click(toggle);
+
+    const xInput = screen.getByLabelText('Pointer X Offset (mm)') as HTMLInputElement;
+    const yInput = screen.getByLabelText('Pointer Y Offset (mm)') as HTMLInputElement;
+    fireEvent.change(xInput, { target: { value: '-16' } });
+    fireEvent.change(yInput, { target: { value: '4.5' } });
+    fireEvent.click(screen.getByTestId('machine-save-btn'));
+
+    await waitFor(() => expect(saveProfile).toHaveBeenCalled());
+    const saved = saveProfile.mock.calls[0][0] as MachineProfile;
+    expect(saved.enable_laser_offset).toBe(true);
+    expect(saved.laser_offset_x).toBeCloseTo(-16, 6);
+    expect(saved.laser_offset_y).toBeCloseTo(4.5, 6);
+    unmount();
+
+    const galvo = makeProfile({
+      id: 'prof-bsl',
+      name: 'BSL Galvo',
+      firmware_type: 'bsl',
+      enable_laser_offset: false,
+    });
+    useMachineStore.setState({
+      profiles: [galvo],
+      activeProfileId: galvo.id,
+      saveProfile: vi.fn().mockResolvedValue(undefined),
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="machine" />);
+    expect(screen.queryByTestId('laser-offset-fields')).toBeNull();
+  });
 });

@@ -36,6 +36,7 @@ import { TextInput } from '../shared/TextInput';
 import { TextArea } from '../shared/TextArea';
 import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
+import { LaserOffsetFields } from '../machine/LaserOffsetFields';
 import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
@@ -1595,6 +1596,13 @@ function MachineTab({
           />
         )}
         {!features.galvo && (<>
+          <LaserOffsetFields
+            profile={editProfile}
+            displayUnit={displayUnit}
+            onChangeEnabled={(v) => updateField('enable_laser_offset', v)}
+            onChangeX={(v) => updateField('laser_offset_x', v)}
+            onChangeY={(v) => updateField('laser_offset_y', v)}
+          />
           <Toggle
             label={t('dialog.device_settings.enable_scanning_offset')}
             checked={editProfile.enable_scanning_offset ?? false}
@@ -3028,6 +3036,13 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
                     />
                   )}
                   {!profileFeatures.galvo && (<>
+                  <LaserOffsetFields
+                    profile={editingProfile}
+                    displayUnit={displayUnit}
+                    onChangeEnabled={(v) => updateField('enable_laser_offset', v)}
+                    onChangeX={(v) => updateField('laser_offset_x', v)}
+                    onChangeY={(v) => updateField('laser_offset_y', v)}
+                  />
                   <Toggle
                     label={t('dialog.device_settings.enable_scanning_offset')}
                     checked={editingProfile.enable_scanning_offset ?? false}

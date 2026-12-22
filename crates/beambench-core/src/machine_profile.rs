@@ -447,6 +447,27 @@ impl MachineProfile {
         .then(|| -2.0 * f64::from(half_mm_up))
     }
 
+    /// Active pointer-to-beam offset `(x, y)` in controller millimetres
+    /// (`beam_position - pointer_position`). Returns `None` when disabled,
+    /// zero, non-finite, or on a galvo profile (which uses its own galvo
+    /// pointer offset settings).
+    pub fn active_laser_offset_mm(&self) -> Option<(f64, f64)> {
+        if !self.enable_laser_offset
+            || self.galvo.is_some()
+            || self.firmware_type.eq_ignore_ascii_case("bsl")
+            || self.firmware_type.eq_ignore_ascii_case("jcz")
+        {
+            return None;
+        }
+        if !self.laser_offset_x.is_finite() || !self.laser_offset_y.is_finite() {
+            return None;
+        }
+        if self.laser_offset_x.abs() <= f64::EPSILON && self.laser_offset_y.abs() <= f64::EPSILON {
+            return None;
+        }
+        Some((self.laser_offset_x, self.laser_offset_y))
+    }
+
     /// Circumference represented by the rotary workspace.
     pub fn rotary_object_circumference_mm(&self) -> f64 {
         std::f64::consts::PI * self.rotary_object_diameter_mm
@@ -1017,5 +1038,32 @@ mod tests {
         let json = serde_json::to_string(&profile).unwrap();
         let restored: MachineProfile = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, profile);
+    }
+
+    #[test]
+    fn active_laser_offset_mm_respects_enable_zero_finite_and_galvo() {
+        let mut profile = MachineProfile::default();
+        assert_eq!(profile.active_laser_offset_mm(), None);
+
+        profile.enable_laser_offset = true;
+        assert_eq!(profile.active_laser_offset_mm(), None);
+
+        profile.laser_offset_x = -16.0;
+        profile.laser_offset_y = 2.5;
+        assert_eq!(profile.active_laser_offset_mm(), Some((-16.0, 2.5)));
+
+        profile.enable_laser_offset = false;
+        assert_eq!(profile.active_laser_offset_mm(), None);
+
+        profile.enable_laser_offset = true;
+        profile.firmware_type = "bsl".to_string();
+        assert_eq!(profile.active_laser_offset_mm(), None);
+
+        profile.firmware_type = "jcz".to_string();
+        assert_eq!(profile.active_laser_offset_mm(), None);
+
+        profile.firmware_type = "grbl".to_string();
+        profile.galvo = Some(GalvoProfileSettings::default());
+        assert_eq!(profile.active_laser_offset_mm(), None);
     }
 }

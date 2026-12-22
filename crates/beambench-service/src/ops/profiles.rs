@@ -143,6 +143,9 @@ pub struct MachineProfilePreset {
     pub job_footer_gcode: Cow<'static, str>,
     pub transfer_mode: TransferMode,
     pub preferred_default_origin: Option<WorkspaceOrigin>,
+    /// Optional laser-source metadata carried through from declarative catalog profiles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_capabilities: Option<beambench_common::laser_catalog::DeclarativeSourceCapabilities>,
 }
 
 /// Zero-copy static builder for built-in presets compiled into the binary.
@@ -202,6 +205,7 @@ impl From<StaticProfilePreset> for MachineProfilePreset {
             job_footer_gcode: Cow::Borrowed(preset.job_footer_gcode),
             transfer_mode: preset.transfer_mode,
             preferred_default_origin: preset.preferred_default_origin,
+            source_capabilities: None,
         }
     }
 }
@@ -4394,6 +4398,7 @@ fn declarative_profile_to_preset(
         job_footer_gcode: Cow::Owned(profile.gcode.job_footer),
         transfer_mode,
         preferred_default_origin,
+        source_capabilities: profile.source_capabilities,
     })
 }
 
@@ -10002,6 +10007,86 @@ mod tests {
         assert_eq!(serialized["id"], "catalog_example_diode_20w");
         assert_eq!(serialized["firmware_type"], "grbl");
         assert!(serialized.get("guidance_key").is_none());
+        assert_eq!(serialized["source_capabilities"]["source_kind"], "diode");
+        assert_eq!(
+            added
+                .source_capabilities
+                .as_ref()
+                .map(|c| c.source_kind.as_str()),
+            Some("diode")
+        );
+
+        // Built-in presets omit source_capabilities when absent.
+        let builtin_serialized = serde_json::to_value(acmer).unwrap();
+        assert!(builtin_serialized.get("source_capabilities").is_none());
+    }
+
+    #[test]
+    fn declarative_profile_to_preset_preserves_source_capabilities_and_aliencell_wifi() {
+        let mopa = beambench_common::laser_catalog::parse_declarative_profile(
+            serde_json::json!({
+                "id": "catalog_mopa_freq_test",
+                "version": 1,
+                "name": "Catalog MOPA 60W",
+                "manufacturer": "Example Laser",
+                "model": "MOPA 60W",
+                "description": { "en": "Documentation-based JCZ MOPA profile." },
+                "controller_family": "jcz",
+                "default_baud_rate": 0,
+                "bed_width_mm": 150.0,
+                "bed_height_mm": 150.0,
+                "max_speed_mm_min": 600_000.0,
+                "max_power_percent": 100.0,
+                "s_value_max": 0,
+                "origin": "top_left",
+                "source_capabilities": {
+                    "source_kind": "mopa",
+                    "frequency_min_khz": 1.0,
+                    "frequency_max_khz": 4000.0
+                },
+                "evidence": {
+                    "level": "documentation_based"
+                }
+            })
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+        let mopa_preset = declarative_profile_to_preset(mopa).unwrap();
+        let caps = mopa_preset.source_capabilities.as_ref().unwrap();
+        assert_eq!(caps.source_kind, "mopa");
+        assert_eq!(caps.frequency_min_khz, Some(1.0));
+        assert_eq!(caps.frequency_max_khz, Some(4000.0));
+
+        let aliencell = beambench_common::laser_catalog::parse_declarative_profile(
+            serde_json::json!({
+                "id": "catalog_aliencell_wifi_test",
+                "version": 1,
+                "name": "Catalog Aliencell Wi-Fi",
+                "manufacturer": "Aliencell",
+                "model": "Test",
+                "description": { "en": "Documentation-based Aliencell Wi-Fi profile." },
+                "controller_family": "aliencell_wifi",
+                "default_baud_rate": 0,
+                "bed_width_mm": 305.0,
+                "bed_height_mm": 305.0,
+                "max_speed_mm_min": 24_000.0,
+                "max_power_percent": 100.0,
+                "s_value_max": 0,
+                "origin": "top_left",
+                "evidence": {
+                    "level": "documentation_based"
+                }
+            })
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+        let aliencell_preset = declarative_profile_to_preset(aliencell).unwrap();
+        assert_eq!(aliencell_preset.firmware_type, "aliencell_wifi");
+        assert_eq!(aliencell_preset.default_baud_rate, 115_200);
+        assert_eq!(aliencell_preset.s_value_max, 1000);
+        assert!(aliencell_preset.source_capabilities.is_none());
     }
 
     #[test]

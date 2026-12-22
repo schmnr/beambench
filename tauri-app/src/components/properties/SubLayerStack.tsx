@@ -938,6 +938,27 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                       inputWidthClassName={CORE_FIELD_WIDTH}
                     />
                     )}
+                    {features.rasterRamp &&
+                      entry.operation === OPERATION_IMAGE &&
+                      rasterMode === RASTER_MODE_THRESHOLD &&
+                      !(entry.raster_settings?.pass_through) && (
+                    <NumberInput commit="blur"
+                      label={labelWithUnit(t('panels.sub_layer_stack.ramp_length'), lengthUnitLabel(displayUnit))}
+                      value={roundDisplayLength(mmToDisplay(entry.raster_settings?.ramp_length_mm ?? 0, displayUnit), displayUnit)}
+                      onChange={(v) =>
+                        void updateCutEntry(layer.id, entry.id, {
+                          raster_settings: {
+                            ...(entry.raster_settings ?? defaultRasterSettings()),
+                            ramp_length_mm: Math.max(0, displayToMm(v, displayUnit)),
+                          },
+                        })
+                      }
+                      min={0}
+                      max={mmToDisplay(10, displayUnit)}
+                      step={lengthStep(displayUnit, 0.1, 0.005)}
+                      inputWidthClassName={CORE_FIELD_WIDTH}
+                    />
+                    )}
                     <Toggle
                       label={t('panels.sub_layer_stack.bidirectional')}
                       checked={entry.raster_settings?.bidirectional ?? true}

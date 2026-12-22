@@ -825,6 +825,11 @@ export interface MachineProfilePreset {
   job_footer_gcode: string;
   transfer_mode: 'buffered' | 'synchronous';
   preferred_default_origin: 'top_left' | 'bottom_left' | null;
+  source_capabilities?: {
+    source_kind: string;
+    frequency_min_khz?: number | null;
+    frequency_max_khz?: number | null;
+  } | null;
 }
 
 export interface ProfileFieldDiff {

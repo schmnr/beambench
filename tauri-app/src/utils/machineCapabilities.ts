@@ -65,6 +65,7 @@ export function machineCapabilities(
     pauseResume: runtime?.can_pause_resume === true,
     rotary: galvoRotary || (!galvo && (runtime?.supports_rotary ?? grbl)),
     overscan: !galvo,
+    rasterRamp: !galvo && driver !== 'lihuiyu' && firmware !== 'lihuiyu',
     perforation: !galvo,
     grayscale: !galvo || bsl,
     depthMap: galvo || (grbl && driver != null && driver !== 'laser_pecker'),

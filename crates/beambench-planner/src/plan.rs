@@ -487,6 +487,12 @@ pub struct PlannerCalibration {
     /// True when overscan approach moves are emitted as engraving-speed G1
     /// instead of rapid G0 moves.
     pub slow_overscan_approach: bool,
+    /// Pointer-to-beam X offset in controller coordinates (`H_beam - H_pointer`), in mm.
+    pub laser_offset_x_mm: f64,
+    /// Pointer-to-beam Y offset in controller coordinates (`H_beam - H_pointer`), in mm.
+    pub laser_offset_y_mm: f64,
+    /// Whether pointer-to-beam laser offset compensation is active.
+    pub enable_laser_offset: bool,
 }
 
 fn default_power_max() -> f64 {
