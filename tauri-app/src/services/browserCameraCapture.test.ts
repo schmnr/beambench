@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// Load the focus dependencies during collection so a cold module graph on
+// Windows cannot time out a test and leave the next one with partial imports.
+import { withFocusCamera } from '../components/machine/bslUi';
+import { captureBslFocusFrame, useCameraStore } from '../stores/cameraStore';
 import {
   captureBrowserCameraFrame,
   disposeBrowserCameraSession,
@@ -293,8 +297,6 @@ describe('browserCameraCapture', () => {
   });
 
   it('keeps one focus stream through long lift moves, then releases it without changing snapshot expiry', async () => {
-    const { withFocusCamera } = await import('../components/machine/bslUi');
-    const { captureBslFocusFrame, useCameraStore } = await import('../stores/cameraStore');
     vi.useFakeTimers();
     const device = cameraDevice('LP-OCM-G160U2C-J');
     const stop = vi.fn();
@@ -330,8 +332,6 @@ describe('browserCameraCapture', () => {
   });
 
   it('closes the focus stream on failure and ignores camera access arriving after Stop', async () => {
-    const { withFocusCamera } = await import('../components/machine/bslUi');
-    const { useCameraStore } = await import('../stores/cameraStore');
     const device = cameraDevice('Camera');
     const stop = vi.fn();
     vi.mocked(navigator.mediaDevices.enumerateDevices).mockResolvedValue([mediaDevice('Camera', 'g3')]);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.62
+
 - Fix objects drifting away from the cursor, or sticking to a snap point, while
   being dragged with object snap on. With the grid on, they now move in whole grid
   steps when no snap point is near, including when dragged by an edge or the center.
