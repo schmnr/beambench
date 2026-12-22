@@ -17,9 +17,11 @@ use beambench_core::galvo::{GalvoProfileSettings, GalvoSource, GalvoSourceKind};
 use beambench_core::{Layer, MachineProfile, XToolV2StoredCredentials};
 use beambench_planner::{ExecutionPlan, PlanSegment};
 use beambench_xtool::v2::{
-    V2_PORT, V2CameraKind, V2CameraSnapshot, V2Client, V2DeviceEvent, V2DeviceState, V2Dialect,
-    V2Error, V2FrameTarget, V2MachineInfo, V2MeasureRequest, V2MeasureResult, V2PairedCredentials,
-    V2ProcessAction, V2UploadTarget, V2WorkMode, X1_BED_BELOW_FOCUS, generate_task_id,
+    F2_ULTRA_DEFAULT_BED_Z_MM, V2_PORT, V2CameraKind, V2CameraSnapshot, V2Client, V2DeviceEvent,
+    V2DeviceState, V2Dialect, V2Error, V2FrameTarget, V2GsCameraGrid, V2MachineInfo,
+    V2MeasureRequest, V2MeasureResult, V2P2sGrid, V2PairedCredentials, V2ProcessAction,
+    V2UploadTarget, V2WorkMode, X1_BED_BELOW_FOCUS, generate_task_id, md5_hex, turn_half,
+    warp_gs_field, warp_p2s_overview,
 };
 use beambench_xtool::{
     X1Focus, XToolV2CompileConfig, XToolV2CompiledJob, XToolV2JobFormat, XToolV2LaserSource,
@@ -408,6 +410,46 @@ pub fn compile_v2_job_for_profile(
     Ok((compiled, is_engraving))
 }
 
+/// Error message returned when framing is requested on xTool P2 / P2S.
+///
+/// Framing protocol exchanges were recorded on xTool P3 only; P2 / P2S use plain job upload
+/// without a lifting table and have no recorded frame sequence.
+pub const XTOOL_V2_P2_NO_FRAME_MESSAGE: &str = "Framing is not supported on xTool P2 / P2S yet (framing is only recorded for xTool P3). Use the overview camera to check placement.";
+
+/// Whether framing is supported on this xTool V2 model (`false` for P2 / P2S).
+pub const fn v2_model_can_frame(model: XToolV2Model) -> bool {
+    !model.is_p2_style()
+}
+
+/// Whether this xTool V2 model's built-in field camera photo should be rotated 180°.
+///
+/// Based on a single F1 Ultra owner's report (PiLight#104); not yet confirmed on physical hardware.
+pub const fn v2_model_turns_camera_180(model: XToolV2Model) -> bool {
+    matches!(model, XToolV2Model::F1 | XToolV2Model::F1Ultra)
+}
+
+/// Default bare-bed autofocus lift reference (mm) for GS center-autofocus models when the profile
+/// does not specify `xtool_v2_focus_v_mm`.
+///
+/// Uses PiLight's measured F2 Ultra bare-bed lift (`7.62 mm`) for `F2Ultra`; other GS models have
+/// no recorded bare-bed measurement yet and default to `0.0 mm`.
+pub const fn default_gs_bed_z_mm(model: XToolV2Model) -> f64 {
+    match model {
+        XToolV2Model::F2Ultra => F2_ULTRA_DEFAULT_BED_Z_MM,
+        _ => 0.0,
+    }
+}
+
+/// Result of capturing a built-in xTool V2 camera frame, including whether factory grid
+/// straightening and/or 180° orientation correction were applied.
+#[derive(Debug, Clone)]
+pub struct XToolV2CameraCaptureOutcome {
+    pub snapshot: V2CameraSnapshot,
+    pub straightened: bool,
+    pub turned_180: bool,
+    pub fallback_reason: Option<String>,
+}
+
 /// Compile a Beam Bench execution plan into an uploadable xTool V2 frame trace.
 pub fn compile_v2_frame_for_profile(
     plan: &ExecutionPlan,
@@ -415,6 +457,9 @@ pub fn compile_v2_frame_for_profile(
     model: XToolV2Model,
     material_thickness_mm: f64,
 ) -> Result<XToolV2CompiledFrame, String> {
+    if !v2_model_can_frame(model) {
+        return Err(XTOOL_V2_P2_NO_FRAME_MESSAGE.to_string());
+    }
     let config = build_v2_compile_config(profile, model, material_thickness_mm, None);
     match model.job_format() {
         XToolV2JobFormat::X1Zip => {
@@ -542,6 +587,8 @@ pub struct XToolV2RuntimeSession {
     state: V2DeviceState,
     active_output: bool,
     disconnected: bool,
+    p2s_grid: Option<V2P2sGrid>,
+    gs_grid: Option<V2GsCameraGrid>,
 }
 
 impl XToolV2RuntimeSession {
@@ -603,6 +650,8 @@ impl XToolV2RuntimeSession {
             state,
             active_output,
             disconnected: false,
+            p2s_grid: None,
+            gs_grid: None,
         };
         session.refresh_machine_status();
         session
@@ -664,7 +713,7 @@ impl XToolV2RuntimeSession {
     pub fn capabilities(&self) -> DeviceCapabilities {
         DeviceCapabilities {
             can_pause_resume: true,
-            can_frame: true,
+            can_frame: v2_model_can_frame(self.model),
             can_run_job: true,
             supports_rotary: false,
             supports_cylinder: false,
@@ -815,6 +864,9 @@ impl XToolV2RuntimeSession {
 
     /// Upload and arm/start a frame trace on the xTool V2 controller.
     pub fn upload_frame(&mut self, frame: &XToolV2CompiledFrame) -> Result<V2DeviceState, String> {
+        if !v2_model_can_frame(self.model) {
+            return Err(XTOOL_V2_P2_NO_FRAME_MESSAGE.to_string());
+        }
         let state = self
             .client
             .upload_and_frame(&frame.target, &frame.payload)
@@ -883,12 +935,115 @@ impl XToolV2RuntimeSession {
             | XToolV2Model::F2UltraUv
             | XToolV2Model::P2
             | XToolV2Model::P2S => V2MeasureRequest::GsCenterAutofocus {
-                bed_z_mm: profile.xtool_v2_focus_v_mm.unwrap_or(0.0),
+                bed_z_mm: profile
+                    .xtool_v2_focus_v_mm
+                    .unwrap_or_else(|| default_gs_bed_z_mm(self.model)),
             },
         };
         self.client
             .measure_distance(request)
             .map_err(|error| error.to_string())
+    }
+
+    /// Capture a JPEG snapshot from the built-in camera over `file_stream`, straightening P2 / P2S
+    /// overview and GS field photos with their factory calibration grid when available (and turning
+    /// F1 / F1 Ultra photos 180°). Fails soft to the raw JPEG if the grid is missing or invalid.
+    pub fn capture_camera_with_outcome(
+        &mut self,
+        kind: Option<V2CameraKind>,
+        material_thickness_mm: f64,
+    ) -> Result<XToolV2CameraCaptureOutcome, String> {
+        let target = kind.unwrap_or_else(|| default_camera_kind(self.model, material_thickness_mm));
+        let mut snapshot = self
+            .client
+            .capture_camera(target)
+            .map_err(|error| error.to_string())?;
+
+        let mut straightened = false;
+        let mut turned_180 = false;
+        let mut fallback_reason = None;
+
+        match target {
+            V2CameraKind::P2sOverview => {
+                let grid_res = match self.p2s_grid.take() {
+                    Some(g) => Ok(g),
+                    None => self.client.p2s_camera_grid(),
+                };
+                match grid_res {
+                    Ok(grid) => match warp_p2s_overview(&snapshot.jpeg_bytes, &grid) {
+                        Ok(warped) => {
+                            self.p2s_grid = Some(grid);
+                            snapshot.md5_hex = md5_hex(&warped);
+                            snapshot.jpeg_bytes = warped;
+                            straightened = true;
+                        }
+                        Err(error) => {
+                            fallback_reason = Some(format!(
+                                "P2/P2S camera grid warp failed; storing raw photo: {error}"
+                            ));
+                        }
+                    },
+                    Err(error) => {
+                        fallback_reason = Some(format!(
+                            "P2/P2S camera calibration grid unavailable; storing raw photo: {error}"
+                        ));
+                    }
+                }
+            }
+            V2CameraKind::GsField { .. } => {
+                // F1 / F1 Ultra photos are rotated 180° per a single F1 Ultra owner's report
+                // (PiLight#104); not yet confirmed on physical hardware.
+                let should_turn = v2_model_turns_camera_180(self.model);
+                let field_mm = self.model.default_bed_mm().0;
+                let grid_res = match self.gs_grid.take() {
+                    Some(g) => Ok(g),
+                    None => self.client.gs_camera_grid(),
+                };
+                match grid_res {
+                    Ok(grid) => {
+                        match warp_gs_field(&snapshot.jpeg_bytes, &grid, field_mm, should_turn) {
+                            Ok(warped) => {
+                                self.gs_grid = Some(grid);
+                                snapshot.md5_hex = md5_hex(&warped);
+                                snapshot.jpeg_bytes = warped;
+                                straightened = true;
+                                turned_180 = should_turn;
+                            }
+                            Err(error) => {
+                                fallback_reason = Some(format!(
+                                    "GS field camera grid warp failed; storing raw photo: {error}"
+                                ));
+                                if should_turn && let Ok(turned) = turn_half(&snapshot.jpeg_bytes) {
+                                    snapshot.md5_hex = md5_hex(&turned);
+                                    snapshot.jpeg_bytes = turned;
+                                    turned_180 = true;
+                                }
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        fallback_reason = Some(format!(
+                            "GS field camera calibration grid unavailable; storing raw photo: {error}"
+                        ));
+                        if should_turn && let Ok(turned) = turn_half(&snapshot.jpeg_bytes) {
+                            snapshot.md5_hex = md5_hex(&turned);
+                            snapshot.jpeg_bytes = turned;
+                            turned_180 = true;
+                        }
+                    }
+                }
+            }
+            V2CameraKind::P3Lid { .. }
+            | V2CameraKind::X1Lid { .. }
+            | V2CameraKind::X1Head { .. } => {}
+        }
+
+        Ok(XToolV2CameraCaptureOutcome {
+            snapshot,
+            straightened,
+            turned_180,
+            fallback_reason,
+        })
     }
 
     /// Capture a JPEG snapshot from the built-in camera over `file_stream`.
@@ -897,10 +1052,8 @@ impl XToolV2RuntimeSession {
         kind: Option<V2CameraKind>,
         material_thickness_mm: f64,
     ) -> Result<V2CameraSnapshot, String> {
-        let target = kind.unwrap_or_else(|| default_camera_kind(self.model, material_thickness_mm));
-        self.client
-            .capture_camera(target)
-            .map_err(|error| error.to_string())
+        self.capture_camera_with_outcome(kind, material_thickness_mm)
+            .map(|outcome| outcome.snapshot)
     }
 
     /// Poll pending instruction-socket events without blocking long.

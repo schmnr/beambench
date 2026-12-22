@@ -30,6 +30,12 @@ pub const P3_APPROACH_MARGIN: f64 = 1.5;
 /// Maximum allowed P3 reading past `P3_BED_FOCUS_V` before rejecting as hole/off-bed, mm.
 pub const P3_MOST_BELOW: f64 = 2.0;
 
+/// Default F2 Ultra bare-bed autofocus lift position (mm), measured on physical hardware in
+/// PiLight (`src/lib/pidev/drivers.ts`, commit `1aed62f`: bare bed 7.62 mm, 5.94 mm jig plate
+/// 13.56 mm). Subtracted from the autofocus lift reported by `gs_wait_focus` when the profile
+/// does not override `xtool_v2_focus_v_mm`.
+pub const F2_ULTRA_DEFAULT_BED_Z_MM: f64 = 7.62;
+
 /// Typed errors produced by the xTool V2 transport and protocol client.
 #[derive(Debug, Error)]
 pub enum V2Error {
@@ -704,9 +710,10 @@ pub fn parse_gs_camera_grid(cal: &Value) -> Result<V2GsCameraGrid, V2Error> {
         .and_then(Value::as_str)
         .ok_or_else(|| V2Error::Protocol("camera calibration missing data0 grid".into()))?;
     let points = parse_bracket_points(raw);
-    if grid_size < 2 || points.is_empty() {
+    let expected = grid_size.saturating_mul(grid_size);
+    if grid_size < 2 || points.len() != expected {
         return Err(V2Error::Protocol(format!(
-            "camera calibration has {} points for grid size {grid_size}",
+            "camera calibration has {} points for a {grid_size}x{grid_size} grid",
             points.len()
         )));
     }
@@ -758,6 +765,21 @@ mod tests {
 
         let bad = json!({"grid_num_w": 3, "grid_num_h": 3, "data0": "[1,2][3,4]"});
         assert!(parse_p2s_grid(&bad).is_err());
+    }
+
+    #[test]
+    fn parse_gs_camera_grid_reads_valid_and_rejects_wrong_length() {
+        let cal = json!({
+            "grid_num_w": 2,
+            "data0": "[10.5,20.5][30.5,20.5][10.5,40.5][30.5,40.5]"
+        });
+        let g = parse_gs_camera_grid(&cal).expect("valid GS grid");
+        assert_eq!(g.grid_size, 2);
+        assert_eq!(g.points.len(), 4);
+        assert_eq!(g.points[3], (30.5, 40.5));
+
+        let bad = json!({"grid_num_w": 3, "data0": "[1,2][3,4][5,6][7,8]"});
+        assert!(parse_gs_camera_grid(&bad).is_err());
     }
 
     #[test]

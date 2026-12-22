@@ -3185,7 +3185,7 @@ pub fn capture_xtool_v2_camera(
                 .and_then(|project| project.material_height_mm)
         })
         .unwrap_or(0.0);
-    let (snapshot, camera_id) = {
+    let (outcome, camera_id, model_key) = {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         ensure_no_emergency_stop_since(ctx, estop_generation)?;
         let Some(MachineSessionHandle::XToolV2(session)) = session_lock.as_mut() else {
@@ -3193,16 +3193,35 @@ pub fn capture_xtool_v2_camera(
                 "xTool V2 camera capture requires a connected xTool V2 session",
             ));
         };
-        let snapshot = session
-            .capture_camera(camera_kind, material_thickness_mm)
+        let outcome = session
+            .capture_camera_with_outcome(camera_kind, material_thickness_mm)
             .map_err(|error| {
                 ServiceError::machine(format!("xTool V2 camera capture failed: {error}"))
             })?;
-        let camera_id = session.camera_id_for_kind(snapshot.kind);
-        (snapshot, camera_id)
+        let camera_id = session.camera_id_for_kind(outcome.snapshot.kind);
+        let model_key = crate::xtool_v2_runtime::v2_model_key(session.model());
+        (outcome, camera_id, model_key)
     };
     drop(job_lock);
-    super::camera::store_xtool_v2_camera_jpeg(ctx, &camera_id, snapshot.jpeg_bytes)
+    if let Some(reason) = &outcome.fallback_reason {
+        tracing::warn!(
+            camera_id = %camera_id,
+            model = model_key,
+            turned_180 = outcome.turned_180,
+            reason = %reason,
+            "xTool V2 camera grid warp fell back to raw photo"
+        );
+        ctx.emit_event(
+            "machine.xtool_v2.camera_warp_fallback",
+            serde_json::json!({
+                "camera_id": camera_id,
+                "model": model_key,
+                "turned_180": outcome.turned_180,
+                "reason": reason,
+            }),
+        );
+    }
+    super::camera::store_xtool_v2_camera_jpeg(ctx, &camera_id, outcome.snapshot.jpeg_bytes)
 }
 
 /// String-keyed wrapper for [`capture_xtool_v2_camera`] suitable for IPC commands.
@@ -9600,6 +9619,11 @@ fn start_frame_with_policy(
             return Err(invalid_capability("Frame", ControllerFamily::Gcode));
         }
         MachineSessionHandle::XToolV2(session) => {
+            if !session.capabilities().can_frame {
+                return Err(ServiceError::invalid_state(
+                    crate::xtool_v2_runtime::XTOOL_V2_P2_NO_FRAME_MESSAGE,
+                ));
+            }
             let material_thickness_mm =
                 resolve_v2_material_thickness_mm(session.model(), project.material_height_mm)
                     .map_err(ServiceError::invalid_state)?;

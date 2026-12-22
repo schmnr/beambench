@@ -133,12 +133,20 @@ fn xtool_v2_presets_exist_and_compile_jobs_and_frames() {
         assert!(!compiled_job.bytes.is_empty(), "{preset_id} job empty");
         assert!(!is_engraving);
 
-        let compiled_frame = compile_v2_frame_for_profile(&plan, &applied.profile, model, 3.0)
-            .unwrap_or_else(|e| panic!("frame compile failed for {preset_id}: {e}"));
-        assert!(
-            !compiled_frame.payload.is_empty(),
-            "{preset_id} frame empty"
-        );
+        let compiled_frame = compile_v2_frame_for_profile(&plan, &applied.profile, model, 3.0);
+        if matches!(model, XToolV2Model::P2 | XToolV2Model::P2S) {
+            assert!(
+                compiled_frame.is_err(),
+                "{preset_id} must refuse framing fail-closed"
+            );
+        } else {
+            let compiled_frame = compiled_frame
+                .unwrap_or_else(|e| panic!("frame compile failed for {preset_id}: {e}"));
+            assert!(
+                !compiled_frame.payload.is_empty(),
+                "{preset_id} frame empty"
+            );
+        }
 
         // Rotary must always be refused on xTool V2.
         let mut rotary_profile = applied.profile.clone();
@@ -926,4 +934,311 @@ fn xtool_v2_camera_id_is_scoped_by_device_and_camera_kind() {
         id_b_lid.contains(&server_b.port().to_string()),
         "{id_b_lid}"
     );
+}
+
+fn make_quadrant_test_jpeg(width: u32, height: u32) -> Vec<u8> {
+    let mut img = image::RgbImage::new(width, height);
+    for y in 0..height {
+        for x in 0..width {
+            let px = match (x < width / 2, y < height / 2) {
+                (true, true) => [240, 20, 20],    // top-left: red
+                (false, true) => [20, 240, 20],   // top-right: green
+                (true, false) => [20, 20, 240],   // bottom-left: blue
+                (false, false) => [240, 240, 20], // bottom-right: yellow
+            };
+            img.put_pixel(x, y, image::Rgb(px));
+        }
+    }
+    let mut buf = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 95)
+        .encode_image(&img)
+        .expect("encode test jpeg");
+    buf
+}
+
+fn make_linear_grid_data0(gw: usize, gh: usize, x0: f64, y0: f64, x1: f64, y1: f64) -> String {
+    let mut out = String::new();
+    for j in 0..gh {
+        let ty = j as f64 / (gh - 1) as f64;
+        for i in 0..gw {
+            let tx = i as f64 / (gw - 1) as f64;
+            let x = x0 + (x1 - x0) * tx;
+            let y = y0 + (y1 - y0) * ty;
+            out.push_str(&format!("[{x:.2},{y:.2}]"));
+        }
+    }
+    out
+}
+
+#[test]
+fn xtool_v2_p2_and_p2s_disable_and_refuse_framing_while_other_models_allow_it() {
+    use crate::xtool_v2_runtime::{XToolV2CompiledFrame, v2_model_can_frame};
+    use beambench_xtool::v2::V2FrameTarget;
+
+    assert!(!v2_model_can_frame(XToolV2Model::P2));
+    assert!(!v2_model_can_frame(XToolV2Model::P2S));
+    for model in [
+        XToolV2Model::P3,
+        XToolV2Model::X1,
+        XToolV2Model::F1,
+        XToolV2Model::F1Ultra,
+        XToolV2Model::F2Ultra,
+        XToolV2Model::F2UltraUv,
+    ] {
+        assert!(v2_model_can_frame(model), "{model:?} should allow framing");
+    }
+
+    let server = VirtualXToolV2::start(VirtualXToolV2Config::for_model(VirtualXToolV2Model::P2S))
+        .expect("start virtual P2S");
+    let ctx = make_v2_service_ctx(XToolV2Model::P2S, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&ctx, server.port());
+
+    {
+        let mut guard = ctx.session.lock().unwrap();
+        let Some(crate::runtime::MachineSessionHandle::XToolV2(session)) = guard.as_mut() else {
+            panic!("expected XToolV2 session");
+        };
+        assert!(
+            !session.capabilities().can_frame,
+            "P2S capabilities must report can_frame=false"
+        );
+        // Even a direct upload_frame call must refuse fail-closed on P2S.
+        let dummy_frame = XToolV2CompiledFrame {
+            target: V2FrameTarget::P3Gcode,
+            payload: b"G0 X0 Y0\n".to_vec(),
+            is_auto_started: false,
+        };
+        assert!(session.upload_frame(&dummy_frame).is_err());
+    }
+
+    let err = frame_job(&ctx, "rectangular", &[], false, None)
+        .expect_err("frame_job must refuse P2S fail-closed");
+    assert_eq!(err.code, ServiceErrorCode::InvalidState);
+    assert!(
+        err.message.contains("P2 / P2S"),
+        "unexpected P2S frame refusal message: {}",
+        err.message
+    );
+
+    disconnect_machine(&ctx).expect("disconnect P2S");
+}
+
+#[test]
+fn xtool_v2_camera_straightens_p2s_and_gs_grids_and_turns_f1_ultra_180() {
+    let quadrant_jpg = make_quadrant_test_jpeg(160, 160);
+
+    // 1. P2S overview camera: 62x32 grid at 10 mm pitch -> straightened 2400x1220 (600x305 mm @ 4 px/mm).
+    let p2s_grid_json = serde_json::json!({
+        "version": 1,
+        "calib_mech": "P2S",
+        "image_src_w": 160,
+        "image_src_h": 160,
+        "image_dst_w": 2440,
+        "image_dst_h": 1220,
+        "grid_num_w": 62,
+        "grid_num_h": 32,
+        "data0": make_linear_grid_data0(62, 32, 8.0, 8.0, 152.0, 152.0),
+    })
+    .to_string()
+    .into_bytes();
+    let mut p2s_cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::P2S);
+    p2s_cfg.camera_jpeg_bytes = quadrant_jpg.clone();
+    p2s_cfg.camera_grid_json = Some(p2s_grid_json);
+    let p2s_server = VirtualXToolV2::start(p2s_cfg).expect("start virtual P2S");
+    let p2s_ctx = make_v2_service_ctx(XToolV2Model::P2S, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&p2s_ctx, p2s_server.port());
+
+    let p2s_frame = capture_xtool_v2_camera(&p2s_ctx, None).expect("capture P2S overview");
+    assert_eq!((p2s_frame.width_px, p2s_frame.height_px), (2400, 1220));
+    let overlay_state =
+        crate::ops::camera::get_camera_state(&p2s_ctx).expect("camera overlay state");
+    let transform = overlay_state
+        .display
+        .effective_transform
+        .expect("effective overlay transform");
+    assert!((transform.scale - 0.25).abs() < 1e-6, "{transform:?}");
+    assert!(transform.translation_x.abs() < 1e-6, "{transform:?}");
+    assert!(transform.translation_y.abs() < 1e-6, "{transform:?}");
+    let p2s_img = image::open(&p2s_frame.file_path)
+        .expect("open P2S warped frame")
+        .to_rgb8();
+    let p2s_tl = p2s_img.get_pixel(100, 100).0;
+    assert!(
+        p2s_tl[0] > 200 && p2s_tl[1] < 50 && p2s_tl[2] < 50,
+        "P2S top-left should be red, got {p2s_tl:?}"
+    );
+    let _ = std::fs::remove_file(&p2s_frame.file_path);
+    disconnect_machine(&p2s_ctx).expect("disconnect P2S");
+
+    // 2. GS field camera: F2 Ultra (upright) vs F1 Ultra (180-degree turn).
+    let gs_grid_json = serde_json::json!({
+        "version": 1,
+        "grid_num_w": 3,
+        "grid_num_h": 3,
+        "data0": make_linear_grid_data0(3, 3, 10.0, 10.0, 150.0, 150.0),
+    })
+    .to_string()
+    .into_bytes();
+
+    let mut f2u_cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F2Ultra);
+    f2u_cfg.camera_jpeg_bytes = quadrant_jpg.clone();
+    f2u_cfg.camera_grid_json = Some(gs_grid_json.clone());
+    let f2u_server = VirtualXToolV2::start(f2u_cfg).expect("start virtual F2 Ultra");
+    let f2u_ctx = make_v2_service_ctx(XToolV2Model::F2Ultra, Some("test-pair-token"), None);
+    connect_v2_ctx(&f2u_ctx, f2u_server.port());
+    let f2u_frame = capture_xtool_v2_camera(&f2u_ctx, None).expect("capture F2U field");
+    assert_eq!((f2u_frame.width_px, f2u_frame.height_px), (1760, 1760));
+    let f2u_img = image::open(&f2u_frame.file_path)
+        .expect("open F2U warped frame")
+        .to_rgb8();
+    let f2u_tl = f2u_img.get_pixel(150, 150).0;
+    assert!(
+        f2u_tl[0] > 200 && f2u_tl[1] < 50 && f2u_tl[2] < 50,
+        "F2 Ultra top-left must remain red (upright), got {f2u_tl:?}"
+    );
+    let _ = std::fs::remove_file(&f2u_frame.file_path);
+    disconnect_machine(&f2u_ctx).expect("disconnect F2U");
+
+    let mut f1u_cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F1Ultra);
+    f1u_cfg.camera_jpeg_bytes = quadrant_jpg;
+    f1u_cfg.camera_grid_json = Some(gs_grid_json);
+    let f1u_server = VirtualXToolV2::start(f1u_cfg).expect("start virtual F1 Ultra");
+    let f1u_ctx = make_v2_service_ctx(XToolV2Model::F1Ultra, Some("test-pair-token"), None);
+    connect_v2_ctx(&f1u_ctx, f1u_server.port());
+    let f1u_frame = capture_xtool_v2_camera(&f1u_ctx, None).expect("capture F1U field");
+    assert_eq!((f1u_frame.width_px, f1u_frame.height_px), (1760, 1760));
+    let f1u_img = image::open(&f1u_frame.file_path)
+        .expect("open F1U warped frame")
+        .to_rgb8();
+    let f1u_tl = f1u_img.get_pixel(150, 150).0;
+    let f1u_br = f1u_img.get_pixel(1610, 1610).0;
+    assert!(
+        f1u_tl[0] > 200 && f1u_tl[1] > 200 && f1u_tl[2] < 50,
+        "F1 Ultra top-left must be yellow after 180-degree turn, got {f1u_tl:?}"
+    );
+    assert!(
+        f1u_br[0] > 200 && f1u_br[1] < 50 && f1u_br[2] < 50,
+        "F1 Ultra bottom-right must be red after 180-degree turn, got {f1u_br:?}"
+    );
+    let _ = std::fs::remove_file(&f1u_frame.file_path);
+    disconnect_machine(&f1u_ctx).expect("disconnect F1U");
+}
+
+#[test]
+fn xtool_v2_camera_fails_soft_to_raw_photo_when_grid_is_missing_or_invalid() {
+    let raw_jpg = make_quadrant_test_jpeg(64, 48);
+
+    // P2S with invalid calibration JSON: capture succeeds with raw 64x48 photo and emits fallback event.
+    let mut p2s_cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::P2S);
+    p2s_cfg.camera_jpeg_bytes = raw_jpg.clone();
+    p2s_cfg.camera_grid_json = Some(b"{}".to_vec());
+    let p2s_server = VirtualXToolV2::start(p2s_cfg).expect("start virtual P2S");
+    let p2s_ctx = make_v2_service_ctx(XToolV2Model::P2S, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&p2s_ctx, p2s_server.port());
+
+    let mut rx = p2s_ctx.events.subscribe();
+    let frame = capture_xtool_v2_camera(&p2s_ctx, None).expect("fail-soft capture must succeed");
+    assert_eq!((frame.width_px, frame.height_px), (64, 48));
+    let _ = std::fs::remove_file(&frame.file_path);
+
+    let mut saw_fallback = false;
+    while let Ok(raw) = rx.try_recv() {
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        if v.get("type").and_then(serde_json::Value::as_str)
+            == Some("machine.xtool_v2.camera_warp_fallback")
+        {
+            saw_fallback = true;
+            assert_eq!(
+                v.pointer("/payload/model")
+                    .and_then(serde_json::Value::as_str),
+                Some("p2s")
+            );
+            assert!(
+                v.pointer("/payload/reason")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|r| !r.is_empty())
+            );
+        }
+    }
+    assert!(
+        saw_fallback,
+        "expected machine.xtool_v2.camera_warp_fallback event"
+    );
+    disconnect_machine(&p2s_ctx).expect("disconnect P2S");
+
+    // F1 Ultra with invalid calibration JSON: fails soft to raw dimensions and still applies 180-degree turn.
+    let mut f1u_cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F1Ultra);
+    f1u_cfg.camera_jpeg_bytes = raw_jpg;
+    f1u_cfg.camera_grid_json = Some(b"{}".to_vec());
+    let f1u_server = VirtualXToolV2::start(f1u_cfg).expect("start virtual F1U");
+    let f1u_ctx = make_v2_service_ctx(XToolV2Model::F1Ultra, Some("test-pair-token"), None);
+    connect_v2_ctx(&f1u_ctx, f1u_server.port());
+
+    let mut rx = f1u_ctx.events.subscribe();
+    let frame = capture_xtool_v2_camera(&f1u_ctx, None).expect("F1U fail-soft capture");
+    assert_eq!((frame.width_px, frame.height_px), (64, 48));
+    let img = image::open(&frame.file_path)
+        .expect("open F1U raw fallback")
+        .to_rgb8();
+    let tl = img.get_pixel(8, 8).0;
+    assert!(
+        tl[0] > 200 && tl[1] > 200 && tl[2] < 50,
+        "F1 Ultra raw fallback must still be turned 180 degrees (yellow at top-left), got {tl:?}"
+    );
+    let _ = std::fs::remove_file(&frame.file_path);
+
+    let mut saw_f1u_fallback = false;
+    while let Ok(raw) = rx.try_recv() {
+        let v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        if v.get("type").and_then(serde_json::Value::as_str)
+            == Some("machine.xtool_v2.camera_warp_fallback")
+        {
+            saw_f1u_fallback = true;
+            assert_eq!(
+                v.pointer("/payload/turned_180")
+                    .and_then(serde_json::Value::as_bool),
+                Some(true)
+            );
+        }
+    }
+    assert!(saw_f1u_fallback, "expected F1U camera_warp_fallback event");
+    disconnect_machine(&f1u_ctx).expect("disconnect F1U");
+}
+
+#[test]
+fn xtool_v2_f2_ultra_measure_uses_7_62_bare_bed_reference_and_honors_override() {
+    use beambench_xtool::v2::F2_ULTRA_DEFAULT_BED_Z_MM;
+
+    // 1. Default bare-bed reference (7.62 mm): lift 13.56 mm -> 5.9 mm material (PiLight 5.94 mm jig plate).
+    let mut cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F2Ultra);
+    cfg.simulated_gs_focus_z_mm = 13.56;
+    let server = VirtualXToolV2::start(cfg).expect("start virtual F2 Ultra");
+    let ctx = make_v2_service_ctx(XToolV2Model::F2Ultra, Some("test-pair-token"), None);
+    connect_v2_ctx(&ctx, server.port());
+
+    let measured = xtool_v2_measure(&ctx, None, None).expect("measure F2 Ultra");
+    assert_eq!(
+        measured.bed_focus_reference_mm,
+        Some(F2_ULTRA_DEFAULT_BED_Z_MM)
+    );
+    assert_eq!(measured.focus_axis_mm, Some(13.56));
+    assert!(
+        (measured.material_height_mm - 5.9).abs() < 1e-6,
+        "expected 5.9 mm material height (13.56 - 7.62 rounded to 0.1 mm), got {}",
+        measured.material_height_mm
+    );
+
+    // 2. Explicit profile override takes precedence over the 7.62 mm default.
+    {
+        let mut settings = ctx.settings.lock().unwrap();
+        settings.machine_profiles[0].xtool_v2_focus_v_mm = Some(8.56);
+    }
+    let custom = xtool_v2_measure(&ctx, None, None).expect("measure F2 Ultra with override");
+    assert_eq!(custom.bed_focus_reference_mm, Some(8.56));
+    assert!(
+        (custom.material_height_mm - 5.0).abs() < 1e-6,
+        "expected 5.0 mm material height with 8.56 mm override, got {}",
+        custom.material_height_mm
+    );
+    disconnect_machine(&ctx).expect("disconnect F2 Ultra");
 }

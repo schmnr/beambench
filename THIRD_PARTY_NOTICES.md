@@ -93,11 +93,11 @@ motor modules in `crates/beambench-galvo/src/rotary.rs`, `bsl/rotary.rs`, and
 `jcz/rotary.rs` (adapted from `crates/core/src/galvo_rotary.rs`, `bsl.rs`, and
 `jcz.rs`), the DIY galvo field calibration solver in
 `crates/beambench-galvo/src/field_cal.rs` (adapted from
-`crates/core/src/galvo_cal.rs`), the xTool V2 TLS WebSocket transport and
+`crates/core/src/galvo_cal.rs`), the xTool V2 TLS WebSocket transport, camera calibration warp helpers, and
 job compilers in `crates/beambench-xtool/src/v2/` and
 `crates/beambench-xtool/src/v2_*.rs` (adapted from `crates/xtool/src/v2.rs`,
-`crates/core/src/xtool_gs.rs`, `xtool_p3.rs`, `xtool_v2.rs`, and
-`src-tauri/src/session/xtool_v2/`), and the opt-in protocol capture redactor
+`crates/core/src/xcam.rs`, `crates/core/src/xtool_gs.rs`, `xtool_p3.rs`,
+`xtool_v2.rs`, and `src-tauri/src/session/xtool_v2/`), and the opt-in protocol capture redactor
 and loopback proxy reference in `crates/beambench-common/src/capture_redact.rs`
 and `crates/beambench-service/src/ops/protocol_capture.rs` (adapted from
 `crates/laserlink/src/redact.rs` and `recorder.rs`), the Aliencell Wi-Fi

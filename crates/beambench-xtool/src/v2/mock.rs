@@ -88,6 +88,7 @@ pub enum VirtualXToolV2Model {
     X1,
     P2S,
     P3,
+    F1Ultra,
     F2Ultra,
     F2UltraUv,
 }
@@ -98,6 +99,7 @@ impl VirtualXToolV2Model {
             Self::X1 => "X1",
             Self::P2S => "P2S",
             Self::P3 => "P3",
+            Self::F1Ultra => "F1 Ultra",
             Self::F2Ultra => "F2 Ultra",
             Self::F2UltraUv => "F2 Ultra UV",
         }
@@ -108,6 +110,7 @@ impl VirtualXToolV2Model {
             Self::X1 => "JS001",
             Self::P2S => "ZY013",
             Self::P3 => "P3-001",
+            Self::F1Ultra => "GS004",
             Self::F2Ultra => "GS008",
             Self::F2UltraUv => "GS009-4",
         }
@@ -170,6 +173,9 @@ pub struct VirtualXToolV2Config {
     pub simulated_x1_surface_v_mm: f64,
     pub simulated_x1_bed_focus_v_mm: f64,
     pub camera_jpeg_bytes: Vec<u8>,
+    /// Optional raw `global_calib.json` bytes served for P2S `/v1/file/content` and GS `file_stream`
+    /// downloads. When `None`, a minimal 2×2 default grid is used.
+    pub camera_grid_json: Option<Vec<u8>>,
 }
 
 impl VirtualXToolV2Config {
@@ -200,6 +206,7 @@ impl VirtualXToolV2Config {
             simulated_x1_surface_v_mm: 147.31, // ~5.9 mm material on X1
             simulated_x1_bed_focus_v_mm: 151.157,
             camera_jpeg_bytes: DEFAULT_MOCK_JPEG.to_vec(),
+            camera_grid_json: None,
         }
     }
 }
@@ -264,7 +271,11 @@ impl SharedState {
             "grid_num_h": 2,
             "data0": "[100.0,100.0][200.0,100.0][100.0,200.0][200.0,200.0]"
         });
-        download_files.insert("global_calib.json".into(), grid.to_string().into_bytes());
+        let grid_bytes = config
+            .camera_grid_json
+            .clone()
+            .unwrap_or_else(|| grid.to_string().into_bytes());
+        download_files.insert("global_calib.json".into(), grid_bytes);
         download_files.insert("snap.jpg".into(), config.camera_jpeg_bytes.clone());
         download_files.insert("farAdjust.jpg".into(), config.camera_jpeg_bytes.clone());
 
