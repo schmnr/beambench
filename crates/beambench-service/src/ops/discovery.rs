@@ -428,6 +428,8 @@ pub fn bootstrap_profile(
             job_header_gcode: String::new(),
             job_footer_gcode: String::new(),
             transfer_mode: beambench_core::TransferMode::Buffered,
+            serial_dtr_mode: beambench_core::SerialDtrMode::Auto,
+            grbl_jog_mode: beambench_core::GrblJogMode::Auto,
             preferred_default_origin: None,
             scanning_offsets: Vec::new(),
             enable_scanning_offset: false,

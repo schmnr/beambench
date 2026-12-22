@@ -10,10 +10,21 @@
 - Applying a material preset now keeps inverted images inverted on the canvas
   and in the engraving. Beam Bench warns if it skips pass-through and leaves
   image layers unchanged when a recipe has no Image operation.
-
 - The G3 Focus card now retries interrupted USB reads automatically before
   asking you to try again. Autofocus stays disabled until the laser's focus
   settings are verified.
+- Redesigned the GRBL Machine Settings (`$$`) editor with collapsible
+  human-readable parameter groups (`$0`–`$132` plus extended `$133+` for
+  grblHAL/FluidNC), XYZ/status bitmask checkboxes (`$2`, `$3`, `$10`, `$23`),
+  `$32=0` laser-mode warnings, `$30` vs profile S-value max mismatch alerts
+  with 1-click Sync, staged diff review with explicit Write/Revert, automatic
+  timestamped pre-write JSON backups, JSON/`.lbset` import and JSON export,
+  and an inline Axis Calibration (`$100`/`$101`/`$102`) helper.
+- Added `serial_dtr_mode` (`auto` / `assert` / `off`) and `grbl_jog_mode`
+  (`auto` / `realtime_j` / `g91_fallback`, disabling continuous held jogging
+  and emitting finite `G91 G0` / `G90` moves on pre-1.1f GRBL firmware)
+  end-to-end across machine profiles, serial transport, GRBL sessions, and an
+  expandable Serial Advanced section in Device Settings.
 
 - Fixed quick drags when selecting objects or nodes, pulling pen handles,
   panning, adjusting camera alignment, and cropping or panning images.

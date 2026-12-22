@@ -98,6 +98,34 @@ impl RealSerialTransport {
         transport
     }
 
+    /// Construct a serial transport with an optional explicit DTR override.
+    ///
+    /// - `None`: follow the caller's default `pulse_reset` policy (`new` vs `new_without_dtr`).
+    /// - `Some(true)`: assert DTR on open (`dtr_on_open(true)`), pulsing when `pulse_reset` is true.
+    /// - `Some(false)`: force DTR low on open (`dtr_on_open(false)`) and never pulse DTR.
+    pub fn with_dtr_override(
+        port_name: &str,
+        baud_rate: u32,
+        dtr_override: Option<bool>,
+        pulse_reset: bool,
+    ) -> Self {
+        match dtr_override {
+            None => {
+                if pulse_reset {
+                    Self::new(port_name, baud_rate)
+                } else {
+                    Self::new_without_dtr(port_name, baud_rate)
+                }
+            }
+            Some(true) => {
+                let mut transport = Self::with_dtr(port_name, baud_rate, pulse_reset);
+                transport.initial_dtr = Some(true);
+                transport
+            }
+            Some(false) => Self::new_with_initial_dtr(port_name, baud_rate, false),
+        }
+    }
+
     fn with_dtr(port_name: &str, baud_rate: u32, toggle_dtr_on_open: bool) -> Self {
         let mut transport = Self::unopened(port_name, baud_rate, toggle_dtr_on_open, false);
         if let Some(ports) = usb_ports() {
@@ -475,6 +503,37 @@ mod tests {
             pid: 0x7523,
             serial: serial.map(str::to_string),
         }
+    }
+
+    #[test]
+    fn with_dtr_override_maps_auto_assert_and_off_policies() {
+        let auto_pulse = RealSerialTransport::with_dtr_override("COM3", 115_200, None, true);
+        assert!(auto_pulse.toggle_dtr_on_open);
+        assert_eq!(auto_pulse.initial_dtr, None);
+
+        let auto_no_pulse = RealSerialTransport::with_dtr_override("COM3", 115_200, None, false);
+        assert!(!auto_no_pulse.toggle_dtr_on_open);
+        assert_eq!(auto_no_pulse.initial_dtr, None);
+
+        let assert_pulse =
+            RealSerialTransport::with_dtr_override("COM3", 115_200, Some(true), true);
+        assert!(assert_pulse.toggle_dtr_on_open);
+        assert_eq!(assert_pulse.initial_dtr, Some(true));
+
+        let assert_no_pulse =
+            RealSerialTransport::with_dtr_override("COM3", 115_200, Some(true), false);
+        assert!(!assert_no_pulse.toggle_dtr_on_open);
+        assert_eq!(assert_no_pulse.initial_dtr, Some(true));
+
+        let off_even_when_pulse_requested =
+            RealSerialTransport::with_dtr_override("COM3", 115_200, Some(false), true);
+        assert!(!off_even_when_pulse_requested.toggle_dtr_on_open);
+        assert_eq!(off_even_when_pulse_requested.initial_dtr, Some(false));
+
+        let off_no_pulse =
+            RealSerialTransport::with_dtr_override("COM3", 115_200, Some(false), false);
+        assert!(!off_no_pulse.toggle_dtr_on_open);
+        assert_eq!(off_no_pulse.initial_dtr, Some(false));
     }
 
     #[cfg(unix)]

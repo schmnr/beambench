@@ -492,16 +492,17 @@ describe('Devices dialog parity: Machine tab', () => {
 });
 
 describe('Devices dialog parity: GRBL and Controller tabs', () => {
-  it('keeps the apply box and each setting row', async () => {
+  it('keeps the apply box, grouped setting rows, and staged Write/Revert controls', async () => {
     setStore(makeProfile());
     await renderDialog('grbl');
     expect(await screen.findByText('$30')).toBeInTheDocument();
     expect(screen.getByTestId('grbl-tab')).toHaveTextContent('Apply live GRBL values to the active profile');
     expect(button('Apply to Active Profile')).toBeEnabled();
-    fireEvent.click(screen.getByText('6000'));
-    expect(screen.getByDisplayValue('6000')).toBeInTheDocument();
-    expect(button('OK')).toBeInTheDocument();
-    expect(button('Cancel')).toBeInTheDocument();
+    const rateInput = screen.getByDisplayValue('6000');
+    fireEvent.change(rateInput, { target: { value: '5000' } });
+    expect(screen.getByTestId('grbl-staged-diff')).toBeInTheDocument();
+    expect(screen.getByTestId('grbl-write-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('grbl-revert-btn')).toBeInTheDocument();
   });
 
   it('marks each GRBL setting row with grbl-setting-row and its key', async () => {
@@ -510,7 +511,7 @@ describe('Devices dialog parity: GRBL and Controller tabs', () => {
     await screen.findByText('$30');
     const rows = screen.getAllByTestId('grbl-setting-row');
     expect(rows.map((row) => row.dataset.key)).toEqual(['$30', '$110']);
-    expect(within(rows[1]).getByText('6000')).toBeInTheDocument();
+    expect(within(rows[1]).getByDisplayValue('6000')).toBeInTheDocument();
   });
 
   it('keeps the controller info rows', async () => {

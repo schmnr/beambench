@@ -21,6 +21,7 @@ pub use adapter::{
 pub use beambench_common::{
     GrblFamilyDialect, GrblFamilyIdentity, GrblFamilyIdentityEvidence, GrblFamilyIdentityStatus,
 };
+pub use commands::firmware_requires_g91_jog_fallback;
 pub use error::GrblError;
 pub use gcode::{
     GcodeConfig, GcodeIndex, RestartKind, RestartPoint, RotaryGcodeConfig, generate_gcode,
@@ -32,7 +33,7 @@ pub use identity_probe::{
     GrblFamilyIdentityProbeConfig, GrblFamilyIdentityProbeOutcome, GrblFamilyIdentityProbeResult,
 };
 pub use parser::{GrblResponse, parse_response};
-pub use session::GrblSession;
+pub use session::{GrblJogStrategy, GrblSession};
 pub use settings::{GrblSettingId, GrblSettings, parse_setting_id, parse_setting_line};
 pub use state::SessionStateMachine;
 

@@ -20,7 +20,10 @@ use beambench_common::machine::{
     TransportKind,
 };
 use beambench_core::object::ObjectData;
-use beambench_core::{MachineProfile, MachineProfileId, Project, RuidaTableAxis, Workspace};
+use beambench_core::{
+    GrblJogMode, MachineProfile, MachineProfileId, Project, RuidaTableAxis, SerialDtrMode,
+    Workspace,
+};
 use beambench_grbl::{
     FluidNcNetworkAdapter, FluidNcSerialAdapter, GrblError, GrblFamilyAdapter,
     GrblFamilyIdentityProbeConfig, GrblFamilyIdentityProbeOutcome, GrblFamilyIdentityProbeResult,
@@ -1334,6 +1337,25 @@ fn retain_frame_stop_diagnostic(
     }
 }
 
+fn active_profile_serial_dtr_override(ctx: &ServiceContext) -> Option<bool> {
+    match active_profile(ctx)
+        .map(|profile| profile.serial_dtr_mode)
+        .unwrap_or_default()
+    {
+        SerialDtrMode::Auto => None,
+        SerialDtrMode::Assert => Some(true),
+        SerialDtrMode::Off => Some(false),
+    }
+}
+
+pub(crate) fn sync_live_grbl_jog_mode(ctx: &ServiceContext, mode: GrblJogMode) {
+    if let Ok(mut session_lock) = ctx.session.lock()
+        && let Some(MachineSessionHandle::Grbl(grbl)) = session_lock.as_mut()
+    {
+        grbl.apply_jog_mode(mode);
+    }
+}
+
 /// Open the port at one baud rate and wait for the GRBL banner: DTR reset
 /// first, then a soft reset (Ctrl-X) for boards that do not reset on DTR.
 fn try_grbl_banner_handshake(
@@ -1348,7 +1370,9 @@ fn try_grbl_banner_handshake(
         Some("Opening GRBL serial connection".to_string()),
         None,
     );
-    let transport = RealSerialTransport::new(port_name, baud_rate);
+    let dtr_override = active_profile_serial_dtr_override(ctx);
+    let transport =
+        RealSerialTransport::with_dtr_override(port_name, baud_rate, dtr_override, true);
     let mut session = Box::new(GrblSession::new(Box::new(transport)));
     if let Err(error) = session.connect() {
         let message = error.to_string();
@@ -1662,8 +1686,13 @@ fn open_grbl_for_connection(
                 try_grbl_status_handshake(
                     ctx,
                     baud,
-                    RealSerialTransport::new_without_dtr(&port_name, baud)
-                        .with_initial_write_timeout(GRBL_INITIAL_WRITE_TIMEOUT),
+                    RealSerialTransport::with_dtr_override(
+                        &port_name,
+                        baud,
+                        active_profile_serial_dtr_override(ctx),
+                        false,
+                    )
+                    .with_initial_write_timeout(GRBL_INITIAL_WRITE_TIMEOUT),
                 )
             }
         },
@@ -1985,7 +2014,12 @@ fn open_marlin_for_connection(
         Some("Opening serial transport for Marlin".to_string()),
         None,
     );
-    let transport = RealSerialTransport::new(port_name, baud_rate);
+    let transport = RealSerialTransport::with_dtr_override(
+        port_name,
+        baud_rate,
+        active_profile_serial_dtr_override(ctx),
+        true,
+    );
     let mut session =
         MarlinSerialSession::new(Box::new(transport), MarlinSerialSessionConfig::default());
     session
@@ -2057,7 +2091,12 @@ fn open_smoothieware_for_connection(
         Some("Opening serial transport for Smoothieware".to_string()),
         None,
     );
-    let transport = RealSerialTransport::new(port_name, baud_rate);
+    let transport = RealSerialTransport::with_dtr_override(
+        port_name,
+        baud_rate,
+        active_profile_serial_dtr_override(ctx),
+        true,
+    );
     let mut session = SmoothiewareSerialSession::new(
         Box::new(transport),
         SmoothiewareSerialSessionConfig::default(),
@@ -2222,7 +2261,12 @@ fn open_laserpecker_serial_for_connection(
         Some("Opening LaserPecker serial transport without a DTR reset".to_string()),
         None,
     );
-    let transport = RealSerialTransport::new_without_dtr(port_name, baud_rate);
+    let transport = RealSerialTransport::with_dtr_override(
+        port_name,
+        baud_rate,
+        active_profile_serial_dtr_override(ctx),
+        false,
+    );
     let mut session = Box::new(GrblSession::new(Box::new(transport)));
     session
         .connect()
@@ -3643,7 +3687,7 @@ fn clear_pending_controller_connection(ctx: &ServiceContext) -> ServiceResult<()
 
 fn register_machine_session(
     ctx: &ServiceContext,
-    session: MachineSessionHandle,
+    mut session: MachineSessionHandle,
     event_payload: serde_json::Value,
     baud_rate_for_profile: Option<u32>,
     choice: Option<&ResolvedControllerChoice>,
@@ -3681,6 +3725,12 @@ fn register_machine_session(
         | MachineSessionHandle::Galvo(_)
         | MachineSessionHandle::Bsl(_) => None,
     };
+    if let MachineSessionHandle::Grbl(grbl) = &mut session {
+        let jog_mode = active_profile(ctx)
+            .map(|profile| profile.grbl_jog_mode)
+            .unwrap_or_default();
+        grbl.apply_jog_mode(jog_mode);
+    }
     let state = session.session_state();
     let family = session.controller_family();
     let model = session.controller_model();
@@ -4430,8 +4480,13 @@ pub fn connect_serial_manually(
     ctx: &ServiceContext,
     input: ManualSerialConnectionInput,
 ) -> ServiceResult<ControllerConnectionResult> {
-    let transport = RealSerialTransport::new_without_dtr(&input.port_name, input.baud_rate)
-        .with_initial_write_timeout(GRBL_INITIAL_WRITE_TIMEOUT);
+    let transport = RealSerialTransport::with_dtr_override(
+        &input.port_name,
+        input.baud_rate,
+        active_profile_serial_dtr_override(ctx),
+        false,
+    )
+    .with_initial_write_timeout(GRBL_INITIAL_WRITE_TIMEOUT);
     connect_serial_manually_with(ctx, input, transport)
 }
 
@@ -5955,6 +6010,11 @@ fn dispatch_locked_jog(
     let mut ruida_table_axis = None;
     match session {
         MachineSessionHandle::Grbl(session) => {
+            if input.continuous && !session.capabilities().can_jog_continuous {
+                return Err(ServiceError::invalid_state(
+                    "Continuous jogging is unavailable in G91 fallback jog mode; use finite jog steps.",
+                ));
+            }
             if profile.rotary_enabled && !session.capabilities().supports_rotary {
                 return Err(ServiceError::invalid_state(
                     "The connected controller does not support Beam Bench's generic rotary workflow",
@@ -6337,6 +6397,12 @@ pub fn jog_cancel(ctx: &ServiceContext) -> ServiceResult<()> {
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     match session {
         MachineSessionHandle::Grbl(session) => {
+            if !session.capabilities().can_jog_continuous {
+                ctx.active_jog.store(false, Ordering::Release);
+                return Err(ServiceError::invalid_state(
+                    "GRBL G91 fallback uses finite jog moves; there is no realtime jog to cancel",
+                ));
+            }
             let held = session.held_jog_owner().is_some();
             let result = session.jog_cancel();
             if held || result.is_ok() {
@@ -11266,6 +11332,8 @@ pub fn save_profile(
             job_header_gcode: profile.job_header_gcode,
             job_footer_gcode: profile.job_footer_gcode,
             transfer_mode: profile.transfer_mode,
+            serial_dtr_mode: profile.serial_dtr_mode,
+            grbl_jog_mode: profile.grbl_jog_mode,
             preferred_default_origin: profile.preferred_default_origin,
             scanning_offsets: profile.scanning_offsets,
             enable_scanning_offset: profile.enable_scanning_offset,
@@ -22494,6 +22562,75 @@ pub(crate) mod tests {
         run_job_to_completion(&ctx, &wire, started);
 
         assert_eq!(parts(&ctx).unwrap().parts_done, 0);
+    }
+
+    #[test]
+    fn active_profile_serial_dtr_override_follows_profile_mode() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(beambench_core::AppSettings::default());
+        assert_eq!(active_profile_serial_dtr_override(&ctx), None);
+
+        let mut profile = MachineProfile {
+            serial_dtr_mode: SerialDtrMode::Assert,
+            ..Default::default()
+        };
+        let id = profile.id;
+        save_profile(&ctx, profile.clone()).unwrap();
+        crate::ops::profiles::set_active_profile(&ctx, Some(id)).unwrap();
+        assert_eq!(active_profile_serial_dtr_override(&ctx), Some(true));
+
+        profile.serial_dtr_mode = SerialDtrMode::Off;
+        save_profile(&ctx, profile).unwrap();
+        assert_eq!(active_profile_serial_dtr_override(&ctx), Some(false));
+    }
+
+    #[test]
+    fn grbl_g91_fallback_jog_mode_emits_g91_g0_and_blocks_continuous_jog() {
+        let _guard = PersistTestGuard::new();
+        let (ctx, wire) = homed_grbl_context(false);
+        let mut profile = active_profile(&ctx).unwrap();
+        profile.grbl_jog_mode = GrblJogMode::G91Fallback;
+        save_profile(&ctx, profile).unwrap();
+
+        let caps = runtime_state(&ctx).unwrap().capabilities.unwrap();
+        assert!(caps.can_jog);
+        assert!(!caps.can_jog_continuous);
+
+        let err = jog(
+            &ctx,
+            JogMachineInput {
+                x_mm: 5.0,
+                y_mm: 0.0,
+                z_mm: None,
+                feed_rate: 1200.0,
+                continuous: true,
+            },
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("G91 fallback"));
+
+        let cancel_err = jog_cancel(&ctx).unwrap_err();
+        assert!(cancel_err.to_string().contains("G91 fallback"));
+
+        wire.lock().unwrap().lines.clear();
+        jog(
+            &ctx,
+            JogMachineInput {
+                x_mm: 5.0,
+                y_mm: 2.5,
+                z_mm: None,
+                feed_rate: 1200.0,
+                continuous: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            wire.lock().unwrap().lines,
+            vec![
+                "G21 G91 G0 X5.000 Y2.500 F1200 M5".to_string(),
+                "G90 G21".to_string(),
+            ]
+        );
     }
 }
 

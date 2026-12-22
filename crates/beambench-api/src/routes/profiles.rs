@@ -109,6 +109,10 @@ struct SaveProfileRequest {
     job_footer_gcode: Option<String>,
     transfer_mode: Option<TransferMode>,
     #[serde(default)]
+    serial_dtr_mode: Option<beambench_core::SerialDtrMode>,
+    #[serde(default)]
+    grbl_jog_mode: Option<beambench_core::GrblJogMode>,
+    #[serde(default)]
     preferred_default_origin: Option<Option<WorkspaceOrigin>>,
     #[serde(default)]
     scanning_offsets: Option<Vec<ScanningOffsetEntry>>,
@@ -257,6 +261,8 @@ fn create_save_input(
         job_header_gcode: body.job_header_gcode.unwrap_or(defaults.job_header_gcode),
         job_footer_gcode: body.job_footer_gcode.unwrap_or(defaults.job_footer_gcode),
         transfer_mode: body.transfer_mode.unwrap_or(defaults.transfer_mode),
+        serial_dtr_mode: body.serial_dtr_mode.unwrap_or(defaults.serial_dtr_mode),
+        grbl_jog_mode: body.grbl_jog_mode.unwrap_or(defaults.grbl_jog_mode),
         preferred_default_origin: body
             .preferred_default_origin
             .unwrap_or(defaults.preferred_default_origin),
@@ -372,6 +378,8 @@ fn merge_save_input(
         job_header_gcode: body.job_header_gcode.unwrap_or(existing.job_header_gcode),
         job_footer_gcode: body.job_footer_gcode.unwrap_or(existing.job_footer_gcode),
         transfer_mode: body.transfer_mode.unwrap_or(existing.transfer_mode),
+        serial_dtr_mode: body.serial_dtr_mode.unwrap_or(existing.serial_dtr_mode),
+        grbl_jog_mode: body.grbl_jog_mode.unwrap_or(existing.grbl_jog_mode),
         preferred_default_origin: body
             .preferred_default_origin
             .unwrap_or(existing.preferred_default_origin),

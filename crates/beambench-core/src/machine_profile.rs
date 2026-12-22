@@ -41,6 +41,33 @@ pub enum TransferMode {
     Synchronous,
 }
 
+/// DTR signal behavior when opening a serial port.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SerialDtrMode {
+    /// Follow the active controller driver's default DTR policy.
+    #[default]
+    Auto,
+    /// Explicitly assert DTR on open.
+    Assert,
+    /// Keep DTR de-asserted and skip DTR reset pulses on open.
+    Off,
+}
+
+/// How manual GRBL jog commands are emitted.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrblJogMode {
+    /// Use GRBL 1.1+ `$J=` realtime jogging, falling back to finite
+    /// `G91 G0` / `G90` moves for older (< 1.1f) firmware versions.
+    #[default]
+    Auto,
+    /// Always emit GRBL 1.1+ `$J=` realtime jog commands.
+    RealtimeJ,
+    /// Always emit finite `G91 G0` / `G90` moves and disable continuous jogging.
+    G91Fallback,
+}
+
 /// Controller channel used for manual lift-table motion on Ruida machines.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -265,6 +292,12 @@ pub struct MachineProfile {
     /// Streaming mode for GRBL sessions.
     #[serde(default)]
     pub transfer_mode: TransferMode,
+    /// DTR signal override when opening a serial connection.
+    #[serde(default)]
+    pub serial_dtr_mode: SerialDtrMode,
+    /// GRBL manual jogging command mode (`$J=` vs finite `G91 G0`/`G90` fallback).
+    #[serde(default)]
+    pub grbl_jog_mode: GrblJogMode,
     /// Preferred default origin for new projects made with this profile.
     #[serde(default)]
     pub preferred_default_origin: Option<WorkspaceOrigin>,
@@ -392,6 +425,8 @@ impl Default for MachineProfile {
             job_header_gcode: String::new(),
             job_footer_gcode: String::new(),
             transfer_mode: TransferMode::Buffered,
+            serial_dtr_mode: SerialDtrMode::Auto,
+            grbl_jog_mode: GrblJogMode::Auto,
             preferred_default_origin: None,
             scanning_offsets: Vec::new(),
             enable_scanning_offset: false,
@@ -794,6 +829,8 @@ mod tests {
         assert_eq!(restored.air_assist_on_gcode, "M7");
         assert_eq!(restored.air_assist_off_gcode, "M9");
         assert_eq!(restored.transfer_mode, TransferMode::Buffered);
+        assert_eq!(restored.serial_dtr_mode, SerialDtrMode::Auto);
+        assert_eq!(restored.grbl_jog_mode, GrblJogMode::Auto);
         assert!(restored.preset_id.is_none());
         assert!(!restored.enable_laser_fire_button);
         assert_eq!(restored.default_fire_power_percent, 1.0);
@@ -1065,5 +1102,29 @@ mod tests {
         profile.firmware_type = "grbl".to_string();
         profile.galvo = Some(GalvoProfileSettings::default());
         assert_eq!(profile.active_laser_offset_mm(), None);
+    }
+
+    #[test]
+    fn serial_dtr_and_grbl_jog_modes_roundtrip() {
+        let mut profile = MachineProfile::default();
+        assert_eq!(profile.serial_dtr_mode, SerialDtrMode::Auto);
+        assert_eq!(profile.grbl_jog_mode, GrblJogMode::Auto);
+
+        profile.serial_dtr_mode = SerialDtrMode::Off;
+        profile.grbl_jog_mode = GrblJogMode::G91Fallback;
+        let json = serde_json::to_string(&profile).unwrap();
+        assert!(json.contains(r#""serial_dtr_mode":"off""#));
+        assert!(json.contains(r#""grbl_jog_mode":"g91_fallback""#));
+
+        let restored: MachineProfile = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.serial_dtr_mode, SerialDtrMode::Off);
+        assert_eq!(restored.grbl_jog_mode, GrblJogMode::G91Fallback);
+
+        profile.serial_dtr_mode = SerialDtrMode::Assert;
+        profile.grbl_jog_mode = GrblJogMode::RealtimeJ;
+        let restored: MachineProfile =
+            serde_json::from_str(&serde_json::to_string(&profile).unwrap()).unwrap();
+        assert_eq!(restored.serial_dtr_mode, SerialDtrMode::Assert);
+        assert_eq!(restored.grbl_jog_mode, GrblJogMode::RealtimeJ);
     }
 }

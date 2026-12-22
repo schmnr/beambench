@@ -11,8 +11,9 @@ use beambench_core::import_lbdev::{
     DeviceFileImportReport, MAX_DEVICE_FILE_BYTES, MAX_DEVICES_PER_IMPORT, parse_device_file_bytes,
 };
 use beambench_core::{
-    MachineConnectionPreference, MachineProfile, MachineProfileId, QualityTestSettings, RotaryAxis,
-    RotaryType, RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, TransferMode,
+    GrblJogMode, MachineConnectionPreference, MachineProfile, MachineProfileId,
+    QualityTestSettings, RotaryAxis, RotaryType, RuidaTableAxis, SavedCameraConfig,
+    ScanningOffsetEntry, SerialDtrMode, TransferMode,
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -83,6 +84,8 @@ pub struct SaveProfileInput {
     pub job_header_gcode: String,
     pub job_footer_gcode: String,
     pub transfer_mode: TransferMode,
+    pub serial_dtr_mode: SerialDtrMode,
+    pub grbl_jog_mode: GrblJogMode,
     pub preferred_default_origin: Option<WorkspaceOrigin>,
     pub scanning_offsets: Vec<ScanningOffsetEntry>,
     pub enable_scanning_offset: bool,
@@ -4904,6 +4907,9 @@ fn apply_profile_preset_with(
     if should_invalidate && !project_workspace_synced {
         super::planning::invalidate_plan_cache(ctx)?;
     }
+    if should_invalidate {
+        super::machine::sync_live_grbl_jog_mode(ctx, result.grbl_jog_mode);
+    }
     persist_settings_to_disk(ctx);
     ctx.emit_event(
         "profile.preset_applied",
@@ -5232,6 +5238,8 @@ pub fn save_profile(
         job_header_gcode: input.job_header_gcode,
         job_footer_gcode: input.job_footer_gcode,
         transfer_mode: input.transfer_mode,
+        serial_dtr_mode: input.serial_dtr_mode,
+        grbl_jog_mode: input.grbl_jog_mode,
         preferred_default_origin: input.preferred_default_origin,
         scanning_offsets,
         enable_scanning_offset: input.enable_scanning_offset,
@@ -5412,6 +5420,9 @@ pub fn save_profile(
     };
     if should_invalidate && !project_workspace_synced {
         super::planning::invalidate_plan_cache(ctx)?;
+    }
+    if should_invalidate {
+        super::machine::sync_live_grbl_jog_mode(ctx, result.grbl_jog_mode);
     }
     persist_settings_to_disk(ctx);
     ctx.emit_event(
@@ -6805,6 +6816,8 @@ mod tests {
             job_header_gcode: String::new(),
             job_footer_gcode: String::new(),
             transfer_mode: TransferMode::Buffered,
+            serial_dtr_mode: SerialDtrMode::Auto,
+            grbl_jog_mode: GrblJogMode::Auto,
             preferred_default_origin: None,
             scanning_offsets: Vec::new(),
             enable_scanning_offset: false,

@@ -80,9 +80,9 @@ pub use layer::{
     validate_global_passes, validate_round_angle_step,
 };
 pub use machine_profile::{
-    MachineConnectionPreference, MachineProfile, MachineProfileId, MachineProfileSnapshot,
-    RotaryAxis, RotaryType, RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, TransferMode,
-    XToolV2StoredCredentials,
+    GrblJogMode, MachineConnectionPreference, MachineProfile, MachineProfileId,
+    MachineProfileSnapshot, RotaryAxis, RotaryType, RuidaTableAxis, SavedCameraConfig,
+    ScanningOffsetEntry, SerialDtrMode, TransferMode, XToolV2StoredCredentials,
 };
 pub use macros::MacroDefinition;
 pub use material::{CutSettings, MaterialPreset};

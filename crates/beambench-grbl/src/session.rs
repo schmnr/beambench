@@ -49,6 +49,16 @@ impl JogSides {
     }
 }
 
+/// Active jog command strategy for a GRBL session.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum GrblJogStrategy {
+    /// Use GRBL 1.1+ `$J=` realtime jogging (supports continuous held jogging and 0x85 cancel).
+    #[default]
+    RealtimeJ,
+    /// Use finite `G91 G0` / `G90` moves for older GRBL boards without `$J=`.
+    G91Fallback,
+}
+
 /// A GRBL session managing communication with a laser controller.
 pub struct GrblSession {
     transport: Box<dyn SerialTransport>,
@@ -84,6 +94,7 @@ pub struct GrblSession {
     homed_position: Option<MachinePosition>,
     /// An alarm halted the machine in a way that may have lost its position.
     position_lost: bool,
+    jog_strategy: GrblJogStrategy,
 }
 
 impl GrblSession {
@@ -117,6 +128,18 @@ impl GrblSession {
             homing_completed: false,
             homed_position: None,
             position_lost: false,
+            jog_strategy: GrblJogStrategy::RealtimeJ,
+        }
+    }
+
+    pub fn jog_strategy(&self) -> GrblJogStrategy {
+        self.jog_strategy
+    }
+
+    pub fn set_jog_strategy(&mut self, strategy: GrblJogStrategy) {
+        self.jog_strategy = strategy;
+        if strategy == GrblJogStrategy::G91Fallback {
+            self.forget_held_jog();
         }
     }
 
@@ -716,12 +739,22 @@ impl GrblSession {
 
     /// Jog to a relative position.
     pub fn jog(&mut self, x: f64, y: f64, z: Option<f64>, feed: f64) -> Result<(), GrblError> {
-        self.send_command(&commands::jog(x, y, z, feed))?;
-        // GRBL can take a polling interval to report `Jog`. Mark the command
-        // active immediately so a rapid second click cannot enqueue another
-        // finite jog against stale Idle state. The next status report remains
-        // authoritative and restores Idle when motion completes.
-        self.last_status.run_state = MachineRunState::Jog;
+        match self.jog_strategy {
+            GrblJogStrategy::RealtimeJ => {
+                self.send_command(&commands::jog(x, y, z, feed))?;
+                // GRBL can take a polling interval to report `Jog`. Mark the command
+                // active immediately so a rapid second click cannot enqueue another
+                // finite jog against stale Idle state. The next status report remains
+                // authoritative and restores Idle when motion completes.
+                self.last_status.run_state = MachineRunState::Jog;
+            }
+            GrblJogStrategy::G91Fallback => {
+                let [move_cmd, restore_cmd] = commands::jog_g91_fallback(x, y, z, feed);
+                self.send_command(&move_cmd)?;
+                self.send_command(&restore_cmd)?;
+                self.last_status.run_state = MachineRunState::Run;
+            }
+        }
         Ok(())
     }
 
@@ -2078,6 +2111,26 @@ mod tests {
         assert_eq!(
             session.grbl_family_identity(),
             beambench_common::GrblFamilyIdentity::default()
+        );
+    }
+
+    #[test]
+    fn g91_fallback_jog_sends_finite_g91_g0_and_restores_g90_g21() {
+        let transport = MockSerialTransport::new("mock");
+        let handle = transport.handle();
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.set_jog_strategy(GrblJogStrategy::G91Fallback);
+        assert_eq!(session.jog_strategy(), GrblJogStrategy::G91Fallback);
+
+        session.jog(12.5, -3.0, None, 1500.0).unwrap();
+        assert_eq!(session.last_status().run_state, MachineRunState::Run);
+        assert_eq!(
+            handle.sent_lines(),
+            vec![
+                "G21 G91 G0 X12.500 Y-3.000 F1500 M5".to_string(),
+                "G90 G21".to_string(),
+            ]
         );
     }
 }

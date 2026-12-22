@@ -970,6 +970,8 @@ pub fn save_machine_profile(
             job_header_gcode: profile.job_header_gcode,
             job_footer_gcode: profile.job_footer_gcode,
             transfer_mode: profile.transfer_mode,
+            serial_dtr_mode: profile.serial_dtr_mode,
+            grbl_jog_mode: profile.grbl_jog_mode,
             preferred_default_origin: profile.preferred_default_origin,
             scanning_offsets: profile.scanning_offsets,
             enable_scanning_offset: profile.enable_scanning_offset,

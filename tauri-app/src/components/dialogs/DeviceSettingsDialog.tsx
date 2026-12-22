@@ -37,6 +37,8 @@ import { TextArea } from '../shared/TextArea';
 import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
 import { LaserOffsetFields } from '../machine/LaserOffsetFields';
+import { SerialAdvancedFields } from '../machine/SerialAdvancedFields';
+import { GrblMachineSettingsEditor } from './GrblMachineSettingsEditor';
 import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
@@ -1619,6 +1621,12 @@ function MachineTab({
             checked={editProfile.use_g0_for_overscan ?? true}
             onChange={(v) => updateField('use_g0_for_overscan', v)}
           />
+          <SerialAdvancedFields
+            profile={editProfile}
+            showGrblJogMode={features.grbl}
+            onChangeDtrMode={(mode) => updateField('serial_dtr_mode', mode)}
+            onChangeGrblJogMode={(mode) => updateField('grbl_jog_mode', mode)}
+          />
         </DeviceSection>
       )}
 
@@ -1792,199 +1800,7 @@ function CameraMetadataRow({
 }
 
 function GrblTab() {
-  const { t } = useTranslation();
-  const profiles = useMachineStore((s) => s.profiles);
-  const activeProfileId = useMachineStore((s) => s.activeProfileId);
-  const saveProfile = useMachineStore((s) => s.saveProfile);
-  const [settings, setSettings] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [editKey, setEditKey] = useState<string | null>(null);
-  const [editValue, setEditValue] = useState('');
-  const [profileApplyBusy, setProfileApplyBusy] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    setLoading(true);
-    setLoadError(null);
-    machineService
-      .getGrblSettings()
-      .then((s) => {
-        if (cancelled) return;
-        const normalized = normalizeStringRecord(s);
-        setSettings(normalized);
-        useMachineStore.setState({ controllerSettings: normalized });
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setSettings({});
-        setLoadError(formatErrorMessage(err));
-        setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleEdit = (key: string, value: string) => {
-    setEditKey(key);
-    setEditValue(value);
-    setSaveError(null);
-  };
-
-  const handleSaveSetting = async () => {
-    if (!editKey) return;
-    const rawKey = editKey.startsWith('$') ? editKey.slice(1) : '';
-    const numKey = /^\d+$/.test(rawKey) ? Number(rawKey) : Number.NaN;
-    const normalizedValue = editValue.trim();
-    const numValue = normalizedValue === '' ? Number.NaN : Number(normalizedValue);
-    if (!Number.isFinite(numValue)) {
-      const msg = t('dialog.device_settings.grbl_value_number');
-      setSaveError(msg);
-      useNotificationStore.getState().push(msg, 'error');
-      return;
-    }
-    try {
-      await machineService.setGrblSetting(numKey, numValue);
-      setSettings((prev) => ({ ...prev, [editKey]: editValue }));
-      useMachineStore.setState((state) => ({
-        controllerSettings: {
-          ...(state.controllerSettings ?? state.firstUseRuntime?.controller_settings ?? {}),
-          [editKey]: String(numValue),
-        },
-      }));
-      setSaveError(null);
-      setEditKey(null);
-      setEditValue('');
-    } catch (err) {
-      const msg = formatErrorMessage(err);
-      setSaveError(msg);
-      useNotificationStore.getState().push(msg, 'error');
-    }
-  };
-
-  const handleCancelEdit = () => {
-    setEditKey(null);
-    setEditValue('');
-    setSaveError(null);
-  };
-
-  const activeProfile = activeProfileId
-    ? profiles.find((profile) => profile.id === activeProfileId)
-    : null;
-  const grblNumber = (key: string): number | null => {
-    const parsed = Number(settings[key]);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  };
-  const profileSValueMax = grblNumber('$30');
-  const axisRates = [grblNumber('$110'), grblNumber('$111')].filter(
-    (value): value is number => value !== null,
-  );
-  const profileMaxSpeed = axisRates.length > 0 ? Math.min(...axisRates) : null;
-  const canApplyToProfile =
-    activeProfile !== null && (profileSValueMax !== null || profileMaxSpeed !== null);
-
-  const handleApplyToProfile = async () => {
-    if (!activeProfile || !canApplyToProfile) return;
-    const nextProfile: MachineProfile = { ...activeProfile };
-    if (profileSValueMax !== null) {
-      nextProfile.s_value_max = Math.round(profileSValueMax);
-    }
-    if (profileMaxSpeed !== null) {
-      nextProfile.max_speed_mm_min = Math.round(profileMaxSpeed);
-    }
-    try {
-      setProfileApplyBusy(true);
-      await saveProfile(nextProfile);
-      useNotificationStore
-        .getState()
-        .push(t('dialog.device_settings.grbl_applied_to_profile'), 'success');
-    } catch (err) {
-      const msg = formatErrorMessage(err);
-      setSaveError(msg);
-      useNotificationStore.getState().push(msg, 'error');
-    } finally {
-      setProfileApplyBusy(false);
-    }
-  };
-
-  const entries = Object.entries(settings).sort(([a], [b]) =>
-    a.localeCompare(b, undefined, { numeric: true }),
-  );
-
-  return (
-    <div className="px-3" data-testid="grbl-tab">
-      {loading ? (
-        <div className="pt-4 text-center text-label text-bb-text-muted">
-          {t('dialog.device_settings.loading_grbl')}
-        </div>
-      ) : loadError ? (
-        <div className="pt-4 text-center text-label text-bb-error-fg" data-testid="grbl-error">
-          {loadError}
-        </div>
-      ) : entries.length === 0 ? (
-        <div className="pt-2">
-          <EmptyState title={t('dialog.device_settings.no_grbl_settings')} />
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {saveError && (
-            <div className="text-label text-bb-error-fg" data-testid="grbl-save-error">
-              {saveError}
-            </div>
-          )}
-          <div className="space-y-2 rounded-bb-control bg-bb-surface p-2.5 text-label text-bb-text-muted shadow-[inset_0_0_0_1px_rgb(var(--bb-control-border))]">
-            <div>{t('dialog.device_settings.apply_live_grbl_help')}</div>
-            <DialogButton
-              tone={DIALOG_TONE.primary}
-              disabled={!canApplyToProfile || profileApplyBusy}
-              onClick={() => void handleApplyToProfile()}
-            >
-              {t('dialog.device_settings.apply_to_active_profile')}
-            </DialogButton>
-          </div>
-          <div className="divide-y divide-bb-border">
-            {entries.map(([key, value]) => (
-              <div
-                key={key}
-                data-testid="grbl-setting-row"
-                data-key={key}
-                className="flex min-h-8 items-center justify-between gap-2 py-0.5 text-label"
-              >
-                <span className="font-mono text-bb-text-muted">{key}</span>
-                {editKey === key ? (
-                  <div className="flex items-center gap-1">
-                    <input type="text"
-                      value={editValue}
-                      onChange={(e) => setEditValue(e.target.value)}
-                      className={`${dialogControlClassName} w-24 font-mono`}
-                    />
-                    <DialogButton tone={DIALOG_TONE.primary} onClick={handleSaveSetting}>
-                      {t('common.ok')}
-                    </DialogButton>
-                    <DialogButton onClick={handleCancelEdit}>
-                      {t('common.cancel')}
-                    </DialogButton>
-                  </div>
-                ) : (
-                  <span
-                    onClick={() => handleEdit(key, value)}
-                    className="cursor-pointer font-mono text-bb-text hover:text-bb-accent"
-                  >
-                    {value}
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  return <GrblMachineSettingsEditor />;
 }
 
 function ControllerTab() {
@@ -3061,6 +2877,12 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
                       {t('dialog.device_settings.synchronous_warning')}
                     </div>
                   )}
+                  <SerialAdvancedFields
+                    profile={editingProfile}
+                    showGrblJogMode={profileFeatures.grbl}
+                    onChangeDtrMode={(mode) => updateField('serial_dtr_mode', mode)}
+                    onChangeGrblJogMode={(mode) => updateField('grbl_jog_mode', mode)}
+                  />
               </DeviceSection>
               </>)}
               <DeviceSection title={t('dialog.device_settings.calibration')}>

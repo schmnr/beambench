@@ -50,6 +50,75 @@ pub fn jog(x: f64, y: f64, z: Option<f64>, feed: f64) -> String {
     format!("$J=G21G91X{x:.3}Y{y:.3}{z_part}F{feed:.0}")
 }
 
+/// Finite relative jog commands for pre-1.1f GRBL firmware without `$J=`.
+///
+/// Emits a laser-off (`M5`) metric incremental rapid move followed by an
+/// explicit `G90 G21` restoration line so modal absolute metric coordinates
+/// remain intact afterward.
+pub fn jog_g91_fallback(x: f64, y: f64, z: Option<f64>, feed: f64) -> [String; 2] {
+    let z_part = z.map(|value| format!(" Z{value:.3}")).unwrap_or_default();
+    [
+        format!("G21 G91 G0 X{x:.3} Y{y:.3}{z_part} F{feed:.0} M5"),
+        "G90 G21".to_string(),
+    ]
+}
+
+/// Return true when a GRBL firmware version or banner clearly identifies a
+/// pre-1.1f build (`0.x`, `1.0x`, or `1.1a`–`1.1e`) that does not support `$J=`.
+/// Unknown, FluidNC, grblHAL, and GRBL `1.1f+` versions return false.
+pub fn firmware_requires_g91_jog_fallback(version_or_banner: &str) -> bool {
+    let lower = version_or_banner.to_ascii_lowercase();
+    if lower.contains("fluidnc") || lower.contains("grblhal") {
+        return false;
+    }
+    let bytes = lower.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_digit() {
+            let start_major = i;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            if i < bytes.len()
+                && bytes[i] == b'.'
+                && i + 1 < bytes.len()
+                && bytes[i + 1].is_ascii_digit()
+            {
+                let major_str = &lower[start_major..i];
+                i += 1;
+                let start_minor = i;
+                while i < bytes.len() && bytes[i].is_ascii_digit() {
+                    i += 1;
+                }
+                let minor_str = &lower[start_minor..i];
+                let letter = if i < bytes.len() && bytes[i].is_ascii_lowercase() {
+                    Some(bytes[i] as char)
+                } else {
+                    None
+                };
+                if let (Ok(major), Ok(minor)) = (major_str.parse::<u32>(), minor_str.parse::<u32>())
+                {
+                    if major == 0 {
+                        return true;
+                    }
+                    if major == 1 {
+                        if minor == 0 {
+                            return true;
+                        }
+                        if minor == 1 {
+                            return matches!(letter, Some('a'..='e'));
+                        }
+                    }
+                    return false;
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    false
+}
+
 /// Cancel jog (0x85 real-time command).
 pub fn jog_cancel() -> &'static [u8] {
     &[0x85]
@@ -196,6 +265,43 @@ mod tests {
     fn jog_formats_z_when_present() {
         let cmd = jog(10.0, 20.5, Some(-1.25), 1000.0);
         assert_eq!(cmd, "$J=G21G91X10.000Y20.500Z-1.250F1000");
+    }
+
+    #[test]
+    fn jog_g91_fallback_emits_safe_move_and_restores_g90_g21() {
+        assert_eq!(
+            jog_g91_fallback(10.0, -5.25, None, 1200.0),
+            [
+                "G21 G91 G0 X10.000 Y-5.250 F1200 M5".to_string(),
+                "G90 G21".to_string(),
+            ]
+        );
+        assert_eq!(
+            jog_g91_fallback(0.0, 0.0, Some(2.5), 300.0),
+            [
+                "G21 G91 G0 X0.000 Y0.000 Z2.500 F300 M5".to_string(),
+                "G90 G21".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn firmware_requires_g91_jog_fallback_identifies_pre_1_1f_builds() {
+        assert!(firmware_requires_g91_jog_fallback("0.9j"));
+        assert!(firmware_requires_g91_jog_fallback(
+            "Grbl 0.9i ['$' for help]"
+        ));
+        assert!(firmware_requires_g91_jog_fallback("1.0c"));
+        assert!(firmware_requires_g91_jog_fallback("1.1e"));
+        assert!(!firmware_requires_g91_jog_fallback("1.1f"));
+        assert!(!firmware_requires_g91_jog_fallback("1.1h"));
+        assert!(!firmware_requires_g91_jog_fallback(
+            "Grbl 1.1h ['$' for help]"
+        ));
+        assert!(!firmware_requires_g91_jog_fallback("1.1f.20260712"));
+        assert!(!firmware_requires_g91_jog_fallback("FluidNC 4.0.3"));
+        assert!(!firmware_requires_g91_jog_fallback("grblHAL 1.1e"));
+        assert!(!firmware_requires_g91_jog_fallback("unknown"));
     }
 
     #[test]

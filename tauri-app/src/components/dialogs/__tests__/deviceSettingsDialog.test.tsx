@@ -2136,9 +2136,8 @@ describe('DeviceSettingsDialog', () => {
     await screen.findByText('$65535');
     const row = screen.getAllByTestId('grbl-setting-row').find((r) => r.dataset.key === '$65535');
     expect(row).not.toBeNull();
-    fireEvent.click(within(row as HTMLElement).getByText('1'));
-    fireEvent.change(screen.getByDisplayValue('1'), { target: { value: '2' } });
-    fireEvent.click(screen.getByText('OK'));
+    fireEvent.change(within(row as HTMLElement).getByDisplayValue('1'), { target: { value: '2' } });
+    fireEvent.click(screen.getByTestId('grbl-write-btn'));
 
     await waitFor(() => {
       expect(mockInvoke).toHaveBeenCalledWith('set_grbl_setting', {
@@ -2162,9 +2161,8 @@ describe('DeviceSettingsDialog', () => {
     await screen.findByText('$376');
     const row = screen.getAllByTestId('grbl-setting-row').find((r) => r.dataset.key === '$376');
     expect(row).not.toBeNull();
-    fireEvent.click(within(row as HTMLElement).getByText('1'));
-    fireEvent.change(screen.getByDisplayValue('1'), { target: { value: '2junk' } });
-    fireEvent.click(screen.getByText('OK'));
+    fireEvent.change(within(row as HTMLElement).getByDisplayValue('1'), { target: { value: '2junk' } });
+    fireEvent.click(screen.getByTestId('grbl-write-btn'));
 
     await screen.findByTestId('grbl-save-error');
     expect(mockInvoke.mock.calls.some(([command]) => command === 'set_grbl_setting')).toBe(false);
@@ -2187,9 +2185,8 @@ describe('DeviceSettingsDialog', () => {
     fireEvent.click(screen.getByTestId('tab-grbl'));
 
     await screen.findByText('$0');
-    fireEvent.click(screen.getByText('10'));
     fireEvent.change(screen.getByDisplayValue('10'), { target: { value: '20' } });
-    fireEvent.click(screen.getByText('OK'));
+    fireEvent.click(screen.getByTestId('grbl-write-btn'));
 
     await waitFor(() => {
       expect(push).toHaveBeenCalledWith('No active GRBL session', 'error');

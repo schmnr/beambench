@@ -705,6 +705,9 @@ export type MachineConnectionPreference =
       controller_selection: ControllerSelection;
     };
 
+export type SerialDtrMode = 'auto' | 'assert' | 'off';
+export type GrblJogMode = 'auto' | 'realtime_j' | 'g91_fallback';
+
 /** Match the maximum axis travel accepted by the onboarding service. */
 export const BED_DIMENSION_MAX_MM = 3000;
 
@@ -754,6 +757,10 @@ export interface MachineProfile {
   job_header_gcode?: string;
   job_footer_gcode?: string;
   transfer_mode?: 'buffered' | 'synchronous';
+  /** DTR signal policy when opening a serial port. */
+  serial_dtr_mode?: SerialDtrMode;
+  /** GRBL manual jogging command mode (`$J=` vs finite `G91 G0`/`G90` fallback). */
+  grbl_jog_mode?: GrblJogMode;
   preferred_default_origin?: 'top_left' | 'top_right' | 'bottom_left' | null;
   scanning_offsets: ScanningOffsetEntry[];
   enable_scanning_offset: boolean;

@@ -18,7 +18,8 @@ use beambench_galvo::{GalvoJob, GalvoSession};
 use crate::jcz_runtime::{JczRuntimeJob, JczRuntimeSession};
 use beambench_grbl::{
     FluidNcNetworkAdapter, FluidNcSerialAdapter, GrblFamilyAdapter, GrblFamilyIdentityProbeResult,
-    GrblHalNetworkAdapter, GrblHalSerialAdapter, GrblSession,
+    GrblHalNetworkAdapter, GrblHalSerialAdapter, GrblJogStrategy, GrblSession,
+    firmware_requires_g91_jog_fallback,
 };
 use beambench_marlin::{
     MarlinIdentityProbeResult, MarlinSerialAdapter, MarlinSerialSession, MarlinSessionState,
@@ -64,6 +65,7 @@ pub struct GrblRuntimeSession {
     detected_identity: Option<PositiveControllerIdentity>,
     controller_model: ControllerModel,
     capabilities: DeviceCapabilities,
+    base_can_jog_continuous: bool,
     product_tier: Option<ControllerProductTier>,
     evidence_state: Option<ControllerEvidenceState>,
     experimental_mode: bool,
@@ -72,6 +74,8 @@ pub struct GrblRuntimeSession {
 
 impl GrblRuntimeSession {
     pub fn legacy(session: GrblSession) -> Self {
+        let capabilities = grbl_capabilities();
+        let base_can_jog_continuous = capabilities.can_jog_continuous;
         Self {
             session,
             driver: ControllerDriverId::Grbl,
@@ -80,7 +84,8 @@ impl GrblRuntimeSession {
             },
             detected_identity: None,
             controller_model: ControllerModel::Grbl,
-            capabilities: grbl_capabilities(),
+            capabilities,
+            base_can_jog_continuous,
             product_tier: None,
             evidence_state: None,
             experimental_mode: false,
@@ -200,6 +205,7 @@ impl GrblRuntimeSession {
         } else {
             (None, None)
         };
+        let base_can_jog_continuous = capabilities.can_jog_continuous;
         Self {
             session,
             driver: choice.driver,
@@ -207,11 +213,47 @@ impl GrblRuntimeSession {
             detected_identity: choice.detected_identity.clone(),
             controller_model,
             capabilities,
+            base_can_jog_continuous,
             product_tier,
             evidence_state,
             experimental_mode,
             transport_kind,
         }
+    }
+
+    /// Apply the profile's GRBL jog mode to this runtime session, updating
+    /// both the underlying jog command strategy and `can_jog_continuous`.
+    pub fn apply_jog_mode(&mut self, mode: beambench_core::GrblJogMode) {
+        let strategy = match mode {
+            beambench_core::GrblJogMode::G91Fallback => GrblJogStrategy::G91Fallback,
+            beambench_core::GrblJogMode::RealtimeJ => GrblJogStrategy::RealtimeJ,
+            beambench_core::GrblJogMode::Auto => {
+                let detected_version = self
+                    .detected_identity
+                    .as_ref()
+                    .and_then(|identity| identity.firmware_version.as_deref());
+                let family_identity = self.session.grbl_family_identity();
+                let info = self.session.controller_info();
+                let candidates = [
+                    detected_version,
+                    family_identity.firmware_version.as_deref(),
+                    info.get("VER").map(String::as_str),
+                    info.get("Banner").map(String::as_str),
+                ];
+                if candidates
+                    .into_iter()
+                    .flatten()
+                    .any(firmware_requires_g91_jog_fallback)
+                {
+                    GrblJogStrategy::G91Fallback
+                } else {
+                    GrblJogStrategy::RealtimeJ
+                }
+            }
+        };
+        self.session.set_jog_strategy(strategy);
+        self.capabilities.can_jog_continuous =
+            self.base_can_jog_continuous && strategy != GrblJogStrategy::G91Fallback;
     }
 
     pub const fn driver(&self) -> ControllerDriverId {
@@ -1770,6 +1812,39 @@ mod tests {
         assert!(handle.capabilities().can_home);
         assert!(handle.capabilities().can_jog);
         assert!(handle.capabilities().can_run_job);
+    }
+
+    #[test]
+    fn grbl_runtime_apply_jog_mode_updates_strategy_and_continuous_capability() {
+        let transport = SharedMockTransport::new(Arc::new(Mutex::new(VecDeque::new())));
+        let mut runtime = GrblRuntimeSession::legacy(GrblSession::new(Box::new(transport)));
+        assert!(runtime.capabilities().can_jog_continuous);
+        assert_eq!(runtime.jog_strategy(), GrblJogStrategy::RealtimeJ);
+
+        runtime.apply_jog_mode(beambench_core::GrblJogMode::G91Fallback);
+        assert!(!runtime.capabilities().can_jog_continuous);
+        assert!(runtime.capabilities().can_jog);
+        assert_eq!(runtime.jog_strategy(), GrblJogStrategy::G91Fallback);
+
+        runtime.apply_jog_mode(beambench_core::GrblJogMode::RealtimeJ);
+        assert!(runtime.capabilities().can_jog_continuous);
+        assert_eq!(runtime.jog_strategy(), GrblJogStrategy::RealtimeJ);
+    }
+
+    #[test]
+    fn grbl_runtime_auto_jog_mode_detects_pre_1_1f_banner() {
+        let queue = Arc::new(Mutex::new(VecDeque::from([
+            "Grbl 0.9j ['$' for help]".to_string()
+        ])));
+        let transport = SharedMockTransport::new(queue);
+        let mut session = GrblSession::new(Box::new(transport));
+        session.connect().unwrap();
+        session.poll().unwrap();
+
+        let mut runtime = GrblRuntimeSession::legacy(session);
+        runtime.apply_jog_mode(beambench_core::GrblJogMode::Auto);
+        assert_eq!(runtime.jog_strategy(), GrblJogStrategy::G91Fallback);
+        assert!(!runtime.capabilities().can_jog_continuous);
     }
 
     fn make_plan() -> ExecutionPlan {
