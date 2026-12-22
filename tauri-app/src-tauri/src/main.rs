@@ -795,6 +795,7 @@ fn main() {
             commands::planner::cylinder_status,
             // Export (existing)
             commands::export::export_gcode,
+            commands::export::export_offline_machine_file,
             // Export
             commands::export::export_svg,
             commands::export::export_dxf,

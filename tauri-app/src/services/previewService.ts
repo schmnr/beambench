@@ -6,6 +6,17 @@ import type { ExecutionPlan, PlanStats } from '../types/plan';
 import type { SessionJobOptions } from '../types/jobOptions';
 import { measureAsyncPerf } from './perfMarks';
 
+export type OfflineMachineFileFormat = 'topwisdom_out' | 'trocen_ud5' | 'hpgl_plt';
+
+export interface OfflineMachineFileExportResult {
+  path: string;
+  format: OfflineMachineFileFormat;
+  bytes: number;
+  layers: number;
+  warnings: string[];
+  experimental: boolean;
+}
+
 export const previewService = {
   async generatePlan(jobOptions?: SessionJobOptions): Promise<ExecutionPlan> {
     return measureAsyncPerf('generate_plan', () =>
@@ -42,6 +53,18 @@ export const previewService = {
     }
 
     return invoke<string>('export_gcode', { path: selected, jobOptions });
+  },
+
+  async exportOfflineMachineFile(
+    format: OfflineMachineFileFormat,
+    path?: string,
+    jobOptions?: SessionJobOptions,
+  ): Promise<OfflineMachineFileExportResult> {
+    return invoke<OfflineMachineFileExportResult>('export_offline_machine_file', {
+      format,
+      path: path ?? null,
+      jobOptions,
+    });
   },
 
   // Optimization is part of the persisted project (`Project.optimization`);

@@ -15,6 +15,7 @@ pub mod job_recovery;
 pub mod laser_catalog;
 pub mod machine;
 pub mod nesting;
+pub mod offline_exporters;
 pub mod onboarding;
 pub mod onboarding_progress;
 pub mod output;

@@ -11,6 +11,9 @@ use beambench_core::settings::RecentFile;
 use beambench_service::ServiceContext;
 use beambench_service::ops::export::{ExportDocumentInput, ExportFormat};
 use beambench_service::ops::nesting::{self, NestError, NestOptions, NestResult};
+use beambench_service::ops::offline_exporters::{
+    OfflineMachineFileExportResult, OfflineMachineFileFormat,
+};
 use beambench_service::ops::planning::{self, SessionJobOptions};
 use beambench_service::persist;
 use tauri::{State, WebviewWindow};
@@ -250,6 +253,49 @@ pub fn export_gcode(
     };
     planning::export_gcode_to_path_with_options(&svc, &path, &job_options.unwrap_or_default())
         .map_err(Into::into)
+}
+
+/// Export the current execution plan as an experimental offline machine file
+/// (TopWisdom `.out`, Trocen `.ud5`, or HPGL `.plt`).
+///
+/// Strictly offline file generation — never registers or connects to a live controller.
+#[tauri::command(async)]
+pub fn export_offline_machine_file(
+    app: tauri::AppHandle,
+    svc: State<'_, Arc<ServiceContext>>,
+    format: OfflineMachineFileFormat,
+    path: Option<String>,
+    job_options: Option<SessionJobOptions>,
+) -> Result<OfflineMachineFileExportResult, String> {
+    let path = if let Some(path) = path {
+        PathBuf::from(path)
+    } else {
+        let ext = format.extension();
+        let file_path = app
+            .dialog()
+            .file()
+            .add_filter(format.display_name(), &[ext])
+            .set_file_name(format!("output.{ext}"))
+            .set_title(format!(
+                "Export {} (Experimental Offline)",
+                format.display_name()
+            ))
+            .blocking_save_file();
+
+        let Some(fp) = file_path else {
+            return Err("Export cancelled".to_string());
+        };
+
+        fp.into_path()
+            .map_err(|e| format!("Invalid file path: {e}"))?
+    };
+    beambench_service::ops::offline_exporters::export_offline_machine_file(
+        &svc,
+        &path,
+        format,
+        &job_options.unwrap_or_default(),
+    )
+    .map_err(Into::into)
 }
 
 // ---------------------------------------------------------------------------

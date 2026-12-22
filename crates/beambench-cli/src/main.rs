@@ -263,6 +263,26 @@ enum ProjectCmd {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum OfflineMachineFormatArg {
+    Topwisdom,
+    Trocen,
+    Hpgl,
+}
+
+impl OfflineMachineFormatArg {
+    const fn into_service_format(
+        self,
+    ) -> beambench_service::ops::offline_exporters::OfflineMachineFileFormat {
+        use beambench_service::ops::offline_exporters::OfflineMachineFileFormat;
+        match self {
+            Self::Topwisdom => OfflineMachineFileFormat::TopwisdomOut,
+            Self::Trocen => OfflineMachineFileFormat::TrocenUd5,
+            Self::Hpgl => OfflineMachineFileFormat::HpglPlt,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum ExportCmd {
     /// Export the current project with its live machine position and placement settings
@@ -276,6 +296,16 @@ enum ExportCmd {
         /// Path to .lzrproj file
         input: String,
         /// Output G-code file path
+        output: String,
+    },
+    /// Export an experimental offline machine file (TopWisdom .out, Trocen .ud5, or HPGL .plt)
+    MachineFile {
+        /// Offline machine file format (experimental, file-only)
+        #[arg(long, value_enum)]
+        format: OfflineMachineFormatArg,
+        /// Path to .lzrproj file
+        input: String,
+        /// Output machine file path
         output: String,
     },
     /// Export SVG from current project via local API
@@ -2052,6 +2082,64 @@ fn handle_export(cmd: ExportCmd, json: bool) -> Result<(), Box<dyn std::error::E
                     gcode_lines.len(),
                     output
                 );
+            }
+        }
+        ExportCmd::MachineFile {
+            format,
+            input,
+            output,
+        } => {
+            let input_path = api_file_path(&input)?;
+            let output_path = api_file_path(&output)?;
+            if input_path == output_path {
+                return Err("Machine file output must not overwrite the input project".into());
+            }
+            let ctx = offline_project_context(&input_path, false)?;
+            // If no local machine profile is configured, size the fallback profile from the project workspace.
+            {
+                let workspace = ctx
+                    .project
+                    .lock()
+                    .map_err(|e| format!("Failed to lock project: {e}"))?
+                    .as_ref()
+                    .map(|p| p.workspace.clone());
+                let mut settings = ctx
+                    .settings
+                    .lock()
+                    .map_err(|e| format!("Failed to lock settings: {e}"))?;
+                if settings.active_profile_id.is_none()
+                    && let Some(ws) = workspace
+                {
+                    let profile = beambench_core::MachineProfile {
+                        bed_width_mm: ws.bed_width_mm,
+                        bed_height_mm: ws.bed_height_mm,
+                        origin: ws.origin,
+                        ..beambench_core::MachineProfile::default()
+                    };
+                    settings.active_profile_id = Some(profile.id);
+                    settings.machine_profiles.push(profile);
+                }
+            }
+            let result = beambench_service::ops::offline_exporters::export_offline_machine_file(
+                &ctx,
+                std::path::Path::new(&output_path),
+                format.into_service_format(),
+                &Default::default(),
+            )?;
+
+            if json {
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else {
+                println!(
+                    "Exported experimental {} offline machine file ({} bytes, {} layers) to {}",
+                    result.format.display_name(),
+                    result.bytes,
+                    result.layers,
+                    result.path
+                );
+                for warning in &result.warnings {
+                    eprintln!("Warning: {warning}");
+                }
             }
         }
         ExportCmd::Svg {
@@ -8146,5 +8234,85 @@ mod tests {
     fn cli_import_dxf_missing_layer_fails() {
         let result = Cli::try_parse_from(["beambench", "import", "dxf", "drawing.dxf"]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn cli_export_machine_file_parses_all_formats() {
+        for (raw, expected) in [
+            ("topwisdom", OfflineMachineFormatArg::Topwisdom),
+            ("trocen", OfflineMachineFormatArg::Trocen),
+            ("hpgl", OfflineMachineFormatArg::Hpgl),
+        ] {
+            let cli = Cli::try_parse_from([
+                "beambench",
+                "export",
+                "machine-file",
+                "--format",
+                raw,
+                "input.lzrproj",
+                "output.bin",
+            ])
+            .unwrap();
+            match cli.command {
+                Commands::Export {
+                    command:
+                        ExportCmd::MachineFile {
+                            format,
+                            input,
+                            output,
+                        },
+                } => {
+                    assert_eq!(format, expected);
+                    assert_eq!(input, "input.lzrproj");
+                    assert_eq!(output, "output.bin");
+                }
+                _ => panic!("Expected Export MachineFile command"),
+            }
+        }
+    }
+
+    #[test]
+    fn cli_export_machine_file_exports_offline_lzrproj_end_to_end() {
+        use beambench_common::geometry::{Bounds, Point2D};
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+
+        let dir = tempfile::tempdir().unwrap();
+        let project_path = dir.path().join("sample.lzrproj");
+        let mut project = beambench_core::Project::new("CLI Offline Export");
+        let layer = Layer::new("Cut", OperationType::Line);
+        let layer_id = layer.id;
+        project.layers.push(layer);
+        project.add_object(ProjectObject::new(
+            "Square",
+            layer_id,
+            Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(40.0, 40.0)),
+            ObjectData::Shape {
+                kind: ShapeKind::Rectangle,
+                width: 30.0,
+                height: 30.0,
+                corner_radius: 0.0,
+            },
+        ));
+        beambench_project::save_project(&project, &project_path).unwrap();
+
+        for (format, file_name) in [
+            (OfflineMachineFormatArg::Topwisdom, "sample.out"),
+            (OfflineMachineFormatArg::Trocen, "sample.ud5"),
+            (OfflineMachineFormatArg::Hpgl, "sample.plt"),
+        ] {
+            let output_path = dir.path().join(file_name);
+            handle_export(
+                ExportCmd::MachineFile {
+                    format,
+                    input: project_path.to_string_lossy().into_owned(),
+                    output: output_path.to_string_lossy().into_owned(),
+                },
+                true,
+            )
+            .expect("offline CLI machine-file export should succeed");
+            let bytes = std::fs::read(&output_path).expect("output file written");
+            assert!(!bytes.is_empty());
+        }
     }
 }
