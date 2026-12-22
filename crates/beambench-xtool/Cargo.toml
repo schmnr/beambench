@@ -23,3 +23,4 @@ zip = { workspace = true }
 [dev-dependencies]
 beambench-common = { path = "../beambench-common" }
 chrono = { workspace = true }
+sha2 = "0.10"

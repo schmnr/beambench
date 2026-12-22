@@ -97,7 +97,11 @@ motor modules in `crates/beambench-galvo/src/rotary.rs`, `bsl/rotary.rs`, and
 job compilers in `crates/beambench-xtool/src/v2/` and
 `crates/beambench-xtool/src/v2_*.rs` (adapted from `crates/xtool/src/v2.rs`,
 `crates/core/src/xcam.rs`, `crates/core/src/xtool_gs.rs`, `xtool_p3.rs`,
-`xtool_v2.rs`, and `src-tauri/src/session/xtool_v2/`), and the opt-in protocol capture redactor
+`xtool_v2.rs`, and `src-tauri/src/session/xtool_v2/`), along with the
+standalone xTool V2 golden parity fixtures in
+`crates/beambench-xtool/tests/v2_golden/` generated offline from unmodified
+`crates/xtool/src/v2.rs` and `crates/core/src/{xtool_gs,xtool_p3,xtool_v2}.rs`
+at commit `1aed62f`, and the opt-in protocol capture redactor
 and loopback proxy reference in `crates/beambench-common/src/capture_redact.rs`
 and `crates/beambench-service/src/ops/protocol_capture.rs` (adapted from
 `crates/laserlink/src/redact.rs` and `recorder.rs`), the Aliencell Wi-Fi

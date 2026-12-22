@@ -1,0 +1,101 @@
+TAR_MEMBERS preview.jpg,border.gcode,motion.bgcode,description.json
+MOTION_BGCODE_LEN 908
+MOTION_BGCODE_SHA256 b5e14bcd687407e21bcf800f9fa78403068dc147bac721f67ad0a7a05f001c93
+DESCRIPTION_JSON {"mode":"LASER_PLANE","light":"mixed","create_time":"","axis":"","processingParams":[{"isFill":false,"processingType":"VECTOR_ENGRAVING","processIgnore":false,"speed":20,"processingLightSource":"red","power":1,"repeat":3,"pulseWidth":200,"mopaFrequency":65,"materialType":"customize","isCompoundPath":false,"mergeIdKey":null,"layer_id":1,"priority_id":11},{"isFill":false,"processingType":"VECTOR_ENGRAVING","processIgnore":false,"speed":50,"processingLightSource":"blue","power":50,"repeat":1,"pulseWidth":200,"mopaFrequency":30,"materialType":"customize","isCompoundPath":false,"mergeIdKey":null,"layer_id":2,"priority_id":21}],"material":0,"time":"7"}
+--- MOTION_GCODE ---
+# date=
+# version=1.10.15
+# algorithmVersion=
+# gc={"size":{"w":220,"h":220}}
+# gc={"offset":{"x":0,"y":0}}
+# gc={"start":{"x":0,"y":0.0000}}
+# gc={"keys":["x","y"],"rm":1,"is3DMode":false}
+# timeConfig=
+G90
+G0 F3000
+G4P5
+G198 P85 "M9401 D2 V500"
+M9064 B3
+G198 P70 "M9064 B3"
+G198 P78 "M9064 B3"
+M9039 C2
+G198 P69 "M9039 C2"
+G198 P76 "M9039 V50"
+G198 P76 "M9043 H1 I1 J1 K194 L1 M1"
+G4P5
+# GS004-4 HEAD
+G0 F180000
+M4 S0
+G1 F180000
+G0 X0 Y0
+# GS004-4 VECTOR HEAD
+# motion_start
+G4P1
+G22
+G90
+G0H200
+G0Q65
+G4P1
+M523P40
+# blockConfig={"powerFactor":0.01,"isVector":true,"crossDot":false}
+G0X80Y94
+G1X90Y94S10F1200
+G1X90Y104S10F1200
+G1X80Y104S10F1200
+G1X80Y94S10F1200
+# GS004-4 VECTOR TAIL
+# motion_end
+# GS004-4 VECTOR HEAD
+# motion_start
+G4P1
+G21
+G90
+G4P1
+M523P40
+# blockConfig={"powerFactor":0.5,"isVector":true,"crossDot":false}
+G0X100Y94
+G1X110Y94S500F3000
+G1X110Y104S500F3000
+G1X100Y104S500F3000
+G1X100Y94S500F3000
+# GS004-4 VECTOR TAIL
+# motion_end
+# END
+# GS004-4 TAIL
+G90
+G0 S0
+G1 F180000
+M536 U0
+M6 P1
+--- BORDER_GCODE ---
+
+# GS004-4 HEAD
+G0 F180000
+M4 S0
+G1 F180000
+M114 S1
+
+
+# GS004-4 VECTOR HEAD
+# motion_start
+
+G21
+G90
+
+# blockConfig={"powerFactor":0.064,"isVector":true,"crossDot":false}
+G0X80Y94
+G1X110Y94S64F1440000
+G1X110Y104
+G1X80Y104
+G1X80Y94
+
+# GS004-4 VECTOR TAIL
+# motion_end
+# END
+# GS004-4 TAIL
+G90
+G0 S0
+G1 F180000
+M536 U0
+M6 P1
+

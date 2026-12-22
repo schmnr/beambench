@@ -666,7 +666,7 @@ impl XToolV2RuntimeSession {
     }
 
     pub const fn product_tier(&self) -> ControllerProductTier {
-        ControllerProductTier::Experimental
+        ControllerProductTier::Beta
     }
 
     pub const fn evidence_state(&self) -> ControllerEvidenceState {

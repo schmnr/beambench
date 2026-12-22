@@ -291,10 +291,7 @@ fn driver_is_available(driver: ControllerDriverId) -> bool {
 }
 
 fn driver_runs_experimentally(driver: ControllerDriverId, _transport: TransportKind) -> bool {
-    matches!(
-        driver,
-        ControllerDriverId::XToolV2 | ControllerDriverId::AliencellWifi
-    )
+    matches!(driver, ControllerDriverId::AliencellWifi)
 }
 
 fn driver_supports_transport(driver: ControllerDriverId, transport: TransportKind) -> bool {

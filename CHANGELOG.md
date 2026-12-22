@@ -4,7 +4,17 @@
 
 - Fixed quick resizes and node drags that could stop short or disappear on
   release. Rotations now stay visible while the edit is saved.
-
+- Promoted xTool V2 (F1, F1 Ultra, F2 Ultra, F2 Ultra UV, P2, P2S, P3, and X1
+  over TLS WebSocket port 28900) from Experimental to Beta after establishing
+  byte-for-byte wire framing, `.bgcode` codec, `.xf` / `.bgcode` /
+  `PROCESSING.zip` container, and loopback session golden parity against a
+  pinned MIT interoperability reference; physical validation on real machines
+  remains pending, and legacy port-8780 xTool F1/F1 Ultra and xTool S1 USB
+  presets remain Experimental.
+- Fixed xTool V2 horizontal raster lowering to enforce the P3 minimum run-up
+  overscan, cap X1 horizontal raster scans at 600 mm/s with the matching X1
+  run-up overscan, and keep adjacent row-to-row hops as smooth laser-off `G1`
+  moves.
 - Fixed quick canvas drags that could leave objects behind or discard a new
   rectangle, ellipse, polygon, or star. Moves also survive a project refresh
   just before release.
@@ -32,7 +42,7 @@
   settings into the xTool V2 galvo (`.xf`) compiler, populated default laser
   sources on the xTool F1, F1 Ultra, F2 Ultra, and F2 Ultra UV presets, and
   added xTool X1 Lid/Head camera capture controls plus a P3/X1 thickness
-  measurement prompt in the Laser panel (xTool V2 remains Experimental).
+  measurement prompt in the Laser panel.
 - Straightened xTool V2 P2/P2S overview and F-series/F2 Ultra field camera
   snapshots using the machine's factory calibration grid (`global_calib.json`)
   with fail-soft fallback to the raw photo, added a 180° flip for F1/F1 Ultra
@@ -47,7 +57,7 @@
   per-board safety notice), Smoothieware (Serial and K40 presets), Standard
   Marlin, Snapmaker 2.0, Original xTool M1, xTool D1 / D1 Pro (Wi-Fi and USB),
   Longer Nano 6W / Nano Pro 12W, and Creality Falcon T1C. Non-G3 BSL galvo
-  boards, xTool V2, Aliencell Wi-Fi, offline machine-file exporters, and
+  boards, Aliencell Wi-Fi, offline machine-file exporters, and
   presets with unconfirmed protocol assumptions (Longer Nano Duo, WeCreat
   Lumos, xTool S1 USB, and legacy port 8780 xTool F1/F1 Ultra) remain labelled
   Experimental.

@@ -1,0 +1,85 @@
+TAR_MEMBERS preview.jpg,border.gcode,motion.bgcode,description.json
+MOTION_BGCODE_LEN 707
+MOTION_BGCODE_SHA256 c57e4db98ca21c933946f03c740a62c1183722932853d585a98d45395d746042
+DESCRIPTION_JSON {"mode":"LASER_PLANE","light":"uv","create_time":"","axis":"","processingParams":[{"isFill":false,"processingType":"VECTOR_ENGRAVING","processIgnore":false,"speed":100,"power":17,"repeat":1,"frequency":40,"materialType":"customize","isCompoundPath":false,"mergeIdKey":null,"layer_id":1,"priority_id":11}],"material":0,"time":"0"}
+--- MOTION_GCODE ---
+# date=
+# version=1.10.15
+# algorithmVersion=
+# gc={"size":{"w":200,"h":200}}
+# gc={"offset":{"x":0,"y":0}}
+# gc={"start":{"x":0,"y":0.0000}}
+# gc={"keys":["x","y"],"rm":1,"is3DMode":false}
+# timeConfig=
+G90
+G0 F3000
+G4P5
+G198 P85 "M9401 D2 V500"
+M9064 B3
+G198 P70 "M9064 B3"
+G198 P78 "M9064 B3"
+M9039 C2
+G198 P69 "M9039 C2"
+G198 P76 "M9039 V50"
+G198 P76 "M9043 H1 I1 J1 K194 L1 M1"
+G4P5
+# GS009-4 HEAD
+G0 F180000
+M4 S0
+G1 F180000
+G0 X0 Y0
+# GS009-4 VECTOR HEAD
+# motion_start
+G4P1
+G22
+G90
+G0Q40
+G4P1
+M523P40
+# blockConfig={"powerFactor":0.17,"isVector":true,"crossDot":false}
+G0X99.379Y79.577
+G1X106.586Y79.577S170F6000
+G1X106.586Y85.25S170F6000
+G1X99.379Y85.25S170F6000
+G1X99.379Y79.577S170F6000
+# GS009-4 VECTOR TAIL
+# motion_end
+# END
+# GS009-4 TAIL
+G90
+G0 S0
+G1 F180000
+M536 U0
+M6 P1
+--- BORDER_GCODE ---
+
+# GS009-4 HEAD
+G0 F180000
+M4 S0
+G1 F180000
+M114 S1
+
+
+# GS009-4 VECTOR HEAD
+# motion_start
+
+G21
+G90
+
+# blockConfig={"powerFactor":0.117,"isVector":true,"crossDot":false}
+G0X99.379Y79.577
+G1X106.586Y79.577S117F1440000
+G1X106.586Y85.25
+G1X99.379Y85.25
+G1X99.379Y79.577
+
+# GS009-4 VECTOR TAIL
+# motion_end
+# END
+# GS009-4 TAIL
+G90
+G0 S0
+G1 F180000
+M536 U0
+M6 P1
+

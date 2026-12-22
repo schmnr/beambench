@@ -1,0 +1,63 @@
+BGCODE_LEN 927
+BGCODE_SHA256 17eb6d576201c6877698bd1601f64365f817ada65ef5de032da883f3e3141f17
+--- P2S_GCODE ---
+# date=
+# version=1.11.13
+# algorithmVersion=
+# gc={"size":{"w":600,"h":305}}
+# gc={"offset":{"x":0,"y":0}}
+# gc={"start":{"x":0,"y":0.0000}}
+# gc={"keys":["x","y"],"rm":1,"is3DMode":false}
+# timeConfig={"vectorAccel":420,"bitmapAccel":3200,"thresholdAngle":174}
+G90
+G0 F3000
+# P2s HEAD
+# WorkingInfo={"mode":"LASER_PLANE"}
+# WorkingInfo={"material":0}
+# WorkingInfo={"focalLen":22}
+# WorkingInfo={"speed":100}
+# WorkingInfo={"power":5}
+M9064 B3
+G198 P70 "M9064 B3"
+G198 P78 "M9064 B3"
+M9039 C2
+G198 P69 "M9039 C2"
+G198 P76 "M9039 V50"
+G198 P76 "M9043 H4 I4 J4 K194 L4 M4"
+M32X3200
+G0 F9600
+G0 X0 Y0
+M4 S0
+G1 F1000
+M19 S1
+M18 S0
+# P2s VECTOR HEAD
+G4 P0.1
+G90
+# motion_start
+# blockConfig={"powerFactor": 0.05, "isVector": true} 
+M117S1
+M2519S1T0
+M15 S64
+G0X224.108Y85.307
+G0Z22
+G0X224.108Y85.307
+G1X249.004Y85.307S50F6000
+G1X249.004Y118.324
+G1X224.108Y118.324
+G1X224.108Y85.307
+# P2s VECTOR TAIL
+# motion_end
+# END
+# P2s TAIL
+G90
+G0 S0
+M3 S0
+G0 Z0
+G0 X0 Y0
+G0 U0
+G0 F10000
+G1 F10000
+G4 P0.1
+M109 S0
+M6 P1

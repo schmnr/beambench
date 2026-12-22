@@ -691,11 +691,55 @@ fn lower_raster_segment(
         None
     };
 
+    // Apply model-specific horizontal raster rules (matching PiLight's p3_layer_for_job
+    // and x1_layer_for_job): X1 caps scan speed at 600 mm/s and enforces v^2/2727 + 7 mm
+    // run-up; P3 enforces its minimum raster_overscan(speed) run-up.
+    let effective_speed_mm_min = if config.model == XToolV2Model::X1 && raster_kind.is_some() {
+        speed_mm_min.min(v2_x1_zip::X1_MAX_RASTER_SPEED * 60.0)
+    } else {
+        speed_mm_min
+    };
+    let effective_speed_mm_s = effective_speed_mm_min / 60.0;
+    let min_overscan = if raster_kind.is_some() {
+        match config.model {
+            XToolV2Model::P3 => v2_pseries::raster_overscan(effective_speed_mm_s),
+            XToolV2Model::X1 => v2_x1_zip::x1_raster_overscan(effective_speed_mm_s),
+            _ => 0.0,
+        }
+    } else {
+        0.0
+    };
+    let overscan = overscan_mm.max(min_overscan).max(0.0);
+    // Short row-to-row hops stay as laser-off G1 moves so X1/P3 raster blocks flow smoothly.
+    let near_hop = (2.0 * overscan + 4.0 * line_interval_mm.max(0.01)).max(5.0);
+
     let mut moves = Vec::new();
     let to_world = |local_x: f64, local_y: f64| -> Result<(f64, f64), XToolV2CompileError> {
         let (wx, wy) =
             raster_point_to_world(local_x, local_y, scan_axis, scan_angle_deg, scan_origin);
         check_point(wx, wy, config)
+    };
+    let push_row_entry = |moves: &mut Vec<V2Move>, x: f64, y: f64| {
+        let is_short_hop = moves
+            .last()
+            .is_some_and(|prev| (x - prev.x).hypot(y - prev.y) <= near_hop);
+        if is_short_hop {
+            moves.push(V2Move {
+                x,
+                y,
+                power: 0.0,
+                feed: effective_speed_mm_min,
+                rapid: false,
+            });
+        } else {
+            moves.push(V2Move {
+                x,
+                y,
+                power: 0.0,
+                feed: rapid_feed,
+                rapid: true,
+            });
+        }
     };
 
     for scanline in scanlines {
@@ -723,36 +767,23 @@ fn lower_raster_segment(
 
         let (row_start, _) = directed_bounds(&runs[0]);
         let (_, row_end) = directed_bounds(&runs[runs.len() - 1]);
-        let overscan = overscan_mm.max(0.0);
         let overscan_start = row_start - direction * overscan;
         let overscan_end = row_end + direction * overscan;
 
         if overscan > 0.0 {
             let (ox, oy) = to_world(overscan_start, scanline.y_mm)?;
-            moves.push(V2Move {
-                x: ox,
-                y: oy,
-                power: 0.0,
-                feed: rapid_feed,
-                rapid: true,
-            });
+            push_row_entry(&mut moves, ox, oy);
             let (sx, sy) = to_world(row_start, scanline.y_mm)?;
             moves.push(V2Move {
                 x: sx,
                 y: sy,
                 power: 0.0,
-                feed: speed_mm_min,
+                feed: effective_speed_mm_min,
                 rapid: false,
             });
         } else {
             let (sx, sy) = to_world(row_start, scanline.y_mm)?;
-            moves.push(V2Move {
-                x: sx,
-                y: sy,
-                power: 0.0,
-                feed: rapid_feed,
-                rapid: true,
-            });
+            push_row_entry(&mut moves, sx, sy);
         }
 
         let mut current_pos = row_start;
@@ -764,7 +795,7 @@ fn lower_raster_segment(
                     x: gx,
                     y: gy,
                     power: 0.0,
-                    feed: speed_mm_min,
+                    feed: effective_speed_mm_min,
                     rapid: false,
                 });
             }
@@ -789,7 +820,7 @@ fn lower_raster_segment(
                             x: ex,
                             y: ey,
                             power: p,
-                            feed: speed_mm_min,
+                            feed: effective_speed_mm_min,
                             rapid: false,
                         });
                         if p > 0.0 {
@@ -803,7 +834,7 @@ fn lower_raster_segment(
                         x: ex,
                         y: ey,
                         power: max_power,
-                        feed: speed_mm_min,
+                        feed: effective_speed_mm_min,
                         rapid: false,
                     });
                     update_bounds(bounds, ex, ey);
@@ -828,7 +859,7 @@ fn lower_raster_segment(
                                 x: ex,
                                 y: ey,
                                 power: p,
-                                feed: speed_mm_min,
+                                feed: effective_speed_mm_min,
                                 rapid: false,
                             });
                             if p > 0.0 {
@@ -850,7 +881,7 @@ fn lower_raster_segment(
                 x: ox,
                 y: oy,
                 power: 0.0,
-                feed: speed_mm_min,
+                feed: effective_speed_mm_min,
                 rapid: false,
             });
         }
@@ -864,7 +895,7 @@ fn lower_raster_segment(
         layer_id: layer_id.to_string(),
         cut_entry_id: cut_entry_id.to_string(),
         settings: config.resolve_layer(cut_entry_id, layer_id),
-        speed_mm_s: speed_mm_min / 60.0,
+        speed_mm_s: effective_speed_mm_s,
         interval_mm: line_interval_mm.max(0.01),
         is_fill: true,
         raster_kind,

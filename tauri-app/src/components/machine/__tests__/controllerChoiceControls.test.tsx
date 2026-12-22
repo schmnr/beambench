@@ -161,7 +161,7 @@ describe('ControllerChoiceControls', () => {
       'LaserPecker',
       'xTool D1 / D1 Pro USB / Wi-Fi',
       'Original xTool M1',
-      'xTool V2 (Experimental)',
+      'xTool V2',
       'Ruida',
       'Aliencell Wi-Fi (Experimental)',
     ]);

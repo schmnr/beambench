@@ -234,6 +234,7 @@ struct SharedState {
     pending_uploads: HashMap<String, Vec<UploadTask>>,
     instruction_pushers: HashMap<String, mpsc::Sender<Value>>,
     stop_failures_remaining: u32,
+    instruction_transcript: Vec<String>,
 }
 
 impl SharedState {
@@ -304,6 +305,7 @@ impl SharedState {
             pending_uploads: HashMap::new(),
             instruction_pushers: HashMap::new(),
             stop_failures_remaining,
+            instruction_transcript: Vec::new(),
         }
     }
 
@@ -501,6 +503,22 @@ impl VirtualXToolV2 {
             .lock()
             .map(|g| g.uploaded_files.clone())
             .unwrap_or_default()
+    }
+
+    /// Return the canonicalized instruction-socket request/response transcript recorded so far
+    /// (excluding keepalive pings), formatted identically to the xTool V2 golden transcripts.
+    pub fn instruction_transcript(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .map(|g| g.instruction_transcript.clone())
+            .unwrap_or_default()
+    }
+
+    /// Clear the recorded instruction-socket transcript.
+    pub fn clear_instruction_transcript(&self) {
+        if let Ok(mut g) = self.state.lock() {
+            g.instruction_transcript.clear();
+        }
     }
 
     pub fn beats_received(&self) -> u32 {
@@ -910,6 +928,13 @@ fn handle_instruction(
                         "token": tok,
                     }
                 });
+                if let Ok(mut g) = state.lock() {
+                    g.instruction_transcript.push(format!(
+                        "R /v1/user/auth-status code={} data={}",
+                        reply["code"],
+                        canonical_json(&reply["data"])
+                    ));
+                }
                 let _ = server_send_ws(tls, T_JSON, reply.to_string().as_bytes());
             }
         }
@@ -940,6 +965,19 @@ fn handle_instruction(
                 .and_then(Value::as_u64)
                 .unwrap_or(0);
             let url = req.get("url").and_then(Value::as_str).unwrap_or("");
+            let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+
+            if url != "/v1/user/ping"
+                && let Ok(mut g) = state.lock()
+            {
+                g.instruction_transcript.push(format!(
+                    "W {} {} params={} data={}",
+                    method,
+                    url,
+                    canonical_json(req.get("params").unwrap_or(&Value::Null)),
+                    canonical_json(req.get("data").unwrap_or(&Value::Null)),
+                ));
+            }
 
             if url == "/v1/user/auth-status" {
                 pending_auth_tid = Some((tid, Instant::now()));
@@ -948,6 +986,16 @@ fn handle_instruction(
 
             let (reply, followups, delay) =
                 handle_json_request(conn_id, url, tid, &req, state, pings, stops);
+            if url != "/v1/user/ping"
+                && let Ok(mut g) = state.lock()
+            {
+                g.instruction_transcript.push(format!(
+                    "R {} code={} data={}",
+                    url,
+                    reply["code"],
+                    canonical_json(reply.get("data").unwrap_or(&Value::Null)),
+                ));
+            }
             if delay.is_zero() {
                 if server_send_ws(tls, T_JSON, reply.to_string().as_bytes()).is_err() {
                     return;
@@ -973,6 +1021,25 @@ fn handle_instruction(
     if let Ok(mut guard) = state.lock() {
         guard.instruction_pushers.remove(conn_id);
     }
+}
+
+fn canonical_json(v: &Value) -> String {
+    fn sort_val(v: &Value) -> Value {
+        match v {
+            Value::Object(map) => {
+                let mut sorted = serde_json::Map::new();
+                let mut keys: Vec<&String> = map.keys().collect();
+                keys.sort();
+                for k in keys {
+                    sorted.insert(k.clone(), sort_val(&map[k]));
+                }
+                Value::Object(sorted)
+            }
+            Value::Array(arr) => Value::Array(arr.iter().map(sort_val).collect()),
+            other => other.clone(),
+        }
+    }
+    serde_json::to_string(&sort_val(v)).unwrap_or_default()
 }
 
 fn handle_json_request(

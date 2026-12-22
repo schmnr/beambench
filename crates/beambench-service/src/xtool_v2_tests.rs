@@ -6,9 +6,12 @@ use std::time::{Duration, Instant};
 use beambench_common::StartFromMode;
 use beambench_common::controller_choice::{
     ControllerChoiceOutcome, ControllerDriverId, ControllerSelection, ExplicitControllerSelection,
+    PositiveControllerIdentity,
 };
 use beambench_common::geometry::{Bounds, Point2D};
-use beambench_common::machine::{ControllerModel, JobState, TransportKind};
+use beambench_common::machine::{
+    ControllerFamily, ControllerModel, ControllerProductTier, JobState, TransportKind,
+};
 use beambench_core::{
     AppSettings, MachineProfile, ObjectData, Project, ProjectObject, WorkspaceOrigin,
     XToolV2StoredCredentials, object::ShapeKind,
@@ -114,8 +117,14 @@ fn xtool_v2_presets_exist_and_compile_jobs_and_frames() {
         assert_eq!(preset.bed_width_mm, w);
         assert_eq!(preset.bed_height_mm, h);
         assert!(
-            preset.description.contains("Experimental"),
-            "{preset_id} must be labeled Experimental"
+            !preset.description.contains("Experimental"),
+            "{preset_id} must not be labeled Experimental after Beta graduation"
+        );
+        assert!(
+            preset
+                .description
+                .contains("Physical Beam Bench testing pending"),
+            "{preset_id} must keep honest physical-testing-pending notice"
         );
         assert_eq!(parse_v2_model(preset_id), Some(model));
 
@@ -234,30 +243,44 @@ fn xtool_v2_credentials_are_stripped_from_portable_profile_export_and_import() {
 }
 
 #[test]
-fn controller_choice_routes_xtool_v2_on_tcp_only_and_marks_experimental() {
-    let tcp_res = resolve_controller_choice(&ResolveControllerChoiceInput {
-        selection: ControllerSelection::KnownDriver {
-            driver: ControllerDriverId::XToolV2,
-        },
-        detected_identity: None,
-        protocol_compatible: false,
-        transport_kind: TransportKind::Tcp,
-        fingerprint: None,
-        remembered_override: None,
-        decision: None,
-    });
-    match tcp_res.outcome {
-        ControllerChoiceOutcome::Resolved { choice } => {
-            assert_eq!(choice.driver, ControllerDriverId::XToolV2);
-            assert!(choice.requires_experimental_mode);
-            assert_eq!(
-                choice.selection,
-                ExplicitControllerSelection::KnownDriver {
-                    driver: ControllerDriverId::XToolV2,
+fn controller_choice_routes_xtool_v2_on_tcp_only_as_beta() {
+    for family in [ControllerFamily::Gcode, ControllerFamily::Galvo] {
+        let identity = PositiveControllerIdentity {
+            family,
+            model: ControllerModel::XToolV2,
+            firmware_identity: Some("xTool V2".to_string()),
+            firmware_version: Some("1.0".to_string()),
+            evidence: vec!["xTool V2 machineInfo".to_string()],
+        };
+        for selection in [
+            ControllerSelection::KnownDriver {
+                driver: ControllerDriverId::XToolV2,
+            },
+            ControllerSelection::AutoDetect,
+        ] {
+            let tcp_res = resolve_controller_choice(&ResolveControllerChoiceInput {
+                selection,
+                detected_identity: Some(identity.clone()),
+                protocol_compatible: false,
+                transport_kind: TransportKind::Tcp,
+                fingerprint: None,
+                remembered_override: None,
+                decision: None,
+            });
+            match tcp_res.outcome {
+                ControllerChoiceOutcome::Resolved { choice } => {
+                    assert_eq!(choice.driver, ControllerDriverId::XToolV2);
+                    assert!(!choice.requires_experimental_mode);
+                    assert_eq!(
+                        choice.selection,
+                        ExplicitControllerSelection::KnownDriver {
+                            driver: ControllerDriverId::XToolV2,
+                        }
+                    );
                 }
-            );
+                other => panic!("expected Resolved for TCP xtool_v2 ({family:?}), got {other:?}"),
+            }
         }
-        other => panic!("expected Resolved for TCP xtool_v2, got {other:?}"),
     }
 
     for disallowed in [
@@ -332,7 +355,14 @@ fn xtool_v2_loopback_end_to_end_pair_connect_measure_camera_frame_job_stop() {
     assert!(!creds.token.is_empty());
     assert_eq!(paired_session.model(), XToolV2Model::P3);
     assert_eq!(paired_session.controller_model(), ControllerModel::XToolV2);
+    assert_eq!(paired_session.product_tier(), ControllerProductTier::Beta);
     paired_session.disconnect().expect("disconnect after pair");
+    let handle = crate::runtime::MachineSessionHandle::XToolV2(Box::new(paired_session));
+    assert!(!handle.experimental_mode());
+    assert_eq!(
+        handle.controller_product_tier(),
+        Some(ControllerProductTier::Beta)
+    );
 
     // 3. Reconnect with saved credentials cleanly without another button press.
     let mut session = XToolV2RuntimeSession::connect("127.0.0.1", port, Some("p3"), Some(&creds))
@@ -436,7 +466,7 @@ fn make_v2_service_ctx(
 }
 
 fn connect_v2_ctx(ctx: &ServiceContext, port: u16) {
-    begin_network_controller_connection(
+    let result = begin_network_controller_connection(
         ctx,
         BeginNetworkControllerConnectionInput {
             host: "127.0.0.1".to_string(),
@@ -447,6 +477,19 @@ fn connect_v2_ctx(ctx: &ServiceContext, port: u16) {
         },
     )
     .expect("connect xTool V2 over loopback");
+    match result {
+        beambench_common::controller_choice::ControllerConnectionResult::Connected {
+            choice,
+            ..
+        } => {
+            assert_eq!(choice.driver, ControllerDriverId::XToolV2);
+            assert!(!choice.requires_experimental_mode);
+        }
+        other => panic!("expected Connected for xTool V2, got {other:?}"),
+    }
+    let state = crate::ops::machine::runtime_state(ctx).expect("runtime state after connect");
+    assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
+    assert!(!state.experimental_mode);
 }
 
 #[test]

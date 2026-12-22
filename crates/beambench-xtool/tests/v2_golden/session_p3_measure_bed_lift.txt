@@ -1,0 +1,26 @@
+RESULT focus_v=174.000 height_mm=5.8 d1=148.300 d2=143.800
+BARE_BED_LIMIT 181.85 REJECT_SAMPLE 182.70
+W GET /v1/user/parity params={} data={"timezone":"UTC","token":"golden-pair-token","userID":"mk-guest","userKey":"bWFrZWJsb2NrLXh0b29s"}
+R /v1/user/parity code=0 data={"authState":"TOKEN_AUTHORIZED","sessionToken":"golden-sess","token":"golden-pair-token"}
+W PUT /v1/peripheral/param params={"type":"laser_head"} data={"action":"get_coord","waitTime":3000}
+R /v1/peripheral/param code=0 data={"v":168.0,"x":0.0,"y":0.0}
+W PUT /v1/peripheral/param params={"type":"ir_measure_distance"} data={"action":"ir_light_control","type":"on"}
+R /v1/peripheral/param code=0 data={}
+W PUT /v1/peripheral/param params={"type":"laser_head"} data={"action":"go_to","f":30000,"waitTime":30000,"x":450.0,"y":220.0}
+R /v1/peripheral/param code=0 data={}
+W PUT /v1/peripheral/param params={"type":"ir_measure_distance"} data={"action":"get_distance","type":"single"}
+R /v1/peripheral/param code=0 data={"distance":148.3}
+W PUT /v1/peripheral/param params={"type":"laser_head"} data={"action":"go_to","f":30000,"waitTime":30000,"x":610.0,"y":0.0}
+R /v1/peripheral/param code=0 data={}
+W PUT /v1/peripheral/param params={"type":"laser_head"} data={"action":"go_to","f":2400,"v":172.5,"waitTime":30000}
+R /v1/peripheral/param code=0 data={}
+W PUT /v1/peripheral/param params={"type":"ir_measure_distance"} data={"action":"ir_light_control","type":"on"}
+R /v1/peripheral/param code=0 data={}
+W PUT /v1/peripheral/param params={"type":"laser_head"} data={"action":"go_to","f":30000,"waitTime":30000,"x":450.0,"y":220.0}
+R /v1/peripheral/param code=0 data={}
+W PUT /v1/peripheral/param params={"type":"ir_measure_distance"} data={"action":"get_distance","type":"single"}
+R /v1/peripheral/param code=0 data={"distance":143.8}
+W PUT /v1/peripheral/param params={"type":"ir_measure_distance"} data={"action":"ir_light_control","type":"off"}
+R /v1/peripheral/param code=0 data={}
+W PUT /v1/peripheral/param params={"type":"laser_head"} data={"action":"go_to","f":30000,"waitTime":30000,"x":0.0,"y":0.0}
+R /v1/peripheral/param code=0 data={}

@@ -1,0 +1,144 @@
+X1_OVERSCAN_300 40.003300
+ZIP_MEMBERS galvo_0.gc,motor_0.gc,task_multi.json
+CRC32 galvo_0.gc 00000000 0
+CRC32 motor_0.gc d1e46c46 1676
+CRC32 task_multi.json 3c35966d 265
+MOTOR_GC_SHA256 38cfec045d720a735aea0a6123bae89a89232f01f889ca918b5b467eea608339
+FRAME_MOTOR_GC_SHA256 af53d9784a3b96342ed9f6f88d60261093e316d22a40a61dc2aeb2486daf55e1
+--- TASK_MULTI_JSON ---
+{
+  "seg-0": {
+    "cycle_num": 1,
+    "galvo_file_name": "galvo_0.gc",
+    "galvo_file_size": 0,
+    "mode": "MOTOR",
+    "motor_file_name": "motor_0.gc",
+    "motor_file_size": 1676,
+    "workhead": "CO2"
+  },
+  "task_list": [
+    "seg-0"
+  ],
+  "task_total": 1
+}
+--- MOTOR_GC ---
+# JS001 55W HEAD
+# WorkingInfo={"head":4}
+# WorkingInfo={"proc_mode":[1,2,3]}
+# WorkingInfo={"thickness":3}
+# WorkingInfo={"process_bbox":[100,100,230,160.1]}
+# WorkingInfo={"max_power":50}
+# WorkingInfo={"min_speed":100}
+# gc={"skipVAxis":true,"keys":["x","y"],"maxZ":151.157,"cameraYDir":-1}
+G90
+G1 F30000
+G0 F30000
+G20
+M4711 S2000
+M32 X1500 Y1500 U200
+M4708 A1
+M541 S0
+G0 X0 Y0 F30000
+M4710 S1
+M4642 S3300
+G4 P100
+M4641 S1
+G4 P2000
+G0 V148.157 F2400
+G0 F30000
+M4706 S0
+M15 S1000
+M4685 S1
+G4 P2000
+M4685 S0
+M15 S0
+# JS001 55W VECTOR START
+# blockConfig={"powerFactor":0.2,"isVector":true,"useOffset":false,"offset":{"x":0,"y":0}}
+# motion_start
+M1002 P1
+M15 S100
+M4707 S0.5
+G0X100Y100
+G1X120Y100S200F6000
+G1X120Y120S200F6000
+G1X100Y120S200F6000
+G1X100Y100S200F6000
+G0X0Y0
+# JS001 55W VECTOR TAIL
+G1 S0
+# motion_end
+# JS001 55W BITMAP START
+# blockConfig={"powerFactor":0.3,"isVector":false,"useOffset":false,"offset":{"x":0,"y":0},"bitmapMode":"grayscale","density":"10.0000","power":[0,100],"backlashValue":0.32}
+# motion_start
+M1002 P2
+M15 S0
+M4707 S0
+G1F18000S0
+G0X109.997Y140
+G1X150
+G1X180S300
+G1X220.003S0
+G1Y140.1
+G1X179.68
+G1X149.68S300
+G1X109.677S0
+# JS001 55W BITMAP TAIL
+G1 S0
+# motion_end
+# JS001 55W BITMAP START
+# blockConfig={"powerFactor":0.5,"isVector":false,"useOffset":false,"offset":{"x":0,"y":0},"bitmapMode":"Jarvis","density":"10.0000","power":[0,100],"backlashValue":0.32}
+# motion_start
+M1002 P3
+M15 S0
+M4707 S0
+G1F18000S0
+G0X159.997Y160
+G1X200
+G1X230S500
+G1X270.003S0
+G1Y160.1
+G1X229.68
+G1X199.68S500
+G1X159.677S0
+# JS001 55W BITMAP TAIL
+G1 S0
+# motion_end
+# END
+G0 V0 F2400
+G0 F30000
+G0 X0 Y0 F30000
+G0 U0 F30000
+G1 S0
+M6
+M4641 S0
+# JS001 55W TAIL
+--- FRAME_MOTOR_GC ---
+# JS001 55W HEAD
+
+# gc={"skipVAxis":true,"keys":["x","y"],"maxZ":151.157,"cameraYDir":-1}
+G90
+G1 F30000 
+G0 F30000
+M4711 S2500
+M32 X2500 Y2500 U200
+M4708 A1
+M541 S0
+G0 V148.157 F2400
+G0 F30000
+G0 U0 F30000
+
+# JS001 WALKBORDER VECTOR START
+# blockConfig={"powerFactor":0,"isVector":true,"useOffset":false,"offset":{"x":0,"y":0}}
+# motion_start
+G0X291.53Y238.764
+G1X344.076Y238.764S0F6000
+G1X344.076Y248.708
+G1X291.53Y248.708
+G1X291.53Y238.764
+# JS001 55W VECTOR TAIL
+G1 S0
+# motion_end
+G0 U0 F30000
+G1 S0
+M6
+# JS001 55W TAIL

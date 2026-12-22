@@ -800,4 +800,73 @@ mod tests {
         assert!(b_motor.contains("# JS001 WALKBORDER VECTOR START"));
         assert!(b_motor.contains("G0X291.53Y238.764\nG1X344.076Y238.764S0F6000\n"));
     }
+
+    #[test]
+    fn x1_raster_caps_speed_at_600_mm_s_enforces_runup_and_smooth_row_hops() {
+        let plan = make_plan(vec![PlanSegment::Raster {
+            scanlines: vec![
+                Scanline {
+                    y_mm: 100.0,
+                    runs: vec![ScanRun {
+                        start_x_mm: 200.0,
+                        end_x_mm: 240.0,
+                        power_values: Vec::new(),
+                    }]
+                    .into(),
+                    direction: ScanDirection::LeftToRight,
+                },
+                Scanline {
+                    y_mm: 100.1,
+                    runs: vec![ScanRun {
+                        start_x_mm: 200.0,
+                        end_x_mm: 240.0,
+                        power_values: Vec::new(),
+                    }]
+                    .into(),
+                    direction: ScanDirection::RightToLeft,
+                },
+            ],
+            line_interval_mm: 0.1,
+            direction_mode: DirectionMode::Bidirectional,
+            power_mode: PowerMode::Binary,
+            // 1000 mm/s exceeds X1's 600 mm/s raster cap (36000 mm/min).
+            speed_mm_min: 60_000.0,
+            layer_id: "img".into(),
+            cut_entry_id: "c-img".into(),
+            scan_angle_deg: 0.0,
+            scan_origin: Point2D::zero(),
+            overscan_mm: 0.0,
+            outlines: Vec::new(),
+            scan_axis: ScanAxis::Horizontal,
+            power_max_percent: 50.0,
+            power_min_percent: 0.0,
+            dot_width_correction_mm: 0.0,
+            ramp_length_mm: 0.0,
+            x_pixel_mm: 0.0,
+            depth_pass: None,
+            wait: Default::default(),
+        }]);
+        let cfg = XToolV2CompileConfig::for_model(XToolV2Model::X1);
+        let compiled = compile_v2_job(&plan, &cfg).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(&compiled.bytes)).unwrap();
+        let mut motor = String::new();
+        archive
+            .by_name("motor_0.gc")
+            .unwrap()
+            .read_to_string(&mut motor)
+            .unwrap();
+        assert!(
+            motor.contains("G1F36000S0\n"),
+            "capped to 600 mm/s:\n{motor}"
+        );
+        assert!(motor.contains("\"backlashValue\":0.465}"), "{motor}");
+        assert!(
+            motor.contains("G1Y100.1\n"),
+            "adjacent row hop must stay modal G1:\n{motor}"
+        );
+        assert!(
+            !motor.contains("G0X379.013Y100.1"),
+            "no stop-and-go G0 between rows:\n{motor}"
+        );
+    }
 }

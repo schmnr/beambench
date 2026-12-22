@@ -1,0 +1,12 @@
+W GET /v1/user/parity params={} data={"timezone":"UTC","token":"","userID":"mk-guest","userKey":"bWFrZWJsb2NrLXh0b29s"}
+R /v1/user/parity code=406 data={"authState":"WAITING_BUTTON_CONFIRM"}
+W GET /v1/user/auth-status params={} data={}
+R /v1/user/auth-status code=0 data={"authState":"TOKEN_AUTHORIZED","sessionToken":"golden-sess","token":"golden-pair-token"}
+W GET /v1/device/machineInfo params={} data={}
+R /v1/device/machineInfo code=0 data={"machineCode":"GS008","machineType":"F2 Ultra"}
+W PUT /v1/filetransfer/upload params={} data={"channel":1,"digestdata":"24ca4ea9a747734ff26c0341b7eeb920","digesttype":1,"filename":"tmp.xf","filesize":34,"filetype":1,"packetsize":65536}
+R /v1/filetransfer/upload code=0 data={}
+W PUT /v1/processing/upload/config params={"autoStart":0,"taskId":"golden-task-001"} data={"autoStart":0,"fileType":"xf","taskId":"golden-task-001"}
+R /v1/processing/upload/config code=0 data={}
+W PUT /v1/processing/state params={"action":"stop"} data={}
+R /v1/processing/state code=0 data={}
