@@ -345,6 +345,123 @@ fn partial_overlap(
 
 const MIN_BLUE_PIXELS: usize = 24;
 
+fn neighborhood(core: &Group<'_>, window: Window) -> Window {
+    let b = core.bounds;
+    let pad = core.span() + 1;
+    Window {
+        left: b.left.saturating_sub(pad).max(window.left),
+        right: (b.right + pad).min(window.right),
+        top: b.top.saturating_sub(pad).max(window.top),
+        bottom: (b.bottom + pad).min(window.bottom),
+    }
+}
+
+/// Two distinct cores can form one connected patch in the combined frame.
+/// Only use the difference when the new core is clear of the first pilot
+/// and its larger, dimmer footprint touches that pilot. A centroid of the
+/// combined patch would move the reading toward the first dot.
+fn touching_center(
+    patch: &Group<'_>,
+    window: Window,
+    on: Frame<'_>,
+    peak: u8,
+    gain: impl Fn(u32, u32) -> u8,
+    red: &RedSpot<'_>,
+) -> Result<Option<(f64, f64)>, String> {
+    let local = neighborhood(patch, window);
+    let touches_red = |x: u32, y: u32| {
+        red.pixels
+            .iter()
+            .any(|&(rx, ry)| x.abs_diff(rx) <= 1 && y.abs_diff(ry) <= 1)
+    };
+    let bright = fraction(peak, 3, 4);
+    let dim = fraction(peak, 3, 8);
+    // The original pilot must still be lit. A shifted frame can otherwise
+    // produce a compact positive difference right beside the original dot.
+    let steady = red
+        .pixels
+        .iter()
+        .filter(|&&(x, y)| {
+            let old = value(red.image.get_pixel(x, y).0);
+            value(on.image.get_pixel(x, y).0) >= fraction(old, 2, 3)
+        })
+        .count();
+    if steady * 5 < red.pixels.len() * 4
+        || patch
+            .pixels
+            .iter()
+            .any(|&(x, y)| gain(x, y) <= dim && !touches_red(x, y))
+    {
+        return Ok(None);
+    }
+    let mut core = None;
+    local.visit(
+        |x, y| gain(x, y) > bright && patch.pixels.contains(&(x, y)),
+        |g| {
+            if g.clipped
+                || !g.compact()
+                || g.pixels.len() < BLUE_SUPPORT as usize
+                || g.pixels.iter().any(|p| red.pixels.contains(p))
+            {
+                return Ok(());
+            }
+            if core.is_some() {
+                return Err(AMBIGUOUS.into());
+            }
+            core = Some((g.center(), g.span(), g.pixels.len(), g.pixels[0]));
+            Ok(())
+        },
+    )?;
+    let Some(((cx, cy), span, count, seed)) = core else {
+        return Ok(None);
+    };
+    let mut center = None;
+    local.visit(
+        |x, y| gain(x, y) > dim,
+        |g| {
+            if !g.pixels.contains(&seed) {
+                return if g.pixels.len() >= BLUE_SUPPORT as usize {
+                    Err(AMBIGUOUS.into())
+                } else {
+                    Ok(())
+                };
+            }
+            if g.pixels
+                .iter()
+                .any(|&(x, y)| gain(x, y) > bright && !patch.pixels.contains(&(x, y)))
+            {
+                return Err(AMBIGUOUS.into());
+            }
+            // Light on the first pilot cannot supply the surrounding
+            // support for a flat glint or a change in exposure.
+            let separate = g.pixels.iter().filter(|p| !red.pixels.contains(p)).count();
+            if g.clipped
+                || !g.compact()
+                || g.span() > 2 * span
+                || separate < MIN_BLUE_PIXELS
+                || separate < count + BLUE_SUPPORT as usize
+                || !g.pixels.iter().any(|&(x, y)| touches_red(x, y))
+            {
+                return Ok(());
+            }
+            let (mut sx, mut sy, mut weight) = (0., 0., 0.);
+            for &(x, y) in g.pixels {
+                let w = f64::from(gain(x, y));
+                sx += f64::from(x) * w;
+                sy += f64::from(y) * w;
+                weight += w;
+            }
+            let (x, y) = (sx / weight, sy / weight);
+            if (cx - x).hypot(cy - y) > 1. {
+                return Ok(());
+            }
+            center = Some((x, y));
+            Ok(())
+        },
+    )?;
+    Ok(center)
+}
+
 /// A faint dot can have a small bright core surrounded by a larger,
 /// still well-defined spot. Check the connected light at half the core
 /// threshold and use its less quantized center only if the two agree.
@@ -356,14 +473,7 @@ fn small_spot_center(
     gain: impl Fn(u32, u32) -> u8,
     red: &RedSpot<'_>,
 ) -> Result<(f64, f64), String> {
-    let b = core.bounds;
-    let pad = core.span() + 1;
-    let local = Window {
-        left: b.left.saturating_sub(pad).max(window.left),
-        right: (b.right + pad).min(window.right),
-        top: b.top.saturating_sub(pad).max(window.top),
-        bottom: (b.bottom + pad).min(window.bottom),
-    };
+    let local = neighborhood(core, window);
     let mut center = None;
     local.visit(
         |x, y| on.strength(x, y) > fraction(peak, 3, 8),
@@ -453,6 +563,21 @@ fn blue_center(
                 sx += u64::from(x) * u64::from(strength);
                 sy += u64::from(y) * u64::from(strength);
                 weight += u64::from(strength);
+            }
+            if !dim
+                && !group.clipped
+                && n < 150
+                && group.span() <= 40
+                && switched >= BLUE_SUPPORT as usize
+                && (switched * 5 < n * 4 || n < MIN_BLUE_PIXELS)
+                && let Some(center) = touching_center(&group, window, on, peak, &gain, red)?
+                && (lo..=hi).contains(&center.1)
+            {
+                if result.is_some() {
+                    return Err(AMBIGUOUS.into());
+                }
+                result = Some(center);
+                return Ok(());
             }
             if switched * 2 < n || (dim && n < 64) {
                 return Ok(());
@@ -618,6 +743,52 @@ mod tests {
                 img.put_pixel(i, j, image::Rgb(color));
             }
         }
+    }
+
+    #[test]
+    fn touching_pilots_use_the_added_light_even_when_red_is_brighter() {
+        for (width, gap, color) in [(5, 0, [0, 40, 200]), (4, 0, [170; 3]), (4, 1, [0, 40, 200])] {
+            let mut off = RgbImage::new(3264, 2448);
+            let rx = 1306 + width + gap;
+            paint(&mut off, rx, 1194, 6, 6, [240, 40, 40]);
+            let mut on = off.clone();
+            // The first pilot touches either the bright core or just the skirt.
+            // At low exposure the first pilot dominates the combined patch.
+            paint(&mut on, 1305, 1197, width + 2, width + 2, [85; 3]);
+            paint(&mut on, rx, 1194, 6, 6, [240, 40, 40]);
+            paint(&mut on, 1306, 1198, width, width, color);
+            let spot = measure(OFFSET, &off, &on).unwrap();
+            let half = f64::from(width - 1) / 2.;
+            assert!((spot.image_x_px - (1306. + half)).abs() < 0.2);
+            assert!((spot.image_row_px - (1198. + half)).abs() < 0.2);
+            assert!(measure(OFFSET, &on, &off).is_err());
+            // A second switched core elsewhere along the track must still veto it.
+            for y in [1206, 1260] {
+                let mut reflection = on.clone();
+                paint(&mut reflection, 1308, y, 6, 6, [0, 40, 180]);
+                assert!(
+                    measure(OFFSET, &off, &reflection).is_err(),
+                    "width {width}, gap {gap}, y {y}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn touching_pilots_reject_a_moved_first_spot_and_a_static_skirt() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1310, 1194, 6, 6, [240, 40, 40]);
+        let mut on = RgbImage::new(3264, 2448);
+        paint(&mut on, 1305, 1197, 6, 6, [100; 3]);
+        paint(&mut on, 1306, 1198, 4, 4, [200; 3]);
+        // Only a sliver of the first spot remains in the second exposure.
+        paint(&mut on, 1310, 1194, 1, 6, [240, 40, 40]);
+        assert!(observe(OFFSET, &off, &on).is_err());
+        paint(&mut on, 1310, 1194, 6, 6, [240, 40, 40]);
+        assert!(measure(OFFSET, &off, &on).is_ok());
+        paint(&mut off, 1305, 1197, 5, 6, [100; 3]);
+        paint(&mut off, 1306, 1198, 4, 4, [0; 3]);
+        assert!(measure(OFFSET, &off, &on).is_err());
     }
 
     #[test]
