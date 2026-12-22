@@ -1,8 +1,10 @@
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::Path;
 
+use beambench_common::laser_catalog::DeclarativeMachineProfile;
 use beambench_common::{CameraAlignment, CameraCalibration};
 use beambench_core::WorkspaceOrigin;
 use beambench_core::import_lbdev::{
@@ -113,16 +115,16 @@ pub enum ProfileLookup {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct MachineProfilePreset {
-    pub id: &'static str,
+    pub id: Cow<'static, str>,
     pub version: u32,
-    pub name: &'static str,
-    pub description: &'static str,
+    pub name: Cow<'static, str>,
+    pub description: Cow<'static, str>,
     /// Shared localized setup copy, parameterized by the preset's X/Y travel.
     /// Without a key the UI looks up the preset ID as usual.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub guidance_key: Option<&'static str>,
-    pub advisory_text: Option<&'static str>,
-    pub firmware_type: &'static str,
+    pub guidance_key: Option<Cow<'static, str>>,
+    pub advisory_text: Option<Cow<'static, str>>,
+    pub firmware_type: Cow<'static, str>,
     pub default_baud_rate: u32,
     pub bed_width_mm: f64,
     pub bed_height_mm: f64,
@@ -134,13 +136,74 @@ pub struct MachineProfilePreset {
     pub use_constant_power: bool,
     pub emit_s_every_g1: bool,
     pub use_g0_for_overscan: bool,
-    pub air_assist_on_gcode: &'static str,
-    pub air_assist_off_gcode: &'static str,
+    pub air_assist_on_gcode: Cow<'static, str>,
+    pub air_assist_off_gcode: Cow<'static, str>,
     pub air_assist_on_delay_ms: u32,
-    pub job_header_gcode: &'static str,
-    pub job_footer_gcode: &'static str,
+    pub job_header_gcode: Cow<'static, str>,
+    pub job_footer_gcode: Cow<'static, str>,
     pub transfer_mode: TransferMode,
     pub preferred_default_origin: Option<WorkspaceOrigin>,
+}
+
+/// Zero-copy static builder for built-in presets compiled into the binary.
+struct StaticProfilePreset {
+    id: &'static str,
+    version: u32,
+    name: &'static str,
+    description: &'static str,
+    guidance_key: Option<&'static str>,
+    advisory_text: Option<&'static str>,
+    firmware_type: &'static str,
+    default_baud_rate: u32,
+    bed_width_mm: f64,
+    bed_height_mm: f64,
+    max_speed_mm_min: f64,
+    max_power_percent: f64,
+    s_value_max: u32,
+    homing_enabled: bool,
+    origin: WorkspaceOrigin,
+    use_constant_power: bool,
+    emit_s_every_g1: bool,
+    use_g0_for_overscan: bool,
+    air_assist_on_gcode: &'static str,
+    air_assist_off_gcode: &'static str,
+    air_assist_on_delay_ms: u32,
+    job_header_gcode: &'static str,
+    job_footer_gcode: &'static str,
+    transfer_mode: TransferMode,
+    preferred_default_origin: Option<WorkspaceOrigin>,
+}
+
+impl From<StaticProfilePreset> for MachineProfilePreset {
+    fn from(preset: StaticProfilePreset) -> Self {
+        Self {
+            id: Cow::Borrowed(preset.id),
+            version: preset.version,
+            name: Cow::Borrowed(preset.name),
+            description: Cow::Borrowed(preset.description),
+            guidance_key: preset.guidance_key.map(Cow::Borrowed),
+            advisory_text: preset.advisory_text.map(Cow::Borrowed),
+            firmware_type: Cow::Borrowed(preset.firmware_type),
+            default_baud_rate: preset.default_baud_rate,
+            bed_width_mm: preset.bed_width_mm,
+            bed_height_mm: preset.bed_height_mm,
+            max_speed_mm_min: preset.max_speed_mm_min,
+            max_power_percent: preset.max_power_percent,
+            s_value_max: preset.s_value_max,
+            homing_enabled: preset.homing_enabled,
+            origin: preset.origin,
+            use_constant_power: preset.use_constant_power,
+            emit_s_every_g1: preset.emit_s_every_g1,
+            use_g0_for_overscan: preset.use_g0_for_overscan,
+            air_assist_on_gcode: Cow::Borrowed(preset.air_assist_on_gcode),
+            air_assist_off_gcode: Cow::Borrowed(preset.air_assist_off_gcode),
+            air_assist_on_delay_ms: preset.air_assist_on_delay_ms,
+            job_header_gcode: Cow::Borrowed(preset.job_header_gcode),
+            job_footer_gcode: Cow::Borrowed(preset.job_footer_gcode),
+            transfer_mode: preset.transfer_mode,
+            preferred_default_origin: preset.preferred_default_origin,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -402,8 +465,8 @@ fn documented_grbl_usb_preset(
     bed_width_mm: f64,
     bed_height_mm: f64,
     advisory: &'static str,
-) -> MachineProfilePreset {
-    MachineProfilePreset {
+) -> StaticProfilePreset {
+    StaticProfilePreset {
         id,
         version: 1,
         name,
@@ -438,8 +501,8 @@ const LONGER_NANO_ENGRAVING_MODE_GCODE: &str = "$nano/work/mode=1";
 
 // The Nano 6W and Nano Pro 12W share one manufacturer device configuration.
 // Scope and sources: docs/machines/longer-nano.md.
-fn longer_nano_preset(id: &'static str, name: &'static str) -> MachineProfilePreset {
-    MachineProfilePreset {
+fn longer_nano_preset(id: &'static str, name: &'static str) -> StaticProfilePreset {
+    StaticProfilePreset {
         id,
         version: 1,
         name,
@@ -483,8 +546,8 @@ fn longer_nano_duo_preset(
     name: &'static str,
     advisory_text: &'static str,
     job_header_gcode: &'static str,
-) -> MachineProfilePreset {
-    MachineProfilePreset {
+) -> StaticProfilePreset {
+    StaticProfilePreset {
         id,
         name,
         guidance_key: None,
@@ -513,8 +576,8 @@ struct SelectableSource {
 const FALCON_T1C_BLUE_HEADER: &str = "M500 D12";
 const FALCON_T1C_INFRARED_HEADER: &str = "M500 D11";
 
-fn creality_falcon_t1c_preset(source: SelectableSource) -> MachineProfilePreset {
-    MachineProfilePreset {
+fn creality_falcon_t1c_preset(source: SelectableSource) -> StaticProfilePreset {
+    StaticProfilePreset {
         id: source.id,
         version: 1,
         name: source.name,
@@ -549,8 +612,8 @@ fn creality_falcon_t1c_preset(source: SelectableSource) -> MachineProfilePreset 
 const WECREAT_LUMOS_BLUE_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-60\nM19S0\nM18S1";
 const WECREAT_LUMOS_INFRARED_HEADER: &str = "M15S1\nM16\nM57A130B120\nM107X-60Y-60\nM19S0\nM18S0";
 
-fn wecreat_lumos_preset(source: SelectableSource) -> MachineProfilePreset {
-    MachineProfilePreset {
+fn wecreat_lumos_preset(source: SelectableSource) -> StaticProfilePreset {
+    StaticProfilePreset {
         default_baud_rate: 1_000_000,
         bed_width_mm: 116.0,
         bed_height_mm: 116.0,
@@ -578,8 +641,8 @@ fn xtool_f1_preset(
     source: SelectableSource,
     field_mm: f64,
     max_speed_mm_min: f64,
-) -> MachineProfilePreset {
-    MachineProfilePreset {
+) -> StaticProfilePreset {
+    StaticProfilePreset {
         bed_width_mm: field_mm,
         bed_height_mm: field_mm,
         max_speed_mm_min,
@@ -597,7 +660,7 @@ macro_rules! usb_flatbed {
         usb_flatbed!($id, $name, $x, $y, $speed, baud = 115200, scale = 1000)
     };
     ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, baud = $baud:literal, scale = $scale:literal) => {
-        MachineProfilePreset {
+        StaticProfilePreset {
             guidance_key: Some("usb_flatbed"),
             default_baud_rate: $baud,
             s_value_max: $scale,
@@ -609,20 +672,20 @@ macro_rules! usb_flatbed {
         }
     };
     ($id:literal, $name:literal, neje_master_2, baud = $baud:literal) => {
-        MachineProfilePreset {
+        StaticProfilePreset {
             guidance_key: Some("neje_master_2_usb"),
             advisory_text: Some(concat!("170 x 170 mm, front-left origin, S1000. USB ", $baud, " baud. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. The acceleration sensor is inactive in GRBL mode.")),
             ..usb_flatbed!($id, $name, 170, 170, 6000, baud = $baud, scale = 1000)
         }
     };
     ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, synchronous) => {
-        MachineProfilePreset {
+        StaticProfilePreset {
             transfer_mode: TransferMode::Synchronous,
             ..usb_flatbed!($id, $name, $x, $y, $speed)
         }
     };
     ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, rear_left) => {
-        MachineProfilePreset {
+        StaticProfilePreset {
             origin: WorkspaceOrigin::TopLeft,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
             guidance_key: Some("usb_flatbed_rear"),
@@ -631,7 +694,7 @@ macro_rules! usb_flatbed {
         }
     };
     ($id:literal, $name:literal, $x:literal, $y:literal, $speed:literal, M7) => {
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M7",
             air_assist_off_gcode: "M9",
             guidance_key: Some("usb_flatbed_m7"),
@@ -643,8 +706,8 @@ macro_rules! usb_flatbed {
 
 // The Nano uses EGV packets and panel power. The required serial and
 // G-code defaults are inactive for this driver.
-fn k40_nano_preset(id: &'static str, name: &'static str) -> MachineProfilePreset {
-    MachineProfilePreset {
+fn k40_nano_preset(id: &'static str, name: &'static str) -> StaticProfilePreset {
+    StaticProfilePreset {
         id,
         version: 1,
         name,
@@ -681,9 +744,9 @@ fn k40_smoothie_preset(
     id: &'static str,
     name: &'static str,
     origin: WorkspaceOrigin,
-) -> MachineProfilePreset {
+) -> StaticProfilePreset {
     let rear = origin == WorkspaceOrigin::TopLeft;
-    MachineProfilePreset {
+    StaticProfilePreset {
         id,
         version: 1,
         name,
@@ -726,8 +789,8 @@ fn laserpecker_slide_preset(
     id: &'static str,
     name: &'static str,
     header: &'static str,
-) -> MachineProfilePreset {
-    MachineProfilePreset {
+) -> StaticProfilePreset {
+    StaticProfilePreset {
         id,
         version: 1,
         name,
@@ -758,7 +821,7 @@ fn laserpecker_slide_preset(
     }
 }
 
-pub fn profile_presets() -> Vec<MachineProfilePreset> {
+fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
     vec![
         // Exact models and control sources: docs/machines/acmer-usb-presets.md.
         documented_grbl_usb_preset(
@@ -1226,7 +1289,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
         usb_flatbed!("neje_5_plus", "NEJE 5 Plus", 260, 400, 6000),
         usb_flatbed!("neje_5_pro", "NEJE 5 Pro", 360, 360, 6000),
         // Exact models, USB settings and sources: docs/machines/ortur-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
                 "ortur_lm1",
@@ -1236,7 +1299,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "150 x 160 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
                 "ortur_lm2",
@@ -1246,7 +1309,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "400 x 430 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 5000.0,
             ..documented_grbl_usb_preset(
                 "ortur_lm2_s2",
@@ -1256,7 +1319,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "390 x 410 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 5000.0,
             ..documented_grbl_usb_preset(
                 "ortur_lm2_s2_10w",
@@ -1266,7 +1329,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "390 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 5000.0,
             ..documented_grbl_usb_preset(
                 "ortur_lm2_s2_ir_1_3w",
@@ -1276,7 +1339,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "390 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 5000.0,
             ..documented_grbl_usb_preset(
                 "ortur_lm2_s2_etk1",
@@ -1286,7 +1349,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "390 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Use only with the factory extension kit installed. Check $130 and $131 against the extended travel before framing.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 5000.0,
             ..documented_grbl_usb_preset(
                 "ortur_lm2_s2_10w_etk1",
@@ -1408,7 +1471,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             275.0,
             "420 x 275 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
         ),
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
                 "ortur_r1_5w",
@@ -1418,7 +1481,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "100 x 100 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
                 "ortur_r1_ir_1_3w",
@@ -1506,7 +1569,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             400.0,
             "400 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
         ),
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
                 "aufero_laser_1",
@@ -1524,7 +1587,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             "390 x 390 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
         ),
         // Stock 20W frame: docs/machines/algolaser-alpha-mk2-20w.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 30000.0,
             homing_enabled: true,
             air_assist_on_gcode: "M8",
@@ -1792,7 +1855,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             M7
         ),
         // Reported laser conversion with limit switches: docs/machines/cnc-3018-pro.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 2000.0,
             homing_enabled: true,
             origin: WorkspaceOrigin::TopLeft,
@@ -1864,7 +1927,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
         ),
         // Stock K40 XY setup only; retrofit wiring must be checked separately.
         // Sources and exclusions: docs/machines/monport-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             origin: WorkspaceOrigin::TopLeft,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
@@ -1876,7 +1939,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "GRBL USB only: 115200 baud, X 300 x Y 200 mm, rear-left origin, S1000/M4. Verify $30, $32=1 and both axis directions. Home only after checking switches and $22=1. Keep water cooling running; frame with the laser off and use low-power tests. Manual air and focus. Nano, Ruida and modified wiring need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             origin: WorkspaceOrigin::TopLeft,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
@@ -1889,7 +1952,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             )
         },
         // Exact modules, axis ordering and control sources: docs/machines/artilume-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_2_5w",
@@ -1899,7 +1962,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_3w",
@@ -1909,7 +1972,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_6w",
@@ -1919,7 +1982,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_7w",
@@ -1929,7 +1992,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_10w",
@@ -1939,7 +2002,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_12w",
@@ -1949,7 +2012,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_ir_1w",
@@ -1959,7 +2022,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_p_3w",
@@ -1969,7 +2032,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_p_7w",
@@ -1979,7 +2042,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_p_12w",
@@ -1989,7 +2052,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 150 x Y 200 mm, front-left origin, S1000. Verify $30 and $32=1. Secure the unfolded machine and remove limit-switch shipping tape. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_t1_p_ir_1w",
@@ -2027,7 +2090,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             150.0,
             "USB: 115200 baud. X 200 x Y 150 mm, front-left origin, S1000. Verify $30 and $32=1. Homing and automatic air assist are off. Wi-Fi and accessories need separate setup.",
         ),
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_a4_7w",
@@ -2037,7 +2100,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 400 x Y 400 mm, front-left origin, S1000. Verify $30 and $32=1. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_a4_12w",
@@ -2047,7 +2110,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 115200 baud. X 400 x Y 400 mm, front-left origin, S1000. Verify $30 and $32=1. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             homing_enabled: true,
             ..documented_grbl_usb_preset(
                 "artilume_a4_22w",
@@ -2058,7 +2121,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             )
         },
         // Exact AtomStack revisions and control sources: docs/machines/atomstack-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             default_baud_rate: 460_800,
             ..documented_grbl_usb_preset(
                 "atomstack_swift_7w",
@@ -2068,7 +2131,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 460800 baud. 300 x 300 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             default_baud_rate: 460_800,
             ..documented_grbl_usb_preset(
                 "atomstack_swift_12w",
@@ -2078,7 +2141,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 460800 baud. 300 x 300 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2089,7 +2152,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2100,7 +2163,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2111,7 +2174,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2122,7 +2185,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2133,7 +2196,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2144,7 +2207,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2155,7 +2218,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2166,7 +2229,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2177,7 +2240,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             max_speed_mm_min: 3000.0,
             ..documented_grbl_usb_preset(
@@ -2223,7 +2286,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             305.0,
             "365 x 305 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
         ),
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "atomstack_a20_pro",
@@ -2233,7 +2296,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "400 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "atomstack_a30_pro",
@@ -2243,7 +2306,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "400 x 400 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M7",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2254,7 +2317,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "400 x 400 mm, front-left origin, S1000, M7/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M7",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2265,7 +2328,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "800 x 400 mm, front-left origin, S1000, M7/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M7",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2276,7 +2339,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "400 x 400 mm, front-left origin, S1000, M7/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M7",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2287,7 +2350,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "800 x 400 mm, front-left origin, S1000, M7/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M7",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2298,7 +2361,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "400 x 400 mm, front-left origin, S1000, M7/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M7",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2309,7 +2372,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "800 x 400 mm, front-left origin, S1000, M7/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M8",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2320,7 +2383,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "500 x 400 mm, front-left origin, S1000, M8/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M8",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2338,7 +2401,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             800.0,
             "850 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup.",
         ),
-        MachineProfilePreset {
+        StaticProfilePreset {
             default_baud_rate: 460_800,
             ..documented_grbl_usb_preset(
                 "atomstack_p1_5w",
@@ -2348,7 +2411,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 460800 baud. 110 x 110 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             default_baud_rate: 460_800,
             ..documented_grbl_usb_preset(
                 "atomstack_kraft_lite_40w",
@@ -2359,7 +2422,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             )
         },
         // Two sources in one beam, chosen with a button on the machine.
-        MachineProfilePreset {
+        StaticProfilePreset {
             default_baud_rate: 460_800,
             ..documented_grbl_usb_preset(
                 "atomstack_kraft_dual_20w_ir",
@@ -2369,7 +2432,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 460800 baud. 500 x 320 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Choose blue, infrared or both with the Laser mode button on the machine before each job. Beam Bench does not switch it. The infrared beam is invisible. Wear eye protection rated for both lasers.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             default_baud_rate: 460_800,
             ..documented_grbl_usb_preset(
                 "atomstack_hurricane_55w",
@@ -2379,7 +2442,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 460800 baud. 500 x 300 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             default_baud_rate: 460_800,
             ..documented_grbl_usb_preset(
                 "atomstack_glacier_90w",
@@ -2389,7 +2452,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "USB: 460800 baud. 800 x 800 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Focus using the machine controls before framing. Camera, rotary and conveyor workflows need separate setup. Select the power mode in the software that came with the laser and close it before connecting Beam Bench.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             default_baud_rate: 460_800,
             ..documented_grbl_usb_preset(
                 "atomstack_glacier_120w",
@@ -2492,7 +2555,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             268.0,
             "358 x 268 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup.",
         ),
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             use_constant_power: true,
             ..documented_grbl_usb_preset(
@@ -2503,7 +2566,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "385 x 385 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M8",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2514,7 +2577,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "380 x 385 mm, front-left origin, S1000, M8/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M8",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2525,7 +2588,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "590 x 595 mm, front-left origin, S1000, M8/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M8",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2536,7 +2599,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "590 x 595 mm, front-left origin, S1000, M8/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             air_assist_on_gcode: "M8",
             air_assist_off_gcode: "M9",
             ..documented_grbl_usb_preset(
@@ -2547,7 +2610,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "590 x 595 mm, front-left origin, S1000, M8/M9 air assist. Verify $30, $32=1, limit switches and pump. Automatic homing is off by default. Modified machines need separate setup.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             use_constant_power: true,
             ..documented_grbl_usb_preset(
@@ -2558,7 +2621,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "390 x 320 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             use_constant_power: true,
             ..documented_grbl_usb_preset(
@@ -2569,7 +2632,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "390 x 320 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             use_constant_power: true,
             ..documented_grbl_usb_preset(
@@ -2580,7 +2643,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "380 x 380 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_tts_25",
@@ -2590,7 +2653,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "300 x 300 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_tts_55",
@@ -2600,7 +2663,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "300 x 300 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_tts_10",
@@ -2610,7 +2673,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "300 x 300 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_tts_55_pro",
@@ -2620,7 +2683,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "300 x 300 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3). Use Current Position or User Origin on a machine without homing switches.",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_tts_10_pro",
@@ -2630,7 +2693,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "300 x 300 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_tts_20_pro",
@@ -2640,7 +2703,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "418 x 418 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             max_speed_mm_min: 3000.0,
             use_constant_power: true,
             ..documented_grbl_usb_preset(
@@ -2651,7 +2714,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "80 x 80 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_ts2_10w",
@@ -2661,7 +2724,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "450 x 450 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_ts2_20w",
@@ -2671,7 +2734,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "410 x 410 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_ts2_40w",
@@ -2681,7 +2744,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "450 x 410 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_ts2_20w_max",
@@ -2691,7 +2754,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "450 x 900 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_ts2_40w_max",
@@ -2701,7 +2764,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
                 "450 x 900 mm, front-left origin, S1000. Verify $30 and laser mode $32=1. Homing and automatic air assist are off. Other firmware and extensions need separate setup. Constant Power (M3).",
             )
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             use_constant_power: true,
             ..documented_grbl_usb_preset(
                 "twotrees_ts3_10w",
@@ -2712,7 +2775,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             )
         },
         // Sources and stock hardware scope: docs/machines/creality-falcon-a1-10w.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "creality_falcon_a1_10w",
             version: 1,
             name: "Creality Falcon A1 10W",
@@ -2740,7 +2803,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: None,
         },
         // Sources and stock hardware scope: docs/machines/creality-falcon2-pro-22w.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "creality_falcon2_pro_22w",
             version: 1,
             name: "Creality Falcon2 Pro 22W",
@@ -2768,7 +2831,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: None,
         },
         // Sources and stock hardware scope: docs/machines/creality-falcon2-pro-40w.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: FALCON2_PRO_40W_PRESET,
             version: 1,
             name: "Creality Falcon2 Pro 40W",
@@ -2796,7 +2859,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: None,
         },
         // Sources and stock hardware scope: docs/machines/creality-falcon2-pro-60w.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "creality_falcon2_pro_60w",
             version: 1,
             name: "Creality Falcon2 Pro 60W",
@@ -2824,7 +2887,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: None,
         },
         // GRBL 1.1 USB scope and sources: docs/machines/longer-ray5-10w.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "longer_ray5_10w",
             version: 1,
             name: "Longer RAY5 10W",
@@ -2854,7 +2917,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
         // GRBL 1.1 USB scope and sources: docs/machines/longer-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "longer_ray5_5w",
             version: 1,
             name: "Longer RAY5 5W",
@@ -2884,7 +2947,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
         // GRBL 1.1 USB scope and sources: docs/machines/longer-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "longer_ray5_20w",
             version: 1,
             name: "Longer RAY5 20W",
@@ -2914,7 +2977,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
         // GRBL 1.1 USB scope and sources: docs/machines/longer-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "longer_ray5_40w",
             version: 1,
             name: "Longer RAY5 40W",
@@ -2944,7 +3007,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
         // GRBL 1.1 USB scope and sources: docs/machines/longer-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "longer_b1_20w",
             version: 1,
             name: "Longer Laser B1 20W",
@@ -2974,7 +3037,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
         // GRBL 1.1 USB scope and sources: docs/machines/longer-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "longer_b1_30w",
             version: 1,
             name: "Longer Laser B1 30W",
@@ -3004,7 +3067,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
         // GRBL 1.1 USB scope and sources: docs/machines/longer-usb-presets.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "longer_b1_40w",
             version: 1,
             name: "Longer Laser B1 40W",
@@ -3115,7 +3178,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
         ),
         // Stock TT-5.5S is an 8-bit USB machine, not the Wi-Fi TTS-55.
         // Sources and scope: docs/machines/twotrees-tt-5-5s.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "twotrees_tt_5_5s",
             version: 1,
             name: "Two Trees TT-5.5S",
@@ -3143,7 +3206,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             preferred_default_origin: None,
         },
         // Sources and stock hardware scope: docs/machines/sculpfun-s30-pro-10w.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "sculpfun_s30_pro_10w",
             version: 1,
             name: "Sculpfun S30 Pro 10W",
@@ -3172,7 +3235,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "sculpfun_s30_pro_max_20w",
             version: 1,
             name: "Sculpfun S30 Pro Max 20W",
@@ -3203,7 +3266,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
         },
         // Sources, conflicting travel specifications, and test scope:
         // docs/machines/sculpfun-s9.md. Keep upgrades separate from stock defaults.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "sculpfun_s9",
             version: 1,
             name: "Sculpfun S9 (5.5W)",
@@ -3256,7 +3319,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             6000
         ),
         // Manufacturer manual and owner configuration: docs/machines/blazex-m3.md.
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "blazex_m3_10w",
             version: 1,
             name: "BlazeX M3 (10W)",
@@ -3285,7 +3348,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_d1_5w_10w_wifi",
             version: 1,
             name: "xTool D1 5W / 10W (Wi-Fi)",
@@ -3314,7 +3377,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_d1_pro_5w_10w_wifi",
             version: 1,
             name: "xTool D1 Pro 5W / 10W (Wi-Fi)",
@@ -3343,7 +3406,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_d1_pro_20w_wifi",
             version: 1,
             name: "xTool D1 Pro 20W (Wi-Fi)",
@@ -3372,7 +3435,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_d1_pro_40w_wifi",
             version: 1,
             name: "xTool D1 Pro 40W (Wi-Fi)",
@@ -3401,7 +3464,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_d1_5w_10w_usb",
             version: 1,
             name: "xTool D1 5W / 10W (USB)",
@@ -3430,7 +3493,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_d1_pro_5w_10w_usb",
             version: 1,
             name: "xTool D1 Pro 5W / 10W (USB)",
@@ -3459,7 +3522,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_d1_pro_20w_usb",
             version: 1,
             name: "xTool D1 Pro 20W (USB)",
@@ -3488,7 +3551,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_d1_pro_40w_usb",
             version: 1,
             name: "xTool D1 Pro 40W (USB)",
@@ -3517,7 +3580,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_m1_original",
             version: 1,
             name: "xTool M1 (Original)",
@@ -3546,7 +3609,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_v2_f1",
             version: 1,
             name: "xTool F1 (V2)",
@@ -3575,7 +3638,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_v2_f1_ultra",
             version: 1,
             name: "xTool F1 Ultra (V2)",
@@ -3604,7 +3667,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_v2_f2_ultra",
             version: 1,
             name: "xTool F2 Ultra (MOPA + Diode)",
@@ -3633,7 +3696,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_v2_f2_ultra_uv",
             version: 1,
             name: "xTool F2 Ultra UV",
@@ -3662,7 +3725,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_v2_p2",
             version: 1,
             name: "xTool P2",
@@ -3691,7 +3754,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_v2_p2s",
             version: 1,
             name: "xTool P2S",
@@ -3720,7 +3783,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_v2_p3",
             version: 1,
             name: "xTool P3",
@@ -3749,7 +3812,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "xtool_v2_x1",
             version: 1,
             name: "xTool X1",
@@ -3778,7 +3841,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "laserpecker_lx1",
             version: 1,
             name: "LaserPecker LX1",
@@ -3805,7 +3868,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "laserpecker_lx1_max",
             version: 1,
             name: "LaserPecker LX1 Max",
@@ -3832,7 +3895,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "laserpecker_lx2",
             version: 1,
             name: "LaserPecker LX2",
@@ -3885,7 +3948,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             "LaserPecker LP5 - 1064 nm (Slide Extension)",
             "M3031\nM3011",
         ),
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "laserpecker_lp2_plus",
             version: 1,
             name: "LaserPecker LP2 Plus",
@@ -3912,7 +3975,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "laserpecker_lp4_450nm",
             version: 1,
             name: "LaserPecker LP4 / LP4 Safeguard - 450 nm",
@@ -3939,7 +4002,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "laserpecker_lp4_1064nm",
             version: 1,
             name: "LaserPecker LP4 / LP4 Safeguard - 1064 nm",
@@ -3966,7 +4029,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "laserpecker_lp5_450nm",
             version: 1,
             name: "LaserPecker LP5 - 450 nm",
@@ -3993,7 +4056,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "laserpecker_lp5_1064nm",
             version: 1,
             name: "LaserPecker LP5 - 1064 nm",
@@ -4020,7 +4083,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "acmer_s2",
             version: 1,
             name: "ACMER S2 (4W / 7W / 12W / 20W)",
@@ -4049,7 +4112,7 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::BottomLeft),
         },
-        MachineProfilePreset {
+        StaticProfilePreset {
             id: "generic_grbl_diode",
             version: 1,
             name: "Generic GRBL Diode",
@@ -4079,11 +4142,124 @@ pub fn profile_presets() -> Vec<MachineProfilePreset> {
     ]
 }
 
-fn find_preset(preset_id: &str) -> ServiceResult<MachineProfilePreset> {
-    profile_presets()
+fn parse_declarative_origin(origin: &str) -> Option<WorkspaceOrigin> {
+    match origin {
+        "bottom_left" | "front_left" => Some(WorkspaceOrigin::BottomLeft),
+        "top_left" | "rear_left" => Some(WorkspaceOrigin::TopLeft),
+        _ => None,
+    }
+}
+
+fn parse_declarative_transfer_mode(mode: Option<&str>) -> Option<TransferMode> {
+    match mode {
+        None | Some("buffered") => Some(TransferMode::Buffered),
+        Some("synchronous") => Some(TransferMode::Synchronous),
+        Some(_) => None,
+    }
+}
+
+fn declarative_profile_to_preset(
+    profile: DeclarativeMachineProfile,
+) -> Option<MachineProfilePreset> {
+    beambench_common::laser_catalog::check_declarative_profile(&profile).ok()?;
+    let origin = parse_declarative_origin(&profile.origin)?;
+    let preferred_default_origin = match profile.preferred_default_origin.as_deref() {
+        Some(raw) => Some(parse_declarative_origin(raw)?),
+        None => None,
+    };
+    let transfer_mode = parse_declarative_transfer_mode(profile.transfer_mode.as_deref())?;
+    let description = profile.description.get("en")?.trim().to_string();
+    let advisory_text = profile
+        .advisory
+        .get("en")
+        .map(|text| text.trim())
+        .filter(|text| !text.is_empty())
+        .map(|text| Cow::Owned(text.to_string()));
+    // Network and USB-native controllers may specify 0 baud or S-value scale in
+    // declarative profiles; normalize to positive nominal defaults for validation.
+    let default_baud_rate = if profile.default_baud_rate == 0 {
+        115_200
+    } else {
+        profile.default_baud_rate
+    };
+    let s_value_max = if profile.s_value_max == 0 {
+        1000
+    } else {
+        profile.s_value_max
+    };
+    Some(MachineProfilePreset {
+        id: Cow::Owned(profile.id),
+        version: profile.version,
+        name: Cow::Owned(profile.name),
+        description: Cow::Owned(description),
+        guidance_key: None,
+        advisory_text,
+        firmware_type: Cow::Owned(profile.controller_family),
+        default_baud_rate,
+        bed_width_mm: profile.bed_width_mm,
+        bed_height_mm: profile.bed_height_mm,
+        max_speed_mm_min: profile.max_speed_mm_min,
+        max_power_percent: profile.max_power_percent,
+        s_value_max,
+        homing_enabled: profile.homing_enabled,
+        origin,
+        use_constant_power: profile.use_constant_power,
+        emit_s_every_g1: profile.emit_s_every_g1,
+        use_g0_for_overscan: profile.use_g0_for_overscan,
+        air_assist_on_gcode: Cow::Owned(profile.gcode.air_assist_on),
+        air_assist_off_gcode: Cow::Owned(profile.gcode.air_assist_off),
+        air_assist_on_delay_ms: profile.gcode.air_assist_on_delay_ms,
+        job_header_gcode: Cow::Owned(profile.gcode.job_header),
+        job_footer_gcode: Cow::Owned(profile.gcode.job_footer),
+        transfer_mode,
+        preferred_default_origin,
+    })
+}
+
+fn merge_profile_presets(
+    builtins: Vec<StaticProfilePreset>,
+    declarative: Vec<DeclarativeMachineProfile>,
+) -> Vec<MachineProfilePreset> {
+    let mut seen_ids = HashSet::with_capacity(builtins.len() + declarative.len());
+    let mut merged: Vec<MachineProfilePreset> = builtins
         .into_iter()
-        .find(|preset| preset.id == preset_id)
+        .map(MachineProfilePreset::from)
+        .collect();
+    for preset in &merged {
+        seen_ids.insert(preset.id.as_ref().to_string());
+    }
+    for profile in declarative {
+        if seen_ids.contains(&profile.id) {
+            continue;
+        }
+        if let Some(preset) = declarative_profile_to_preset(profile) {
+            seen_ids.insert(preset.id.as_ref().to_string());
+            merged.push(preset);
+        }
+    }
+    merged
+}
+
+pub fn profile_presets() -> Vec<MachineProfilePreset> {
+    merge_profile_presets(
+        builtin_profile_presets(),
+        super::laser_catalog::catalog_declarative_profiles(),
+    )
+}
+
+fn find_preset_in(
+    presets: Vec<MachineProfilePreset>,
+    preset_id: &str,
+) -> ServiceResult<MachineProfilePreset> {
+    presets
+        .into_iter()
+        .find(|preset| preset.id.as_ref() == preset_id)
         .ok_or_else(|| ServiceError::not_found("Preset not found"))
+}
+
+#[cfg(test)]
+fn find_preset(preset_id: &str) -> ServiceResult<MachineProfilePreset> {
+    find_preset_in(profile_presets(), preset_id)
 }
 
 fn push_diff<T: Serialize + PartialEq>(
@@ -4103,7 +4279,7 @@ fn push_diff<T: Serialize + PartialEq>(
 
 fn resets_accessories(preset: &MachineProfilePreset) -> bool {
     matches!(
-        preset.firmware_type,
+        preset.firmware_type.as_ref(),
         "xtool_d1" | "xtool_v2" | "lihuiyu" | "smoothieware" | "laser_pecker"
     )
 }
@@ -4329,17 +4505,27 @@ pub fn profile_preset_diff(
     profile_id: MachineProfileId,
     preset_id: &str,
 ) -> ServiceResult<Vec<ProfileFieldDiff>> {
-    let profile = get_profile(ctx, ProfileLookup::Id(profile_id))?;
-    let preset = preset_for_profile(ctx, profile_id, preset_id)?;
-    Ok(diff_for_profile(&profile, &preset))
+    profile_preset_diff_with(ctx, profile_id, preset_id, profile_presets())
 }
 
-fn preset_for_profile(
+fn profile_preset_diff_with(
     ctx: &ServiceContext,
     profile_id: MachineProfileId,
     preset_id: &str,
+    presets: Vec<MachineProfilePreset>,
+) -> ServiceResult<Vec<ProfileFieldDiff>> {
+    let profile = get_profile(ctx, ProfileLookup::Id(profile_id))?;
+    let preset = preset_for_profile_with(ctx, profile_id, preset_id, presets)?;
+    Ok(diff_for_profile(&profile, &preset))
+}
+
+fn preset_for_profile_with(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    preset_id: &str,
+    presets: Vec<MachineProfilePreset>,
 ) -> ServiceResult<MachineProfilePreset> {
-    let mut preset = find_preset(preset_id)?;
+    let mut preset = find_preset_in(presets, preset_id)?;
     let is_active = ctx
         .settings
         .lock()
@@ -4369,7 +4555,16 @@ pub fn apply_profile_preset(
     profile_id: MachineProfileId,
     preset_id: &str,
 ) -> ServiceResult<ApplyPresetResult> {
-    let preset = preset_for_profile(ctx, profile_id, preset_id)?;
+    apply_profile_preset_with(ctx, profile_id, preset_id, profile_presets())
+}
+
+fn apply_profile_preset_with(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    preset_id: &str,
+    presets: Vec<MachineProfilePreset>,
+) -> ServiceResult<ApplyPresetResult> {
+    let preset = preset_for_profile_with(ctx, profile_id, preset_id, presets)?;
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
     let profile = settings
@@ -7234,10 +7429,11 @@ mod tests {
             } else {
                 "usb_flatbed"
             };
-            assert_eq!(preset.guidance_key, Some(key), "{id}");
+            assert_eq!(preset.guidance_key.as_deref(), Some(key), "{id}");
             assert!(
                 preset
                     .advisory_text
+                    .as_deref()
                     .unwrap()
                     .starts_with(&format!("{width} x {height} mm,")),
                 "{id}"
@@ -7341,6 +7537,7 @@ mod tests {
                             assert!(
                                 preset
                                     .advisory_text
+                                    .as_deref()
                                     .unwrap()
                                     .contains("acceleration sensor")
                             );
@@ -7350,10 +7547,11 @@ mod tests {
                         } else {
                             "usb_flatbed"
                         };
-                        assert_eq!(preset.guidance_key, Some(key), "{id}");
+                        assert_eq!(preset.guidance_key.as_deref(), Some(key), "{id}");
                         assert!(
                             preset
                                 .advisory_text
+                                .as_deref()
                                 .unwrap()
                                 .contains(&format!("S{scale}.")),
                             "{id}"
@@ -7719,7 +7917,11 @@ mod tests {
     fn catalog_presets_have_unique_ids_and_valid_machine_settings() {
         let mut ids = std::collections::HashSet::new();
         for preset in profile_presets() {
-            assert!(ids.insert(preset.id), "duplicate preset: {}", preset.id);
+            assert!(
+                ids.insert(preset.id.clone()),
+                "duplicate preset: {}",
+                preset.id
+            );
             assert!(!preset.id.is_empty());
             assert!(!preset.name.trim().is_empty(), "{}", preset.id);
             assert!(preset.version > 0, "{}", preset.id);
@@ -7750,17 +7952,17 @@ mod tests {
             .unwrap();
         assert_eq!(preset.name, "BlazeX M3 (10W)");
         assert!(
-            !profile_preset_diff(&ctx, created.id, preset.id)
+            !profile_preset_diff(&ctx, created.id, &preset.id)
                 .unwrap()
                 .is_empty()
         );
-        let applied = apply_profile_preset(&ctx, created.id, preset.id).unwrap();
+        let applied = apply_profile_preset(&ctx, created.id, &preset.id).unwrap();
         assert!(applied.applied);
         let mut profile = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
-        assert_eq!(profile.preset_id.as_deref(), Some(preset.id));
+        assert_eq!(profile.preset_id.as_deref(), Some(preset.id.as_ref()));
         assert_eq!(profile.preset_version, Some(preset.version));
         assert!(
-            profile_preset_diff(&ctx, created.id, preset.id)
+            profile_preset_diff(&ctx, created.id, &preset.id)
                 .unwrap()
                 .is_empty()
         );
@@ -8428,7 +8630,7 @@ mod tests {
             assert_eq!(preset.job_footer_gcode, "", "{id}");
             assert_eq!(preset.air_assist_on_gcode, "", "{id}");
             assert_eq!(preset.transfer_mode, TransferMode::Buffered, "{id}");
-            let advisory = preset.advisory_text.unwrap();
+            let advisory = preset.advisory_text.as_deref().unwrap();
             for fact in [
                 "100 x 100 mm",
                 "S1000",
@@ -8460,7 +8662,7 @@ mod tests {
         );
 
         for preset in [blue, infrared] {
-            let id = preset.id;
+            let id = preset.id.as_ref();
             assert!(preset.description.starts_with("Experimental"), "{id}");
             assert_eq!(preset.firmware_type, "grbl", "{id}");
             assert_eq!(preset.default_baud_rate, 921_600, "{id}");
@@ -8479,7 +8681,7 @@ mod tests {
             assert_eq!(preset.job_footer_gcode, "", "{id}");
             assert_eq!(preset.air_assist_on_gcode, "", "{id}");
             assert_eq!(preset.transfer_mode, TransferMode::Buffered, "{id}");
-            let advisory = preset.advisory_text.unwrap();
+            let advisory = preset.advisory_text.as_deref().unwrap();
             for fact in [
                 "160 x 140 mm",
                 "S1000",
@@ -8492,8 +8694,8 @@ mod tests {
             }
         }
 
-        let blue_advisory = blue.advisory_text.unwrap();
-        let infrared_advisory = infrared.advisory_text.unwrap();
+        let blue_advisory = blue.advisory_text.as_deref().unwrap();
+        let infrared_advisory = infrared.advisory_text.as_deref().unwrap();
         assert!(blue_advisory.contains("$nano/laser/type=blue"));
         assert!(!blue_advisory.contains("type=red"));
         assert!(infrared_advisory.contains("$nano/laser/type=red"));
@@ -8602,7 +8804,7 @@ mod tests {
             assert_eq!(preset.air_assist_on_gcode, "", "{id}");
             assert_eq!(preset.job_footer_gcode, "", "{id}");
 
-            let advisory = preset.advisory_text.unwrap();
+            let advisory = preset.advisory_text.as_deref().unwrap();
             let selection = header.last().unwrap();
             assert!(advisory.contains(selection), "{id}");
             assert!(!advisory.contains(other), "{id}");
@@ -8783,7 +8985,7 @@ mod tests {
             );
             assert_eq!(preset.air_assist_on_gcode, "", "{id}");
 
-            let advisory = preset.advisory_text.unwrap();
+            let advisory = preset.advisory_text.as_deref().unwrap();
             for fact in [
                 "201.234.3.1, port 8780",
                 "Machines with newer firmware refuse this connection.",
@@ -8859,7 +9061,7 @@ mod tests {
             assert_eq!(preset.default_baud_rate, baud, "{id}");
             // Nothing is sent to pick a source.
             assert_eq!(preset.job_header_gcode, "", "{id}");
-            let advisory = preset.advisory_text.unwrap();
+            let advisory = preset.advisory_text.as_deref().unwrap();
             for fact in [
                 control,
                 "Beam Bench does not switch it.",
@@ -9466,6 +9668,184 @@ mod tests {
         assert_eq!(restored_b.selected_camera_name.as_deref(), Some("Camera B"));
         assert!(restored_b.camera_calibration.is_none());
         assert_eq!(restored_b.camera_alignment, Some(align_b));
+    }
+
+    fn sample_declarative(id: &str) -> DeclarativeMachineProfile {
+        beambench_common::laser_catalog::parse_declarative_profile(
+            serde_json::json!({
+                "id": id,
+                "version": 2,
+                "name": "Catalog Example Diode 20W",
+                "manufacturer": "Example Laser",
+                "model": "Diode 20W",
+                "description": { "en": "Documentation-based GRBL diode profile from catalog." },
+                "advisory": { "en": "410 x 400 mm, front-left origin, S1000." },
+                "controller_family": "grbl",
+                "default_baud_rate": 115_200,
+                "bed_width_mm": 410.0,
+                "bed_height_mm": 400.0,
+                "max_speed_mm_min": 12_000.0,
+                "max_power_percent": 100.0,
+                "s_value_max": 1000,
+                "homing_enabled": true,
+                "origin": "bottom_left",
+                "preferred_default_origin": "bottom_left",
+                "use_constant_power": false,
+                "emit_s_every_g1": false,
+                "use_g0_for_overscan": true,
+                "transfer_mode": "buffered",
+                "gcode": {
+                    "air_assist_on": "M8",
+                    "air_assist_off": "M9",
+                    "air_assist_on_delay_ms": 250,
+                    "job_header": "G21\nG90",
+                    "job_footer": "M5"
+                },
+                "source_capabilities": { "source_kind": "diode" },
+                "evidence": {
+                    "level": "documentation_based",
+                    "sources": ["https://example.invalid/diode-20w"]
+                }
+            })
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn declarative_profiles_merge_with_builtin_precedence_and_deduplication() {
+        let builtins = builtin_profile_presets();
+        let builtin_count = builtins.len();
+        let colliding = sample_declarative("acmer_s2");
+        let unique = sample_declarative("catalog_example_diode_20w");
+        let duplicate = sample_declarative("catalog_example_diode_20w");
+
+        let merged = merge_profile_presets(builtins, vec![colliding, unique, duplicate]);
+        assert_eq!(merged.len(), builtin_count + 1);
+
+        // Built-in preset keeps precedence on ID collision.
+        let acmer = merged.iter().find(|p| p.id == "acmer_s2").unwrap();
+        assert_eq!(acmer.name, "ACMER S2 (4W / 7W / 12W / 20W)");
+        assert_eq!(acmer.bed_width_mm, 300.0);
+
+        // Catalog-supplied declarative profile is appended and serializes with identical JSON shape.
+        let added = merged
+            .iter()
+            .find(|p| p.id == "catalog_example_diode_20w")
+            .unwrap();
+        assert_eq!(added.name, "Catalog Example Diode 20W");
+        assert_eq!(added.version, 2);
+        assert_eq!(added.bed_width_mm, 410.0);
+        assert_eq!(added.air_assist_on_gcode, "M8");
+        assert_eq!(added.air_assist_off_gcode, "M9");
+        assert_eq!(added.air_assist_on_delay_ms, 250);
+        assert_eq!(added.job_header_gcode, "G21\nG90");
+        assert_eq!(added.job_footer_gcode, "M5");
+        assert_eq!(
+            added.advisory_text.as_deref(),
+            Some("410 x 400 mm, front-left origin, S1000.")
+        );
+
+        let serialized = serde_json::to_value(added).unwrap();
+        assert_eq!(serialized["id"], "catalog_example_diode_20w");
+        assert_eq!(serialized["firmware_type"], "grbl");
+        assert!(serialized.get("guidance_key").is_none());
+    }
+
+    #[test]
+    fn declarative_profile_diff_and_apply_work_for_grbl_and_zero_baud_galvo() {
+        let _guard = PersistTestGuard::new();
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let created = save_profile(&ctx, sample_input()).unwrap();
+
+        let galvo = beambench_common::laser_catalog::parse_declarative_profile(
+            serde_json::json!({
+                "id": "catalog_example_galvo_60w",
+                "version": 1,
+                "name": "Catalog Galvo MOPA 60W",
+                "manufacturer": "Example Laser",
+                "model": "Galvo 60W",
+                "description": { "en": "Documentation-based BSL galvo profile." },
+                "controller_family": "bsl",
+                "default_baud_rate": 0,
+                "bed_width_mm": 150.0,
+                "bed_height_mm": 150.0,
+                "max_speed_mm_min": 600_000.0,
+                "max_power_percent": 100.0,
+                "s_value_max": 0,
+                "origin": "top_left",
+                "preferred_default_origin": "top_left",
+                "source_capabilities": {
+                    "source_kind": "mopa",
+                    "frequency_min_khz": 1.0,
+                    "frequency_max_khz": 4000.0
+                },
+                "evidence": {
+                    "level": "community_tested",
+                    "tested_operations": ["connect", "frame_laser_off"]
+                }
+            })
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+
+        let presets = merge_profile_presets(
+            builtin_profile_presets(),
+            vec![sample_declarative("catalog_example_diode_20w"), galvo],
+        );
+
+        let diff = profile_preset_diff_with(
+            &ctx,
+            created.id,
+            "catalog_example_diode_20w",
+            presets.clone(),
+        )
+        .unwrap();
+        assert!(
+            diff.iter()
+                .any(|d| d.field == "bed_width_mm" && d.new == 410.0)
+        );
+        assert!(
+            diff.iter()
+                .any(|d| d.field == "air_assist_on_gcode" && d.new == "M8")
+        );
+
+        let applied = apply_profile_preset_with(
+            &ctx,
+            created.id,
+            "catalog_example_diode_20w",
+            presets.clone(),
+        )
+        .unwrap();
+        assert!(applied.applied);
+        assert_eq!(
+            applied.profile.preset_id.as_deref(),
+            Some("catalog_example_diode_20w")
+        );
+        assert_eq!(applied.profile.preset_version, Some(2));
+        assert_eq!(applied.profile.bed_width_mm, 410.0);
+        assert_eq!(applied.profile.air_assist_on_gcode, "M8");
+        validate_profile(&applied.profile).unwrap();
+
+        let empty_diff = profile_preset_diff_with(
+            &ctx,
+            created.id,
+            "catalog_example_diode_20w",
+            presets.clone(),
+        )
+        .unwrap();
+        assert!(empty_diff.is_empty());
+
+        let applied_galvo =
+            apply_profile_preset_with(&ctx, created.id, "catalog_example_galvo_60w", presets)
+                .unwrap();
+        assert_eq!(applied_galvo.profile.firmware_type, "bsl");
+        assert_eq!(applied_galvo.profile.bed_width_mm, 150.0);
+        assert_eq!(applied_galvo.profile.origin, WorkspaceOrigin::TopLeft);
+        // Zero baud / S-value normalized so MachineProfile validation passes cleanly.
+        validate_profile(&applied_galvo.profile).unwrap();
     }
 }
 

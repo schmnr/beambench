@@ -10702,7 +10702,7 @@ pub fn test_air_assist(
         crate::ops::profiles::profile_presets()
             .into_iter()
             .find(|preset| preset.id == "sculpfun_s30_pro_max_20w")
-            .and_then(|preset| preset.advisory_text.map(str::to_string))
+            .and_then(|preset| preset.advisory_text.map(std::borrow::Cow::into_owned))
     } else {
         None
     };

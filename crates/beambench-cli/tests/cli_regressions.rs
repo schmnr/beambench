@@ -2388,3 +2388,123 @@ fn verify_rejects_a_changed_catalog() {
     ]);
     assert!(!output.status.success());
 }
+
+fn sample_declarative_profile_json(id: &str) -> serde_json::Value {
+    json!({
+        "id": id,
+        "version": 1,
+        "name": "Example Diode 20W",
+        "manufacturer": "Example Laser",
+        "model": "Diode 20W",
+        "description": { "en": "Documentation-based GRBL diode profile." },
+        "advisory": { "en": "400 x 400 mm, front-left origin, S1000." },
+        "controller_family": "grbl",
+        "default_baud_rate": 115200,
+        "bed_width_mm": 400.0,
+        "bed_height_mm": 400.0,
+        "max_speed_mm_min": 12000.0,
+        "max_power_percent": 100.0,
+        "s_value_max": 1000,
+        "homing_enabled": false,
+        "origin": "bottom_left",
+        "preferred_default_origin": "bottom_left",
+        "transfer_mode": "buffered",
+        "gcode": {
+            "air_assist_on": "M8",
+            "air_assist_off": "M9",
+            "air_assist_on_delay_ms": 200,
+            "job_header": "G21\nG90",
+            "job_footer": "M5"
+        },
+        "source_capabilities": {
+            "source_kind": "diode"
+        },
+        "evidence": {
+            "level": "documentation_based",
+            "sources": ["https://example.invalid/diode-20w"],
+            "firmware_scope": "GRBL 1.1h"
+        }
+    })
+}
+
+#[test]
+fn laser_catalog_check_reports_declarative_profiles_and_rejects_duplicate_ids() {
+    let sandbox = Sandbox::new();
+    let ok_catalog = json!({
+        "schema": 1,
+        "serial": 6,
+        "published": "2026-12-20",
+        "min_app_version": "0.2.53",
+        "declarative_profiles": [sample_declarative_profile_json("example_diode_20w")]
+    });
+    std::fs::write(sandbox.0.path().join("ok.json"), ok_catalog.to_string()).unwrap();
+    let checked = json_output(
+        &sandbox.run(&["laser-catalog", "check", "ok.json", "--json"]),
+        0,
+    );
+    assert_eq!(checked["declarative_profiles"], 1);
+
+    let dup_catalog = json!({
+        "schema": 1,
+        "serial": 6,
+        "published": "2026-12-20",
+        "min_app_version": "0.2.53",
+        "declarative_profiles": [
+            sample_declarative_profile_json("example_diode_20w"),
+            sample_declarative_profile_json("example_diode_20w")
+        ]
+    });
+    std::fs::write(sandbox.0.path().join("dup.json"), dup_catalog.to_string()).unwrap();
+    let dup = sandbox.run(&["laser-catalog", "check", "dup.json"]);
+    assert!(!dup.status.success());
+    assert!(
+        String::from_utf8_lossy(&dup.stderr).contains("duplicate declarative_profiles ids"),
+        "{dup:?}"
+    );
+}
+
+#[test]
+fn laser_catalog_validate_profile_accepts_valid_and_rejects_unsafe_profiles() {
+    let sandbox = Sandbox::new();
+    let valid = sample_declarative_profile_json("example_diode_20w");
+    std::fs::write(sandbox.0.path().join("valid.json"), valid.to_string()).unwrap();
+
+    let human = sandbox.run(&["laser-catalog", "validate-profile", "valid.json"]);
+    assert!(human.status.success(), "{human:?}");
+    assert!(
+        String::from_utf8_lossy(&human.stdout).contains("example_diode_20w"),
+        "{human:?}"
+    );
+
+    let structured = json_output(
+        &sandbox.run(&["laser-catalog", "validate-profile", "valid.json", "--json"]),
+        0,
+    );
+    assert_eq!(structured["valid"], true);
+    assert_eq!(structured["id"], "example_diode_20w");
+    assert_eq!(structured["evidence_level"], "documentation_based");
+
+    let mut unsafe_gcode = sample_declarative_profile_json("unsafe_diode");
+    unsafe_gcode["gcode"]["job_header"] = json!("$32=1");
+    std::fs::write(
+        sandbox.0.path().join("unsafe.json"),
+        unsafe_gcode.to_string(),
+    )
+    .unwrap();
+    let rejected = sandbox.run(&["laser-catalog", "validate-profile", "unsafe.json"]);
+    assert!(!rejected.status.success());
+    assert!(
+        String::from_utf8_lossy(&rejected.stderr).contains("gcode.job_header"),
+        "{rejected:?}"
+    );
+
+    let mut supported = sample_declarative_profile_json("bad_evidence");
+    supported["evidence"]["level"] = json!("supported");
+    std::fs::write(
+        sandbox.0.path().join("supported.json"),
+        supported.to_string(),
+    )
+    .unwrap();
+    let rejected_evidence = sandbox.run(&["laser-catalog", "validate-profile", "supported.json"]);
+    assert!(!rejected_evidence.status.success());
+}

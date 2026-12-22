@@ -10,7 +10,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use beambench_buildinfo::APP_VERSION;
-use beambench_common::laser_catalog::{CatalogPreset, LaserCatalog, parse_laser_catalog};
+use beambench_common::laser_catalog::{
+    CatalogPreset, DeclarativeMachineProfile, LaserCatalog, parse_laser_catalog,
+};
 use minisign_verify::{PublicKey, Signature};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -231,6 +233,11 @@ fn current_at(path: Option<&Path>, key: &str, app_version: &str) -> LaserCatalog
 /// Machine presets published in the catalog in use.
 pub fn catalog_presets() -> Vec<CatalogPreset> {
     current_catalog().presets
+}
+
+/// Full declarative machine profiles published in the catalog in use.
+pub fn catalog_declarative_profiles() -> Vec<DeclarativeMachineProfile> {
+    current_catalog().declarative_profiles
 }
 
 fn embedded_catalog() -> LaserCatalog {
@@ -495,6 +502,13 @@ mod tests {
         let catalog = parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).unwrap();
         assert!(catalog.skipped.is_empty(), "{:?}", catalog.skipped);
         assert_eq!(catalog.serial, 1);
+        assert!(catalog.declarative_profiles.is_empty());
+    }
+
+    #[test]
+    fn catalog_declarative_profiles_returns_entries_from_current_catalog() {
+        let _guard = crate::test_support::PersistTestGuard::new();
+        assert!(catalog_declarative_profiles().is_empty());
     }
 
     #[test]

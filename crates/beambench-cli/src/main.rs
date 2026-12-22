@@ -1656,6 +1656,8 @@ enum LaserCatalogCmd {
         #[arg(long)]
         pubkey: Option<String>,
     },
+    /// Parse and validate a standalone declarative machine profile JSON file
+    ValidateProfile { path: PathBuf },
 }
 
 fn handle_laser_catalog(
@@ -1671,6 +1673,20 @@ fn handle_laser_catalog(
                 return Err(format!(
                     "the app would skip these entries:\n{}",
                     catalog.skipped.join("\n")
+                )
+                .into());
+            }
+            let mut seen_declarative_ids = std::collections::HashSet::new();
+            let mut duplicate_ids = Vec::new();
+            for profile in &catalog.declarative_profiles {
+                if !seen_declarative_ids.insert(profile.id.as_str()) {
+                    duplicate_ids.push(profile.id.as_str());
+                }
+            }
+            if !duplicate_ids.is_empty() {
+                return Err(format!(
+                    "duplicate declarative_profiles ids: {}",
+                    duplicate_ids.join(", ")
                 )
                 .into());
             }
@@ -1692,15 +1708,17 @@ fn handle_laser_catalog(
                         "progress": catalog.progress.len(),
                         "galvo_facts": catalog.galvo_facts.len(),
                         "presets": catalog.presets.len(),
+                        "declarative_profiles": catalog.declarative_profiles.len(),
                     })
                 );
             } else {
                 println!(
-                    "Catalog {}: {} progress rows, {} galvo facts, {} presets, for {} or later.",
+                    "Catalog {}: {} progress rows, {} galvo facts, {} presets, {} declarative profiles, for {} or later.",
                     catalog.serial,
                     catalog.progress.len(),
                     catalog.galvo_facts.len(),
                     catalog.presets.len(),
+                    catalog.declarative_profiles.len(),
                     catalog.min_app_version
                 );
             }
@@ -1717,6 +1735,35 @@ fn handle_laser_catalog(
                 println!("{}", serde_json::json!({ "verified": true }));
             } else {
                 println!("The signature is valid.");
+            }
+        }
+        LaserCatalogCmd::ValidateProfile { path } => {
+            let bytes = std::fs::read(&path)?;
+            let profile = beambench_common::laser_catalog::parse_declarative_profile(&bytes)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "valid": true,
+                        "id": profile.id,
+                        "version": profile.version,
+                        "name": profile.name,
+                        "manufacturer": profile.manufacturer,
+                        "model": profile.model,
+                        "controller_family": profile.controller_family,
+                        "evidence_level": profile.evidence.level.as_str(),
+                    })
+                );
+            } else {
+                println!(
+                    "Valid declarative profile '{}' v{} ({} {}, controller: {}, evidence: {}).",
+                    profile.id,
+                    profile.version,
+                    profile.manufacturer,
+                    profile.model,
+                    profile.controller_family,
+                    profile.evidence.level.as_str()
+                );
             }
         }
     }

@@ -6,6 +6,10 @@ published specifications, and use owner reports to establish physical-machine
 coverage. A preset supplies settings; it does not establish that every feature
 or hardware revision has been tested.
 
+Laser manufacturers and hardware partners can also submit declarative JSON
+profiles that ship through Beam Bench's signed laser catalog without Rust code
+changes — see [Machine Profiles for Laser Manufacturers](for-laser-manufacturers.md).
+
 ## Evidence levels
 
 | Level | Evidence needed | Can ship? |

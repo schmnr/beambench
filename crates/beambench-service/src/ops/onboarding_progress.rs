@@ -340,6 +340,7 @@ mod tests {
             progress: vec![],
             galvo_facts: facts,
             presets: vec![],
+            declarative_profiles: vec![],
             skipped: vec![],
         }
     }
