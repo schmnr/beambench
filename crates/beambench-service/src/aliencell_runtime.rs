@@ -471,7 +471,22 @@ impl AliencellRuntimeJob {
     }
 
     pub fn cancel(&mut self, session: &mut AliencellRuntimeSession) -> Result<JobProgress, String> {
-        session.stop()?;
+        if let Err(err) = session.stop() {
+            match session.machine_state() {
+                AliencellMachineState::Preparing
+                | AliencellMachineState::Running
+                | AliencellMachineState::Finishing => {
+                    self.seen_active = true;
+                    self.state = JobState::Running;
+                }
+                AliencellMachineState::PausedByButton => {
+                    self.seen_active = true;
+                    self.state = JobState::Paused;
+                }
+                _ => {}
+            }
+            return Err(err);
+        }
         self.state = JobState::Cancelled;
         Ok(self.progress())
     }
@@ -604,5 +619,36 @@ mod tests {
             .emergency_stop()
             .expect_err("emergency_stop MUST fail closed while running");
         assert!(estop_err.contains(ALIENCELL_PHYSICAL_STOP_REQUIRED_TAG));
+    }
+
+    #[test]
+    fn loopback_cancel_fails_closed_when_armed_job_silently_enters_running() {
+        let mock = VirtualAliencell::start().expect("start VirtualAliencell");
+        let mut session = AliencellRuntimeSession::connect_with_config(mock.host(), mock.config())
+            .expect("connect AliencellRuntimeSession");
+
+        let compiled = AliencellCompiledJob {
+            gcode_bytes: b"G90\nG1 X20 Y20 S200 F3000\nM2\n".to_vec(),
+            line_count: 3,
+            estimated_secs: 5.0,
+        };
+        let mut armed_job =
+            AliencellRuntimeJob::start_job(&compiled, &mut session, Some(5.0)).expect("arm job");
+        assert_eq!(armed_job.progress().state, JobState::ReadyToRun);
+
+        // Simulate physical button press transitioning to Running (6) without PUB delivery.
+        {
+            let state = mock.state();
+            let mut guard = state.lock().unwrap();
+            guard.suppress_feed_status = true;
+            guard.raw_state = 6;
+        }
+
+        let cancel_err = armed_job
+            .cancel(&mut session)
+            .expect_err("cancel MUST query live GetAllInfo and fail closed");
+        assert!(cancel_err.contains(ALIENCELL_PHYSICAL_STOP_REQUIRED_TAG));
+        assert_eq!(armed_job.progress().state, JobState::Running);
+        assert_eq!(session.machine_status().run_state, MachineRunState::Run);
     }
 }

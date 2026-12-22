@@ -16,6 +16,8 @@ use crate::{AliencellDeviceInfo, AliencellMachineState, AliencellNetConfig};
 const EXEC_RETRY_CODE_NOT_READY: i32 = 1_520_103;
 const EXEC_RETRY_WINDOW: Duration = Duration::from_secs(15);
 const EXEC_RETRY_STEP: Duration = Duration::from_millis(500);
+const CANCEL_CONFIRM_TIMEOUT: Duration = Duration::from_millis(500);
+const CANCEL_CONFIRM_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
 /// High-level lifecycle of an active or armed Aliencell Wi-Fi job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -214,6 +216,10 @@ impl AliencellSession {
 
     /// Drains pending telemetry reports from the PUB feed (port 6699) and advances the state machine.
     pub fn poll(&mut self) -> AliencellResult<Vec<AliencellSessionEvent>> {
+        self.poll_inner(true)
+    }
+
+    fn poll_inner(&mut self, allow_auto_ack: bool) -> AliencellResult<Vec<AliencellSessionEvent>> {
         let mut events = Vec::new();
         for _ in 0..32 {
             match self.feed.next_event(self.info.cross_offset) {
@@ -235,7 +241,7 @@ impl AliencellSession {
                             }
                         }
                         AliencellFeedEvent::Status { raw_state, .. } => {
-                            self.apply_state(raw_state, &mut events);
+                            self.apply_state_with_auto_ack(raw_state, allow_auto_ack, &mut events);
                         }
                         AliencellFeedEvent::Events { refused, .. } => {
                             if refused {
@@ -256,6 +262,15 @@ impl AliencellSession {
     }
 
     fn apply_state(&mut self, next_raw: i32, events: &mut Vec<AliencellSessionEvent>) {
+        self.apply_state_with_auto_ack(next_raw, true, events);
+    }
+
+    fn apply_state_with_auto_ack(
+        &mut self,
+        next_raw: i32,
+        allow_auto_ack: bool,
+        events: &mut Vec<AliencellSessionEvent>,
+    ) {
         if next_raw == self.raw_state {
             return;
         }
@@ -285,7 +300,8 @@ impl AliencellSession {
 
         // Aliencell controllers require CancelReadyTask upon entering state 5 after the
         // physical button is pressed before transitioning to state 6 (Running).
-        if next_raw == 5 && self.job_phase == AliencellJobPhase::Preparing {
+        // Never auto-acknowledge during a software stop().
+        if allow_auto_ack && next_raw == 5 && self.job_phase == AliencellJobPhase::Preparing {
             match self.client.cancel_ready_task() {
                 Ok(()) => events.push(AliencellSessionEvent::AutoCancelReadyTaskSent),
                 Err(err) => {
@@ -414,46 +430,97 @@ impl AliencellSession {
         }
     }
 
-    /// Software stop: ONLY cancels an armed task waiting for the physical button (`state == 4`).
-    ///
-    /// Fail-closed safety rule: If a job is running (`state == 6`), preparing (`3 | 5`),
-    /// paused on the machine (`7 | 9`), finishing (`8`), or otherwise active, returns
-    /// [`AliencellError::PhysicalStopRequired`] and NEVER falsely claims the laser stopped.
-    pub fn stop(&mut self) -> AliencellResult<AliencellStopOutcome> {
-        let _ = self.poll();
+    fn sync_live_info_for_stop(&mut self, info: AliencellDeviceInfo) -> AliencellMachineState {
+        let raw = info.raw_state;
+        self.info = info;
+        if raw >= 0 {
+            let mut events = Vec::new();
+            self.apply_state_with_auto_ack(raw, false, &mut events);
+        } else {
+            self.raw_state = raw;
+            self.state = AliencellMachineState::from_raw(raw);
+        }
+        AliencellMachineState::from_raw(raw)
+    }
 
-        if self.state.requires_physical_stop()
+    /// Software stop: live-verified and fail-closed. ONLY cancels an armed task waiting for
+    /// the physical button (`state == 4`) and confirms via fresh `GetAllInfo` that the
+    /// controller actually returned to `Idle (2)`.
+    ///
+    /// Fail-closed safety rule: If `GetAllInfo` fails, or reports a running (`6`), preparing
+    /// (`3 | 5`), paused (`7 | 9`), finishing (`8`), framing (`11`), uploading (`16`),
+    /// taking-photo (`10`), or unknown state, or if `CancelReadyTask` does not transition the
+    /// controller to live `Idle (2)`, returns [`AliencellError::PhysicalStopRequired`] and
+    /// NEVER falsely claims the laser stopped.
+    pub fn stop(&mut self) -> AliencellResult<AliencellStopOutcome> {
+        // Drain queued feed events without auto-acknowledging state 5.
+        let _ = self.poll_inner(false);
+
+        // Always verify live controller state directly over port 6688 before deciding.
+        let live_info = match self.client.get_all_info() {
+            Ok(info) => info,
+            Err(_) => {
+                self.connected = false;
+                return Err(AliencellError::PhysicalStopRequired);
+            }
+        };
+        let live_state = self.sync_live_info_for_stop(live_info);
+
+        if live_state.requires_physical_stop()
             || matches!(
-                self.job_phase,
-                AliencellJobPhase::Preparing
-                    | AliencellJobPhase::Running
-                    | AliencellJobPhase::PausedByButton
+                live_state,
+                AliencellMachineState::Framing
+                    | AliencellMachineState::Uploading
+                    | AliencellMachineState::TakingPhoto
+                    | AliencellMachineState::Unknown(_)
             )
         {
             return Err(AliencellError::PhysicalStopRequired);
         }
 
-        if self.state == AliencellMachineState::ArmedForButton
-            || self.job_phase == AliencellJobPhase::ArmedForButton
-        {
-            self.client.cancel_ready_task()?;
-            self.job_phase = AliencellJobPhase::None;
-            self.job_started_at = None;
-            self.raw_state = 2;
-            self.state = AliencellMachineState::Idle;
-            return Ok(AliencellStopOutcome::CancelledArmedTask);
-        }
-
-        if matches!(
-            self.state,
-            AliencellMachineState::Framing
-                | AliencellMachineState::Uploading
-                | AliencellMachineState::TakingPhoto
-        ) {
+        if live_state == AliencellMachineState::Idle {
+            if self.job_phase == AliencellJobPhase::None {
+                return Ok(AliencellStopOutcome::AlreadyIdle);
+            }
             return Err(AliencellError::PhysicalStopRequired);
         }
 
-        Ok(AliencellStopOutcome::AlreadyIdle)
+        if live_state == AliencellMachineState::ArmedForButton {
+            if self.client.cancel_ready_task().is_err() {
+                return Err(AliencellError::PhysicalStopRequired);
+            }
+
+            let deadline = Instant::now() + CANCEL_CONFIRM_TIMEOUT;
+            loop {
+                let confirm_info = match self.client.get_all_info() {
+                    Ok(info) => info,
+                    Err(_) => {
+                        self.connected = false;
+                        return Err(AliencellError::PhysicalStopRequired);
+                    }
+                };
+                let confirm_state = self.sync_live_info_for_stop(confirm_info);
+                if confirm_state == AliencellMachineState::Idle {
+                    self.job_phase = AliencellJobPhase::None;
+                    self.job_started_at = None;
+                    self.raw_state = 2;
+                    self.state = AliencellMachineState::Idle;
+                    return Ok(AliencellStopOutcome::CancelledArmedTask);
+                }
+                if confirm_state != AliencellMachineState::ArmedForButton {
+                    return Err(AliencellError::PhysicalStopRequired);
+                }
+                let now = Instant::now();
+                if now >= deadline {
+                    return Err(AliencellError::PhysicalStopRequired);
+                }
+                std::thread::sleep(
+                    CANCEL_CONFIRM_POLL_INTERVAL.min(deadline.saturating_duration_since(now)),
+                );
+            }
+        }
+
+        Err(AliencellError::PhysicalStopRequired)
     }
 
     /// Software pause is not supported over Aliencell Wi-Fi.

@@ -1,4 +1,8 @@
 use std::collections::HashMap;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::{Duration, Instant};
 
 use beambench_common::{
@@ -14,6 +18,7 @@ use beambench_ruida::{
 
 pub struct RuidaRuntimeSession {
     runtime: RuidaRuntime<Box<dyn RuidaTransport + Send>>,
+    stop_requested: Option<Arc<AtomicBool>>,
     target: RuidaCompatibilityTarget,
     transport_kind: TransportKind,
     mainboard_version: Option<String>,
@@ -40,6 +45,7 @@ impl RuidaRuntimeSession {
         endpoint: String,
         transport_kind: TransportKind,
     ) -> Result<Self, String> {
+        let stop_requested = io.stop_flag();
         let mut runtime = RuidaRuntime::new(
             io,
             RuidaTransferConfig::default(),
@@ -67,6 +73,7 @@ impl RuidaRuntimeSession {
         let machine_status = machine_status_from_snapshot(&snapshot);
         Ok(Self {
             runtime,
+            stop_requested,
             target,
             transport_kind,
             mainboard_version,
@@ -75,6 +82,25 @@ impl RuidaRuntimeSession {
             machine_status,
             connected: true,
         })
+    }
+
+    /// Returns a cloned handle to the underlying transport's interruptible stop
+    /// flag (present on Ruida USB serial transports) so callers can abort a
+    /// stalled write/read without waiting for the session lock.
+    pub fn stop_flag(&self) -> Option<Arc<AtomicBool>> {
+        self.stop_requested.clone()
+    }
+
+    pub fn request_transport_stop(&self) {
+        if let Some(flag) = &self.stop_requested {
+            flag.store(true, Ordering::Release);
+        }
+    }
+
+    pub fn clear_transport_stop(&self) {
+        if let Some(flag) = &self.stop_requested {
+            flag.store(false, Ordering::Release);
+        }
     }
 
     pub const fn transport_kind(&self) -> TransportKind {
@@ -225,6 +251,7 @@ impl RuidaRuntimeSession {
             upload_progress: self.runtime.upload_progress(),
             error_message: None,
             frame,
+            stop_requested: self.stop_requested.clone(),
         })
     }
 
@@ -278,6 +305,7 @@ impl RuidaRuntimeSession {
     }
 
     pub fn stop_job(&mut self) -> Result<(), String> {
+        self.clear_transport_stop();
         if self.is_uploading() {
             return self.abort_upload();
         }
@@ -287,6 +315,7 @@ impl RuidaRuntimeSession {
     }
 
     pub fn emergency_stop(&mut self) -> Result<(), String> {
+        self.clear_transport_stop();
         match self.runtime.phase() {
             RuidaRuntimePhase::Starting
             | RuidaRuntimePhase::Running
@@ -341,10 +370,21 @@ pub struct RuidaRuntimeJob {
     upload_progress: Option<(usize, usize)>,
     error_message: Option<String>,
     frame: bool,
+    stop_requested: Option<Arc<AtomicBool>>,
 }
 
 impl RuidaRuntimeJob {
     const TOTAL_PHASES: usize = 4;
+
+    pub fn stop_flag(&self) -> Option<Arc<AtomicBool>> {
+        self.stop_requested.clone()
+    }
+
+    pub fn request_stop(&self) {
+        if let Some(flag) = &self.stop_requested {
+            flag.store(true, Ordering::Release);
+        }
+    }
 
     pub fn tick(&mut self, session: &mut RuidaRuntimeSession) -> JobProgress {
         if !matches!(
@@ -440,6 +480,7 @@ impl RuidaRuntimeJob {
     }
 
     pub fn cancel(&mut self, session: &mut RuidaRuntimeSession) -> Result<JobProgress, String> {
+        self.request_stop();
         let was_uploading = session.is_uploading();
         session.stop_job()?;
         self.state = JobState::Cancelled;
@@ -533,5 +574,95 @@ fn machine_status_from_snapshot(snapshot: &RuidaRuntimeSnapshot) -> MachineStatu
         rapid_override: 100,
         pin_states: String::new(),
         run_substate: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beambench_ruida::{
+        RuidaCompilationConfig, RuidaVirtualUsbPort, compile_ruida_storage_sentinel,
+    };
+
+    #[test]
+    fn usb_session_stop_flag_interrupts_stalled_poll_and_delivers_stop() {
+        let cts_ready = Arc::new(AtomicBool::new(true));
+        let port = RuidaVirtualUsbPort::rdc6442s().with_cts_line(Arc::clone(&cts_ready));
+        let transport = RuidaUsbTransport::new(port).with_write_timeout(Duration::from_secs(5));
+        let mut session = RuidaRuntimeSession::connect_usb(transport, "/dev/ttyUSB0".to_string())
+            .expect("connect virtual USB Ruida session");
+
+        let sentinel = compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+        let mut job = session.start_job(&sentinel, false).expect("stage upload");
+        while job.progress().state == JobState::Preparing {
+            job.tick(&mut session);
+        }
+        assert_eq!(job.progress().state, JobState::Running);
+
+        let stop_flag = job
+            .stop_flag()
+            .expect("USB Ruida job exposes interruptible stop flag");
+
+        // Stall CTS before the next status poll, then flip stop_flag from another thread.
+        cts_ready.store(false, Ordering::Release);
+        let trigger = Arc::clone(&stop_flag);
+        let handle = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            trigger.store(true, Ordering::Release);
+        });
+
+        let started = Instant::now();
+        let poll_err = session
+            .poll()
+            .expect_err("stalled USB status poll must abort on stop_flag");
+        let elapsed = started.elapsed();
+        handle.join().expect("trigger thread");
+        assert!(
+            elapsed < Duration::from_millis(200),
+            "stop_flag took too long to interrupt stalled USB poll: {elapsed:?}"
+        );
+        assert!(
+            poll_err.contains("aborted by Stop"),
+            "unexpected poll error: {poll_err}"
+        );
+
+        // Once CTS recovers, cancel() clears stop_flag and confirms the Stop command.
+        cts_ready.store(true, Ordering::Release);
+        let cancelled = job
+            .cancel(&mut session)
+            .expect("cancel must clear stop_flag and deliver Stop");
+        assert_eq!(cancelled.state, JobState::Cancelled);
+    }
+
+    #[test]
+    fn usb_emergency_stop_fails_closed_within_bounded_time_when_cts_stays_low() {
+        let cts_ready = Arc::new(AtomicBool::new(true));
+        let port = RuidaVirtualUsbPort::rdc6442s().with_cts_line(Arc::clone(&cts_ready));
+        let transport = RuidaUsbTransport::new(port).with_write_timeout(Duration::from_millis(80));
+        let mut session = RuidaRuntimeSession::connect_usb(transport, "/dev/ttyUSB0".to_string())
+            .expect("connect virtual USB Ruida session");
+
+        let sentinel = compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+        let mut job = session.start_job(&sentinel, false).expect("stage upload");
+        while job.progress().state == JobState::Preparing {
+            job.tick(&mut session);
+        }
+        assert_eq!(job.progress().state, JobState::Running);
+
+        // Permanently stall CTS and verify emergency_stop fails closed without hanging.
+        cts_ready.store(false, Ordering::Release);
+        let started = Instant::now();
+        let err = session
+            .emergency_stop()
+            .expect_err("emergency_stop must fail closed when CTS stays low");
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_millis(500),
+            "emergency_stop hung on permanently low CTS: {elapsed:?}"
+        );
+        assert!(
+            err.contains("timed out waiting for CTS"),
+            "unexpected emergency_stop error: {err}"
+        );
     }
 }

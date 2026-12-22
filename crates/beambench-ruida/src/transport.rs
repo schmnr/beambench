@@ -3,6 +3,10 @@ use std::{
     fmt,
     io::{self, Read, Write},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -30,8 +34,13 @@ pub const RUIDA_UDP_REPLY_PORT: u16 = 40_200;
 pub const RUIDA_USB_VID: u16 = 0x0403;
 pub const RUIDA_USB_PID: u16 = 0x6001;
 pub const RUIDA_USB_BAUD_RATE: u32 = 115_200;
+pub const RUIDA_USB_WRITE_CHUNK_BYTES: usize = 256;
+pub const RUIDA_USB_DEFAULT_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 pub const RUIDA_USB_WINDOWS_DRIVER_GUIDANCE: &str = "No COM port found for Ruida USB. On Windows, RDWorks installs FTDI's D2XX driver, which hides the COM port. Install FTDI's VCP serial driver or connect over Ethernet instead.";
 
+const RUIDA_USB_CTS_POLL_INTERVAL: Duration = Duration::from_millis(5);
+const RUIDA_USB_WRITE_SLICE: Duration = Duration::from_millis(50);
+const RUIDA_USB_READ_POLL_SLICE: Duration = Duration::from_millis(25);
 const MAX_MEMORY_TEXT_REPLY_LEN: usize = 133;
 const MAX_DOCUMENT_NAME_REPLY_LEN: usize = 4 + MAX_CONTROLLER_FILENAME_BYTES + 1;
 
@@ -60,6 +69,25 @@ pub trait RuidaTransport {
         self.transport_name() == RUIDA_TRANSPORT_USB_SERIAL
     }
 
+    /// Optional shared stop flag used by transports (such as USB serial with
+    /// hardware RTS/CTS flow control) to abort stalled writes/reads promptly
+    /// when Stop is requested.
+    fn stop_flag(&self) -> Option<Arc<AtomicBool>> {
+        None
+    }
+
+    fn request_stop(&self) {
+        if let Some(flag) = self.stop_flag() {
+            flag.store(true, Ordering::Release);
+        }
+    }
+
+    fn clear_stop(&self) {
+        if let Some(flag) = self.stop_flag() {
+            flag.store(false, Ordering::Release);
+        }
+    }
+
     fn exchange(
         &mut self,
         codec: RuidaCodec,
@@ -77,6 +105,10 @@ impl RuidaTransport for Box<dyn RuidaTransport + Send> {
 
     fn preferred_magic(&self) -> u8 {
         (**self).preferred_magic()
+    }
+
+    fn stop_flag(&self) -> Option<Arc<AtomicBool>> {
+        (**self).stop_flag()
     }
 
     fn exchange(
@@ -359,6 +391,121 @@ pub trait RuidaUsbPort {
     fn clear_input(&mut self) -> io::Result<()> {
         Ok(())
     }
+    fn clear_output(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    /// Reads the hardware Clear-To-Send (CTS) modem line if supported.
+    /// Returning `Err(_)` tells the transport that modem lines are unavailable
+    /// so it falls back to bounded single-chunk writes.
+    fn read_clear_to_send(&mut self) -> io::Result<bool> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "CTS modem line is not exposed by this Ruida USB port",
+        ))
+    }
+    /// Returns the number of bytes queued in the OS transmit buffer if exposed.
+    fn bytes_to_write(&mut self) -> io::Result<u32> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "TX queue depth is not exposed by this Ruida USB port",
+        ))
+    }
+    /// Writes a single bounded chunk (up to `bytes.len()` bytes) with a per-call
+    /// timeout. Defaults to [`Self::write_all`].
+    fn write_chunk(&mut self, bytes: &[u8], _timeout: Duration) -> io::Result<usize> {
+        self.write_all(bytes)?;
+        Ok(bytes.len())
+    }
+}
+
+fn usb_write_aborted() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::Interrupted,
+        "Ruida USB write aborted by Stop",
+    )
+}
+
+fn usb_read_aborted() -> io::Error {
+    io::Error::new(io::ErrorKind::Interrupted, "Ruida USB read aborted by Stop")
+}
+
+fn usb_write_cts_timeout() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::TimedOut,
+        "Ruida USB write timed out waiting for CTS",
+    )
+}
+
+fn flush_usb_port_bounded<P: RuidaUsbPort + ?Sized>(
+    port: &mut P,
+    stop_requested: &AtomicBool,
+    deadline: Instant,
+) -> io::Result<()> {
+    loop {
+        if stop_requested.load(Ordering::Acquire) {
+            let _ = port.clear_output();
+            return Err(usb_write_aborted());
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            let _ = port.clear_output();
+            return Err(usb_write_cts_timeout());
+        }
+        let remaining = deadline.saturating_duration_since(now);
+        if matches!(port.read_clear_to_send(), Ok(false)) {
+            std::thread::sleep(RUIDA_USB_CTS_POLL_INTERVAL.min(remaining));
+            continue;
+        }
+        match port.bytes_to_write() {
+            Ok(0) => return Ok(()),
+            Ok(_) => {
+                std::thread::sleep(RUIDA_USB_CTS_POLL_INTERVAL.min(remaining));
+            }
+            Err(_) => return port.flush(),
+        }
+    }
+}
+
+fn write_usb_wire_bytes<P: RuidaUsbPort + ?Sized>(
+    port: &mut P,
+    stop_requested: &AtomicBool,
+    bytes: &[u8],
+    write_timeout: Duration,
+) -> io::Result<()> {
+    let deadline = Instant::now() + write_timeout.max(Duration::from_millis(1));
+    for chunk in bytes.chunks(RUIDA_USB_WRITE_CHUNK_BYTES) {
+        let mut written = 0;
+        while written < chunk.len() {
+            if stop_requested.load(Ordering::Acquire) {
+                let _ = port.clear_output();
+                return Err(usb_write_aborted());
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                let _ = port.clear_output();
+                return Err(usb_write_cts_timeout());
+            }
+            let remaining = deadline.saturating_duration_since(now);
+            if matches!(port.read_clear_to_send(), Ok(false)) {
+                std::thread::sleep(RUIDA_USB_CTS_POLL_INTERVAL.min(remaining));
+                continue;
+            }
+            let slice_timeout = remaining.min(RUIDA_USB_WRITE_SLICE);
+            match port.write_chunk(&chunk[written..], slice_timeout) {
+                Ok(0) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::WriteZero,
+                        "Ruida USB serial port wrote zero bytes",
+                    ));
+                }
+                Ok(count) => written += count,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if is_timeout(&error) => continue,
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    flush_usb_port_bounded(port, stop_requested, deadline)
 }
 
 /// Real FTDI VCP serial port for a Ruida USB controller.
@@ -366,6 +513,8 @@ pub struct SerialRuidaUsbPort {
     port: Box<dyn serialport::SerialPort>,
     port_name: String,
     current_timeout: Duration,
+    stop_requested: Arc<AtomicBool>,
+    write_timeout: Duration,
 }
 
 impl fmt::Debug for SerialRuidaUsbPort {
@@ -374,6 +523,11 @@ impl fmt::Debug for SerialRuidaUsbPort {
             .debug_struct("SerialRuidaUsbPort")
             .field("port_name", &self.port_name)
             .field("current_timeout", &self.current_timeout)
+            .field("write_timeout", &self.write_timeout)
+            .field(
+                "stop_requested",
+                &self.stop_requested.load(Ordering::Relaxed),
+            )
             .finish()
     }
 }
@@ -397,24 +551,42 @@ impl SerialRuidaUsbPort {
             port,
             port_name,
             current_timeout: initial_timeout,
+            stop_requested: Arc::new(AtomicBool::new(false)),
+            write_timeout: RUIDA_USB_DEFAULT_WRITE_TIMEOUT,
         })
+    }
+
+    pub fn with_stop_flag(mut self, stop_requested: Arc<AtomicBool>) -> Self {
+        self.stop_requested = stop_requested;
+        self
+    }
+
+    pub fn set_stop_flag(&mut self, stop_requested: Arc<AtomicBool>) {
+        self.stop_requested = stop_requested;
+    }
+
+    pub fn stop_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.stop_requested)
+    }
+
+    pub fn request_stop(&self) {
+        self.stop_requested.store(true, Ordering::Release);
+    }
+
+    pub fn clear_stop(&self) {
+        self.stop_requested.store(false, Ordering::Release);
+    }
+
+    pub fn with_write_timeout(mut self, write_timeout: Duration) -> Self {
+        self.write_timeout = write_timeout.max(Duration::from_millis(1));
+        self
     }
 
     pub fn port_name(&self) -> &str {
         &self.port_name
     }
-}
 
-impl RuidaUsbPort for SerialRuidaUsbPort {
-    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.port.write_all(bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.port.flush()
-    }
-
-    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize> {
+    fn set_effective_timeout(&mut self, timeout: Duration) -> io::Result<()> {
         let effective_timeout = timeout.max(Duration::from_millis(1));
         if self.current_timeout != effective_timeout {
             self.port
@@ -422,6 +594,47 @@ impl RuidaUsbPort for SerialRuidaUsbPort {
                 .map_err(io::Error::from)?;
             self.current_timeout = effective_timeout;
         }
+        Ok(())
+    }
+}
+
+impl RuidaUsbPort for SerialRuidaUsbPort {
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let stop_flag = Arc::clone(&self.stop_requested);
+        let write_timeout = self.write_timeout;
+        write_usb_wire_bytes(self, &stop_flag, bytes, write_timeout)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let stop_flag = Arc::clone(&self.stop_requested);
+        let deadline = Instant::now() + self.write_timeout.max(Duration::from_millis(1));
+        loop {
+            if stop_flag.load(Ordering::Acquire) {
+                let _ = self.port.clear(serialport::ClearBuffer::Output);
+                return Err(usb_write_aborted());
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                let _ = self.port.clear(serialport::ClearBuffer::Output);
+                return Err(usb_write_cts_timeout());
+            }
+            let remaining = deadline.saturating_duration_since(now);
+            if matches!(self.port.read_clear_to_send(), Ok(false)) {
+                std::thread::sleep(RUIDA_USB_CTS_POLL_INTERVAL.min(remaining));
+                continue;
+            }
+            match self.port.bytes_to_write() {
+                Ok(0) => return Ok(()),
+                Ok(_) => {
+                    std::thread::sleep(RUIDA_USB_CTS_POLL_INTERVAL.min(remaining));
+                }
+                Err(_) => return self.port.flush(),
+            }
+        }
+    }
+
+    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize> {
+        self.set_effective_timeout(timeout)?;
         self.port.read(buf)
     }
 
@@ -429,6 +642,25 @@ impl RuidaUsbPort for SerialRuidaUsbPort {
         self.port
             .clear(serialport::ClearBuffer::Input)
             .map_err(io::Error::from)
+    }
+
+    fn clear_output(&mut self) -> io::Result<()> {
+        self.port
+            .clear(serialport::ClearBuffer::Output)
+            .map_err(io::Error::from)
+    }
+
+    fn read_clear_to_send(&mut self) -> io::Result<bool> {
+        self.port.read_clear_to_send().map_err(io::Error::from)
+    }
+
+    fn bytes_to_write(&mut self) -> io::Result<u32> {
+        self.port.bytes_to_write().map_err(io::Error::from)
+    }
+
+    fn write_chunk(&mut self, bytes: &[u8], timeout: Duration) -> io::Result<usize> {
+        self.set_effective_timeout(timeout)?;
+        self.port.write(bytes)
     }
 }
 
@@ -447,31 +679,67 @@ impl RuidaUsbPort for SerialRuidaUsbPort {
 pub struct RuidaUsbTransport<P> {
     port: P,
     magic: u8,
+    stop_requested: Arc<AtomicBool>,
+    write_timeout: Option<Duration>,
 }
 
 impl RuidaUsbTransport<SerialRuidaUsbPort> {
     pub fn open(port_name: impl Into<String>) -> io::Result<Self> {
-        Ok(Self::new(SerialRuidaUsbPort::open(port_name)?))
+        let port = SerialRuidaUsbPort::open(port_name)?;
+        let stop_flag = port.stop_flag();
+        Ok(Self::new(port).with_stop_flag(stop_flag))
     }
 
     pub fn open_with_magic(port_name: impl Into<String>, magic: u8) -> io::Result<Self> {
-        Ok(Self::with_magic(
-            SerialRuidaUsbPort::open(port_name)?,
-            magic,
-        ))
+        let port = SerialRuidaUsbPort::open(port_name)?;
+        let stop_flag = port.stop_flag();
+        Ok(Self::with_magic(port, magic).with_stop_flag(stop_flag))
     }
 }
 
 impl<P> RuidaUsbTransport<P> {
-    pub const fn new(port: P) -> Self {
+    pub fn new(port: P) -> Self {
         Self {
             port,
             magic: DEFAULT_MAGIC,
+            stop_requested: Arc::new(AtomicBool::new(false)),
+            write_timeout: None,
         }
     }
 
-    pub const fn with_magic(port: P, magic: u8) -> Self {
-        Self { port, magic }
+    pub fn with_magic(port: P, magic: u8) -> Self {
+        Self {
+            port,
+            magic,
+            stop_requested: Arc::new(AtomicBool::new(false)),
+            write_timeout: None,
+        }
+    }
+
+    pub fn with_stop_flag(mut self, stop_requested: Arc<AtomicBool>) -> Self {
+        self.stop_requested = stop_requested;
+        self
+    }
+
+    pub fn set_stop_flag(&mut self, stop_requested: Arc<AtomicBool>) {
+        self.stop_requested = stop_requested;
+    }
+
+    pub fn stop_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.stop_requested)
+    }
+
+    pub fn request_stop(&self) {
+        self.stop_requested.store(true, Ordering::Release);
+    }
+
+    pub fn clear_stop(&self) {
+        self.stop_requested.store(false, Ordering::Release);
+    }
+
+    pub fn with_write_timeout(mut self, timeout: Duration) -> Self {
+        self.write_timeout = Some(timeout.max(Duration::from_millis(1)));
+        self
     }
 
     pub fn into_inner(self) -> P {
@@ -499,11 +767,16 @@ impl<P: RuidaUsbPort> RuidaUsbTransport<P> {
     ) -> Result<u8, RuidaTransferError> {
         let mut buf = [0_u8; 1];
         loop {
+            if self.stop_requested.load(Ordering::Acquire) {
+                return Err(RuidaTransferError::Io(usb_read_aborted()));
+            }
             let now = Instant::now();
             if now >= deadline {
                 return Err(RuidaTransferError::ReplyTimeout);
             }
-            let remaining = deadline.saturating_duration_since(now);
+            let remaining = deadline
+                .saturating_duration_since(now)
+                .min(RUIDA_USB_READ_POLL_SLICE);
             match self.port.read(&mut buf, remaining) {
                 Ok(0) => {
                     return Err(RuidaTransferError::Io(io::Error::new(
@@ -512,8 +785,16 @@ impl<P: RuidaUsbPort> RuidaUsbTransport<P> {
                     )));
                 }
                 Ok(_) => return Ok(codec.unswizzle_byte(buf[0])),
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                    if self.stop_requested.load(Ordering::Acquire) {
+                        return Err(RuidaTransferError::Io(usb_read_aborted()));
+                    }
+                    continue;
+                }
                 Err(error) if is_timeout(&error) => {
+                    if self.stop_requested.load(Ordering::Acquire) {
+                        return Err(RuidaTransferError::Io(usb_read_aborted()));
+                    }
                     if Instant::now() >= deadline {
                         return Err(RuidaTransferError::ReplyTimeout);
                     }
@@ -642,6 +923,10 @@ impl<P: RuidaUsbPort> RuidaTransport for RuidaUsbTransport<P> {
         self.magic
     }
 
+    fn stop_flag(&self) -> Option<Arc<AtomicBool>> {
+        Some(Arc::clone(&self.stop_requested))
+    }
+
     fn exchange(
         &mut self,
         codec: RuidaCodec,
@@ -653,13 +938,26 @@ impl<P: RuidaUsbPort> RuidaTransport for RuidaUsbTransport<P> {
         if clear_payload.is_empty() {
             return Err(RuidaProtocolError::EmptyPayload.into());
         }
+        if self.stop_requested.load(Ordering::Acquire) {
+            let _ = self.port.clear_output();
+            return Err(RuidaTransferError::Io(usb_write_aborted()));
+        }
         // USB VCP sends raw scrambled bytes with no 2-byte UDP checksum header.
         let wire_bytes = codec.swizzle(clear_payload);
         if expectation != RuidaReplyExpectation::None {
             self.port.clear_input()?;
         }
-        self.port.write_all(&wire_bytes)?;
-        self.port.flush()?;
+        let write_timeout = self.write_timeout.unwrap_or_else(|| {
+            config
+                .acknowledgement_timeout
+                .max(RUIDA_USB_DEFAULT_WRITE_TIMEOUT)
+        });
+        write_usb_wire_bytes(
+            &mut self.port,
+            &self.stop_requested,
+            &wire_bytes,
+            write_timeout,
+        )?;
         *send_attempts += 1;
         if expectation == RuidaReplyExpectation::None {
             return Ok(None);
@@ -681,6 +979,9 @@ pub struct RuidaVirtualUsbPort {
     fail_next_read: Option<io::ErrorKind>,
     drop_replies: bool,
     eof_on_read: bool,
+    cts_ready: Option<Arc<AtomicBool>>,
+    output_clear_count: Arc<AtomicUsize>,
+    read_sleep_on_empty: bool,
 }
 
 impl Default for RuidaVirtualUsbPort {
@@ -707,7 +1008,27 @@ impl RuidaVirtualUsbPort {
             fail_next_read: None,
             drop_replies: false,
             eof_on_read: false,
+            cts_ready: None,
+            output_clear_count: Arc::new(AtomicUsize::new(0)),
+            read_sleep_on_empty: false,
         }
+    }
+
+    pub fn with_cts_line(mut self, cts_ready: Arc<AtomicBool>) -> Self {
+        self.cts_ready = Some(cts_ready);
+        self
+    }
+
+    pub fn output_clear_count(&self) -> usize {
+        self.output_clear_count.load(Ordering::Acquire)
+    }
+
+    pub fn output_clear_counter(&self) -> Arc<AtomicUsize> {
+        Arc::clone(&self.output_clear_count)
+    }
+
+    pub fn set_read_sleep_on_empty(&mut self, read_sleep_on_empty: bool) {
+        self.read_sleep_on_empty = read_sleep_on_empty;
     }
 
     pub fn controller(&self) -> &RuidaVirtualController {
@@ -765,7 +1086,7 @@ impl RuidaUsbPort for RuidaVirtualUsbPort {
         Ok(())
     }
 
-    fn read(&mut self, buf: &mut [u8], _timeout: Duration) -> io::Result<usize> {
+    fn read(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize> {
         if let Some(kind) = self.fail_next_read.take() {
             return Err(io::Error::new(
                 kind,
@@ -776,6 +1097,9 @@ impl RuidaUsbPort for RuidaVirtualUsbPort {
             return Ok(0);
         }
         if self.rx_bytes.is_empty() {
+            if self.read_sleep_on_empty && !timeout.is_zero() {
+                std::thread::sleep(timeout);
+            }
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 "virtual Ruida USB port has no queued reply bytes",
@@ -791,6 +1115,21 @@ impl RuidaUsbPort for RuidaVirtualUsbPort {
     fn clear_input(&mut self) -> io::Result<()> {
         self.rx_bytes.clear();
         Ok(())
+    }
+
+    fn clear_output(&mut self) -> io::Result<()> {
+        self.output_clear_count.fetch_add(1, Ordering::AcqRel);
+        Ok(())
+    }
+
+    fn read_clear_to_send(&mut self) -> io::Result<bool> {
+        match &self.cts_ready {
+            Some(cts) => Ok(cts.load(Ordering::Acquire)),
+            None => Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "CTS modem line is not simulated on this virtual Ruida USB port",
+            )),
+        }
     }
 }
 
@@ -2217,5 +2556,145 @@ mod tests {
             eof_client.list_files(),
             Err(RuidaTransferError::Io(ref error)) if error.kind() == io::ErrorKind::UnexpectedEof
         ));
+    }
+
+    #[test]
+    fn usb_stalled_cts_write_times_out_within_bounded_deadline() {
+        let cts_ready = Arc::new(AtomicBool::new(false));
+        let port = RuidaVirtualUsbPort::rdc6442s().with_cts_line(Arc::clone(&cts_ready));
+        let mut transport =
+            RuidaUsbTransport::new(port).with_write_timeout(Duration::from_millis(80));
+        let codec = RuidaCodec::default();
+        let config = RuidaTransferConfig::default();
+        let payload = vec![0xD8_u8; RUIDA_USB_WRITE_CHUNK_BYTES * 3];
+        let mut attempts = 0;
+
+        let started = Instant::now();
+        let err = transport
+            .exchange(
+                codec,
+                &config,
+                &payload,
+                RuidaReplyExpectation::None,
+                &mut attempts,
+            )
+            .expect_err("CTS-low USB write MUST time out within bounded deadline");
+        let elapsed = started.elapsed();
+
+        assert!(
+            matches!(err, RuidaTransferError::Io(ref io_err) if io_err.kind() == io::ErrorKind::TimedOut),
+            "expected TimedOut, got {err:?}"
+        );
+        assert!(
+            elapsed >= Duration::from_millis(60) && elapsed < Duration::from_millis(500),
+            "CTS timeout took unexpected duration: {elapsed:?}"
+        );
+        assert_eq!(attempts, 0);
+        assert!(
+            transport.port().output_clear_count() >= 1,
+            "stalled write timeout must clear output buffer"
+        );
+    }
+
+    #[test]
+    fn usb_stop_requested_aborts_stalled_write_and_allows_immediate_stop_command() {
+        let cts_ready = Arc::new(AtomicBool::new(false));
+        let port = RuidaVirtualUsbPort::rdc6442s().with_cts_line(Arc::clone(&cts_ready));
+        let mut transport = RuidaUsbTransport::new(port).with_write_timeout(Duration::from_secs(5));
+        let stop_flag = transport.stop_flag();
+        let codec = RuidaCodec::default();
+        let config = RuidaTransferConfig::default();
+        let payload = vec![0xD8_u8; RUIDA_USB_WRITE_CHUNK_BYTES * 2];
+        let mut attempts = 0;
+
+        let stopper_flag = Arc::clone(&stop_flag);
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            stopper_flag.store(true, Ordering::Release);
+        });
+
+        let started = Instant::now();
+        let err = transport
+            .exchange(
+                codec,
+                &config,
+                &payload,
+                RuidaReplyExpectation::None,
+                &mut attempts,
+            )
+            .expect_err("stop_requested MUST abort stalled USB write");
+        let elapsed = started.elapsed();
+        stopper.join().expect("stopper thread");
+
+        assert!(
+            matches!(err, RuidaTransferError::Io(ref io_err) if io_err.kind() == io::ErrorKind::Interrupted),
+            "expected Interrupted, got {err:?}"
+        );
+        assert!(
+            elapsed < Duration::from_millis(200),
+            "stop_requested took too long to abort stalled USB write: {elapsed:?}"
+        );
+        assert!(
+            transport.port().output_clear_count() >= 1,
+            "aborted write must clear output buffer"
+        );
+
+        // Once stop_requested is cleared and CTS is ready, a Stop command runs immediately.
+        cts_ready.store(true, Ordering::Release);
+        transport.clear_stop();
+        let stop_cmd = crate::process_control_command(crate::RuidaProcessAction::Stop);
+        transport
+            .exchange(
+                codec,
+                &config,
+                &stop_cmd,
+                RuidaReplyExpectation::None,
+                &mut attempts,
+            )
+            .expect("follow-up Stop command should succeed immediately");
+        assert_eq!(attempts, 1);
+    }
+
+    #[test]
+    fn usb_stop_requested_aborts_blocked_read_promptly() {
+        let mut port = RuidaVirtualUsbPort::rdc6442s();
+        port.set_drop_replies(true);
+        port.set_read_sleep_on_empty(true);
+        let mut transport = RuidaUsbTransport::new(port);
+        let stop_flag = transport.stop_flag();
+        let codec = RuidaCodec::default();
+        let config = RuidaTransferConfig {
+            reply_timeout: Duration::from_secs(5),
+            ..RuidaTransferConfig::default()
+        };
+        let mut attempts = 0;
+
+        let stopper_flag = Arc::clone(&stop_flag);
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            stopper_flag.store(true, Ordering::Release);
+        });
+
+        let started = Instant::now();
+        let err = transport
+            .exchange(
+                codec,
+                &config,
+                &memory_read_command(MEMORY_MACHINE_STATUS),
+                RuidaReplyExpectation::MemoryValue(MEMORY_MACHINE_STATUS),
+                &mut attempts,
+            )
+            .expect_err("stop_requested MUST abort blocked USB read");
+        let elapsed = started.elapsed();
+        stopper.join().expect("stopper thread");
+
+        assert!(
+            matches!(err, RuidaTransferError::Io(ref io_err) if io_err.kind() == io::ErrorKind::Interrupted),
+            "expected Interrupted, got {err:?}"
+        );
+        assert!(
+            elapsed < Duration::from_millis(200),
+            "stop_requested took too long to abort blocked USB read: {elapsed:?}"
+        );
     }
 }

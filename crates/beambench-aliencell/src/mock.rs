@@ -36,6 +36,13 @@ pub struct VirtualAliencellState {
     pub send_ping_before_reply: bool,
     pub ping_pongs_verified: usize,
     pub photo_jpeg: Vec<u8>,
+    /// When `true`, the PUB feed stops publishing `Status` updates on state changes
+    /// so tests can exercise stale cached client state vs live `GetAllInfo`.
+    pub suppress_feed_status: bool,
+    /// Optional override for the state entered after `CancelReadyTask` succeeds
+    /// (e.g. `Some(6)` to simulate a physical button press race or `Some(4)` if
+    /// the controller remains armed). When `None`, `4 -> 2` occurs normally.
+    pub cancel_ready_task_next_state: Option<i32>,
 }
 
 impl Default for VirtualAliencellState {
@@ -54,6 +61,8 @@ impl Default for VirtualAliencellState {
             send_ping_before_reply: false,
             ping_pongs_verified: 0,
             photo_jpeg: vec![0xff, 0xd8, 0xff, 0xd9],
+            suppress_feed_status: false,
+            cancel_ready_task_next_state: None,
         }
     }
 }
@@ -220,7 +229,9 @@ fn handle_cmd_client(
                     "ExecFile" => guard.raw_state = 4,
                     "WalkBorder" => guard.raw_state = 11,
                     "CancelReadyTask" => {
-                        if guard.raw_state == 4 {
+                        if let Some(next_state) = guard.cancel_ready_task_next_state {
+                            guard.raw_state = next_state;
+                        } else if guard.raw_state == 4 {
                             guard.raw_state = 2;
                         }
                     }
@@ -305,11 +316,16 @@ fn handle_feed_client(
 
     let mut last_state = state.lock().map(|g| g.raw_state).unwrap_or(2);
     while !shutdown.load(Ordering::Relaxed) {
-        let (cur_state, (x, y), exec_ms) = {
+        let (cur_state, (x, y), exec_ms, suppress_status) = {
             let guard = state.lock().map_err(|e| e.to_string())?;
-            (guard.raw_state, guard.reported_pos, guard.task_exec_ms)
+            (
+                guard.raw_state,
+                guard.reported_pos,
+                guard.task_exec_ms,
+                guard.suppress_feed_status,
+            )
         };
-        if cur_state != last_state {
+        if !suppress_status && cur_state != last_state {
             last_state = cur_state;
             let status_body = encode("Status", &[("d.state".to_string(), Val::I32(cur_state))]);
             if socket.send_frame(0x00, &status_body).is_err() {
@@ -671,5 +687,140 @@ mod tests {
             session.jog(10.0, 0.0, 3000.0),
             Err(AliencellError::UnsupportedOverWifi("Jog"))
         ));
+    }
+
+    #[test]
+    fn stop_queries_live_state_when_cached_armed_state_is_stale_running() {
+        let mock = VirtualAliencell::start().expect("start mock server");
+        let mut session = AliencellSession::connect_with_config(mock.host(), mock.config())
+            .expect("connect session");
+
+        session
+            .start_gcode_job("armed.gcode", b"G1 X5 F1000\nM2\n")
+            .expect("arm job");
+        assert_eq!(
+            session.machine_state(),
+            AliencellMachineState::ArmedForButton
+        );
+
+        // User presses the physical button and the laser transitions to Running (6),
+        // but the PUB feed has not delivered state 6 to the session yet.
+        {
+            let state = mock.state();
+            let mut guard = state.lock().unwrap();
+            guard.suppress_feed_status = true;
+            guard.raw_state = 6;
+        }
+        assert_eq!(
+            session.machine_state(),
+            AliencellMachineState::ArmedForButton
+        );
+
+        let err = session
+            .stop()
+            .expect_err("stop MUST query live GetAllInfo and fail closed while running");
+        assert!(matches!(err, AliencellError::PhysicalStopRequired));
+        assert_eq!(session.machine_state(), AliencellMachineState::Running);
+        assert_eq!(session.job_phase(), AliencellJobPhase::Running);
+        assert!(
+            !mock
+                .asked_commands()
+                .contains(&"CancelReadyTask".to_string()),
+            "must not send CancelReadyTask when live GetAllInfo reports Running"
+        );
+    }
+
+    #[test]
+    fn stop_fails_closed_when_cancel_ready_task_does_not_confirm_idle() {
+        // Case 1: CancelReadyTask succeeds on the wire, but a concurrent button press
+        // transitions the laser to Running (6) instead of Idle (2).
+        let mock = VirtualAliencell::start().expect("start mock server");
+        let mut session = AliencellSession::connect_with_config(mock.host(), mock.config())
+            .expect("connect session");
+        session
+            .start_gcode_job("race-running.gcode", b"G1 X5 F1000\nM2\n")
+            .expect("arm job");
+        {
+            let state = mock.state();
+            let mut guard = state.lock().unwrap();
+            guard.suppress_feed_status = true;
+            guard.cancel_ready_task_next_state = Some(6);
+        }
+
+        let err = session
+            .stop()
+            .expect_err("stop MUST fail closed when CancelReadyTask races into Running");
+        assert!(matches!(err, AliencellError::PhysicalStopRequired));
+        assert_eq!(session.machine_state(), AliencellMachineState::Running);
+        assert_eq!(session.job_phase(), AliencellJobPhase::Running);
+
+        // Case 2: CancelReadyTask succeeds on the wire, but the controller stays Armed (4).
+        let stuck_mock = VirtualAliencell::start().expect("start stuck mock server");
+        let mut stuck_session =
+            AliencellSession::connect_with_config(stuck_mock.host(), stuck_mock.config())
+                .expect("connect stuck session");
+        stuck_session
+            .start_gcode_job("stuck-armed.gcode", b"G1 X5 F1000\nM2\n")
+            .expect("arm stuck job");
+        stuck_mock
+            .state()
+            .lock()
+            .unwrap()
+            .cancel_ready_task_next_state = Some(4);
+
+        let stuck_err = stuck_session
+            .stop()
+            .expect_err("stop MUST fail closed if controller remains Armed (4)");
+        assert!(matches!(stuck_err, AliencellError::PhysicalStopRequired));
+        assert_eq!(
+            stuck_session.machine_state(),
+            AliencellMachineState::ArmedForButton
+        );
+    }
+
+    #[test]
+    fn stop_fails_closed_when_live_get_all_info_fails() {
+        let mock = VirtualAliencell::start().expect("start mock server");
+        let mut config = mock.config();
+        config.command_timeout = Duration::from_millis(150);
+        config.connect_timeout = Duration::from_millis(150);
+        let mut session =
+            AliencellSession::connect_with_config(mock.host(), config).expect("connect session");
+        session
+            .start_gcode_job("drop.gcode", b"G1 X5 F1000\nM2\n")
+            .expect("arm job");
+
+        // Shut down mock so GetAllInfo fails on timeout/disconnect.
+        drop(mock);
+        std::thread::sleep(Duration::from_millis(120));
+
+        let err = session
+            .stop()
+            .expect_err("stop MUST fail closed when GetAllInfo cannot confirm live state");
+        assert!(matches!(err, AliencellError::PhysicalStopRequired));
+    }
+
+    #[test]
+    fn stop_confirms_disarm_to_idle_and_reports_already_idle_when_idle() {
+        let mock = VirtualAliencell::start().expect("start mock server");
+        let mut session = AliencellSession::connect_with_config(mock.host(), mock.config())
+            .expect("connect session");
+
+        assert_eq!(
+            session
+                .stop()
+                .expect("idle stop should confirm AlreadyIdle"),
+            AliencellStopOutcome::AlreadyIdle
+        );
+
+        session
+            .start_gcode_job("clean-disarm.gcode", b"G1 X5 F1000\nM2\n")
+            .expect("arm job");
+        let outcome = session
+            .stop()
+            .expect("disarming 4 -> 2 should confirm CancelledArmedTask");
+        assert_eq!(outcome, AliencellStopOutcome::CancelledArmedTask);
+        assert_eq!(session.machine_state(), AliencellMachineState::Idle);
+        assert_eq!(session.job_phase(), AliencellJobPhase::None);
     }
 }

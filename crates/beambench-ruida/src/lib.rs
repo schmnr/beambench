@@ -43,12 +43,12 @@ pub use target::{
     target_for_card_id, target_for_probe, target_for_usb_probe,
 };
 pub use transport::{
-    RUIDA_UDP_REPLY_PORT, RUIDA_USB_BAUD_RATE, RUIDA_USB_PID, RUIDA_USB_VID,
-    RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RuidaDatagramIo, RuidaIdentityProbe,
-    RuidaProbeClassification, RuidaReplyExpectation, RuidaStorageClient, RuidaStoredFile,
-    RuidaTransferConfig, RuidaTransferError, RuidaTransport, RuidaUdpIo, RuidaUploadPhase,
-    RuidaUploadProgress, RuidaUploadReceipt, RuidaUsbPort, RuidaUsbTransport, RuidaVirtualIo,
-    RuidaVirtualUsbPort, SerialRuidaUsbPort,
+    RUIDA_UDP_REPLY_PORT, RUIDA_USB_BAUD_RATE, RUIDA_USB_DEFAULT_WRITE_TIMEOUT, RUIDA_USB_PID,
+    RUIDA_USB_VID, RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RUIDA_USB_WRITE_CHUNK_BYTES, RuidaDatagramIo,
+    RuidaIdentityProbe, RuidaProbeClassification, RuidaReplyExpectation, RuidaStorageClient,
+    RuidaStoredFile, RuidaTransferConfig, RuidaTransferError, RuidaTransport, RuidaUdpIo,
+    RuidaUploadPhase, RuidaUploadProgress, RuidaUploadReceipt, RuidaUsbPort, RuidaUsbTransport,
+    RuidaVirtualIo, RuidaVirtualUsbPort, SerialRuidaUsbPort,
 };
 pub use virtual_controller::{
     RuidaVirtualController, RuidaVirtualExecutionState, RuidaVirtualFile, RuidaVirtualResponse,

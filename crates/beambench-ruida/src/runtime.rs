@@ -1,4 +1,11 @@
-use std::time::Duration;
+use std::{
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use thiserror::Error;
 
@@ -171,6 +178,18 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         self.storage.io_mut()
     }
 
+    pub fn transport_stop_flag(&self) -> Option<Arc<AtomicBool>> {
+        self.storage.io().stop_flag()
+    }
+
+    pub fn request_transport_stop(&self) {
+        self.storage.io().request_stop();
+    }
+
+    pub fn clear_transport_stop(&self) {
+        self.storage.io().clear_stop();
+    }
+
     pub const fn phase(&self) -> RuidaRuntimePhase {
         self.phase
     }
@@ -316,6 +335,9 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
     /// file data, so later commands would be silently swallowed.
     pub fn abort_upload(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         self.require_phase("abort an upload", &[RuidaRuntimePhase::Uploading])?;
+        // Clear any prior transport stop flag used to interrupt a stalled write
+        // so the EOF + delete cleanup commands can be sent (bounded by CTS timeout).
+        self.storage.io().clear_stop();
         let active = self
             .active_upload
             .take()
@@ -399,6 +421,9 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             ],
         )?;
         self.phase = RuidaRuntimePhase::Stopping;
+        // Clear any prior transport stop flag used to abort a stalled read/write
+        // so the Ruida Stop command itself can be transmitted cleanly.
+        self.storage.io().clear_stop();
         self.send_process_command(RuidaProcessAction::Stop, "stop")?;
         self.wait_for_phase("stop", RuidaRuntimePhase::Stopped)
     }
@@ -507,7 +532,18 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
                 Ok(raw)
             }
             Err(error) => {
-                if self.phase.owns_active_job() || self.phase == RuidaRuntimePhase::ManualMotion {
+                let aborted_by_stop = matches!(
+                    &error,
+                    RuidaTransferError::Io(io_err) if io_err.kind() == io::ErrorKind::Interrupted
+                ) && self
+                    .storage
+                    .io()
+                    .stop_flag()
+                    .is_some_and(|flag| flag.load(Ordering::Acquire));
+                if !aborted_by_stop
+                    && (self.phase.owns_active_job()
+                        || self.phase == RuidaRuntimePhase::ManualMotion)
+                {
                     self.mark_recovery(RuidaRecoveryReason::StatusUnavailable);
                 }
                 Err(error.into())
