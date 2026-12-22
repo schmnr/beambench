@@ -1,3 +1,4 @@
+import { forgetWindowFrames } from '../utils/windowFrame';
 import { create } from 'zustand';
 import type {
   AnchorPoint,
@@ -996,6 +997,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
 
   resetLayout: () => {
     const layout = createDefaultLayout();
+    forgetWindowFrames();
     appService.persistLayout(layout);
     set({ panelLayout: layout, nextFloatingZIndex: 1, sidePanelsVisible: true, cameraWindowOpen: false });
   },

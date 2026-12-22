@@ -73,6 +73,7 @@ export function PrintDialog({ onClose }: { onClose: () => void }) {
       minWidth={390}
       minHeight={360}
       onRequestClose={onClose}
+      closeDisabled={printing}
       closeOnBackdropClick={!printing}
       footer={(
         <DialogFooter>

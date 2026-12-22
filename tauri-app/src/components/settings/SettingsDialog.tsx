@@ -431,10 +431,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         minHeight={520}
         onRequestClose={onClose}
         closeOnBackdropClick
-        footer={(
+        footer={accountsOnly && !saveError && conflictFields.length === 0 ? undefined : (
           <div>
             {(saveError || conflictFields.length > 0) && (
-              <div className="space-y-2 border-b border-bb-border px-4 py-3">
+              <div className={`space-y-2 px-4 py-3 ${accountsOnly ? '' : 'border-b border-bb-border'}`}>
                 {saveError && <DialogNotice tone={DIALOG_TONE.error} role="alert">{saveError}</DialogNotice>}
                 {conflictFields.length > 0 && (
                   <DialogNotice
@@ -457,9 +457,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 )}
               </div>
             )}
-            <DialogFooter>
-              <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>{t(accountsOnly ? 'common.close' : 'common.cancel')}</DialogButton>
-              {!accountsOnly && (
+            {!accountsOnly && (
+              <DialogFooter>
+                <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>{t('common.cancel')}</DialogButton>
                 <DialogButton
                   tone={DIALOG_TONE.primary}
                   icon={<Save size={13} />}
@@ -468,8 +468,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 >
                   {t('common.save')}
                 </DialogButton>
-              )}
-            </DialogFooter>
+              </DialogFooter>
+            )}
           </div>
         )}
       >

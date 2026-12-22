@@ -14,7 +14,6 @@ import {
   SkipForward,
   StepBack,
   StepForward,
-  X,
 } from '../../icons';
 import type { PreviewData } from '../../types/preview';
 import type { Layer, Workspace } from '../../types/project';
@@ -54,6 +53,8 @@ interface PreviewWindowProps {
   onRefresh?: () => void;
   onCancelGeneration?: () => void;
   onClose: () => void;
+  /** Greys out the X while onClose would refuse to close. */
+  closeDisabled?: boolean;
   /**
    * Continue mode: the frozen preview of a stopped job, opened at a restart
    * point. `restartTimes[i]` is the playback time of restart point `i`.
@@ -111,6 +112,7 @@ export function PreviewWindow({
   onRefresh,
   onCancelGeneration,
   onClose,
+  closeDisabled,
   continueMode,
 }: PreviewWindowProps) {
   const { t } = useTranslation();
@@ -523,6 +525,7 @@ export function PreviewWindow({
       zIndexClassName="z-[9750]"
       closeOnBackdropClick
       onRequestClose={onClose}
+      closeDisabled={closeDisabled}
       headerActions={
         <>
           {previewState === 'stale' && (
@@ -535,7 +538,6 @@ export function PreviewWindow({
           {previewState === 'stale' && onRefresh && (
             <IconButton size="xs" icon={<RefreshCw size={16} />} label={t('dialog.preview.refresh')} onClick={onRefresh} />
           )}
-          <IconButton size="xs" icon={<X size={16} />} label={t('common.close')} onClick={onClose} />
         </>
       }
       footer={

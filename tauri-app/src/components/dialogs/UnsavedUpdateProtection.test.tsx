@@ -21,7 +21,10 @@ it('keeps the pending action when saving leaves the document dirty', async () =>
   useUnsavedGuardStore.getState().request({ execute, cancel });
   const view = render(<UnsavedChangesDialog />);
 
+  const closeButton = view.getByRole('button', { name: 'Close' }) as HTMLButtonElement;
+  expect(closeButton.disabled).toBe(false);
   fireEvent.click(view.getByTestId('unsaved-changes-save'));
+  expect(closeButton.disabled).toBe(true);
   await waitFor(() => expect(
     (view.getByTestId('unsaved-changes-cancel') as HTMLButtonElement).disabled,
   ).toBe(false));

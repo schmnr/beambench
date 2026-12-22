@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { RecoveryInfo } from '../../services/persistenceService';
 import { Button } from '../shared/Button';
-import { DialogButton, DialogFooter, DIALOG_TONE } from '../shared/DialogPrimitives';
+import { DialogButton, DialogFooter } from '../shared/DialogPrimitives';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 
 interface RecoveryDialogProps {
@@ -51,11 +51,7 @@ export function RecoveryDialog({
               {t('dialog.recovery.discard_all')}
             </DialogButton>
           )}
-        >
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
-            {t('common.close')}
-          </DialogButton>
-        </DialogFooter>
+        />
       )}
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3">

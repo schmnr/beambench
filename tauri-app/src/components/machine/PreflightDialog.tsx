@@ -105,6 +105,9 @@ export function PreflightDialog({
   // Escape and a backdrop click close the check, never while a correction or
   // the start is in progress.
   const requestClose = busy ? undefined : onClose;
+  const recommendedOverscan = warnings && onApplyOverscan ? overscanAdvisory?.recommended_overscan_mm : null;
+  const canReduceSpeed = warnings && recommendedSpeed != null && Number.isFinite(recommendedSpeed) && !!onReduceSpeed;
+  const canContinue = warnings && !!onContinue;
 
   return createPortal(
     <MovableResizableDialogFrame
@@ -122,48 +125,45 @@ export function PreflightDialog({
           {t(OUTCOME_LABEL_KEY[report.outcome])}
         </span>
       )}
-      footer={(
+      footer={recommendedOverscan != null || canReduceSpeed || canContinue ? (
         <DialogFooter>
-          {warnings &&
-            overscanAdvisory?.recommended_overscan_mm != null &&
-            onApplyOverscan && (
-              <DialogButton
-                tone={DIALOG_TONE.secondary}
-                disabled={busy}
-                onClick={() => onApplyOverscan(overscanAdvisory.recommended_overscan_mm!)}
-              >
-                {t('dialog.preflight.apply_overscan', {
-                  value: formatLength(overscanAdvisory.recommended_overscan_mm, displayUnit),
-                  unit: lengthUnitLabel(displayUnit),
-                })}
-              </DialogButton>
-            )}
-          {warnings &&
-            recommendedSpeed != null &&
-            Number.isFinite(recommendedSpeed) &&
-            onReduceSpeed && (
-              <DialogButton
-                tone={DIALOG_TONE.secondary}
-                disabled={busy}
-                onClick={() => onReduceSpeed(recommendedSpeed)}
-              >
-                {t('dialog.preflight.reduce_speed', {
-                  value: Math.round(speedMmMinToDisplay(recommendedSpeed, displayUnit, speedTimeUnit) * 10) / 10,
-                  unit: speedUnitLabel(displayUnit, speedTimeUnit),
-                })}
-              </DialogButton>
-            )}
-          {/* Starting despite an advisory is a deliberate, amber choice; Close stays the teal default. */}
-          {warnings && onContinue && (
-            <Button tone="caution" disabled={busy} onClick={onContinue}>
-              {t('dialog.preflight.continue_anyway')}
-            </Button>
+          {recommendedOverscan != null && (
+            <DialogButton
+              tone={DIALOG_TONE.secondary}
+              disabled={busy}
+              onClick={() => onApplyOverscan?.(recommendedOverscan)}
+            >
+              {t('dialog.preflight.apply_overscan', {
+                value: formatLength(recommendedOverscan, displayUnit),
+                unit: lengthUnitLabel(displayUnit),
+              })}
+            </DialogButton>
           )}
-          <DialogButton tone={DIALOG_TONE.primary} disabled={busy} onClick={onClose}>
-            {t('common.close')}
-          </DialogButton>
+          {canReduceSpeed && (
+            <DialogButton
+              tone={DIALOG_TONE.secondary}
+              disabled={busy}
+              onClick={() => onReduceSpeed?.(recommendedSpeed)}
+            >
+              {t('dialog.preflight.reduce_speed', {
+                value: Math.round(speedMmMinToDisplay(recommendedSpeed, displayUnit, speedTimeUnit) * 10) / 10,
+                unit: speedUnitLabel(displayUnit, speedTimeUnit),
+              })}
+            </DialogButton>
+          )}
+          {/* Starting despite an advisory is a deliberate, amber choice; Close stays the teal default. */}
+          {canContinue && (
+            <>
+              <Button tone="caution" disabled={busy} onClick={onContinue}>
+                {t('dialog.preflight.continue_anyway')}
+              </Button>
+              <DialogButton tone={DIALOG_TONE.primary} disabled={busy} onClick={onClose}>
+                {t('common.close')}
+              </DialogButton>
+            </>
+          )}
         </DialogFooter>
-      )}
+      ) : undefined}
     >
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-[18px] pt-3 pb-2" data-testid="preflight-checks">
         {report.checks.map((check, index) => (

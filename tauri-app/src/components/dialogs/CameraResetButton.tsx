@@ -28,6 +28,7 @@ function ResetAction({ type, disabled, label, onReset }: CameraResetProps) {
   const { t } = useTranslation();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const alignment = type === 'alignment';
@@ -70,9 +71,9 @@ function ResetAction({ type, disabled, label, onReset }: CameraResetProps) {
       <MovableResizableDialogFrame
         title={action} titleId={id} fitContent initialWidth={400} initialHeight={260}
         minWidth={300} minHeight={160} onRequestClose={cancel} closeOnBackdropClick
-        initialFocus={dialog => dialog.querySelector('button')}
+        initialFocus={() => cancelRef.current}
         footer={<DialogFooter>
-          <DialogButton aria-describedby={id + '-message'} onClick={cancel}>{t('common.cancel')}</DialogButton>
+          <DialogButton ref={cancelRef} aria-describedby={id + '-message'} onClick={cancel}>{t('common.cancel')}</DialogButton>
           <DialogButton tone="danger" disabled={disabled || pending} onClick={() => void confirm()}>
             {action}
           </DialogButton>

@@ -468,7 +468,7 @@ describe('TraceImageDialog', () => {
     expect(screen.getByTestId('trace-zoom-out')).toBeDefined();
     expect(screen.getByTestId('trace-zoom-reset')).toBeDefined();
     expect(screen.getByTestId('trace-dialog-drag-handle')).toBeDefined();
-    expect(screen.getByTestId('trace-dialog-resize-handle')).toBeDefined();
+    expect(screen.getByTestId('trace-dialog-resize-se')).toBeDefined();
   });
 
   it('zoom controls update the preview zoom label', () => {

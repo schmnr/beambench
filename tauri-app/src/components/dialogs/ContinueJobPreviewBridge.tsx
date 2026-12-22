@@ -48,6 +48,7 @@ export function ContinueJobPreviewBridge() {
       workspace={workspace}
       // Once Start Here is sent the job is starting; closing then would drop its result.
       onClose={() => { if (phase === 'choosing') cancelChoosing(); }}
+      closeDisabled={phase === 'starting'}
       continueMode={{
         restartTimes,
         selected,

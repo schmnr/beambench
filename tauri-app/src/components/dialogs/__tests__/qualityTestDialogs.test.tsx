@@ -243,7 +243,7 @@ describe('MaterialTestDialog', () => {
     expect(screen.getByText('X axis')).toBeDefined();
     expect(screen.getByText('Y axis')).toBeDefined();
     expect(screen.getByTestId('qt-material-dialog-drag-handle')).toBeDefined();
-    expect(screen.getByTestId('qt-material-dialog-resize-handle')).toBeDefined();
+    expect(screen.getByTestId('qt-material-dialog-resize-se')).toBeDefined();
 
     fireEvent.click(screen.getByTestId('qt-material-preview'));
     await waitFor(() => {

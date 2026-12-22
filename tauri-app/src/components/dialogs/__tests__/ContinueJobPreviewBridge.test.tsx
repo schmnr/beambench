@@ -92,6 +92,7 @@ describe('ContinueJobPreviewBridge', () => {
     useJobRecoveryStore.setState({ phase: 'starting', plan: plan(), selected: 1, cancelChoosing });
     render(<ContinueJobPreviewBridge />);
     expect((screen.getByRole('button', { name: 'Start Here' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Close') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('Close'));
     expect(cancelChoosing).not.toHaveBeenCalled();
   });

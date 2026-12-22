@@ -141,6 +141,8 @@ interface QualityTestShellProps {
   liveActionsGateReason?: () => string | null;
   children: React.ReactNode;
   onClose: () => void;
+  /** Greys out the X while onClose would refuse to close. */
+  closeDisabled?: boolean;
 }
 type QualityTestCanvasPromise = Promise<QualityTestCanvasResponse>;
 
@@ -160,6 +162,7 @@ export function QualityTestShell({
   liveActionsGateReason,
   children,
   onClose,
+  closeDisabled,
 }: QualityTestShellProps) {
   const { t } = useTranslation();
   const profiles = useMachineStore((s) => s.profiles);
@@ -433,16 +436,15 @@ export function QualityTestShell({
       <MovableResizableDialogFrame
         title={title}
         titleId={`quality-test-${toolKind}-title`}
-        testId={`qt-${toolKind}-dialog`}
+        testId={request.kind === 'g3_focus' ? 'qt-g3-focus-dialog' : `qt-${toolKind}-dialog`}
         initialWidth={frameSize.initialWidth}
         initialHeight={frameSize.initialHeight}
         minWidth={frameSize.minWidth}
         minHeight={frameSize.minHeight}
         onRequestClose={onClose}
+        closeDisabled={closeDisabled}
         footer={(
-          <DialogFooter
-            leading={<DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>{t('common.close')}</DialogButton>}
-          >
+          <DialogFooter>
             <DialogButton
               icon={<Eye size={13} />}
               data-testid={`qt-${toolKind}-preview`}

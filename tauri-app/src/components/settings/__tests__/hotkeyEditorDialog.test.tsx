@@ -33,7 +33,7 @@ describe('HotkeyEditorDialog', () => {
 
     render(<HotkeyEditorDialog onClose={onClose} />);
     expect(screen.getByTestId('hotkey-editor-dialog-drag-handle')).toBeDefined();
-    expect(screen.getByTestId('hotkey-editor-dialog-resize-handle')).toBeDefined();
+    expect(screen.getByTestId('hotkey-editor-dialog-resize-se')).toBeDefined();
     fireEvent.change(screen.getByPlaceholderText('Search commands'), { target: { value: 'Rectangle' } });
     fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
     fireEvent.keyDown(window, { key: 'R', ctrlKey: true, shiftKey: true });
@@ -84,7 +84,7 @@ describe('HotkeyEditorDialog', () => {
     fireEvent.mouseUp(document);
     expect(parseFloat(dialog.style.left)).toBe(startLeft + 40);
 
-    fireEvent.mouseDown(screen.getByTestId('hotkey-editor-dialog-resize-handle'), { clientX: 300, clientY: 300 });
+    fireEvent.mouseDown(screen.getByTestId('hotkey-editor-dialog-resize-se'), { clientX: 300, clientY: 300 });
     fireEvent.mouseMove(document, { clientX: 360, clientY: 340 });
     fireEvent.mouseUp(document);
     expect(parseFloat(dialog.style.width)).toBe(startWidth + 60);

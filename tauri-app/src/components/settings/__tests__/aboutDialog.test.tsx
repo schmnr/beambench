@@ -32,11 +32,11 @@ describe('AboutDialog', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('closes on Close button', () => {
+  it('closes on the X', () => {
     const onClose = vi.fn();
     render(<AboutDialog onClose={onClose} />);
 
-    fireEvent.click(screen.getByText('Close'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     expect(onClose).toHaveBeenCalled();
   });

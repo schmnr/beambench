@@ -109,7 +109,6 @@ import { XTOOL_V2_PAIRING_REQUIRED, backendErrorMessage, wrapBackendError } from
 import { Download, Upload, Cable, Cpu, HardDrive, Radar, RefreshCw, Settings2, SlidersHorizontal, X } from '../../icons';
 import {
   DialogButton,
-  DialogFooter,
   DialogNotice,
   DialogSectionHeader,
   DialogTabs,
@@ -268,13 +267,6 @@ export function DeviceSettingsDialog({
       minHeight={520}
       onRequestClose={handleRequestClose}
       closeOnBackdropClick
-      footer={
-        <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={handleRequestClose}>
-            {t('common.close')}
-          </DialogButton>
-        </DialogFooter>
-      }
     >
       <div className="flex min-h-0 flex-1 flex-col bg-bb-bg/20">
         {closePromptVisible && machineCloseGuard && (

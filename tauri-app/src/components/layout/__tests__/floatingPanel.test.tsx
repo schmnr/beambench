@@ -133,35 +133,54 @@ describe('FloatingPanel', () => {
     removeSpy.mockRestore();
   });
 
-  it('has a resize corner large enough to grab, with a visible grip', () => {
-    render(
-      <FloatingPanel {...defaultProps}>
-        <div>Content</div>
-      </FloatingPanel>,
-    );
-    const handle = document.querySelector('[data-testid$="-resize-handle"]') as HTMLElement;
-    expect(handle.className).toContain('h-5');
-    expect(handle.className).toContain('w-5');
-    expect(handle.firstElementChild).not.toBeNull();
-  });
-
   it('resizes only the width from the right edge and only the height from the bottom edge', () => {
     const onResize = vi.fn();
+    const onMove = vi.fn();
     render(
-      <FloatingPanel {...defaultProps} width={300} height={400} onResize={onResize}>
+      <FloatingPanel {...defaultProps} width={300} height={400} onResize={onResize} onMove={onMove}>
         <div>Content</div>
       </FloatingPanel>,
     );
-    const right = document.querySelector('[data-testid$="-resize-right"]') as HTMLElement;
-    fireEvent.mouseDown(right, { clientX: 100, clientY: 100 });
-    fireEvent.mouseMove(document, { clientX: 150, clientY: 180 });
-    fireEvent.mouseUp(document);
+    const drag = (edge: string) => {
+      fireEvent.mouseDown(screen.getByTestId(`floating-panel-test_panel-resize-${edge}`), { clientX: 100, clientY: 100 });
+      fireEvent.mouseMove(document, { clientX: 150, clientY: 180 });
+      fireEvent.mouseUp(document);
+    };
+    drag('e');
     expect(onResize).toHaveBeenLastCalledWith(350, 400);
-
-    const bottom = document.querySelector('[data-testid$="-resize-bottom"]') as HTMLElement;
-    fireEvent.mouseDown(bottom, { clientX: 100, clientY: 100 });
-    fireEvent.mouseMove(document, { clientX: 150, clientY: 180 });
-    fireEvent.mouseUp(document);
+    drag('s');
     expect(onResize).toHaveBeenLastCalledWith(300, 480);
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it('resizes from the top left corner while the bottom right stays put', () => {
+    const onResize = vi.fn();
+    const onMove = vi.fn();
+    render(
+      <FloatingPanel {...defaultProps} width={300} height={400} onResize={onResize} onMove={onMove}>
+        <div>Content</div>
+      </FloatingPanel>,
+    );
+    fireEvent.mouseDown(screen.getByTestId('floating-panel-test_panel-resize-nw'), { clientX: 100, clientY: 200 });
+    fireEvent.mouseMove(document, { clientX: 70, clientY: 150 });
+    fireEvent.mouseUp(document);
+    // The panel starts at 100, 200.
+    expect(onMove).toHaveBeenLastCalledWith(70, 150);
+    expect(onResize).toHaveBeenLastCalledWith(330, 450);
+  });
+
+  it('widens to the left and grows down from the bottom left corner', () => {
+    const onResize = vi.fn();
+    const onMove = vi.fn();
+    render(
+      <FloatingPanel {...defaultProps} x={240} y={180} width={420} height={300} minWidth={250} onResize={onResize} onMove={onMove}>
+        <div>Content</div>
+      </FloatingPanel>,
+    );
+    fireEvent.mouseDown(screen.getByTestId('floating-panel-test_panel-resize-sw'), { clientX: 240, clientY: 480 });
+    for (const [clientX, clientY] of [[200, 500], [170, 540], [140, 580]]) fireEvent.mouseMove(document, { clientX, clientY });
+    fireEvent.mouseUp(document);
+    expect(onMove).toHaveBeenLastCalledWith(140, 180);
+    expect(onResize).toHaveBeenLastCalledWith(520, 400);
   });
 });

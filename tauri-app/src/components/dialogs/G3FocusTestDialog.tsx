@@ -135,7 +135,7 @@ export function G3FocusTestDialog({ profile, galvo, onClose }: Props) {
   }
 
   return <QualityTestShell title={t('dialog.focus_test.title')} toolKind="focus"
-    buildRequest={() => request} onClose={() => { if (!saving) onClose(); }}
+    buildRequest={() => request} onClose={() => { if (!saving) onClose(); }} closeDisabled={saving}
     outputActionsGateReason={() => widthError ?? (invalid ? t('dialog.focus_test.check') : null)}
     liveActionsGateReason={() => (saving || confirm) ? (saving ? t('common.loading') : t('dialog.focus_test.pending')) : null}>
     <fieldset className="min-w-0 space-y-2" disabled={saving || !!confirm}>

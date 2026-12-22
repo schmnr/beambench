@@ -338,7 +338,7 @@ describe.each(KINDS)('%s test shell', (kind) => {
     expect(screen.getByRole('dialog', { name: TITLES[kind] })).toBe(dialog());
     expect(dialog()).toHaveAttribute('data-testid', `qt-${kind}-dialog`);
     expect(testId(`qt-${kind}-dialog-drag-handle`)).toBeInTheDocument();
-    expect(testId(`qt-${kind}-dialog-resize-handle`)).toBeInTheDocument();
+    expect(testId(`qt-${kind}-dialog-resize-se`)).toBeInTheDocument();
   });
 
   it('closes on Escape and on Close, never on a backdrop click', async () => {
@@ -2156,9 +2156,15 @@ describe('G3 focus sweep', () => {
     expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === 'bsl_height_action')).toEqual([
       ['bsl_height_action', expect.objectContaining({ action: { kind: 'test_status', source: 'fiber' } })],
     ]);
+    expect(button('Close')).toBeEnabled();
     fireEvent.click(button('Save focus position'));
     fireEvent.click(button('Save'));
+    // The lift may be moving, so the window stays until the answer arrives.
+    expect(button('Close')).toBeDisabled();
     expect(await screen.findByText(/91.26 mm/)).toBeVisible();
+    expect(button('Close')).toBeEnabled();
+    // Its own remembered place: the other focus test is a different window.
+    expect(testId('qt-g3-focus-dialog')).toBeInTheDocument();
     expect(mockInvoke).toHaveBeenCalledWith('bsl_height_action', expect.objectContaining({
       profileId: 'profile-1', action: { kind: 'save_test', source: 'fiber' },
     }));

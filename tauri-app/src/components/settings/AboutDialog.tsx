@@ -5,7 +5,7 @@ import { useAppStore } from '../../stores/appStore';
 import { appService } from '../../services/appService';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { BuildInfo } from '../../types/commands';
-import { DIALOG_TONE, DialogButton, DialogFooter, DialogSectionHeader } from '../shared/DialogPrimitives';
+import { DialogButton, DialogSectionHeader } from '../shared/DialogPrimitives';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { Button } from '../shared/Button';
 
@@ -115,7 +115,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
       onRequestClose={onClose}
       closeOnBackdropClick
       zIndexClassName="z-[9000]"
-      footer={<DialogFooter><DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>{t('common.close')}</DialogButton></DialogFooter>}
     >
       <div className="min-h-0 flex-1 overflow-y-auto bg-bb-bg/20">
         {/* Identity */}

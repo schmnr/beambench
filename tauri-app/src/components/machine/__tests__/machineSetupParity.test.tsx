@@ -463,7 +463,7 @@ describe('Preflight check parity', () => {
 
   it('a clean pass offers only Close', () => {
     const h = renderPreflight(report('pass'));
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Close']);
+    expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: 'Close' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(h.onClose).toHaveBeenCalledOnce();
   });
@@ -474,13 +474,14 @@ describe('Preflight check parity', () => {
     expect(screen.queryByRole('button', { name: /overscan and recheck/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /mm\/min and recheck/i })).toBeNull();
     expect(screen.queryByText(/correcting the advisory/)).toBeNull();
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Close']);
+    expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: 'Close' })]);
   });
 
   it('warnings offer both corrections and Continue anyway, each with its handler', () => {
     const h = renderPreflight(report('pass_with_warnings'));
+    // The first button is the X in the title bar.
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Use 16.7 mm overscan and recheck', 'Use 2300 mm/min and recheck', 'Continue anyway', 'Close',
+      '', 'Use 16.7 mm overscan and recheck', 'Use 2300 mm/min and recheck', 'Continue anyway', 'Close',
     ]);
     for (const button of screen.getAllByRole('button')) expect(button).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Use 16.7 mm overscan and recheck' }));

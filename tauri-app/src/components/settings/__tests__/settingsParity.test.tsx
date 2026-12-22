@@ -151,7 +151,7 @@ describe('Preferences: frame and dismissal', () => {
     openSettings();
     expect(screen.getByRole('dialog', { name: t('dialog.settings.title') })).toBe(screen.getByTestId('settings-dialog'));
     expect(screen.getByTestId('settings-dialog-drag-handle')).toBeInTheDocument();
-    expect(screen.getByTestId('settings-dialog-resize-handle')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-dialog-resize-se')).toBeInTheDocument();
   });
 
   it('Escape closes without saving', () => {

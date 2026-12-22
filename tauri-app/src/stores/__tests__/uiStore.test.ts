@@ -1,3 +1,4 @@
+import { loadWindowFrame, saveWindowFrame } from '../../utils/windowFrame';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   DEFAULT_DOCK_SETTINGS,
@@ -488,6 +489,12 @@ describe('uiStore', () => {
   });
 
   describe('resetLayout', () => {
+    it('forgets where windows were left', () => {
+      saveWindowFrame('settings-dialog', { left: 1, top: 2, width: 300, height: 400 });
+      useUiStore.getState().resetLayout();
+      expect(loadWindowFrame('settings-dialog')).toBeNull();
+    });
+
     it('clears floatingPanels and resets nextFloatingZIndex', () => {
       useUiStore.getState().floatPanel('console', 0, 0, 420, 300);
       expect(useUiStore.getState().panelLayout.floatingPanels).toHaveLength(1);

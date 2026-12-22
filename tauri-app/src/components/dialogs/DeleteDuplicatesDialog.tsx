@@ -21,6 +21,7 @@ export function DeleteDuplicatesDialog({
       title={t('dialog.delete_duplicates.title')}
       titleId="delete-duplicates-title"
       testId="delete-duplicates-dialog"
+      rememberFrame={false}
       initialWidth={360}
       initialHeight={190}
       minWidth={320}

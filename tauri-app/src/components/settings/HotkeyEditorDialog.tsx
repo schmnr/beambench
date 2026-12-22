@@ -47,6 +47,7 @@ export function HotkeyEditorDialog({ onClose }: HotkeyEditorDialogProps) {
       minWidth={700}
       minHeight={460}
       onRequestClose={onClose}
+      closeDisabled={busy}
       closeOnBackdropClick
       footer={(
         <DialogFooter>

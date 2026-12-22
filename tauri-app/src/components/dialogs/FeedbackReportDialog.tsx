@@ -3,7 +3,7 @@ import { isUserCancel } from '../../utils/userCancel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { wrapBackendError } from '../../i18n/errors';
-import { Copy, Eye, EyeOff, FolderOpen, Save, Send, X } from '../../icons';
+import { Copy, Eye, EyeOff, FolderOpen, Save, Send } from '../../icons';
 import { useTranslation } from 'react-i18next';
 import { feedbackService } from '../../services/feedbackService';
 import { appService } from '../../services/appService';
@@ -24,7 +24,6 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import type { FeedbackReportOpenDetail } from '../../feedbackEvents';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogButton, DialogFooter, DialogNotice } from '../shared/DialogPrimitives';
-import { IconButton } from '../shared/IconButton';
 import { Button } from '../shared/Button';
 import { TextInput } from '../shared/TextInput';
 import { TextArea } from '../shared/TextArea';
@@ -488,6 +487,7 @@ export function FeedbackReportDialog({
       title={frameTitle}
       titleId={TITLE_ID}
       testId="feedback-report-dialog"
+      rememberFrame={!compact}
       initialWidth={compact ? 520 : 680}
       initialHeight={compact ? 280 : 640}
       minWidth={compact ? 380 : 440}
@@ -496,9 +496,6 @@ export function FeedbackReportDialog({
       closeOnEscape={false}
       initialFocus={initialFocus}
       zIndexClassName="z-[9800]"
-      headerActions={(
-        <IconButton size="header" icon={<X size={14} />} label={t('common.close')} onClick={onClose} />
-      )}
       footer={footer}
     >
       {content}

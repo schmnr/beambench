@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Import, X } from '../../icons';
 import { IconButton } from '../shared/IconButton';
+import { ResizeEdges } from '../shared/ResizeEdges';
+import { resizeFrame, type ResizeEdge } from '../../utils/windowFrame';
 
 interface FloatingPanelProps {
   panelId: string;
@@ -43,7 +45,6 @@ export function FloatingPanel({
 }: FloatingPanelProps) {
   const { t } = useTranslation();
   const dragRef = useRef<{ startX: number; startY: number; panelX: number; panelY: number } | null>(null);
-  const resizeRef = useRef<{ startX: number; startY: number; startW: number; startH: number } | null>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
 
@@ -91,45 +92,40 @@ export function FloatingPanel({
     [x, y, onMove, onFocus],
   );
 
-  // Resize handle
-  const handleResizeMouseDown = useCallback(
-    (e: React.MouseEvent, axis: 'both' | 'x' | 'y' = 'both') => {
-      e.preventDefault();
-      e.stopPropagation();
+  // Resize from any side or corner
+  const handleResizeStart = useCallback(
+    (edge: ResizeEdge, e: React.MouseEvent) => {
       onFocus();
-      resizeRef.current = { startX: e.clientX, startY: e.clientY, startW: width, startH: height };
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const start = { left: x, top: y, width, height };
 
       const handleMouseMove = (me: MouseEvent) => {
-        if (!resizeRef.current) return;
-        const dx = me.clientX - resizeRef.current.startX;
-        const dy = me.clientY - resizeRef.current.startY;
-        onResize(
-          axis === 'y' ? resizeRef.current.startW : Math.max(minWidth, resizeRef.current.startW + dx),
-          axis === 'x' ? resizeRef.current.startH : Math.max(minHeight, resizeRef.current.startH + dy),
-        );
+        const next = resizeFrame(start, edge, me.clientX - startX, me.clientY - startY, {
+          width: minWidth,
+          height: minHeight,
+        });
+        if (edge.includes('n') || edge.includes('w')) onMove(next.left, next.top);
+        onResize(next.width, next.height);
       };
 
-      const handleMouseUp = () => {
-        resizeRef.current = null;
+      const stop = () => {
         resizeCleanupRef.current = null;
         document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
+        document.removeEventListener('mouseup', stop);
       };
 
       document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-      resizeCleanupRef.current = () => {
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
+      document.addEventListener('mouseup', stop);
+      resizeCleanupRef.current = stop;
     },
-    [width, height, minWidth, minHeight, onResize, onFocus],
+    [x, y, width, height, minWidth, minHeight, onMove, onResize, onFocus],
   );
 
   return createPortal(
     <div
       data-testid={`floating-panel-${panelId}`}
-      className="fixed flex flex-col overflow-hidden rounded-bb-panel bg-bb-surface-elevated shadow-bb-popover"
+      className="fixed flex flex-col rounded-bb-panel bg-bb-surface-elevated shadow-bb-popover"
       style={{ left: x, top: y, width, height, zIndex: 30 + zIndex }}
       onMouseDown={onFocus}
       onContextMenu={(e) => e.preventDefault()}
@@ -150,26 +146,9 @@ export function FloatingPanel({
       </div>
 
       {/* Content */}
-      <div className="flex-1 min-h-0 overflow-hidden">{children}</div>
+      <div className="min-h-0 flex-1 overflow-hidden rounded-b-bb-panel">{children}</div>
 
-      {/* Resize from the right edge, the bottom edge or the corner */}
-      <div
-        className="absolute bottom-5 right-0 top-9 w-1.5 cursor-ew-resize"
-        data-testid={`floating-panel-${panelId}-resize-right`}
-        onMouseDown={(e) => handleResizeMouseDown(e, 'x')}
-      />
-      <div
-        className="absolute bottom-0 left-0 right-5 h-1.5 cursor-ns-resize"
-        data-testid={`floating-panel-${panelId}-resize-bottom`}
-        onMouseDown={(e) => handleResizeMouseDown(e, 'y')}
-      />
-      <div
-        className="absolute bottom-0 right-0 h-5 w-5 cursor-nwse-resize"
-        data-testid={`floating-panel-${panelId}-resize-handle`}
-        onMouseDown={(e) => handleResizeMouseDown(e, 'both')}
-      >
-        <div className="absolute bottom-1 right-1 h-2.5 w-2.5 border-b border-r border-bb-text-dim" />
-      </div>
+      <ResizeEdges testId={`floating-panel-${panelId}`} onResizeStart={handleResizeStart} />
     </div>,
     document.body,
   );

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MovableResizableDialogFrame } from '../MovableResizableDialogFrame';
 
 type FrameSnapshot = {
@@ -10,46 +10,9 @@ type FrameSnapshot = {
   height: number;
 };
 
-const reactStateMock = vi.hoisted(() => ({
-  deferFrameUpdaters: false,
-  pendingFrameUpdaters: [] as Array<(current: FrameSnapshot) => FrameSnapshot>,
-}));
-
-vi.mock('react', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react')>();
-  return {
-    ...actual,
-    useState: <T,>(initialState: T | (() => T)) => {
-      const [state, setState] = actual.useState(initialState);
-      const isFrameState =
-        typeof state === 'object' &&
-        state !== null &&
-        'left' in state &&
-        'top' in state &&
-        'width' in state &&
-        'height' in state;
-      if (!isFrameState) {
-        return [state, setState];
-      }
-
-      const wrappedSetState: typeof setState = (nextState) => {
-        if (reactStateMock.deferFrameUpdaters && typeof nextState === 'function') {
-          reactStateMock.pendingFrameUpdaters.push(
-            nextState as (current: FrameSnapshot) => FrameSnapshot,
-          );
-          return;
-        }
-        setState(nextState);
-      };
-      return [state, wrappedSetState];
-    },
-  };
-});
-
 afterEach(() => {
   cleanup();
-  reactStateMock.deferFrameUpdaters = false;
-  reactStateMock.pendingFrameUpdaters.length = 0;
+  window.localStorage.clear();
 });
 
 function renderFrame(onRequestClose?: () => void) {
@@ -80,53 +43,15 @@ function readFrame(): FrameSnapshot {
   };
 }
 
-function takePendingFrameUpdate(): (current: FrameSnapshot) => FrameSnapshot {
-  expect(reactStateMock.pendingFrameUpdaters).toHaveLength(1);
-  const [updater] = reactStateMock.pendingFrameUpdaters.splice(0, 1);
-  return updater;
-}
-
 describe('MovableResizableDialogFrame', () => {
-  it('uses a drag snapshot when the frame updater runs after mouseup clears refs', () => {
+  it('moves with its title bar', () => {
     renderFrame();
-    const startFrame = readFrame();
-    reactStateMock.deferFrameUpdaters = true;
-
-    fireEvent.mouseDown(screen.getByTestId('test-dialog-drag-handle'), {
-      clientX: 100,
-      clientY: 100,
-    });
+    const start = readFrame();
+    fireEvent.mouseDown(screen.getByTestId('test-dialog-drag-handle'), { clientX: 100, clientY: 100 });
     fireEvent.mouseMove(document, { clientX: 140, clientY: 130 });
     fireEvent.mouseUp(document);
-
-    let nextFrame: FrameSnapshot | undefined;
-    expect(() => {
-      nextFrame = takePendingFrameUpdate()(startFrame);
-    }).not.toThrow();
-    expect(nextFrame).toBeDefined();
-    expect(nextFrame!.left).toBe(startFrame.left + 40);
-    expect(nextFrame!.top).toBe(startFrame.top + 30);
-  });
-
-  it('uses a resize snapshot when the frame updater runs after mouseup clears refs', () => {
-    renderFrame();
-    const startFrame = readFrame();
-    reactStateMock.deferFrameUpdaters = true;
-
-    fireEvent.mouseDown(screen.getByTestId('test-dialog-resize-handle'), {
-      clientX: 300,
-      clientY: 300,
-    });
-    fireEvent.mouseMove(document, { clientX: 360, clientY: 340 });
-    fireEvent.mouseUp(document);
-
-    let nextFrame: FrameSnapshot | undefined;
-    expect(() => {
-      nextFrame = takePendingFrameUpdate()(startFrame);
-    }).not.toThrow();
-    expect(nextFrame).toBeDefined();
-    expect(nextFrame!.width).toBe(startFrame.width + 60);
-    expect(nextFrame!.height).toBe(startFrame.height + 40);
+    fireEvent.mouseMove(document, { clientX: 400, clientY: 400 });
+    expect(readFrame()).toEqual({ ...start, left: start.left + 40, top: start.top + 30 });
   });
 
   it('consumes Escape so it does not reach the canvas behind the dialog', () => {
@@ -342,10 +267,201 @@ describe('MovableResizableDialogFrame', () => {
     expect(dialog.style.height).toBe('');
     expect(dialog.style.maxHeight).toBe('240px');
 
-    fireEvent.mouseDown(screen.getByTestId('test-dialog-resize-handle'), { button: 0, clientX: 0, clientY: 0 });
-    fireEvent.mouseMove(window, { clientX: 0, clientY: 10 });
-    fireEvent.mouseUp(window);
+    // The content is 60 px tall, less than the smallest size.
+    Object.defineProperty(dialog, 'offsetHeight', { configurable: true, value: 60 });
+    const top = dialog.style.top;
+    const edge = screen.getByTestId('test-dialog-resize-n');
+
+    // A press without a drag is not a resize.
+    fireEvent.mouseDown(edge, { clientX: 0, clientY: 0 });
+    fireEvent.mouseMove(document, { clientX: 0, clientY: 0 });
+    fireEvent.mouseUp(document);
+    expect(dialog.style.maxHeight).toBe('240px');
+    expect(window.localStorage.getItem('beambench.windowFrames')).toBeNull();
+
+    fireEvent.mouseDown(edge, { clientX: 0, clientY: 0 });
+    fireEvent.mouseMove(document, { clientX: 0, clientY: 1 });
     expect(dialog.style.maxHeight).toBe('');
-    expect(dialog.style.height).not.toBe('');
+    expect(dialog.style.height).toBe('120px');
+    expect(dialog.style.top).toBe(top);
+    fireEvent.mouseMove(document, { clientX: 0, clientY: -10 });
+    fireEvent.mouseUp(document);
+    expect(dialog.style.height).toBe('130px');
+  });
+
+  it('remembers the size of a first resize that ends before React catches up', () => {
+    renderFrame();
+    const edge = screen.getByTestId('test-dialog-resize-e');
+    // One act, so no effect runs between the three events.
+    act(() => {
+      edge.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 0 }));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40, clientY: 0 }));
+      document.dispatchEvent(new MouseEvent('mouseup'));
+    });
+    const saved = JSON.parse(window.localStorage.getItem('beambench.windowFrames') ?? '{}');
+    expect(saved['test-dialog']).toMatchObject({ width: 360, height: 240 });
+  });
+
+  describe('resizing from any side', () => {
+    it.each([
+      ['n', { left: 0, top: -30, width: 0, height: 30 }],
+      ['s', { left: 0, top: 0, width: 0, height: -30 }],
+      ['e', { left: 0, top: 0, width: -40, height: 0 }],
+      ['w', { left: -40, top: 0, width: 40, height: 0 }],
+      ['nw', { left: -40, top: -30, width: 40, height: 30 }],
+      ['ne', { left: 0, top: -30, width: -40, height: 30 }],
+      ['sw', { left: -40, top: 0, width: 40, height: -30 }],
+      ['se', { left: 0, top: 0, width: -40, height: -30 }],
+    ])('dragging %s up and left moves only that side', (edge, change) => {
+      renderFrame();
+      const start = readFrame();
+      fireEvent.mouseDown(screen.getByTestId(`test-dialog-resize-${edge}`), { clientX: 300, clientY: 300 });
+      fireEvent.mouseMove(document, { clientX: 260, clientY: 270 });
+      fireEvent.mouseUp(document);
+      expect(readFrame()).toEqual({
+        left: start.left + change.left,
+        top: start.top + change.top,
+        width: start.width + change.width,
+        height: start.height + change.height,
+      });
+    });
+
+    it('holds the opposite side still when the top left corner hits the smallest size', () => {
+      renderFrame();
+      const start = readFrame();
+      fireEvent.mouseDown(screen.getByTestId('test-dialog-resize-nw'), { clientX: 0, clientY: 0 });
+      fireEvent.mouseMove(document, { clientX: 900, clientY: 900 });
+      fireEvent.mouseUp(document);
+      expect(readFrame()).toEqual({
+        left: start.left + start.width - 160,
+        top: start.top + start.height - 120,
+        width: 160,
+        height: 120,
+      });
+    });
+
+    it('does not close when a resize ends over the area behind the dialog', () => {
+      const onRequestClose = vi.fn();
+      render(
+        <MovableResizableDialogFrame title="Test dialog" titleId="t" testId="test-dialog" initialWidth={320}
+          initialHeight={240} minWidth={160} minHeight={120} onRequestClose={onRequestClose} closeOnBackdropClick>
+          <div>Dialog body</div>
+        </MovableResizableDialogFrame>,
+      );
+      const backdrop = screen.getByTestId('test-dialog-backdrop');
+      fireEvent.mouseDown(screen.getByTestId('test-dialog-resize-e'), { clientX: 0, clientY: 0 });
+      fireEvent.mouseUp(backdrop);
+      // Browsers send the click to the nearest shared parent, the backdrop.
+      fireEvent.click(backdrop);
+      expect(onRequestClose).not.toHaveBeenCalled();
+
+      fireEvent.mouseDown(backdrop);
+      fireEvent.click(backdrop);
+      expect(onRequestClose).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('close button', () => {
+    it('sits in the title bar and closes the dialog', () => {
+      const onRequestClose = vi.fn();
+      renderFrame(onRequestClose);
+      const titleBar = within(screen.getByTestId('test-dialog-drag-handle'));
+      fireEvent.click(titleBar.getByRole('button', { name: 'Close' }));
+      expect(onRequestClose).toHaveBeenCalledOnce();
+    });
+
+    it('is greyed out while the dialog cannot close', () => {
+      renderFrame();
+      expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
+    });
+  });
+
+  describe('remembered size and position', () => {
+    function moveAndResize() {
+      fireEvent.mouseDown(screen.getByTestId('test-dialog-drag-handle'), { clientX: 100, clientY: 100 });
+      fireEvent.mouseMove(document, { clientX: 130, clientY: 120 });
+      fireEvent.mouseUp(document);
+      fireEvent.mouseDown(screen.getByTestId('test-dialog-resize-se'), { clientX: 300, clientY: 300 });
+      fireEvent.mouseMove(document, { clientX: 350, clientY: 340 });
+      fireEvent.mouseUp(document);
+    }
+
+    it('opens again where and how large it was left', () => {
+      renderFrame();
+      moveAndResize();
+      const left = readFrame();
+      cleanup();
+      renderFrame();
+      expect(readFrame()).toEqual(left);
+    });
+
+    it('opens in full view when the app window is now smaller', () => {
+      window.localStorage.setItem('beambench.windowFrames', JSON.stringify({
+        'test-dialog': { left: 5000, top: 5000, width: 500, height: 400 },
+      }));
+      renderFrame();
+      expect(readFrame()).toEqual({
+        left: window.innerWidth - 500, top: window.innerHeight - 400, width: 500, height: 400,
+      });
+      cleanup();
+      window.localStorage.setItem('beambench.windowFrames', JSON.stringify({
+        'test-dialog': { left: 50, top: 50, width: 9000, height: 9000 },
+      }));
+      renderFrame();
+      expect(readFrame()).toEqual({ left: 0, top: 0, width: window.innerWidth, height: window.innerHeight });
+    });
+
+    it('ignores a saved size that is not a size', () => {
+      window.localStorage.setItem('beambench.windowFrames', JSON.stringify({
+        'test-dialog': { left: 10, top: 10, width: 0, height: -10 },
+      }));
+      renderFrame();
+      expect(readFrame()).toEqual({ left: 10, top: 10, width: 320, height: 240 });
+    });
+
+    it.each(['not json', '[]', '{"test-dialog":{"left":"x"}}', 'null'])('ignores damaged saved data: %s', (saved) => {
+      renderFrame();
+      const centered = readFrame();
+      cleanup();
+      window.localStorage.setItem('beambench.windowFrames', saved);
+      renderFrame();
+      expect(readFrame()).toEqual(centered);
+    });
+
+    it('always opens centered when told not to remember', () => {
+      const frame = (
+        <MovableResizableDialogFrame title="Question" titleId="t" testId="test-dialog" initialWidth={320}
+          initialHeight={240} minWidth={160} minHeight={120} rememberFrame={false}>
+          <div>Dialog body</div>
+        </MovableResizableDialogFrame>
+      );
+      render(frame);
+      const centered = readFrame();
+      moveAndResize();
+      expect(readFrame()).not.toEqual(centered);
+      cleanup();
+      render(frame);
+      expect(readFrame()).toEqual(centered);
+    });
+
+    it('keeps fitting its content after being moved but not resized', () => {
+      const frame = (
+        <MovableResizableDialogFrame title="Wizard" titleId="t" testId="test-dialog" initialWidth={320}
+          initialHeight={240} minWidth={160} minHeight={120} fitContent>
+          <div>Dialog body</div>
+        </MovableResizableDialogFrame>
+      );
+      render(frame);
+      fireEvent.mouseDown(screen.getByTestId('test-dialog-drag-handle'), { clientX: 100, clientY: 100 });
+      fireEvent.mouseMove(document, { clientX: 130, clientY: 120 });
+      fireEvent.mouseUp(document);
+      const left = screen.getByTestId('test-dialog').style.left;
+      cleanup();
+      render(frame);
+      const dialog = screen.getByTestId('test-dialog');
+      expect(dialog.style.left).toBe(left);
+      expect(dialog.style.height).toBe('');
+      expect(dialog.style.maxHeight).toBe('240px');
+    });
   });
 });

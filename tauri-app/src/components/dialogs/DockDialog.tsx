@@ -10,7 +10,7 @@ import { NumberInput } from '../shared/NumberInput';
 import { Toggle } from '../shared/Toggle';
 import { mmToDisplay, displayToMm, roundDisplayLength, lengthStep, lengthUnitLabel, labelWithUnit } from '../../utils/lengthUnits';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
-import { DialogButton, DialogFooter, DIALOG_TONE } from '../shared/DialogPrimitives';
+import { DialogButton } from '../shared/DialogPrimitives';
 
 /** About the size of the old dialog; the body scrolls if it is made smaller. */
 const INITIAL_WIDTH = 360;
@@ -88,13 +88,6 @@ export function DockDialog({ objectIds, onClose }: DockDialogProps) {
       minHeight={MIN_HEIGHT}
       onRequestClose={onClose}
       closeOnBackdropClick
-      footer={(
-        <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
-            {t('common.close')}
-          </DialogButton>
-        </DialogFooter>
-      )}
     >
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3">
         <div className="grid grid-cols-2 gap-2">

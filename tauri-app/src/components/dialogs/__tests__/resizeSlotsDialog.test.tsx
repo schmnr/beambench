@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ResizeSlotsDialog } from '../ResizeSlotsDialog';
 import { useProjectStore } from '../../../stores/projectStore';
 import { makeProject } from '../../../test-utils/projectFixtures';
@@ -50,8 +50,9 @@ describe('ResizeSlotsDialog', () => {
     ));
     expect(focusable.length).toBeGreaterThan(1);
 
-    // Mount focus lands on the first focusable control inside the dialog.
-    expect(document.activeElement).toBe(focusable[0]);
+    // Mount focus lands on the first field, past the X in the title bar.
+    expect(focusable[0]).toBe(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(document.activeElement).toBe(dialog.querySelector('input'));
 
     // Tab from the last control wraps to the first instead of escaping.
     const last = focusable[focusable.length - 1];

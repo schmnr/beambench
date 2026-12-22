@@ -97,6 +97,7 @@ function ArtLibraryDialog({
       title={title}
       titleId={titleId}
       testId="art-library-dialog"
+      rememberFrame={false}
       initialWidth={384}
       initialHeight={190}
       minWidth={320}

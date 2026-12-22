@@ -143,7 +143,7 @@ describe('Camera window parity', () => {
     return view;
   }
 
-  it('is a dialog named Camera; Escape does nothing, the backdrop, the X and Close close it', async () => {
+  it('is a dialog named Camera; Escape does nothing, the backdrop and the X close it', async () => {
     const { toggleCameraWindow } = setUp();
     await open();
     expect(dialogNamed('Camera')).toBeInTheDocument();
@@ -156,11 +156,8 @@ describe('Camera window parity', () => {
     fireEvent.click(backdropOf('camera-window'));
     expect(toggleCameraWindow).toHaveBeenCalledTimes(1);
 
-    const closes = screen.getAllByRole('button', { name: 'Close' });
-    expect(closes).toHaveLength(2);
-    fireEvent.click(closes[0]);
-    fireEvent.click(closes[1]);
-    expect(toggleCameraWindow).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(toggleCameraWindow).toHaveBeenCalledTimes(2);
   });
 
   it('hydrates devices, overlay, mapping and alignment on open', async () => {

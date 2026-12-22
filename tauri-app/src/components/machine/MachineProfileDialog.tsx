@@ -369,9 +369,9 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
       minHeight={520}
       onRequestClose={handleRequestClose}
       closeOnBackdropClick
-      footer={(
+      footer={editingProfile ? (
         <DialogFooter
-          leading={editingProfile ? (
+          leading={(
             <DialogButton
               tone={DIALOG_TONE.secondary}
               icon={<Trash2 size={13} />}
@@ -380,25 +380,20 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
             >
               {t('dialog.machine_profile.delete')}
             </DialogButton>
-          ) : undefined}
-        >
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={handleRequestClose}>{t('common.close')}</DialogButton>
-          {editingProfile && (
-            <>
-              <DialogButton
-                tone={DIALOG_TONE.secondary}
-                onClick={handleSetActive}
-                disabled={editingProfile.id === activeProfileId}
-              >
-                {t('dialog.machine_profile.set_active')}
-              </DialogButton>
-              <DialogButton tone={DIALOG_TONE.primary} icon={<Save size={13} />} onClick={() => void handleSave()}>
-                {t('common.save')}
-              </DialogButton>
-            </>
           )}
+        >
+          <DialogButton
+            tone={DIALOG_TONE.secondary}
+            onClick={handleSetActive}
+            disabled={editingProfile.id === activeProfileId}
+          >
+            {t('dialog.machine_profile.set_active')}
+          </DialogButton>
+          <DialogButton tone={DIALOG_TONE.primary} icon={<Save size={13} />} onClick={() => void handleSave()}>
+            {t('common.save')}
+          </DialogButton>
         </DialogFooter>
-      )}
+      ) : undefined}
     >
       <div className="flex min-h-0 flex-1 flex-col px-[18px] py-3">
         {closePromptVisible && (

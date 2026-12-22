@@ -122,7 +122,11 @@ describe('MachineProfileDialog', () => {
 
   it('imports a profile with no selection, refreshes and selects it without activating it', async () => {
     const importedProfile = makeProfile({ id: 'imported-1', name: 'Shared Profile' });
-    const loadProfiles = vi.fn().mockResolvedValue(undefined);
+    const loadProfiles = vi.fn(async () => {
+      if (mockInvoke.mock.calls.some(([command]) => command === 'import_machine_profile')) {
+        useMachineStore.setState({ profiles: [importedProfile] });
+      }
+    });
     const setActiveProfile = vi.fn().mockResolvedValue(undefined);
     useMachineStore.setState({
       profiles: [],

@@ -5,19 +5,30 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-
-interface DialogFrame {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
+import { X } from '../../icons';
+import {
+  fitFrameToApp,
+  loadWindowFrame,
+  resizeFrame,
+  saveWindowFrame,
+  type ResizeEdge,
+  type WindowFrame,
+} from '../../utils/windowFrame';
+import { IconButton } from './IconButton';
+import { ResizeEdges } from './ResizeEdges';
 
 interface MovableResizableDialogFrameProps {
   title: string;
   titleId: string;
+  /** Also names the window when its size and position are remembered. */
   testId?: string;
+  /**
+   * Open where and how large the user left it. Default true. Off for a short
+   * question, which should always appear in the middle.
+   */
+  rememberFrame?: boolean;
   /** Test id for the backdrop; defaults to `<testId>-backdrop`. */
   backdropTestId?: string;
   initialWidth: number;
@@ -29,7 +40,10 @@ interface MovableResizableDialogFrameProps {
   fitContent?: boolean;
   minWidth: number;
   minHeight: number;
+  /** Closes the dialog. Without it the close button is greyed out. */
   onRequestClose?: () => void;
+  /** Greys out the close button while onRequestClose would refuse to close. */
+  closeDisabled?: boolean;
   closeOnBackdropClick?: boolean;
   /**
    * Whether Escape calls onRequestClose. Default true. Off for a dialog that
@@ -39,6 +53,7 @@ interface MovableResizableDialogFrameProps {
   closeOnEscape?: boolean;
   zIndexClassName?: string;
   backdropClassName?: string;
+  /** Shown in the title bar before the close button, which the frame draws itself. */
   headerActions?: ReactNode;
   children: ReactNode;
   /**
@@ -65,7 +80,7 @@ function initialFrame(
   height: number,
   minWidth: number,
   minHeight: number,
-): DialogFrame {
+): WindowFrame {
   const viewportWidth = typeof window === 'undefined' ? width + 64 : window.innerWidth;
   const viewportHeight = typeof window === 'undefined' ? height + 64 : window.innerHeight;
   const safeWidth = clamp(width, minWidth, Math.max(minWidth, viewportWidth - 32));
@@ -82,6 +97,7 @@ export function MovableResizableDialogFrame({
   title,
   titleId,
   testId,
+  rememberFrame = true,
   backdropTestId,
   initialWidth,
   initialHeight,
@@ -89,6 +105,7 @@ export function MovableResizableDialogFrame({
   minWidth,
   minHeight,
   onRequestClose,
+  closeDisabled = false,
   closeOnBackdropClick = false,
   closeOnEscape = true,
   zIndexClassName = 'z-[9700]',
@@ -98,21 +115,31 @@ export function MovableResizableDialogFrame({
   footer,
   initialFocus,
 }: MovableResizableDialogFrameProps) {
-  const [frame, setFrame] = useState(() =>
-    initialFrame(initialWidth, initialHeight, minWidth, minHeight),
-  );
-  const [userSized, setUserSized] = useState(false);
+  const { t } = useTranslation();
+  const frameId = rememberFrame ? testId : undefined;
+  const [saved] = useState(() => (frameId ? loadWindowFrame(frameId) : null));
+  const [frame, setFrame] = useState(() => {
+    const centered = initialFrame(initialWidth, initialHeight, minWidth, minHeight);
+    return saved
+      ? fitFrameToApp({ ...centered, ...saved }, { width: minWidth, height: minHeight })
+      : centered;
+  });
+  // The frame as last set, for handlers that run before React has drawn it.
+  const frameRef = useRef(frame);
+  const [userSized, setUserSized] = useState(saved?.width !== undefined);
+  // For the mouse handlers, which may run again before React has.
+  const userSizedRef = useRef(userSized);
   const fitting = fitContent && !userSized;
   const backdropRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ startX: number; startY: number; left: number; top: number } | null>(
-    null,
-  );
-  const resizeRef = useRef<{
+  const gestureRef = useRef<{
     startX: number;
     startY: number;
-    width: number;
-    height: number;
+    start: WindowFrame;
+    /** Null while moving the whole dialog. */
+    edge: ResizeEdge | null;
+    changed: boolean;
   } | null>(null);
+  const pressedInsideRef = useRef(false);
 
   const dialogRef = useRef<HTMLElement>(null);
 
@@ -146,42 +173,40 @@ export function MovableResizableDialogFrame({
   useFocusTrap(backdropRef, true);
 
   useEffect(() => {
+    const applyFrame = (next: WindowFrame) => {
+      frameRef.current = next;
+      setFrame(next);
+    };
     const handleMouseMove = (event: MouseEvent) => {
-      const dragState = dragRef.current;
-      if (dragState) {
-        const dx = event.clientX - dragState.startX;
-        const dy = event.clientY - dragState.startY;
-        setFrame((current) => ({
-          ...current,
-          left: clamp(dragState.left + dx, 0, Math.max(0, window.innerWidth - 80)),
-          top: clamp(dragState.top + dy, 0, Math.max(0, window.innerHeight - 40)),
-        }));
+      const gesture = gestureRef.current;
+      if (!gesture) return;
+      const { start, edge } = gesture;
+      const dx = event.clientX - gesture.startX;
+      const dy = event.clientY - gesture.startY;
+      if (!gesture.changed && dx === 0 && dy === 0) return;
+      gesture.changed = true;
+      if (edge) {
+        userSizedRef.current = true;
+        setUserSized(true);
       }
-      const resizeState = resizeRef.current;
-      if (resizeState) {
-        const dx = event.clientX - resizeState.startX;
-        const dy = event.clientY - resizeState.startY;
-        setFrame((current) => {
-          const width = clamp(
-            resizeState.width + dx,
-            minWidth,
-            Math.max(minWidth, window.innerWidth - current.left),
-          );
-          const height = clamp(
-            resizeState.height + dy,
-            minHeight,
-            Math.max(minHeight, window.innerHeight - current.top),
-          );
-          return { ...current, width, height };
-        });
-      }
+      applyFrame(edge
+        ? resizeFrame(start, edge, dx, dy, { width: minWidth, height: minHeight })
+        : {
+            ...start,
+            left: clamp(start.left + dx, 0, Math.max(0, window.innerWidth - 80)),
+            top: clamp(start.top + dy, 0, Math.max(0, window.innerHeight - 40)),
+          });
     };
     const handleMouseUp = () => {
-      dragRef.current = null;
-      resizeRef.current = null;
+      const gesture = gestureRef.current;
+      gestureRef.current = null;
+      if (!gesture?.changed || !frameId) return;
+      const { left, top, width, height } = frameRef.current;
+      saveWindowFrame(frameId, userSizedRef.current ? { left, top, width, height } : { left, top });
     };
     const handleWindowResize = () => {
-      setFrame((current) => ({
+      const current = frameRef.current;
+      applyFrame({
         left: clamp(current.left, 0, Math.max(0, window.innerWidth - 80)),
         top: clamp(current.top, 0, Math.max(0, window.innerHeight - 40)),
         width: clamp(current.width, minWidth, Math.max(minWidth, window.innerWidth - current.left)),
@@ -190,7 +215,7 @@ export function MovableResizableDialogFrame({
           minHeight,
           Math.max(minHeight, window.innerHeight - current.top),
         ),
-      }));
+      });
     };
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
@@ -200,34 +225,24 @@ export function MovableResizableDialogFrame({
       document.removeEventListener('mouseup', handleMouseUp);
       window.removeEventListener('resize', handleWindowResize);
     };
-  }, [minHeight, minWidth]);
+  }, [frameId, minHeight, minWidth]);
 
   const startDrag = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    dragRef.current = {
-      startX: event.clientX,
-      startY: event.clientY,
-      left: frame.left,
-      top: frame.top,
+    gestureRef.current = {
+      startX: event.clientX, startY: event.clientY, start: frameRef.current, edge: null, changed: false,
     };
   };
 
-  const startResize = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
+  const startResize = (edge: ResizeEdge, event: ReactMouseEvent<HTMLDivElement>) => {
     // A content-sized dialog starts its resize from the height it has on screen.
-    const height = fitting ? (dialogRef.current?.offsetHeight || frame.height) : frame.height;
-    if (fitting) {
-      setUserSized(true);
-      setFrame((current) => ({ ...current, height }));
-    }
-    resizeRef.current = {
-      startX: event.clientX,
-      startY: event.clientY,
-      width: frame.width,
-      height,
+    const current = frameRef.current;
+    const height = fitting
+      ? Math.max(minHeight, dialogRef.current?.offsetHeight || current.height)
+      : current.height;
+    gestureRef.current = {
+      startX: event.clientX, startY: event.clientY, start: { ...current, height }, edge, changed: false,
     };
   };
 
@@ -239,8 +254,15 @@ export function MovableResizableDialogFrame({
       data-bb-dialog-frame
       tabIndex={-1}
       onWheel={(event) => event.stopPropagation()}
+      onMouseDownCapture={(event) => {
+        pressedInsideRef.current = event.target !== event.currentTarget;
+      }}
       onClick={(event) => {
-        if (closeOnBackdropClick && event.target === event.currentTarget) {
+        // A drag that began in the dialog and ends outside it, such as a resize
+        // or a text selection, also arrives here as a click. It is not one.
+        const pressedInside = pressedInsideRef.current;
+        pressedInsideRef.current = false;
+        if (closeOnBackdropClick && !pressedInside && event.target === event.currentTarget) {
           onRequestClose?.();
         }
       }}
@@ -267,7 +289,7 @@ export function MovableResizableDialogFrame({
         aria-modal="true"
         aria-labelledby={titleId}
         data-testid={testId}
-        className="bb-comfortable absolute flex min-h-0 flex-col overflow-hidden rounded-[14px] bg-bb-panel shadow-bb-popover"
+        className="bb-comfortable absolute flex min-h-0 flex-col rounded-[14px] bg-bb-panel shadow-bb-popover"
         style={{
           left: frame.left,
           top: frame.top,
@@ -276,31 +298,30 @@ export function MovableResizableDialogFrame({
         }}
       >
         <div
-          className="relative flex min-h-12 cursor-move select-none items-center justify-between gap-3 border-b border-bb-border px-[18px] py-3"
+          className="relative flex min-h-12 shrink-0 cursor-move select-none items-center justify-between gap-3 rounded-t-[14px] border-b border-bb-border px-[18px] py-3"
           data-testid={testId ? `${testId}-drag-handle` : undefined}
           onMouseDown={startDrag}
         >
-          <h2 id={titleId} className="text-[15px] font-semibold text-bb-text">
+          <h2 id={titleId} className="min-w-0 text-[15px] font-semibold text-bb-text">
             {title}
           </h2>
-          {headerActions && (
-            <div
-              className="flex items-center gap-2"
-              onMouseDown={(event) => event.stopPropagation()}
-            >
-              {headerActions}
-            </div>
-          )}
+          <div
+            className="flex shrink-0 items-center gap-2"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            {headerActions}
+            <IconButton
+              size="xs"
+              icon={<X size={16} />}
+              label={t('common.close')}
+              onClick={() => onRequestClose?.()}
+              disabled={closeDisabled || !onRequestClose}
+            />
+          </div>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
-        {footer !== undefined && <div className="border-t border-bb-border">{footer}</div>}
-        <div
-          className="absolute bottom-0 right-0 h-5 w-5 cursor-nwse-resize"
-          data-testid={testId ? `${testId}-resize-handle` : undefined}
-          onMouseDown={startResize}
-        >
-          <div className="absolute bottom-1 right-1 h-2.5 w-2.5 border-b border-r border-bb-text-dim" />
-        </div>
+        <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${footer === undefined ? 'rounded-b-[14px]' : ''}`}>{children}</div>
+        {footer !== undefined && <div className="overflow-hidden rounded-b-[14px] border-t border-bb-border">{footer}</div>}
+        <ResizeEdges testId={testId} onResizeStart={startResize} />
       </section>
     </div>
   );

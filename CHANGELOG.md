@@ -35,6 +35,11 @@
 - Selected objects have a cleaner look, with a solid outline and simpler
   handles. Drag the round knob on top to rotate. The slant handles are now at
   the bottom and right.
+- Resize windows and floating panels from any edge or corner. Every window now
+  has an X at the top right, and opens at the size and place you left it.
+- On a Mac, you can now check for updates from the Beam Bench menu.
+- Removed the Reduce motion switch from Settings. It only stopped the moving
+  selection outline, which is gone.
 - Choosing the Node tool no longer turns a shape, text or rotated path into a
   plain path. That now happens with your first edit, and one Undo takes back both.
 - In Node Edit, dragging a straight side now bends it into a smooth curve that

@@ -58,7 +58,7 @@ export function DialogFooter({
   children,
 }: {
   leading?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 px-[18px] py-3">

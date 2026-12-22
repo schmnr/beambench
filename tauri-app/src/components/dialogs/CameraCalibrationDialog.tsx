@@ -9,7 +9,7 @@ import type { CalibrationPoint, CameraCalibration } from '../../types/camera';
 import { NumberInput } from '../shared/NumberInput';
 import { Button } from '../shared/Button';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
-import { DIALOG_TONE, DialogButton, DialogFooter, DialogSection } from '../shared/DialogPrimitives';
+import { DialogSection } from '../shared/DialogPrimitives';
 
 /** About the size of the old dialog (at least 640 wide); the points scroll inside. */
 const INITIAL_WIDTH = 660;
@@ -109,13 +109,6 @@ export function CameraCalibrationDialog({ cameraId, onClose }: CameraCalibration
       onRequestClose={onClose}
       closeOnBackdropClick
       closeOnEscape={false}
-      footer={(
-        <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
-            {t('common.close')}
-          </DialogButton>
-        </DialogFooter>
-      )}
     >
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[18px] py-3 text-label">
         <p className="text-bb-text-muted">

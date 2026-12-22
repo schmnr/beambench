@@ -72,7 +72,6 @@ export function CopyAlongPathDialog({ objectIds, pathObjectId, onClose }: CopyAl
       closeOnBackdropClick
       footer={(
         <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>{t('common.close')}</DialogButton>
           <DialogButton tone={DIALOG_TONE.primary} onClick={() => void apply()} disabled={!isValid} data-testid="copy-along-path-submit">
             {t('common.apply')}
           </DialogButton>

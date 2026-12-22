@@ -2,7 +2,6 @@ import { Button } from '../shared/Button';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { X } from '../../icons';
 import { wrapBackendError } from '../../i18n/errors';
 import { useOnboardingStore, type OnboardingWizardStep } from '../../stores/onboardingStore';
 import {
@@ -13,7 +12,6 @@ import { resumeMatch, type LaserNews, type StartupNotice } from '../../services/
 import { refreshLaserCatalog } from '../../services/laserCatalog';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { DIALOG_TONE, DialogNotice, DialogSectionHeader } from '../shared/DialogPrimitives';
-import { IconButton } from '../shared/IconButton';
 import { DraftStep } from './onboarding/DraftStep';
 import { TryStep } from './onboarding/TryStep';
 import { DossierStep } from './onboarding/DossierStep';
@@ -213,17 +211,9 @@ export function LaserOnboardingDialog({
       minHeight={360}
       onRequestClose={handleClose}
       closeOnEscape={!delivering}
+      closeDisabled={delivering}
       initialFocus={firstEnabledButton}
       zIndexClassName="z-[9750]"
-      headerActions={(
-        <IconButton
-          size="header"
-          icon={<X size={14} />}
-          label={t('common.close')}
-          disabled={delivering}
-          onClick={handleClose}
-        />
-      )}
     >
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[18px] py-3">
         {error && (

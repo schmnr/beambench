@@ -53,11 +53,13 @@ export function UnsavedChangesDialog() {
       title={t('dialog.unsaved_changes.title')}
       titleId="unsaved-changes-title"
       testId="unsaved-changes-dialog"
+      rememberFrame={false}
       initialWidth={400}
       initialHeight={190}
       minWidth={340}
       minHeight={160}
       onRequestClose={handleCancel}
+      closeDisabled={busy}
       footer={(
         <DialogFooter
           leading={(

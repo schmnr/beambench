@@ -11,7 +11,6 @@ import {
   RefreshCw,
   RotateCcw,
   ScanLine,
-  X,
 } from '../../icons';
 import { importService, type TraceBoundaryPx } from '../../services/importService';
 import { useProjectStore } from '../../stores/projectStore';
@@ -696,15 +695,7 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
       zIndexClassName="z-[9750]"
       closeOnBackdropClick={!submitting}
       onRequestClose={closeDialog}
-      headerActions={(
-        <IconButton
-          size="xs"
-          icon={<X size={16} />}
-          label={t('common.close')}
-          onClick={closeDialog}
-          disabled={submitting}
-        />
-      )}
+      closeDisabled={submitting}
       footer={(
         <DialogFooter
           leading={(

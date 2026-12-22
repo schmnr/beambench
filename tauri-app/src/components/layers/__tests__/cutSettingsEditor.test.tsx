@@ -698,7 +698,7 @@ describe('CutSettingsEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next layer' }));
     expect(onSwitchLayer).toHaveBeenCalledWith('layer-2');
 
-    fireEvent.click(screen.getByTestId('close-btn'));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -720,12 +720,11 @@ describe('CutSettingsEditor', () => {
       within(dialog).getByRole('button', { name: 'Previous layer' }),
       within(dialog).getByRole('textbox', { name: 'Name' }),
       within(dialog).getByRole('button', { name: 'Next layer' }),
-      within(dialog).getByTestId('close-btn'),
+      within(dialog).getByRole('button', { name: 'Close' }),
     ];
     for (let i = 1; i < order.length; i += 1) {
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    expect(within(dialog).getByTestId('close-btn')).toHaveTextContent('Close');
   });
 
   it('the Name field is labelled and writes on every keystroke, as before', () => {

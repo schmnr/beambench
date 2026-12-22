@@ -6,7 +6,6 @@ import { SubLayerStack } from '../properties/SubLayerStack';
 import { ArrowLeft, ArrowRight } from '../../icons';
 import { IconButton } from '../shared/IconButton';
 import { TextInput } from '../shared/TextInput';
-import { DialogButton, DialogFooter, DIALOG_TONE } from '../shared/DialogPrimitives';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { displayLayerName } from './layerNaming';
 
@@ -87,13 +86,6 @@ export function CutSettingsEditor({ layerId, onClose, onSwitchLayer }: CutSettin
             disabled={!nextLayer}
           />
         </>
-      }
-      footer={
-        <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose} data-testid="close-btn">
-            {t('common.close')}
-          </DialogButton>
-        </DialogFooter>
       }
     >
       <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3">

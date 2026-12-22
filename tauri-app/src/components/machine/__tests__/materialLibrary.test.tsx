@@ -163,7 +163,7 @@ describe('MaterialLibrary', () => {
     expect(useMaterialStore.getState().presets).toEqual(samplePresets);
   });
 
-  it('includes preset details in the dialog keyboard focus cycle', async () => {
+  it('keeps the keyboard focus cycle inside the dialog', async () => {
     seedStores();
     vi.mocked(open).mockResolvedValue('/materials.clb');
     vi.mocked(invoke).mockResolvedValue({ presets: [samplePresets[0]], skipped: [] });
@@ -171,14 +171,15 @@ describe('MaterialLibrary', () => {
     fireEvent.click(screen.getByTestId('import-presets'));
     const dialog = await screen.findByTestId('clb-import-review');
     await waitFor(() => expect(dialog.parentElement).toHaveFocus());
-    const summary = dialog.querySelector('summary')!;
+    const closeButton = within(dialog).getByRole('button', { name: 'Close' });
     fireEvent.keyDown(dialog, { key: 'Tab' });
-    expect(document.activeElement).toBe(summary);
+    expect(document.activeElement).toBe(closeButton);
+    expect(dialog.querySelector('summary')).toHaveAttribute('tabindex', '0');
     const importButton = within(dialog).getByRole('button', { name: 'Import' });
-    importButton.focus();
+    act(() => importButton.focus());
     fireEvent.keyDown(importButton, { key: 'Tab' });
-    expect(document.activeElement).toBe(summary);
-    fireEvent.keyDown(summary, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(closeButton);
+    fireEvent.keyDown(closeButton, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(importButton);
   });
 

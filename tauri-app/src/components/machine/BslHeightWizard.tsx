@@ -108,7 +108,7 @@ function HeightDialog({ profileId, ready, close }: Props & { close(): void }) {
   return createPortal(
     <MovableResizableDialogFrame title={title} titleId="height-title" testId="height-wizard"
       initialWidth={468} initialHeight={384} minHeight={236} minWidth={340} fitContent
-      onRequestClose={() => { if (!running.current) close(); }}
+      onRequestClose={() => { if (!running.current) close(); }} closeDisabled={!!busy}
       footer={<div className="flex flex-wrap items-center justify-end gap-2 p-3">
         {busy ? <Button tone="danger" onClick={interrupt}>{t('panels.machine.laser.stop')}</Button> : <>
           <Button onClick={close}>{t(phase === 'done' ? 'common.close' : 'common.cancel')}</Button>

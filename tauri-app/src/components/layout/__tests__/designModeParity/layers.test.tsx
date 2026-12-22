@@ -720,9 +720,8 @@ describe('Design parity: layer tab strip and Cut Settings dialog (10.15, 10.14, 
     expect(within(overlay).getByRole('button', { name: 'Previous layer' })).toBeDisabled();
     expect(within(overlay).getByRole('button', { name: 'Next layer' })).toBeDisabled();
     expect(within(overlay).getByTestId('layer-name-input')).toHaveValue('Cut Layer');
-    expect(within(overlay).getByTestId('close-btn')).toHaveTextContent('Close');
     expect(within(overlay).getByTestId('sub-layer-speed-slider-entry-1')).toBeInTheDocument();
-    fireEvent.click(within(overlay).getByTestId('close-btn'));
+    fireEvent.click(within(overlay).getByRole('button', { name: 'Close' }));
     expect(screen.queryByTestId('cut-settings-overlay')).toBeNull();
   });
 

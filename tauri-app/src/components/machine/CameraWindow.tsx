@@ -1,11 +1,8 @@
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { X } from '../../icons';
 import { useUiStore } from '../../stores/uiStore';
 import { CameraWorkspace } from './CameraContent';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
-import { DIALOG_TONE, DialogButton, DialogFooter } from '../shared/DialogPrimitives';
-import { IconButton } from '../shared/IconButton';
 
 /** About the size of the old window (at least 420 wide, at most 70% of the screen tall). */
 const INITIAL_WIDTH = 460;
@@ -29,16 +26,6 @@ export function CameraWindow() {
       onRequestClose={toggleCameraWindow}
       closeOnBackdropClick
       closeOnEscape={false}
-      headerActions={(
-        <IconButton size="header" icon={<X size={14} />} label={t('common.close')} onClick={toggleCameraWindow} />
-      )}
-      footer={(
-        <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={toggleCameraWindow}>
-            {t('common.close')}
-          </DialogButton>
-        </DialogFooter>
-      )}
     >
       <CameraWorkspace />
     </MovableResizableDialogFrame>,

@@ -14,7 +14,6 @@ import {
 import {
   DIALOG_TONE,
   DialogButton,
-  DialogFooter,
   DialogNotice,
   DialogSection,
   DialogTabs,
@@ -408,13 +407,6 @@ export function GalvoFieldCalibrationDialog({
       onRequestClose={onClose}
       closeOnBackdropClick
       closeOnEscape
-      footer={(
-        <DialogFooter>
-          <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose}>
-            {t('common.close')}
-          </DialogButton>
-        </DialogFooter>
-      )}
     >
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-[18px] py-3 text-label">
         <DialogTabs

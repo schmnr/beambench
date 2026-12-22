@@ -656,15 +656,6 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
       minWidth={780}
       minHeight={520}
       onRequestClose={busy ? undefined : onClose}
-      headerActions={
-        <IconButton
-          size="xs"
-          icon={<X size={15} />}
-          label={t('common.close')}
-          onClick={onClose}
-          disabled={busy}
-        />
-      }
       footer={
         <DialogFooter>
           <DialogButton tone={DIALOG_TONE.secondary} onClick={onClose} disabled={busy}>
