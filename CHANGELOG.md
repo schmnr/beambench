@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed quick drags when selecting objects or nodes, pulling pen handles,
+  panning, adjusting camera alignment, and cropping or panning images.
+  Slanted objects now stay in place while saving.
+
 - Fixed quick resizes and node drags that could stop short or disappear on
   release. Rotations now stay visible while the edit is saved.
 - Promoted xTool V2 (F1, F1 Ultra, F2 Ultra, F2 Ultra UV, P2, P2S, P3, and X1

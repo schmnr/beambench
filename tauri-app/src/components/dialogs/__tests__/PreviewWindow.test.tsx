@@ -403,6 +403,18 @@ describe('PreviewWindow', () => {
       return { onClose, ...utils };
     }
 
+    it('pans the bed to the release point without an intermediate mousemove', () => {
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      const bed = vi.spyOn(ctx, 'strokeRect');
+      renderPreview();
+      const canvas = document.querySelector('canvas')!;
+      const [startX, startY] = bed.mock.calls[bed.mock.calls.length - 1];
+      fireEvent.mouseDown(canvas, { button: 0, clientX: 100, clientY: 100 });
+      fireEvent.mouseUp(canvas, { button: 0, clientX: 140, clientY: 100 });
+      expect(bed.mock.calls[bed.mock.calls.length - 1][0]).toBeCloseTo(startX + 40);
+      expect(bed.mock.calls[bed.mock.calls.length - 1][1]).toBeCloseTo(startY);
+    });
+
     const playback = () => screen.getByText(/^Playback: /).textContent;
     const playButton = () => screen.getByTestId('preview-play-pause');
     const isPlaying = () => playButton().getAttribute('aria-pressed') === 'true';

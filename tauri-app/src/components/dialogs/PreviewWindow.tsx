@@ -276,6 +276,20 @@ export function PreviewWindow({
     return zoomToFitBounds(bounds, canvasSize.width, canvasSize.height, 30);
   }, [workspace, g3FocusTest, timeline, canvasSize]);
 
+  const panTo = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const { zoom } = vpOverride ?? defaultVp;
+    const scale = pxPerMm(zoom);
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (!dx && !dy && !vpOverride) return;
+    setVpOverride({
+      offset: { x: drag.origOffset.x - dx / scale, y: drag.origOffset.y - dy / scale },
+      zoom,
+    });
+  };
+
   // Render function
   const renderFrame = useCallback(() => {
     const canvas = canvasRef.current;
@@ -679,21 +693,9 @@ export function PreviewWindow({
               };
               setIsPanning(true);
             }}
-            onMouseMove={(e) => {
-              if (!dragRef.current) return;
-              const cur = vpOverride ?? defaultVp;
-              const scale = pxPerMm(cur.zoom);
-              const dx = (e.clientX - dragRef.current.startX) / scale;
-              const dy = (e.clientY - dragRef.current.startY) / scale;
-              setVpOverride({
-                offset: {
-                  x: dragRef.current.origOffset.x - dx,
-                  y: dragRef.current.origOffset.y - dy,
-                },
-                zoom: cur.zoom,
-              });
-            }}
-            onMouseUp={() => {
+            onMouseMove={panTo}
+            onMouseUp={(e) => {
+              panTo(e);
               dragRef.current = null;
               setIsPanning(false);
             }}

@@ -71,6 +71,18 @@ describe('PenTool', () => {
     }
   });
 
+  it.each([false, true])('pulls symmetric handles to release (partial preview %s)', (preview) => {
+    const tool = new PenTool();
+    const ctx = makeToolContext();
+    tool.onMouseDown(makeMouseEvent({ screenX: 400, screenY: 300 }), ctx);
+    if (preview) tool.onMouseMove(makeMouseEvent({ screenX: 410, screenY: 300, snappedX: 5 }), ctx);
+    tool.onMouseUp(makeMouseEvent({ screenX: 420, screenY: 300, snappedX: 10 }), ctx);
+    expect(tool.getOverlay()).toMatchObject({
+      type: 'pen-preview', dragging: false,
+      points: [{ handleOut: { x: 10, y: 0 }, handleIn: { x: -10, y: 0 } }],
+    });
+  });
+
   it('click-and-drag creates symmetric handles', () => {
     const ctx = makeToolContext();
 

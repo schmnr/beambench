@@ -774,8 +774,8 @@ describe('Adjust image parity', () => {
     pane.hasPointerCapture = vi.fn().mockReturnValue(true);
     pane.releasePointerCapture = vi.fn();
     fireEvent.pointerDown(pane, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
-    fireEvent.pointerMove(pane, { pointerId: 1, clientX: 40, clientY: 30 });
-    fireEvent.pointerUp(pane, { pointerId: 1 });
+    fireEvent.pointerMove(pane, { pointerId: 1, clientX: 20, clientY: 15 });
+    fireEvent.pointerUp(pane, { pointerId: 1, clientX: 40, clientY: 30 });
     expect(screen.getByAltText('Original').style.transform).toContain('translate(30px, 20px)');
     expect(screen.getByAltText('Processed').style.transform).toContain('translate(30px, 20px)');
     expect(fit).toHaveAttribute('aria-pressed', 'false');
@@ -1076,7 +1076,7 @@ describe('Trace image parity', () => {
     fireEvent.keyDown(fit, { code: 'Space', key: ' ' });
     fireEvent.mouseDown(frame, { button: 0, clientX: 100, clientY: 100 });
     fireEvent.mouseMove(window, { clientX: 150, clientY: 130 });
-    fireEvent.mouseUp(window);
+    fireEvent.mouseUp(window, { clientX: 150, clientY: 130 });
     fireEvent.keyUp(fit, { code: 'Space', key: ' ' });
     await waitFor(() => expect(translationsTo(events, 50.5, 30.5)).toBe(true));
     // Panning never creates a boundary.
@@ -1091,7 +1091,7 @@ describe('Trace image parity', () => {
     await act(async () => {
       fireEvent.mouseDown(frame, { button: 0, clientX: 0.25, clientY: 0.25 });
       fireEvent.mouseMove(window, { clientX: 0.75, clientY: 0.75 });
-      fireEvent.mouseUp(window);
+      fireEvent.mouseUp(window, { clientX: 0.75, clientY: 0.75 });
     });
     await settleTrace();
     const boundary = { x: 25, y: 25, width: 50, height: 50 };
@@ -1151,7 +1151,7 @@ describe('Trace image parity', () => {
     expect(last(events.slice(0, shadeIndex).filter(([name]) => name === 'fillStyle'))).toEqual(['fillStyle', 'rgba(0, 0, 0, 0.45)']);
     expect(last(events.slice(0, edgeIndex).filter(([name]) => name === 'strokeStyle'))).toEqual(['strokeStyle', '#00e5ff']);
     await act(async () => {
-      fireEvent.mouseUp(window);
+      fireEvent.mouseUp(window, { clientX: 0.75, clientY: 0.75 });
     });
   });
 

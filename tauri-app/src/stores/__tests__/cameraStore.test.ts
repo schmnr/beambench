@@ -590,6 +590,21 @@ describe('cameraStore overlay display state', () => {
     expect(useCameraStore.getState().alignment).toBe(before);
   });
 
+  it.each(['commit', 'refresh'])('keeps a newer camera drag when a previous %s finishes', async (request) => {
+    const start = { scale: 1, rotation_deg: 0, translation_x: 0, translation_y: 0 };
+    const next = { ...start, translation_x: 12 };
+    useCameraStore.setState({ selectedCameraId: 'cam-1', overlayAdjustMode: true, draftOverlayTransform: start });
+    const pending = request === 'commit'
+      ? useCameraStore.getState().commitDraftOverlayTransform()
+      : useCameraStore.getState().refreshOverlayState();
+    useCameraStore.getState().setDraftOverlayTransform(next);
+    await pending;
+
+    expect(useCameraStore.getState().draftOverlayTransform).toEqual(next);
+    expect(useCameraStore.getState().overlayAdjustMode).toBe(true);
+    expect(useCameraStore.getState().overlayDraftDirty).toBe(true);
+  });
+
   it('keeps drag transforms local until final pointer-up commit', async () => {
     useCameraStore.setState({
       selectedCameraId: 'cam-1',

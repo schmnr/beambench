@@ -261,6 +261,17 @@ export class NodeTool implements CanvasTool {
     }
   }
 
+  isDrawingLasso(): boolean {
+    return this.state.type === 'lasso';
+  }
+
+  // Unlike a box, a lasso needs the path between rendered frames.
+  appendLassoPoint(point: Point2D): void {
+    if (this.state.type !== 'lasso') return;
+    const last = this.state.points[this.state.points.length - 1];
+    if (!last || Math.hypot(point.x - last.x, point.y - last.y) >= 2) this.state.points.push(point);
+  }
+
   onMouseMove(e: CanvasMouseEvent, ctx: ToolContext): void {
     const screenPt = { x: e.screenX, y: e.screenY };
     const rawWorld = { x: e.worldX, y: e.worldY };
@@ -310,10 +321,7 @@ export class NodeTool implements CanvasTool {
     }
 
     if (this.state.type === 'lasso') {
-      const last = this.state.points[this.state.points.length - 1];
-      if (!last || Math.hypot(screenPt.x - last.x, screenPt.y - last.y) >= 2) {
-        this.state.points.push(screenPt);
-      }
+      this.appendLassoPoint(screenPt);
       ctx.requestRender();
       return;
     }
@@ -429,7 +437,8 @@ export class NodeTool implements CanvasTool {
         ctx.requestRender();
         return;
       case 'rubber-band': {
-        const { startScreen, currentScreen, selectionMode } = this.state;
+        const { startScreen, selectionMode } = this.state;
+        const currentScreen = { x: e.screenX, y: e.screenY };
         this.state = { type: 'idle' };
         const moved = Math.hypot(
           currentScreen.x - startScreen.x,
@@ -447,6 +456,7 @@ export class NodeTool implements CanvasTool {
         return;
       }
       case 'lasso': {
+        this.appendLassoPoint({ x: e.screenX, y: e.screenY });
         const { points, selectionMode } = this.state;
         this.state = { type: 'idle' };
         const start = points[0];

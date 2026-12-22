@@ -397,12 +397,13 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
   const handlePointerEnd = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = panDragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
+    if (event.type === 'pointerup') handlePointerMove(event);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     panDragRef.current = null;
     setIsPanning(false);
-  }, []);
+  }, [handlePointerMove]);
 
   const handleResetAll = () => {
     setBrightness(0);

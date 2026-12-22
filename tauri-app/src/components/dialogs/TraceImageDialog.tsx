@@ -629,7 +629,8 @@ export function TraceImageDialog({ objectId, onClose }: TraceImageDialogProps) {
       }
     };
 
-    const handleWindowMouseUp = () => {
+    const handleWindowMouseUp = (e: MouseEvent) => {
+      handleWindowMouseMove(e);
       if (boundaryDragRef.current) {
         // A click should not erase an existing crop. Commit only after the
         // pointer has selected at least one source-image pixel.

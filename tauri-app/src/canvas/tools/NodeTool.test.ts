@@ -1778,6 +1778,23 @@ describe('NodeTool', () => {
     expect(cmdIdxs).toEqual([0, 1]);
   });
 
+  it.each(['box', 'lasso'])('includes the release point in a fast node %s', (mode) => {
+    const obj = primeThreeNodePathTool(tool);
+    const ctx = makeToolContext({ selectedObjectIds: [obj.id], objects: [obj], vp: originVp });
+    const at = (screenX: number, screenY: number) => makeMouseEvent({ screenX, screenY, altKey: mode === 'box' });
+    tool.onMouseDown(at(390, 290), ctx);
+    if (mode === 'lasso') {
+      tool.onMouseMove(at(430, 290), ctx);
+      tool.onMouseMove(at(430, 310), ctx);
+      tool.onMouseUp(at(390, 310), ctx);
+    } else {
+      tool.onMouseUp(at(430, 310), ctx);
+    }
+    expect(tool.getOverlay()).toMatchObject({ selectedTargets: [
+      { nodeId: { command_idx: 0 } }, { nodeId: { command_idx: 1 } },
+    ] });
+  });
+
   it('freehand lasso selects enclosed nodes by default', () => {
     const obj = primeThreeNodePathTool(tool);
     const ctx = makeToolContext({
@@ -1800,7 +1817,7 @@ describe('NodeTool', () => {
       { x: 390, y: 310 },
     ]);
 
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    tool.onMouseUp(makeMouseEvent({ screenX: 390, screenY: 310 }), ctx);
 
     // @ts-expect-error private state read
     const cmdIdxs = tool.selectedTargets.map((t: { nodeId: NodeId }) => t.nodeId.command_idx).sort();
@@ -1823,7 +1840,7 @@ describe('NodeTool', () => {
     tool.onMouseMove(makeMouseEvent({ screenX: 430, screenY: 290, shiftKey: true }), ctx);
     tool.onMouseMove(makeMouseEvent({ screenX: 430, screenY: 310, shiftKey: true }), ctx);
     tool.onMouseMove(makeMouseEvent({ screenX: 390, screenY: 310, shiftKey: true }), ctx);
-    tool.onMouseUp(makeMouseEvent({ shiftKey: true }), ctx);
+    tool.onMouseUp(makeMouseEvent({ screenX: 390, screenY: 310, shiftKey: true }), ctx);
 
     // @ts-expect-error private state read
     const cmdIdxs = tool.selectedTargets.map((t: { nodeId: NodeId }) => t.nodeId.command_idx).sort();
@@ -1848,7 +1865,7 @@ describe('NodeTool', () => {
       endScreen: { x: 430, y: 310 },
     });
 
-    tool.onMouseUp(makeMouseEvent({ altKey: true }), ctx);
+    tool.onMouseUp(makeMouseEvent({ screenX: 430, screenY: 310, altKey: true }), ctx);
 
     // @ts-expect-error private state read
     const cmdIdxs = tool.selectedTargets.map((t: { nodeId: NodeId }) => t.nodeId.command_idx).sort();

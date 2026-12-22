@@ -2781,6 +2781,8 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       await refreshUndo();
     } catch (e) {
       notifyError(String(e));
+      const project = await getProjectForCurrentDocument(generation).catch(() => null);
+      if (project && generation === documentGeneration) set({ project: decorateProject(project)! });
     }
   },
 

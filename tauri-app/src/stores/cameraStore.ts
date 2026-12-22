@@ -226,6 +226,22 @@ function captureCameraSelection(): () => boolean {
     && profileId === useMachineStore.getState().activeProfileId;
 }
 
+// A display refresh or an earlier save can finish during a new drag.
+// Keep the current draft while accepting the rest of the camera state.
+function applyOverlayReply(state: CameraAgentState, requestedDraft: SimilarityTransform | null) {
+  const current = useCameraStore.getState();
+  const next = applyAgentState(state);
+  if (current.draftOverlayTransform === requestedDraft) return next;
+  return {
+    ...next,
+    draftOverlayTransform: current.draftOverlayTransform,
+    draftOverlayBaseTransform: current.draftOverlayBaseTransform,
+    overlayAdjustMode: current.overlayAdjustMode,
+    overlayDraftDirty: current.overlayDraftDirty,
+    overlayVisible: current.overlayVisible,
+  };
+}
+
 function syncActiveProfileFromBackend() {
   if (useMachineStore.getState().activeProfileId === null) return;
   void useMachineStore.getState().loadProfiles();
@@ -406,11 +422,12 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
   },
 
   refreshOverlayState: async () => {
+    const requestedDraft = get().draftOverlayTransform;
     const isCurrent = captureCameraSelection();
     try {
       const state = await cameraService.getAgentState();
       if (!isCurrent()) return;
-      set(applyAgentState(state));
+      set(applyOverlayReply(state, requestedDraft));
     } catch (e) {
       if (!isCurrent()) return;
       const msg = String(e);
@@ -421,11 +438,12 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
 
   setOverlayVisible: (overlayVisible) => {
     if (useMachineStore.getState().activeProfileId === null) return;
+    const requestedDraft = get().draftOverlayTransform;
     const isCurrent = captureCameraSelection();
     void cameraService.updateOverlayDisplay({ overlayVisible })
       .then((state) => {
         if (!isCurrent()) return;
-        set(applyAgentState(state));
+        set(applyOverlayReply(state, requestedDraft));
       })
       .catch((e) => {
         if (!isCurrent()) return;
@@ -448,12 +466,13 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
 
   setOverlayOpacity: (opacity) => {
     if (useMachineStore.getState().activeProfileId === null) return;
+    const requestedDraft = get().draftOverlayTransform;
     const isCurrent = captureCameraSelection();
     const overlayOpacity = Math.max(0, Math.min(1, opacity));
     void cameraService.updateOverlayDisplay({ overlayOpacity })
       .then((state) => {
         if (!isCurrent()) return;
-        set(applyAgentState(state));
+        set(applyOverlayReply(state, requestedDraft));
       })
       .catch((e) => {
         if (!isCurrent()) return;
@@ -630,7 +649,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
       overlayVisible: true,
     });
     void cameraService.fitOverlayToBed()
-      .then((agentState) => { if (isCurrent()) set(applyAgentState(agentState)); })
+      .then((agentState) => { if (isCurrent()) set(applyOverlayReply(agentState, fitted)); })
       .catch((e) => {
         if (!isCurrent()) return;
         const msg = String(e);
@@ -654,7 +673,7 @@ export const useCameraStore = create<CameraStoreState>((set, get) => ({
     try {
       const state = await cameraService.commitOverlayTransform(transform);
       if (!isCurrent()) return;
-      set(applyAgentState(state));
+      set(applyOverlayReply(state, transform));
     } catch (e) {
       if (!isCurrent()) return;
       const msg = String(e);

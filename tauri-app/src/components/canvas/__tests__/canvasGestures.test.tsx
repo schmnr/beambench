@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../Canvas';
+import { getToolInstances } from '../../layout/CreationToolbar';
 import { makeLayer, makeProject, makeProjectObject, makeTextObjectData } from '../../../test-utils/projectFixtures';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useProjectStore } from '../../../stores/projectStore';
 import { beginNewDocument } from '../../../stores/documentGeneration';
+import { vectorService } from '../../../services/vectorService';
 import { NodeTool } from '../../../canvas/tools/NodeTool';
 
 vi.mock('../../../hooks/useCanvasSize', () => ({ useCanvasSize: () => ({ width: 800, height: 600 }) }));
@@ -72,7 +74,9 @@ it('a press on the canvas puts away the outline left by a saved pattern line-up'
   expect(useCameraStore.getState().measuredArea).toBeNull();
 });
 
-it('drags and cancels a bed-aligned camera image in a larger drawing', () => {
+it.each(['cancel', 'release', 'click'])('drags a bed-aligned camera image through %s', (end) => {
+  const commitDraftOverlayTransform = vi.fn().mockResolvedValue(undefined);
+  useCameraStore.setState({ commitDraftOverlayTransform });
   const transform = { scale: 1, rotation_deg: 0, translation_x: 0, translation_y: 0 };
   const frame = { handle_id: 'frame', file_path: '/camera.png', width_px: 170, height_px: 170, media_type: 'image/png', captured_at: '' };
   const alignment = { centered_bed_mm: [170, 170] as [number, number], transform, quality_score: 1, rmse_mm: 0, solved_at: '' };
@@ -85,10 +89,23 @@ it('drags and cancels a bed-aligned camera image in a larger drawing', () => {
   act(() => useUiStore.setState({ viewportOffset: { x: 200, y: 150 }, zoom: 100 }));
   const overlay = container.querySelectorAll('canvas')[1];
   pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 400, clientY: 300 });
+  if (end === 'click') {
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 400, clientY: 300 });
+    expect(commitDraftOverlayTransform).not.toHaveBeenCalled();
+    expect(useCameraStore.getState().overlayDraftDirty).toBe(false);
+    return;
+  }
   pointer(overlay, 'pointermove', { buttons: 1, clientX: 420, clientY: 310 });
   flush();
   expect(useCameraStore.getState().draftOverlayTransform).toEqual({ ...transform, translation_x: 10, translation_y: 5 });
+  if (end === 'release') {
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 440, clientY: 330 });
+    expect(useCameraStore.getState().draftOverlayTransform).toEqual({ ...transform, translation_x: 20, translation_y: 15 });
+    expect(commitDraftOverlayTransform).toHaveBeenCalledOnce();
+    return;
+  }
   pointer(overlay, 'pointercancel', { button: 0, buttons: 0, clientX: 420, clientY: 310 });
+  expect(commitDraftOverlayTransform).not.toHaveBeenCalled();
   expect(useCameraStore.getState().draftOverlayTransform).toEqual(transform);
   expect(useCameraStore.getState().overlayDraftDirty).toBe(false);
 });
@@ -239,7 +256,7 @@ describe('Canvas interrupted gestures', () => {
 });
 
 describe('canvas drags', () => {
-  async function setup(activeTool: 'select' | 'two_point_rotate_scale' | 'rect' | 'ellipse' | 'polygon' | 'star', selected: boolean) {
+  async function setup(activeTool: 'select' | 'node' | 'two_point_rotate_scale' | 'rect' | 'ellipse' | 'polygon' | 'star', selected: boolean) {
     const obj = makeProjectObject({ id: 'gesture-obj', layer_id: 'layer1', bounds: { min: { x: 10, y: 10 }, max: { x: 20, y: 20 } }, data: { type: 'shape', kind: 'rectangle', width: 10, height: 10, corner_radius: 0 } });
     useProjectStore.setState({ project: makeProject({ objects: [obj], layers: [makeLayer({ id: 'layer1' })] }), selectedObjectIds: selected ? [obj.id] : [] });
     useUiStore.setState({ activeTool, zoom: 100, gridVisible: false, snapToGrid: false, snapToObjects: false });
@@ -277,6 +294,52 @@ describe('canvas drags', () => {
     act(() => useProjectStore.setState({ project }));
     pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 470, clientY: 330 });
     expect(updateObjectBoundsBatch).toHaveBeenCalledExactlyOnceWith([{ id: obj.id, bounds: obj.bounds }]);
+  });
+
+  it('retains intermediate lasso points when every move arrives before a frame', async () => {
+    vi.spyOn(vectorService, 'getEditablePath').mockResolvedValue([{
+      closed: true,
+      nodes: [[10, 10], [20, 10], [20, 20], [10, 20]].map(([x, y], command_idx) => ({
+        id: { subpath_idx: 0, command_idx }, position: { x, y },
+        handle_in: null, handle_out: null, node_type: 'corner',
+      })),
+    }]);
+    const { overlay } = await setup('node', true);
+    await act(async () => {});
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 410, clientY: 310 });
+    pointer(overlay, 'pointermove', { buttons: 1, clientX: 450, clientY: 310 });
+    pointer(overlay, 'pointermove', { buttons: 1, clientX: 450, clientY: 350 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 410, clientY: 350 });
+    const tool = getToolInstances().node as NodeTool;
+    const overlayState = tool.getOverlay();
+    if (overlayState.type !== 'node-edit') throw new Error('Expected node editing');
+    expect(overlayState.selectedTargets).toHaveLength(4);
+  });
+
+  it.each([false, true])('uses the release corner for box selection (partial move %s)', async (preview) => {
+    const { overlay, obj } = await setup('select', false);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 410, clientY: 310 });
+    if (preview) pointer(overlay, 'pointermove', { buttons: 1, clientX: 430, clientY: 330 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 450, clientY: 350 });
+    expect(useProjectStore.getState().selectedObjectIds).toEqual([obj.id]);
+  });
+
+  it.each([1, 2])('pans the full distance with button %i without an intermediate frame', async (button) => {
+    const { overlay } = await setup('select', false);
+    pointer(overlay, 'pointerdown', { button, buttons: button === 1 ? 4 : 2, clientX: 410, clientY: 310 });
+    pointer(overlay, 'pointerup', { button, buttons: 0, clientX: 450, clientY: 340 });
+    expect(useUiStore.getState().viewportOffset).toEqual({ x: -20, y: -15 });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('keeps the final slant on screen while saving', async () => {
+    const shearObjects = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ shearObjects });
+    const { obj, overlay } = await setup('select', true);
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 430, clientY: 355 });
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 434, clientY: 355 });
+    expect(shearObjects).toHaveBeenCalledOnce();
+    expect(obj.transform.c).toBeCloseTo(0.2);
   });
 
   it.each(['no move', 'queued move', 'project refresh'])('resizes through release with %s', async (timing) => {
@@ -431,12 +494,12 @@ describe('Canvas right mouse button', () => {
     // The view offset is in drawing units, so compare moves, not pixels.
     const first = useUiStore.getState().viewportOffset;
     expect(first).not.toEqual(start);
-    pointer(overlay, 'pointermove', { buttons: 2, clientX: 190, clientY: 160 });
+    pointer(overlay, 'pointermove', { buttons: 2, clientX: 200, clientY: 160 });
     flush();
     const second = useUiStore.getState().viewportOffset;
     expect(second.x - first.x).toBeCloseTo(first.x - start.x);
     expect(second.y - first.y).toBeCloseTo(first.y - start.y);
-    pointer(overlay, 'pointerup', { button: 2, buttons: 0, clientX: 190, clientY: 160 });
+    pointer(overlay, 'pointerup', { button: 2, buttons: 0, clientX: 200, clientY: 160 });
     // Other systems send the menu event at the release; a pan swallows it.
     fireEvent.contextMenu(overlay, { clientX: 190, clientY: 160 });
     expect(document.querySelector('[role="menu"]')).toBeNull();

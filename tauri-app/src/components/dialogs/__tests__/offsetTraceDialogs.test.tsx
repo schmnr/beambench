@@ -708,8 +708,7 @@ describe('TraceImageDialog', () => {
     const dialog = screen.getByRole('dialog');
     await act(async () => {
       fireEvent.mouseDown(frame, { button: 0, clientX: 0.25, clientY: 0.25 });
-      fireEvent.mouseMove(dialog, { clientX: 0.75, clientY: 0.75 });
-      fireEvent.mouseUp(dialog);
+      fireEvent.mouseUp(dialog, { clientX: 0.75, clientY: 0.75 });
     });
 
     await act(async () => { vi.advanceTimersByTime(500); });
@@ -832,7 +831,7 @@ describe('TraceImageDialog', () => {
     await act(async () => {
       fireEvent.mouseDown(frame, { button: 0, clientX: 0.25, clientY: 0.25 });
       fireEvent.mouseMove(dialog, { clientX: 0.75, clientY: 0.75 });
-      fireEvent.mouseUp(dialog);
+      fireEvent.mouseUp(dialog, { clientX: 0.75, clientY: 0.75 });
     });
 
     fireEvent.click(screen.getByTestId('trace-clear-boundary'));
@@ -863,7 +862,7 @@ describe('TraceImageDialog', () => {
     await act(async () => {
       fireEvent.mouseDown(frame, { button: 0, clientX: 0.25, clientY: 0.25 });
       fireEvent.mouseMove(dialog, { clientX: 0.75, clientY: 0.75 });
-      fireEvent.mouseUp(dialog);
+      fireEvent.mouseUp(dialog, { clientX: 0.75, clientY: 0.75 });
     });
 
     fireEvent.click(screen.getByTestId('trace-clear-boundary'));
@@ -889,12 +888,12 @@ describe('TraceImageDialog', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.mouseDown(frame, { button: 1, clientX: 150, clientY: 80 });
     fireEvent.mouseMove(dialog, { clientX: 180, clientY: 110 });
-    fireEvent.mouseUp(dialog);
+    fireEvent.mouseUp(dialog, { clientX: 180, clientY: 110 });
 
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
     fireEvent.mouseDown(frame, { button: 0, clientX: 150, clientY: 80 });
     fireEvent.mouseMove(dialog, { clientX: 180, clientY: 110 });
-    fireEvent.mouseUp(dialog);
+    fireEvent.mouseUp(dialog, { clientX: 180, clientY: 110 });
     fireEvent.keyUp(window, { key: ' ', code: 'Space' });
 
     fireEvent.click(screen.getByTestId('trace-submit'));

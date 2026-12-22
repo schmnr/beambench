@@ -163,6 +163,7 @@ type CameraOverlayAdjustDrag = {
   referenceTransform: SimilarityTransform;
   bedOffset: Point2D;
   preDragDirty: boolean;
+  moved: boolean;
 };
 
 type PointerGesture = { id: number; button: number; tool: CanvasTool | null; generation: number };
@@ -1253,22 +1254,33 @@ export function Canvas() {
         const dy = e.clientY - panStartRef.current.y;
         panStartRef.current = { x: e.clientX, y: e.clientY };
 
+        if (!dx && !dy) return;
+        const offset = useUiStore.getState().viewportOffset;
         const worldDx = screenToWorldDist(dx, zoom);
         const worldDy = screenToWorldDist(dy, zoom);
         setViewportOffset({
-          x: viewportOffset.x - worldDx,
-          y: viewportOffset.y - worldDy,
+          x: offset.x - worldDx,
+          y: offset.y - worldDy,
         });
         return;
       }
 
       const cameraDrag = cameraOverlayAdjustDragRef.current;
-      if (cameraDrag && cameraFrame && ((e.buttons ?? 0) & 1) === 1 && canvas) {
+      if (cameraDrag && cameraFrame && canvas) {
         const rect = canvas.getBoundingClientRect();
         const currentScreen = {
           x: e.clientX - rect.left,
           y: e.clientY - rect.top,
         };
+        if (currentScreen.x === cameraDrag.startScreen.x && currentScreen.y === cameraDrag.startScreen.y) {
+          if (cameraDrag.moved) {
+            setCameraDraftOverlayTransform(cameraDrag.referenceTransform, cameraDrag.preDragDirty);
+            cameraDrag.moved = false;
+            requestRender();
+          }
+          return;
+        }
+        cameraDrag.moved = true;
         let nextTransform: SimilarityTransform;
         if (cameraDrag.target.type === 'move') {
           nextTransform = translateCameraOverlayTransform(
@@ -1364,7 +1376,6 @@ export function Canvas() {
       extractGuideValue,
       vp,
       zoom,
-      viewportOffset,
       setViewportOffset,
       setCursorWorldPos,
       startPointVertices,
@@ -1434,6 +1445,7 @@ export function Canvas() {
               referenceTransform: cameraReferenceTransform,
               bedOffset,
               preDragDirty: cameraOverlayDraftDirty,
+              moved: false,
             };
             beginInteraction('object-drag');
           }
@@ -1597,6 +1609,18 @@ export function Canvas() {
     ],
   );
 
+  const checkRightPan = useCallback((e: MouseEventLike) => {
+    const rightPress = rightPressRef.current;
+    if (rightPress && !rightPress.moved
+      && Math.hypot(e.clientX - rightPress.x, e.clientY - rightPress.y) >= RIGHT_DRAG_PAN_THRESHOLD_PX) {
+      rightPress.moved = true;
+      isPanningRef.current = true;
+      panStartRef.current = { x: rightPress.x, y: rightPress.y };
+      pointerDragCandidateRef.current = null;
+      beginInteraction('pan');
+    }
+  }, [beginInteraction]);
+
   const handlePointerMove = useCallback(
     (e: React.PointerEvent) => {
       const gesture = pointerGestureRef.current;
@@ -1607,14 +1631,13 @@ export function Canvas() {
         if (e.buttons !== 0 || !overlayCanvasRef.current?.hasPointerCapture(gesture.id)) cancelPointerGesture();
         return;
       }
-      const rightPress = rightPressRef.current;
-      if (rightPress && !rightPress.moved
-        && Math.hypot(e.clientX - rightPress.x, e.clientY - rightPress.y) >= RIGHT_DRAG_PAN_THRESHOLD_PX) {
-        rightPress.moved = true;
-        isPanningRef.current = true;
-        panStartRef.current = { x: e.clientX, y: e.clientY };
-        pointerDragCandidateRef.current = null;
-        beginInteraction('pan');
+      checkRightPan(e);
+      if (gesture?.tool === nodeTool && gesture.generation === getDocumentGeneration() && nodeTool.isDrawingLasso()) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        for (const sample of e.nativeEvent.getCoalescedEvents?.() ?? []) {
+          nodeTool.appendLassoPoint({ x: sample.clientX - rect.left, y: sample.clientY - rect.top });
+        }
+        nodeTool.appendLassoPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top });
       }
       pendingPointerMoveRef.current = {
         clientX: e.clientX,
@@ -1636,17 +1659,21 @@ export function Canvas() {
         }
       });
     },
-    [processPointerMove, cancelPointerGesture, beginInteraction],
+    [processPointerMove, cancelPointerGesture, checkRightPan],
   );
 
-  const flushPointerMove = useCallback(() => {
+  const flushPointerMove = useCallback((release: React.PointerEvent) => {
     if (pointerMoveRafRef.current) {
       cancelAnimationFrame(pointerMoveRafRef.current);
       pointerMoveRafRef.current = 0;
     }
     const pending = pendingPointerMoveRef.current;
     pendingPointerMoveRef.current = null;
-    if (pending) {
+    // Panning and camera adjustment use the pointer directly. A release
+    // supersedes any older sample still waiting for the next frame.
+    if (isPanningRef.current || cameraOverlayAdjustDragRef.current) {
+      processPointerMove(release);
+    } else if (pending) {
       processPointerMove(pending);
     }
   }, [processPointerMove]);
@@ -1663,7 +1690,8 @@ export function Canvas() {
       // WebKit can defer every pointermove in a short drag until the same
       // animation frame as pointerup. Commit that final move before releasing
       // the tool gesture; dropping it makes Warp appear completely inert.
-      flushPointerMove();
+      checkRightPan(e);
+      flushPointerMove(e);
       const rightPress = e.button === 2 ? rightPressRef.current : null;
       if (e.button === 2) {
         rightPressRef.current = null;
@@ -1682,9 +1710,10 @@ export function Canvas() {
 
       if (e.button === 0) {
         if (cameraOverlayAdjustDragRef.current) {
+          const { moved } = cameraOverlayAdjustDragRef.current;
           cameraOverlayAdjustDragRef.current = null;
           pointerDragCandidateRef.current = null;
-          void commitCameraDraftOverlayTransform();
+          if (moved) void commitCameraDraftOverlayTransform();
           scheduleInteractionStop();
           return;
         }
@@ -1727,6 +1756,7 @@ export function Canvas() {
       requestRender,
       scheduleInteractionStop,
       cancelPointerGesture,
+      checkRightPan,
       flushPointerMove,
     ],
   );

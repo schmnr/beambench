@@ -63,85 +63,82 @@ export class MoveTool implements CanvasTool {
     const rawPt = { x: e.worldX, y: e.worldY };
     const snappedPt = { x: e.snappedX, y: e.snappedY };
 
-    switch (this.state.type) {
-      case 'maybe-drag': {
-        const dx = screenPt.x - this.state.startScreen.x;
-        const dy = screenPt.y - this.state.startScreen.y;
-        if (Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD_PX) {
-          if (isTransformLocked(ctx.transformLocks, 'position')) {
-            notifyTransformLocked('position');
-            return;
-          }
-          const selectionIds = normalizeSelectableIds(ctx.selectedObjectIds, ctx.objects);
-          const rootIds = selectionIds.includes(this.state.objectId)
-            ? selectionIds
-            : [this.state.objectId];
-          const objectIds = expandTransformObjectIds(rootIds, ctx.objects);
-
-          const initialStates = new Map<string, DragObjectState>();
-          for (const id of objectIds) {
-            const obj = ctx.objects.find((candidate) => candidate.id === id);
-            if (!obj) continue;
-            initialStates.set(id, {
-              bounds: {
-                min: { ...obj.bounds.min },
-                max: { ...obj.bounds.max },
-              },
-            });
-          }
-
-          this.state = {
-            type: 'dragging',
-            startRawWorld: this.state.startRawWorld,
-            startSnappedWorld: this.state.startSnappedWorld,
-            objectIds,
-            initialStates,
-          };
+    if (this.state.type === 'maybe-drag') {
+      const dx = screenPt.x - this.state.startScreen.x;
+      const dy = screenPt.y - this.state.startScreen.y;
+      if (Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD_PX) {
+        if (isTransformLocked(ctx.transformLocks, 'position')) {
+          notifyTransformLocked('position');
+          return;
         }
-        break;
-      }
+        const selectionIds = normalizeSelectableIds(ctx.selectedObjectIds, ctx.objects);
+        const rootIds = selectionIds.includes(this.state.objectId)
+          ? selectionIds
+          : [this.state.objectId];
+        const objectIds = expandTransformObjectIds(rootIds, ctx.objects);
 
-      case 'dragging': {
-        let dx = ctx.snapToObjects
-          ? rawPt.x - this.state.startRawWorld.x
-          : snappedPt.x - this.state.startSnappedWorld.x;
-        let dy = ctx.snapToObjects
-          ? rawPt.y - this.state.startRawWorld.y
-          : snappedPt.y - this.state.startSnappedWorld.y;
-        this.snapGuides = [];
-
-        if (ctx.snapToObjects && this.state.objectIds.length > 0) {
-          const combinedBounds = this.getCombinedBounds(dx, dy);
-          if (combinedBounds) {
-            const candidates = getSnapCandidates(ctx.objects, this.state.objectIds);
-            const snapPx = useAppStore.getState().settings?.snap_threshold_px ?? SNAP_THRESHOLD_PX;
-            const threshold = snapThresholdWorld(snapPx, ctx.vp.zoom);
-            const snapResult = findBoundsSnap(combinedBounds, candidates, threshold);
-            this.snapGuides = snapResult.guides;
-
-            const currentCenterX = (combinedBounds.min.x + combinedBounds.max.x) / 2;
-            const currentCenterY = (combinedBounds.min.y + combinedBounds.max.y) / 2;
-            const snapDx = snapResult.snappedX - currentCenterX;
-            const snapDy = snapResult.snappedY - currentCenterY;
-
-            if (snapDx !== 0 || snapDy !== 0) {
-              dx += snapDx;
-              dy += snapDy;
-            } else if (ctx.snapEnabled) {
-              dx = snappedPt.x - this.state.startSnappedWorld.x;
-              dy = snappedPt.y - this.state.startSnappedWorld.y;
-            }
-          }
+        const initialStates = new Map<string, DragObjectState>();
+        for (const id of objectIds) {
+          const obj = ctx.objects.find((candidate) => candidate.id === id);
+          if (!obj) continue;
+          initialStates.set(id, {
+            bounds: {
+              min: { ...obj.bounds.min },
+              max: { ...obj.bounds.max },
+            },
+          });
         }
 
-        this.applyDrag(ctx, dx, dy);
-        ctx.requestRender();
-        break;
+        this.state = {
+          type: 'dragging',
+          startRawWorld: this.state.startRawWorld,
+          startSnappedWorld: this.state.startSnappedWorld,
+          objectIds,
+          initialStates,
+        };
       }
+    }
+
+    if (this.state.type === 'dragging') {
+      let dx = ctx.snapToObjects
+        ? rawPt.x - this.state.startRawWorld.x
+        : snappedPt.x - this.state.startSnappedWorld.x;
+      let dy = ctx.snapToObjects
+        ? rawPt.y - this.state.startRawWorld.y
+        : snappedPt.y - this.state.startSnappedWorld.y;
+      this.snapGuides = [];
+
+      if (ctx.snapToObjects && this.state.objectIds.length > 0) {
+        const combinedBounds = this.getCombinedBounds(dx, dy);
+        if (combinedBounds) {
+          const candidates = getSnapCandidates(ctx.objects, this.state.objectIds);
+          const snapPx = useAppStore.getState().settings?.snap_threshold_px ?? SNAP_THRESHOLD_PX;
+          const threshold = snapThresholdWorld(snapPx, ctx.vp.zoom);
+          const snapResult = findBoundsSnap(combinedBounds, candidates, threshold);
+          this.snapGuides = snapResult.guides;
+
+          const currentCenterX = (combinedBounds.min.x + combinedBounds.max.x) / 2;
+          const currentCenterY = (combinedBounds.min.y + combinedBounds.max.y) / 2;
+          const snapDx = snapResult.snappedX - currentCenterX;
+          const snapDy = snapResult.snappedY - currentCenterY;
+
+          if (snapDx !== 0 || snapDy !== 0) {
+            dx += snapDx;
+            dy += snapDy;
+          } else if (ctx.snapEnabled) {
+            dx = snappedPt.x - this.state.startSnappedWorld.x;
+            dy = snappedPt.y - this.state.startSnappedWorld.y;
+          }
+        }
+      }
+
+      this.applyDrag(ctx, dx, dy);
+      ctx.requestRender();
     }
   }
 
-  onMouseUp(_e: CanvasMouseEvent, ctx: ToolContext): void {
+  onMouseUp(e: CanvasMouseEvent, ctx: ToolContext): void {
+    this.onMouseMove(e, ctx);
     if (this.state.type === 'dragging') {
       for (const id of this.state.objectIds) {
         const obj = ctx.objects.find((candidate) => candidate.id === id);

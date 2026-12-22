@@ -62,8 +62,7 @@ describe('TraceImageDialog pan while zoomed', () => {
     // Hold space, drag on the preview
     fireEvent.keyDown(window, { code: 'Space', key: ' ' });
     fireEvent.mouseDown(frame, { button: 0, clientX: 100, clientY: 100 });
-    fireEvent.mouseMove(window, { clientX: 150, clientY: 130 });
-    fireEvent.mouseUp(window);
+    fireEvent.mouseUp(window, { clientX: 150, clientY: 130 });
     fireEvent.keyUp(window, { code: 'Space', key: ' ' });
 
     await waitFor(() => {
@@ -96,7 +95,7 @@ describe('TraceImageDialog pan while zoomed', () => {
     fireEvent.keyDown(thresholdInput, { code: 'Space', key: ' ' });
     fireEvent.mouseDown(frame, { button: 0, clientX: 100, clientY: 100 });
     fireEvent.mouseMove(window, { clientX: 150, clientY: 130 });
-    fireEvent.mouseUp(window);
+    fireEvent.mouseUp(window, { clientX: 150, clientY: 130 });
     fireEvent.keyUp(window, { code: 'Space', key: ' ' });
 
     await waitFor(() => {

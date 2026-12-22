@@ -52,6 +52,12 @@ function makeToolContext(overrides: Partial<ToolContext> = {}): ToolContext {
 describe('PenTool (merged line/pen)', () => {
   let tool: PenTool;
 
+  function click(position: Partial<CanvasMouseEvent>, ctx: ToolContext) {
+    const e = makeMouseEvent(position);
+    tool.onMouseDown(e, ctx);
+    tool.onMouseUp(e, ctx);
+  }
+
   beforeEach(() => {
     tool = new PenTool();
   });
@@ -61,12 +67,9 @@ describe('PenTool (merged line/pen)', () => {
     const ctx = makeToolContext({ addObject });
 
     // Place 3 points via mouseDown + mouseUp (click workflow)
-    tool.onMouseDown(makeMouseEvent({ snappedX: 10, snappedY: 10, screenX: 100, screenY: 100 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
-    tool.onMouseDown(makeMouseEvent({ snappedX: 20, snappedY: 10, screenX: 200, screenY: 100 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
-    tool.onMouseDown(makeMouseEvent({ snappedX: 20, snappedY: 20, screenX: 200, screenY: 200 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    click({ snappedX: 10, snappedY: 10, screenX: 100, screenY: 100 }, ctx);
+    click({ snappedX: 20, snappedY: 10, screenX: 200, screenY: 100 }, ctx);
+    click({ snappedX: 20, snappedY: 20, screenX: 200, screenY: 200 }, ctx);
 
     // Finalize via Escape
     tool.onKeyDown!(new KeyboardEvent('keydown', { key: 'Escape' }), ctx);
@@ -89,16 +92,14 @@ describe('PenTool (merged line/pen)', () => {
     const ctx = makeToolContext({ addObject });
 
     // First point at origin
-    tool.onMouseDown(makeMouseEvent({ snappedX: 0, snappedY: 0, screenX: 0, screenY: 0 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    click({ snappedX: 0, snappedY: 0, screenX: 0, screenY: 0 }, ctx);
 
     // Second point with shift — (10, 3) should snap to 0° → (dist, 0)
-    tool.onMouseDown(makeMouseEvent({
+    click({
       snappedX: 10, snappedY: 3,
       screenX: 100, screenY: 30,
       shiftKey: true,
-    }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    }, ctx);
 
     // Finalize via Escape
     tool.onKeyDown!(new KeyboardEvent('keydown', { key: 'Escape' }), ctx);
@@ -124,8 +125,7 @@ describe('PenTool (merged line/pen)', () => {
     tool.onMouseUp(makeMouseEvent({ snappedX: 5, snappedY: 5, screenX: 50, screenY: 50 }), ctx);
 
     // Click second point (no drag)
-    tool.onMouseDown(makeMouseEvent({ snappedX: 20, snappedY: 0, screenX: 200, screenY: 0 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    click({ snappedX: 20, snappedY: 0, screenX: 200, screenY: 0 }, ctx);
 
     // Finalize
     tool.onKeyDown!(new KeyboardEvent('keydown', { key: 'Escape' }), ctx);
@@ -152,10 +152,8 @@ describe('PenTool (merged line/pen)', () => {
     const ctx = makeToolContext();
 
     // Place two points
-    tool.onMouseDown(makeMouseEvent({ snappedX: 0, snappedY: 0, screenX: 0, screenY: 0 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
-    tool.onMouseDown(makeMouseEvent({ snappedX: 10, snappedY: 0, screenX: 100, screenY: 0 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    click({ snappedX: 0, snappedY: 0, screenX: 0, screenY: 0 }, ctx);
+    click({ snappedX: 10, snappedY: 0, screenX: 100, screenY: 0 }, ctx);
 
     // Overlay should show pen-preview
     expect(tool.getOverlay().type).toBe('pen-preview');
@@ -175,8 +173,7 @@ describe('PenTool (merged line/pen)', () => {
     const ctx = makeToolContext({ addObject });
 
     // Place 3 points with drag on point 2 to create cubic handles
-    tool.onMouseDown(makeMouseEvent({ snappedX: 0, snappedY: 0, screenX: 0, screenY: 0 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    click({ snappedX: 0, snappedY: 0, screenX: 0, screenY: 0 }, ctx);
 
     // Second point: click and drag to create handles
     tool.onMouseDown(makeMouseEvent({ snappedX: 10, snappedY: 0, screenX: 100, screenY: 0 }), ctx);
@@ -184,8 +181,7 @@ describe('PenTool (merged line/pen)', () => {
     tool.onMouseUp(makeMouseEvent({ snappedX: 10, snappedY: -10, screenX: 100, screenY: -100 }), ctx);
 
     // Third point
-    tool.onMouseDown(makeMouseEvent({ snappedX: 20, snappedY: 0, screenX: 200, screenY: 0 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    click({ snappedX: 20, snappedY: 0, screenX: 200, screenY: 0 }, ctx);
 
     // Finalize
     tool.onKeyDown!(new KeyboardEvent('keydown', { key: 'Escape' }), ctx);
@@ -207,10 +203,8 @@ describe('PenTool (merged line/pen)', () => {
     const ctx = makeToolContext();
 
     // Place two points
-    tool.onMouseDown(makeMouseEvent({ snappedX: 0, snappedY: 0, screenX: 100, screenY: 100 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
-    tool.onMouseDown(makeMouseEvent({ snappedX: 20, snappedY: 0, screenX: 300, screenY: 100 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    click({ snappedX: 0, snappedY: 0, screenX: 100, screenY: 100 }, ctx);
+    click({ snappedX: 20, snappedY: 0, screenX: 300, screenY: 100 }, ctx);
 
     // Move cursor near first point (within 8px screen distance)
     tool.onMouseMove(makeMouseEvent({ snappedX: 1, snappedY: 1, screenX: 103, screenY: 103 }), ctx);
@@ -234,12 +228,9 @@ describe('PenTool (merged line/pen)', () => {
     const ctx = makeToolContext({ addObject });
 
     // Place 3 points
-    tool.onMouseDown(makeMouseEvent({ snappedX: 0, snappedY: 0, screenX: 100, screenY: 100 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
-    tool.onMouseDown(makeMouseEvent({ snappedX: 20, snappedY: 0, screenX: 300, screenY: 100 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
-    tool.onMouseDown(makeMouseEvent({ snappedX: 10, snappedY: 20, screenX: 200, screenY: 300 }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    click({ snappedX: 0, snappedY: 0, screenX: 100, screenY: 100 }, ctx);
+    click({ snappedX: 20, snappedY: 0, screenX: 300, screenY: 100 }, ctx);
+    click({ snappedX: 10, snappedY: 20, screenX: 200, screenY: 300 }, ctx);
 
     // Click near first point to close (within 8px screen distance)
     tool.onMouseDown(makeMouseEvent({ snappedX: 0, snappedY: 0, screenX: 102, screenY: 103 }), ctx);

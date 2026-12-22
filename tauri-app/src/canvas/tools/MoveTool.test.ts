@@ -170,7 +170,7 @@ describe('MoveTool', () => {
     expect(obj.transform.tx).toBe(0);
   });
 
-  it('commits bounds-only update on mouse up for vector paths', () => {
+  it.each([false, true])('commits vector bounds on release (preview %s)', (preview) => {
     const obj = makeVectorObject('svg1', {
       min: { x: 195, y: 195 },
       max: { x: 205, y: 205 },
@@ -191,25 +191,13 @@ describe('MoveTool', () => {
       snappedY: 200,
     }), ctx);
 
-    tool.onMouseMove(makeMouseEvent({
-      screenX: 410,
-      screenY: 300,
-      worldX: 205,
-      worldY: 200,
-      snappedX: 205,
-      snappedY: 200,
-    }), ctx);
-
-    tool.onMouseMove(makeMouseEvent({
-      screenX: 420,
-      screenY: 300,
-      worldX: 210,
-      worldY: 200,
-      snappedX: 210,
-      snappedY: 200,
-    }), ctx);
-
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    if (preview) {
+      tool.onMouseMove(makeMouseEvent({
+        screenX: 410, screenY: 300, worldX: 205, worldY: 200, snappedX: 205, snappedY: 200,
+      }), ctx);
+      expect(obj.bounds.min.x).toBe(200);
+    }
+    tool.onMouseUp(makeMouseEvent({ screenX: 420, screenY: 300, worldX: 210, worldY: 200, snappedX: 210, snappedY: 200 }), ctx);
 
     expect(updateObject).toHaveBeenCalledWith('svg1', {
       bounds: { min: { x: 205, y: 195 }, max: { x: 215, y: 205 } },
@@ -270,7 +258,7 @@ describe('MoveTool', () => {
       snappedX: 210,
       snappedY: 200,
     }), ctx);
-    tool.onMouseUp(makeMouseEvent(), ctx);
+    tool.onMouseUp(makeMouseEvent({ screenX: 420, screenY: 300, worldX: 210, worldY: 200, snappedX: 210, snappedY: 200 }), ctx);
 
     expect(selectObjects).toHaveBeenCalledWith(['group-1']);
     expect(group.bounds.min.x).toBe(205);

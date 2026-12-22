@@ -923,26 +923,12 @@ export class SelectTool implements CanvasTool {
       }
 
       case 'rubber-band': {
-        const { startScreen, currentScreen, crossing } = this.state;
-        const rect = {
-          min: {
-            x: Math.min(startScreen.x, currentScreen.x),
-            y: Math.min(startScreen.y, currentScreen.y),
-          },
-          max: {
-            x: Math.max(startScreen.x, currentScreen.x),
-            y: Math.max(startScreen.y, currentScreen.y),
-          },
-        };
-        const hits = crossing
-          ? hitTestRect(rect, ctx.objects, ctx.vp, true, ctx.layers)
-          : hitTestRectContained(rect, ctx.objects, ctx.vp, true, ctx.layers);
         const isolationRootId = ctx.selectionIsolationPath?.[ctx.selectionIsolationPath.length - 1] ?? null;
-        const ids = this.state.candidateObjectIds ?? normalizeSelectableIds(
-          orderMultiSelectBatchForAnchor(hits.map((o) => o.id), ctx.objects),
-          ctx.objects,
-          isolationRootId,
-        );
+        const ids = rubberBandCandidateIds({
+          ...this.state,
+          currentScreen: { x: e.screenX, y: e.screenY },
+          crossing: e.screenX < this.state.startScreen.x,
+        }, ctx, isolationRootId);
 
         const mode = selectionModifierMode(e.shiftKey, e.ctrlKey);
         const currentSelectionIds = normalizeSelectableIds(ctx.selectedObjectIds, ctx.objects, isolationRootId);
@@ -951,7 +937,7 @@ export class SelectTool implements CanvasTool {
       }
 
       case 'handle-drag': {
-        const { handleId, objectIds: hIds, origBounds, origTransforms, sharedCenter } = this.state;
+        const { handleId, objectIds: hIds, sharedCenter } = this.state;
         const isRotateHandle = handleId === 'rotate';
         const isShearHandle = handleId.startsWith('shear_');
 
@@ -966,23 +952,13 @@ export class SelectTool implements CanvasTool {
           }
           void ctx.rotateObjects(hIds, degrees, sharedCenter);
         } else if (isShearHandle) {
-          // Restore originals first
-          for (const id of hIds) {
-            const obj = ctx.objects.find((o) => o.id === id);
-            const ob = origBounds.get(id);
-            const ot = origTransforms.get(id);
-            if (obj && ob && ot) {
-              obj.bounds = { min: { ...ob.min }, max: { ...ob.max } };
-              obj.transform = { ...ot };
-            }
-          }
-
-          // Compute final shear values
+          this.onMouseMove(e, ctx);
           const { shearX, shearY } = shearFromDrag(this.state, { x: e.worldX, y: e.worldY });
-
-          if (Math.abs(shearX) > 0.001 || Math.abs(shearY) > 0.001) {
-            void ctx.shearObjects(hIds, shearX, shearY, sharedCenter);
+          if ((Math.abs(shearX) <= 0.001 && Math.abs(shearY) <= 0.001) || isTransformLocked(ctx.transformLocks, 'shear')) {
+            this.cancelDrag(ctx);
+            return;
           }
+          void ctx.shearObjects(hIds, shearX, shearY, sharedCenter);
         } else {
           // Resize commit: use batch bounds update with exact preview bounds.
           // Keep mutated bounds visible during the async round-trip to avoid

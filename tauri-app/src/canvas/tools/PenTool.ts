@@ -28,6 +28,7 @@ type PenState =
       points: PenPoint[];
       currentScreen: Point2D;
       dragIndex: number;
+      lastPointer: Point2D;
     };
 
 export class PenTool implements CanvasTool {
@@ -47,6 +48,7 @@ export class PenTool implements CanvasTool {
         type: 'dragging',
         points: [point],
         currentScreen: screenPt,
+        lastPointer: screenPt,
         dragIndex: 0,
       };
       // Backspace takes back pen points from here on. With other artwork still
@@ -84,6 +86,7 @@ export class PenTool implements CanvasTool {
         type: 'dragging',
         points,
         currentScreen: constrainedScreenPt,
+        lastPointer: screenPt,
         dragIndex: points.length - 1,
       };
       ctx.requestRender();
@@ -97,6 +100,7 @@ export class PenTool implements CanvasTool {
 
     if (this.state.type === 'dragging') {
       const pt = this.state.points[this.state.dragIndex];
+      this.state.lastPointer = screenPt;
       const anchor = pt.anchor;
       const screenAnchor = pt.screenAnchor;
 
@@ -135,8 +139,12 @@ export class PenTool implements CanvasTool {
     }
   }
 
-  onMouseUp(_e: CanvasMouseEvent, ctx: ToolContext): void {
+  onMouseUp(e: CanvasMouseEvent, ctx: ToolContext): void {
     if (this.state.type === 'dragging') {
+      // Shift can constrain the anchor away from the actual press. Only
+      // pull handles if the pointer itself travelled.
+      const { lastPointer } = this.state;
+      if (e.screenX !== lastPointer.x || e.screenY !== lastPointer.y) this.onMouseMove(e, ctx);
       // Check if drag was negligible (no real handle created)
       const pt = this.state.points[this.state.dragIndex];
       if (pt.handleOut) {
