@@ -33,7 +33,7 @@ import {
   worldToScreen,
   zoomToFitBounds,
 } from '../../canvas/ViewportTransform';
-import { chooseInchInterval } from '../../canvas/drawWorkspace';
+import { gridSpacingForUnit } from '../../utils/lengthUnits';
 import type { CanvasTool, CanvasMouseEvent, ToolContext } from '../../canvas/tools/types';
 import { SelectTool } from '../../canvas/tools/SelectTool';
 import { RectTool } from '../../canvas/tools/RectTool';
@@ -254,7 +254,7 @@ export function Canvas() {
   const gridVisible = useUiStore((s) => s.gridVisible);
   const snapEnabled = useUiStore((s) => s.snapToGrid);
   const snapToObjects = useUiStore((s) => s.snapToObjects);
-  const gridSpacingMm = useUiStore((s) => s.gridSpacingMm);
+  const savedGridSpacingMm = useUiStore((s) => s.gridSpacingMm);
   const flashedLayerId = useUiStore((s) => s.flashedLayerId);
   const selectionIsolationPath = useUiStore((s) => s.selectionIsolationPath);
   const setSelectionIsolationPath = useUiStore((s) => s.setSelectionIsolationPath);
@@ -313,10 +313,9 @@ export function Canvas() {
   const { useLayerAppearance, filledRendering } = renderOptionsFromArtworkDisplayMode(artworkDisplayMode);
   const antialiasing = smoothEdges;
 
-  // In inch mode the visible grid uses chooseInchInterval, so snap must match
   const displayUnit = settings?.display_unit === 'inches' ? 'inches' : 'mm';
-  const effectiveSnapSpacing =
-    displayUnit === 'inches' ? chooseInchInterval(zoom).spacingMm : gridSpacingMm;
+  // The drawn grid, the rulers and snapping all use this one spacing.
+  const gridSpacingMm = gridSpacingForUnit(savedGridSpacingMm, displayUnit);
   // A galvo's grid, like its rulers, counts from the middle of the field.
   const bedWidthMm = project?.workspace.bed_width_mm;
   const bedHeightMm = project?.workspace.bed_height_mm;
@@ -1159,7 +1158,7 @@ export function Canvas() {
         zoom: vp.zoom,
         snapEnabled,
         gridVisible,
-        effectiveSnapSpacing,
+        effectiveSnapSpacing: gridSpacingMm,
         gridOrigin,
         snapToObjects: snapToObjects || activeTool === 'measure',
         snapThresholdPx: settings?.snap_threshold_px ?? null,
@@ -1181,7 +1180,7 @@ export function Canvas() {
         altKey: e.altKey,
       };
     },
-    [vp, snapEnabled, gridVisible, effectiveSnapSpacing, gridOrigin, project, settings?.snap_threshold_px, snapToObjects, activeTool],
+    [vp, snapEnabled, gridVisible, gridSpacingMm, gridOrigin, project, settings?.snap_threshold_px, snapToObjects, activeTool],
   );
 
   const getRulerDragAxis = useCallback(
@@ -1245,7 +1244,7 @@ export function Canvas() {
       readOnly: workspaceMode === 'run',
       snapEnabled: snapEnabled && gridVisible,
       snapToObjects,
-      gridSpacingMm: effectiveSnapSpacing,
+      gridSpacingMm,
       gridOriginMm: gridOrigin,
       selectObjects,
       toggleObjectSelection,
@@ -1276,7 +1275,7 @@ export function Canvas() {
     snapEnabled,
     snapToObjects,
     gridVisible,
-    effectiveSnapSpacing,
+    gridSpacingMm,
     gridOrigin,
     selectObjects,
     toggleObjectSelection,

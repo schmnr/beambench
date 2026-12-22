@@ -301,6 +301,7 @@ export function buildCanvasContextMenuItems(t: TFunction, ctx: SelectionContext,
       ? [{
           id: 'edit-text',
           label: t('context_menu.edit_text'),
+          disabled: ctx.singleSelected.locked,
           onClick: () => {
             void useUiStore.getState().beginTextEditSession(ctx.singleSelected!.id, 'double-click');
           },

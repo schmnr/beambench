@@ -305,6 +305,13 @@ describe('PropertiesPanel', () => {
     expect(cornerRadiusInput).toBeDefined();
   });
 
+  it('does not edit the shape settings of a locked object', () => {
+    useProjectStore.setState({ project: makeProject({ locked: true }), selectedObjectIds: ['obj1'] });
+    render(<PropertiesPanel />);
+    const radius = screen.getAllByRole('spinbutton').find((input) => (input as HTMLInputElement).value === '5');
+    expect(radius?.matches(':disabled')).toBe(true);
+  });
+
   it('hides corner radius field for non-rectangle objects', () => {
     const project = makeProject({
       data: { type: 'vector_path' as const, path_data: 'M0 0L10 10', closed: false },

@@ -56,7 +56,7 @@ export const BED_LINE_WIDTH = 1.5;
 export const DEFAULT_GRID_SPACING_MM = 10;
 export const MAJOR_GRID_INTERVAL = 5; // every 5th line is major
 export const MIN_GRID_SCREEN_PX = 8; // don't draw grid lines closer than this
-export const MIN_INCH_GRID_SCREEN_PX = 20; // inch-mode needs a higher threshold so lines are visible
+export const MIN_INCH_LABEL_SCREEN_PX = 20; // don't label inches closer than this
 
 // --- Rulers ---
 export const RULER_SIZE = 20;

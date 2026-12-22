@@ -819,6 +819,29 @@ function drawMaskedRasterImage(
   return true;
 }
 
+type BarcodeObjectData = Extract<ProjectObject['data'], { type: 'barcode' }>;
+
+const TWO_DIMENSIONAL_BARCODES = new Set<BarcodeObjectData['barcode_type']>(['qr_code', 'data_matrix', 'pdf417']);
+
+/**
+ * The barcode outlines to ask the backend for, the same ones the laser gets.
+ * A number under the bars must not stretch with them, so that kind is laid out
+ * at the size on the canvas and remembered per object while it is resized.
+ */
+export function barcodeRequest(obj: ProjectObject & { data: BarcodeObjectData }) {
+  const { barcode_type, data, options } = obj.data;
+  const normalizedOptions = {
+    show_text: options?.show_text ?? false,
+    qr_error_correction: options?.qr_error_correction ?? 'medium',
+    data_matrix_force_square: options?.data_matrix_force_square ?? false,
+  };
+  const showsText = normalizedOptions.show_text && !TWO_DIMENSIONAL_BARCODES.has(barcode_type);
+  const width = showsText ? obj.bounds.max.x - obj.bounds.min.x : obj.data.width;
+  const height = showsText ? obj.bounds.max.y - obj.bounds.min.y : obj.data.height;
+  const request = `${barcode_type}:${data}:${width}:${height}:${JSON.stringify(normalizedOptions)}`;
+  return { cacheKey: showsText ? `object:${obj.id}` : request, request, width, height, options: normalizedOptions };
+}
+
 export function drawBarcode(
   ctx: CanvasRenderingContext2D,
   obj: ProjectObject,
@@ -829,16 +852,7 @@ export function drawBarcode(
 ): void {
   if (obj.data.type !== 'barcode') return;
 
-  const { barcode_type, data, width, height, options } = obj.data;
-  const normalizedOptions = {
-    show_text: options?.show_text ?? false,
-    qr_error_correction: options?.qr_error_correction ?? 'medium',
-    data_matrix_force_square: options?.data_matrix_force_square ?? false,
-  };
-  const cacheKey = `${barcode_type}:${data}:${width}:${height}:${JSON.stringify(normalizedOptions)}`;
-  const pathD = barcodePathCache?.get(cacheKey);
-  const showText = normalizedOptions.show_text
-    && ['code128', 'code39', 'code93', 'codabar', 'standard_2_of_5', 'ean13', 'ean8', 'upc_a'].includes(barcode_type);
+  const pathD = barcodePathCache?.get(barcodeRequest({ ...obj, data: obj.data }).cacheKey);
 
   if (pathD) {
     const commands = parsePathData(pathD);
@@ -848,9 +862,7 @@ export function drawBarcode(
     const boundsMinX = obj.bounds.min.x;
     const boundsMinY = obj.bounds.min.y;
     const boundsW = obj.bounds.max.x - obj.bounds.min.x;
-    const fullBoundsH = obj.bounds.max.y - obj.bounds.min.y;
-    const textWorldHeight = showText ? Math.min(fullBoundsH * 0.22, 6) : 0;
-    const boundsH = Math.max(0.1, fullBoundsH - textWorldHeight);
+    const boundsH = obj.bounds.max.y - obj.bounds.min.y;
 
     const mapPt = (px: number, py: number) => {
       const mapped = mapPathCoordToBounds(
@@ -905,19 +917,9 @@ export function drawBarcode(
 
     if (filled) {
       ctx.fillStyle = color;
-      ctx.fill();
-    }
-    ctx.stroke();
-    if (showText) {
-      const topLeft = worldToScreen({ x: obj.bounds.min.x, y: obj.bounds.max.y - textWorldHeight }, vp);
-      const boundsWidthPx = worldToScreenDist(obj.bounds.max.x - obj.bounds.min.x, vp.zoom);
-      const textHeightPx = worldToScreenDist(textWorldHeight, vp.zoom);
-      const fontSize = Math.max(8, Math.min(textHeightPx * 0.65, boundsWidthPx / Math.max(data.length * 0.62, 1)));
-      ctx.fillStyle = color;
-      ctx.font = `${fontSize}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(data, topLeft.x + boundsWidthPx / 2, topLeft.y + textHeightPx / 2, boundsWidthPx);
+      ctx.fill('evenodd');
+    } else {
+      ctx.stroke();
     }
     ctx.restore();
   } else {

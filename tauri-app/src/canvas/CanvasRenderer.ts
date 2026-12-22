@@ -13,6 +13,7 @@ import { roundRectPath } from './roundRectPath';
 import {
   applyTransform,
   appendObjectScreenFillPath,
+  barcodeRequest,
   buildObjectScreenMaskPath,
   drawObject,
   drawRasterImage,
@@ -472,6 +473,8 @@ export class CanvasRenderer {
   private imageErrorCache: Map<string, string> = new Map();
   barcodePathCache: Map<string, string> = new Map();
   barcodeErrorCache: Map<string, string> = new Map();
+  /** The request each cached barcode answered. */
+  private barcodeRequests: Map<string, string> = new Map();
   private barcodeLoading: Set<string> = new Set();
   private vectorProxyCache: Map<string, VectorProxyEntry> = new Map();
   private cameraOverlayImageCache: Map<string, HTMLImageElement> = new Map();
@@ -514,6 +517,7 @@ export class CanvasRenderer {
     this.clearImageCache();
     this.barcodePathCache.clear();
     this.barcodeErrorCache.clear();
+    this.barcodeRequests.clear();
     this.barcodeLoading.clear();
     this.vectorProxyCache.clear();
     this.clearCameraOverlayImageCache();
@@ -602,46 +606,39 @@ export class CanvasRenderer {
   /** Ensure barcode SVG path data is generated for the given barcode object. Returns the d string if ready. */
   ensureBarcodePathData(obj: ProjectObject): string | null {
     if (obj.data.type !== 'barcode') return null;
-    const { barcode_type, data, width, height, options } = obj.data;
-    const normalizedOptions = {
-      show_text: options?.show_text ?? false,
-      qr_error_correction: options?.qr_error_correction ?? 'medium',
-      data_matrix_force_square: options?.data_matrix_force_square ?? false,
-    };
-    const cacheKey = `${barcode_type}:${data}:${width}:${height}:${JSON.stringify(normalizedOptions)}`;
+    const { barcode_type, data } = obj.data;
+    const { cacheKey, request, width, height, options } = barcodeRequest({ ...obj, data: obj.data });
 
-    const existing = this.barcodePathCache.get(cacheKey);
-    if (existing !== undefined) return existing;
-    if (this.barcodeErrorCache.has(cacheKey)) return null;
-
-    if (this.barcodeLoading.has(cacheKey)) return null;
+    const existing = this.barcodePathCache.get(cacheKey) ?? null;
+    if (existing !== null && (cacheKey === request || this.barcodeRequests.get(cacheKey) === request)) return existing;
+    if (this.barcodeErrorCache.has(request)) return null;
+    // One request at a time per barcode. A drag asks for the newest size next.
+    if (this.barcodeLoading.has(cacheKey)) return existing;
+    if (!(width > 0 && height > 0)) return existing;
 
     this.barcodeLoading.add(cacheKey);
     import('@tauri-apps/api/core')
       .then(({ invoke }) =>
-        invoke<string>('generate_barcode', {
-          barcodeType: barcode_type,
-          data,
-          width,
-          height,
-          options: normalizedOptions,
-        }),
+        invoke<string>('generate_barcode', { barcodeType: barcode_type, data, width, height, options }),
       )
       .then((pathD) => {
         this.barcodePathCache.set(cacheKey, pathD);
-        this.barcodeErrorCache.delete(cacheKey);
+        this.barcodeRequests.set(cacheKey, request);
+        this.barcodeErrorCache.delete(request);
         this.barcodeLoading.delete(cacheKey);
         this.renderCallback?.();
       })
       .catch((error) => {
         const message = String(error);
-        this.barcodeErrorCache.set(cacheKey, message);
+        this.barcodeErrorCache.set(request, message);
+        // Outlines of the earlier number would be wrong now.
+        this.barcodePathCache.delete(cacheKey);
         this.barcodeLoading.delete(cacheKey);
         useNotificationStore.getState().push(i18n.t('notifications.barcode_render_failed', { detail: message }), 'error');
         this.renderCallback?.();
       });
 
-    return null;
+    return existing;
   }
 
   private getVectorPathIdentity(commands: PathCommand[]): number {
@@ -1718,6 +1715,7 @@ export class CanvasRenderer {
           if (this.isObjectCulled(resolved, vp)) {
             continue;
           }
+          this.ensureBarcodePathData(resolved);
           ctx.save();
           if (layerDisabled) ctx.globalAlpha *= 0.3;
           ctx.globalAlpha *= fillOpacity;
@@ -1976,6 +1974,7 @@ export class CanvasRenderer {
             if (this.isObjectCulled(resolved, vp)) {
               continue;
             }
+            this.ensureBarcodePathData(resolved);
             ctx.save();
             if (layerDisabled) ctx.globalAlpha *= 0.3;
             ctx.globalAlpha *= fillOpacity;

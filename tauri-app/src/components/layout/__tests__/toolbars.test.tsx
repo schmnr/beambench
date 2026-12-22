@@ -174,6 +174,14 @@ describe('MainToolbar', () => {
     expect(updateSettings).toHaveBeenCalledWith({ grid_spacing_mm: 6.35 });
   });
 
+  it('shows the inch size the canvas uses when the saved spacing is a metric one', () => {
+    useAppStore.setState({ settings: makeAppSettings({ display_unit: 'inches', grid_spacing_mm: 10 }) });
+    useUiStore.setState({ gridSpacingMm: 10 });
+    render(<MainToolbar />);
+
+    expect(screen.getByTestId('toolbar-grid-spacing-trigger').textContent).toContain('0.5 in');
+  });
+
   it('keeps the grid spacing popover tab order and its typed-value commit rules', () => {
     const updateSettings = vi.fn().mockResolvedValue(undefined);
     useAppStore.setState({

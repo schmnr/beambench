@@ -186,12 +186,16 @@ export function PreviewWindow({
   );
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 400 });
 
-  // Build layer color lookup
+  // One color per layer in the job. The job leaves out layers with no output,
+  // so its layers are matched by id, not by position.
   const layerColors = useMemo(() => {
-    return layers.map(
-      (l, i) => l.color_tag || PREVIEW_DEFAULT_LAYER_COLORS[i % PREVIEW_DEFAULT_LAYER_COLORS.length],
-    );
-  }, [layers]);
+    return (data?.layers ?? []).map((jobLayer, position) => {
+      const found = layers.findIndex((layer) => layer.id === jobLayer.layer_id);
+      const index = found >= 0 ? found : position;
+      return layers[index]?.color_tag
+        || PREVIEW_DEFAULT_LAYER_COLORS[index % PREVIEW_DEFAULT_LAYER_COLORS.length];
+    });
+  }, [data, layers]);
 
   const layerOperations = useMemo(() => {
     return Object.fromEntries(

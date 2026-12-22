@@ -103,16 +103,31 @@ describe('computeRulerTicks', () => {
     }
   });
 
-  it('inch mode ignores gridSpacingMm parameter', () => {
-    // Regardless of gridSpacingMm, inch mode uses chooseInchInterval
-    const ticksA = computeRulerTicks(5, 254, makeVp(100), 'x', 'inches');
-    const ticksB = computeRulerTicks(20, 254, makeVp(100), 'x', 'inches');
-    // Same tick count & positions — gridSpacingMm is irrelevant in inch mode
-    expect(ticksA.length).toBe(ticksB.length);
-    for (let i = 0; i < ticksA.length; i++) {
-      expect(ticksA[i].screenPos).toBeCloseTo(ticksB[i].screenPos, 5);
-      expect(ticksA[i].isMajor).toBe(ticksB[i].isMajor);
+  const inchLines = (spacingInches: number, zoom: number) => {
+    const ticks = computeRulerTicks(spacingInches * 25.4, 10 * 25.4, makeVp(zoom), 'x', 'inches');
+    return {
+      step: (ticks[1].screenPos - ticks[0].screenPos) / (2 * (zoom / 100)) / 25.4,
+      labels: ticks.filter((tick) => tick.isMajor).map((tick) => tick.label),
+    };
+  };
+
+  it('inch mode draws the chosen spacing and labels whole inches', () => {
+    const whole = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    for (const spacing of [0.25, 0.5, 1]) {
+      const { step, labels } = inchLines(spacing, 100);
+      expect(step).toBeCloseTo(spacing, 6);
+      expect(labels).toEqual(whole);
     }
+  });
+
+  it('inch mode thins a dense grid to steps that still land on whole inches', () => {
+    // 0.1 in is 5 px at 100%, too close to draw; every second line is not.
+    expect(inchLines(0.1, 100).step).toBeCloseTo(0.2, 6);
+    expect(inchLines(0.1, 400).step).toBeCloseTo(0.1, 6);
+    // 0.25 in is 1.3 px at 10%; five times that would be 1.25 in.
+    const { step, labels } = inchLines(0.25, 10);
+    expect(step).toBeCloseTo(2, 6);
+    expect(labels).toEqual(['0', '10']);
   });
 });
 

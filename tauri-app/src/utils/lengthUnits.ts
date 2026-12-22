@@ -2,7 +2,23 @@ import type { AppSettings } from '../types/commands';
 
 export type DisplayUnit = AppSettings['display_unit']; // 'mm' | 'inches'
 
-const MM_PER_INCH = 25.4;
+export const MM_PER_INCH = 25.4;
+
+export const GRID_PRESETS_INCHES = [0.05, 0.1, 0.25, 0.5, 1] as const;
+
+/**
+ * The grid spacing in use. A metric spacing such as the 10 mm default makes an
+ * odd inch grid (0.3937 in), so in inches it becomes the nearest common size
+ * until an inch size is chosen.
+ */
+export function gridSpacingForUnit(spacingMm: number, unit: DisplayUnit): number {
+  if (unit !== 'inches') return spacingMm;
+  const tenThousandths = (spacingMm / MM_PER_INCH) * 10_000;
+  if (Math.abs(tenThousandths - Math.round(tenThousandths)) < 1e-4) return spacingMm;
+  const distance = (inches: number) => Math.abs(Math.log((inches * MM_PER_INCH) / spacingMm));
+  const nearest = GRID_PRESETS_INCHES.reduce((best, next) => (distance(next) < distance(best) ? next : best));
+  return nearest * MM_PER_INCH;
+}
 
 /** Convert an internal millimeter value to the user's display unit. */
 export function mmToDisplay(mm: number, unit: DisplayUnit = 'mm'): number {

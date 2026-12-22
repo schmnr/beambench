@@ -24,7 +24,7 @@ import type {
 } from '../../types/project';
 import type { MachineProfile } from '../../types/machine';
 import { NumberInput } from '../shared/NumberInput';
-import { RangeInput } from '../shared/RangeInput';
+import { CommitRangeInput } from '../shared/CommitRangeInput';
 import { Toggle } from '../shared/Toggle';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
 import { IconToggleButton } from '../shared/IconToggleButton';
@@ -694,22 +694,23 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                   />
                 )}
                 <div data-cut-control="speed">
-                  <RangeInput
+                  <CommitRangeInput
                     label={t('panels.sub_layer_stack.speed_with_unit', { unit: speedLabel })}
                     value={displaySpeed}
-                    onChange={(speed) => {
+                    onCommit={(speed) => {
                       // The displayed limit is rounded in inch/second units. Keep
                       // that endpoint exact and constrain edits in canonical units.
                       const speed_mm_min = speed >= maxDisplaySpeed
                         ? maxSpeed
                         : Math.max(minSpeed, Math.min(maxSpeed, displaySpeedToMmMin(speed, displayUnit, speedTimeUnit)));
-                      void updateCutEntry(layer.id, entry.id, { speed_mm_min });
+                      return updateCutEntry(layer.id, entry.id, { speed_mm_min });
                     }}
                     min={minDisplaySpeed}
                     max={maxDisplaySpeed}
                     step={speedStep}
                     sliderStep={SLIDER_STEP_ANY}
                     inputWidthClassName={CORE_FIELD_WIDTH}
+                    numberCommit={commitOnChange}
                     testId={`sub-layer-speed-slider-${entry.id}`}
                   />
                   {features.galvo && (
@@ -726,15 +727,15 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                   )}
                 </div>
                 <div data-cut-control="power">
-                  <RangeInput
+                  <CommitRangeInput
                     label={t('panels.sub_layer_stack.power_percent')}
                     value={entry.power_percent}
-                    onChange={(power_percent) => void updateCutEntry(layer.id, entry.id, { power_percent })}
+                    onCommit={(power_percent) => updateCutEntry(layer.id, entry.id, { power_percent })}
                     min={0}
                     max={100}
                     step={features.powerStep(entry.galvo)}
-                    numberCommit={numberCommit}
                     inputWidthClassName={CORE_FIELD_WIDTH}
+                    numberCommit={numberCommit}
                     testId={`sub-layer-power-slider-${entry.id}`}
                   />
                 </div>
@@ -753,16 +754,17 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                 )}
                 {!isDepthMap && (
                 <div data-cut-control="passes">
-                  <RangeInput
+                  <CommitRangeInput
                     label={t('panels.sub_layer_stack.passes')}
                     value={passes}
-                    onChange={(nextPasses) =>
-                      void updateCutEntry(layer.id, entry.id, buildPassesPatch(entry, nextPasses))
+                    onCommit={(nextPasses) =>
+                      updateCutEntry(layer.id, entry.id, buildPassesPatch(entry, nextPasses))
                     }
                     min={1}
                     max={MAX_PASSES}
                     step={1}
                     inputWidthClassName={CORE_FIELD_WIDTH}
+                    numberCommit={commitOnChange}
                     testId={`sub-layer-passes-slider-${entry.id}`}
                   />
                 </div>

@@ -168,7 +168,7 @@ export class NodeTool implements CanvasTool {
     if (!obj) return;
 
     // Says why this object has no nodes to edit
-    if (!NODE_EDITABLE_TYPES.has(obj.data.type)) {
+    if (obj.locked || !NODE_EDITABLE_TYPES.has(obj.data.type)) {
       void this.prepareForSelection(ctx);
       return;
     }

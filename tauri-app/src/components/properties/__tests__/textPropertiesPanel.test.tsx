@@ -67,6 +67,19 @@ afterEach(() => {
 });
 
 describe('TextPropertiesPanel', () => {
+  it('does not edit locked text', () => {
+    const data = makeTextData();
+    useProjectStore.setState({
+      project: makeProject({ objects: [makeProjectObject({ id: 't1', data, locked: true })] }),
+      selectedObjectIds: ['t1'],
+    });
+    render(<TextPropertiesPanel objectId="t1" data={data} />);
+
+    expect(screen.getByLabelText('Content').matches(':disabled')).toBe(true);
+    for (const control of screen.getAllByRole('button')) expect(control.matches(':disabled')).toBe(true);
+    for (const control of screen.getAllByRole('spinbutton')) expect(control.matches(':disabled')).toBe(true);
+  });
+
   it.each([false, true])('waits for content save and preserves its selection context: selection changed=%s', async (selectionChanged) => {
     const prior = useProjectStore.getState();
     const data = makeTextData();

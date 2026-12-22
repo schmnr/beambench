@@ -95,6 +95,23 @@ pub fn object_to_local_vecpath(obj: &ProjectObject) -> Option<VecPath> {
             obj.bounds.height(),
             *corner_radius,
         )),
+        // The number under the bars must not stretch with them, so it is laid
+        // out at the size on the canvas.
+        ObjectData::Barcode {
+            barcode_type,
+            data,
+            options,
+            ..
+        } if crate::barcode_gen::shows_text(*barcode_type, options) => {
+            crate::barcode_gen::generate_barcode_with_options(
+                *barcode_type,
+                data,
+                obj.bounds.width(),
+                obj.bounds.height(),
+                options,
+            )
+            .ok()
+        }
         _ => object_to_vecpath(&obj.data),
     }
 }
@@ -117,7 +134,7 @@ pub fn text_uses_mapped_bounds(data: &ObjectData) -> bool {
     }
 }
 
-fn map_path_to_bounds(path: &VecPath, bounds: &Bounds) -> Option<VecPath> {
+pub(crate) fn map_path_to_bounds(path: &VecPath, bounds: &Bounds) -> Option<VecPath> {
     let intrinsic = path.visual_bounds().or_else(|| path.bounds())?;
     let old_w = intrinsic.width();
     let old_h = intrinsic.height();
@@ -1666,5 +1683,49 @@ mod tests {
         } else {
             panic!("Expected ObjectData::Star");
         }
+    }
+
+    #[test]
+    fn a_resized_barcode_keeps_its_number_in_proportion() {
+        let options = beambench_common::BarcodeOptions {
+            show_text: true,
+            ..Default::default()
+        };
+        // Stored at 50 x 20 mm, then stretched on the canvas to 100 x 40 mm.
+        let object = ProjectObject::new(
+            "Barcode",
+            crate::LayerId::new(),
+            Bounds::new(Point2D::new(10.0, 5.0), Point2D::new(110.0, 45.0)),
+            ObjectData::Barcode {
+                barcode_type: beambench_common::BarcodeType::Code128,
+                data: "ABC123".to_string(),
+                width: 50.0,
+                height: 20.0,
+                options: options.clone(),
+                variable_text: None,
+            },
+        );
+        let expected = bake_transform(
+            &crate::barcode_gen::generate_barcode_with_options(
+                beambench_common::BarcodeType::Code128,
+                "ABC123",
+                100.0,
+                40.0,
+                &options,
+            )
+            .unwrap(),
+            &Transform2D::translate(10.0, 5.0),
+        );
+        let actual = object_to_world_vecpath(&object).unwrap();
+        assert_eq!(actual.subpaths.len(), expected.subpaths.len());
+        let last = |path: &VecPath| {
+            VecPath {
+                subpaths: vec![path.subpaths.last().unwrap().clone()],
+            }
+            .bounds()
+            .unwrap()
+        };
+        assert!((last(&actual).min.x - last(&expected).min.x).abs() < 1e-6);
+        assert!((last(&actual).height() - last(&expected).height()).abs() < 1e-6);
     }
 }

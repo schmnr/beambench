@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getDocumentGeneration, useProjectStore } from '../../stores/projectStore';
 import { TextInput } from '../shared/TextInput';
@@ -9,7 +9,7 @@ import { RasterPropertiesPanel } from './RasterPropertiesPanel';
 import { vectorService } from '../../services/vectorService';
 import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
-import { RangeInput } from '../shared/RangeInput';
+import { CommitRangeInput } from '../shared/CommitRangeInput';
 import { useUiStore } from '../../stores/uiStore';
 import { TextDefaultsSection } from './TextDefaultsSection';
 import { SelectionArrangeSection } from './SelectionArrangeSection';
@@ -44,7 +44,6 @@ import {
 import { usePanelHost } from '../../panels';
 import { SelectionLayerControl } from './SelectionLayerControl';
 
-const COMMIT_ON_BLUR = 'blur' as const;
 const TOAST_SUCCESS = 'success' as const;
 const TOAST_ERROR = 'error' as const;
 const VECTOR_BUTTON_SIZE = 'xs' as const;
@@ -54,37 +53,8 @@ const MASK_KEEP_INSIDE = 'keep_inside' as const;
 const MASK_KEEP_OUTSIDE = 'keep_outside' as const;
 /** A tool card's one Section sits flush in the card flow (no hairline above it). */
 const TOOL_CARD_SECTION_CLASS = '!p-0';
-
-/** Follows the drag on screen and saves once, on release: one Undo step per change. */
-function PowerScaleInput({ percent, onCommit }: {
-  percent: number;
-  /** May return a promise that settles once the project has the value. */
-  onCommit: (percent: number) => unknown;
-}) {
-  const { t } = useTranslation();
-  const [live, setLive] = useState<number | null>(null);
-  useEffect(() => setLive(null), [percent]);
-
-  const commit = async (next: number) => {
-    // Hold the new value until the project has it, so the slider does not jump back.
-    if (next !== percent) await onCommit(next);
-    setLive((current) => (current === next ? null : current));
-  };
-
-  return (
-    <RangeInput
-      label={t('panels.properties.power_scale_percent')}
-      value={live ?? percent}
-      onChange={setLive}
-      onCommit={(next) => void commit(next)}
-      numberCommit={COMMIT_ON_BLUR}
-      step={1}
-      min={0}
-      max={100}
-      testId="properties-power-scale-slider"
-    />
-  );
-}
+/** Switches off every field of a locked object without changing the layout. */
+const LOCKABLE_FIELDS_CLASS = 'contents';
 
 export function PropertiesPanel() {
   const { t } = useTranslation();
@@ -375,10 +345,15 @@ export function PropertiesPanel() {
           defaultValue: 'Hidden objects are excluded from the job. Restore them in the Outliner.',
         })}
       </div>
-      <PowerScaleInput
+      <CommitRangeInput
         key={selectedObject.id}
-        percent={powerScalePercent}
+        label={t('panels.properties.power_scale_percent')}
+        value={powerScalePercent}
         onCommit={(percent) => updateObject(selectedObject.id, { power_scale: percent / 100 })}
+        step={1}
+        min={0}
+        max={100}
+        testId="properties-power-scale-slider"
       />
       <div className={`-mt-1.5 ${INSPECTOR_HELP_TEXT_CLASS}`} data-property-helper>
         {t('panels.properties.power_scale_help', {
@@ -423,78 +398,80 @@ export function PropertiesPanel() {
 
       {(isRectangleShape || isEllipseShape || isPolygonShape || isStarShape) && (
         <Section title={t('panels.properties.shape')} className={sectionClass}>
-          {isRectangleShape && selectedObject.data.type === 'shape' && (
-            <NumberInput commit="blur"
-              label={t('panels.properties.corner_radius')}
-              value={selectedObject.data.corner_radius}
-              onChange={(value) => {
-                if (selectedObject.data.type === 'shape') {
-                  updateObjectData(selectedObject.id, { ...selectedObject.data, corner_radius: value });
-                }
-              }}
-              step={0.5}
-            />
-          )}
-          {polygonData && (
-            <NumberInput commit="blur"
-              label={t('panels.properties.sides')}
-              value={polygonData.sides}
-              onChange={(sides) => updateObjectData(selectedObject.id, { ...polygonData, sides: Math.max(3, Math.round(sides)) })}
-              step={1}
-              min={3}
-            />
-          )}
-          {starData && (
-            <>
+          <fieldset disabled={selectedObject.locked} className={LOCKABLE_FIELDS_CLASS}>
+            {isRectangleShape && selectedObject.data.type === 'shape' && (
               <NumberInput commit="blur"
-                label={t('panels.properties.points')}
-                value={starData.points}
-                onChange={(points) => updateObjectData(selectedObject.id, {
-                  ...starData,
-                  points: Math.max(3, Math.round(points)),
-                  corner_radii: [],
-                })}
+                label={t('panels.properties.corner_radius')}
+                value={selectedObject.data.corner_radius}
+                onChange={(value) => {
+                  if (selectedObject.data.type === 'shape') {
+                    updateObjectData(selectedObject.id, { ...selectedObject.data, corner_radius: value });
+                  }
+                }}
+                step={0.5}
+              />
+            )}
+            {polygonData && (
+              <NumberInput commit="blur"
+                label={t('panels.properties.sides')}
+                value={polygonData.sides}
+                onChange={(sides) => updateObjectData(selectedObject.id, { ...polygonData, sides: Math.max(3, Math.round(sides)) })}
                 step={1}
                 min={3}
               />
-              <NumberInput commit="blur"
-                label={t('panels.properties.bulge')}
-                value={starData.bulge}
-                onChange={(bulge) => updateObjectData(selectedObject.id, { ...starData, bulge })}
-                step={0.01}
-                min={0}
-                max={1}
-              />
-              <NumberInput commit="blur"
-                label={t('panels.properties.ratio')}
-                value={starData.ratio}
-                onChange={(ratio) => updateObjectData(selectedObject.id, { ...starData, ratio })}
-                step={0.01}
-                min={0.05}
-                max={0.95}
-              />
-              <Toggle
-                label={t('panels.properties.dual_radius')}
-                checked={starData.dual_radius}
-                onChange={(checked) => updateObjectData(selectedObject.id, {
-                  ...starData,
-                  dual_radius: checked,
-                  ratio2: checked ? (starData.ratio2 ?? 0.7) : null,
-                  corner_radii: [],
-                })}
-              />
-              {starData.dual_radius && (
+            )}
+            {starData && (
+              <>
                 <NumberInput commit="blur"
-                  label={t('panels.properties.ratio_2')}
-                  value={starData.ratio2 ?? 0.7}
-                  onChange={(ratio2) => updateObjectData(selectedObject.id, { ...starData, ratio2 })}
+                  label={t('panels.properties.points')}
+                  value={starData.points}
+                  onChange={(points) => updateObjectData(selectedObject.id, {
+                    ...starData,
+                    points: Math.max(3, Math.round(points)),
+                    corner_radii: [],
+                  })}
+                  step={1}
+                  min={3}
+                />
+                <NumberInput commit="blur"
+                  label={t('panels.properties.bulge')}
+                  value={starData.bulge}
+                  onChange={(bulge) => updateObjectData(selectedObject.id, { ...starData, bulge })}
                   step={0.01}
-                  min={0.05}
+                  min={0}
                   max={1}
                 />
-              )}
-            </>
-          )}
+                <NumberInput commit="blur"
+                  label={t('panels.properties.ratio')}
+                  value={starData.ratio}
+                  onChange={(ratio) => updateObjectData(selectedObject.id, { ...starData, ratio })}
+                  step={0.01}
+                  min={0.05}
+                  max={0.95}
+                />
+                <Toggle
+                  label={t('panels.properties.dual_radius')}
+                  checked={starData.dual_radius}
+                  onChange={(checked) => updateObjectData(selectedObject.id, {
+                    ...starData,
+                    dual_radius: checked,
+                    ratio2: checked ? (starData.ratio2 ?? 0.7) : null,
+                    corner_radii: [],
+                  })}
+                />
+                {starData.dual_radius && (
+                  <NumberInput commit="blur"
+                    label={t('panels.properties.ratio_2')}
+                    value={starData.ratio2 ?? 0.7}
+                    onChange={(ratio2) => updateObjectData(selectedObject.id, { ...starData, ratio2 })}
+                    step={0.01}
+                    min={0.05}
+                    max={1}
+                  />
+                )}
+              </>
+            )}
+          </fieldset>
         </Section>
       )}
 

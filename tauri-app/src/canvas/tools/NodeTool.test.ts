@@ -425,6 +425,29 @@ describe('NodeTool', () => {
     expect(uiState.setNodeEditOpenPathObjectId).toHaveBeenCalledWith(null);
   });
 
+  it('stops editing when the object is locked while its nodes are showing', async () => {
+    const object = makeVectorPathObj('vp1', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
+    vi.mocked(vectorService.getEditablePath).mockResolvedValue([{
+      subpath_idx: 0,
+      is_closed: false,
+      nodes: [
+        { id: { subpath_idx: 0, command_idx: 0 }, position: { x: 0, y: 0 }, node_type: 'corner', handle_in: null, handle_out: null },
+        { id: { subpath_idx: 0, command_idx: 1 }, position: { x: 10, y: 0 }, node_type: 'corner', handle_in: null, handle_out: null },
+      ],
+    } as unknown as EditablePath]);
+    const tool = new NodeTool();
+    const open = makeToolContext({ objects: [object], selectedObjectIds: ['vp1'] });
+    await tool.prepareForSelection(open);
+    expect(tool.getOverlay().type).toBe('node-edit');
+
+    const locked = makeToolContext({ objects: [{ ...object, locked: true }], selectedObjectIds: ['vp1'] });
+    tool.onMouseDown(makeMouseEvent({ screenX: 200, screenY: 200 }), locked);
+    await Promise.resolve();
+
+    expect(tool.getOverlay().type).toBe('none');
+    expect(locked.setStatusMessage).toHaveBeenCalled();
+  });
+
   it('reports open subpaths from the loaded node geometry', async () => {
     vi.mocked(vectorService.getEditablePath).mockResolvedValueOnce([
       { closed: true, nodes: [] },

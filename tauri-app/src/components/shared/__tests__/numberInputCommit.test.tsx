@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRoot } from 'react-dom/client';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NumberInput } from '../NumberInput';
 
@@ -67,4 +68,32 @@ describe('NumberInput testId', () => {
     render(<NumberInput label="Interval" value={1} onChange={vi.fn()} />);
     expect(screen.getByRole('spinbutton').hasAttribute('data-testid')).toBe(false);
   });
+});
+
+it('keeps an edit made the moment the field appears', async () => {
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const before = env.IS_REACT_ACT_ENVIRONMENT;
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const saved: number[] = [];
+  try {
+    const shown = new Promise<HTMLInputElement>((resolve) => {
+      const observer = new MutationObserver(() => {
+        const input = host.querySelector('input');
+        if (input) { observer.disconnect(); resolve(input); }
+      });
+      observer.observe(host, { childList: true, subtree: true });
+    });
+    root.render(<NumberInput label="Offset" value={0} onChange={(value) => saved.push(value)} commit="blur" />);
+    const input = await shown;
+    fireEvent.change(input, { target: { value: '1.5' } });
+    fireEvent.blur(input);
+    expect(saved).toEqual([1.5]);
+  } finally {
+    root.unmount();
+    host.remove();
+    env.IS_REACT_ACT_ENVIRONMENT = before;
+  }
 });

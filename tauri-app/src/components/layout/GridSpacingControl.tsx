@@ -12,12 +12,13 @@ import {
   labelWithUnit,
   lengthStep,
   lengthUnitLabel,
+  GRID_PRESETS_INCHES,
+  gridSpacingForUnit,
   mmToDisplay,
   roundDisplayLength,
 } from '../../utils/lengthUnits';
 
 const GRID_PRESETS_MM = [1, 2.5, 5, 10, 25] as const;
-const GRID_PRESETS_INCHES = [0.05, 0.1, 0.25, 0.5, 1] as const;
 const MIN_GRID_SPACING_MM = 0.1;
 
 function formatSpacing(value: number, displayUnit: 'mm' | 'inches'): string {
@@ -30,7 +31,7 @@ export function GridSpacingControl({ label }: { label: string }) {
   const setGridSpacing = useUiStore((state) => state.setGridSpacing);
   const displayUnit = settings?.display_unit === 'inches' ? 'inches' : 'mm';
   const unit = lengthUnitLabel(displayUnit);
-  const displayedSpacing = roundDisplayLength(mmToDisplay(gridSpacingMm, displayUnit), displayUnit);
+  const displayedSpacing = roundDisplayLength(mmToDisplay(gridSpacingForUnit(gridSpacingMm, displayUnit), displayUnit), displayUnit);
   const presets = displayUnit === 'inches' ? GRID_PRESETS_INCHES : GRID_PRESETS_MM;
   const step = lengthStep(displayUnit, 1, 0.05);
   const minimum = mmToDisplay(MIN_GRID_SPACING_MM, displayUnit);

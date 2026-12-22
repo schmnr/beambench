@@ -1868,9 +1868,24 @@ fn group_objects_named_in_project(
         },
     );
     let result = group.clone();
+    nest_group_in_shared_parent(project, &object_ids, group.id);
     project.add_object(group);
     project.dirty = was_dirty;
     Ok(result)
+}
+
+/// Members grouped inside another group stay there: the new group takes the
+/// place of the first of them. An object belongs to one group at a time.
+fn nest_group_in_shared_parent(project: &mut Project, members: &[ObjectId], group_id: ObjectId) {
+    for object in &mut project.objects {
+        if let ObjectData::Group { children } = &mut object.data
+            && members.iter().all(|id| children.contains(id))
+            && let Some(first) = children.iter().position(|id| members.contains(id))
+        {
+            children[first] = group_id;
+            children.retain(|id| !members.contains(id));
+        }
+    }
 }
 
 fn is_auto_group_guide(object: &ProjectObject) -> bool {
@@ -2049,6 +2064,14 @@ pub(crate) fn ungroup_objects_in_project(
         ObjectData::Group { children } => children.clone(),
         _ => return Err(ServiceError::invalid_input("Object is not a group")),
     };
+    // A group inside another group hands its members to that group.
+    for object in &mut project.objects {
+        if let ObjectData::Group { children: siblings } = &mut object.data
+            && let Some(position) = siblings.iter().position(|id| *id == group_id)
+        {
+            siblings.splice(position..=position, children.iter().copied());
+        }
+    }
     project.remove_object(group_id);
     project.dirty = was_dirty;
     Ok(children)
@@ -2064,6 +2087,12 @@ fn prepare_node_edit(project: &mut Project, object_id: ObjectId) -> ServiceResul
     let object = project
         .find_object_mut(object_id)
         .ok_or_else(|| ServiceError::not_found("Object not found"))?;
+    if object.locked {
+        return Err(ServiceError::invalid_input(format!(
+            "{} is locked",
+            object.name
+        )));
+    }
     if matches!(object.data, ObjectData::VectorPath { .. }) {
         path_ops_core::ensure_denormalized(object);
         return Ok(());
@@ -4426,6 +4455,46 @@ mod tests {
         let children = ungroup_objects(&ctx, group.id).unwrap();
         assert_eq!(children, vec![id_a, id_b]);
         assert!(ctx.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
+    fn grouping_inside_a_group_nests_and_ungrouping_puts_members_back() {
+        let (ctx, _layer_id, id_a, id_b) = sample_project();
+        let id_c = {
+            let mut guard = ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            let mut third = project.find_object(id_b).unwrap().clone();
+            third.id = ObjectId::new();
+            let id = third.id;
+            project.add_object(third);
+            id
+        };
+        let group = |ids: Vec<ObjectId>| {
+            group_objects(&ctx, GroupObjectsInput { object_ids: ids })
+                .unwrap()
+                .id
+        };
+        let members = |id: ObjectId| match &ctx
+            .project
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .find_object(id)
+            .unwrap()
+            .data
+        {
+            ObjectData::Group { children } => children.clone(),
+            other => panic!("expected a group, got {other:?}"),
+        };
+
+        let outer = group(vec![id_a, id_b, id_c]);
+        let inner = group(vec![id_a, id_b]);
+        assert_eq!(members(outer), vec![inner, id_c]);
+        assert_eq!(members(inner), vec![id_a, id_b]);
+
+        assert_eq!(ungroup_objects(&ctx, inner).unwrap(), vec![id_a, id_b]);
+        assert_eq!(members(outer), vec![id_a, id_b, id_c]);
     }
 
     #[test]
@@ -6985,6 +7054,26 @@ mod edit_regressions {
             );
             let result = edit(&ctx, id);
             assert!(result.is_ok(), "{name}: {result:?}");
+
+            crate::ops::project::undo_project(&ctx).unwrap();
+            let locked = {
+                let mut project = ctx.project.lock().unwrap();
+                let object = project.as_mut().unwrap().find_object_mut(id).unwrap();
+                assert!(matches!(object.data, ObjectData::Shape { .. }), "{name}");
+                object.locked = true;
+                object.clone()
+            };
+            assert!(edit(&ctx, id).is_err(), "{name} changed a locked object");
+            assert_eq!(
+                ctx.project
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .unwrap()
+                    .find_object(id),
+                Some(&locked),
+                "{name}"
+            );
         }
     }
 

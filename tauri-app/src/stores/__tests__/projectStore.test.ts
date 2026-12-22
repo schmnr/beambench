@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useProjectStore } from '../projectStore';
 import { useNotificationStore } from '../notificationStore';
 import { useUiStore } from '../uiStore';
@@ -26,6 +26,8 @@ vi.mock('../../services/projectService', () => ({
     removeObject: vi.fn(),
     removeObjects: vi.fn(),
     nudgeObjects: vi.fn(),
+    alignObjects: vi.fn(),
+    distributeObjects: vi.fn(),
     duplicateObject: vi.fn(),
     duplicateObjects: vi.fn(),
     duplicateObjectInPlace: vi.fn(),
@@ -655,6 +657,67 @@ describe('projectStore — new actions', () => {
     } finally {
       useUiStore.setState({ selectionIsolationPath: [] });
     }
+  });
+
+  describe('arranging inside an opened group', () => {
+    const openGroup = () => {
+      const project = makeProject();
+      const third = { ...project.objects[0], id: 'obj3' };
+      const group = makeProjectObject({
+        id: 'group1',
+        name: 'Group',
+        layer_id: 'layer1',
+        bounds: { min: { x: 0, y: 0 }, max: { x: 30, y: 30 } },
+        data: { type: 'group', children: ['obj1', 'obj2', 'obj3'] },
+      });
+      const opened = { ...project, objects: [...project.objects, third, group] };
+      const reloaded = { ...opened, objects: opened.objects.map((object) => ({ ...object, name: `${object.name}!` })) };
+      useProjectStore.setState({ project: opened, selectedObjectIds: ['obj1', 'obj2', 'obj3'] });
+      useUiStore.setState({ selectionIsolationPath: ['group1'] });
+      mockedProject.getProject.mockResolvedValue(reloaded);
+      return opened;
+    };
+    const nameOf = (id: string) => useProjectStore.getState().project?.objects.find((object) => object.id === id)?.name;
+
+    afterEach(() => useUiStore.setState({ selectionIsolationPath: [] }));
+
+    it('aligns and distributes the members and refreshes the group around them', async () => {
+      const project = openGroup();
+      mockedProject.alignObjects.mockResolvedValue([project.objects[0]]);
+      mockedProject.distributeObjects.mockResolvedValue([project.objects[0]]);
+
+      await useProjectStore.getState().alignObjects(['obj1', 'obj2'], 'left');
+      expect(mockedProject.alignObjects).toHaveBeenCalledWith(['obj1', 'obj2'], 'left', 'obj2');
+      expect(nameOf('group1')).toBe('Group!');
+
+      await useProjectStore.getState().distributeObjects(['obj1', 'obj2', 'obj3'], 'h_centered');
+      expect(mockedProject.distributeObjects).toHaveBeenCalledWith(['obj1', 'obj2', 'obj3'], 'h_centered');
+    });
+
+    it('groups the members and selects the new group', async () => {
+      const project = openGroup();
+      const inner = makeProjectObject({ id: 'inner', name: 'Group', layer_id: 'layer1', data: { type: 'group', children: ['obj1', 'obj2'] } });
+      mockedVector.groupObjects.mockResolvedValue(inner);
+      mockedProject.getProject.mockResolvedValue({ ...project, objects: [...project.objects, inner] });
+
+      await useProjectStore.getState().groupObjects(['obj1', 'obj2']);
+
+      expect(mockedVector.groupObjects).toHaveBeenCalledWith(['obj1', 'obj2']);
+      expect(useProjectStore.getState().project?.objects.filter((object) => object.id === 'inner')).toHaveLength(1);
+      expect(useProjectStore.getState().selectedObjectIds).toEqual(['inner']);
+    });
+
+    it('rotates and flips only the selected member', async () => {
+      openGroup();
+      mockedProject.rotateObjects.mockResolvedValue(undefined);
+      mockedProject.flipObjects.mockResolvedValue(undefined);
+
+      await useProjectStore.getState().rotateObjects(['obj1'], 90);
+      await useProjectStore.getState().flipObjects(['obj1'], 'horizontal');
+
+      expect(mockedProject.rotateObjects).toHaveBeenCalledWith(['obj1'], 90, undefined);
+      expect(mockedProject.flipObjects).toHaveBeenCalledWith(['obj1'], 'horizontal');
+    });
   });
 
   it('removeObjects can delete a selected ruler guide on a tool layer', async () => {

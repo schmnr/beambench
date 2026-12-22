@@ -283,7 +283,7 @@ describe('CutSettingsEditor', () => {
     ['inches', 'seconds', 3.94],
   ] as const)('uses the profile maximum in %s per %s and reaches the exact machine speed', (display_unit, speed_time_unit, displayMax) => {
     const layer = makeLayer();
-    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    const updateCutEntry = vi.fn().mockReturnValue(true);
     const profile = makeMachineProfile({ max_speed_mm_min: 6000 });
     useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id });
     useAppStore.setState({ settings: makeAppSettings({ display_unit, speed_time_unit }) });
@@ -296,6 +296,7 @@ describe('CutSettingsEditor', () => {
     expect(Number(field.max)).toBe(displayMax);
 
     fireEvent.change(slider, { target: { value: slider.max } });
+    fireEvent.pointerUp(slider);
     expect(slider.validity.stepMismatch).toBe(false);
     expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, { speed_mm_min: 6000 });
 
@@ -329,6 +330,28 @@ describe('CutSettingsEditor', () => {
     expect(useProjectStore.getState().project?.layers[0].entries[0].speed_mm_min).toBe(12000);
   });
 
+  it.each([
+    ['speed', { speed_mm_min: 2500 }, ['1500', '2000', '2500']],
+    ['power', { power_percent: 40 }, ['20', '30', '40']],
+    ['passes', expect.objectContaining({ vector_settings: expect.objectContaining({ passes: 4 }) }), ['2', '3', '4']],
+  ])('saves one %s change per slider drag', (name, patch, steps) => {
+    const layer = makeLayer({ operation: 'cut' });
+    const updateCutEntry = vi.fn().mockReturnValue(true);
+    useMachineStore.setState({ profiles: [makeMachineProfile({ max_speed_mm_min: 6000 })], activeProfileId: null });
+    useProjectStore.setState({ project: makeProject({ layers: [layer] }), updateCutEntry });
+    render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
+    const slider = screen.getByTestId(`sub-layer-${name}-slider-${layer.entries[0].id}`) as HTMLInputElement;
+
+    for (const value of steps) fireEvent.change(slider, { target: { value } });
+    expect(slider.value).toBe(steps[2]);
+    expect(updateCutEntry).not.toHaveBeenCalled();
+    fireEvent.pointerUp(slider);
+    fireEvent.blur(slider);
+
+    expect(updateCutEntry).toHaveBeenCalledTimes(1);
+    expect(updateCutEntry).toHaveBeenCalledWith(layer.id, layer.entries[0].id, patch);
+  });
+
   it('reaches a profile maximum that does not align with the numeric step', () => {
     const layer = makeLayer();
     const profile = makeMachineProfile({ max_speed_mm_min: 7305 });
@@ -338,6 +361,7 @@ describe('CutSettingsEditor', () => {
     render(<CutSettingsEditor layerId={layer.id} onClose={vi.fn()} />);
     const slider = screen.getByTestId(`sub-layer-speed-slider-${layer.entries[0].id}`) as HTMLInputElement;
     fireEvent.change(slider, { target: { value: slider.max } });
+    fireEvent.pointerUp(slider);
     expect(slider.validity.stepMismatch).toBe(false);
     expect(updateCutEntry).toHaveBeenLastCalledWith(layer.id, layer.entries[0].id, { speed_mm_min: 7305 });
   });
@@ -406,7 +430,7 @@ describe('CutSettingsEditor', () => {
 
   it('changing a sub-layer mode patches the targeted cut entry', () => {
     const layer = makeLayer();
-    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    const updateCutEntry = vi.fn().mockReturnValue(true);
     useProjectStore.setState({
       project: makeProject({ layers: [layer], objects: [], assets: [] }),
       updateCutEntry,
@@ -428,7 +452,7 @@ describe('CutSettingsEditor', () => {
 
   it('converts speed fields through the selected speed time unit', () => {
     const layer = makeLayer({ speed_mm_min: 3000 });
-    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    const updateCutEntry = vi.fn().mockReturnValue(true);
     useProjectStore.setState({
       project: makeProject({ layers: [layer], objects: [], assets: [] }),
       updateCutEntry,
@@ -453,7 +477,7 @@ describe('CutSettingsEditor', () => {
       speed_mm_min: 3000,
       vector_settings: makeVectorSettings({ passes: 2 }),
     });
-    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    const updateCutEntry = vi.fn().mockReturnValue(true);
     useProjectStore.setState({
       project: makeProject({ layers: [layer], objects: [], assets: [] }),
       updateCutEntry,
@@ -464,6 +488,7 @@ describe('CutSettingsEditor', () => {
     fireEvent.change(screen.getByTestId(`sub-layer-speed-slider-${layer.entries[0].id}`), {
       target: { value: '4500' },
     });
+    fireEvent.pointerUp(screen.getByTestId(`sub-layer-speed-slider-${layer.entries[0].id}`));
     expect(updateCutEntry).toHaveBeenCalledWith('layer-1', layer.entries[0].id, {
       speed_mm_min: 4500,
     });
@@ -473,6 +498,7 @@ describe('CutSettingsEditor', () => {
     fireEvent.change(passesSlider, {
       target: { value: '4' },
     });
+    fireEvent.pointerUp(passesSlider);
     expect(updateCutEntry).toHaveBeenCalledWith(
       'layer-1',
       layer.entries[0].id,
@@ -512,7 +538,7 @@ describe('CutSettingsEditor', () => {
 
   it('switching to offset fill keeps both raster and vector settings available', () => {
     const layer = makeLayer();
-    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    const updateCutEntry = vi.fn().mockReturnValue(true);
     useProjectStore.setState({
       project: makeProject({ layers: [layer], objects: [], assets: [] }),
       updateCutEntry,
@@ -538,7 +564,7 @@ describe('CutSettingsEditor', () => {
       raster_settings: makeRasterSettings({ line_interval_mm: 0.1, dpi: 254 }),
       vector_settings: makeVectorSettings(),
     });
-    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    const updateCutEntry = vi.fn().mockReturnValue(true);
     useProjectStore.setState({
       project: makeProject({ layers: [layer], objects: [], assets: [] }),
       updateCutEntry,
@@ -598,7 +624,7 @@ describe('CutSettingsEditor', () => {
 
   it('saves a simulation offset with machine Z movement disabled', () => {
     const layer = makeLayer();
-    const updateCutEntry = vi.fn().mockResolvedValue(true);
+    const updateCutEntry = vi.fn().mockReturnValue(true);
     const profile = makeMachineProfile({
       firmware_type: 'bsl', supports_z_moves: false,
       galvo: {

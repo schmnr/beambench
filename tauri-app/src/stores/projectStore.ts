@@ -267,6 +267,33 @@ async function notifyPendingNotices(): Promise<void> {
 const refreshUndo = async () => useUndoStore.getState().refresh();
 const clearUndo = () => useUndoStore.getState().clear();
 
+/** The group open for editing on the canvas, if any. */
+function openGroupId(): string | null {
+  const path = useUiStore.getState().selectionIsolationPath;
+  return path[path.length - 1] ?? null;
+}
+
+/**
+ * The project after objects moved. Moves inside an open group also change the
+ * frames of the groups around it, so that case reads the whole project back.
+ */
+async function projectAfterArranging(
+  generation: number,
+  project: Project,
+  updatedObjects: ProjectObject[],
+): Promise<Project> {
+  if (openGroupId()) {
+    const reloaded = requireCurrentDocument(generation, await getProjectForCurrentDocument(generation));
+    if (reloaded) return decorateProject({ ...reloaded, dirty: true })!;
+  }
+  const updatedMap = new Map(updatedObjects.map((object) => [object.id, object]));
+  return {
+    ...project,
+    objects: project.objects.map((object) => updatedMap.get(object.id) ?? object),
+    dirty: true,
+  };
+}
+
 function canArrangeObjects(project: Project, objectIds: string[]): boolean {
   const selectedObjects = project.objects.filter((object) => objectIds.includes(object.id));
   if (selectedObjects.some((object) => object.locked)) {
@@ -1978,21 +2005,14 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       if (objectIds.length < 2) return;
       const currentProject = get().project;
       if (!currentProject || !canPositionObjects(currentProject, objectIds)) return;
-      const normalizedIds = normalizeArrangementSelection(currentProject, objectIds);
+      const normalizedIds = normalizeArrangementSelection(currentProject, objectIds, openGroupId());
       if (normalizedIds.length < 2) return;
-      const resolvedAnchor = anchorObjectId ?? resolveArrangementAnchorId(currentProject, objectIds);
+      const resolvedAnchor = anchorObjectId ?? resolveArrangementAnchorId(currentProject, objectIds, openGroupId());
       const updatedObjects = requireCurrentDocument(generation, await projectService.alignObjects(normalizedIds, alignmentType, resolvedAnchor));
       if (updatedObjects.length === 0) return;
       const { project } = get();
       if (project) {
-        const updatedMap = new Map(updatedObjects.map((object) => [object.id, object]));
-        set({
-          project: {
-            ...project,
-            objects: project.objects.map((object) => updatedMap.get(object.id) ?? object),
-            dirty: true,
-          },
-        });
+        set({ project: await projectAfterArranging(generation, project, updatedObjects) });
         invalidatePreview();
         await refreshUndo();
       }
@@ -2009,20 +2029,13 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       if (objectIds.length < 3) return;
       const currentProject = get().project;
       if (!currentProject || !canPositionObjects(currentProject, objectIds)) return;
-      const normalizedIds = normalizeArrangementSelection(currentProject, objectIds);
+      const normalizedIds = normalizeArrangementSelection(currentProject, objectIds, openGroupId());
       if (normalizedIds.length < 3) return;
       const updatedObjects = requireCurrentDocument(generation, await projectService.distributeObjects(normalizedIds, direction));
       if (updatedObjects.length === 0) return;
       const { project } = get();
       if (project) {
-        const updatedMap = new Map(updatedObjects.map((object) => [object.id, object]));
-        set({
-          project: {
-            ...project,
-            objects: project.objects.map((object) => updatedMap.get(object.id) ?? object),
-            dirty: true,
-          },
-        });
+        set({ project: await projectAfterArranging(generation, project, updatedObjects) });
         invalidatePreview();
         await refreshUndo();
       }
@@ -2486,16 +2499,12 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     const generation = documentGeneration;
     try {
       const { project } = get();
-      const groupObjectIds = project ? normalizeArrangementSelection(project, objectIds) : objectIds;
+      const groupObjectIds = project ? normalizeArrangementSelection(project, objectIds, openGroupId()) : objectIds;
       if (groupObjectIds.length < 2) return;
       const group = requireCurrentDocument(generation, await vectorService.groupObjects(groupObjectIds));
       if (project) {
         set({
-          project: {
-            ...project,
-            objects: [...project.objects, group],
-            dirty: true,
-          },
+          project: await projectAfterArranging(generation, { ...project, objects: [...project.objects, group] }, []),
           selectedLayerId: group.layer_id,
           selectedObjectIds: [group.id],
         });
@@ -2549,11 +2558,11 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       const childIds = requireCurrentDocument(generation, await vectorService.ungroupObjects(groupId));
       const { project } = get();
       if (project) {
-        const nextProject = {
-          ...project,
-          objects: project.objects.filter((o) => o.id !== groupId),
-          dirty: true,
-        };
+        const nextProject = await projectAfterArranging(
+          generation,
+          { ...project, objects: project.objects.filter((o) => o.id !== groupId) },
+          [],
+        );
         set({
           project: nextProject,
           selectedLayerId: resolveSelectedLayerForObjects(
@@ -2608,13 +2617,13 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       let targetIds = objectIds;
       let pivot: Point2D | undefined;
       if (currentProject) {
-        const rootIds = normalizeArrangementSelection(currentProject, objectIds);
+        const rootIds = normalizeArrangementSelection(currentProject, objectIds, openGroupId());
         const rootObjects = rootIds
           .map((id) => currentProject.objects.find((object) => object.id === id))
           .filter((object): object is ProjectObject => Boolean(object));
         const includesGroup = rootObjects.some((object) => object.data.type === 'group');
         if (includesGroup && rootObjects.length > 0) {
-          targetIds = expandArrangementSelectionMembers(currentProject, rootIds);
+          targetIds = expandArrangementSelectionMembers(currentProject, rootIds, openGroupId());
           pivot = boundsCenter(getCombinedBounds(rootObjects.map((object) => object.bounds)));
         }
       }
@@ -2639,13 +2648,13 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       let targetIds = objectIds;
       let resolvedPivot = pivot;
       if (currentProject) {
-        const rootIds = normalizeArrangementSelection(currentProject, objectIds);
+        const rootIds = normalizeArrangementSelection(currentProject, objectIds, openGroupId());
         const rootObjects = rootIds
           .map((id) => currentProject.objects.find((object) => object.id === id))
           .filter((object): object is ProjectObject => Boolean(object));
         const includesGroup = rootObjects.some((object) => object.data.type === 'group');
         if (includesGroup && rootObjects.length > 0) {
-          targetIds = expandArrangementSelectionMembers(currentProject, rootIds);
+          targetIds = expandArrangementSelectionMembers(currentProject, rootIds, openGroupId());
           resolvedPivot = pivot ?? boundsCenter(getCombinedBounds(rootObjects.map((object) => object.bounds)));
         }
       }
@@ -2681,13 +2690,13 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       let targetIds = objectIds;
       let resolvedPivot = pivot;
       if (currentProject) {
-        const rootIds = normalizeArrangementSelection(currentProject, objectIds);
+        const rootIds = normalizeArrangementSelection(currentProject, objectIds, openGroupId());
         const rootObjects = rootIds
           .map((id) => currentProject.objects.find((object) => object.id === id))
           .filter((object): object is ProjectObject => Boolean(object));
         const includesGroup = rootObjects.some((object) => object.data.type === 'group');
         if (includesGroup && rootObjects.length > 0) {
-          targetIds = expandArrangementSelectionMembers(currentProject, rootIds);
+          targetIds = expandArrangementSelectionMembers(currentProject, rootIds, openGroupId());
           resolvedPivot = pivot ?? boundsCenter(getCombinedBounds(rootObjects.map((object) => object.bounds)));
         }
       }
@@ -2871,7 +2880,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     const project = current.project;
     if (!project) return;
     if (!canScaleObjects(project, current.selectedObjectIds)) return;
-    const normalizedIds = normalizeArrangementSelection(project, current.selectedObjectIds);
+    const normalizedIds = normalizeArrangementSelection(project, current.selectedObjectIds, openGroupId());
     if (normalizedIds.length < 2) return;
     const anchorObjectId = normalizedIds[normalizedIds.length - 1];
     try {
@@ -2882,14 +2891,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
         preserveAspect,
       ));
       if (updatedObjects.length === 0) return;
-      const updatedMap = new Map(updatedObjects.map((object) => [object.id, object]));
-      set({
-        project: {
-          ...project,
-          objects: project.objects.map((object) => updatedMap.get(object.id) ?? object),
-          dirty: true,
-        },
-      });
+      set({ project: await projectAfterArranging(generation, project, updatedObjects) });
       invalidatePreview();
       await refreshUndo();
     } catch (e) {
@@ -2931,20 +2933,13 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     const project = current.project;
     if (!project) return;
     if (!canPositionObjects(project, current.selectedObjectIds)) return;
-    const normalizedIds = normalizeArrangementSelection(project, current.selectedObjectIds);
+    const normalizedIds = normalizeArrangementSelection(project, current.selectedObjectIds, openGroupId());
     if (normalizedIds.length < 2) return;
-    const anchorObjectId = resolveArrangementAnchorId(project, current.selectedObjectIds) ?? normalizedIds[normalizedIds.length - 1];
+    const anchorObjectId = resolveArrangementAnchorId(project, current.selectedObjectIds, openGroupId()) ?? normalizedIds[normalizedIds.length - 1];
     try {
       const updatedObjects = requireCurrentDocument(generation, await projectService.moveObjectsTogether(normalizedIds, axis, anchorObjectId));
       if (updatedObjects.length === 0) return;
-      const updatedMap = new Map(updatedObjects.map((object) => [object.id, object]));
-      set({
-        project: {
-          ...project,
-          objects: project.objects.map((object) => updatedMap.get(object.id) ?? object),
-          dirty: true,
-        },
-      });
+      set({ project: await projectAfterArranging(generation, project, updatedObjects) });
       invalidatePreview();
       await refreshUndo();
     } catch (e) {

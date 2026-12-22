@@ -45,7 +45,7 @@ function onProfile(profile: MachineProfile | null): Fixture {
 async function show(fixture: Fixture, settings: Parameters<typeof makeAppSettings>[0] = {}) {
   useAppStore.setState({ settings: makeAppSettings(settings) });
   fixture();
-  const updateCutEntry = vi.fn().mockResolvedValue(true);
+  const updateCutEntry = vi.fn().mockReturnValue(true);
   useProjectStore.setState({ updateCutEntry });
   const layerId = useProjectStore.getState().project!.layers[0].id;
   await renderSurface(() => {}, <SubLayerStack layerId={layerId} />);
@@ -71,6 +71,7 @@ describe('Speed', () => {
   it('mm/sec: the slider converts seconds to mm/min', async () => {
     const update = await show(lineLayer, { speed_time_unit: 'seconds' });
     fireEvent.change(screen.getByRole('slider', { name: 'Speed (mm/sec)' }), { target: { value: '60' } });
+    fireEvent.pointerUp(screen.getByRole('slider', { name: 'Speed (mm/sec)' }));
     expect(update).toHaveBeenCalledWith(LINE_LAYER_ID, ENTRY, { speed_mm_min: 3600 });
   });
 
@@ -94,6 +95,7 @@ describe('Speed', () => {
     const update = await show(lineLayer, { display_unit: 'inches', speed_time_unit: 'seconds' });
     const slider = screen.getByRole('slider', { name: 'Speed (in/sec)' }) as HTMLInputElement;
     fireEvent.change(slider, { target: { value: slider.max } });
+    fireEvent.pointerUp(slider);
     expect(update).toHaveBeenCalledWith(LINE_LAYER_ID, ENTRY, { speed_mm_min: 6000 });
   });
 
@@ -123,6 +125,7 @@ describe('Power', () => {
     resetDesignStores();
     update = await show(lineLayer, INCHES);
     fireEvent.change(screen.getByRole('slider', { name: 'Power (%)' }), { target: { value: '40' } });
+    fireEvent.pointerUp(screen.getByRole('slider', { name: 'Power (%)' }));
     expect(update).toHaveBeenCalledWith(LINE_LAYER_ID, ENTRY, { power_percent: 40 });
   });
 
@@ -170,6 +173,7 @@ describe('Passes', () => {
     expect(slider).toHaveAttribute('min', '1');
     expect(slider).toHaveAttribute('max', '50');
     fireEvent.change(slider, { target: { value: '4' } });
+    fireEvent.pointerUp(slider);
     expect(update).toHaveBeenCalledWith(LINE_LAYER_ID, ENTRY, expect.objectContaining({
       raster_settings: expect.objectContaining({ passes: 4 }),
     }));

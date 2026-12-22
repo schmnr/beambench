@@ -59,14 +59,22 @@ export function topLevelArrangementObjectId(project: Project, objectId: string):
   }
 }
 
-export function normalizeArrangementSelection(project: Project, objectIds: string[]): string[] {
+/**
+ * The objects to arrange. Each stands for the outermost group it is in, or for
+ * the group inside `isolationRootId` while that group is open for editing.
+ */
+export function normalizeArrangementSelection(
+  project: Project,
+  objectIds: string[],
+  isolationRootId: string | null = null,
+): string[] {
   const seen = new Set<string>();
   const normalized: string[] = [];
   for (const objectId of objectIds) {
     const object = project.objects.find((candidate) => candidate.id === objectId);
     if (!object || !isProjectObjectVisible(project, object) || isToolLikeObject(project, object)) continue;
-    const promoted = topLevelArrangementObjectId(project, objectId);
-    if (seen.has(promoted)) continue;
+    const promoted = selectionBoundaryObjectId(project, objectId, isolationRootId);
+    if (!promoted || seen.has(promoted)) continue;
     seen.add(promoted);
     normalized.push(promoted);
   }
@@ -113,10 +121,14 @@ function collectGroupDescendants(project: Project, objectId: string, output: str
   }
 }
 
-export function expandArrangementSelectionMembers(project: Project, objectIds: string[]): string[] {
+export function expandArrangementSelectionMembers(
+  project: Project,
+  objectIds: string[],
+  isolationRootId: string | null = null,
+): string[] {
   const expanded: string[] = [];
   const seen = new Set<string>();
-  for (const rootId of normalizeArrangementSelection(project, objectIds)) {
+  for (const rootId of normalizeArrangementSelection(project, objectIds, isolationRootId)) {
     if (!seen.has(rootId)) {
       seen.add(rootId);
       expanded.push(rootId);
@@ -147,7 +159,11 @@ export function expandSelectionMembers(
   return expanded;
 }
 
-export function resolveArrangementAnchorId(project: Project, objectIds: string[]): string | null {
-  const normalized = normalizeArrangementSelection(project, objectIds);
+export function resolveArrangementAnchorId(
+  project: Project,
+  objectIds: string[],
+  isolationRootId: string | null = null,
+): string | null {
+  const normalized = normalizeArrangementSelection(project, objectIds, isolationRootId);
   return normalized.length > 0 ? normalized[normalized.length - 1] : null;
 }

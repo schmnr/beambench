@@ -164,6 +164,32 @@ describe('PreviewWindow', () => {
     expect(screen.getByLabelText('Color by laser source')).toBeDefined();
   });
 
+  it('uses the color of the layer each path is on when an earlier layer has no output', () => {
+    const layers = [
+      makeLayer({ id: 'layer-off', color_tag: '#ff0000' }),
+      makeLayer({ id: 'layer-1', color_tag: '#00ff00' }),
+    ];
+    const data = buildPreviewData('skipped', 10);
+    data.layers[0].vector_paths = [];
+    data.layers[0].raster_regions = [{
+      bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } },
+      line_interval_mm: 5,
+      scan_axis: 'horizontal',
+      overscan_mm: 0,
+      sequence: 1,
+      outlines: [],
+      run_extents: [],
+    } as unknown as PreviewData['layers'][number]['raster_regions'][number]];
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const painted: string[] = [];
+    const record = () => { painted.push(String(ctx.fillStyle), String(ctx.strokeStyle)); };
+    for (const method of ['fill', 'fillRect', 'stroke'] as const) vi.spyOn(ctx, method).mockImplementation(record);
+    render(<PreviewWindow data={data} previewState="current" layers={layers} workspace={null} onClose={vi.fn()} />);
+
+    expect(painted).toContain('#00ff00');
+    expect(painted).not.toContain('#ff0000');
+  });
+
   it('opens new preview data at the completed state', () => {
     const onClose = vi.fn();
     // use typed builders. `layers` needs the full Layer shape;

@@ -2,43 +2,24 @@ import type { Workspace } from '../types/project';
 import type { ViewportParams } from './ViewportTransform';
 import { worldToScreen, worldToScreenDist } from './ViewportTransform';
 import type { CanvasTheme } from './constants';
+import { MM_PER_INCH, mmToDisplay } from '../utils/lengthUnits';
 import {
   BED_LINE_WIDTH,
   MAJOR_GRID_INTERVAL,
   MIN_GRID_SCREEN_PX,
-  MIN_INCH_GRID_SCREEN_PX,
+  MIN_INCH_LABEL_SCREEN_PX,
   ORIGIN_SIZE,
   ORIGIN_LINE_WIDTH,
   RULER_FONT,
   RULER_SIZE,
 } from './constants';
 
-const MM_PER_INCH = 25.4;
-
-/**
- * Choose an inch-based tick spacing (in mm) that looks reasonable at the
- * current zoom.  We try common fractions-of-an-inch: 1/16, 1/8, 1/4, 1/2,
- * 1, 2, 4, 6, 12 inches, and pick the smallest whose screen distance ≥
- * MIN_INCH_GRID_SCREEN_PX (higher than the mm threshold so lines are clearly
- * visible).  Grid drawing, ruler ticks, and snap all share this function so
- * they stay aligned.
- */
-const INCH_INTERVALS_IN = [1/16, 1/8, 1/4, 1/2, 1, 2, 4, 6, 12];
-const INCH_MAJOR_EVERY: Record<number, number> = {
-  [1/16]: 16, [1/8]: 8, [1/4]: 4, [1/2]: 2,
-  1: 1, 2: 6, 4: 3, 6: 2, 12: 1,
-};
-
-export function chooseInchInterval(zoom: number): { spacingMm: number; majorEvery: number } {
-  for (const inches of INCH_INTERVALS_IN) {
-    const mm = inches * MM_PER_INCH;
-    if (worldToScreenDist(mm, zoom) >= MIN_INCH_GRID_SCREEN_PX) {
-      return { spacingMm: mm, majorEvery: INCH_MAJOR_EVERY[inches] ?? MAJOR_GRID_INTERVAL };
-    }
-  }
-  // Fallback: largest interval
-  const last = INCH_INTERVALS_IN[INCH_INTERVALS_IN.length - 1];
-  return { spacingMm: last * MM_PER_INCH, majorEvery: 1 };
+/** Whole-inch and even-fraction steps, the only ones a thinned inch grid uses. */
+function isNeatInchStep(inches: number): boolean {
+  const near = (value: number) => Math.abs(value - Math.round(value)) < 1e-6;
+  if (inches < 1) return near(1 / inches);
+  const lead = inches / 10 ** Math.floor(Math.log10(inches) + 1e-9);
+  return [1, 2, 5].some((step) => Math.abs(lead - step) < 1e-6);
 }
 
 const RGBA_RE = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/;
@@ -165,18 +146,41 @@ function gridLineOffset(axisLengthMm: number, spacing: number, step: number, cen
 }
 
 /**
- * The spacing to draw a mm grid and its ruler at. Zoomed out, lines closer than
+ * The lines to draw for a grid and its ruler. Zoomed out, lines closer than
  * MIN_GRID_SCREEN_PX thin out to every 2nd, 5th, 10th, 20th... grid line, so
- * each one drawn is still a line the project snaps to. Null for no usable grid.
+ * each one drawn is still a line the project snaps to. An inch grid thins to
+ * steps that keep landing on whole inches. Null for no usable grid.
  */
-function visibleGridSpacing(gridSpacingMm: number, zoom: number): number | null {
+function visibleGrid(
+  gridSpacingMm: number,
+  zoom: number,
+  displayUnit: 'mm' | 'inches',
+): { spacing: number; majorEvery: number } | null {
   const screenSpacing = worldToScreenDist(gridSpacingMm, zoom);
   if (!Number.isFinite(screenSpacing) || screenSpacing <= 0) return null;
-  for (let decade = 1; ; decade *= 10) {
-    for (const step of [1, 2, 5]) {
-      if (screenSpacing * step * decade >= MIN_GRID_SCREEN_PX) return gridSpacingMm * step * decade;
+  const spacingInches = gridSpacingMm / MM_PER_INCH;
+  let every = 0;
+  if (displayUnit === 'inches') {
+    const first = Math.max(1, Math.ceil(MIN_GRID_SCREEN_PX / screenSpacing));
+    for (let step = first; step <= first * 20 && every === 0; step++) {
+      if (step === 1 || isNeatInchStep(spacingInches * step)) every = step;
     }
   }
+  for (let decade = 1; every === 0; decade *= 10) {
+    every = [1, 2, 5].map((step) => step * decade)
+      .find((step) => screenSpacing * step >= MIN_GRID_SCREEN_PX) ?? 0;
+  }
+  const spacing = gridSpacingMm * every;
+  if (displayUnit === 'mm') return { spacing, majorEvery: MAJOR_GRID_INTERVAL };
+
+  // Label whole inches, or every fifth one when their labels would touch.
+  const perInch = Math.max(1, 1 / (spacingInches * every));
+  if (Math.abs(perInch - Math.round(perInch)) > 1e-6) return { spacing, majorEvery: MAJOR_GRID_INTERVAL };
+  const labelPx = worldToScreenDist(spacing, zoom) * Math.round(perInch);
+  return {
+    spacing,
+    majorEvery: Math.round(perInch) * (labelPx >= MIN_INCH_LABEL_SCREEN_PX ? 1 : MAJOR_GRID_INTERVAL),
+  };
 }
 
 export function drawGrid(
@@ -188,19 +192,9 @@ export function drawGrid(
   displayUnit: 'mm' | 'inches' = 'mm',
   centered = false,
 ): void {
-  // In inch mode, use inch-based intervals that match the ruler ticks
-  let spacing: number;
-  let majorEvery: number;
-  if (displayUnit === 'inches') {
-    const chosen = chooseInchInterval(vp.zoom);
-    spacing = chosen.spacingMm;
-    majorEvery = chosen.majorEvery;
-  } else {
-    const visible = visibleGridSpacing(gridSpacingMm, vp.zoom);
-    if (visible === null) return;
-    spacing = visible;
-    majorEvery = MAJOR_GRID_INTERVAL;
-  }
+  const visible = visibleGrid(gridSpacingMm, vp.zoom, displayUnit);
+  if (visible === null) return;
+  const { spacing, majorEvery } = visible;
 
   const bedTopLeft = worldToScreen({ x: 0, y: 0 }, vp);
   const bedW = worldToScreenDist(workspace.bed_width_mm, vp.zoom);
@@ -287,48 +281,23 @@ export function computeRulerTicks(
       ? axisLengthMm - axisStart - axisMm
       : axisStart + axisMm;
 
-  if (displayUnit === 'inches') {
-    const { spacingMm, majorEvery } = chooseInchInterval(vp.zoom);
-    const { first, last } = stepRange(spacingMm);
-    const ticks: { screenPos: number; label: string; isMajor: boolean }[] = [];
-
-    for (let i = first; i <= last; i++) {
-      const axisMm = i * spacingMm;
-      const worldMm = worldFor(axisMm);
-      const worldPt = axis === 'x' ? { x: worldMm, y: 0 } : { x: 0, y: worldMm };
-      const screenPt = worldToScreen(worldPt, vp);
-      const screenPos = axis === 'x' ? screenPt.x : screenPt.y;
-      const isMajor = i % majorEvery === 0;
-      if (isMajor) {
-        const inchVal = axisMm / MM_PER_INCH;
-        const label = Number.isInteger(inchVal) ? String(inchVal) : inchVal.toFixed(2);
-        ticks.push({ screenPos, label, isMajor });
-      } else {
-        ticks.push({ screenPos, label: '', isMajor });
-      }
-    }
-    return ticks;
-  }
-
-  // --- mm mode: the same lines drawGrid draws ---
-  const spacing = visibleGridSpacing(gridSpacingMm, vp.zoom);
-  if (spacing === null) return [];
-
+  // The same lines drawGrid draws.
+  const visible = visibleGrid(gridSpacingMm, vp.zoom, displayUnit);
+  if (visible === null) return [];
+  const { spacing, majorEvery } = visible;
   const { first, last } = stepRange(spacing);
   const ticks: { screenPos: number; label: string; isMajor: boolean }[] = [];
 
   for (let i = first; i <= last; i++) {
-    const axisVal = i * spacing;
-    const worldVal = worldFor(axisVal);
-    const worldPt = axis === 'x' ? { x: worldVal, y: 0 } : { x: 0, y: worldVal };
+    const axisMm = i * spacing;
+    const worldMm = worldFor(axisMm);
+    const worldPt = axis === 'x' ? { x: worldMm, y: 0 } : { x: 0, y: worldMm };
     const screenPt = worldToScreen(worldPt, vp);
     const screenPos = axis === 'x' ? screenPt.x : screenPt.y;
-    const isMajor = i % MAJOR_GRID_INTERVAL === 0;
-    if (isMajor) {
-      ticks.push({ screenPos, label: String(axisVal), isMajor });
-    } else {
-      ticks.push({ screenPos, label: '', isMajor });
-    }
+    const isMajor = i % majorEvery === 0;
+    // Rounding drops the float noise of a fractional spacing.
+    const label = isMajor ? String(Number(mmToDisplay(axisMm, displayUnit).toFixed(3))) : '';
+    ticks.push({ screenPos, label, isMajor });
   }
 
   return ticks;

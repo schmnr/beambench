@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { NumberStepper } from './NumberStepper';
 
 interface NumberInputProps {
@@ -39,7 +39,8 @@ export function NumberInput({
   wrapLabel = false,
 }: NumberInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  useEffect(() => setDraft(null), [value, disabled]);
+  // Before the browser can deliver a keystroke, or a later reset would wipe it.
+  useLayoutEffect(() => setDraft(null), [value, disabled]);
 
   const commitValue = (text: string) => {
     setDraft(null);

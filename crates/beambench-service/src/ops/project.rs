@@ -497,6 +497,55 @@ fn top_level_group_for_object(project: &Project, object_id: ObjectId) -> ObjectI
     current
 }
 
+/// The groups an object is in, outermost first.
+fn enclosing_groups(project: &Project, object_id: ObjectId) -> Vec<ObjectId> {
+    let mut groups = Vec::new();
+    let mut current = object_id;
+    while let Some(parent) = find_parent_group(project, current) {
+        if groups.contains(&parent) {
+            break;
+        }
+        groups.push(parent);
+        current = parent;
+    }
+    groups.reverse();
+    groups
+}
+
+/// The objects to arrange against each other. Members of one group are arranged
+/// inside it; anything else stands for the outermost group it is in.
+fn arrangement_unit_roots(project: &Project, object_ids: &[ObjectId]) -> Vec<ObjectId> {
+    let selected: Vec<(ObjectId, Vec<ObjectId>)> = object_ids
+        .iter()
+        .filter_map(|id| project.find_object(*id))
+        .filter(|object| !is_arrangement_excluded_object(project, object))
+        .map(|object| (object.id, enclosing_groups(project, object.id)))
+        .collect();
+    let Some((first, groups)) = selected.first() else {
+        return Vec::new();
+    };
+    // One object has nothing to be arranged against, so it moves with its group.
+    let shared = if selected.iter().all(|(id, _)| id == first) {
+        0
+    } else {
+        (0..groups.len())
+            .take_while(|depth| {
+                selected
+                    .iter()
+                    .all(|(_, other)| other.get(*depth) == groups.get(*depth))
+            })
+            .count()
+    };
+    let mut roots = Vec::new();
+    for (id, groups) in &selected {
+        let root = groups.get(shared).copied().unwrap_or(*id);
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
+    roots
+}
+
 fn normalize_arrangement_roots(project: &Project, object_ids: &[ObjectId]) -> Vec<ObjectId> {
     let mut seen = HashSet::new();
     let mut normalized = Vec::new();
@@ -545,7 +594,7 @@ fn build_arrangement_units(
     project: &Project,
     object_ids: &[ObjectId],
 ) -> ServiceResult<Vec<ArrangementUnit>> {
-    normalize_arrangement_roots(project, object_ids)
+    arrangement_unit_roots(project, object_ids)
         .into_iter()
         .map(|root_id| {
             let mut member_ids = Vec::new();
@@ -3230,6 +3279,14 @@ pub fn update_object_data(
         let project = project_guard
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
+        if let Some(object) = project.find_object(object_id)
+            && object.locked
+        {
+            return Err(ServiceError::invalid_input(format!(
+                "{} is locked",
+                object.name
+            )));
+        }
         validate_update_object_patch_in_project(
             project,
             object_id,
@@ -3921,12 +3978,11 @@ pub fn align_objects(
         let anchor_index = if locked_indices.len() == 1 {
             locked_indices[0]
         } else {
-            let anchor_root = anchor_object_id
-                .map(|id| top_level_group_for_object(project, id))
-                .unwrap_or_else(|| units.last().map(|unit| unit.root_id).unwrap());
+            let anchor_root =
+                anchor_object_id.unwrap_or_else(|| units.last().map(|unit| unit.root_id).unwrap());
             let preferred = units
                 .iter()
-                .position(|unit| unit.root_id == anchor_root)
+                .position(|unit| unit.member_ids.contains(&anchor_root))
                 .unwrap_or(units.len() - 1);
             if locked_indices.len() > 1 && !movable[preferred] {
                 movable
@@ -7931,6 +7987,62 @@ pub(crate) mod tests {
         )
         .unwrap();
         assert!(updated.is_empty());
+        assert!(!ctx.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
+    fn align_objects_works_between_members_of_one_group() {
+        let mut project = Project::new("align-in-group");
+        let layer = Layer::new("L", OperationType::Line);
+        let layer_id = layer.id;
+        project.add_layer(layer);
+        let first = add_rect(&mut project, layer_id, "first", 0.0, 0.0, 10.0, 10.0);
+        let second = add_rect(&mut project, layer_id, "second", 30.0, 20.0, 50.0, 40.0);
+        let third = add_rect(&mut project, layer_id, "third", 80.0, 60.0, 90.0, 70.0);
+        let group = ProjectObject::new(
+            "Group",
+            layer_id,
+            Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(90.0, 70.0)),
+            ObjectData::Group {
+                children: vec![first, second, third],
+            },
+        );
+        let group_id = group.id;
+        project.add_object(group);
+        let ctx = ctx_with(project);
+
+        align_objects(&ctx, vec![first, second], "left", Some(second)).unwrap();
+
+        let bounds = |id: ObjectId| {
+            let project = ctx.project.lock().unwrap();
+            project.as_ref().unwrap().find_object(id).unwrap().bounds
+        };
+        assert_eq!(bounds(first).min.x, 30.0);
+        assert_eq!(bounds(second).min.x, 30.0);
+        assert_eq!(bounds(third).min.x, 80.0);
+        assert_eq!(bounds(group_id).min.x, 30.0);
+
+        distribute_objects(&ctx, vec![first, second, third], "v_centered").unwrap();
+        assert_eq!(bounds_center(bounds(second)).y, 35.0);
+    }
+
+    #[test]
+    fn update_object_data_refuses_a_locked_object() {
+        let mut project = Project::new("locked-data");
+        let layer = Layer::new("L", OperationType::Line);
+        let layer_id = layer.id;
+        project.add_layer(layer);
+        let id = add_rect(&mut project, layer_id, "Badge", 0.0, 0.0, 10.0, 10.0);
+        let object = project.find_object_mut(id).unwrap();
+        object.locked = true;
+        let mut data = object.data.clone();
+        if let ObjectData::Shape { corner_radius, .. } = &mut data {
+            *corner_radius = 3.0;
+        }
+        let ctx = ctx_with(project);
+
+        let error = update_object_data(&ctx, id, data).unwrap_err();
+        assert!(error.to_string().contains("Badge is locked"), "{error}");
         assert!(!ctx.undo_state().unwrap().can_undo);
     }
 

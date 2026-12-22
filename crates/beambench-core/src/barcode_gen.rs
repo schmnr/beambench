@@ -6,12 +6,31 @@ use barcoders::sym::ean8::EAN8;
 use barcoders::sym::ean13::{EAN13, UPCA};
 use barcoders::sym::tf::TF;
 use beambench_common::path::{PathCommand, SubPath, VecPath};
-use beambench_common::{BarcodeOptions, BarcodeType, QrErrorCorrection};
+use beambench_common::{BarcodeOptions, BarcodeType, Bounds, Point2D, QrErrorCorrection};
 use datamatrix::{DataMatrix, SymbolList};
 use pdf417::{pdf417_height, pdf417_width};
 use qrcodegen::{QrCode, QrCodeEcc};
 
+use crate::vector::convert::map_path_to_bounds;
+use crate::vector::text_to_path::bundled_text_to_vecpath;
+
 const CODE128_START_B: char = 'Ɓ';
+/// The band under the bars that holds the number: this share of the height,
+/// up to a limit.
+const TEXT_BAND_SHARE: f64 = 0.22;
+const TEXT_BAND_MAX_MM: f64 = 6.0;
+/// The tallest the number may be, as a share of its band. The rest is the gap.
+const TEXT_BAND_FILL: f64 = 0.8;
+
+/// Whether the number is printed under the bars. Only bar codes have one; QR
+/// and the other square codes ignore the option.
+pub fn shows_text(barcode_type: BarcodeType, options: &BarcodeOptions) -> bool {
+    options.show_text
+        && !matches!(
+            barcode_type,
+            BarcodeType::QrCode | BarcodeType::DataMatrix | BarcodeType::Pdf417
+        )
+}
 
 pub fn generate_barcode(
     barcode_type: BarcodeType,
@@ -28,7 +47,51 @@ pub fn generate_barcode(
     )
 }
 
+/// The code's outlines. With its number shown, the bars and the number together
+/// fill `width` by `height` exactly; otherwise the code is fitted inside it.
 pub fn generate_barcode_with_options(
+    barcode_type: BarcodeType,
+    data: &str,
+    width: f64,
+    height: f64,
+    options: &BarcodeOptions,
+) -> Result<VecPath, String> {
+    let code = generate_code(barcode_type, data, width, height, options)?;
+    if !shows_text(barcode_type, options) {
+        return Ok(code);
+    }
+    Ok(add_text_under_bars(&code, data, width, height).unwrap_or(code))
+}
+
+/// None when the number has nothing to draw, such as only spaces.
+fn add_text_under_bars(bars: &VecPath, data: &str, width: f64, height: f64) -> Option<VecPath> {
+    let band = (height * TEXT_BAND_SHARE).min(TEXT_BAND_MAX_MM);
+    let text = bundled_text_to_vecpath(data, band)?;
+    let ink = text.visual_bounds()?;
+    let scale = (width / ink.width())
+        .min(band * TEXT_BAND_FILL / ink.height())
+        .min(1.0);
+    if !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    let (text_width, text_height) = (ink.width() * scale, ink.height() * scale);
+    let left = (width - text_width) / 2.0;
+    let text = map_path_to_bounds(
+        &text,
+        &Bounds::new(
+            Point2D::new(left, height - text_height),
+            Point2D::new(left + text_width, height),
+        ),
+    )?;
+    let mut path = map_path_to_bounds(
+        bars,
+        &Bounds::new(Point2D::new(0.0, 0.0), Point2D::new(width, height - band)),
+    )?;
+    path.subpaths.extend(text.subpaths);
+    Some(path)
+}
+
+fn generate_code(
     barcode_type: BarcodeType,
     data: &str,
     width: f64,
@@ -341,5 +404,74 @@ mod tests {
         let bounds = path.bounds().unwrap();
         assert!(bounds.width() > bounds.height());
         assert_fits(&path, 180.0, 80.0);
+    }
+
+    fn with_text(barcode_type: BarcodeType, data: &str, width: f64, height: f64) -> VecPath {
+        let options = BarcodeOptions {
+            show_text: true,
+            ..BarcodeOptions::default()
+        };
+        generate_barcode_with_options(barcode_type, data, width, height, &options).unwrap()
+    }
+
+    #[test]
+    fn show_text_puts_the_number_in_a_band_under_the_bars() {
+        let plain = generate_barcode(BarcodeType::Code128, "ABC123", 60.0, 20.0).unwrap();
+        let path = with_text(BarcodeType::Code128, "ABC123", 60.0, 20.0);
+
+        let bounds = path.bounds().unwrap();
+        assert!((bounds.min.x).abs() < 1e-6 && (bounds.min.y).abs() < 1e-6);
+        assert!((bounds.width() - 60.0).abs() < 1e-6, "{bounds:?}");
+        assert!((bounds.height() - 20.0).abs() < 1e-6, "{bounds:?}");
+
+        // 22% of 20 mm is the text band, so the bars stop at 15.6 mm.
+        let (bars, text) = path.subpaths.split_at(plain.subpaths.len());
+        for bar in bars {
+            let bar = VecPath {
+                subpaths: vec![bar.clone()],
+            }
+            .bounds()
+            .unwrap();
+            assert!(bar.min.y.abs() < 1e-6, "{bar:?}");
+            assert!((bar.max.y - 15.6).abs() < 1e-6, "{bar:?}");
+        }
+        let text = VecPath {
+            subpaths: text.to_vec(),
+        }
+        .bounds()
+        .unwrap();
+        assert!(text.min.y > 15.6, "{text:?}");
+        assert!((text.min.x + text.max.x - 60.0).abs() < 1e-6, "{text:?}");
+    }
+
+    #[test]
+    fn show_text_keeps_letters_in_proportion_and_inside_the_width() {
+        let ink = |width: f64, height: f64| {
+            let bars = generate_barcode(BarcodeType::Code39, "HELLO", width, height)
+                .unwrap()
+                .subpaths
+                .len();
+            let path = with_text(BarcodeType::Code39, "HELLO", width, height);
+            VecPath {
+                subpaths: path.subpaths[bars..].to_vec(),
+            }
+            .bounds()
+            .unwrap()
+        };
+        let normal = ink(80.0, 20.0);
+        let wide = ink(160.0, 20.0);
+        let narrow = ink(6.0, 20.0);
+        let ratio = |b: &beambench_common::Bounds| b.width() / b.height();
+        assert!((ratio(&normal) - ratio(&wide)).abs() < 1e-6);
+        assert!((ratio(&normal) - ratio(&narrow)).abs() < 1e-6);
+        assert!(narrow.width() <= 6.0 + 1e-6);
+    }
+
+    #[test]
+    fn show_text_leaves_two_dimensional_codes_alone() {
+        assert_eq!(
+            with_text(BarcodeType::QrCode, "Hello", 40.0, 40.0),
+            generate_barcode(BarcodeType::QrCode, "Hello", 40.0, 40.0).unwrap()
+        );
     }
 }

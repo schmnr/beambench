@@ -1253,6 +1253,27 @@ pub fn text_to_vecpath(
     Some(normalize_path_to_origin(resolved.path))
 }
 
+/// Outlines in the bundled font, so the result is the same on every computer.
+/// None when the text has nothing to draw.
+pub(crate) fn bundled_text_to_vecpath(content: &str, font_size_mm: f64) -> Option<VecPath> {
+    let resolved = resolve_with_fallback_font(
+        content,
+        font_size_mm,
+        TextAlignment::Left,
+        TextAlignmentV::Top,
+        false,
+        0.0,
+        0.0,
+        f64::MAX / 4.0,
+        f64::MAX / 4.0,
+        None,
+        false,
+        false,
+        false,
+    )?;
+    (!resolved.path.is_empty()).then(|| normalize_path_to_origin(resolved.path))
+}
+
 pub fn refresh_text_object_cache(data: &mut ObjectData, bounds: &Bounds) -> Option<Bounds> {
     refresh_text_object_cache_with_guide(data, bounds, None)
 }

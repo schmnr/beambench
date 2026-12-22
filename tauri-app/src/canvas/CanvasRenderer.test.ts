@@ -1627,6 +1627,48 @@ describe('CanvasRenderer', () => {
     expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
   });
 
+  it('asks for a barcode with its number at the size on the canvas and keeps the old one while it resizes', async () => {
+    const barcode = (width: number) => makeProjectObject({
+      id: 'barcode4',
+      name: 'Serial',
+      bounds: { min: { x: 0, y: 0 }, max: { x: width, y: 20 } },
+      layer_id: 'layer1',
+      data: {
+        type: 'barcode', barcode_type: 'code128', data: 'ABC123', width: 50, height: 20,
+        options: { show_text: true, qr_error_correction: 'medium', data_matrix_force_square: false },
+      },
+    });
+    const layers = [makeLayer({ id: 'layer1', operation: 'cut', color_tag: '#ff0000' })];
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const sizes = () => vi.mocked(invoke).mock.calls.map(([, args]) => (args as { width: number }).width);
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockResolvedValue('M 0 0 L 10 0 L 10 10 L 0 10 Z');
+
+    renderer.render({ ...baseParams, objects: [barcode(60)], layers });
+    await settle();
+    expect(sizes()).toEqual([60]);
+
+    // A drag asks for one new size at a time and never falls back to the placeholder.
+    let finish!: (path: string) => void;
+    vi.mocked(invoke).mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+    vi.mocked(ctx.setLineDash).mockClear();
+    vi.mocked(ctx.fill).mockClear();
+    renderer.render({ ...baseParams, objects: [barcode(70)], layers });
+    await settle();
+    renderer.render({ ...baseParams, objects: [barcode(80)], layers });
+    await settle();
+    expect(sizes()).toEqual([60, 70]);
+    expect(ctx.setLineDash).not.toHaveBeenCalledWith([4, 4]);
+    expect(ctx.fill).toHaveBeenCalled();
+
+    finish('M 0 0 L 10 0 L 10 10 L 0 10 Z');
+    await settle();
+    renderer.render({ ...baseParams, objects: [barcode(80)], layers });
+    await settle();
+    expect(sizes()).toEqual([60, 70, 80]);
+    expect(renderer.barcodePathCache.size).toBe(1);
+  });
+
   it('dispose clears raster and barcode caches', () => {
     (
       renderer as unknown as {

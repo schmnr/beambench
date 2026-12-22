@@ -66,10 +66,16 @@ function TextContentEditor({
   );
 }
 
+/** Switches off every field of locked text without changing the layout. */
+const LOCKABLE_FIELDS_CLASS = 'contents';
+
 export function TextPropertiesPanel({ objectId, data }: TextPropertiesPanelProps) {
   const { t } = useTranslation();
   const { orientation } = usePanelHost();
   const updateObjectData = useProjectStore((state) => state.updateObjectData);
+  const locked = useProjectStore(
+    (state) => state.project?.objects.find((object) => object.id === objectId)?.locked === true,
+  );
   const pendingContentSave = useRef<Promise<boolean> | null>(null);
   const pendingContent = useSyncExternalStore(
     subscribePendingTextEdit,
@@ -156,48 +162,50 @@ export function TextPropertiesPanel({ objectId, data }: TextPropertiesPanelProps
       actions={(
         <Button
           icon={<Type size={16} />}
+          disabled={locked}
           onClick={() => useUiStore.getState().beginTextEditSession(objectId, EDIT_SESSION_SOURCE)}
         >
           {t('panels.text_properties.edit_on_canvas')}
         </Button>
       )}
     >
-      <TextContentEditor
-        label={t('panels.text_properties.content')}
-        value={pendingContent ?? data.content}
-        onCommit={(content) => { pendingContentSave.current = updateObjectData(objectId, { ...data, content, variable_text: variableTextAfterEdit(content, data.variable_text) }); }}
-      />
+      <fieldset disabled={locked} className={LOCKABLE_FIELDS_CLASS}>
+        <TextContentEditor
+          label={t('panels.text_properties.content')}
+          value={pendingContent ?? data.content}
+          onCommit={(content) => { pendingContentSave.current = updateObjectData(objectId, { ...data, content, variable_text: variableTextAfterEdit(content, data.variable_text) }); }}
+        />
 
-      {(data.missing_font || missingGlyphs.length > 0) ? (
-        <div className="rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5 text-hint text-bb-warning-fg">
-          {data.missing_font
-            ? t('toolbars.properties.font_missing', { font: data.font_family })
-            : t('toolbars.properties.missing_glyphs', { glyphs: missingGlyphs.join(' ') })}
-        </div>
-      ) : null}
+        {(data.missing_font || missingGlyphs.length > 0) ? (
+          <div className="rounded-bb-control border border-bb-warning-border bg-bb-warning-bg px-2 py-1.5 text-hint text-bb-warning-fg">
+            {data.missing_font
+              ? t('toolbars.properties.font_missing', { font: data.font_family })
+              : t('toolbars.properties.missing_glyphs', { glyphs: missingGlyphs.join(' ') })}
+          </div>
+        ) : null}
 
-      <Button
-        wrap
-        className="w-full"
-        disabled={useProjectStore.getState().project?.objects.find((object) => object.id === objectId)?.locked}
-        onClick={() => void (async () => {
-          const projectId = useProjectStore.getState().project?.metadata.project_id;
-          if (pendingContentSave.current && !await pendingContentSave.current) return;
-          const current = useProjectStore.getState();
-          if (current.project?.metadata.project_id === projectId && current.selectedObjectIds.length === 1 && current.selectedObjectIds[0] === objectId) {
-            await executeAppCommand(APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
-          }
-        })()}
-      >
-        {t('personalization.title')}
-      </Button>
+        <Button
+          wrap
+          className="w-full"
+          onClick={() => void (async () => {
+            const projectId = useProjectStore.getState().project?.metadata.project_id;
+            if (pendingContentSave.current && !await pendingContentSave.current) return;
+            const current = useProjectStore.getState();
+            if (current.project?.metadata.project_id === projectId && current.selectedObjectIds.length === 1 && current.selectedObjectIds[0] === objectId) {
+              await executeAppCommand(APP_COMMANDS.TOOLS_PERSONALIZE_TEXT);
+            }
+          })()}
+        >
+          {t('personalization.title')}
+        </Button>
 
-      <TextControls
-        value={controlValue}
-        onPatch={patchData}
-        onShapeChange={(shape) => void changeShape(shape)}
-        pathControls={pathControls}
-      />
+        <TextControls
+          value={controlValue}
+          onPatch={patchData}
+          onShapeChange={(shape) => void changeShape(shape)}
+          pathControls={pathControls}
+        />
+      </fieldset>
     </Section>
   );
 }
