@@ -1194,6 +1194,8 @@ impl ServiceContext {
         layer_id: LayerId,
         project: &mut Project,
     ) -> Result<MaterialApplyResponse, String> {
+        use beambench_core::{ObjectData, OperationType};
+
         let presets = self
             .material_presets
             .lock()
@@ -1206,55 +1208,107 @@ impl ServiceContext {
             .clone();
         drop(presets);
 
-        let layer = project
+        let index = project
             .layers
-            .iter_mut()
-            .find(|l| l.id == layer_id)
+            .iter()
+            .position(|layer| layer.id == layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let layer = &project.layers[index];
         if layer.is_tool_layer {
             return Err("Tool layers do not support material presets".to_string());
         }
-        if !preset.entries.is_empty() {
+        let mut has_image = false;
+        let mut object_inverted = false;
+        for object in project
+            .objects
+            .iter()
+            .filter(|obj| obj.layer_id == layer_id)
+        {
+            let resolved = project.resolve_clone(object);
+            if let ObjectData::RasterImage { adjustments, .. } =
+                &resolved.as_ref().unwrap_or(object).data
+            {
+                has_image = true;
+                if adjustments
+                    .as_ref()
+                    .is_some_and(|adjustments| adjustments.invert)
+                {
+                    object_inverted = true;
+                    break;
+                }
+            }
+        }
+
+        let mut warnings = Vec::new();
+        let mut updated = layer.clone();
+        if preset.entries.is_empty() {
+            if layer.entries.len() > 1 {
+                warnings.push(MaterialApplyWarning {
+                    code: MaterialApplyWarningCode::MultiEntryLayerTargetedPrimary,
+                    message: "Material preset applied to the primary sub-layer only".to_string(),
+                });
+            }
+            let (entry, entry_warnings) =
+                crate::material_apply::apply_material_to_entry(&preset, layer.primary_entry());
+            warnings.extend(entry_warnings);
+            *updated.primary_entry_mut() = entry;
+        } else {
             if preset.entries.len() > 11
                 || preset
                     .entries
                     .iter()
-                    .any(|e| e.operation == beambench_core::OperationType::Tool)
+                    .any(|e| e.operation == OperationType::Tool)
             {
                 return Err("Material recipes must contain at most 11 non-tool sub-layers".into());
             }
-            // A recipe replaces the complete stack, with fresh entry IDs on each
-            // application. Legacy presets below retain their partial-update behavior.
-            // The recipe's global passes come with it, including back to 1.
+            if has_image
+                && !preset
+                    .entries
+                    .iter()
+                    .any(|entry| entry.operation == OperationType::Image)
+            {
+                return Err(
+                    "This layer contains images. Choose a material preset with an Image operation."
+                        .into(),
+                );
+            }
+            // A recipe replaces the complete stack, with fresh IDs on each application.
             beambench_core::validate_global_passes(preset.global_passes)?;
             beambench_core::validate_focus_step(preset.focus_step_mm)?;
-            layer.global_passes = preset.global_passes;
-            layer.focus_step_mm = preset.focus_step_mm;
-            layer.entries = preset
+            updated.global_passes = preset.global_passes;
+            updated.focus_step_mm = preset.focus_step_mm;
+            updated.entries = preset
                 .entries
                 .into_iter()
                 .map(|entry| entry.into_entry())
                 .collect();
-            return Ok(MaterialApplyResponse {
-                applied_layer_id: layer_id,
-                targeted_entry_id: layer.primary_entry().id,
-                warnings: Vec::new(),
-            });
         }
-        let mut warnings = Vec::new();
-        if layer.entries.len() > 1 {
-            warnings.push(MaterialApplyWarning {
-                code: MaterialApplyWarningCode::MultiEntryLayerTargetedPrimary,
-                message: "Material preset applied to the primary sub-layer only".to_string(),
-            });
-        }
+        crate::material_apply::preserve_image_inversion(
+            &layer.entries,
+            &mut updated.entries,
+            object_inverted,
+            &mut warnings,
+        );
+        let targeted_entry_id = updated.primary_entry().id;
 
-        let seed = layer.primary_entry().clone();
-        let (updated, entry_warnings) =
-            crate::material_apply::apply_material_to_entry(&preset, &seed);
-        warnings.extend(entry_warnings);
-        let targeted_entry_id = updated.id;
-        *layer.primary_entry_mut() = updated;
+        // Validate before changing undo history. Both desktop and API use this path.
+        self.push_project_undo_snapshot(project)?;
+        let old_rs = layer.entries[layer.image_entry_index()]
+            .raster_settings
+            .clone();
+        let new_rs = updated.entries[updated.image_entry_index()]
+            .raster_settings
+            .clone();
+        project.layers[index] = updated;
+        if let Some(new_rs) = new_rs {
+            crate::ops::project::sync_passthrough_bounds(
+                project,
+                layer_id,
+                old_rs.as_ref(),
+                &new_rs,
+            );
+        }
+        project.dirty = true;
 
         Ok(MaterialApplyResponse {
             applied_layer_id: layer_id,
@@ -2462,6 +2516,120 @@ mod tests {
                 .get("focus_step_mm")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn apply_material_keeps_negative_image_for_recipes_and_legacy_presets() {
+        use beambench_core::{CutEntryTemplate, OperationType};
+
+        for recipe in [true, false] {
+            let ctx = ServiceContext::with_settings(AppSettings::default());
+            let mut project = Project::new("Negative image");
+            let layer_id = project.ensure_default_layer();
+            let mut image = CutEntry::new(OperationType::Image);
+            image.raster_settings.as_mut().unwrap().invert = true;
+            project.layers[0].entries = vec![image];
+
+            let mut source = CutEntry::new(OperationType::Image);
+            source.speed_mm_min = 1350.0;
+            source.raster_settings.as_mut().unwrap().line_interval_mm = 0.08;
+            let preset = MaterialPreset {
+                operation: OperationType::Image,
+                speed_mm_min: source.speed_mm_min,
+                line_interval_mm: Some(0.08),
+                invert: Some(false),
+                entries: if recipe {
+                    vec![CutEntryTemplate::from_entry(&source)]
+                } else {
+                    Vec::new()
+                },
+                ..Default::default()
+            };
+            let id = preset.id;
+            ctx.save_material(preset).unwrap();
+            ctx.apply_material(id, layer_id, &mut project).unwrap();
+
+            let entry = project.layers[0].primary_entry();
+            let settings = entry.raster_settings.as_ref().unwrap();
+            assert!(settings.invert, "recipe={recipe}");
+            assert_eq!(entry.speed_mm_min, 1350.0);
+            assert_eq!(settings.line_interval_mm, 0.08);
+            let params = beambench_planner::build_image_raster_params(
+                &project.layers[0],
+                Default::default(),
+                Vec::new(),
+                (10.0, 10.0),
+            );
+            assert!(params.invert && !params.pass_through);
+        }
+    }
+
+    #[test]
+    fn apply_material_does_not_cancel_or_bypass_object_invert() {
+        use beambench_common::{Bounds, Point2D, RasterAdjustments};
+        use beambench_core::{CutEntryTemplate, ObjectData, OperationType, ProjectObject};
+
+        let ctx = ServiceContext::with_settings(AppSettings::default());
+        let mut project = Project::new("Inverted photo");
+        let layer_id = project.ensure_default_layer();
+        project.layers[0].entries = vec![CutEntry::new(OperationType::Image)];
+        let photo = ProjectObject::new(
+            "Photo",
+            layer_id,
+            Bounds::new(Point2D::zero(), Point2D::new(10.0, 10.0)),
+            ObjectData::RasterImage {
+                asset_key: "photo".into(),
+                original_width_px: 100,
+                original_height_px: 100,
+                adjustments: Some(RasterAdjustments {
+                    invert: true,
+                    ..Default::default()
+                }),
+                masks: Vec::new(),
+            },
+        );
+        project.objects.push(photo.clone());
+
+        let line = MaterialPreset {
+            entries: vec![CutEntryTemplate::from_entry(&CutEntry::new(
+                OperationType::Line,
+            ))],
+            ..Default::default()
+        };
+        let id = line.id;
+        ctx.save_material(line).unwrap();
+        let before = project.layers[0].clone();
+        assert!(
+            ctx.apply_material(id, layer_id, &mut project)
+                .unwrap_err()
+                .contains("Image operation")
+        );
+        assert_eq!(project.layers[0], before);
+        assert!(!ctx.undo_state().unwrap().can_undo);
+
+        for pass_through in [false, true] {
+            let mut source = CutEntry::new(OperationType::Image);
+            let settings = source.raster_settings.as_mut().unwrap();
+            settings.invert = !pass_through;
+            settings.pass_through = pass_through;
+            let preset = MaterialPreset {
+                operation: OperationType::Image,
+                entries: vec![CutEntryTemplate::from_entry(&source)],
+                ..Default::default()
+            };
+            let id = preset.id;
+            ctx.save_material(preset).unwrap();
+            let response = ctx.apply_material(id, layer_id, &mut project).unwrap();
+            assert_eq!(response.warnings.len(), usize::from(pass_through));
+            let settings = project.layers[0]
+                .primary_entry()
+                .raster_settings
+                .as_ref()
+                .unwrap();
+            assert!(!settings.invert);
+            assert!(!settings.pass_through);
+            assert_eq!(project.objects[0], photo);
+        }
     }
 
     #[test]

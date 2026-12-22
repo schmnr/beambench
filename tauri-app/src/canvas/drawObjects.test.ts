@@ -7,6 +7,7 @@ import { worldToScreen } from './ViewportTransform';
 import {
   buildObjectScreenMaskPath,
   drawEditableVectorPath,
+  drawObject,
   drawVectorPath,
   drawRasterImage,
   drawPolygon,
@@ -21,7 +22,7 @@ import {
   supportsTransformedPath2DFastPath,
   type RasterMaskRenderContext,
 } from './drawObjects';
-import { makeProjectObject, makeRasterSettings, makeTextObjectData } from '../test-utils/projectFixtures';
+import { makeLayer, makeProjectObject, makeRasterSettings, makeTextObjectData } from '../test-utils/projectFixtures';
 import { stubTransformedPath2DSupport } from '../test-utils/transformedPath2D';
 
 function createMockCtx() {
@@ -358,6 +359,23 @@ describe('drawRasterImage image masks', () => {
       ]));
       expect(ctx.drawImage).toHaveBeenCalledTimes(1);
       expect(imageCache.size).toBe(2);
+    });
+  });
+
+  it('keeps Negative Image visible when a recipe puts a line before the image', () => {
+    const layer = makeLayer({ operation: 'line' });
+    layer.entries.push({
+      ...layer.entries[0],
+      id: 'image-step',
+      operation: 'image',
+      raster_settings: makeRasterSettings({ invert: true }),
+    });
+    const cache = new Map<string, HTMLImageElement | HTMLCanvasElement>([['asset-1', makeLoadedImage()]]);
+    withMockedCanvases((contexts) => {
+      drawObject(createRasterMockCtx(), makeRasterObject(), layer, vp, cache);
+      const result = (contexts[0].putImageData as ReturnType<typeof vi.fn>).mock.calls[0][0] as ImageData;
+      // Black, gray and white source pixels should produce increasing burn coverage.
+      expect([result.data[3], result.data[7], result.data[11]]).toEqual([0, 128, 255]);
     });
   });
 

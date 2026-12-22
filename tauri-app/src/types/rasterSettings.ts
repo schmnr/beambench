@@ -11,7 +11,12 @@
 // to the legacy `dpi` field, otherwise they both fall back to the
 // project-wide default (254 dpi / 0.1 mm).
 
-import type { RasterSettings } from './project';
+import type { Layer, RasterSettings } from './project';
+
+// Mirror Layer::image_entry_index for recipes with vector steps before the image.
+export function imageRasterSettings(layer: Layer) {
+  return (layer.entries.find((entry) => entry.operation === 'image') ?? layer.entries[0])?.raster_settings;
+}
 
 // Mirror RasterSettings::depth_pass_total and depth_first_pass for older files.
 export const DEPTH_LAYERS_MAX = 1000;

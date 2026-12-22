@@ -856,6 +856,15 @@ impl Layer {
             .expect("Layer invariant violated: entries must not be empty")
     }
 
+    /// Image controls and the canvas use the first Image step even when a
+    /// recipe begins with a vector step. Fall back to the primary for older layers.
+    pub fn image_entry_index(&self) -> usize {
+        self.entries
+            .iter()
+            .position(|entry| entry.operation == OperationType::Image)
+            .unwrap_or(0)
+    }
+
     pub fn primary_entry_mut(&mut self) -> &mut CutEntry {
         self.entries
             .first_mut()

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub enum MaterialApplyWarningCode {
     MultiEntryLayerTargetedPrimary,
     MultiEntryPresetTargetedPrimary,
+    InvertedImageSkippedPassThrough,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -24,6 +25,47 @@ pub struct MaterialApplyResponse {
     pub targeted_entry_id: CutEntryId,
     #[serde(default)]
     pub warnings: Vec<MaterialApplyWarning>,
+}
+
+/// Carry existing image edits through a material change. Recipes may insert
+/// vector steps, so pair image sub-layers in order, independent of their IDs.
+/// Keep the preset's own Negative setting when there is no inversion to protect.
+pub(crate) fn preserve_image_inversion(
+    previous: &[CutEntry],
+    updated: &mut [CutEntry],
+    object_inverted: bool,
+    warnings: &mut Vec<MaterialApplyWarning>,
+) {
+    let mut images = previous
+        .iter()
+        .filter(|entry| entry.operation == OperationType::Image);
+    let mut skipped_pass_through = false;
+    for entry in updated
+        .iter_mut()
+        .filter(|entry| entry.operation == OperationType::Image)
+    {
+        let old = images
+            .next()
+            .and_then(|entry| entry.raster_settings.as_ref());
+        let negative = old.is_some_and(|rs| rs.invert);
+        if !negative && !object_inverted {
+            continue;
+        }
+        // Invert on the object and Negative Image on the layer cancel each other.
+        let settings = entry.raster_settings.get_or_insert_default();
+        settings.invert = negative;
+        // Pass-through bypasses both controls. Don't turn it on over an active edit.
+        if settings.pass_through && !old.is_some_and(|rs| rs.pass_through) {
+            settings.pass_through = false;
+            skipped_pass_through = true;
+        }
+    }
+    if skipped_pass_through {
+        warnings.push(MaterialApplyWarning {
+            code: MaterialApplyWarningCode::InvertedImageSkippedPassThrough,
+            message: "Pass-through was left off to keep the image inverted.".into(),
+        });
+    }
 }
 
 /// Pure preset-to-entry transform.
@@ -185,6 +227,25 @@ mod tests {
     use super::*;
     use beambench_core::{CutEntry, MaterialPreset, OperationType, RasterSettings};
     use uuid::Uuid;
+
+    #[test]
+    fn image_inversion_follows_image_steps_and_leaves_unrelated_recipe_settings_alone() {
+        let mut negative = CutEntry::new(OperationType::Image);
+        negative.raster_settings.as_mut().unwrap().invert = true;
+        let image = CutEntry::new(OperationType::Image);
+        let mut passthrough = image.clone();
+        passthrough.raster_settings.as_mut().unwrap().pass_through = true;
+        let line = CutEntry::new(OperationType::Line);
+        let previous = [negative.clone(), image.clone()];
+        let mut recipe = [line.clone(), image, passthrough.clone(), negative.clone()];
+        let mut warnings = Vec::new();
+        preserve_image_inversion(&previous, &mut recipe, false, &mut warnings);
+        assert!(warnings.is_empty());
+        assert_eq!(recipe[0], line);
+        assert!(recipe[1].raster_settings.as_ref().unwrap().invert);
+        assert_eq!(recipe[2], passthrough);
+        assert_eq!(recipe[3], negative);
+    }
 
     #[test]
     fn quality_test_uses_the_primary_recipe_entry_without_changing_its_tool_mode() {

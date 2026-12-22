@@ -5,7 +5,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use beambench_core::MaterialPreset;
 use beambench_service::ServiceContext;
-use beambench_service::ops::{planning, project as project_ops};
+use beambench_service::ops::planning;
 use beambench_service::persist;
 use serde::Deserialize;
 
@@ -105,23 +105,8 @@ async fn apply_material_preset(
             .as_mut()
             .ok_or_else(|| bad_request("No project is open"))?;
 
-        ctx.push_project_undo_snapshot(project)
-            .map_err(internal_error)?;
-        let old_rs = project
-            .find_layer(layer_id)
-            .and_then(|layer| layer.primary_entry().raster_settings.clone());
-        let response = ctx
-            .apply_material(preset_id, layer_id, project)
-            .map_err(bad_request)?;
-
-        if let Some(new_rs) = project
-            .find_layer(layer_id)
-            .and_then(|layer| layer.primary_entry().raster_settings.clone())
-        {
-            project_ops::sync_passthrough_bounds(project, layer_id, old_rs.as_ref(), &new_rs);
-        }
-        project.dirty = true;
-        response
+        ctx.apply_material(preset_id, layer_id, project)
+            .map_err(bad_request)?
     };
     planning::invalidate_plan_cache(&ctx).map_err(|e| internal_error(format!("{e}")))?;
     ctx.emit_event(

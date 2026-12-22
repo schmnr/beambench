@@ -3441,7 +3441,8 @@ pub fn apply_adjust_image_dialog(
 
         // 2. Apply layer-side raster settings.
         if let Some(layer) = project.layers.iter_mut().find(|l| l.id == layer_id) {
-            layer.primary_entry_mut().raster_settings = Some(raster_settings);
+            let image_index = layer.image_entry_index();
+            layer.entries[image_index].raster_settings = Some(raster_settings);
         }
 
         project.dirty = true;

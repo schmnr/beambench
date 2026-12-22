@@ -1457,25 +1457,7 @@ pub fn apply_material_preset(
     let lid = parse_id(&layer_id)?;
     let mut guard = svc.project.lock().map_err(|e| format!("lock: {e}"))?;
     let project = guard.as_mut().ok_or("No project open")?;
-    svc.push_project_undo_snapshot(project)?;
-    // Capture old raster_settings before apply_material mutates them
-    let old_rs = project
-        .find_layer(lid)
-        .and_then(|l| l.primary_entry().raster_settings.clone());
     let response = svc.apply_material(pid, lid, project)?;
-    // Sync pass-through bounds if the preset triggered pass-through
-    if let Some(new_rs) = project
-        .find_layer(lid)
-        .and_then(|l| l.primary_entry().raster_settings.clone())
-    {
-        beambench_service::ops::project::sync_passthrough_bounds(
-            project,
-            lid,
-            old_rs.as_ref(),
-            &new_rs,
-        );
-    }
-    project.dirty = true;
     drop(guard);
     beambench_service::ops::planning::invalidate_plan_cache(&svc).map_err(|e| format!("{e}"))?;
     svc.emit_event(

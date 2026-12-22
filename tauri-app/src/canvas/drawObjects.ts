@@ -1,3 +1,4 @@
+import { imageRasterSettings } from '../types/rasterSettings';
 import type { ProjectObject, Layer, RasterAdjustments, RasterSettings, Transform2D } from '../types/project';
 import type { EditablePath } from '../types/vector';
 import type { ViewportParams } from './ViewportTransform';
@@ -1724,7 +1725,7 @@ export function drawObject(
       drawVectorPath(ctx, obj, color, vp, filled);
       break;
     case 'raster_image':
-      drawRasterImage(ctx, obj, color, vp, imageCache, imageErrorCache, undefined, layer.entries[0]?.raster_settings);
+      drawRasterImage(ctx, obj, color, vp, imageCache, imageErrorCache, undefined, imageRasterSettings(layer));
       break;
     case 'barcode':
       drawBarcode(ctx, obj, color, vp, barcodePathCache, useLayerAppearance ? filled : true);

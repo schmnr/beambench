@@ -1,3 +1,4 @@
+import { imageRasterSettings } from '../types/rasterSettings';
 import { applyCameraTone, isNeutralCameraTone } from './cameraTone';
 import type { Workspace, ProjectObject, Layer, Point2D } from '../types/project';
 import { worldToScreen, pxPerMm, type ViewportParams } from './ViewportTransform';
@@ -1028,7 +1029,7 @@ export class CanvasRenderer {
         this.imageCache,
         this.imageErrorCache,
         this.buildRasterMaskRenderContext(obj, allObjects, vp),
-        layer.entries[0]?.raster_settings,
+        imageRasterSettings(layer),
       );
       if (isToolLayer) {
         ctx.restore();
@@ -1135,18 +1136,21 @@ export class CanvasRenderer {
       ? [...measuredArea.areaMm, ...(measuredArea.centeredBedMm ?? [])].join(',')
       : 'none';
     const layerSignature = params.layers
-      .map((layer) => [
-        layer.id,
-        layer.enabled !== false ? 1 : 0,
-        layer.visible !== false ? 1 : 0,
-        layer.color_tag ?? '',
-        layer.is_tool_layer === true ? 1 : 0,
-        layer.fill_opacity ?? 1,
-        layer.entries.map((entry) => entry.operation).join(','),
-        layer.entries[0]?.raster_settings?.invert ? 1 : 0,
-        layer.entries[0]?.raster_settings?.pass_through ? 1 : 0,
-        layer.entries[0]?.raster_settings?.mode === 'depth_map' ? 1 : 0,
-      ].join(':'))
+      .map((layer) => {
+        const settings = imageRasterSettings(layer);
+        return [
+          layer.id,
+          layer.enabled !== false ? 1 : 0,
+          layer.visible !== false ? 1 : 0,
+          layer.color_tag ?? '',
+          layer.is_tool_layer === true ? 1 : 0,
+          layer.fill_opacity ?? 1,
+          layer.entries.map((entry) => entry.operation).join(','),
+          settings?.invert ? 1 : 0,
+          settings?.pass_through ? 1 : 0,
+          settings?.mode === 'depth_map' ? 1 : 0,
+        ].join(':');
+      })
       .join('|');
     const isolationObject = params.selectionIsolationObjectId
       ? params.objects.find((object) => object.id === params.selectionIsolationObjectId)

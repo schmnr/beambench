@@ -32,7 +32,7 @@ import { useNotificationStore } from '../../stores/notificationStore';
 import { wrapBackendError } from '../../i18n/errors';
 import { useProjectStore } from '../../stores/projectStore';
 import { useAppStore } from '../../stores/appStore';
-import { effectiveDpi, effectiveLineIntervalMm } from '../../types/rasterSettings';
+import { effectiveDpi, effectiveLineIntervalMm, imageRasterSettings } from '../../types/rasterSettings';
 import {
   displayToMm,
   labelWithUnit,
@@ -120,7 +120,7 @@ export function AdjustImageDialog({ objectId, onClose }: AdjustImageDialogProps)
     object?.data.type === 'raster_image'
       ? (object.data as { adjustments?: RasterAdjustments }).adjustments ?? DEFAULT_ADJUSTMENTS
       : DEFAULT_ADJUSTMENTS;
-  const rasterSettings = layer?.entries[0]?.raster_settings ?? null;
+  const rasterSettings = layer ? imageRasterSettings(layer) ?? null : null;
 
   const [brightness, setBrightness] = useState(adjustments.brightness);
   const [contrast, setContrast] = useState(adjustments.contrast);

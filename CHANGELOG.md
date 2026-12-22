@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Applying a material preset now keeps inverted images inverted on the canvas
+  and in the engraving. Beam Bench warns if it skips pass-through and leaves
+  image layers unchanged when a recipe has no Image operation.
+
 - The G3 Focus card now retries interrupted USB reads automatically before
   asking you to try again. Autofocus stays disabled until the laser's focus
   settings are verified.
