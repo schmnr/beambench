@@ -81,12 +81,12 @@ describe('HotkeyEditorDialog', () => {
 
     fireEvent.mouseDown(screen.getByTestId('hotkey-editor-dialog-drag-handle'), { clientX: 100, clientY: 100 });
     fireEvent.mouseMove(document, { clientX: 140, clientY: 130 });
-    fireEvent.mouseUp(document);
+    fireEvent.mouseUp(document, { clientX: 140, clientY: 130 });
     expect(parseFloat(dialog.style.left)).toBe(startLeft + 40);
 
     fireEvent.mouseDown(screen.getByTestId('hotkey-editor-dialog-resize-se'), { clientX: 300, clientY: 300 });
     fireEvent.mouseMove(document, { clientX: 360, clientY: 340 });
-    fireEvent.mouseUp(document);
+    fireEvent.mouseUp(document, { clientX: 360, clientY: 340 });
     expect(parseFloat(dialog.style.width)).toBe(startWidth + 60);
   });
 });

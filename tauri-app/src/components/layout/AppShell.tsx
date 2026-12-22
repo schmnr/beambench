@@ -122,9 +122,10 @@ export function AppShell() {
   const modifierPropertiesSession = useUiStore((s) => s.modifierPropertiesSession);
   const selectionKey = useProjectStore((s) => s.selectedObjectIds.join('|'));
   const runMode = workspaceMode === 'run';
-  const effectiveLeftWidth = runMode && leftPanelWidth === DEFAULT_LEFT_PANEL_WIDTH
+  const displayedLeftWidth = (width: number) => runMode && width === DEFAULT_LEFT_PANEL_WIDTH
     ? DEFAULT_RUN_LEFT_PANEL_WIDTH
-    : leftPanelWidth;
+    : width;
+  const effectiveLeftWidth = displayedLeftWidth(leftPanelWidth);
 
   useEffect(() => {
     if (workspaceMode !== DESIGN_WORKSPACE || !['text', 'node', 'radius', 'warp', 'measure'].includes(activeTool)) return;
@@ -144,18 +145,20 @@ export function AppShell() {
   const [openedEmptyDocks, setOpenedEmptyDocks] = useState<Record<string, boolean>>({});
   const [bottomDockRequested, setBottomDockRequested] = useState(false);
 
+  // A release can supply a final delta before React renders the previous one.
   const handleRightResize = (delta: number) => {
-    setRightPanelWidth(rightPanelWidth + delta);
+    setRightPanelWidth(useUiStore.getState().panelLayout.rightPanelWidth + delta);
     appService.persistLayout(useUiStore.getState().panelLayout);
   };
 
   const handleLeftResize = (delta: number) => {
-    setLeftPanelWidth(effectiveLeftWidth + delta);
+    const current = useUiStore.getState().panelLayout.leftPanelWidth;
+    setLeftPanelWidth(displayedLeftWidth(current) + delta);
     appService.persistLayout(useUiStore.getState().panelLayout);
   };
 
   const handleBottomResize = (delta: number) => {
-    setBottomPanelHeight(bottomPanelHeight + delta);
+    setBottomPanelHeight(useUiStore.getState().panelLayout.bottomPanelHeight + delta);
     appService.persistLayout(useUiStore.getState().panelLayout);
   };
 

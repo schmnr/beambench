@@ -77,8 +77,7 @@ describe('RightPanel', () => {
     renderWithDnd(<RightPanel />);
 
     fireEvent.mouseDown(screen.getByTestId('panel-column-right-bottom-reveal-handle'));
-    fireEvent.mouseMove(document, { clientY: 620 });
-    fireEvent.mouseUp(document);
+    fireEvent.mouseUp(document, { clientY: 620 });
 
     expect(useUiStore.getState().panelLayout.upperSplitRatio).toBeCloseTo(0.62);
     expect(screen.getByTestId('empty-zone-panel-picker-middle-right')).toBeDefined();
@@ -114,7 +113,7 @@ describe('RightPanel', () => {
 
     fireEvent.mouseDown(screen.getByTestId('panel-column-right-splitter-0'));
     fireEvent.mouseMove(document, { clientY: 0 });
-    fireEvent.mouseUp(document);
+    fireEvent.mouseUp(document, { clientY: 0 });
 
     expect(useUiStore.getState().panelLayout.columnRatios.right[0]).toBe(0);
     expect(useUiStore.getState().panelLayout.columnRatios.right.filter((ratio) => ratio > 0)).toHaveLength(2);
@@ -263,7 +262,6 @@ describe('RightPanel', () => {
     fireEvent.mouseUp(document, { clientX: 2000, clientY: 2000 });
     expect(useUiStore.getState().panelLayout.runFloatingPanels).toHaveLength(0);
     fireEvent.mouseDown(heading, { button: 0, clientX: 10, clientY: 10 });
-    fireEvent.mouseMove(document, { clientX: 2000, clientY: 2000 });
     fireEvent.mouseUp(document, { clientX: 2000, clientY: 2000 });
     expect(useUiStore.getState().panelLayout.runFloatingPanels.map((p) => p.panelId)).toContain('move');
   });

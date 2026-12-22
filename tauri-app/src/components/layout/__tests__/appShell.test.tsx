@@ -16,7 +16,11 @@ vi.mock('../StatusBar', () => ({ StatusBar: () => <div>StatusBar</div> }));
 vi.mock('../RightPanel', () => ({ RightPanel: () => <div>RightPanel</div> }));
 vi.mock('../PanelColumn', () => ({ PanelColumn: ({ side }: { side: string }) => <div>PanelColumn-{side}</div> }));
 vi.mock('../BottomPanel', () => ({ BottomPanel: () => <div>BottomPanel</div> }));
-vi.mock('../PanelResizer', () => ({ PanelResizer: () => <div>PanelResizer</div> }));
+vi.mock('../PanelResizer', () => ({
+  PanelResizer: ({ direction, onResize }: { direction: string; onResize: (delta: number) => void }) => (
+    <div data-testid={`resize-${direction}`} onClick={() => { onResize(10); onResize(15); }}>PanelResizer</div>
+  ),
+}));
 vi.mock('../FloatingPanelLayer', () => ({ FloatingPanelLayer: () => <div>FloatingPanelLayer</div> }));
 vi.mock('../LibraryDrawer', () => ({ LibraryDrawer: () => <div>LibraryDrawer</div> }));
 vi.mock('../../canvas/Canvas', () => ({ Canvas: () => <div>Canvas</div> }));
@@ -269,6 +273,13 @@ describe('AppShell workspace modes', () => {
 
     expect(screen.queryByText('PanelColumn-left')).toBeNull();
     expect(screen.getByText('RightPanel')).toBeDefined();
+  });
+
+  it('adds a final resize delta before the dock has rerendered', () => {
+    useUiStore.setState({ workspaceMode: 'run' });
+    render(<AppShell />);
+    fireEvent.click(screen.getByTestId('resize-left'));
+    expect(useUiStore.getState().panelLayout.leftPanelWidth).toBe(385);
   });
 
   it('widens the untouched default left dock for the Run Move panel', () => {

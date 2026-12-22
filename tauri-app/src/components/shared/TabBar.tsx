@@ -39,7 +39,7 @@ export function TabBar({
   dropInsertIndex,
 }: TabBarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const dragScrollRef = useRef<{ startX: number; scrollLeft: number } | null>(null);
+  const dragScrollRef = useRef<{ pointerId: number; startX: number; scrollLeft: number } | null>(null);
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0) return; // left-click only — prevent right-click grab-scroll
@@ -48,19 +48,21 @@ export function TabBar({
     // Only grab-scroll on middle-click or when clicking empty space (not a tab button)
     const target = e.target as HTMLElement;
     if (target.closest('button')) return;
-    dragScrollRef.current = { startX: e.clientX, scrollLeft: el.scrollLeft };
+    dragScrollRef.current = { pointerId: e.pointerId, startX: e.clientX, scrollLeft: el.scrollLeft };
     el.setPointerCapture(e.pointerId);
   }, []);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragScrollRef.current || !scrollRef.current) return;
+    if (dragScrollRef.current?.pointerId !== e.pointerId || !scrollRef.current) return;
     const dx = e.clientX - dragScrollRef.current.startX;
     scrollRef.current.scrollLeft = dragScrollRef.current.scrollLeft - dx;
   }, []);
 
-  const handlePointerUp = useCallback(() => {
+  const handlePointerEnd = useCallback((e: React.PointerEvent) => {
+    if (dragScrollRef.current?.pointerId !== e.pointerId) return;
+    if (e.type === 'pointerup') handlePointerMove(e);
     dragScrollRef.current = null;
-  }, []);
+  }, [handlePointerMove]);
 
   return (
     <div
@@ -70,7 +72,9 @@ export function TabBar({
       role="tablist"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      onLostPointerCapture={handlePointerEnd}
       onContextMenu={(event) => {
         if (!activeTab || !onTabContextMenu) return;
         event.preventDefault();

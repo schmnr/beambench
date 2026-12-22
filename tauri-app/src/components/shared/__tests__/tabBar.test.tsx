@@ -35,6 +35,24 @@ describe('TabBar', () => {
     expect(notes.textContent).toBe('Notes');
   });
 
+  it('finishes a quick grab scroll on release and ignores cancelled pointers', () => {
+    setup();
+    const strip = screen.getByRole('tablist');
+    strip.setPointerCapture = vi.fn();
+    const pointer = (type: string, clientX: number) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      fireEvent(strip, event);
+    };
+    pointer('pointerdown', 80);
+    pointer('pointerup', 40);
+    expect(strip.scrollLeft).toBe(40);
+    pointer('pointerdown', 80);
+    pointer('pointercancel', 40);
+    pointer('pointermove', 20);
+    expect(strip.scrollLeft).toBe(40);
+  });
+
   it('keeps the drag, click and context menu handlers on the tab element', () => {
     const { onTabChange, onTabDragStart, onTabContextMenu } = setup();
     const notes = screen.getByRole('tab', { name: 'Notes' });

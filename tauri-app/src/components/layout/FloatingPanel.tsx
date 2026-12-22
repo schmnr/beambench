@@ -25,6 +25,30 @@ interface FloatingPanelProps {
   onTitleContextMenu?: (e: React.MouseEvent) => void;
 }
 
+// Apply the release too, without repeating the last resize or moving on a click.
+function trackPanelDrag(start: React.MouseEvent, apply: (dx: number, dy: number) => void) {
+  const { clientX, clientY } = start;
+  let lastX = clientX;
+  let lastY = clientY;
+  function move(event: MouseEvent) {
+    if (event.clientX === lastX && event.clientY === lastY) return;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    apply(lastX - clientX, lastY - clientY);
+  }
+  function stop() {
+    document.removeEventListener('mousemove', move);
+    document.removeEventListener('mouseup', release);
+  }
+  function release(event: MouseEvent) {
+    stop();
+    move(event);
+  }
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', release);
+  return stop;
+}
+
 export function FloatingPanel({
   panelId,
   title,
@@ -44,17 +68,8 @@ export function FloatingPanel({
   onTitleContextMenu,
 }: FloatingPanelProps) {
   const { t } = useTranslation();
-  const dragRef = useRef<{ startX: number; startY: number; panelX: number; panelY: number } | null>(null);
-  const dragCleanupRef = useRef<(() => void) | null>(null);
-  const resizeCleanupRef = useRef<(() => void) | null>(null);
-
-  // Cleanup document listeners on unmount to prevent leaks
-  useEffect(() => {
-    return () => {
-      dragCleanupRef.current?.();
-      resizeCleanupRef.current?.();
-    };
-  }, []);
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
 
   // Title bar drag
   const handleTitleMouseDown = useCallback(
@@ -64,30 +79,12 @@ export function FloatingPanel({
       if ((e.target as HTMLElement).closest('button')) return;
       e.preventDefault();
       onFocus();
-      dragRef.current = { startX: e.clientX, startY: e.clientY, panelX: x, panelY: y };
-
-      const handleMouseMove = (me: MouseEvent) => {
-        if (!dragRef.current) return;
-        const dx = me.clientX - dragRef.current.startX;
-        const dy = me.clientY - dragRef.current.startY;
-        const newX = Math.max(0, Math.min(window.innerWidth - 100, dragRef.current.panelX + dx));
-        const newY = Math.max(0, Math.min(window.innerHeight - 40, dragRef.current.panelY + dy));
+      stopDrag.current?.();
+      stopDrag.current = trackPanelDrag(e, (dx, dy) => {
+        const newX = Math.max(0, Math.min(window.innerWidth - 100, x + dx));
+        const newY = Math.max(0, Math.min(window.innerHeight - 40, y + dy));
         onMove(newX, newY);
-      };
-
-      const handleMouseUp = () => {
-        dragRef.current = null;
-        dragCleanupRef.current = null;
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
-
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-      dragCleanupRef.current = () => {
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
+      });
     },
     [x, y, onMove, onFocus],
   );
@@ -96,28 +93,13 @@ export function FloatingPanel({
   const handleResizeStart = useCallback(
     (edge: ResizeEdge, e: React.MouseEvent) => {
       onFocus();
-      const startX = e.clientX;
-      const startY = e.clientY;
       const start = { left: x, top: y, width, height };
-
-      const handleMouseMove = (me: MouseEvent) => {
-        const next = resizeFrame(start, edge, me.clientX - startX, me.clientY - startY, {
-          width: minWidth,
-          height: minHeight,
-        });
+      stopDrag.current?.();
+      stopDrag.current = trackPanelDrag(e, (dx, dy) => {
+        const next = resizeFrame(start, edge, dx, dy, { width: minWidth, height: minHeight });
         if (edge.includes('n') || edge.includes('w')) onMove(next.left, next.top);
         onResize(next.width, next.height);
-      };
-
-      const stop = () => {
-        resizeCleanupRef.current = null;
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', stop);
-      };
-
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', stop);
-      resizeCleanupRef.current = stop;
+      });
     },
     [x, y, width, height, minWidth, minHeight, onMove, onResize, onFocus],
   );

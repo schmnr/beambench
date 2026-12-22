@@ -5,6 +5,8 @@
 - Fixed quick drags when selecting objects or nodes, pulling pen handles,
   panning, adjusting camera alignment, and cropping or panning images.
   Slanted objects now stay in place while saving.
+- Fixed panels and dialogs stopping short when dragged, docked, or resized
+  quickly, and tab strips missing quick drag scrolling.
 
 - Fixed quick resizes and node drags that could stop short or disappear on
   release. Rotations now stay visible while the edit is saved.

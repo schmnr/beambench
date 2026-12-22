@@ -197,7 +197,8 @@ export function MovableResizableDialogFrame({
             top: clamp(start.top + dy, 0, Math.max(0, window.innerHeight - 40)),
           });
     };
-    const handleMouseUp = () => {
+    const handleMouseUp = (event: MouseEvent) => {
+      handleMouseMove(event);
       const gesture = gestureRef.current;
       gestureRef.current = null;
       if (!gesture?.changed || !frameId) return;

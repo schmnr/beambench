@@ -54,8 +54,9 @@ export function PanelResizer({ onResize, direction, size, minSize, maxSize }: Pa
       }
     };
 
-    const handleMouseUp = () => {
+    const handleMouseUp = (e: MouseEvent) => {
       if (!dragging.current) return;
+      if ((isHorizontal ? e.clientY : e.clientX) !== lastPos.current) handleMouseMove(e);
       dragging.current = false;
       setIsDragging(false);
     };

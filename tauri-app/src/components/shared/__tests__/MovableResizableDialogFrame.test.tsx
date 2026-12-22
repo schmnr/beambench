@@ -48,8 +48,7 @@ describe('MovableResizableDialogFrame', () => {
     renderFrame();
     const start = readFrame();
     fireEvent.mouseDown(screen.getByTestId('test-dialog-drag-handle'), { clientX: 100, clientY: 100 });
-    fireEvent.mouseMove(document, { clientX: 140, clientY: 130 });
-    fireEvent.mouseUp(document);
+    fireEvent.mouseUp(document, { clientX: 140, clientY: 130 });
     fireEvent.mouseMove(document, { clientX: 400, clientY: 400 });
     expect(readFrame()).toEqual({ ...start, left: start.left + 40, top: start.top + 30 });
   });
@@ -275,7 +274,7 @@ describe('MovableResizableDialogFrame', () => {
     // A press without a drag is not a resize.
     fireEvent.mouseDown(edge, { clientX: 0, clientY: 0 });
     fireEvent.mouseMove(document, { clientX: 0, clientY: 0 });
-    fireEvent.mouseUp(document);
+    fireEvent.mouseUp(document, { clientX: 0, clientY: 0 });
     expect(dialog.style.maxHeight).toBe('240px');
     expect(window.localStorage.getItem('beambench.windowFrames')).toBeNull();
 
@@ -285,7 +284,7 @@ describe('MovableResizableDialogFrame', () => {
     expect(dialog.style.height).toBe('120px');
     expect(dialog.style.top).toBe(top);
     fireEvent.mouseMove(document, { clientX: 0, clientY: -10 });
-    fireEvent.mouseUp(document);
+    fireEvent.mouseUp(document, { clientX: 0, clientY: -10 });
     expect(dialog.style.height).toBe('130px');
   });
 
@@ -295,8 +294,8 @@ describe('MovableResizableDialogFrame', () => {
     // One act, so no effect runs between the three events.
     act(() => {
       edge.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 0 }));
-      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40, clientY: 0 }));
-      document.dispatchEvent(new MouseEvent('mouseup'));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 15, clientY: 0 }));
+      document.dispatchEvent(new MouseEvent('mouseup', { clientX: 40, clientY: 0 }));
     });
     const saved = JSON.parse(window.localStorage.getItem('beambench.windowFrames') ?? '{}');
     expect(saved['test-dialog']).toMatchObject({ width: 360, height: 240 });
@@ -317,7 +316,7 @@ describe('MovableResizableDialogFrame', () => {
       const start = readFrame();
       fireEvent.mouseDown(screen.getByTestId(`test-dialog-resize-${edge}`), { clientX: 300, clientY: 300 });
       fireEvent.mouseMove(document, { clientX: 260, clientY: 270 });
-      fireEvent.mouseUp(document);
+      fireEvent.mouseUp(document, { clientX: 260, clientY: 270 });
       expect(readFrame()).toEqual({
         left: start.left + change.left,
         top: start.top + change.top,
@@ -331,7 +330,7 @@ describe('MovableResizableDialogFrame', () => {
       const start = readFrame();
       fireEvent.mouseDown(screen.getByTestId('test-dialog-resize-nw'), { clientX: 0, clientY: 0 });
       fireEvent.mouseMove(document, { clientX: 900, clientY: 900 });
-      fireEvent.mouseUp(document);
+      fireEvent.mouseUp(document, { clientX: 900, clientY: 900 });
       expect(readFrame()).toEqual({
         left: start.left + start.width - 160,
         top: start.top + start.height - 120,
@@ -380,10 +379,10 @@ describe('MovableResizableDialogFrame', () => {
     function moveAndResize() {
       fireEvent.mouseDown(screen.getByTestId('test-dialog-drag-handle'), { clientX: 100, clientY: 100 });
       fireEvent.mouseMove(document, { clientX: 130, clientY: 120 });
-      fireEvent.mouseUp(document);
+      fireEvent.mouseUp(document, { clientX: 130, clientY: 120 });
       fireEvent.mouseDown(screen.getByTestId('test-dialog-resize-se'), { clientX: 300, clientY: 300 });
       fireEvent.mouseMove(document, { clientX: 350, clientY: 340 });
-      fireEvent.mouseUp(document);
+      fireEvent.mouseUp(document, { clientX: 350, clientY: 340 });
     }
 
     it('opens again where and how large it was left', () => {
@@ -454,7 +453,7 @@ describe('MovableResizableDialogFrame', () => {
       render(frame);
       fireEvent.mouseDown(screen.getByTestId('test-dialog-drag-handle'), { clientX: 100, clientY: 100 });
       fireEvent.mouseMove(document, { clientX: 130, clientY: 120 });
-      fireEvent.mouseUp(document);
+      fireEvent.mouseUp(document, { clientX: 130, clientY: 120 });
       const left = screen.getByTestId('test-dialog').style.left;
       cleanup();
       render(frame);

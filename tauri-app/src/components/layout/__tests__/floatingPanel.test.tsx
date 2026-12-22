@@ -89,6 +89,15 @@ describe('FloatingPanel', () => {
     expect(onFocus).toHaveBeenCalled();
   });
 
+  it('moves a floating panel to the release point without a mousemove', () => {
+    const onMove = vi.fn();
+    render(<FloatingPanel {...defaultProps} x={100} y={100} onMove={onMove}>Content</FloatingPanel>);
+    const titleBar = screen.getByText('Test Panel').closest('[class*="cursor-move"]')!;
+    fireEvent.mouseDown(titleBar, { clientX: 120, clientY: 110 });
+    fireEvent.mouseUp(document, { clientX: 175, clientY: 140 });
+    expect(onMove).toHaveBeenCalledExactlyOnceWith(155, 130);
+  });
+
   it('cleans up document listeners on unmount during drag', () => {
     const removeSpy = vi.spyOn(document, 'removeEventListener');
     const { unmount } = render(
@@ -144,7 +153,7 @@ describe('FloatingPanel', () => {
     const drag = (edge: string) => {
       fireEvent.mouseDown(screen.getByTestId(`floating-panel-test_panel-resize-${edge}`), { clientX: 100, clientY: 100 });
       fireEvent.mouseMove(document, { clientX: 150, clientY: 180 });
-      fireEvent.mouseUp(document);
+      fireEvent.mouseUp(document, { clientX: 150, clientY: 180 });
     };
     drag('e');
     expect(onResize).toHaveBeenLastCalledWith(350, 400);
@@ -162,8 +171,7 @@ describe('FloatingPanel', () => {
       </FloatingPanel>,
     );
     fireEvent.mouseDown(screen.getByTestId('floating-panel-test_panel-resize-nw'), { clientX: 100, clientY: 200 });
-    fireEvent.mouseMove(document, { clientX: 70, clientY: 150 });
-    fireEvent.mouseUp(document);
+    fireEvent.mouseUp(document, { clientX: 70, clientY: 150 });
     // The panel starts at 100, 200.
     expect(onMove).toHaveBeenLastCalledWith(70, 150);
     expect(onResize).toHaveBeenLastCalledWith(330, 450);
@@ -179,7 +187,7 @@ describe('FloatingPanel', () => {
     );
     fireEvent.mouseDown(screen.getByTestId('floating-panel-test_panel-resize-sw'), { clientX: 240, clientY: 480 });
     for (const [clientX, clientY] of [[200, 500], [170, 540], [140, 580]]) fireEvent.mouseMove(document, { clientX, clientY });
-    fireEvent.mouseUp(document);
+    fireEvent.mouseUp(document, { clientX: 140, clientY: 580 });
     expect(onMove).toHaveBeenLastCalledWith(140, 180);
     expect(onResize).toHaveBeenLastCalledWith(520, 400);
   });

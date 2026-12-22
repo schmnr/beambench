@@ -24,15 +24,19 @@ export function ZoneSplitter({ containerRef, edge, onBeforeDrag, onDragRatio, te
       dragging.current = true;
       setIsDragging(true);
 
+      let lastY = e.clientY;
       const onMouseMove = (ev: MouseEvent) => {
         if (!dragging.current || !containerRef.current) return;
         const rect = containerRef.current.getBoundingClientRect();
+        if (!rect.height) return;
+        lastY = ev.clientY;
         const ratio = (ev.clientY - rect.top) / rect.height;
         if (onDragRatio) onDragRatio(ratio);
         else setUpperSplitRatio(ratio);
       };
 
-      const onMouseUp = () => {
+      const onMouseUp = (ev: MouseEvent) => {
+        if (ev.clientY !== lastY) onMouseMove(ev);
         dragging.current = false;
         setIsDragging(false);
         document.removeEventListener('mousemove', onMouseMove);

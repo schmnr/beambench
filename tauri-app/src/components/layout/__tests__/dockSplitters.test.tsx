@@ -90,8 +90,8 @@ describe('PanelResizer', () => {
     render(<PanelResizer direction="right" onResize={onResize} />);
     fireEvent.mouseDown(screen.getByRole('separator'), { clientX: 500 });
     fireEvent.mouseMove(window, { clientX: 480 });
-    fireEvent.mouseUp(window);
-    expect(onResize).toHaveBeenCalledWith(20);
+    fireEvent.mouseUp(window, { clientX: 460 });
+    expect(onResize.mock.calls).toEqual([[20], [20]]);
   });
 
   it('draws a hairline that thickens while dragging', () => {
@@ -102,7 +102,7 @@ describe('PanelResizer', () => {
     fireEvent.mouseDown(separator, { clientX: 10 });
     expect(separator).toHaveAttribute('data-dragging', 'true');
     expect(line.className).toContain('w-[3px]');
-    fireEvent.mouseUp(window);
+    fireEvent.mouseUp(window, { clientX: 10 });
     expect(separator).not.toHaveAttribute('data-dragging');
   });
 });

@@ -76,7 +76,8 @@ export function PanelDndProvider({ children }: { children: React.ReactNode }) {
         setDragState({ ...current });
       };
 
-      const handleMouseUp = () => {
+      const handleMouseUp = (me: MouseEvent) => {
+        if (me.clientX !== current.currentX || me.clientY !== current.currentY) handleMouseMove(me);
         document.removeEventListener('mousemove', handleMouseMove);
         document.removeEventListener('mouseup', handleMouseUp);
 
