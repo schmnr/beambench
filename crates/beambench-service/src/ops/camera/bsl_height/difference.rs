@@ -670,16 +670,13 @@ fn wide_blue_center(
 ) -> Result<(f64, f64), String> {
     let added = |x, y| on.image.get_pixel(x, y).0[2].saturating_sub(red.image.get_pixel(x, y).0[2]);
     let bright = fraction(peak, 3, 4);
-    let mut core = patch.pixels.iter().filter(|&&(x, y)| {
+    let is_core = |x, y| {
         let [r, g, b] = on.image.get_pixel(x, y).0;
         added(x, y) > bright && b.saturating_sub(r.max(g)) > b / 8
-    });
+    };
     // Keep the small-spot estimator for narrow cores. Blend in the
     // wider footprint over a full support interval as exposure changes.
-    let Some(&seed) = core.next() else {
-        return Ok(center);
-    };
-    let count = 1 + core.count();
+    let count = patch.pixels.iter().filter(|&&(x, y)| is_core(x, y)).count();
     let support = BLUE_SUPPORT as usize;
     if count <= 3 * support {
         return Ok(center);
@@ -696,8 +693,31 @@ fn wide_blue_center(
     if proximity == 0. {
         return Ok(center);
     }
+    // Count bright cores independently of the dimmer footprint. Two
+    // reflections can share a halo, while one pilot can have two different
+    // centroid estimates when the red mask cuts into its edge.
+    let local = neighborhood(patch, window);
+    let mut core = None;
+    local.visit(is_core, |g| {
+        if g.pixels.len() < support {
+            return Ok(());
+        }
+        if core.is_some() {
+            return Err(AMBIGUOUS.into());
+        }
+        // Anchor the footprint in this connected core. A stray bright
+        // pixel may have appeared first in the patch.
+        let shared = g.pixels.iter().filter(|p| patch.pixels.contains(p)).count();
+        let point = (!g.clipped && g.compact() && shared == count).then(|| g.center());
+        core = Some((g.pixels[0], shared, point));
+        Ok(())
+    })?;
+    let (seed, shared, blue_core) = core.ok_or(NO_BLUE)?;
+    if shared < support {
+        return Err(NO_BLUE.into());
+    }
     let mut result = center;
-    neighborhood(patch, window).visit(
+    local.visit(
         |x, y| added(x, y) > fraction(peak, 3, 8),
         |g| {
             if !g.pixels.contains(&seed) {
@@ -727,11 +747,20 @@ fn wide_blue_center(
             }
             let dx = sx / sum - center.0;
             let dy = sy / sum - center.1;
-            // A wider region must still agree with the validated core.
-            // A conflicting centroid is ambiguous, not a reason to jump
-            // back to the cut-off core at the next exposure.
+            // Only a stationary red overlap can explain a larger shift.
+            // Both centers must agree within one pixel of the same compact
+            // blue core, and restoring the masked edge must move toward red.
             if dx.hypot(dy) > 1. {
-                return Err(AMBIGUOUS.into());
+                let (cx, cy) = blue_core.ok_or(NO_BLUE)?;
+                let toward_red = dx * (red.center.0 - center.0) + dy * (red.center.1 - center.1);
+                if toward_red <= 0.
+                    || (cx - center.0).hypot(cy - center.1) > 1.
+                    || (cx - sx / sum).hypot(cy - sy / sum) > 1.
+                    || !g.pixels.iter().any(|p| red.pixels.contains(p))
+                    || !red.steady(on)
+                {
+                    return Err(NO_BLUE.into());
+                }
             }
             let weight = proximity * ((count - 3 * support) as f64 / support as f64).min(1.);
             result = (center.0 + weight * dx, center.1 + weight * dy);
@@ -753,6 +782,8 @@ fn blue_center(
     let dim = matches!(mask, Mask::Diffuse(_));
     let [lo, hi] = inspect_points(points, None)?.image_row_range_px;
     let mut result = None;
+    let mut isolated_pixel = false;
+    let mut distinct_blue = false;
     let threshold = if dim {
         fraction(peak, 3, 8)
     } else {
@@ -838,6 +869,7 @@ fn blue_center(
                     if result.is_some() {
                         return Err(AMBIGUOUS.into());
                     }
+                    distinct_blue = blue_core >= BLUE_SUPPORT;
                     result = Some(refine(center)?);
                     return Ok(());
                 }
@@ -861,6 +893,18 @@ fn blue_center(
                 && (cx - x).hypot(cy - y) <= 8.
             {
                 return Ok(());
+            }
+            // Defer an isolated pixel until the whole frame is checked.
+            // Keep even a one-pixel peak if it has a dimmer halo.
+            if n == 1 && !group.clipped {
+                let (x, y) = group.pixels[0];
+                let halo = fraction(peak, 3, 8);
+                if !(y - 1..=y + 1)
+                    .any(|j| (x - 1..=x + 1).any(|i| (i, j) != (x, y) && on.strength(i, j) > halo))
+                {
+                    isolated_pixel = true;
+                    return Ok(());
+                }
             }
             if result.is_some() {
                 return Err(AMBIGUOUS.into());
@@ -908,10 +952,16 @@ fn blue_center(
             } else {
                 center
             };
+            distinct_blue = blue_core >= BLUE_SUPPORT;
             result = Some(refine(center)?);
             Ok(())
         },
     )?;
+    // With fully saturated overlap or out-of-range feedback we cannot
+    // independently identify the blue core. Keep rejecting extra light.
+    if isolated_pixel && (!distinct_blue || result.is_none_or(|(_, y)| !(lo..=hi).contains(&y))) {
+        return Err(NO_BLUE.into());
+    }
     Ok(result)
 }
 
@@ -1124,6 +1174,65 @@ mod tests {
             )
             .unwrap();
         assert!(visited);
+    }
+
+    #[test]
+    fn wide_pilot_distinguishes_a_masked_edge_from_two_cores_in_one_halo() {
+        let window = Window {
+            left: 0,
+            right: 63,
+            top: 0,
+            bottom: 63,
+        };
+        let mut off = RgbImage::new(64, 64);
+        paint(&mut off, 28, 36, 8, 6, [220, 0, 0]);
+        let red = red_spot(window, Frame::new(window, &off), 220).unwrap();
+        let mut on = off.clone();
+        // The blue halo extends onto the red spot, leaving one compact
+        // core at (31.5, 31.5) between the two estimates.
+        for y in 27..39 {
+            for x in 26..38 {
+                on.get_pixel_mut(x, y).0[2] = 110;
+            }
+        }
+        paint(&mut on, 28, 28, 8, 8, [0, 0, 210]);
+        let pixels: Vec<_> = (28..36)
+            .flat_map(|x| (28..36).map(move |y| (x, y)))
+            .collect();
+        let patch = Group {
+            pixels: &pixels,
+            bounds: Window {
+                left: 28,
+                right: 35,
+                top: 28,
+                bottom: 35,
+            },
+            clipped: false,
+        };
+        let refine = |frame: &RgbImage, y| {
+            wide_blue_center(
+                &patch,
+                window,
+                Frame::new(window, frame),
+                &red,
+                210,
+                (31.5, y),
+            )
+        };
+        let (_, y) = refine(&on, 30.75).unwrap();
+        // The proximity blend should restore the lower edge.
+        assert!((31.5..32.5).contains(&y), "{y}");
+        // Without corroboration, report a weak measurement, not a duplicate.
+        assert_eq!(refine(&on, 30.0).unwrap_err(), NO_BLUE);
+        let mut lost_red = on.clone();
+        paint(&mut lost_red, 28, 36, 8, 6, [0, 0, 110]);
+        assert_eq!(refine(&lost_red, 30.75).unwrap_err(), NO_BLUE);
+        // A second bright core connected by the same dim pixels is ambiguous.
+        for x in [24, 37] {
+            let mut reflection = on.clone();
+            paint(&mut reflection, x, 28, 3, 4, [0, 0, 210]);
+            assert_eq!(refine(&reflection, 31.5).unwrap_err(), AMBIGUOUS);
+        }
     }
 
     #[test]
@@ -1418,6 +1527,24 @@ mod tests {
             assert!((spot.calibration.table_height_mm - 11.5).abs() < 1e-6);
             paint(&mut on, 1300, 1400, 12, 12, [5 + (blue - 5) / 2; 3]);
             assert_eq!(observe(OFFSET, &off, &on).unwrap_err(), AMBIGUOUS);
+        }
+    }
+
+    #[test]
+    fn isolated_hot_pixel_before_or_after_a_pilot_is_not_a_second_spot() {
+        let mut off = RgbImage::new(3264, 2448);
+        paint(&mut off, 1230, 1210, 12, 12, [230, 10, 0]);
+        for y in [1180, 1220] {
+            let mut on = off.clone();
+            paint(&mut on, 1310, y, 1, 1, [0, 10, 245]);
+            assert!(measure(OFFSET, &off, &on).is_err());
+            paint(&mut on, 1305, 1195, 11, 11, [0, 10, 235]);
+            assert_eq!(measure(OFFSET, &off, &on).unwrap().image_row_px, 1200.);
+            // Keep a weaker second spot even when only its peak clears
+            // the bright threshold.
+            paint(&mut on, 1306, y - 4, 9, 9, [0, 10, 125]);
+            paint(&mut on, 1310, y, 1, 1, [0, 10, 245]);
+            assert!(measure(OFFSET, &off, &on).is_err());
         }
     }
 

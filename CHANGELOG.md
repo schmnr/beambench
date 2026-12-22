@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix a false multiple-dot warning during G3 autofocus and height measurement
+  when the red aiming dot overlaps the edge of a single blue dot.
+
 - Improve G3 focus measurements when broad aiming dots overlap. Autofocus can
   make one more small correction after a verified improvement. Focus captures
   temporarily switch off the camera work light and restore its brightness afterward.
