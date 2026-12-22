@@ -92,6 +92,34 @@ it('drags and cancels a bed-aligned camera image in a larger drawing', () => {
   expect(useCameraStore.getState().overlayDraftDirty).toBe(false);
 });
 
+describe('Scrolling over the canvas', () => {
+  function scroll(event: Record<string, number | boolean>) {
+    const { container } = render(<Canvas />);
+    act(() => useUiStore.setState({ viewportOffset: { x: 0, y: 0 }, zoom: 100 }));
+    fireEvent.wheel(container.querySelectorAll('canvas')[1], { clientX: 400, clientY: 300, ...event });
+    return useUiStore.getState();
+  }
+
+  it('sideways slides the view and does not zoom', () => {
+    const { zoom, viewportOffset } = scroll({ deltaX: 40, deltaY: 3 });
+    expect(zoom).toBe(100);
+    expect(viewportOffset.x).toBeGreaterThan(0);
+    expect(viewportOffset.y).toBe(0);
+  });
+
+  it('up and down still zooms', () => {
+    expect(scroll({ deltaX: 3, deltaY: -40 }).zoom).toBeGreaterThan(100);
+    cleanup();
+    expect(scroll({ deltaX: 3, deltaY: 40 }).zoom).toBeLessThan(100);
+  });
+
+  it('a pinch zooms, and one without movement leaves the view alone', () => {
+    expect(scroll({ deltaX: 5, deltaY: -4, ctrlKey: true }).zoom).toBeGreaterThan(100);
+    cleanup();
+    expect(scroll({ deltaX: 5, deltaY: 0, ctrlKey: true }).zoom).toBe(100);
+  });
+});
+
 describe('Double-clicking a canvas image', () => {
   async function doubleClickImage(locked = false) {
     const image = makeProjectObject({

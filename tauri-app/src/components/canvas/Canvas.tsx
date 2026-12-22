@@ -1841,6 +1841,17 @@ export function Canvas() {
         return;
       }
 
+      // A trackpad pinch arrives with ctrlKey set, so it always zooms.
+      if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        beginInteraction('pan');
+        setViewportOffset({
+          x: viewportOffset.x + screenToWorldDist(e.deltaX, zoom),
+          y: viewportOffset.y,
+        });
+        return;
+      }
+      if (e.deltaY === 0) return;
+
       // Zoom centered on cursor
       const worldBefore = screenToWorld({ x: screenX, y: screenY }, vp);
       const factor = e.deltaY < 0 ? ZOOM_FACTOR : 1 / ZOOM_FACTOR;

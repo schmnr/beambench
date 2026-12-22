@@ -22,6 +22,7 @@ import {
   type RasterMaskRenderContext,
 } from './drawObjects';
 import { makeProjectObject, makeRasterSettings, makeTextObjectData } from '../test-utils/projectFixtures';
+import { stubTransformedPath2DSupport } from '../test-utils/transformedPath2D';
 
 function createMockCtx() {
   return {
@@ -684,6 +685,21 @@ describe('drawText', () => {
     expect(ctx.stroke).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves the holes in letters open, as the laser job does', () => {
+    const ctx = createMockCtx();
+    const obj = makeProjectObject({
+      bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } },
+      data: makeTextObjectData({
+        content: 'O',
+        resolved_path_data: 'M 0 0 L 10 0 L 10 10 L 0 10 Z M 3 3 L 7 3 L 7 7 L 3 7 Z',
+      }),
+    });
+
+    drawText(ctx, obj, '#000000', { offset: { x: 0, y: 0 }, zoom: 100, canvasWidth: 800, canvasHeight: 600 }, true);
+
+    expect(ctx.fill).toHaveBeenCalledWith('evenodd');
+  });
+
   it('maps advanced text geometry across user-resized bounds', () => {
     const ctx = createMockCtx();
     const vp: ViewportParams = {
@@ -717,6 +733,27 @@ describe('drawVectorPath', () => {
     canvasWidth: 800,
     canvasHeight: 600,
   };
+
+  it('leaves holes open when the fast path is available', () => {
+    const restore = stubTransformedPath2DSupport();
+    const ctx = createMockCtx();
+    const obj = makeProjectObject({
+      bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } },
+      data: {
+        type: 'vector_path',
+        closed: true,
+        path_data: 'M 0 0 L 10 0 L 10 10 L 0 10 Z M 3 3 L 7 3 L 7 7 L 3 7 Z',
+      },
+    });
+
+    try {
+      drawVectorPath(ctx, obj, '#000000', vp, true);
+    } finally {
+      restore();
+    }
+
+    expect(ctx.fill).toHaveBeenCalledWith(expect.any(MockPath2D), 'evenodd');
+  });
 
   it('fills only closed subpaths when an object mixes open and closed contours', () => {
     const originalDOMMatrix = globalThis.DOMMatrix;

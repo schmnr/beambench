@@ -201,7 +201,7 @@ export function drawText(
 
     if (filled) {
       ctx.fillStyle = color;
-      ctx.fill();
+      ctx.fill('evenodd');
     }
     ctx.stroke();
     ctx.restore();
@@ -410,7 +410,7 @@ export function drawVectorPath(
     ctx.lineWidth = 1.5;
     if (filled && hasClosedSubpath) {
       ctx.fillStyle = color;
-      ctx.fill(screenPath);
+      ctx.fill(screenPath, 'evenodd');
     }
     ctx.stroke(screenPath);
     ctx.restore();

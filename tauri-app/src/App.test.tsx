@@ -8,6 +8,7 @@ import App from './App';
 import { useAppStore } from './stores/appStore';
 import { useProjectStore } from './stores/projectStore';
 import { useUiStore } from './stores/uiStore';
+import { useMeasurementStore } from './stores/measurementStore';
 import { useJobRecoveryStore } from './stores/jobRecoveryStore';
 import { useMachineStore } from './stores/machineStore';
 import { useNotificationStore } from './stores/notificationStore';
@@ -1604,6 +1605,23 @@ describe('Keyboard shortcuts', () => {
 
     expect(useUiStore.getState().activeTool).toBe('node');
     expect(useUiStore.getState().nodeSubMode).toBe('select');
+  });
+
+  it('Escape clears a measurement first and leaves Measure on the second press', async () => {
+    await renderApp();
+    // The welcome dialog would take the first Escape.
+    act(() => useWelcomeStore.setState({ dialogOpen: false }));
+    act(() => useUiStore.setState({ activeTool: 'measure', workspaceMode: 'design' }));
+    act(() => useMeasurementStore.getState().setDraft({
+      start: { x: 0, y: 0 }, end: { x: 3, y: 4 }, dxMm: 3, dyMm: 4, lengthMm: 5, angleDeg: 53,
+    }));
+
+    await dispatchKeyDown(document.body, { key: 'Escape' });
+    expect(useMeasurementStore.getState().draft).toBeNull();
+    expect(useUiStore.getState().activeTool).toBe('measure');
+
+    await dispatchKeyDown(document.body, { key: 'Escape' });
+    expect(useUiStore.getState().activeTool).toBe('select');
   });
 
   it('Ctrl+Shift+B triggers convertToBitmap for the selected object', async () => {

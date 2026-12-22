@@ -26,6 +26,8 @@ import {
   COLUMN_ZONES,
   createPanelInstanceId,
   createDefaultLayout,
+  DEFAULT_LEFT_PANEL_WIDTH,
+  DEFAULT_RIGHT_PANEL_WIDTH,
   getColumnForZone,
   getPanelById,
   getPanelTypeId,
@@ -420,8 +422,19 @@ function revealPhysicalDock(
   layout: PanelLayoutState,
   zone: PhysicalDockZone,
 ): PanelLayoutState {
-  if (zone !== 'bottom' || layout.bottomPanelHeight >= DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT) return layout;
-  return { ...layout, bottomPanelHeight: DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT };
+  if (zone === 'bottom') {
+    return layout.bottomPanelHeight >= DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT
+      ? layout
+      : { ...layout, bottomPanelHeight: DEFAULT_OPEN_BOTTOM_DOCK_HEIGHT };
+  }
+  const side = getColumnForZone(zone);
+  if (side === 'left' && layout.leftPanelWidth <= 0) {
+    return { ...layout, leftPanelWidth: DEFAULT_LEFT_PANEL_WIDTH };
+  }
+  if (side === 'right' && layout.rightPanelWidth <= 0) {
+    return { ...layout, rightPanelWidth: DEFAULT_RIGHT_PANEL_WIDTH };
+  }
+  return layout;
 }
 
 /** Fix active tab after removing a panel from a zone. */
@@ -1404,7 +1417,10 @@ export const useUiStore = create<UiStoreState>((set) => ({
               [dockedZoneKey]: { ...zone, activeTab: 'camera' },
             },
           }, dockedZoneKey);
-          const layout = setWorkspacePanelLayout(s.panelLayout, s.workspaceMode, nextWorkspace);
+          const layout = revealPhysicalDock(
+            setWorkspacePanelLayout(s.panelLayout, s.workspaceMode, nextWorkspace),
+            dockedZoneKey,
+          );
           appService.persistLayout(layout);
           return { panelLayout: layout, cameraWindowOpen: true };
         }

@@ -9,6 +9,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useNotificationStore } from '../stores/notificationStore';
 import { makeLayer, makeProjectObject } from '../test-utils/projectFixtures';
 import { resetTransformedPath2DProbeForTests } from './drawObjects';
+import { stubTransformedPath2DSupport } from '../test-utils/transformedPath2D';
 import { renderOptionsFromArtworkDisplayMode } from '../stores/uiStore';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -837,6 +838,32 @@ describe('CanvasRenderer', () => {
 
     expect(ctx.drawImage).toHaveBeenCalledTimes(2);
     expect(proxyCtx.stroke).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves holes open in the bitmap proxy of a heavy filled vector', () => {
+    const outline = Array.from({ length: 6000 }, (_, index) => `L ${index + 1} ${index % 11}`).join(' ');
+    const restore = stubTransformedPath2DSupport();
+    const proxyCtx = createMockCtx();
+    mockGetContext.mockImplementation(() => proxyCtx);
+
+    try {
+      renderer.render({
+        ...baseParams,
+        objects: [makeProjectObject({
+          id: 'heavy-with-hole',
+          bounds: { min: { x: 10, y: 10 }, max: { x: 110, y: 60 } },
+          layer_id: 'layer1',
+          data: { type: 'vector_path', path_data: `M 0 0 ${outline} Z M 9 3 L 20 3 L 20 6 Z`, closed: true },
+        })],
+        layers: [makeLayer({ id: 'layer1' })],
+        filledRendering: true,
+        interactionState: { active: false, kind: 'none' },
+      });
+    } finally {
+      restore();
+    }
+
+    expect(proxyCtx.fill).toHaveBeenCalledWith(expect.anything(), 'evenodd');
   });
 
   it('does not proxy moderately complex vectors below the 5000-command threshold', () => {

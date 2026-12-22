@@ -157,6 +157,40 @@ describe('uiStore', () => {
     expect(useUiStore.getState().sidePanelsVisible).toBe(true);
   });
 
+  it.each([
+    ['right', 'properties', 'rightPanelWidth'],
+    ['left', 'properties', 'leftPanelWidth'],
+  ] as const)('brings back a %s side shrunk to nothing when one of its panels is opened', (side, panelId, width) => {
+    const ui = useUiStore.getState();
+    ui.dockPanel(panelId, side === 'left' ? 'top-left' : 'top-right');
+    const open = useUiStore.getState().panelLayout[width];
+    const shrink = () => (side === 'left' ? ui.setLeftPanelWidth(0) : ui.setRightPanelWidth(0));
+
+    shrink();
+    ui.showPanel(panelId);
+    expect(useUiStore.getState().panelLayout[width]).toBe(open);
+
+    ui.togglePanelVisibility(panelId);
+    shrink();
+    ui.togglePanelVisibility(panelId);
+    expect(useUiStore.getState().panelLayout[width]).toBe(open);
+  });
+
+  it('brings back a shrunk side when the docked Camera panel is opened', () => {
+    const ui = useUiStore.getState();
+    ui.dockPanel('camera', 'top-right');
+    if (!useUiStore.getState().panelLayout.hiddenPanelIds.includes('camera')) ui.toggleCameraWindow();
+    ui.setRightPanelWidth(0);
+    ui.toggleCameraWindow();
+    expect(useUiStore.getState().panelLayout.rightPanelWidth).toBeGreaterThan(0);
+  });
+
+  it('keeps the chosen side width when a panel is opened', () => {
+    useUiStore.getState().setRightPanelWidth(300);
+    useUiStore.getState().showPanel('properties');
+    expect(useUiStore.getState().panelLayout.rightPanelWidth).toBe(300);
+  });
+
   it('has correct defaults', () => {
     const state = useUiStore.getState();
     expect(state.artworkDisplayMode).toBe('by_layer');

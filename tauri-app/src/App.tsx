@@ -1661,6 +1661,9 @@ function App() {
         return;
       }
 
+      // Measure clears its measurement on the first Escape and leaves on the next.
+      if (!isInput && e.key === 'Escape' && useUiStore.getState().activeTool === 'measure') return;
+
       if (!isInput && isNativeMenuOwnedShortcut(e)) {
         if (isJogLaserBrowserNavigationShortcut(e)) {
           e.preventDefault();

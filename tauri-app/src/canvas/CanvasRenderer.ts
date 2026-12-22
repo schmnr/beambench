@@ -749,7 +749,7 @@ export class CanvasRenderer {
       );
       if (filled && hasClosedSubpath) {
         ctx.fillStyle = color;
-        ctx.fill(mapped);
+        ctx.fill(mapped, 'evenodd');
       }
       ctx.stroke(mapped);
       return canvas;

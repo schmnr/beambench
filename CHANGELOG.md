@@ -11,6 +11,12 @@
   pressing Save.
 - The Radius and Tabs tools no longer change locked objects.
 - Dragging the Power Scale slider is now one Undo step.
+- Filled letters and shapes with holes now show their holes on the canvas,
+  matching what the laser engraves.
+- Scrolling sideways over the canvas now slides the view instead of zooming out.
+- In Measure, the first Escape clears the measurement and the second leaves the
+  tool.
+- Opening a panel now brings back a side of the window that was shrunk to nothing.
 - The grid and ruler numbers now stay visible when zoomed far out.
 
 ## 0.2.62
