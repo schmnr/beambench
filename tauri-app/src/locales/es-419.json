@@ -791,7 +791,6 @@
       "theme_dark": "Oscuro",
       "antialiasing": "Suavizado",
       "filled_rendering": "Renderizado relleno",
-      "reduce_motion": "Reducir movimiento",
       "scroll_wheel": "Rueda del mouse",
       "scroll_zoom": "Zoom",
       "scroll_pan": "Desplazar",

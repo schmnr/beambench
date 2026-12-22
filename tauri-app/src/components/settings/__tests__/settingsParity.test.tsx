@@ -190,7 +190,6 @@ describe('Preferences: frame and dismissal', () => {
       dark_mode: false,
       antialiasing: true,
       artwork_display_mode: 'by_layer',
-      reduce_motion: false,
       click_tolerance_px: 5,
       snap_threshold_px: 5,
       grid_spacing_mm: 10,
@@ -455,13 +454,12 @@ describe('Preferences: Display', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ ui_theme: 'system' })));
   });
 
-  it('workspace background, smooth edges and reduce motion are switches with their test ids', async () => {
-    const { save } = openSettings({ dark_mode: false, antialiasing: true, reduce_motion: false });
+  it('workspace background and smooth edges are switches with their test ids', async () => {
+    const { save } = openSettings({ dark_mode: false, antialiasing: true });
     openTab('display');
     const rows: Array<[string, string, string]> = [
       ['toggle-dark-mode', 'dialog.settings.dark_background', 'false'],
       ['toggle-antialiasing', 'dialog.settings.antialiasing', 'true'],
-      ['toggle-reduce-motion', 'dialog.settings.reduce_motion', 'false'],
     ];
     for (const [testId, key, checked] of rows) {
       const control = screen.getByTestId(testId);
@@ -473,7 +471,6 @@ describe('Preferences: Display', () => {
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
       dark_mode: true,
       antialiasing: false,
-      reduce_motion: true,
     })));
   });
 

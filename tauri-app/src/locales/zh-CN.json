@@ -791,7 +791,6 @@
       "theme_dark": "深色",
       "antialiasing": "抗锯齿",
       "filled_rendering": "填充渲染",
-      "reduce_motion": "减少动效",
       "scroll_wheel": "滚轮",
       "scroll_zoom": "缩放",
       "scroll_pan": "平移",

@@ -202,7 +202,8 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('Smooth edges')).toBeDefined();
     expect(screen.getByRole('combobox', { name: 'Artwork Display:' })).toBe(screen.getByTestId('select-artwork-display'));
     expect(selectedOptionValue('Artwork Display:')).toBe('by_layer');
-    expect(screen.getByText('Reduce motion')).toBeDefined();
+    // Retired with the moving selection outline it used to stop.
+    expect(screen.queryByTestId('toggle-reduce-motion')).toBeNull();
   });
 
   it('saves app appearance separately from the workspace background', async () => {
@@ -577,9 +578,6 @@ describe('SettingsDialog', () => {
     expect(aaToggle.getAttribute('aria-checked')).toBe('true');
     expect(selectedOptionValue('Artwork Display:')).toBe('by_layer');
     expect(screen.queryByTestId('toggle-filled-rendering')).toBeNull();
-    // reduce_motion default: false
-    const rmToggle = screen.getByTestId('toggle-reduce-motion');
-    expect(rmToggle.getAttribute('aria-checked')).toBe('false');
     // Deferred controls are not rendered until backed by real effect sites.
     expect(screen.queryByTestId('toggle-palette-labels')).toBeNull();
     expect(screen.queryByTestId('select-cursor-size')).toBeNull();
@@ -604,7 +602,6 @@ describe('SettingsDialog', () => {
           dark_mode: false,
           antialiasing: true,
           artwork_display_mode: 'by_layer',
-          reduce_motion: false,
           click_tolerance_px: 5,
           snap_threshold_px: 5,
           grid_spacing_mm: 10,

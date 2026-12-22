@@ -41,7 +41,6 @@ type SettingsDraft = {
   darkMode: boolean;
   antialiasing: boolean;
   artworkDisplayMode: ArtworkDisplayMode;
-  reduceMotion: boolean;
   clickTolerance: number;
   snapThreshold: number;
   gridSpacing: number;
@@ -67,7 +66,6 @@ const SETTINGS_DRAFT_KEYS = [
   'darkMode',
   'antialiasing',
   'artworkDisplayMode',
-  'reduceMotion',
   'clickTolerance',
   'snapThreshold',
   'gridSpacing',
@@ -99,7 +97,6 @@ function createDraft(settings: AppSettings): SettingsDraft {
     darkMode: settings.dark_mode ?? false,
     antialiasing: settings.antialiasing ?? true,
     artworkDisplayMode: settings.artwork_display_mode ?? 'by_layer',
-    reduceMotion: settings.reduce_motion ?? false,
     clickTolerance: settings.click_tolerance_px ?? 5,
     snapThreshold: settings.snap_threshold_px ?? 5,
     gridSpacing: settings.grid_spacing_mm,
@@ -126,7 +123,6 @@ const FALLBACK_DRAFT: SettingsDraft = {
   darkMode: false,
   antialiasing: true,
   artworkDisplayMode: 'by_layer',
-  reduceMotion: false,
   clickTolerance: 5,
   snapThreshold: 5,
   gridSpacing: 10,
@@ -313,7 +309,6 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         dark_mode: draft.darkMode,
         antialiasing: draft.antialiasing,
         artwork_display_mode: draft.artworkDisplayMode,
-        reduce_motion: draft.reduceMotion,
         click_tolerance_px: draft.clickTolerance,
         snap_threshold_px: draft.snapThreshold,
         grid_spacing_mm: draft.gridSpacing,
@@ -672,12 +667,6 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                           options={artworkDisplayOptions}
                           onChange={(value) => updateDraft('artworkDisplayMode', value as ArtworkDisplayMode)}
                           testId="select-artwork-display"
-                        />
-                        <SwitchRow
-                          label={t('dialog.settings.reduce_motion')}
-                          checked={content.reduceMotion}
-                          onChange={(v) => updateDraft('reduceMotion', v)}
-                          testId="toggle-reduce-motion"
                         />
                         <Select
                           label={t('dialog.settings.scroll_wheel')}

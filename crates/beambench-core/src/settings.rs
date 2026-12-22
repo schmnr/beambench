@@ -293,6 +293,8 @@ pub struct AppSettings {
     /// rendering now uses `artwork_display_mode` instead.
     #[serde(default)]
     pub filled_rendering: bool,
+    /// Legacy preference retained for settings-file and API compatibility. It
+    /// stopped the moving selection outline, which no longer exists.
     #[serde(default)]
     pub reduce_motion: bool,
     #[serde(default)]
