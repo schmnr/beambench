@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Canvas } from '../Canvas';
-import { makeLayer, makeProject, makeProjectObject } from '../../../test-utils/projectFixtures';
+import { makeLayer, makeProject, makeProjectObject, makeTextObjectData } from '../../../test-utils/projectFixtures';
 import { useCameraStore } from '../../../stores/cameraStore';
 import { useUiStore } from '../../../stores/uiStore';
 import { useProjectStore } from '../../../stores/projectStore';
@@ -296,5 +296,85 @@ describe('Canvas right mouse button', () => {
     const overlay = container.querySelectorAll('canvas')[1];
     fireEvent.contextMenu(overlay, { clientX: 100, clientY: 100 });
     expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
+  });
+});
+
+describe('Typing in a panel while Node Edit is active', () => {
+  it.each(['input', 'textarea'])('keeps keys typed in an %s away from the nodes', (tag) => {
+    const onKeyDown = vi.spyOn(NodeTool.prototype, 'onKeyDown').mockImplementation(() => {});
+    useProjectStore.setState({ project: makeProject() });
+    render(<Canvas />);
+    const field = document.body.appendChild(document.createElement(tag));
+    fireEvent.keyDown(field, { key: 'd' });
+    fireEvent.keyDown(field, { key: 'Backspace' });
+    field.remove();
+    expect(onKeyDown).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'd' });
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps keys away from the nodes while a dialog is open, wherever focus rests', () => {
+    const onKeyDown = vi.spyOn(NodeTool.prototype, 'onKeyDown').mockImplementation(() => {});
+    useProjectStore.setState({ project: makeProject() });
+    render(<Canvas />);
+    const frame = document.body.appendChild(document.createElement('div'));
+    frame.setAttribute('data-bb-dialog-frame', '');
+    fireEvent.keyDown(frame, { key: 'a', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'Backspace' });
+    frame.remove();
+    expect(onKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('does not start panning when a space is typed in a field', () => {
+    useProjectStore.setState({ project: makeProject() });
+    useUiStore.setState({ activeTool: 'select' });
+    const { container } = render(<Canvas />);
+    const overlay = container.querySelectorAll('canvas')[1];
+    flush();
+    const start = useUiStore.getState().viewportOffset;
+    const field = document.body.appendChild(document.createElement('input'));
+    fireEvent.keyDown(field, { key: ' ', code: 'Space' });
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, clientX: 300, clientY: 300 });
+    pointer(overlay, 'pointermove', { buttons: 1, clientX: 360, clientY: 340 });
+    flush();
+    field.remove();
+    expect(useUiStore.getState().viewportOffset).toEqual(start);
+  });
+});
+
+describe('Double-clicking text', () => {
+  it.each([['design', 'words'], ['run', null]] as const)('in %s opens %s for editing', async (workspaceMode, expected) => {
+    const text = makeProjectObject({
+      id: 'words',
+      // Curved text skips glyph measuring, which the mocked canvas cannot do.
+      data: makeTextObjectData({ content: 'Hi', layout_mode: 'bend' }),
+    });
+    useProjectStore.setState({ project: makeProject({ objects: [text], layers: [makeLayer()] }) });
+    useUiStore.setState({ activeTool: 'select', workspaceMode });
+    const { container } = render(<Canvas />);
+    act(() => useUiStore.setState({ viewportOffset: { x: 0, y: 0 }, zoom: 100 }));
+    await act(async () => {
+      fireEvent.doubleClick(container.querySelectorAll('canvas')[1], { clientX: 410, clientY: 310 });
+    });
+    expect(useUiStore.getState().textEditObjectId).toBe(expected);
+  });
+});
+
+describe('Dragging a guide out of a ruler', () => {
+  it.each([
+    ['top', 'horizontal', { clientX: 420, clientY: 5 }],
+    ['left', 'vertical', { clientX: 5, clientY: 320 }],
+  ])('from the %s ruler makes a %s guide', (_ruler, axis, from) => {
+    const addRulerGuide = vi.fn().mockResolvedValue(null);
+    useProjectStore.setState({ project: makeProject(), addRulerGuide });
+    useUiStore.setState({ activeTool: 'select' });
+    const { container } = render(<Canvas />);
+    act(() => useUiStore.setState({ viewportOffset: { x: 0, y: 0 }, zoom: 100 }));
+    const overlay = container.querySelectorAll('canvas')[1];
+    pointer(overlay, 'pointerdown', { button: 0, buttons: 1, ...from });
+    pointer(overlay, 'pointermove', { buttons: 1, clientX: 420, clientY: 340 });
+    flush();
+    pointer(overlay, 'pointerup', { button: 0, buttons: 0, clientX: 420, clientY: 340 });
+    expect(addRulerGuide).toHaveBeenCalledWith(axis, expect.any(Number));
   });
 });

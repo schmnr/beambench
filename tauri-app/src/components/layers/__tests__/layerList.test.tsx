@@ -445,7 +445,7 @@ describe('LayerList', () => {
     expect(updateLayerSpy).not.toHaveBeenCalled();
   });
 
-  it('compensates the target index when dragging a layer tab forward', () => {
+  it.each([[0, 1], [0, 2], [2, 0], [1, 2]])('dropping layer tab %i on tab %i moves it to that slot', (from, to) => {
     const layers = [
       makeLayer({ id: 'l1', name: 'One', order_index: 0 }),
       makeLayer({ id: 'l2', name: 'Two', order_index: 1 }),
@@ -459,11 +459,11 @@ describe('LayerList', () => {
 
     render(<LayerTabs />);
     const tabs = screen.getAllByTestId('layer-tab');
-    fireEvent.dragStart(tabs[0], { dataTransfer: { effectAllowed: 'move' } });
-    fireEvent.dragOver(tabs[2], { dataTransfer: { dropEffect: 'move' } });
-    fireEvent.drop(tabs[2], { dataTransfer: { dropEffect: 'move' } });
+    fireEvent.dragStart(tabs[from], { dataTransfer: { effectAllowed: 'move' } });
+    fireEvent.dragOver(tabs[to], { dataTransfer: { dropEffect: 'move' } });
+    fireEvent.drop(tabs[to], { dataTransfer: { dropEffect: 'move' } });
 
-    expect(reorderLayerSpy).toHaveBeenCalledWith('l1', 1);
+    expect(reorderLayerSpy).toHaveBeenCalledWith(layers[from].id, to);
   });
 
   it('activates a tab and reveals its relocated Layers panel without reassigning the current selection', () => {

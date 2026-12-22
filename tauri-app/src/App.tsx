@@ -118,6 +118,7 @@ import {
   clipboardDuplicate,
 } from './utils/clipboard';
 import { pasteClipboardArtworkFromEvent } from './utils/systemClipboard';
+import { isEditableEventTarget } from './utils/editableTarget';
 import type { RecoveryInfo } from './services/persistenceService';
 import type { AppEvent } from './types/events';
 import type { AppSettings } from './types/commands';
@@ -235,11 +236,10 @@ async function runShortcutAsync(action: () => Promise<unknown>) {
   }
 }
 
-function isEditableEventTarget(target: EventTarget | null): boolean {
-  const element = target as HTMLElement | null;
-  if (!element) return false;
-  return element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable;
-}
+/** Keys Node Edit handles itself. The app must not also apply them to the whole object. */
+const NODE_EDIT_KEYS = new Set([
+  'Escape', 'Delete', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+]);
 
 function isJogLaserBrowserNavigationShortcut(event: KeyboardEvent): boolean {
   const ctrl = event.ctrlKey || event.metaKey;
@@ -1639,6 +1639,7 @@ function App() {
     const handlePaste = (event: ClipboardEvent) => {
       if (isEditableEventTarget(event.target)) return;
       if (useUiStore.getState().textEditObjectId) return;
+      if (useUiStore.getState().workspaceMode === 'run') return;
       void pasteClipboardArtworkFromEvent(event).catch((error) => {
         useNotificationStore.getState().push(wrapBackendError(String(error)), 'error');
       });
@@ -1656,7 +1657,7 @@ function App() {
       const target = e.target as HTMLElement;
       const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
 
-      if (e.key === 'Escape' && !isInput && useUiStore.getState().activeTool === 'node') {
+      if (!isInput && !alt && NODE_EDIT_KEYS.has(e.key) && useUiStore.getState().activeTool === 'node') {
         return;
       }
 
@@ -1780,9 +1781,9 @@ function App() {
         e.preventDefault();
         if (!anyLocked) void clipboardDuplicate([...ps.selectedObjectIds]);
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && !isInput) {
-        if (ps.selectedObjectIds.length > 0 && !anyLocked) {
+        if (ps.selectedObjectIds.length > 0) {
           e.preventDefault();
-          void ps.removeObjects([...ps.selectedObjectIds]);
+          void executeAppCommand(APP_COMMANDS.EDIT_DELETE, nativeMenuDialogActions, { source: 'shortcut' });
         }
       }
       // --- Group/Ungroup ---
@@ -1845,7 +1846,7 @@ function App() {
         // guard above intentionally lets Ctrl/Meta combos through (so shortcuts
         // like save still work mid-edit), but Ctrl+Arrow must not move the
         // object being edited.
-        if (ui.textEditObjectId) return;
+        if (ui.textEditObjectId || ui.workspaceMode === 'run') return;
         e.preventDefault();
         const step = ctrl && shift
           ? ui.nudgeStepFineMm / 10

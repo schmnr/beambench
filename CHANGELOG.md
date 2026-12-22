@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Fix objects drifting away from the cursor, or sticking to a snap point, while
+  being dragged with object snap on. With the grid on, they now move in whole grid
+  steps when no snap point is near, including when dragged by an edge or the center.
+- In Node Edit, Delete and the arrow keys now change only the selected nodes,
+  never the whole object, and one key press deletes nodes only once. Typing in a
+  panel field or an open dialog no longer edits the artwork behind it.
+- Fix the Pen tool failing when Backspace is pressed while a point is being
+  dragged. Starting a path now clears the selection, so Backspace cannot delete
+  other artwork.
+- Run mode no longer lets the canvas right-click menu, double-clicking text,
+  Delete, the arrow keys or paste change the design.
+- Offset with Delete Original no longer deletes locked objects.
+- Dropping a layer tab further right now moves it to the tab it was dropped on.
+- Dragging from the top or bottom ruler makes a horizontal guide, and from the
+  left or right ruler a vertical guide.
 - Fix a false multiple-dot warning during G3 autofocus and height measurement
   when the red aiming dot overlaps the edge of a single blue dot.
 

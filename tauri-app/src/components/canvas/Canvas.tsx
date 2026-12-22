@@ -88,6 +88,7 @@ import {
   resolveCanvasArtLibraryDragState,
 } from './artLibraryCanvasDrop';
 import { resolveRulerGuideDropValue } from './rulerGuideDrag';
+import { isEditableEventTarget, isModalDialogOpen } from '../../utils/editableTarget';
 import { isArtLibraryDragDataTransfer } from '../shared/artLibraryDragData';
 import { TraceImageDialog } from '../dialogs/TraceImageDialog';
 import { AdjustImageDialog } from '../dialogs/AdjustImageDialog';
@@ -1205,8 +1206,9 @@ export function Canvas() {
         screenX <= width &&
         screenY >= RULER_SIZE &&
         screenY <= height - RULER_SIZE;
-      if (inTop || inBottom) return 'vertical';
-      if (inLeft || inRight) return 'horizontal';
+      // A guide lies parallel to the ruler it is pulled from.
+      if (inTop || inBottom) return 'horizontal';
+      if (inLeft || inRight) return 'vertical';
       return null;
     },
     [height, width],
@@ -1975,7 +1977,11 @@ export function Canvas() {
         return;
       }
 
-      if (e.code === 'Space' && !e.repeat) {
+      // Keys typed in a panel field or a dialog are never canvas shortcuts.
+      const typedElsewhere = isEditableEventTarget(e.target) || isModalDialogOpen()
+        || (e.target instanceof Element && e.target.closest('[role="dialog"]') !== null);
+
+      if (e.code === 'Space' && !e.repeat && !typedElsewhere) {
         spaceHeldRef.current = true;
       }
 
@@ -2006,7 +2012,7 @@ export function Canvas() {
       }
 
       // Forward key events to active tool
-      if (tool.onKeyDown) {
+      if (tool.onKeyDown && !typedElsewhere) {
         const ctx = buildToolContext();
         tool.onKeyDown(e, ctx);
       }

@@ -1731,6 +1731,39 @@ describe('NodeTool', () => {
     expect(vectorService.deleteNode).not.toHaveBeenCalled();
   });
 
+  it('one Delete reaching the tool twice removes the nodes once', () => {
+    const obj = primeThreeNodePathTool(tool);
+    const ctx = makeToolContext({ selectedObjectIds: ['path1'], objects: [obj] });
+    // @ts-expect-error private state setup
+    tool.selectedTargets = [{ kind: 'node', nodeId: { subpath_idx: 0, command_idx: 1 } }];
+
+    // The Edit menu command and the key press can both arrive for one press.
+    tool.performNodeAction('delete', ctx);
+    tool.onKeyDown({
+      key: 'Backspace', preventDefault: vi.fn(), stopImmediatePropagation: vi.fn(),
+    } as unknown as KeyboardEvent, ctx);
+
+    expect(vectorService.deleteNodes).toHaveBeenCalledTimes(1);
+  });
+
+  it('one Delete reaching the tool twice removes a fully selected object once', () => {
+    const obj = primeThreeNodePathTool(tool);
+    const ctx = makeToolContext({ selectedObjectIds: ['path1'], objects: [obj] });
+    // @ts-expect-error private state setup
+    tool.selectedTargets = [0, 1, 2].map((command_idx) => ({
+      kind: 'node', nodeId: { subpath_idx: 0, command_idx },
+    }));
+    const removeObject = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ removeObject } as never);
+
+    tool.performNodeAction('delete', ctx);
+    tool.onKeyDown({
+      key: 'Backspace', preventDefault: vi.fn(), stopImmediatePropagation: vi.fn(),
+    } as unknown as KeyboardEvent, ctx);
+
+    expect(removeObject).toHaveBeenCalledTimes(1);
+  });
+
   it('Delete removes the object when every editable node is selected', async () => {
     const obj = primeThreeNodePathTool(tool);
     const ctx = makeToolContext({

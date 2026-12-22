@@ -100,6 +100,7 @@ export class NodeTool implements CanvasTool {
   private joinTargetNodeId: NodeId | null = null;
   private selectedTargets: NodeSelectionTarget[] = [];
   private primaryTarget: NodeSelectionTarget | null = null;
+  private deletingNodes = false;
   private pendingNodeCommit: Promise<void> | null = null;
   private loadRequestId = 0;
   private localNodeDirty = false;
@@ -488,7 +489,6 @@ export class NodeTool implements CanvasTool {
 
   onKeyDown(e: KeyboardEvent, ctx: ToolContext): void {
     const documentToken = getDocumentGeneration();
-    const subMode = useUiStore.getState().nodeSubMode;
     const setSubMode = useUiStore.getState().setNodeSubMode;
     const hasSelection = this.selectedTargets.length > 0 && this.objectId;
 
@@ -612,9 +612,9 @@ export class NodeTool implements CanvasTool {
         return;
     }
 
-    // Delete/Backspace deletes node in select mode
+    // Delete/Backspace deletes the selected nodes in every sub-mode
     if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (subMode === 'select' && this.objectId) {
+      if (this.objectId) {
         e.preventDefault();
         e.stopImmediatePropagation();
         this.deleteSelectedNodes(ctx);
@@ -1748,13 +1748,16 @@ export class NodeTool implements CanvasTool {
     const objectId = this.objectId;
     if (!objectId) return;
     const nodeIds = this.selectedNodeIds();
-    if (nodeIds.length === 0) return;
+    // One press can arrive as both a key and a menu command. The node numbers
+    // change after the first delete, so a repeat would take other nodes.
+    if (nodeIds.length === 0 || this.deletingNodes) return;
 
     if (this.isDeletingEveryEditableNode(nodeIds)) {
       this.removeEditedObject(objectId, ctx);
       return;
     }
 
+    this.deletingNodes = true;
     vectorService
       .deleteNodes(objectId, nodeIds)
       .then((updated) => {
@@ -1765,11 +1768,13 @@ export class NodeTool implements CanvasTool {
         void useUndoStore.getState().refresh();
         void this.loadEditablePath(objectId, ctx);
       })
-      .catch((err) => reportNodeError(ctx, err));
+      .catch((err) => reportNodeError(ctx, err))
+      .finally(() => { this.deletingNodes = false; });
   }
 
   private removeEditedObject(objectId: string, ctx: ToolContext): void {
     const documentToken = getDocumentGeneration();
+    this.deletingNodes = true;
     const remove = useProjectStore
       .getState()
       .removeObject(objectId)
@@ -1778,7 +1783,8 @@ export class NodeTool implements CanvasTool {
         this.reset();
         ctx.requestRender();
       })
-      .catch((err) => reportNodeError(ctx, err));
+      .catch((err) => reportNodeError(ctx, err))
+      .finally(() => { this.deletingNodes = false; });
     this.trackNodeCommit(remove);
   }
 

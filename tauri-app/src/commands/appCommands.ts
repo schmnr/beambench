@@ -1,3 +1,4 @@
+import { isModalDialogOpen } from '../utils/editableTarget';
 import { commitPendingTextEdit } from '../canvas/textEditSession';
 import { isUserCancel } from '../utils/userCancel';
 import { appService } from '../services/appService';
@@ -496,6 +497,8 @@ export async function executeAppCommand(
   };
 
   if (shouldIgnoreNativeFocusGuardedCommand(commandId, context)) return;
+  // Delete pressed while a dialog is open must not touch the artwork behind it.
+  if (commandId === APP_COMMANDS.EDIT_DELETE && isModalDialogOpen()) return;
   if (ui.workspaceMode !== 'design' && DESIGN_ONLY_EDIT_COMMANDS.has(commandId)) return;
   if (ui.workspaceMode !== 'design' && DESIGN_ONLY_TOOL_COMMANDS.has(commandId)) return;
   if (ui.workspaceMode !== 'design' && DESIGN_ONLY_ARRANGE_COMMANDS.has(commandId)) return;

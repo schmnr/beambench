@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { ContextMenuEntry } from '../shared/ContextMenu';
+import { isSeparator, type ContextMenuEntry } from '../shared/ContextMenu';
 import type { SelectionContext } from '../../commands/selectionContext';
 import {
   clipboardCut,
@@ -25,6 +25,23 @@ export interface CanvasMenuCallbacks {
   onTraceImage?: () => void;
   onAdjustImage?: () => void;
   onSaveProcessedBitmap?: () => void;
+}
+
+/** What the menu may offer in Run, where the artwork is read-only. */
+const RUN_MODE_ITEM_IDS = new Set([
+  'windows', 'copy', 'select-all', 'select-similar', 'save-processed-bitmap', 'preview', 'show-properties',
+]);
+
+function readOnlyMenuItems(items: ContextMenuEntry[]): ContextMenuEntry[] {
+  const kept: ContextMenuEntry[] = [];
+  for (const item of items) {
+    if (isSeparator(item)) {
+      if (kept.length > 0 && !isSeparator(kept[kept.length - 1])) kept.push(item);
+    } else if (RUN_MODE_ITEM_IDS.has(item.id)) {
+      kept.push(item);
+    }
+  }
+  return kept;
 }
 
 export function buildCanvasContextMenuItems(t: TFunction, ctx: SelectionContext, callbacks?: CanvasMenuCallbacks): ContextMenuEntry[] {
@@ -98,7 +115,7 @@ export function buildCanvasContextMenuItems(t: TFunction, ctx: SelectionContext,
     appService.persistLayout(useUiStore.getState().panelLayout);
   };
 
-  return [
+  const items: ContextMenuEntry[] = [
     // --- Windows submenu ---
     windowsSubmenu,
     { type: 'separator' },
@@ -336,4 +353,5 @@ export function buildCanvasContextMenuItems(t: TFunction, ctx: SelectionContext,
       onClick: showPropertiesAction,
     },
   ];
+  return useUiStore.getState().workspaceMode === 'run' ? readOnlyMenuItems(items) : items;
 }

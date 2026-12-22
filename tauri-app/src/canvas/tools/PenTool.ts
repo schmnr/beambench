@@ -49,6 +49,9 @@ export class PenTool implements CanvasTool {
         currentScreen: screenPt,
         dragIndex: 0,
       };
+      // Backspace takes back pen points from here on. With other artwork still
+      // selected, the same key would delete that artwork too.
+      if (ctx.selectedObjectIds.length > 0) ctx.selectObjects([]);
       ctx.requestRender();
       return;
     }
@@ -175,6 +178,12 @@ export class PenTool implements CanvasTool {
     } else if (e.key === 'Backspace') {
       if (this.state.points.length > 1) {
         this.state.points.pop();
+        // A point removed mid-drag has no handles left to pull.
+        this.state = {
+          type: 'placing',
+          points: this.state.points,
+          currentScreen: this.state.currentScreen,
+        };
         ctx.requestRender();
       } else {
         // Only one point left, cancel

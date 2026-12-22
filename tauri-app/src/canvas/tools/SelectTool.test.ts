@@ -1617,3 +1617,138 @@ describe('SelectTool cancelDrag (right-click / context-menu cancel path)', () =>
     expect(tool.cancelDrag(ctx)).toBe(false);
   });
 });
+
+describe('SelectTool drag stays with the cursor', () => {
+  const at = (x: number, y = 5, grid = 0) => makeMouseEvent({
+    screenX: 400 + x * 2, screenY: 300 + y * 2,
+    worldX: x, worldY: y,
+    snappedX: grid ? Math.round(x / grid) * grid : x,
+    snappedY: grid ? Math.round(y / grid) * grid : y,
+  });
+
+  it('does not drift inside a grid cell when object snap finds nothing', () => {
+    const tool = new SelectTool();
+    const dragged = makeVectorObject('drag', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
+    const ctx = makeToolContext({
+      objects: [dragged], selectedObjectIds: ['drag'], snapToObjects: true, snapEnabled: true,
+    });
+
+    tool.onMouseDown(at(5, 5, 10), ctx);
+    for (let x = 9; x <= 16; x += 0.25) tool.onMouseMove(at(x, 5, 10), ctx);
+
+    // One whole grid step across, and none down: the pointer never moved down.
+    expect(dragged.bounds.min).toEqual({ x: 10, y: 0 });
+  });
+
+  it('uses the grid, not a pointer already snapped to the dragged object', () => {
+    const tool = new SelectTool();
+    const dragged = makeVectorObject('drag', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
+    const ctx = makeToolContext({
+      objects: [dragged], selectedObjectIds: ['drag'], snapToObjects: true, snapEnabled: true,
+    });
+
+    tool.onMouseDown(at(5), ctx);
+    tool.onMouseMove(at(9, 5, 10), ctx);
+    // With object snap on, the canvas can snap the pointer to the object's own edge.
+    tool.onMouseMove({ ...at(13), snappedX: 15, snappedY: 5 }, ctx);
+
+    expect(dragged.bounds.min).toEqual({ x: 0, y: 0 });
+  });
+
+  it.each([true, false])('keeps an object on the grid when dragged by its edge (object snap %s)', (snapToObjects) => {
+    const tool = new SelectTool();
+    const dragged = makeVectorObject('drag', { min: { x: 0, y: 0 }, max: { x: 100, y: 100 } });
+    const ctx = makeToolContext({
+      objects: [dragged], selectedObjectIds: ['drag'], snapToObjects, snapEnabled: true,
+    });
+
+    tool.onMouseDown(at(23.4, 0.2), ctx);
+    tool.onMouseMove(at(33.4, 0.2, 10), ctx);
+
+    expect(dragged.bounds.min).toEqual({ x: 10, y: 0 });
+  });
+
+  it.each([true, false])('moves by whole grid steps, with or without object snap (%s)', (snapToObjects) => {
+    const tool = new SelectTool();
+    const dragged = makeVectorObject('drag', { min: { x: 0, y: 0 }, max: { x: 100, y: 100 } });
+    const ctx = makeToolContext({
+      objects: [dragged], selectedObjectIds: ['drag'], snapToObjects, snapEnabled: true,
+    });
+
+    tool.onMouseDown(at(13, 17, 10), ctx);
+    tool.onMouseMove(at(17, 17, 10), ctx);
+    tool.onMouseMove(at(26, 17, 10), ctx);
+    expect(dragged.bounds.min).toEqual({ x: 10, y: 0 });
+
+    // Alt asks for object snap. With nothing near, the object must not jump.
+    tool.onMouseMove({ ...at(26, 17, 10), altKey: true }, ctx);
+    expect(dragged.bounds.min).toEqual({ x: 10, y: 0 });
+  });
+
+  it('does not jump when Ctrl is pressed mid-drag with snapping off', () => {
+    const tool = new SelectTool();
+    const dragged = makeVectorObject('drag', { min: { x: 0, y: 0 }, max: { x: 100, y: 100 } });
+    const ctx = makeToolContext({ objects: [dragged], selectedObjectIds: ['drag'] });
+
+    tool.onMouseDown(at(13, 17), ctx);
+    tool.onMouseMove(at(23, 17), ctx);
+    tool.onMouseMove(at(24, 17), ctx);
+    const before = { ...dragged.bounds.min };
+    tool.onMouseMove({ ...at(24, 17), ctrlKey: true }, ctx);
+
+    expect(dragged.bounds.min).toEqual(before);
+    expect(before.x).toBeCloseTo(1);
+  });
+
+  it('keeps Shift on its axis with the grid on', () => {
+    const tool = new SelectTool();
+    const dragged = makeVectorObject('drag', { min: { x: 0, y: 0 }, max: { x: 100, y: 100 } });
+    const ctx = makeToolContext({
+      objects: [dragged], selectedObjectIds: ['drag'], snapToObjects: true, snapEnabled: true,
+    });
+
+    tool.onMouseDown(at(13, 17, 10), ctx);
+    tool.onMouseMove(at(17, 17, 10), ctx);
+    tool.onMouseMove({ ...at(26, 18, 10), shiftKey: true }, ctx);
+
+    expect(dragged.bounds.min.x).toBeCloseTo(9);
+    expect(dragged.bounds.min.y).toBeCloseTo(0);
+  });
+
+  it('snaps a ruler guide to an object after a diagonal drag', () => {
+    useAppStore.setState({ settings: makeAppSettings({ snap_threshold_px: 6 }) });
+    const tool = new SelectTool();
+    const guide = makeVectorObject('guide', { min: { x: 10, y: 0 }, max: { x: 10, y: 300 } });
+    guide.data = {
+      type: 'vector_path', path_data: 'M 0 0 L 0 300', closed: false, ruler_guide_axis: 'vertical',
+    } as typeof guide.data;
+    const target = makeVectorObject('target', { min: { x: 50, y: 10 }, max: { x: 60, y: 20 } });
+    const ctx = makeToolContext({
+      objects: [guide, target], selectedObjectIds: ['guide'], snapToObjects: true,
+      workspace: { bed_width_mm: 400, bed_height_mm: 300 } as never,
+    });
+
+    tool.onMouseDown(at(10, 50), ctx);
+    tool.onMouseMove(at(13, 55), ctx);
+    tool.onMouseMove(at(52, 150), ctx);
+
+    expect(guide.bounds.min).toEqual({ x: 50, y: 0 });
+  });
+
+  it('lets go of a snap target and returns to the cursor', () => {
+    useAppStore.setState({ settings: makeAppSettings({ snap_threshold_px: 6 }) });
+    const tool = new SelectTool();
+    const dragged = makeVectorObject('drag', { min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
+    const target = makeVectorObject('target', { min: { x: 60, y: 0 }, max: { x: 70, y: 10 } });
+    const ctx = makeToolContext({
+      objects: [dragged, target], selectedObjectIds: ['drag'], snapToObjects: true, snapEnabled: false,
+    });
+
+    tool.onMouseDown(at(5), ctx);
+    // Past the target in small steps, then well clear of it.
+    for (let x = 9; x <= 160; x += 0.5) tool.onMouseMove(at(x), ctx);
+
+    expect(dragged.bounds.min.x).toBeCloseTo(155);
+    expect(dragged.bounds.min.y).toBeCloseTo(0);
+  });
+});

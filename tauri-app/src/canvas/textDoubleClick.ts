@@ -14,6 +14,7 @@ export async function beginTextEditFromDoubleClick(
   event: CanvasMouseEvent,
   ctx: ToolContext,
 ): Promise<boolean> {
+  if (ctx.readOnly) return false;
   const hit = hitTestPoint(
     { x: event.screenX, y: event.screenY },
     ctx.objects,

@@ -15,6 +15,7 @@ import type {
 import { isSubmenu, isCheckItem, isSeparator } from '../../shared/ContextMenu';
 import { makeProjectObject } from '../../../test-utils/projectFixtures';
 import { useProjectStore } from '../../../stores/projectStore';
+import { useUiStore } from '../../../stores/uiStore';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -428,5 +429,19 @@ describe('buildCanvasContextMenuItems', () => {
     findItem(items, 'remove-image-mask')?.onClick?.();
 
     expect(removeImageMask).toHaveBeenCalledWith('img-1');
+  });
+});
+
+describe('the canvas menu in Run', () => {
+  it('offers only actions that leave the artwork unchanged', () => {
+    const text = makeObject({ data: { type: 'text', content: 'Hi' } as ProjectObject['data'] });
+    useUiStore.setState({ workspaceMode: 'run' });
+    try {
+      const items = buildCanvasContextMenuItems(t, ctx(['obj-1'], [text], true));
+      const ids = items.map((item) => (isSeparator(item) ? '-' : item.id));
+      expect(ids).toEqual(['windows', '-', 'copy', '-', 'select-all', 'select-similar', '-', 'preview', 'show-properties']);
+    } finally {
+      useUiStore.setState({ workspaceMode: 'design' });
+    }
   });
 });

@@ -1106,6 +1106,30 @@ describe('app command bridge', () => {
     expect(actions).toEqual(['select_all', 'copy', 'cut', 'paste', 'delete', 'extract']);
   });
 
+  it.each([
+    ['node', 'native-menu'], ['select', 'native-menu'], ['node', 'shortcut'], ['select', 'shortcut'],
+  ] as const)('ignores Delete behind an open dialog (%s tool, %s)', async (activeTool, source) => {
+    const project = makeProject();
+    const removeObjects = vi.fn().mockResolvedValue(undefined);
+    useProjectStore.setState({ project, selectedObjectIds: [project.objects[0].id], removeObjects });
+    useUiStore.setState({ activeTool });
+    const listener = vi.fn();
+    window.addEventListener('bb:node-edit-action', listener);
+    const frame = document.body.appendChild(document.createElement('div'));
+    frame.setAttribute('role', 'dialog');
+    frame.setAttribute('aria-modal', 'true');
+    try {
+      await executeAppCommand(APP_COMMANDS.EDIT_DELETE, {}, { source });
+      expect(listener.mock.calls.length + removeObjects.mock.calls.length).toBe(0);
+      frame.remove();
+      await executeAppCommand(APP_COMMANDS.EDIT_DELETE, {}, { source });
+      expect(listener.mock.calls.length + removeObjects.mock.calls.length).toBe(1);
+    } finally {
+      frame.remove();
+      window.removeEventListener('bb:node-edit-action', listener);
+    }
+  });
+
   it('reports recent files for native submenu rebuilds', () => {
     useAppStore.setState({
       settings: makeAppSettings({

@@ -5,7 +5,7 @@ import type { Point2D, Transform2D, Bounds, ProjectObject } from '../../types/pr
 import { hitTestPointAll, hitTestRect, hitTestRectContained, hitTestHandle, hitTestSelectionEdge, hitTestSnapPoint } from '../hitTest';
 import { DRAG_THRESHOLD_PX, SNAP_THRESHOLD_PX, ROTATION_SNAP_SHIFT_DEG, ROTATION_SNAP_CTRL_DEG } from '../constants';
 import { computePointSnap, computeSelectionPivot, computeSelectionSnap, computeVisualBoundsWorld, getCombinedBounds, getObjectSnapPoints, getRulerGuideAxis, applyAroundCenter, type SnapLine } from '../alignment';
-import { screenToWorldDist } from '../ViewportTransform';
+import { screenToWorldDist, snapPointToGrid } from '../ViewportTransform';
 import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -18,7 +18,7 @@ import i18n from '../../i18n';
 type SelectState =
   | { type: 'idle' }
   | { type: 'maybe-drag'; startScreen: Point2D; startWorld: Point2D; objectId: string; shiftKey: boolean; ctrlKey: boolean; startedAt?: number }
-  | { type: 'dragging'; startWorld: Point2D; lastWorld: Point2D; objectIds: string[];
+  | { type: 'dragging'; startWorld: Point2D; /** Where grid moves are measured from. */ gridStart: Point2D; objectIds: string[];
       origBounds: Map<string, Bounds>; snapOrigin?: Point2D }
   | { type: 'rubber-band'; startScreen: Point2D; currentScreen: Point2D; crossing: boolean;
       candidateObjectIds?: string[]; selectionMode?: SelectionModifierMode }
@@ -158,7 +158,7 @@ export class SelectTool implements CanvasTool {
         this.state = {
           type: 'dragging',
           startWorld: worldPt,
-          lastWorld: ctx.snapToObjects ? { x: e.worldX, y: e.worldY } : worldPt,
+          gridStart: snapPointToGrid(worldPt, ctx.gridSpacingMm, ctx.gridOriginMm),
           objectIds: transformIds,
           origBounds,
         };
@@ -237,7 +237,7 @@ export class SelectTool implements CanvasTool {
         this.state = {
           type: 'dragging',
           startWorld: worldPt,
-          lastWorld: ctx.snapToObjects ? { x: e.worldX, y: e.worldY } : worldPt,
+          gridStart: snapPointToGrid(worldPt, ctx.gridSpacingMm, ctx.gridOriginMm),
           objectIds: transformIds,
           origBounds,
           snapOrigin: snapHit.snapPoint,
@@ -254,7 +254,7 @@ export class SelectTool implements CanvasTool {
         this.state = {
           type: 'dragging',
           startWorld: worldPt,
-          lastWorld: ctx.snapToObjects ? { x: e.worldX, y: e.worldY } : worldPt,
+          gridStart: snapPointToGrid(worldPt, ctx.gridSpacingMm, ctx.gridOriginMm),
           objectIds: transformIds,
           origBounds,
         };
@@ -298,7 +298,6 @@ export class SelectTool implements CanvasTool {
 
   onMouseMove(e: CanvasMouseEvent, ctx: ToolContext): void {
     const screenPt = { x: e.screenX, y: e.screenY };
-    const worldPt = { x: e.snappedX, y: e.snappedY };
 
     if (ctx.readOnly) {
       if (this.state.type === 'dragging' || this.state.type === 'handle-drag') {
@@ -384,10 +383,12 @@ export class SelectTool implements CanvasTool {
             if (o) origBounds.set(id, { min: { ...o.bounds.min }, max: { ...o.bounds.max } });
           }
 
+          const rawStart = { x: e.worldX, y: e.worldY };
           this.state = {
             type: 'dragging',
-            startWorld: this.state.startWorld,
-            lastWorld: ctx.snapToObjects ? { x: e.worldX, y: e.worldY } : worldPt,
+            startWorld: rawStart,
+            // From grid point to grid point, so the object moves by whole steps.
+            gridStart: snapPointToGrid(rawStart, ctx.gridSpacingMm, ctx.gridOriginMm),
             objectIds: dragIds,
             origBounds,
           };
@@ -415,7 +416,6 @@ export class SelectTool implements CanvasTool {
         // Pre-constrain cursor to nearest 45° axis when Shift is held,
         // then feed through normal snap logic so Shift composes with snapping/guides.
         let rawPt = { x: e.worldX, y: e.worldY };
-        let gridPt = worldPt; // grid-snapped position
         if (e.shiftKey) {
           const totalDx = rawPt.x - this.state.startWorld.x;
           const totalDy = rawPt.y - this.state.startWorld.y;
@@ -428,11 +428,27 @@ export class SelectTool implements CanvasTool {
             x: this.state.startWorld.x + proj * axisDx,
             y: this.state.startWorld.y + proj * axisDy,
           };
-          gridPt = rawPt; // shift overrides grid snap
         }
 
-        let moveDx: number;
-        let moveDy: number;
+        // Every move is measured from where the drag began, never added to the
+        // last frame. Snapping can then neither pile up nor hold the object.
+        const { startWorld, origBounds } = this.state;
+        // A guide's locked axis stays at zero, so snapping looks where the guide is.
+        let moveDx = guideAxis === 'horizontal' ? 0 : rawPt.x - startWorld.x;
+        let moveDy = guideAxis === 'vertical' ? 0 : rawPt.y - startWorld.y;
+        // The pointer's own snapped position can be a point on the dragged object,
+        // so the grid is worked out from the raw position. Shift overrides the grid.
+        const moveOnGrid = () => {
+          if (!ctx.snapEnabled || e.shiftKey || this.state.type !== 'dragging') return;
+          const gridPt = snapPointToGrid(rawPt, ctx.gridSpacingMm, ctx.gridOriginMm);
+          moveDx = gridPt.x - this.state.gridStart.x;
+          moveDy = gridPt.y - this.state.gridStart.y;
+        };
+        // The objects already carry the previous frame's move.
+        const reference = selectedObjects[0];
+        const referenceOrigin = reference ? origBounds.get(reference.id) : undefined;
+        const appliedDx = reference && referenceOrigin ? reference.bounds.min.x - referenceOrigin.min.x : 0;
+        const appliedDy = reference && referenceOrigin ? reference.bounds.min.y - referenceOrigin.min.y : 0;
         // Whether to run object-snap: enabled in settings, or Alt forces it on
         const useObjectSnap = ctx.snapToObjects || e.altKey;
         const snapPx = useAppStore.getState().settings?.snap_threshold_px ?? SNAP_THRESHOLD_PX;
@@ -440,19 +456,12 @@ export class SelectTool implements CanvasTool {
 
         if (e.ctrlKey) {
           // Ctrl/Cmd: skip all snapping (but shift constraint is already applied)
-          moveDx = rawPt.x - this.state.lastWorld.x;
-          moveDy = rawPt.y - this.state.lastWorld.y;
-          this.state.lastWorld = rawPt;
           this.activeSnapTargetKey = null;
         } else if (this.state.snapOrigin && useObjectSnap) {
           // Snap-point drag: use point-to-point snapping
-          moveDx = rawPt.x - this.state.lastWorld.x;
-          moveDy = rawPt.y - this.state.lastWorld.y;
-          this.state.lastWorld = rawPt;
-
           const tentativeSnapPt = {
-            x: this.state.snapOrigin.x + (rawPt.x - this.state.startWorld.x),
-            y: this.state.snapOrigin.y + (rawPt.y - this.state.startWorld.y),
+            x: this.state.snapOrigin.x + moveDx,
+            y: this.state.snapOrigin.y + moveDy,
           };
           const pointCandidates = queryWorldBoundsCandidates(
             {
@@ -473,15 +482,14 @@ export class SelectTool implements CanvasTool {
           }
         } else if (useObjectSnap) {
           // Standard object snapping (or Alt-forced)
-          moveDx = rawPt.x - this.state.lastWorld.x;
-          moveDy = rawPt.y - this.state.lastWorld.y;
-          this.state.lastWorld = rawPt;
           // Use visual bounds for dragged objects (transform-aware, clone-aware)
+          const stepDx = moveDx - appliedDx;
+          const stepDy = moveDy - appliedDy;
           const tentativeBounds = selectedObjects.map((o) => {
             const vb = computeVisualBoundsWorld(o, ctx.objects);
             return {
-              min: { x: vb.min.x + moveDx, y: vb.min.y + moveDy },
-              max: { x: vb.max.x + moveDx, y: vb.max.y + moveDy },
+              min: { x: vb.min.x + stepDx, y: vb.min.y + stepDy },
+              max: { x: vb.max.x + stepDx, y: vb.max.y + stepDy },
             };
           });
           const combined = getCombinedBounds(tentativeBounds);
@@ -501,8 +509,8 @@ export class SelectTool implements CanvasTool {
             ...combinedAnchors,
             ...selectedObjects.flatMap((obj) =>
               getObjectSnapPoints(obj, ctx.objects).map((pt) => ({
-                x: pt.x + moveDx,
-                y: pt.y + moveDy,
+                x: pt.x + stepDx,
+                y: pt.y + stepDy,
               })),
             ),
           ];
@@ -532,15 +540,12 @@ export class SelectTool implements CanvasTool {
             this.snapGuides = snap.guides;
             this.activeSnapTargetKey = snap.targetKey;
           } else if (ctx.snapEnabled) {
-            moveDx = gridPt.x - (rawPt.x - moveDx);
-            moveDy = gridPt.y - (rawPt.y - moveDy);
+            moveOnGrid();
             this.activeSnapTargetKey = null;
           }
         } else {
           // Standard behavior: use grid-snapped (or shift-constrained) coordinates
-          moveDx = gridPt.x - this.state.lastWorld.x;
-          moveDy = gridPt.y - this.state.lastWorld.y;
-          this.state.lastWorld = gridPt;
+          moveOnGrid();
           this.activeSnapTargetKey = null;
         }
 
@@ -554,24 +559,19 @@ export class SelectTool implements CanvasTool {
         // Update bounds for all objects
         for (const id of objectIds) {
           const obj = ctx.objects.find((o) => o.id === id);
-          if (obj) {
-            if (guideAxis === 'vertical') {
-              const width = obj.bounds.max.x - obj.bounds.min.x;
-              const nextX = Math.max(0, Math.min(workspace.bed_width_mm, obj.bounds.min.x + moveDx));
-              obj.bounds.min.x = nextX;
-              obj.bounds.max.x = nextX + width;
-            } else if (guideAxis === 'horizontal') {
-              const height = obj.bounds.max.y - obj.bounds.min.y;
-              const nextY = Math.max(0, Math.min(workspace.bed_height_mm, obj.bounds.min.y + moveDy));
-              obj.bounds.min.y = nextY;
-              obj.bounds.max.y = nextY + height;
-            } else {
-              obj.bounds.min.x += moveDx;
-              obj.bounds.min.y += moveDy;
-              obj.bounds.max.x += moveDx;
-              obj.bounds.max.y += moveDy;
-            }
+          const from = origBounds.get(id);
+          if (!obj || !from) continue;
+          let dx = moveDx;
+          let dy = moveDy;
+          if (guideAxis === 'vertical') {
+            dx = Math.max(0, Math.min(workspace.bed_width_mm, from.min.x + moveDx)) - from.min.x;
+          } else if (guideAxis === 'horizontal') {
+            dy = Math.max(0, Math.min(workspace.bed_height_mm, from.min.y + moveDy)) - from.min.y;
           }
+          obj.bounds.min.x = from.min.x + dx;
+          obj.bounds.min.y = from.min.y + dy;
+          obj.bounds.max.x = from.max.x + dx;
+          obj.bounds.max.y = from.max.y + dy;
         }
         ctx.requestRender();
         break;

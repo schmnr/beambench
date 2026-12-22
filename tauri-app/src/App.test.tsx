@@ -17,6 +17,7 @@ import { useUnsavedGuardStore } from './stores/unsavedGuardStore';
 import { useConnectedLibraryStore, usePrintcutcarveLibraryStore } from './stores/connectedLibraryStore';
 import { suppressProfileEvent } from './stores/machineStore';
 import { previewService } from './services/previewService';
+import * as systemClipboard from './utils/systemClipboard';
 import { persistenceService } from './services/persistenceService';
 import { appService } from './services/appService';
 import * as serviceInvoke from './services/invoke';
@@ -1279,6 +1280,68 @@ describe('Keyboard shortcuts', () => {
     await renderApp();
     await dispatchKeyDown(window, { key: 'j', altKey: true });
     expect(autoJoinShapes).toHaveBeenCalledWith(['o1', 'o2'], 0.05);
+  });
+
+  describe('keys that would change artwork', () => {
+    const removeObjects = vi.fn().mockResolvedValue(undefined);
+    const nudgeObjects = vi.fn().mockResolvedValue(undefined);
+    beforeEach(() => {
+      removeObjects.mockClear();
+      nudgeObjects.mockClear();
+      // The startup screen is a dialog, and Delete is ignored behind one.
+      useWelcomeStore.setState({ openDialog: () => {} });
+      useProjectStore.setState({
+        project: makeProject({ objects: [makeProjectObject({ id: 'o1' })] }),
+        selectedObjectIds: ['o1'],
+        removeObjects,
+        nudgeObjects,
+      });
+    });
+    // The Run panels start their own machine reads; these tests only need the keys.
+    const enter = (workspaceMode: 'design' | 'run', activeTool: 'select' | 'node' = 'select') =>
+      act(async () => useUiStore.setState({ workspaceMode, activeTool, sidePanelsVisible: false }));
+    afterEach(async () => {
+      await enter('design');
+      act(() => useUiStore.setState({ sidePanelsVisible: true }));
+    });
+
+    it('Delete and the arrows act on the selected object in Design', async () => {
+      await renderApp();
+      await enter('design');
+      await dispatchKeyDown(document.body, { key: 'ArrowRight' });
+      await dispatchKeyDown(document.body, { key: 'Delete' });
+      expect(nudgeObjects).toHaveBeenCalledTimes(1);
+      expect(removeObjects).toHaveBeenCalledWith(['o1']);
+    });
+
+    it.each(['Delete', 'Backspace', 'ArrowRight'])('%s leaves the whole object alone in Node Edit', async (key) => {
+      await renderApp();
+      await enter('design', 'node');
+      const nodeAction = vi.fn();
+      window.addEventListener('bb:node-edit-action', nodeAction);
+      await dispatchKeyDown(document.body, { key });
+      window.removeEventListener('bb:node-edit-action', nodeAction);
+      // The node tool has its own key handler, so the app must not send a second delete.
+      expect(nodeAction).not.toHaveBeenCalled();
+      expect(removeObjects).not.toHaveBeenCalled();
+      expect(nudgeObjects).not.toHaveBeenCalled();
+    });
+
+    it.each(['Delete', 'Backspace', 'ArrowRight'])('%s does nothing in Run', async (key) => {
+      await renderApp();
+      await enter('run');
+      await dispatchKeyDown(document.body, { key });
+      expect(removeObjects).not.toHaveBeenCalled();
+      expect(nudgeObjects).not.toHaveBeenCalled();
+    });
+
+    it.each([['design', 1], ['run', 0]] as const)('system paste in %s adds artwork %i time(s)', async (workspaceMode, times) => {
+      const paste = vi.spyOn(systemClipboard, 'pasteClipboardArtworkFromEvent').mockResolvedValue(undefined as never);
+      await renderApp();
+      await enter(workspaceMode);
+      fireEvent.paste(document.body);
+      expect(paste).toHaveBeenCalledTimes(times);
+    });
   });
 
   it('Alt+J does not auto-join raster-only selections', async () => {

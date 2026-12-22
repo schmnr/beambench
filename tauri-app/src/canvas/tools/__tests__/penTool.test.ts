@@ -195,6 +195,29 @@ describe('PenTool', () => {
     }
   });
 
+  it('Backspace while dragging a handle removes that point and keeps drawing', () => {
+    const ctx = makeToolContext();
+    tool.onMouseDown(makeMouseEvent({ snappedX: 0, screenX: 100 }), ctx);
+    tool.onMouseUp(makeMouseEvent({ screenX: 100 }), ctx);
+    tool.onMouseDown(makeMouseEvent({ snappedX: 50, screenX: 200 }), ctx);
+    tool.onMouseMove(makeMouseEvent({ snappedX: 60, screenX: 220 }), ctx);
+
+    tool.onKeyDown(new KeyboardEvent('keydown', { key: 'Backspace' }), ctx);
+    tool.onMouseMove(makeMouseEvent({ snappedX: 65, screenX: 230 }), ctx);
+    tool.onMouseUp(makeMouseEvent({ screenX: 230 }), ctx);
+
+    const overlay = tool.getOverlay();
+    expect(overlay).toMatchObject({ type: 'pen-preview', dragging: false });
+    if (overlay.type === 'pen-preview') expect(overlay.points).toHaveLength(1);
+  });
+
+  it('clears the selection when a path starts, so Backspace cannot delete other artwork', () => {
+    const selectObjects = vi.fn();
+    const ctx = makeToolContext({ selectedObjectIds: ['other'], selectObjects });
+    tool.onMouseDown(makeMouseEvent({ screenX: 100 }), ctx);
+    expect(selectObjects).toHaveBeenCalledWith([]);
+  });
+
   it('Backspace with one point cancels', () => {
     const ctx = makeToolContext();
 

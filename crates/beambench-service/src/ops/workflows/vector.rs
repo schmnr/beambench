@@ -1068,6 +1068,15 @@ fn offset_shapes_inner(
             return Ok(vec![]);
         }
 
+        // Deleting the originals must not take locked artwork with it.
+        if delete_original {
+            for id in &split.source_ids {
+                if let Some(source) = project.find_object(*id).filter(|obj| obj.locked) {
+                    return Err(format!("{} is locked", source.name));
+                }
+            }
+        }
+
         // Derive name/layer from the first contributing (non-group) source object.
         let (first_name, first_layer) = split
             .source_ids
@@ -5486,6 +5495,41 @@ mod tests {
             copy_along_path_batch_inner(&svc, &[source], guide, 6, true, false, 100.0).unwrap();
 
         assert_eq!(created.len(), 6);
+    }
+
+    #[test]
+    fn offset_delete_original_refuses_locked_sources() {
+        let (mut project, layer_id) = test_project();
+        let locked_id = add_vecpath(
+            &mut project,
+            layer_id,
+            "Locked child",
+            "M0 0 L10 0 L10 10 L0 10 Z",
+        );
+        project.find_object_mut(locked_id).unwrap().locked = true;
+        let group_id = add_group(&mut project, layer_id, vec![locked_id]);
+        let initial_count = project.objects.len();
+        let svc = svc_with_project(project);
+        let offset = |delete_original| {
+            offset_shapes_inner(
+                &svc,
+                &[group_id],
+                1.0,
+                OffsetDirection::Outward,
+                CornerStyle::Miter,
+                delete_original,
+            )
+        };
+
+        assert_eq!(offset(true).unwrap_err(), "Locked child is locked");
+        assert_eq!(
+            svc.project.lock().unwrap().as_ref().unwrap().objects.len(),
+            initial_count
+        );
+        assert!(!svc.undo_state().unwrap().can_undo);
+
+        // Keeping the original changes nothing that is locked.
+        assert_eq!(offset(false).unwrap().len(), 1);
     }
 
     #[test]
