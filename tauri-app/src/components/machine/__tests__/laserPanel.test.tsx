@@ -1879,3 +1879,29 @@ describe('xTool V2 controls in LaserPanel', () => {
     expect(screen.queryByTestId('frame-button')).toBeNull();
   });
 });
+
+describe('Aliencell Wi-Fi camera snapshot button', () => {
+  it('shows the camera snapshot button and safety notice when connected to Aliencell Wi-Fi and hides it on GRBL', () => {
+    setConnectedWithProject();
+    const captureAliencellCamera = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      runtimeControllerModel: 'grbl',
+      captureAliencellCamera,
+    });
+    const { rerender } = render(<LaserPanel />);
+    expect(screen.queryByTestId('aliencell-camera-button')).toBeNull();
+    expect(screen.queryByTestId('aliencell-wifi-panel-safety-notice')).toBeNull();
+
+    act(() => {
+      useMachineStore.setState({
+        runtimeControllerModel: 'aliencell_wifi',
+        captureAliencellCamera,
+      });
+    });
+    rerender(<LaserPanel />);
+    expect(screen.getByTestId('aliencell-wifi-panel-safety-notice')).toBeTruthy();
+    const button = screen.getByTestId('aliencell-camera-button');
+    fireEvent.click(button);
+    expect(captureAliencellCamera).toHaveBeenCalledTimes(1);
+  });
+});

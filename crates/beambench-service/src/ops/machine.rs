@@ -3258,6 +3258,40 @@ pub fn capture_xtool_v2_camera_by_name(
     capture_xtool_v2_camera(ctx, parsed)
 }
 
+/// Capture a bed snapshot from the connected Aliencell Wi-Fi controller (`TakePhoto` +
+/// dual-camera stitch or single-camera fallback) and store it in Beam Bench's active
+/// profile camera frame cache for overlay/alignment.
+pub fn capture_aliencell_camera(
+    ctx: &ServiceContext,
+) -> ServiceResult<beambench_common::CameraFrameHandle> {
+    let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    let job_lock = lock_job_unless_macro(ctx)?;
+    if job_lock.is_some() {
+        return Err(ServiceError::invalid_state(
+            "Cannot capture an Aliencell camera snapshot while a job is active.",
+        ));
+    }
+    let profile = active_profile(ctx)?;
+    let (photo, camera_id) = {
+        let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+        ensure_no_emergency_stop_since(ctx, estop_generation)?;
+        let Some(MachineSessionHandle::AliencellWifi(session)) = session_lock.as_mut() else {
+            return Err(ServiceError::invalid_state(
+                "Aliencell camera capture requires a connected Aliencell Wi-Fi session",
+            ));
+        };
+        let photo = session
+            .capture_camera(profile.bed_width_mm, profile.bed_height_mm)
+            .map_err(|error| {
+                ServiceError::machine(format!("Aliencell camera capture failed: {error}"))
+            })?;
+        let camera_id = session.camera_id();
+        (photo, camera_id)
+    };
+    drop(job_lock);
+    super::camera::store_aliencell_camera_jpeg(ctx, &camera_id, photo.jpeg_bytes)
+}
+
 fn open_grbl_network_for_connection(
     ctx: &ServiceContext,
     host: &str,
@@ -7062,7 +7096,7 @@ enum JobSessionInputs {
     XToolM1,
     XToolD1,
     XToolV2(beambench_xtool::XToolV2Model),
-    AliencellWifi,
+    AliencellWifi(String),
     Dsp,
     Galvo,
 }
@@ -7313,7 +7347,9 @@ fn launch_preflighted_job(
             MachineSessionHandle::XToolM1(_) => JobSessionInputs::XToolM1,
             MachineSessionHandle::XToolD1(_) => JobSessionInputs::XToolD1,
             MachineSessionHandle::XToolV2(session) => JobSessionInputs::XToolV2(session.model()),
-            MachineSessionHandle::AliencellWifi(_) => JobSessionInputs::AliencellWifi,
+            MachineSessionHandle::AliencellWifi(session) => {
+                JobSessionInputs::AliencellWifi(session.laser_model().to_string())
+            }
             MachineSessionHandle::Dsp(_) => JobSessionInputs::Dsp,
             MachineSessionHandle::Bsl(_) => {
                 JobSessionInputs::Bsl(Box::new(bsl_job.ok_or_else(|| {
@@ -7432,8 +7468,9 @@ fn launch_preflighted_job(
             .map_err(ServiceError::machine)?;
             BuiltJob::XToolV2(Box::new(compiled), is_engraving)
         }
-        JobSessionInputs::AliencellWifi => BuiltJob::AliencellWifi(
-            compile_aliencell_job(&output_plan, &gcode_config).map_err(ServiceError::machine)?,
+        JobSessionInputs::AliencellWifi(laser_model) => BuiltJob::AliencellWifi(
+            compile_aliencell_job(&output_plan, &gcode_config, &profile, &laser_model)
+                .map_err(ServiceError::machine)?,
         ),
         JobSessionInputs::Dsp => BuiltJob::Dsp,
         JobSessionInputs::Galvo => BuiltJob::Galvo,

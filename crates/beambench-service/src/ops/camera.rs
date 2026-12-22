@@ -1893,16 +1893,20 @@ pub fn save_camera_frame_bytes(
     Ok(frame)
 }
 
-/// Persist a JPEG snapshot downloaded directly from a connected xTool V2 camera
-/// into the active profile's camera frame handle so Beam Bench's camera overlay
-/// and alignment workflow can display and align it without an OS webcam device.
-pub fn store_xtool_v2_camera_jpeg(
+/// Persist a JPEG snapshot downloaded directly from a connected controller's built-in
+/// camera (xTool V2, Aliencell Wi-Fi) into the active profile's camera frame handle so
+/// Beam Bench's camera overlay and alignment workflow can display and align it without an
+/// OS webcam device.
+fn store_native_camera_jpeg(
     ctx: &ServiceContext,
     camera_id: &str,
+    default_display_name: Option<&str>,
+    source_label: &str,
     jpeg_bytes: Vec<u8>,
 ) -> ServiceResult<CameraFrameHandle> {
     let previous_profile = active_profile(ctx)?;
     let selection_changed = previous_profile.selected_camera_id.as_deref() != Some(camera_id);
+    let fallback_name = default_display_name.unwrap_or(camera_id);
     let profile = if selection_changed {
         let updated = update_active_profile(ctx, |profile| {
             if let Some(old_id) = profile.selected_camera_id.clone()
@@ -1917,11 +1921,11 @@ pub fn store_xtool_v2_camera_jpeg(
             if let Some(restored) = profile.camera_configs.get(camera_id).cloned() {
                 profile.selected_camera_name = restored
                     .display_name
-                    .or_else(|| Some(camera_id.to_string()));
+                    .or_else(|| Some(fallback_name.to_string()));
                 profile.camera_calibration = restored.calibration;
                 profile.camera_alignment = restored.alignment;
             } else {
-                profile.selected_camera_name = Some(camera_id.to_string());
+                profile.selected_camera_name = Some(fallback_name.to_string());
                 profile.camera_calibration = None;
                 profile.camera_alignment = None;
             }
@@ -1937,7 +1941,7 @@ pub fn store_xtool_v2_camera_jpeg(
         image::ImageFormat::Jpeg,
     )
     .into_dimensions()
-    .map_err(|e| ServiceError::machine(format!("Invalid xTool V2 camera JPEG: {e}")))?;
+    .map_err(|e| ServiceError::machine(format!("Invalid {source_label} camera JPEG: {e}")))?;
     let input = SaveCameraFrameBytesInput {
         camera_id: camera_id.to_string(),
         image_data: jpeg_bytes,
@@ -1953,8 +1957,9 @@ pub fn store_xtool_v2_camera_jpeg(
         .map_err(|e| ServiceError::machine(format!("Failed to create frame directory: {e}")))?;
     let handle_id = Uuid::new_v4().to_string();
     let file_path = dir.join(format!("{handle_id}.{extension}"));
-    std::fs::write(&file_path, input.image_data)
-        .map_err(|e| ServiceError::machine(format!("Failed to save xTool V2 camera frame: {e}")))?;
+    std::fs::write(&file_path, input.image_data).map_err(|e| {
+        ServiceError::machine(format!("Failed to save {source_label} camera frame: {e}"))
+    })?;
 
     let frame = CameraFrameHandle {
         handle_id,
@@ -1975,6 +1980,33 @@ pub fn store_xtool_v2_camera_jpeg(
         }),
     );
     Ok(frame)
+}
+
+/// Persist a JPEG snapshot downloaded directly from a connected xTool V2 camera
+/// into the active profile's camera frame handle so Beam Bench's camera overlay
+/// and alignment workflow can display and align it without an OS webcam device.
+pub fn store_xtool_v2_camera_jpeg(
+    ctx: &ServiceContext,
+    camera_id: &str,
+    jpeg_bytes: Vec<u8>,
+) -> ServiceResult<CameraFrameHandle> {
+    store_native_camera_jpeg(ctx, camera_id, None, "xTool V2", jpeg_bytes)
+}
+
+/// Persist a JPEG snapshot captured from a connected Aliencell Wi-Fi controller
+/// into the active profile's camera frame cache for Beam Bench's camera overlay.
+pub fn store_aliencell_camera_jpeg(
+    ctx: &ServiceContext,
+    camera_id: &str,
+    jpeg_bytes: Vec<u8>,
+) -> ServiceResult<CameraFrameHandle> {
+    store_native_camera_jpeg(
+        ctx,
+        camera_id,
+        Some("Aliencell Camera"),
+        "Aliencell",
+        jpeg_bytes,
+    )
 }
 
 pub fn get_overlay_state(ctx: &ServiceContext) -> ServiceResult<CameraOverlayState> {
@@ -4213,5 +4245,33 @@ mod tests {
                 .camera_configs
                 .contains_key(&dev_a.camera_id)
         );
+
+        // Storing an Aliencell Wi-Fi bed camera snapshot stores under aliencell:bed and exposes it in overlay state.
+        let mut aliencell_jpg = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            64,
+            48,
+            image::Rgb([40, 140, 90]),
+        ))
+        .write_to(
+            &mut std::io::Cursor::new(&mut aliencell_jpg),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+        let aliencell_frame =
+            store_aliencell_camera_jpeg(&ctx, "aliencell:bed", aliencell_jpg).unwrap();
+        let overlay = get_overlay_state(&ctx).unwrap();
+        assert_eq!(overlay.selected_camera_id.as_deref(), Some("aliencell:bed"));
+        assert_eq!(
+            overlay.frame.as_ref().map(|f| f.handle_id.as_str()),
+            Some(aliencell_frame.handle_id.as_str())
+        );
+        let profile_on_aliencell = active_profile(&ctx).unwrap();
+        assert_eq!(
+            profile_on_aliencell.selected_camera_name.as_deref(),
+            Some("Aliencell Camera")
+        );
+        assert!(profile_on_aliencell.camera_alignment.is_none());
+        let _ = std::fs::remove_file(&aliencell_frame.file_path);
     }
 }

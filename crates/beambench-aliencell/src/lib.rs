@@ -1,8 +1,9 @@
 //! Clean-room Aliencell X1 / X1 Lite / E1 Wi-Fi controller protocol and session adapter.
 //!
-//! Provenance: Protocol framing, binary field codec, state-machine lifecycle, and
-//! HTTP multipart upload format adapted from MIT-licensed PiLight
-//! (`src-tauri/src/aliencell.rs` and `src-tauri/src/session/aliencell.rs`, commit `1aed62f`).
+//! Provenance: Protocol framing, binary field codec, state-machine lifecycle, HTTP
+//! multipart upload format, `.al` job packager, and dual-camera bed stitcher adapted from
+//! MIT-licensed PiLight (`crates/core/src/aliencell.rs`, `src-tauri/src/aliencell.rs`, and
+//! `src-tauri/src/session/aliencell.rs`, commit `1aed62f`).
 //!
 //! Safety note: Aliencell's Wi-Fi protocol (ZMTP 3.1 NULL on ports 6688/6699 + HTTP on
 //! port 3661) does not provide software Stop, Pause, Resume, or Jog commands once a job
@@ -10,8 +11,10 @@
 //! armed job waiting for the physical start button (state 4) and MUST return
 //! [`AliencellError::PhysicalStopRequired`] while a job is running or paused on the machine.
 
+pub mod camera;
 pub mod client;
 pub mod error;
+pub mod job_file;
 pub mod mock;
 pub mod protocol;
 pub mod runtime;
@@ -20,12 +23,20 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+pub use camera::{
+    DEFAULT_BED_PHOTO_PPM, DUAL_CAMERA_MIN_BED_WIDTH_MM, PHOTO_JOIN_X, PHOTO_LEFT, PHOTO_RIGHT,
+    bed_to_photo, photo_over_bed, photos_to_bed,
+};
 pub use client::{AliencellClient, AliencellFeed, AliencellFeedEvent};
 pub use error::{AliencellError, AliencellResult};
+pub use job_file::{
+    AlBounds, AlInstruction, AlJobMeta, AlMove, FRAME_FEED_MM_PER_MIN, al_info, build_al,
+    instructions_from_absolute_gcode, job_bounds, work_gcode,
+};
 pub use protocol::{EVENT_REFUSED, Fields, Val, ZmtpSocket, border_gcode, decode, encode, md5_hex};
 pub use runtime::{
-    AliencellJobPhase, AliencellSession, AliencellSessionEvent, AliencellSessionSnapshot,
-    AliencellStopOutcome,
+    AliencellBedPhoto, AliencellJobPhase, AliencellSession, AliencellSessionEvent,
+    AliencellSessionSnapshot, AliencellStopOutcome, PHOTO_CAPTURE_TIMEOUT,
 };
 
 /// Default ZMTP 3.1 REQ/ROUTER command port on Aliencell Wi-Fi controllers.

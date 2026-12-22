@@ -3,6 +3,7 @@
 //! Provenance: Mock wire protocol behavior adapted from MIT-licensed PiLight
 //! (`src-tauri/src/aliencell.rs` `fake` module, commit `1aed62f`).
 
+use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,6 +37,11 @@ pub struct VirtualAliencellState {
     pub send_ping_before_reply: bool,
     pub ping_pongs_verified: usize,
     pub photo_jpeg: Vec<u8>,
+    /// Optional per-filename JPEG responses for `GET /photo/<name>`. When non-empty,
+    /// filenames absent from this map return HTTP 404.
+    pub named_photos: HashMap<String, Vec<u8>>,
+    /// If `Some(delay)`, `TakePhoto` transitions `10 -> 2` automatically after `delay`.
+    pub photo_complete_after: Option<Duration>,
     /// When `true`, the PUB feed stops publishing `Status` updates on state changes
     /// so tests can exercise stale cached client state vs live `GetAllInfo`.
     pub suppress_feed_status: bool,
@@ -61,6 +67,8 @@ impl Default for VirtualAliencellState {
             send_ping_before_reply: false,
             ping_pongs_verified: 0,
             photo_jpeg: vec![0xff, 0xd8, 0xff, 0xd9],
+            named_photos: HashMap::new(),
+            photo_complete_after: Some(Duration::from_millis(60)),
             suppress_feed_status: false,
             cancel_ready_task_next_state: None,
         }
@@ -235,7 +243,20 @@ fn handle_cmd_client(
                             guard.raw_state = 2;
                         }
                     }
-                    "TakePhoto" => guard.raw_state = 10,
+                    "TakePhoto" => {
+                        guard.raw_state = 10;
+                        if let Some(delay) = guard.photo_complete_after {
+                            let state = Arc::clone(state);
+                            std::thread::spawn(move || {
+                                std::thread::sleep(delay);
+                                if let Ok(mut g) = state.lock()
+                                    && g.raw_state == 10
+                                {
+                                    g.raw_state = 2;
+                                }
+                            });
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -397,10 +418,25 @@ fn handle_http_client(
     }
 
     if method == "GET" && endpoint.starts_with("/photo/") {
-        let jpg = state
-            .lock()
-            .map(|g| g.photo_jpeg.clone())
-            .unwrap_or_else(|_| vec![0xff, 0xd8, 0xff, 0xd9]);
+        let name = endpoint.trim_start_matches("/photo/");
+        let maybe_jpg = state.lock().ok().and_then(|g| {
+            if g.named_photos.is_empty() {
+                Some(g.photo_jpeg.clone())
+            } else {
+                g.named_photos.get(name).cloned()
+            }
+        });
+        let Some(jpg) = maybe_jpg else {
+            let body = "not found";
+            let resp = format!(
+                "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            stream
+                .write_all(resp.as_bytes())
+                .map_err(|e| e.to_string())?;
+            return Ok(());
+        };
         let resp_head = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
             jpg.len()
@@ -822,5 +858,80 @@ mod tests {
         assert_eq!(outcome, AliencellStopOutcome::CancelledArmedTask);
         assert_eq!(session.machine_state(), AliencellMachineState::Idle);
         assert_eq!(session.job_phase(), AliencellJobPhase::None);
+    }
+
+    #[test]
+    fn capture_bed_photo_stitches_dual_cameras_and_falls_back_to_combined() {
+        let mut left_jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut left_jpg)
+            .encode_image(&image::RgbImage::from_pixel(
+                3200,
+                2200,
+                image::Rgb([210, 40, 40]),
+            ))
+            .unwrap();
+        let mut right_jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut right_jpg)
+            .encode_image(&image::RgbImage::from_pixel(
+                3200,
+                2200,
+                image::Rgb([40, 40, 210]),
+            ))
+            .unwrap();
+        let mut combined_jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut combined_jpg)
+            .encode_image(&image::RgbImage::from_pixel(
+                64,
+                48,
+                image::Rgb([40, 200, 40]),
+            ))
+            .unwrap();
+
+        // Dual-camera wide bed (610 x 465 mm) stitches left_out.jpg + right_out.jpg.
+        let mock = VirtualAliencell::start().expect("start mock server");
+        {
+            let state = mock.state();
+            let mut guard = state.lock().unwrap();
+            guard.named_photos.insert("left_out.jpg".into(), left_jpg);
+            guard.named_photos.insert("right_out.jpg".into(), right_jpg);
+            guard
+                .named_photos
+                .insert("combined.jpg".into(), combined_jpg.clone());
+        }
+        let mut session = AliencellSession::connect_with_config(mock.host(), mock.config())
+            .expect("connect session");
+        let photo = session
+            .capture_bed_photo(610.0, 465.0, 0.25, Duration::from_secs(5))
+            .expect("dual camera capture");
+        assert!(photo.stitched_dual_camera);
+        assert!(mock.asked_commands().contains(&"TakePhoto".to_string()));
+        let img = image::load_from_memory(&photo.jpeg_bytes)
+            .expect("valid jpeg")
+            .to_rgb8();
+        assert_eq!((img.width(), img.height()), (153, 116));
+
+        // Single-camera narrow bed (E1: 305 x 305 mm) uses combined.jpg via photo_over_bed.
+        let e1_photo = session
+            .capture_bed_photo(305.0, 305.0, 0.5, Duration::from_secs(5))
+            .expect("single camera capture");
+        assert!(!e1_photo.stitched_dual_camera);
+        let e1_img = image::load_from_memory(&e1_photo.jpeg_bytes)
+            .expect("valid jpeg")
+            .to_rgb8();
+        assert_eq!((e1_img.width(), e1_img.height()), (153, 153));
+
+        // Wide bed without left_out/right_out falls back cleanly to combined.jpg.
+        {
+            let state = mock.state();
+            let mut guard = state.lock().unwrap();
+            guard.named_photos.clear();
+            guard
+                .named_photos
+                .insert("combined.jpg".into(), combined_jpg);
+        }
+        let fallback = session
+            .capture_bed_photo(610.0, 465.0, 0.25, Duration::from_secs(5))
+            .expect("fallback combined capture");
+        assert!(!fallback.stitched_dual_camera);
     }
 }

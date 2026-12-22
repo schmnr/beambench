@@ -699,6 +699,7 @@ fn main() {
             commands::machine::pair_xtool_v2,
             commands::machine::xtool_v2_measure,
             commands::machine::capture_xtool_v2_camera,
+            commands::machine::capture_aliencell_camera,
             commands::machine::continue_controller_connection,
             commands::machine::disconnect_machine,
             commands::machine::get_machine_status,

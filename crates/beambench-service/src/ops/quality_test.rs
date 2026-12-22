@@ -2430,7 +2430,8 @@ fn stream_job(
                 let gcode_config =
                     super::output::build_gcode_config(&project.optimization, profile);
                 let compiled =
-                    compile_aliencell_job(&plan, &gcode_config).map_err(ServiceError::machine)?;
+                    compile_aliencell_job(&plan, &gcode_config, profile, session.laser_model())
+                        .map_err(ServiceError::machine)?;
                 launch.check(ctx)?;
                 ActiveJobHandle::AliencellWifi(
                     AliencellRuntimeJob::start_job(

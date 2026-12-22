@@ -6,11 +6,12 @@
 //! return `[aliencell_wifi_unsupported]`.
 
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use beambench_aliencell::{
-    AliencellError, AliencellJobPhase, AliencellMachineState, AliencellNetConfig, AliencellSession,
-    AliencellStopOutcome,
+    AlJobMeta, AliencellBedPhoto, AliencellError, AliencellJobPhase, AliencellMachineState,
+    AliencellNetConfig, AliencellSession, AliencellStopOutcome, DEFAULT_BED_PHOTO_PPM,
+    PHOTO_CAPTURE_TIMEOUT, build_al, instructions_from_absolute_gcode,
 };
 use beambench_common::controller_choice::{
     ControllerDriverId, ExplicitControllerSelection, PositiveControllerIdentity,
@@ -20,7 +21,7 @@ use beambench_common::machine::{
     DeviceCapabilities, JobProgress, JobState, MachinePosition, MachineRunState, MachineStatus,
     SessionState,
 };
-use beambench_core::MachineProfile;
+use beambench_core::{FinishPosition, MachineProfile};
 use beambench_grbl::{GcodeConfig, generate_gcode};
 use beambench_planner::ExecutionPlan;
 
@@ -41,10 +42,10 @@ fn format_aliencell_error(err: AliencellError) -> String {
     }
 }
 
-/// Compiled G-code payload ready for HTTP upload to `/Gcode/upload` + `ExecFile`.
+/// Compiled `.al` ZIP job payload ready for HTTP upload to `/ALFile/upload` + `ExecFile`.
 #[derive(Debug, Clone)]
 pub struct AliencellCompiledJob {
-    pub gcode_bytes: Vec<u8>,
+    pub al_bytes: Vec<u8>,
     pub line_count: usize,
     pub estimated_secs: f64,
 }
@@ -59,21 +60,40 @@ pub struct AliencellCompiledFrame {
     pub feed_mm_per_min: f64,
 }
 
-/// Compiles a Beam Bench [`ExecutionPlan`] into G-code bytes for Aliencell Wi-Fi upload.
+/// Compiles a Beam Bench [`ExecutionPlan`] into an Aliencell `.al` ZIP archive for Wi-Fi upload.
+///
+/// The laser reads the start corner, bed dimensions, preview PNGs, and relative `work.gcode`
+/// from the `.al` archive when `ExecFile` runs with `start_x = -1, start_y = -1`.
 pub fn compile_aliencell_job(
     plan: &ExecutionPlan,
     gcode_config: &GcodeConfig,
+    profile: &MachineProfile,
+    laser_model: &str,
 ) -> Result<AliencellCompiledJob, String> {
-    let lines = generate_gcode(plan, gcode_config)
+    // `.al` `work.gcode` appends its own park-and-home footer (`G0Z0 / G0X0Y0 / G28 / M2`),
+    // so suppress GRBL's trailing return-to-origin move before computing job bounds.
+    let mut al_gcode_config = gcode_config.clone();
+    al_gcode_config.finish_position = FinishPosition::DontMove;
+    let lines = generate_gcode(plan, &al_gcode_config)
         .map_err(|err| format!("Aliencell G-code generation failed: {err}"))?;
     if lines.is_empty() {
         return Err("Aliencell job produced no G-code commands".to_string());
     }
     let line_count = lines.len();
-    let mut gcode = lines.join("\n");
-    gcode.push('\n');
+    let instructions = instructions_from_absolute_gcode(&lines, al_gcode_config.s_value_max)?;
+    let now = chrono::Local::now();
+    let meta = AlJobMeta {
+        laser_model: laser_model.to_string(),
+        laser_watts: AlJobMeta::watts_from_laser_model(laser_model),
+        bed_width_mm: profile.bed_width_mm,
+        bed_height_mm: profile.bed_height_mm,
+        date: now.format("%Y-%m-%d").to_string(),
+        time: now.format("%H:%M:%S").to_string(),
+        software_version: env!("CARGO_PKG_VERSION").to_string(),
+    };
+    let al_bytes = build_al(&instructions, &meta)?;
     Ok(AliencellCompiledJob {
-        gcode_bytes: gcode.into_bytes(),
+        al_bytes,
         line_count,
         estimated_secs: plan.estimated_duration_secs.max(0.0),
     })
@@ -286,6 +306,53 @@ impl AliencellRuntimeSession {
         Ok(path)
     }
 
+    pub fn upload_al_job(&mut self, filename: &str, al_bytes: &[u8]) -> Result<String, String> {
+        let path = self
+            .session
+            .start_al_job(filename, al_bytes)
+            .map_err(format_aliencell_error)?;
+        self.refresh_machine_status();
+        Ok(path)
+    }
+
+    pub fn laser_model(&self) -> &str {
+        &self.session.info().laser_model
+    }
+
+    /// Stable camera identifier for storing bed overlay/alignment under the active profile.
+    pub fn camera_id(&self) -> String {
+        "aliencell:bed".to_string()
+    }
+
+    /// Triggers `TakePhoto`, waits for completion, and downloads the stitched/scaled bed JPEG.
+    pub fn capture_camera(
+        &mut self,
+        bed_width_mm: f64,
+        bed_height_mm: f64,
+    ) -> Result<AliencellBedPhoto, String> {
+        self.capture_camera_with_options(
+            bed_width_mm,
+            bed_height_mm,
+            DEFAULT_BED_PHOTO_PPM,
+            PHOTO_CAPTURE_TIMEOUT,
+        )
+    }
+
+    pub fn capture_camera_with_options(
+        &mut self,
+        bed_width_mm: f64,
+        bed_height_mm: f64,
+        ppm: f64,
+        timeout: Duration,
+    ) -> Result<AliencellBedPhoto, String> {
+        let result = self
+            .session
+            .capture_bed_photo(bed_width_mm, bed_height_mm, ppm, timeout)
+            .map_err(format_aliencell_error);
+        self.refresh_machine_status();
+        result
+    }
+
     pub fn stop(&mut self) -> Result<AliencellStopOutcome, String> {
         let result = self.session.stop().map_err(format_aliencell_error);
         self.refresh_machine_status();
@@ -354,7 +421,7 @@ impl AliencellRuntimeJob {
         session: &mut AliencellRuntimeSession,
         planned_duration_secs: Option<f64>,
     ) -> Result<Self, String> {
-        session.upload_gcode_job("beambench.gcode", &compiled.gcode_bytes)?;
+        session.upload_al_job("BeamBench.al", &compiled.al_bytes)?;
         Ok(Self {
             is_frame: false,
             total_lines: compiled.line_count.max(1),
@@ -576,15 +643,18 @@ mod tests {
         mock.set_raw_state(2);
         wait_for_tick(&mut frame_job, &mut session, JobState::Completed);
 
-        // Upload & arm a job, then cancel cleanly while armed (state 4).
-        let compiled = AliencellCompiledJob {
-            gcode_bytes: b"G90\nG1 X20 Y20 S200 F3000\nM2\n".to_vec(),
-            line_count: 3,
-            estimated_secs: 5.0,
-        };
+        // Upload & arm an `.al` job, then cancel cleanly while armed (state 4).
+        let compiled = compile_test_al_job(session.laser_model());
+        assert_eq!(&compiled.al_bytes[..4], b"PK\x03\x04");
         let mut armed_job =
             AliencellRuntimeJob::start_job(&compiled, &mut session, Some(5.0)).expect("arm job");
         assert_eq!(armed_job.progress().state, JobState::ReadyToRun);
+        assert!(
+            mock.uploaded_files()
+                .iter()
+                .any(|f| f.endpoint == "/ALFile/upload"),
+            "Aliencell Wi-Fi jobs must upload `.al` archives to /ALFile/upload"
+        );
         let cancelled = armed_job
             .cancel(&mut session)
             .expect("cancel armed job before firing");
@@ -627,11 +697,7 @@ mod tests {
         let mut session = AliencellRuntimeSession::connect_with_config(mock.host(), mock.config())
             .expect("connect AliencellRuntimeSession");
 
-        let compiled = AliencellCompiledJob {
-            gcode_bytes: b"G90\nG1 X20 Y20 S200 F3000\nM2\n".to_vec(),
-            line_count: 3,
-            estimated_secs: 5.0,
-        };
+        let compiled = compile_test_al_job(session.laser_model());
         let mut armed_job =
             AliencellRuntimeJob::start_job(&compiled, &mut session, Some(5.0)).expect("arm job");
         assert_eq!(armed_job.progress().state, JobState::ReadyToRun);
@@ -650,5 +716,79 @@ mod tests {
         assert!(cancel_err.contains(ALIENCELL_PHYSICAL_STOP_REQUIRED_TAG));
         assert_eq!(armed_job.progress().state, JobState::Running);
         assert_eq!(session.machine_status().run_state, MachineRunState::Run);
+    }
+
+    fn compile_test_al_job(laser_model: &str) -> AliencellCompiledJob {
+        use beambench_common::geometry::{Bounds, Point2D};
+        use beambench_planner::PlanSegment;
+
+        let mut profile = MachineProfile::default();
+        profile.bed_width_mm = 610.0;
+        profile.bed_height_mm = 465.0;
+        let polyline = vec![
+            Point2D::new(20.0, 20.0),
+            Point2D::new(60.0, 20.0),
+            Point2D::new(60.0, 50.0),
+            Point2D::new(20.0, 50.0),
+        ];
+        let plan = ExecutionPlan {
+            id: uuid::Uuid::new_v4(),
+            project_id: uuid::Uuid::new_v4(),
+            revision_hash: "test".to_string(),
+            created_at: chrono::Utc::now(),
+            bounds: Bounds {
+                min: Point2D::new(20.0, 20.0),
+                max: Point2D::new(60.0, 50.0),
+            },
+            total_distance_mm: 140.0,
+            estimated_duration_secs: 5.0,
+            segments: vec![PlanSegment::Vector {
+                polyline,
+                closed: true,
+                power_percent: 30.0,
+                speed_mm_min: 3000.0,
+                layer_id: "layer-1".to_string(),
+                cut_entry_id: "entry-1".to_string(),
+                perforation_enabled: false,
+                perforation_on_ms: 0.0,
+                perforation_off_ms: 0.0,
+                source_object_id: None,
+                source_subpath_index: None,
+                wait: Default::default(),
+            }],
+            layer_order: vec!["layer-1".to_string()],
+            warnings: Vec::new(),
+            failed_entries: Vec::new(),
+        };
+        compile_aliencell_job(&plan, &GcodeConfig::default(), &profile, laser_model)
+            .expect("compile .al job")
+    }
+
+    #[test]
+    fn loopback_capture_camera_returns_valid_jpeg() {
+        let mut combined_jpg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut combined_jpg)
+            .encode_image(&image::RgbImage::from_pixel(
+                64,
+                48,
+                image::Rgb([80, 160, 200]),
+            ))
+            .unwrap();
+        let mock = VirtualAliencell::start().expect("start VirtualAliencell");
+        mock.state()
+            .lock()
+            .unwrap()
+            .named_photos
+            .insert("combined.jpg".into(), combined_jpg);
+
+        let mut session = AliencellRuntimeSession::connect_with_config(mock.host(), mock.config())
+            .expect("connect AliencellRuntimeSession");
+        let photo = session
+            .capture_camera_with_options(305.0, 305.0, 0.5, Duration::from_secs(5))
+            .expect("capture Aliencell camera");
+        assert!(!photo.stitched_dual_camera);
+        assert_eq!(session.camera_id(), "aliencell:bed");
+        let img = image::load_from_memory(&photo.jpeg_bytes).expect("decode captured jpeg");
+        assert_eq!((img.width(), img.height()), (153, 153));
     }
 }

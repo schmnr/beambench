@@ -101,9 +101,11 @@ job compilers in `crates/beambench-xtool/src/v2/` and
 and loopback proxy reference in `crates/beambench-common/src/capture_redact.rs`
 and `crates/beambench-service/src/ops/protocol_capture.rs` (adapted from
 `crates/laserlink/src/redact.rs` and `recorder.rs`), the Aliencell Wi-Fi
-ZMTP 3.1 + HTTP client in `crates/beambench-aliencell/` (adapted from
-`src-tauri/src/aliencell.rs` and `session/aliencell.rs`), and the experimental
-offline TopWisdom `.out` and Trocen `.ud5` encoders in
+ZMTP 3.1 + HTTP client, `.al` ZIP job packager, and dual-camera bed stitcher in
+`crates/beambench-aliencell/` (adapted from `crates/core/src/aliencell.rs`,
+`src-tauri/src/aliencell.rs`, and `session/aliencell.rs`) along with Aliencell
+USB preset parameters referenced from `devices/com.aliencell.*/device.json`, and
+the experimental offline TopWisdom `.out` and Trocen `.ud5` encoders in
 `crates/beambench-service/src/ops/offline_exporters.rs` (adapted from
 `crates/core/src/topwisdom_job.rs`, `trocen_job.rs`, and `ruida_job.rs`). The MIT permission and warranty
 text reproduced above applies to these adapted modules. Beam Bench does not

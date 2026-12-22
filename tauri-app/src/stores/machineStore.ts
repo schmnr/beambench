@@ -342,6 +342,7 @@ interface MachineStoreState {
   pairXToolV2: (host: string, port: number) => Promise<void>;
   xtoolV2Measure: (xMm?: number, yMm?: number) => Promise<XToolV2MeasureResult | null>;
   captureXToolV2Camera: (cameraKind?: string) => Promise<void>;
+  captureAliencellCamera: () => Promise<void>;
   /**
    * Connect a GRBL controller at exactly this port and speed with no
    * detection. The power scale is the active profile's maximum S value,
@@ -731,6 +732,20 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       await machineService.captureXToolV2Camera(cameraKind);
+      set({ loading: false });
+      void useCameraStore.getState().refreshOverlayState();
+      notifySuccess(i18n.t('panels.machine.laser.xtool_v2_camera'));
+    } catch (e) {
+      const msg = String(e);
+      set({ error: msg, loading: false });
+      notifyError(msg);
+    }
+  },
+
+  captureAliencellCamera: async () => {
+    set({ loading: true, error: null });
+    try {
+      await machineService.captureAliencellCamera();
       set({ loading: false });
       void useCameraStore.getState().refreshOverlayState();
       notifySuccess(i18n.t('panels.machine.laser.xtool_v2_camera'));

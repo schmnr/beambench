@@ -153,6 +153,10 @@ export const machineService = {
     return invoke<CameraFrameHandle>('capture_xtool_v2_camera', { cameraKind });
   },
 
+  async captureAliencellCamera(): Promise<CameraFrameHandle> {
+    return invoke<CameraFrameHandle>('capture_aliencell_camera');
+  },
+
   async listLihuiyuUsbDevices(): Promise<LihuiyuUsbDeviceInfo[]> {
     return invoke<LihuiyuUsbDeviceInfo[]>('list_lihuiyu_usb_devices');
   },

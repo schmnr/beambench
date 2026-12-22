@@ -273,6 +273,18 @@ pub async fn capture_xtool_v2_camera(
 }
 
 #[tauri::command]
+pub async fn capture_aliencell_camera(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<beambench_common::CameraFrameHandle, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        machine::capture_aliencell_camera(&svc).map_err(String::from)
+    })
+    .await
+    .map_err(|error| format!("Aliencell camera capture task failed: {error}"))?
+}
+
+#[tauri::command]
 pub async fn list_lihuiyu_usb_devices() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let devices = machine::list_lihuiyu_usb_devices().map_err(String::from)?;

@@ -72,6 +72,11 @@
 - Resize windows and floating panels from any edge or corner. Every window now
   has an X at the top right, and opens at the size and place you left it.
 - On a Mac, you can now check for updates from the Beam Bench menu.
+- Aliencell Wi-Fi (Experimental): package and upload jobs as `.al` archives to
+  `/ALFile/upload`, wire bed camera snapshots (`TakePhoto` with dual-camera
+  stitching for wide beds and single-camera fallback) into the camera overlay,
+  and add Aliencell X1 / X1 Lite / E1 USB serial GRBL presets. Aliencell Wi-Fi
+  remains Experimental with its physical-stop safety gating intact.
 - Removed the Reduce motion switch from Settings. It only stopped the moving
   selection outline, which is gone.
 - Choosing the Node tool no longer turns a shape, text or rotated path into a

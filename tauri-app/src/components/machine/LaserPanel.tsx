@@ -232,6 +232,7 @@ function LocalLaserPanel() {
   const aliencellWifiSession = useMachineStore((s) => s.runtimeControllerModel === 'aliencell_wifi');
   const xtoolV2Measure = useMachineStore((s) => s.xtoolV2Measure);
   const captureXToolV2Camera = useMachineStore((s) => s.captureXToolV2Camera);
+  const captureAliencellCamera = useMachineStore((s) => s.captureAliencellCamera);
   // Galvo and Ruida framing runs with the laser off (pointer / zero-power frame).
   const driverLaserOffFrameOnly = useMachineStore((s) =>
     s.runtimeControllerModel === 'ruida' ||
@@ -857,12 +858,24 @@ function LocalLaserPanel() {
         </GalvoCard>
 
         {aliencellWifiSession && isConnected && (
-          <MachineStateBanner
-            tone="paused"
-            testId="aliencell-wifi-panel-safety-notice"
-            icon={<TriangleAlert size={16} />}
-            title={t('dialog.device_settings.aliencell_wifi_safety_notice')}
-          />
+          <>
+            <MachineStateBanner
+              tone="paused"
+              testId="aliencell-wifi-panel-safety-notice"
+              icon={<TriangleAlert size={16} />}
+              title={t('dialog.device_settings.aliencell_wifi_safety_notice')}
+            />
+            <div className="flex flex-wrap gap-1.5" data-testid="aliencell-wifi-controls">
+              <Button
+                data-testid="aliencell-camera-button"
+                fill
+                disabled={isJobActive || startInFlight || loading}
+                onClick={() => void captureAliencellCamera()}
+              >
+                {t('panels.machine.laser.xtool_v2_camera')}
+              </Button>
+            </div>
+          </>
         )}
 
         {/* xTool V2 distance measurement and built-in camera snapshot actions. */}

@@ -18,6 +18,17 @@ const EXEC_RETRY_WINDOW: Duration = Duration::from_secs(15);
 const EXEC_RETRY_STEP: Duration = Duration::from_millis(500);
 const CANCEL_CONFIRM_TIMEOUT: Duration = Duration::from_millis(500);
 const CANCEL_CONFIRM_POLL_INTERVAL: Duration = Duration::from_millis(25);
+/// Maximum time to wait for the laser to finish capturing a bed photo (state 10 -> 2).
+pub const PHOTO_CAPTURE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Result of capturing and scaling/stitching a bed photo from an Aliencell Wi-Fi controller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AliencellBedPhoto {
+    pub jpeg_bytes: Vec<u8>,
+    /// `true` when `left_out.jpg` and `right_out.jpg` were stitched with [`crate::photos_to_bed`];
+    /// `false` when a single picture (`combined.jpg` / `out.jpg`) was scaled to the work area.
+    pub stitched_dual_camera: bool,
+}
 
 /// High-level lifecycle of an active or armed Aliencell Wi-Fi job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -550,6 +561,91 @@ impl AliencellSession {
     /// Downloads a captured bed photo by filename (e.g. `combined.jpg`, `left_out.jpg`).
     pub fn download_photo(&self, name: &str) -> AliencellResult<Vec<u8>> {
         self.client.photo(name)
+    }
+
+    /// Triggers `TakePhoto`, waits for the controller to finish capturing (`state 10 -> 2`),
+    /// downloads the bed photo(s), and produces a bed-aligned JPEG at `ppm` pixels per mm.
+    ///
+    /// On dual-camera beds (`bed_width_mm >= DUAL_CAMERA_MIN_BED_WIDTH_MM`), prefers downloading
+    /// `left_out.jpg` and `right_out.jpg` and stitching them with [`crate::photos_to_bed`],
+    /// falling back to `combined.jpg` / `out.jpg` via [`crate::photo_over_bed`] if either half
+    /// is unavailable or unreadable.
+    pub fn capture_bed_photo(
+        &mut self,
+        bed_width_mm: f64,
+        bed_height_mm: f64,
+        ppm: f64,
+        timeout: Duration,
+    ) -> AliencellResult<AliencellBedPhoto> {
+        self.take_photo()?;
+
+        let started = Instant::now();
+        let deadline = started + timeout;
+        let mut seen_taking_photo = self.raw_state == 10;
+        let mut last_info_probe = started;
+
+        loop {
+            if Instant::now() >= deadline {
+                return Err(AliencellError::Timeout);
+            }
+            let events = self.poll()?;
+            let mut status_reported_idle = false;
+            for event in events {
+                if let AliencellSessionEvent::StateChanged { raw, .. } = event {
+                    if raw == 10 {
+                        seen_taking_photo = true;
+                    } else if raw == 2 {
+                        status_reported_idle = true;
+                    }
+                }
+            }
+            if self.raw_state == 10 {
+                seen_taking_photo = true;
+            }
+            if status_reported_idle
+                && (seen_taking_photo || started.elapsed() > Duration::from_secs(3))
+            {
+                break;
+            }
+            if !seen_taking_photo
+                && started.elapsed() > Duration::from_secs(3)
+                && last_info_probe.elapsed() >= Duration::from_millis(500)
+            {
+                last_info_probe = Instant::now();
+                let info = self.refresh_info()?;
+                if info.raw_state == 2 {
+                    break;
+                }
+                if info.raw_state == 10 {
+                    seen_taking_photo = true;
+                }
+            }
+        }
+
+        if bed_width_mm >= crate::DUAL_CAMERA_MIN_BED_WIDTH_MM
+            && let (Ok(left), Ok(right)) = (
+                self.client.photo("left_out.jpg"),
+                self.client.photo("right_out.jpg"),
+            )
+            && let Ok(jpeg_bytes) =
+                crate::photos_to_bed(&left, &right, bed_width_mm, bed_height_mm, ppm)
+        {
+            return Ok(AliencellBedPhoto {
+                jpeg_bytes,
+                stitched_dual_camera: true,
+            });
+        }
+
+        let one = self
+            .client
+            .photo("combined.jpg")
+            .or_else(|_| self.client.photo("out.jpg"))?;
+        let jpeg_bytes = crate::photo_over_bed(&one, bed_width_mm, bed_height_mm, ppm)
+            .map_err(AliencellError::Protocol)?;
+        Ok(AliencellBedPhoto {
+            jpeg_bytes,
+            stitched_dual_camera: false,
+        })
     }
 
     pub fn disconnect(&mut self) {
