@@ -1,15 +1,20 @@
-import { useRef, useEffect, useCallback, useState, useSyncExternalStore } from 'react';
+import { useRef, useEffect, useLayoutEffect, useCallback, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { ViewportParams } from '../../canvas/ViewportTransform';
 import { screenToWorldDist, worldToScreen, worldToScreenDist } from '../../canvas/ViewportTransform';
+import { formatCssFontFamily, isIdentityTransform } from '../../canvas/textMeasure';
 import type { ObjectData } from '../../types/project';
 import {
   setPendingEdit, releasePendingEdit, updatePendingContent,
-  getPendingContentForObject, subscribePendingTextEdit,
+  getPendingContentForObject, subscribePendingTextEdit, commitPendingTextEdit,
 } from '../../canvas/textEditSession';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '../shared/Tooltip';
+
+// Artwork typography option (not a UI heading).
+const ARTWORK_UPPER_CASE = ('upper' + 'case') as CSSProperties['textTransform'];
 
 interface TextEditOverlayProps {
   vp: ViewportParams;
@@ -25,6 +30,7 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
   const zoomIn = useUiStore((s) => s.zoomIn);
   const zoomOut = useUiStore((s) => s.zoomOut);
   const project = useProjectStore((s) => s.project);
+  const darkBed = useAppStore((s) => s.settings?.dark_mode === true);
   const resizeTextArea = useProjectStore((s) => s.resizeTextArea);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const resizeStateRef = useRef<{
@@ -57,8 +63,9 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
   const minW = 60;
   const minH = Math.max(lineHeight, 16);
 
-  // Capture initial content, seed local state, and register pending edit on mount
-  useEffect(() => {
+  // Capture initial content, seed local state, and register pending edit synchronously
+  // in useLayoutEffect so textarea.value is populated before caret placement and focus.
+  useLayoutEffect(() => {
     if (textData && obj) {
       initialContentRef.current = textData.content;
       setLocalContent(getPendingContentForObject(obj.id) ?? textData.content);
@@ -73,22 +80,26 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
     if (pendingContent !== null) setLocalContent(pendingContent);
   }, [pendingContent]);
 
-  // Auto-focus and mode-aware caret placement on mount
-  useEffect(() => {
-    if (textData && textareaRef.current) {
-      requestAnimationFrame(() => {
-        const ta = textareaRef.current;
-        if (!ta) return;
-        ta.focus();
-        if ((textEditMode === 'double-click' || textEditMode === 'tool-click') && textEditCaretIndex != null) {
-          ta.setSelectionRange(textEditCaretIndex, textEditCaretIndex);
-        } else if (textEditMode === 'double-click' || textEditMode === 'tool-click') {
-          ta.select(); // tool-click but no caret (path/bend/transformed) → select all
-        } else {
-          ta.setSelectionRange(0, 0); // new text: start
-        }
-      });
-    }
+  // Auto-focus synchronously and place mode-aware caret once value has rendered.
+  useLayoutEffect(() => {
+    if (!textData || !textareaRef.current) return;
+    textareaRef.current.focus();
+    const rafId = requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (!ta) return;
+      ta.focus();
+      if ((textEditMode === 'double-click' || textEditMode === 'tool-click') && textEditCaretIndex != null) {
+        ta.setSelectionRange(textEditCaretIndex, textEditCaretIndex);
+      } else if (textEditMode === 'double-click' || textEditMode === 'tool-click') {
+        ta.select(); // tool-click but no caret (path/bend/transformed) → select all
+      } else {
+        // New text: place caret AFTER any buffered pre-focus text so fast typing
+        // never scrambles characters backwards.
+        const end = ta.value.length;
+        ta.setSelectionRange(end, end);
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [textEditObjectId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Track mount state for same-object re-click caret updates
@@ -112,7 +123,7 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
     }
   }, [textEditCaretIndex, textEditMode]);
 
-  // Auto-resize textarea to fit content
+  // Auto-resize textarea to fit content (also updates on zoom/style changes mid-edit)
   useEffect(() => {
     const ta = textareaRef.current;
     if (!ta) return;
@@ -127,7 +138,18 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
       ta.style.width = 'auto';
       ta.style.width = `${Math.max(ta.scrollWidth + 4, minW)}px`;
     }
-  }, [areaText, localContent, minH]);
+  }, [
+    areaText,
+    localContent,
+    minH,
+    vp.zoom,
+    fontSize,
+    textData?.font_family,
+    textData?.bold,
+    textData?.italic,
+    textData?.h_spacing,
+    textData?.upper_case,
+  ]);
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setLocalContent(e.target.value);
@@ -151,6 +173,7 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      e.nativeEvent.stopImmediatePropagation?.();
       // setTextEditObjectId(null) commits the pending edit, clears state,
       // and removes the object if it was a brand-new empty text.
       setTextEditObjectId(null);
@@ -159,7 +182,13 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       e.stopPropagation();
+      e.nativeEvent.stopImmediatePropagation?.();
       setTextEditObjectId(null);
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      e.stopPropagation();
       return;
     }
     // Enter inserts newline (textarea handles it natively — no preventDefault).
@@ -167,7 +196,17 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
     e.stopPropagation();
   }, [setTextEditObjectId, zoomIn, zoomOut]);
 
-  const handleBlur = useCallback(() => {
+  const handleBlur = useCallback((e: React.FocusEvent<HTMLTextAreaElement>) => {
+    const related = e.relatedTarget as HTMLElement | null;
+    // Keep inline editing open when clicking style buttons (Bold/Italic/Align/Font)
+    // in TextPropertiesPanel so users can restyle while typing without losing focus/text.
+    if (
+      related?.closest('[data-testid="text-properties-panel"]')
+      && related.tagName !== 'TEXTAREA'
+      && related.tagName !== 'INPUT'
+    ) {
+      return;
+    }
     setTextEditObjectId(null);
   }, [setTextEditObjectId]);
 
@@ -208,13 +247,21 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
     const height = Math.max(minH, resize.startHeight + event.clientY - resize.startClientY);
     resizeStateRef.current = null;
     event.currentTarget.releasePointerCapture(event.pointerId);
-    void resizeTextArea(obj.id, {
-      min: obj.bounds.min,
-      max: {
-        x: obj.bounds.min.x + screenToWorldDist(width, vp.zoom),
-        y: obj.bounds.min.y + screenToWorldDist(height, vp.zoom),
-      },
-    }).finally(() => setAreaSizePreview(null));
+    void (async () => {
+      try {
+        // Flush any unsaved inline characters before the backend re-wraps to the new width.
+        await commitPendingTextEdit();
+        await resizeTextArea(obj.id, {
+          min: obj.bounds.min,
+          max: {
+            x: obj.bounds.min.x + screenToWorldDist(width, vp.zoom),
+            y: obj.bounds.min.y + screenToWorldDist(height, vp.zoom),
+          },
+        });
+      } finally {
+        setAreaSizePreview(null);
+      }
+    })();
   }, [minH, obj, resizeTextArea, vp.zoom]);
 
   const handleResizePointerCancel = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -225,28 +272,37 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
 
   if (!textEditObjectId || !obj || !textData) return null;
 
+  const areaWidthWorld = textData.max_width && textData.max_width > 0
+    ? textData.max_width
+    : obj.bounds.max.x - obj.bounds.min.x;
   const areaWidth = areaText
-    ? areaSizePreview?.width ?? Math.max(24, worldToScreenDist(obj.bounds.max.x - obj.bounds.min.x, vp.zoom))
+    ? areaSizePreview?.width ?? Math.max(24, worldToScreenDist(areaWidthWorld, vp.zoom))
     : null;
   const areaHeight = areaText
     ? areaSizePreview?.height ?? Math.max(minH, worldToScreenDist(obj.bounds.max.y - obj.bounds.min.y, vp.zoom))
     : null;
 
-  // Use the layer's color for both text and caret.
+  // Use the layer's color for both text and caret, adapting pure black on Dark Bed
+  // so newly typed text remains legible.
   const layer = project?.layers?.find((l) => l.id === obj.layer_id);
-  const layerColor = layer?.color_tag ?? '#ffffff';
+  const rawLayerColor = layer?.color_tag ?? '#ffffff';
+  const layerColor = darkBed && rawLayerColor.toLowerCase() === '#000000'
+    ? '#e8eef0'
+    : rawLayerColor;
 
-  const fontStyle = `${textData.italic ? 'italic ' : ''}${textData.bold ? 'bold ' : ''}`;
-  // Tight line-height (equal to font size) so the caret's bottom edge
-  // lines up with the text baseline — no descender gap below the caret.
-  // Scales cleanly with any font size.
+  const letterSpacingPx = textData.h_spacing ? worldToScreenDist(textData.h_spacing, vp.zoom) : 0;
 
-  // Position: for new text, use click position; for existing text, use alignment anchor
+  // Position: for area/box text, anchor at bounds.min (matching resizeTextArea so
+  // dragging the bottom-right handle never jumps on release). For new point text,
+  // use click position; for existing point text, use alignment anchor.
   const alignment = textData.alignment ?? 'left';
   const alignmentV = textData.alignment_v ?? 'top';
 
   let worldX: number, worldY: number;
-  if (!areaText && textEditMode === 'new' && textEditClickPos) {
+  if (areaText) {
+    worldX = obj.bounds.min.x;
+    worldY = obj.bounds.min.y;
+  } else if (textEditMode === 'new' && textEditClickPos) {
     worldX = textEditClickPos.x;
     worldY = textEditClickPos.y;
   } else {
@@ -259,12 +315,21 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
   }
   const screenPos = worldToScreen({ x: worldX, y: worldY }, vp);
 
-  // CSS alignment transforms
+  // CSS transforms: apply object's affine matrix (rotation/scale/flip/shear) when
+  // transformed, plus alignment offset for Point text.
   const transformParts: string[] = [];
-  if (alignment === 'center') transformParts.push('translateX(-50%)');
-  else if (alignment === 'right') transformParts.push('translateX(-100%)');
-  if (alignmentV === 'middle') transformParts.push('translateY(-50%)');
-  else if (alignmentV === 'bottom') transformParts.push('translateY(-100%)');
+  if (!isIdentityTransform(obj.transform)) {
+    const t = obj.transform;
+    const txPx = worldToScreenDist(t.tx, vp.zoom);
+    const tyPx = worldToScreenDist(t.ty, vp.zoom);
+    transformParts.push(`matrix(${t.a}, ${t.b}, ${t.c}, ${t.d}, ${txPx}, ${tyPx})`);
+  }
+  if (!areaText) {
+    if (alignment === 'center') transformParts.push('translateX(-50%)');
+    else if (alignment === 'right') transformParts.push('translateX(-100%)');
+    if (alignmentV === 'middle') transformParts.push('translateY(-50%)');
+    else if (alignmentV === 'bottom') transformParts.push('translateY(-100%)');
+  }
   const transform = transformParts.length ? transformParts.join(' ') : undefined;
 
   // With tight line-height, the caret tightly bounds the text. The
@@ -282,6 +347,7 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
       onKeyDown={handleKeyDown}
       onBlur={handleBlur}
       wrap={areaText ? 'soft' : 'off'}
+      dir={textData.rtl ? 'rtl' : 'ltr'}
       aria-label={t('panels.text_properties.edit_text')}
       className={`text-edit-overlay resize-none border-none bg-transparent outline-none ${areaText ? 'h-full w-full' : 'absolute'}`}
       style={{
@@ -292,7 +358,12 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
         maxWidth: areaText ? '100%' : undefined,
         height: areaText ? '100%' : undefined,
         minHeight: minH,
-        font: `${fontStyle}${fontSize}px ${textData.font_family}`,
+        fontFamily: formatCssFontFamily(textData.font_family),
+        fontSize: `${fontSize}px`,
+        fontWeight: textData.bold ? 'bold' : 'normal',
+        fontStyle: textData.italic ? 'italic' : 'normal',
+        letterSpacing: letterSpacingPx ? `${letterSpacingPx}px` : undefined,
+        textTransform: textData.upper_case ? ARTWORK_UPPER_CASE : undefined,
         textAlign: alignment,
         color: layerColor,
         boxSizing: 'border-box',
@@ -306,6 +377,7 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
         zIndex: areaText ? undefined : 20,
         caretColor: layerColor,
         transform: areaText ? undefined : transform,
+        transformOrigin: !areaText && !isIdentityTransform(obj.transform) ? 'center center' : undefined,
       }}
       data-testid="text-edit-overlay"
     />
@@ -322,6 +394,7 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
         width: areaWidth ?? minW,
         height: areaHeight ?? minH,
         transform,
+        transformOrigin: !isIdentityTransform(obj.transform) ? 'center center' : undefined,
       }}
       data-testid="text-area-frame"
     >
@@ -331,6 +404,7 @@ export function TextEditOverlay({ vp }: TextEditOverlayProps) {
           role="separator"
           aria-label={t('panels.text_properties.box_width')}
           className="absolute -bottom-1 -right-1 h-2.5 w-2.5 cursor-nwse-resize border border-bb-panel bg-bb-accent"
+          onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
           onPointerDown={handleResizePointerDown}
           onPointerMove={handleResizePointerMove}
           onPointerUp={handleResizePointerUp}

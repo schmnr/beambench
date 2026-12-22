@@ -85,6 +85,15 @@ describe('isPointInTextGlyphs', () => {
     const result = isPointInTextGlyphs({ x: 401, y: 301 }, obj, defaultVp);
     expect(result).toBe(true);
   });
+
+  it('hits straight text on spaces or inside hollow letters within the glyph band', () => {
+    mockIsPointInPath = false;
+    mockIsPointInStroke = false;
+    const obj = makeTextObj({ resolved_path_data: 'M 0 0 L 40 0 L 40 10 L 0 10 Z' });
+    // World (20, 5) -> screen (440, 310), inside the 0..40 x 0..10 glyph band
+    const result = isPointInTextGlyphs({ x: 440, y: 310 }, obj, defaultVp);
+    expect(result).toBe(true);
+  });
 });
 
 describe('hitTestPoint glyph refinement', () => {

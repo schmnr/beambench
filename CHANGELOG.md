@@ -42,6 +42,32 @@
   Center on Page and Move to Page now work on the objects you selected there, and
   Rotate and Flip no longer turn the whole group.
 - Dragging a Speed, Power or Passes slider is now one Undo step.
+- Fixed multiple Text tool editing, rendering and layout issues:
+  - Styling text (Bold, Font, Size, Alignment) while typing on canvas or in the
+    Text inspector no longer wipes unsaved characters, and clicking style buttons
+    keeps inline canvas editing open.
+  - Fast typing right after placing new text no longer scrambles letters
+    backwards, and double-clicking text focuses immediately without losing the
+    first keystroke.
+  - Clicking on spaces, kerning gaps, or inside hollow letters (such as `O` or
+    `0`) now selects and double-click-edits straight text reliably.
+  - Inline canvas text editing now respects rotation/scale transforms, letter
+    spacing, uppercase, RTL, font names with digits or dots, Dark Bed legibility,
+    and stable top-left box resize handles.
+  - Dragging a resize handle on straight Point text now scales letters live
+    during the drag instead of snapping on release.
+  - Box text horizontal (`Center`/`Right`) and vertical (`Middle`/`Bottom`)
+    alignment now renders and cuts inside the box instead of snapping to
+    top-left; word wrapping preserves spaces and breaks long words.
+  - Welded Curved/Path/Arch/Circle text now keeps inner letter holes intact,
+    RTL path text reverses character order without mirroring glyphs backwards,
+    and editing resized curved/path text preserves its manual scale.
+  - Moving, rotating, flipping, shearing, nudging, or deleting a guide path now
+    updates or unlinks attached Text-on-Path bounds and geometry cleanly; locked
+    text and text inside locked groups cannot be edited or attached.
+  - Text defaults now persist across sessions, system fonts are cached to avoid
+    re-fetching on each selection, and `Path` is no longer offered as an unlinked
+    creation default.
 
 ## 0.2.62
 

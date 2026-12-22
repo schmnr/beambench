@@ -116,6 +116,29 @@ describe('textEditSession', () => {
 
     spy.mockRestore();
   });
+
+  it('flushes additional characters typed while an inline save is in flight', async () => {
+    useProjectStore.setState({ project: makeProject('Hello') });
+    let callCount = 0;
+    const spy = vi.spyOn(useProjectStore.getState(), 'updateObjectData').mockImplementation(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        updatePendingContent('Hello World!');
+      }
+      return true;
+    });
+
+    setPendingEdit('obj-1', 'Hello');
+    updatePendingContent('Hello World');
+
+    await expect(commitPendingTextEdit()).resolves.toBe(true);
+    expect(spy).toHaveBeenCalledTimes(2);
+    const [, secondData] = spy.mock.calls[1];
+    if (secondData.type !== 'text') throw new Error('Expected text data');
+    expect(secondData.content).toBe('Hello World!');
+    expect(getPendingContent()).toBeNull();
+    spy.mockRestore();
+  });
 });
 
 describe('getPendingContent', () => {

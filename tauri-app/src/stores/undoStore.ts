@@ -4,6 +4,8 @@ import { decorateProject, getDocumentGeneration, useProjectStore } from './proje
 import { usePreviewStore } from './previewStore';
 import { useNotificationStore } from './notificationStore';
 import { wrapBackendError } from '../i18n/errors';
+import { useUiStore } from './uiStore';
+import { clearPendingEdit } from '../canvas/textEditSession';
 
 interface UndoStoreState {
   canUndo: boolean;
@@ -29,6 +31,18 @@ function syncProjectSelection() {
     selectedObjectIds: selectedObjectIds.filter((id) => objectIds.has(id)),
     pendingPaletteColor: null,
   });
+}
+
+function clearActiveTextEditForHistory() {
+  if (useUiStore.getState().textEditObjectId) {
+    clearPendingEdit();
+    useUiStore.setState({
+      textEditObjectId: null,
+      textEditClickPos: null,
+      textEditMode: null,
+      textEditCaretIndex: null,
+    });
+  }
 }
 
 function isBenignHistoryError(error: unknown, action: 'undo' | 'redo') {
@@ -59,6 +73,7 @@ export const useUndoStore = create<UndoStoreState>((set) => ({
     try {
       const project = await projectService.undoProject();
       if (generation !== getDocumentGeneration()) return;
+      clearActiveTextEditForHistory();
       useProjectStore.setState({ project: decorateProject(project) });
       syncProjectSelection();
       usePreviewStore.getState().invalidate();
@@ -82,6 +97,7 @@ export const useUndoStore = create<UndoStoreState>((set) => ({
     try {
       const project = await projectService.redoProject();
       if (generation !== getDocumentGeneration()) return;
+      clearActiveTextEditForHistory();
       useProjectStore.setState({ project: decorateProject(project) });
       syncProjectSelection();
       usePreviewStore.getState().invalidate();

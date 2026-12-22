@@ -1,6 +1,6 @@
 import i18n from '../../i18n';
 import { useRef, useEffect, useCallback, useMemo, useState, type DragEvent as ReactDragEvent } from 'react';
-import { useProjectStore } from '../../stores/projectStore';
+import { decorateProject, getDocumentGeneration, useProjectStore } from '../../stores/projectStore';
 import { renderOptionsFromArtworkDisplayMode, useUiStore, type ToolType } from '../../stores/uiStore';
 import { usePreviewStore } from '../../stores/previewStore';
 import { useUndoStore } from '../../stores/undoStore';
@@ -92,7 +92,7 @@ import { isEditableEventTarget, isModalDialogOpen } from '../../utils/editableTa
 import { isArtLibraryDragDataTransfer } from '../shared/artLibraryDragData';
 import { TraceImageDialog } from '../dialogs/TraceImageDialog';
 import { AdjustImageDialog } from '../dialogs/AdjustImageDialog';
-import { commitPendingTextEdit, getPendingContent, updatePendingContent } from '../../canvas/textEditSession';
+import { getPendingContent, updatePendingContent } from '../../canvas/textEditSession';
 import { beginTextEditFromDoubleClick } from '../../canvas/textDoubleClick';
 import { registerToolInstances } from '../layout/CreationToolbar';
 import {
@@ -1620,12 +1620,13 @@ export function Canvas() {
           }
           if (hit && guideTypes.has(hitType)) {
             useUiStore.getState().setPendingGuidePathText(null);
+            const generation = getDocumentGeneration();
             void (async () => {
               try {
                 await projectService.setTextGuidePath(pendingGuideText, hit.id);
                 const refreshed = await projectService.getProject();
-                if (refreshed) {
-                  useProjectStore.setState({ project: { ...refreshed, dirty: true } });
+                if (refreshed && generation === getDocumentGeneration()) {
+                  useProjectStore.setState({ project: decorateProject({ ...refreshed, dirty: true }) });
                   usePreviewStore.getState().invalidate();
                   await useUndoStore.getState().refresh();
                 }
@@ -1920,7 +1921,7 @@ export function Canvas() {
       const me = buildMouseEvent(e);
       const ctx = buildToolContext();
       void (async () => {
-        if (await beginTextEditFromDoubleClick(me, ctx)) return;
+        if (tool.getOverlay().type !== 'pen-preview' && await beginTextEditFromDoubleClick(me, ctx)) return;
         if (!tool.onDoubleClick) return;
         tool.onDoubleClick(me, ctx);
       })();
@@ -1932,40 +1933,32 @@ export function Canvas() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Commit text edit on Escape (textarea handles its own Escape, but this is a safety net).
-      // Capture content and mode BEFORE committing so we can decide whether to delete.
+      // Delegate to uiStore's coalesced close path so concurrent callers cannot double-delete.
       if (e.key === 'Escape' && useUiStore.getState().textEditObjectId) {
-        const objId = useUiStore.getState().textEditObjectId!;
-        const mode = useUiStore.getState().textEditMode;
-        const content = getPendingContent();
-        const shouldDelete = mode === 'new' && (content == null || content.trim() === '');
-        void (async () => {
-          const committed = await commitPendingTextEdit();
-          if (!committed) return;
-          useUiStore.setState({
-            textEditObjectId: null,
-            textEditClickPos: null,
-            textEditMode: null,
-            textEditCaretIndex: null,
-          });
-          if (shouldDelete) {
-            await useProjectStore.getState().removeObject(objId);
-          }
-        })();
+        useUiStore.getState().setTextEditObjectId(null);
         return;
       }
 
-      // When a brand-new edit session opens, object creation and textarea focus
-      // can land a frame apart. Buffer printable keys during that gap so rapid
-      // typing never loses its first character. Once focused, the textarea
-      // handles input normally.
+      // When a text edit session opens, object creation and textarea focus
+      // can land a frame apart. Buffer printable keys and Backspace during that
+      // gap so rapid typing never loses its first character.
       if (useUiStore.getState().textEditObjectId) {
         const target = e.target as HTMLElement | null;
         const editorFocused = target?.classList?.contains('text-edit-overlay') ?? false;
-        if (!editorFocused && useUiStore.getState().textEditMode === 'new' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (!editorFocused && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          if (e.key === 'Backspace') {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation?.();
+            const current = getPendingContent() ?? '';
+            updatePendingContent(current.slice(0, -1));
+            return;
+          }
           const text = e.key === 'Enter' ? '\n' : e.key.length === 1 ? e.key : '';
           if (text) {
             e.preventDefault();
             e.stopPropagation();
+            e.stopImmediatePropagation?.();
             updatePendingContent(`${getPendingContent() ?? ''}${text}`);
           }
         }

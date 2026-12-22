@@ -188,6 +188,39 @@ describe('TextPropertiesPanel', () => {
       expect.objectContaining({ h_spacing: 50.8 }),
     );
   });
+
+  it('preserves unsaved inline canvas content when clicking Bold in TextPropertiesPanel', () => {
+    const data = makeTextData({ content: '' });
+    const updateObjectData = vi.fn().mockResolvedValue(true);
+    useProjectStore.setState({
+      project: makeProject({ objects: [makeProjectObject({ id: 't1', data })] }),
+      selectedObjectIds: ['t1'],
+      updateObjectData,
+    });
+    setPendingEdit('t1', '');
+    updatePendingContent('Typed on canvas');
+
+    render(<TextPropertiesPanel objectId="t1" data={data} />);
+    fireEvent.click(screen.getByLabelText('Bold'));
+
+    expect(updateObjectData).toHaveBeenCalledWith(
+      't1',
+      expect.objectContaining({ content: 'Typed on canvas', bold: true }),
+    );
+  });
+
+  it('disables text controls in read-only Run mode', () => {
+    const data = makeTextData();
+    useUiStore.setState({ workspaceMode: 'run' });
+    useProjectStore.setState({
+      project: makeProject({ objects: [makeProjectObject({ id: 't1', data })] }),
+      selectedObjectIds: ['t1'],
+    });
+    render(<TextPropertiesPanel objectId="t1" data={data} />);
+
+    expect(screen.getByLabelText('Content').matches(':disabled')).toBe(true);
+    for (const control of screen.getAllByRole('button')) expect(control.matches(':disabled')).toBe(true);
+  });
 });
 
 describe('TextDefaultsSection', () => {

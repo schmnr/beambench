@@ -415,6 +415,42 @@ describe('TextEditOverlay', () => {
 
     updateSpy.mockRestore();
   });
+
+  it('places caret at the end of buffered pre-focus text for new text objects', async () => {
+    const obj = makeTextObject('obj-1', '');
+    useProjectStore.setState({ project: makeProject([obj]) as any });
+    useUiStore.setState({ textEditObjectId: 'obj-1', textEditMode: 'new' });
+    setPendingEdit('obj-1', '');
+    updatePendingContent('Hel');
+
+    render(<TextEditOverlay vp={defaultVp} />);
+    const textarea = screen.getByTestId('text-edit-overlay') as HTMLTextAreaElement;
+
+    await waitFor(() => {
+      expect(textarea.value).toBe('Hel');
+      expect(textarea.selectionStart).toBe(3);
+      expect(textarea.selectionEnd).toBe(3);
+    });
+  });
+
+  it('applies letterSpacing, uppercase, rtl, and quoted fontFamily to the overlay', () => {
+    const obj = makeTextObject('obj-1', 'Hello', {
+      font_family: '20th Century',
+      h_spacing: 2,
+      upper_case: true,
+      rtl: true,
+    });
+    useProjectStore.setState({ project: makeProject([obj]) as any });
+    useUiStore.setState({ textEditObjectId: 'obj-1', textEditMode: 'double-click' });
+
+    render(<TextEditOverlay vp={defaultVp} />);
+    const textarea = screen.getByTestId('text-edit-overlay') as HTMLTextAreaElement;
+
+    expect(textarea.style.fontFamily).toContain('20th Century');
+    expect(textarea.style.letterSpacing).toBe('4px');
+    expect(textarea.style.textTransform).toBe('uppercase');
+    expect(textarea.getAttribute('dir')).toBe('rtl');
+  });
 });
 
 /**

@@ -68,6 +68,7 @@ const DIRECTION_REVERSE = 'reverse' as const;
 const ICON_SIZE = 16;
 
 const fallbackFonts = ['Arial', 'Helvetica', 'sans-serif', 'serif', 'monospace'];
+let cachedSystemFonts: string[] | null = null;
 
 export interface TextControlValue {
   font_family: string;
@@ -102,10 +103,17 @@ interface TextControlsProps {
 }
 
 function useSystemFonts(currentFont: string): string[] {
-  const [fonts, setFonts] = useState<string[]>([]);
+  const [fonts, setFonts] = useState<string[]>(() => cachedSystemFonts ?? []);
   useEffect(() => {
+    if (cachedSystemFonts && cachedSystemFonts.length > 0) {
+      setFonts(cachedSystemFonts);
+      return;
+    }
     let mounted = true;
     void appService.getSystemFonts().then((loaded) => {
+      if (loaded.length > 0 && !import.meta.env.VITEST) {
+        cachedSystemFonts = loaded;
+      }
       if (mounted) setFonts(loaded);
     }).catch(() => {
       // Generic fallback families remain available if enumeration fails.
@@ -147,7 +155,7 @@ export function TextControls({ value, onPatch, onShapeChange, pathControls, crea
   const shapeOptions = [
     ['straight', t('panels.text_properties.layout_straight')],
     ['bend', t('panels.text_properties.layout_bend')],
-    ['path', t('panels.text_properties.layout_path')],
+    ...(!creationMode ? [['path', t('panels.text_properties.layout_path')]] : []),
     ['arch', t('panels.text_properties.transform_arch')],
     ['rise', t('panels.text_properties.transform_rise')],
     ['wave', t('panels.text_properties.transform_wave')],

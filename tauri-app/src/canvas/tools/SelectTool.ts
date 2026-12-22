@@ -10,8 +10,8 @@ import { useAppStore } from '../../stores/appStore';
 import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 import { isTransformLocked, notifyObjectLocked, notifyTransformLocked } from '../../utils/transformLocks';
-import { commitPendingTextEdit, isNewEmptyText } from '../textEditSession';
 import { beginTextEditFromDoubleClick } from '../textDoubleClick';
+import { setLiveResizedTextIds } from '../drawObjects';
 import { queryWorldBoundsCandidates } from '../sceneIndex';
 import i18n from '../../i18n';
 
@@ -89,24 +89,9 @@ export class SelectTool implements CanvasTool {
   private hoverFeedback: Extract<ToolOverlay, { type: 'selection-feedback' }> | null = null;
 
   onMouseDown(e: CanvasMouseEvent, ctx: ToolContext): void {
-    // Clear inline text editing on any click
+    // Clear inline text editing on any click (delegates to uiStore's coalesced close path)
     if (useUiStore.getState().textEditObjectId) {
-      const prevId = useUiStore.getState().textEditObjectId;
-      const prevMode = useUiStore.getState().textEditMode;
-      const shouldDelete = isNewEmptyText(prevId, prevMode);
-      void (async () => {
-        const committed = await commitPendingTextEdit();
-        if (!committed) return;
-        useUiStore.setState({
-          textEditObjectId: null,
-          textEditClickPos: null,
-          textEditMode: null,
-          textEditCaretIndex: null,
-        });
-        if (shouldDelete && prevId) {
-          await useProjectStore.getState().removeObject(prevId);
-        }
-      })();
+      useUiStore.getState().setTextEditObjectId(null);
       return;
     }
 
@@ -710,6 +695,7 @@ export class SelectTool implements CanvasTool {
                 !e.shiftKey,
                 e.ctrlKey,
               );
+              if (obj.data.type === 'text') setLiveResizedTextIds([id]);
               ctx.requestRender();
             }
             break;
@@ -822,6 +808,9 @@ export class SelectTool implements CanvasTool {
             obj.bounds.max.y = aY + (ob.max.y - aY) * scaleY;
           }
 
+          setLiveResizedTextIds(
+            hIds.filter((id) => ctx.objects.find((o) => o.id === id)?.data.type === 'text'),
+          );
           ctx.requestRender();
         }
         break;
@@ -1021,7 +1010,11 @@ export class SelectTool implements CanvasTool {
           }
 
           if (entries.length > 0) {
-            void ctx.updateObjectBoundsBatch(entries);
+            void Promise.resolve(ctx.updateObjectBoundsBatch(entries)).finally(() => {
+              setLiveResizedTextIds(null);
+            });
+          } else {
+            setLiveResizedTextIds(null);
           }
         }
         break;
@@ -1126,6 +1119,7 @@ export class SelectTool implements CanvasTool {
       }
     }
 
+    setLiveResizedTextIds(null);
     this.state = { type: 'idle' };
     this.snapGuides = [];
     this.activeSnapTargetKey = null;

@@ -10,6 +10,7 @@ interface PendingEdit {
 
 let pendingEdit: PendingEdit | null = null;
 let commitPromise: Promise<boolean> | null = null;
+const deletingEmptyObjectIds = new Set<string>();
 const pendingEditListeners = new Set<() => void>();
 
 function notifyPendingEditListeners(): void {
@@ -57,6 +58,49 @@ export function releasePendingEdit(objectId?: string): void {
   }
 }
 
+/** Update baseline initialContent after an external save (e.g. TextPropertiesPanel style patch)
+ *  already persisted the current pending content alongside typography changes. */
+export function syncPendingInitialContent(objectId: string, savedContent: string): void {
+  if (!pendingEdit || pendingEdit.objectId !== objectId) return;
+  pendingEdit = { ...pendingEdit, initialContent: savedContent };
+  notifyPendingEditListeners();
+}
+
+/** Check whether an object or any ancestor group containing it is locked. */
+export function isObjectOrAncestorLocked(objectId: string, objects: ProjectObject[]): boolean {
+  const byId = new Map(objects.map((o) => [o.id, o]));
+  const target = byId.get(objectId);
+  if (!target) return false;
+  if (target.locked) return true;
+  const visited = new Set<string>([objectId]);
+  let currentId = objectId;
+  while (true) {
+    let parent: ProjectObject | undefined;
+    for (const obj of objects) {
+      if (obj.data.type === 'group' && obj.data.children.includes(currentId)) {
+        parent = obj;
+        break;
+      }
+    }
+    if (!parent || visited.has(parent.id)) break;
+    if (parent.locked) return true;
+    visited.add(parent.id);
+    currentId = parent.id;
+  }
+  return false;
+}
+
+/** Remove a brand-new empty text object at most once across concurrent close paths. */
+export async function deleteNewEmptyTextOnce(objectId: string): Promise<void> {
+  if (deletingEmptyObjectIds.has(objectId)) return;
+  deletingEmptyObjectIds.add(objectId);
+  try {
+    await useProjectStore.getState().removeObject(objectId);
+  } finally {
+    deletingEmptyObjectIds.delete(objectId);
+  }
+}
+
 /**
  * Commit the current pending edit to the backend.
  * Called explicitly before any session transition — NOT reliant on blur.
@@ -71,47 +115,55 @@ export async function commitPendingTextEdit(): Promise<boolean> {
   if (!pendingEdit) return true;
   if (commitPromise) return commitPromise;
 
-  const currentEdit = { ...pendingEdit };
-  const { objectId, content, initialContent } = currentEdit;
-  if (content === initialContent) {
-    pendingEdit = null;
-    notifyPendingEditListeners();
-    return true;
-  }
-
-  const project = useProjectStore.getState().project;
-  const obj = project?.objects?.find((o: ProjectObject) => o.id === objectId);
-  if (!obj || obj.data.type !== 'text') {
-    pendingEdit = null;
-    notifyPendingEditListeners();
-    return true;
-  }
-  const textData = obj.data;
-
+  const MAX_FLUSH_ATTEMPTS = 5;
   commitPromise = (async () => {
-    const saved = await useProjectStore.getState().updateObjectData(
-      objectId,
-      { ...textData, content, variable_text: variableTextAfterEdit(content, textData.variable_text) },
-    );
-    if (!saved) {
-      return false;
-    }
+    for (let attempt = 0; attempt < MAX_FLUSH_ATTEMPTS; attempt++) {
+      const activeEdit: PendingEdit | null = pendingEdit;
+      if (!activeEdit) return true;
+      const objectId: string = activeEdit.objectId;
+      const content: string = activeEdit.content;
+      const initialContent: string = activeEdit.initialContent;
+      if (content === initialContent) {
+        pendingEdit = null;
+        notifyPendingEditListeners();
+        return true;
+      }
 
-    if (!pendingEdit || pendingEdit.objectId !== objectId) {
-      return true;
-    }
+      const project = useProjectStore.getState().project;
+      const obj = project?.objects?.find((o: ProjectObject) => o.id === objectId);
+      if (!obj || obj.data.type !== 'text') {
+        pendingEdit = null;
+        notifyPendingEditListeners();
+        return true;
+      }
+      const textData = obj.data;
 
-    if (pendingEdit.content === content) {
-      pendingEdit = null;
+      const saved = await useProjectStore.getState().updateObjectData(
+        objectId,
+        { ...textData, content, variable_text: variableTextAfterEdit(content, textData.variable_text) },
+      );
+      if (!saved) {
+        return false;
+      }
+
+      if (!pendingEdit || pendingEdit.objectId !== objectId) {
+        return true;
+      }
+
+      if (pendingEdit.content === content) {
+        pendingEdit = null;
+        notifyPendingEditListeners();
+        return true;
+      }
+
+      // User typed additional characters while IPC was in flight; advance
+      // baseline and loop to flush the latest content instead of aborting.
+      pendingEdit = {
+        ...pendingEdit,
+        initialContent: content,
+      };
       notifyPendingEditListeners();
-      return true;
     }
-
-    pendingEdit = {
-      ...pendingEdit,
-      initialContent: content,
-    };
-    notifyPendingEditListeners();
     return false;
   })();
 

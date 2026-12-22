@@ -109,8 +109,8 @@ pub fn flip_objects(
         (ids.to_vec(), pivot)
     };
 
-    for id in target_ids {
-        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == id) {
+    for id in &target_ids {
+        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) {
             if let Some(ref pv) = pivot {
                 let bc = Point2D::new(
                     (obj.bounds.min.x + obj.bounds.max.x) / 2.0,
@@ -138,6 +138,9 @@ pub fn flip_objects(
                 obj.transform = Transform2D::scale(1.0, -1.0).compose(&obj.transform);
             }
         }
+    }
+    for guide_id in &target_ids {
+        refresh_dependent_text_objects(project, *guide_id);
     }
     project.dirty = true;
 }
@@ -395,8 +398,8 @@ pub fn rotate_objects(
         (ids.to_vec(), pivot)
     };
 
-    for id in target_ids {
-        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == id) {
+    for id in &target_ids {
+        if let Some(obj) = project.objects.iter_mut().find(|o| o.id == *id) {
             if let Some(ref pv) = pivot {
                 // Orbit: rotate object's bounds center around the provided pivot
                 let bc = Point2D::new(
@@ -421,6 +424,9 @@ pub fn rotate_objects(
     }
     for group_id in group_ids.into_iter().rev() {
         recompute_group_bounds(project, group_id);
+    }
+    for guide_id in &target_ids {
+        refresh_dependent_text_objects(project, *guide_id);
     }
     project.dirty = true;
 }
@@ -511,6 +517,9 @@ pub fn shear_objects(
             }
             obj.transform = Transform2D::shear(shear_x, shear_y).compose(&obj.transform);
         }
+    }
+    for guide_id in &target_ids {
+        refresh_dependent_text_objects(project, *guide_id);
     }
     refresh_group_bounds(project);
     project.dirty = true;
@@ -763,12 +772,15 @@ fn refresh_dependent_text_objects(project: &mut Project, guide_id: ObjectId) {
             })
             .collect();
         for text_id in dependent_ids {
-            if let Some(obj) = project.find_object_mut(text_id) {
-                refresh_text_object_cache_with_guide(
+            if let Some(obj) = project.find_object_mut(text_id)
+                && let Some(mb) = refresh_text_object_cache_with_guide(
                     &mut obj.data,
                     &obj.bounds,
                     guide_vecpath.as_ref(),
-                );
+                )
+            {
+                obj.bounds = mb;
+                obj.transform = Transform2D::identity();
             }
         }
     }
@@ -1005,6 +1017,10 @@ pub fn move_objects_to_position(project: &mut Project, ids: &[ObjectId], x: f64,
             shift_objects(project, &members, dx, dy);
         }
     }
+    let moved_ids = with_group_members(project, ids);
+    for guide_id in &moved_ids {
+        refresh_dependent_text_objects(project, *guide_id);
+    }
     refresh_group_bounds(project);
     project.dirty = true;
 }
@@ -1014,6 +1030,9 @@ pub fn move_objects_to_position(project: &mut Project, ids: &[ObjectId], x: f64,
 pub fn nudge_objects(project: &mut Project, ids: &[ObjectId], dx: f64, dy: f64) {
     let targets = with_group_members(project, ids);
     shift_objects(project, &targets, dx, dy);
+    for guide_id in &targets {
+        refresh_dependent_text_objects(project, *guide_id);
+    }
     refresh_group_bounds(project);
     project.dirty = true;
 }

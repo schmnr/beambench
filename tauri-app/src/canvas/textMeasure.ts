@@ -2,6 +2,21 @@ import type { ProjectObject, Transform2D } from '../types/project';
 import type { ViewportParams } from './ViewportTransform';
 import { worldToScreen, worldToScreenDist } from './ViewportTransform';
 
+const GENERIC_FONT_FAMILIES = new Set([
+  'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui',
+  'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded',
+]);
+
+/** Safely format a font family name for CSS fontFamily or Canvas2D ctx.font. */
+export function formatCssFontFamily(family: string): string {
+  const trimmed = family.trim();
+  if (!trimmed) return 'sans-serif';
+  if (GENERIC_FONT_FAMILIES.has(trimmed.toLowerCase())) return trimmed.toLowerCase();
+  if (trimmed.includes(',')) return trimmed;
+  const escaped = trimmed.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return `"${escaped}"`;
+}
+
 /** Offscreen context for text measurement (created once, reused). */
 let measureCtx: CanvasRenderingContext2D | null = null;
 function getMeasureCtx(): CanvasRenderingContext2D {
@@ -141,7 +156,7 @@ export function getCaretIndexFromClick(
   const ctx = getMeasureCtx();
   const fontSize = worldToScreenDist(d.font_size_mm, vp.zoom);
   const style = `${d.italic ? 'italic ' : ''}${d.bold ? 'bold ' : ''}`;
-  ctx.font = `${style}${fontSize}px ${d.font_family}`;
+  ctx.font = `${style}${fontSize}px ${formatCssFontFamily(d.font_family)}`;
 
   const topLeft = worldToScreen(obj.bounds.min, vp);
   const screenClick = worldToScreen(effectiveClick, vp);
@@ -153,7 +168,7 @@ export function getCaretIndexFromClick(
   const letterSpacing = d.h_spacing ? worldToScreenDist(d.h_spacing, vp.zoom) : 0;
   const displayText = d.upper_case ? d.content.toUpperCase() : d.content;
   const lines = buildCaretLines(displayText, ctx, letterSpacing, maxWidthPx);
-  const lineHeight = fontSize + (d.v_spacing ? worldToScreenDist(d.v_spacing, vp.zoom) : 0);
+  const lineHeight = Math.max(fontSize * 0.2, fontSize + (d.v_spacing ? worldToScreenDist(d.v_spacing, vp.zoom) : 0));
   const totalTextH = lines.length > 1 ? fontSize + (lines.length - 1) * lineHeight : fontSize;
 
   // Vertical alignment baseline (matches drawText)
@@ -164,16 +179,22 @@ export function getCaretIndexFromClick(
 
   // Determine which line was clicked
   const relY = screenClick.y - baseY;
-  const lineIdx = Math.max(0, Math.min(lines.length - 1, Math.floor(relY / lineHeight)));
+  const rawLineIdx = Number.isFinite(relY / lineHeight) ? Math.floor(relY / lineHeight) : 0;
+  const lineIdx = Math.max(0, Math.min(lines.length - 1, rawLineIdx));
 
-  // Measure character widths for that line (matches drawText per-char measurement)
+  // Measure character widths for that line (matches drawText per-char measurement).
+  // Track UTF-16 code unit offsets so surrogate pairs map cleanly to textarea indices.
   const lineText = lines[lineIdx].text;
   const charWidths: number[] = [];
+  const charUtf16Offsets: number[] = [];
   let naturalW = 0;
+  let utf16Offset = 0;
   for (const ch of lineText) {
+    charUtf16Offsets.push(utf16Offset);
     const cw = ctx.measureText(ch).width;
     charWidths.push(cw);
     naturalW += cw;
+    utf16Offset += ch.length;
   }
   const totalW = naturalW + letterSpacing * Math.max(0, charWidths.length - 1);
 
@@ -182,13 +203,14 @@ export function getCaretIndexFromClick(
   if (d.alignment === 'center') sx = topLeft.x + (boundsW - totalW) / 2;
   else if (d.alignment === 'right') sx = topLeft.x + boundsW - totalW;
 
-  // Find character index by bisecting at character midpoints
-  const relX = screenClick.x - sx;
+  // Find character index by bisecting at character midpoints (flipped for RTL)
+  const rawRelX = screenClick.x - sx;
+  const relX = d.rtl ? totalW - rawRelX : rawRelX;
   let cx = 0;
   let charInLine = lineText.length; // default: past end
   for (let i = 0; i < charWidths.length; i++) {
     const mid = cx + charWidths[i] / 2;
-    if (relX < mid) { charInLine = i; break; }
+    if (relX < mid) { charInLine = charUtf16Offsets[i]; break; }
     cx += charWidths[i] + letterSpacing;
   }
 

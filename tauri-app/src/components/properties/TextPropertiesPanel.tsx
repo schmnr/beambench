@@ -13,10 +13,12 @@ import { patchForTextShape, type TextShapeMode } from './textShapeMode';
 import {
   getPendingContentForObject,
   subscribePendingTextEdit,
+  syncPendingInitialContent,
 } from '../../canvas/textEditSession';
 import { usePanelHost } from '../../panels';
 import { Button } from '../shared/Button';
 import { Section } from '../shared/Panel';
+import { Tooltip } from '../shared/Tooltip';
 import { propertiesSectionClass } from '../shared/panelAppearance';
 import { variableTextAfterEdit } from '../../utils/variableTextEdit';
 
@@ -32,14 +34,19 @@ interface TextPropertiesPanelProps {
 function TextContentEditor({
   value,
   label,
+  onDraftChange,
   onCommit,
 }: {
   value: string;
   label: string;
+  onDraftChange?: (content: string) => void;
   onCommit: (content: string) => void;
 }) {
   const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
+  useEffect(() => {
+    setDraft(value);
+    onDraftChange?.(value);
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const commit = () => {
     if (draft !== value) onCommit(draft);
@@ -51,9 +58,20 @@ function TextContentEditor({
       <textarea
         value={draft}
         rows={2}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          onDraftChange?.(event.target.value);
+        }}
         onBlur={commit}
         onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            setDraft(value);
+            onDraftChange?.(value);
+            event.currentTarget.blur();
+            return;
+          }
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
             commit();
@@ -76,11 +94,19 @@ export function TextPropertiesPanel({ objectId, data }: TextPropertiesPanelProps
   const locked = useProjectStore(
     (state) => state.project?.objects.find((object) => object.id === objectId)?.locked === true,
   );
+  const workspaceMode = useUiStore((state) => state.workspaceMode);
+  const readOnly = locked || workspaceMode === 'run';
   const pendingContentSave = useRef<Promise<boolean> | null>(null);
+  const latestDraftRef = useRef<string | null>(null);
   const pendingContent = useSyncExternalStore(
     subscribePendingTextEdit,
     () => getPendingContentForObject(objectId),
     () => null,
+  );
+  const guideObjectName = useProjectStore((state) =>
+    data.guide_path_id
+      ? state.project?.objects.find((object) => object.id === data.guide_path_id)?.name ?? null
+      : null,
   );
   const missingGlyphs = data.missing_glyphs ?? [];
   const controlValue: TextControlValue = {
@@ -107,19 +133,48 @@ export function TextPropertiesPanel({ objectId, data }: TextPropertiesPanelProps
     squeeze: data.squeeze ?? false,
   };
 
+  const resolveLatestData = (): Extract<ObjectData, { type: 'text' }> => {
+    const liveObj = useProjectStore.getState().project?.objects.find((object) => object.id === objectId);
+    const base = liveObj?.data.type === 'text' ? liveObj.data : data;
+    // Preserve any active inline canvas draft or just-typed TextContentEditor draft so
+    // clicking Bold/Font/Size/Align while typing never overwrites unsaved text.
+    const liveContent = getPendingContentForObject(objectId) ?? latestDraftRef.current;
+    if (liveContent !== null && liveContent !== base.content) {
+      return {
+        ...base,
+        content: liveContent,
+        variable_text: variableTextAfterEdit(liveContent, base.variable_text),
+      };
+    }
+    return base;
+  };
+
   const patchData = (patch: Partial<TextControlValue>) => {
-    void updateObjectData(objectId, { ...data, ...patch });
+    if (readOnly) return;
+    const latest = resolveLatestData();
+    const nextData = { ...latest, ...patch };
+    const savePromise = updateObjectData(objectId, nextData);
+    void Promise.resolve(savePromise).then((saved) => {
+      if (saved) {
+        syncPendingInitialContent(objectId, nextData.content);
+      }
+    });
   };
 
   const changeShape = async (shape: TextShapeMode) => {
+    if (readOnly) return;
     useUiStore.getState().setPendingGuidePathText(null);
+    const latest = resolveLatestData();
     const shapePatch = patchForTextShape(controlValue, shape);
     const nextData = {
-      ...data,
+      ...latest,
       ...shapePatch,
       ...(shape === 'path' ? {} : { guide_path_id: null }),
     };
     const updated = await updateObjectData(objectId, nextData);
+    if (updated) {
+      syncPendingInitialContent(objectId, nextData.content);
+    }
     if (updated && shape === 'path' && !nextData.guide_path_id) {
       useUiStore.getState().setPendingGuidePathText(objectId);
       useNotificationStore.getState().push(t('toolbars.properties.select_guide_path_hint'), 'info');
@@ -132,9 +187,17 @@ export function TextPropertiesPanel({ objectId, data }: TextPropertiesPanelProps
 
   const pathControls = effectiveMode === 'path' ? (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-bb-control bg-bb-surface-2 px-2 py-1.5">
-      <span className={`text-label ${data.guide_path_id ? 'text-bb-text-muted' : 'text-bb-warning-fg'}`}>
-        {data.guide_path_id ? t('toolbars.properties.linked') : t('toolbars.properties.no_path')}
-      </span>
+      {data.guide_path_id && guideObjectName ? (
+        <Tooltip label={guideObjectName}>
+          <span className="truncate text-label text-bb-text-muted">
+            {t('toolbars.properties.linked')}
+          </span>
+        </Tooltip>
+      ) : (
+        <span className={`truncate text-label ${data.guide_path_id ? 'text-bb-text-muted' : 'text-bb-warning-fg'}`}>
+          {data.guide_path_id ? t('toolbars.properties.linked') : t('toolbars.properties.no_path')}
+        </span>
+      )}
       <div className="flex gap-1">
         <Button
           onClick={() => {
@@ -162,18 +225,26 @@ export function TextPropertiesPanel({ objectId, data }: TextPropertiesPanelProps
       actions={(
         <Button
           icon={<Type size={16} />}
-          disabled={locked}
+          disabled={readOnly}
           onClick={() => useUiStore.getState().beginTextEditSession(objectId, EDIT_SESSION_SOURCE)}
         >
           {t('panels.text_properties.edit_on_canvas')}
         </Button>
       )}
     >
-      <fieldset disabled={locked} className={LOCKABLE_FIELDS_CLASS}>
+      <fieldset disabled={readOnly} className={LOCKABLE_FIELDS_CLASS}>
         <TextContentEditor
           label={t('panels.text_properties.content')}
           value={pendingContent ?? data.content}
-          onCommit={(content) => { pendingContentSave.current = updateObjectData(objectId, { ...data, content, variable_text: variableTextAfterEdit(content, data.variable_text) }); }}
+          onDraftChange={(draft) => { latestDraftRef.current = draft; }}
+          onCommit={(content) => {
+            const latest = resolveLatestData();
+            const nextData = { ...latest, content, variable_text: variableTextAfterEdit(content, latest.variable_text) };
+            pendingContentSave.current = Promise.resolve(updateObjectData(objectId, nextData)).then((saved) => {
+              if (saved) syncPendingInitialContent(objectId, content);
+              return saved;
+            });
+          }}
         />
 
         {(data.missing_font || missingGlyphs.length > 0) ? (

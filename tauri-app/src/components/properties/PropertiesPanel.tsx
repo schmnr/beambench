@@ -505,6 +505,7 @@ export function PropertiesPanel() {
       )}
 
       {activeTool === 'node' && <NodeEditingSection className={sectionClass} />}
+      {activeTool === 'text' && !isTextObject && <TextDefaultsSection className={sectionClass} />}
       {activeTool === 'radius' && <RadiusPropertiesSection className={sectionClass} />}
       {activeTool === 'warp' && <WarpPropertiesSection className={sectionClass} />}
       {activeTool === 'tabs' && <TabPropertiesSection className={sectionClass} />}

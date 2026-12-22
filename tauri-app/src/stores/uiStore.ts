@@ -37,8 +37,12 @@ import {
 } from '../panels';
 import { DEFAULT_GRID_SPACING_MM, MIN_ZOOM, MAX_ZOOM, ZOOM_STEP } from '../canvas/constants';
 import { appService } from '../services/appService';
-import { commitPendingTextEdit, hasPendingTextEdit, isNewEmptyText } from '../canvas/textEditSession';
-import { useProjectStore } from './projectStore';
+import {
+  commitPendingTextEdit,
+  deleteNewEmptyTextOnce,
+  hasPendingTextEdit,
+  isNewEmptyText,
+} from '../canvas/textEditSession';
 import { useMeasurementStore } from './measurementStore';
 
 export type ToolType = 'select' | 'rect' | 'ellipse' | 'star' | 'text' | 'node' | 'line' | 'polygon' | 'trim' | 'tabs' | 'radius' | 'measure' | 'laser_position' | 'two_point_rotate_scale' | 'warp';
@@ -120,6 +124,39 @@ export const DEFAULT_TEXT_DEFAULTS: TextDefaults = {
   squeeze: false,
   rtl: false,
 };
+
+const TEXT_DEFAULTS_STORAGE_KEY = 'beambench.textDefaults.v1';
+
+function loadPersistedTextDefaults(): TextDefaults {
+  if (typeof window === 'undefined' || import.meta.env.VITEST) {
+    return { ...DEFAULT_TEXT_DEFAULTS };
+  }
+  try {
+    const raw = window.localStorage.getItem(TEXT_DEFAULTS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_TEXT_DEFAULTS };
+    const parsed = JSON.parse(raw) as Partial<TextDefaults>;
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_TEXT_DEFAULTS };
+    return {
+      ...DEFAULT_TEXT_DEFAULTS,
+      ...parsed,
+      // Never persist unlinked 'path' mode as a creation default.
+      ...(parsed.layout_mode === 'path' || parsed.on_path
+        ? { layout_mode: 'straight', on_path: false }
+        : {}),
+    };
+  } catch {
+    return { ...DEFAULT_TEXT_DEFAULTS };
+  }
+}
+
+function savePersistedTextDefaults(defaults: TextDefaults): void {
+  if (typeof window === 'undefined' || import.meta.env.VITEST) return;
+  try {
+    window.localStorage.setItem(TEXT_DEFAULTS_STORAGE_KEY, JSON.stringify(defaults));
+  } catch {
+    // Storage quota / restricted webview: ignore silently.
+  }
+}
 
 export const DEFAULT_DOCK_SETTINGS: DockOptions = {
   moveAsGroup: false,
@@ -570,7 +607,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   lockAspect: false,
   pendingTransformAnchor: null,
   defaultCornerRadius: 0,
-  textDefaults: { ...DEFAULT_TEXT_DEFAULTS },
+  textDefaults: loadPersistedTextDefaults(),
   radiusToolValue: null,
   modifierPropertiesSession: null,
   dockSettings: { ...DEFAULT_DOCK_SETTINGS },
@@ -1213,7 +1250,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
       if (!hasPendingTextEdit()) {
         set(EMPTY_TEXT_EDIT_STATE);
         if (shouldDelete && prevId) {
-          void useProjectStore.getState().removeObject(prevId);
+          void deleteNewEmptyTextOnce(prevId);
         }
         return;
       }
@@ -1221,7 +1258,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
         if (await commitPendingTextEdit()) {
           set(EMPTY_TEXT_EDIT_STATE);
           if (shouldDelete && prevId) {
-            await useProjectStore.getState().removeObject(prevId);
+            await deleteNewEmptyTextOnce(prevId);
           }
         }
       })();
@@ -1251,7 +1288,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
         textEditCaretIndex: caretIndex ?? null,
       });
       if (shouldDelete && current) {
-        void useProjectStore.getState().removeObject(current);
+        void deleteNewEmptyTextOnce(current);
       }
       return;
     }
@@ -1264,7 +1301,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
           textEditCaretIndex: caretIndex ?? null,
         });
         if (shouldDelete && current) {
-          await useProjectStore.getState().removeObject(current);
+          await deleteNewEmptyTextOnce(current);
         }
       }
     })();
@@ -1292,15 +1329,15 @@ export const useUiStore = create<UiStoreState>((set) => ({
           activeTool: tool,
           modifierPropertiesSession: null,
           nodeSubMode: 'select' as NodeSubMode,
-          // Set Start Point is a modal canvas overlay, not an active ToolType.
-          // Any explicit tool choice must dismiss it, even when the user
-          // re-selects the tool that is already active (most often Select).
+          // Set Start Point and Guide Path Pick are modal canvas overlays, not
+          // active ToolTypes. Any explicit tool choice must dismiss both.
           pendingStartPointObjectId: null,
+          pendingGuidePathTextId: null,
           ...EMPTY_TEXT_EDIT_STATE,
         };
       });
       if (shouldDelete && prevId) {
-        void useProjectStore.getState().removeObject(prevId);
+        void deleteNewEmptyTextOnce(prevId);
       }
       return;
     }
@@ -1312,11 +1349,12 @@ export const useUiStore = create<UiStoreState>((set) => ({
             modifierPropertiesSession: null,
             nodeSubMode: 'select' as NodeSubMode,
             pendingStartPointObjectId: null,
+            pendingGuidePathTextId: null,
             ...EMPTY_TEXT_EDIT_STATE,
           };
         });
         if (shouldDelete && prevId) {
-          await useProjectStore.getState().removeObject(prevId);
+          await deleteNewEmptyTextOnce(prevId);
         }
       }
     })();
@@ -1360,14 +1398,22 @@ export const useUiStore = create<UiStoreState>((set) => ({
       return { artworkDisplayMode: s.artworkDisplayMode === 'wireframe' ? 'by_layer' : 'wireframe' };
     }),
   toggleLibraryDrawer: () => set((s) => ({ libraryDrawerOpen: !s.libraryDrawerOpen })),
-  setWorkspaceMode: (mode) => set((s) => ({
-    workspaceMode: mode,
-    libraryDrawerOpen: false,
-    modifierPropertiesSession: null,
-    ...(mode === 'run' || s.activeTool === 'laser_position'
-      ? { activeTool: 'select' as const }
-      : {}),
-  })),
+  setWorkspaceMode: (mode) => {
+    if (mode === 'run' && useUiStore.getState().textEditObjectId) {
+      useUiStore.getState().setTextEditObjectId(null);
+    }
+    set((s) => ({
+      workspaceMode: mode,
+      libraryDrawerOpen: false,
+      modifierPropertiesSession: null,
+      pendingStartPointObjectId: null,
+      pendingGuidePathTextId: null,
+      ...(mode === 'run' ? { selectionIsolationPath: [] } : {}),
+      ...(mode === 'run' || s.activeTool === 'laser_position'
+        ? { activeTool: 'select' as const }
+        : {}),
+    }));
+  },
   setLibraryDrawerTab: (tab) => set({ libraryDrawerTab: tab }),
   toggleSidePanels: () => {
     set((s) => {
@@ -1502,7 +1548,11 @@ export const useUiStore = create<UiStoreState>((set) => ({
   toggleLockAspect: () => set((s) => ({ lockAspect: !s.lockAspect })),
   setPendingTransformAnchor: (anchor) => set({ pendingTransformAnchor: anchor }),
   setDefaultCornerRadius: (r) => set({ defaultCornerRadius: Math.max(0, r) }),
-  updateTextDefaults: (partial) => set((s) => ({ textDefaults: { ...s.textDefaults, ...partial } })),
+  updateTextDefaults: (partial) => set((s) => {
+    const next = { ...s.textDefaults, ...partial };
+    savePersistedTextDefaults(next);
+    return { textDefaults: next };
+  }),
   setRadiusToolValue: (v) => set({ radiusToolValue: v }),
   openModifierProperties: (kind, objectIds) => {
     // Modifier panels are selection actions, not canvas tools. Commit an
@@ -1527,14 +1577,14 @@ export const useUiStore = create<UiStoreState>((set) => ({
 
     if (!hasPendingTextEdit()) {
       finishOpen();
-      if (shouldDelete && prevId) void useProjectStore.getState().removeObject(prevId);
+      if (shouldDelete && prevId) void deleteNewEmptyTextOnce(prevId);
       return;
     }
 
     void (async () => {
       if (!(await commitPendingTextEdit())) return;
       finishOpen();
-      if (shouldDelete && prevId) await useProjectStore.getState().removeObject(prevId);
+      if (shouldDelete && prevId) await deleteNewEmptyTextOnce(prevId);
     })();
   },
   closeModifierProperties: () => set({ modifierPropertiesSession: null }),

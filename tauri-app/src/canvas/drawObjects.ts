@@ -5,6 +5,17 @@ import type { CanvasTheme } from './constants';
 import { worldToScreen, worldToScreenDist, pxPerMm } from './ViewportTransform';
 import { RASTER_PLACEHOLDER_STROKE } from './constants';
 import { roundRectPath } from './roundRectPath';
+import { formatCssFontFamily } from './textMeasure';
+
+const liveResizedTextIds = new Set<string>();
+
+/** Mark straight text objects currently being live-resized by SelectTool so drawText
+ *  scales their cached glyph paths smoothly with the drag handle before backend commit. */
+export function setLiveResizedTextIds(ids: Iterable<string> | null): void {
+  liveResizedTextIds.clear();
+  if (!ids) return;
+  for (const id of ids) liveResizedTextIds.add(id);
+}
 
 export interface RasterMaskRenderContext {
   inside: Path2D[];
@@ -151,7 +162,8 @@ export function drawText(
     const commands = parsePathData(resolved_path_data);
     if (commands.length === 0) return;
     const pathBBox = computePathBBox(commands);
-    const mappedBounds = textUsesMappedBounds(obj.data);
+    const mappedBounds = textUsesMappedBounds(obj.data)
+      || (liveResizedTextIds.has(obj.id) && !((obj.data.max_width ?? 0) > 0));
     const boundsW = obj.bounds.max.x - obj.bounds.min.x;
     const boundsH = obj.bounds.max.y - obj.bounds.min.y;
 
@@ -239,16 +251,17 @@ export function drawText(
   applyTransform(ctx, obj.transform, vp, obj.bounds);
 
   const style = `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}`;
-  ctx.font = `${style}${fontSize}px ${font_family}`;
+  ctx.font = `${style}${fontSize}px ${formatCssFontFamily(font_family)}`;
   ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = welded ? Math.max(1, fontSize * 0.08) : 1.5;
   ctx.textBaseline = 'top';
 
   // Welded: add a matching stroke so adjacent glyphs visually merge
   if (welded) {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(1, fontSize * 0.08);
     ctx.lineJoin = 'round';
   }
+  const shouldFill = filled !== false;
 
   // Compute first line Y based on vertical alignment
   let baseY: number;
@@ -270,12 +283,12 @@ export function drawText(
       ctx.translate(cx, ly + fontSize / 2);
       ctx.scale(1, sy);
       ctx.translate(0, -fontSize / 2);
-      ctx.fillText(ch, 0, 0);
-      if (welded) ctx.strokeText(ch, 0, 0);
+      if (shouldFill) ctx.fillText(ch, 0, 0);
+      if (welded || !shouldFill) ctx.strokeText(ch, 0, 0);
       ctx.restore();
     } else {
-      ctx.fillText(ch, cx, ly);
-      if (welded) ctx.strokeText(ch, cx, ly);
+      if (shouldFill) ctx.fillText(ch, cx, ly);
+      if (welded || !shouldFill) ctx.strokeText(ch, cx, ly);
     }
   };
 
@@ -307,18 +320,18 @@ export function drawText(
     } else if (alignment === 'center') {
       ctx.textAlign = 'center';
       const x = topLeft.x + boundsW / 2 + pathOffsetPx;
-      ctx.fillText(text, x, ly);
-      if (welded) ctx.strokeText(text, x, ly);
+      if (shouldFill) ctx.fillText(text, x, ly);
+      if (welded || !shouldFill) ctx.strokeText(text, x, ly);
     } else if (alignment === 'right') {
       ctx.textAlign = 'right';
       const x = topLeft.x + boundsW + pathOffsetPx;
-      ctx.fillText(text, x, ly);
-      if (welded) ctx.strokeText(text, x, ly);
+      if (shouldFill) ctx.fillText(text, x, ly);
+      if (welded || !shouldFill) ctx.strokeText(text, x, ly);
     } else {
       ctx.textAlign = 'left';
       const x = topLeft.x + pathOffsetPx;
-      ctx.fillText(text, x, ly);
-      if (welded) ctx.strokeText(text, x, ly);
+      if (shouldFill) ctx.fillText(text, x, ly);
+      if (welded || !shouldFill) ctx.strokeText(text, x, ly);
     }
   };
 

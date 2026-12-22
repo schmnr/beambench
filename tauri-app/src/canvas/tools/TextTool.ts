@@ -4,11 +4,12 @@ import { hitTestPoint } from '../hitTest';
 import { getCaretIndexFromClick } from '../textMeasure';
 import {
   commitPendingTextEdit,
+  deleteNewEmptyTextOnce,
   isNewEmptyText,
+  isObjectOrAncestorLocked,
   setPendingEdit,
   updatePendingContent,
 } from '../textEditSession';
-import { useProjectStore } from '../../stores/projectStore';
 import { useUiStore } from '../../stores/uiStore';
 
 const TEXT_BOX_DRAG_THRESHOLD_PX = 4;
@@ -35,33 +36,36 @@ export class TextTool implements CanvasTool {
   private generation = 0;
 
   onMouseDown(e: CanvasMouseEvent, ctx: ToolContext): void {
+    if (this.creatingText) return;
     void this.handleMouseDown(e, ctx);
   }
 
   private async handleMouseDown(e: CanvasMouseEvent, ctx: ToolContext): Promise<void> {
     const screenPt = { x: e.screenX, y: e.screenY };
+    const generation = this.generation;
 
     // Hit-test ALL objects (not just text) to respect z-order.
-    // Pass includeLocked=true so we can detect locked text and do nothing.
+    // Pass includeLocked=true so we can detect locked text (or text inside a locked group) and do nothing.
     const topHit = hitTestPoint(screenPt, ctx.objects, ctx.vp, true, ctx.layers);
 
     if (topHit && topHit.data.type === 'text') {
-      // Locked text → ignore (do not create on top, do not edit)
-      if (topHit.locked) return;
+      // Locked text or text inside a locked group → ignore (do not create on top, do not edit)
+      if (isObjectOrAncestorLocked(topHit.id, ctx.objects)) return;
 
       if (useUiStore.getState().textEditObjectId && useUiStore.getState().textEditObjectId !== topHit.id) {
         const prevId = useUiStore.getState().textEditObjectId;
         const prevMode = useUiStore.getState().textEditMode;
         const shouldDelete = isNewEmptyText(prevId, prevMode);
         const committed = await commitPendingTextEdit();
-        if (!committed) return;
+        if (!committed || generation !== this.generation) return;
         useUiStore.setState({
           textEditObjectId: null, textEditClickPos: null,
           textEditMode: null, textEditCaretIndex: null,
         });
         if (shouldDelete && prevId) {
-          await useProjectStore.getState().removeObject(prevId);
+          await deleteNewEmptyTextOnce(prevId);
         }
+        if (generation !== this.generation) return;
       }
 
       // Click on existing text → try to compute caret index from click position.
@@ -101,7 +105,7 @@ export class TextTool implements CanvasTool {
   }
 
   onMouseUp(e: CanvasMouseEvent, ctx: ToolContext): void {
-    if (this.state.type !== 'pending-create') return;
+    if (this.state.type !== 'pending-create' || this.creatingText) return;
     const pending = {
       ...this.state,
       currentWorld: { x: e.snappedX, y: e.snappedY },
@@ -135,7 +139,7 @@ export class TextTool implements CanvasTool {
       textEditMode: null, textEditCaretIndex: null,
     });
     if (shouldDelete && prevId) {
-      await useProjectStore.getState().removeObject(prevId);
+      await deleteNewEmptyTextOnce(prevId);
     }
 
     // projectStore.addObject resolves content-type routing.
@@ -216,8 +220,12 @@ export class TextTool implements CanvasTool {
         max: { x: minX + w, y: minY + h },
       },
     );
-    // The text object stays in the project, but if the tool was reset while
-    // it was being created, the user has moved on: do not start editing it.
+    // If the tool was reset while creation was in flight, clean up the orphaned
+    // empty text object so it does not linger invisibly in the project.
+    if (createdObject && generation !== this.generation) {
+      void deleteNewEmptyTextOnce(createdObject.id);
+      return;
+    }
     if (createdObject && generation === this.generation) {
       // Stay in text tool — enter edit session for the new text
       useUiStore.getState().beginTextEditSession(
@@ -238,10 +246,18 @@ export class TextTool implements CanvasTool {
 
   onKeyDown(e: KeyboardEvent): void {
     if (!this.creatingText || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Backspace') {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation?.();
+      this.pendingTypedText = this.pendingTypedText.slice(0, -1);
+      return;
+    }
     const text = e.key === 'Enter' ? '\n' : e.key.length === 1 ? e.key : '';
     if (!text) return;
     e.preventDefault();
     e.stopPropagation();
+    e.stopImmediatePropagation?.();
     this.pendingTypedText += text;
   }
 
@@ -254,11 +270,17 @@ export class TextTool implements CanvasTool {
 
   getOverlay(): ToolOverlay {
     if (this.state.type === 'pending-create' && this.state.textBoxMode) {
-      return {
-        type: 'text-box-preview',
-        startWorld: this.state.startWorld,
-        endWorld: this.state.currentWorld,
-      };
+      const dragDistance = Math.hypot(
+        this.state.currentScreen.x - this.state.startScreen.x,
+        this.state.currentScreen.y - this.state.startScreen.y,
+      );
+      if (dragDistance >= TEXT_BOX_DRAG_THRESHOLD_PX) {
+        return {
+          type: 'text-box-preview',
+          startWorld: this.state.startWorld,
+          endWorld: this.state.currentWorld,
+        };
+      }
     }
     return { type: 'none' };
   }

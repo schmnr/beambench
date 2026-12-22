@@ -1,5 +1,10 @@
 import { hitTestPoint } from './hitTest';
-import { commitPendingTextEdit, isNewEmptyText } from './textEditSession';
+import {
+  commitPendingTextEdit,
+  deleteNewEmptyTextOnce,
+  isNewEmptyText,
+  isObjectOrAncestorLocked,
+} from './textEditSession';
 import type { CanvasMouseEvent, ToolContext } from './tools/types';
 import { useProjectStore } from '../stores/projectStore';
 import { useUiStore } from '../stores/uiStore';
@@ -23,7 +28,7 @@ export async function beginTextEditFromDoubleClick(
     ctx.layers,
   );
   if (!hit || hit.data.type !== 'text') return false;
-  if (hit.locked) return true;
+  if (isObjectOrAncestorLocked(hit.id, ctx.objects)) return true;
 
   const ui = useUiStore.getState();
   if (ui.textEditObjectId && ui.textEditObjectId !== hit.id) {
@@ -38,7 +43,7 @@ export async function beginTextEditFromDoubleClick(
       textEditCaretIndex: null,
     });
     if (shouldDelete) {
-      await useProjectStore.getState().removeObject(previousId);
+      await deleteNewEmptyTextOnce(previousId);
     }
   }
 

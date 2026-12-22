@@ -224,6 +224,7 @@ export function isPointInTextGlyphs(
   if (obj.data.type !== 'text') return true;
   const pathData = obj.data.resolved_path_data;
   if (!pathData) return true; // no path data → fall back to bbox
+  if (typeof Path2D === 'undefined') return true;
 
   const commands = parsePathData(pathData);
   if (commands.length === 0) return true;
@@ -240,6 +241,37 @@ export function isPointInTextGlyphs(
     vp,
   );
 
+  // Determine the test point: for transformed text, inverse-transform screen→world→inverse→screen
+  let testPt = screenPt;
+  let minTransformScale = 1;
+  if (!isIdentityTransform(obj.transform)) {
+    const worldPt = screenToWorld(screenPt, vp);
+    const invWorldPt = applyInverseTransformToPoint(worldPt, obj.transform, obj.bounds);
+    if (!invWorldPt) return true; // singular matrix → fall back to bbox
+    testPt = worldToScreen(invWorldPt, vp);
+    const sx = Math.hypot(obj.transform.a, obj.transform.b);
+    const sy = Math.hypot(obj.transform.c, obj.transform.d);
+    minTransformScale = Math.max(1e-3, Math.min(sx, sy));
+  }
+
+  // For straight text, hitting anywhere inside the actual glyph bounding block
+  // (including spaces between words, kerning gaps, and letter holes like O/D/0)
+  // should select and double-click-edit cleanly, while still rejecting clicks in
+  // empty regions outside the glyphs.
+  if (!mappedBounds && Number.isFinite(pathBBox.minX) && Number.isFinite(pathBBox.maxX)) {
+    const glyphTl = localToScreen(pathBBox.minX, pathBBox.minY);
+    const glyphBr = localToScreen(pathBBox.maxX, pathBBox.maxY);
+    const tol = clickTolerancePx() / minTransformScale;
+    if (
+      testPt.x >= Math.min(glyphTl.x, glyphBr.x) - tol
+      && testPt.x <= Math.max(glyphTl.x, glyphBr.x) + tol
+      && testPt.y >= Math.min(glyphTl.y, glyphBr.y) - tol
+      && testPt.y <= Math.max(glyphTl.y, glyphBr.y) + tol
+    ) {
+      return true;
+    }
+  }
+
   const path = new Path2D();
   for (const cmd of commands) {
     switch (cmd.type) {
@@ -251,18 +283,9 @@ export function isPointInTextGlyphs(
     }
   }
 
-  // Determine the test point: for transformed text, inverse-transform screen→world→inverse→screen
-  let testPt = screenPt;
-  if (!isIdentityTransform(obj.transform)) {
-    const worldPt = screenToWorld(screenPt, vp);
-    const invWorldPt = applyInverseTransformToPoint(worldPt, obj.transform, obj.bounds);
-    if (!invWorldPt) return true; // singular matrix → fall back to bbox
-    testPt = worldToScreen(invWorldPt, vp);
-  }
-
   const ctx = getHitCtx();
-  ctx.lineWidth = Math.max(1, clickTolerancePx());
-  return ctx.isPointInPath(path, testPt.x, testPt.y) ||
+  ctx.lineWidth = Math.max(1, (clickTolerancePx() * 2) / minTransformScale);
+  return ctx.isPointInPath(path, testPt.x, testPt.y, 'evenodd') ||
          ctx.isPointInStroke(path, testPt.x, testPt.y);
 }
 
