@@ -216,7 +216,7 @@ it('tolerates a document without the font loading API', () => {
   expect(() => render(<Canvas />)).not.toThrow();
 });
 
-it('coalesces selection animation and continuous pointer hover to at most one overlay draw per frame', () => {
+it('coalesces continuous pointer hover over a selection to at most one overlay draw per frame', () => {
   let id = 0;
   const pending = new Map<number, FrameRequestCallback>();
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
@@ -244,27 +244,22 @@ it('coalesces selection animation and continuous pointer hover to at most one ov
   act(() => useUiStore.setState({ viewportOffset: { x: 0, y: 0 }, zoom: 100 }));
 
   const counts: number[] = [];
-  const dashOffsets: number[] = [];
   const overlayCanvas = document.querySelectorAll('canvas')[1];
   for (let i = 1; i <= 60; i++) {
     const event = new MouseEvent('pointermove', { bubbles: true, buttons: 0, clientX: 400 + (i % 16), clientY: 300 });
     Object.defineProperty(event, 'pointerId', { value: 1 });
     fireEvent(overlayCanvas, event);
     act(() => {
-      const draws = stepFrame((i * 1000) / 60);
-      counts.push(draws.length);
-      for (const draw of draws) dashOffsets.push(draw.selectionDashOffset ?? 0);
+      counts.push(stepFrame((i * 1000) / 60).length);
     });
   }
 
   expect(Math.max(...counts)).toBeLessThanOrEqual(1);
-  // Continuous hover updates must still be delivered (not starved by animation).
+  // Continuous hover updates must still be delivered.
   expect(counts.reduce((sum, n) => sum + n, 0)).toBeGreaterThanOrEqual(45);
-  // Selection dashes still advance across frames.
-  expect(dashOffsets.some((offset) => offset > 0)).toBe(true);
 });
 
-it('keeps selection animation paused when a blurred window becomes visible again without focus', () => {
+it('stops redrawing an idle selection', () => {
   let id = 0;
   const pending = new Map<number, FrameRequestCallback>();
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
@@ -274,34 +269,22 @@ it('keeps selection animation paused when a blurred window becomes visible again
   vi.stubGlobal('cancelAnimationFrame', (n: number) => {
     pending.delete(n);
   });
-  const stepFrame = (ms: number) => {
-    overlayRenders.length = 0;
-    for (const [n, cb] of [...pending]) {
-      if (pending.delete(n)) cb(ms);
-    }
-    return overlayRenders.map((draw) => draw.selectionDashOffset ?? 0);
-  };
-
   Object.defineProperty(document, 'hidden', { configurable: true, value: false });
-  vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   useProjectStore.setState({
     project: makeProject({ objects: [makeProjectObject({ id: 'selected' })] }),
     selectedObjectIds: ['selected'],
   });
   render(<Canvas />);
-  act(() => window.dispatchEvent(new Event('blur')));
-  Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-  act(() => document.dispatchEvent(new Event('visibilitychange')));
-  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
-  act(() => document.dispatchEvent(new Event('visibilitychange')));
 
-  const offsets: number[] = [];
   for (let i = 1; i <= 60; i++) {
     act(() => {
-      offsets.push(...stepFrame((i * 1000) / 60));
+      for (const [n, cb] of [...pending]) {
+        if (pending.delete(n)) cb((i * 1000) / 60);
+      }
     });
   }
-  expect(offsets.filter((offset) => offset > 0)).toHaveLength(0);
+  expect(pending.size).toBe(0);
 });
 
 it('coalesces Measure tool hover and scene repaints to at most one overlay draw per frame', () => {

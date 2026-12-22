@@ -115,7 +115,7 @@ export class SelectTool implements CanvasTool {
 
     if (handleId) {
       // Determine the lock kind for this handle
-      const isRotateHandle = handleId.startsWith('rotate_');
+      const isRotateHandle = handleId === 'rotate';
       const isShearHandle = handleId.startsWith('shear_');
       const isCenterHandle = handleId === 'center';
       const isResizeHandle = !isRotateHandle && !isShearHandle && !isCenterHandle;
@@ -573,7 +573,7 @@ export class SelectTool implements CanvasTool {
 
       case 'handle-drag': {
         const { handleId, objectIds: hIds, origBounds, origTransforms, sharedCenter } = this.state;
-        const isRotateHandle = handleId.startsWith('rotate_');
+        const isRotateHandle = handleId === 'rotate';
         const isShearHandle = handleId.startsWith('shear_');
         const isResizeHandle = !isRotateHandle && !isShearHandle;
 
@@ -628,16 +628,7 @@ export class SelectTool implements CanvasTool {
         } else if (isShearHandle) {
           if (isTransformLocked(ctx.transformLocks, 'shear')) break;
 
-          const rawWorldPt = { x: e.worldX, y: e.worldY };
-          const totalDx = rawWorldPt.x - this.state.startWorld.x;
-          const totalDy = rawWorldPt.y - this.state.startWorld.y;
-
-          let shearX = 0, shearY = 0;
-          if (handleId === 'shear_n' && this.state.selectionHeight > 0) {
-            shearX = -totalDx / this.state.selectionHeight;
-          } else if (handleId === 'shear_e' && this.state.selectionWidth > 0) {
-            shearY = totalDy / this.state.selectionWidth;
-          }
+          const { shearX, shearY } = shearFromDrag(this.state, { x: e.worldX, y: e.worldY });
 
           // Live preview: orbit + self-shear
           for (const id of hIds) {
@@ -940,7 +931,7 @@ export class SelectTool implements CanvasTool {
 
       case 'handle-drag': {
         const { handleId, objectIds: hIds, origBounds, origTransforms, sharedCenter } = this.state;
-        const isRotateHandle = handleId.startsWith('rotate_');
+        const isRotateHandle = handleId === 'rotate';
         const isShearHandle = handleId.startsWith('shear_');
 
         if (isRotateHandle) {
@@ -982,16 +973,7 @@ export class SelectTool implements CanvasTool {
           }
 
           // Compute final shear values
-          const rawWorldPt = { x: e.worldX, y: e.worldY };
-          const totalDx = rawWorldPt.x - this.state.startWorld.x;
-          const totalDy = rawWorldPt.y - this.state.startWorld.y;
-
-          let shearX = 0, shearY = 0;
-          if (handleId === 'shear_n' && this.state.selectionHeight > 0) {
-            shearX = -totalDx / this.state.selectionHeight;
-          } else if (handleId === 'shear_e' && this.state.selectionWidth > 0) {
-            shearY = totalDy / this.state.selectionWidth;
-          }
+          const { shearX, shearY } = shearFromDrag(this.state, { x: e.worldX, y: e.worldY });
 
           if (Math.abs(shearX) > 0.001 || Math.abs(shearY) > 0.001) {
             void ctx.shearObjects(hIds, shearX, shearY, sharedCenter);
@@ -1231,15 +1213,39 @@ function getHandleCursor(handleId: HandleId): string {
     case 'ne': case 'sw': return 'nesw-resize';
     case 'n': case 's': return 'ns-resize';
     case 'e': case 'w': return 'ew-resize';
-    case 'rotate_nw': case 'rotate_ne': case 'rotate_sw': case 'rotate_se': return 'grab';
+    case 'rotate': return 'grab';
     case 'center': return 'move';
-    case 'shear_n': return 'ew-resize';
+    case 'shear_s': return 'ew-resize';
     case 'shear_e': return 'ns-resize';
     default: return 'default';
   }
 }
 
 // --- Helpers ---
+
+/**
+ * Slant amounts that keep the grabbed edge moving with the pointer. The handle
+ * may sit on any side once the object is turned, so where it was grabbed
+ * decides the axis and the direction.
+ */
+function shearFromDrag(
+  drag: { handleId: HandleId; startWorld: Point2D; sharedCenter: Point2D; selectionWidth: number; selectionHeight: number },
+  current: Point2D,
+): { shearX: number; shearY: number } {
+  const fromCenterX = drag.startWorld.x - drag.sharedCenter.x;
+  const fromCenterY = drag.startWorld.y - drag.sharedCenter.y;
+  // Near 45 degrees either axis fits, so each handle leans toward its own and
+  // the two never end up slanting the same way.
+  const lean = drag.handleId === 'shear_s' ? 0.8 : 1.25;
+  const horizontalEdge = Math.abs(fromCenterY) >= Math.abs(fromCenterX) * lean;
+  if (horizontalEdge && drag.selectionHeight > 0) {
+    return { shearX: Math.sign(fromCenterY) * (current.x - drag.startWorld.x) / drag.selectionHeight, shearY: 0 };
+  }
+  if (!horizontalEdge && drag.selectionWidth > 0) {
+    return { shearX: 0, shearY: Math.sign(fromCenterX) * (current.y - drag.startWorld.y) / drag.selectionWidth };
+  }
+  return { shearX: 0, shearY: 0 };
+}
 
 function captureOrigBounds(ctx: ToolContext, objectIds = ctx.selectedObjectIds): Map<string, Bounds> {
   const origBounds = new Map<string, Bounds>();

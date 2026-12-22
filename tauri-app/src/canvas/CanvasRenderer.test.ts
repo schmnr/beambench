@@ -254,6 +254,28 @@ describe('CanvasRenderer', () => {
     expect(ctx.fillRect).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { state: 'a selected object', selectedObjectIds: ['hovered'], outlines: 0 },
+    { state: 'an unselected object', selectedObjectIds: [], outlines: 1 },
+  ])('hovering $state draws $outlines dashed outline and keeps the name tag', ({ selectedObjectIds, outlines }) => {
+    renderer.renderToolOverlay({
+      ...baseParams,
+      objects: [makeProjectObject({ id: 'hovered' })],
+      selectedObjectIds,
+      toolOverlay: {
+        type: 'selection-feedback',
+        objectId: 'hovered',
+        cursorScreen: { x: 100, y: 100 },
+        label: 'Rectangle',
+        color: '#22d3ee',
+      },
+    });
+
+    const dashed = vi.mocked(ctx.setLineDash).mock.calls.filter(([dash]) => [...dash].length > 0);
+    expect(dashed).toHaveLength(outlines);
+    expect(ctx.fillText).toHaveBeenCalledWith('Rectangle', expect.any(Number), expect.any(Number), expect.any(Number));
+  });
+
   it.each<ToolOverlay>([
     {
       type: 'selection-feedback',
@@ -1409,10 +1431,10 @@ describe('CanvasRenderer', () => {
       selectedObjectIds: ['locked1'],
     });
 
-    // globalAlpha should have been set to 0.5 during selection drawing
-    expect(alphaValues).toContain(0.5);
+    // Dimmed, but strong enough to see around dark artwork
+    expect(alphaValues).toContain(0.75);
 
-    // Handles should NOT be drawn for locked-only selection (no fillRect for handle squares)
+    // Handles should NOT be drawn for locked-only selection (no translate to a handle)
     // Compare with unlocked version
     const unlockedObj = { ...lockedObj, locked: false };
     const ctx3 = createMockCtx();
@@ -1423,9 +1445,9 @@ describe('CanvasRenderer', () => {
       layers: [testLayer],
       selectedObjectIds: ['locked1'],
     });
-    // Unlocked should have more fillRect calls (handles drawn)
-    expect((ctx3.fillRect as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(
-      (originalCtx.fillRect as ReturnType<typeof vi.fn>).mock.calls.length,
+    // Unlocked should move to more places (handles drawn)
+    expect((ctx3.translate as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(
+      (originalCtx.translate as ReturnType<typeof vi.fn>).mock.calls.length,
     );
   });
 
@@ -1764,50 +1786,5 @@ describe('CanvasRenderer', () => {
     // bezierCurveTo should have been called for the curve segments
     expect(ctx.beginPath).toHaveBeenCalled();
     expect(ctx.stroke).toHaveBeenCalled();
-  });
-
-  // --- F7: Reduce motion test ---
-
-  it('reduce motion keeps dashOffset at zero', () => {
-    // When reduce_motion is true, the Canvas.tsx animation loop should not run
-    // and dashOffset stays 0. Test that renderer correctly applies dashOffset=0.
-    const testObj: ProjectObject = makeProjectObject({
-      id: 'obj1',
-      name: 'rect',
-      bounds: { min: { x: 10, y: 10 }, max: { x: 50, y: 50 } },
-      layer_id: 'layer1',
-      data: { type: 'shape', kind: 'rectangle', corner_radius: 0, width: 40, height: 40 },
-    });
-    const testLayer: Layer = makeLayer({
-      id: 'layer1',
-      name: 'Layer 1',
-      operation: 'cut',
-      color_tag: '#ff0000',
-      power_percent: 100,
-    });
-
-    // Track lineDashOffset assignments
-    const offsetValues: number[] = [];
-    let currentOffset = 0;
-    Object.defineProperty(ctx, 'lineDashOffset', {
-      get: () => currentOffset,
-      set: (v: number) => {
-        currentOffset = v;
-        offsetValues.push(v);
-      },
-    });
-
-    renderer.render({
-      ...baseParams,
-      objects: [testObj],
-      layers: [testLayer],
-      selectedObjectIds: ['obj1'],
-      selectionDashOffset: 0,
-    });
-
-    // All lineDashOffset assignments should be 0 (no animation)
-    for (const v of offsetValues) {
-      expect(v).toBe(0);
-    }
   });
 });

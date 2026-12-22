@@ -1458,6 +1458,69 @@ describe('SelectTool resize clamp (no bounds inversion)', () => {
   });
 });
 
+describe('SelectTool slant and rotate handles', () => {
+  // World (0,0)-(50,50) is screen (400,300)-(500,400) here.
+  const bounds: Bounds = { min: { x: 0, y: 0 }, max: { x: 50, y: 50 } };
+
+  function dragHandle(
+    object: ProjectObject,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ): ToolContext {
+    const tool = new SelectTool();
+    const ctx = makeToolContext({ objects: [object], selectedObjectIds: [object.id] });
+    const at = (p: { x: number; y: number }) => makeMouseEvent({
+      screenX: p.x * 2 + 400, screenY: p.y * 2 + 300, worldX: p.x, worldY: p.y,
+    });
+    tool.onMouseDown(at(from), ctx);
+    tool.onMouseMove(at(to), ctx);
+    tool.onMouseUp(at(to), ctx);
+    return ctx;
+  }
+
+  it.each([
+    { name: 'the bottom edge', transform: identity, from: { x: 25, y: 57.5 }, to: { x: 35, y: 57.5 }, shear: [0.2, 0] },
+    { name: 'the right edge', transform: identity, from: { x: 57.5, y: 25 }, to: { x: 57.5, y: 35 }, shear: [0, 0.2] },
+    {
+      name: 'the edge under the handle of an upside-down object',
+      transform: { ...identity, a: -1, d: -1 }, from: { x: 25, y: -7.5 }, to: { x: 35, y: -7.5 }, shear: [-0.2, 0],
+    },
+    {
+      name: 'the edge under the handle of an object on its side',
+      transform: { ...identity, a: 0, b: 1, c: -1, d: 0 }, from: { x: -7.5, y: 25 }, to: { x: -7.5, y: 35 }, shear: [0, -0.2],
+    },
+  ])('slants $name along with the pointer', ({ transform, from, to, shear }) => {
+    const ctx = dragHandle({ ...makeRasterImageObject('image', bounds), transform }, from, to);
+
+    expect(ctx.shearObjects).toHaveBeenCalledOnce();
+    const [ids, shearX, shearY] = vi.mocked(ctx.shearObjects).mock.calls[0];
+    expect(ids).toEqual(['image']);
+    expect(shearX).toBeCloseTo(shear[0]);
+    expect(shearY).toBeCloseTo(shear[1]);
+  });
+
+  it('keeps the two slant handles on different axes at 45 degrees', () => {
+    const c = Math.SQRT1_2;
+    const object = { ...makeRasterImageObject('image', bounds), transform: { a: c, b: c, c: -c, d: c, tx: 0, ty: 0 } };
+    const reach = 32.5 * c;
+    const bottom = dragHandle(structuredClone(object), { x: 25 - reach, y: 25 + reach }, { x: 40 - reach, y: 40 + reach });
+    const right = dragHandle(structuredClone(object), { x: 25 + reach, y: 25 + reach }, { x: 40 + reach, y: 40 + reach });
+
+    const [, bottomX, bottomY] = vi.mocked(bottom.shearObjects).mock.calls[0];
+    const [, rightX, rightY] = vi.mocked(right.shearObjects).mock.calls[0];
+    expect([bottomX > 0, bottomY]).toEqual([true, 0]);
+    expect([rightX, rightY > 0]).toEqual([0, true]);
+  });
+
+  it('rotates from the knob above the selection', () => {
+    // From straight above the centre to straight right of it: a quarter turn.
+    const ctx = dragHandle(makeRasterImageObject('image', bounds), { x: 25, y: -12 }, { x: 62, y: 25 });
+
+    expect(ctx.rotateObjects).toHaveBeenCalledOnce();
+    expect(vi.mocked(ctx.rotateObjects).mock.calls[0][1]).toBeCloseTo(90);
+  });
+});
+
 describe('SelectTool read-only selection', () => {
   it('keeps click selection but never starts an object move', () => {
     const tool = new SelectTool();

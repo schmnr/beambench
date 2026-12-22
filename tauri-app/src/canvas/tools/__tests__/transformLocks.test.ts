@@ -106,7 +106,7 @@ describe('transform lock enforcement', () => {
     expect(handlesLocked.find((h) => h.id === 's')).toBeUndefined();
     // But center, rotation, and shear handles are still present
     expect(handlesLocked.find((h) => h.id === 'center')).toBeDefined();
-    expect(handlesLocked.find((h) => h.id === 'rotate_nw')).toBeDefined();
-    expect(handlesLocked.find((h) => h.id === 'shear_n')).toBeDefined();
+    expect(handlesLocked.find((h) => h.id === 'rotate')).toBeDefined();
+    expect(handlesLocked.find((h) => h.id === 'shear_s')).toBeDefined();
   });
 });

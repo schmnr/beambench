@@ -249,7 +249,6 @@ describe('canvas performance budgets', { concurrent: false }, () => {
       theme: DARK_THEME,
       interactionState: { active: false, kind: 'none' },
     };
-    let overlayDashOffset = 0;
     let hitResultId: string | undefined;
     let snapTargetKey: string | null = null;
 
@@ -275,11 +274,7 @@ describe('canvas performance budgets', { concurrent: false }, () => {
       renderer.renderBaseScene(baseParams);
     });
     const overlayRenderSummary = collectPerfSamples('overlay-render', () => {
-      overlayDashOffset = (overlayDashOffset + 1) % 16;
-      renderer.renderToolOverlay({
-        ...baseParams,
-        selectionDashOffset: overlayDashOffset,
-      });
+      renderer.renderToolOverlay(baseParams);
     });
 
     expect(hitResultId).toBe(target.id);

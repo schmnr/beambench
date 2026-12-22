@@ -68,7 +68,6 @@ import {
   MAX_ZOOM,
   RULER_FONT,
   RULER_SIZE,
-  SELECTION_DASH_CYCLE,
   selectCanvasTheme,
   type CanvasMarkerTone,
 } from '../../canvas/constants';
@@ -101,16 +100,7 @@ import {
 } from '../../canvas/workspaceCanvasTool';
 import type { StartPointMode } from '../../types/vector';
 import { resolveCanvasPointerSnap } from '../../canvas/pointerSnap';
-import {
-  getVectorPathCommandCount,
-  getVectorPathCommandCountForObject,
-} from '../../canvas/drawObjects';
 import { adaptiveMeshPreviewFrameInterval } from '../../canvas/meshDeformPreview';
-import {
-  SELECTION_DASH_FRAME_INTERVAL_MS,
-  SELECTION_DASH_PX_PER_MS,
-  shouldAnimateSelectionDashes,
-} from '../../canvas/selectionDashAnimation';
 import { prepareCanvasSurface, presentCanvasBuffer } from '../../canvas/canvasSurface';
 import { offsetPreviewTranslation } from '../../canvas/offsetPreview';
 import { machineToCanvasPoint, reportedPosition } from '../../utils/workspaceCoordinates';
@@ -148,7 +138,6 @@ const POINTER_DRAG_INTERACTION_THRESHOLD_PX = 4;
 const RIGHT_DRAG_PAN_THRESHOLD_PX = 4;
 /** The browser's contextmenu event can trail the release by a moment. */
 const RIGHT_UP_MENU_GUARD_MS = 300;
-const HEAVY_SELECTION_COMMAND_THRESHOLD = 2000;
 const RUN_MODE_SELECTION_LOCKS = {
   move_enabled: false,
   size_enabled: false,
@@ -326,9 +315,6 @@ export function Canvas() {
     [galvo, bedWidthMm, bedHeightMm],
   );
 
-  // Selection dash animation refs
-  const dashOffsetRef = useRef(0);
-  const animFrameRef = useRef(0);
   const lastAutoFitRef = useRef<{
     projectId: string;
     workspaceKey: string;
@@ -529,28 +515,6 @@ export function Canvas() {
     zoomToFit(result.offset, result.zoom);
   }, [project, viewportOffset.x, viewportOffset.y, zoom, width, height, zoomToFit]);
 
-  const hasHeavySelection = useMemo(() => {
-    if (!project || selectedObjectIds.length === 0) return false;
-
-    const selected = new Set(selectedObjectIds);
-    let commandCount = 0;
-    for (const obj of project.objects) {
-      if (!selected.has(obj.id)) continue;
-
-      if (obj.data.type === 'vector_path') {
-        commandCount += getVectorPathCommandCountForObject(obj);
-      } else if (obj.data.type === 'text' && obj.data.resolved_path_data) {
-        commandCount += getVectorPathCommandCount(obj.data.resolved_path_data);
-      }
-
-      if (commandCount >= HEAVY_SELECTION_COMMAND_THRESHOLD) {
-        return true;
-      }
-    }
-
-    return false;
-  }, [project, selectedObjectIds]);
-
   useEffect(() => registerCanvasScreenshotProvider(() => {
     const baseCanvas = baseCanvasRef.current;
     const overlayCanvas = overlayCanvasRef.current;
@@ -643,7 +607,6 @@ export function Canvas() {
       cancelAnimationFrame(sceneRafRef.current);
       cancelAnimationFrame(overlayRafRef.current);
       cancelAnimationFrame(pointerMoveRafRef.current);
-      cancelAnimationFrame(animFrameRef.current);
     };
   }, []);
 
@@ -786,7 +749,6 @@ export function Canvas() {
       useLayerAppearance,
       previewState,
       previewManualRefreshRequired: manualRefreshRequired,
-      selectionDashOffset: dashOffsetRef.current,
       selectionIsolationObjectId: selectionIsolationPath[selectionIsolationPath.length - 1] ?? null,
       showLastPosition,
       laserPosition,
@@ -871,7 +833,6 @@ export function Canvas() {
       useLayerAppearance,
       previewState,
       previewManualRefreshRequired: manualRefreshRequired,
-      selectionDashOffset: dashOffsetRef.current,
       selectionIsolationObjectId: selectionIsolationPath[selectionIsolationPath.length - 1] ?? null,
       showLastPosition,
       laserPosition,
@@ -1026,75 +987,6 @@ export function Canvas() {
     () => useMeasurementStore.subscribe(() => requestOverlayRender()),
     [requestOverlayRender],
   );
-
-  const isWindowActive = () =>
-    typeof document === 'undefined'
-      ? true
-      : !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
-  const [windowActive, setWindowActive] = useState(isWindowActive);
-  useEffect(() => {
-    const onFocus = () => setWindowActive(typeof document === 'undefined' ? true : !document.hidden);
-    const onBlur = () => setWindowActive(false);
-    const onVisibility = () => setWindowActive(isWindowActive());
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('blur', onBlur);
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('blur', onBlur);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, []);
-
-  // Selection dash animation (marching ants), throttled to ~20 fps, paused
-  // while the window is hidden or unfocused, and coalesced with other overlay
-  // paint requests so at most one overlay draw runs per frame.
-  useEffect(() => {
-    const shouldAnimate = shouldAnimateSelectionDashes({
-      selectedObjectCount: selectedObjectIds.length,
-      reduceMotion: settings?.reduce_motion === true,
-      hasHeavySelection,
-      interactionActive: interactionState.active,
-      interactionKind: interactionState.kind,
-      windowActive,
-    });
-    if (!shouldAnimate) {
-      cancelAnimationFrame(animFrameRef.current);
-      animFrameRef.current = 0;
-      dashOffsetRef.current = 0;
-      requestOverlayRender();
-      return;
-    }
-    let lastTick = 0;
-    const animate = (timestamp: number) => {
-      if (lastTick === 0) {
-        lastTick = timestamp;
-      } else {
-        const elapsed = timestamp - lastTick;
-        if (elapsed >= SELECTION_DASH_FRAME_INTERVAL_MS) {
-          // Clamp elapsed so a resumed frame does not jump by a large delta.
-          const step = Math.min(elapsed, 250) * SELECTION_DASH_PX_PER_MS;
-          dashOffsetRef.current = (dashOffsetRef.current + step) % SELECTION_DASH_CYCLE;
-          lastTick = timestamp;
-          requestOverlayRender();
-        }
-      }
-      animFrameRef.current = requestAnimationFrame(animate);
-    };
-    animFrameRef.current = requestAnimationFrame(animate);
-    return () => {
-      cancelAnimationFrame(animFrameRef.current);
-      animFrameRef.current = 0;
-    };
-  }, [
-    hasHeavySelection,
-    interactionState.active,
-    interactionState.kind,
-    selectedObjectIds.length,
-    settings?.reduce_motion,
-    windowActive,
-    requestOverlayRender,
-  ]);
 
   // Load raster image assets into renderer's image cache
   useEffect(() => {

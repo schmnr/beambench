@@ -3,6 +3,7 @@ import { hitTestPoint, hitTestRect, hitTestHandle, hitTestSelectionEdge, hitTest
 import type { ProjectObject, Transform2D, Bounds, TransformLocks } from '../types/project';
 import type { ViewportParams } from './ViewportTransform';
 import { makeProjectObject } from '../test-utils/projectFixtures';
+import { ROTATE_KNOB_OFFSET, ROTATE_KNOB_RADIUS } from './constants';
 import * as alignment from './alignment';
 
 const identity: Transform2D = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
@@ -251,18 +252,25 @@ describe('hitTestHandle', () => {
     expect(result).toBe('nw');
   });
 
-  it('returns a rotation handle when clicking the visible arrow arc', () => {
+  it('rotates from anywhere on the knob above the selection', () => {
     const obj = makeObj('a', { min: { x: 150, y: 150 }, max: { x: 250, y: 250 } }, 1);
-    // NW rotation handle center is offset to (290, 190); visible arc midpoint
-    // sits around radius 12 on the upper-left diagonal, outside the old center box.
-    const result = hitTestHandle({ x: 282, y: 182 }, [obj], defaultVp);
-    expect(result).toBe('rotate_nw');
+    // Top edge midpoint is (400, 200); the knob is centred above it.
+    const knobY = 200 - ROTATE_KNOB_OFFSET;
+    expect(hitTestHandle({ x: 400, y: knobY }, [obj], defaultVp)).toBe('rotate');
+    expect(hitTestHandle({ x: 400 + ROTATE_KNOB_RADIUS, y: knobY }, [obj], defaultVp)).toBe('rotate');
+    expect(hitTestHandle({ x: 400, y: 200 }, [obj], defaultVp)).toBe('n');
   });
 
-  it('keeps corner resize precedence over nearby rotation handles', () => {
+  it('no longer rotates from outside the corners', () => {
     const obj = makeObj('a', { min: { x: 150, y: 150 }, max: { x: 250, y: 250 } }, 1);
-    const result = hitTestHandle({ x: 300, y: 200 }, [obj], defaultVp);
-    expect(result).toBe('nw');
+    expect(hitTestHandle({ x: 282, y: 182 }, [obj], defaultVp)).toBeNull();
+  });
+
+  it('resizes from the full length of a side bar, also when the object is turned', () => {
+    const bounds = { min: { x: 150, y: 150 }, max: { x: 250, y: 250 } };
+    expect(hitTestHandle({ x: 408, y: 200 }, [makeObj('a', bounds, 1)], defaultVp)).toBe('n');
+    const turned = { ...makeObj('a', bounds, 1), transform: { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 } };
+    expect(hitTestHandle({ x: 500, y: 308 }, [turned], defaultVp)).toBe('n');
   });
 
   it('returns the center move handle at the midpoint of a selected flat line', () => {

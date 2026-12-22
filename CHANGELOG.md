@@ -32,6 +32,9 @@
   after skipping the check. Prompt for the model when only a serial adapter
   name was entered.
 
+- Selected objects have a cleaner look, with a solid outline and simpler
+  handles. Drag the round knob on top to rotate. The slant handles are now at
+  the bottom and right.
 - Choosing the Node tool no longer turns a shape, text or rotated path into a
   plain path. That now happens with your first edit, and one Undo takes back both.
 - In Node Edit, dragging a straight side now bends it into a smooth curve that

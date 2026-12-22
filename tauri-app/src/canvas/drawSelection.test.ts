@@ -9,7 +9,12 @@ import {
   getSelectionFrameScreen,
   getSelectionHandles,
 } from './drawSelection';
-import { DARK_THEME } from './constants';
+import {
+  DARK_THEME,
+  ROTATE_KNOB_OFFSET,
+  SHEAR_HANDLE_OFFSET,
+  SIDE_HANDLE_LENGTH,
+} from './constants';
 import type { ProjectObject, Transform2D, TransformLocks } from '../types/project';
 import type { ViewportParams } from './ViewportTransform';
 import type { EditablePath } from '../types/vector';
@@ -54,11 +59,11 @@ function makeLineObj(overrides?: Partial<ProjectObject>): ProjectObject {
 }
 
 describe('getSelectionHandles', () => {
-  it('generates 15 handles for unlocked object with no lock restrictions', () => {
+  it('generates 12 handles for unlocked object with no lock restrictions', () => {
     const obj = makeObj();
     const handles = getSelectionHandles([obj], defaultVp);
-    // 8 resize + 1 center + 4 rotate + 2 shear = 15
-    expect(handles.length).toBe(15);
+    // 8 resize + 1 center + 1 rotate + 2 shear = 12
+    expect(handles.length).toBe(12);
 
     const ids = handles.map((h) => h.id);
     // Resize handles
@@ -73,12 +78,9 @@ describe('getSelectionHandles', () => {
     // Center handle
     expect(ids).toContain('center');
     // Rotation handles
-    expect(ids).toContain('rotate_nw');
-    expect(ids).toContain('rotate_ne');
-    expect(ids).toContain('rotate_sw');
-    expect(ids).toContain('rotate_se');
+    expect(ids).toContain('rotate');
     // Shear handles
-    expect(ids).toContain('shear_n');
+    expect(ids).toContain('shear_s');
     expect(ids).toContain('shear_e');
   });
 
@@ -86,8 +88,8 @@ describe('getSelectionHandles', () => {
     const obj = makeObj();
     const locks: TransformLocks = { move_enabled: true, size_enabled: false, rotate_enabled: true, shear_enabled: true };
     const handles = getSelectionHandles([obj], defaultVp, locks);
-    // Without resize: 1 center + 4 rotate + 2 shear = 7
-    expect(handles.length).toBe(7);
+    // Without resize: 1 center + 1 rotate + 2 shear = 4
+    expect(handles.length).toBe(4);
 
     const ids = handles.map((h) => h.id);
     expect(ids).not.toContain('nw');
@@ -99,8 +101,8 @@ describe('getSelectionHandles', () => {
     expect(ids).not.toContain('s');
     expect(ids).not.toContain('se');
     expect(ids).toContain('center');
-    expect(ids).toContain('rotate_nw');
-    expect(ids).toContain('shear_n');
+    expect(ids).toContain('rotate');
+    expect(ids).toContain('shear_s');
   });
 
   it('hides rotation handles when rotate_enabled is false', () => {
@@ -111,42 +113,39 @@ describe('getSelectionHandles', () => {
     expect(handles.length).toBe(11);
 
     const ids = handles.map((h) => h.id);
-    expect(ids).not.toContain('rotate_nw');
-    expect(ids).not.toContain('rotate_ne');
-    expect(ids).not.toContain('rotate_sw');
-    expect(ids).not.toContain('rotate_se');
+    expect(ids).not.toContain('rotate');
     expect(ids).toContain('nw');
     expect(ids).toContain('center');
-    expect(ids).toContain('shear_n');
+    expect(ids).toContain('shear_s');
   });
 
   it('hides shear handles when shear_enabled is false', () => {
     const obj = makeObj();
     const locks: TransformLocks = { move_enabled: true, size_enabled: true, rotate_enabled: true, shear_enabled: false };
     const handles = getSelectionHandles([obj], defaultVp, locks);
-    // Without shear: 8 resize + 1 center + 4 rotate = 13
-    expect(handles.length).toBe(13);
+    // Without shear: 8 resize + 1 center + 1 rotate = 10
+    expect(handles.length).toBe(10);
 
     const ids = handles.map((h) => h.id);
-    expect(ids).not.toContain('shear_n');
+    expect(ids).not.toContain('shear_s');
     expect(ids).not.toContain('shear_e');
     expect(ids).toContain('nw');
     expect(ids).toContain('center');
-    expect(ids).toContain('rotate_nw');
+    expect(ids).toContain('rotate');
   });
 
   it('hides center handle when move_enabled is false', () => {
     const obj = makeObj();
     const locks: TransformLocks = { move_enabled: false, size_enabled: true, rotate_enabled: true, shear_enabled: true };
     const handles = getSelectionHandles([obj], defaultVp, locks);
-    // Without center: 8 resize + 4 rotate + 2 shear = 14
-    expect(handles.length).toBe(14);
+    // Without center: 8 resize + 1 rotate + 2 shear = 11
+    expect(handles.length).toBe(11);
 
     const ids = handles.map((h) => h.id);
     expect(ids).not.toContain('center');
     expect(ids).toContain('nw');
-    expect(ids).toContain('rotate_nw');
-    expect(ids).toContain('shear_n');
+    expect(ids).toContain('rotate');
+    expect(ids).toContain('shear_s');
   });
 
   it('uses computeVisualBoundsWorld for selection box — rotated object extends handles', () => {
@@ -225,6 +224,85 @@ describe('getSelectionHandles', () => {
     expect(ctx.moveTo).toHaveBeenCalledOnce();
     expect(ctx.lineTo).toHaveBeenCalledTimes(3);
     expect(ctx.closePath).toHaveBeenCalledOnce();
+  });
+
+  it('puts the rotate knob above the top edge and the slant handles below and to the right', () => {
+    const handles = getSelectionHandles([makeObj()], defaultVp);
+    const at = (id: string) => handles.find((h) => h.id === id)!;
+
+    expect(at('rotate').screenX).toBeCloseTo(at('n').screenX);
+    expect(at('rotate').screenY).toBeCloseTo(at('n').screenY - ROTATE_KNOB_OFFSET);
+    expect(at('shear_s').screenX).toBeCloseTo(at('s').screenX);
+    expect(at('shear_s').screenY).toBeCloseTo(at('s').screenY + SHEAR_HANDLE_OFFSET);
+    expect(at('shear_e').screenX).toBeCloseTo(at('e').screenX + SHEAR_HANDLE_OFFSET);
+    expect(at('shear_e').screenY).toBeCloseTo(at('e').screenY);
+  });
+
+  it('turns the knob and side bars with a rotated object', () => {
+    const handles = getSelectionHandles(
+      [makeObj({ transform: { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 } })],
+      defaultVp,
+    );
+    const at = (id: string) => handles.find((h) => h.id === id)!;
+
+    // A quarter turn clockwise moves the object's top edge to the right.
+    expect(at('rotate').screenX).toBeCloseTo(at('n').screenX + ROTATE_KNOB_OFFSET);
+    expect(at('rotate').screenY).toBeCloseTo(at('n').screenY);
+    expect(at('n').angle).toBeCloseTo(Math.PI / 2);
+  });
+
+  it.each([
+    { flip: 'upside down', transform: { ...identity, d: -1 } },
+    { flip: 'left to right', transform: { ...identity, a: -1 } },
+  ])('keeps the rotate knob on top when the object is flipped $flip', ({ transform }) => {
+    const handles = getSelectionHandles([makeObj({ transform })], defaultVp);
+    const at = (id: string) => handles.find((h) => h.id === id)!;
+
+    expect(at('rotate').screenY).toBeLessThan(at('center').screenY);
+    expect(at('shear_s').screenY).toBeGreaterThan(at('center').screenY);
+  });
+
+  it('shortens the side bars on a small selection so they clear the corner dots', () => {
+    const barLength = (size: number) => getSelectionHandles(
+      [makeObj({ bounds: { min: { x: 0, y: 0 }, max: { x: size, y: size } } })],
+      defaultVp,
+    ).find((h) => h.id === 'n')!.length;
+
+    expect(barLength(100)).toBe(SIDE_HANDLE_LENGTH);
+    // 12 mm is 24 px at this zoom.
+    expect(barLength(12)).toBe(8);
+  });
+
+  it('draws a solid outline that does not move', () => {
+    const ctx = {
+      save: vi.fn(), restore: vi.fn(), setLineDash: vi.fn(), strokeRect: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+
+    drawSelectionHighlight(ctx, [makeObj({ locked: true })], defaultVp, DARK_THEME);
+
+    expect(ctx.strokeRect).toHaveBeenCalledOnce();
+    expect(ctx.setLineDash).not.toHaveBeenCalled();
+  });
+
+  it('opens the rotate icon toward the artwork', () => {
+    const arcs: number[][] = [];
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (target, key: string) => target[key] ?? ((...args: number[]) => {
+        if (key === 'arc') arcs.push(args);
+      }),
+    }) as unknown as CanvasRenderingContext2D;
+
+    drawSelectionHighlight(ctx, [makeObj()], defaultVp, DARK_THEME, {
+      move_enabled: false, size_enabled: false, rotate_enabled: true, shear_enabled: false,
+    });
+
+    // The knob's circle, then the arrow. Canvas y points down, so a middle
+    // angle with a sine near -1 means the arrow runs over the top and its gap
+    // faces down, where the stem and the artwork are.
+    expect(arcs).toHaveLength(2);
+    const [, , , start, end] = arcs[1];
+    expect(end - start).toBeLessThan(1.6 * Math.PI);
+    expect(Math.sin((start + end) / 2)).toBeLessThan(-0.9);
   });
 
   it('returns empty array for no objects', () => {

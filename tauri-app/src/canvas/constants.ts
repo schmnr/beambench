@@ -38,16 +38,18 @@ export const TRACE_CHECKERBOARD_STYLE = {
 // --- Sizes (screen pixels, constant regardless of zoom) ---
 export const HANDLE_SIZE = 8;
 export const HANDLE_HIT_SIZE = 12;
-export const ROTATION_CORNER_OFFSET = 10;
-export const SHEAR_HANDLE_OFFSET = 14;
-export const ROTATION_ARC_RADIUS = 12;
+export const CORNER_HANDLE_RADIUS = 4.5;
+export const SIDE_HANDLE_LENGTH = 16;
+export const SIDE_HANDLE_THICKNESS = 5;
+/** Distance from the selection edge to the middle of the slant handles. */
+export const SHEAR_HANDLE_OFFSET = 15;
+/** Distance from the selection edge to the middle of the rotate knob. */
+export const ROTATE_KNOB_OFFSET = 24;
+export const ROTATE_KNOB_RADIUS = 9.5;
 export const ROTATION_SNAP_SHIFT_DEG = 15;
 export const ROTATION_SNAP_CTRL_DEG = 5;
-export const SELECTION_DASH = [4, 3];
-/** One full dash cycle (dash + gap, twice), so the marching-ants offset wraps without a jump. */
-export const SELECTION_DASH_CYCLE = 2 * (SELECTION_DASH[0] + SELECTION_DASH[1]);
-export const SELECTION_LINE_WIDTH = 1.2;
-export const HANDLE_STROKE_WIDTH = 1.2;
+export const SELECTION_LINE_WIDTH = 1.5;
+export const HANDLE_STROKE_WIDTH = 1.3;
 export const ORIGIN_SIZE = 12;
 export const ORIGIN_LINE_WIDTH = 1.5;
 export const BED_LINE_WIDTH = 1.5;
@@ -163,7 +165,7 @@ export interface CanvasTheme {
   rulerText: string;
   rulerTick: string;
   originStroke: string;
-  /** Accent for canvas chrome: selection outline, handle edges, rotate arcs, marquee, guides. */
+  /** Accent for canvas chrome: selection outline, handle edges, marquee, guides. */
   accent: string;
   selectionStroke: string;
   handleFill: string;

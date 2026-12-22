@@ -13,12 +13,14 @@ import {
 } from './drawObjects';
 import { computeVisualBoundsWorld, isRulerGuideObject } from './alignment';
 import {
-  SELECTION_DASH,
   HANDLE_SIZE,
   HANDLE_HIT_SIZE,
-  ROTATION_CORNER_OFFSET,
+  CORNER_HANDLE_RADIUS,
+  SIDE_HANDLE_LENGTH,
+  SIDE_HANDLE_THICKNESS,
   SHEAR_HANDLE_OFFSET,
-  ROTATION_ARC_RADIUS,
+  ROTATE_KNOB_OFFSET,
+  ROTATE_KNOB_RADIUS,
   SELECTION_LINE_WIDTH,
   HANDLE_STROKE_WIDTH,
   SHAPE_PREVIEW_STROKE,
@@ -45,7 +47,13 @@ export interface HandleInfo {
   screenX: number;
   screenY: number;
   /** Screen-space direction from the selection center to a rotation handle. */
-  rotationMidAngle?: number;
+  /**
+   * Screen angle in radians: along the edge for the side and slant handles,
+   * away from the selection for the rotate knob.
+   */
+  angle?: number;
+  /** Drawn length along the edge, for the side and slant handles. */
+  length?: number;
 }
 
 export interface SelectionFrameScreen {
@@ -67,6 +75,7 @@ export interface MeshDeformHandleInfo {
 }
 
 const MIN_HANDLE_LAYOUT_SPAN_PX = HANDLE_HIT_SIZE * 2;
+const SHEAR_HALF_LENGTH = 7;
 
 /** Draw selection highlight and handles for selected objects */
 export function drawSelectionHighlight(
@@ -74,7 +83,6 @@ export function drawSelectionHighlight(
   objects: ProjectObject[],
   vp: ViewportParams,
   theme: CanvasTheme,
-  dashOffset?: number,
   transformLocks?: TransformLocks,
   allObjects?: ProjectObject[],
 ): void {
@@ -83,12 +91,10 @@ export function drawSelectionHighlight(
   for (const obj of objects) {
     ctx.save();
     if (obj.locked) {
-      ctx.globalAlpha = 0.5;
+      ctx.globalAlpha = 0.75;
     }
     ctx.strokeStyle = theme.selectionStroke;
     ctx.lineWidth = SELECTION_LINE_WIDTH;
-    ctx.setLineDash(SELECTION_DASH);
-    ctx.lineDashOffset = dashOffset ?? 0;
     if (hasOrientedTransform(obj)) {
       const outline = getObjectBoundsOutlineScreen(obj, vp);
       ctx.beginPath();
@@ -105,7 +111,6 @@ export function drawSelectionHighlight(
       const vbr = worldToScreen(vb.max, vp);
       ctx.strokeRect(vtl.x, vtl.y, vbr.x - vtl.x, vbr.y - vtl.y);
     }
-    ctx.setLineDash([]);
     ctx.restore();
   }
 
@@ -120,86 +125,106 @@ export function drawSelectionHighlight(
 }
 
 function drawHandle(ctx: CanvasRenderingContext2D, handle: HandleInfo, theme: CanvasTheme): void {
-  const half = HANDLE_SIZE / 2;
-
-  if (handle.id.startsWith('rotate_')) {
-    // Rotation handle: arc with arrowhead
-    drawRotationArrow(ctx, handle, theme);
-  } else {
-    // Resize, center, shear handles: squares
-    ctx.fillStyle = theme.handleFill;
-    ctx.fillRect(handle.screenX - half, handle.screenY - half, HANDLE_SIZE, HANDLE_SIZE);
-    ctx.strokeStyle = theme.handleStroke;
-    ctx.lineWidth = HANDLE_STROKE_WIDTH;
-    ctx.strokeRect(handle.screenX - half, handle.screenY - half, HANDLE_SIZE, HANDLE_SIZE);
-  }
-}
-
-function drawRotationArrow(ctx: CanvasRenderingContext2D, handle: HandleInfo, theme: CanvasTheme): void {
-  const r = ROTATION_ARC_RADIUS;
-  const PI = Math.PI;
-
-  // 110° arc centered on the diagonal away from the selection box,
-  // with arrowheads on both ends suggesting bidirectional rotation.
-  const halfSweep = (110 / 2) * PI / 180; // 55° in radians
-  const midAngle = handle.rotationMidAngle ?? defaultRotationMidAngle(handle.id);
-  const startAngle = midAngle - halfSweep;
-  const endAngle = midAngle + halfSweep;
-
-  const cx = handle.screenX;
-  const cy = handle.screenY;
-  const headLen = 5;
-  const spread = 0.45;
-
   ctx.save();
-  ctx.strokeStyle = theme.accent;
-  ctx.lineWidth = 1.5;
+  ctx.translate(handle.screenX, handle.screenY);
+  ctx.fillStyle = theme.handleFill;
+  ctx.strokeStyle = theme.handleStroke;
+  ctx.lineWidth = HANDLE_STROKE_WIDTH;
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
-  // Draw the 110° arc (CW = default canvas direction)
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, startAngle, endAngle);
-  ctx.stroke();
-
-  // Arrowhead at start end — tip at start, arrow points outward (CCW away from arc),
-  // wings extend into the arc along CW tangent
-  {
-    const tipX = cx + r * Math.cos(startAngle);
-    const tipY = cy + r * Math.sin(startAngle);
-    const wingAngle = Math.atan2(Math.cos(startAngle), -Math.sin(startAngle));
-    ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
-    ctx.lineTo(tipX + headLen * Math.cos(wingAngle - spread), tipY + headLen * Math.sin(wingAngle - spread));
-    ctx.moveTo(tipX, tipY);
-    ctx.lineTo(tipX + headLen * Math.cos(wingAngle + spread), tipY + headLen * Math.sin(wingAngle + spread));
-    ctx.stroke();
-  }
-
-  // Arrowhead at end — tip at end, arrow points outward (CW away from arc),
-  // wings extend into the arc along CCW tangent
-  {
-    const tipX = cx + r * Math.cos(endAngle);
-    const tipY = cy + r * Math.sin(endAngle);
-    const wingAngle = Math.atan2(-Math.cos(endAngle), Math.sin(endAngle));
-    ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
-    ctx.lineTo(tipX + headLen * Math.cos(wingAngle - spread), tipY + headLen * Math.sin(wingAngle - spread));
-    ctx.moveTo(tipX, tipY);
-    ctx.lineTo(tipX + headLen * Math.cos(wingAngle + spread), tipY + headLen * Math.sin(wingAngle + spread));
-    ctx.stroke();
+  switch (handle.id) {
+    case 'rotate':
+      drawRotateKnob(ctx, handle.angle ?? -Math.PI / 2, theme);
+      break;
+    case 'center':
+      // A white halo keeps the plus readable on dark artwork.
+      strokePlus(ctx, theme.handleFill, 4);
+      strokePlus(ctx, theme.handleStroke, 1.6);
+      break;
+    case 'shear_s':
+    case 'shear_e':
+      // A leaning bar, so it does not look like a resize handle.
+      ctx.rotate(handle.angle ?? 0);
+      ctx.beginPath();
+      ctx.moveTo(-SHEAR_HALF_LENGTH, 3);
+      ctx.lineTo(SHEAR_HALF_LENGTH - 3, 3);
+      ctx.lineTo(SHEAR_HALF_LENGTH, -3);
+      ctx.lineTo(-SHEAR_HALF_LENGTH + 3, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      break;
+    case 'n':
+    case 's':
+    case 'e':
+    case 'w': {
+      const length = handle.length ?? SIDE_HANDLE_LENGTH;
+      ctx.rotate(handle.angle ?? 0);
+      ctx.beginPath();
+      roundRectPath(ctx, -length / 2, -SIDE_HANDLE_THICKNESS / 2, length, SIDE_HANDLE_THICKNESS, SIDE_HANDLE_THICKNESS / 2);
+      ctx.fill();
+      ctx.stroke();
+      break;
+    }
+    default:
+      ctx.beginPath();
+      ctx.arc(0, 0, CORNER_HANDLE_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
   }
 
   ctx.restore();
 }
 
-function defaultRotationMidAngle(handleId: HandleId): number {
-  switch (handleId) {
-    case 'rotate_nw': return 5 * Math.PI / 4;
-    case 'rotate_ne': return -Math.PI / 4;
-    case 'rotate_se': return Math.PI / 4;
-    case 'rotate_sw': return 3 * Math.PI / 4;
-    default: return 5 * Math.PI / 4;
-  }
+function strokePlus(ctx: CanvasRenderingContext2D, color: string, width: number): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(-5, 0);
+  ctx.lineTo(5, 0);
+  ctx.moveTo(0, -5);
+  ctx.lineTo(0, 5);
+  ctx.stroke();
+}
+
+/** A round knob on a short stem. The arrow's opening faces the artwork. */
+function drawRotateKnob(ctx: CanvasRenderingContext2D, outward: number, theme: CanvasTheme): void {
+  const dx = Math.cos(outward);
+  const dy = Math.sin(outward);
+  const stemStart = ROTATE_KNOB_OFFSET - SIDE_HANDLE_THICKNESS / 2;
+  ctx.beginPath();
+  ctx.moveTo(-dx * stemStart, -dy * stemStart);
+  ctx.lineTo(-dx * ROTATE_KNOB_RADIUS, -dy * ROTATE_KNOB_RADIUS);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, ROTATE_KNOB_RADIUS, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // The curve and its solid arrowhead together leave an even gap at the stem.
+  const radius = 4.4;
+  const start = outward - 150 * Math.PI / 180;
+  const end = outward + 105 * Math.PI / 180;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, start, end);
+  ctx.stroke();
+
+  const headLength = 3.6;
+  const headHalfWidth = 2.3;
+  const endX = Math.cos(end);
+  const endY = Math.sin(end);
+  ctx.fillStyle = theme.handleStroke;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(endX * radius - endY * headLength, endY * radius + endX * headLength);
+  ctx.lineTo(endX * (radius - headHalfWidth), endY * (radius - headHalfWidth));
+  ctx.lineTo(endX * (radius + headHalfWidth), endY * (radius + headHalfWidth));
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 }
 
 export function drawMeshDeformOverlay(
@@ -266,16 +291,21 @@ export function getSelectionHandles(
 
   const handles: HandleInfo[] = [];
 
+  const topAngle = Math.atan2(frame.ne.y - frame.nw.y, frame.ne.x - frame.nw.x);
+  const sideAngle = Math.atan2(frame.sw.y - frame.nw.y, frame.sw.x - frame.nw.x);
+  const topLength = sideHandleLength(frame.nw, frame.ne);
+  const sideLength = sideHandleLength(frame.nw, frame.sw);
+
   // Resize handles (8) — hidden when size_enabled === false
   if (!singleGuideSelected && transformLocks?.size_enabled !== false) {
     handles.push(
       handleAt('nw', frame.nw),
-      handleAt('n', frame.n),
+      { ...handleAt('n', frame.n), angle: topAngle, length: topLength },
       handleAt('ne', frame.ne),
-      handleAt('w', frame.w),
-      handleAt('e', frame.e),
+      { ...handleAt('w', frame.w), angle: sideAngle, length: sideLength },
+      { ...handleAt('e', frame.e), angle: sideAngle, length: sideLength },
       handleAt('sw', frame.sw),
-      handleAt('s', frame.s),
+      { ...handleAt('s', frame.s), angle: topAngle, length: topLength },
       handleAt('se', frame.se),
     );
   }
@@ -285,35 +315,42 @@ export function getSelectionHandles(
     handles.push(handleAt('center', frame.center));
   }
 
-  // Rotation handles (4 corners) — hidden when rotate_enabled === false
+  // The knob belongs to the object's own top edge and turns with it. A mirrored
+  // object may have that edge at the bottom, so it uses whichever edge is higher.
+  const mirrored = (frame.ne.x - frame.nw.x) * (frame.sw.y - frame.nw.y)
+    < (frame.ne.y - frame.nw.y) * (frame.sw.x - frame.nw.x);
+  const [top, bottom] = mirrored && frame.s.y < frame.n.y ? [frame.s, frame.n] : [frame.n, frame.s];
+
+  // Rotate knob — hidden when rotate_enabled === false
   if (!singleGuideSelected && transformLocks?.rotate_enabled !== false) {
-    const rotationOffset = ROTATION_CORNER_OFFSET * Math.SQRT2;
-    for (const [id, point] of [
-      ['rotate_nw', frame.nw],
-      ['rotate_ne', frame.ne],
-      ['rotate_sw', frame.sw],
-      ['rotate_se', frame.se],
-    ] as const) {
-      const angle = Math.atan2(point.y - frame.center.y, point.x - frame.center.x);
-      handles.push({
-        id,
-        screenX: point.x + Math.cos(angle) * rotationOffset,
-        screenY: point.y + Math.sin(angle) * rotationOffset,
-        rotationMidAngle: angle,
-      });
-    }
+    handles.push({
+      ...offsetHandleFromCenter('rotate', top, frame.center, ROTATE_KNOB_OFFSET),
+      angle: Math.atan2(top.y - frame.center.y, top.x - frame.center.x),
+    });
   }
 
-  // Shear handles (2) — hidden when shear_enabled === false
-  // Positioned at edge centers, outside the selection box.
+  // Slant handles (2), outside the bottom and right edges — hidden when shear_enabled === false
   if (!singleGuideSelected && transformLocks?.shear_enabled !== false) {
     handles.push(
-      offsetHandleFromCenter('shear_n', frame.n, frame.center, SHEAR_HANDLE_OFFSET),
-      offsetHandleFromCenter('shear_e', frame.e, frame.center, SHEAR_HANDLE_OFFSET),
+      {
+        ...offsetHandleFromCenter('shear_s', bottom, frame.center, SHEAR_HANDLE_OFFSET),
+        angle: topAngle,
+        length: SHEAR_HALF_LENGTH * 2,
+      },
+      {
+        ...offsetHandleFromCenter('shear_e', frame.e, frame.center, SHEAR_HANDLE_OFFSET),
+        angle: sideAngle,
+        length: SHEAR_HALF_LENGTH * 2,
+      },
     );
   }
 
   return handles;
+}
+
+/** Side bars shrink on a short edge so they stay clear of the corner dots. */
+function sideHandleLength(a: Point2D, b: Point2D): number {
+  return Math.min(SIDE_HANDLE_LENGTH, Math.hypot(b.x - a.x, b.y - a.y) / 3);
 }
 
 function handleAt(id: HandleId, point: Point2D): HandleInfo {

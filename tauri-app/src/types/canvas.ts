@@ -9,8 +9,8 @@ export type HandleId =
   | 'nw' | 'n' | 'ne'
   | 'w'  | 'center' | 'e'
   | 'sw' | 's' | 'se'
-  | 'rotate_nw' | 'rotate_ne' | 'rotate_sw' | 'rotate_se'
-  | 'shear_n' | 'shear_e';
+  | 'rotate'
+  | 'shear_s' | 'shear_e';
 
 export interface DragState {
   type: 'move' | 'resize' | 'rotate' | 'shear' | 'rubber-band' | 'create-shape';

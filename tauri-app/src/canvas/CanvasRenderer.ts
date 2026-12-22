@@ -238,7 +238,6 @@ export interface RenderParams {
   filledRendering?: boolean;
   /** Use each layer's operation to choose wireframe/filled rendering (Design workspace). */
   useLayerAppearance?: boolean;
-  selectionDashOffset?: number;
   /** Current group-isolation root. Outside geometry is visually de-emphasized. */
   selectionIsolationObjectId?: string | null;
   showLastPosition?: boolean;
@@ -271,18 +270,22 @@ function drawSelectionFeedback(
   overlay: Extract<ToolOverlay, { type: 'selection-feedback' }>,
   objects: ProjectObject[],
   vp: ViewportParams,
+  selectedObjectIds: string[],
 ): void {
   const object = objects.find((candidate) => candidate.id === overlay.objectId);
   if (!object) return;
-  const bounds = getCachedTransformedBoundsWorld(object);
-  const topLeft = worldToScreen(bounds.min, vp);
-  const bottomRight = worldToScreen(bounds.max, vp);
   ctx.save();
-  ctx.strokeStyle = overlay.color;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5, 3]);
-  ctx.strokeRect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y);
-  ctx.setLineDash([]);
+  // A selected object already has its own outline.
+  if (!selectedObjectIds.includes(object.id)) {
+    const bounds = getCachedTransformedBoundsWorld(object);
+    const topLeft = worldToScreen(bounds.min, vp);
+    const bottomRight = worldToScreen(bounds.max, vp);
+    ctx.strokeStyle = overlay.color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 3]);
+    ctx.strokeRect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y);
+    ctx.setLineDash([]);
+  }
 
   ctx.font = '500 11px system-ui, -apple-system, sans-serif';
   const labelWidth = Math.min(220, Math.ceil(ctx.measureText(overlay.label).width) + 30);
@@ -2100,7 +2103,6 @@ export class CanvasRenderer {
         selectedObjects,
         vp,
         theme,
-        params.selectionDashOffset,
         selectionLocks,
         objects,
       );
@@ -2134,7 +2136,7 @@ export class CanvasRenderer {
         drawRubberBandCandidates(ctx, toolOverlay, objects, vp, theme);
         break;
       case 'selection-feedback':
-        drawSelectionFeedback(ctx, toolOverlay, objects, vp);
+        drawSelectionFeedback(ctx, toolOverlay, objects, vp, selectedObjectIds);
         break;
       case 'text-box-preview': {
         drawTextBoxPreview(ctx, toolOverlay, vp, displayUnit);
@@ -2440,7 +2442,6 @@ export class CanvasRenderer {
           selectedObjects,
           vp,
           theme,
-          params.selectionDashOffset,
           selectionLocks,
           objects,
         );
@@ -2452,7 +2453,7 @@ export class CanvasRenderer {
         drawRubberBandCandidates(ctx, toolOverlay, objects, vp, theme);
         break;
       case 'selection-feedback':
-        drawSelectionFeedback(ctx, toolOverlay, objects, vp);
+        drawSelectionFeedback(ctx, toolOverlay, objects, vp, selectedObjectIds);
         break;
       case 'text-box-preview':
         drawTextBoxPreview(ctx, toolOverlay, vp, displayUnit);

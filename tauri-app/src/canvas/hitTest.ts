@@ -3,7 +3,7 @@ import type { ViewportParams } from './ViewportTransform';
 import type { HandleId } from '../types/canvas';
 import { worldToScreen, screenToWorld, pxPerMm } from './ViewportTransform';
 import { getSelectionFrameScreen, getSelectionHandles } from './drawSelection';
-import { HANDLE_HIT_SIZE, ROTATION_ARC_RADIUS } from './constants';
+import { HANDLE_HIT_SIZE, ROTATE_KNOB_RADIUS } from './constants';
 import { parsePathData, computePathBBox, mapPathCoordToBounds, textUsesMappedBounds, buildPolygonPoints, buildStarPath, quadraticExtremumT, quadraticPoint, getVectorPathRenderInfoForObject } from './drawObjects';
 import { applyInverseTransformToPoint, isIdentityTransform } from './textMeasure';
 import { applyAroundCenter, computeTransformedBoundsWorld, computeVisualBoundsWorld, getObjectSnapPoints, getRulerGuideAxis, mapLocalToBounds, resolveCloneForGeometry } from './alignment';
@@ -137,66 +137,22 @@ export function hitTestHandle(
   const half = HANDLE_HIT_SIZE / 2;
 
   for (const handle of handles) {
-    if (handle.id.startsWith('rotate_') && isRotationHandleHit(screenPt, handle)) {
-      return handle.id;
+    const dx = screenPt.x - handle.screenX;
+    const dy = screenPt.y - handle.screenY;
+    if (handle.id === 'rotate') {
+      if (Math.hypot(dx, dy) <= ROTATE_KNOB_RADIUS + 2) return handle.id;
+      continue;
     }
-    if (
-      screenPt.x >= handle.screenX - half &&
-      screenPt.x <= handle.screenX + half &&
-      screenPt.y >= handle.screenY - half &&
-      screenPt.y <= handle.screenY + half
-    ) {
+    // Measure along the handle's own edge, so a bar is grabbable end to end.
+    const angle = handle.length == null ? 0 : handle.angle ?? 0;
+    const along = dx * Math.cos(angle) + dy * Math.sin(angle);
+    const across = dy * Math.cos(angle) - dx * Math.sin(angle);
+    if (Math.abs(along) <= Math.max(half, (handle.length ?? 0) / 2) && Math.abs(across) <= half) {
       return handle.id;
     }
   }
 
   return null;
-}
-
-function isRotationHandleHit(
-  screenPt: Point2D,
-  handle: { id: HandleId; screenX: number; screenY: number; rotationMidAngle?: number },
-): boolean {
-  const dx = screenPt.x - handle.screenX;
-  const dy = screenPt.y - handle.screenY;
-
-  // Preserve the previous center hit target for users who click inside the arc.
-  const centerHalf = HANDLE_HIT_SIZE / 2;
-  if (Math.abs(dx) <= centerHalf && Math.abs(dy) <= centerHalf) {
-    return true;
-  }
-
-  const radius = Math.hypot(dx, dy);
-  const radialTolerance = Math.max(centerHalf, 8);
-  if (
-    radius < ROTATION_ARC_RADIUS - radialTolerance ||
-    radius > ROTATION_ARC_RADIUS + radialTolerance
-  ) {
-    return false;
-  }
-
-  const midAngle = handle.rotationMidAngle ?? rotationHandleMidAngle(handle.id);
-  if (midAngle == null) return false;
-
-  const halfSweep = (110 / 2) * Math.PI / 180;
-  const angleTolerance = 0.35;
-  const angle = Math.atan2(dy, dx);
-  return angleDistance(angle, midAngle) <= halfSweep + angleTolerance;
-}
-
-function rotationHandleMidAngle(handleId: HandleId): number | null {
-  switch (handleId) {
-    case 'rotate_nw': return 5 * Math.PI / 4;
-    case 'rotate_ne': return -Math.PI / 4;
-    case 'rotate_se': return Math.PI / 4;
-    case 'rotate_sw': return 3 * Math.PI / 4;
-    default: return null;
-  }
-}
-
-function angleDistance(a: number, b: number): number {
-  const twoPi = Math.PI * 2;
-  return Math.abs((((a - b) + Math.PI) % twoPi + twoPi) % twoPi - Math.PI);
 }
 
 /** Offscreen context for glyph-level hit testing (created once, reused). */
