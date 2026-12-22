@@ -1,7 +1,7 @@
 use super::{Ordering, SessionState, WaitOwner, sdk};
 use crate::context::{PendingBslFocusFrame, ServiceContext};
 use crate::error::{ServiceError, ServiceResult};
-use crate::focus::{FocusMethod, converge};
+use crate::focus::{Capture, FocusMethod, converge};
 use crate::ops::camera::bsl_height::compact::{PilotCheck, check_pilots};
 use crate::ops::{
     camera::{bsl_height, bsl_lens::FACTORY_CAMERA},
@@ -1485,7 +1485,11 @@ pub fn autofocus_bsl(
     let outcome = if paired {
         use bsl_height::difference::Reading;
         let mut background = None;
-        let read = || {
+        let read = |kind| {
+            if kind == Capture::FreshPair {
+                background = None;
+                trace.add(json!({"event":"settle","ms":started.elapsed().as_millis()}));
+            }
             let (reading, on, a) =
                 run.pilot_pair(&table, sampled.get(), &mut background, &trace, started)?;
             match &reading {

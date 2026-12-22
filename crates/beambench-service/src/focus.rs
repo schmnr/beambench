@@ -45,7 +45,7 @@ pub(crate) fn converge(
     tolerance_mm: f64,
     target: f64,
     max_step_mm: f64,
-    measure: impl FnMut() -> Result<f64, String>,
+    mut measure: impl FnMut() -> Result<f64, String>,
     adjust: impl FnMut(f64) -> Result<(), String>,
 ) -> Result<HeightResult, String> {
     converge_mode(
@@ -53,7 +53,7 @@ pub(crate) fn converge(
         tolerance_mm,
         target,
         max_step_mm,
-        measure,
+        |_| measure(),
         adjust,
     )
 }
@@ -65,15 +65,63 @@ pub(crate) enum Feedback {
     FactoryBlue,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Capture {
+    Normal,
+    FreshPair,
+}
+
+// These are optical agreement limits in mm, independent of the lift pitch.
+// Keep the existing coarse checks and allow only one final fine correction.
+const FINE_TOLERANCE_MM: f64 = 0.10;
+const MAX_MEDIAN_DRIFT_MM: f64 = 0.05;
+const UNSETTLED: &str = "The focus readings did not settle. Check the workpiece and retry.";
+
+// After the first five frames, compare against a separate Measure Height
+// burst at the same counters. A slowly shifting spot can look stable within
+// one burst. Allow one more fresh burst for that shift to settle.
+fn settled_error(
+    mut previous: f64,
+    tolerance: f64,
+    mut sample: impl FnMut(Capture) -> Result<f64, String>,
+) -> Result<f64, String> {
+    for _ in 0..2 {
+        let mut errors = [
+            sample(Capture::FreshPair)?,
+            sample(Capture::Normal)?,
+            sample(Capture::Normal)?,
+        ];
+        if !errors.iter().all(|e| e.is_finite()) {
+            return Err("Invalid focus measurement.".into());
+        }
+        errors.sort_by(f64::total_cmp);
+        let current = errors[1];
+        let drift = (current - previous).abs();
+        if errors[2] - errors[0] > FINE_TOLERANCE_MM || drift > 0.20 {
+            return Err(UNSETTLED.into());
+        }
+        let in_band = current.abs() <= tolerance && previous.abs() <= tolerance;
+        let same_side = current.abs() > tolerance
+            && previous.abs() > tolerance
+            && current.signum() == previous.signum();
+        if drift <= MAX_MEDIAN_DRIFT_MM && (in_band || same_side) {
+            return Ok(current);
+        }
+        previous = current;
+    }
+    Err(UNSETTLED.into())
+}
+
 pub(crate) fn converge_mode(
     feedback: Feedback,
     tolerance_mm: f64,
     target: f64,
     max_step_mm: f64,
-    mut measure: impl FnMut() -> Result<f64, String>,
+    mut measure: impl FnMut(Capture) -> Result<f64, String>,
     mut adjust: impl FnMut(f64) -> Result<(), String>,
 ) -> Result<HeightResult, String> {
-    if !tolerance_mm.is_finite()
+    if !target.is_finite()
+        || !tolerance_mm.is_finite()
         || tolerance_mm <= 0.
         || !max_step_mm.is_finite()
         || max_step_mm <= 0.
@@ -81,16 +129,24 @@ pub(crate) fn converge_mode(
         return Err("Invalid focus limits.".into());
     }
     let absolute_blue = feedback != Feedback::Relative;
+    let factory = feedback == Feedback::FactoryBlue;
+    let fine_band = tolerance_mm + 0.15;
+    let goal = if factory {
+        tolerance_mm.min(FINE_TOLERANCE_MM)
+    } else {
+        tolerance_mm
+    };
+    let repeat_above = if factory { fine_band } else { tolerance_mm };
     // The G3 capture closure verifies the same lift counter on every pair.
     // Use signed errors so readings on opposite sides keep their direction.
     let mut read_error = || -> Result<f64, String> {
-        let first = target - measure()?;
-        if !absolute_blue || first.abs() > tolerance_mm + 0.15 {
+        let first = target - measure(Capture::Normal)?;
+        if !absolute_blue || first.abs() > fine_band {
             return Ok(first);
         }
         let mut group = [first; 5];
         for e in &mut group[1..] {
-            *e = target - measure()?;
+            *e = target - measure(Capture::Normal)?;
         }
         if !group.iter().all(|e| e.is_finite()) {
             return Err("Invalid focus measurement.".into());
@@ -103,15 +159,21 @@ pub(crate) fn converge_mode(
         {
             return Err("Five stationary focus readings disagree.".into());
         }
+        if factory {
+            let settled = settled_error(mid, goal, |kind| Ok(target - measure(kind)?))?;
+            if settled.abs() > fine_band {
+                return Err(UNSETTLED.into());
+            }
+            return Ok(settled);
+        }
         Ok(mid)
     };
     let mut error = read_error()?;
-    // A single reflection must never initiate a lift movement. When
-    // already within tolerance the final check below supplies this repeat.
-    if error.abs() > tolerance_mm {
+    // Near the factory target, read_error already confirmed two bursts.
+    // A single distant reflection must never initiate a lift movement.
+    if error.abs() > repeat_above {
         let check = read_error()?;
-        if !check.is_finite() || (error - check).abs() > tolerance_mm || check.abs() <= tolerance_mm
-        {
+        if !check.is_finite() || (error - check).abs() > tolerance_mm || check.abs() <= goal {
             return Err(
                 "The initial focus readings disagree. Check the workpiece and try again.".into(),
             );
@@ -121,7 +183,7 @@ pub(crate) fn converge_mode(
     let initial = error;
     // Camera height and physical travel can differ by a few percent over
     // a long stroke. Bound the total extra travel, even on a reversal.
-    let allowance = if feedback == Feedback::FactoryBlue {
+    let allowance = if factory {
         (initial.abs() * 0.05).max(1.)
     } else {
         1.
@@ -131,19 +193,25 @@ pub(crate) fn converge_mode(
     let mut response: f64 = 1.;
     let mut signed_travel = 0.;
     let mut reliable_checks = 0;
+    let mut fine_move = false;
     loop {
         if !error.is_finite() {
             return Err("Invalid focus measurement.".into());
         }
-        if absolute_blue && error.abs() <= tolerance_mm {
-            // read_error already required a stationary five-frame majority.
+        if absolute_blue && error.abs() <= goal {
             return Ok(HeightResult {
                 moves,
                 travel_mm: travel,
                 residual_mm: error,
             });
         }
-        if error.abs() <= tolerance_mm {
+        if fine_move {
+            return Err(
+                "The final focus correction missed the target. Check focus manually.".into(),
+            );
+        }
+        fine_move = factory && error.abs() <= fine_band;
+        if !absolute_blue && error.abs() <= tolerance_mm {
             let check = read_error()?;
             if check.abs() <= tolerance_mm {
                 return Ok(HeightResult {
@@ -157,7 +225,7 @@ pub(crate) fn converge_mode(
         // A verified factory target uses the signed camera error directly.
         // A confirmed residual may use the measured response once. Fall
         // back to fine steps after that or if the response is unusual.
-        let limit = if feedback == Feedback::FactoryBlue {
+        let limit = if factory {
             if (moves > 1 && travel >= initial.abs()) || response > 1.35 {
                 max_step_mm.min(0.5)
             } else {
@@ -234,12 +302,12 @@ pub(crate) fn converge_mode(
                 next = if a.abs() > b.abs() { a } else { b };
             }
             // Before moving again, require agreement at the new counter.
-            // In-tolerance readings already went through the five-frame check.
-            if feedback == Feedback::FactoryBlue && next.abs() > tolerance_mm {
+            // Fine corrections already require agreement across bursts.
+            if factory && next.abs() > repeat_above {
                 let check = read_error()?;
                 if !valid(check)
                     || (check - next).abs() > tolerance_mm.min(0.15)
-                    || check.abs() <= tolerance_mm
+                    || check.abs() <= goal
                     || check.signum() != next.signum()
                 {
                     return Err("The focus readings disagree after moving the lift.".into());
@@ -306,7 +374,7 @@ mod tests {
                 0.25,
                 0.,
                 1.,
-                || {
+                |_| {
                     checks.push(pos.get());
                     Ok(pos.get())
                 },
@@ -337,7 +405,7 @@ mod tests {
             0.25,
             0.,
             1.,
-            || seq.next().ok_or("done".into()),
+            |_| seq.next().ok_or("done".into()),
             |_| {
                 moves += 1;
                 Ok(())
@@ -359,7 +427,7 @@ mod tests {
                 0.25,
                 0.,
                 1.,
-                || Ok(values.next().unwrap()),
+                |_| Ok(values.next().unwrap()),
                 |_| panic!(),
             );
             assert_eq!(r.ok().map(|r| r.residual_mm), expected);
@@ -379,7 +447,7 @@ mod tests {
             0.25,
             0.,
             1.,
-            || Ok(values.next().unwrap()),
+            |_| Ok(values.next().unwrap()),
             |d| {
                 moves.push(d);
                 Ok(())
@@ -399,7 +467,7 @@ mod tests {
                 0.25,
                 0.,
                 1.,
-                || Ok(h.get()),
+                |_| Ok(h.get()),
                 |d| {
                     steps.push(d);
                     h.set(h.get() + d);
@@ -421,7 +489,7 @@ mod tests {
                 0.25,
                 0.,
                 1.,
-                || seq.next().ok_or("End".into()),
+                |_| seq.next().ok_or("End".into()),
                 |_| {
                     moves += 1;
                     Ok(())
@@ -436,7 +504,7 @@ mod tests {
                 0.25,
                 0.,
                 1.,
-                || Ok(12.),
+                |_| Ok(12.),
                 |_| {
                     moves += 1;
                     Ok(())

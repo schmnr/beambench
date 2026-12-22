@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix G3 autofocus and height measurement missing the blue dot when its bright center or halo touches the red dot.
+- G3 autofocus now checks that fresh camera readings agree before accepting the height or making a final fine adjustment.
 - Extend the Minisign-signed laser catalog format with schema-validated
   declarative machine profiles (with an allowlisted G-code safety validator
   that refuses `$` EEPROM writes and firing power overrides, honest evidence

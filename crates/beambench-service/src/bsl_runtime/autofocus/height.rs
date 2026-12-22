@@ -979,7 +979,7 @@ mod tests {
                 0.25,
                 plan.target,
                 20.,
-                || Ok(height.get()),
+                |_| Ok(height.get()),
                 |mm| {
                     height.set(height.get() + mm);
                     Ok(())

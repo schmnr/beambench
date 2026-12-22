@@ -1,6 +1,6 @@
 //! Recover the calibrated track before starting precision autofocus.
 //! No inferred height or relative Z coordinate can serve as a focus target.
-use crate::focus::{Feedback, HeightResult, converge_mode};
+use crate::focus::{Capture, Feedback, HeightResult, converge_mode};
 use crate::ops::camera::bsl_height::difference::{Outside, Reading};
 
 const MAX_APPROACH_MM: f64 = 16.;
@@ -42,7 +42,7 @@ pub(super) fn focus(
     target: f64,
     max_step: f64,
     factory: bool,
-    mut read: impl FnMut() -> Result<Reading, String>,
+    mut read: impl FnMut(Capture) -> Result<Reading, String>,
     mut adjust: impl FnMut(f64) -> Result<(), String>,
 ) -> Result<HeightResult, String> {
     if !target.is_finite()
@@ -53,7 +53,7 @@ pub(super) fn focus(
     {
         return Err("Invalid focus limits.".into());
     }
-    let mut reading = read()?;
+    let mut reading = read(Capture::Normal)?;
     let mut moves = 0;
     let mut travel = 0.;
     if factory && let Reading::Outside(first) = &reading {
@@ -65,7 +65,7 @@ pub(super) fn focus(
             return Err(TOO_FAR.into());
         }
         // Independent pairs, with both counters held, before any movement.
-        let Reading::Outside(second) = read()? else {
+        let Reading::Outside(second) = read(Capture::Normal)? else {
             return Err("The focus readings disagree at the edge of the calibrated range.".into());
         };
         confirm(*first, second)?;
@@ -85,7 +85,7 @@ pub(super) fn focus(
             adjust(p.direction * step)?;
             moves += 1;
             travel += step;
-            reading = read()?;
+            reading = read(Capture::Normal)?;
             check_progress(p, &reading, step)?;
         }
     }
@@ -102,10 +102,10 @@ pub(super) fn focus(
         tolerance,
         target,
         max_step,
-        || {
+        |kind| {
             let spot = match first.take() {
                 Some(spot) => spot,
-                None => read()?.measured()?,
+                None => read(kind)?.measured()?,
             };
             Ok(spot.calibration.table_height_mm)
         },
@@ -164,7 +164,7 @@ mod tests {
                 100.,
                 1.,
                 true,
-                || {
+                |_| {
                     reads.set(reads.get() + 1);
                     Ok(image(position.get()))
                 },
@@ -184,7 +184,7 @@ mod tests {
             assert_eq!(result.moves as usize, steps.len());
             assert_eq!(result.residual_mm, 100. - position.get());
             if start == 100. {
-                assert_eq!(reads.get(), 5);
+                assert_eq!(reads.get(), 8);
             }
         }
     }
@@ -200,7 +200,7 @@ mod tests {
                 100.,
                 200.,
                 true,
-                || {
+                |_| {
                     reads.set(reads.get() + 1);
                     Ok(image(pos.get()))
                 },
@@ -214,7 +214,7 @@ mod tests {
             .unwrap();
             assert_eq!(steps, [100. - start]);
             assert_eq!(result.moves, 1);
-            assert_eq!(reads.get(), 7);
+            assert_eq!(reads.get(), 10);
         }
     }
 
@@ -230,7 +230,7 @@ mod tests {
                     100.,
                     200.,
                     true,
-                    || {
+                    |_| {
                         reads.set(reads.get() + 1);
                         Ok(image(pos.get()))
                     },
@@ -245,9 +245,93 @@ mod tests {
                 assert_eq!(steps[0], 100. - start);
                 assert_eq!(steps.len(), 2);
                 assert!(steps[1].abs() < 3.);
-                assert_eq!(reads.get(), 5);
+                assert_eq!(reads.get(), 8);
                 assert!(result.residual_mm.abs() <= 0.25);
             }
+        }
+    }
+
+    #[test]
+    fn factory_waits_for_the_late_plateau_and_rechecks_one_fine_move() {
+        // G3 black card errors relative to the target, mirrored for both
+        // approach directions. Only the post-correction readings are simulated.
+        for sign in [-1., 1.] {
+            let errors = [
+                -10.2224, -10.2650, 0.1890, 0.1446, 0.1944, 0.1480, 0.1149, 0.2682, 0.2685, 0.2707,
+                0.2729, 0.2625, 0.2626,
+            ];
+            let mut readings = errors.into_iter().chain([0.01; 8]);
+            let count = Cell::new(0);
+            let mut fresh = vec![];
+            let mut steps = vec![];
+            let result = focus(
+                0.25,
+                100.,
+                200.,
+                true,
+                |kind| {
+                    if kind == Capture::FreshPair {
+                        fresh.push(count.get());
+                    }
+                    count.set(count.get() + 1);
+                    Ok(image(100. - sign * readings.next().unwrap()))
+                },
+                |d| {
+                    steps.push((count.get(), d * sign));
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(fresh, [7, 10, 18]);
+            assert_eq!(steps.len(), 2);
+            assert_eq!((steps[0].0, steps[1].0), (2, 13));
+            assert!((steps[0].1 + 10.265).abs() < 1e-6);
+            assert!((0.25..0.27).contains(&steps[1].1));
+            assert!((result.residual_mm - sign * 0.01).abs() < 1e-6);
+            assert!(readings.next().is_none());
+        }
+    }
+
+    #[test]
+    fn factory_does_not_chase_drift_or_move_twice_for_a_fine_error() {
+        for tail in [
+            vec![0.22, 0.22, 0.22, 0.30, 0.30, 0.30],
+            vec![0.05, 0.21, 0.25],
+            vec![0.15, f64::NAN, 0.15],
+            vec![0.21],
+        ] {
+            let samples = [0.15; 5]
+                .into_iter()
+                .chain(tail)
+                .map(|v| 100. - v)
+                .collect::<Vec<_>>();
+            assert!(simulate(true, &samples).1.is_empty());
+        }
+        for sign in [-1., 1.] {
+            let mut samples = vec![100. - sign * 0.27; 8];
+            samples.extend([100. - sign * 0.12; 8]);
+            let (error, steps) = simulate(true, &samples);
+            assert!(error.contains("final focus correction"));
+            assert_eq!(steps.len(), 1);
+            assert!((steps[0] - sign * 0.27).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn stopped_fresh_pair_cannot_authorize_a_move_or_accept_the_height() {
+        for height in [100., 100.2] {
+            let result = focus(
+                0.25,
+                100.,
+                200.,
+                true,
+                |kind| match kind {
+                    Capture::Normal => Ok(image(height)),
+                    Capture::FreshPair => Err("Stopped".into()),
+                },
+                |_| panic!("unexpected move"),
+            );
+            assert_eq!(result.unwrap_err(), "Stopped");
         }
     }
 
@@ -268,7 +352,7 @@ mod tests {
                     100.,
                     200.,
                     true,
-                    || Ok(image(input.next().unwrap())),
+                    |_| Ok(image(input.next().unwrap())),
                     |d| {
                         steps.push(d);
                         Ok(())
@@ -292,7 +376,7 @@ mod tests {
                 100.,
                 200.,
                 true,
-                || {
+                |_| {
                     reads.set(reads.get() + 1);
                     Ok(image(pos.get()))
                 },
@@ -311,7 +395,7 @@ mod tests {
             .unwrap();
             assert_eq!(steps[..2], [sign, 5. * sign]);
             assert!(result.residual_mm.abs() <= 0.25);
-            assert_eq!(reads.get(), 5);
+            assert_eq!(reads.get(), 8);
         }
     }
 
@@ -323,7 +407,7 @@ mod tests {
             100.,
             1.,
             factory,
-            || positions.next().map(image).ok_or("Missing spot".into()),
+            |_| positions.next().map(image).ok_or("Missing spot".into()),
             |delta| {
                 steps.push(delta);
                 Ok(())
@@ -371,7 +455,7 @@ mod tests {
             100.,
             1.,
             true,
-            || {
+            |_| {
                 reads += 1;
                 Ok(image(201.))
             },
