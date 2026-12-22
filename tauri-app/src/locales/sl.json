@@ -301,8 +301,8 @@
       "material_test": "Test materiala...",
       "save_machine_files": "Shranite strojne datoteke",
       "save_ruida_rd": "Shrani datoteko .rd",
-      "save_trocen_ud5": "Izvozi Trocen (.ud5) — Poskusno",
-      "save_topwisdom_out": "Izvozi TopWisdom (.out) — Poskusno",
+      "save_trocen_ud5": "Izvozi Trocen (.ud5)",
+      "save_topwisdom_out": "Izvozi TopWisdom (.out)",
       "save_hpgl_plt": "Izvozi HPGL (.plt) — Poskusno"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Poročilo Beam Bench JSON",
     "export_ruida_rd_title": "Izvozi Ruida (.rd)",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Izvozi Trocen (.ud5) — Poskusno",
+    "export_trocen_ud5_title": "Izvozi Trocen (.ud5)",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "Izvozi TopWisdom (.out) — Poskusno",
+    "export_topwisdom_out_title": "Izvozi TopWisdom (.out)",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "Izvozi HPGL (.plt) — Poskusno",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "Izmeri višino",
         "xtool_v2_camera": "Posnetek kamere",
         "save_rd": "Shrani .rd",
-        "save_trocen_ud5": "Shrani .ud5 (Poskusno)",
-        "save_topwisdom_out": "Shrani .out (Poskusno)",
+        "save_trocen_ud5": "Shrani .ud5",
+        "save_topwisdom_out": "Shrani .out",
         "save_hpgl_plt": "Shrani .plt (Poskusno)",
         "xtool_v2_camera_lid": "Kamera pokrova",
         "xtool_v2_camera_head": "Kamera glave",

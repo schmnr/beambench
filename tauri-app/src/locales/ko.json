@@ -301,8 +301,8 @@
       "material_test": "재료 테스트...",
       "save_machine_files": "기계 파일 저장",
       "save_ruida_rd": ".rd 파일 저장",
-      "save_trocen_ud5": "Trocen (.ud5) 내보내기 — 실험적",
-      "save_topwisdom_out": "TopWisdom (.out) 내보내기 — 실험적",
+      "save_trocen_ud5": "Trocen (.ud5) 내보내기",
+      "save_topwisdom_out": "TopWisdom (.out) 내보내기",
       "save_hpgl_plt": "HPGL (.plt) 내보내기 — 실험적"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Beam Bench 보고서 JSON",
     "export_ruida_rd_title": "Ruida (.rd) 내보내기",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Trocen (.ud5) 내보내기 — 실험적",
+    "export_trocen_ud5_title": "Trocen (.ud5) 내보내기",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "TopWisdom (.out) 내보내기 — 실험적",
+    "export_topwisdom_out_title": "TopWisdom (.out) 내보내기",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "HPGL (.plt) 내보내기 — 실험적",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "높이 측정",
         "xtool_v2_camera": "카메라 스냅샷",
         "save_rd": ".rd 저장",
-        "save_trocen_ud5": ".ud5 저장 (실험적)",
-        "save_topwisdom_out": ".out 저장 (실험적)",
+        "save_trocen_ud5": ".ud5 저장",
+        "save_topwisdom_out": ".out 저장",
         "save_hpgl_plt": ".plt 저장 (실험적)",
         "xtool_v2_camera_lid": "뚜껑 카메라",
         "xtool_v2_camera_head": "헤드 카메라",

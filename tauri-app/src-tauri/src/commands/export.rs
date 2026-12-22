@@ -285,8 +285,8 @@ pub fn export_ruida_rd(
         .map_err(Into::into)
 }
 
-/// Export the current execution plan as an experimental offline machine file
-/// (TopWisdom `.out`, Trocen `.ud5`, or HPGL `.plt`).
+/// Export the current execution plan as an offline machine file
+/// (Beta: TopWisdom `.out`, Trocen `.ud5`; Experimental: HPGL `.plt`).
 ///
 /// Strictly offline file generation — never registers or connects to a live controller.
 #[tauri::command(async)]
@@ -301,15 +301,17 @@ pub fn export_offline_machine_file(
         PathBuf::from(path)
     } else {
         let ext = format.extension();
+        let title = if format.is_experimental() {
+            format!("Export {} (Experimental Offline)", format.display_name())
+        } else {
+            format!("Export {} (Offline)", format.display_name())
+        };
         let file_path = app
             .dialog()
             .file()
             .add_filter(format.display_name(), &[ext])
             .set_file_name(format!("output.{ext}"))
-            .set_title(format!(
-                "Export {} (Experimental Offline)",
-                format.display_name()
-            ))
+            .set_title(title)
             .blocking_save_file();
 
         let Some(fp) = file_path else {

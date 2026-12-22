@@ -1,4 +1,4 @@
-//! Experimental offline machine-file exporters (TopWisdom `.out`, Trocen `.ud5`, HPGL `.plt`).
+//! Offline machine-file exporters (Beta: TopWisdom `.out`, Trocen `.ud5`; Experimental: HPGL `.plt`).
 //!
 //! **Strictly offline file generation only.** None of these formats are registered as live
 //! controllers or machine sessions.
@@ -59,7 +59,7 @@ const HPGL_UNITS_PER_MM: f64 = 40.0;
 const MAX_PERFORATION_MOTIONS: usize = 1_000_000;
 const MIN_PERFORATION_DISTANCE_MM: f64 = 0.001;
 
-/// Supported experimental offline machine-file export formats.
+/// Supported offline machine-file export formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OfflineMachineFileFormat {
@@ -85,13 +85,21 @@ impl OfflineMachineFileFormat {
         }
     }
 
-    const fn experimental_warning(self) -> &'static str {
+    /// Whether this offline exporter is still Experimental (as opposed to Beta Offline Export).
+    pub const fn is_experimental(self) -> bool {
+        match self {
+            Self::TopwisdomOut | Self::TrocenUd5 => false,
+            Self::HpglPlt => true,
+        }
+    }
+
+    const fn export_warning(self) -> &'static str {
         match self {
             Self::TopwisdomOut => {
-                "Experimental offline export: TopWisdom (.out) output has not been validated on physical hardware. Verify bounds, speed, and power on the controller panel before running."
+                "Beta offline export: TopWisdom (.out) output has not been validated on physical hardware. Verify bounds, speed, and power on the controller panel before running."
             }
             Self::TrocenUd5 => {
-                "Experimental offline export: Trocen (.ud5) output has not been validated on physical hardware. Verify bounds, speed, and power on the controller panel before running."
+                "Beta offline export: Trocen (.ud5) output has not been validated on physical hardware. Verify bounds, speed, and power on the controller panel before running."
             }
             Self::HpglPlt => {
                 "Experimental offline export: HPGL (.plt) output is vector-only and ignores laser power modulation. Verify pen assignments and scale before plotting."
@@ -100,7 +108,7 @@ impl OfflineMachineFileFormat {
     }
 }
 
-/// Result returned after writing an experimental offline machine file.
+/// Result returned after writing an offline machine file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OfflineMachineFileExportResult {
     pub path: String,
@@ -872,7 +880,7 @@ pub(crate) fn extract_offline_parts(
         }
     }
 
-    warnings.push(format.experimental_warning().to_string());
+    warnings.push(format.export_warning().to_string());
     Ok((parts, warnings))
 }
 
@@ -1424,7 +1432,7 @@ pub fn write_offline_machine_file(path: &Path, bytes: &[u8]) -> ServiceResult<()
     Ok(())
 }
 
-/// Plan the current open project and atomically export an experimental offline machine file.
+/// Plan the current open project and atomically export an offline machine file.
 pub fn export_offline_machine_file(
     ctx: &ServiceContext,
     path: &Path,
@@ -1437,13 +1445,14 @@ pub fn export_offline_machine_file(
     write_offline_machine_file(path, &compiled.bytes)?;
 
     let path_str = path.to_string_lossy().to_string();
+    let experimental = format.is_experimental();
     let result = OfflineMachineFileExportResult {
         path: path_str.clone(),
         format,
         bytes: compiled.bytes.len(),
         layers: compiled.layers,
         warnings: compiled.warnings,
-        experimental: true,
+        experimental,
     };
 
     ctx.emit_event(
@@ -1455,7 +1464,7 @@ pub fn export_offline_machine_file(
             "format": format,
             "bytes": result.bytes,
             "layers": result.layers,
-            "experimental": true,
+            "experimental": experimental,
         }),
     );
 
@@ -2014,7 +2023,7 @@ mod tests {
                 export_offline_machine_file(&ctx, &path, format, &SessionJobOptions::default())
                     .expect("service offline export should succeed");
 
-            assert!(result.experimental);
+            assert_eq!(result.experimental, format.is_experimental());
             assert_eq!(result.format, format);
             assert_eq!(result.layers, 1);
             assert!(result.bytes > 0);

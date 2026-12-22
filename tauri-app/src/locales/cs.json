@@ -301,8 +301,8 @@
       "material_test": "Test materiálu...",
       "save_machine_files": "Uložit soubory stroje",
       "save_ruida_rd": "Uložit soubor .rd",
-      "save_trocen_ud5": "Exportovat Trocen (.ud5) — Experimentální",
-      "save_topwisdom_out": "Exportovat TopWisdom (.out) — Experimentální",
+      "save_trocen_ud5": "Exportovat Trocen (.ud5)",
+      "save_topwisdom_out": "Exportovat TopWisdom (.out)",
       "save_hpgl_plt": "Exportovat HPGL (.plt) — Experimentální"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Zpráva Beam Bench JSON",
     "export_ruida_rd_title": "Exportovat Ruida (.rd)",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Exportovat Trocen (.ud5) — Experimentální",
+    "export_trocen_ud5_title": "Exportovat Trocen (.ud5)",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "Exportovat TopWisdom (.out) — Experimentální",
+    "export_topwisdom_out_title": "Exportovat TopWisdom (.out)",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "Exportovat HPGL (.plt) — Experimentální",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "Změřit výšku",
         "xtool_v2_camera": "Snímek z kamery",
         "save_rd": "Uložit .rd",
-        "save_trocen_ud5": "Uložit .ud5 (Experimentální)",
-        "save_topwisdom_out": "Uložit .out (Experimentální)",
+        "save_trocen_ud5": "Uložit .ud5",
+        "save_topwisdom_out": "Uložit .out",
         "save_hpgl_plt": "Uložit .plt (Experimentální)",
         "xtool_v2_camera_lid": "Kamera víka",
         "xtool_v2_camera_head": "Kamera hlavy",

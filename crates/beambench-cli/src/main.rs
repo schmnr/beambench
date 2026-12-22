@@ -298,9 +298,9 @@ enum ExportCmd {
         /// Output G-code file path
         output: String,
     },
-    /// Export an experimental offline machine file (TopWisdom .out, Trocen .ud5, or HPGL .plt)
+    /// Export an offline machine file (Beta: TopWisdom .out, Trocen .ud5; Experimental: HPGL .plt)
     MachineFile {
-        /// Offline machine file format (experimental, file-only)
+        /// Offline machine file format (file-only; HPGL is experimental)
         #[arg(long, value_enum)]
         format: OfflineMachineFormatArg,
         /// Path to .lzrproj file
@@ -2130,8 +2130,13 @@ fn handle_export(cmd: ExportCmd, json: bool) -> Result<(), Box<dyn std::error::E
             if json {
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
+                let tier = if result.experimental {
+                    "experimental"
+                } else {
+                    "beta"
+                };
                 println!(
-                    "Exported experimental {} offline machine file ({} bytes, {} layers) to {}",
+                    "Exported {tier} {} offline machine file ({} bytes, {} layers) to {}",
                     result.format.display_name(),
                     result.bytes,
                     result.layers,

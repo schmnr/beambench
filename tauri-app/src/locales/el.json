@@ -301,8 +301,8 @@
       "material_test": "Δοκιμή υλικού...",
       "save_machine_files": "Αποθήκευση αρχείων μηχανήματος",
       "save_ruida_rd": "Αποθήκευση αρχείου .rd",
-      "save_trocen_ud5": "Εξαγωγή Trocen (.ud5) — Πειραματικό",
-      "save_topwisdom_out": "Εξαγωγή TopWisdom (.out) — Πειραματικό",
+      "save_trocen_ud5": "Εξαγωγή Trocen (.ud5)",
+      "save_topwisdom_out": "Εξαγωγή TopWisdom (.out)",
       "save_hpgl_plt": "Εξαγωγή HPGL (.plt) — Πειραματικό"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Αναφορά Beam Bench JSON",
     "export_ruida_rd_title": "Εξαγωγή Ruida (.rd)",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Εξαγωγή Trocen (.ud5) — Πειραματικό",
+    "export_trocen_ud5_title": "Εξαγωγή Trocen (.ud5)",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "Εξαγωγή TopWisdom (.out) — Πειραματικό",
+    "export_topwisdom_out_title": "Εξαγωγή TopWisdom (.out)",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "Εξαγωγή HPGL (.plt) — Πειραματικό",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "Μέτρηση ύψους",
         "xtool_v2_camera": "Λήψη κάμερας",
         "save_rd": "Αποθήκευση .rd",
-        "save_trocen_ud5": "Αποθήκευση .ud5 (Πειραματικό)",
-        "save_topwisdom_out": "Αποθήκευση .out (Πειραματικό)",
+        "save_trocen_ud5": "Αποθήκευση .ud5",
+        "save_topwisdom_out": "Αποθήκευση .out",
         "save_hpgl_plt": "Αποθήκευση .plt (Πειραματικό)",
         "xtool_v2_camera_lid": "Κάμερα καπακιού",
         "xtool_v2_camera_head": "Κάμερα κεφαλής",

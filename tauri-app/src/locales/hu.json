@@ -301,8 +301,8 @@
       "material_test": "Anyagpróba...",
       "save_machine_files": "Gépi fájlok mentése",
       "save_ruida_rd": ".rd fájl mentése",
-      "save_trocen_ud5": "Trocen (.ud5) exportálása — Kísérleti",
-      "save_topwisdom_out": "TopWisdom (.out) exportálása — Kísérleti",
+      "save_trocen_ud5": "Trocen (.ud5) exportálása",
+      "save_topwisdom_out": "TopWisdom (.out) exportálása",
       "save_hpgl_plt": "HPGL (.plt) exportálása — Kísérleti"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Beam Bench-jelentés JSON",
     "export_ruida_rd_title": "Ruida (.rd) exportálása",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Trocen (.ud5) exportálása — Kísérleti",
+    "export_trocen_ud5_title": "Trocen (.ud5) exportálása",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "TopWisdom (.out) exportálása — Kísérleti",
+    "export_topwisdom_out_title": "TopWisdom (.out) exportálása",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "HPGL (.plt) exportálása — Kísérleti",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "Magasság mérése",
         "xtool_v2_camera": "Kamerakép készítése",
         "save_rd": ".rd mentése",
-        "save_trocen_ud5": ".ud5 mentése (Kísérleti)",
-        "save_topwisdom_out": ".out mentése (Kísérleti)",
+        "save_trocen_ud5": ".ud5 mentése",
+        "save_topwisdom_out": ".out mentése",
         "save_hpgl_plt": ".plt mentése (Kísérleti)",
         "xtool_v2_camera_lid": "Fedélkamera",
         "xtool_v2_camera_head": "Fejkamera",

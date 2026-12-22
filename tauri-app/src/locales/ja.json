@@ -301,8 +301,8 @@
       "material_test": "材料試験...",
       "save_machine_files": "マシンファイルの保存",
       "save_ruida_rd": ".rd ファイルを保存",
-      "save_trocen_ud5": "Trocen (.ud5) を書き出し — 試験的",
-      "save_topwisdom_out": "TopWisdom (.out) を書き出し — 試験的",
+      "save_trocen_ud5": "Trocen (.ud5) を書き出し",
+      "save_topwisdom_out": "TopWisdom (.out) を書き出し",
       "save_hpgl_plt": "HPGL (.plt) を書き出し — 試験的"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Beam Bench レポート JSON",
     "export_ruida_rd_title": "Ruida (.rd) を書き出し",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Trocen (.ud5) を書き出し — 試験的",
+    "export_trocen_ud5_title": "Trocen (.ud5) を書き出し",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "TopWisdom (.out) を書き出し — 試験的",
+    "export_topwisdom_out_title": "TopWisdom (.out) を書き出し",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "HPGL (.plt) を書き出し — 試験的",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "高さを測定",
         "xtool_v2_camera": "カメラ撮影",
         "save_rd": ".rd を保存",
-        "save_trocen_ud5": ".ud5 を保存（試験的）",
-        "save_topwisdom_out": ".out を保存（試験的）",
+        "save_trocen_ud5": ".ud5 を保存",
+        "save_topwisdom_out": ".out を保存",
         "save_hpgl_plt": ".plt を保存（試験的）",
         "xtool_v2_camera_lid": "蓋カメラ",
         "xtool_v2_camera_head": "ヘッドカメラ",

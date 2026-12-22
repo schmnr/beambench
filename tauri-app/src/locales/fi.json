@@ -301,8 +301,8 @@
       "material_test": "Materiaalitesti...",
       "save_machine_files": "Tallenna konetiedostot",
       "save_ruida_rd": "Tallenna .rd-tiedosto",
-      "save_trocen_ud5": "Vie Trocen (.ud5) — Kokeellinen",
-      "save_topwisdom_out": "Vie TopWisdom (.out) — Kokeellinen",
+      "save_trocen_ud5": "Vie Trocen (.ud5)",
+      "save_topwisdom_out": "Vie TopWisdom (.out)",
       "save_hpgl_plt": "Vie HPGL (.plt) — Kokeellinen"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Beam Bench -raportti JSON",
     "export_ruida_rd_title": "Vie Ruida (.rd)",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Vie Trocen (.ud5) — Kokeellinen",
+    "export_trocen_ud5_title": "Vie Trocen (.ud5)",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "Vie TopWisdom (.out) — Kokeellinen",
+    "export_topwisdom_out_title": "Vie TopWisdom (.out)",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "Vie HPGL (.plt) — Kokeellinen",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "Mittaa korkeus",
         "xtool_v2_camera": "Kamerakuva",
         "save_rd": "Tallenna .rd",
-        "save_trocen_ud5": "Tallenna .ud5 (Kokeellinen)",
-        "save_topwisdom_out": "Tallenna .out (Kokeellinen)",
+        "save_trocen_ud5": "Tallenna .ud5",
+        "save_topwisdom_out": "Tallenna .out",
         "save_hpgl_plt": "Tallenna .plt (Kokeellinen)",
         "xtool_v2_camera_lid": "Kansikamera",
         "xtool_v2_camera_head": "Pääkamera",

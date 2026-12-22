@@ -301,8 +301,8 @@
       "material_test": "材料测试...",
       "save_machine_files": "保存机器文件",
       "save_ruida_rd": "保存 .rd 文件",
-      "save_trocen_ud5": "导出 Trocen (.ud5) — 实验性",
-      "save_topwisdom_out": "导出 TopWisdom (.out) — 实验性",
+      "save_trocen_ud5": "导出 Trocen (.ud5)",
+      "save_topwisdom_out": "导出 TopWisdom (.out)",
       "save_hpgl_plt": "导出 HPGL (.plt) — 实验性"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Beam Bench 报告 JSON",
     "export_ruida_rd_title": "导出 Ruida (.rd)",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "导出 Trocen (.ud5) — 实验性",
+    "export_trocen_ud5_title": "导出 Trocen (.ud5)",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "导出 TopWisdom (.out) — 实验性",
+    "export_topwisdom_out_title": "导出 TopWisdom (.out)",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "导出 HPGL (.plt) — 实验性",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "测量高度",
         "xtool_v2_camera": "相机拍照",
         "save_rd": "保存 .rd",
-        "save_trocen_ud5": "保存 .ud5（实验性）",
-        "save_topwisdom_out": "保存 .out（实验性）",
+        "save_trocen_ud5": "保存 .ud5",
+        "save_topwisdom_out": "保存 .out",
         "save_hpgl_plt": "保存 .plt（实验性）",
         "xtool_v2_camera_lid": "机盖相机",
         "xtool_v2_camera_head": "激光头相机",

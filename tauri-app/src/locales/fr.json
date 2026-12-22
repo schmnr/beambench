@@ -301,8 +301,8 @@
       "material_test": "Test de matériel...",
       "save_machine_files": "Enregistrer les fichiers machine",
       "save_ruida_rd": "Enregistrer le fichier .rd",
-      "save_trocen_ud5": "Exporter Trocen (.ud5) — Expérimental",
-      "save_topwisdom_out": "Exporter TopWisdom (.out) — Expérimental",
+      "save_trocen_ud5": "Exporter Trocen (.ud5)",
+      "save_topwisdom_out": "Exporter TopWisdom (.out)",
       "save_hpgl_plt": "Exporter HPGL (.plt) — Expérimental"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Rapport Beam Bench JSON",
     "export_ruida_rd_title": "Exporter Ruida (.rd)",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Exporter Trocen (.ud5) — Expérimental",
+    "export_trocen_ud5_title": "Exporter Trocen (.ud5)",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "Exporter TopWisdom (.out) — Expérimental",
+    "export_topwisdom_out_title": "Exporter TopWisdom (.out)",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "Exporter HPGL (.plt) — Expérimental",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "Mesurer la hauteur",
         "xtool_v2_camera": "Capture caméra",
         "save_rd": "Enregistrer .rd",
-        "save_trocen_ud5": "Enregistrer .ud5 (Expérimental)",
-        "save_topwisdom_out": "Enregistrer .out (Expérimental)",
+        "save_trocen_ud5": "Enregistrer .ud5",
+        "save_topwisdom_out": "Enregistrer .out",
         "save_hpgl_plt": "Enregistrer .plt (Expérimental)",
         "xtool_v2_camera_lid": "Caméra du couvercle",
         "xtool_v2_camera_head": "Caméra de la tête",

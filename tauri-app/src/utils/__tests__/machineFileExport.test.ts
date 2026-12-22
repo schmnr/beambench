@@ -20,16 +20,16 @@ describe('machineFileExportTarget', () => {
     expect(fromRuntime?.kind).toBe('ruida_rd');
   });
 
-  it('selects experimental offline exporters for Trocen, TopWisdom, and HPGL profiles', () => {
+  it('selects Beta offline exporters for Trocen and TopWisdom, and Experimental for HPGL', () => {
     expect(machineFileExportTarget(makeMachineProfile({ firmware_type: 'trocen' }))).toMatchObject({
       kind: 'trocen_ud5',
       offlineFormat: 'trocen_ud5',
-      experimental: true,
+      experimental: false,
     });
     expect(machineFileExportTarget(makeMachineProfile({ firmware_type: 'topwisdom' }))).toMatchObject({
       kind: 'topwisdom_out',
       offlineFormat: 'topwisdom_out',
-      experimental: true,
+      experimental: false,
     });
     expect(machineFileExportTarget(makeMachineProfile({ firmware_type: 'hpgl' }))).toMatchObject({
       kind: 'hpgl_plt',

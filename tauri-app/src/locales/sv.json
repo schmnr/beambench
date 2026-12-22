@@ -301,8 +301,8 @@
       "material_test": "Materialtest...",
       "save_machine_files": "Spara maskinfiler",
       "save_ruida_rd": "Spara .rd-fil",
-      "save_trocen_ud5": "Exportera Trocen (.ud5) — Experimentell",
-      "save_topwisdom_out": "Exportera TopWisdom (.out) — Experimentell",
+      "save_trocen_ud5": "Exportera Trocen (.ud5)",
+      "save_topwisdom_out": "Exportera TopWisdom (.out)",
       "save_hpgl_plt": "Exportera HPGL (.plt) — Experimentell"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Beam Bench-rapport JSON",
     "export_ruida_rd_title": "Exportera Ruida (.rd)",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Exportera Trocen (.ud5) — Experimentell",
+    "export_trocen_ud5_title": "Exportera Trocen (.ud5)",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "Exportera TopWisdom (.out) — Experimentell",
+    "export_topwisdom_out_title": "Exportera TopWisdom (.out)",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "Exportera HPGL (.plt) — Experimentell",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "Mät höjd",
         "xtool_v2_camera": "Kamerabild",
         "save_rd": "Spara .rd",
-        "save_trocen_ud5": "Spara .ud5 (Experimentell)",
-        "save_topwisdom_out": "Spara .out (Experimentell)",
+        "save_trocen_ud5": "Spara .ud5",
+        "save_topwisdom_out": "Spara .out",
         "save_hpgl_plt": "Spara .plt (Experimentell)",
         "xtool_v2_camera_lid": "Lockkamera",
         "xtool_v2_camera_head": "Huvudkamera",

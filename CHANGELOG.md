@@ -15,6 +15,13 @@
   overscan, cap X1 horizontal raster scans at 600 mm/s with the matching X1
   run-up overscan, and keep adjacent row-to-row hops as smooth laser-off `G1`
   moves.
+- Graduated offline TopWisdom (`.out`) and Trocen (`.ud5`) machine-file
+  exporters from Experimental to Beta Offline Export after adding deterministic
+  byte-for-byte golden parity test suites covering vector cuts, 100% power
+  clamping, bidirectional X/Y scans, multi-layer air assist and relative 14-bit
+  moves, Trocen panel preview bitmaps, and fail-closed refusals (grayscale, Z
+  moves, rotary, and `> 120` layers). Both remain offline file export only with
+  physical hardware validation pending; HPGL (`.plt`) remains Experimental.
 - Fixed quick canvas drags that could leave objects behind or discard a new
   rectangle, ellipse, polygon, or star. Moves also survive a project refresh
   just before release.

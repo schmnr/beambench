@@ -109,9 +109,14 @@ ZMTP 3.1 + HTTP client, `.al` ZIP job packager, and dual-camera bed stitcher in
 `crates/beambench-aliencell/` (adapted from `crates/core/src/aliencell.rs`,
 `src-tauri/src/aliencell.rs`, and `session/aliencell.rs`) along with Aliencell
 USB preset parameters referenced from `devices/com.aliencell.*/device.json`, and
-the experimental offline TopWisdom `.out` and Trocen `.ud5` encoders in
+the Beta offline TopWisdom `.out` and Trocen `.ud5` encoders in
 `crates/beambench-service/src/ops/offline_exporters.rs` (adapted from
-`crates/core/src/topwisdom_job.rs`, `trocen_job.rs`, and `ruida_job.rs`). The MIT permission and warranty
+`crates/core/src/topwisdom_job.rs`, `trocen_job.rs`, and `ruida_job.rs`), whose
+standalone golden parity fixtures in
+`crates/beambench-service/tests/topwisdom_golden/` and
+`crates/beambench-service/tests/trocen_golden/` were generated offline from the
+unmodified `pilight_core::topwisdom_job::out` and `pilight_core::trocen_job::ud5`
+encoders at commit `1aed62f` without copying any vendor binaries. The MIT permission and warranty
 text reproduced above applies to these adapted modules. Beam Bench does not
 include any third-party vendor binaries, firmware, material libraries, or lens
 calibration data.

@@ -301,8 +301,8 @@
       "material_test": "Испытание материала...",
       "save_machine_files": "Сохранение файлов машины",
       "save_ruida_rd": "Сохранить файл .rd",
-      "save_trocen_ud5": "Экспорт Trocen (.ud5) — Экспериментально",
-      "save_topwisdom_out": "Экспорт TopWisdom (.out) — Экспериментально",
+      "save_trocen_ud5": "Экспорт Trocen (.ud5)",
+      "save_topwisdom_out": "Экспорт TopWisdom (.out)",
       "save_hpgl_plt": "Экспорт HPGL (.plt) — Экспериментально"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Отчёт Beam Bench JSON",
     "export_ruida_rd_title": "Экспорт Ruida (.rd)",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Экспорт Trocen (.ud5) — Экспериментально",
+    "export_trocen_ud5_title": "Экспорт Trocen (.ud5)",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "Экспорт TopWisdom (.out) — Экспериментально",
+    "export_topwisdom_out_title": "Экспорт TopWisdom (.out)",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "Экспорт HPGL (.plt) — Экспериментально",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "Измерить высоту",
         "xtool_v2_camera": "Снимок с камеры",
         "save_rd": "Сохранить .rd",
-        "save_trocen_ud5": "Сохранить .ud5 (Экспериментально)",
-        "save_topwisdom_out": "Сохранить .out (Экспериментально)",
+        "save_trocen_ud5": "Сохранить .ud5",
+        "save_topwisdom_out": "Сохранить .out",
         "save_hpgl_plt": "Сохранить .plt (Экспериментально)",
         "xtool_v2_camera_lid": "Камера крышки",
         "xtool_v2_camera_head": "Камера головки",

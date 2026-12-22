@@ -301,8 +301,8 @@
       "material_test": "Materiaaltest...",
       "save_machine_files": "Machinebestanden opslaan",
       "save_ruida_rd": ".rd-bestand opslaan",
-      "save_trocen_ud5": "Trocen (.ud5) exporteren — Experimenteel",
-      "save_topwisdom_out": "TopWisdom (.out) exporteren — Experimenteel",
+      "save_trocen_ud5": "Trocen (.ud5) exporteren",
+      "save_topwisdom_out": "TopWisdom (.out) exporteren",
       "save_hpgl_plt": "HPGL (.plt) exporteren — Experimenteel"
     },
     "window": {
@@ -2541,9 +2541,9 @@
     "filter_report_json": "Beam Bench-rapport JSON",
     "export_ruida_rd_title": "Ruida (.rd) exporteren",
     "filter_ruida_rd": "Ruida (.rd)",
-    "export_trocen_ud5_title": "Trocen (.ud5) exporteren — Experimenteel",
+    "export_trocen_ud5_title": "Trocen (.ud5) exporteren",
     "filter_trocen_ud5": "Trocen (.ud5)",
-    "export_topwisdom_out_title": "TopWisdom (.out) exporteren — Experimenteel",
+    "export_topwisdom_out_title": "TopWisdom (.out) exporteren",
     "filter_topwisdom_out": "TopWisdom (.out)",
     "export_hpgl_plt_title": "HPGL (.plt) exporteren — Experimenteel",
     "filter_hpgl_plt": "HPGL (.plt)"
@@ -3312,8 +3312,8 @@
         "xtool_v2_measure": "Hoogte meten",
         "xtool_v2_camera": "Camerabeeld maken",
         "save_rd": ".rd opslaan",
-        "save_trocen_ud5": ".ud5 opslaan (Experimenteel)",
-        "save_topwisdom_out": ".out opslaan (Experimenteel)",
+        "save_trocen_ud5": ".ud5 opslaan",
+        "save_topwisdom_out": ".out opslaan",
         "save_hpgl_plt": ".plt opslaan (Experimenteel)",
         "xtool_v2_camera_lid": "Dekselcamera",
         "xtool_v2_camera_head": "Kopcamera",

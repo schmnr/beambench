@@ -250,7 +250,7 @@ describe('MenuBar', () => {
     await waitFor(() => expect(exportRuidaRd).toHaveBeenCalledOnce());
   });
 
-  it('File menu exposes experimental offline export for Trocen profiles', async () => {
+  it('File menu exposes Beta offline export for Trocen profiles', async () => {
     setProjectWithSelection();
     usePreviewStore.setState({ state: 'current' });
     const trocenProfile = { ...useMachineStore.getState().profiles[0], id: 'trocen-menu', name: 'Trocen', firmware_type: 'trocen' };
@@ -261,12 +261,12 @@ describe('MenuBar', () => {
       bytes: 100,
       layers: 1,
       warnings: [],
-      experimental: true,
+      experimental: false,
     });
 
     render(<MenuBar />);
     fireEvent.click(screen.getByText('Laser Tools'));
-    fireEvent.click(screen.getByText('Export Trocen (.ud5) — Experimental'));
+    fireEvent.click(screen.getByText('Export Trocen (.ud5)'));
     await waitFor(() => expect(exportOffline).toHaveBeenCalledWith('trocen_ud5', undefined, expect.anything()));
   });
 

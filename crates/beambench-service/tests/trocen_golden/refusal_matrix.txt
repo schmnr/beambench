@@ -1,0 +1,7 @@
+# PiLight 1aed62f8f55d35d440b793a7b6bc4a7a41de14e7 Trocen .ud5 refusal matrix
+CASE grayscale REFUSED Layer 'Cut' is a grayscale picture, which changes the power as it goes. PiLight can't do that on a Trocen yet: pick a dither instead.
+CASE z_offset REFUSED Layer 'Cut' moves the focus (Z offset or step). PiLight can't move the Z of a Trocen yet: set them to 0.
+CASE rotary REFUSED PiLight can't turn a rotary on this connection yet, and the design would burn flat. Turn Rotary off first.
+CASE exceeds_bed REFUSED The job is bigger than the laser's work area.
+CASE empty_job REFUSED Nothing to burn.
+CASE too_many_layers REFUSED This job changes power or speed more than 120 times, too many for a Trocen job. Use fewer layers with their own settings.

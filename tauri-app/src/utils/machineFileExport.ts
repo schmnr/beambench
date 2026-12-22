@@ -39,7 +39,7 @@ const TARGETS: Record<MachineFileExportKind, MachineFileExportTarget> = {
   trocen_ud5: {
     kind: 'trocen_ud5',
     offlineFormat: 'trocen_ud5',
-    experimental: true,
+    experimental: false,
     buttonLabelKey: 'panels.machine.laser.save_trocen_ud5',
     menuLabelKey: 'menus.laser_tools.save_trocen_ud5',
     notificationKey: 'panels.machine.laser.notifications.offline_exported',
@@ -47,7 +47,7 @@ const TARGETS: Record<MachineFileExportKind, MachineFileExportTarget> = {
   topwisdom_out: {
     kind: 'topwisdom_out',
     offlineFormat: 'topwisdom_out',
-    experimental: true,
+    experimental: false,
     buttonLabelKey: 'panels.machine.laser.save_topwisdom_out',
     menuLabelKey: 'menus.laser_tools.save_topwisdom_out',
     notificationKey: 'panels.machine.laser.notifications.offline_exported',

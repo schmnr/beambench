@@ -1808,10 +1808,10 @@ describe('Ruida and offline DSP panel workflow', () => {
   });
 
   it.each([
-    ['trocen', 'trocen_ud5', 'Save .ud5 (Experimental)'],
-    ['topwisdom', 'topwisdom_out', 'Save .out (Experimental)'],
-    ['hpgl', 'hpgl_plt', 'Save .plt (Experimental)'],
-  ] as const)('exposes experimental offline export button for %s profile even when disconnected', async (firmware, format, label) => {
+    ['trocen', 'trocen_ud5', 'Save .ud5', false],
+    ['topwisdom', 'topwisdom_out', 'Save .out', false],
+    ['hpgl', 'hpgl_plt', 'Save .plt (Experimental)', true],
+  ] as const)('exposes offline export button for %s profile even when disconnected', async (firmware, format, label, experimental) => {
     const profile = makeMachineProfile({ id: `prof-${firmware}`, name: firmware, firmware_type: firmware });
     const exportOfflineMachineFile = vi.fn().mockResolvedValue({
       path: `/tmp/out.${format}`,
@@ -1819,7 +1819,7 @@ describe('Ruida and offline DSP panel workflow', () => {
       bytes: 64,
       layers: 1,
       warnings: [],
-      experimental: true,
+      experimental,
     });
     useProjectStore.setState({
       project: makeProject(),
