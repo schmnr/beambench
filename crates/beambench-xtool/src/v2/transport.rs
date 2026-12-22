@@ -837,6 +837,48 @@ impl V2Client {
         Ok(v)
     }
 
+    /// Send the request that arms or starts an uploaded file. If its answer never
+    /// arrives, the machine may have acted on it anyway, so stop the machine
+    /// before reporting the error.
+    fn request_arm(
+        &mut self,
+        method: &str,
+        url: &str,
+        params: Value,
+        data: Value,
+        framing: bool,
+    ) -> Result<Value, V2Error> {
+        self.check_stop_requested()?;
+        let tid = self.next_tid();
+        let answer = self
+            .send_request_params(method, url, params, data, tid)
+            .and_then(|()| self.wait_response(tid, Duration::from_secs(10)))
+            .and_then(|v| {
+                v.ok_or_else(|| V2Error::Timeout {
+                    operation: format!("{method} {url}"),
+                })
+            });
+        match answer {
+            Ok(v) => {
+                check_code(url, &v)?;
+                Ok(v)
+            }
+            Err(error) => {
+                // Treat the machine as armed so Stop needs proof that it is idle.
+                self.last_state = match self.dialect {
+                    // These frames can start by themselves; jobs wait for the button.
+                    V2Dialect::Gs if framing => {
+                        V2DeviceState::from_gs_cur_mode("Work", "working", "frame")
+                    }
+                    V2Dialect::Gs => V2DeviceState::from_gs_cur_mode("Work", "workReady", ""),
+                    V2Dialect::X1 => V2DeviceState::from_x1_mode("WorkReady", framing),
+                };
+                self.stop()?;
+                Err(error)
+            }
+        }
+    }
+
     fn send_request_best_effort(
         &mut self,
         method: &str,
@@ -1580,9 +1622,10 @@ impl V2Client {
                     let _ = self.request("POST", "/v1/project/control/busy", release_busy);
                 }
                 up?;
-                self.request_ok(
+                self.request_arm(
                     "PUT",
                     "/v1/project/process/parameter",
+                    json!({}),
                     json!({
                         "filename": "PROCESSING.zip",
                         "filetype": "ZIP",
@@ -1593,6 +1636,7 @@ impl V2Client {
                         "type": "PROCESS",
                         "workhead": workhead,
                     }),
+                    false,
                 )?;
                 self.last_state = V2DeviceState::from_x1_mode("WorkReady", false);
                 Ok(self.last_state.clone())
@@ -1603,7 +1647,7 @@ impl V2Client {
             } => {
                 self.upload_reader(payload, "tmp.bgcode")?;
                 let tid36 = &task_id[..task_id.len().min(36)];
-                self.request_ok_params(
+                self.request_arm(
                     "PUT",
                     "/v1/processing/upload/config",
                     json!({
@@ -1619,7 +1663,7 @@ impl V2Client {
                         "mode": "LIFTING_PLATFORM_PROCESS",
                         "optCheck": 0,
                     }),
-                    Duration::from_secs(10),
+                    false,
                 )?;
                 let _ = self.request(
                     "POST",
@@ -1646,12 +1690,12 @@ impl V2Client {
                 }
                 self.upload_reader(payload, "tmp.bgcode")?;
                 let tid36 = &task_id[..task_id.len().min(36)];
-                self.request_ok_params(
+                self.request_arm(
                     "PUT",
                     "/v1/processing/upload/config",
                     json!({"fileName": "tmp.bgcode", "taskId": tid36}),
                     json!({"autoStart": 0, "fileType": "bin", "taskId": tid36}),
-                    Duration::from_secs(10),
+                    false,
                 )?;
                 let state = self
                     .query_status()
@@ -1661,12 +1705,12 @@ impl V2Client {
             V2UploadTarget::GsXf { task_id } => {
                 self.upload_reader(payload, "tmp.xf")?;
                 let tid36 = &task_id[..task_id.len().min(36)];
-                self.request_ok_params(
+                self.request_arm(
                     "PUT",
                     "/v1/processing/upload/config",
                     json!({"autoStart": 0, "taskId": tid36}),
                     json!({"fileType": "xf", "autoStart": 0, "taskId": tid36}),
-                    Duration::from_secs(10),
+                    false,
                 )?;
                 let state = self
                     .query_status()
@@ -1693,9 +1737,10 @@ impl V2Client {
                     json!({"type": "laserdot"}),
                 )?;
                 self.upload_bytes(payload, "border.zip")?;
-                self.request_ok(
+                self.request_arm(
                     "PUT",
                     "/v1/project/process/parameter",
+                    json!({}),
                     json!({
                         "taskID": now_ms().to_string(),
                         "filetype": "ZIP",
@@ -1705,13 +1750,14 @@ impl V2Client {
                         "workhead": workhead,
                         "graveType": "GRAVE",
                     }),
+                    true,
                 )?;
                 self.last_state = V2DeviceState::from_x1_mode("WorkReady", true);
                 Ok(self.last_state.clone())
             }
             V2FrameTarget::P3Gcode => {
                 self.upload_bytes(payload, "tmpFrame.gcode")?;
-                self.request_ok_params(
+                self.request_arm(
                     "PUT",
                     "/v1/processing/upload/config",
                     json!({"mode": "LIFTING_PLATFORM_PROCESS"}),
@@ -1721,14 +1767,14 @@ impl V2Client {
                         "loopPrint": 0,
                         "mode": "LIFTING_PLATFORM_PROCESS",
                     }),
-                    Duration::from_secs(10),
+                    true,
                 )?;
                 self.last_state = V2DeviceState::from_gs_cur_mode("Work", "workReady", "frame");
                 Ok(self.last_state.clone())
             }
             V2FrameTarget::GsGcode => {
                 self.upload_bytes(payload, "tmpFrame.gcode")?;
-                self.request_ok_params(
+                self.request_arm(
                     "PUT",
                     "/v1/processing/upload/config",
                     json!({"loopPrint": "1", "gcodeType": "frame"}),
@@ -1738,7 +1784,7 @@ impl V2Client {
                         "loopPrint": "1",
                         "gcodeType": "frame",
                     }),
-                    Duration::from_secs(10),
+                    true,
                 )?;
                 self.last_state = V2DeviceState::from_gs_cur_mode("Work", "working", "frame");
                 Ok(self.last_state.clone())
@@ -1792,6 +1838,13 @@ impl V2Client {
         self.stop_requested.store(false, Ordering::Release);
         let max_attempts = opts.max_attempts.max(1);
         let was_active = !self.last_state.is_idle();
+        // Events from before this stop say nothing about whether it worked.
+        for _ in 0..MAX_HELD_EVENTS {
+            if !matches!(self.ws.recv(Duration::from_millis(1)), Ok(Some(_))) {
+                break;
+            }
+        }
+        self.held.clear();
         let mut last_err: Option<String> = None;
         let mut saw_stop_event = false;
 
@@ -1870,11 +1923,19 @@ impl V2Client {
 
                 match self.dialect {
                     V2Dialect::Gs => {
-                        if let Ok(state) = self.query_status_inner(false)
-                            && state.is_idle()
-                        {
-                            confirmed = true;
-                            break;
+                        // Only the machine's own answer counts, not an event.
+                        match self.query_status_inner(false) {
+                            Ok(state) => {
+                                confirmed = state.is_idle();
+                                if confirmed {
+                                    break;
+                                }
+                            }
+                            Err(e) => {
+                                confirmed = false;
+                                attempt_err = Some(e.to_string());
+                                break;
+                            }
                         }
                     }
                     V2Dialect::X1 => {
@@ -2663,6 +2724,40 @@ fn extract_first_str(data: &Value, keys: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v2::mock::{VirtualXToolV2, VirtualXToolV2Config, VirtualXToolV2Model};
+
+    /// An idle message left over from an earlier job must not pass for proof
+    /// that the current one stopped.
+    #[test]
+    fn stop_ignores_idle_events_from_before_it() {
+        for (model, stale) in [
+            (
+                VirtualXToolV2Model::X1,
+                json!({"data": {"/v1/platform/device/state": {"mode": "Idle"}}}),
+            ),
+            (
+                VirtualXToolV2Model::P3,
+                json!({"url": "/work/status", "data": {"type": "WORK_FINISHED"}}),
+            ),
+        ] {
+            let mut cfg = VirtualXToolV2Config::for_model(model);
+            cfg.refuse_idle_on_stop = true;
+            let server = VirtualXToolV2::start(cfg).unwrap();
+            let creds = V2PairedCredentials {
+                token: "test-pair-token".into(),
+                ..Default::default()
+            };
+            let (mut client, _) =
+                V2Client::connect_and_identify(server.host(), server.port(), Some(&creds)).unwrap();
+            server.trigger_start_button();
+            client.last_state = server.current_state();
+            client.held.push_back(stale);
+            assert!(
+                matches!(client.stop(), Err(V2Error::StopNotConfirmed { .. })),
+                "{model:?}"
+            );
+        }
+    }
 
     #[test]
     fn pairing_reply_extraction_matches_captured_shapes() {

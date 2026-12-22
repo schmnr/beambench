@@ -5152,6 +5152,10 @@ struct IdleConnectionLoss {
 /// running: work started at the machine or by another program, homing, a jog,
 /// or a command typed in the console.
 fn machine_busy_without_a_job(session: &MachineSessionHandle) -> bool {
+    // An xTool V2 may still hold a job from an upload that ended badly.
+    if matches!(session, MachineSessionHandle::XToolV2(v2) if v2.has_active_output()) {
+        return true;
+    }
     match session.machine_status().run_state {
         MachineRunState::Run
         | MachineRunState::Jog
@@ -5411,11 +5415,11 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
                     .to_string(),
             );
         }
-        // The xTool D1 is stopped by its own disconnect below. When it was
-        // working, a stop that fails there means it may still be working.
-        let d1_was_working = matches!(
+        // The xTool D1 and V2 are stopped by their own disconnect below. When
+        // one was working, a stop that fails there means it may still be working.
+        let xtool_was_working = matches!(
             session_lock.as_ref(),
-            Some(session @ MachineSessionHandle::XToolD1(_))
+            Some(session @ (MachineSessionHandle::XToolD1(_) | MachineSessionHandle::XToolV2(_)))
                 if job_active || machine_busy_without_a_job(session)
         );
         if let Some(Err(error)) = stop_result {
@@ -5442,7 +5446,7 @@ pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
             if let Err(error) = session.disconnect()
                 && disconnect_warning.is_none()
             {
-                disconnect_warning = Some(if d1_was_working {
+                disconnect_warning = Some(if xtool_was_working {
                     format!(
                         "[emergency_stop_unconfirmed] Beam Bench disconnected while the machine was working but could not confirm it stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
                     )
@@ -7368,7 +7372,7 @@ fn launch_preflighted_job(
                 Some(compiled.estimated_secs.max(plan.estimated_duration_secs)),
             )
             .map(ActiveJobHandle::XToolV2)
-            .map_err(|error| ServiceError::machine(format!("xTool V2 job upload failed: {error}")))
+            .map_err(|error| xtool_v2_upload_error("job", error))
         }
         (MachineSessionHandle::AliencellWifi(session), BuiltJob::AliencellWifi(compiled)) => {
             AliencellRuntimeJob::start_job(&compiled, session, Some(plan.estimated_duration_secs))
@@ -7536,6 +7540,9 @@ fn stop_stale_session_locked(
         stop_error.get_or_insert(error);
     }
     *session_lock = None;
+    if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
+        *stop = None;
+    }
     ctx.machine_coordinates_valid
         .store(false, Ordering::Release);
     ctx.active_jog.store(false, Ordering::Release);
@@ -7960,7 +7967,10 @@ fn tick_job_step(
                     resources.repeat = None;
                     drop(resources);
                     drop(session_lock);
-                    let message = format!("Continuous framing stopped: {error}");
+                    let mut message = error.to_string();
+                    if !message.starts_with("[emergency_stop_unconfirmed]") {
+                        message = format!("Continuous framing stopped: {message}");
+                    }
                     if sent {
                         drop(job_lock);
                         handle_fatal_job_tick_error(ctx, message);
@@ -8240,6 +8250,19 @@ pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
         .repeat = None;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let Some(job) = job_lock.as_mut() else {
+        // An upload that ended badly can leave a job on the machine that Beam
+        // Bench has no record of.
+        if let Some(MachineSessionHandle::XToolV2(session)) = session_lock.as_mut()
+            && session.has_active_output()
+        {
+            return session.emergency_stop().map_err(|error| {
+                let message = format!(
+                    "[emergency_stop_unconfirmed] Beam Bench could not confirm the machine stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
+                );
+                ctx.push_error(message.clone());
+                ServiceError::machine(message)
+            });
+        }
         if interrupted_xtool_v2
             && ctx.emergency_stop_generation.load(Ordering::Acquire) == estop_generation
             && let Some(MachineSessionHandle::XToolV2(session)) = session_lock.as_mut()
@@ -8592,6 +8615,15 @@ fn clear_job_resources(ctx: &ServiceContext) {
     job_recovery::release_after_job_cleared(ctx);
 }
 
+/// Safety messages keep their tag at the front, where the app looks for it.
+fn xtool_v2_upload_error(what: &str, error: String) -> ServiceError {
+    ServiceError::machine(if error.starts_with("[emergency_stop_unconfirmed]") {
+        error
+    } else {
+        format!("xTool V2 {what} upload failed: {error}")
+    })
+}
+
 pub(crate) enum PreparedFrame {
     Grbl {
         plan: ExecutionPlan,
@@ -8671,10 +8703,10 @@ impl PreparedFrame {
                 XToolV2RuntimeJob::start_frame(compiled, session)
                     .map(ActiveJobHandle::XToolV2)
                     .map_err(|error| FrameStartError {
-                        error: ServiceError::machine(format!(
-                            "xTool V2 frame upload failed: {error}"
-                        )),
-                        sent: true,
+                        error: xtool_v2_upload_error("frame", error),
+                        // The upload stops the machine itself. If that is not
+                        // confirmed, the connection must stay so Cancel can retry.
+                        sent: false,
                     })
             }
             (Self::AliencellWifi(compiled), MachineSessionHandle::AliencellWifi(session)) => {

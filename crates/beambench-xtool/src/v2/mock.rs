@@ -155,6 +155,9 @@ pub struct VirtualXToolV2Config {
     pub gs_focus_delay: Duration,
     /// Optional delay before answering P3 `laser_head` `go_to` moves (for slow-measure abort tests).
     pub p3_move_delay: Duration,
+    /// Optional delay before answering the request that arms a job or starts a frame. The
+    /// machine acts on the request at once (for cancel-during-upload tests).
+    pub arm_reply_delay: Duration,
     /// Chunk size requested by the virtual laser when pulling uploaded files.
     pub upload_chunk_size: usize,
     /// Number of initial stop commands to refuse before succeeding (for retry tests).
@@ -187,6 +190,7 @@ impl VirtualXToolV2Config {
             upload_pull_delay: Duration::ZERO,
             gs_focus_delay: Duration::ZERO,
             p3_move_delay: Duration::ZERO,
+            arm_reply_delay: Duration::ZERO,
             upload_chunk_size: 65_536,
             fail_stop_attempts: 0,
             refuse_idle_on_stop: false,
@@ -1436,6 +1440,13 @@ fn handle_json_request(
         }
         _ => (ok(json!({})), vec![]),
     };
+    if matches!(
+        url,
+        "/v1/processing/upload/config" | "/v1/project/process/parameter"
+    ) && !g.config.arm_reply_delay.is_zero()
+    {
+        return (reply, vec![], g.config.arm_reply_delay);
+    }
     (reply, followups, delay)
 }
 

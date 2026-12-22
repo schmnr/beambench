@@ -309,6 +309,10 @@ fiber or CO2 source. Boards that enumerate as `9588:9980` are waiting for
 firmware to be loaded into them. Beam Bench does not load firmware onto
 controller boards, so it refuses them with an explanation.
 
+UV sources are limited: 100% power sends the only power value seen on a real UV
+machine so far, and lower settings scale down from it. Marks may be lighter
+than with the manufacturer's software until this is tested on real hardware.
+
 Connecting needs three choices. None of them is guessed:
 
 - the laser source, fiber or CO2;

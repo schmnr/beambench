@@ -314,8 +314,11 @@ pub fn uv_first_pulse_killer(period_word: u16) -> u16 {
 
 /// Q-pulse / power-ratio word for a UV source (`ListCommand::MarkPowerRatio`).
 ///
-/// Scales linearly from `0` at `0%` power up to the full encoded pulse period
-/// (`2 * uv_frequency(frequency_khz)`, capped at `u16::MAX`) at `100%` power.
+/// Only [`UV_DEFAULT_POWER_RATIO`] has been seen on real UV hardware, so `100%`
+/// power sends that word and lower settings scale down from it. At high
+/// frequencies the word also stays within 80% of the pulse period, so the
+/// Q-switch signal always turns off between pulses. Raise this limit only with
+/// captures or a test on a physical UV source.
 /// Non-positive or non-finite inputs always return `0`.
 pub fn uv_power_ratio(power_percent: f64, frequency_khz: f64) -> u16 {
     if !power_percent.is_finite()
@@ -325,10 +328,11 @@ pub fn uv_power_ratio(power_percent: f64, frequency_khz: f64) -> u16 {
     {
         return 0;
     }
-    let max_ratio = u32::from(uv_frequency(frequency_khz))
-        .saturating_mul(2)
-        .min(u32::from(u16::MAX)) as u16;
-    pwm_power_ratio(power_percent, frequency_khz).min(max_ratio)
+    let full_period = f64::from(uv_frequency(frequency_khz)) * 2.0;
+    let max_ratio = (full_period * 0.8)
+        .floor()
+        .min(f64::from(UV_DEFAULT_POWER_RATIO));
+    (power_percent.min(100.0) / 100.0 * max_ratio).round_ties_even() as u16
 }
 
 fn period(base: f64, frequency_khz: f64) -> u16 {
@@ -498,14 +502,12 @@ mod tests {
         assert_eq!(uv_power_ratio(50.0, -30.0), 0);
         assert_eq!(uv_power_ratio(50.0, f64::NAN), 0);
 
-        // At 30 kHz (half-period 333, full period 666), power scales linearly and
-        // stays bounded to the encoded pulse period.
-        assert_eq!(uv_power_ratio(10.0, 30.0), 67);
-        assert_eq!(uv_power_ratio(25.0, 30.0), 167);
-        assert_eq!(uv_power_ratio(50.0, 30.0), 333);
-        assert_eq!(uv_power_ratio(60.0, 30.0), UV_DEFAULT_POWER_RATIO);
-        assert_eq!(uv_power_ratio(100.0, 30.0), 666);
-        assert_eq!(uv_power_ratio(150.0, 30.0), 666);
+        // Power scales linearly up to the one word seen on real hardware.
+        assert_eq!(uv_power_ratio(10.0, 30.0), 40);
+        assert_eq!(uv_power_ratio(25.0, 30.0), 100);
+        assert_eq!(uv_power_ratio(50.0, 30.0), 200);
+        assert_eq!(uv_power_ratio(100.0, 30.0), UV_DEFAULT_POWER_RATIO);
+        assert_eq!(uv_power_ratio(150.0, 30.0), UV_DEFAULT_POWER_RATIO);
 
         // Strictly monotonic across power settings at typical UV frequencies.
         for freq in [20.0, 30.0, 40.0, 100.0, 200.0] {
@@ -522,17 +524,17 @@ mod tests {
                 r0 < r10 && r10 < r25 && r25 < r50 && r50 < r100,
                 "freq={freq}"
             );
-            assert!(r100 <= max_period, "freq={freq}");
+            assert!(r100 <= UV_DEFAULT_POWER_RATIO, "freq={freq}");
+            assert!(r100 < max_period, "freq={freq}");
         }
 
-        // Reference capture word 0x0190 corresponds to 40% at 20 kHz / 80% at 40 kHz.
-        assert_eq!(uv_power_ratio(40.0, 20.0), UV_DEFAULT_POWER_RATIO);
-        assert_eq!(uv_power_ratio(80.0, 40.0), UV_DEFAULT_POWER_RATIO);
+        // At 100 kHz the pulse period is 200, so the period limit applies.
+        assert_eq!(uv_power_ratio(100.0, 100.0), 160);
 
-        // Extreme frequencies clamp safely within u16::MAX / encoded period.
-        assert_eq!(uv_power_ratio(100.0, 0.1), u16::MAX);
+        // Extreme frequencies stay within both limits.
+        assert_eq!(uv_power_ratio(100.0, 0.1), UV_DEFAULT_POWER_RATIO);
         assert_eq!(uv_power_ratio(0.0, 0.1), 0);
-        assert!(uv_power_ratio(100.0, 100_000.0) <= 2);
+        assert!(uv_power_ratio(100.0, 100_000.0) < 2);
     }
 
     #[test]

@@ -1274,12 +1274,15 @@ fn classify_controller(
     profile_path: Option<&str>,
     display_name: Option<&str>,
 ) -> ControllerMapping {
-    // Check explicit controller fields first so a user-chosen display name like
-    // "Ruida bench GRBL" does not override the controller driver field.
-    for candidate in [name, profile_path, display_name].into_iter().flatten() {
-        if let Some(mapping) = classify_controller_token(candidate) {
-            return mapping;
-        }
+    // Only the most explicit field counts. When the controller is named but not
+    // recognized, a user-chosen display name like "Workshop GRBL laser" must not
+    // turn it into a supported machine.
+    if let Some(mapping) = name
+        .or(profile_path)
+        .or(display_name)
+        .and_then(classify_controller_token)
+    {
+        return mapping;
     }
 
     ControllerMapping {
@@ -1918,7 +1921,7 @@ mod tests {
                 { "DisplayName": "Custom Dialect", "Name": "Custom GCode", "Width": 400, "Height": 400 },
                 { "DisplayName": "LinuxCNC Mill", "Name": "LinuxCNC", "Width": 500, "Height": 500 },
                 { "DisplayName": "Weird Controller", "Name": "Unknown GCode Controller", "Width": 300, "Height": 300 },
-                { "DisplayName": "Mystery Box", "Name": "MysteryLaser", "Width": 300, "Height": 300 },
+                { "DisplayName": "Workshop GRBL laser", "Name": "MysteryLaser", "ProfilePath": "GRBL", "Width": 300, "Height": 300 },
                 { "DisplayName": "Generic G-Code", "Name": "G-Code", "Width": 300, "Height": 300 }
             ]
         }"#;

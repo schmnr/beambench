@@ -38,55 +38,132 @@ const PREVIEW_LINE_LIMIT: usize = 25;
 const SOCKET_POLL_TIMEOUT: Duration = Duration::from_millis(50);
 const SERIAL_POLL_SLEEP: Duration = Duration::from_millis(10);
 const UPSTREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-const MAX_WS_REASSEMBLY_BYTES: usize = 256 * 1024;
+const MAX_REASSEMBLY_BYTES: usize = 256 * 1024;
 
-/// Reassembles RFC 6455 WebSocket frames that span multiple TCP `read()` chunks
-/// on the recorder side only (never delaying proxy forwarding) so masked frames
-/// are always unmasked and redacted cleanly before recording.
-#[derive(Default)]
-struct TcpWsFrameReassembler {
+/// Joins stream data that spans several `read()` calls, on the recorder side
+/// only (never delaying proxy forwarding), so a secret split across two reads is
+/// whole when it is redacted. WebSocket data is recorded per frame, text per
+/// line, and other binary data as it arrives.
+struct StreamReassembler {
     buf: Vec<u8>,
+    websocket: bool,
 }
 
-impl TcpWsFrameReassembler {
+/// How much of the text at the front of a stream can be recorded now.
+enum LeadingText {
+    /// Not text: record all of it.
+    Binary,
+    /// Record this many bytes.
+    Ready(usize),
+    /// Wait for the rest of the line.
+    Unfinished,
+}
+
+impl StreamReassembler {
+    /// For TCP connections, which may carry WebSocket frames.
+    fn tcp() -> Self {
+        Self {
+            buf: Vec::new(),
+            websocket: true,
+        }
+    }
+
+    /// For serial ports, which never do.
+    fn serial() -> Self {
+        Self {
+            buf: Vec::new(),
+            websocket: false,
+        }
+    }
+
     fn push(&mut self, chunk: &[u8], recorder: &RecorderState, conn_id: u64, dir: &str) {
-        if chunk.is_empty() {
-            return;
-        }
-        if self.buf.is_empty() && inspect_leading_ws_frame(chunk) == WsLeadingFrame::NotWebSocket {
-            recorder.record_frame(conn_id, dir, chunk);
-            return;
-        }
         self.buf.extend_from_slice(chunk);
         while !self.buf.is_empty() {
-            match inspect_leading_ws_frame(&self.buf) {
-                WsLeadingFrame::Complete(total_len) => {
-                    recorder.record_frame(conn_id, dir, &self.buf[..total_len]);
-                    self.buf.drain(..total_len);
+            let leading = if self.websocket {
+                inspect_leading_ws_frame(&self.buf)
+            } else {
+                WsLeadingFrame::NotWebSocket
+            };
+            let ready = match leading {
+                WsLeadingFrame::Complete(total_len) => Some(total_len),
+                WsLeadingFrame::Incomplete(Some(total_len)) if total_len > MAX_REASSEMBLY_BYTES => {
+                    Some(self.buf.len())
                 }
-                WsLeadingFrame::Incomplete(expected_len) => {
-                    if self.buf.len() >= MAX_WS_REASSEMBLY_BYTES
-                        || expected_len.is_some_and(|n| n > MAX_WS_REASSEMBLY_BYTES)
-                    {
-                        recorder.record_frame(conn_id, dir, &self.buf);
-                        self.buf.clear();
-                    }
-                    break;
-                }
-                WsLeadingFrame::NotWebSocket => {
-                    recorder.record_frame(conn_id, dir, &self.buf);
-                    self.buf.clear();
-                    break;
-                }
-            }
+                WsLeadingFrame::Incomplete(_) => None,
+                WsLeadingFrame::NotWebSocket => match leading_text(&self.buf) {
+                    LeadingText::Binary => Some(self.buf.len()),
+                    LeadingText::Ready(len) => Some(len),
+                    LeadingText::Unfinished => None,
+                },
+            };
+            let len = match ready {
+                Some(len) => len,
+                None if self.buf.len() >= MAX_REASSEMBLY_BYTES => self.buf.len(),
+                None => break,
+            };
+            recorder.record_frame(conn_id, dir, &self.buf[..len]);
+            self.buf.drain(..len);
         }
     }
 
     fn flush(&mut self, recorder: &RecorderState, conn_id: u64, dir: &str) {
-        if !self.buf.is_empty() {
-            recorder.record_frame(conn_id, dir, &self.buf);
-            self.buf.clear();
+        recorder.record_frame(conn_id, dir, &self.buf);
+        self.buf.clear();
+    }
+}
+
+fn leading_text(buf: &[u8]) -> LeadingText {
+    // An HTTP upgrade reply can share a read with the first WebSocket frame.
+    if (buf.starts_with(b"HTTP/") || buf.starts_with(b"GET "))
+        && let Some(end) = buf.windows(4).position(|window| window == b"\r\n\r\n")
+    {
+        return LeadingText::Ready(end + 4);
+    }
+    let control = |b: u8| b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r') || b == 0x7F;
+    let is_text = match std::str::from_utf8(buf) {
+        Ok(_) => true,
+        // The last character may still be arriving.
+        Err(error) => error.error_len().is_none() && error.valid_up_to() > 0,
+    } && !buf.iter().any(|&b| control(b));
+    if !is_text {
+        // A few stray bytes, such as a GRBL real-time command, can arrive with
+        // a line of text, and a name can hold characters that are not UTF-8.
+        // Keep such a line whole. Real binary data is recorded as it came.
+        let stray_count = buf.iter().filter(|&&b| control(b) || !b.is_ascii()).count();
+        let after_control = buf.iter().rposition(|&b| control(b)).map_or(0, |i| i + 1);
+        let line_start = after_control
+            + buf[after_control..]
+                .iter()
+                .take_while(|b| !b.is_ascii())
+                .count();
+        let starts_command = stray_count <= 2
+            && matches!(
+                buf.get(line_start),
+                Some(b'$' | b'[' | b'M' | b'm' | b'A' | b'a')
+            );
+        if stray_count * 4 > buf.len() && !starts_command {
+            return LeadingText::Binary;
         }
+        if let Some(end) = buf.iter().rposition(|b| matches!(b, b'\n' | b'\r')) {
+            return LeadingText::Ready(end + 1);
+        }
+        return match line_start {
+            0 => LeadingText::Unfinished,
+            start => LeadingText::Ready(start),
+        };
+    }
+    if let Some(end) = buf.iter().rposition(|b| matches!(b, b'\n' | b'\r')) {
+        return LeadingText::Ready(end + 1);
+    }
+    // GRBL's single-character commands and whole JSON messages have no line end.
+    let complete = matches!(buf, b"?" | b"!" | b"~")
+        || (matches!(buf[0], b'{' | b'[')
+            && matches!(buf[buf.len() - 1], b'}' | b']')
+            && serde_json::from_slice::<serde_json::Value>(buf).is_ok());
+    if complete {
+        LeadingText::Ready(buf.len())
+    } else {
+        LeadingText::Unfinished
     }
 }
 
@@ -270,22 +347,22 @@ impl RecorderState {
         if raw.is_empty() {
             return;
         }
+        // Held throughout, so two directions recording at once share one limit.
+        let Ok(mut frames) = self.frames.lock() else {
+            return;
+        };
+        // Cutting a message short could hide the key that marks a value as
+        // secret, so the recording ends before the first one that does not fit.
         let current_bytes = self.bytes_captured.load(Ordering::Acquire) as usize;
-        if current_bytes >= self.max_bytes {
+        if self.truncated.load(Ordering::Acquire)
+            || raw.len() > self.max_bytes.saturating_sub(current_bytes)
+        {
             self.truncated.store(true, Ordering::Release);
             return;
         }
 
-        let remaining = self.max_bytes.saturating_sub(current_bytes);
-        let slice = if raw.len() > remaining {
-            self.truncated.store(true, Ordering::Release);
-            &raw[..remaining]
-        } else {
-            raw
-        };
-
         let (redacted_preview, redacted_hex, redacted_items) =
-            redact_payload_for_bundle_counting(slice);
+            redact_payload_for_bundle_counting(raw);
         let seq = self.next_seq.fetch_add(1, Ordering::AcqRel);
         let offset_ms = self.started_instant.elapsed().as_millis() as u64;
         let ts = Utc::now().to_rfc3339();
@@ -296,20 +373,18 @@ impl RecorderState {
             offset_ms,
             conn_id,
             dir: dir.to_owned(),
-            len: slice.len(),
+            len: raw.len(),
             text: redacted_preview,
             hex: redacted_hex,
             redacted_items,
         };
 
-        if let Ok(mut guard) = self.frames.lock() {
-            guard.push(frame);
-            self.bytes_captured
-                .fetch_add(slice.len() as u64, Ordering::AcqRel);
-            self.frames_captured.fetch_add(1, Ordering::AcqRel);
-            self.redacted_items_count
-                .fetch_add(redacted_items as u64, Ordering::AcqRel);
-        }
+        frames.push(frame);
+        self.bytes_captured
+            .fetch_add(raw.len() as u64, Ordering::AcqRel);
+        self.frames_captured.fetch_add(1, Ordering::AcqRel);
+        self.redacted_items_count
+            .fetch_add(redacted_items as u64, Ordering::AcqRel);
     }
 
     fn status(&self) -> ProtocolCaptureStatus {
@@ -885,7 +960,7 @@ fn handle_tcp_connection(
 
     let c2m = thread::spawn(move || {
         let mut buf = [0u8; 8192];
-        let mut ws_reassembler = TcpWsFrameReassembler::default();
+        let mut reassembler = StreamReassembler::tcp();
         while !c2m_stop.load(Ordering::Acquire) && !c2m_closed.load(Ordering::Acquire) {
             match client_read.read(&mut buf) {
                 Ok(0) => {
@@ -894,7 +969,7 @@ fn handle_tcp_connection(
                     break;
                 }
                 Ok(n) => {
-                    ws_reassembler.push(&buf[..n], &c2m_recorder, conn_id, "c2m");
+                    reassembler.push(&buf[..n], &c2m_recorder, conn_id, "c2m");
                     if upstream_write.write_all(&buf[..n]).is_err() {
                         c2m_closed.store(true, Ordering::Release);
                         break;
@@ -907,12 +982,12 @@ fn handle_tcp_connection(
                 }
             }
         }
-        ws_reassembler.flush(&c2m_recorder, conn_id, "c2m");
+        reassembler.flush(&c2m_recorder, conn_id, "c2m");
     });
 
     let m2c_closed = Arc::clone(&conn_closed);
     let mut buf = [0u8; 8192];
-    let mut m2c_ws_reassembler = TcpWsFrameReassembler::default();
+    let mut m2c_reassembler = StreamReassembler::tcp();
     while !stop_flag.load(Ordering::Acquire) && !m2c_closed.load(Ordering::Acquire) {
         match upstream_read.read(&mut buf) {
             Ok(0) => {
@@ -921,7 +996,7 @@ fn handle_tcp_connection(
                 break;
             }
             Ok(n) => {
-                m2c_ws_reassembler.push(&buf[..n], &recorder, conn_id, "m2c");
+                m2c_reassembler.push(&buf[..n], &recorder, conn_id, "m2c");
                 if client_write.write_all(&buf[..n]).is_err() {
                     m2c_closed.store(true, Ordering::Release);
                     break;
@@ -934,7 +1009,7 @@ fn handle_tcp_connection(
             }
         }
     }
-    m2c_ws_reassembler.flush(&recorder, conn_id, "m2c");
+    m2c_reassembler.flush(&recorder, conn_id, "m2c");
 
     let _ = client_stream.shutdown(std::net::Shutdown::Both);
     let _ = upstream_stream.shutdown(std::net::Shutdown::Both);
@@ -1020,6 +1095,8 @@ fn run_serial_bridge_loop(
                     continue;
                 }
                 let conn_id = recorder.next_connection_id();
+                let mut c2m = StreamReassembler::serial();
+                let mut m2c = StreamReassembler::serial();
                 let _ = stream.set_nonblocking(false);
                 let _ = stream.set_read_timeout(Some(Duration::from_millis(20)));
 
@@ -1027,7 +1104,7 @@ fn run_serial_bridge_loop(
                     match stream.read(&mut tcp_buf) {
                         Ok(0) => break,
                         Ok(n) => {
-                            recorder.record_frame(conn_id, "c2m", &tcp_buf[..n]);
+                            c2m.push(&tcp_buf[..n], &recorder, conn_id, "c2m");
                             if serial.write_bytes(&tcp_buf[..n]).is_err() || serial.flush().is_err()
                             {
                                 break;
@@ -1040,7 +1117,7 @@ fn run_serial_bridge_loop(
 
                     match serial.read_available() {
                         Ok(rx) if !rx.is_empty() => {
-                            recorder.record_frame(conn_id, "m2c", &rx);
+                            m2c.push(&rx, &recorder, conn_id, "m2c");
                             if stream.write_all(&rx).is_err() {
                                 break;
                             }
@@ -1049,6 +1126,8 @@ fn run_serial_bridge_loop(
                         Err(_) => break,
                     }
                 }
+                c2m.flush(&recorder, conn_id, "c2m");
+                m2c.flush(&recorder, conn_id, "m2c");
                 let _ = stream.shutdown(std::net::Shutdown::Both);
             }
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
@@ -1349,6 +1428,67 @@ mod tests {
         let result = session.stop().unwrap();
         assert!(result.truncated);
         assert!(result.bytes_captured <= 64);
+    }
+
+    #[test]
+    fn plain_text_split_across_reads_is_joined_before_redaction() {
+        for mut reassembler in [StreamReassembler::tcp(), StreamReassembler::serial()] {
+            let recorder = RecorderState::new(
+                CaptureMode::SerialBridge {
+                    port: "test".to_owned(),
+                    baud_rate: 115_200,
+                    listen_port: None,
+                },
+                String::new(),
+                PathBuf::new(),
+                None,
+                DEFAULT_MAX_CAPTURE_BYTES,
+            );
+            for chunk in [
+                &b"$Sta/Password=hun"[..],
+                b"ter2",
+                b"pass\r",
+                b"\nok\r\n",
+                b"?",
+                b"{\"password\":\"hun",
+                b"ter2pass\"}",
+                b"\xC6",
+                b"$75=hun",
+                b"ter2pass\n",
+                b"\x18$75=hun",
+                b"ter2pass\n",
+                b"$73=Caf\xE9\r\n$74=hun",
+                b"ter2pass\n",
+                b"\x18$",
+                b"75=hunter2pass\n",
+                b"\x18$75=Caf\xC3\xA9hun",
+                b"ter2pass\n",
+                b"$75=Caf\xE9hun",
+                b"ter2pass\n",
+                b"\x18M5",
+                b"87 S\"HomeNet\" P\"hunter2pass\"\n",
+                b"\x18\x90$75=",
+                b"hunter2pass\n",
+            ] {
+                reassembler.push(chunk, &recorder, 1, "m2c");
+            }
+            reassembler.flush(&recorder, 1, "m2c");
+            let frames = recorder.frames.lock().unwrap();
+            for frame in frames.iter() {
+                let bytes = decode_hex_lossy(&frame.hex);
+                for part in ["hun", "ter2", "pass\r"] {
+                    assert!(!frame.text.contains(part), "text leaked: {}", frame.text);
+                    assert!(!bytes.contains(part), "bytes leaked: {bytes}");
+                }
+            }
+            assert!(frames.iter().any(|frame| frame.text == "?"));
+            assert!(frames.iter().any(|frame| frame.text.contains("ok")));
+            let recorded: usize = frames.iter().map(|frame| frame.len).sum();
+            assert_eq!(
+                recorded,
+                74 + 1 + 8 + 9 + 18 + 9 + 2 + 14 + 13 + 9 + 11 + 9 + 3 + 29 + 6 + 12
+            );
+        }
     }
 
     fn build_masked_ws_text_frame(payload: &[u8], mask_key: [u8; 4]) -> Vec<u8> {

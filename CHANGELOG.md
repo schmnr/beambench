@@ -73,7 +73,8 @@
 - Choose a row after a G3 Focus Test to move to its height, verify it with the camera and save it as the autofocus target for that source. The dialog shows the saved height when reopened.
 - Add UV laser source support for JCZ LMC galvo controllers alongside audit
   fixes for frequency period clamping, stop-list draining, and disconnect-safe
-  session teardown.
+  session teardown. UV power is limited until it has been tested on a real UV
+  laser, so 100% may mark lighter than the manufacturer's software.
 - Add experimental split-by-width galvo rotary marking and rotary test-turn
   controls for both BSL and JCZ galvo controllers, integrated with hardware
   Stop and Pause/Resume.

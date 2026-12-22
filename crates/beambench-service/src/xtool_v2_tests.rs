@@ -16,8 +16,8 @@ use beambench_core::{
 use beambench_planner::{ExecutionPlan, PlanSegment};
 use beambench_xtool::XToolV2Model;
 use beambench_xtool::v2::{
-    P3_BED_FOCUS_V, V2CameraKind, VirtualPairingMode, VirtualXToolV2, VirtualXToolV2Config,
-    VirtualXToolV2Model, X1_DEFAULT_BED_FOCUS_V,
+    P3_BED_FOCUS_V, V2CameraKind, V2WorkMode, VirtualPairingMode, VirtualXToolV2,
+    VirtualXToolV2Config, VirtualXToolV2Model, X1_DEFAULT_BED_FOCUS_V,
 };
 use beambench_xtool::v2_bgcode::decode_bgcode;
 use chrono::Utc;
@@ -27,7 +27,7 @@ use crate::ServiceContext;
 use crate::error::ServiceErrorCode;
 use crate::ops::controller_choice::{ResolveControllerChoiceInput, resolve_controller_choice};
 use crate::ops::machine::{
-    BeginNetworkControllerConnectionInput, begin_network_controller_connection,
+    BeginNetworkControllerConnectionInput, begin_network_controller_connection, cancel_job,
     capture_xtool_v2_camera, disconnect_machine, emergency_stop, frame_job, start_job,
     xtool_v2_measure,
 };
@@ -533,6 +533,94 @@ fn xtool_v2_emergency_stop_aborts_slow_gs_autofocus_and_slow_upload_quickly() {
     assert!(p3_server.stop_requests_received() >= 1);
     assert!(upload_thread.join().unwrap().is_err());
     disconnect_machine(&p3_ctx).expect("disconnect P3");
+}
+
+/// Cancel or disconnect after the arm request was sent but before it was
+/// answered. The machine has already acted on it, so it must be stopped.
+#[test]
+fn xtool_v2_cancel_while_arming_leaves_nothing_armed() {
+    for (model, server_model) in [
+        (XToolV2Model::P3, VirtualXToolV2Model::P3),
+        (XToolV2Model::X1, VirtualXToolV2Model::X1),
+    ] {
+        for disconnect in [false, true] {
+            let mut cfg = VirtualXToolV2Config::for_model(server_model);
+            cfg.arm_reply_delay = Duration::from_secs(8);
+            let server = VirtualXToolV2::start(cfg).expect("start slow-arming laser");
+            let ctx = make_v2_service_ctx(model, Some("test-pair-token"), Some(3.0));
+            connect_v2_ctx(&ctx, server.port());
+
+            let bg = Arc::clone(&ctx);
+            let upload = std::thread::spawn(move || start_job(&bg));
+            let deadline = Instant::now() + Duration::from_secs(6);
+            while server.current_state().mode != V2WorkMode::WorkReady {
+                assert!(Instant::now() < deadline, "{model:?} never armed");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+
+            if disconnect {
+                disconnect_machine(&ctx).expect("disconnect while arming");
+            } else {
+                let _ = cancel_job(&ctx);
+            }
+            assert!(upload.join().unwrap().is_err());
+            assert!(server.stop_requests_received() >= 1, "{model:?}");
+            assert_eq!(server.current_state().mode, V2WorkMode::Idle, "{model:?}");
+        }
+    }
+}
+
+/// If that stop is not confirmed, Cancel says so and keeps trying.
+#[test]
+fn xtool_v2_cancel_while_arming_reports_an_unconfirmed_stop() {
+    let mut cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::P3);
+    cfg.arm_reply_delay = Duration::from_secs(8);
+    cfg.refuse_idle_on_stop = true;
+    let server = VirtualXToolV2::start(cfg).expect("start slow-arming P3");
+    let ctx = make_v2_service_ctx(XToolV2Model::P3, Some("test-pair-token"), Some(3.0));
+    connect_v2_ctx(&ctx, server.port());
+
+    let bg = Arc::clone(&ctx);
+    let upload = std::thread::spawn(move || start_job(&bg));
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while server.current_state().mode != V2WorkMode::WorkReady {
+        assert!(Instant::now() < deadline, "P3 never armed");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let error = cancel_job(&ctx).expect_err("stop was never confirmed");
+    assert!(error.to_string().contains("could not confirm"), "{error}");
+    let start_error = upload.join().unwrap().expect_err("upload was cancelled");
+    assert!(
+        start_error
+            .to_string()
+            .starts_with("[emergency_stop_unconfirmed]"),
+        "{start_error}"
+    );
+}
+
+/// Cancelling a frame while it starts stops it and keeps the connection.
+#[test]
+fn xtool_v2_cancel_while_starting_a_frame_stops_it_and_stays_connected() {
+    let mut cfg = VirtualXToolV2Config::for_model(VirtualXToolV2Model::F2UltraUv);
+    cfg.arm_reply_delay = Duration::from_secs(8);
+    let server = VirtualXToolV2::start(cfg).expect("start slow-framing laser");
+    let ctx = make_v2_service_ctx(XToolV2Model::F2UltraUv, None, Some(3.0));
+    connect_v2_ctx(&ctx, server.port());
+
+    let bg = Arc::clone(&ctx);
+    let frame = std::thread::spawn(move || frame_job(&bg, "rectangular", &[], false, None));
+    let deadline = Instant::now() + Duration::from_secs(6);
+    while server.current_state().mode != V2WorkMode::WorkPlay {
+        assert!(Instant::now() < deadline, "frame never started");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = cancel_job(&ctx);
+    assert!(frame.join().unwrap().is_err());
+    assert_eq!(server.current_state().mode, V2WorkMode::Idle);
+    assert!(
+        ctx.session.lock().unwrap().is_some(),
+        "connection was dropped"
+    );
 }
 
 #[test]

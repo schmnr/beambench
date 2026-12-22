@@ -627,11 +627,30 @@ impl XToolV2RuntimeSession {
         let state = self
             .client
             .upload_and_prepare_job(&target, &compiled.bytes)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| self.upload_failed(error))?;
         self.state = state.clone();
         self.active_output = true;
         self.refresh_machine_status();
         Ok(state)
+    }
+
+    /// Remember a job or frame that may still be on the machine after an upload
+    /// failed, so Cancel and Disconnect stop it.
+    fn upload_failed(&mut self, error: V2Error) -> String {
+        if matches!(error, V2Error::StopNotConfirmed { .. }) {
+            self.active_output = true;
+            self.state = self.client.last_state().clone();
+            self.refresh_machine_status();
+            return format!(
+                "[emergency_stop_unconfirmed] The upload was interrupted and Beam Bench could not confirm the machine stopped: {error}. Use the machine's physical emergency stop or disconnect laser power now."
+            );
+        }
+        error.to_string()
+    }
+
+    /// Whether the machine may have an armed or running job.
+    pub fn has_active_output(&self) -> bool {
+        self.active_output
     }
 
     /// Upload and arm/start a frame trace on the xTool V2 controller.
@@ -639,7 +658,7 @@ impl XToolV2RuntimeSession {
         let state = self
             .client
             .upload_and_frame(&frame.target, &frame.payload)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| self.upload_failed(error))?;
         self.state = state.clone();
         self.active_output = true;
         self.refresh_machine_status();

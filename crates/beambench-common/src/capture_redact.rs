@@ -103,56 +103,37 @@ const SENSITIVE_COMPACT_SUBSTRINGS: &[&str] = &[
 static HTTP_HEADER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^([A-Za-z][A-Za-z0-9_-]*):([ \t]*)([^\r\n]+)").unwrap());
 
-static INLINE_COLON_KV_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?i)([\s,{])([A-Za-z][A-Za-z0-9_.-]{1,63}):([ \t]+)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s,;}"'\r\n]+))"#,
-    )
-    .unwrap()
-});
+/// `key: ` inside a line, up to the value.
+static COLON_KEY_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)[\s,{]([A-Za-z][A-Za-z0-9_.-]{1,63}):[ \t]+").unwrap());
 
 static AUTH_SCHEME_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(Bearer|Basic|Digest)([ \t]+)([A-Za-z0-9._~+/=-]{6,})").unwrap()
 });
 
-static QUOTED_KV_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?i)([?&;,]|^|\s)([A-Za-z][A-Za-z0-9_.-]{0,63})[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)')"#,
-    )
-    .unwrap()
+/// URL query and form `key=`, up to the value.
+static EQUALS_KEY_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:[?&;,]|^|\s)([A-Za-z][A-Za-z0-9_.-]{0,63})([ \t]*=[ \t]*)").unwrap()
 });
 
-static QUERY_PARAM_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)([?&;]|^|\s)([A-Za-z][A-Za-z0-9_.-]{0,63})=([^&\s#"'<>);\r\n]+)"#).unwrap()
-});
+/// Marlin and RepRapFirmware Wi-Fi commands, up to their parameters.
+static M58X_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bM58[789]\b[ \t]*").unwrap());
 
-static M58X_LINE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?im)\b(M58[789])\b([^\r\n]*)").unwrap());
+/// `$73=` / `$74=` / `$75=` up to the value.
+static GRBL_WIFI_SETTING_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\$7[345][ \t]*=[ \t]*").unwrap());
 
-static M58X_PARAM_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?i)(^|\s)([SP])([ \t]*)(?:\\"([^"\\\r\n]*)\\"|"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^\s"';\\]+))"#,
-    )
-    .unwrap()
-});
+/// `$Sta/<key>=`, `$AP/<key>=` and `$WiFi/<key>=` up to the value.
+static FLUIDNC_WIFI_SETTING_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\$(?:STA|AP|WiFi)/([A-Za-z0-9_.-]+)[ \t]*=[ \t]*").unwrap());
 
-static GRBL_WIFI_SETTING_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?im)(\$7[345][ \t]*=[ \t]*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\r\n"']+))"#)
-        .unwrap()
-});
-
-static FLUIDNC_WIFI_SETTING_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?im)(\$(?:STA|AP|WiFi)/([A-Za-z0-9_.-]+)[ \t]*=[ \t]*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\r\n"']+))"#,
-    )
-    .unwrap()
-});
-
+/// `[ESP100]` and its Wi-Fi siblings up to the value.
 static ESP_WIFI_CMD_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?im)(\[ESP10[0156]\][ \t]*)([^\r\n"]+)"#).unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)\[ESP10[0156]\][ \t]*").unwrap());
 
-static AT_WIFI_CMD_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)(\bAT\+CW[JS]AP(?:_(?:CUR|DEF))?[ \t]*=[ \t]*)([^\r\n]+)").unwrap()
-});
+/// ESP-AT Wi-Fi join and access point commands, up to their parameters.
+static AT_WIFI_CMD_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\bAT\+CW[JS]AP(?:_(?:CUR|DEF))?[ \t]*=[ \t]*").unwrap());
 
 static JSON_KV_STRING_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#""([^"\\\r\n]{1,64})"\s*:\s*"((?:[^"\\]|\\.)*)""#).unwrap());
@@ -550,212 +531,13 @@ pub fn redact_text_counting(input: &str) -> (String, usize) {
         .into_owned();
     total_redacted += auth_scheme_count;
 
-    // 4b. Inline `key: value` / `key: "value"` pairs mid-line whose key is sensitive.
-    let mut inline_colon_count = 0usize;
-    text = INLINE_COLON_KV_RE
-        .replace_all(&text, |caps: &regex::Captures<'_>| {
-            let prefix = &caps[1];
-            let key = &caps[2];
-            let ws = &caps[3];
-            if !is_sensitive_key(key) {
-                return caps[0].to_owned();
-            }
-            if let Some(dq) = caps.get(4) {
-                if dq.as_str() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                inline_colon_count += 1;
-                format!("{prefix}{key}:{ws}\"{REDACTED_PLACEHOLDER}\"")
-            } else if let Some(sq) = caps.get(5) {
-                if sq.as_str() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                inline_colon_count += 1;
-                format!("{prefix}{key}:{ws}'{REDACTED_PLACEHOLDER}'")
-            } else if let Some(unq) = caps.get(6) {
-                let v = unq.as_str();
-                if v == REDACTED_PLACEHOLDER
-                    || matches!(
-                        v.to_ascii_lowercase().as_str(),
-                        "bearer" | "basic" | "digest"
-                    )
-                {
-                    return caps[0].to_owned();
-                }
-                inline_colon_count += 1;
-                format!("{prefix}{key}:{ws}{REDACTED_PLACEHOLDER}")
-            } else {
-                caps[0].to_owned()
-            }
-        })
-        .into_owned();
-    total_redacted += inline_colon_count;
-
-    // 4c. G-code / firmware Wi-Fi provisioning commands:
-    //     M587/M588/M589 S/P parameters, GRBL $73/$74/$75, FluidNC $STA/$AP/$WiFi,
-    //     ESP3D [ESP100]/[ESP101]/[ESP105]/[ESP106], AT+CWJAP / AT+CWSAP.
-    let mut wifi_cmd_count = 0usize;
-    text = M58X_LINE_RE
-        .replace_all(&text, |line_caps: &regex::Captures<'_>| {
-            let cmd = &line_caps[1];
-            let args = &line_caps[2];
-            let replaced_args = M58X_PARAM_RE.replace_all(args, |caps: &regex::Captures<'_>| {
-                let lead = &caps[1];
-                let param = &caps[2];
-                let gap = &caps[3];
-                if let Some(edq) = caps.get(4) {
-                    if edq.as_str() == REDACTED_PLACEHOLDER {
-                        return caps[0].to_owned();
-                    }
-                    wifi_cmd_count += 1;
-                    format!("{lead}{param}{gap}\\\"{REDACTED_PLACEHOLDER}\\\"")
-                } else if let Some(dq) = caps.get(5) {
-                    if dq.as_str() == REDACTED_PLACEHOLDER {
-                        return caps[0].to_owned();
-                    }
-                    wifi_cmd_count += 1;
-                    format!("{lead}{param}{gap}\"{REDACTED_PLACEHOLDER}\"")
-                } else if let Some(sq) = caps.get(6) {
-                    if sq.as_str() == REDACTED_PLACEHOLDER {
-                        return caps[0].to_owned();
-                    }
-                    wifi_cmd_count += 1;
-                    format!("{lead}{param}{gap}'{REDACTED_PLACEHOLDER}'")
-                } else if let Some(unq) = caps.get(7) {
-                    if unq.as_str() == REDACTED_PLACEHOLDER {
-                        return caps[0].to_owned();
-                    }
-                    wifi_cmd_count += 1;
-                    format!("{lead}{param}{gap}{REDACTED_PLACEHOLDER}")
-                } else {
-                    caps[0].to_owned()
-                }
-            });
-            format!("{cmd}{replaced_args}")
-        })
-        .into_owned();
-    text = GRBL_WIFI_SETTING_RE
-        .replace_all(&text, |caps: &regex::Captures<'_>| {
-            let prefix = &caps[1];
-            if let Some(dq) = caps.get(2) {
-                if dq.as_str() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                wifi_cmd_count += 1;
-                format!("{prefix}\"{REDACTED_PLACEHOLDER}\"")
-            } else if let Some(sq) = caps.get(3) {
-                if sq.as_str() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                wifi_cmd_count += 1;
-                format!("{prefix}'{REDACTED_PLACEHOLDER}'")
-            } else if let Some(unq) = caps.get(4) {
-                if unq.as_str().trim() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                wifi_cmd_count += 1;
-                format!("{prefix}{REDACTED_PLACEHOLDER}")
-            } else {
-                caps[0].to_owned()
-            }
-        })
-        .into_owned();
-    text = FLUIDNC_WIFI_SETTING_RE
-        .replace_all(&text, |caps: &regex::Captures<'_>| {
-            let prefix = &caps[1];
-            let subkey = &caps[2];
-            if !is_sensitive_key(subkey) {
-                return caps[0].to_owned();
-            }
-            if let Some(dq) = caps.get(3) {
-                if dq.as_str() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                wifi_cmd_count += 1;
-                format!("{prefix}\"{REDACTED_PLACEHOLDER}\"")
-            } else if let Some(sq) = caps.get(4) {
-                if sq.as_str() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                wifi_cmd_count += 1;
-                format!("{prefix}'{REDACTED_PLACEHOLDER}'")
-            } else if let Some(unq) = caps.get(5) {
-                if unq.as_str().trim() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                wifi_cmd_count += 1;
-                format!("{prefix}{REDACTED_PLACEHOLDER}")
-            } else {
-                caps[0].to_owned()
-            }
-        })
-        .into_owned();
-    text = ESP_WIFI_CMD_RE
-        .replace_all(&text, |caps: &regex::Captures<'_>| {
-            let prefix = &caps[1];
-            let val = &caps[2];
-            if val.trim() == REDACTED_PLACEHOLDER {
-                caps[0].to_owned()
-            } else {
-                wifi_cmd_count += 1;
-                format!("{prefix}{REDACTED_PLACEHOLDER}")
-            }
-        })
-        .into_owned();
-    text = AT_WIFI_CMD_RE
-        .replace_all(&text, |caps: &regex::Captures<'_>| {
-            let prefix = &caps[1];
-            let val = &caps[2];
-            if val.trim() == REDACTED_PLACEHOLDER {
-                caps[0].to_owned()
-            } else {
-                wifi_cmd_count += 1;
-                format!("{prefix}{REDACTED_PLACEHOLDER}")
-            }
-        })
-        .into_owned();
-    total_redacted += wifi_cmd_count;
-
-    // 5. URL query / form `name=value` (quoted and unquoted) pairs whose key is sensitive.
-    let mut query_count = 0usize;
-    text = QUOTED_KV_RE
-        .replace_all(&text, |caps: &regex::Captures<'_>| {
-            let prefix = &caps[1];
-            let key = &caps[2];
-            if !is_sensitive_key(key) {
-                return caps[0].to_owned();
-            }
-            if let Some(dq) = caps.get(3) {
-                if dq.as_str() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                query_count += 1;
-                format!("{prefix}{key}=\"{REDACTED_PLACEHOLDER}\"")
-            } else if let Some(sq) = caps.get(4) {
-                if sq.as_str() == REDACTED_PLACEHOLDER {
-                    return caps[0].to_owned();
-                }
-                query_count += 1;
-                format!("{prefix}{key}='{REDACTED_PLACEHOLDER}'")
-            } else {
-                caps[0].to_owned()
-            }
-        })
-        .into_owned();
-    text = QUERY_PARAM_RE
-        .replace_all(&text, |caps: &regex::Captures<'_>| {
-            let prefix = &caps[1];
-            let key = &caps[2];
-            let val = &caps[3];
-            if is_sensitive_key(key) && val != REDACTED_PLACEHOLDER {
-                query_count += 1;
-                format!("{prefix}{key}={REDACTED_PLACEHOLDER}")
-            } else {
-                caps[0].to_owned()
-            }
-        })
-        .into_owned();
-    total_redacted += query_count;
+    // 5. `key: value` and `key=value` pairs whose key is sensitive, and the
+    //    firmware Wi-Fi commands: M587/M588/M589, GRBL $73/$74/$75, FluidNC
+    //    $STA/$AP/$WiFi, ESP3D [ESP100]/[ESP101]/[ESP105]/[ESP106], AT+CWJAP/CWSAP.
+    for (start, end) in credential_value_spans(&text).into_iter().rev() {
+        total_redacted += 1;
+        text.replace_range(start..end, REDACTED_PLACEHOLDER);
+    }
 
     // 6. Local user home paths (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`).
     let mut home_count = 0usize;
@@ -813,6 +595,160 @@ pub fn redact_text_counting(input: &str) -> (String, usize) {
     total_redacted += token_count;
 
     (text, total_redacted)
+}
+
+/// Byte spans of the secret values in firmware Wi-Fi commands and in
+/// `key: value` / `key=value` pairs whose key is sensitive, in order.
+fn credential_value_spans(text: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let json_strings = json_string_spans(text);
+    let limit = |start: usize| value_limit(text, &json_strings, start);
+
+    // These commands take the rest of the line, so a quote mark inside a
+    // password does not end it.
+    let commands = [
+        &*M58X_RE,
+        &*GRBL_WIFI_SETTING_RE,
+        &*ESP_WIFI_CMD_RE,
+        &*AT_WIFI_CMD_RE,
+    ]
+    .into_iter()
+    .flat_map(|regex| regex.find_iter(text).map(|m| m.end()))
+    .chain(
+        FLUIDNC_WIFI_SETTING_RE
+            .captures_iter(text)
+            .filter(|caps| is_sensitive_key(&caps[1]))
+            .filter_map(|caps| caps.get(0).map(|m| m.end())),
+    );
+    for start in commands {
+        let end = limit(start);
+        spans.push(closed_quote_span(text, start, end, &[]).unwrap_or((start, end)));
+    }
+
+    for caps in COLON_KEY_RE.captures_iter(text) {
+        let (Some(pair), Some(key)) = (caps.get(0), caps.get(1)) else {
+            continue;
+        };
+        if !is_sensitive_key(key.as_str()) {
+            continue;
+        }
+        let start = pair.end();
+        let end = limit(start);
+        // A key that starts its line, as in a YAML file, owns the whole line.
+        let line_start = text[..key.start()].rfind(['\r', '\n']).map_or(0, |i| i + 1);
+        let starts_line = text[line_start..key.start()].trim().is_empty();
+        let delimiters: &[u8] = if starts_line { &[] } else { b" \t,;}" };
+        let (start, end) = pair_value_span(text, start, end, delimiters);
+        // `Bearer <token>` is handled on its own and keeps its scheme.
+        let value = text[start..end].trim();
+        let (scheme, rest) = value.split_once(' ').unwrap_or((value, ""));
+        let scheme_only = matches!(
+            scheme.to_ascii_lowercase().as_str(),
+            "bearer" | "basic" | "digest"
+        ) && matches!(rest.trim(), "" | REDACTED_PLACEHOLDER);
+        if !scheme_only {
+            spans.push((start, end));
+        }
+    }
+
+    for caps in EQUALS_KEY_RE.captures_iter(text) {
+        let (Some(pair), Some(key), Some(equals)) = (caps.get(0), caps.get(1), caps.get(2)) else {
+            continue;
+        };
+        let start = pair.end();
+        let quoted = matches!(text.as_bytes().get(start), Some(b'"' | b'\''));
+        if is_sensitive_key(key.as_str()) && (quoted || equals.as_str() == "=") {
+            spans.push(pair_value_span(text, start, limit(start), b" \t&#<>);"));
+        }
+    }
+
+    spans.retain(|&(start, end)| text[start..end].trim() != REDACTED_PLACEHOLDER);
+    merge_spans(spans)
+}
+
+/// The value of a `key: value` or `key=value` pair, without the quotes around it.
+fn pair_value_span(text: &str, start: usize, end: usize, delimiters: &[u8]) -> (usize, usize) {
+    if let Some(span) = closed_quote_span(text, start, end, delimiters) {
+        return span;
+    }
+    let bytes = text.as_bytes();
+    // An opening quote without a closing one: the value may contain anything.
+    if matches!(bytes.get(start), Some(b'"' | b'\'' | b'\\')) {
+        return (start, end);
+    }
+    let end = bytes[start..end]
+        .iter()
+        .position(|b| delimiters.contains(b))
+        .map_or(end, |length| start + length);
+    (start, end)
+}
+
+/// The inside of a quoted value. Its closing quote must be followed by the end
+/// of the value or by one of `after`; any other quote belongs to the value.
+fn closed_quote_span(text: &str, start: usize, end: usize, after: &[u8]) -> Option<(usize, usize)> {
+    let bytes = text[start..end].trim_end().as_bytes();
+    let quote = *bytes.first().filter(|b| matches!(b, b'"' | b'\''))?;
+    let mut index = 1;
+    while index < bytes.len() {
+        if bytes[index] == b'\\' {
+            index += 1;
+        } else if bytes[index] == quote
+            && bytes.get(index + 1).is_none_or(|next| after.contains(next))
+        {
+            return Some((start + 1, start + index));
+        }
+        index += 1;
+    }
+    None
+}
+
+/// Where a value that starts at `start` must end: at the end of the line, or at
+/// the end of the JSON string that contains it, so the rest of the JSON survives.
+fn value_limit(text: &str, json_strings: &[(usize, usize)], start: usize) -> usize {
+    let bytes = text.as_bytes();
+    let json_end = json_strings
+        .iter()
+        .find(|&&(string_start, string_end)| string_start <= start && start <= string_end)
+        .map(|&(_, string_end)| string_end);
+    let end = json_end.unwrap_or(bytes.len());
+    let mut index = start;
+    while index < end {
+        match bytes[index] {
+            b'\r' | b'\n' => break,
+            b'\\' if json_end.is_some() => {
+                if matches!(bytes.get(index + 1), Some(b'r' | b'n')) {
+                    break;
+                }
+                index += 1;
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    index.min(end)
+}
+
+/// Contents of every string inside the valid JSON objects and arrays in `text`.
+fn json_string_spans(text: &str) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut spans = Vec::new();
+    let mut pos = 0;
+    while pos < bytes.len() {
+        if matches!(bytes[pos], b'{' | b'[')
+            && let Some(end) = find_balanced_json_end(bytes, pos)
+            && serde_json::from_str::<Value>(&text[pos..end]).is_ok()
+        {
+            while pos < end {
+                match scan_json_string_bounds(bytes, &mut pos) {
+                    Some(span) => spans.push(span),
+                    None => pos += 1,
+                }
+            }
+        } else {
+            pos += 1;
+        }
+    }
+    spans
 }
 
 /// Collects exact byte ranges `(start, end)` within a UTF-8 text slice that contain
@@ -873,99 +809,7 @@ fn collect_sensitive_byte_spans(slice: &str) -> Vec<(usize, usize)> {
     }
 
     // Inline `key: value` pairs whose key is sensitive.
-    for caps in INLINE_COLON_KV_RE.captures_iter(slice) {
-        if let Some(key) = caps.get(2)
-            && is_sensitive_key(key.as_str())
-        {
-            if let Some(v) = caps.get(4).or_else(|| caps.get(5)) {
-                if !v.is_empty() && v.as_str() != REDACTED_PLACEHOLDER {
-                    spans.push((v.start(), v.end()));
-                }
-            } else if let Some(v) = caps.get(6)
-                && !v.is_empty()
-                && v.as_str() != REDACTED_PLACEHOLDER
-                && !matches!(
-                    v.as_str().to_ascii_lowercase().as_str(),
-                    "bearer" | "basic" | "digest"
-                )
-            {
-                spans.push((v.start(), v.end()));
-            }
-        }
-    }
-
-    // G-code / firmware Wi-Fi provisioning commands.
-    for line_caps in M58X_LINE_RE.captures_iter(slice) {
-        if let Some(args) = line_caps.get(2) {
-            let base = args.start();
-            for caps in M58X_PARAM_RE.captures_iter(args.as_str()) {
-                if let Some(v) = caps
-                    .get(4)
-                    .or_else(|| caps.get(5))
-                    .or_else(|| caps.get(6))
-                    .or_else(|| caps.get(7))
-                    && !v.is_empty()
-                    && v.as_str() != REDACTED_PLACEHOLDER
-                {
-                    spans.push((base + v.start(), base + v.end()));
-                }
-            }
-        }
-    }
-    for caps in GRBL_WIFI_SETTING_RE.captures_iter(slice) {
-        if let Some(v) = caps.get(2).or_else(|| caps.get(3)).or_else(|| caps.get(4))
-            && !v.is_empty()
-            && v.as_str().trim() != REDACTED_PLACEHOLDER
-        {
-            spans.push((v.start(), v.end()));
-        }
-    }
-    for caps in FLUIDNC_WIFI_SETTING_RE.captures_iter(slice) {
-        if let Some(subkey) = caps.get(2)
-            && is_sensitive_key(subkey.as_str())
-            && let Some(v) = caps.get(3).or_else(|| caps.get(4)).or_else(|| caps.get(5))
-            && !v.is_empty()
-            && v.as_str().trim() != REDACTED_PLACEHOLDER
-        {
-            spans.push((v.start(), v.end()));
-        }
-    }
-    for caps in ESP_WIFI_CMD_RE.captures_iter(slice) {
-        if let Some(v) = caps.get(2)
-            && !v.is_empty()
-            && v.as_str().trim() != REDACTED_PLACEHOLDER
-        {
-            spans.push((v.start(), v.end()));
-        }
-    }
-    for caps in AT_WIFI_CMD_RE.captures_iter(slice) {
-        if let Some(v) = caps.get(2)
-            && !v.is_empty()
-            && v.as_str().trim() != REDACTED_PLACEHOLDER
-        {
-            spans.push((v.start(), v.end()));
-        }
-    }
-
-    // Query / form sensitive parameters (quoted and unquoted).
-    for caps in QUOTED_KV_RE.captures_iter(slice) {
-        if let Some(key) = caps.get(2)
-            && is_sensitive_key(key.as_str())
-            && let Some(val) = caps.get(3).or_else(|| caps.get(4))
-            && !val.is_empty()
-            && val.as_str() != REDACTED_PLACEHOLDER
-        {
-            spans.push((val.start(), val.end()));
-        }
-    }
-    for caps in QUERY_PARAM_RE.captures_iter(slice) {
-        if let (Some(key), Some(val)) = (caps.get(2), caps.get(3))
-            && is_sensitive_key(key.as_str())
-            && !val.is_empty()
-        {
-            spans.push((val.start(), val.end()));
-        }
-    }
+    spans.extend(credential_value_spans(slice));
 
     // Local user home paths.
     for m in HOME_UNIX_RE.find_iter(slice) {
@@ -1490,6 +1334,27 @@ pub fn scrub_raw_bytes(raw: &[u8]) -> (Vec<u8>, usize) {
     scrub_raw_bytes_plain(raw)
 }
 
+/// Credential spans in data that is not valid UTF-8. Each byte outside ASCII
+/// counts as a letter, so one inside a password does not end it.
+fn non_utf8_credential_spans(raw: &[u8]) -> Vec<(usize, usize)> {
+    let is_text = |b: u8| is_printable_text_byte(b) || !b.is_ascii();
+    let mut spans = Vec::new();
+    let mut start = 0;
+    for run in raw.split(|&b| !is_text(b)) {
+        let letters: String = run
+            .iter()
+            .map(|&b| if b.is_ascii() { char::from(b) } else { 'x' })
+            .collect();
+        spans.extend(
+            credential_value_spans(&letters)
+                .into_iter()
+                .map(|(s, e)| (start + s, start + e)),
+        );
+        start += run.len() + 1;
+    }
+    spans
+}
+
 fn scrub_raw_bytes_plain(raw: &[u8]) -> (Vec<u8>, usize) {
     let mut scrubbed = raw.to_vec();
     let mut count = 0usize;
@@ -1506,6 +1371,11 @@ fn scrub_raw_bytes_plain(raw: &[u8]) -> (Vec<u8>, usize) {
             scrubbed[s..e].fill(b'X');
         }
         return (scrubbed, count);
+    }
+
+    for (s, e) in non_utf8_credential_spans(raw) {
+        count += 1;
+        scrubbed[s..e].fill(b'X');
     }
 
     // Otherwise scan maximal printable ASCII runs inside binary frames.
@@ -1586,6 +1456,11 @@ fn redact_bytes_preview_plain(raw: &[u8]) -> (String, usize) {
 
     // Mixed or binary payload: scrub raw bytes first so no unredacted byte can leak even in hex.
     let (scrubbed, scrub_count) = scrub_raw_bytes_plain(raw);
+    let mut without_credentials = raw.to_vec();
+    for (s, e) in non_utf8_credential_spans(raw).into_iter().rev() {
+        without_credentials.splice(s..e, REDACTED_PLACEHOLDER.bytes());
+    }
+    let raw = without_credentials.as_slice();
 
     let mut segments: Vec<String> = Vec::new();
     let mut pending_bin_bytes = 0usize;
@@ -1932,7 +1807,8 @@ mod tests {
         let mut combined = frame1;
         combined.extend_from_slice(&frame2);
         let (multi_preview, multi_hex, multi_count) = redact_payload_for_bundle_counting(&combined);
-        assert!(multi_count >= 4);
+        // The M587 parameters count as one item.
+        assert!(multi_count >= 3);
         for forbidden in ["UltraSecretWifi999", "LabNet", "HomeWifi", "SecondPass"] {
             assert!(!multi_preview.contains(forbidden), "leaked {forbidden}");
             let decoded_multi: Vec<u8> = (0..multi_hex.len())
@@ -1992,6 +1868,67 @@ mod tests {
         assert!(scrubbed_str.contains("G1 X10 Y20 S500 F1200"));
         assert!(scrubbed_str.contains("passes: 3"));
         assert!(scrubbed_str.contains("<Idle|MPos:0,0,0>"));
+    }
+
+    #[test]
+    fn wifi_passwords_containing_quotes_are_redacted_to_the_end_of_the_line() {
+        for line in [
+            "$Sta/Password=it'sMyWifi99",
+            "$75=ab\"cdMyWifi99",
+            "$75=\"ab\"cdMyWifi99",
+            "$74=\"MyWifi99",
+            "$74=\"MyWifi99\"",
+            "[ESP101]ab\"MyWifi99",
+            "M587 S\"Net\" P\"ab\"\"MyWifi99\"",
+            "M587 S\"Net\" P\"MyWifi99",
+            "M587 S\"Net\" Pit'sMyWifi99",
+            "M587 S\"Net\" Pab\"MyWifi99",
+            "M587 S\"Net\" P'MyWifi99",
+            "wifi_pass=it'sMyWifi99",
+            "wifi_pass=ab\"MyWifi99",
+            "wifi_pass=\"MyWifi99",
+            "wifi_pass=\"ab\\\"MyWifi99\"",
+            "  password: it'sMyWifi99",
+            "  password: ab\"MyWifi99",
+            "  password: \"MyWifi99",
+            "  password: my own MyWifi99",
+            "  password: \"ab\" MyWifi99",
+            "  password: \"ab\" MyWifi99\"",
+            "wifi_pass=\"ab\",MyWifi99",
+            "sending \"$75=ab\"MyWifi99\"",
+        ] {
+            let sample = format!("{line}\r\nG1 X10 S500\r\n");
+            let (redacted, count) = redact_text_counting(&sample);
+            assert!(count >= 1, "{line}");
+            assert!(!redacted.contains("MyWifi99"), "{line} -> {redacted}");
+            assert!(redacted.contains("G1 X10 S500"), "{line} -> {redacted}");
+            assert_eq!(redact_text(&redacted), redacted, "{line}");
+            let (scrubbed, _) = scrub_raw_bytes(sample.as_bytes());
+            let scrubbed = String::from_utf8_lossy(&scrubbed).into_owned();
+            assert!(!scrubbed.contains("MyWifi99"), "{line} -> {scrubbed}");
+            assert!(scrubbed.contains("G1 X10 S500"), "{line} -> {scrubbed}");
+        }
+
+        // A command inside JSON does not take the rest of the message with it.
+        for json in [
+            r#"{"cmd":"$75=a\"MyWifi99","passes":3}"#,
+            r#"{"cmd":"G90\n$75=MyWifi99\nG1 X7","passes":3}"#,
+            r#"{"cmd":"M587 S\"Net\" P\"ab\"\"MyWifi99\"","passes":3}"#,
+            r#"{"text":"[ws text] $75=MyWifi99","passes":3}"#,
+        ] {
+            let (scrubbed, _) = scrub_raw_bytes(json.as_bytes());
+            for output in [
+                redact_text(json),
+                redact_text(&redact_text(json)),
+                String::from_utf8(scrubbed).unwrap(),
+            ] {
+                assert!(!output.contains("MyWifi99"), "{json} -> {output}");
+                let parsed: Value = serde_json::from_str(&output)
+                    .unwrap_or_else(|error| panic!("{json} -> {output}: {error}"));
+                assert_eq!(parsed["passes"], 3, "{output}");
+                assert_eq!(json.contains("G1 X7"), output.contains("G1 X7"), "{output}");
+            }
+        }
     }
 
     #[test]
