@@ -2,3 +2,5 @@
 *.pdf binary
 # Signed test files: the signature covers their exact bytes.
 crates/beambench-service/assets/test/laser-catalog/* -text
+# The V2 fixtures include G-code whose exact bytes are compared across platforms.
+crates/beambench-xtool/tests/v2_golden/*.txt text eol=lf
