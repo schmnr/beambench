@@ -2505,7 +2505,7 @@ fn finish_jcz_usb_connection(
         driver: ControllerDriverId::JczGalvo,
         source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
         detected_identity: Some(detected_identity),
-        requires_experimental_mode: true,
+        requires_experimental_mode: false,
         mismatch: false,
         override_scope: None,
         requires_experimental_compatibility_handshake: false,
@@ -2682,7 +2682,7 @@ fn finish_ruida_usb_connection_with_port<P: RuidaUsbPort + Send + 'static>(
         driver: ControllerDriverId::Ruida,
         source: beambench_common::controller_choice::ControllerChoiceSource::KnownDriverSelection,
         detected_identity: Some(detected_identity),
-        requires_experimental_mode: true,
+        requires_experimental_mode: false,
         mismatch: false,
         override_scope: None,
         requires_experimental_compatibility_handshake: false,
@@ -4211,7 +4211,7 @@ pub fn begin_controller_connection(
     ) {
         if input.baud_rate != RUIDA_USB_BAUD_RATE {
             return Err(ServiceError::invalid_input(
-                "Ruida USB (Experimental) requires 115200 baud",
+                "Ruida USB requires 115200 baud",
             ));
         }
         return finish_ruida_usb_connection(ctx, port_name, input.baud_rate, device_identity);
@@ -4233,7 +4233,7 @@ pub fn begin_controller_connection(
         }
     ) {
         return Err(ServiceError::invalid_input(
-            "JCZ galvo (Experimental) uses the Direct USB connection",
+            "JCZ galvo uses the Direct USB connection",
         ));
     }
     if matches!(
@@ -4754,7 +4754,7 @@ pub fn begin_usb_controller_connection(
         } => true,
         _ => {
             return Err(ServiceError::invalid_input(
-                "The USB connection supports Lihuiyu M2/M3 Nano and JCZ galvo (Experimental)",
+                "The USB connection supports Lihuiyu M2/M3 Nano and JCZ galvo",
             ));
         }
     };
@@ -14290,25 +14290,19 @@ pub(crate) mod tests {
         assert!(matches!(
             connected,
             ControllerConnectionResult::Connected { ref choice, .. }
-                if choice.driver == ControllerDriverId::Ruida && choice.requires_experimental_mode
+                if choice.driver == ControllerDriverId::Ruida && !choice.requires_experimental_mode
         ));
         let state = runtime_state(&ctx).unwrap();
         assert_eq!(state.controller_driver, Some(ControllerDriverId::Ruida));
         assert_eq!(state.transport_kind, Some(TransportKind::Serial));
-        assert_eq!(
-            state.product_tier,
-            Some(ControllerProductTier::Experimental)
-        );
-        assert!(state.experimental_mode);
+        assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
+        assert!(!state.experimental_mode);
         let info = state.controller_info.unwrap();
         assert_eq!(
             info.get("Transport").map(String::as_str),
             Some("USB Serial (FTDI VCP)")
         );
-        assert_eq!(
-            info.get("Support tier").map(String::as_str),
-            Some("Experimental")
-        );
+        assert_eq!(info.get("Support tier").map(String::as_str), Some("Beta"));
 
         let mut project = Project::new("Ruida USB job");
         let layer_id = project.ensure_default_layer();

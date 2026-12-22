@@ -92,7 +92,7 @@ impl RuidaUsbAdapter {
         RuidaAdapterDescriptor {
             driver: ControllerDriverId::Ruida,
             controller_model: ControllerModel::Ruida,
-            product_tier: ControllerProductTier::Experimental,
+            product_tier: ControllerProductTier::Beta,
             evidence_state: ControllerEvidenceState::Emulated,
             transport_kind: TransportKind::Serial,
             capabilities: ruida_capabilities(),
@@ -138,7 +138,7 @@ mod tests {
         let descriptor = RuidaUsbAdapter::for_target(RDC6442S_USB_TARGET).descriptor();
         assert_eq!(descriptor.driver, ControllerDriverId::Ruida);
         assert_eq!(descriptor.controller_model, ControllerModel::Ruida);
-        assert_eq!(descriptor.product_tier, ControllerProductTier::Experimental);
+        assert_eq!(descriptor.product_tier, ControllerProductTier::Beta);
         assert_eq!(descriptor.evidence_state, ControllerEvidenceState::Emulated);
         assert_eq!(descriptor.transport_kind, TransportKind::Serial);
         assert_eq!(

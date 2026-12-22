@@ -119,20 +119,17 @@ fn a_board_shows_the_notice_once_and_other_boards_show_it_again() {
     );
     assert!(ctx.settings.lock().unwrap().galvo_first_use.is_empty());
 
-    // Accepted: connected, visibly Experimental and software-tested only.
+    // Accepted: connected as Beta, software-tested only.
     let result = connect(&ctx, &board, true).unwrap();
     let ControllerConnectionResult::Connected { choice, .. } = result else {
         panic!("an explicit galvo selection connects directly");
     };
     assert_eq!(choice.driver, ControllerDriverId::JczGalvo);
-    assert!(choice.requires_experimental_mode);
+    assert!(!choice.requires_experimental_mode);
     let state = runtime_state(&ctx).unwrap();
     assert_eq!(state.controller_model, Some(ControllerModel::JczLmc));
     assert_eq!(state.transport_kind, Some(TransportKind::UsbPacket));
-    assert_eq!(
-        state.product_tier,
-        Some(ControllerProductTier::Experimental)
-    );
+    assert_eq!(state.product_tier, Some(ControllerProductTier::Beta));
     assert_eq!(
         state.evidence_state,
         Some(ControllerEvidenceState::Emulated)

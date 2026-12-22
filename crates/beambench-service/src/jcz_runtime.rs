@@ -356,7 +356,7 @@ impl JczRuntimeSession {
     }
 
     pub const fn product_tier(&self) -> ControllerProductTier {
-        ControllerProductTier::Experimental
+        ControllerProductTier::Beta
     }
 
     /// Emulated: the backend has passed against the virtual board only.
@@ -445,7 +445,7 @@ impl JczRuntimeSession {
             ),
             ("Transport".to_string(), "Direct USB".to_string()),
             ("USB path".to_string(), self.device.stable_id()),
-            ("Support tier".to_string(), "Experimental".to_string()),
+            ("Support tier".to_string(), "Beta".to_string()),
             (
                 "Hardware testing".to_string(),
                 "Never run on a physical machine".to_string(),

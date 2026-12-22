@@ -522,7 +522,7 @@ impl GalvoSourceArg {
     }
 }
 
-const GALVO_FIRST_USE_WARNING: &str = "JCZ galvo (Experimental): we do not own every machine, so the project has not run this driver on a real one. Use it at your own risk: wear eyewear rated for your laser and keep the machine's own stop within reach. The first connection to a board needs --accept-first-use-warning.";
+const GALVO_FIRST_USE_WARNING: &str = "JCZ galvo: we do not own every machine, so the project has not run this driver on a real one. Use it at your own risk: wear eyewear rated for your laser and keep the machine's own stop within reach. The first connection to a board needs --accept-first-use-warning.";
 
 #[derive(Subcommand)]
 enum MachineCmd {
@@ -601,7 +601,7 @@ enum MachineCmd {
         #[arg(long, value_delimiter = ',')]
         port_numbers: Vec<u8>,
     },
-    /// List JCZ LMC galvo boards (Experimental, never run on a physical machine)
+    /// List JCZ LMC galvo boards (Beta, physical testing pending)
     ListJczUsb,
     /// Inspect local BSL USB descriptors without claiming an interface or connecting a laser
     InspectBslUsb,
@@ -658,7 +658,7 @@ enum MachineCmd {
     TestBslJobQueue,
     /// Check Pause, Stop during a pause and Resume on an idle laser, with two 3 s waits (no movement or laser commands)
     TestBslPause,
-    /// Connect to a JCZ LMC galvo board over USB (Experimental)
+    /// Connect to a JCZ LMC galvo board over USB (Beta)
     ConnectJcz {
         /// USB bus ID reported by list-jcz-usb
         #[arg(long)]
@@ -684,7 +684,7 @@ enum MachineCmd {
         /// Your own lens correction file for this machine
         #[arg(long)]
         correction_file: Option<String>,
-        /// Accept the Experimental driver notice. Needed once per board.
+        /// Accept the first-use safety notice. Needed once per board.
         #[arg(long)]
         accept_first_use_warning: bool,
     },

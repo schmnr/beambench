@@ -128,7 +128,6 @@ const ALLOWED_EVERYWHERE: Record<string, string> = {
   'controller_choice.option_xtool_d1': 'controller',
   'controller_choice.option_xtool_v2': 'controller',
   'controller_choice.option_snapmaker': 'controller',
-  'controller_choice.option_ruida_usb': 'controller',
   'controller_choice.option_lihuiyu': 'controller',
   'controller_choice.option_jcz_galvo': 'controller',
   'controller_choice.option_aliencell_wifi': 'controller',

@@ -290,16 +290,10 @@ fn driver_is_available(driver: ControllerDriverId) -> bool {
     }
 }
 
-fn driver_runs_experimentally(driver: ControllerDriverId, transport: TransportKind) -> bool {
+fn driver_runs_experimentally(driver: ControllerDriverId, _transport: TransportKind) -> bool {
     matches!(
-        (driver, transport),
-        (ControllerDriverId::Ruida, TransportKind::Serial)
-            | (
-                ControllerDriverId::JczGalvo
-                    | ControllerDriverId::XToolV2
-                    | ControllerDriverId::AliencellWifi,
-                _,
-            )
+        driver,
+        ControllerDriverId::XToolV2 | ControllerDriverId::AliencellWifi
     )
 }
 
@@ -2073,9 +2067,7 @@ mod tests {
 
     #[test]
     fn explicit_ruida_selection_is_available_over_serial_and_udp() {
-        for (transport_kind, expect_experimental) in
-            [(TransportKind::Serial, true), (TransportKind::Udp, false)]
-        {
+        for transport_kind in [TransportKind::Serial, TransportKind::Udp] {
             let mut request = input(ControllerSelection::KnownDriver {
                 driver: ControllerDriverId::Ruida,
             });
@@ -2083,7 +2075,7 @@ mod tests {
             request.detected_identity = Some(ruida_identity());
             let (choice, _) = expect_resolved(resolve_controller_choice(&request));
             assert_eq!(choice.driver, ControllerDriverId::Ruida);
-            assert_eq!(choice.requires_experimental_mode, expect_experimental);
+            assert!(!choice.requires_experimental_mode);
         }
 
         let mut tcp_request = input(ControllerSelection::KnownDriver {

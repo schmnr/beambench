@@ -1,8 +1,10 @@
 # Galvo Feasibility Decision
 
-Beam Bench offers **JCZ galvo (Experimental)** for JCZ LMC boards
-(`9588:9899`) with a fiber or CO2 source. The project has tested the
-driver against a virtual board. Physical testing is pending.
+Beam Bench offers **JCZ galvo** (Beta) for JCZ LMC boards
+(`9588:9899`) with a fiber, CO2, or UV source, retaining the one-time per-board
+safety notice until physical reports are collected. The project has tested the
+driver against a virtual board and MeerK40t golden transcripts. Physical
+testing is pending.
 For connection settings, the one-time notice and known limitations, see
 [JCZ Galvo Notes](controller-compatibility.md#jcz-galvo-notes).
 

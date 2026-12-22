@@ -112,7 +112,7 @@ describe('ControllerChoiceControls', () => {
         driver: 'lihuiyu',
       });
     });
-    expect(optionLabels('Controller')).toEqual(['Lihuiyu M2/M3 Nano', 'JCZ galvo (Experimental)']);
+    expect(optionLabels('Controller')).toEqual(['Lihuiyu M2/M3 Nano', 'JCZ galvo']);
     expect(screen.queryByTestId('controller-choice-challenge')).toBeNull();
   });
 
@@ -135,7 +135,7 @@ describe('ControllerChoiceControls', () => {
       'Marlin',
       'Snapmaker 2.0',
       'Smoothieware',
-      'Ruida (Experimental)',
+      'Ruida',
       'Generic GRBL-compatible',
     ]);
   });

@@ -1382,7 +1382,7 @@ fn classify_controller_token(raw: &str) -> Option<ControllerMapping> {
         return Some(ControllerMapping {
             family: ImportedControllerFamily::Jcz,
             firmware_type: "jcz_lmc",
-            support: ImportedControllerSupport::Experimental,
+            support: ImportedControllerSupport::Supported,
             constant_power_m3: false,
             custom_gcode_dialect: false,
             adapter_label: "JCZ Galvo",
@@ -1706,7 +1706,8 @@ mod tests {
             assert!(dev.importable, "{}", dev.display_name);
             assert_eq!(dev.controller_family, family, "{}", dev.display_name);
             assert_eq!(dev.firmware_type, firmware, "{}", dev.display_name);
-            let expected_support = if expect_galvo {
+            let expect_experimental = family == ImportedControllerFamily::Bsl;
+            let expected_support = if expect_experimental {
                 ImportedControllerSupport::Experimental
             } else {
                 ImportedControllerSupport::Supported
@@ -1717,7 +1718,7 @@ mod tests {
             assert_eq!(profile.galvo.is_some(), expect_galvo);
             assert_eq!(
                 dev.warnings.iter().any(|w| w.contains("Experimental")),
-                expect_galvo,
+                expect_experimental,
                 "{}",
                 dev.display_name
             );

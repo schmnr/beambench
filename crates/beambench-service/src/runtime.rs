@@ -945,9 +945,10 @@ impl MachineSessionHandle {
             Self::Marlin(_)
             | Self::Smoothieware(_)
             | Self::Lihuiyu(_)
+            | Self::Jcz(_)
             | Self::XToolD1(_)
             | Self::XToolM1(_) => false,
-            Self::Jcz(_) | Self::XToolV2(_) | Self::AliencellWifi(_) => true,
+            Self::XToolV2(_) | Self::AliencellWifi(_) => true,
             Self::Bsl(session) => session.other_machine,
             Self::Dsp(_) | Self::Galvo(_) => false,
         }
