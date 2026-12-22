@@ -1901,7 +1901,37 @@ pub fn store_xtool_v2_camera_jpeg(
     camera_id: &str,
     jpeg_bytes: Vec<u8>,
 ) -> ServiceResult<CameraFrameHandle> {
-    let profile = active_profile(ctx)?;
+    let previous_profile = active_profile(ctx)?;
+    let selection_changed = previous_profile.selected_camera_id.as_deref() != Some(camera_id);
+    let profile = if selection_changed {
+        let updated = update_active_profile(ctx, |profile| {
+            if let Some(old_id) = profile.selected_camera_id.clone()
+                && (profile.camera_calibration.is_some() || profile.camera_alignment.is_some())
+            {
+                let old_name = profile.selected_camera_name.clone();
+                let old_cal = profile.camera_calibration.clone();
+                let old_align = profile.camera_alignment.clone();
+                sync_camera_config_entry(profile, &old_id, old_name, old_cal, old_align);
+            }
+            profile.selected_camera_id = Some(camera_id.to_string());
+            if let Some(restored) = profile.camera_configs.get(camera_id).cloned() {
+                profile.selected_camera_name = restored
+                    .display_name
+                    .or_else(|| Some(camera_id.to_string()));
+                profile.camera_calibration = restored.calibration;
+                profile.camera_alignment = restored.alignment;
+            } else {
+                profile.selected_camera_name = Some(camera_id.to_string());
+                profile.camera_calibration = None;
+                profile.camera_alignment = None;
+            }
+            Ok(())
+        })?;
+        clear_cached_camera_state_for_profile(ctx, updated.id)?;
+        updated
+    } else {
+        previous_profile
+    };
     let (width_px, height_px) = image::ImageReader::with_format(
         std::io::Cursor::new(&jpeg_bytes),
         image::ImageFormat::Jpeg,
@@ -4085,5 +4115,103 @@ mod tests {
 
         let _ = std::fs::remove_file(&frame.file_path);
         server.join().unwrap();
+    }
+
+    #[test]
+    fn switching_between_distinct_network_cameras_isolates_alignment_and_calibration() {
+        let ctx = ctx_with_active_profile();
+
+        let url_a = "http://192.168.1.50:8080/stream.mjpg?cam=1&token=tok_a".to_string();
+        let url_b = "http://192.168.1.50:8080/stream.mjpg?cam=2&token=tok_a".to_string();
+
+        let dev_a = set_network_camera_url(&ctx, Some(url_a.clone()), true)
+            .unwrap()
+            .expect("device A");
+        let saved_cal = CameraCalibration {
+            transform: SimilarityTransform {
+                scale: 0.5,
+                rotation_deg: 1.5,
+                translation_x: 12.0,
+                translation_y: 18.0,
+            },
+            image_width_px: 640,
+            image_height_px: 480,
+            rmse_px: 0.4,
+            quality_score: 0.96,
+            solved_at: Utc::now().to_rfc3339(),
+        };
+        save_camera_calibration(
+            &ctx,
+            SaveCameraCalibrationInput {
+                camera_id: dev_a.camera_id.clone(),
+                calibration: saved_cal.clone(),
+            },
+        )
+        .unwrap();
+        let align_a =
+            save_camera_alignment(&ctx, Some(dev_a.camera_id.clone()), test_alignment()).unwrap();
+        assert!(active_profile(&ctx).unwrap().camera_alignment.is_some());
+        assert!(active_profile(&ctx).unwrap().camera_calibration.is_some());
+
+        // Switching to a different network camera on the same host must NOT inherit A's alignment or calibration.
+        let dev_b = set_network_camera_url(&ctx, Some(url_b.clone()), true)
+            .unwrap()
+            .expect("device B");
+        assert_ne!(dev_a.camera_id, dev_b.camera_id);
+
+        let profile_on_b = active_profile(&ctx).unwrap();
+        assert_eq!(
+            profile_on_b.selected_camera_id.as_deref(),
+            Some(dev_b.camera_id.as_str())
+        );
+        assert!(
+            profile_on_b.camera_alignment.is_none(),
+            "camera B must not inherit camera A's alignment"
+        );
+        assert!(
+            profile_on_b.camera_calibration.is_none(),
+            "camera B must not inherit camera A's calibration"
+        );
+        assert!(profile_on_b.camera_configs.contains_key(&dev_a.camera_id));
+
+        // Switching back to camera A (even with a rotated auth token) restores camera A's alignment and calibration.
+        let url_a_rotated =
+            "http://192.168.1.50:8080/stream.mjpg?cam=1&token=tok_rotated".to_string();
+        let dev_a_again = set_network_camera_url(&ctx, Some(url_a_rotated), true)
+            .unwrap()
+            .expect("device A restored");
+        assert_eq!(dev_a_again.camera_id, dev_a.camera_id);
+        let profile_back_on_a = active_profile(&ctx).unwrap();
+        assert_eq!(profile_back_on_a.camera_alignment, Some(align_a));
+        assert_eq!(profile_back_on_a.camera_calibration, Some(saved_cal));
+
+        // Storing an xTool V2 camera snapshot for a different camera ID must not reuse camera A's alignment.
+        let mut jpeg_buf = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            32,
+            24,
+            image::Rgb([80, 120, 160]),
+        ))
+        .write_to(
+            &mut std::io::Cursor::new(&mut jpeg_buf),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+        let xtool_frame = store_xtool_v2_camera_jpeg(&ctx, "xtool_v2:p3", jpeg_buf).unwrap();
+        let _ = std::fs::remove_file(&xtool_frame.file_path);
+        let profile_on_xtool = active_profile(&ctx).unwrap();
+        assert_eq!(
+            profile_on_xtool.selected_camera_id.as_deref(),
+            Some("xtool_v2:p3")
+        );
+        assert!(
+            profile_on_xtool.camera_alignment.is_none(),
+            "xtool_v2:p3 must not inherit camera A's alignment"
+        );
+        assert!(
+            profile_on_xtool
+                .camera_configs
+                .contains_key(&dev_a.camera_id)
+        );
     }
 }

@@ -22,7 +22,10 @@ const SENSITIVE_EXACT_WORDS: &[&str] = &[
     "secret",
     "password",
     "passwd",
+    "pass",
     "pwd",
+    "pw",
+    "psk",
     "ssid",
     "serial",
     "signature",
@@ -35,7 +38,19 @@ const SENSITIVE_EXACT_WORDS: &[&str] = &[
     "uuid",
     "key",
     "userkey",
+    "wifikey",
+    "wifipass",
+    "wifipwd",
+    "wifissid",
     "wifiname",
+    "stapass",
+    "appass",
+    "stapwd",
+    "appwd",
+    "stassid",
+    "apssid",
+    "netpwd",
+    "netpass",
     "bssid",
     "authorization",
     "email",
@@ -62,7 +77,19 @@ const SENSITIVE_COMPACT_SUBSTRINGS: &[&str] = &[
     "deviceid",
     "uuid",
     "userkey",
+    "wifikey",
+    "wifipass",
+    "wifipwd",
+    "wifissid",
     "wifiname",
+    "stapass",
+    "appass",
+    "stapwd",
+    "appwd",
+    "stassid",
+    "apssid",
+    "netpwd",
+    "netpass",
     "bssid",
     "authorization",
     "email",
@@ -74,14 +101,57 @@ const SENSITIVE_COMPACT_SUBSTRINGS: &[&str] = &[
 ];
 
 static HTTP_HEADER_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?m)^([A-Za-z][A-Za-z0-9-]*):([ \t]*)([^\r\n]+)").unwrap());
+    LazyLock::new(|| Regex::new(r"(?m)^([A-Za-z][A-Za-z0-9_-]*):([ \t]*)([^\r\n]+)").unwrap());
+
+static INLINE_COLON_KV_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)([\s,{])([A-Za-z][A-Za-z0-9_.-]{1,63}):([ \t]+)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s,;}"'\r\n]+))"#,
+    )
+    .unwrap()
+});
 
 static AUTH_SCHEME_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(Bearer|Basic|Digest)([ \t]+)([A-Za-z0-9._~+/=-]{6,})").unwrap()
 });
 
+static QUOTED_KV_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)([?&;,]|^|\s)([A-Za-z][A-Za-z0-9_.-]{0,63})[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)')"#,
+    )
+    .unwrap()
+});
+
 static QUERY_PARAM_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)([?&;]|^|\s)([A-Za-z][A-Za-z0-9_.-]{0,63})=([^&\s#"'<>);\r\n]+)"#).unwrap()
+});
+
+static M58X_LINE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?im)\b(M58[789])\b([^\r\n]*)").unwrap());
+
+static M58X_PARAM_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)(^|\s)([SP])([ \t]*)(?:\\"([^"\\\r\n]*)\\"|"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^\s"';\\]+))"#,
+    )
+    .unwrap()
+});
+
+static GRBL_WIFI_SETTING_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?im)(\$7[345][ \t]*=[ \t]*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\r\n"']+))"#)
+        .unwrap()
+});
+
+static FLUIDNC_WIFI_SETTING_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?im)(\$(?:STA|AP|WiFi)/([A-Za-z0-9_.-]+)[ \t]*=[ \t]*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\r\n"']+))"#,
+    )
+    .unwrap()
+});
+
+static ESP_WIFI_CMD_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?im)(\[ESP10[0156]\][ \t]*)([^\r\n"]+)"#).unwrap());
+
+static AT_WIFI_CMD_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?im)(\bAT\+CW[JS]AP(?:_(?:CUR|DEF))?[ \t]*=[ \t]*)([^\r\n]+)").unwrap()
 });
 
 static JSON_KV_STRING_RE: LazyLock<Regex> =
@@ -480,8 +550,198 @@ pub fn redact_text_counting(input: &str) -> (String, usize) {
         .into_owned();
     total_redacted += auth_scheme_count;
 
-    // 5. URL query / form `name=value` pairs whose key is sensitive.
+    // 4b. Inline `key: value` / `key: "value"` pairs mid-line whose key is sensitive.
+    let mut inline_colon_count = 0usize;
+    text = INLINE_COLON_KV_RE
+        .replace_all(&text, |caps: &regex::Captures<'_>| {
+            let prefix = &caps[1];
+            let key = &caps[2];
+            let ws = &caps[3];
+            if !is_sensitive_key(key) {
+                return caps[0].to_owned();
+            }
+            if let Some(dq) = caps.get(4) {
+                if dq.as_str() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                inline_colon_count += 1;
+                format!("{prefix}{key}:{ws}\"{REDACTED_PLACEHOLDER}\"")
+            } else if let Some(sq) = caps.get(5) {
+                if sq.as_str() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                inline_colon_count += 1;
+                format!("{prefix}{key}:{ws}'{REDACTED_PLACEHOLDER}'")
+            } else if let Some(unq) = caps.get(6) {
+                let v = unq.as_str();
+                if v == REDACTED_PLACEHOLDER
+                    || matches!(
+                        v.to_ascii_lowercase().as_str(),
+                        "bearer" | "basic" | "digest"
+                    )
+                {
+                    return caps[0].to_owned();
+                }
+                inline_colon_count += 1;
+                format!("{prefix}{key}:{ws}{REDACTED_PLACEHOLDER}")
+            } else {
+                caps[0].to_owned()
+            }
+        })
+        .into_owned();
+    total_redacted += inline_colon_count;
+
+    // 4c. G-code / firmware Wi-Fi provisioning commands:
+    //     M587/M588/M589 S/P parameters, GRBL $73/$74/$75, FluidNC $STA/$AP/$WiFi,
+    //     ESP3D [ESP100]/[ESP101]/[ESP105]/[ESP106], AT+CWJAP / AT+CWSAP.
+    let mut wifi_cmd_count = 0usize;
+    text = M58X_LINE_RE
+        .replace_all(&text, |line_caps: &regex::Captures<'_>| {
+            let cmd = &line_caps[1];
+            let args = &line_caps[2];
+            let replaced_args = M58X_PARAM_RE.replace_all(args, |caps: &regex::Captures<'_>| {
+                let lead = &caps[1];
+                let param = &caps[2];
+                let gap = &caps[3];
+                if let Some(edq) = caps.get(4) {
+                    if edq.as_str() == REDACTED_PLACEHOLDER {
+                        return caps[0].to_owned();
+                    }
+                    wifi_cmd_count += 1;
+                    format!("{lead}{param}{gap}\\\"{REDACTED_PLACEHOLDER}\\\"")
+                } else if let Some(dq) = caps.get(5) {
+                    if dq.as_str() == REDACTED_PLACEHOLDER {
+                        return caps[0].to_owned();
+                    }
+                    wifi_cmd_count += 1;
+                    format!("{lead}{param}{gap}\"{REDACTED_PLACEHOLDER}\"")
+                } else if let Some(sq) = caps.get(6) {
+                    if sq.as_str() == REDACTED_PLACEHOLDER {
+                        return caps[0].to_owned();
+                    }
+                    wifi_cmd_count += 1;
+                    format!("{lead}{param}{gap}'{REDACTED_PLACEHOLDER}'")
+                } else if let Some(unq) = caps.get(7) {
+                    if unq.as_str() == REDACTED_PLACEHOLDER {
+                        return caps[0].to_owned();
+                    }
+                    wifi_cmd_count += 1;
+                    format!("{lead}{param}{gap}{REDACTED_PLACEHOLDER}")
+                } else {
+                    caps[0].to_owned()
+                }
+            });
+            format!("{cmd}{replaced_args}")
+        })
+        .into_owned();
+    text = GRBL_WIFI_SETTING_RE
+        .replace_all(&text, |caps: &regex::Captures<'_>| {
+            let prefix = &caps[1];
+            if let Some(dq) = caps.get(2) {
+                if dq.as_str() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                wifi_cmd_count += 1;
+                format!("{prefix}\"{REDACTED_PLACEHOLDER}\"")
+            } else if let Some(sq) = caps.get(3) {
+                if sq.as_str() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                wifi_cmd_count += 1;
+                format!("{prefix}'{REDACTED_PLACEHOLDER}'")
+            } else if let Some(unq) = caps.get(4) {
+                if unq.as_str().trim() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                wifi_cmd_count += 1;
+                format!("{prefix}{REDACTED_PLACEHOLDER}")
+            } else {
+                caps[0].to_owned()
+            }
+        })
+        .into_owned();
+    text = FLUIDNC_WIFI_SETTING_RE
+        .replace_all(&text, |caps: &regex::Captures<'_>| {
+            let prefix = &caps[1];
+            let subkey = &caps[2];
+            if !is_sensitive_key(subkey) {
+                return caps[0].to_owned();
+            }
+            if let Some(dq) = caps.get(3) {
+                if dq.as_str() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                wifi_cmd_count += 1;
+                format!("{prefix}\"{REDACTED_PLACEHOLDER}\"")
+            } else if let Some(sq) = caps.get(4) {
+                if sq.as_str() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                wifi_cmd_count += 1;
+                format!("{prefix}'{REDACTED_PLACEHOLDER}'")
+            } else if let Some(unq) = caps.get(5) {
+                if unq.as_str().trim() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                wifi_cmd_count += 1;
+                format!("{prefix}{REDACTED_PLACEHOLDER}")
+            } else {
+                caps[0].to_owned()
+            }
+        })
+        .into_owned();
+    text = ESP_WIFI_CMD_RE
+        .replace_all(&text, |caps: &regex::Captures<'_>| {
+            let prefix = &caps[1];
+            let val = &caps[2];
+            if val.trim() == REDACTED_PLACEHOLDER {
+                caps[0].to_owned()
+            } else {
+                wifi_cmd_count += 1;
+                format!("{prefix}{REDACTED_PLACEHOLDER}")
+            }
+        })
+        .into_owned();
+    text = AT_WIFI_CMD_RE
+        .replace_all(&text, |caps: &regex::Captures<'_>| {
+            let prefix = &caps[1];
+            let val = &caps[2];
+            if val.trim() == REDACTED_PLACEHOLDER {
+                caps[0].to_owned()
+            } else {
+                wifi_cmd_count += 1;
+                format!("{prefix}{REDACTED_PLACEHOLDER}")
+            }
+        })
+        .into_owned();
+    total_redacted += wifi_cmd_count;
+
+    // 5. URL query / form `name=value` (quoted and unquoted) pairs whose key is sensitive.
     let mut query_count = 0usize;
+    text = QUOTED_KV_RE
+        .replace_all(&text, |caps: &regex::Captures<'_>| {
+            let prefix = &caps[1];
+            let key = &caps[2];
+            if !is_sensitive_key(key) {
+                return caps[0].to_owned();
+            }
+            if let Some(dq) = caps.get(3) {
+                if dq.as_str() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                query_count += 1;
+                format!("{prefix}{key}=\"{REDACTED_PLACEHOLDER}\"")
+            } else if let Some(sq) = caps.get(4) {
+                if sq.as_str() == REDACTED_PLACEHOLDER {
+                    return caps[0].to_owned();
+                }
+                query_count += 1;
+                format!("{prefix}{key}='{REDACTED_PLACEHOLDER}'")
+            } else {
+                caps[0].to_owned()
+            }
+        })
+        .into_owned();
     text = QUERY_PARAM_RE
         .replace_all(&text, |caps: &regex::Captures<'_>| {
             let prefix = &caps[1];
@@ -612,7 +872,92 @@ fn collect_sensitive_byte_spans(slice: &str) -> Vec<(usize, usize)> {
         }
     }
 
-    // Query / form sensitive parameters.
+    // Inline `key: value` pairs whose key is sensitive.
+    for caps in INLINE_COLON_KV_RE.captures_iter(slice) {
+        if let Some(key) = caps.get(2)
+            && is_sensitive_key(key.as_str())
+        {
+            if let Some(v) = caps.get(4).or_else(|| caps.get(5)) {
+                if !v.is_empty() && v.as_str() != REDACTED_PLACEHOLDER {
+                    spans.push((v.start(), v.end()));
+                }
+            } else if let Some(v) = caps.get(6)
+                && !v.is_empty()
+                && v.as_str() != REDACTED_PLACEHOLDER
+                && !matches!(
+                    v.as_str().to_ascii_lowercase().as_str(),
+                    "bearer" | "basic" | "digest"
+                )
+            {
+                spans.push((v.start(), v.end()));
+            }
+        }
+    }
+
+    // G-code / firmware Wi-Fi provisioning commands.
+    for line_caps in M58X_LINE_RE.captures_iter(slice) {
+        if let Some(args) = line_caps.get(2) {
+            let base = args.start();
+            for caps in M58X_PARAM_RE.captures_iter(args.as_str()) {
+                if let Some(v) = caps
+                    .get(4)
+                    .or_else(|| caps.get(5))
+                    .or_else(|| caps.get(6))
+                    .or_else(|| caps.get(7))
+                    && !v.is_empty()
+                    && v.as_str() != REDACTED_PLACEHOLDER
+                {
+                    spans.push((base + v.start(), base + v.end()));
+                }
+            }
+        }
+    }
+    for caps in GRBL_WIFI_SETTING_RE.captures_iter(slice) {
+        if let Some(v) = caps.get(2).or_else(|| caps.get(3)).or_else(|| caps.get(4))
+            && !v.is_empty()
+            && v.as_str().trim() != REDACTED_PLACEHOLDER
+        {
+            spans.push((v.start(), v.end()));
+        }
+    }
+    for caps in FLUIDNC_WIFI_SETTING_RE.captures_iter(slice) {
+        if let Some(subkey) = caps.get(2)
+            && is_sensitive_key(subkey.as_str())
+            && let Some(v) = caps.get(3).or_else(|| caps.get(4)).or_else(|| caps.get(5))
+            && !v.is_empty()
+            && v.as_str().trim() != REDACTED_PLACEHOLDER
+        {
+            spans.push((v.start(), v.end()));
+        }
+    }
+    for caps in ESP_WIFI_CMD_RE.captures_iter(slice) {
+        if let Some(v) = caps.get(2)
+            && !v.is_empty()
+            && v.as_str().trim() != REDACTED_PLACEHOLDER
+        {
+            spans.push((v.start(), v.end()));
+        }
+    }
+    for caps in AT_WIFI_CMD_RE.captures_iter(slice) {
+        if let Some(v) = caps.get(2)
+            && !v.is_empty()
+            && v.as_str().trim() != REDACTED_PLACEHOLDER
+        {
+            spans.push((v.start(), v.end()));
+        }
+    }
+
+    // Query / form sensitive parameters (quoted and unquoted).
+    for caps in QUOTED_KV_RE.captures_iter(slice) {
+        if let Some(key) = caps.get(2)
+            && is_sensitive_key(key.as_str())
+            && let Some(val) = caps.get(3).or_else(|| caps.get(4))
+            && !val.is_empty()
+            && val.as_str() != REDACTED_PLACEHOLDER
+        {
+            spans.push((val.start(), val.end()));
+        }
+    }
     for caps in QUERY_PARAM_RE.captures_iter(slice) {
         if let (Some(key), Some(val)) = (caps.get(2), caps.get(3))
             && is_sensitive_key(key.as_str())
@@ -839,9 +1184,313 @@ fn is_printable_text_byte(b: u8) -> bool {
     matches!(b, b'\t' | b'\n' | b'\r' | 0x20..=0x7E)
 }
 
+/// Decoded RFC 6455 WebSocket frame with its payload already unmasked.
+#[derive(Debug, Clone)]
+struct DecodedWsFrame {
+    fin: bool,
+    opcode: u8,
+    payload: Vec<u8>,
+}
+
+/// Parsed RFC 6455 WebSocket frame header.
+#[derive(Debug, Clone, Copy)]
+struct WsFrameHeader {
+    fin: bool,
+    opcode: u8,
+    masked: bool,
+    header_len: usize,
+    mask_key: Option<[u8; 4]>,
+    payload_len: usize,
+}
+
+/// Inspects the start of `bytes` as an RFC 6455 WebSocket frame header.
+///
+/// Returns `Some(WsFrameHeader)` if `bytes` begins with a syntactically valid
+/// RFC 6455 frame header whose header bytes are completely present in `bytes`.
+fn parse_ws_frame_header(bytes: &[u8]) -> Option<WsFrameHeader> {
+    if bytes.len() < 2 {
+        return None;
+    }
+    let byte0 = bytes[0];
+    let byte1 = bytes[1];
+    // Reject non-zero reserved bits (RSV1-3) so normal ASCII/binary frames never match.
+    if (byte0 & 0x70) != 0 {
+        return None;
+    }
+    let fin = (byte0 & 0x80) != 0;
+    let opcode = byte0 & 0x0F;
+    if !matches!(opcode, 0x0..=0x2 | 0x8..=0xA) {
+        return None;
+    }
+    let masked = (byte1 & 0x80) != 0;
+    let len7 = byte1 & 0x7F;
+    // RFC 6455 §5.5: control frames MUST NOT be fragmented and MUST have payload <= 125.
+    if opcode >= 0x8 && (!fin || len7 > 125) {
+        return None;
+    }
+
+    let (mut pos, payload_len) = match len7 {
+        0..=125 => (2usize, usize::from(len7)),
+        126 => {
+            if bytes.len() < 4 {
+                return None;
+            }
+            let len = u16::from_be_bytes([bytes[2], bytes[3]]);
+            (4usize, usize::from(len))
+        }
+        127 => {
+            if bytes.len() < 10 {
+                return None;
+            }
+            let raw_len = u64::from_be_bytes([
+                bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9],
+            ]);
+            // RFC 6455 §5.2: most significant bit MUST be 0.
+            if (raw_len & (1u64 << 63)) != 0 {
+                return None;
+            }
+            let len = usize::try_from(raw_len).ok()?;
+            (10usize, len)
+        }
+        _ => return None,
+    };
+
+    let mask_key = if masked {
+        if bytes.len() < pos + 4 {
+            return None;
+        }
+        let key = [bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]];
+        pos += 4;
+        Some(key)
+    } else {
+        None
+    };
+
+    Some(WsFrameHeader {
+        fin,
+        opcode,
+        masked,
+        header_len: pos,
+        mask_key,
+        payload_len,
+    })
+}
+
+/// Classification of the leading bytes of a TCP stream buffer for WebSocket frame reassembly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WsLeadingFrame {
+    /// Complete RFC 6455 frame of `total_len` bytes is present at the start of the buffer.
+    Complete(usize),
+    /// Valid RFC 6455 frame header (or partial header) needing more bytes (total `expected_len` when known).
+    Incomplete(Option<usize>),
+    /// Buffer does not begin with a valid RFC 6455 WebSocket frame.
+    NotWebSocket,
+}
+
+/// Checks whether `bytes` begins with a valid RFC 6455 WebSocket frame and whether
+/// the complete frame is already available.
+pub fn inspect_leading_ws_frame(bytes: &[u8]) -> WsLeadingFrame {
+    if bytes.is_empty() {
+        return WsLeadingFrame::NotWebSocket;
+    }
+    let byte0 = bytes[0];
+    if (byte0 & 0x70) != 0 {
+        return WsLeadingFrame::NotWebSocket;
+    }
+    let fin = (byte0 & 0x80) != 0;
+    let opcode = byte0 & 0x0F;
+    if !matches!(opcode, 0x0..=0x2 | 0x8..=0xA) {
+        return WsLeadingFrame::NotWebSocket;
+    }
+    if opcode >= 0x8 && !fin {
+        return WsLeadingFrame::NotWebSocket;
+    }
+    if bytes.len() < 2 {
+        return WsLeadingFrame::Incomplete(None);
+    }
+    let byte1 = bytes[1];
+    let masked = (byte1 & 0x80) != 0;
+    let len7 = byte1 & 0x7F;
+    if opcode >= 0x8 && len7 > 125 {
+        return WsLeadingFrame::NotWebSocket;
+    }
+    let needed_header = match len7 {
+        0..=125 => 2,
+        126 => 4,
+        127 => 10,
+        _ => return WsLeadingFrame::NotWebSocket,
+    } + if masked { 4 } else { 0 };
+    if bytes.len() < needed_header {
+        return WsLeadingFrame::Incomplete(None);
+    }
+    let Some(hdr) = parse_ws_frame_header(bytes) else {
+        return WsLeadingFrame::NotWebSocket;
+    };
+    let Some(total_len) = hdr.header_len.checked_add(hdr.payload_len) else {
+        return WsLeadingFrame::NotWebSocket;
+    };
+    if bytes.len() >= total_len {
+        WsLeadingFrame::Complete(total_len)
+    } else {
+        WsLeadingFrame::Incomplete(Some(total_len))
+    }
+}
+
+fn unmask_ws_payload(raw_payload: &[u8], mask_key: Option<[u8; 4]>) -> Vec<u8> {
+    match mask_key {
+        Some(mask) => raw_payload
+            .iter()
+            .enumerate()
+            .map(|(idx, &b)| b ^ mask[idx & 3])
+            .collect(),
+        None => raw_payload.to_vec(),
+    }
+}
+
+fn looks_like_text_payload(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    if let Ok(text) = std::str::from_utf8(bytes)
+        && !text
+            .bytes()
+            .any(|b| b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r') || b == 0x7F)
+    {
+        return true;
+    }
+    let printable = bytes.iter().filter(|&&b| is_printable_text_byte(b)).count();
+    printable * 4 >= bytes.len() * 3
+}
+
+/// Attempts to parse `raw` as one or more RFC 6455 WebSocket frames, unmasking
+/// every masked payload before any redaction runs.
+fn decode_websocket_frames(raw: &[u8]) -> Option<Vec<DecodedWsFrame>> {
+    if raw.len() < 2 {
+        return None;
+    }
+
+    // 1. Exact sequence of one or more complete RFC 6455 frames covering all of `raw`.
+    let mut offset = 0usize;
+    let mut frames = Vec::new();
+    while offset < raw.len() {
+        let Some(hdr) = parse_ws_frame_header(&raw[offset..]) else {
+            frames.clear();
+            break;
+        };
+        let remaining_after_header = raw.len().saturating_sub(offset + hdr.header_len);
+        if hdr.payload_len > remaining_after_header {
+            frames.clear();
+            break;
+        }
+        let payload_start = offset + hdr.header_len;
+        let payload_end = payload_start + hdr.payload_len;
+        let payload = unmask_ws_payload(&raw[payload_start..payload_end], hdr.mask_key);
+        frames.push(DecodedWsFrame {
+            fin: hdr.fin,
+            opcode: hdr.opcode,
+            payload,
+        });
+        offset = payload_end;
+    }
+    if !frames.is_empty() && offset == raw.len() {
+        return Some(frames);
+    }
+
+    // 2. Fallback for a single masked data frame truncated (e.g. by capture `max_bytes`):
+    //    unmask the available prefix if it decodes as textual data so masked secrets
+    //    never survive even in truncated captures.
+    if let Some(hdr) = parse_ws_frame_header(raw)
+        && hdr.masked
+        && matches!(hdr.opcode, 0x0..=0x2)
+        && hdr.header_len < raw.len()
+        && hdr.payload_len > raw.len() - hdr.header_len
+    {
+        let unmasked = unmask_ws_payload(&raw[hdr.header_len..], hdr.mask_key);
+        if looks_like_text_payload(&unmasked) {
+            return Some(vec![DecodedWsFrame {
+                fin: hdr.fin,
+                opcode: hdr.opcode,
+                payload: unmasked,
+            }]);
+        }
+    }
+
+    None
+}
+
+/// Encodes an RFC 6455 WebSocket frame with the MASK bit cleared (`0`) and no mask key.
+fn encode_unmasked_ws_frame(fin: bool, opcode: u8, payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(10 + payload.len());
+    let byte0 = if fin { 0x80 } else { 0x00 } | (opcode & 0x0F);
+    out.push(byte0);
+    let len = payload.len();
+    if len <= 125 {
+        out.push(len as u8);
+    } else if len <= u16::MAX as usize {
+        out.push(126);
+        out.extend_from_slice(&(len as u16).to_be_bytes());
+    } else {
+        out.push(127);
+        out.extend_from_slice(&(len as u64).to_be_bytes());
+    }
+    out.extend_from_slice(payload);
+    out
+}
+
+fn ws_opcode_label(opcode: u8) -> &'static str {
+    match opcode {
+        0x0 => "cont",
+        0x1 => "text",
+        0x2 => "binary",
+        0x8 => "close",
+        0x9 => "ping",
+        0xA => "pong",
+        _ => "frame",
+    }
+}
+
+fn redact_websocket_frames(frames: &[DecodedWsFrame]) -> (String, Vec<u8>, usize) {
+    let mut previews = Vec::with_capacity(frames.len());
+    let mut encoded = Vec::new();
+    let mut total_count = 0usize;
+
+    for frame in frames {
+        let (scrubbed_payload, scrub_count) = scrub_raw_bytes_plain(&frame.payload);
+        let (payload_preview, preview_count) = redact_bytes_preview_plain(&frame.payload);
+        total_count += scrub_count.max(preview_count);
+
+        encoded.extend_from_slice(&encode_unmasked_ws_frame(
+            frame.fin,
+            frame.opcode,
+            &scrubbed_payload,
+        ));
+
+        let label = ws_opcode_label(frame.opcode);
+        if payload_preview.is_empty() {
+            previews.push(format!("[ws {label}]"));
+        } else {
+            previews.push(format!("[ws {label}] {payload_preview}"));
+        }
+    }
+
+    (previews.join(" | "), encoded, total_count)
+}
+
 /// Scrubs sensitive byte spans inside any ASCII/UTF-8 slices of `raw` in-place with `'X'`
 /// bytes of matching length so raw secrets never survive hex or binary encoding.
+///
+/// If `raw` contains RFC 6455 WebSocket frame(s), masked payloads are unmasked FIRST,
+/// redacted, and re-emitted with the MASK bit cleared so neither masked secrets nor
+/// mask keys survive in captured output.
 pub fn scrub_raw_bytes(raw: &[u8]) -> (Vec<u8>, usize) {
+    if let Some(frames) = decode_websocket_frames(raw) {
+        let (_preview, encoded, count) = redact_websocket_frames(&frames);
+        return (encoded, count);
+    }
+    scrub_raw_bytes_plain(raw)
+}
+
+fn scrub_raw_bytes_plain(raw: &[u8]) -> (Vec<u8>, usize) {
     let mut scrubbed = raw.to_vec();
     let mut count = 0usize;
 
@@ -914,6 +1563,17 @@ fn redact_bytes_preview_counting(raw: &[u8]) -> (String, usize) {
     if raw.is_empty() {
         return (String::new(), 0);
     }
+    if let Some(frames) = decode_websocket_frames(raw) {
+        let (preview, _encoded, count) = redact_websocket_frames(&frames);
+        return (preview, count);
+    }
+    redact_bytes_preview_plain(raw)
+}
+
+fn redact_bytes_preview_plain(raw: &[u8]) -> (String, usize) {
+    if raw.is_empty() {
+        return (String::new(), 0);
+    }
 
     // Pure printable UTF-8 frame: pass directly through `redact_text_counting`.
     if let Ok(text) = std::str::from_utf8(raw)
@@ -925,7 +1585,7 @@ fn redact_bytes_preview_counting(raw: &[u8]) -> (String, usize) {
     }
 
     // Mixed or binary payload: scrub raw bytes first so no unredacted byte can leak even in hex.
-    let (scrubbed, scrub_count) = scrub_raw_bytes(raw);
+    let (scrubbed, scrub_count) = scrub_raw_bytes_plain(raw);
 
     let mut segments: Vec<String> = Vec::new();
     let mut pending_bin_bytes = 0usize;
@@ -991,8 +1651,12 @@ pub fn redact_payload_for_bundle(raw: &[u8]) -> (String, String) {
 
 /// Like [`redact_payload_for_bundle`], also returning the number of redacted items detected.
 pub fn redact_payload_for_bundle_counting(raw: &[u8]) -> (String, String, usize) {
-    let (scrubbed, scrub_count) = scrub_raw_bytes(raw);
-    let (preview, preview_count) = redact_bytes_preview_counting(raw);
+    if let Some(frames) = decode_websocket_frames(raw) {
+        let (preview, encoded, count) = redact_websocket_frames(&frames);
+        return (preview, format_hex_bytes(&encoded), count);
+    }
+    let (scrubbed, scrub_count) = scrub_raw_bytes_plain(raw);
+    let (preview, preview_count) = redact_bytes_preview_plain(raw);
     let redacted_hex = format_hex_bytes(&scrubbed);
     (preview, redacted_hex, scrub_count.max(preview_count))
 }
@@ -1201,5 +1865,161 @@ mod tests {
         let raw = [0xaa, 0x55, 0x01, 0x02, 0x00, 0xff];
         let preview = redact_bytes_preview(&raw);
         assert_eq!(preview, "[binary 6 bytes: aa 55 01 02 00 ff]");
+    }
+
+    fn build_masked_ws_frame(opcode: u8, payload: &[u8], mask_key: [u8; 4]) -> Vec<u8> {
+        let mut frame = Vec::new();
+        frame.push(0x80 | (opcode & 0x0F));
+        let len = payload.len();
+        if len <= 125 {
+            frame.push(0x80 | (len as u8));
+        } else if len <= u16::MAX as usize {
+            frame.push(0x80 | 126);
+            frame.extend_from_slice(&(len as u16).to_be_bytes());
+        } else {
+            frame.push(0x80 | 127);
+            frame.extend_from_slice(&(len as u64).to_be_bytes());
+        }
+        frame.extend_from_slice(&mask_key);
+        for (idx, &b) in payload.iter().enumerate() {
+            frame.push(b ^ mask_key[idx & 3]);
+        }
+        frame
+    }
+
+    #[test]
+    fn masked_websocket_frame_is_unmasked_redacted_and_reemitted_unmasked() {
+        let mask_key = [0x37, 0xfa, 0x21, 0x3d];
+        let secret_json = br#"{"ssid":"HomeWifi","password":"SecretWifiPassword123","passes":3}"#;
+        let masked_frame = build_masked_ws_frame(0x1, secret_json, mask_key);
+        let masked_payload_hex = format_hex_bytes(&masked_frame[6..]);
+
+        let (preview, hex, count) = redact_payload_for_bundle_counting(&masked_frame);
+        assert!(count >= 2, "expected at least 2 redactions, got {count}");
+        assert!(preview.contains("[ws text]"));
+        assert!(preview.contains("\"passes\":3"));
+        assert!(!preview.contains("HomeWifi"));
+        assert!(!preview.contains("SecretWifiPassword123"));
+
+        // Neither masked ciphertext nor mask key nor plaintext secrets may survive in hex.
+        assert!(
+            !hex.contains(&masked_payload_hex),
+            "masked ciphertext survived in hex: {hex}"
+        );
+        let decoded: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect();
+        // Re-emitted frame must have MASK bit cleared (0).
+        assert_eq!(decoded[0], 0x81);
+        assert_eq!(decoded[1] & 0x80, 0, "MASK bit must be cleared");
+        let decoded_str = String::from_utf8_lossy(&decoded[2..]);
+        assert!(!decoded_str.contains("HomeWifi"));
+        assert!(!decoded_str.contains("SecretWifiPassword123"));
+        assert!(decoded_str.contains("\"passes\":3"));
+
+        // 16-bit extended length (> 125 bytes) and multi-frame chunk.
+        let long_payload = format!(
+            "{{\"padding\":\"{}\",\"wifi_pass\":\"UltraSecretWifi999\",\"sta_ssid\":\"LabNet\"}}",
+            "a".repeat(140)
+        );
+        let frame1 = build_masked_ws_frame(0x1, long_payload.as_bytes(), [0x11, 0x22, 0x33, 0x44]);
+        let frame2 = build_masked_ws_frame(
+            0x1,
+            b"M587 S\"HomeWifi\" P\"SecondPass\"",
+            [0xaa, 0xbb, 0xcc, 0xdd],
+        );
+        let mut combined = frame1;
+        combined.extend_from_slice(&frame2);
+        let (multi_preview, multi_hex, multi_count) = redact_payload_for_bundle_counting(&combined);
+        assert!(multi_count >= 4);
+        for forbidden in ["UltraSecretWifi999", "LabNet", "HomeWifi", "SecondPass"] {
+            assert!(!multi_preview.contains(forbidden), "leaked {forbidden}");
+            let decoded_multi: Vec<u8> = (0..multi_hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&multi_hex[i..i + 2], 16).unwrap())
+                .collect();
+            assert!(
+                !String::from_utf8_lossy(&decoded_multi).contains(forbidden),
+                "hex leaked {forbidden}"
+            );
+        }
+    }
+
+    #[test]
+    fn gcode_and_firmware_wifi_commands_are_redacted_while_normal_gcode_is_preserved() {
+        let sample = concat!(
+            "M587 S\"HomeWifi\" P\"SecretWifiPassword123\"\n",
+            "M588 S\"HomeWifi\"\n",
+            "M589 S\"ApName\" P\"ApSecret456\"\n",
+            "$73=HomeWifi\n",
+            "$74=SecretWifiPassword123\n",
+            "$75=ApSecret456\n",
+            "$STA/SSID=HomeWifi\n",
+            "$STA/Password=SecretWifiPassword123\n",
+            "[ESP100]HomeWifi\n",
+            "[ESP101]SecretWifiPassword123\n",
+            "[ESP105]ApName\n",
+            "[ESP106]ApSecret456\n",
+            "AT+CWJAP=\"HomeWifi\",\"SecretWifiPassword123\"\n",
+            "G1 X10 Y20 S500 F1200\n",
+            "passes: 3\n",
+            "<Idle|MPos:0,0,0>\n",
+        );
+
+        let (redacted, count) = redact_text_counting(sample);
+        assert!(count >= 12, "expected >= 12 redactions, got {count}");
+        for secret in ["HomeWifi", "SecretWifiPassword123", "ApName", "ApSecret456"] {
+            assert!(
+                !redacted.contains(secret),
+                "leaked `{secret}` in:\n{redacted}"
+            );
+        }
+        assert!(redacted.contains("G1 X10 Y20 S500 F1200"));
+        assert!(redacted.contains("passes: 3"));
+        assert!(redacted.contains("<Idle|MPos:0,0,0>"));
+
+        // Verify raw byte scrubbing also zeroes out every secret.
+        let (scrubbed, raw_count) = scrub_raw_bytes(sample.as_bytes());
+        assert!(raw_count >= 12);
+        let scrubbed_str = String::from_utf8_lossy(&scrubbed);
+        for secret in ["HomeWifi", "SecretWifiPassword123", "ApName", "ApSecret456"] {
+            assert!(
+                !scrubbed_str.contains(secret),
+                "raw bytes leaked `{secret}` in:\n{scrubbed_str}"
+            );
+        }
+        assert!(scrubbed_str.contains("G1 X10 Y20 S500 F1200"));
+        assert!(scrubbed_str.contains("passes: 3"));
+        assert!(scrubbed_str.contains("<Idle|MPos:0,0,0>"));
+    }
+
+    #[test]
+    fn sensitive_wifi_aliases_match_without_flagging_laser_passes() {
+        for sensitive in [
+            "pass",
+            "pw",
+            "psk",
+            "wifikey",
+            "wifipass",
+            "sta_pass",
+            "ap_pass",
+            "sta_pwd",
+            "ap_pwd",
+            "wifi_pwd",
+            "wifi_pass",
+            "wifi_ssid",
+            "sta_ssid",
+            "ap_ssid",
+            "net_pwd",
+            "net_pass",
+        ] {
+            assert!(
+                is_sensitive_key(sensitive),
+                "expected sensitive key: {sensitive}"
+            );
+        }
+        assert!(!is_sensitive_key("passes"));
+        assert!(!is_sensitive_key("laser_passes"));
     }
 }

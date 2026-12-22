@@ -31,7 +31,9 @@ async fn get_status(
 async fn get_settings(
     State(ctx): State<Arc<ServiceContext>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let settings = app::get_app_settings(&ctx).map_err(map_service_error)?;
+    let settings = app::get_app_settings(&ctx)
+        .map_err(map_service_error)?
+        .redacted_for_api();
     Ok(Json(serde_json::to_value(settings).unwrap_or_default()))
 }
 
@@ -39,7 +41,9 @@ async fn update_settings(
     State(ctx): State<Arc<ServiceContext>>,
     Json(input): Json<UpdateAppSettingsInput>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let updated = app::update_app_settings(&ctx, input).map_err(map_service_error)?;
+    let updated = app::update_app_settings(&ctx, input)
+        .map_err(map_service_error)?
+        .redacted_for_api();
     Ok(Json(serde_json::to_value(updated).unwrap_or_default()))
 }
 
@@ -230,6 +234,96 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn settings_endpoints_strip_profile_credentials_and_camera_url_secrets() {
+        let _guard = PersistTestGuard::new();
+        let mut settings = beambench_core::AppSettings::default();
+        let mut profile = beambench_core::MachineProfile::default();
+        profile.xtool_v2_credentials = Some(beambench_core::XToolV2StoredCredentials {
+            client_id: "xtool-client-99".to_string(),
+            token: "xtool-secret-token-xyz".to_string(),
+            device_sn: Some("XTOOLSN12345".to_string()),
+            device_model: Some("p3".to_string()),
+        });
+        profile.network_camera_url = Some(
+            "http://camadmin:camsecretpw@192.168.1.40:8001/mjpg?token=camquerytok".to_string(),
+        );
+        settings.active_profile_id = Some(profile.id);
+        settings.machine_profiles.push(profile);
+
+        let ctx = Arc::new(ServiceContext::with_settings(settings));
+        let app = crate::routes::build_router(ctx.clone());
+
+        let get_res = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri("/api/v1/app/settings")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(get_res.status(), StatusCode::OK);
+        let get_text = String::from_utf8(collect_body(get_res).await).unwrap();
+        for secret in [
+            "xtool-secret-token-xyz",
+            "xtool-client-99",
+            "XTOOLSN12345",
+            "camadmin",
+            "camsecretpw",
+            "camquerytok",
+        ] {
+            assert!(
+                !get_text.contains(secret),
+                "GET /api/v1/app/settings leaked `{secret}`: {get_text}"
+            );
+        }
+        assert!(get_text.contains("http://***@192.168.1.40:8001/mjpg?<redacted>"));
+
+        let post_res = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/app/settings")
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(r#"{"autosave_enabled": false}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(post_res.status(), StatusCode::OK);
+        let post_text = String::from_utf8(collect_body(post_res).await).unwrap();
+        for secret in [
+            "xtool-secret-token-xyz",
+            "camadmin",
+            "camsecretpw",
+            "camquerytok",
+        ] {
+            assert!(
+                !post_text.contains(secret),
+                "POST /api/v1/app/settings leaked `{secret}`: {post_text}"
+            );
+        }
+
+        // Underlying stored credentials remain intact for controller/camera operations.
+        let stored = &ctx.settings.lock().unwrap().machine_profiles[0];
+        assert_eq!(
+            stored
+                .xtool_v2_credentials
+                .as_ref()
+                .map(|c| c.token.as_str()),
+            Some("xtool-secret-token-xyz")
+        );
+        assert!(
+            stored
+                .network_camera_url
+                .as_deref()
+                .unwrap()
+                .contains("camsecretpw")
+        );
     }
 
     // Helper: oneshot is from tower::ServiceExt, re-exported by axum

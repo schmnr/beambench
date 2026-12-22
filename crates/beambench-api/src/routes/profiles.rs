@@ -467,15 +467,20 @@ async fn apply_preset(
             })),
         ));
     }
-    let result = profiles::apply_profile_preset(&ctx, profile_id, &body.preset_id)
+    let mut result = profiles::apply_profile_preset(&ctx, profile_id, &body.preset_id)
         .map_err(map_service_error)?;
+    result.profile = result.profile.redacted_for_api();
     Ok(Json(serde_json::to_value(result).unwrap_or_default()))
 }
 
 async fn list_profiles(
     State(ctx): State<Arc<ServiceContext>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let profile_list = profiles::list_profiles(&ctx).map_err(map_service_error)?;
+    let profile_list: Vec<_> = profiles::list_profiles(&ctx)
+        .map_err(map_service_error)?
+        .into_iter()
+        .map(|profile| profile.redacted_for_api())
+        .collect();
     let active_profile_id = profiles::get_active_profile_id(&ctx)
         .map_err(map_service_error)?
         .map(|id| id.to_string());
@@ -491,7 +496,8 @@ async fn get_profile(
     Path(id): Path<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let profile = profiles::get_profile(&ctx, ProfileLookup::Id(parse_profile_id(&id)?))
-        .map_err(map_service_error)?;
+        .map_err(map_service_error)?
+        .redacted_for_api();
     Ok(Json(serde_json::to_value(profile).unwrap_or_default()))
 }
 
@@ -499,8 +505,9 @@ async fn create_profile(
     State(ctx): State<Arc<ServiceContext>>,
     Json(body): Json<SaveProfileRequest>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
-    let saved =
-        profiles::save_profile(&ctx, create_save_input(body, None)?).map_err(map_service_error)?;
+    let saved = profiles::save_profile(&ctx, create_save_input(body, None)?)
+        .map_err(map_service_error)?
+        .redacted_for_api();
     Ok((
         StatusCode::CREATED,
         Json(serde_json::to_value(saved).unwrap_or_default()),
@@ -516,7 +523,8 @@ async fn update_profile(
     let existing =
         profiles::get_profile(&ctx, ProfileLookup::Id(profile_id)).map_err(map_service_error)?;
     let saved = profiles::save_profile(&ctx, merge_save_input(existing, body))
-        .map_err(map_service_error)?;
+        .map_err(map_service_error)?
+        .redacted_for_api();
     Ok(Json(serde_json::to_value(saved).unwrap_or_default()))
 }
 
@@ -556,7 +564,8 @@ async fn add_basic_bsl(
     Json(body): Json<AddBasicBslRequest>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
     let profile = bsl_setup::add_basic_bsl(&ctx, body.name.unwrap_or_default(), body.other_machine)
-        .map_err(map_service_error)?;
+        .map_err(map_service_error)?
+        .redacted_for_api();
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({ "profile": profile, "activated": true })),
@@ -575,7 +584,8 @@ async fn bootstrap_profile(
             activate: body.activate.unwrap_or(true),
         },
     )
-    .map_err(map_service_error)?;
+    .map_err(map_service_error)?
+    .redacted_for_api();
     Ok((
         StatusCode::CREATED,
         Json(serde_json::json!({
@@ -645,6 +655,115 @@ mod tests {
         assert_eq!(json["count"], 0);
         assert!(json["profiles"].as_array().unwrap().is_empty());
         assert!(json["active_profile_id"].is_null());
+    }
+
+    #[tokio::test]
+    async fn profile_endpoints_redact_saved_credentials_and_preserve_them_on_patch() {
+        let mut settings = beambench_core::AppSettings::default();
+        let mut profile = beambench_core::MachineProfile::default();
+        profile.name = "Secured Laser".to_string();
+        profile.xtool_v2_credentials = Some(beambench_core::XToolV2StoredCredentials {
+            client_id: "xtool-client-42".to_string(),
+            token: "super-secret-xtool-token".to_string(),
+            device_sn: Some("SN-SECRET-01".to_string()),
+            device_model: Some("f2_ultra".to_string()),
+        });
+        profile.network_camera_url = Some(
+            "http://operator:cam_secret_pw@192.168.1.99:8001/stream?token=cam_query_secret"
+                .to_string(),
+        );
+        let profile_id = profile.id.to_string();
+        settings.active_profile_id = Some(profile.id);
+        settings.machine_profiles.push(profile);
+
+        let ctx = Arc::new(ServiceContext::with_settings(settings));
+        let app = crate::routes::build_router(ctx.clone());
+
+        let forbidden = [
+            "super-secret-xtool-token",
+            "xtool-client-42",
+            "SN-SECRET-01",
+            "operator",
+            "cam_secret_pw",
+            "cam_query_secret",
+        ];
+
+        // GET /api/v1/profiles
+        let list_res = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri("/api/v1/profiles")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(list_res.status(), StatusCode::OK);
+        let list_text = String::from_utf8(collect_body(list_res).await).unwrap();
+        for secret in forbidden {
+            assert!(
+                !list_text.contains(secret),
+                "GET /api/v1/profiles leaked `{secret}`: {list_text}"
+            );
+        }
+        assert!(list_text.contains("http://***@192.168.1.99:8001/stream?<redacted>"));
+
+        // GET /api/v1/profiles/{id}
+        let get_res = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri(format!("/api/v1/profiles/{profile_id}"))
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(get_res.status(), StatusCode::OK);
+        let get_text = String::from_utf8(collect_body(get_res).await).unwrap();
+        for secret in forbidden {
+            assert!(
+                !get_text.contains(secret),
+                "GET /api/v1/profiles/{{id}} leaked `{secret}`: {get_text}"
+            );
+        }
+
+        // PATCH /api/v1/profiles/{id} updates metadata while keeping response redacted
+        // AND preserving stored credentials on disk/in memory.
+        let patch_res = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("PATCH")
+                    .uri(format!("/api/v1/profiles/{profile_id}"))
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(r#"{"name":"Renamed Laser"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(patch_res.status(), StatusCode::OK);
+        let patch_text = String::from_utf8(collect_body(patch_res).await).unwrap();
+        for secret in forbidden {
+            assert!(
+                !patch_text.contains(secret),
+                "PATCH /api/v1/profiles/{{id}} leaked `{secret}`: {patch_text}"
+            );
+        }
+
+        let stored = &ctx.settings.lock().unwrap().machine_profiles[0];
+        assert_eq!(stored.name, "Renamed Laser");
+        assert_eq!(
+            stored
+                .xtool_v2_credentials
+                .as_ref()
+                .map(|c| c.token.as_str()),
+            Some("super-secret-xtool-token")
+        );
+        assert_eq!(
+            stored.network_camera_url.as_deref(),
+            Some("http://operator:cam_secret_pw@192.168.1.99:8001/stream?token=cam_query_secret")
+        );
     }
 
     #[tokio::test]

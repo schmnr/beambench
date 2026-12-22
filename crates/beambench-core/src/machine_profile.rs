@@ -539,6 +539,60 @@ impl MachineProfile {
             max_speed_mm_min: self.max_speed_mm_min,
         }
     }
+
+    /// Returns a clone safe for HTTP API responses, stripping stored controller
+    /// credentials and masking any userinfo or query secrets in `network_camera_url`.
+    pub fn redacted_for_api(&self) -> Self {
+        let mut clone = self.clone();
+        clone.xtool_v2_credentials = None;
+        clone.network_camera_url = clone
+            .network_camera_url
+            .as_deref()
+            .map(redact_network_camera_url);
+        clone
+    }
+}
+
+/// Masks credentials (`user:pass@`), query strings, and fragments in a network
+/// camera URL while keeping scheme, host, port, and path visible.
+pub fn redact_network_camera_url(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let Some((scheme, rest)) = trimmed.split_once("://") else {
+        return "<invalid URL>".to_string();
+    };
+    if scheme.is_empty()
+        || !scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    {
+        return "<invalid URL>".to_string();
+    }
+    let scheme_lower = scheme.to_ascii_lowercase();
+    let without_fragment = rest.split_once('#').map_or(rest, |(head, _)| head);
+    let (before_query, has_query) = match without_fragment.split_once('?') {
+        Some((head, _)) => (head, true),
+        None => (without_fragment, false),
+    };
+    let (authority, path) = match before_query.find('/') {
+        Some(idx) => (&before_query[..idx], &before_query[idx..]),
+        None => (before_query, ""),
+    };
+    let (has_creds, host_port) = match authority.rsplit_once('@') {
+        Some((_userinfo, host)) => (true, host),
+        None => (false, authority),
+    };
+    if host_port.is_empty() {
+        return format!("{scheme_lower}://<redacted>");
+    }
+    let mut safe = if has_creds {
+        format!("{scheme_lower}://***@{host_port}{path}")
+    } else {
+        format!("{scheme_lower}://{host_port}{path}")
+    };
+    if has_query {
+        safe.push_str("?<redacted>");
+    }
+    safe
 }
 
 #[cfg(test)]
@@ -745,6 +799,52 @@ mod tests {
         p.origin = WorkspaceOrigin::BottomLeft;
         let json = serde_json::to_string(&p).unwrap();
         assert!(json.contains("\"origin\":\"bottom_left\""));
+    }
+
+    #[test]
+    fn redacted_for_api_strips_xtool_credentials_and_masks_camera_url_secrets() {
+        let mut p = MachineProfile::default();
+        p.xtool_v2_credentials = Some(XToolV2StoredCredentials {
+            client_id: "client-123".to_string(),
+            token: "super-secret-bearer-token".to_string(),
+            device_sn: Some("SN-99999".to_string()),
+            device_model: Some("p3".to_string()),
+        });
+        p.network_camera_url = Some(
+            "http://camuser:topsecret@192.168.1.50:8001/stream.mjpg?token=querysecret&cam=1#frag"
+                .to_string(),
+        );
+
+        let redacted = p.redacted_for_api();
+        assert!(redacted.xtool_v2_credentials.is_none());
+        assert_eq!(
+            redacted.network_camera_url.as_deref(),
+            Some("http://***@192.168.1.50:8001/stream.mjpg?<redacted>")
+        );
+
+        let serialized = serde_json::to_string(&redacted).unwrap();
+        for secret in [
+            "super-secret-bearer-token",
+            "client-123",
+            "SN-99999",
+            "camuser",
+            "topsecret",
+            "querysecret",
+            "frag",
+        ] {
+            assert!(
+                !serialized.contains(secret),
+                "redacted profile leaked `{secret}`: {serialized}"
+            );
+        }
+
+        // Plain camera URL without credentials or query stays intact.
+        let mut plain = MachineProfile::default();
+        plain.network_camera_url = Some("http://192.168.1.50:8001/snapshot.jpg".to_string());
+        assert_eq!(
+            plain.redacted_for_api().network_camera_url.as_deref(),
+            Some("http://192.168.1.50:8001/snapshot.jpg")
+        );
     }
 
     #[test]

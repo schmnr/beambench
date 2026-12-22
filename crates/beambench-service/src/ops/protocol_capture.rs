@@ -18,8 +18,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use beambench_common::capture_redact::{
-    redact_json_value_counting, redact_payload_for_bundle_counting, redact_text,
-    redact_text_counting,
+    WsLeadingFrame, inspect_leading_ws_frame, redact_json_value_counting,
+    redact_payload_for_bundle_counting, redact_text, redact_text_counting,
 };
 use beambench_serial::{RealSerialTransport, SerialTransport};
 use chrono::Utc;
@@ -38,6 +38,57 @@ const PREVIEW_LINE_LIMIT: usize = 25;
 const SOCKET_POLL_TIMEOUT: Duration = Duration::from_millis(50);
 const SERIAL_POLL_SLEEP: Duration = Duration::from_millis(10);
 const UPSTREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_WS_REASSEMBLY_BYTES: usize = 256 * 1024;
+
+/// Reassembles RFC 6455 WebSocket frames that span multiple TCP `read()` chunks
+/// on the recorder side only (never delaying proxy forwarding) so masked frames
+/// are always unmasked and redacted cleanly before recording.
+#[derive(Default)]
+struct TcpWsFrameReassembler {
+    buf: Vec<u8>,
+}
+
+impl TcpWsFrameReassembler {
+    fn push(&mut self, chunk: &[u8], recorder: &RecorderState, conn_id: u64, dir: &str) {
+        if chunk.is_empty() {
+            return;
+        }
+        if self.buf.is_empty() && inspect_leading_ws_frame(chunk) == WsLeadingFrame::NotWebSocket {
+            recorder.record_frame(conn_id, dir, chunk);
+            return;
+        }
+        self.buf.extend_from_slice(chunk);
+        while !self.buf.is_empty() {
+            match inspect_leading_ws_frame(&self.buf) {
+                WsLeadingFrame::Complete(total_len) => {
+                    recorder.record_frame(conn_id, dir, &self.buf[..total_len]);
+                    self.buf.drain(..total_len);
+                }
+                WsLeadingFrame::Incomplete(expected_len) => {
+                    if self.buf.len() >= MAX_WS_REASSEMBLY_BYTES
+                        || expected_len.is_some_and(|n| n > MAX_WS_REASSEMBLY_BYTES)
+                    {
+                        recorder.record_frame(conn_id, dir, &self.buf);
+                        self.buf.clear();
+                    }
+                    break;
+                }
+                WsLeadingFrame::NotWebSocket => {
+                    recorder.record_frame(conn_id, dir, &self.buf);
+                    self.buf.clear();
+                    break;
+                }
+            }
+        }
+    }
+
+    fn flush(&mut self, recorder: &RecorderState, conn_id: u64, dir: &str) {
+        if !self.buf.is_empty() {
+            recorder.record_frame(conn_id, dir, &self.buf);
+            self.buf.clear();
+        }
+    }
+}
 
 static ACTIVE_CAPTURE: Mutex<Option<CaptureSession>> = Mutex::new(None);
 
@@ -834,6 +885,7 @@ fn handle_tcp_connection(
 
     let c2m = thread::spawn(move || {
         let mut buf = [0u8; 8192];
+        let mut ws_reassembler = TcpWsFrameReassembler::default();
         while !c2m_stop.load(Ordering::Acquire) && !c2m_closed.load(Ordering::Acquire) {
             match client_read.read(&mut buf) {
                 Ok(0) => {
@@ -842,7 +894,7 @@ fn handle_tcp_connection(
                     break;
                 }
                 Ok(n) => {
-                    c2m_recorder.record_frame(conn_id, "c2m", &buf[..n]);
+                    ws_reassembler.push(&buf[..n], &c2m_recorder, conn_id, "c2m");
                     if upstream_write.write_all(&buf[..n]).is_err() {
                         c2m_closed.store(true, Ordering::Release);
                         break;
@@ -855,10 +907,12 @@ fn handle_tcp_connection(
                 }
             }
         }
+        ws_reassembler.flush(&c2m_recorder, conn_id, "c2m");
     });
 
     let m2c_closed = Arc::clone(&conn_closed);
     let mut buf = [0u8; 8192];
+    let mut m2c_ws_reassembler = TcpWsFrameReassembler::default();
     while !stop_flag.load(Ordering::Acquire) && !m2c_closed.load(Ordering::Acquire) {
         match upstream_read.read(&mut buf) {
             Ok(0) => {
@@ -867,7 +921,7 @@ fn handle_tcp_connection(
                 break;
             }
             Ok(n) => {
-                recorder.record_frame(conn_id, "m2c", &buf[..n]);
+                m2c_ws_reassembler.push(&buf[..n], &recorder, conn_id, "m2c");
                 if client_write.write_all(&buf[..n]).is_err() {
                     m2c_closed.store(true, Ordering::Release);
                     break;
@@ -880,6 +934,7 @@ fn handle_tcp_connection(
             }
         }
     }
+    m2c_ws_reassembler.flush(&recorder, conn_id, "m2c");
 
     let _ = client_stream.shutdown(std::net::Shutdown::Both);
     let _ = upstream_stream.shutdown(std::net::Shutdown::Both);
@@ -1294,5 +1349,117 @@ mod tests {
         let result = session.stop().unwrap();
         assert!(result.truncated);
         assert!(result.bytes_captured <= 64);
+    }
+
+    fn build_masked_ws_text_frame(payload: &[u8], mask_key: [u8; 4]) -> Vec<u8> {
+        let mut frame = Vec::new();
+        frame.push(0x81);
+        let len = payload.len();
+        if len <= 125 {
+            frame.push(0x80 | (len as u8));
+        } else {
+            frame.push(0x80 | 126);
+            frame.extend_from_slice(&(len as u16).to_be_bytes());
+        }
+        frame.extend_from_slice(&mask_key);
+        for (i, &b) in payload.iter().enumerate() {
+            frame.push(b ^ mask_key[i & 3]);
+        }
+        frame
+    }
+
+    fn encode_hex(bytes: &[u8]) -> String {
+        use std::fmt::Write;
+        let mut s = String::with_capacity(bytes.len() * 2);
+        for &b in bytes {
+            let _ = write!(&mut s, "{b:02x}");
+        }
+        s
+    }
+
+    #[test]
+    fn tcp_loopback_proxy_unmasks_websocket_and_scrubs_wifi_passwords_from_zip() {
+        let secret_ws_payload = br#"{"ssid":"HomeWifi","password":"SecretWifiPassword123"}"#;
+        let mask_key = [0x5a, 0xa5, 0x3c, 0xc3];
+        let masked_ws_frame = build_masked_ws_text_frame(secret_ws_payload, mask_key);
+        let masked_ciphertext_hex = encode_hex(&masked_ws_frame[6..]);
+
+        let gcode_wifi_payload = concat!(
+            "M587 S\"HomeWifi\" P\"SecretWifiPassword123\"\n",
+            "$73=HomeWifi\n",
+            "$74=SecretWifiPassword123\n",
+            "[ESP101]SecretWifiPassword123\n",
+            "G1 X10 Y20 S500 F1200\n",
+        );
+
+        let expected_ws_len = masked_ws_frame.len();
+        let expected_gcode_len = gcode_wifi_payload.len();
+        let echo_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let echo_port = echo_listener.local_addr().unwrap().port();
+        let echo_handle = thread::spawn(move || {
+            let (mut sock, _) = echo_listener.accept().unwrap();
+            let mut ws_buf = vec![0u8; expected_ws_len];
+            sock.read_exact(&mut ws_buf).unwrap();
+            sock.write_all(b"ok\n").unwrap();
+            let mut gc_buf = vec![0u8; expected_gcode_len];
+            sock.read_exact(&mut gc_buf).unwrap();
+            sock.write_all(b"<Idle|MPos:0,0,0>\n").unwrap();
+        });
+
+        let temp = tempfile::tempdir().unwrap();
+        let output_path = temp.path().join("ws-wifi-capture.zip");
+        let session = CaptureSession::start(ProtocolCaptureConfig {
+            mode: CaptureMode::TcpProxy {
+                target_host: "127.0.0.1".to_owned(),
+                target_port: echo_port,
+                listen_port: None,
+            },
+            output_path: Some(output_path.clone()),
+            max_bytes: None,
+            label: Some("ws-wifi-test".to_owned()),
+        })
+        .unwrap();
+
+        let listen_addr = session.status().listen_addr.unwrap();
+        let mut client = TcpStream::connect(&listen_addr).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+
+        // Send the masked WebSocket frame split across two TCP writes to also test reassembly.
+        let split_at = 14;
+        client.write_all(&masked_ws_frame[..split_at]).unwrap();
+        client.flush().unwrap();
+        thread::sleep(Duration::from_millis(20));
+        client.write_all(&masked_ws_frame[split_at..]).unwrap();
+        client.flush().unwrap();
+
+        let mut ack = [0u8; 3];
+        client.read_exact(&mut ack).unwrap();
+        assert_eq!(&ack, b"ok\n");
+
+        client.write_all(gcode_wifi_payload.as_bytes()).unwrap();
+        client.flush().unwrap();
+        let mut reply = [0u8; 18];
+        client.read_exact(&mut reply).unwrap();
+        assert_eq!(&reply, b"<Idle|MPos:0,0,0>\n");
+
+        drop(client);
+        echo_handle.join().unwrap();
+
+        let result = session.stop().unwrap();
+        assert!(result.redacted_items_count >= 5);
+
+        let (_manifest, jsonl, transcript) = assert_zip_contains_no_secrets(
+            &output_path,
+            &["HomeWifi", "SecretWifiPassword123", &masked_ciphertext_hex],
+        );
+        assert!(
+            !jsonl.contains(&masked_ciphertext_hex),
+            "masked ciphertext leaked in capture.jsonl:\n{jsonl}"
+        );
+        assert!(transcript.contains("[ws text]"));
+        assert!(transcript.contains("G1 X10 Y20 S500 F1200"));
+        assert!(transcript.contains("<Idle|MPos:0,0,0>"));
     }
 }

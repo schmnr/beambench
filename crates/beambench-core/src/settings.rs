@@ -525,6 +525,18 @@ impl AppSettings {
     pub fn clear_recent_files(&mut self) {
         self.recent_files.clear();
     }
+
+    /// Returns a clone safe for HTTP API responses, with saved credentials and
+    /// URL secrets redacted on every embedded machine profile.
+    pub fn redacted_for_api(&self) -> Self {
+        let mut clone = self.clone();
+        clone.machine_profiles = clone
+            .machine_profiles
+            .iter()
+            .map(MachineProfile::redacted_for_api)
+            .collect();
+        clone
+    }
 }
 
 #[cfg(test)]
@@ -766,6 +778,38 @@ mod tests {
         let restored: AppSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.machine_profiles.len(), 1);
         assert!(restored.active_profile_id.is_some());
+    }
+
+    #[test]
+    fn settings_redacted_for_api_scrubs_all_profile_secrets() {
+        use crate::machine_profile::{MachineProfile, XToolV2StoredCredentials};
+        let mut s = AppSettings::default();
+        let mut profile = MachineProfile::default();
+        profile.xtool_v2_credentials = Some(XToolV2StoredCredentials {
+            client_id: "cid".to_string(),
+            token: "secret_xtool_tok".to_string(),
+            device_sn: Some("SN12345".to_string()),
+            device_model: Some("f2_ultra".to_string()),
+        });
+        profile.network_camera_url =
+            Some("http://admin:pw123@10.0.0.5:8080/cam?api_key=k999".to_string());
+        s.machine_profiles.push(profile);
+
+        let redacted = s.redacted_for_api();
+        assert!(redacted.machine_profiles[0].xtool_v2_credentials.is_none());
+        assert_eq!(
+            redacted.machine_profiles[0].network_camera_url.as_deref(),
+            Some("http://***@10.0.0.5:8080/cam?<redacted>")
+        );
+        // Original on-disk settings remain untouched.
+        assert!(s.machine_profiles[0].xtool_v2_credentials.is_some());
+        assert!(
+            s.machine_profiles[0]
+                .network_camera_url
+                .as_deref()
+                .unwrap()
+                .contains("pw123")
+        );
     }
 
     #[test]

@@ -260,8 +260,13 @@ fn snapshot(
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .map(|p| p.metadata.project_name.clone());
+    let redacted_profiles: Vec<_> = profiles::list_profiles(ctx)
+        .map_err(map_service_error)?
+        .into_iter()
+        .map(|profile| profile.redacted_for_api())
+        .collect();
     Ok(Json(
-        json!({"protocol_version":1,"boot_id":remote.boot_id,"owned":owned,"transfer_id":transfer_id,"consumed":consumed,"busy":remote.busy.load(std::sync::atomic::Ordering::Acquire),"project_name":project_name,"machine":machine,"progress":progress,"profiles":profiles::list_profiles(ctx).map_err(map_service_error)?,"active_profile_id":profiles::get_active_profile_id(ctx).map_err(map_service_error)?}),
+        json!({"protocol_version":1,"boot_id":remote.boot_id,"owned":owned,"transfer_id":transfer_id,"consumed":consumed,"busy":remote.busy.load(std::sync::atomic::Ordering::Acquire),"project_name":project_name,"machine":machine,"progress":progress,"profiles":redacted_profiles,"active_profile_id":profiles::get_active_profile_id(ctx).map_err(map_service_error)?}),
     ))
 }
 async fn capture_origin(
@@ -598,5 +603,54 @@ mod lease_tests {
             .store(false, std::sync::atomic::Ordering::Release);
         assert_eq!(app.oneshot(call()).await.unwrap().status(), StatusCode::OK);
         assert_eq!(remote.state.lock().unwrap().owner.unwrap().0, other);
+    }
+
+    #[tokio::test]
+    async fn remote_status_strips_profile_credentials_and_camera_url_secrets() {
+        use http_body_util::BodyExt;
+
+        let mut settings = AppSettings::default();
+        let mut profile = beambench_core::MachineProfile::default();
+        profile.xtool_v2_credentials = Some(beambench_core::XToolV2StoredCredentials {
+            client_id: "remote-client-id".to_string(),
+            token: "remote-secret-token-777".to_string(),
+            device_sn: Some("REMOTESN999".to_string()),
+            device_model: Some("p3".to_string()),
+        });
+        profile.network_camera_url = Some(
+            "http://remoteuser:remotepass@192.168.1.77:8001/video.mjpg?token=remotetok".to_string(),
+        );
+        settings.active_profile_id = Some(profile.id);
+        settings.machine_profiles.push(profile);
+
+        let ctx = Arc::new(ServiceContext::with_settings(settings));
+        let app = crate::routes::build_router(ctx);
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/remote/status")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        for secret in [
+            "remote-secret-token-777",
+            "remote-client-id",
+            "REMOTESN999",
+            "remoteuser",
+            "remotepass",
+            "remotetok",
+        ] {
+            assert!(
+                !text.contains(secret),
+                "GET /api/v1/remote/status leaked `{secret}`: {text}"
+            );
+        }
+        assert!(text.contains("http://***@192.168.1.77:8001/video.mjpg?<redacted>"));
     }
 }

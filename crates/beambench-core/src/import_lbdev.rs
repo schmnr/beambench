@@ -655,7 +655,7 @@ fn convert_device_object(
     }
 
     // Check macros (modern array + legacy Settings.Macro0..9) and ALWAYS redact Wi-Fi secrets.
-    let (redacted_macro_count, safe_macro_count) = inspect_macros(device, settings);
+    let (mut redacted_macro_count, safe_macro_count) = inspect_macros(device, settings);
     if redacted_macro_count > 0 {
         warnings.push(format!(
             "Redacted {redacted_macro_count} macro(s) containing Wi-Fi or password credentials."
@@ -972,6 +972,7 @@ fn convert_device_object(
                 &mut found,
                 &mut warnings,
                 &mut notes_extra,
+                &mut redacted_macro_count,
             );
         }
     } else if is_galvo {
@@ -1024,45 +1025,90 @@ fn map_gcode_blocks(
     found: &mut Vec<String>,
     warnings: &mut Vec<String>,
     notes_extra: &mut Vec<String>,
+    redacted_macro_count: &mut usize,
 ) {
-    let header_parts: Vec<String> = ["header", "start_user"]
-        .into_iter()
-        .filter_map(|key| non_empty_string(blocks, key))
-        .collect();
-    let footer_parts: Vec<String> = ["end_user", "end_cmd"]
-        .into_iter()
-        .filter_map(|key| non_empty_string(blocks, key))
-        .collect();
-    let air_on = non_empty_string(blocks, "air_on");
-    let air_off = non_empty_string(blocks, "air_off");
-
     let mut any_custom = false;
+
+    let mut header_parts = Vec::new();
+    for key in ["header", "start_user"] {
+        if let Some(val) = non_empty_string(blocks, key) {
+            any_custom = true;
+            if contains_sensitive_macro_text(&val) {
+                *redacted_macro_count += 1;
+                warnings.push(format!(
+                    "Redacted custom G-code block '{key}' matching Wi-Fi/credential patterns."
+                ));
+            } else {
+                header_parts.push(val);
+            }
+        }
+    }
+
+    let mut footer_parts = Vec::new();
+    for key in ["end_user", "end_cmd"] {
+        if let Some(val) = non_empty_string(blocks, key) {
+            any_custom = true;
+            if contains_sensitive_macro_text(&val) {
+                *redacted_macro_count += 1;
+                warnings.push(format!(
+                    "Redacted custom G-code block '{key}' matching Wi-Fi/credential patterns."
+                ));
+            } else {
+                footer_parts.push(val);
+            }
+        }
+    }
+
+    let mut air_on = None;
+    if let Some(val) = non_empty_string(blocks, "air_on") {
+        any_custom = true;
+        if contains_sensitive_macro_text(&val) {
+            *redacted_macro_count += 1;
+            warnings.push(
+                "Redacted custom G-code block 'air_on' matching Wi-Fi/credential patterns."
+                    .to_string(),
+            );
+        } else {
+            air_on = Some(val);
+        }
+    }
+
+    let mut air_off = None;
+    if let Some(val) = non_empty_string(blocks, "air_off") {
+        any_custom = true;
+        if contains_sensitive_macro_text(&val) {
+            *redacted_macro_count += 1;
+            warnings.push(
+                "Redacted custom G-code block 'air_off' matching Wi-Fi/credential patterns."
+                    .to_string(),
+            );
+        } else {
+            air_off = Some(val);
+        }
+    }
 
     if !header_parts.is_empty() {
         profile.job_header_gcode = header_parts.join("\n");
         found.push("Start G-code imported".to_string());
-        any_custom = true;
     }
     if !footer_parts.is_empty() {
         profile.job_footer_gcode = footer_parts.join("\n");
         found.push("End G-code imported".to_string());
-        any_custom = true;
     }
     if let Some(cmd) = air_on {
         profile.air_assist_on_gcode = cmd.clone();
         found.push(format!("Air assist on G-code: {cmd}"));
-        any_custom = true;
     }
     if let Some(cmd) = air_off {
         profile.air_assist_off_gcode = cmd.clone();
         found.push(format!("Air assist off G-code: {cmd}"));
-        any_custom = true;
     }
 
     let mut unmapped_keys = Vec::new();
     for key in ["fire_on", "move_rapid", "print_progress"] {
         if let Some(val) = non_empty_string(blocks, key) {
             if contains_sensitive_macro_text(&val) {
+                *redacted_macro_count += 1;
                 warnings.push(format!(
                     "Redacted custom G-code block '{key}' matching Wi-Fi/credential patterns."
                 ));
@@ -1143,26 +1189,84 @@ fn inspect_macros(
     (redacted, safe)
 }
 
-/// Returns true if `text` matches Wi-Fi or credential macro patterns:
-/// `password`, `ssid`, or word-boundary `sta/` (case-insensitive).
-pub fn contains_sensitive_macro_text(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    if lower.contains("password") || lower.contains("ssid") {
-        return true;
-    }
+fn has_word_boundary_token(lower: &str, needle: &str, require_trailing_boundary: bool) -> bool {
     let bytes = lower.as_bytes();
-    let needle = b"sta/";
     let mut start = 0;
-    while let Some(pos) = lower[start..].find("sta/") {
+    while let Some(pos) = lower[start..].find(needle) {
         let abs = start + pos;
-        let boundary_ok =
+        let leading_ok =
             abs == 0 || !(bytes[abs - 1].is_ascii_alphanumeric() || bytes[abs - 1] == b'_');
-        if boundary_ok {
+        let end = abs + needle.len();
+        let trailing_ok = !require_trailing_boundary
+            || end == bytes.len()
+            || !(bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_');
+        if leading_ok && trailing_ok {
             return true;
         }
         start = abs + needle.len();
     }
     false
+}
+
+fn has_grbl_wifi_setting(lower: &str) -> bool {
+    let bytes = lower.as_bytes();
+    for code in ["$73", "$74", "$75"] {
+        let mut start = 0;
+        while let Some(pos) = lower[start..].find(code) {
+            let abs = start + pos;
+            let mut cursor = abs + code.len();
+            while cursor < bytes.len() && matches!(bytes[cursor], b' ' | b'\t') {
+                cursor += 1;
+            }
+            if bytes.get(cursor) == Some(&b'=') {
+                return true;
+            }
+            start = abs + code.len();
+        }
+    }
+    false
+}
+
+/// Returns true if `text` matches Wi-Fi or credential macro patterns:
+/// `password`, `passwd`, `passphrase`, `ssid`, Wi-Fi aliases, word-boundary `sta/` / `ap/`,
+/// GRBL `$73=`/`$74=`/`$75=`, ESP3D `[ESP100]`/`[ESP101]`/`[ESP105]`/`[ESP106]`,
+/// RepRap/Marlin `M587`/`M588`/`M589`, or `AT+CWJAP`/`AT+CWSAP` (case-insensitive).
+pub fn contains_sensitive_macro_text(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    if [
+        "password",
+        "passwd",
+        "passphrase",
+        "ssid",
+        "wifipass",
+        "wifikey",
+        "wifi_pass",
+        "wifi_pwd",
+        "sta_pass",
+        "ap_pass",
+        "[esp100]",
+        "[esp101]",
+        "[esp105]",
+        "[esp106]",
+        "at+cwjap",
+        "at+cwsap",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+    {
+        return true;
+    }
+    if has_grbl_wifi_setting(&lower) {
+        return true;
+    }
+    if has_word_boundary_token(&lower, "sta/", false)
+        || has_word_boundary_token(&lower, "ap/", false)
+    {
+        return true;
+    }
+    ["m587", "m588", "m589"]
+        .iter()
+        .any(|cmd| has_word_boundary_token(&lower, cmd, true))
 }
 
 fn classify_controller(
@@ -1321,20 +1425,28 @@ fn classify_controller_token(raw: &str) -> Option<ControllerMapping> {
             adapter_label: "GRBL",
         });
     }
-    if lower.contains("custom gcode")
-        || lower.contains("custom g-code")
-        || lower.contains("linuxcnc")
-    {
+    // Explicitly unsupported G-code dialects MUST NOT fall back to GRBL.
+    if lower.contains("custom gcode") || lower.contains("custom g-code") {
         return Some(ControllerMapping {
-            family: ImportedControllerFamily::Grbl,
-            firmware_type: "grbl",
-            support: ImportedControllerSupport::Supported,
+            family: ImportedControllerFamily::Unsupported,
+            firmware_type: "custom_gcode",
+            support: ImportedControllerSupport::Unsupported,
             constant_power_m3: false,
-            custom_gcode_dialect: true,
-            adapter_label: "GRBL",
+            custom_gcode_dialect: false,
+            adapter_label: "Unsupported",
         });
     }
-    if lower.contains("grbl") || lower.contains("gcode") || lower.contains("g-code") {
+    if lower.contains("linuxcnc") {
+        return Some(ControllerMapping {
+            family: ImportedControllerFamily::Unsupported,
+            firmware_type: "linuxcnc",
+            support: ImportedControllerSupport::Unsupported,
+            constant_power_m3: false,
+            custom_gcode_dialect: false,
+            adapter_label: "Unsupported",
+        });
+    }
+    if lower.contains("grbl") {
         return Some(ControllerMapping {
             family: ImportedControllerFamily::Grbl,
             firmware_type: "grbl",
@@ -1777,9 +1889,122 @@ mod tests {
     fn sensitive_macro_matcher_respects_sta_word_boundary() {
         assert!(contains_sensitive_macro_text("$STA/SSID=Net"));
         assert!(contains_sensitive_macro_text("sta/pass=123"));
+        assert!(contains_sensitive_macro_text("$AP/Pass=123"));
         assert!(contains_sensitive_macro_text("my password is x"));
         assert!(contains_sensitive_macro_text("SSID=Workshop"));
+        assert!(contains_sensitive_macro_text(
+            "M587 S\"Home\" P\"Secret123\""
+        ));
+        assert!(contains_sensitive_macro_text("$73=HomeWifi"));
+        assert!(contains_sensitive_macro_text("$74=Secret123"));
+        assert!(contains_sensitive_macro_text("$75 = ApSecret"));
+        assert!(contains_sensitive_macro_text("[ESP100]HomeWifi"));
+        assert!(contains_sensitive_macro_text("[ESP101]Secret123"));
+        assert!(contains_sensitive_macro_text("[ESP105]ApName"));
+        assert!(contains_sensitive_macro_text("[ESP106]ApPass"));
+        assert!(contains_sensitive_macro_text(
+            "AT+CWJAP=\"Home\",\"Secret\""
+        ));
         assert!(!contains_sensitive_macro_text("restart/ok"));
+        assert!(!contains_sensitive_macro_text("snap/ok"));
         assert!(!contains_sensitive_macro_text("G0 X10 Y10"));
+        assert!(!contains_sensitive_macro_text("G1 X10 Y20 S500 F1200"));
+    }
+
+    #[test]
+    fn unknown_and_custom_gcode_controllers_are_rejected_not_imported_as_grbl() {
+        let json = r#"{
+            "DeviceList": [
+                { "DisplayName": "Custom Dialect", "Name": "Custom GCode", "Width": 400, "Height": 400 },
+                { "DisplayName": "LinuxCNC Mill", "Name": "LinuxCNC", "Width": 500, "Height": 500 },
+                { "DisplayName": "Weird Controller", "Name": "Unknown GCode Controller", "Width": 300, "Height": 300 },
+                { "DisplayName": "Mystery Box", "Name": "MysteryLaser", "Width": 300, "Height": 300 },
+                { "DisplayName": "Generic G-Code", "Name": "G-Code", "Width": 300, "Height": 300 }
+            ]
+        }"#;
+
+        let report = parse_lbdev_json(json).unwrap();
+        assert_eq!(report.devices.len(), 5);
+        for dev in &report.devices {
+            assert!(
+                !dev.importable,
+                "{} must NOT be importable as GRBL",
+                dev.display_name
+            );
+            assert_eq!(
+                dev.controller_family,
+                ImportedControllerFamily::Unsupported,
+                "{}",
+                dev.display_name
+            );
+            assert_eq!(
+                dev.support_status,
+                ImportedControllerSupport::Unsupported,
+                "{}",
+                dev.display_name
+            );
+            assert!(dev.profile.is_none(), "{}", dev.display_name);
+            assert_ne!(dev.firmware_type, "grbl", "{}", dev.display_name);
+        }
+    }
+
+    #[test]
+    fn start_end_and_air_gcode_blocks_with_credentials_are_redacted_and_never_copied() {
+        let json = r#"{
+            "DeviceList": [
+                {
+                    "DisplayName": "Leaky GRBL",
+                    "Name": "GRBL",
+                    "Width": 400,
+                    "Height": 400,
+                    "Settings": {
+                        "GCodeBlocks": {
+                            "header": "G90\nM587 S\"Home\" P\"Secret123\"",
+                            "start_user": "M8",
+                            "end_user": "$74=Secret123",
+                            "end_cmd": "G0 X0 Y0",
+                            "air_on": "[ESP101]SecretAirPass",
+                            "air_off": "AT+CWJAP=\"Home\",\"SecretOffPass\""
+                        }
+                    }
+                }
+            ]
+        }"#;
+
+        let report = parse_lbdev_json(json).unwrap();
+        let dev = &report.devices[0];
+        assert!(dev.importable);
+        assert_eq!(dev.redacted_macro_count, 4);
+
+        let profile = dev.profile.as_ref().unwrap();
+        assert_eq!(profile.job_header_gcode, "M8");
+        assert_eq!(profile.job_footer_gcode, "G0 X0 Y0");
+        assert_eq!(profile.air_assist_on_gcode, "M7");
+        assert_eq!(profile.air_assist_off_gcode, "M9");
+
+        let serialized = serde_json::to_string(&report).unwrap();
+        for secret in [
+            "Secret123",
+            "SecretAirPass",
+            "SecretOffPass",
+            "M587",
+            "$74=",
+            "[ESP101]",
+            "AT+CWJAP",
+        ] {
+            assert!(
+                !serialized.contains(secret),
+                "imported review leaked `{secret}`: {serialized}"
+            );
+        }
+        for block in ["header", "end_user", "air_on", "air_off"] {
+            assert!(
+                dev.warnings
+                    .iter()
+                    .any(|w| w.contains(block) && w.contains("Redacted")),
+                "expected warning for redacted block `{block}` in {:?}",
+                dev.warnings
+            );
+        }
     }
 }
