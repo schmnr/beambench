@@ -2,6 +2,8 @@ import { numericMopaWidth } from '../../utils/galvoSource';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { projectUsesGalvoSettings, sourceDisplayName, sourceLabels } from '../../canvas/previewSources';
 import { GalvoEntryControls } from './GalvoEntryControls';
+import { GcodeSourceControl } from './GcodeSourceControl';
+import { formatGcodeSourceLabel, isMultiSourceGcodeProfile, resolveEntryGcodeSource } from '../../utils/gcodeSource';
 import { useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { PerforationFields } from './PerforationFields';
@@ -338,6 +340,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const showGalvoSource = useProjectStore((s) =>
     Boolean(activeProfile?.galvo) || projectUsesGalvoSettings(s.project?.layers ?? []),
   );
+  const showGcodeSource = isMultiSourceGcodeProfile(activeProfile);
   const addCutEntry = useProjectStore((s) => s.addCutEntry);
   const removeCutEntry = useProjectStore((s) => s.removeCutEntry);
   const reorderCutEntry = useProjectStore((s) => s.reorderCutEntry);
@@ -425,6 +428,11 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
   const sourceName = (entry: typeof entries[number]) => {
     const source = features.source(entry.galvo);
     return source ? sourceDisplayName(source, t) || t(sourceLabels[source.kind]) : entry.galvo?.source_id || t('common.unknown');
+  };
+  const gcodeSourceTabName = (entry: typeof entries[number]) => {
+    const resolved = resolveEntryGcodeSource(activeProfile, entry.gcode_source_id);
+    if (resolved.source) return formatGcodeSourceLabel(resolved.source);
+    return entry.gcode_source_id || t('common.unknown');
   };
   const tabId = (index: number) => `${tabIdBase}-tab-${index}`;
   const panelId = `${tabIdBase}-panel`;
@@ -546,6 +554,7 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
             >
               {index + 1}. {modeLabel(entry.operation, t)}
               {features.galvo && ` · ${sourceName(entry)}`}
+              {!features.galvo && showGcodeSource && ` · ${gcodeSourceTabName(entry)}`}
             </button>
           );
         })}
@@ -695,6 +704,13 @@ export function SubLayerStack({ layerId, activeEntryId, onActiveEntryChange, sho
                     displayUnit={displayUnit}
                     speedTimeUnit={speedTimeUnit}
                     onChange={galvo => void updateCutEntry(layer.id, entry.id, { galvo })}
+                  />
+                )}
+                {showGcodeSource && (
+                  <GcodeSourceControl
+                    profile={activeProfile}
+                    sourceId={entry.gcode_source_id}
+                    onChange={(gcode_source_id) => void updateCutEntry(layer.id, entry.id, { gcode_source_id })}
                   />
                 )}
                 <div data-cut-control="speed">

@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Herdar (padrão da máquina)",
       "power_mode_dynamic_m4": "Dinâmica (M4)",
       "power_mode_constant_m3": "Constante (M3)",
-      "set_power_on_machine_panel": "Ajuste a potência no painel da máquina"
+      "set_power_on_machine_panel": "Ajuste a potência no painel da máquina",
+      "gcode_source": "Fonte do laser",
+      "gcode_source_unknown": "Desconhecida ({id})",
+      "gcode_source_unknown_warning": "A fonte \"{id}\" não está configurada neste perfil de máquina. Escolha uma fonte compatível antes de executar.",
+      "gcode_source_ir_hint": "O feixe infravermelho é invisível. Use óculos de proteção classificados para todos os comprimentos de onda desta máquina."
     },
     "cut_settings": {
       "title": "Configurações de corte",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Modo rotativo ativo",
         "rotary_active_summary": "{type} · Eixo {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Rotativo",
-        "pause_between_layers": "Pausar entre camadas"
+        "pause_between_layers": "Pausar entre camadas",
+        "gcode_source_unknown_notice": "Fonte de laser desconhecida neste perfil: {sources}. Atualize as camadas afetadas antes de iniciar.",
+        "visible_source_framing_toggle": "Enquadrar com {source}",
+        "visible_source_framing_notice": "O enquadramento usa {source} (guia visível). Iniciar o trabalho restaura a fonte configurada de cada camada.",
+        "visible_source_framing_ir_notice": "As camadas de gravação usam uma fonte infravermelha invisível. O enquadramento usa {source} (guia visível) e iniciar o trabalho restaura a fonte real de cada camada."
       },
       "panel": {
         "positioning": "Posicionamento",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "Predefinição USB para GRBL 1.1 baseada na documentação. Testes na máquina pendentes.",
             "advisory": "USB: 115200 bauds. X 400 x Y 400 mm, origem frontal esquerda, S1000. Verifique $30 e $32=1. Faça o retorno à origem somente após verificar os sensores e $22=1. Assistência de ar automática desativada. Wi-Fi e acessórios exigem configuração separada."
+          },
+          "creality_falcon_t1c": {
+            "description": "Predefinição USB de fonte dupla com base nas configurações publicadas pelo fabricante. Testes físicos pendentes.",
+            "advisory": "120 x 120 mm, origem frontal esquerda, S1000, 115200 baud. Perfil unificado de fonte dupla: cada camada seleciona azul 450 nm (M500 D12) ou infravermelho 1030 nm (M500 D11) após M5. O enquadramento usa a fonte azul visível de 450 nm por padrão. Use óculos de proteção para 450 nm e 1030 nm."
+          },
+          "laserpecker_lp4": {
+            "description": "Padrões GRBL oficiais para o LP4 no modo normal com diodo de 450 nm e infravermelho de 1064 nm selecionáveis.",
+            "advisory": "160 x 120 mm, origem traseira esquerda, S255, 460800 baud. Perfil unificado de fonte dupla: cada trabalho seleciona o modo normal (M3030) e cada camada seleciona azul 450 nm (M3010) ou infravermelho 1064 nm (M3011) após M5. O enquadramento usa a fonte visível de 450 nm. Use óculos para 450 nm e 1064 nm."
+          },
+          "laserpecker_lp5": {
+            "description": "Padrões GRBL oficiais para o LP5 no modo normal com diodo de 450 nm e infravermelho de 1064 nm selecionáveis.",
+            "advisory": "120 x 160 mm, origem traseira esquerda, S255, 460800 baud. Perfil unificado de fonte dupla: cada trabalho seleciona o modo normal (M3030) e cada camada seleciona azul 450 nm (M3010) ou infravermelho 1064 nm (M3011) após M5. O enquadramento usa a fonte visível de 450 nm. Use óculos para 450 nm e 1064 nm."
           }
         },
         "report_active_profile": "Salve e ative este perfil para compartilhar as configurações com os resultados.",

@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Peri (koneen oletus)",
       "power_mode_dynamic_m4": "Dynaaminen (M4)",
       "power_mode_constant_m3": "Vakioteho (M3)",
-      "set_power_on_machine_panel": "Säädä teho koneen paneelista"
+      "set_power_on_machine_panel": "Säädä teho koneen paneelista",
+      "gcode_source": "Laserlähde",
+      "gcode_source_unknown": "Tuntematon ({id})",
+      "gcode_source_unknown_warning": "Lähdettä \"{id}\" ei ole määritetty tähän koneprofiiliin. Valitse tuettu lähde ennen ajoa.",
+      "gcode_source_ir_hint": "Infrapunasäde on näkymätön. Käytä suojalaseja, jotka suojaavat kaikilta tämän koneen aallonpituuksilta."
     },
     "cut_settings": {
       "title": "Leikkausasetukset",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Pyöritystila käytössä",
         "rotary_active_summary": "{type} · Akseli {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Pyöritys",
-        "pause_between_layers": "Tauko tasojen välillä"
+        "pause_between_layers": "Tauko tasojen välillä",
+        "gcode_source_unknown_notice": "Tuntematon laserlähde tässä profiilissa: {sources}. Päivitä kyseiset tasot ennen aloitusta.",
+        "visible_source_framing_toggle": "Kehystä lähteellä {source}",
+        "visible_source_framing_notice": "Kehystys käyttää lähdettä {source} (näkyvä ohjain). Työn käynnistys palauttaa kunkin tason oman lähteen.",
+        "visible_source_framing_ir_notice": "Polttotasot käyttävät näkymätöntä infrapunalähdettä. Kehystys käyttää lähdettä {source} (näkyvä ohjain), ja työn käynnistys palauttaa kunkin tason todellisen lähteen."
       },
       "panel": {
         "positioning": "Paikannus",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "Dokumentaatioon perustuva GRBL 1.1:n USB-esiasetus. Testaus fyysisellä koneella on tekemättä.",
             "advisory": "USB: 115200 baudia. X 400 x Y 400 mm, origo edessä vasemmalla, S1000. Tarkista $30 ja $32=1. Tee kotihaku vasta, kun kytkimet ja $22=1 on tarkistettu. Automaattinen ilma-avustus on pois käytöstä. Wi-Fi ja lisävarusteet määritetään erikseen."
+          },
+          "creality_falcon_t1c": {
+            "description": "Valmistajan julkaisemiin asetuksiin perustuva kaksoislähteen USB-esiasetus. Fyysinen testaus kesken.",
+            "advisory": "120 x 120 mm, etuvasen origo, S1000, 115200 baud. Yhdistetty kaksoislähdeprofiili: jokainen taso valitsee 450 nm sinisen (M500 D12) tai 1030 nm infrapunan (M500 D11) M5:n jälkeen. Kehystys käyttää oletuksena näkyvää 450 nm lähdettä. Käytä suojalaseja sekä 450 nm että 1030 nm aallonpituuksille."
+          },
+          "laserpecker_lp4": {
+            "description": "Viralliset GRBL-oletusasetukset LP4:n normaalitilaan valittavalla 450 nm diodi- ja 1064 nm infrapunalähteellä.",
+            "advisory": "160 x 120 mm, takavasen origo, S255, 460800 baud. Yhdistetty kaksoislähdeprofiili: jokainen työ valitsee normaalitilan (M3030), minkä jälkeen kukin taso valitsee 450 nm sinisen (M3010) tai 1064 nm infrapunan (M3011) M5:n jälkeen. Kehystys käyttää näkyvää 450 nm lähdettä. Käytä suojalaseja 450 nm ja 1064 nm aallonpituuksille."
+          },
+          "laserpecker_lp5": {
+            "description": "Viralliset GRBL-oletusasetukset LP5:n normaalitilaan valittavalla 450 nm diodi- ja 1064 nm infrapunalähteellä.",
+            "advisory": "120 x 160 mm, takavasen origo, S255, 460800 baud. Yhdistetty kaksoislähdeprofiili: jokainen työ valitsee normaalitilan (M3030), minkä jälkeen kukin taso valitsee 450 nm sinisen (M3010) tai 1064 nm infrapunan (M3011) M5:n jälkeen. Kehystys käyttää näkyvää 450 nm lähdettä. Käytä suojalaseja 450 nm ja 1064 nm aallonpituuksille."
           }
         },
         "report_active_profile": "Tallenna ja aktivoi tämä profiili, jotta voit jakaa sen asetukset tulosten mukana.",

@@ -80,10 +80,10 @@ pub use layer::{
     validate_focus_travel, validate_global_passes, validate_round_angle_step,
 };
 pub use machine_profile::{
-    GrblJogMode, MachineConnectionPreference, MachineProfile, MachineProfileId,
-    MachineProfileSnapshot, MarlinLaserCommandMode, RotaryAxis, RotaryType, RuidaTableAxis,
-    SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode, XToolV2StoredCredentials,
-    ZAxisMode,
+    GcodeLaserSource, GcodeSourceKind, GrblJogMode, MachineConnectionPreference, MachineProfile,
+    MachineProfileId, MachineProfileSnapshot, MarlinLaserCommandMode, RotaryAxis, RotaryType,
+    RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode,
+    XToolV2StoredCredentials, ZAxisMode,
 };
 pub use macros::MacroDefinition;
 pub use material::{CutSettings, MaterialPreset};

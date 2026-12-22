@@ -46,6 +46,7 @@ pub fn build_gcode_config(_opt: &ProjectOptimization, profile: &MachineProfile) 
             .map(|e| (e.speed_mm_min, e.offset_mm))
             .collect(),
         enable_scanning_offset: profile.enable_scanning_offset,
+        gcode_sources: profile.gcode_sources.clone(),
         ..GcodeConfig::default()
     }
 }
@@ -90,6 +91,51 @@ pub fn apply_project_gcode_metadata(config: &mut GcodeConfig, project: &Project)
             })
             .collect()
     };
+    config.gcode_source_cut_entry_ids = project
+        .layers
+        .iter()
+        .flat_map(|layer| layer.entries.iter())
+        .filter_map(|entry| {
+            entry
+                .gcode_source_id
+                .as_ref()
+                .map(|source_id| (entry.id.to_string(), source_id.clone()))
+        })
+        .collect();
+}
+
+/// Select the G-code laser source to emit for a framing job on multi-source
+/// profiles. When `use_visible_source` is true (the default) and the profile
+/// has a `visible_for_framing: true` source, framing uses that visible source
+/// even when burn layers use an invisible infrared beam. Burn jobs always
+/// select each layer's real source independently.
+pub fn apply_frame_gcode_source(
+    config: &mut GcodeConfig,
+    profile: &MachineProfile,
+    project: &Project,
+    use_visible_source: bool,
+) {
+    if profile.gcode_sources.is_empty() {
+        config.frame_gcode_source_id = None;
+        return;
+    }
+    if use_visible_source && let Some(visible) = profile.visible_framing_gcode_source() {
+        config.frame_gcode_source_id = Some(visible.id.clone());
+        return;
+    }
+    let first_layer_source = project
+        .layers
+        .iter()
+        .filter(|layer| layer.enabled && !layer.is_tool_layer)
+        .flat_map(|layer| layer.entries.iter())
+        .filter(|entry| entry.output_enabled)
+        .find_map(|entry| entry.gcode_source_id.as_deref())
+        .filter(|source_id| profile.find_gcode_source(source_id).is_some());
+    config.frame_gcode_source_id = first_layer_source.map(str::to_string).or_else(|| {
+        profile
+            .default_gcode_source()
+            .map(|source| source.id.clone())
+    });
 }
 
 /// The Start From mode a job, frame, preview or export uses with this machine.
@@ -1097,5 +1143,52 @@ mod tests {
         apply_rotary_runtime(&mut cfg_a, &project, &z_rotary, &status).unwrap();
         assert_eq!(cfg_a.rotary.unwrap().axis, RotaryAxis::A);
         assert!(cfg_a.z_moves_enabled);
+    }
+
+    #[test]
+    fn apply_frame_gcode_source_uses_visible_diode_by_default_on_ir_only_project() {
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::{GcodeLaserSource, GcodeSourceKind};
+
+        let mut profile = MachineProfile::default();
+        profile.gcode_sources = vec![
+            GcodeLaserSource {
+                id: "diode_450nm".to_string(),
+                name: "450 nm Blue Diode".to_string(),
+                wavelength_nm: 450,
+                kind: GcodeSourceKind::Diode,
+                select_gcode: "M500 D12".to_string(),
+                visible_for_framing: true,
+                power_scale_max: None,
+            },
+            GcodeLaserSource {
+                id: "ir_1030nm".to_string(),
+                name: "1030 nm Infrared".to_string(),
+                wavelength_nm: 1030,
+                kind: GcodeSourceKind::Infrared,
+                select_gcode: "M500 D11".to_string(),
+                visible_for_framing: false,
+                power_scale_max: None,
+            },
+        ];
+
+        let mut project = Project::new("IR Only");
+        let mut ir_layer = Layer::new("IR", OperationType::Line);
+        ir_layer.primary_entry_mut().gcode_source_id = Some("ir_1030nm".to_string());
+        project.layers.push(ir_layer);
+
+        let mut visible_frame_cfg = build_gcode_config(&project.optimization, &profile);
+        apply_frame_gcode_source(&mut visible_frame_cfg, &profile, &project, true);
+        assert_eq!(
+            visible_frame_cfg.frame_gcode_source_id.as_deref(),
+            Some("diode_450nm")
+        );
+
+        let mut layer_frame_cfg = build_gcode_config(&project.optimization, &profile);
+        apply_frame_gcode_source(&mut layer_frame_cfg, &profile, &project, false);
+        assert_eq!(
+            layer_frame_cfg.frame_gcode_source_id.as_deref(),
+            Some("ir_1030nm")
+        );
     }
 }

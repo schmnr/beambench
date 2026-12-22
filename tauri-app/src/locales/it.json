@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Eredita (predefinito macchina)",
       "power_mode_dynamic_m4": "Dinamica (M4)",
       "power_mode_constant_m3": "Costante (M3)",
-      "set_power_on_machine_panel": "Imposta la potenza sul pannello della macchina"
+      "set_power_on_machine_panel": "Imposta la potenza sul pannello della macchina",
+      "gcode_source": "Sorgente laser",
+      "gcode_source_unknown": "Sconosciuta ({id})",
+      "gcode_source_unknown_warning": "La sorgente \"{id}\" non è configurata su questo profilo macchina. Scegli una sorgente supportata prima di eseguire.",
+      "gcode_source_ir_hint": "Il fascio infrarosso è invisibile. Indossa occhiali protettivi certificati per tutte le lunghezze d'onda di questa macchina."
     },
     "cut_settings": {
       "title": "Impostazioni di taglio",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Modalità rotativa attiva",
         "rotary_active_summary": "{type} · Asse {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Rotativo",
-        "pause_between_layers": "Pausa tra i livelli"
+        "pause_between_layers": "Pausa tra i livelli",
+        "gcode_source_unknown_notice": "Sorgente laser sconosciuta in questo profilo: {sources}. Aggiorna i livelli interessati prima di avviare.",
+        "visible_source_framing_toggle": "Inquadra con {source}",
+        "visible_source_framing_notice": "L'inquadratura usa {source} (guida visibile). L'avvio del lavoro ripristina la sorgente configurata di ciascun livello.",
+        "visible_source_framing_ir_notice": "I livelli di incisione usano una sorgente infrarossa invisibile. L'inquadratura usa {source} (guida visibile) e l'avvio del lavoro ripristina la sorgente reale di ciascun livello."
       },
       "panel": {
         "positioning": "Posizionamento",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "Preset USB GRBL 1.1 basato sulla documentazione. Test sulla macchina ancora da eseguire.",
             "advisory": "USB: 115200 baud. X 400 x Y 400 mm, origine anteriore sinistra, S1000. Verificare $30 e $32=1. Eseguire il riferimento solo dopo aver verificato i finecorsa e $22=1. Assistenza aria automatica disattivata. Wi-Fi e accessori richiedono una configurazione separata."
+          },
+          "creality_falcon_t1c": {
+            "description": "Preimpostazione USB a doppia sorgente basata sulle impostazioni pubblicate dal produttore. Test fisico in attesa.",
+            "advisory": "120 x 120 mm, origine anteriore sinistra, S1000, 115200 baud. Profilo unificato a doppia sorgente: ogni livello seleziona blu 450 nm (M500 D12) o infrarosso 1030 nm (M500 D11) dopo M5. L'inquadratura usa per impostazione predefinita la sorgente blu visibile 450 nm. Indossa occhiali protettivi per 450 nm e 1030 nm."
+          },
+          "laserpecker_lp4": {
+            "description": "Impostazioni GRBL ufficiali per LP4 in modalità normale con diodo 450 nm e infrarosso 1064 nm selezionabili.",
+            "advisory": "160 x 120 mm, origine posteriore sinistra, S255, 460800 baud. Profilo unificato a doppia sorgente: ogni lavoro seleziona la modalità normale (M3030), poi ogni livello seleziona blu 450 nm (M3010) o infrarosso 1064 nm (M3011) dopo M5. L'inquadratura usa la sorgente visibile 450 nm. Indossa occhiali per 450 nm e 1064 nm."
+          },
+          "laserpecker_lp5": {
+            "description": "Impostazioni GRBL ufficiali per LP5 in modalità normale con diodo 450 nm e infrarosso 1064 nm selezionabili.",
+            "advisory": "120 x 160 mm, origine posteriore sinistra, S255, 460800 baud. Profilo unificato a doppia sorgente: ogni lavoro seleziona la modalità normale (M3030), poi ogni livello seleziona blu 450 nm (M3010) o infrarosso 1064 nm (M3011) dopo M5. L'inquadratura usa la sorgente visibile 450 nm. Indossa occhiali per 450 nm e 1064 nm."
           }
         },
         "report_active_profile": "Salva e attiva questo profilo per condividere le impostazioni con i risultati.",

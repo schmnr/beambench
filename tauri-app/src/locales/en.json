@@ -3274,7 +3274,11 @@
       "power_mode_inherit": "Inherit (Machine Default)",
       "power_mode_dynamic_m4": "Dynamic (M4)",
       "power_mode_constant_m3": "Constant (M3)",
-      "set_power_on_machine_panel": "Set power on machine panel"
+      "set_power_on_machine_panel": "Set power on machine panel",
+      "gcode_source": "Laser source",
+      "gcode_source_unknown": "Unknown ({id})",
+      "gcode_source_unknown_warning": "Source \"{id}\" is not configured on this machine profile. Choose a supported source before running.",
+      "gcode_source_ir_hint": "Infrared beam is invisible. Wear eye protection rated for every wavelength on this machine."
     },
     "cut_settings": {
       "title": "Cut settings",
@@ -3679,7 +3683,11 @@
         "rotary_active_pill": "Rotary Mode Active",
         "rotary_active_summary": "{type} · Axis {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Rotary",
-        "pause_between_layers": "Pause between layers"
+        "pause_between_layers": "Pause between layers",
+        "gcode_source_unknown_notice": "Unknown laser source on this profile: {sources}. Update affected layers before starting.",
+        "visible_source_framing_toggle": "Frame with {source}",
+        "visible_source_framing_notice": "Framing uses {source} (visible guide). Starting a job restores each layer's configured source.",
+        "visible_source_framing_ir_notice": "Burn layers use an invisible infrared source. Framing uses {source} (visible guide), and starting the job restores each layer's real source."
       },
       "panel": {
         "positioning": "Positioning",
@@ -4443,6 +4451,18 @@
           "artilume_a4_22w": {
             "description": "Documentation-based GRBL 1.1 USB preset. Physical testing pending.",
             "advisory": "USB: 115200 baud. X 400 x Y 400 mm, front-left origin, S1000. Verify $30 and $32=1. Home only after checking the switches and $22=1. Automatic air assist is off. Wi-Fi and accessories need separate setup."
+          },
+          "creality_falcon_t1c": {
+            "description": "USB dual-source preset based on the manufacturer's published settings. Physical testing pending.",
+            "advisory": "120 x 120 mm, front-left origin, S1000, 115200 baud. Unified dual-source profile: each layer selects 450 nm blue (M500 D12) or 1030 nm infrared (M500 D11) after M5. Framing uses the visible 450 nm blue source by default. The infrared beam is invisible and laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1030 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off."
+          },
+          "laserpecker_lp4": {
+            "description": "Official-profile GRBL defaults for LP4 regular mode with selectable 450 nm diode and 1064 nm infrared sources.",
+            "advisory": "160 x 120 mm, rear-left origin, S255, 460800 baud. Unified dual-source profile: each job selects regular mode (M3030), then each layer selects 450 nm blue (M3010) or 1064 nm infrared (M3011) after M5. Framing uses the visible 450 nm blue source by default. The infrared beam is invisible: wear eye protection rated for both 450 nm and 1064 nm."
+          },
+          "laserpecker_lp5": {
+            "description": "Official-profile GRBL defaults for LP5 regular mode with selectable 450 nm diode and 1064 nm infrared sources.",
+            "advisory": "120 x 160 mm, rear-left origin, S255, 460800 baud. Unified dual-source profile: each job selects regular mode (M3030), then each layer selects 450 nm blue (M3010) or 1064 nm infrared (M3011) after M5. Framing uses the visible 450 nm blue source by default. The infrared beam is invisible: wear eye protection rated for both 450 nm and 1064 nm."
           }
         },
         "report_active_profile": "Save and activate this profile to share its settings with your results.",

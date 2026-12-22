@@ -28,6 +28,7 @@ struct FrameJobBody {
     selected_object_ids: Option<Vec<String>>,
     laser_on_override: Option<bool>,
     feed_rate: Option<f64>,
+    use_visible_source: Option<bool>,
     #[serde(default)]
     confirm_motion: bool,
     #[serde(default)]
@@ -138,13 +139,15 @@ async fn frame_job(
     let frame_ctx = ctx.clone();
     let laser_on_override = body.laser_on_override.unwrap_or(false);
     let feed_rate = body.feed_rate;
+    let use_visible_source = body.use_visible_source;
     let progress = tokio::task::spawn_blocking(move || {
-        machine::frame_job(
+        machine::frame_job_with_visible_source(
             &frame_ctx,
             &frame_mode,
             &selected_object_ids,
             laser_on_override,
             feed_rate,
+            use_visible_source,
         )
     })
     .await

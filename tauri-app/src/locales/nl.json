@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Overerven (machinestandaard)",
       "power_mode_dynamic_m4": "Dynamisch (M4)",
       "power_mode_constant_m3": "Constant vermogen (M3)",
-      "set_power_on_machine_panel": "Stel vermogen in op het machinepaneel"
+      "set_power_on_machine_panel": "Stel vermogen in op het machinepaneel",
+      "gcode_source": "Laserbron",
+      "gcode_source_unknown": "Onbekend ({id})",
+      "gcode_source_unknown_warning": "Bron \"{id}\" is niet geconfigureerd op dit machineprofiel. Kies een ondersteunde bron voordat u start.",
+      "gcode_source_ir_hint": "De infraroodstraal is onzichtbaar. Draag een veiligheidsbril die geschikt is voor elke golflengte op deze machine."
     },
     "cut_settings": {
       "title": "Snij-instellingen",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Draaimodus actief",
         "rotary_active_summary": "{type} · As {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Draaias",
-        "pause_between_layers": "Pauzeren tussen lagen"
+        "pause_between_layers": "Pauzeren tussen lagen",
+        "gcode_source_unknown_notice": "Onbekende laserbron in dit profiel: {sources}. Werk de betrokken lagen bij voordat u start.",
+        "visible_source_framing_toggle": "Kaderen met {source}",
+        "visible_source_framing_notice": "Kaderen gebruikt {source} (zichtbare geleider). Het starten van een taak herstelt de ingestelde bron van elke laag.",
+        "visible_source_framing_ir_notice": "Graveerlagen gebruiken een onzichtbare infraroodbron. Kaderen gebruikt {source} (zichtbare geleider) en starten herstelt de echte bron van elke laag."
       },
       "panel": {
         "positioning": "Positionering",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "USB-voorinstelling voor GRBL 1.1 op basis van documentatie. Tests op de machine zijn nog niet uitgevoerd.",
             "advisory": "USB: 115200 baud. X 400 x Y 400 mm, oorsprong linksvoor, S1000. Controleer $30 en $32=1. Voer pas een homing uit nadat de schakelaars en $22=1 zijn gecontroleerd. Automatische luchtondersteuning staat uit. Wifi en accessoires apart instellen."
+          },
+          "creality_falcon_t1c": {
+            "description": "USB-voorinstelling met dubbele bron op basis van gepubliceerde fabrieksinstellingen. Fysieke test in afwachting.",
+            "advisory": "120 x 120 mm, oorsprong linksvoor, S1000, 115200 baud. Gecombineerd profiel met dubbele bron: elke laag kiest 450 nm blauw (M500 D12) of 1030 nm infrarood (M500 D11) na M5. Kaderen gebruikt standaard de zichtbare 450 nm bron. Draag een bril voor 450 nm en 1030 nm."
+          },
+          "laserpecker_lp4": {
+            "description": "Officiële GRBL-standaardwaarden voor LP4 in normale modus met selecteerbare 450 nm diode- en 1064 nm infraroodbron.",
+            "advisory": "160 x 120 mm, oorsprong linksachter, S255, 460800 baud. Gecombineerd profiel met dubbele bron: elke taak kiest normale modus (M3030), daarna kiest elke laag 450 nm blauw (M3010) of 1064 nm infrarood (M3011) na M5. Kaderen gebruikt de zichtbare 450 nm bron. Draag een bril voor 450 nm en 1064 nm."
+          },
+          "laserpecker_lp5": {
+            "description": "Officiële GRBL-standaardwaarden voor LP5 in normale modus met selecteerbare 450 nm diode- en 1064 nm infraroodbron.",
+            "advisory": "120 x 160 mm, oorsprong linksachter, S255, 460800 baud. Gecombineerd profiel met dubbele bron: elke taak kiest normale modus (M3030), daarna kiest elke laag 450 nm blauw (M3010) of 1064 nm infrarood (M3011) na M5. Kaderen gebruikt de zichtbare 450 nm bron. Draag een bril voor 450 nm en 1064 nm."
           }
         },
         "report_active_profile": "Sla dit profiel op en activeer het om de instellingen met je resultaten te delen.",

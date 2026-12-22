@@ -6,6 +6,9 @@ export function cloneProfile(profile: MachineProfile): MachineProfile {
     ...(profile.scanning_offsets
       ? { scanning_offsets: profile.scanning_offsets.map((entry) => ({ ...entry })) }
       : {}),
+    ...(profile.gcode_sources
+      ? { gcode_sources: profile.gcode_sources.map((source) => ({ ...source })) }
+      : {}),
   };
 }
 

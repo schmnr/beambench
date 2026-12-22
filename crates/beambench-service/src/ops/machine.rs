@@ -7072,6 +7072,23 @@ fn run_preflight_for_snapshot(
         report.outcome = PreflightOutcome::Fail;
     }
 
+    if !profile.gcode_sources.is_empty()
+        && let Err(message) = beambench_planner::validate::validate_gcode_sources(
+            &plan,
+            &project_for_controller,
+            &profile,
+        )
+    {
+        report.checks.push(PreflightCheck {
+            category: "laser_source".to_string(),
+            description: "All layer laser sources match the active machine profile".to_string(),
+            passed: false,
+            message,
+            detail: None,
+        });
+        report.outcome = PreflightOutcome::Fail;
+    }
+
     if let Some(fingerprint) = relative_fingerprint {
         let framed = ctx
             .relative_frame_confirmation
@@ -9443,6 +9460,24 @@ pub fn frame_job(
     laser_on_override: bool,
     feed_rate: Option<f64>,
 ) -> ServiceResult<JobProgress> {
+    frame_job_with_visible_source(
+        ctx,
+        frame_mode,
+        selected_object_ids,
+        laser_on_override,
+        feed_rate,
+        None,
+    )
+}
+
+pub fn frame_job_with_visible_source(
+    ctx: &ServiceContext,
+    frame_mode: &str,
+    selected_object_ids: &[String],
+    laser_on_override: bool,
+    feed_rate: Option<f64>,
+    use_visible_source: Option<bool>,
+) -> ServiceResult<JobProgress> {
     frame_job_with_policy(
         ctx,
         frame_mode,
@@ -9451,6 +9486,7 @@ pub fn frame_job(
         feed_rate,
         false,
         None,
+        use_visible_source.unwrap_or(true),
     )
 }
 
@@ -9469,9 +9505,11 @@ pub fn frame_job_laser_off_once(
         None,
         true,
         Some(estop_generation),
+        true,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn frame_job_with_policy(
     ctx: &ServiceContext,
     frame_mode: &str,
@@ -9480,6 +9518,7 @@ fn frame_job_with_policy(
     feed_rate: Option<f64>,
     laser_off_once: bool,
     expected_generation: Option<u64>,
+    use_visible_source: bool,
 ) -> ServiceResult<JobProgress> {
     let requested_at = chrono::Utc::now();
     let mut context = json!({
@@ -9530,6 +9569,7 @@ fn frame_job_with_policy(
             feed_rate,
             laser_off_once,
             expected_generation,
+            use_visible_source,
         )
     })
 }
@@ -9859,6 +9899,7 @@ fn plan_frame_motion(
     Ok((frame_plan, bounds))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn start_frame_with_policy(
     ctx: &ServiceContext,
     frame_mode: &str,
@@ -9867,6 +9908,7 @@ fn start_frame_with_policy(
     feed_rate: Option<f64>,
     laser_off_once: bool,
     expected_generation: Option<u64>,
+    use_visible_source: bool,
 ) -> ServiceResult<JobProgress> {
     let estop_generation = expected_generation
         .unwrap_or_else(|| ctx.emergency_stop_generation.load(Ordering::Acquire));
@@ -9956,6 +9998,15 @@ fn start_frame_with_policy(
     if laser_off_once {
         frame_gcode_config.gcode_prefix.clear();
         frame_gcode_config.gcode_suffix.clear();
+        frame_gcode_config.gcode_sources.clear();
+        frame_gcode_config.frame_gcode_source_id = None;
+    } else {
+        super::output::apply_frame_gcode_source(
+            &mut frame_gcode_config,
+            &profile,
+            &project,
+            use_visible_source,
+        );
     }
 
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
@@ -11848,6 +11899,7 @@ pub fn save_profile(
             galvo_rotary_steps_per_rotation: profile.galvo_rotary_steps_per_rotation,
             galvo_rotary_strip_width_mm: profile.galvo_rotary_strip_width_mm,
             galvo_rotary_front_to_back: profile.galvo_rotary_front_to_back,
+            gcode_sources: profile.gcode_sources,
         },
     )
 }

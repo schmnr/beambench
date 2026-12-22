@@ -11,9 +11,9 @@ use beambench_core::import_lbdev::{
     DeviceFileImportReport, MAX_DEVICE_FILE_BYTES, MAX_DEVICES_PER_IMPORT, parse_device_file_bytes,
 };
 use beambench_core::{
-    GrblJogMode, MachineConnectionPreference, MachineProfile, MachineProfileId,
-    MarlinLaserCommandMode, QualityTestSettings, RotaryAxis, RotaryType, RuidaTableAxis,
-    SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode, ZAxisMode,
+    GcodeLaserSource, GcodeSourceKind, GrblJogMode, MachineConnectionPreference, MachineProfile,
+    MachineProfileId, MarlinLaserCommandMode, QualityTestSettings, RotaryAxis, RotaryType,
+    RuidaTableAxis, SavedCameraConfig, ScanningOffsetEntry, SerialDtrMode, TransferMode, ZAxisMode,
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -112,6 +112,7 @@ pub struct SaveProfileInput {
     pub galvo_rotary_steps_per_rotation: Option<f64>,
     pub galvo_rotary_strip_width_mm: Option<f64>,
     pub galvo_rotary_front_to_back: Option<bool>,
+    pub gcode_sources: Vec<GcodeLaserSource>,
 }
 
 #[derive(Debug, Clone)]
@@ -153,6 +154,9 @@ pub struct MachineProfilePreset {
     /// Optional laser-source metadata carried through from declarative catalog profiles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_capabilities: Option<beambench_common::laser_catalog::DeclarativeSourceCapabilities>,
+    /// Selectable laser sources for unified multi-source G-code presets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcode_sources: Vec<GcodeLaserSource>,
 }
 
 /// Zero-copy static builder for built-in presets compiled into the binary.
@@ -213,7 +217,54 @@ impl From<StaticProfilePreset> for MachineProfilePreset {
             transfer_mode: preset.transfer_mode,
             preferred_default_origin: preset.preferred_default_origin,
             source_capabilities: None,
+            gcode_sources: builtin_preset_gcode_sources(preset.id),
         }
+    }
+}
+
+fn builtin_preset_gcode_sources(preset_id: &str) -> Vec<GcodeLaserSource> {
+    match preset_id {
+        "creality_falcon_t1c" => vec![
+            GcodeLaserSource {
+                id: "diode_450nm".to_string(),
+                name: "450 nm Blue Diode".to_string(),
+                wavelength_nm: 450,
+                kind: GcodeSourceKind::Diode,
+                select_gcode: FALCON_T1C_BLUE_HEADER.to_string(),
+                visible_for_framing: true,
+                power_scale_max: None,
+            },
+            GcodeLaserSource {
+                id: "ir_1030nm".to_string(),
+                name: "1030 nm Infrared".to_string(),
+                wavelength_nm: 1030,
+                kind: GcodeSourceKind::Infrared,
+                select_gcode: FALCON_T1C_INFRARED_HEADER.to_string(),
+                visible_for_framing: false,
+                power_scale_max: None,
+            },
+        ],
+        "laserpecker_lp4" | "laserpecker_lp5" => vec![
+            GcodeLaserSource {
+                id: "diode_450nm".to_string(),
+                name: "450 nm Blue Diode".to_string(),
+                wavelength_nm: 450,
+                kind: GcodeSourceKind::Diode,
+                select_gcode: "M3010".to_string(),
+                visible_for_framing: true,
+                power_scale_max: None,
+            },
+            GcodeLaserSource {
+                id: "ir_1064nm".to_string(),
+                name: "1064 nm Infrared".to_string(),
+                wavelength_nm: 1064,
+                kind: GcodeSourceKind::Infrared,
+                select_gcode: "M3011".to_string(),
+                visible_for_framing: false,
+                power_scale_max: None,
+            },
+        ],
+        _ => Vec::new(),
     }
 }
 
@@ -385,6 +436,42 @@ fn validate_profile(profile: &MachineProfile) -> ServiceResult<()> {
             return Err(ServiceError::invalid_input(format!(
                 "Machine profile scanning offset {} has an invalid offset",
                 index + 1
+            )));
+        }
+    }
+
+    let mut seen_source_ids = HashSet::with_capacity(profile.gcode_sources.len());
+    for (index, source) in profile.gcode_sources.iter().enumerate() {
+        let id = source.id.trim();
+        if id.is_empty() {
+            return Err(ServiceError::invalid_input(format!(
+                "Machine profile G-code laser source {} must have a non-empty ID",
+                index + 1
+            )));
+        }
+        if !seen_source_ids.insert(id.to_string()) {
+            return Err(ServiceError::invalid_input(format!(
+                "Machine profile has duplicate G-code laser source ID '{id}'"
+            )));
+        }
+        if source.name.trim().is_empty() {
+            return Err(ServiceError::invalid_input(format!(
+                "Machine profile G-code laser source '{id}' must have a non-empty name"
+            )));
+        }
+        if source.wavelength_nm == 0 {
+            return Err(ServiceError::invalid_input(format!(
+                "Machine profile G-code laser source '{id}' must have a positive wavelength"
+            )));
+        }
+        if source.select_gcode.trim().is_empty() {
+            return Err(ServiceError::invalid_input(format!(
+                "Machine profile G-code laser source '{id}' must define a select_gcode command"
+            )));
+        }
+        if source.power_scale_max == Some(0) {
+            return Err(ServiceError::invalid_input(format!(
+                "Machine profile G-code laser source '{id}' power_scale_max must be greater than zero"
             )));
         }
     }
@@ -3125,6 +3212,13 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             "160 x 140 mm, front-left origin, S1000, 921600 baud, Constant Power (M3). Every job first sends $nano/work/mode=1 and $nano/laser/type=red to select engraving mode and the 1064 nm infrared laser. The infrared beam is invisible. The laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1064 nm. Homing and automatic air assist are off. Accessories need separate setup.",
             LONGER_NANO_DUO_INFRARED_HEADER,
         ),
+        // Unified dual-source preset (keeps legacy single-source presets untouched).
+        creality_falcon_t1c_preset(SelectableSource {
+            id: "creality_falcon_t1c",
+            name: "Creality Falcon T1C (Dual-Source)",
+            advisory: "120 x 120 mm, front-left origin, S1000, 115200 baud. Unified dual-source profile: each layer selects 450 nm blue (M500 D12) or 1030 nm infrared (M500 D11) after M5. Framing uses the visible 450 nm blue source by default. The infrared beam is invisible and laser selection has not been confirmed on a machine: wear eye protection rated for both 450 nm and 1030 nm. Focus with the machine's own controls before a job. Homing and automatic air assist are off.",
+            job_header_gcode: "",
+        }),
         // Experimental, one preset per laser source.
         creality_falcon_t1c_preset(SelectableSource {
             id: "creality_falcon_t1c_450nm",
@@ -4081,6 +4175,35 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
         StaticProfilePreset {
+            id: "laserpecker_lp4",
+            version: 1,
+            name: "LaserPecker LP4 / LP4 Safeguard (Dual-Source)",
+            description: "Official-profile GRBL defaults for LP4 regular mode with selectable 450 nm diode and 1064 nm infrared sources.",
+            guidance_key: None,
+            advisory_text: Some(
+                "160 x 120 mm, rear-left origin, S255, 460800 baud. Unified dual-source profile: each job selects regular mode (M3030), then each layer selects 450 nm blue (M3010) or 1064 nm infrared (M3011) after M5. Framing uses the visible 450 nm blue source by default. The infrared beam is invisible: wear eye protection rated for both 450 nm and 1064 nm.",
+            ),
+            firmware_type: "grbl",
+            default_baud_rate: 460800,
+            bed_width_mm: 160.0,
+            bed_height_mm: 120.0,
+            max_speed_mm_min: 50000.0,
+            max_power_percent: 100.0,
+            s_value_max: 255,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "M3030",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        StaticProfilePreset {
             id: "laserpecker_lp4_450nm",
             version: 1,
             name: "LaserPecker LP4 / LP4 Safeguard - 450 nm",
@@ -4130,6 +4253,35 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             air_assist_off_gcode: "",
             air_assist_on_delay_ms: 0,
             job_header_gcode: "M3030\nM3011",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Buffered,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        StaticProfilePreset {
+            id: "laserpecker_lp5",
+            version: 1,
+            name: "LaserPecker LP5 (Dual-Source)",
+            description: "Official-profile GRBL defaults for LP5 regular mode with selectable 450 nm diode and 1064 nm infrared sources.",
+            guidance_key: None,
+            advisory_text: Some(
+                "120 x 160 mm, rear-left origin, S255, 460800 baud. Unified dual-source profile: each job selects regular mode (M3030), then each layer selects 450 nm blue (M3010) or 1064 nm infrared (M3011) after M5. Framing uses the visible 450 nm blue source by default. The infrared beam is invisible: wear eye protection rated for both 450 nm and 1064 nm.",
+            ),
+            firmware_type: "grbl",
+            default_baud_rate: 460800,
+            bed_width_mm: 120.0,
+            bed_height_mm: 160.0,
+            max_speed_mm_min: 600000.0,
+            max_power_percent: 100.0,
+            s_value_max: 255,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "M3030",
             job_footer_gcode: "",
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
@@ -4523,6 +4675,7 @@ fn declarative_profile_to_preset(
         transfer_mode,
         preferred_default_origin,
         source_capabilities: profile.source_capabilities,
+        gcode_sources: Vec::new(),
     })
 }
 
@@ -4731,6 +4884,12 @@ fn diff_for_profile(
         &profile.preferred_default_origin,
         &preset.preferred_default_origin,
     );
+    push_diff(
+        &mut diff,
+        "gcode_sources",
+        &profile.gcode_sources,
+        &preset.gcode_sources,
+    );
     if resets_accessories(preset) {
         push_diff(
             &mut diff,
@@ -4798,6 +4957,7 @@ fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePres
     profile.job_footer_gcode = preset.job_footer_gcode.to_string();
     profile.transfer_mode = preset.transfer_mode;
     profile.preferred_default_origin = preset.preferred_default_origin;
+    profile.gcode_sources = preset.gcode_sources.clone();
     if preset.firmware_type == "xtool_v2" {
         let model_key = preset.id.strip_prefix("xtool_v2_").map(str::to_string);
         let model_changed = profile.xtool_v2_model != model_key;
@@ -5276,6 +5436,7 @@ pub fn save_profile(
         xtool_v2_model: None,
         xtool_v2_credentials: None,
         xtool_v2_focus_v_mm: None,
+        gcode_sources: input.gcode_sources,
     };
     validate_profile(&profile)?;
     let mut profile = profile;
@@ -6852,6 +7013,7 @@ mod tests {
             galvo_rotary_steps_per_rotation: None,
             galvo_rotary_strip_width_mm: None,
             galvo_rotary_front_to_back: None,
+            gcode_sources: Vec::new(),
         }
     }
 
@@ -10579,6 +10741,107 @@ mod tests {
             Some(WorkspaceOrigin::TopRight)
         );
         assert_eq!(parse_declarative_origin("bottom_right"), None);
+    }
+
+    #[test]
+    fn unified_dual_source_presets_switch_sources_and_keep_legacy_ids_intact() {
+        use beambench_common::geometry::{Bounds, Point2D};
+        use beambench_core::layer::{Layer, OperationType};
+        use beambench_core::object::{ObjectData, ProjectObject, ShapeKind};
+        use beambench_grbl::generate_gcode;
+        use beambench_planner::build_plan;
+
+        let catalog = profile_presets();
+        // Legacy single-source preset IDs remain untouched for 100% backward compatibility.
+        for legacy_id in [
+            "creality_falcon_t1c_450nm",
+            "creality_falcon_t1c_1030nm",
+            "laserpecker_lp4_450nm",
+            "laserpecker_lp4_1064nm",
+            "laserpecker_lp5_450nm",
+            "laserpecker_lp5_1064nm",
+        ] {
+            let legacy = catalog
+                .iter()
+                .find(|p| p.id == legacy_id)
+                .unwrap_or_else(|| panic!("legacy preset '{legacy_id}' missing"));
+            assert!(
+                legacy.gcode_sources.is_empty(),
+                "legacy preset '{legacy_id}' should keep single-source schema"
+            );
+        }
+
+        let ctx = ServiceContext::new();
+        for (preset_id, expected_prefix, blue_cmd, ir_id, ir_cmd) in [
+            (
+                "creality_falcon_t1c",
+                "",
+                "M500 D12",
+                "ir_1030nm",
+                "M500 D11",
+            ),
+            ("laserpecker_lp4", "M3030", "M3010", "ir_1064nm", "M3011"),
+            ("laserpecker_lp5", "M3030", "M3010", "ir_1064nm", "M3011"),
+        ] {
+            let created = save_profile(&ctx, sample_input()).unwrap();
+            let applied = apply_profile_preset(&ctx, created.id, preset_id).unwrap();
+            let profile = applied.profile;
+            assert_eq!(profile.gcode_sources.len(), 2, "{preset_id}");
+            assert_eq!(profile.job_header_gcode, expected_prefix, "{preset_id}");
+
+            let mut project = beambench_core::Project::new("Mixed Dual Source");
+            project.workspace.bed_width_mm = profile.bed_width_mm;
+            project.workspace.bed_height_mm = profile.bed_height_mm;
+            project.workspace.origin = profile.origin;
+
+            let mut blue_layer = Layer::new("Blue", OperationType::Line);
+            blue_layer.primary_entry_mut().gcode_source_id = Some("diode_450nm".to_string());
+            let blue_id = blue_layer.id;
+            project.layers.push(blue_layer);
+            project.add_object(ProjectObject::new(
+                "blue-rect",
+                blue_id,
+                Bounds::new(Point2D::new(10.0, 10.0), Point2D::new(20.0, 20.0)),
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: 10.0,
+                    height: 10.0,
+                    corner_radius: 0.0,
+                },
+            ));
+
+            let mut ir_layer = Layer::new("IR", OperationType::Line);
+            ir_layer.primary_entry_mut().gcode_source_id = Some(ir_id.to_string());
+            let ir_layer_id = ir_layer.id;
+            project.layers.push(ir_layer);
+            project.add_object(ProjectObject::new(
+                "ir-rect",
+                ir_layer_id,
+                Bounds::new(Point2D::new(30.0, 10.0), Point2D::new(40.0, 20.0)),
+                ObjectData::Shape {
+                    kind: ShapeKind::Rectangle,
+                    width: 10.0,
+                    height: 10.0,
+                    corner_radius: 0.0,
+                },
+            ));
+
+            let plan = build_plan(&project).unwrap();
+            let mut config =
+                super::super::output::build_gcode_config(&project.optimization, &profile);
+            super::super::output::apply_project_gcode_metadata(&mut config, &project);
+            let gcode = generate_gcode(&plan, &config).unwrap();
+
+            let blue_pos = gcode.iter().position(|l| l == blue_cmd).unwrap();
+            let ir_pos = gcode.iter().position(|l| l == ir_cmd).unwrap();
+            assert_eq!(gcode[blue_pos - 1], "M5", "{preset_id}: {gcode:?}");
+            assert_eq!(gcode[ir_pos - 1], "M5", "{preset_id}: {gcode:?}");
+            assert!(blue_pos < ir_pos, "{preset_id}: {gcode:?}");
+            if !expected_prefix.is_empty() {
+                let prefix_pos = gcode.iter().position(|l| l == expected_prefix).unwrap();
+                assert!(prefix_pos < blue_pos, "{preset_id}: {gcode:?}");
+            }
+        }
     }
 }
 

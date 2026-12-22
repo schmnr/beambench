@@ -1015,6 +1015,7 @@ pub fn save_machine_profile(
             galvo_rotary_steps_per_rotation: profile.galvo_rotary_steps_per_rotation,
             galvo_rotary_strip_width_mm: profile.galvo_rotary_strip_width_mm,
             galvo_rotary_front_to_back: profile.galvo_rotary_front_to_back,
+            gcode_sources: profile.gcode_sources,
         },
     )
     .map_err(Into::into)
@@ -1358,18 +1359,20 @@ pub async fn frame_job(
     selected_object_ids: Option<Vec<String>>,
     laser_on_override: Option<bool>,
     feed_rate: Option<f64>,
+    use_visible_source: Option<bool>,
 ) -> Result<JobProgress, ServiceError> {
     let svc = svc.inner().clone();
     let tick_svc = svc.clone();
     let mode = frame_mode.unwrap_or_else(|| "rectangular".to_string());
     let ids = machine::frame_selection(selected_object_ids)?;
     let progress = tauri::async_runtime::spawn_blocking(move || {
-        machine::frame_job(
+        machine::frame_job_with_visible_source(
             &svc,
             &mode,
             &ids,
             laser_on_override.unwrap_or(false),
             feed_rate,
+            use_visible_source,
         )
     })
     .await

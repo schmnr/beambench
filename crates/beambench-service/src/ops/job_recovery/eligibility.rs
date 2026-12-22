@@ -74,6 +74,9 @@ pub fn job_recovery_eligibility(
     if config.use_relative_coords {
         return Err(ContinueBlocker::RelativeCoordinates);
     }
+    if config.gcode_sources.len() > 1 {
+        return Err(ContinueBlocker::JobContent);
+    }
     let custom = [
         &config.gcode_prefix,
         &config.gcode_suffix,
@@ -307,6 +310,37 @@ mod tests {
         assert_eq!(
             check(&profile(), &config, &facts()),
             Err(ContinueBlocker::RelativeCoordinates)
+        );
+    }
+
+    #[test]
+    fn blocks_multi_source_gcode_jobs() {
+        let config = GcodeConfig {
+            gcode_sources: vec![
+                beambench_core::GcodeLaserSource {
+                    id: "diode_450nm".to_string(),
+                    name: "450 nm Blue Diode".to_string(),
+                    wavelength_nm: 450,
+                    kind: beambench_core::GcodeSourceKind::Diode,
+                    select_gcode: "M500 D12".to_string(),
+                    visible_for_framing: true,
+                    power_scale_max: None,
+                },
+                beambench_core::GcodeLaserSource {
+                    id: "ir_1030nm".to_string(),
+                    name: "1030 nm Infrared".to_string(),
+                    wavelength_nm: 1030,
+                    kind: beambench_core::GcodeSourceKind::Infrared,
+                    select_gcode: "M500 D11".to_string(),
+                    visible_for_framing: false,
+                    power_scale_max: None,
+                },
+            ],
+            ..GcodeConfig::default()
+        };
+        assert_eq!(
+            check(&profile(), &config, &facts()),
+            Err(ContinueBlocker::JobContent)
         );
     }
 

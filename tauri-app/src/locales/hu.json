@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Örökölt (gép alapértelmezett)",
       "power_mode_dynamic_m4": "Dinamikus (M4)",
       "power_mode_constant_m3": "Állandó (M3)",
-      "set_power_on_machine_panel": "Állítsa be a teljesítményt a gép paneljén"
+      "set_power_on_machine_panel": "Állítsa be a teljesítményt a gép paneljén",
+      "gcode_source": "Lézerforrás",
+      "gcode_source_unknown": "Ismeretlen ({id})",
+      "gcode_source_unknown_warning": "A(z) „{id}” forrás nincs beállítva ebben a gépprofilban. Futtatás előtt válasszon támogatott forrást.",
+      "gcode_source_ir_hint": "Az infravörös sugár láthatatlan. Viseljen a gép minden hullámhosszára minősített védőszemüveget."
     },
     "cut_settings": {
       "title": "Vágási beállítások",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Forgató mód aktív",
         "rotary_active_summary": "{type} · {axis} tengely · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Forgató",
-        "pause_between_layers": "Szünet a rétegek között"
+        "pause_between_layers": "Szünet a rétegek között",
+        "gcode_source_unknown_notice": "Ismeretlen lézerforrás ebben a profilban: {sources}. Indítás előtt frissítse az érintett rétegeket.",
+        "visible_source_framing_toggle": "Keretezés ezzel: {source}",
+        "visible_source_framing_notice": "A keretezés a(z) {source} forrást használja (látható vezetőfény). A feladat indítása visszaállítja az egyes rétegek beállított forrását.",
+        "visible_source_framing_ir_notice": "A gravírozási rétegek láthatatlan infravörös forrást használnak. A keretezés a(z) {source} forrást használja (látható vezetőfény), és a feladat indítása visszaállítja az egyes rétegek valódi forrását."
       },
       "panel": {
         "positioning": "Elhelyezés",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "Dokumentáció alapján készült GRBL 1.1 USB-előbeállítás. A fizikai gépen végzett tesztelés még hátravan.",
             "advisory": "USB: 115200 baud. X 400 x Y 400 mm, bal elülső origó, S1000. Ellenőrizze a $30 és $32=1 értékét. Csak a kapcsolók és a $22=1 ellenőrzése után végezzen alaphelyzetbe állítást. Az automatikus légsegéd ki van kapcsolva. A Wi-Fi és a tartozékok külön beállítást igényelnek."
+          },
+          "creality_falcon_t1c": {
+            "description": "A gyártó által közzétett beállításokon alapuló kettős forrású USB előbeállítás. Fizikai tesztelés függőben.",
+            "advisory": "120 x 120 mm, bal első origó, S1000, 115200 baud. Egységes kettős forrású profil: minden réteg M5 után a 450 nm kék (M500 D12) vagy az 1030 nm infravörös (M500 D11) forrást választja. A keretezés alapértelmezetten a látható 450 nm forrást használja. Viseljen 450 nm és 1030 nm ellen is védő szemüveget."
+          },
+          "laserpecker_lp4": {
+            "description": "Hivatalos GRBL alapértékek LP4 normál módhoz választható 450 nm dióda és 1064 nm infravörös forrással.",
+            "advisory": "160 x 120 mm, bal hátsó origó, S255, 460800 baud. Egységes kettős forrású profil: minden feladat a normál módot választja (M3030), majd minden réteg M5 után a 450 nm kék (M3010) vagy az 1064 nm infravörös (M3011) forrást. A keretezés a látható 450 nm forrást használja. Viseljen 450 nm és 1064 nm elleni szemüveget."
+          },
+          "laserpecker_lp5": {
+            "description": "Hivatalos GRBL alapértékek LP5 normál módhoz választható 450 nm dióda és 1064 nm infravörös forrással.",
+            "advisory": "120 x 160 mm, bal hátsó origó, S255, 460800 baud. Egységes kettős forrású profil: minden feladat a normál módot választja (M3030), majd minden réteg M5 után a 450 nm kék (M3010) vagy az 1064 nm infravörös (M3011) forrást. A keretezés a látható 450 nm forrást használja. Viseljen 450 nm és 1064 nm elleni szemüveget."
           }
         },
         "report_active_profile": "Mentse és aktiválja ezt a profilt, hogy beállításait az eredményekkel együtt megoszthassa.",

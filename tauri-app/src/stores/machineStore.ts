@@ -373,6 +373,7 @@ interface MachineStoreState {
     frameMode?: FrameMode,
     selectedObjectIds?: string[],
     laserOnOverride?: boolean,
+    useVisibleSource?: boolean,
   ) => Promise<JobProgress | null>;
   refreshJobProgress: () => Promise<void>;
   pauseJob: () => Promise<void>;
@@ -1242,7 +1243,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
     }
   },
 
-  frameJob: async (frameMode, selectedObjectIds, laserOnOverride = false) => {
+  frameJob: async (frameMode, selectedObjectIds, laserOnOverride = false, useVisibleSource) => {
     const frameProject = useProjectStore.getState().project;
     const generation = connectionGeneration;
     const stopGeneration = get().emergencyStopGeneration;
@@ -1264,12 +1265,20 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       },
     });
     try {
-      const progress = await machineService.frameJob(
-        frameMode,
-        selectedObjectIds,
-        laserOnOverride,
-        speed,
-      );
+      const progress = useVisibleSource !== undefined
+        ? await machineService.frameJob(
+            frameMode,
+            selectedObjectIds,
+            laserOnOverride,
+            speed,
+            useVisibleSource,
+          )
+        : await machineService.frameJob(
+            frameMode,
+            selectedObjectIds,
+            laserOnOverride,
+            speed,
+          );
       if (!isCurrentConnection(generation)) return null;
       if (
         get().emergencyStopGeneration !== stopGeneration
@@ -1334,7 +1343,7 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
                 onAction: () => {
                   void (async () => {
                     await useProjectStore.getState().setStartFrom('absolute_coords');
-                    await get().frameJob(frameMode, selectedObjectIds, laserOnOverride);
+                    await get().frameJob(frameMode, selectedObjectIds, laserOnOverride, useVisibleSource);
                   })();
                 },
                 autoDismissMs: 12_000,

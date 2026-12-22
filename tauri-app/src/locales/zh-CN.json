@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "继承（设备默认）",
       "power_mode_dynamic_m4": "动态功率（M4）",
       "power_mode_constant_m3": "恒定功率（M3）",
-      "set_power_on_machine_panel": "请在设备面板上设置功率"
+      "set_power_on_machine_panel": "请在设备面板上设置功率",
+      "gcode_source": "激光光源",
+      "gcode_source_unknown": "未知 ({id})",
+      "gcode_source_unknown_warning": "光源“{id}”未在此设备配置中定义。运行前请选择受支持的光源。",
+      "gcode_source_ir_hint": "红外激光不可见。请佩戴适用于此设备所有波长的激光防护眼镜。"
     },
     "cut_settings": {
       "title": "切割设置",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "旋转模式已启用",
         "rotary_active_summary": "{type} · {axis} 轴 · Ø {diameter} {unit}（{circumference} {unit}）",
         "rotary_quick_toggle": "旋转轴",
-        "pause_between_layers": "图层之间暂停"
+        "pause_between_layers": "图层之间暂停",
+        "gcode_source_unknown_notice": "此配置中存在未知激光光源：{sources}。开始前请更新受影响的图层。",
+        "visible_source_framing_toggle": "使用 {source} 预览边框",
+        "visible_source_framing_notice": "边框预览使用 {source}（可见引导光）。开始加工时会恢复每个图层配置的光源。",
+        "visible_source_framing_ir_notice": "加工图层使用不可见红外光源。边框预览使用 {source}（可见引导光），开始加工时会恢复每个图层的实际光源。"
       },
       "panel": {
         "positioning": "定位",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "基于文档的 GRBL 1.1 USB 预设。尚未进行实机测试。",
             "advisory": "USB：115200 波特率。X 400 x Y 400 mm，原点在左前方，S1000。请核对 $30 和 $32=1。仅在检查开关并确认 $22=1 后执行回零。自动气辅已关闭。Wi-Fi 和配件需单独设置。"
+          },
+          "creality_falcon_t1c": {
+            "description": "基于厂商公开参数的双光源 USB 预设。尚待实机验证。",
+            "advisory": "120 x 120 mm，左前原点，S1000，115200 波特率。统一双光源配置：每个图层在 M5 后选择 450 nm 蓝光 (M500 D12) 或 1030 nm 红外 (M500 D11)。边框预览默认使用可见 450 nm 蓝光光源。请佩戴同时防护 450 nm 和 1030 nm 的护目镜。"
+          },
+          "laserpecker_lp4": {
+            "description": "LP4 标准模式官方 GRBL 默认预设，支持在 450 nm 二极管与 1064 nm 红外光源间切换。",
+            "advisory": "160 x 120 mm，左后原点，S255，460800 波特率。统一双光源配置：每次任务先选择标准模式 (M3030)，随后每个图层在 M5 后选择 450 nm 蓝光 (M3010) 或 1064 nm 红外 (M3011)。边框预览默认使用可见 450 nm 光源。请佩戴同时防护 450 nm 和 1064 nm 的护目镜。"
+          },
+          "laserpecker_lp5": {
+            "description": "LP5 标准模式官方 GRBL 默认预设，支持在 450 nm 二极管与 1064 nm 红外光源间切换。",
+            "advisory": "120 x 160 mm，左后原点，S255，460800 波特率。统一双光源配置：每次任务先选择标准模式 (M3030)，随后每个图层在 M5 后选择 450 nm 蓝光 (M3010) 或 1064 nm 红外 (M3011)。边框预览默认使用可见 450 nm 光源。请佩戴同时防护 450 nm 和 1064 nm 的护目镜。"
           }
         },
         "report_active_profile": "请保存并启用此配置，以便随测试结果分享其设置。",

@@ -50,6 +50,15 @@
   a `"Set power on machine panel"` badge and adding an optional `"Pause between
   layers"` toggle on Lihuiyu jobs so operators can adjust the analog power dial
   between distinct layers before resuming.
+- Added unified multi-source G-code profile support (`gcode_sources` on machine
+  profiles and per-layer `gcode_source_id` on cut entries) with automatic `M5`
+  laser-off source switching between layers, fail-closed unknown-source
+  validation, visible-source framing (frame invisible infrared layers with the
+  visible diode source while burn jobs restore each layer's real source),
+  per-layer source selection in Sub-Layer settings, a planned-source summary
+  and visible-framing notice in the Laser panel, and unified dual-source Beta
+  presets for Creality Falcon T1C, LaserPecker LP4, and LaserPecker LP5
+  (keeping all legacy single-source preset IDs intact).
 
 - Fixed quick drags when selecting objects or nodes, pulling pen handles,
   panning, adjusting camera alignment, and cropping or panning images.

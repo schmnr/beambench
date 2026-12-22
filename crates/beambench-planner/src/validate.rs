@@ -2,9 +2,46 @@
 
 use crate::{
     error::{BoundsAxis, BoundsBoundary, BoundsViolation, PlannerError},
-    plan::{PlanSegment, ScanAxis},
+    plan::{ExecutionPlan, PlanSegment, ScanAxis},
 };
 use beambench_common::geometry::Point2D;
+use beambench_core::{MachineProfile, Project};
+use std::collections::HashMap;
+
+/// Fail-closed check that every burn segment in `plan` resolves to a valid
+/// `GcodeLaserSource` when `profile` declares multi-source G-code sources.
+pub fn validate_gcode_sources(
+    plan: &ExecutionPlan,
+    project: &Project,
+    profile: &MachineProfile,
+) -> Result<(), String> {
+    if profile.gcode_sources.is_empty() {
+        return Ok(());
+    }
+    let entry_sources: HashMap<String, Option<&str>> = project
+        .layers
+        .iter()
+        .flat_map(|layer| layer.entries.iter())
+        .map(|entry| (entry.id.to_string(), entry.gcode_source_id.as_deref()))
+        .collect();
+    for segment in &plan.segments {
+        let cut_entry_id = match segment {
+            PlanSegment::Vector { cut_entry_id, .. } | PlanSegment::Raster { cut_entry_id, .. } => {
+                cut_entry_id.as_str()
+            }
+            _ => continue,
+        };
+        if let Some(Some(source_id)) = entry_sources.get(cut_entry_id)
+            && profile.find_gcode_source(source_id).is_none()
+        {
+            return Err(format!(
+                "Unknown G-code laser source '{source_id}' on active machine profile '{}'",
+                profile.name
+            ));
+        }
+    }
+    Ok(())
+}
 
 /// Validate a completed job in machine coordinates. Raster overscan can
 /// extend the approach to a scan, but never the final parking destination.

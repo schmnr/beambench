@@ -510,6 +510,10 @@ pub struct CutEntryTemplate {
     /// saved without them are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub galvo: Option<GalvoEntrySettings>,
+    /// Selected laser source ID on multi-source G-code profiles. Absent on
+    /// single-source machines so saved files stay unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gcode_source_id: Option<String>,
 }
 
 impl CutEntryTemplate {
@@ -530,6 +534,7 @@ impl CutEntryTemplate {
             gcode_suffix: entry.gcode_suffix.clone(),
             output_enabled: entry.output_enabled,
             galvo: entry.galvo.clone(),
+            gcode_source_id: entry.gcode_source_id.clone(),
         }
     }
 
@@ -551,6 +556,7 @@ impl CutEntryTemplate {
             gcode_suffix: self.gcode_suffix,
             output_enabled: self.output_enabled,
             galvo: self.galvo,
+            gcode_source_id: self.gcode_source_id,
         }
     }
 }
@@ -585,6 +591,10 @@ pub struct CutEntry {
     /// saved without them are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub galvo: Option<GalvoEntrySettings>,
+    /// Selected laser source ID on multi-source G-code profiles. Absent on
+    /// single-source machines so saved files stay unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gcode_source_id: Option<String>,
 }
 
 impl CutEntry {
@@ -609,6 +619,7 @@ impl CutEntry {
             gcode_suffix: String::new(),
             output_enabled: false,
             galvo: None,
+            gcode_source_id: None,
         }
     }
 
@@ -645,6 +656,7 @@ impl CutEntry {
             gcode_suffix: String::new(),
             output_enabled: true,
             galvo: None,
+            gcode_source_id: None,
         }
     }
 
@@ -721,6 +733,9 @@ impl CutEntry {
         }
         if let Some(galvo) = &patch.galvo {
             next.galvo = galvo.clone();
+        }
+        if let Some(gcode_source_id) = &patch.gcode_source_id {
+            next.gcode_source_id = gcode_source_id.clone();
         }
 
         if operation_changed {
@@ -811,6 +826,13 @@ pub struct CutEntryPatch {
         deserialize_with = "crate::double_option::deserialize"
     )]
     pub galvo: Option<Option<GalvoEntrySettings>>,
+    /// `Some(None)` clears the selected G-code laser source; `None` leaves it alone.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::double_option::deserialize"
+    )]
+    pub gcode_source_id: Option<Option<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1536,5 +1558,32 @@ mod tests {
         let clear: CutEntryPatch = serde_json::from_str(r#"{"power_mode":null}"#).unwrap();
         assert!(entry.apply_patch(&clear));
         assert_eq!(entry.power_mode, None);
+    }
+
+    #[test]
+    fn template_and_patch_carry_gcode_source_id_with_backward_compat() {
+        let mut entry = CutEntry::defaults_for(OperationType::Line);
+        assert_eq!(entry.gcode_source_id, None);
+        // Omitted when unset so legacy single-source project JSON stays unchanged.
+        let plain_json = serde_json::to_string(&entry).unwrap();
+        assert!(!plain_json.contains("gcode_source_id"));
+
+        entry.gcode_source_id = Some("ir_1030nm".to_string());
+        let copied = CutEntryTemplate::from_entry(&entry).into_entry();
+        assert_eq!(copied.gcode_source_id.as_deref(), Some("ir_1030nm"));
+
+        let mut patched = entry.clone();
+        let untouched: CutEntryPatch = serde_json::from_str(r#"{"power_percent":40}"#).unwrap();
+        assert!(patched.apply_patch(&untouched));
+        assert_eq!(patched.gcode_source_id.as_deref(), Some("ir_1030nm"));
+
+        let switched: CutEntryPatch =
+            serde_json::from_str(r#"{"gcode_source_id":"diode_450nm"}"#).unwrap();
+        assert!(patched.apply_patch(&switched));
+        assert_eq!(patched.gcode_source_id.as_deref(), Some("diode_450nm"));
+
+        let cleared: CutEntryPatch = serde_json::from_str(r#"{"gcode_source_id":null}"#).unwrap();
+        assert!(patched.apply_patch(&cleared));
+        assert_eq!(patched.gcode_source_id, None);
     }
 }

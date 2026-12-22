@@ -601,12 +601,14 @@ export const machineService = {
     selectedObjectIds?: string[],
     laserOnOverride = false,
     feedRate?: number,
+    useVisibleSource?: boolean,
   ): Promise<JobProgress> {
     return invoke<JobProgress>('frame_job', {
       frameMode,
       selectedObjectIds,
       laserOnOverride,
       feedRate,
+      ...(useVisibleSource !== undefined ? { useVisibleSource } : {}),
     });
   },
 

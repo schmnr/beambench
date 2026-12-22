@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Ärv (maskinstandard)",
       "power_mode_dynamic_m4": "Dynamisk (M4)",
       "power_mode_constant_m3": "Konstant (M3)",
-      "set_power_on_machine_panel": "Ställ in effekt på maskinens panel"
+      "set_power_on_machine_panel": "Ställ in effekt på maskinens panel",
+      "gcode_source": "Laserkälla",
+      "gcode_source_unknown": "Okänd ({id})",
+      "gcode_source_unknown_warning": "Källan \"{id}\" är inte konfigurerad i denna maskinprofil. Välj en stödd källa före körning.",
+      "gcode_source_ir_hint": "Den infraröda strålen är osynlig. Använd skyddsglasögon klassade för alla våglängder på denna maskin."
     },
     "cut_settings": {
       "title": "Skärinställningar",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Rotationsläge aktivt",
         "rotary_active_summary": "{type} · Axel {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Rotation",
-        "pause_between_layers": "Pausa mellan lager"
+        "pause_between_layers": "Pausa mellan lager",
+        "gcode_source_unknown_notice": "Okänd laserkälla i denna profil: {sources}. Uppdatera berörda lager före start.",
+        "visible_source_framing_toggle": "Rama in med {source}",
+        "visible_source_framing_notice": "Inramning använder {source} (synlig guide). När jobbet startar återställs varje lagers konfigurerade källa.",
+        "visible_source_framing_ir_notice": "Graveringslager använder en osynlig infraröd källa. Inramning använder {source} (synlig guide) och jobbstart återställer varje lagers verkliga källa."
       },
       "panel": {
         "positioning": "Positionering",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "USB-förinställning för GRBL 1.1 baserad på dokumentation. Tester på maskinen återstår.",
             "advisory": "USB: 115200 baud. X 400 x Y 400 mm, origo framtill till vänster, S1000. Kontrollera $30 och $32=1. Kör hem först efter kontroll av brytarna och $22=1. Automatisk luftassistans är avstängd. Wi-Fi och tillbehör ställs in separat."
+          },
+          "creality_falcon_t1c": {
+            "description": "USB-förinställning med dubbla källor baserad på tillverkarens publicerade inställningar. Fysisk testning väntar.",
+            "advisory": "120 x 120 mm, främre vänstra origo, S1000, 115200 baud. Enhetlig profil med dubbla källor: varje lager väljer 450 nm blå (M500 D12) eller 1030 nm infraröd (M500 D11) efter M5. Inramning använder den synliga 450 nm källan som standard. Använd skyddsglasögon för både 450 nm och 1030 nm."
+          },
+          "laserpecker_lp4": {
+            "description": "Officiella GRBL-standardvärden för LP4 i normalt läge med valbar 450 nm diod- och 1064 nm infraröd källa.",
+            "advisory": "160 x 120 mm, bakre vänstra origo, S255, 460800 baud. Enhetlig profil med dubbla källor: varje jobb väljer normalt läge (M3030), sedan väljer varje lager 450 nm blå (M3010) eller 1064 nm infraröd (M3011) efter M5. Inramning använder den synliga 450 nm källan. Använd skyddsglasögon för 450 nm och 1064 nm."
+          },
+          "laserpecker_lp5": {
+            "description": "Officiella GRBL-standardvärden för LP5 i normalt läge med valbar 450 nm diod- och 1064 nm infraröd källa.",
+            "advisory": "120 x 160 mm, bakre vänstra origo, S255, 460800 baud. Enhetlig profil med dubbla källor: varje jobb väljer normalt läge (M3030), sedan väljer varje lager 450 nm blå (M3010) eller 1064 nm infraröd (M3011) efter M5. Inramning använder den synliga 450 nm källan. Använd skyddsglasögon för 450 nm och 1064 nm."
           }
         },
         "report_active_profile": "Spara och aktivera profilen för att dela dess inställningar med resultaten.",

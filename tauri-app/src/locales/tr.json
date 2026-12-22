@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Devral (Makine Varsayılanı)",
       "power_mode_dynamic_m4": "Dinamik (M4)",
       "power_mode_constant_m3": "Sabit (M3)",
-      "set_power_on_machine_panel": "Gücü makine panelinden ayarlayın"
+      "set_power_on_machine_panel": "Gücü makine panelinden ayarlayın",
+      "gcode_source": "Lazer kaynağı",
+      "gcode_source_unknown": "Bilinmeyen ({id})",
+      "gcode_source_unknown_warning": "\"{id}\" kaynağı bu makine profilinde yapılandırılmamış. Çalıştırmadan önce desteklenen bir kaynak seçin.",
+      "gcode_source_ir_hint": "Kızılötesi ışın görünmezdir. Bu makinedeki tüm dalga boyları için uygun koruyucu gözlük takın."
     },
     "cut_settings": {
       "title": "Kesim ayarları",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Döner Mod Etkin",
         "rotary_active_summary": "{type} · Eksen {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Döner",
-        "pause_between_layers": "Katmanlar arasında duraklat"
+        "pause_between_layers": "Katmanlar arasında duraklat",
+        "gcode_source_unknown_notice": "Bu profilde bilinmeyen lazer kaynağı: {sources}. Başlatmadan önce ilgili katmanları güncelleyin.",
+        "visible_source_framing_toggle": "{source} ile çerçevele",
+        "visible_source_framing_notice": "Çerçeveleme {source} (görünür kılavuz) kullanır. İşi başlatmak her katmanın ayarlı kaynağını geri yükler.",
+        "visible_source_framing_ir_notice": "İşleme katmanları görünmez kızılötesi kaynak kullanıyor. Çerçeveleme {source} (görünür kılavuz) kullanır ve işi başlatmak her katmanın gerçek kaynağını geri yükler."
       },
       "panel": {
         "positioning": "Konumlandırma",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "Belgelere dayalı GRBL 1.1 USB ön ayarı. Fiziksel makine testleri henüz yapılmadı.",
             "advisory": "USB: 115200 baud. X 400 x Y 400 mm, başlangıç ön sol, S1000. $30 ve $32=1 değerlerini doğrulayın. Yalnızca anahtarları ve $22=1 değerini kontrol ettikten sonra referanslama yapın. Otomatik hava desteği kapalıdır. Wi-Fi ve aksesuarlar ayrı kurulum gerektirir."
+          },
+          "creality_falcon_t1c": {
+            "description": "Üreticinin yayımladığı ayarlara dayalı çift kaynaklı USB ön ayarı. Fiziksel test bekleniyor.",
+            "advisory": "120 x 120 mm, sol ön başlangıç, S1000, 115200 baud. Birleşik çift kaynaklı profil: her katman M5 sonrasında 450 nm mavi (M500 D12) veya 1030 nm kızılötesi (M500 D11) seçer. Çerçeveleme varsayılan olarak görünür 450 nm kaynağı kullanır. 450 nm ve 1030 nm için koruyucu gözlük takın."
+          },
+          "laserpecker_lp4": {
+            "description": "Seçilebilir 450 nm diyot ve 1064 nm kızılötesi kaynaklı LP4 normal mod için resmi GRBL varsayılanları.",
+            "advisory": "160 x 120 mm, sol arka başlangıç, S255, 460800 baud. Birleşik çift kaynaklı profil: her iş normal modu (M3030) seçer, ardından her katman M5 sonrasında 450 nm mavi (M3010) veya 1064 nm kızılötesi (M3011) seçer. Çerçeveleme görünür 450 nm kaynağı kullanır. 450 nm ve 1064 nm için gözlük takın."
+          },
+          "laserpecker_lp5": {
+            "description": "Seçilebilir 450 nm diyot ve 1064 nm kızılötesi kaynaklı LP5 normal mod için resmi GRBL varsayılanları.",
+            "advisory": "120 x 160 mm, sol arka başlangıç, S255, 460800 baud. Birleşik çift kaynaklı profil: her iş normal modu (M3030) seçer, ardından her katman M5 sonrasında 450 nm mavi (M3010) veya 1064 nm kızılötesi (M3011) seçer. Çerçeveleme görünür 450 nm kaynağı kullanır. 450 nm ve 1064 nm için gözlük takın."
           }
         },
         "report_active_profile": "Ayarlarını sonuçlarınızla paylaşmak için bu profili kaydedip etkinleştirin.",

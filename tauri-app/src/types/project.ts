@@ -227,6 +227,7 @@ export type LayerPowerMode = 'inherit' | 'dynamic_m4' | 'constant_m3';
 
 export interface CutEntryTemplate {
   galvo?: GalvoEntrySettings | null;
+  gcode_source_id?: string | null;
   operation: OperationType;
   speed_mm_min: number;
   power_percent: number;
@@ -255,6 +256,7 @@ export type LayerBatchToggle =
 
 export interface CutEntry {
   galvo?: GalvoEntrySettings | null;
+  gcode_source_id?: string | null;
   id: string;
   operation: OperationType;
   speed_mm_min: number;
@@ -273,6 +275,7 @@ export interface CutEntry {
 
 export interface CutEntryPatch {
   galvo?: GalvoEntrySettings | null;
+  gcode_source_id?: string | null;
   id?: string;
   operation?: OperationType;
   speed_mm_min?: number;
@@ -511,6 +514,7 @@ export interface CutSettings {
   passes: number;
   air_assist?: boolean;
   z_offset_mm?: number;
+  gcode_source_id?: string | null;
 }
 
 export type FinishPosition = 'origin' | 'dont_move' | 'custom_xy';

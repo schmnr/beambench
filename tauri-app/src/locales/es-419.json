@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Heredar (predeterminado de máquina)",
       "power_mode_dynamic_m4": "Dinámica (M4)",
       "power_mode_constant_m3": "Constante (M3)",
-      "set_power_on_machine_panel": "Ajuste la potencia en el panel de la máquina"
+      "set_power_on_machine_panel": "Ajuste la potencia en el panel de la máquina",
+      "gcode_source": "Fuente láser",
+      "gcode_source_unknown": "Desconocida ({id})",
+      "gcode_source_unknown_warning": "La fuente \"{id}\" no está configurada en este perfil de máquina. Elija una fuente compatible antes de ejecutar.",
+      "gcode_source_ir_hint": "El haz infrarrojo es invisible. Use gafas protectoras clasificadas para todas las longitudes de onda de esta máquina."
     },
     "cut_settings": {
       "title": "Ajustes de corte",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Modo giratorio activo",
         "rotary_active_summary": "{type} · Eje {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Giratorio",
-        "pause_between_layers": "Pausar entre capas"
+        "pause_between_layers": "Pausar entre capas",
+        "gcode_source_unknown_notice": "Fuente láser desconocida en este perfil: {sources}. Actualice las capas afectadas antes de iniciar.",
+        "visible_source_framing_toggle": "Enmarcar con {source}",
+        "visible_source_framing_notice": "El enmarcado usa {source} (guía visible). Al iniciar el trabajo se restaura la fuente configurada de cada capa.",
+        "visible_source_framing_ir_notice": "Las capas de grabado usan una fuente infrarroja invisible. El enmarcado usa {source} (guía visible) y al iniciar el trabajo se restaura la fuente real de cada capa."
       },
       "panel": {
         "positioning": "Posicionamiento",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "Preajuste USB para GRBL 1.1 basado en documentación. Pendiente de pruebas con la máquina.",
             "advisory": "USB: 115200 baudios. X 400 x Y 400 mm, origen delantero izquierdo, S1000. Compruebe $30 y $32=1. Haga el recorrido de origen solo tras comprobar los interruptores y $22=1. Asistencia de aire automática desactivada. El Wi-Fi y los accesorios requieren configuración aparte."
+          },
+          "creality_falcon_t1c": {
+            "description": "Preajuste USB de doble fuente basado en la configuración publicada por el fabricante. Pruebas físicas pendientes.",
+            "advisory": "120 x 120 mm, origen frontal izquierdo, S1000, 115200 baudios. Perfil unificado de doble fuente: cada capa selecciona azul de 450 nm (M500 D12) o infrarrojo de 1030 nm (M500 D11) después de M5. El enmarcado usa la fuente azul visible de 450 nm de forma predeterminada. Use gafas protectoras para 450 nm y 1030 nm."
+          },
+          "laserpecker_lp4": {
+            "description": "Valores predeterminados GRBL oficiales para LP4 en modo regular con diodo de 450 nm e infrarrojo de 1064 nm seleccionables.",
+            "advisory": "160 x 120 mm, origen trasero izquierdo, S255, 460800 baudios. Perfil unificado de doble fuente: cada trabajo selecciona modo regular (M3030) y cada capa selecciona azul de 450 nm (M3010) o infrarrojo de 1064 nm (M3011) después de M5. El enmarcado usa la fuente visible de 450 nm. Use gafas protectoras para 450 nm y 1064 nm."
+          },
+          "laserpecker_lp5": {
+            "description": "Valores predeterminados GRBL oficiales para LP5 en modo regular con diodo de 450 nm e infrarrojo de 1064 nm seleccionables.",
+            "advisory": "120 x 160 mm, origen trasero izquierdo, S255, 460800 baudios. Perfil unificado de doble fuente: cada trabajo selecciona modo regular (M3030) y cada capa selecciona azul de 450 nm (M3010) o infrarrojo de 1064 nm (M3011) después de M5. El enmarcado usa la fuente visible de 450 nm. Use gafas protectoras para 450 nm y 1064 nm."
           }
         },
         "report_active_profile": "Guarda y activa este perfil para compartir sus ajustes con los resultados.",

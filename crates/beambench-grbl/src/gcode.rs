@@ -2,7 +2,9 @@
 
 use crate::error::GrblError;
 use beambench_common::geometry::Point2D;
-use beambench_core::{FinishPosition, FocusTestZMode, LayerPowerMode, RotaryAxis, TransferMode};
+use beambench_core::{
+    FinishPosition, FocusTestZMode, GcodeLaserSource, LayerPowerMode, RotaryAxis, TransferMode,
+};
 use beambench_planner::{
     ExecutionPlan, PlanSegment, PowerMode, ScanAxis, ScanDirection, Scanline, z_offset_command,
 };
@@ -94,6 +96,16 @@ pub struct GcodeConfig {
     /// coordinates at emission time.
     #[serde(default)]
     pub rotary: Option<RotaryGcodeConfig>,
+    /// Selectable laser sources on a multi-source G-code machine (empty on single-source machines).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcode_sources: Vec<GcodeLaserSource>,
+    /// Cut-entry IDs and their configured G-code laser source IDs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcode_source_cut_entry_ids: Vec<(String, String)>,
+    /// Explicit laser source ID for framing jobs on multi-source G-code profiles
+    /// (e.g. visible 450 nm diode when burn layers use invisible IR).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_gcode_source_id: Option<String>,
 }
 
 /// Runtime values needed to map a 2D surface plan onto a rotary controller
@@ -159,6 +171,9 @@ impl Default for GcodeConfig {
             z_step_per_pass_cut_entry_ids: Vec::new(),
             power_mode_cut_entry_ids: Vec::new(),
             rotary: None,
+            gcode_sources: Vec::new(),
+            gcode_source_cut_entry_ids: Vec::new(),
+            frame_gcode_source_id: None,
         }
     }
 }
@@ -385,11 +400,13 @@ struct LineSink<'a> {
     restart_points: Vec<RestartPoint>,
     error: Option<GrblError>,
     last_rapid: Option<String>,
+    last_line_is_m5: bool,
     frame_travel_feed: Option<f64>,
 }
 impl LineSink<'_> {
     fn push(&mut self, line: String) {
         self.last_rapid = None;
+        self.last_line_is_m5 = line == "M5";
         self.count += 1;
         self.last_line_segment = self.segment;
         if self.error.is_none() {
@@ -429,6 +446,111 @@ pub fn generate_gcode_to(
     generate_gcode_indexed_to(plan, config, write).map(|_| ())
 }
 
+struct ResolvedGcodeSources<'a> {
+    by_id: HashMap<&'a str, &'a GcodeLaserSource>,
+    entry_map: HashMap<&'a str, &'a str>,
+    default_source: &'a GcodeLaserSource,
+    frame_source: &'a GcodeLaserSource,
+}
+
+impl<'a> ResolvedGcodeSources<'a> {
+    fn resolve_segment(&self, segment: &PlanSegment) -> Option<&'a GcodeLaserSource> {
+        let cut_entry_id = segment_cut_entry_id(segment)?;
+        let source = self
+            .entry_map
+            .get(cut_entry_id)
+            .and_then(|source_id| self.by_id.get(source_id).copied())
+            .unwrap_or(self.default_source);
+        Some(source)
+    }
+}
+
+fn validate_and_resolve_gcode_sources<'a>(
+    plan: &ExecutionPlan,
+    config: &'a GcodeConfig,
+) -> Result<Option<ResolvedGcodeSources<'a>>, GrblError> {
+    if config.gcode_sources.is_empty() {
+        if let Some(frame_id) = config.frame_gcode_source_id.as_deref() {
+            return Err(GrblError::GcodeError(format!(
+                "Unknown G-code laser source '{frame_id}': machine profile defines no selectable G-code sources"
+            )));
+        }
+        return Ok(None);
+    }
+
+    let mut by_id = HashMap::with_capacity(config.gcode_sources.len());
+    for source in &config.gcode_sources {
+        let id = source.id.trim();
+        if id.is_empty() {
+            return Err(GrblError::GcodeError(
+                "G-code laser source ID must not be empty".into(),
+            ));
+        }
+        if source.select_gcode.trim().is_empty() {
+            return Err(GrblError::GcodeError(format!(
+                "G-code laser source '{id}' must define a non-empty select_gcode command"
+            )));
+        }
+        if source.power_scale_max == Some(0) {
+            return Err(GrblError::GcodeError(format!(
+                "G-code laser source '{id}' power_scale_max must be greater than zero"
+            )));
+        }
+        if by_id.insert(source.id.as_str(), source).is_some() {
+            return Err(GrblError::GcodeError(format!(
+                "Duplicate G-code laser source ID '{id}'"
+            )));
+        }
+    }
+
+    let default_source = config
+        .gcode_sources
+        .iter()
+        .find(|source| source.visible_for_framing)
+        .unwrap_or(&config.gcode_sources[0]);
+
+    let frame_source = match config.frame_gcode_source_id.as_deref() {
+        Some(frame_id) => *by_id.get(frame_id).ok_or_else(|| {
+            GrblError::GcodeError(format!("Unknown G-code laser source '{frame_id}'"))
+        })?,
+        None => default_source,
+    };
+
+    let entry_map: HashMap<&str, &str> = config
+        .gcode_source_cut_entry_ids
+        .iter()
+        .map(|(entry_id, source_id)| (entry_id.as_str(), source_id.as_str()))
+        .collect();
+
+    for segment in &plan.segments {
+        let Some(cut_entry_id) = segment_cut_entry_id(segment) else {
+            continue;
+        };
+        if let Some(&source_id) = entry_map.get(cut_entry_id)
+            && !by_id.contains_key(source_id)
+        {
+            return Err(GrblError::GcodeError(format!(
+                "Unknown G-code laser source '{source_id}'"
+            )));
+        }
+    }
+
+    Ok(Some(ResolvedGcodeSources {
+        by_id,
+        entry_map,
+        default_source,
+        frame_source,
+    }))
+}
+
+fn emit_gcode_source_select(lines: &mut LineSink<'_>, source: &GcodeLaserSource) {
+    if !lines.last_line_is_m5 {
+        lines.push("M5".to_string());
+    }
+    push_custom_gcode(lines, &source.select_gcode);
+    restore_generated_modes_after(lines, &source.select_gcode);
+}
+
 /// Same output as `generate_gcode_to`, plus an index of where each plan segment
 /// starts in that output.
 pub fn generate_gcode_indexed_to(
@@ -437,6 +559,7 @@ pub fn generate_gcode_indexed_to(
     write: &mut dyn FnMut(String) -> Result<(), GrblError>,
 ) -> Result<GcodeIndex, GrblError> {
     validate_rotary_config(config)?;
+    let resolved_sources = validate_and_resolve_gcode_sources(plan, config)?;
     let mut frame_feed: Option<f64> = None;
     for segment in &plan.segments {
         if let PlanSegment::Frame { speed_mm_min, .. } = segment {
@@ -464,6 +587,7 @@ pub fn generate_gcode_indexed_to(
         restart_points: Vec::new(),
         error: None,
         last_rapid: None,
+        last_line_is_m5: false,
         frame_travel_feed: frame_feed.filter(|_| frame_only),
     };
     for line in ["G90", "G21", "M5"] {
@@ -479,6 +603,21 @@ pub fn generate_gcode_indexed_to(
             }
         }
         restore_generated_modes_after(&mut lines, &config.gcode_prefix);
+    }
+
+    let mut active_source_id: Option<&str> = None;
+    if let Some(sources) = &resolved_sources {
+        let initial_source = if frame_only {
+            Some(sources.frame_source)
+        } else {
+            plan.segments
+                .iter()
+                .find_map(|segment| sources.resolve_segment(segment))
+        };
+        if let Some(source) = initial_source {
+            emit_gcode_source_select(&mut lines, source);
+            active_source_id = Some(source.id.as_str());
+        }
     }
 
     let air_assist_cut_entry_ids: HashSet<&str> = config
@@ -520,6 +659,19 @@ pub fn generate_gcode_indexed_to(
             segment_air_assist.push(false);
             continue;
         }
+        let segment_source = resolved_sources.as_ref().and_then(|sources| {
+            if frame_only {
+                Some(sources.frame_source)
+            } else {
+                sources.resolve_segment(segment)
+            }
+        });
+        if let Some(source) = segment_source
+            && active_source_id != Some(source.id.as_str())
+        {
+            emit_gcode_source_select(&mut lines, source);
+            active_source_id = Some(source.id.as_str());
+        }
         let wants_air_assist =
             segment_cut_entry_id(segment).is_some_and(|id| air_assist_cut_entry_ids.contains(id));
         if wants_air_assist && !air_assist_active {
@@ -549,7 +701,10 @@ pub fn generate_gcode_indexed_to(
         segment_air_assist.push(air_assist_active);
         lines.segment = index;
         lines.air_assist = air_assist_active;
-        generate_segment(&mut lines, segment, config, &power_modes)?;
+        let s_value_max = segment_source
+            .and_then(|source| source.power_scale_max)
+            .unwrap_or(config.s_value_max);
+        generate_segment(&mut lines, segment, config, &power_modes, s_value_max)?;
         lines.check()?;
     }
     let body_end_line = lines.count;
@@ -636,6 +791,7 @@ pub(crate) fn air_assist_on_lines(gcode: &str, delay_ms: u32) -> Vec<String> {
         restart_points: Vec::new(),
         error: None,
         last_rapid: None,
+        last_line_is_m5: false,
         frame_travel_feed: None,
     };
     emit_air_assist_on(&mut lines, gcode, delay_ms);
@@ -917,8 +1073,8 @@ fn vector_points_for_emission(polyline: &[Point2D], closed: bool) -> Cow<'_, [Po
     }
 }
 
-fn percent_to_s_value(percent: f64, config: &GcodeConfig) -> u32 {
-    let max = config.s_value_max as f64;
+fn percent_to_s_value(percent: f64, s_value_max: u32) -> u32 {
+    let max = s_value_max as f64;
     (percent.clamp(0.0, 100.0) / 100.0 * max).round() as u32
 }
 
@@ -1267,6 +1423,7 @@ fn generate_segment(
     segment: &PlanSegment,
     config: &GcodeConfig,
     power_modes: &HashMap<&str, LayerPowerMode>,
+    s_value_max: u32,
 ) -> Result<(), GrblError> {
     let use_constant_power =
         effective_constant_power(config, power_modes, segment_cut_entry_id(segment));
@@ -1306,7 +1463,7 @@ fn generate_segment(
             lines.mark_restart(RestartKind::VectorPath);
 
             // S-value: power_percent scaled to configured max
-            let s_value = percent_to_s_value(*power_percent, config);
+            let s_value = percent_to_s_value(*power_percent, s_value_max);
 
             if *perforation_enabled && *perforation_on_ms > 0.0 && *perforation_off_ms > 0.0 {
                 // Perforation mode: alternating laser on/off pulses along each segment.
@@ -1438,7 +1595,7 @@ fn generate_segment(
             emit_frame_approach(lines, path[0], *speed_mm_min, config);
 
             let laser_on = *power_percent > 0.0;
-            let s_value = percent_to_s_value(*power_percent, config);
+            let s_value = percent_to_s_value(*power_percent, s_value_max);
             if laser_on {
                 lines.push(laser_on_command(use_constant_power, s_value));
             }
@@ -1483,8 +1640,8 @@ fn generate_segment(
                 || (scan_angle_deg.abs() - 180.0).abs() < 0.5
                 || (scan_angle_deg.abs() - 270.0).abs() < 0.5
                 || (scan_angle_deg.abs() - 360.0).abs() < 0.5;
-            let max_s = percent_to_s_value(*power_max_percent, config);
-            let min_s = percent_to_s_value(*power_min_percent, config);
+            let max_s = percent_to_s_value(*power_max_percent, s_value_max);
+            let min_s = percent_to_s_value(*power_min_percent, s_value_max);
             let scan_offset = if config.enable_scanning_offset {
                 interpolate_scanning_offset(&config.scanning_offsets, *speed_mm_min)
             } else {
@@ -4803,11 +4960,13 @@ mod tests {
                 restart_points: Vec::new(),
                 error: None,
                 last_rapid: None,
+                last_line_is_m5: false,
                 frame_travel_feed: None,
             },
             &segment,
             &config,
             &HashMap::new(),
+            config.s_value_max,
         )
         .unwrap();
         let gcode = lines.join("\n");
@@ -4892,11 +5051,13 @@ mod tests {
                 restart_points: Vec::new(),
                 error: None,
                 last_rapid: None,
+                last_line_is_m5: false,
                 frame_travel_feed: None,
             },
             &segment,
             &config,
             &HashMap::new(),
+            config.s_value_max,
         )
         .unwrap();
 
@@ -5671,5 +5832,185 @@ mod tests {
             laser_modes,
             vec!["M5", "M4 S0", "M5", "M3 S500", "M5", "M4 S500", "M5", "M5"]
         );
+    }
+
+    fn dual_source_t1c_sources() -> Vec<GcodeLaserSource> {
+        vec![
+            GcodeLaserSource {
+                id: "diode_450nm".to_string(),
+                name: "450 nm Blue Diode".to_string(),
+                wavelength_nm: 450,
+                kind: beambench_core::GcodeSourceKind::Diode,
+                select_gcode: "M500 D12".to_string(),
+                visible_for_framing: true,
+                power_scale_max: None,
+            },
+            GcodeLaserSource {
+                id: "ir_1030nm".to_string(),
+                name: "1030 nm Infrared".to_string(),
+                wavelength_nm: 1030,
+                kind: beambench_core::GcodeSourceKind::Infrared,
+                select_gcode: "M500 D11".to_string(),
+                visible_for_framing: false,
+                power_scale_max: Some(500),
+            },
+        ]
+    }
+
+    #[test]
+    fn multi_source_emits_initial_select_and_m5_before_switching_between_layers() {
+        let plan = make_plan(vec![
+            index_test_vector("entry-blue-1", 10.0),
+            index_test_vector("entry-blue-2", 20.0),
+            PlanSegment::Travel {
+                start: Point2D::new(20.0, 20.0),
+                end: Point2D::new(30.0, 30.0),
+            },
+            index_test_vector("entry-ir-1", 30.0),
+        ]);
+        let config = GcodeConfig {
+            s_value_max: 1000,
+            gcode_sources: dual_source_t1c_sources(),
+            gcode_source_cut_entry_ids: vec![
+                ("entry-blue-1".to_string(), "diode_450nm".to_string()),
+                ("entry-blue-2".to_string(), "diode_450nm".to_string()),
+                ("entry-ir-1".to_string(), "ir_1030nm".to_string()),
+            ],
+            ..GcodeConfig::default()
+        };
+
+        let lines = generate_gcode(&plan, &config).unwrap();
+
+        // Blue source selected once at start, preceded immediately by M5.
+        let blue_positions: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, line)| (line == "M500 D12").then_some(idx))
+            .collect();
+        assert_eq!(
+            blue_positions.len(),
+            1,
+            "blue should be selected once: {lines:?}"
+        );
+        assert_eq!(lines[blue_positions[0] - 1], "M5");
+
+        // Switching to IR emits M5 immediately before M500 D11.
+        let ir_positions: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, line)| (line == "M500 D11").then_some(idx))
+            .collect();
+        assert_eq!(
+            ir_positions.len(),
+            1,
+            "IR should be selected once: {lines:?}"
+        );
+        assert_eq!(lines[ir_positions[0] - 1], "M5");
+        assert!(ir_positions[0] > blue_positions[0]);
+
+        // Blue entry uses global s_value_max (1000 -> 80% = S800); IR entry uses
+        // per-source power_scale_max (500 -> 80% = S400).
+        let after_blue_before_ir = &lines[blue_positions[0]..ir_positions[0]];
+        assert!(after_blue_before_ir.iter().any(|l| l == "M4 S800"));
+        let after_ir = &lines[ir_positions[0]..];
+        assert!(after_ir.iter().any(|l| l == "M4 S400"));
+    }
+
+    #[test]
+    fn multi_source_rejects_unknown_entry_and_frame_source_ids_fail_closed() {
+        let plan = make_plan(vec![index_test_vector("entry-1", 10.0)]);
+        let bad_entry_config = GcodeConfig {
+            gcode_sources: dual_source_t1c_sources(),
+            gcode_source_cut_entry_ids: vec![(
+                "entry-1".to_string(),
+                "nonexistent_source".to_string(),
+            )],
+            ..GcodeConfig::default()
+        };
+        let err = generate_gcode(&plan, &bad_entry_config).unwrap_err();
+        assert!(err.to_string().contains("nonexistent_source"), "{err}");
+
+        let frame_plan = make_plan(vec![PlanSegment::Frame {
+            path: vec![
+                Point2D::new(0.0, 0.0),
+                Point2D::new(10.0, 0.0),
+                Point2D::new(10.0, 10.0),
+                Point2D::new(0.0, 0.0),
+            ],
+            power_percent: 1.0,
+            speed_mm_min: 1000.0,
+        }]);
+        let bad_frame_config = GcodeConfig {
+            gcode_sources: dual_source_t1c_sources(),
+            frame_gcode_source_id: Some("ghost_source".to_string()),
+            ..GcodeConfig::default()
+        };
+        let frame_err = generate_gcode(&frame_plan, &bad_frame_config).unwrap_err();
+        assert!(
+            frame_err.to_string().contains("ghost_source"),
+            "{frame_err}"
+        );
+    }
+
+    #[test]
+    fn visible_source_framing_selects_visible_diode_and_burn_restores_ir() {
+        let frame_plan = make_plan(vec![PlanSegment::Frame {
+            path: vec![
+                Point2D::new(0.0, 0.0),
+                Point2D::new(20.0, 0.0),
+                Point2D::new(20.0, 20.0),
+                Point2D::new(0.0, 0.0),
+            ],
+            power_percent: 1.0,
+            speed_mm_min: 1000.0,
+        }]);
+        let frame_config = GcodeConfig {
+            gcode_prefix: "M3030".to_string(),
+            gcode_sources: vec![
+                GcodeLaserSource {
+                    id: "diode_450nm".to_string(),
+                    name: "450 nm Blue Diode".to_string(),
+                    wavelength_nm: 450,
+                    kind: beambench_core::GcodeSourceKind::Diode,
+                    select_gcode: "M3010".to_string(),
+                    visible_for_framing: true,
+                    power_scale_max: None,
+                },
+                GcodeLaserSource {
+                    id: "ir_1064nm".to_string(),
+                    name: "1064 nm Infrared".to_string(),
+                    wavelength_nm: 1064,
+                    kind: beambench_core::GcodeSourceKind::Infrared,
+                    select_gcode: "M3011".to_string(),
+                    visible_for_framing: false,
+                    power_scale_max: None,
+                },
+            ],
+            frame_gcode_source_id: Some("diode_450nm".to_string()),
+            ..GcodeConfig::default()
+        };
+        let frame_lines = generate_gcode(&frame_plan, &frame_config).unwrap();
+        let mode_idx = frame_lines.iter().position(|l| l == "M3030").unwrap();
+        let blue_idx = frame_lines.iter().position(|l| l == "M3010").unwrap();
+        assert!(
+            mode_idx < blue_idx,
+            "M3030 must precede M3010: {frame_lines:?}"
+        );
+        assert_eq!(frame_lines[blue_idx - 1], "M5");
+        assert!(!frame_lines.iter().any(|l| l == "M3011"));
+
+        // Burn job for an IR-only layer restores M3011 after M3030 and M5.
+        let burn_plan = make_plan(vec![index_test_vector("entry-ir", 10.0)]);
+        let burn_config = GcodeConfig {
+            frame_gcode_source_id: None,
+            gcode_source_cut_entry_ids: vec![("entry-ir".to_string(), "ir_1064nm".to_string())],
+            ..frame_config
+        };
+        let burn_lines = generate_gcode(&burn_plan, &burn_config).unwrap();
+        let burn_mode_idx = burn_lines.iter().position(|l| l == "M3030").unwrap();
+        let burn_ir_idx = burn_lines.iter().position(|l| l == "M3011").unwrap();
+        assert!(burn_mode_idx < burn_ir_idx);
+        assert_eq!(burn_lines[burn_ir_idx - 1], "M5");
+        assert!(!burn_lines.iter().any(|l| l == "M3010"));
     }
 }

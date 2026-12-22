@@ -143,6 +143,28 @@ impl ZAxisMode {
     }
 }
 
+/// Optical source kind for a multi-source G-code laser machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GcodeSourceKind {
+    Diode,
+    Infrared,
+}
+
+/// One selectable laser source on a multi-source G-code machine profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GcodeLaserSource {
+    pub id: String,
+    pub name: String,
+    pub wavelength_nm: u32,
+    pub kind: GcodeSourceKind,
+    pub select_gcode: String,
+    #[serde(default)]
+    pub visible_for_framing: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power_scale_max: Option<u32>,
+}
+
 /// Entry in the scanning-offset calibration table.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ScanningOffsetEntry {
@@ -428,6 +450,9 @@ pub struct MachineProfile {
     /// Last measured xTool V2 focus V/Z reference in millimetres.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xtool_v2_focus_v_mm: Option<f64>,
+    /// Selectable laser sources on a multi-source G-code machine (empty on single-source machines).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gcode_sources: Vec<GcodeLaserSource>,
 }
 
 impl Default for MachineProfile {
@@ -506,6 +531,7 @@ impl Default for MachineProfile {
             xtool_v2_model: None,
             xtool_v2_credentials: None,
             xtool_v2_focus_v_mm: None,
+            gcode_sources: Vec::new(),
         }
     }
 }
@@ -521,6 +547,31 @@ pub struct MachineProfileSnapshot {
 }
 
 impl MachineProfile {
+    /// True when this profile defines multiple selectable G-code laser sources.
+    pub fn is_multi_source_gcode(&self) -> bool {
+        self.gcode_sources.len() > 1
+    }
+
+    /// Look up one configured G-code laser source by ID.
+    pub fn find_gcode_source(&self, id: &str) -> Option<&GcodeLaserSource> {
+        self.gcode_sources.iter().find(|source| source.id == id)
+    }
+
+    /// Visible laser source used for framing on multi-source G-code profiles.
+    pub fn visible_framing_gcode_source(&self) -> Option<&GcodeLaserSource> {
+        self.gcode_sources
+            .iter()
+            .find(|source| source.visible_for_framing)
+    }
+
+    /// Default G-code laser source for entries that omit `gcode_source_id`.
+    /// Prefers a visible framing source so layers never silently default to an
+    /// invisible infrared beam.
+    pub fn default_gcode_source(&self) -> Option<&GcodeLaserSource> {
+        self.visible_framing_gcode_source()
+            .or_else(|| self.gcode_sources.first())
+    }
+
     /// Signed lift pulses that lower the focus by one millimetre, on a
     /// machine whose calibrated focus lift can move during a job. `None`
     /// means the machine cannot step its focus.
@@ -1250,5 +1301,59 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&profile).unwrap()).unwrap();
         assert_eq!(restored.serial_dtr_mode, SerialDtrMode::Assert);
         assert_eq!(restored.grbl_jog_mode, GrblJogMode::RealtimeJ);
+    }
+
+    #[test]
+    fn gcode_sources_roundtrip_and_default_prefers_visible_source() {
+        let mut profile = MachineProfile::default();
+        assert!(!profile.is_multi_source_gcode());
+        assert!(profile.default_gcode_source().is_none());
+        assert!(profile.visible_framing_gcode_source().is_none());
+
+        // Single-source profile omits gcode_sources from JSON for backward compatibility.
+        let single_json = serde_json::to_string(&profile).unwrap();
+        assert!(!single_json.contains("gcode_sources"));
+
+        profile.gcode_sources = vec![
+            GcodeLaserSource {
+                id: "ir_1030nm".to_string(),
+                name: "1030 nm Infrared".to_string(),
+                wavelength_nm: 1030,
+                kind: GcodeSourceKind::Infrared,
+                select_gcode: "M500 D11".to_string(),
+                visible_for_framing: false,
+                power_scale_max: Some(1000),
+            },
+            GcodeLaserSource {
+                id: "diode_450nm".to_string(),
+                name: "450 nm Blue Diode".to_string(),
+                wavelength_nm: 450,
+                kind: GcodeSourceKind::Diode,
+                select_gcode: "M500 D12".to_string(),
+                visible_for_framing: true,
+                power_scale_max: None,
+            },
+        ];
+        assert!(profile.is_multi_source_gcode());
+        assert_eq!(
+            profile.default_gcode_source().map(|s| s.id.as_str()),
+            Some("diode_450nm")
+        );
+        assert_eq!(
+            profile
+                .visible_framing_gcode_source()
+                .map(|s| s.id.as_str()),
+            Some("diode_450nm")
+        );
+        assert_eq!(
+            profile
+                .find_gcode_source("ir_1030nm")
+                .map(|s| s.wavelength_nm),
+            Some(1030)
+        );
+
+        let json = serde_json::to_string(&profile).unwrap();
+        let restored: MachineProfile = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.gcode_sources, profile.gcode_sources);
     }
 }

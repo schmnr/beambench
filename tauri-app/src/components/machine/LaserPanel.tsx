@@ -1,4 +1,6 @@
 import { BslSourcePass } from './BslSourcePass';
+import { GcodeSourceSummary, GcodeVisibleFrameNotice } from './GcodeSourceSummary';
+import { isMultiSourceGcodeProfile, visibleFramingGcodeSource } from '../../utils/gcodeSource';
 import { ControllerInputs, GrblPauseNotice } from './ControllerStatus';
 import { MarkingSummary } from './MarkingSummary';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
@@ -302,6 +304,7 @@ function LocalLaserPanel() {
   const [frameLaserOnConfirm, setFrameLaserOnConfirm] = useState(false);
   const [frameShiftArmed, setFrameShiftArmed] = useState(false);
   const [laserFrameRequested, setLaserFrameRequested] = useState(false);
+  const [useVisibleFramingSource, setUseVisibleFramingSource] = useState(true);
   const [showOptDialog, setShowOptDialog] = useState(false);
   const [optimizationDraft, setOptimizationDraft] =
     useState<ProjectOptimization>(projectOptimization);
@@ -356,6 +359,8 @@ function LocalLaserPanel() {
   const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : null;
   const activeFeatures = machineCapabilities(activeProfile, runtimeControllerModel, capabilities);
   const activeDriver = activeFeatures.driver;
+  const hasVisibleFramingSource =
+    isMultiSourceGcodeProfile(activeProfile) && Boolean(visibleFramingGcodeSource(activeProfile));
   const isRuida = activeDriver === 'ruida';
   const isLihuiyu = activeFeatures.lihuiyu;
   const laserOffFrameOnly = driverLaserOffFrameOnly || isRuida;
@@ -466,7 +471,12 @@ function LocalLaserPanel() {
 
   const handleFrame = async (laserOnOverride: boolean) => {
     try {
-      await frameJob(frameMode, frameSelection() ?? undefined, !laserOffFrameOnly && laserOnOverride);
+      await frameJob(
+        frameMode,
+        frameSelection() ?? undefined,
+        !laserOffFrameOnly && laserOnOverride,
+        hasVisibleFramingSource ? useVisibleFramingSource : undefined,
+      );
       setFrameConfirm(false);
       setFrameLaserOnConfirm(false);
       setLaserFrameRequested(false);
@@ -785,6 +795,9 @@ function LocalLaserPanel() {
         {bslStatusOnly && bslCanStop && stopButton}
         {!isJobActive && activeProfile?.galvo && project && (
           <MarkingSummary profile={activeProfile} layers={project.layers} objects={project.objects} />
+        )}
+        {!isJobActive && !activeProfile?.galvo && activeProfile && project && (
+          <GcodeSourceSummary profile={activeProfile} layers={project.layers} objects={project.objects} />
         )}
         {isJobActive && jobProgress?.planned_laser_source && (
           <div className="flex flex-wrap items-center justify-between gap-1" role="status">
@@ -1164,6 +1177,16 @@ function LocalLaserPanel() {
                 />
               </div>
             </Tooltip>
+            {project && hasVisibleFramingSource && (
+              <GcodeVisibleFrameNotice
+                profile={activeProfile ?? null}
+                layers={project.layers}
+                objects={project.objects}
+                useVisibleSource={useVisibleFramingSource}
+                onUseVisibleSourceChange={setUseVisibleFramingSource}
+                disabled={!canConfigureFrame || frameConfirm}
+              />
+            )}
           </>
         )}
 

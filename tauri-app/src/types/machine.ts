@@ -686,6 +686,20 @@ export interface PreflightReport {
   advisories?: PreflightAdvisory[];
 }
 
+/** Optical source kind on a multi-source G-code laser machine. */
+export type GcodeSourceKind = 'diode' | 'infrared';
+
+/** One selectable laser source on a multi-source G-code machine profile. */
+export interface GcodeLaserSource {
+  id: string;
+  name: string;
+  wavelength_nm: number;
+  kind: GcodeSourceKind;
+  select_gcode: string;
+  visible_for_framing: boolean;
+  power_scale_max?: number | null;
+}
+
 export interface ScanningOffsetEntry {
   speed_mm_min: number;
   offset_mm: number;
@@ -808,6 +822,8 @@ export interface MachineProfile {
   xtool_v2_model?: string | null;
   /** Last measured xTool V2 focus V/Z reference in millimetres. */
   xtool_v2_focus_v_mm?: number | null;
+  /** Selectable laser sources on a multi-source G-code machine (absent/empty on single-source machines). */
+  gcode_sources?: GcodeLaserSource[];
 }
 
 export interface XToolV2MeasureResult {
@@ -848,6 +864,8 @@ export interface MachineProfilePreset {
     frequency_min_khz?: number | null;
     frequency_max_khz?: number | null;
   } | null;
+  /** Selectable laser sources on unified multi-source G-code presets. */
+  gcode_sources?: GcodeLaserSource[];
 }
 
 export interface ProfileFieldDiff {

@@ -456,6 +456,7 @@ pub fn bootstrap_profile(
             galvo_rotary_steps_per_rotation: None,
             galvo_rotary_strip_width_mm: None,
             galvo_rotary_front_to_back: None,
+            gcode_sources: Vec::new(),
         },
     )?;
     if input.activate {

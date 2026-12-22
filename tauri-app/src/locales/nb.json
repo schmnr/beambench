@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Arv (maskinstandard)",
       "power_mode_dynamic_m4": "Dynamisk (M4)",
       "power_mode_constant_m3": "Konstant (M3)",
-      "set_power_on_machine_panel": "Still inn effekt på maskinpanelet"
+      "set_power_on_machine_panel": "Still inn effekt på maskinpanelet",
+      "gcode_source": "Laserkilde",
+      "gcode_source_unknown": "Ukjent ({id})",
+      "gcode_source_unknown_warning": "Kilden \"{id}\" er ikke konfigurert i denne maskinprofilen. Velg en støttet kilde før kjøring.",
+      "gcode_source_ir_hint": "Den infrarøde strålen er usynlig. Bruk vernebriller godkjent for alle bølgelengder på denne maskinen."
     },
     "cut_settings": {
       "title": "Kuttinnstillinger",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Rotasjonsmodus aktiv",
         "rotary_active_summary": "{type} · Akse {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Rotasjon",
-        "pause_between_layers": "Pause mellom lag"
+        "pause_between_layers": "Pause mellom lag",
+        "gcode_source_unknown_notice": "Ukjent laserkilde i denne profilen: {sources}. Oppdater berørte lag før start.",
+        "visible_source_framing_toggle": "Ramme inn med {source}",
+        "visible_source_framing_notice": "Innramming bruker {source} (synlig guide). Start av jobben gjenoppretter hvert lags valgte kilde.",
+        "visible_source_framing_ir_notice": "Brennlag bruker en usynlig infrarød kilde. Innramming bruker {source} (synlig guide), og jobbstart gjenoppretter hvert lags virkelige kilde."
       },
       "panel": {
         "positioning": "Posisjonering",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "USB-forhåndsinnstilling for GRBL 1.1 basert på dokumentasjon. Testing på maskinen gjenstår.",
             "advisory": "USB: 115200 baud. X 400 x Y 400 mm, origo foran til venstre, S1000. Kontroller $30 og $32=1. Kjør hjem først etter at bryterne og $22=1 er kontrollert. Automatisk luftassistanse er av. Wi-Fi og tilbehør settes opp separat."
+          },
+          "creality_falcon_t1c": {
+            "description": "USB-forhåndsinnstilling med dobbel kilde basert på produsentens publiserte innstillinger. Fysisk testing gjenstår.",
+            "advisory": "120 x 120 mm, fremre venstre origo, S1000, 115200 baud. Samlet profil med dobbel kilde: hvert lag velger 450 nm blå (M500 D12) eller 1030 nm infrarød (M500 D11) etter M5. Innramming bruker synlig 450 nm kilde som standard. Bruk vernebriller for både 450 nm og 1030 nm."
+          },
+          "laserpecker_lp4": {
+            "description": "Offisielle GRBL-standarder for LP4 i normalmodus med valgbar 450 nm diode- og 1064 nm infrarød kilde.",
+            "advisory": "160 x 120 mm, bakre venstre origo, S255, 460800 baud. Samlet profil med dobbel kilde: hver jobb velger normalmodus (M3030), deretter velger hvert lag 450 nm blå (M3010) eller 1064 nm infrarød (M3011) etter M5. Innramming bruker synlig 450 nm kilde som standard. Bruk vernebriller for 450 nm og 1064 nm."
+          },
+          "laserpecker_lp5": {
+            "description": "Offisielle GRBL-standarder for LP5 i normalmodus med valgbar 450 nm diode- og 1064 nm infrarød kilde.",
+            "advisory": "120 x 160 mm, bakre venstre origo, S255, 460800 baud. Samlet profil med dobbel kilde: hver jobb velger normalmodus (M3030), deretter velger hvert lag 450 nm blå (M3010) eller 1064 nm infrarød (M3011) etter M5. Innramming bruker synlig 450 nm kilde som standard. Bruk vernebriller for 450 nm og 1064 nm."
           }
         },
         "report_active_profile": "Lagre og aktiver denne profilen for å dele innstillingene med resultatene dine.",

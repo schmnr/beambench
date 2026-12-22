@@ -133,6 +133,8 @@ pub struct CutSettings {
     pub gcode_prefix: String,
     #[serde(default)]
     pub gcode_suffix: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gcode_source_id: Option<String>,
     // Fill/Image specific
     #[serde(default)]
     pub line_interval_mm: Option<f64>,
@@ -317,6 +319,7 @@ mod tests {
             z_offset_mm: 5.0,
             gcode_prefix: "G0 Z5".to_string(),
             gcode_suffix: "G0 Z0".to_string(),
+            gcode_source_id: None,
             line_interval_mm: Some(0.2),
             scan_angle: Some(45.0),
             angle_passes: Some(3),

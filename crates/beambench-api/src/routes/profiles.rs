@@ -147,6 +147,8 @@ struct SaveProfileRequest {
     galvo_rotary_strip_width_mm: Option<f64>,
     #[serde(default)]
     galvo_rotary_front_to_back: Option<bool>,
+    #[serde(default)]
+    gcode_sources: Option<Vec<beambench_core::GcodeLaserSource>>,
 }
 
 #[derive(Deserialize)]
@@ -320,6 +322,7 @@ fn create_save_input(
         galvo_rotary_steps_per_rotation: body.galvo_rotary_steps_per_rotation,
         galvo_rotary_strip_width_mm: body.galvo_rotary_strip_width_mm,
         galvo_rotary_front_to_back: body.galvo_rotary_front_to_back,
+        gcode_sources: body.gcode_sources.unwrap_or(defaults.gcode_sources),
     })
 }
 
@@ -451,6 +454,7 @@ fn merge_save_input(
         galvo_rotary_front_to_back: body
             .galvo_rotary_front_to_back
             .or(existing.galvo_rotary_front_to_back),
+        gcode_sources: body.gcode_sources.unwrap_or(existing.gcode_sources),
     }
 }
 

@@ -120,6 +120,7 @@ pub fn apply_material_to_entry(
             // A quality-test tool deliberately chooses its own operation. Use
             // the recipe's primary settings without changing that tool's mode.
             entry.galvo = source.galvo.clone();
+            entry.gcode_source_id = source.gcode_source_id.clone();
             entry.speed_mm_min = source.speed_mm_min;
             entry.power_percent = source.power_percent;
             entry.power_min_percent = source.power_min_percent;
@@ -415,6 +416,7 @@ mod tests {
             gcode_suffix: String::new(),
             output_enabled: true,
             galvo: None,
+            gcode_source_id: None,
         };
         let preset = fill_preset(0.05);
         let (updated, _w) = apply_material_to_entry(&preset, &seed);
@@ -450,6 +452,7 @@ mod tests {
             gcode_suffix: String::new(),
             output_enabled: true,
             galvo: None,
+            gcode_source_id: None,
         };
         let preset = fill_preset(0.1);
         let (updated, _w) = apply_material_to_entry(&preset, &seed);
@@ -478,6 +481,7 @@ mod tests {
             gcode_suffix: String::new(),
             output_enabled: true,
             galvo: None,
+            gcode_source_id: None,
         };
         let mut preset = fill_preset(0.0);
         preset.operation = OperationType::Cut;

@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "상속(기계 기본값)",
       "power_mode_dynamic_m4": "동적 출력(M4)",
       "power_mode_constant_m3": "정출력(M3)",
-      "set_power_on_machine_panel": "장비 패널에서 출력 설정"
+      "set_power_on_machine_panel": "장비 패널에서 출력 설정",
+      "gcode_source": "레이저 광원",
+      "gcode_source_unknown": "알 수 없음 ({id})",
+      "gcode_source_unknown_warning": "광원 \"{id}\"이(가) 이 장비 프로필에 설정되어 있지 않습니다. 실행 전에 지원되는 광원을 선택하세요.",
+      "gcode_source_ir_hint": "적외선 빔은 눈에 보이지 않습니다. 이 장비의 모든 파장에 맞는 보안경을 착용하세요."
     },
     "cut_settings": {
       "title": "컷 설정",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "로터리 모드 활성",
         "rotary_active_summary": "{type} · {axis}축 · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "로터리",
-        "pause_between_layers": "레이어 사이 일시 정지"
+        "pause_between_layers": "레이어 사이 일시 정지",
+        "gcode_source_unknown_notice": "이 프로필에 알 수 없는 레이저 광원이 있습니다: {sources}. 시작 전에 해당 레이어를 업데이트하세요.",
+        "visible_source_framing_toggle": "{source}(으)로 프레이밍",
+        "visible_source_framing_notice": "프레이밍은 {source}(가시 가이드)를 사용합니다. 작업을 시작하면 각 레이어에 설정된 광원으로 복원됩니다.",
+        "visible_source_framing_ir_notice": "작업 레이어는 보이지 않는 적외선 광원을 사용합니다. 프레이밍은 {source}(가시 가이드)를 사용하며, 작업 시작 시 각 레이어의 실제 광원으로 복원됩니다."
       },
       "panel": {
         "positioning": "포지셔닝",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "문서에 기반한 GRBL 1.1 USB 프리셋입니다. 실제 장비 테스트는 아직 진행되지 않았습니다.",
             "advisory": "USB: 115200 baud. X 400 x Y 400 mm, 원점은 전면 왼쪽, S1000. $30 및 $32=1을 확인하세요. 스위치와 $22=1을 확인한 후에만 원점 복귀를 실행하세요. 자동 에어 어시스트는 꺼져 있습니다. Wi-Fi와 액세서리는 별도로 설정해야 합니다."
+          },
+          "creality_falcon_t1c": {
+            "description": "제조사 공개 설정을 기반으로 한 듀얼 광원 USB 프리셋입니다. 실물 테스트 대기 중입니다.",
+            "advisory": "120 x 120 mm, 좌측 하단 원점, S1000, 115200 baud. 통합 듀얼 광원 프로필: 각 레이어는 M5 이후 450 nm 블루(M500 D12) 또는 1030 nm 적외선(M500 D11)을 선택합니다. 프레이밍은 기본적으로 가시 450 nm 광원을 사용합니다. 450 nm와 1030 nm 모두 차단하는 보안경을 착용하세요."
+          },
+          "laserpecker_lp4": {
+            "description": "450 nm 다이오드와 1064 nm 적외선 광원을 선택할 수 있는 LP4 일반 모드 공식 GRBL 기본값입니다.",
+            "advisory": "160 x 120 mm, 좌측 상단 원점, S255, 460800 baud. 통합 듀얼 광원 프로필: 각 작업은 일반 모드(M3030)를 선택한 뒤 각 레이어가 M5 이후 450 nm 블루(M3010) 또는 1064 nm 적외선(M3011)을 선택합니다. 프레이밍은 가시 450 nm 광원을 사용합니다. 450 nm와 1064 nm용 보안경을 착용하세요."
+          },
+          "laserpecker_lp5": {
+            "description": "450 nm 다이오드와 1064 nm 적외선 광원을 선택할 수 있는 LP5 일반 모드 공식 GRBL 기본값입니다.",
+            "advisory": "120 x 160 mm, 좌측 상단 원점, S255, 460800 baud. 통합 듀얼 광원 프로필: 각 작업은 일반 모드(M3030)를 선택한 뒤 각 레이어가 M5 이후 450 nm 블루(M3010) 또는 1064 nm 적외선(M3011)을 선택합니다. 프레이밍은 가시 450 nm 광원을 사용합니다. 450 nm와 1064 nm용 보안경을 착용하세요."
           }
         },
         "report_active_profile": "결과와 함께 설정을 공유하려면 이 프로필을 저장하고 활성화하세요.",

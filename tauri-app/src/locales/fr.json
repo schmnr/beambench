@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Hériter (défaut machine)",
       "power_mode_dynamic_m4": "Dynamique (M4)",
       "power_mode_constant_m3": "Constante (M3)",
-      "set_power_on_machine_panel": "Régler la puissance sur le panneau de la machine"
+      "set_power_on_machine_panel": "Régler la puissance sur le panneau de la machine",
+      "gcode_source": "Source laser",
+      "gcode_source_unknown": "Inconnue ({id})",
+      "gcode_source_unknown_warning": "La source « {id} » n'est pas configurée dans ce profil machine. Choisissez une source prise en charge avant de lancer.",
+      "gcode_source_ir_hint": "Le faisceau infrarouge est invisible. Portez des lunettes de protection adaptées à toutes les longueurs d'onde de cette machine."
     },
     "cut_settings": {
       "title": "Paramètres de coupe",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Mode rotatif actif",
         "rotary_active_summary": "{type} · Axe {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Rotatif",
-        "pause_between_layers": "Pause entre les calques"
+        "pause_between_layers": "Pause entre les calques",
+        "gcode_source_unknown_notice": "Source laser inconnue sur ce profil : {sources}. Mettez à jour les calques concernés avant de démarrer.",
+        "visible_source_framing_toggle": "Cadrer avec {source}",
+        "visible_source_framing_notice": "Le cadrage utilise {source} (guide visible). Le démarrage de la tâche rétablit la source configurée de chaque calque.",
+        "visible_source_framing_ir_notice": "Les calques de gravure utilisent une source infrarouge invisible. Le cadrage utilise {source} (guide visible) et le démarrage rétablit la source réelle de chaque calque."
       },
       "panel": {
         "positioning": "Positionnement",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "Préréglage USB GRBL 1.1 basé sur la documentation. Tests sur machine en attente.",
             "advisory": "USB : 115200 bauds. X 400 x Y 400 mm, origine avant gauche, S1000. Vérifiez $30 et $32=1. Lancez le référencement seulement après avoir vérifié les capteurs et $22=1. Assistance pneumatique automatique désactivée. Configurez séparément le Wi-Fi et les accessoires."
+          },
+          "creality_falcon_t1c": {
+            "description": "Préréglage USB double source basé sur les paramètres publiés par le fabricant. Tests physiques en attente.",
+            "advisory": "120 x 120 mm, origine avant gauche, S1000, 115200 bauds. Profil double source unifié : chaque calque sélectionne le bleu 450 nm (M500 D12) ou l'infrarouge 1030 nm (M500 D11) après M5. Le cadrage utilise par défaut la source bleue visible 450 nm. Portez des lunettes de protection pour 450 nm et 1030 nm."
+          },
+          "laserpecker_lp4": {
+            "description": "Paramètres GRBL officiels par défaut pour le LP4 en mode normal avec diode 450 nm et infrarouge 1064 nm sélectionnables.",
+            "advisory": "160 x 120 mm, origine arrière gauche, S255, 460800 bauds. Profil double source unifié : chaque tâche sélectionne le mode normal (M3030), puis chaque calque choisit le bleu 450 nm (M3010) ou l'infrarouge 1064 nm (M3011) après M5. Le cadrage utilise la source visible 450 nm. Portez des lunettes pour 450 nm et 1064 nm."
+          },
+          "laserpecker_lp5": {
+            "description": "Paramètres GRBL officiels par défaut pour le LP5 en mode normal avec diode 450 nm et infrarouge 1064 nm sélectionnables.",
+            "advisory": "120 x 160 mm, origine arrière gauche, S255, 460800 bauds. Profil double source unifié : chaque tâche sélectionne le mode normal (M3030), puis chaque calque choisit le bleu 450 nm (M3010) ou l'infrarouge 1064 nm (M3011) après M5. Le cadrage utilise la source visible 450 nm. Portez des lunettes pour 450 nm et 1064 nm."
           }
         },
         "report_active_profile": "Enregistrez et activez ce profil pour joindre ses réglages à vos résultats.",

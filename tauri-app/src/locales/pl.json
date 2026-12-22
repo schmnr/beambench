@@ -3028,7 +3028,11 @@
       "power_mode_inherit": "Dziedzicz (domyślne maszyny)",
       "power_mode_dynamic_m4": "Dynamiczny (M4)",
       "power_mode_constant_m3": "Stały (M3)",
-      "set_power_on_machine_panel": "Ustaw moc na panelu maszyny"
+      "set_power_on_machine_panel": "Ustaw moc na panelu maszyny",
+      "gcode_source": "Źródło lasera",
+      "gcode_source_unknown": "Nieznane ({id})",
+      "gcode_source_unknown_warning": "Źródło „{id}” nie jest skonfigurowane w tym profilu maszyny. Przed uruchomieniem wybierz obsługiwane źródło.",
+      "gcode_source_ir_hint": "Wiązka podczerwona jest niewidoczna. Noś okulary ochronne przeznaczone dla wszystkich długości fal tej maszyny."
     },
     "cut_settings": {
       "title": "Ustawienia cięcia",
@@ -3433,7 +3437,11 @@
         "rotary_active_pill": "Tryb obrotowy aktywny",
         "rotary_active_summary": "{type} · Oś {axis} · Ø {diameter} {unit} ({circumference} {unit})",
         "rotary_quick_toggle": "Obrotowy",
-        "pause_between_layers": "Wstrzymaj między warstwami"
+        "pause_between_layers": "Wstrzymaj między warstwami",
+        "gcode_source_unknown_notice": "Nieznane źródło lasera w tym profilu: {sources}. Zaktualizuj odpowiednie warstwy przed uruchomieniem.",
+        "visible_source_framing_toggle": "Ramkowanie za pomocą {source}",
+        "visible_source_framing_notice": "Ramkowanie używa źródła {source} (widoczny znacznik). Uruchomienie zadania przywraca skonfigurowane źródło każdej warstwy.",
+        "visible_source_framing_ir_notice": "Warstwy robocze używają niewidocznego źródła podczerwieni. Ramkowanie używa {source} (widoczny znacznik), a uruchomienie zadania przywraca właściwe źródło każdej warstwy."
       },
       "panel": {
         "positioning": "Pozycjonowanie",
@@ -4197,6 +4205,18 @@
           "artilume_a4_22w": {
             "description": "Ustawienie USB dla GRBL 1.1 oparte na dokumentacji. Testy na maszynie nie zostały jeszcze wykonane.",
             "advisory": "USB: 115200 bodów. X 400 x Y 400 mm, początek z przodu po lewej, S1000. Sprawdź $30 i $32=1. Bazuj dopiero po sprawdzeniu krańcówek i $22=1. Automatyczny nadmuch jest wyłączony. Wi-Fi i akcesoria wymagają osobnej konfiguracji."
+          },
+          "creality_falcon_t1c": {
+            "description": "Dwuźródłowe ustawienie wstępne USB na podstawie opublikowanych danych producenta. Testy fizyczne w toku.",
+            "advisory": "120 x 120 mm, początek z przodu po lewej, S1000, 115200 baud. Zunifikowany profil dwuźródłowy: każda warstwa wybiera niebieski 450 nm (M500 D12) lub podczerwień 1030 nm (M500 D11) po M5. Ramkowanie domyślnie używa widocznego źródła 450 nm. Noś okulary ochronne dla 450 nm i 1030 nm."
+          },
+          "laserpecker_lp4": {
+            "description": "Oficjalne domyślne ustawienia GRBL dla LP4 w trybie zwykłym z wybieranym źródłem diodowym 450 nm i podczerwonym 1064 nm.",
+            "advisory": "160 x 120 mm, początek z tyłu po lewej, S255, 460800 baud. Zunifikowany profil dwuźródłowy: każde zadanie wybiera tryb zwykły (M3030), a każda warstwa wybiera niebieski 450 nm (M3010) lub podczerwień 1064 nm (M3011) po M5. Ramkowanie używa widocznego źródła 450 nm. Noś okulary dla 450 nm i 1064 nm."
+          },
+          "laserpecker_lp5": {
+            "description": "Oficjalne domyślne ustawienia GRBL dla LP5 w trybie zwykłym z wybieranym źródłem diodowym 450 nm i podczerwonym 1064 nm.",
+            "advisory": "120 x 160 mm, początek z tyłu po lewej, S255, 460800 baud. Zunifikowany profil dwuźródłowy: każde zadanie wybiera tryb zwykły (M3030), a każda warstwa wybiera niebieski 450 nm (M3010) lub podczerwień 1064 nm (M3011) po M5. Ramkowanie używa widocznego źródła 450 nm. Noś okulary dla 450 nm i 1064 nm."
           }
         },
         "report_active_profile": "Zapisz i aktywuj ten profil, aby udostępnić jego ustawienia wraz z wynikami.",
