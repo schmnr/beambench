@@ -2739,6 +2739,70 @@ mod tests {
     }
 
     #[test]
+    fn synchronous_mode_streams_one_line_handles_pgm_end_and_preserves_tail_controls() {
+        let lines = vec![
+            "G90".into(),
+            "G1 X10 Y10 S200 F1000".into(),
+            "G1 X20 Y10".into(),
+            "M5".into(),
+        ];
+        // Subcase 1: Pause/Resume during the tail window, then [MSG:Pgm End] + fresh Idle completes.
+        let (mut session, wire) = ready_session_with_laser_mode(1);
+        let mut job = JobController::from_lines_for_test(
+            lines.clone(),
+            beambench_core::TransferMode::Synchronous,
+        );
+        job.start(&mut session).unwrap();
+        for expected_sent in 1..=lines.len() {
+            assert_eq!(wire.sent_lines().len(), expected_sent);
+            // Without an `ok`, another tick must not send the next line.
+            job.tick(&mut session).unwrap();
+            assert_eq!(wire.sent_lines().len(), expected_sent);
+            wire.enqueue_response("ok");
+            wire.enqueue_response("<Run|MPos:10.000,10.000,0.000|FS:1000,200>");
+            job.tick(&mut session).unwrap();
+        }
+        assert_eq!(job.progress().acknowledged_lines, lines.len());
+        assert_eq!(job.progress().state, JobState::Running);
+
+        // [MSG:Pgm End] is handled cleanly without error and does not prematurely finish while Run continues.
+        wire.enqueue_response("[MSG:Pgm End]");
+        wire.enqueue_response("<Run|MPos:20.000,10.000,0.000|FS:1000,0>");
+        job.tick(&mut session).unwrap();
+        assert!(!job.is_failed());
+        assert_eq!(job.progress().state, JobState::Running);
+
+        // Pause and resume stay usable in this tail window.
+        job.pause(&mut session).unwrap();
+        assert_eq!(job.progress().state, JobState::Paused);
+        wire.enqueue_response("<Hold:0|MPos:20.000,10.000,0.000|FS:0,0>");
+        job.tick(&mut session).unwrap();
+        job.resume(&mut session).unwrap();
+        wire.enqueue_response("<Run|MPos:20.000,10.000,0.000|FS:1000,0>");
+        job.tick(&mut session).unwrap();
+        assert_eq!(job.progress().state, JobState::Running);
+
+        // Fresh Idle completes the job.
+        wire.enqueue_response("<Idle|MPos:20.000,10.000,0.000|FS:0,0>");
+        job.tick(&mut session).unwrap();
+        assert_eq!(job.progress().state, JobState::Completed);
+
+        // Subcase 2: Cancel stays usable in the tail window after all lines are acknowledged.
+        let (mut session, wire) = ready_session_with_laser_mode(1);
+        let mut job =
+            JobController::from_lines_for_test(lines, beambench_core::TransferMode::Synchronous);
+        job.start(&mut session).unwrap();
+        for _ in 0..4 {
+            wire.enqueue_response("ok");
+            wire.enqueue_response("<Run|MPos:10.000,10.000,0.000|FS:1000,200>");
+            job.tick(&mut session).unwrap();
+        }
+        assert_eq!(job.progress().state, JobState::Running);
+        job.cancel(&mut session).unwrap();
+        assert_eq!(job.progress().state, JobState::Cancelled);
+    }
+
+    #[test]
     fn mpos_with_wco_compares_work_position() {
         let mut rig = Rig::buffered(job_108(&TAIL_108));
         rig.ack_through(ACKED_108.len());

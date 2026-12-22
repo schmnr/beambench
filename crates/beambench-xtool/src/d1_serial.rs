@@ -8,6 +8,25 @@ pub const D1_SERIAL_BAUD: u32 = 230_400;
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(1);
 
+/// Recognize explicit D1 USB program-completion markers, including cases where
+/// the firmware merges a trailing `ok` / `ok512` acknowledgement onto the same
+/// line as `MSG:Pgm End` or `[MSG:Pgm End]`.
+///
+/// Returns `Some(true)` when the line carries a merged `ok` / `ok512` prefix
+/// and `Some(false)` for standalone completion markers.
+fn parse_terminal_event(line: &str) -> Option<bool> {
+    match line {
+        "ok:IDLE" | "MSG:Pgm End" | "[MSG:Pgm End]" => Some(false),
+        _ => {
+            let rest = line
+                .strip_prefix("ok512")
+                .or_else(|| line.strip_prefix("ok"))?;
+            let rest = rest.strip_prefix(' ').unwrap_or(rest);
+            matches!(rest, "MSG:Pgm End" | "[MSG:Pgm End]").then_some(true)
+        }
+    }
+}
+
 pub trait D1SerialIo: Send {
     fn write(&mut self, bytes: &[u8]) -> Result<(), String>;
     /// Nonblocking. An unplug, invalid handle or read failure must be an error.
@@ -220,8 +239,10 @@ impl<I: D1SerialIo> D1SerialRuntime<I> {
                     self.snapshot.phase = RecoveryRequired;
                 }
             }
-            "ok:IDLE" | "MSG:Pgm End" | "[MSG:Pgm End]" | "ok[MSG:Pgm End]" => {
-                if line == "ok[MSG:Pgm End]" && self.pending_since.is_some() {
+            line if parse_terminal_event(line).is_some() => {
+                if parse_terminal_event(line) == Some(true)
+                    && (self.pending_since.is_some() || self.query_active || self.mode_wait)
+                {
                     self.event("ok")?;
                 }
                 if self.owned && !self.stopping && !self.cancelled {
@@ -266,34 +287,38 @@ impl<I: D1SerialIo> D1SerialRuntime<I> {
         self.drain()?;
         self.query_active = true;
         self.query_ack = false;
-        self.write(command)?;
-        let start = Instant::now();
-        let mut reply = None;
-        loop {
-            if !self.stopping && self.io.stop_requested() {
-                return self.fail("D1 USB query interrupted by Stop");
-            }
-            for line in self.receive()? {
-                if let Some(value) = line.strip_prefix(&format!("{command} ")) {
-                    if reply.replace(value.to_owned()).is_some() {
-                        return self.fail("Duplicate D1 USB query reply");
-                    }
-                } else {
-                    self.event(&line)?;
+        let result = (|| {
+            self.write(command)?;
+            let start = Instant::now();
+            let mut reply = None;
+            loop {
+                if !self.stopping && self.io.stop_requested() {
+                    return self.fail("D1 USB query interrupted by Stop");
                 }
+                for line in self.receive()? {
+                    if let Some(value) = line.strip_prefix(&format!("{command} ")) {
+                        if reply.replace(value.to_owned()).is_some() {
+                            return self.fail("Duplicate D1 USB query reply");
+                        }
+                    } else {
+                        self.event(&line)?;
+                    }
+                }
+                if self.query_ack
+                    && let Some(value) = reply.take()
+                {
+                    self.last_heartbeat = Instant::now();
+                    return Ok(value);
+                }
+                if start.elapsed() >= RESPONSE_TIMEOUT {
+                    return self.fail(format!("D1 USB query {command} timed out"));
+                }
+                std::thread::sleep(Duration::from_millis(2));
             }
-            if self.query_ack
-                && let Some(value) = reply.take()
-            {
-                self.query_active = false;
-                self.last_heartbeat = Instant::now();
-                return Ok(value);
-            }
-            if start.elapsed() >= RESPONSE_TIMEOUT {
-                return self.fail(format!("D1 USB query {command} timed out"));
-            }
-            std::thread::sleep(Duration::from_millis(2));
-        }
+        })();
+        self.query_active = false;
+        self.query_ack = false;
+        result
     }
 
     fn idle(&mut self) -> Result<bool, String> {
@@ -458,6 +483,7 @@ impl<I: D1SerialIo> D1SerialRuntime<I> {
             self.snapshot.sent_lines += 1;
             self.pending_since = Some(Instant::now());
         } else if self.pending_since.is_none()
+            && self.control_since.is_none()
             && self.last_heartbeat.elapsed() >= HEARTBEAT_INTERVAL
         {
             let idle = self.idle()?;

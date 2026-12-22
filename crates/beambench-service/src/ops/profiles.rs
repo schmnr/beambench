@@ -3580,6 +3580,97 @@ fn builtin_profile_presets() -> Vec<StaticProfilePreset> {
             transfer_mode: TransferMode::Buffered,
             preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
         },
+        // Scope and sources: docs/machines/xtool-s1.md. Experimental GRBL USB
+        // presets for the stock xTool S1 blue-diode modules (10W / 20W / 40W).
+        // Uses synchronous one-line-at-a-time streaming. Max speed reflects the
+        // manufacturer's 600 mm/s (36000 mm/min) rating as an upper limit only.
+        StaticProfilePreset {
+            id: "xtool_s1_10w",
+            version: 1,
+            name: "xTool S1 (10W, USB)",
+            description: "Experimental GRBL USB profile for the stock xTool S1 10W blue-diode module (498 × 319 mm). Physical testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. Homing, automatic air assist, Wi-Fi, rotary, conveyor and the 1064 nm IR module are not configured.",
+            ),
+            firmware_type: "grbl",
+            default_baud_rate: 115_200,
+            bed_width_mm: 498.0,
+            bed_height_mm: 319.0,
+            max_speed_mm_min: 36_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Synchronous,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        StaticProfilePreset {
+            id: "xtool_s1_20w",
+            version: 1,
+            name: "xTool S1 (20W, USB)",
+            description: "Experimental GRBL USB profile for the stock xTool S1 20W blue-diode module (498 × 319 mm). Physical testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. Homing, automatic air assist, Wi-Fi, rotary, conveyor and the 1064 nm IR module are not configured.",
+            ),
+            firmware_type: "grbl",
+            default_baud_rate: 115_200,
+            bed_width_mm: 498.0,
+            bed_height_mm: 319.0,
+            max_speed_mm_min: 36_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Synchronous,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
+        StaticProfilePreset {
+            id: "xtool_s1_40w",
+            version: 1,
+            name: "xTool S1 (40W, USB)",
+            description: "Experimental GRBL USB profile for the stock xTool S1 40W blue-diode module (498 × 319 mm). Physical testing pending.",
+            guidance_key: None,
+            advisory_text: Some(
+                "Experimental: USB support is experimental and physical testing is pending; try a low-power test first. 498 × 319 mm, rear-left origin, S1000, USB 115200 baud. Jobs are sent one line at a time (synchronous mode). Verify $30 and laser mode ($32=1) if your firmware responds to settings queries. Homing, automatic air assist, Wi-Fi, rotary, conveyor and the 1064 nm IR module are not configured.",
+            ),
+            firmware_type: "grbl",
+            default_baud_rate: 115_200,
+            bed_width_mm: 498.0,
+            bed_height_mm: 319.0,
+            max_speed_mm_min: 36_000.0,
+            max_power_percent: 100.0,
+            s_value_max: 1000,
+            homing_enabled: false,
+            origin: WorkspaceOrigin::TopLeft,
+            use_constant_power: false,
+            emit_s_every_g1: false,
+            use_g0_for_overscan: false,
+            air_assist_on_gcode: "",
+            air_assist_off_gcode: "",
+            air_assist_on_delay_ms: 0,
+            job_header_gcode: "",
+            job_footer_gcode: "",
+            transfer_mode: TransferMode::Synchronous,
+            preferred_default_origin: Some(WorkspaceOrigin::TopLeft),
+        },
         StaticProfilePreset {
             id: "xtool_m1_original",
             version: 1,
@@ -8148,6 +8239,67 @@ mod tests {
             );
             assert_eq!(profile.origin, WorkspaceOrigin::TopLeft);
             assert!(profile.air_assist_on_gcode.is_empty() && profile.job_header_gcode.is_empty());
+        }
+    }
+
+    #[test]
+    fn xtool_s1_usb_presets_use_synchronous_transfer_and_generate_valid_gcode() {
+        for (id, name) in [
+            ("xtool_s1_10w", "xTool S1 (10W, USB)"),
+            ("xtool_s1_20w", "xTool S1 (20W, USB)"),
+            ("xtool_s1_40w", "xTool S1 (40W, USB)"),
+        ] {
+            let preset = find_preset(id).unwrap();
+            assert_eq!(preset.name, name);
+            assert!(preset.description.starts_with("Experimental"), "{id}");
+            assert!(
+                preset.description.contains("Physical testing pending"),
+                "{id}"
+            );
+            assert_eq!(preset.firmware_type, "grbl", "{id}");
+            assert_eq!(preset.default_baud_rate, 115_200, "{id}");
+            assert_eq!((preset.bed_width_mm, preset.bed_height_mm), (498.0, 319.0));
+            assert_eq!(preset.origin, WorkspaceOrigin::TopLeft, "{id}");
+            assert_eq!(
+                preset.preferred_default_origin,
+                Some(WorkspaceOrigin::TopLeft),
+                "{id}"
+            );
+            assert_eq!(preset.s_value_max, 1000, "{id}");
+            assert_eq!(preset.transfer_mode, TransferMode::Synchronous, "{id}");
+            assert!(!preset.homing_enabled && !preset.use_constant_power, "{id}");
+            assert!(preset.air_assist_on_gcode.is_empty(), "{id}");
+            assert!(preset.air_assist_off_gcode.is_empty(), "{id}");
+            assert!(preset.job_header_gcode.is_empty(), "{id}");
+            assert!(preset.job_footer_gcode.is_empty(), "{id}");
+
+            let advisory = preset.advisory_text.as_deref().unwrap();
+            assert!(advisory.contains("low-power test"), "{id}: {advisory}");
+            assert!(advisory.contains("one line at a time"), "{id}: {advisory}");
+            assert!(advisory.contains("115200 baud"), "{id}: {advisory}");
+
+            let (profile, project, gcode) = rectangle_job_for_preset(id, WorkspaceOrigin::TopLeft);
+            assert_eq!(profile.transfer_mode, TransferMode::Synchronous, "{id}");
+            assert_eq!(
+                (
+                    project.workspace.bed_width_mm,
+                    project.workspace.bed_height_mm
+                ),
+                (498.0, 319.0),
+                "{id}"
+            );
+            assert_eq!(&gcode[..3], ["G90", "G21", "M5"], "{id}");
+            assert!(
+                gcode.iter().any(|line| line.starts_with("G1")),
+                "{id}: {gcode:?}"
+            );
+            assert_eq!(gcode.last().map(String::as_str), Some("M5"), "{id}");
+            for forbidden in ["M7", "M8", "M9", "$H"] {
+                assert!(
+                    gcode.iter().all(|line| line != forbidden),
+                    "{id}: unexpected {forbidden}"
+                );
+            }
         }
     }
 
