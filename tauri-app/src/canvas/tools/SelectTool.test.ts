@@ -5,6 +5,7 @@ import type { Bounds, ProjectObject, Transform2D } from '../../types/project';
 import type { ViewportParams } from '../ViewportTransform';
 import { useAppStore } from '../../stores/appStore';
 import { makeAppSettings, makeProjectObject } from '../../test-utils/projectFixtures';
+import { useUiStore } from '../../stores/uiStore';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockReturnValue(new Promise(() => {})) }));
@@ -585,6 +586,25 @@ describe('SelectTool professional selection feedback', () => {
     tool.onMouseDown(event, ctx);
     expect(tool.getOverlay()).toEqual({ type: 'none' });
     expect(requestOverlayRender).toHaveBeenCalledOnce();
+  });
+
+  it('takes the hover name away when the press only closes text editing', () => {
+    const tool = new SelectTool();
+    const requestOverlayRender = vi.fn();
+    const ctx = makeToolContext({ objects: [makeVectorObject('hovered', bounds)], requestOverlayRender });
+    const event = makeMouseEvent({ screenX: 430, screenY: 330, worldX: 15, worldY: 15 });
+    useUiStore.setState({ textEditObjectId: 'text' });
+    try {
+      tool.onMouseMove(event, ctx);
+      expect(tool.getOverlay()).toMatchObject({ type: 'selection-feedback' });
+      requestOverlayRender.mockClear();
+      tool.onMouseDown(event, ctx);
+      expect(useUiStore.getState().textEditObjectId).toBeNull();
+      expect(tool.getOverlay()).toEqual({ type: 'none' });
+      expect(requestOverlayRender).toHaveBeenCalledOnce();
+    } finally {
+      useUiStore.setState({ textEditObjectId: null });
+    }
   });
 
   it('reports live marquee candidates and modifier mode', () => {
@@ -1498,8 +1518,12 @@ describe('SelectTool slant and rotate handles', () => {
       transform: { ...identity, a: 0, b: 1, c: -1, d: 0 }, from: { x: -7.5, y: 25 }, to: { x: -7.5, y: 35 }, shear: [0, -0.2],
     },
     {
-      name: 'the bottom edge of an already slanted object',
-      transform: { ...identity, c: 1.5 }, from: { x: 62.5, y: 57.5 }, to: { x: 52.5, y: 57.5 }, shear: [-0.2, 0],
+      name: 'the bottom edge of a strongly slanted object',
+      transform: { ...identity, c: 2 }, from: { x: 75, y: 57.5 }, to: { x: 65, y: 57.5 }, shear: [-0.2, 0],
+    },
+    {
+      name: 'the right edge of an object strongly slanted downwards',
+      transform: { ...identity, b: 2 }, from: { x: 57.5, y: 75 }, to: { x: 57.5, y: 65 }, shear: [0, -0.2],
     },
     {
       // Slanted by 1.5, the object is 125 mm wide.

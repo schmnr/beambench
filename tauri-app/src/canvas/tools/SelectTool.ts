@@ -92,6 +92,11 @@ export class SelectTool implements CanvasTool {
   private hoverFeedback: Extract<ToolOverlay, { type: 'selection-feedback' }> | null = null;
 
   onMouseDown(e: CanvasMouseEvent, ctx: ToolContext): void {
+    if (this.hoverFeedback) {
+      this.hoverFeedback = null;
+      ctx.requestOverlayRender?.();
+    }
+
     // Clear inline text editing on any click (delegates to uiStore's coalesced close path)
     if (useUiStore.getState().textEditObjectId) {
       useUiStore.getState().setTextEditObjectId(null);
@@ -103,10 +108,6 @@ export class SelectTool implements CanvasTool {
 
     // Check handles first (only if something is selected)
     ctx.closeSelectionPicker?.();
-    if (this.hoverFeedback) {
-      this.hoverFeedback = null;
-      ctx.requestOverlayRender?.();
-    }
     const isolationRootId = ctx.selectionIsolationPath?.[ctx.selectionIsolationPath.length - 1] ?? null;
     const selectionIds = normalizeSelectableIds(ctx.selectedObjectIds, ctx.objects, isolationRootId);
     const transformIds = expandTransformObjectIds(selectionIds, ctx.objects, isolationRootId);
