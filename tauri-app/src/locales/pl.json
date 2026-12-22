@@ -299,7 +299,11 @@
       "focus_test": "Test ostrości...",
       "interval_test": "Test interwałowy...",
       "material_test": "Próba materiału...",
-      "save_machine_files": "Zapisz pliki maszynowe"
+      "save_machine_files": "Zapisz pliki maszynowe",
+      "save_ruida_rd": "Zapisz plik .rd",
+      "save_trocen_ud5": "Eksportuj Trocen (.ud5) — Eksperymentalne",
+      "save_topwisdom_out": "Eksportuj TopWisdom (.out) — Eksperymentalne",
+      "save_hpgl_plt": "Eksportuj HPGL (.plt) — Eksperymentalne"
     },
     "window": {
       "label": "Okno",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Zamień obraz z dopasowaniem",
     "save_report_title": "Zapisz raport Beam Bench",
     "filter_report_archive": "Archiwum raportów Beam Bench",
-    "filter_report_json": "Raport Beam Bench JSON"
+    "filter_report_json": "Raport Beam Bench JSON",
+    "export_ruida_rd_title": "Eksportuj Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Eksportuj Trocen (.ud5) — Eksperymentalne",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Eksportuj TopWisdom (.out) — Eksperymentalne",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Eksportuj HPGL (.plt) — Eksperymentalne",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Obróć: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "Wyeksportowano kod G",
           "homing_started": "Bazowanie rozpoczęte",
-          "moving_to_user_origin": "Przechodzenie do źródła użytkownika"
+          "moving_to_user_origin": "Przechodzenie do źródła użytkownika",
+          "rd_exported": "Wyeksportowano plik Ruida .rd",
+          "offline_exported": "Wyeksportowano plik maszynowy offline"
         },
         "optimization": "Optymalizacja...",
         "optimization_group": "Grupa",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Grafika zostanie wygrawerowana w miejscu umieszczenia jej na stole. Początek zadania nie ma wpływu na położenie.",
           "current_position": "Wybierz punkt grafiki, który ma pokrywać się z bieżącą pozycją głowicy lasera.",
-          "user_origin": "Wybierz punkt grafiki, który ma pokrywać się z zapisanym początkiem użytkownika."
+          "user_origin": "Wybierz punkt grafiki, który ma pokrywać się z zapisanym początkiem użytkownika.",
+          "ruida_user_origin": "Używa punktu początkowego ustawionego na klawiaturze sterownika Ruida. Beam Bench nie może odczytać tej pozycji — przed uruchomieniem obrysuj zadanie na laserze.",
+          "ruida_current_position": "Rozpoczyna od bieżącej pozycji głowicy w sterowniku Ruida. Sterownik musi już znać swoją pozycję (po bazowaniu); przed uruchomieniem obrysuj zadanie na laserze."
         },
         "stop": "Zatrzymaj",
         "tolerance_mm": "Tolerancja",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Ustaw punkt zerowy użytkownika przed kadrowaniem lub rozpoczęciem",
         "positioning_help": "Pomoc w pozycjonowaniu",
         "xtool_v2_measure": "Zmierz wysokość",
-        "xtool_v2_camera": "Zdjęcie z kamery"
+        "xtool_v2_camera": "Zdjęcie z kamery",
+        "save_rd": "Zapisz .rd",
+        "save_trocen_ud5": "Zapisz .ud5 (Eksperymentalne)",
+        "save_topwisdom_out": "Zapisz .out (Eksperymentalne)",
+        "save_hpgl_plt": "Zapisz .plt (Eksperymentalne)"
       },
       "panel": {
         "positioning": "Pozycjonowanie",

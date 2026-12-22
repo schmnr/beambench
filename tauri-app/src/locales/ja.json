@@ -299,7 +299,11 @@
       "focus_test": "フォーカステスト...",
       "interval_test": "インターバルテスト...",
       "material_test": "材料試験...",
-      "save_machine_files": "マシンファイルの保存"
+      "save_machine_files": "マシンファイルの保存",
+      "save_ruida_rd": ".rd ファイルを保存",
+      "save_trocen_ud5": "Trocen (.ud5) を書き出し — 試験的",
+      "save_topwisdom_out": "TopWisdom (.out) を書き出し — 試験的",
+      "save_hpgl_plt": "HPGL (.plt) を書き出し — 試験的"
     },
     "window": {
       "label": "ウィンドウ",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "画像を合わせて置き換え",
     "save_report_title": "Beam Bench レポートを保存",
     "filter_report_archive": "Beam Bench レポートアーカイブ",
-    "filter_report_json": "Beam Bench レポート JSON"
+    "filter_report_json": "Beam Bench レポート JSON",
+    "export_ruida_rd_title": "Ruida (.rd) を書き出し",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Trocen (.ud5) を書き出し — 試験的",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "TopWisdom (.out) を書き出し — 試験的",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "HPGL (.plt) を書き出し — 試験的",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "回転: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "Gコードがエクスポートされました",
           "homing_started": "ホーミング開始",
-          "moving_to_user_origin": "ユーザー原点への移動"
+          "moving_to_user_origin": "ユーザー原点への移動",
+          "rd_exported": "Ruida .rd ファイルを書き出しました",
+          "offline_exported": "オフラインマシンファイルを書き出しました"
         },
         "optimization": "最適化...",
         "optimization_group": "グループ",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "ベッド上に配置した位置に加工します。ジョブ原点は影響しません。",
           "current_position": "現在のレーザーヘッド位置に合わせる図柄上の点を選びます。",
-          "user_origin": "保存したユーザー原点に合わせる図柄上の点を選びます。"
+          "user_origin": "保存したユーザー原点に合わせる図柄上の点を選びます。",
+          "ruida_user_origin": "Ruida コントローラーのキーパッドで設定した原点を使用します。Beam Bench はその位置を読み取れないため、開始前にレーザーでフレーム確認してください。",
+          "ruida_current_position": "Ruida コントローラー上のレーザーヘッドの現在位置から開始します。コントローラーが原点復帰済みである必要があります。開始前にレーザーでフレーム確認してください。"
         },
         "stop": "停止",
         "tolerance_mm": "公差",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "フレーミングまたは開始前にユーザー原点を設定してください",
         "positioning_help": "位置決めヘルプ",
         "xtool_v2_measure": "高さを測定",
-        "xtool_v2_camera": "カメラ撮影"
+        "xtool_v2_camera": "カメラ撮影",
+        "save_rd": ".rd を保存",
+        "save_trocen_ud5": ".ud5 を保存（試験的）",
+        "save_topwisdom_out": ".out を保存（試験的）",
+        "save_hpgl_plt": ".plt を保存（試験的）"
       },
       "panel": {
         "positioning": "位置決め",

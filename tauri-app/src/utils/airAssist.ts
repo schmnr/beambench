@@ -19,6 +19,8 @@ export function airAssistMode(
       // This compiler refuses even a saved flag from another machine.
       return 'incompatible';
     case 'ruida':
+    case 'trocen':
+    case 'topwisdom':
       return 'native';
     case 'xtool_v2': {
       const model = (profile?.xtool_v2_model ?? profile?.preset_id ?? '').toLowerCase();

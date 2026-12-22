@@ -45,8 +45,9 @@ use beambench_planner::{
 };
 use beambench_ruida::{
     RUIDA_USB_BAUD_RATE, RUIDA_USB_WINDOWS_DRIVER_GUIDANCE, RuidaCompilationConfig,
-    RuidaCompiledJob, RuidaCoordinateTransform, RuidaJogAxis, RuidaPowerOverride, RuidaUdpIo,
-    RuidaUsbPort, RuidaUsbTransport, SerialRuidaUsbPort, compile_ruida_job,
+    RuidaCompiledJob, RuidaCoordinateTransform, RuidaJogAxis, RuidaPowerOverride,
+    RuidaReferencePoint, RuidaUdpIo, RuidaUsbPort, RuidaUsbTransport, SerialRuidaUsbPort,
+    compile_ruida_job,
 };
 use beambench_serial::{
     RealSerialTransport, SerialError, SerialTransport, TcpLineTransport, list_available_ports,
@@ -399,17 +400,24 @@ pub(crate) fn smoothieware_gcode_commands_for_scale(
     .map_err(|error| format!("Smoothieware G-code generation failed: {error}"))
 }
 
+/// Result returned after exporting a compiled Ruida `.rd` job file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuidaRdExportResult {
+    pub path: String,
+    pub bytes: usize,
+    pub layers: usize,
+}
+
 pub(crate) fn compile_ruida_execution_plan(
     plan: &ExecutionPlan,
     project: &Project,
     profile: &MachineProfile,
 ) -> Result<RuidaCompiledJob, String> {
-    if project.start_from == StartFromMode::CurrentPosition {
-        return Err(
-            "The connected Ruida controller does not report an absolute current position; choose Absolute Coordinates or User Origin before running the job"
-                .to_string(),
-        );
-    }
+    let reference_point = match project.start_from {
+        StartFromMode::AbsoluteCoords => RuidaReferencePoint::MachineZero,
+        StartFromMode::UserOrigin => RuidaReferencePoint::UserOrigin,
+        StartFromMode::CurrentPosition => RuidaReferencePoint::CurrentPosition,
+    };
     let mut air_assist_cut_entry_ids = Vec::new();
     let mut min_power_overrides = Vec::new();
     for entry in project.layers.iter().flat_map(|layer| layer.entries.iter()) {
@@ -423,6 +431,7 @@ pub(crate) fn compile_ruida_execution_plan(
         });
     }
     let config = RuidaCompilationConfig {
+        reference_point,
         coordinate_transform: RuidaCoordinateTransform {
             bed_width_mm: profile.bed_width_mm,
             bed_height_mm: profile.bed_height_mm,
@@ -434,6 +443,40 @@ pub(crate) fn compile_ruida_execution_plan(
     };
     compile_ruida_job(plan, &config)
         .map_err(|error| format!("Ruida job compilation failed: {error}"))
+}
+
+/// Plan the open project and atomically write a compiled Ruida `.rd` file using
+/// [`RuidaCompiledJob::write_rd`].
+pub fn export_ruida_rd(
+    ctx: &ServiceContext,
+    path: &std::path::Path,
+    options: &planning::SessionJobOptions,
+) -> ServiceResult<RuidaRdExportResult> {
+    let (plan, project, profile) = planning::prepare_job_snapshot(ctx, options)?;
+    let compiled = compile_ruida_execution_plan(&plan, &project, &profile)
+        .map_err(ServiceError::invalid_state)?;
+    let mut rd_bytes = Vec::with_capacity(compiled.rd_file_bytes.len());
+    compiled
+        .write_rd(&mut rd_bytes)
+        .map_err(|error| ServiceError::persistence(format!("Failed to write .rd job: {error}")))?;
+    super::offline_exporters::write_offline_machine_file(path, &rd_bytes)?;
+    let path_str = path.to_string_lossy().to_string();
+    let result = RuidaRdExportResult {
+        path: path_str.clone(),
+        bytes: rd_bytes.len(),
+        layers: compiled.layers.len(),
+    };
+    ctx.emit_event(
+        "export.ruida_rd.exported",
+        json!({
+            "project_id": plan.project_id,
+            "revision_hash": plan.revision_hash,
+            "path": path_str,
+            "bytes": result.bytes,
+            "layers": result.layers,
+        }),
+    );
+    Ok(result)
 }
 
 pub(crate) fn compile_lihuiyu_execution_plan(
@@ -15412,15 +15455,83 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn ruida_compilation_rejects_unreported_current_position_placement() {
-        let mut project = Project::new("Ruida current-position placement");
-        project.start_from = StartFromMode::CurrentPosition;
+    fn ruida_compilation_maps_all_start_from_modes_to_reference_points() {
+        let profile = MachineProfile {
+            firmware_type: "ruida".to_string(),
+            bed_width_mm: 500.0,
+            bed_height_mm: 300.0,
+            ..MachineProfile::default()
+        };
+        let mut plan = dummy_plan();
+        plan.segments.push(beambench_planner::PlanSegment::Vector {
+            wait: Default::default(),
+            polyline: vec![
+                Point2D::new(10.0, 10.0),
+                Point2D::new(20.0, 10.0),
+                Point2D::new(20.0, 20.0),
+                Point2D::new(10.0, 20.0),
+            ],
+            closed: true,
+            power_percent: 40.0,
+            speed_mm_min: 1_200.0,
+            layer_id: "layer-1".to_string(),
+            cut_entry_id: "cut-1".to_string(),
+            perforation_enabled: false,
+            perforation_on_ms: 0.0,
+            perforation_off_ms: 0.0,
+            source_object_id: None,
+            source_subpath_index: None,
+        });
+        for (mode, expected_opcode) in [
+            (StartFromMode::AbsoluteCoords, [0xD8, 0x10]),
+            (StartFromMode::UserOrigin, [0xD8, 0x11]),
+            (StartFromMode::CurrentPosition, [0xD8, 0x12]),
+        ] {
+            let mut project = Project::new("Ruida reference point placement");
+            project.start_from = mode;
+            let compiled = compile_ruida_execution_plan(&plan, &project, &profile).unwrap();
+            assert_eq!(&compiled.clear_bytes[..2], &expected_opcode);
+        }
+    }
 
-        let error =
-            compile_ruida_execution_plan(&dummy_plan(), &project, &MachineProfile::default())
-                .unwrap_err();
+    #[test]
+    fn export_ruida_rd_writes_swizzled_rd_for_all_start_from_modes() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = MachineProfile {
+            name: "Ruida CO2".to_string(),
+            firmware_type: "ruida".to_string(),
+            bed_width_mm: 500.0,
+            bed_height_mm: 300.0,
+            ..MachineProfile::default()
+        };
+        for (mode, expected_opcode) in [
+            (StartFromMode::AbsoluteCoords, [0xD8, 0x10]),
+            (StartFromMode::UserOrigin, [0xD8, 0x11]),
+            (StartFromMode::CurrentPosition, [0xD8, 0x12]),
+        ] {
+            let ctx = ServiceContext::new();
+            {
+                let mut settings = ctx.settings.lock().unwrap();
+                settings.active_profile_id = Some(profile.id);
+                settings.machine_profiles = vec![profile.clone()];
+            }
+            let mut project = frame_project();
+            project.workspace.bed_width_mm = 500.0;
+            project.workspace.bed_height_mm = 300.0;
+            project.start_from = mode;
+            project.job_origin = beambench_common::AnchorPoint::Center;
+            *ctx.project.lock().unwrap() = Some(project);
 
-        assert!(error.contains("does not report an absolute current position"));
+            let out_path = dir.path().join(format!("job_{mode:?}.rd"));
+            let result =
+                export_ruida_rd(&ctx, &out_path, &planning::SessionJobOptions::default()).unwrap();
+            assert_eq!(result.layers, 1);
+            let written = std::fs::read(&out_path).unwrap();
+            assert_eq!(written.len(), result.bytes);
+            let clear = beambench_ruida::RuidaCodec::default().unswizzle(&written);
+            assert_eq!(&clear[..2], &expected_opcode);
+            assert_eq!(clear.last(), Some(&0xD7));
+        }
     }
 
     fn discovery_candidate(

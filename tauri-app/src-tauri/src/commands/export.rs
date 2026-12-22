@@ -255,6 +255,36 @@ pub fn export_gcode(
         .map_err(Into::into)
 }
 
+/// Export the current execution plan as a compiled Ruida `.rd` machine file.
+#[tauri::command(async)]
+pub fn export_ruida_rd(
+    app: tauri::AppHandle,
+    svc: State<'_, Arc<ServiceContext>>,
+    path: Option<String>,
+    job_options: Option<SessionJobOptions>,
+) -> Result<beambench_service::ops::machine::RuidaRdExportResult, String> {
+    let path = if let Some(path) = path {
+        PathBuf::from(path)
+    } else {
+        let file_path = app
+            .dialog()
+            .file()
+            .add_filter("Ruida (.rd)", &["rd"])
+            .set_file_name("output.rd")
+            .set_title("Export Ruida (.rd)")
+            .blocking_save_file();
+
+        let Some(fp) = file_path else {
+            return Err("Export cancelled".to_string());
+        };
+
+        fp.into_path()
+            .map_err(|e| format!("Invalid file path: {e}"))?
+    };
+    beambench_service::ops::machine::export_ruida_rd(&svc, &path, &job_options.unwrap_or_default())
+        .map_err(Into::into)
+}
+
 /// Export the current execution plan as an experimental offline machine file
 /// (TopWisdom `.out`, Trocen `.ud5`, or HPGL `.plt`).
 ///

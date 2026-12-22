@@ -1748,3 +1748,94 @@ describe('a countdown that began with no Laser panel on screen', () => {
     expect(startJob).not.toHaveBeenCalled();
   });
 });
+
+describe('Ruida and offline DSP panel workflow', () => {
+  it('unblocks User Origin and Current Position on Ruida, forces laser-off framing, and replaces Save GCode with Save .rd', async () => {
+    setConnectedWithProject();
+    const ruidaProfile = makeMachineProfile({
+      id: 'ruida-1',
+      name: 'Ruida 6442S',
+      firmware_type: 'ruida',
+      laser_on_when_framing: true,
+    });
+    const exportRuidaRd = vi.fn().mockResolvedValue({ path: '/tmp/job.rd', bytes: 128, layers: 1 });
+    useProjectStore.setState({
+      project: makeProject({ start_from: 'user_origin', user_origin: null }),
+      exportRuidaRd,
+    });
+    useMachineStore.setState({
+      profiles: [ruidaProfile],
+      activeProfileId: ruidaProfile.id,
+      runtimeControllerModel: 'ruida',
+      controllerSelection: { mode: 'known_driver', driver: 'ruida' },
+      capabilities: {
+        ...grblCapabilities,
+        can_set_origin: false,
+        reports_absolute_position: false,
+        can_manual_fire: false,
+        can_adjust_overrides: false,
+        supports_rotary: false,
+      },
+    });
+
+    const { rerender } = render(<LaserPanel />);
+
+    // User Origin is unblocked without host project.user_origin and hides "Set here".
+    expect((screen.getByTestId('start-button') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByTestId('frame-button') as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText('Set here')).toBeNull();
+    expect(screen.getByTestId('start-from-status').textContent).toContain('Ruida controller keypad');
+
+    // Laser-on framing toggle is suppressed because Ruida framing is always laser-off.
+    expect(screen.queryByTestId('frame-laser-on-toggle')).toBeNull();
+
+    // Save .rd replaces Save GCode and calls exportRuidaRd.
+    expect(screen.queryByTestId('save-gcode-button')).toBeNull();
+    const saveRdBtn = screen.getByTestId('save-machine-file-button');
+    expect(saveRdBtn.textContent).toBe('Save .rd');
+    fireEvent.click(saveRdBtn);
+    await waitFor(() => expect(exportRuidaRd).toHaveBeenCalledOnce());
+
+    // Current Position shows honest guidance about controller homing/position.
+    act(() => {
+      useProjectStore.setState({
+        project: makeProject({ start_from: 'current_position', user_origin: null }),
+      });
+    });
+    rerender(<LaserPanel />);
+    expect((screen.getByTestId('start-button') as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByTestId('start-from-status').textContent).toContain('already know its own position');
+  });
+
+  it.each([
+    ['trocen', 'trocen_ud5', 'Save .ud5 (Experimental)'],
+    ['topwisdom', 'topwisdom_out', 'Save .out (Experimental)'],
+    ['hpgl', 'hpgl_plt', 'Save .plt (Experimental)'],
+  ] as const)('exposes experimental offline export button for %s profile even when disconnected', async (firmware, format, label) => {
+    const profile = makeMachineProfile({ id: `prof-${firmware}`, name: firmware, firmware_type: firmware });
+    const exportOfflineMachineFile = vi.fn().mockResolvedValue({
+      path: `/tmp/out.${format}`,
+      format,
+      bytes: 64,
+      layers: 1,
+      warnings: [],
+      experimental: true,
+    });
+    useProjectStore.setState({
+      project: makeProject(),
+      exportOfflineMachineFile,
+    });
+    useMachineStore.setState({
+      sessionState: 'disconnected',
+      profiles: [profile],
+      activeProfileId: profile.id,
+      runtimeControllerModel: null,
+    });
+
+    render(<LaserPanel />);
+    const btn = screen.getByTestId('save-machine-file-button');
+    expect(btn.textContent).toBe(label);
+    fireEvent.click(btn);
+    await waitFor(() => expect(exportOfflineMachineFile).toHaveBeenCalledWith(format));
+  });
+});

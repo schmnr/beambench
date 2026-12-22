@@ -299,7 +299,11 @@
       "focus_test": "Fókusz teszt...",
       "interval_test": "Intervallum teszt...",
       "material_test": "Anyagpróba...",
-      "save_machine_files": "Gépi fájlok mentése"
+      "save_machine_files": "Gépi fájlok mentése",
+      "save_ruida_rd": ".rd fájl mentése",
+      "save_trocen_ud5": "Trocen (.ud5) exportálása — Kísérleti",
+      "save_topwisdom_out": "TopWisdom (.out) exportálása — Kísérleti",
+      "save_hpgl_plt": "HPGL (.plt) exportálása — Kísérleti"
     },
     "window": {
       "label": "Ablak",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Kép cseréje igazítással",
     "save_report_title": "Beam Bench-jelentés mentése",
     "filter_report_archive": "Beam Bench-jelentésarchívum",
-    "filter_report_json": "Beam Bench-jelentés JSON"
+    "filter_report_json": "Beam Bench-jelentés JSON",
+    "export_ruida_rd_title": "Ruida (.rd) exportálása",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Trocen (.ud5) exportálása — Kísérleti",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "TopWisdom (.out) exportálása — Kísérleti",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "HPGL (.plt) exportálása — Kísérleti",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Forgatás: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-kód exportálva",
           "homing_started": "Referenciapont-keresés elindítva",
-          "moving_to_user_origin": "Ugrás a felhasználói origóra"
+          "moving_to_user_origin": "Ugrás a felhasználói origóra",
+          "rd_exported": "Ruida .rd fájl exportálva",
+          "offline_exported": "Offline gépi fájl exportálva"
         },
         "optimization": "Optimalizálás...",
         "optimization_group": "Csoport",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "A minta az asztalon megadott helyre kerül. A feladat origója nem befolyásolja.",
           "current_position": "Válassza ki a minta azon pontját, amely a lézerfej jelenlegi helyéhez igazodik.",
-          "user_origin": "Válassza ki a minta azon pontját, amely a mentett felhasználói origóhoz igazodik."
+          "user_origin": "Válassza ki a minta azon pontját, amely a mentett felhasználói origóhoz igazodik.",
+          "ruida_user_origin": "A Ruida vezérlő kezelőpaneljén beállított origót használja. A Beam Bench nem tudja kiolvasni ezt a pozíciót — indítás előtt keretezzen a lézeren.",
+          "ruida_current_position": "A lézerfej Ruida vezérlőn lévő jelenlegi pozíciójából indul. A vezérlőnek már ismernie kell a saját pozícióját (referenciázva); indítás előtt keretezzen a lézeren."
         },
         "stop": "Leállítás",
         "tolerance_mm": "Tűrés",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Állítsa be a Felhasználói origót a keretezés vagy a indítás előtt",
         "positioning_help": "Helymeghatározási segítség",
         "xtool_v2_measure": "Magasság mérése",
-        "xtool_v2_camera": "Kamerakép készítése"
+        "xtool_v2_camera": "Kamerakép készítése",
+        "save_rd": ".rd mentése",
+        "save_trocen_ud5": ".ud5 mentése (Kísérleti)",
+        "save_topwisdom_out": ".out mentése (Kísérleti)",
+        "save_hpgl_plt": ".plt mentése (Kísérleti)"
       },
       "panel": {
         "positioning": "Elhelyezés",

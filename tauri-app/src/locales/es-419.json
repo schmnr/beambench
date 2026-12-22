@@ -299,7 +299,11 @@
       "focus_test": "Prueba de enfoque...",
       "interval_test": "Prueba de intervalo...",
       "material_test": "Prueba de materiales...",
-      "save_machine_files": "Guardar archivos de máquina"
+      "save_machine_files": "Guardar archivos de máquina",
+      "save_ruida_rd": "Guardar archivo .rd",
+      "save_trocen_ud5": "Exportar Trocen (.ud5) — Experimental",
+      "save_topwisdom_out": "Exportar TopWisdom (.out) — Experimental",
+      "save_hpgl_plt": "Exportar HPGL (.plt) — Experimental"
     },
     "window": {
       "label": "Ventana",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Reemplazar imagen para ajustar",
     "save_report_title": "Guardar informe de Beam Bench",
     "filter_report_archive": "Archivo de informes de Beam Bench",
-    "filter_report_json": "Informe de Beam Bench JSON"
+    "filter_report_json": "Informe de Beam Bench JSON",
+    "export_ruida_rd_title": "Exportar Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Exportar Trocen (.ud5) — Experimental",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Exportar TopWisdom (.out) — Experimental",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Exportar HPGL (.plt) — Experimental",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Rotar: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "Código G exportado",
           "homing_started": "Búsqueda de origen iniciada",
-          "moving_to_user_origin": "Pasar al origen del usuario"
+          "moving_to_user_origin": "Pasar al origen del usuario",
+          "rd_exported": "Archivo Ruida .rd exportado",
+          "offline_exported": "Archivo de máquina sin conexión exportado"
         },
         "optimization": "Optimización...",
         "optimization_group": "grupo",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "El diseño se marca donde lo colocaste en la mesa. El origen del trabajo no influye.",
           "current_position": "Elige el punto del diseño que coincidirá con la posición actual del cabezal.",
-          "user_origin": "Elige el punto del diseño que coincidirá con el origen de usuario guardado."
+          "user_origin": "Elige el punto del diseño que coincidirá con el origen de usuario guardado.",
+          "ruida_user_origin": "Usa el origen configurado en el teclado del controlador Ruida. Beam Bench no puede leer esa posición; enmarque en el láser antes de iniciar.",
+          "ruida_current_position": "Comienza desde la posición actual del cabezal en el controlador Ruida. El controlador ya debe conocer su posición (referenciado); enmarque en el láser antes de iniciar."
         },
         "stop": "Detener",
         "tolerance_mm": "Tolerancia",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Establecer el origen del usuario antes de enmarcar o comenzar",
         "positioning_help": "Ayuda de posicionamiento",
         "xtool_v2_measure": "Medir altura",
-        "xtool_v2_camera": "Captura de cámara"
+        "xtool_v2_camera": "Captura de cámara",
+        "save_rd": "Guardar .rd",
+        "save_trocen_ud5": "Guardar .ud5 (Experimental)",
+        "save_topwisdom_out": "Guardar .out (Experimental)",
+        "save_hpgl_plt": "Guardar .plt (Experimental)"
       },
       "panel": {
         "positioning": "Posicionamiento",

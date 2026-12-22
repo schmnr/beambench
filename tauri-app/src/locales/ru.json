@@ -299,7 +299,11 @@
       "focus_test": "Тест фокусировки...",
       "interval_test": "Интервальный тест...",
       "material_test": "Испытание материала...",
-      "save_machine_files": "Сохранение файлов машины"
+      "save_machine_files": "Сохранение файлов машины",
+      "save_ruida_rd": "Сохранить файл .rd",
+      "save_trocen_ud5": "Экспорт Trocen (.ud5) — Экспериментально",
+      "save_topwisdom_out": "Экспорт TopWisdom (.out) — Экспериментально",
+      "save_hpgl_plt": "Экспорт HPGL (.plt) — Экспериментально"
     },
     "window": {
       "label": "Окно",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Заменить изображение с подгонкой",
     "save_report_title": "Сохранить отчёт Beam Bench",
     "filter_report_archive": "Архив отчётов Beam Bench",
-    "filter_report_json": "Отчёт Beam Bench JSON"
+    "filter_report_json": "Отчёт Beam Bench JSON",
+    "export_ruida_rd_title": "Экспорт Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Экспорт Trocen (.ud5) — Экспериментально",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Экспорт TopWisdom (.out) — Экспериментально",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Экспорт HPGL (.plt) — Экспериментально",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Поворот: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-код экспортирован",
           "homing_started": "Поиск исходного положения начат",
-          "moving_to_user_origin": "Переход к источнику пользователя"
+          "moving_to_user_origin": "Переход к источнику пользователя",
+          "rd_exported": "Файл Ruida .rd экспортирован",
+          "offline_exported": "Офлайн-файл станка экспортирован"
         },
         "optimization": "Оптимизация...",
         "optimization_group": "Группа",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Гравировка выполняется там, где вы разместили рисунок на столе. Начало задания не влияет на положение.",
           "current_position": "Выберите точку рисунка, которую нужно совместить с текущим положением лазерной головки.",
-          "user_origin": "Выберите точку рисунка, которую нужно совместить с сохранённым пользовательским началом координат."
+          "user_origin": "Выберите точку рисунка, которую нужно совместить с сохранённым пользовательским началом координат.",
+          "ruida_user_origin": "Использует начальную точку, заданную на панели контроллера Ruida. Beam Bench не может прочитать эту позицию — выполните обход рамки на лазере перед запуском.",
+          "ruida_current_position": "Запускается от текущего положения головки на контроллере Ruida. Контроллер уже должен знать свою позицию (выполнен возврат в ноль); выполните обход рамки на лазере перед запуском."
         },
         "stop": "Стоп",
         "tolerance_mm": "Допуск",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Установите пользовательское начало координат перед кадрированием или запуском",
         "positioning_help": "Помощь в позиционировании",
         "xtool_v2_measure": "Измерить высоту",
-        "xtool_v2_camera": "Снимок с камеры"
+        "xtool_v2_camera": "Снимок с камеры",
+        "save_rd": "Сохранить .rd",
+        "save_trocen_ud5": "Сохранить .ud5 (Экспериментально)",
+        "save_topwisdom_out": "Сохранить .out (Экспериментально)",
+        "save_hpgl_plt": "Сохранить .plt (Экспериментально)"
       },
       "panel": {
         "positioning": "Позиционирование",

@@ -96,6 +96,44 @@ pub fn is_cached_plan_valid(ctx: &ServiceContext, project: &Project) -> bool {
         .is_some_and(|p| p.project_id == current_project_id && p.revision_hash == current_hash)
 }
 
+/// Whether a profile targets a Ruida controller (by explicit driver selection
+/// or firmware type, excluding galvo profiles).
+pub(crate) fn is_ruida_profile(profile: &MachineProfile) -> bool {
+    use beambench_core::MachineConnectionPreference::{Network, Serial};
+    if profile.galvo.is_some() {
+        return false;
+    }
+    let selection = profile
+        .connection_preference
+        .as_ref()
+        .map(|pref| match pref {
+            Serial {
+                controller_selection,
+                ..
+            }
+            | Network {
+                controller_selection,
+                ..
+            } => controller_selection,
+        });
+    match selection {
+        Some(ControllerSelection::KnownDriver { driver }) => *driver == ControllerDriverId::Ruida,
+        Some(ControllerSelection::GenericGrblCompatible) => false,
+        _ => profile.firmware_type.trim().eq_ignore_ascii_case("ruida"),
+    }
+}
+
+/// Whether the active connected controller (or, when disconnected, the active
+/// machine profile) is a Ruida controller.
+fn is_ruida_active(ctx: &ServiceContext, profile: &MachineProfile) -> ServiceResult<bool> {
+    let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    Ok(match session_lock.as_ref() {
+        Some(MachineSessionHandle::Ruida(_)) => true,
+        Some(_) => false,
+        None => is_ruida_profile(profile),
+    })
+}
+
 /// A copy of the open project as jobs, frames, previews and exports use it on
 /// the active machine.
 pub fn current_project(ctx: &ServiceContext) -> ServiceResult<Project> {
@@ -106,7 +144,13 @@ pub fn current_project(ctx: &ServiceContext) -> ServiceResult<Project> {
             .ok_or_else(|| ServiceError::not_found("No project open"))?
     };
     project::refresh_project_text_caches(&mut project);
-    project.start_from = output::machine_start_from(project.start_from, &active_profile(ctx)?);
+    let profile = active_profile(ctx)?;
+    project.start_from = output::machine_start_from(project.start_from, &profile);
+    if project.start_from == StartFromMode::UserOrigin && is_ruida_active(ctx, &profile)? {
+        // Ruida User Origin (0xD8 0x11) anchors to the controller's physical
+        // keypad Origin rather than a host-measured work coordinate.
+        project.user_origin = Some((0.0, 0.0));
+    }
     Ok(project)
 }
 
@@ -476,7 +520,8 @@ pub fn sync_current_position(ctx: &ServiceContext) -> ServiceResult<()> {
             None => return Ok(()),
         }
     };
-    let start_from = output::machine_start_from(start_from, &active_profile(ctx)?);
+    let profile = active_profile(ctx)?;
+    let start_from = output::machine_start_from(start_from, &profile);
 
     let (live_pos, coordinates_trusted) = if start_from == StartFromMode::CurrentPosition {
         let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
@@ -507,6 +552,10 @@ pub fn sync_current_position(ctx: &ServiceContext) -> ServiceResult<()> {
             // The native file sets G92 at the current laser spot. This is a
             // job-local anchor, not a measured or homed machine position.
             Some(MachineSessionHandle::XToolD1(_)) => (Some((0.0, 0.0)), false),
+            // Ruida Current Position (0xD8 0x12) executes relative to the head
+            // position tracked by the controller without host position readback.
+            Some(MachineSessionHandle::Ruida(_)) => (Some((0.0, 0.0)), false),
+            None if is_ruida_profile(&profile) => (Some((0.0, 0.0)), false),
             Some(_) => (None, true),
             None => (None, false),
         }
@@ -517,7 +566,8 @@ pub fn sync_current_position(ctx: &ServiceContext) -> ServiceResult<()> {
                 ctx.machine_coordinates_valid.load(Ordering::Acquire)
                     && session.work_to_machine_offset().is_some()
             }
-            Some(MachineSessionHandle::XToolD1(_)) => false,
+            Some(MachineSessionHandle::XToolD1(_) | MachineSessionHandle::Ruida(_)) => false,
+            None if is_ruida_profile(&profile) => false,
             Some(_) => true,
             None => false,
         };

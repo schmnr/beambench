@@ -299,7 +299,11 @@
       "focus_test": "Fokustest...",
       "interval_test": "Intervalltest...",
       "material_test": "Materialtest...",
-      "save_machine_files": "Spara maskinfiler"
+      "save_machine_files": "Spara maskinfiler",
+      "save_ruida_rd": "Spara .rd-fil",
+      "save_trocen_ud5": "Exportera Trocen (.ud5) — Experimentell",
+      "save_topwisdom_out": "Exportera TopWisdom (.out) — Experimentell",
+      "save_hpgl_plt": "Exportera HPGL (.plt) — Experimentell"
     },
     "window": {
       "label": "Fönster",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Ersätt bild anpassad",
     "save_report_title": "Spara Beam Bench-rapport",
     "filter_report_archive": "Beam Bench-rapportarkiv",
-    "filter_report_json": "Beam Bench-rapport JSON"
+    "filter_report_json": "Beam Bench-rapport JSON",
+    "export_ruida_rd_title": "Exportera Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Exportera Trocen (.ud5) — Experimentell",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Exportera TopWisdom (.out) — Experimentell",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Exportera HPGL (.plt) — Experimentell",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Rotera: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-kod exporterad",
           "homing_started": "Referenskörning startad",
-          "moving_to_user_origin": "Flytta till användarens origo"
+          "moving_to_user_origin": "Flytta till användarens origo",
+          "rd_exported": "Ruida .rd-fil exporterad",
+          "offline_exported": "Offline-maskinfil exporterad"
         },
         "optimization": "Optimering...",
         "optimization_group": "Grupp",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Motivet graveras där du placerade det på bädden. Jobbets origo påverkar inte placeringen.",
           "current_position": "Välj den punkt i motivet som ska sammanfalla med laserhuvudets aktuella position.",
-          "user_origin": "Välj den punkt i motivet som ska sammanfalla med sparat användarorigo."
+          "user_origin": "Välj den punkt i motivet som ska sammanfalla med sparat användarorigo.",
+          "ruida_user_origin": "Använder ursprunget som ställts in på Ruida-styrenhetens knappsats. Beam Bench kan inte läsa den positionen — rama in på lasern före start.",
+          "ruida_current_position": "Startar från laserhuvudets aktuella position på Ruida-styrenheten. Styrenheten måste redan känna till sin egen position (hemma); rama in på lasern före start."
         },
         "stop": "Stoppa",
         "tolerance_mm": "Tolerans",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Ställ in användarorigo innan inramning eller start",
         "positioning_help": "Positioneringshjälp",
         "xtool_v2_measure": "Mät höjd",
-        "xtool_v2_camera": "Kamerabild"
+        "xtool_v2_camera": "Kamerabild",
+        "save_rd": "Spara .rd",
+        "save_trocen_ud5": "Spara .ud5 (Experimentell)",
+        "save_topwisdom_out": "Spara .out (Experimentell)",
+        "save_hpgl_plt": "Spara .plt (Experimentell)"
       },
       "panel": {
         "positioning": "Positionering",

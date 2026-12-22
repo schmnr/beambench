@@ -1162,6 +1162,18 @@ function MachineTab({
     }));
   };
 
+  const updateFields = (patch: Partial<MachineProfile>) => {
+    if (!activeProfileId || !editProfile) return;
+    const draft = { ...editProfile, ...patch };
+    setDraftsByProfileId((current) => ({
+      ...current,
+      [activeProfileId]: {
+        draft,
+        dirty: !sameProfileSnapshot(draft, activeProfile),
+      },
+    }));
+  };
+
   const handleSave = useCallback(async (): CloseGuardResult => {
     if (!editProfile) return true;
     try {
@@ -1207,6 +1219,11 @@ function MachineTab({
     { value: 'bottom_left', label: t('dialog.device_settings.origin_bottom_left') },
     { value: 'top_left', label: t('dialog.device_settings.origin_top_left') },
   ];
+  const ruidaTableAxisOptions = [
+    { value: 'disabled', label: t('dialog.machine_profile.none') },
+    { value: 'z', label: 'Z' },
+    { value: 'u', label: 'U' },
+  ];
 
   const runtime = useMachineStore(s => s.connectionPreview ? null : s.capabilities);
   const model = useMachineStore(s => s.connectionPreview ? null : s.runtimeControllerModel);
@@ -1218,6 +1235,7 @@ function MachineTab({
   }
 
   const features = machineCapabilities(editProfile, model, runtime);
+  const isRuida = features.driver === 'ruida';
   const canTestGalvoRotary =
     features.galvoRotary &&
     sessionState === 'ready' &&
@@ -1310,27 +1328,59 @@ function MachineTab({
           onChange={(v) => updateField('frame_continuously', v)}
         />
         {!features.galvo && (<>
-          <Toggle
-            label={t('dialog.device_settings.laser_on_framing')}
-            checked={editProfile.laser_on_when_framing ?? false}
-            onChange={(v) => updateField('laser_on_when_framing', v)}
-          />
-          <Toggle
-            label={t('dialog.device_settings.enable_laser_fire_button')}
-            checked={editProfile.enable_laser_fire_button ?? false}
-            onChange={(v) => updateField('enable_laser_fire_button', v)}
-          />
-          {(editProfile.enable_laser_fire_button ?? false) && (
-            <NumberInput
-              label={t('dialog.device_settings.default_fire_power_percent')}
-              value={editProfile.default_fire_power_percent ?? 1}
-              onChange={(v) =>
-                updateField('default_fire_power_percent', Math.min(100, Math.max(0.1, v)))
-              }
-              min={0.1}
-              max={100}
-              step={0.1}
-            />
+          {isRuida ? (
+            <>
+              <Select
+                label={t('dialog.machine_profile.ruida_table_axis')}
+                value={editProfile.ruida_table_axis ?? 'disabled'}
+                options={ruidaTableAxisOptions}
+                onChange={(v) =>
+                  updateFields({
+                    supports_z_moves: false,
+                    ruida_table_axis: v as MachineProfile['ruida_table_axis'],
+                  })
+                }
+              />
+              {(editProfile.ruida_table_axis ?? 'disabled') !== 'disabled' && (
+                <NumberInput
+                  label={labelWithUnit(
+                    t('dialog.machine_profile.ruida_table_feed'),
+                    speedUnitLabel(displayUnit, speedTimeUnit),
+                  )}
+                  value={speedInputValue(editProfile.z_move_feed_mm_min ?? 300, displayUnit, speedTimeUnit)}
+                  onChange={(v) =>
+                    updateField('z_move_feed_mm_min', Math.max(1, displaySpeedToMmMin(v, displayUnit, speedTimeUnit)))
+                  }
+                  min={speedInputValue(1, displayUnit, speedTimeUnit)}
+                  step={speedStepForUnit(displayUnit, speedTimeUnit)}
+                />
+              )}
+            </>
+          ) : (
+            <>
+              <Toggle
+                label={t('dialog.device_settings.laser_on_framing')}
+                checked={editProfile.laser_on_when_framing ?? false}
+                onChange={(v) => updateField('laser_on_when_framing', v)}
+              />
+              <Toggle
+                label={t('dialog.device_settings.enable_laser_fire_button')}
+                checked={editProfile.enable_laser_fire_button ?? false}
+                onChange={(v) => updateField('enable_laser_fire_button', v)}
+              />
+              {(editProfile.enable_laser_fire_button ?? false) && (
+                <NumberInput
+                  label={t('dialog.device_settings.default_fire_power_percent')}
+                  value={editProfile.default_fire_power_percent ?? 1}
+                  onChange={(v) =>
+                    updateField('default_fire_power_percent', Math.min(100, Math.max(0.1, v)))
+                  }
+                  min={0.1}
+                  max={100}
+                  step={0.1}
+                />
+              )}
+            </>
           )}
           <NumberInput
             label={t('dialog.device_settings.tab_pulse_width')}
@@ -1544,7 +1594,7 @@ function MachineTab({
         />
       </DeviceSection>
 
-      {!features.galvo && (
+      {!features.galvo && !isRuida && (
         <DeviceSection title={t('dialog.device_settings.output_policy')}>
           <Toggle
             label={t('dialog.device_settings.constant_power')}
@@ -2896,7 +2946,7 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
                     onClear={() => updateField('camera_alignment', null)}
                   />
               </DeviceSection>
-              {!profileFeatures.galvo && (<>
+              {!profileFeatures.galvo && profileFeatures.driver !== 'ruida' && (<>
               <DeviceSection title={t('dialog.device_settings.output_policy')}>
                   <Toggle
                     label={t('dialog.device_settings.constant_power')}

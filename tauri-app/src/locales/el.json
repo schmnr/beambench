@@ -299,7 +299,11 @@
       "focus_test": "Δοκιμή εστίασης...",
       "interval_test": "Δοκιμή διαστήματος...",
       "material_test": "Δοκιμή υλικού...",
-      "save_machine_files": "Αποθήκευση αρχείων μηχανήματος"
+      "save_machine_files": "Αποθήκευση αρχείων μηχανήματος",
+      "save_ruida_rd": "Αποθήκευση αρχείου .rd",
+      "save_trocen_ud5": "Εξαγωγή Trocen (.ud5) — Πειραματικό",
+      "save_topwisdom_out": "Εξαγωγή TopWisdom (.out) — Πειραματικό",
+      "save_hpgl_plt": "Εξαγωγή HPGL (.plt) — Πειραματικό"
     },
     "window": {
       "label": "Παράθυρο",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Αντικατάσταση εικόνας με προσαρμογή",
     "save_report_title": "Αποθήκευση αναφοράς Beam Bench",
     "filter_report_archive": "Αρχείο αναφορών Beam Bench",
-    "filter_report_json": "Αναφορά Beam Bench JSON"
+    "filter_report_json": "Αναφορά Beam Bench JSON",
+    "export_ruida_rd_title": "Εξαγωγή Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Εξαγωγή Trocen (.ud5) — Πειραματικό",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Εξαγωγή TopWisdom (.out) — Πειραματικό",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Εξαγωγή HPGL (.plt) — Πειραματικό",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Περιστροφή: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "Ο κωδικός G εξήχθη",
           "homing_started": "Η αναζήτηση αφετηρίας ξεκίνησε",
-          "moving_to_user_origin": "Μετάβαση στην αρχή χρήστη"
+          "moving_to_user_origin": "Μετάβαση στην αρχή χρήστη",
+          "rd_exported": "Το αρχείο Ruida .rd εξήχθη",
+          "offline_exported": "Το αρχείο μηχανήματος εκτός σύνδεσης εξήχθη"
         },
         "optimization": "Βελτιστοποίηση...",
         "optimization_group": "Ομάδα",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Το σχέδιο χαράσσεται εκεί που το τοποθετήσατε στην επιφάνεια. Η αρχή εργασίας δεν επηρεάζει τη θέση.",
           "current_position": "Επιλέξτε το σημείο του σχεδίου που θα συμπίπτει με την τρέχουσα θέση της κεφαλής λέιζερ.",
-          "user_origin": "Επιλέξτε το σημείο του σχεδίου που θα συμπίπτει με την αποθηκευμένη αρχή χρήστη."
+          "user_origin": "Επιλέξτε το σημείο του σχεδίου που θα συμπίπτει με την αποθηκευμένη αρχή χρήστη.",
+          "ruida_user_origin": "Χρησιμοποιεί την αρχή που έχει οριστεί στο πληκτρολόγιο του ελεγκτή Ruida. Το Beam Bench δεν μπορεί να διαβάσει αυτήν τη θέση — κάντε περίγραμμα στο λέιζερ πριν την εκκίνηση.",
+          "ruida_current_position": "Ξεκινά από την τρέχουσα θέση της κεφαλής στον ελεγκτή Ruida. Ο ελεγκτής πρέπει ήδη να γνωρίζει τη θέση του (μηδενισμένος)· κάντε περίγραμμα στο λέιζερ πριν την εκκίνηση."
         },
         "stop": "Διακοπή",
         "tolerance_mm": "Ανοχή",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Ορίστε την αρχή χρήστη πριν από το καδράρισμα ή την έναρξη",
         "positioning_help": "Βοήθεια τοποθέτησης",
         "xtool_v2_measure": "Μέτρηση ύψους",
-        "xtool_v2_camera": "Λήψη κάμερας"
+        "xtool_v2_camera": "Λήψη κάμερας",
+        "save_rd": "Αποθήκευση .rd",
+        "save_trocen_ud5": "Αποθήκευση .ud5 (Πειραματικό)",
+        "save_topwisdom_out": "Αποθήκευση .out (Πειραματικό)",
+        "save_hpgl_plt": "Αποθήκευση .plt (Πειραματικό)"
       },
       "panel": {
         "positioning": "Τοποθέτηση",

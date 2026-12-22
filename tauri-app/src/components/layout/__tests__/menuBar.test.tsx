@@ -233,6 +233,43 @@ describe('MenuBar', () => {
     expect(exportArtwork).not.toHaveBeenCalled();
   });
 
+  it('File and Laser Tools menus expose Save .rd File for Ruida profiles', async () => {
+    setProjectWithSelection();
+    usePreviewStore.setState({ state: 'current' });
+    const ruidaProfile = { ...useMachineStore.getState().profiles[0], id: 'ruida-menu', name: 'Ruida', firmware_type: 'ruida' };
+    useMachineStore.setState({ profiles: [ruidaProfile as never], activeProfileId: 'ruida-menu' });
+    const exportRuidaRd = vi.spyOn(previewService, 'exportRuidaRd').mockResolvedValue({
+      path: 'output.rd',
+      bytes: 100,
+      layers: 1,
+    });
+
+    render(<MenuBar />);
+    fireEvent.click(screen.getByText('File'));
+    fireEvent.click(screen.getByText('Save .rd File'));
+    await waitFor(() => expect(exportRuidaRd).toHaveBeenCalledOnce());
+  });
+
+  it('File menu exposes experimental offline export for Trocen profiles', async () => {
+    setProjectWithSelection();
+    usePreviewStore.setState({ state: 'current' });
+    const trocenProfile = { ...useMachineStore.getState().profiles[0], id: 'trocen-menu', name: 'Trocen', firmware_type: 'trocen' };
+    useMachineStore.setState({ profiles: [trocenProfile as never], activeProfileId: 'trocen-menu' });
+    const exportOffline = vi.spyOn(previewService, 'exportOfflineMachineFile').mockResolvedValue({
+      path: 'output.ud5',
+      format: 'trocen_ud5',
+      bytes: 100,
+      layers: 1,
+      warnings: [],
+      experimental: true,
+    });
+
+    render(<MenuBar />);
+    fireEvent.click(screen.getByText('Laser Tools'));
+    fireEvent.click(screen.getByText('Export Trocen (.ud5) — Experimental'));
+    await waitFor(() => expect(exportOffline).toHaveBeenCalledWith('trocen_ud5', undefined, expect.anything()));
+  });
+
   it('Laser Tools menu opens Material Test', async () => {
     render(<MenuBar />);
     fireEvent.click(screen.getByText('Laser Tools'));

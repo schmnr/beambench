@@ -29,7 +29,8 @@ import { STATE_TONE_DOT_CLASS, STATE_TONE_TEXT_CLASS, movingRunState, useMachine
 import { CONNECTION_LABEL_KEYS } from './connectionLabels';
 import { BslInputCheck } from './BslInputCheck';
 import { BslDoorCheck } from './BslDoorCheck';
-import { jobCanResume, supportsPause } from '../../utils/machineCapabilities';
+import { jobCanResume, machineCapabilities, supportsPause } from '../../utils/machineCapabilities';
+import { machineFileExportTarget } from '../../utils/machineFileExport';
 import { useActiveMachineIsGalvo } from '../../utils/galvoUi';
 import { focusCapabilities } from './focusCapabilities';
 import { BslFocusCard } from './BslFocusCard';
@@ -220,19 +221,22 @@ function LocalLaserPanel() {
   const updateCutEntry = useProjectStore((s) => s.updateCutEntry);
   const sessionState = useMachineStore((s) => s.sessionState);
   const capabilities = useMachineStore((s) => s.capabilities);
+  const runtimeControllerModel = useMachineStore((s) => (s.connectionPreview ? null : s.runtimeControllerModel));
   const bslSession = useMachineStore((s) => s.runtimeControllerModel === 'bsl');
   const jczSession = useMachineStore(isJczSession);
   const xtoolV2Session = useMachineStore((s) => s.runtimeControllerModel === 'xtool_v2');
   const aliencellWifiSession = useMachineStore((s) => s.runtimeControllerModel === 'aliencell_wifi');
   const xtoolV2Measure = useMachineStore((s) => s.xtoolV2Measure);
   const captureXToolV2Camera = useMachineStore((s) => s.captureXToolV2Camera);
-  // A galvo frame is traced by the pointer with the source closed, always.
-  const laserOffFrameOnly = useMachineStore((s) =>
-    s.controllerSelection.mode === 'known_driver' &&
-    (s.controllerSelection.driver === 'xtool_d1' ||
-      s.controllerSelection.driver === 'xtool_v2' ||
-      s.controllerSelection.driver === 'aliencell_wifi' ||
-      s.controllerSelection.driver === 'jcz_galvo'),
+  // Galvo and Ruida framing runs with the laser off (pointer / zero-power frame).
+  const driverLaserOffFrameOnly = useMachineStore((s) =>
+    s.runtimeControllerModel === 'ruida' ||
+    (s.controllerSelection.mode === 'known_driver' &&
+      (s.controllerSelection.driver === 'ruida' ||
+        s.controllerSelection.driver === 'xtool_d1' ||
+        s.controllerSelection.driver === 'xtool_v2' ||
+        s.controllerSelection.driver === 'aliencell_wifi' ||
+        s.controllerSelection.driver === 'jcz_galvo')),
   );
   const profiles = useMachineStore((s) => s.profiles) ?? [];
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
@@ -271,6 +275,8 @@ function LocalLaserPanel() {
   );
   const setOptimization = useProjectStore((s) => s.setOptimization);
   const exportGcode = useProjectStore((s) => s.exportGcode);
+  const exportRuidaRd = useProjectStore((s) => s.exportRuidaRd);
+  const exportOfflineMachineFile = useProjectStore((s) => s.exportOfflineMachineFile);
 
   const showLastPosition = useUiStore((s) => s.showLastPosition);
   const toggleShowLastPosition = useUiStore((s) => s.toggleShowLastPosition);
@@ -341,6 +347,10 @@ function LocalLaserPanel() {
   }, []);
 
   const activeProfile = activeProfileId ? profiles.find((p) => p.id === activeProfileId) : null;
+  const activeDriver = machineCapabilities(activeProfile, runtimeControllerModel, capabilities).driver;
+  const isRuida = activeDriver === 'ruida';
+  const laserOffFrameOnly = driverLaserOffFrameOnly || isRuida;
+  const machineFileExport = machineFileExportTarget(activeProfile, runtimeControllerModel);
   // Rotary jobs always start where the head is. The project keeps its own
   // choice for when rotary is switched off.
   const rotaryLocksStartFrom = rotaryUsesCurrentPosition(activeProfile);
@@ -380,7 +390,9 @@ function LocalLaserPanel() {
     (sessionState === 'ready' && (!machineStatus || machineStatus.run_state === 'unknown'));
   const canUseMotionControls = isIdleState && !isAlarmState;
   const hasJob = jobProgress !== null;
-  const positioningReady = startFrom !== 'user_origin' || project?.user_origin != null;
+  // Ruida User Origin (0xD8 0x11) uses the Origin stored on the controller keypad,
+  // not a host-captured coordinate on project.user_origin.
+  const positioningReady = startFrom !== 'user_origin' || isRuida || project?.user_origin != null;
   const isJobActive =
     jobProgress?.state === 'preparing' ||
     jobProgress?.state === 'ready_to_run' ||
@@ -456,12 +468,31 @@ function LocalLaserPanel() {
     }
   };
 
-  const handleSaveGcode = async () => {
+  const handleSaveMachineFile = async () => {
+    if (!machineFileExport) return;
     try {
-      await exportGcode();
-      useNotificationStore
-        .getState()
-        .push(t('panels.machine.laser.notifications.gcode_exported'), 'info');
+      if (machineFileExport.kind === 'gcode') {
+        const exported = await exportGcode();
+        if (exported) {
+          useNotificationStore
+            .getState()
+            .push(t('panels.machine.laser.notifications.gcode_exported'), 'info');
+        }
+      } else if (machineFileExport.kind === 'ruida_rd') {
+        const exported = await exportRuidaRd();
+        if (exported) {
+          useNotificationStore
+            .getState()
+            .push(t('panels.machine.laser.notifications.rd_exported'), 'info');
+        }
+      } else if (machineFileExport.offlineFormat) {
+        const exported = await exportOfflineMachineFile(machineFileExport.offlineFormat);
+        if (exported) {
+          useNotificationStore
+            .getState()
+            .push(t('panels.machine.laser.notifications.offline_exported'), 'info');
+        }
+      }
     } catch (e) {
       if (isExportCancelledError(e)) return;
       useNotificationStore.getState().push(wrapBackendError(String(e)), 'error');
@@ -1096,15 +1127,15 @@ function LocalLaserPanel() {
           >
             {t('panels.machine.laser.optimization')}
           </Button>
-          {/* Save GCode: a galvo job is not G-code */}
-          {isConnected && project && !isGalvo && (
+          {/* Save machine file: matches the active controller (G-code, Ruida .rd, or experimental offline DSP/HPGL) */}
+          {project && machineFileExport && (isConnected || machineFileExport.kind !== 'gcode') && (
             <Button
-              data-testid="save-gcode-button"
+              data-testid={machineFileExport.kind === 'gcode' ? 'save-gcode-button' : 'save-machine-file-button'}
               wrap
               icon={<FileCode size={16} aria-hidden />}
-              onClick={() => void handleSaveGcode()}
+              onClick={() => void handleSaveMachineFile()}
             >
-              {t('panels.machine.laser.save_gcode')}
+              {t(machineFileExport.buttonLabelKey)}
             </Button>
           )}
         </div>
@@ -1493,7 +1524,11 @@ function LocalLaserPanel() {
               </div>}
               <p className="m-0 text-bb-text-soft">{isGalvo
                 ? t('panels.machine.laser.galvo_absolute', { mode: t('panels.machine.laser.start_from.absolute_coords') })
-                : t(START_FROM_STATUS_KEYS[startFrom])}</p>
+                : isRuida && startFrom === 'user_origin'
+                  ? t('panels.machine.laser.start_from_status.ruida_user_origin')
+                  : isRuida && startFrom === 'current_position'
+                    ? t('panels.machine.laser.start_from_status.ruida_current_position')
+                    : t(START_FROM_STATUS_KEYS[startFrom])}</p>
             </div>
             {!isGalvo && !isAbsoluteStart && (
               <JobOriginPicker
@@ -1504,7 +1539,7 @@ function LocalLaserPanel() {
               />
             )}
           </div>
-          {!isGalvo && startFrom === 'user_origin' && (
+          {!isGalvo && !isRuida && startFrom === 'user_origin' && (
             <div className="flex flex-wrap items-center gap-2">
               <span className={`min-w-0 flex-auto ${project?.user_origin ? 'text-bb-success-fg' : 'text-bb-warning-fg'}`}>
                 {project?.user_origin

@@ -299,7 +299,11 @@
       "focus_test": "Tarkennustesti...",
       "interval_test": "Välitesti...",
       "material_test": "Materiaalitesti...",
-      "save_machine_files": "Tallenna konetiedostot"
+      "save_machine_files": "Tallenna konetiedostot",
+      "save_ruida_rd": "Tallenna .rd-tiedosto",
+      "save_trocen_ud5": "Vie Trocen (.ud5) — Kokeellinen",
+      "save_topwisdom_out": "Vie TopWisdom (.out) — Kokeellinen",
+      "save_hpgl_plt": "Vie HPGL (.plt) — Kokeellinen"
     },
     "window": {
       "label": "Ikkuna",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Korvaa kuva sovittaen",
     "save_report_title": "Tallenna Beam Bench -raportti",
     "filter_report_archive": "Beam Bench -raporttiarkisto",
-    "filter_report_json": "Beam Bench -raportti JSON"
+    "filter_report_json": "Beam Bench -raportti JSON",
+    "export_ruida_rd_title": "Vie Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Vie Trocen (.ud5) — Kokeellinen",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Vie TopWisdom (.out) — Kokeellinen",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Vie HPGL (.plt) — Kokeellinen",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Kierrä: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-koodi viety",
           "homing_started": "Kotiinajo aloitettu",
-          "moving_to_user_origin": "Siirtyminen käyttäjän origoon"
+          "moving_to_user_origin": "Siirtyminen käyttäjän origoon",
+          "rd_exported": "Ruida .rd -tiedosto viety",
+          "offline_exported": "Offline-konetiedosto viety"
         },
         "optimization": "Optimointi...",
         "optimization_group": "ryhmä",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Kuvio kaiverretaan siihen, mihin sijoitit sen alustalla. Työn origo ei vaikuta sijaintiin.",
           "current_position": "Valitse kuvion piste, joka kohdistetaan laserpään nykyiseen sijaintiin.",
-          "user_origin": "Valitse kuvion piste, joka kohdistetaan tallennettuun käyttäjän origoon."
+          "user_origin": "Valitse kuvion piste, joka kohdistetaan tallennettuun käyttäjän origoon.",
+          "ruida_user_origin": "Käyttää Ruida-ohjaimen näppäimistöstä asetettua origoa. Beam Bench ei voi lukea tätä sijaintia — kehystä työ laserilla ennen aloitusta.",
+          "ruida_current_position": "Alkaa laserpään nykyisestä sijainnista Ruida-ohjaimessa. Ohjaimen on jo tiedettävä oma sijaintinsa (kotiajo tehty); kehystä työ laserilla ennen aloitusta."
         },
         "stop": "Pysäytä",
         "tolerance_mm": "Toleranssi",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Aseta User Origin ennen kehystämistä tai aloittamista",
         "positioning_help": "Apua paikannukseen",
         "xtool_v2_measure": "Mittaa korkeus",
-        "xtool_v2_camera": "Kamerakuva"
+        "xtool_v2_camera": "Kamerakuva",
+        "save_rd": "Tallenna .rd",
+        "save_trocen_ud5": "Tallenna .ud5 (Kokeellinen)",
+        "save_topwisdom_out": "Tallenna .out (Kokeellinen)",
+        "save_hpgl_plt": "Tallenna .plt (Kokeellinen)"
       },
       "panel": {
         "positioning": "Paikannus",

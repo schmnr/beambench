@@ -299,7 +299,11 @@
       "focus_test": "焦点测试...",
       "interval_test": "间隔测试...",
       "material_test": "材料测试...",
-      "save_machine_files": "保存机器文件"
+      "save_machine_files": "保存机器文件",
+      "save_ruida_rd": "保存 .rd 文件",
+      "save_trocen_ud5": "导出 Trocen (.ud5) — 实验性",
+      "save_topwisdom_out": "导出 TopWisdom (.out) — 实验性",
+      "save_hpgl_plt": "导出 HPGL (.plt) — 实验性"
     },
     "window": {
       "label": "窗口",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "替换图像以适应",
     "save_report_title": "保存 Beam Bench 报告",
     "filter_report_archive": "Beam Bench 报告存档",
-    "filter_report_json": "Beam Bench 报告 JSON"
+    "filter_report_json": "Beam Bench 报告 JSON",
+    "export_ruida_rd_title": "导出 Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "导出 Trocen (.ud5) — 实验性",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "导出 TopWisdom (.out) — 实验性",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "导出 HPGL (.plt) — 实验性",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "旋转: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G 代码已导出",
           "homing_started": "已开始回原点",
-          "moving_to_user_origin": "移动到用户原点"
+          "moving_to_user_origin": "移动到用户原点",
+          "rd_exported": "已导出 Ruida .rd 文件",
+          "offline_exported": "已导出离线机器文件"
         },
         "optimization": "优化...",
         "optimization_group": "集团",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "图案将按其在工作台上的位置加工。作业原点不起作用。",
           "current_position": "选择图案上要与激光头当前位置对齐的点。",
-          "user_origin": "选择图案上要与已保存的用户原点对齐的点。"
+          "user_origin": "选择图案上要与已保存的用户原点对齐的点。",
+          "ruida_user_origin": "使用 Ruida 控制器按键面板上设置的原点。Beam Bench 无法读取该位置，启动前请在激光机上走边框确认。",
+          "ruida_current_position": "从 Ruida 控制器当前激光头位置开始加工。控制器必须已知自身位置（已完成回零）；启动前请在激光机上走边框确认。"
         },
         "stop": "停止",
         "tolerance_mm": "公差",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "在取景或开始之前设置用户原点",
         "positioning_help": "定位帮助",
         "xtool_v2_measure": "测量高度",
-        "xtool_v2_camera": "相机拍照"
+        "xtool_v2_camera": "相机拍照",
+        "save_rd": "保存 .rd",
+        "save_trocen_ud5": "保存 .ud5（实验性）",
+        "save_topwisdom_out": "保存 .out（实验性）",
+        "save_hpgl_plt": "保存 .plt（实验性）"
       },
       "panel": {
         "positioning": "定位",

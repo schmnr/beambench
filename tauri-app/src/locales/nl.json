@@ -299,7 +299,11 @@
       "focus_test": "Focustest...",
       "interval_test": "Intervaltest...",
       "material_test": "Materiaaltest...",
-      "save_machine_files": "Machinebestanden opslaan"
+      "save_machine_files": "Machinebestanden opslaan",
+      "save_ruida_rd": ".rd-bestand opslaan",
+      "save_trocen_ud5": "Trocen (.ud5) exporteren — Experimenteel",
+      "save_topwisdom_out": "TopWisdom (.out) exporteren — Experimenteel",
+      "save_hpgl_plt": "HPGL (.plt) exporteren — Experimenteel"
     },
     "window": {
       "label": "Venster",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Afbeelding passend vervangen",
     "save_report_title": "Beam Bench-rapport opslaan",
     "filter_report_archive": "Beam Bench-rapportarchief",
-    "filter_report_json": "Beam Bench-rapport JSON"
+    "filter_report_json": "Beam Bench-rapport JSON",
+    "export_ruida_rd_title": "Ruida (.rd) exporteren",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Trocen (.ud5) exporteren — Experimenteel",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "TopWisdom (.out) exporteren — Experimenteel",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "HPGL (.plt) exporteren — Experimenteel",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Draaien: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-code geëxporteerd",
           "homing_started": "Homing begon",
-          "moving_to_user_origin": "Verhuizen naar gebruikersoorsprong"
+          "moving_to_user_origin": "Verhuizen naar gebruikersoorsprong",
+          "rd_exported": "Ruida .rd-bestand geëxporteerd",
+          "offline_exported": "Offline machinebestand geëxporteerd"
         },
         "optimization": "Optimalisatie...",
         "optimization_group": "Groep",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Het ontwerp wordt op de gekozen plek op het bed gegraveerd. De taakoorsprong heeft geen invloed.",
           "current_position": "Kies het punt op het ontwerp dat moet samenvallen met de huidige positie van de laserkop.",
-          "user_origin": "Kies het punt op het ontwerp dat moet samenvallen met de opgeslagen gebruikersoorsprong."
+          "user_origin": "Kies het punt op het ontwerp dat moet samenvallen met de opgeslagen gebruikersoorsprong.",
+          "ruida_user_origin": "Gebruikt de oorsprong die op het bedieningspaneel van de Ruida-controller is ingesteld. Beam Bench kan deze positie niet uitlezen — kader eerst op de laser voordat u start.",
+          "ruida_current_position": "Start vanaf de huidige positie van de laserkop op de Ruida-controller. De controller moet zijn eigen positie al kennen (gehomed); kader eerst op de laser voordat u start."
         },
         "stop": "Stop",
         "tolerance_mm": "Tolerantie",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Stel de gebruikersoorsprong in voordat u gaat framen of starten",
         "positioning_help": "Hulp bij positionering",
         "xtool_v2_measure": "Hoogte meten",
-        "xtool_v2_camera": "Camerabeeld maken"
+        "xtool_v2_camera": "Camerabeeld maken",
+        "save_rd": ".rd opslaan",
+        "save_trocen_ud5": ".ud5 opslaan (Experimenteel)",
+        "save_topwisdom_out": ".out opslaan (Experimenteel)",
+        "save_hpgl_plt": ".plt opslaan (Experimenteel)"
       },
       "panel": {
         "positioning": "Positionering",

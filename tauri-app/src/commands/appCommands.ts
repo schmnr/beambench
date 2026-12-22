@@ -16,6 +16,7 @@ import { useMachineStore } from '../stores/machineStore';
 import { useUpdateStore } from '../stores/updateStore';
 import { reportedPosition } from '../utils/workspaceCoordinates';
 import { activeMachineIsGalvo, panelUnusedByMachine, supportsFocusTest } from '../utils/galvoUi';
+import { machineFileExportTarget } from '../utils/machineFileExport';
 import { getPanelTypeId, getWorkspacePanelLayout } from '../panels';
 import {
   clearClipboard,
@@ -598,12 +599,34 @@ export async function executeAppCommand(
     case APP_COMMANDS.FILE_EXPORT:
       await runCommand(() => exportArtworkFromCurrentSelection());
       return;
-    case APP_COMMANDS.FILE_SAVE_MACHINE_FILES:
+    case APP_COMMANDS.FILE_SAVE_MACHINE_FILES: {
       if (activeMachineIsGalvo()) return;
       if (!ps.project || preview.state === 'generating') return;
+      const machine = useMachineStore.getState();
+      const activeProfile = machine.profiles.find((p) => p.id === machine.activeProfileId);
+      const exportTarget = machineFileExportTarget(
+        activeProfile,
+        machine.connectionPreview ? null : machine.runtimeControllerModel,
+      );
+      if (!exportTarget) return;
       if (preview.state !== 'current' && !(await preview.generatePreview())) return;
-      await runCommand(() => ps.exportGcode());
+      await runCommand(async () => {
+        if (exportTarget.kind === 'gcode') {
+          await ps.exportGcode();
+        } else if (exportTarget.kind === 'ruida_rd') {
+          const result = await ps.exportRuidaRd();
+          if (result) {
+            useNotificationStore.getState().push(i18n.t(exportTarget.notificationKey), 'info');
+          }
+        } else if (exportTarget.offlineFormat) {
+          const result = await ps.exportOfflineMachineFile(exportTarget.offlineFormat);
+          if (result) {
+            useNotificationStore.getState().push(i18n.t(exportTarget.notificationKey), 'info');
+          }
+        }
+      });
       return;
+    }
     case APP_COMMANDS.LASER_MATERIAL_TEST:
       dialogActions.openMaterialTest?.();
       return;
@@ -1321,6 +1344,14 @@ export function getAppCommandState(): NativeMenuStateUpdate {
       {
         id: APP_COMMANDS.FILE_SAVE_MACHINE_FILES,
         enabled: !galvo && projectLoaded && preview.state !== 'generating',
+        title: (() => {
+          const activeProfile = machine.profiles.find((p) => p.id === machine.activeProfileId);
+          const exportTarget = machineFileExportTarget(
+            activeProfile,
+            machine.connectionPreview ? null : machine.runtimeControllerModel,
+          );
+          return i18n.t(exportTarget?.menuLabelKey ?? 'menus.laser_tools.save_machine_files');
+        })(),
         accelerator: accel(APP_COMMANDS.FILE_SAVE_MACHINE_FILES),
       },
       { id: APP_COMMANDS.LASER_FOCUS_TEST, enabled: supportsFocusTest(machine) },

@@ -299,7 +299,11 @@
       "focus_test": "Fokustest...",
       "interval_test": "Intervalltest...",
       "material_test": "Materialtest...",
-      "save_machine_files": "Maschinendateien speichern"
+      "save_machine_files": "Maschinendateien speichern",
+      "save_ruida_rd": ".rd-Datei speichern",
+      "save_trocen_ud5": "Trocen (.ud5) exportieren — Experimentell",
+      "save_topwisdom_out": "TopWisdom (.out) exportieren — Experimentell",
+      "save_hpgl_plt": "HPGL (.plt) exportieren — Experimentell"
     },
     "window": {
       "label": "Fenster",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Bild einpassend ersetzen",
     "save_report_title": "Beam Bench-Bericht speichern",
     "filter_report_archive": "Beam Bench-Berichtsarchiv",
-    "filter_report_json": "Beam Bench-Bericht JSON"
+    "filter_report_json": "Beam Bench-Bericht JSON",
+    "export_ruida_rd_title": "Ruida (.rd) exportieren",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Trocen (.ud5) exportieren — Experimentell",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "TopWisdom (.out) exportieren — Experimentell",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "HPGL (.plt) exportieren — Experimentell",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Drehen: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-Code exportiert",
           "homing_started": "Die Referenzfahrt hat begonnen",
-          "moving_to_user_origin": "Wechsel zum Benutzerursprung"
+          "moving_to_user_origin": "Wechsel zum Benutzerursprung",
+          "rd_exported": "Ruida-.rd-Datei exportiert",
+          "offline_exported": "Offline-Maschinendatei exportiert"
         },
         "optimization": "Optimierung...",
         "optimization_group": "Gruppe",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Die Grafik wird an ihrer Position auf dem Bett ausgegeben. Der Auftragsursprung hat keinen Einfluss.",
           "current_position": "Wähle den Punkt der Grafik, der an der aktuellen Position des Laserkopfs liegen soll.",
-          "user_origin": "Wähle den Punkt der Grafik, der am gespeicherten Benutzerursprung liegen soll."
+          "user_origin": "Wähle den Punkt der Grafik, der am gespeicherten Benutzerursprung liegen soll.",
+          "ruida_user_origin": "Verwendet den am Bedienfeld des Ruida-Controllers gesetzten Ursprung. Beam Bench kann diese Position nicht auslesen — vor dem Start am Laser einrahmen.",
+          "ruida_current_position": "Startet an der aktuellen Kopfposition des Ruida-Controllers. Der Controller muss seine eigene Position bereits kennen (referenziert); vor dem Start am Laser einrahmen."
         },
         "stop": "Stopp",
         "tolerance_mm": "Toleranz",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Legen Sie den Benutzerursprung fest, bevor Sie den Rahmen festlegen oder beginnen",
         "positioning_help": "Positionierungshilfe",
         "xtool_v2_measure": "Höhe messen",
-        "xtool_v2_camera": "Kamerabild aufnehmen"
+        "xtool_v2_camera": "Kamerabild aufnehmen",
+        "save_rd": ".rd speichern",
+        "save_trocen_ud5": ".ud5 speichern (Experimentell)",
+        "save_topwisdom_out": ".out speichern (Experimentell)",
+        "save_hpgl_plt": ".plt speichern (Experimentell)"
       },
       "panel": {
         "positioning": "Positionierung",

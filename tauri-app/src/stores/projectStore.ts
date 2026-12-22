@@ -47,7 +47,12 @@ import {
   type PdfPageSelection,
 } from '../services/importService';
 import { persistenceService } from '../services/persistenceService';
-import { previewService } from '../services/previewService';
+import {
+  previewService,
+  type OfflineMachineFileExportResult,
+  type OfflineMachineFileFormat,
+  type RuidaRdExportResult,
+} from '../services/previewService';
 import { sessionJobOptions } from '../types/jobOptions';
 import { vectorService as rawVectorService } from '../services/vectorService';
 import {
@@ -561,6 +566,8 @@ interface ProjectStoreState {
   generatePersonalizedCopies: (objectId: string, config: VariableTextConfig, spacingX: number, spacingY: number) => Promise<boolean>;
   advanceAutoVariableText: () => Promise<boolean>;
   exportGcode: () => Promise<string | null>;
+  exportRuidaRd: () => Promise<RuidaRdExportResult | null>;
+  exportOfflineMachineFile: (format: OfflineMachineFileFormat) => Promise<OfflineMachineFileExportResult | null>;
 
   bindMachineProfile: () => Promise<void>;
 
@@ -2355,6 +2362,52 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
       ));
       requireCurrentDocument(generation, await get().advanceAutoVariableText());
       return path;
+    } catch (e) {
+      const msg = String(e);
+      if (msg !== 'Error: Export cancelled' && msg !== 'Export cancelled') {
+        set({ error: msg });
+        notifyError(msg);
+      }
+      return null;
+    }
+  },
+
+  exportRuidaRd: async () => {
+    const generation = documentGeneration;
+    try {
+      const { jobOptions } = useUiStore.getState();
+      const result = requireCurrentDocument(generation, await previewService.exportRuidaRd(
+        sessionJobOptions(jobOptions, get().selectedObjectIds),
+      ));
+      requireCurrentDocument(generation, await get().advanceAutoVariableText());
+      return result;
+    } catch (e) {
+      const msg = String(e);
+      if (msg !== 'Error: Export cancelled' && msg !== 'Export cancelled') {
+        set({ error: msg });
+        notifyError(msg);
+      }
+      return null;
+    }
+  },
+
+  exportOfflineMachineFile: async (format) => {
+    const generation = documentGeneration;
+    try {
+      const { jobOptions } = useUiStore.getState();
+      const result = requireCurrentDocument(
+        generation,
+        await previewService.exportOfflineMachineFile(
+          format,
+          undefined,
+          sessionJobOptions(jobOptions, get().selectedObjectIds),
+        ),
+      );
+      requireCurrentDocument(generation, await get().advanceAutoVariableText());
+      for (const warning of result.warnings) {
+        useNotificationStore.getState().push(warning, 'warning');
+      }
+      return result;
     } catch (e) {
       const msg = String(e);
       if (msg !== 'Error: Export cancelled' && msg !== 'Export cancelled') {

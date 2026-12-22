@@ -299,7 +299,11 @@
       "focus_test": "Prova di messa a fuoco...",
       "interval_test": "Test a intervalli...",
       "material_test": "Prova sui materiali...",
-      "save_machine_files": "Salva file macchina"
+      "save_machine_files": "Salva file macchina",
+      "save_ruida_rd": "Salva file .rd",
+      "save_trocen_ud5": "Esporta Trocen (.ud5) — Sperimentale",
+      "save_topwisdom_out": "Esporta TopWisdom (.out) — Sperimentale",
+      "save_hpgl_plt": "Esporta HPGL (.plt) — Sperimentale"
     },
     "window": {
       "label": "Finestra",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Sostituisci immagine adattando",
     "save_report_title": "Salva report Beam Bench",
     "filter_report_archive": "Archivio report Beam Bench",
-    "filter_report_json": "Report Beam Bench JSON"
+    "filter_report_json": "Report Beam Bench JSON",
+    "export_ruida_rd_title": "Esporta Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Esporta Trocen (.ud5) — Sperimentale",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Esporta TopWisdom (.out) — Sperimentale",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Esporta HPGL (.plt) — Sperimentale",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Ruota: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "Codice G esportato",
           "homing_started": "È iniziato l'homing",
-          "moving_to_user_origin": "Passaggio all'origine dell'utente"
+          "moving_to_user_origin": "Passaggio all'origine dell'utente",
+          "rd_exported": "File Ruida .rd esportato",
+          "offline_exported": "File macchina offline esportato"
         },
         "optimization": "Ottimizzazione...",
         "optimization_group": "Gruppo",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Il disegno viene inciso dove lo hai posizionato sul piano. L’origine del lavoro non influisce.",
           "current_position": "Scegli il punto del disegno da allineare alla posizione attuale della testa laser.",
-          "user_origin": "Scegli il punto del disegno da allineare all’origine utente salvata."
+          "user_origin": "Scegli il punto del disegno da allineare all’origine utente salvata.",
+          "ruida_user_origin": "Usa l'origine impostata sul tastierino del controller Ruida. Beam Bench non può leggere tale posizione: esegui il contorno sul laser prima di avviare.",
+          "ruida_current_position": "Avvia dalla posizione corrente della testa sul controller Ruida. Il controller deve già conoscere la propria posizione (azzerato); esegui il contorno sul laser prima di avviare."
         },
         "stop": "Ferma",
         "tolerance_mm": "Tolleranza",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Imposta l'origine dell'utente prima di inquadrare o iniziare",
         "positioning_help": "Aiuto per il posizionamento",
         "xtool_v2_measure": "Misura altezza",
-        "xtool_v2_camera": "Istantanea fotocamera"
+        "xtool_v2_camera": "Istantanea fotocamera",
+        "save_rd": "Salva .rd",
+        "save_trocen_ud5": "Salva .ud5 (Sperimentale)",
+        "save_topwisdom_out": "Salva .out (Sperimentale)",
+        "save_hpgl_plt": "Salva .plt (Sperimentale)"
       },
       "panel": {
         "positioning": "Posizionamento",

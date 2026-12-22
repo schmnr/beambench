@@ -299,7 +299,11 @@
       "focus_test": "Test fokusa ...",
       "interval_test": "Intervalni test ...",
       "material_test": "Test materiala...",
-      "save_machine_files": "Shranite strojne datoteke"
+      "save_machine_files": "Shranite strojne datoteke",
+      "save_ruida_rd": "Shrani datoteko .rd",
+      "save_trocen_ud5": "Izvozi Trocen (.ud5) — Poskusno",
+      "save_topwisdom_out": "Izvozi TopWisdom (.out) — Poskusno",
+      "save_hpgl_plt": "Izvozi HPGL (.plt) — Poskusno"
     },
     "window": {
       "label": "Okno",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Zamenjaj sliko s prilagoditvijo",
     "save_report_title": "Shrani poročilo Beam Bench",
     "filter_report_archive": "Arhiv poročil Beam Bench",
-    "filter_report_json": "Poročilo Beam Bench JSON"
+    "filter_report_json": "Poročilo Beam Bench JSON",
+    "export_ruida_rd_title": "Izvozi Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Izvozi Trocen (.ud5) — Poskusno",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Izvozi TopWisdom (.out) — Poskusno",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Izvozi HPGL (.plt) — Poskusno",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Zavrti: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-koda izvožena",
           "homing_started": "Iskanje izhodišča začeto",
-          "moving_to_user_origin": "Premik na uporabniško izhodišče"
+          "moving_to_user_origin": "Premik na uporabniško izhodišče",
+          "rd_exported": "Datoteka Ruida .rd izvožena",
+          "offline_exported": "Strojna datoteka brez povezave izvožena"
         },
         "optimization": "Optimizacija...",
         "optimization_group": "skupina",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Motiv bo vgraviran tam, kjer ste ga postavili na mizo. Izhodišče opravila ne vpliva na položaj.",
           "current_position": "Izberite točko motiva, ki naj sovpada s trenutnim položajem laserske glave.",
-          "user_origin": "Izberite točko motiva, ki naj sovpada s shranjenim uporabniškim izhodiščem."
+          "user_origin": "Izberite točko motiva, ki naj sovpada s shranjenim uporabniškim izhodiščem.",
+          "ruida_user_origin": "Uporablja izhodišče, nastavljeno na tipkovnici krmilnika Ruida. Beam Bench tega položaja ne more prebrati — pred zagonom naredite okvir na laserju.",
+          "ruida_current_position": "Začne s trenutnega položaja glave na krmilniku Ruida. Krmilnik mora že poznati svoj položaj (referenciran); pred zagonom naredite okvir na laserju."
         },
         "stop": "Ustavi",
         "tolerance_mm": "Toleranca",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Nastavite uporabniško izhodišče pred okvirjanjem ali začetkom",
         "positioning_help": "Pomoč pri določanju položaja",
         "xtool_v2_measure": "Izmeri višino",
-        "xtool_v2_camera": "Posnetek kamere"
+        "xtool_v2_camera": "Posnetek kamere",
+        "save_rd": "Shrani .rd",
+        "save_trocen_ud5": "Shrani .ud5 (Poskusno)",
+        "save_topwisdom_out": "Shrani .out (Poskusno)",
+        "save_hpgl_plt": "Shrani .plt (Poskusno)"
       },
       "panel": {
         "positioning": "Pozicioniranje",

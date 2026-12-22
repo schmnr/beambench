@@ -299,7 +299,11 @@
       "focus_test": "Fokustest...",
       "interval_test": "Intervalltest...",
       "material_test": "Materialtest...",
-      "save_machine_files": "Lagre maskinfiler"
+      "save_machine_files": "Lagre maskinfiler",
+      "save_ruida_rd": "Lagre .rd-fil",
+      "save_trocen_ud5": "Eksporter Trocen (.ud5) — Eksperimentell",
+      "save_topwisdom_out": "Eksporter TopWisdom (.out) — Eksperimentell",
+      "save_hpgl_plt": "Eksporter HPGL (.plt) — Eksperimentell"
     },
     "window": {
       "label": "Vindu",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Erstatt bilde tilpasset",
     "save_report_title": "Lagre Beam Bench-rapport",
     "filter_report_archive": "Beam Bench-rapportarkiv",
-    "filter_report_json": "Beam Bench-rapport JSON"
+    "filter_report_json": "Beam Bench-rapport JSON",
+    "export_ruida_rd_title": "Eksporter Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Eksporter Trocen (.ud5) — Eksperimentell",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Eksporter TopWisdom (.out) — Eksperimentell",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Eksporter HPGL (.plt) — Eksperimentell",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Roter: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-kode eksportert",
           "homing_started": "Homing startet",
-          "moving_to_user_origin": "Flytter til brukerorigo"
+          "moving_to_user_origin": "Flytter til brukerorigo",
+          "rd_exported": "Ruida .rd-fil eksportert",
+          "offline_exported": "Frakoblet maskinfil eksportert"
         },
         "optimization": "Optimalisering...",
         "optimization_group": "Gruppe",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Motivet graveres der du plasserte det på bordet. Jobbens nullpunkt har ingen effekt.",
           "current_position": "Velg punktet på motivet som skal sammenfalle med laserhodets nåværende posisjon.",
-          "user_origin": "Velg punktet på motivet som skal sammenfalle med det lagrede brukernullpunktet."
+          "user_origin": "Velg punktet på motivet som skal sammenfalle med det lagrede brukernullpunktet.",
+          "ruida_user_origin": "Bruker nullpunktet som er satt på tastaturet til Ruida-kontrolleren. Beam Bench kan ikke lese denne posisjonen — ramme inn på laseren før start.",
+          "ruida_current_position": "Starter fra laserhodets gjeldende posisjon på Ruida-kontrolleren. Kontrolleren må allerede kjenne sin egen posisjon (hjemkjørt); ramme inn på laseren før start."
         },
         "stop": "Stopp",
         "tolerance_mm": "Toleranse",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Angi brukerorigo før innramming eller start",
         "positioning_help": "Posisjoneringshjelp",
         "xtool_v2_measure": "Mål høyde",
-        "xtool_v2_camera": "Kamerabilde"
+        "xtool_v2_camera": "Kamerabilde",
+        "save_rd": "Lagre .rd",
+        "save_trocen_ud5": "Lagre .ud5 (Eksperimentell)",
+        "save_topwisdom_out": "Lagre .out (Eksperimentell)",
+        "save_hpgl_plt": "Lagre .plt (Eksperimentell)"
       },
       "panel": {
         "positioning": "Posisjonering",

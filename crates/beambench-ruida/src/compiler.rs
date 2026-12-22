@@ -400,6 +400,7 @@ pub fn compile_ruida_job(
         .iter()
         .map(|entry| (entry.cut_entry_id.as_str(), entry.min_power_percent))
         .collect();
+    let enforce_origin_bounds = config.reference_point == RuidaReferencePoint::MachineZero;
     let mut operations = Vec::new();
 
     for segment in &plan.segments {
@@ -435,6 +436,7 @@ pub fn compile_ruida_job(
                         *perforation_on_ms,
                         *perforation_off_ms,
                         &config.coordinate_transform,
+                        enforce_origin_bounds,
                     )?;
                     add_perforation_operation(
                         &mut operations,
@@ -451,7 +453,11 @@ pub fn compile_ruida_job(
                         &mut operations,
                         layer_id.clone(),
                         cut_entry_id.clone(),
-                        transform_points(&emission_polyline, &config.coordinate_transform)?,
+                        transform_points(
+                            &emission_polyline,
+                            &config.coordinate_transform,
+                            enforce_origin_bounds,
+                        )?,
                         *speed_mm_min,
                         min_power,
                         *power_percent,
@@ -471,7 +477,7 @@ pub fn compile_ruida_job(
                     &mut operations,
                     "__frame__".to_string(),
                     "__frame__".to_string(),
-                    transform_points(path, &config.coordinate_transform)?,
+                    transform_points(path, &config.coordinate_transform, enforce_origin_bounds)?,
                     *speed_mm_min,
                     *power_percent,
                     *power_percent,
@@ -510,6 +516,7 @@ pub fn compile_ruida_job(
                     min_power,
                     *power_max_percent,
                     &config.coordinate_transform,
+                    enforce_origin_bounds,
                 )?;
                 if raster_lines.is_empty() {
                     continue;
@@ -552,6 +559,17 @@ pub fn compile_ruida_job(
         .fold(operations[0].bounds, |bounds, operation| {
             bounds.include(operation.bounds)
         });
+    if !enforce_origin_bounds {
+        let width_um = i64::from(job_bounds.max_x) - i64::from(job_bounds.min_x);
+        let height_um = i64::from(job_bounds.max_y) - i64::from(job_bounds.min_y);
+        if (config.coordinate_transform.bed_width_mm > 0.0
+            && width_um > (config.coordinate_transform.bed_width_mm * 1_000.0).round() as i64)
+            || (config.coordinate_transform.bed_height_mm > 0.0
+                && height_um > (config.coordinate_transform.bed_height_mm * 1_000.0).round() as i64)
+        {
+            return Err(RuidaCompilationError::OutsideBed);
+        }
+    }
     let mut builder = JobBuilder::default();
     write_header(
         &mut builder,
@@ -638,16 +656,18 @@ fn validate_transform(transform: &RuidaCoordinateTransform) -> Result<(), RuidaC
 fn transform_points(
     points: &[Point2D],
     transform: &RuidaCoordinateTransform,
+    enforce_origin_bounds: bool,
 ) -> Result<Vec<NativePoint>, RuidaCompilationError> {
     points
         .iter()
-        .map(|point| transform_point(*point, transform))
+        .map(|point| transform_point(*point, transform, enforce_origin_bounds))
         .collect()
 }
 
 fn transform_point(
     point: Point2D,
     transform: &RuidaCoordinateTransform,
+    enforce_origin_bounds: bool,
 ) -> Result<NativePoint, RuidaCompilationError> {
     if !point.x.is_finite() || !point.y.is_finite() {
         return Err(RuidaCompilationError::InvalidNumericValue {
@@ -664,11 +684,13 @@ fn transform_point(
     } else {
         point.y
     } + transform.offset_y_mm;
-    // Fail closed on any commanded position outside a known bed — this
-    // includes raster overscan travel, which extends past the burn bounds
-    // that preflight checks against the bed.
-    if (transform.bed_width_mm > 0.0 && (x < 0.0 || x > transform.bed_width_mm))
-        || (transform.bed_height_mm > 0.0 && (y < 0.0 || y > transform.bed_height_mm))
+    // Fail closed on any commanded position outside a known bed in absolute
+    // (machine-zero) mode — including raster overscan travel. Relative modes
+    // (User Origin / Current Position) allow signed offsets around (0, 0) and
+    // enforce the overall job span against the bed dimensions instead.
+    if enforce_origin_bounds
+        && ((transform.bed_width_mm > 0.0 && (x < 0.0 || x > transform.bed_width_mm))
+            || (transform.bed_height_mm > 0.0 && (y < 0.0 || y > transform.bed_height_mm)))
     {
         return Err(RuidaCompilationError::OutsideBed);
     }
@@ -783,6 +805,7 @@ fn compile_perforation_path(
     on_ms: f64,
     off_ms: f64,
     transform: &RuidaCoordinateTransform,
+    enforce_origin_bounds: bool,
 ) -> Result<Vec<NativePathMotion>, RuidaCompilationError> {
     if !speed_mm_min.is_finite() || speed_mm_min <= 0.0 {
         return Err(RuidaCompilationError::InvalidNumericValue { field: "speed" });
@@ -804,7 +827,9 @@ fn compile_perforation_path(
     }
 
     let mut motions = vec![NativePathMotion::Move(transform_point(
-        points[0], transform,
+        points[0],
+        transform,
+        enforce_origin_bounds,
     )?)];
     let mut in_on_phase = true;
     let mut remaining = on_distance;
@@ -833,6 +858,7 @@ fn compile_perforation_path(
             let native = transform_point(
                 Point2D::new(start.x + ux * travelled, start.y + uy * travelled),
                 transform,
+                enforce_origin_bounds,
             )?;
             motions.push(if in_on_phase {
                 NativePathMotion::Cut(native)
@@ -939,6 +965,7 @@ fn compile_raster_lines(
     min_power_percent: f64,
     max_power_percent: f64,
     transform: &RuidaCoordinateTransform,
+    enforce_origin_bounds: bool,
 ) -> Result<Vec<NativeRasterLine>, RuidaCompilationError> {
     validate_operation_settings(1.0, min_power_percent, max_power_percent)?;
     for (field, value) in [
@@ -988,7 +1015,7 @@ fn compile_raster_lines(
                 scan_origin.y + run_pos * sin_a + cross_pos * cos_a,
             )
         };
-        transform_point(point, transform)
+        transform_point(point, transform, enforce_origin_bounds)
     };
 
     let mut compiled = Vec::new();
@@ -1774,6 +1801,7 @@ mod tests {
             20.0,
             10.0,
             &RuidaCoordinateTransform::default(),
+            true,
         )
         .unwrap();
         let emitted: Vec<_> = motions
@@ -1877,8 +1905,153 @@ mod tests {
                 0.5,
                 0.5,
                 &RuidaCoordinateTransform::default(),
+                true,
             ),
             Err(RuidaCompilationError::PerforationBelowNativeResolution)
+        ));
+    }
+
+    #[test]
+    fn reference_point_emits_expected_header_opcode_and_checksum() {
+        let base_plan = plan(vec![square()]);
+        let machine_zero = compile_ruida_job(
+            &base_plan,
+            &RuidaCompilationConfig {
+                reference_point: RuidaReferencePoint::MachineZero,
+                ..RuidaCompilationConfig::default()
+            },
+        )
+        .unwrap();
+        let user_origin = compile_ruida_job(
+            &base_plan,
+            &RuidaCompilationConfig {
+                reference_point: RuidaReferencePoint::UserOrigin,
+                ..RuidaCompilationConfig::default()
+            },
+        )
+        .unwrap();
+        let current_position = compile_ruida_job(
+            &base_plan,
+            &RuidaCompilationConfig {
+                reference_point: RuidaReferencePoint::CurrentPosition,
+                ..RuidaCompilationConfig::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(&machine_zero.clear_bytes[..2], &[0xD8, 0x10]);
+        assert_eq!(&user_origin.clear_bytes[..2], &[0xD8, 0x11]);
+        assert_eq!(&current_position.clear_bytes[..2], &[0xD8, 0x12]);
+
+        // Only the second opcode byte (+1 / +2) and the trailing checksum differ.
+        assert_eq!(user_origin.clear_file_sum, machine_zero.clear_file_sum + 1);
+        assert_eq!(
+            current_position.clear_file_sum,
+            machine_zero.clear_file_sum + 2
+        );
+        let body_end = machine_zero.clear_bytes.len() - 8;
+        assert_eq!(
+            &user_origin.clear_bytes[2..body_end],
+            &machine_zero.clear_bytes[2..body_end]
+        );
+        assert_eq!(
+            &current_position.clear_bytes[2..body_end],
+            &machine_zero.clear_bytes[2..body_end]
+        );
+        assert_eq!(
+            user_origin.rd_file_bytes,
+            RuidaCodec::default().swizzle(&user_origin.clear_bytes)
+        );
+        assert_eq!(
+            current_position.rd_file_bytes,
+            RuidaCodec::default().swizzle(&current_position.clear_bytes)
+        );
+    }
+
+    #[test]
+    fn relative_reference_points_allow_signed_offsets_and_enforce_bed_span() {
+        let mut centered = square();
+        if let PlanSegment::Vector { polyline, .. } = &mut centered {
+            // 10x10 mm square centered on (0, 0): [-5, +5] x [-5, +5]
+            *polyline = vec![
+                Point2D::new(-5.0, -5.0),
+                Point2D::new(5.0, -5.0),
+                Point2D::new(5.0, 5.0),
+                Point2D::new(-5.0, 5.0),
+            ];
+        }
+        let centered_plan = plan(vec![centered]);
+        let bed = RuidaCoordinateTransform {
+            bed_width_mm: 20.0,
+            bed_height_mm: 20.0,
+            ..RuidaCoordinateTransform::default()
+        };
+
+        // MachineZero rejects negative coordinates.
+        assert!(matches!(
+            compile_ruida_job(
+                &centered_plan,
+                &RuidaCompilationConfig {
+                    reference_point: RuidaReferencePoint::MachineZero,
+                    coordinate_transform: bed.clone(),
+                    ..RuidaCompilationConfig::default()
+                },
+            ),
+            Err(RuidaCompilationError::OutsideBed)
+        ));
+
+        // UserOrigin and CurrentPosition accept signed coordinates that fit the bed span.
+        for (reference_point, expected_opcode) in [
+            (RuidaReferencePoint::UserOrigin, [0xD8, 0x11]),
+            (RuidaReferencePoint::CurrentPosition, [0xD8, 0x12]),
+        ] {
+            let job = compile_ruida_job(
+                &centered_plan,
+                &RuidaCompilationConfig {
+                    reference_point,
+                    coordinate_transform: bed.clone(),
+                    ..RuidaCompilationConfig::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(&job.clear_bytes[..2], &expected_opcode);
+            assert_eq!(job.bounds_micrometres, [-5_000, -5_000, 5_000, 5_000]);
+
+            // A bed narrower than the 10 mm span still fails closed.
+            let too_small = RuidaCoordinateTransform {
+                bed_width_mm: 9.0,
+                bed_height_mm: 20.0,
+                ..RuidaCoordinateTransform::default()
+            };
+            assert!(matches!(
+                compile_ruida_job(
+                    &centered_plan,
+                    &RuidaCompilationConfig {
+                        reference_point,
+                        coordinate_transform: too_small,
+                        ..RuidaCompilationConfig::default()
+                    },
+                ),
+                Err(RuidaCompilationError::OutsideBed)
+            ));
+        }
+
+        // Raster overscan span exceeding bed width also fails closed in relative mode.
+        let overscan_raster = raster_segment(ScanDirection::LeftToRight, PowerMode::Binary, vec![]);
+        assert!(matches!(
+            compile_ruida_job(
+                &plan(vec![overscan_raster]),
+                &RuidaCompilationConfig {
+                    reference_point: RuidaReferencePoint::CurrentPosition,
+                    coordinate_transform: RuidaCoordinateTransform {
+                        bed_width_mm: 2.5,
+                        bed_height_mm: 100.0,
+                        ..RuidaCoordinateTransform::default()
+                    },
+                    ..RuidaCompilationConfig::default()
+                },
+            ),
+            Err(RuidaCompilationError::OutsideBed)
         ));
     }
 }

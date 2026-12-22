@@ -299,7 +299,11 @@
       "focus_test": "Test zaostření...",
       "interval_test": "Intervalový test...",
       "material_test": "Test materiálu...",
-      "save_machine_files": "Uložit soubory stroje"
+      "save_machine_files": "Uložit soubory stroje",
+      "save_ruida_rd": "Uložit soubor .rd",
+      "save_trocen_ud5": "Exportovat Trocen (.ud5) — Experimentální",
+      "save_topwisdom_out": "Exportovat TopWisdom (.out) — Experimentální",
+      "save_hpgl_plt": "Exportovat HPGL (.plt) — Experimentální"
     },
     "window": {
       "label": "Okno",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Nahradit obrázek s přizpůsobením",
     "save_report_title": "Uložit zprávu Beam Bench",
     "filter_report_archive": "Archiv zpráv Beam Bench",
-    "filter_report_json": "Zpráva Beam Bench JSON"
+    "filter_report_json": "Zpráva Beam Bench JSON",
+    "export_ruida_rd_title": "Exportovat Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Exportovat Trocen (.ud5) — Experimentální",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Exportovat TopWisdom (.out) — Experimentální",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Exportovat HPGL (.plt) — Experimentální",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Otočit: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-kód exportován",
           "homing_started": "Najíždění do výchozí polohy zahájeno",
-          "moving_to_user_origin": "Přesun na uživatelský počátek"
+          "moving_to_user_origin": "Přesun na uživatelský počátek",
+          "rd_exported": "Soubor Ruida .rd exportován",
+          "offline_exported": "Offline strojní soubor exportován"
         },
         "optimization": "Optimalizace...",
         "optimization_group": "Skupina",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Grafika se vygravíruje tam, kam jste ji umístili na ploše. Počátek úlohy nemá vliv.",
           "current_position": "Zvolte bod grafiky, který má odpovídat aktuální poloze laserové hlavy.",
-          "user_origin": "Zvolte bod grafiky, který má odpovídat uloženému uživatelskému počátku."
+          "user_origin": "Zvolte bod grafiky, který má odpovídat uloženému uživatelskému počátku.",
+          "ruida_user_origin": "Používá počátek nastavený na klávesnici řadiče Ruida. Beam Bench tuto polohu nemůže přečíst — před spuštěním orámujte úlohu na laseru.",
+          "ruida_current_position": "Spustí se z aktuální polohy hlavy na řadiči Ruida. Řadič již musí znát svou polohu (referencováno); před spuštěním orámujte úlohu na laseru."
         },
         "stop": "Zastavit",
         "tolerance_mm": "Tolerance",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Před zarámováním nebo zahájením nastavte User Origin",
         "positioning_help": "Pomoc s polohováním",
         "xtool_v2_measure": "Změřit výšku",
-        "xtool_v2_camera": "Snímek z kamery"
+        "xtool_v2_camera": "Snímek z kamery",
+        "save_rd": "Uložit .rd",
+        "save_trocen_ud5": "Uložit .ud5 (Experimentální)",
+        "save_topwisdom_out": "Uložit .out (Experimentální)",
+        "save_hpgl_plt": "Uložit .plt (Experimentální)"
       },
       "panel": {
         "positioning": "Polohování",

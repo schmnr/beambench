@@ -14,6 +14,17 @@
 - Fixed signed laser catalog declarative profiles to allow `aliencell_wifi`
   with zero serial baud/S-value defaults and to preserve `source_capabilities`
   when converting catalog profiles into presets.
+- Unblocked Start From User Origin (`0xD8 0x11`) and Current Position (`0xD8 0x12`)
+  for Ruida controllers, using controller-local relative coordinates with
+  frame-before-start safety confirmation and honest status guidance.
+- Replaced Save GCode with Save .rd on Ruida profiles, and wired experimental
+  offline machine-file export (Trocen `.ud5`, TopWisdom `.out`, and HPGL `.plt`)
+  into the Laser panel, File menu, and Laser Tools menu for matching profiles.
+- Improved Ruida and offline DSP UI accuracy: enforced laser-off framing in the
+  Laser panel for Ruida, enabled native per-layer Air Assist toggles on Trocen
+  and TopWisdom profiles, exposed the Ruida lift table axis and feed controls in
+  Device Settings, and hid GRBL-only Output policy and manual laser fire
+  settings on Ruida profiles.
 - Promoted established controller adapters and documentation-backed presets
   from Experimental to Beta: FluidNC (Serial and TCP), grblHAL (Serial and
   TCP), GRBL Network (TCP), Generic GRBL-compatible, LaserPecker (Serial, TCP,

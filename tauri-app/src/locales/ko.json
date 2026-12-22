@@ -299,7 +299,11 @@
       "focus_test": "포커스 테스트...",
       "interval_test": "간격 테스트...",
       "material_test": "재료 테스트...",
-      "save_machine_files": "기계 파일 저장"
+      "save_machine_files": "기계 파일 저장",
+      "save_ruida_rd": ".rd 파일 저장",
+      "save_trocen_ud5": "Trocen (.ud5) 내보내기 — 실험적",
+      "save_topwisdom_out": "TopWisdom (.out) 내보내기 — 실험적",
+      "save_hpgl_plt": "HPGL (.plt) 내보내기 — 실험적"
     },
     "window": {
       "label": "창",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "맞춤 이미지 교체",
     "save_report_title": "Beam Bench 보고서 저장",
     "filter_report_archive": "Beam Bench 보고서 아카이브",
-    "filter_report_json": "Beam Bench 보고서 JSON"
+    "filter_report_json": "Beam Bench 보고서 JSON",
+    "export_ruida_rd_title": "Ruida (.rd) 내보내기",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Trocen (.ud5) 내보내기 — 실험적",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "TopWisdom (.out) 내보내기 — 실험적",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "HPGL (.plt) 내보내기 — 실험적",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "회전: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G 코드 내보내기",
           "homing_started": "원점복귀 시작",
-          "moving_to_user_origin": "사용자 원본으로 이동"
+          "moving_to_user_origin": "사용자 원본으로 이동",
+          "rd_exported": "Ruida .rd 파일을 내보냈습니다",
+          "offline_exported": "오프라인 기계 파일을 내보냈습니다"
         },
         "optimization": "최적화...",
         "optimization_group": "그룹",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "베드에 배치한 위치에서 가공합니다. 작업 원점은 영향을 주지 않습니다.",
           "current_position": "현재 레이저 헤드 위치에 맞출 도안의 지점을 선택하세요.",
-          "user_origin": "저장된 사용자 원점에 맞출 도안의 지점을 선택하세요."
+          "user_origin": "저장된 사용자 원점에 맞출 도안의 지점을 선택하세요.",
+          "ruida_user_origin": "Ruida 컨트롤러 키패드에서 설정한 원점을 사용합니다. Beam Bench는 이 위치를 읽을 수 없으므로 시작 전에 레이저에서 프레임을 확인하세요.",
+          "ruida_current_position": "Ruida 컨트롤러의 현재 레이저 헤드 위치에서 시작합니다. 컨트롤러가 이미 원점 복귀되어 자신의 위치를 알고 있어야 하며, 시작 전에 레이저에서 프레임을 확인하세요."
         },
         "stop": "중지",
         "tolerance_mm": "공차",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "프레이밍 또는 시작 전에 사용자 원본 설정",
         "positioning_help": "포지셔닝 도움말",
         "xtool_v2_measure": "높이 측정",
-        "xtool_v2_camera": "카메라 스냅샷"
+        "xtool_v2_camera": "카메라 스냅샷",
+        "save_rd": ".rd 저장",
+        "save_trocen_ud5": ".ud5 저장 (실험적)",
+        "save_topwisdom_out": ".out 저장 (실험적)",
+        "save_hpgl_plt": ".plt 저장 (실험적)"
       },
       "panel": {
         "positioning": "포지셔닝",

@@ -3233,4 +3233,40 @@ describe('DeviceSettingsDialog', () => {
     render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="machine" />);
     expect(screen.queryByTestId('laser-offset-fields')).toBeNull();
   });
+
+  it('exposes ruida_table_axis in MachineTab and hides GRBL-only Output policy and fire button on Ruida', async () => {
+    const profile = makeProfile({
+      id: 'prof-ruida',
+      name: 'Ruida 6442S',
+      firmware_type: 'ruida',
+      ruida_table_axis: 'disabled',
+    });
+    const saveProfile = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      profiles: [profile],
+      activeProfileId: profile.id,
+      saveProfile,
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+    });
+
+    render(<DeviceSettingsDialog onClose={vi.fn()} initialTab="machine" />);
+
+    const tab = await screen.findByTestId('machine-tab');
+    expect(within(tab).getByLabelText('Ruida lift table axis')).toBeTruthy();
+    expect(within(tab).queryByText('Output policy')).toBeNull();
+    expect(within(tab).queryByText('Enable laser fire button')).toBeNull();
+    expect(within(tab).queryByText('Laser on when framing')).toBeNull();
+    expect(within(tab).queryByLabelText(/Lift table feed/)).toBeNull();
+
+    await chooseOptionByValue('Ruida lift table axis', 'u');
+    expect(within(tab).getByRole('spinbutton', { name: /Lift table feed/ })).toBeTruthy();
+
+    fireEvent.click(within(tab).getByTestId('machine-save-btn'));
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledOnce());
+    expect(saveProfile.mock.calls[0][0]).toMatchObject({
+      ruida_table_axis: 'u',
+      supports_z_moves: false,
+    });
+  });
 });

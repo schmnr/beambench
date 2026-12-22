@@ -15,9 +15,17 @@ describe('Air Assist output', () => {
     },
   );
 
-  it.each(['bsl', 'jcz_galvo', 'lihuiyu', 'xtool_m1', 'trocen', 'topwisdom'])(
+  it.each(['bsl', 'jcz_galvo', 'lihuiyu', 'xtool_m1'])(
     'hides unused air commands on %s', (firmware_type) => {
       expect(airAssistMode(makeMachineProfile({ firmware_type }))).toBe('none');
+    },
+  );
+
+  it.each(['trocen', 'topwisdom'])(
+    'enables native air assist on %s offline DSP profiles', (firmware_type) => {
+      const machine = state({ firmware_type, air_assist_on_gcode: '', air_assist_off_gcode: '' });
+      expect(airAssistMode(machine.profiles[0])).toBe('native');
+      expect(layerAirAssist(machine)).toBe('toggle');
     },
   );
 

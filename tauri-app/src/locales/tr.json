@@ -299,7 +299,11 @@
       "focus_test": "Odak Testi...",
       "interval_test": "Aralık Testi...",
       "material_test": "Malzeme Testi...",
-      "save_machine_files": "Makine Dosyalarını Kaydet"
+      "save_machine_files": "Makine Dosyalarını Kaydet",
+      "save_ruida_rd": ".rd Dosyasını Kaydet",
+      "save_trocen_ud5": "Trocen (.ud5) Dışa Aktar — Deneysel",
+      "save_topwisdom_out": "TopWisdom (.out) Dışa Aktar — Deneysel",
+      "save_hpgl_plt": "HPGL (.plt) Dışa Aktar — Deneysel"
     },
     "window": {
       "label": "Pencere",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Görüntüyü sığdırarak değiştir",
     "save_report_title": "Beam Bench raporunu kaydet",
     "filter_report_archive": "Beam Bench rapor arşivi",
-    "filter_report_json": "Beam Bench raporu JSON"
+    "filter_report_json": "Beam Bench raporu JSON",
+    "export_ruida_rd_title": "Ruida (.rd) Dışa Aktar",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Trocen (.ud5) Dışa Aktar — Deneysel",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "TopWisdom (.out) Dışa Aktar — Deneysel",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "HPGL (.plt) Dışa Aktar — Deneysel",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Döndür: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G kodu dışa aktarıldı",
           "homing_started": "Sıfırlama başlatıldı",
-          "moving_to_user_origin": "Kullanıcı orijinine gidiliyor"
+          "moving_to_user_origin": "Kullanıcı orijinine gidiliyor",
+          "rd_exported": "Ruida .rd dosyası dışa aktarıldı",
+          "offline_exported": "Çevrimdışı makine dosyası dışa aktarıldı"
         },
         "optimization": "Optimizasyon...",
         "optimization_group": "Grup",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Tasarım, tablaya yerleştirdiğiniz konumda işlenir. İş başlangıç noktası etkisizdir.",
           "current_position": "Tasarımda lazer kafasının mevcut konumuyla hizalanacak noktayı seçin.",
-          "user_origin": "Tasarımda kayıtlı kullanıcı başlangıç noktasıyla hizalanacak noktayı seçin."
+          "user_origin": "Tasarımda kayıtlı kullanıcı başlangıç noktasıyla hizalanacak noktayı seçin.",
+          "ruida_user_origin": "Ruida denetleyici tuş takımında ayarlanan başlangıç noktasını kullanır. Beam Bench bu konumu okuyamaz — başlamadan önce lazerde çerçeveleyin.",
+          "ruida_current_position": "Ruida denetleyicisindeki lazer kafasının mevcut konumundan başlar. Denetleyici kendi konumunu zaten biliyor olmalıdır (sıfırlanmış); başlamadan önce lazerde çerçeveleyin."
         },
         "stop": "Durdur",
         "tolerance_mm": "Tolerans",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Çerçevelemeden veya başlamadan önce Kullanıcı Orijinini ayarlayın",
         "positioning_help": "Konumlandırma yardımı",
         "xtool_v2_measure": "Yüksekliği ölç",
-        "xtool_v2_camera": "Kamera görüntüsü"
+        "xtool_v2_camera": "Kamera görüntüsü",
+        "save_rd": ".rd Kaydet",
+        "save_trocen_ud5": ".ud5 Kaydet (Deneysel)",
+        "save_topwisdom_out": ".out Kaydet (Deneysel)",
+        "save_hpgl_plt": ".plt Kaydet (Deneysel)"
       },
       "panel": {
         "positioning": "Konumlandırma",

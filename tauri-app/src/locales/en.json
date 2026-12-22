@@ -368,7 +368,11 @@
       "save_machine_files": "Save Machine Files",
       "material_test": "Material Test...",
       "focus_test": "Focus Test...",
-      "interval_test": "Interval Test..."
+      "interval_test": "Interval Test...",
+      "save_ruida_rd": "Save .rd File",
+      "save_trocen_ud5": "Export Trocen (.ud5) — Experimental",
+      "save_topwisdom_out": "Export TopWisdom (.out) — Experimental",
+      "save_hpgl_plt": "Export HPGL (.plt) — Experimental"
     },
     "window": {
       "label": "Window",
@@ -2603,7 +2607,15 @@
     "replace_image_to_fit_title": "Replace Image to Fit",
     "save_report_title": "Save Beam Bench Report",
     "filter_report_archive": "Beam Bench Report Archive",
-    "filter_report_json": "Beam Bench Report JSON"
+    "filter_report_json": "Beam Bench Report JSON",
+    "export_ruida_rd_title": "Export Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Export Trocen (.ud5) — Experimental",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Export TopWisdom (.out) — Experimental",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Export HPGL (.plt) — Experimental",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Rotate: {deg}°",
@@ -3490,7 +3502,9 @@
         "notifications": {
           "gcode_exported": "G-code exported",
           "homing_started": "Homing started",
-          "moving_to_user_origin": "Moving to user origin"
+          "moving_to_user_origin": "Moving to user origin",
+          "rd_exported": "Ruida .rd file exported",
+          "offline_exported": "Offline machine file exported"
         },
         "optimization": "Optimization...",
         "optimization_group": "Group",
@@ -3526,7 +3540,9 @@
         "start_from_status": {
           "absolute_coords": "Artwork runs where you placed it on the bed. Job Origin has no effect.",
           "current_position": "Choose the point on your artwork that lines up with the current laser head position.",
-          "user_origin": "Choose the point on your artwork that lines up with your saved User Origin."
+          "user_origin": "Choose the point on your artwork that lines up with your saved User Origin.",
+          "ruida_user_origin": "Uses the Origin set on the Ruida controller keypad. Beam Bench cannot read that position—frame at the laser before starting.",
+          "ruida_current_position": "Starts from the laser head's current position on the Ruida controller. The controller must already know its own position (homed); frame at the laser before starting."
         },
         "user_origin_not_set": "Not set",
         "user_origin_saved": "Saved at X {x}, Y {y} mm",
@@ -3540,7 +3556,11 @@
         "profile_select": "Machine profile",
         "profile_select_connected_title": "Disconnect before switching machine profile",
         "xtool_v2_measure": "Measure height",
-        "xtool_v2_camera": "Camera snapshot"
+        "xtool_v2_camera": "Camera snapshot",
+        "save_rd": "Save .rd",
+        "save_trocen_ud5": "Save .ud5 (Experimental)",
+        "save_topwisdom_out": "Save .out (Experimental)",
+        "save_hpgl_plt": "Save .plt (Experimental)"
       },
       "panel": {
         "positioning": "Positioning",

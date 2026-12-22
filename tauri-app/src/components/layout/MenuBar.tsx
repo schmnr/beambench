@@ -7,6 +7,7 @@ import { MENU_LABEL_KEYS, type MenuLabelEnglish } from '../../i18n/menuLabelKeys
 import type { AlignmentType, DistributionDirection } from '../../types/project';
 import { useProjectStore } from '../../stores/projectStore';
 import { jobCanResume, supportsPause } from '../../utils/machineCapabilities';
+import { machineFileExportTarget } from '../../utils/machineFileExport';
 import { useMachineStore } from '../../stores/machineStore';
 import { reportedPosition } from '../../utils/workspaceCoordinates';
 import { panelUnusedByMachine, supportsFocusTest, useActiveMachineIsGalvo } from '../../utils/galvoUi';
@@ -103,6 +104,9 @@ export function MenuBar() {
   const machineStatus = useMachineStore((s) => s.machineStatus);
   const hasLaserPosition = useMachineStore((s) => reportedPosition(s, 'machine_position') !== null);
   const galvo = useActiveMachineIsGalvo();
+  const activeProfile = useMachineStore((s) => s.profiles.find((p) => p.id === s.activeProfileId));
+  const runtimeControllerModel = useMachineStore((s) => (s.connectionPreview ? null : s.runtimeControllerModel));
+  const machineFileExport = machineFileExportTarget(activeProfile, runtimeControllerModel);
   const focusTest = useMachineStore(supportsFocusTest);
   const jobProgress = useMachineStore((s) => s.jobProgress);
   const loading = useMachineStore((s) => s.loading);
@@ -550,6 +554,14 @@ export function MenuBar() {
               disabled={!project}
               onClick={handleExportArtwork}
             />
+            {machineFileExport && machineFileExport.kind !== 'gcode' && (
+              <MenuItem
+                label={t(machineFileExport.menuLabelKey)}
+                shortcut={shortcutFor(APP_COMMANDS.FILE_SAVE_MACHINE_FILES)}
+                disabled={!project || previewState === 'generating'}
+                onClick={handleSaveMachineFiles}
+              />
+            )}
             <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
               label={ml("Print...")}
@@ -1143,7 +1155,9 @@ export function MenuBar() {
             </MenuSubmenu>
             <div className="mx-1 my-1 border-t border-bb-border" />
             <MenuItem
-              label={ml("Save Machine Files")}
+              label={machineFileExport && machineFileExport.kind !== 'gcode'
+                ? t(machineFileExport.menuLabelKey)
+                : ml("Save Machine Files")}
               shortcut={shortcutFor(APP_COMMANDS.FILE_SAVE_MACHINE_FILES)}
               disabled={!project || previewState === 'generating'}
               onClick={handleSaveMachineFiles}

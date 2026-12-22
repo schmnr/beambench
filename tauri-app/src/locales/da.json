@@ -299,7 +299,11 @@
       "focus_test": "Fokustest...",
       "interval_test": "Intervaltest...",
       "material_test": "Materialetest...",
-      "save_machine_files": "Gem maskinfiler"
+      "save_machine_files": "Gem maskinfiler",
+      "save_ruida_rd": "Gem .rd-fil",
+      "save_trocen_ud5": "Eksporter Trocen (.ud5) — Eksperimentel",
+      "save_topwisdom_out": "Eksporter TopWisdom (.out) — Eksperimentel",
+      "save_hpgl_plt": "Eksporter HPGL (.plt) — Eksperimentel"
     },
     "window": {
       "label": "Vindue",
@@ -2534,7 +2538,15 @@
     "replace_image_to_fit_title": "Erstat billede tilpasset",
     "save_report_title": "Gem Beam Bench-rapport",
     "filter_report_archive": "Beam Bench-rapportarkiv",
-    "filter_report_json": "Beam Bench-rapport JSON"
+    "filter_report_json": "Beam Bench-rapport JSON",
+    "export_ruida_rd_title": "Eksporter Ruida (.rd)",
+    "filter_ruida_rd": "Ruida (.rd)",
+    "export_trocen_ud5_title": "Eksporter Trocen (.ud5) — Eksperimentel",
+    "filter_trocen_ud5": "Trocen (.ud5)",
+    "export_topwisdom_out_title": "Eksporter TopWisdom (.out) — Eksperimentel",
+    "filter_topwisdom_out": "TopWisdom (.out)",
+    "export_hpgl_plt_title": "Eksporter HPGL (.plt) — Eksperimentel",
+    "filter_hpgl_plt": "HPGL (.plt)"
   },
   "canvas_status": {
     "rotate": "Roter: {deg}°",
@@ -3244,7 +3256,9 @@
         "notifications": {
           "gcode_exported": "G-kode eksporteret",
           "homing_started": "Homing startede",
-          "moving_to_user_origin": "Flytter til brugerorigo"
+          "moving_to_user_origin": "Flytter til brugerorigo",
+          "rd_exported": "Ruida .rd-fil eksporteret",
+          "offline_exported": "Offline maskinfil eksporteret"
         },
         "optimization": "Optimering...",
         "optimization_group": "Gruppe",
@@ -3280,7 +3294,9 @@
         "start_from_status": {
           "absolute_coords": "Motivet graveres, hvor du placerede det på bordet. Jobbets nulpunkt har ingen effekt.",
           "current_position": "Vælg det punkt på motivet, der skal flugte med laserhovedets aktuelle position.",
-          "user_origin": "Vælg det punkt på motivet, der skal flugte med det gemte brugernulpunkt."
+          "user_origin": "Vælg det punkt på motivet, der skal flugte med det gemte brugernulpunkt.",
+          "ruida_user_origin": "Bruger nulpunktet indstillet på Ruida-controllerens tastatur. Beam Bench kan ikke aflæse den position — indram på laseren før start.",
+          "ruida_current_position": "Starter fra laserhovedets aktuelle position på Ruida-controlleren. Controlleren skal allerede kende sin egen position (nulstillet); indram på laseren før start."
         },
         "stop": "Stop",
         "tolerance_mm": "Tolerance",
@@ -3294,7 +3310,11 @@
         "user_origin_required_title": "Indstil brugerorigo før indramning eller start",
         "positioning_help": "Positioneringshjælp",
         "xtool_v2_measure": "Mål højde",
-        "xtool_v2_camera": "Kamerabillede"
+        "xtool_v2_camera": "Kamerabillede",
+        "save_rd": "Gem .rd",
+        "save_trocen_ud5": "Gem .ud5 (Eksperimentel)",
+        "save_topwisdom_out": "Gem .out (Eksperimentel)",
+        "save_hpgl_plt": "Gem .plt (Eksperimentel)"
       },
       "panel": {
         "positioning": "Positionering",
