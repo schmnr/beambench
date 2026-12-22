@@ -182,7 +182,8 @@ pub fn build_bundle(
             &Utc::now().to_rfc3339(),
         ),
     );
-    let previous_failure = previous_failure_for_toast(ctx, input);
+    let toast = job_failure_time(input);
+    let (terminal_job, recent_serial) = job_evidence(ctx, toast);
     let mut bundle = DiagnosticBundleV1 {
         schema_version: FEEDBACK_SCHEMA_VERSION,
         kind: input.kind,
@@ -192,16 +193,10 @@ pub fn build_bundle(
         machine,
         ports_detected,
         connection_events,
-        // Never mix a new job's raw commands into the old error report.
-        recent_serial: if previous_failure.is_some() {
-            Default::default()
-        } else {
-            recent_serial_traffic()
-        },
+        recent_serial,
         recent_logs,
         recent_panics: recent_panic_reports_for_bundle(ctx),
-        terminal_job: previous_failure
-            .or_else(|| ctx.last_terminal_job.lock().ok()?.clone())
+        terminal_job: terminal_job
             .map(|job| contextualize_terminal_job(job, input.source_context.as_ref())),
         project_metadata,
         known_issues,
@@ -688,10 +683,7 @@ fn object_type(object: &ObjectData) -> &'static str {
 
 // Notification text can be translated. Match the notification creation time,
 // never the time the user opened the dialog or an unrelated help-menu report.
-fn previous_failure_for_toast(
-    ctx: &ServiceContext,
-    input: &FeedbackReportInput,
-) -> Option<beambench_common::feedback::DiagnosticTerminalJob> {
+fn job_failure_time(input: &FeedbackReportInput) -> Option<DateTime<Utc>> {
     let source = input.source_context.as_ref()?;
     if input.kind != FeedbackKind::Bug
         || source.source != "error_toast"
@@ -699,23 +691,46 @@ fn previous_failure_for_toast(
     {
         return None;
     }
-    let toast = DateTime::parse_from_rfc3339(source.correlation_ts.as_deref()?).ok()?;
-    let last = ctx.last_terminal_job.lock().ok()?;
-    let previous = ctx.previous_failed_job.lock().ok()?;
-    let failure = previous.as_ref()?;
-    let captured = DateTime::parse_from_rfc3339(&failure.captured_at).ok()?;
-    let delay = (toast - captured).num_milliseconds();
-    if !(0..=2_000).contains(&delay)
-        || (Utc::now() - captured.with_timezone(&Utc)).num_seconds() > 300
-    {
-        return None;
-    }
+    DateTime::parse_from_rfc3339(source.correlation_ts.as_deref()?)
+        .ok()
+        .map(|time| time.with_timezone(&Utc))
+}
+
+fn job_evidence(
+    ctx: &ServiceContext,
+    toast: Option<DateTime<Utc>>,
+) -> (
+    Option<beambench_common::feedback::DiagnosticTerminalJob>,
+    beambench_common::feedback::DiagnosticSerialTraffic,
+) {
+    let Ok(last) = ctx.last_terminal_job.lock() else {
+        return Default::default();
+    };
+    let Some(toast) = toast else {
+        return (last.clone(), recent_serial_traffic());
+    };
+    // Keep the diagnostic lock through the trace snapshot. Starting a new job
+    // clears the retained diagnostic before transmitting any commands.
     if let Some(job) = last.as_ref()
-        && DateTime::parse_from_rfc3339(&job.captured_at).ok()? <= toast
+        && let Ok(captured) = DateTime::parse_from_rfc3339(&job.captured_at)
+        && captured.timestamp_millis() <= toast.timestamp_millis()
     {
-        return None;
+        return (
+            Some(job.clone()),
+            beambench_serial::recent_serial_traffic_for_connection_at(toast.into()),
+        );
     }
-    Some(failure.clone())
+    // Never attach a newer job or its commands to an earlier notification.
+    let previous = ctx.previous_failed_job.lock().ok().and_then(|previous| {
+        let failure = previous.as_ref()?;
+        let captured = DateTime::parse_from_rfc3339(&failure.captured_at)
+            .ok()?
+            .with_timezone(&Utc);
+        let delay = toast.timestamp_millis() - captured.timestamp_millis();
+        ((0..=2_000).contains(&delay) && (Utc::now() - captured).num_seconds() <= 300)
+            .then(|| failure.clone())
+    });
+    (previous, Default::default())
 }
 
 fn contextualize_terminal_job(
@@ -3121,6 +3136,34 @@ mod tests {
         );
         let json = serde_json::to_string(&bundle).unwrap();
         assert!(!json.contains("resent_line_batches"), "{json}");
+    }
+
+    #[test]
+    fn old_job_notification_excludes_a_later_job_and_its_commands() {
+        let ctx = ServiceContext::new();
+        let mut input = bug_input();
+        input.source_context = Some(beambench_common::feedback::FeedbackSourceContext {
+            source: "error_toast".into(),
+            feature: Some("job_failure".into()),
+            correlation_ts: Some((Utc::now() - chrono::Duration::minutes(1)).to_rfc3339()),
+            ..Default::default()
+        });
+        *ctx.last_terminal_job.lock().unwrap() = Some(DiagnosticTerminalJob {
+            captured_at: Utc::now().to_rfc3339(),
+            age_ms: None,
+            relevant_to_report: None,
+            reason: "terminal_progress".into(),
+            progress: Some(JobProgress::default()),
+            error: None,
+            job_tick_loop_running: false,
+            session_state: None,
+            machine_run_state: None,
+            job_console: Vec::new(),
+            session_console: Vec::new(),
+        });
+        let bundle = build_bundle(&input, &ctx).unwrap();
+        assert!(bundle.terminal_job.is_none());
+        assert_eq!(bundle.recent_serial, Default::default());
     }
 
     #[test]

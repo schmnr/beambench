@@ -182,6 +182,16 @@ impl JobController {
         session: &mut GrblSession,
         separate_status_queries: bool,
     ) -> Result<(), StreamerError> {
+        if let Some(age) = session.status_response_wait_age()
+            && age > self.status_timeout
+        {
+            let message = format!(
+                "The controller has not answered a status request for {} seconds. The job did not start. Check the machine and the connection.",
+                age.as_secs()
+            );
+            self.engine.fail(message.clone(), &mut self.progress);
+            return Err(StreamerError::JobFailed(message));
+        }
         session.start_running()?;
         self.progress.set_state(JobState::Running);
         self.separate_status_queries = separate_status_queries;
@@ -1557,6 +1567,23 @@ mod tests {
         assert!(handle.sent_bytes().iter().any(|bytes| bytes == b"!"));
         assert_eq!(job.progress().state, JobState::Failed);
         assert!(job.is_failed());
+    }
+
+    #[test]
+    fn expired_idle_query_blocks_the_first_batch() {
+        for separate in [false, true] {
+            let (mut session, handle) = ready_session_with_laser_mode(1);
+            let mut job = JobController::prepare(&make_plan(), &GcodeConfig::default()).unwrap();
+            session.poll_status().unwrap();
+            job.status_timeout = Duration::ZERO;
+            let before = handle.sent_lines();
+            assert!(
+                job.start_with_status_query_separation(&mut session, separate)
+                    .is_err()
+            );
+            assert_eq!(handle.sent_lines(), before);
+            assert_eq!(job.progress().state, JobState::Failed);
+        }
     }
 
     #[test]

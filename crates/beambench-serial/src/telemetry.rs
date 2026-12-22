@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 #[cfg(not(test))]
 use std::sync::LazyLock;
 use std::sync::Mutex;
+use std::time::SystemTime;
 
 use beambench_common::feedback::DiagnosticSerialTraffic;
 
@@ -13,6 +14,7 @@ const SNAPSHOT_BYTES: usize = 8 * 1024;
 
 #[derive(Default)]
 struct SerialTrafficRing {
+    connection_started: Option<SystemTime>,
     tx: VecDeque<u8>,
     rx: VecDeque<u8>,
 }
@@ -43,6 +45,7 @@ fn with_ring<R>(f: impl FnOnce(&mut SerialTrafficRing) -> R) -> Option<R> {
 
 pub fn reset_serial_traffic() {
     with_ring(|ring| {
+        ring.connection_started = Some(SystemTime::now());
         ring.tx.clear();
         ring.rx.clear();
     });
@@ -57,7 +60,18 @@ pub fn record_rx(bytes: &[u8]) {
 }
 
 pub fn recent_serial_traffic() -> DiagnosticSerialTraffic {
-    let Some((tx, rx)) = with_ring(|ring| (last_bytes(&ring.tx), last_bytes(&ring.rx))) else {
+    recent_serial_traffic_for_connection_at(SystemTime::now())
+}
+
+/// Return the current trace only if it still belongs to the connection
+/// active at the time of the event. Check and copy under the same lock.
+pub fn recent_serial_traffic_for_connection_at(event: SystemTime) -> DiagnosticSerialTraffic {
+    let Some(Some((tx, rx))) = with_ring(|ring| {
+        if ring.connection_started.is_some_and(|start| start > event) {
+            return None;
+        }
+        Some((last_bytes(&ring.tx), last_bytes(&ring.rx)))
+    }) else {
         return DiagnosticSerialTraffic::default();
     };
 
@@ -134,6 +148,18 @@ mod tests {
         assert_eq!(snapshot.tx_ascii, "$I.");
         assert!(snapshot.rx_hex.contains("47 72 62 6C"));
         assert!(snapshot.rx_ascii.contains("Grbl 1.1h"));
+    }
+
+    #[test]
+    fn reconnect_excludes_the_new_trace_from_earlier_events() {
+        reset_serial_traffic();
+        let earlier = SystemTime::now() - std::time::Duration::from_secs(60);
+        record_tx(b"$I");
+        assert_eq!(
+            recent_serial_traffic_for_connection_at(earlier),
+            Default::default()
+        );
+        assert_eq!(recent_serial_traffic().tx_ascii, "$I");
     }
 
     #[test]

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Check for pending GRBL resets and alarms before starting a job or jogging.
+  Wait for a fresh machine state after a restart. A held jog now needs
+  progress in the requested direction before sending the next step.
+- Refuse to start a job when the controller has already timed out. Record
+  interrupted transfers as failed. Reports opened from an earlier job
+  error now exclude newer job summaries and serial traffic from reconnects.
+
 - Refuse numeric GRBL jogs that would exceed known controller travel after
   homing. Wait for a new status after a rejected Home command and discard
   stale position readings after a controller restart.

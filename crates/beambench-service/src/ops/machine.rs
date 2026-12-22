@@ -1104,6 +1104,17 @@ fn retain_terminal_job_diagnostic(
     job: Option<&ActiveJobHandle>,
     session: Option<&MachineSessionHandle>,
 ) {
+    // A transport error can bypass the streamer's normal Failed transition.
+    // Keep the controller's last observed state and the exact line counts.
+    let mut progress = progress;
+    if matches!(reason, "fatal_tick_error" | "initial_send_failed")
+        && let Some(progress) = &mut progress
+    {
+        progress.state = JobState::Failed;
+        if progress.error_message.is_none() {
+            progress.error_message.clone_from(&error);
+        }
+    }
     let diagnostic = DiagnosticTerminalJob {
         captured_at: chrono::Utc::now().to_rfc3339(),
         age_ms: None,
@@ -5774,6 +5785,32 @@ fn dispatch_jog(
     result
 }
 
+fn check_pending_grbl_replies(
+    ctx: &ServiceContext,
+    session: &mut MachineSessionHandle,
+) -> ServiceResult<()> {
+    // Motion must not race a pending alarm, reset or updated
+    // position. Never consume replies owned by an active job.
+    if let MachineSessionHandle::Grbl(grbl) = session
+        && grbl.session_state() == SessionState::Ready
+    {
+        let replies = grbl.poll();
+        distrust_position_after_grbl_alarm(ctx, grbl);
+        let replies = replies.map_err(|error| ServiceError::machine(error.to_string()))?;
+        if replies.iter().any(|reply| {
+            matches!(
+                reply,
+                GrblResponse::Banner(_) | GrblResponse::Alarm(_) | GrblResponse::AlarmText(_)
+            ) || matches!(reply, GrblResponse::Status(status) if status.run_state == MachineRunState::Alarm)
+        }) {
+            return Err(ServiceError::invalid_state(
+                "Controller interrupted before motion. Check the machine position.",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn dispatch_locked_jog(
     ctx: &ServiceContext,
     session: &mut MachineSessionHandle,
@@ -5782,6 +5819,7 @@ fn dispatch_locked_jog(
     dispatch: JogDispatch,
 ) -> ServiceResult<Option<uuid::Uuid>> {
     let continuing = matches!(dispatch, JogDispatch::Held { previous: Some(_) });
+    check_pending_grbl_replies(ctx, session)?;
     if let JogDispatch::Held { previous } = dispatch {
         let MachineSessionHandle::Grbl(grbl) = session else {
             return Err(invalid_capability("Held jog", session.controller_family()));
@@ -5791,9 +5829,11 @@ fn dispatch_locked_jog(
                 "Held jog requires a ready controller",
             ));
         }
-        // Drain pending status and errors under the same lock as dispatch.
-        grbl.poll()
-            .map_err(|error| ServiceError::machine(error.to_string()))?;
+        if previous.is_none() && !grbl.machine_position_valid() && !grbl.work_position_valid() {
+            return Err(ServiceError::invalid_state(
+                "Held jog requires a position report.",
+            ));
+        }
         if let Some(token) = previous {
             if !ctx.active_jog.load(Ordering::Acquire) {
                 return Err(ServiceError::invalid_state("Jog was stopped"));
@@ -5806,26 +5846,6 @@ fn dispatch_locked_jog(
                     .map_err(|error| ServiceError::machine(error.to_string()))?;
                 return Ok(Some(token));
             }
-        }
-    }
-    // A single step must not race a pending alarm, reset or updated
-    // position. Never consume replies owned by an active job.
-    if !input.continuous
-        && let MachineSessionHandle::Grbl(grbl) = session
-        && grbl.session_state() == SessionState::Ready
-    {
-        let replies = grbl.poll();
-        distrust_position_after_grbl_alarm(ctx, grbl);
-        let replies = replies.map_err(|error| ServiceError::machine(error.to_string()))?;
-        if replies.iter().any(|reply| {
-            matches!(
-                reply,
-                GrblResponse::Banner(_) | GrblResponse::Alarm(_) | GrblResponse::AlarmText(_)
-            )
-        }) {
-            return Err(ServiceError::invalid_state(
-                "Controller interrupted before jog. Check the machine position.",
-            ));
         }
     }
     let mut step_token = None;
@@ -6050,6 +6070,7 @@ fn dispatch_locked_jog(
                     )));
                 }
             }
+            let mut measured_axes = [0.0; 3];
             if matches!(dispatch, JogDispatch::Held { .. }) {
                 // Never queue another step on an unchanged position. Reject
                 // requests smaller than one motor step or one reporting unit
@@ -6060,15 +6081,18 @@ fn dispatch_locked_jog(
                 } else {
                     0.001
                 };
-                let observable = [100, 101, 102]
+                for (axis, (setting, distance)) in [100, 101, 102]
                     .into_iter()
                     .zip([x_mm, y_mm, z_mm.unwrap_or_default()])
-                    .any(|(setting, distance)| {
-                        let unit = positive_finite(settings.get(setting))
-                            .map_or(resolution, |steps| (1.0 / steps).max(resolution));
-                        (distance.abs() * 1000.0).round() / 1000.0 >= unit
-                    });
-                if !observable {
+                    .enumerate()
+                {
+                    let unit = positive_finite(settings.get(setting))
+                        .map_or(resolution, |steps| (1.0 / steps).max(resolution));
+                    if (distance.abs() * 1000.0).round() / 1000.0 >= unit {
+                        measured_axes[axis] = distance;
+                    }
+                }
+                if measured_axes == [0.0; 3] {
                     ctx.active_jog.store(false, Ordering::Release);
                     return Err(ServiceError::invalid_state(
                         "No measurable jog step remains. Check the travel limit and jog speed.",
@@ -6082,7 +6106,7 @@ fn dispatch_locked_jog(
                 ServiceError::machine(e.to_string())
             })?;
             if matches!(dispatch, JogDispatch::Held { .. }) {
-                step_token = Some(session.track_held_step(remaining));
+                step_token = Some(session.track_held_step(remaining, measured_axes));
             } else if input.continuous {
                 session.forget_held_jog();
             }
@@ -7508,6 +7532,13 @@ pub(crate) fn launch_grbl_job(
         return Err(ServiceError::invalid_state(
             "The machine connection changed while the job was being prepared. Start the job again.",
         ));
+    }
+    // Compiling the job can take seconds. A restart or alarm since
+    // preflight invalidates the position used to prepare it.
+    if let Some(session) = session_lock.as_mut() {
+        check_pending_grbl_replies(ctx, session)?;
+        require_idle_ready_for_motion(session, "Start")?;
+        ensure_no_emergency_stop_since(ctx, estop_generation)?;
     }
     if recording.is_continuation() {
         crate::ops::job_recovery::continue_job::recheck_at_launch(ctx, session_lock.as_ref())?;
@@ -16834,6 +16865,61 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn held_jog_rejects_an_interruption_even_if_idle_follows() {
+        for interruption in ["Grbl 1.1h", "ALARM:1", "<Alarm:1|MPos:0,0,0>"] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            ctx.machine_coordinates_valid.store(true, Ordering::Release);
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend([interruption, "<Idle|MPos:0,0,0>"].map(String::from));
+            assert!(
+                held_jog_step(&ctx, held_up(), None).is_err(),
+                "{interruption}"
+            );
+            assert!(!ctx.machine_coordinates_valid.load(Ordering::Acquire));
+            assert!(sent_lines(&transport).is_empty());
+        }
+    }
+
+    #[test]
+    fn jog_cannot_reuse_idle_from_before_a_restart() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        transport.lock().unwrap().rx.push_back("Grbl 1.1h".into());
+        let jog = || {
+            jog(
+                &ctx,
+                JogMachineInput {
+                    continuous: false,
+                    y_mm: 1.,
+                    ..held_up()
+                },
+            )
+        };
+        assert!(jog().is_err());
+        assert!(jog().is_err());
+        assert!(sent_lines(&transport).is_empty());
+        transport
+            .lock()
+            .unwrap()
+            .rx
+            .push_back("<Idle|MPos:0,0,0>".into());
+        jog().unwrap();
+    }
+
+    #[test]
+    fn held_jog_waits_for_progress_in_the_commanded_direction() {
+        let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+        let token = held_jog_step(&ctx, held_up(), None).unwrap();
+        for reply in ["ok", "<Idle|MPos:11,20,0>", "<Idle|MPos:10,19,0>"] {
+            transport.lock().unwrap().rx.push_back(reply.into());
+            assert_eq!(held_jog_step(&ctx, held_up(), Some(token)).unwrap(), token);
+        }
+        assert_eq!(sent_lines(&transport).len(), 1);
+    }
+
+    #[test]
     fn held_dial_never_queues_another_move_before_ack_and_fresh_idle_progress() {
         let (ctx, transport) = ready_grbl_context(MachineProfile::default());
         let first = held_jog_step(&ctx, held_up(), None).unwrap();
@@ -20136,7 +20222,15 @@ pub(crate) mod tests {
                 .as_deref()
                 .is_some_and(|error| error.contains("injected read failure"))
         );
-        assert!(retained.progress.is_some());
+        let progress = retained.progress.unwrap();
+        assert_eq!(progress.state, JobState::Failed);
+        assert!(
+            progress
+                .error_message
+                .unwrap()
+                .contains("injected read failure")
+        );
+        assert_eq!(retained.session_state, Some(SessionState::Running));
         assert!(
             retained
                 .job_console
@@ -21256,6 +21350,33 @@ pub(crate) mod tests {
         assert_eq!(ctx.job.lock().unwrap().is_some(), false);
         let details = err.details.expect("preflight details should be attached");
         assert_ne!(details["preflight"]["outcome"], "pass");
+    }
+
+    #[test]
+    fn job_launch_refuses_an_interruption_queued_after_preflight() {
+        for message in ["Grbl 1.1h", "ALARM:1", "<Alarm:1|MPos:0,0,0>"] {
+            let (ctx, transport) = ready_grbl_context(MachineProfile::default());
+            ctx.machine_coordinates_valid.store(true, Ordering::Release);
+            transport
+                .lock()
+                .unwrap()
+                .rx
+                .extend([message, "<Idle|MPos:0,0,0>"].map(String::from));
+            let gate = begin_job_launch(&ctx, 0).unwrap();
+            let job = JobController::prepare(&dummy_plan(), &GcodeConfig::default()).unwrap();
+            let result = launch_grbl_job(
+                &ctx,
+                gate,
+                job,
+                0,
+                &MachineProfile::default(),
+                job_recovery::NewJobRecording::none(),
+                None,
+            );
+            assert!(result.is_err(), "{message}");
+            assert!(sent_lines(&transport).is_empty());
+            assert!(!ctx.machine_coordinates_valid.load(Ordering::Acquire));
+        }
     }
 
     #[test]

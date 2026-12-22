@@ -28,6 +28,7 @@ struct HeldJogStep {
     acknowledged_at: Option<u64>,
     rejected: Option<u8>,
     start: MachinePosition,
+    command: [f64; 3],
     machine_space: bool,
     remaining_xy_mm: [f64; 2],
 }
@@ -340,7 +341,12 @@ impl GrblSession {
             GrblResponse::Banner(_) => {
                 self.active_alarm_code = None;
                 // A controller restart loses the physical machine reference.
-                self.position_lost |= self.session_state() != SessionState::WaitingForBanner;
+                if self.session_state() != SessionState::WaitingForBanner {
+                    self.position_lost = true;
+                    // A pre-restart Idle cannot authorize another move.
+                    self.last_status.run_state = MachineRunState::Unknown;
+                    self.last_status.run_substate = None;
+                }
                 self.machine_position_valid = false;
                 self.work_position_valid = false;
                 self.last_status_had_position = false;
@@ -720,7 +726,7 @@ impl GrblSession {
     }
 
     /// Mark the just-dispatched jog as one bounded step of a held press.
-    pub fn track_held_step(&mut self, remaining_xy_mm: [f64; 2]) -> uuid::Uuid {
+    pub fn track_held_step(&mut self, remaining_xy_mm: [f64; 2], command: [f64; 3]) -> uuid::Uuid {
         let token = uuid::Uuid::new_v4();
         self.held_owner = Some(token);
         self.held_step = Some(HeldJogStep {
@@ -732,6 +738,7 @@ impl GrblSession {
             } else {
                 self.last_status.work_position
             },
+            command,
             machine_space: self.machine_position_valid,
             remaining_xy_mm,
         });
@@ -782,11 +789,25 @@ impl GrblSession {
             self.held_step = None;
             return Err(GrblError::Timeout);
         }
-        let moved = if step.machine_space {
-            self.machine_position_valid && step.start != self.last_status.machine_position
+        let current = if step.machine_space && self.machine_position_valid {
+            self.last_status.machine_position
+        } else if !step.machine_space && self.work_position_valid {
+            self.last_status.work_position
         } else {
-            self.work_position_valid && step.start != self.last_status.work_position
+            return Ok(false);
         };
+        // Only credit motion on the commanded motor axes, after rotary
+        // mapping. Comparing direction works for inch and metric reports.
+        let delta = [
+            current.x - step.start.x,
+            current.y - step.start.y,
+            current.z - step.start.z,
+        ];
+        let moved = step
+            .command
+            .iter()
+            .zip(delta)
+            .all(|(&command, change)| command == 0.0 || command * change > 0.0);
         Ok(self.last_status.run_state == MachineRunState::Idle
             && self.last_status_had_position
             && moved
@@ -1550,7 +1571,7 @@ mod tests {
         let mut session = GrblSession::new(Box::new(transport));
         session.connect().unwrap();
         session.jog(0.0, 2.0, None, 1000.0).unwrap();
-        let token = session.track_held_step([0.0, 0.0]);
+        let token = session.track_held_step([0.0, 0.0], [0.0, 2.0, 0.0]);
         session.held_step.as_mut().unwrap().sent -= Duration::from_secs(3);
         handle.enqueue_response("ok");
         handle.enqueue_response("<Idle|WPos:0,2,0>");
