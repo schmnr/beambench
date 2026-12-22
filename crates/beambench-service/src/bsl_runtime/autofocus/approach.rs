@@ -293,6 +293,126 @@ mod tests {
     }
 
     #[test]
+    fn factory_corrects_across_the_sampling_boundary_and_verifies_again() {
+        // Measured slate errors, mirrored for both approach directions.
+        // Only the readings after motion are simulated.
+        let slate = [
+            0.511174, 0.388896, 0.476747, 0.416485, 0.323724, 0.502783, 0.523596, 0.456647,
+            0.461734,
+        ];
+        for sign in [-1., 1.] {
+            for (samples, expected) in [(&slate[..], 0.461734), (&slate[1..], 0.461734)] {
+                let mut input = samples.iter().copied().chain([0.01; 8]);
+                let reads = Cell::new(0);
+                let mut steps = vec![];
+                let result = focus(
+                    0.25,
+                    100.,
+                    200.,
+                    true,
+                    |kind| {
+                        let i = reads.get();
+                        assert_eq!(
+                            kind == Capture::FreshPair,
+                            i == samples.len() - 3 || i == samples.len() + 5
+                        );
+                        reads.set(i + 1);
+                        Ok(image(100. - sign * input.next().unwrap()))
+                    },
+                    |d| {
+                        assert_eq!(reads.get(), samples.len());
+                        steps.push(d);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+                assert_eq!(steps.len(), 1);
+                assert!((steps[0] - sign * expected).abs() < 1e-6);
+                assert!((result.residual_mm - sign * 0.01).abs() < 1e-6);
+                assert!(input.next().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn a_confirmed_boundary_crossing_after_travel_still_requires_fresh_feedback() {
+        // A long stroke leaves a residual. Its first frame starts a fine
+        // measurement, but the two medians fall just outside that band.
+        let samples = [10., 10., 0.38, 0.42, 0.42, 0.42, 0.42, 0.46, 0.46, 0.46];
+        let mut input = samples.into_iter();
+        let mut steps = vec![];
+        let error = focus(
+            0.25,
+            100.,
+            200.,
+            true,
+            |_| {
+                input
+                    .next()
+                    .map(|e| image(100. - e))
+                    .ok_or("Missing verification".into())
+            },
+            |d| {
+                steps.push(d);
+                Ok(())
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error, "Missing verification");
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0], 10.);
+        assert!((steps[1] - 0.46).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_near_frame_cannot_authorize_a_distant_or_reversed_move() {
+        for residual in [9., -0.46, -0.35] {
+            let mut samples = vec![100. - residual; 8];
+            samples[0] = 99.62;
+            let (error, steps) = simulate(true, &samples);
+            assert!(error.contains("did not settle"));
+            assert!(steps.is_empty());
+        }
+    }
+
+    #[test]
+    fn overlapping_bursts_only_support_a_correction_when_all_six_agree() {
+        // Both fresh bursts from a stationary slate run form a single
+        // cluster even though the medians differ by 0.054 mm.
+        let slate = [
+            0.398546, 0.369206, 0.290372, 0.482757, 0.523709, 0.538177, 0.506466, 0.527247,
+            0.524373, 0.458430, 0.472848,
+        ];
+        for sign in [-1., 1.] {
+            let samples = slate.map(|e| 100. - sign * e);
+            let (error, steps) = simulate(true, &samples);
+            assert_eq!(error, "Missing spot");
+            assert_eq!(steps.len(), 1);
+            assert!((steps[0] - sign * 0.472848).abs() < 1e-6);
+        }
+
+        for (first, tail) in [
+            // Overlap with excessive total spread.
+            (0.36, [0.45, 0.48, 0.51, 0.40, 0.42, 0.46]),
+            // A slow, one-way drift.
+            (0.36, [0.43, 0.44, 0.45, 0.49, 0.50, 0.51]),
+            // A small trim still needs stable medians.
+            (0.27, [0.15, 0.19, 0.20, 0.11, 0.13, 0.16]),
+            // Overlap alone cannot confirm final focus.
+            (0.14, [0.04, 0.08, 0.09, 0.01, 0.02, 0.05]),
+        ] {
+            let samples = [first; 5]
+                .into_iter()
+                .chain(tail)
+                .map(|e| 100. - e)
+                .collect::<Vec<_>>();
+            let (error, steps) = simulate(true, &samples);
+            assert!(error.contains("did not settle"));
+            assert!(steps.is_empty());
+        }
+    }
+
+    #[test]
     fn factory_does_not_chase_drift_or_retry_without_clear_progress() {
         for tail in [
             vec![0.22, 0.22, 0.22, 0.30, 0.30, 0.30],

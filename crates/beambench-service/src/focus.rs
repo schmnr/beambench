@@ -85,6 +85,7 @@ fn settled_error(
     tolerance: f64,
     mut sample: impl FnMut(Capture) -> Result<f64, String>,
 ) -> Result<f64, String> {
+    let mut last_range: Option<(f64, f64)> = None;
     for _ in 0..2 {
         let mut errors = [
             sample(Capture::FreshPair)?,
@@ -107,6 +108,21 @@ fn settled_error(
         if drift <= MAX_MEDIAN_DRIFT_MM && (in_band || same_side) {
             return Ok(current);
         }
+        // Outside the fine retry range, two overlapping bursts can guide a
+        // move if all six samples fit within one focus tolerance. Disjoint
+        // bursts may be drifting. Trims and success still require stable medians.
+        if same_side && let Some((low, high)) = last_range {
+            let lo = low.min(errors[0]);
+            let hi = high.max(errors[2]);
+            if low <= errors[2]
+                && errors[0] <= high
+                && hi - lo <= FINE_TOLERANCE_MM
+                && (lo > 2. * tolerance || hi < -2. * tolerance)
+            {
+                return Ok(current);
+            }
+        }
+        last_range = Some((errors[0], errors[2]));
         previous = current;
     }
     Err(UNSETTLED.into())
@@ -136,13 +152,14 @@ pub(crate) fn converge_mode(
     } else {
         tolerance_mm
     };
-    let repeat_above = if factory { fine_band } else { tolerance_mm };
     // The G3 capture closure verifies the same lift counter on every pair.
     // Use signed errors so readings on opposite sides keep their direction.
-    let mut read_error = || -> Result<f64, String> {
+    // The sampling boundary selects how to measure. Keep track of which
+    // estimates have already been verified, even when they cross that boundary.
+    let mut read_error = || -> Result<(f64, bool), String> {
         let first = target - measure(Capture::Normal)?;
         if !absolute_blue || first.abs() > fine_band {
-            return Ok(first);
+            return Ok((first, false));
         }
         let mut group = [first; 5];
         for e in &mut group[1..] {
@@ -161,24 +178,26 @@ pub(crate) fn converge_mode(
         }
         if factory {
             let settled = settled_error(mid, goal, |kind| Ok(target - measure(kind)?))?;
-            if settled.abs() > fine_band {
+            // A near first frame cannot justify a jump to a distant reflection.
+            if settled.abs() > goal && (settled - first).abs() > tolerance_mm {
                 return Err(UNSETTLED.into());
             }
-            return Ok(settled);
+            return Ok((settled, true));
         }
-        Ok(mid)
+        Ok((mid, false))
     };
-    let mut error = read_error()?;
+    let (mut error, mut settled) = read_error()?;
     // Near the factory target, read_error already confirmed two bursts.
     // A single distant reflection must never initiate a lift movement.
-    if error.abs() > repeat_above {
-        let check = read_error()?;
+    if !settled && error.abs() > tolerance_mm {
+        let (check, verified) = read_error()?;
         if !check.is_finite() || (error - check).abs() > tolerance_mm || check.abs() <= goal {
             return Err(
                 "The initial focus readings disagree. Check the workpiece and try again.".into(),
             );
         }
         error = check;
+        settled = verified;
     }
     let initial = error;
     // Camera height and physical travel can differ by a few percent over
@@ -205,11 +224,11 @@ pub(crate) fn converge_mode(
                 residual_mm: error,
             });
         }
-        if factory && error.abs() <= fine_band {
+        if settled {
             fine_moves += 1;
         }
         if !absolute_blue && error.abs() <= tolerance_mm {
-            let check = read_error()?;
+            let (check, _) = read_error()?;
             if check.abs() <= tolerance_mm {
                 return Ok(HeightResult {
                     moves,
@@ -264,7 +283,7 @@ pub(crate) fn converge_mode(
             travel += step.abs();
             moves += 1;
         }
-        let mut next = read_error()?;
+        let (mut next, mut next_settled) = read_error()?;
         let projected = |residual: f64| (error - residual) * delta.signum();
         let minimum = delta.abs() * 0.2;
         let maximum = delta.abs() * 1.8 + 0.2;
@@ -288,20 +307,24 @@ pub(crate) fn converge_mode(
                 reliable_checks = 0;
             }
             if !valid(next) {
-                let a = read_error()?;
-                let b = read_error()?;
+                let (a, a_settled) = read_error()?;
+                let (b, b_settled) = read_error()?;
                 if !valid(a) || !valid(b) || (a - b).abs() > tolerance_mm.min(0.15) {
                     return Err(format!(
                         "Unconfirmed lift feedback after {delta:.2} mm (errors {next:.2}, {a:.2}, {b:.2} mm)."
                     ));
                 }
                 // A pair of out-of-band samples must never count as a final median.
-                next = if a.abs() > b.abs() { a } else { b };
+                (next, next_settled) = if a.abs() > b.abs() {
+                    (a, a_settled)
+                } else {
+                    (b, b_settled)
+                };
             }
             // Before moving again, require agreement at the new counter.
             // Fine corrections already require agreement across bursts.
-            if factory && next.abs() > repeat_above {
-                let check = read_error()?;
+            if factory && !next_settled {
+                let (check, verified) = read_error()?;
                 if !valid(check)
                     || (check - next).abs() > tolerance_mm.min(0.15)
                     || check.abs() <= goal
@@ -310,6 +333,7 @@ pub(crate) fn converge_mode(
                     return Err("The focus readings disagree after moving the lift.".into());
                 }
                 next = check;
+                next_settled = verified;
             }
             response = ((initial - next) / signed_travel).clamp(1., 1.8);
             if fine_moves > 0 && next.abs() > goal {
@@ -329,6 +353,7 @@ pub(crate) fn converge_mode(
                 response = response.max((projected(next) / delta.abs()).clamp(1., 1.8));
             }
             error = next;
+            settled = next_settled;
             continue;
         }
         // A native frame varied by 0.043 table mm at a fixed G3 counter.
@@ -337,8 +362,8 @@ pub(crate) fn converge_mode(
         let raw = projected(next);
         let band = tolerance_mm.min(0.05);
         if raw > maximum && raw <= maximum + band {
-            let a = read_error()?;
-            let b = read_error()?;
+            let (a, _) = read_error()?;
+            let (b, _) = read_error()?;
             if [a, b]
                 .iter()
                 .all(|&v| (minimum..=maximum).contains(&projected(v)) && (v - next).abs() <= band)
@@ -350,7 +375,7 @@ pub(crate) fn converge_mode(
         // Near focus, a fraction of a camera pixel can mask a small lift step.
         // Verify at rest before deciding. Never issue another move on weak feedback.
         if (0.0..minimum).contains(&observed) && next.abs() <= tolerance_mm {
-            let check = read_error()?;
+            let (check, _) = read_error()?;
             if check.abs() <= tolerance_mm && (0.0..=maximum).contains(&projected(check)) {
                 return Ok(HeightResult {
                     moves,

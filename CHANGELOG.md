@@ -28,6 +28,9 @@
   locating the light that appears between camera shots, even when the aiming
   dots overlap or the camera exposure changes.
 
+- Fix G3 autofocus stopping when repeated measurements agree on a small
+  lift correction near the 0.4 mm sampling boundary.
+
 - Harden xTool D1/D1 Pro USB serial streaming around all `[MSG:Pgm End]`
   completion variants and tail-window pause/stop handling, verify strict
   one-line-at-a-time synchronous streaming, and add three experimental xTool S1
