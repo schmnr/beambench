@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Updated the embedded laser catalog (`serial: 4`): corrected `ComMarker Omni X`
+  UV frequency range to `20–200 kHz` with swapped-mirror (`galvo 2 on X`) and
+  honest BSL UV pulse-width guidance, and added `ComMarker Omni XE UV (250 mm
+  lens)`.
 - Added Phase 3 Cut Tools bundle:
   - **Auto-Place Tabs**: automatically distributes tab anchors along closed
     contours by fixed count (`1–64` per subpath) or even spacing

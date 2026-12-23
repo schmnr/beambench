@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "serial": 3,
+  "serial": 4,
   "published": "2026-12-22",
   "min_app_version": "0.0.0",
   "progress": [
@@ -2824,7 +2824,7 @@
         "en": "Documentation-based BSL UV galvo profile (150 x 150 mm field). Physical testing pending."
       },
       "advisory": {
-        "en": "150 x 150 mm field, rear-left origin, 20-40 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. This UV source uses fixed output power modulated by frequency and pulse width. Adjust bed size for 70 mm or 250 mm (12 W) F-theta lenses."
+        "en": "150 x 150 mm field, rear-left origin, 20-200 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. Factory configuration swaps X/Y galvo axes (galvo 2 on X); verify with laser-off framing. UV pulse-width control over USB is not yet mapped on BSL boards; adjust marking energy via frequency and speed. Adjust bed size or add Multi-Lens Slots for 70 mm or 250 mm (12 W) F-theta lenses."
       },
       "controller_family": "bsl",
       "default_baud_rate": 0,
@@ -2849,7 +2849,7 @@
       "source_capabilities": {
         "source_kind": "uv",
         "frequency_min_khz": 20.0,
-        "frequency_max_khz": 40.0
+        "frequency_max_khz": 200.0
       },
       "evidence": {
         "level": "documentation_based",
@@ -2858,6 +2858,52 @@
           "Manufacturer published specifications for ComMarker Omni X UV (150 mm lens)"
         ],
         "firmware_scope": "BSL USB galvo controller (150 mm F-theta lens)"
+      }
+    },
+    {
+      "id": "commarker_omni_xe",
+      "version": 1,
+      "name": "ComMarker Omni XE UV (250 mm lens)",
+      "manufacturer": "ComMarker",
+      "model": "Omni XE (6W / 12W UV)",
+      "description": {
+        "en": "Documentation-based BSL UV galvo profile (250 x 250 mm field). Physical testing pending."
+      },
+      "advisory": {
+        "en": "250 x 250 mm field, rear-left origin, 20-200 kHz UV source. Import your factory lens correction file from the bundled controller software and verify mirror axis orientation with laser-off framing before marking. Factory configuration swaps X/Y galvo axes (galvo 2 on X); verify with laser-off framing. UV pulse-width control over USB is not yet mapped on BSL boards; adjust marking energy via frequency and speed. Adjust bed size or add Multi-Lens Slots for 70 mm or 150 mm F-theta lenses."
+      },
+      "controller_family": "bsl",
+      "default_baud_rate": 0,
+      "bed_width_mm": 250.0,
+      "bed_height_mm": 250.0,
+      "max_speed_mm_min": 420000.0,
+      "max_power_percent": 100.0,
+      "s_value_max": 0,
+      "homing_enabled": false,
+      "origin": "top_left",
+      "preferred_default_origin": "top_left",
+      "use_constant_power": false,
+      "emit_s_every_g1": false,
+      "use_g0_for_overscan": false,
+      "gcode": {
+        "air_assist_on": "",
+        "air_assist_off": "",
+        "air_assist_on_delay_ms": 0,
+        "job_header": "",
+        "job_footer": ""
+      },
+      "source_capabilities": {
+        "source_kind": "uv",
+        "frequency_min_khz": 20.0,
+        "frequency_max_khz": 200.0
+      },
+      "evidence": {
+        "level": "documentation_based",
+        "sources": [
+          "https://www.commarker.com/",
+          "Manufacturer published specifications for ComMarker Omni XE UV (250 mm lens)"
+        ],
+        "firmware_scope": "BSL USB galvo controller (250 mm F-theta lens)"
       }
     },
     {

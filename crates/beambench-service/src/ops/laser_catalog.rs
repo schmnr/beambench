@@ -584,7 +584,7 @@ mod tests {
     fn the_embedded_catalog_parses_with_nothing_skipped() {
         let catalog = parse_laser_catalog(EMBEDDED_CATALOG.as_bytes()).unwrap();
         assert!(catalog.skipped.is_empty(), "{:?}", catalog.skipped);
-        assert_eq!(catalog.serial, 3);
+        assert_eq!(catalog.serial, 4);
         assert_eq!(catalog.published, "2026-12-22");
         assert!(
             !catalog.declarative_profiles.is_empty(),
@@ -597,6 +597,19 @@ mod tests {
                 "embedded profile {} must be documentation_based",
                 profile.id
             );
+        }
+        for id in ["commarker_omni_x", "commarker_omni_xe"] {
+            let omni = catalog
+                .declarative_profiles
+                .iter()
+                .find(|p| p.id == id)
+                .unwrap_or_else(|| panic!("missing catalog entry {id}"));
+            let caps = omni
+                .source_capabilities
+                .as_ref()
+                .expect("UV source capabilities");
+            assert_eq!(caps.frequency_min_khz, Some(20.0));
+            assert_eq!(caps.frequency_max_khz, Some(200.0));
         }
     }
 
