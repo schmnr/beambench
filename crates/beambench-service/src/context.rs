@@ -1194,7 +1194,7 @@ impl ServiceContext {
         layer_id: LayerId,
         project: &mut Project,
     ) -> Result<MaterialApplyResponse, String> {
-        use beambench_core::{ObjectData, OperationType};
+        use beambench_core::OperationType;
 
         let presets = self
             .material_presets
@@ -1217,27 +1217,7 @@ impl ServiceContext {
         if layer.is_tool_layer {
             return Err("Tool layers do not support material presets".to_string());
         }
-        let mut has_image = false;
-        let mut object_inverted = false;
-        for object in project
-            .objects
-            .iter()
-            .filter(|obj| obj.layer_id == layer_id)
-        {
-            let resolved = project.resolve_clone(object);
-            if let ObjectData::RasterImage { adjustments, .. } =
-                &resolved.as_ref().unwrap_or(object).data
-            {
-                has_image = true;
-                if adjustments
-                    .as_ref()
-                    .is_some_and(|adjustments| adjustments.invert)
-                {
-                    object_inverted = true;
-                    break;
-                }
-            }
-        }
+        let images = crate::ops::image_layers::layer_images(project, layer_id);
 
         let mut warnings = Vec::new();
         let mut updated = layer.clone();
@@ -1261,7 +1241,7 @@ impl ServiceContext {
             {
                 return Err("Material recipes must contain at most 11 non-tool sub-layers".into());
             }
-            if has_image
+            if images.present
                 && !preset
                     .entries
                     .iter()
@@ -1286,8 +1266,8 @@ impl ServiceContext {
         crate::material_apply::preserve_image_settings(
             &layer.entries,
             &mut updated.entries,
-            has_image,
-            object_inverted,
+            images.present,
+            images.inverted,
             &mut warnings,
         );
         let targeted_entry_id = updated.primary_entry().id;

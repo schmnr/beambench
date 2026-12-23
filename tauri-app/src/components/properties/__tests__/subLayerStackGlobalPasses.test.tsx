@@ -107,6 +107,20 @@ describe('Global passes in the sub-layer stack', () => {
 });
 
 describe('Global passes in copied layer settings', () => {
+  it('snapshots the image settings and source without copying the entry ID', () => {
+    const raster = makeRasterSettings({ mode: 'jarvis', invert: true });
+    const source = makeLayer({ id: 'src', entries: [entry('a', {
+      operation: 'image', raster_settings: raster, gcode_source_id: 'diode',
+    })] });
+    useProjectStore.setState({ project: makeProject({ layers: [source] }) });
+    useProjectStore.getState().copyLayerSettings('src');
+    raster.invert = false;
+    const snapshot = useUiStore.getState().layerSettingsClipboard![0];
+    expect(snapshot).not.toHaveProperty('id');
+    expect(snapshot.gcode_source_id).toBe('diode');
+    expect(snapshot.raster_settings?.invert).toBe(true);
+  });
+
   it('travels with the sub-layers in one paste', async () => {
     const source = makeLayer({ id: 'src', entries: [entry('a'), entry('b')], global_passes: 20 });
     const target = makeLayer({ id: 'dst', entries: [entry('c')] });

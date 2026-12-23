@@ -73,6 +73,220 @@ fn setup_raster_project() -> (ServiceContext, ObjectId) {
     (ctx, obj_id)
 }
 
+mod layer_transfer {
+    use super::*;
+    use crate::ops::{project as edits, workflows::project as desktop};
+    use beambench_common::RasterMode;
+    use beambench_core::{
+        CutEntry, CutEntryTemplate, Layer, LayerId, OperationType, RasterSettings,
+    };
+
+    fn scene() -> (Arc<ServiceContext>, ObjectId, LayerId) {
+        let (ctx, id) = setup_raster_project();
+        let mut dest = Layer::new("Destination", OperationType::Image);
+        let layer_id = dest.id;
+        dest.primary_entry_mut().speed_mm_min = 2350.0;
+        dest.primary_entry_mut()
+            .raster_settings
+            .as_mut()
+            .unwrap()
+            .scan_angle = 60.0;
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            let image = project.layers[0].primary_entry_mut();
+            image.raster_settings = Some(RasterSettings {
+                invert: true,
+                mode: RasterMode::Halftone,
+                halftone_cells_per_inch: 22,
+                halftone_angle_deg: 17.0,
+                ..Default::default()
+            });
+            project.add_layer(dest);
+        }
+        (Arc::new(ctx), id, layer_id)
+    }
+
+    #[test]
+    fn image_moves_keep_processing_and_take_destination_machine_settings() {
+        for path in ["palette", "outliner", "update"] {
+            let (ctx, id, target) = scene();
+            let before = desktop::get_project(&ctx).unwrap().unwrap();
+            match path {
+                "palette" => {
+                    desktop::reassign_layer(&ctx, vec![id.to_string()], target.to_string()).unwrap()
+                }
+                "outliner" => desktop::move_objects_in_outliner(
+                    &ctx,
+                    vec![id.to_string()],
+                    target.to_string(),
+                    None,
+                )
+                .unwrap(),
+                _ => {
+                    edits::update_object(
+                        &ctx,
+                        id,
+                        edits::UpdateObjectInput {
+                            layer_id: Some(target),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                }
+            }
+            let after = desktop::get_project(&ctx).unwrap().unwrap();
+            assert_eq!(after.find_object(id).unwrap().layer_id, target);
+            assert_eq!(
+                after.find_object(id).unwrap().data,
+                before.find_object(id).unwrap().data
+            );
+            let entry = after.find_layer(target).unwrap().primary_entry();
+            assert_eq!(entry.speed_mm_min, 2350.0);
+            let rs = entry.raster_settings.as_ref().unwrap();
+            assert_eq!(rs.scan_angle, 60.0);
+            assert!(rs.invert, "{path}");
+            assert_eq!(rs.mode, RasterMode::Halftone);
+            assert_eq!(rs.halftone_cells_per_inch, 22);
+            let restored = edits::undo_project(&ctx).unwrap();
+            assert_eq!(restored.layers, before.layers);
+            assert_eq!(restored.objects, before.objects);
+            assert!(!ctx.undo_state().unwrap().can_undo);
+        }
+    }
+
+    #[test]
+    fn settings_paste_keeps_processing_before_checking_for_a_no_op() {
+        let (ctx, _, target) = scene();
+        let before = desktop::get_project(&ctx).unwrap().unwrap();
+        let layer_id = before.layers[0].id;
+        let mut template =
+            CutEntryTemplate::from_entry(before.find_layer(target).unwrap().primary_entry());
+        template.raster_settings.as_mut().unwrap().pass_through = true;
+        let paste = || {
+            edits::paste_layer_entries(&ctx, layer_id, vec![template.clone()], Some(3), None)
+                .unwrap()
+        };
+        let result = paste();
+        let entry = result.primary_entry();
+        let rs = entry.raster_settings.as_ref().unwrap();
+        assert!(rs.invert && !rs.pass_through);
+        assert_eq!(rs.mode, RasterMode::Halftone);
+        assert_eq!(rs.halftone_angle_deg, 17.0);
+        assert_eq!(rs.scan_angle, 60.0);
+        assert_eq!(entry.speed_mm_min, 2350.0);
+        assert_eq!(result.global_passes, 3);
+        assert_eq!(paste(), result);
+        assert_eq!(edits::undo_project(&ctx).unwrap().layers, before.layers);
+        assert!(!ctx.undo_state().unwrap().can_undo);
+        let line = CutEntryTemplate::from_entry(&CutEntry::new(OperationType::Line));
+        assert!(edits::paste_layer_entries(&ctx, layer_id, vec![line], None, None).is_err());
+        assert!(!ctx.undo_state().unwrap().can_undo);
+    }
+
+    #[test]
+    fn moving_to_an_occupied_layer_compensates_only_the_incoming_negative() {
+        let (ctx, id, target) = scene();
+        let resident_id = ObjectId::new();
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            let mut resident = project.find_object(id).unwrap().clone();
+            resident.id = resident_id;
+            resident.layer_id = target;
+            project.add_object(resident);
+            let mut settings = project.layers[0]
+                .primary_entry()
+                .raster_settings
+                .clone()
+                .unwrap();
+            settings.invert = false;
+            project
+                .find_layer_mut(target)
+                .unwrap()
+                .primary_entry_mut()
+                .raster_settings = Some(settings);
+        }
+        let before = desktop::get_project(&ctx).unwrap().unwrap();
+        desktop::reassign_layer(&ctx, vec![id.to_string()], target.to_string()).unwrap();
+        let after = desktop::get_project(&ctx).unwrap().unwrap();
+        assert_eq!(before.layers, after.layers);
+        assert_eq!(
+            before.find_object(resident_id),
+            after.find_object(resident_id)
+        );
+        let ObjectData::RasterImage {
+            adjustments: Some(adj),
+            ..
+        } = &after.find_object(id).unwrap().data
+        else {
+            panic!("expected an object-level inversion");
+        };
+        assert!(adj.invert);
+        assert_eq!(edits::undo_project(&ctx).unwrap().objects, before.objects);
+    }
+
+    #[test]
+    fn linked_image_moves_and_settings_paste_keep_pass_through_size() {
+        let (ctx, id, target) = scene();
+        let clone_id = ObjectId::new();
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            let mut linked = project.find_object(id).unwrap().clone();
+            linked.id = clone_id;
+            linked.data = ObjectData::VirtualClone { source_id: id };
+            project.add_object(linked);
+            project.layers[0].primary_entry_mut().raster_settings = Some(RasterSettings {
+                pass_through: true,
+                dpi: 508,
+                line_interval_mm: 0.05,
+                ..Default::default()
+            });
+        }
+        let before = desktop::get_project(&ctx).unwrap().unwrap();
+        desktop::move_objects_in_outliner(
+            &ctx,
+            vec![clone_id.to_string()],
+            target.to_string(),
+            None,
+        )
+        .unwrap();
+        let mut template =
+            CutEntryTemplate::from_entry(before.find_layer(target).unwrap().primary_entry());
+        template.power_percent = 57.0;
+        let result = edits::paste_layer_entries(&ctx, target, vec![template], None, None).unwrap();
+        let rs = result.primary_entry().raster_settings.as_ref().unwrap();
+        assert!(rs.pass_through);
+        assert_eq!(rs.effective_dpi(), 508);
+        assert_eq!(result.primary_entry().power_percent, 57.0);
+        let after = desktop::get_project(&ctx).unwrap().unwrap();
+        let linked = after.find_object(clone_id).unwrap();
+        assert_eq!(linked.bounds, before.find_object(clone_id).unwrap().bounds);
+        assert_eq!(linked.data, ObjectData::VirtualClone { source_id: id });
+        assert_eq!(linked.layer_id, target);
+    }
+
+    #[test]
+    fn incompatible_occupied_layer_is_unchanged() {
+        let (ctx, id, target) = scene();
+        {
+            let mut guard = ctx.project.lock().unwrap();
+            let project = guard.as_mut().unwrap();
+            let mut other = project.find_object(id).unwrap().clone();
+            other.id = ObjectId::new();
+            other.layer_id = target;
+            project.add_object(other);
+        }
+        let before = desktop::get_project(&ctx).unwrap().unwrap();
+        assert!(desktop::reassign_layer(&ctx, vec![id.to_string()], target.to_string()).is_err());
+        let after = desktop::get_project(&ctx).unwrap().unwrap();
+        assert_eq!(before.layers, after.layers);
+        assert_eq!(before.objects, after.objects);
+        assert!(!ctx.undo_state().unwrap().can_undo);
+    }
+}
+
 fn encode_gray_png(img: &image::GrayImage, filename: &str) -> (Vec<u8>, Asset) {
     let (width, height) = img.dimensions();
     let mut png_bytes = Vec::new();

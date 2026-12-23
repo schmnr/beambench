@@ -3,13 +3,16 @@ import type { CutEntry, CutEntryTemplate } from '../types/project';
 import { defaultRasterSettings, defaultVectorSettings } from '../types/cutEntryDefaults';
 import { effectiveDpi, effectiveLineIntervalMm } from '../types/rasterSettings';
 
+/** Snapshot every setting, leaving the backend to mint a new entry ID. */
+export function cutEntryTemplate(entry: CutEntry | CutEntryTemplate): CutEntryTemplate {
+  const clone = structuredClone(entry);
+  if ('id' in clone) delete (clone as Partial<CutEntry>).id;
+  return clone;
+}
+
 /** Keep the legacy summary alongside an ordered recipe without storing entry IDs. */
 export function withMaterialEntries(preset: MaterialPreset, entries: Array<CutEntry | CutEntryTemplate>): MaterialPreset {
-  const templates = entries.map((entry) => {
-    const clone = structuredClone(entry);
-    if ('id' in clone) delete (clone as Partial<CutEntry>).id;
-    return clone as CutEntryTemplate;
-  });
+  const templates = entries.map(cutEntryTemplate);
   const first = templates[0];
   if (!first) return { ...preset, entries: [] };
   const rs = first.raster_settings;

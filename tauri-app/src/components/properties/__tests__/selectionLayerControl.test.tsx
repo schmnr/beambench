@@ -160,6 +160,19 @@ describe('SelectionLayerControl as a themed Select', () => {
     expect(screen.getByRole('combobox', { name: 'Layer' }).querySelector('[data-color-dot]')).toBeNull();
   });
 
+  it('offers image steps after a vector step when moving a linked image', () => {
+    const source = makeProjectObject({ id: 'photo', layer_id: 'image', data: rasterData });
+    const clone = makeProjectObject({ id: 'copy', layer_id: 'image', data: { type: 'virtual_clone', source_id: 'photo' } });
+    const image = makeLayer({ id: 'image', operation: 'image' });
+    const stack = makeLayer({ id: 'stack', operation: 'line' });
+    stack.entries.push({ ...image.entries[0], id: 'image-step' });
+    const vector = makeLayer({ id: 'vector', operation: 'line' });
+    const project = makeProject({ objects: [source, clone], layers: [image, stack, vector] });
+    useProjectStore.setState({ project });
+    render(<SelectionLayerControl objects={[clone]} />);
+    expect(optionValues('Layer')).toEqual(['image', 'stack']);
+  });
+
   it('keeps the assignment help line', () => {
     const { project, a } = twoLayerProject();
     useProjectStore.setState({ project });

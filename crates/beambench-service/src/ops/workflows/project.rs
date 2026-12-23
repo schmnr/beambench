@@ -1281,8 +1281,10 @@ pub fn reassign_layer(
         }
 
         svc.push_project_undo_snapshot(project)?;
+        crate::ops::image_layers::prepare_move(project, &target_ids, tlid)?;
         beambench_core::operations::reassign_layer(project, &target_ids, tlid);
-        Ok(())
+        drop(guard);
+        planning::invalidate_plan_cache(svc).map_err(String::from)
     })
 }
 
@@ -1332,13 +1334,15 @@ pub fn move_objects_in_outliner(
         }
 
         svc.push_project_undo_snapshot(project)?;
+        crate::ops::image_layers::prepare_move(project, &expanded, target_layer_id)?;
         beambench_core::move_objects_in_outliner(
             project,
             &parsed_ids,
             target_layer_id,
             before_object_id,
         );
-        Ok(())
+        drop(guard);
+        planning::invalidate_plan_cache(svc).map_err(String::from)
     })
 }
 

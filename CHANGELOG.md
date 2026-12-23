@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Moving images and pasting layer settings now preserve image processing and
+  pass-through size. Moves that would change other images on the destination
+  layer stop with an explanation. The layer picker also recognizes linked
+  images and layers with an Image step after a vector step.
+
 - Material presets now keep existing images’ processing mode, halftone,
   newsprint, negative and 3D Sliced settings. Pass-through images keep their
   size and resolution. Adjust Image also keeps the depth focus step and

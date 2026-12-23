@@ -1,13 +1,13 @@
 import { variableTextService } from '../services/variableTextService';
 import type { VariableTextConfig } from '../types/variableText';
 import { libraryService, type LibraryFile, type LibraryProvider } from '../services/connectedLibraryService';
+import { cutEntryTemplate } from '../utils/materialPresets';
 import { isUserCancel } from '../utils/userCancel';
 import { create } from 'zustand';
 import type {
   Layer,
   CutEntry,
   CutEntryPatch,
-  CutEntryTemplate,
   LayerBatchToggle,
   LayerPatch,
   Project,
@@ -194,7 +194,7 @@ async function getProjectForCurrentDocument(generation = documentGeneration): Pr
  * The project after an edit to one object. An edit to a group also changes
  * the artwork inside it, and an edit to grouped artwork also changes the
  * frames of the groups around it, so those are read back from the backend.
- * Any other edit only replaces the edited object.
+ * A layer move can also carry image processing to the destination.
  */
 async function projectAfterObjectEdit(
   generation: number,
@@ -202,10 +202,11 @@ async function projectAfterObjectEdit(
   updated: ProjectObject,
 ): Promise<Project> {
   const edited = project.objects.find((object) => object.id === updated.id);
-  const reachesOtherObjects = edited?.data.type === 'group'
+  const reloadProject = edited?.layer_id !== updated.layer_id
+    || edited?.data.type === 'group'
     || updated.data.type === 'group'
     || findParentGroupId(project, updated.id) !== null;
-  if (reachesOtherObjects) {
+  if (reloadProject) {
     const reloaded = requireCurrentDocument(generation, await getProjectForCurrentDocument(generation));
     if (reloaded) return decorateProject({ ...reloaded, dirty: true })!;
   }
@@ -1185,23 +1186,7 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     const { project } = get();
     const layer = project?.layers.find((l) => l.id === layerId);
     if (!layer || layer.is_tool_layer) return;
-    // Strip ids; the backend will mint fresh ones on every paste.
-    const templates: CutEntryTemplate[] = layer.entries.map((e) => ({
-      galvo: e.galvo,
-      operation: e.operation,
-      speed_mm_min: e.speed_mm_min,
-      power_percent: e.power_percent,
-      raster_settings: e.raster_settings,
-      vector_settings: e.vector_settings,
-      air_assist: e.air_assist,
-      power_min_percent: e.power_min_percent,
-      z_offset_mm: e.z_offset_mm,
-      z_step_per_pass_mm: e.z_step_per_pass_mm ?? 0,
-      power_mode: e.power_mode ?? null,
-      gcode_prefix: e.gcode_prefix,
-      gcode_suffix: e.gcode_suffix,
-      output_enabled: e.output_enabled,
-    }));
+    const templates = layer.entries.map(cutEntryTemplate);
     useUiStore.getState().setLayerSettingsClipboard(templates, layer.global_passes ?? 1, layer.focus_step_mm ?? 0);
   },
 
@@ -1217,6 +1202,8 @@ export const useProjectStore = create<ProjectStoreState>(dropStaleDocumentErrors
     if (target?.is_tool_layer) return;
     try {
       const updated = requireCurrentDocument(generation, await projectService.pasteLayerEntries(layerId, clipboard, globalPasses, focusStep));
+      // The backend keeps entry IDs when the effective paste changed nothing.
+      if (target?.entries[0]?.id && updated.entries[0]?.id === target.entries[0].id) return;
       const { project } = get();
       if (project) {
         set({

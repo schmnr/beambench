@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { useProjectStore } from '../../stores/projectStore';
 import type { Layer, Project, ProjectObject } from '../../types/project';
+import { objectContentKind } from '../../commands/selectionContext';
+import { layerMatchesKind } from '../../stores/layerFamilyResolver';
 import { INSPECTOR_HELP_TEXT_CLASS } from '../shared/panelAppearance';
 import { Select } from '../shared/Select';
 import type { SelectOption } from '../shared/Select';
@@ -12,18 +14,6 @@ const MIXED_LAYER_VALUE = '__mixed_layer__';
 /** The layer colour mark (mockup: 9 px, 3 px radius); layer colours are data, drawn only as dots. */
 const LAYER_MARK_SIZE = 9;
 const LAYER_MARK_SHAPE = 'square' as const;
-
-function isRasterObject(object: ProjectObject): boolean {
-  return object.data.type === 'raster_image';
-}
-
-function layerAcceptsSelection(layer: Layer, objects: ProjectObject[]): boolean {
-  if (layer.is_tool_layer) return true;
-  const selectionKinds = new Set(objects.map(isRasterObject));
-  if (selectionKinds.size !== 1) return false;
-  const imageLayer = layer.entries[0]?.operation === 'image';
-  return selectionKinds.has(true) ? imageLayer : !imageLayer;
-}
 
 /**
  * What the selection puts on a layer. A group is only a frame, so it stands
@@ -60,7 +50,8 @@ export function SelectionLayerControl({ objects }: SelectionLayerControlProps) {
   const artwork = selectionArtwork(project, objects);
   const layerIds = [...new Set(artwork.map((object) => object.layer_id))];
   const selectedLayerId = layerIds.length === 1 ? layerIds[0] : MIXED_LAYER_VALUE;
-  const compatibleLayers = project.layers.filter((layer) => layerAcceptsSelection(layer, artwork));
+  const kinds = [...new Set(artwork.map((object) => objectContentKind(object.data, project.objects)))];
+  const compatibleLayers = project.layers.filter((layer) => kinds.every((kind) => layerMatchesKind(layer, kind)));
   const operationLabel = (layer: Layer) => t(
     `panels.machine.material_library.operation.${layerOperation(layer)}`,
   );

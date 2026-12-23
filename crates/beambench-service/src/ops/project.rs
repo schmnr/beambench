@@ -2460,58 +2460,63 @@ pub fn paste_layer_entries(
             .as_mut()
             .ok_or_else(|| ServiceError::not_found("No project open"))?;
 
-        // No-op short-circuit: compare templates against current entries' content (id-stripped).
-        let (current_templates, current_global_passes, current_focus_step): (
-            Vec<CutEntryTemplate>,
-            u32,
-            f64,
-        ) = {
-            let layer = project
-                .find_layer(layer_id)
-                .ok_or_else(|| ServiceError::not_found("Layer not found"))?;
-            if layer.is_tool_layer {
+        let layer = project
+            .find_layer(layer_id)
+            .ok_or_else(|| ServiceError::not_found("Layer not found"))?;
+        if layer.is_tool_layer
+            || templates
+                .iter()
+                .any(|entry| entry.operation == OperationType::Tool)
+        {
+            return Err(ServiceError::invalid_input(
+                "Tool layers do not support cut settings",
+            ));
+        }
+        let images = super::image_layers::layer_images(project, layer_id);
+        let mut entries: Vec<_> = templates
+            .into_iter()
+            .map(CutEntryTemplate::into_entry)
+            .collect();
+        if images.present {
+            if !entries
+                .iter()
+                .any(|entry| entry.operation == OperationType::Image)
+            {
                 return Err(ServiceError::invalid_input(
-                    "Tool layers do not support cut settings",
+                    "This layer contains images. Copy settings that include an Image operation.",
                 ));
             }
-            (
-                layer
-                    .entries
-                    .iter()
-                    .map(CutEntryTemplate::from_entry)
-                    .collect(),
-                layer.global_passes,
-                layer.focus_step_mm,
-            )
-        };
-        // A clipboard copied before global passes existed leaves them alone.
-        let global_passes = global_passes.unwrap_or(current_global_passes);
-        let focus_step_mm = focus_step_mm.unwrap_or(current_focus_step);
-        if current_templates == templates
-            && current_global_passes == global_passes
-            && current_focus_step == focus_step_mm
+            crate::material_apply::preserve_image_settings(
+                &layer.entries,
+                &mut entries,
+                true,
+                images.inverted,
+                &mut Vec::new(),
+            );
+        }
+        // Compare the effective paste, ignoring fresh IDs and any image settings
+        // retained above. Repeating a paste must not consume an undo step.
+        let global_passes = global_passes.unwrap_or(layer.global_passes);
+        let focus_step_mm = focus_step_mm.unwrap_or(layer.focus_step_mm);
+        if layer.global_passes == global_passes
+            && layer.focus_step_mm == focus_step_mm
+            && layer
+                .entries
+                .iter()
+                .map(CutEntryTemplate::from_entry)
+                .eq(entries.iter().map(CutEntryTemplate::from_entry))
         {
-            let layer = project
-                .find_layer(layer_id)
-                .expect("layer existed above")
-                .clone();
-            return Ok(layer);
+            return Ok(layer.clone());
         }
 
         ctx.push_project_undo_snapshot(project)
             .map_err(ServiceError::internal)?;
-        project
-            .replace_layer_entries(layer_id, templates)
-            .ok_or_else(|| ServiceError::not_found("Layer not found"))?;
-        let pasted = project
-            .find_layer_mut(layer_id)
-            .ok_or_else(|| ServiceError::not_found("Layer not found"))?;
+        let pasted = project.find_layer_mut(layer_id).expect("validated layer");
+        pasted.entries = entries;
         pasted.global_passes = global_passes;
         pasted.focus_step_mm = focus_step_mm;
-        let layer = project
-            .find_layer(layer_id)
-            .ok_or_else(|| ServiceError::not_found("Layer not found"))?
-            .clone();
+        let layer = pasted.clone();
+        project.dirty = true;
         drop(project_guard);
         invalidate_plan(ctx)?;
         ctx.emit_event(
@@ -2984,6 +2989,17 @@ fn apply_update_object_patch_in_project(
     });
     validate_update_object_patch_in_project(project, object_id, &input, data.as_ref())?;
 
+    let data_changed = data.is_some();
+    let changing_layer = input.layer_id.filter(|id| {
+        project
+            .find_object(object_id)
+            .is_some_and(|o| o.layer_id != *id)
+    });
+    if let Some(target) = changing_layer {
+        let ids = beambench_core::operations::with_group_members(project, &[object_id]);
+        super::image_layers::prepare_move(project, &ids, target)?;
+    }
+
     let current_data = project
         .find_object(object_id)
         .ok_or_else(|| ServiceError::not_found("Object not found"))?
@@ -3199,7 +3215,10 @@ fn apply_update_object_patch_in_project(
     }
 
     refresh_dependent_text_objects(project, object_id);
-    sync_passthrough_single_object(project, object_id);
+    // A pure layer change must not resize an already placed image.
+    if changing_layer.is_none() || input.bounds.is_some() || data_changed {
+        sync_passthrough_single_object(project, object_id);
+    }
     let updated = project
         .find_object(object_id)
         .ok_or_else(|| ServiceError::internal("object not found after mutation"))?

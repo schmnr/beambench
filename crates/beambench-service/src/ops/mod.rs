@@ -10,6 +10,7 @@ pub mod export;
 pub mod feedback;
 pub mod galvo_field_cal;
 pub mod galvo_first_use;
+pub(crate) mod image_layers;
 pub mod imports;
 pub mod job_recovery;
 pub mod laser_catalog;
