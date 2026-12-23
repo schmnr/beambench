@@ -2698,7 +2698,24 @@
       "scale_error": "Measured scale: X {sx}% · Y {sy}%",
       "export_jcz": "Export JCZ .cor",
       "export_bsl": "Export BSL Lens Map",
-      "solve_first": "Complete a photo, scan, or manual ruler measurement in step 2 first."
+      "solve_first": "Complete a photo, scan, or manual ruler measurement in step 2 first.",
+      "direct_burn_section": "Frame & Burn Test Grid",
+      "safety_eyewear": "Put on certified laser safety eyewear before framing or burning the calibration grid.",
+      "grid_size_mm": "Grid size (mm)",
+      "laser_source": "Laser source",
+      "test_speed_mm_s": "Speed (mm/s)",
+      "test_power_pct": "Power (%)",
+      "test_frequency_khz": "Frequency (kHz)",
+      "test_pulse_width_ns": "Pulse width (ns)",
+      "frame_grid": "Frame Grid",
+      "stop_framing": "Stop Framing",
+      "burn_grid": "Burn Grid",
+      "burning": "Burning…",
+      "framing_active": "Red-dot framing active — align your test card inside the beam, then stop framing before burning.",
+      "burn_started": "Calibration grid burn started.",
+      "connect_required": "Connect a BSL or JCZ galvo laser to frame or burn the test grid directly.",
+      "rotary_blocked": "Turn off rotary mode before framing or burning a flat field calibration grid.",
+      "busy_required": "Wait for the current job or operation to finish before framing or burning."
     },
     "galvo_config_import": {
       "button": "Import EZCad / SeaCAD Config",
@@ -4023,7 +4040,11 @@
         "print_and_cut_summary": "Rotation {rotation}°, Scale {scale}%",
         "galvo_live_frame_hint": "Framing live — move, scale, or rotate on the canvas to adjust.",
         "lens_slot_label": "Lens",
-        "lens_slot_custom": "Custom lens"
+        "lens_slot_custom": "Custom lens",
+        "frame_crosshair": "Crosshair",
+        "stop_crosshair": "Stop Crosshair",
+        "frame_crosshair_job_hint": "Frame a center crosshair (+) at the active artwork center",
+        "frame_crosshair_field_hint": "Frame a center crosshair (+) at the galvo field center (0, 0)"
       },
       "panel": {
         "positioning": "Positioning",

@@ -2629,7 +2629,24 @@
       "scale_error": "Ölçülen ölçek: X {sx}% · Y {sy}%",
       "export_jcz": "JCZ .cor Dışa Aktar",
       "export_bsl": "BSL Lens Haritası Dışa Aktar",
-      "solve_first": "Önce 2. adımda fotoğraf, tarama veya cetvel ölçümünü tamamlayın."
+      "solve_first": "Önce 2. adımda fotoğraf, tarama veya cetvel ölçümünü tamamlayın.",
+      "direct_burn_section": "Test Izgarasını Çerçevele ve Yak",
+      "safety_eyewear": "Kalibrasyon ızgarasını çerçevelemeden veya yakmadan önce sertifikalı lazer güvenlik gözlüğü takın.",
+      "grid_size_mm": "Izgara boyutu (mm)",
+      "laser_source": "Lazer kaynağı",
+      "test_speed_mm_s": "Hız (mm/s)",
+      "test_power_pct": "Güç (%)",
+      "test_frequency_khz": "Frekans (kHz)",
+      "test_pulse_width_ns": "Darbe genişliği (ns)",
+      "frame_grid": "Izgarayı Çerçevele",
+      "stop_framing": "Çerçevelemeyi Durdur",
+      "burn_grid": "Izgarayı Yak",
+      "burning": "Yakılıyor…",
+      "framing_active": "Kırmızı nokta çerçeveleme etkin — test kartınızı ışının içine hizalayın ve yakmadan önce çerçevelemeyi durdurun.",
+      "burn_started": "Kalibrasyon ızgarası yakma başlatıldı.",
+      "connect_required": "Test ızgarasını doğrudan çerçevelemek veya yakmak için bir BSL veya JCZ galvo lazer bağlayın.",
+      "rotary_blocked": "Düz alan kalibrasyon ızgarasını çerçevelemeden veya yakmadan önce döner modu kapatın.",
+      "busy_required": "Çerçevelemeden veya yakmadan önce geçerli işin veya işlemin bitmesini bekleyin."
     },
     "galvo_config_import": {
       "button": "EZCad / SeaCAD Yapılandırmasını İçe Aktar",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Döndürme {rotation}°, ölçek {scale}%",
         "galvo_live_frame_hint": "Canlı çerçeveleme — ayarlamak için tuval üzerinde taşıyın, ölçeklendirin veya döndürün.",
         "lens_slot_label": "Lens",
-        "lens_slot_custom": "Özel lens"
+        "lens_slot_custom": "Özel lens",
+        "frame_crosshair": "Artı İşareti",
+        "stop_crosshair": "Artı İşaretini Durdur",
+        "frame_crosshair_job_hint": "Etkin çizimin merkezinde bir merkez artı işareti (+) çerçevele",
+        "frame_crosshair_field_hint": "Galvo alan merkezinde (0, 0) bir merkez artı işareti (+) çerçevele"
       },
       "panel": {
         "positioning": "Konumlandırma",

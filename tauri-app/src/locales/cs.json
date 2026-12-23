@@ -2629,7 +2629,24 @@
       "scale_error": "Naměřené měřítko: X {sx} % · Y {sy} %",
       "export_jcz": "Exportovat JCZ .cor",
       "export_bsl": "Exportovat mapu čočky BSL",
-      "solve_first": "Nejprve proveďte měření z fotografie, skenu nebo pravítkem v kroku 2."
+      "solve_first": "Nejprve proveďte měření z fotografie, skenu nebo pravítkem v kroku 2.",
+      "direct_burn_section": "Orámování a vypálení zkušební mřížky",
+      "safety_eyewear": "Před orámováním nebo vypálením kalibrační mřížky si nasaďte certifikované ochranné laserové brýle.",
+      "grid_size_mm": "Velikost mřížky (mm)",
+      "laser_source": "Zdroj laseru",
+      "test_speed_mm_s": "Rychlost (mm/s)",
+      "test_power_pct": "Výkon (%)",
+      "test_frequency_khz": "Frekvence (kHz)",
+      "test_pulse_width_ns": "Šířka pulzu (ns)",
+      "frame_grid": "Orámovat mřížku",
+      "stop_framing": "Zastavit orámování",
+      "burn_grid": "Vypálit mřížku",
+      "burning": "Vypalování…",
+      "framing_active": "Orámování červeným bodem je aktivní — zarovnejte zkušební kartu do paprsku a před vypálením orámování zastavte.",
+      "burn_started": "Vypalování kalibrační mřížky bylo spuštěno.",
+      "connect_required": "Pro přímé orámování nebo vypálení zkušební mřížky připojte galvo laser BSL nebo JCZ.",
+      "rotary_blocked": "Před orámováním nebo vypálením rovinné kalibrační mřížky vypněte rotační režim.",
+      "busy_required": "Před orámováním nebo vypálením počkejte na dokončení aktuální úlohy nebo operace."
     },
     "galvo_config_import": {
       "button": "Importovat konfiguraci EZCad / SeaCAD",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Rotace {rotation}°, měřítko {scale}%",
         "galvo_live_frame_hint": "Živé rámování — posuňte, změňte měřítko nebo otočte na plátně pro úpravu.",
         "lens_slot_label": "Čočka",
-        "lens_slot_custom": "Vlastní čočka"
+        "lens_slot_custom": "Vlastní čočka",
+        "frame_crosshair": "Kříž",
+        "stop_crosshair": "Zastavit kříž",
+        "frame_crosshair_job_hint": "Orámovat středový kříž (+) ve středu aktivní grafiky",
+        "frame_crosshair_field_hint": "Orámovat středový kříž (+) ve středu pole galva (0, 0)"
       },
       "panel": {
         "positioning": "Polohování",

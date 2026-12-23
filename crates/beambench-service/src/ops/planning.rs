@@ -13,7 +13,7 @@ pub use bsl_frame::{
 };
 pub(crate) use bsl_frame::{
     LiveFrame, aim_pointer, bed_field_point, outline_preview, preview_bsl_frame_of,
-    start_or_update_bsl_red_dot_frame,
+    start_bsl_static_frame, start_or_update_bsl_red_dot_frame,
 };
 pub use bsl_job::{
     BslStagingSummary, PreparedBslGroup, PreparedBslRun, prepare_bsl_job,

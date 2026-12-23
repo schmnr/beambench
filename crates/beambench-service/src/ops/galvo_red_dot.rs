@@ -97,7 +97,7 @@ pub fn validate_red_dot_pointer(offset_mm: [f64; 2], scale_pct: [f64; 2]) -> Ser
     Ok(())
 }
 
-fn resolve_burn_source<'a>(
+pub(crate) fn resolve_burn_source<'a>(
     settings: &'a GalvoProfileSettings,
     source_id: Option<&str>,
 ) -> ServiceResult<&'a GalvoSource> {
@@ -118,7 +118,7 @@ fn resolve_burn_source<'a>(
     }
 }
 
-fn validate_burn_params(
+pub(crate) fn validate_burn_params(
     profile: &MachineProfile,
     source: &GalvoSource,
     speed_mm_s: f64,

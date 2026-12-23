@@ -2629,7 +2629,24 @@
       "scale_error": "Gemeten schaal: X {sx}% · Y {sy}%",
       "export_jcz": "JCZ .cor exporteren",
       "export_bsl": "BSL-lenskaart exporteren",
-      "solve_first": "Voltooi eerst een foto-, scan- of liniaalmeting in stap 2."
+      "solve_first": "Voltooi eerst een foto-, scan- of liniaalmeting in stap 2.",
+      "direct_burn_section": "Testraster omkaderen en branden",
+      "safety_eyewear": "Zet een gecertificeerde laserveiligheidsbril op voordat u het kalibratieraster omkadert of brandt.",
+      "grid_size_mm": "Rastergrootte (mm)",
+      "laser_source": "Laserbron",
+      "test_speed_mm_s": "Snelheid (mm/s)",
+      "test_power_pct": "Vermogen (%)",
+      "test_frequency_khz": "Frequentie (kHz)",
+      "test_pulse_width_ns": "Pulsbreedte (ns)",
+      "frame_grid": "Raster omkaderen",
+      "stop_framing": "Omkaderen stoppen",
+      "burn_grid": "Raster branden",
+      "burning": "Branden…",
+      "framing_active": "Rode-punt-omkadering actief — lijn uw testkaart uit in de bundel en stop het omkaderen voordat u brandt.",
+      "burn_started": "Branden van het kalibratieraster gestart.",
+      "connect_required": "Verbind een BSL- of JCZ-galvolaser om het testraster direct te omkaderen of te branden.",
+      "rotary_blocked": "Schakel de rotatiemodus uit voordat u een vlak kalibratieraster omkadert of brandt.",
+      "busy_required": "Wacht tot de huidige taak of bewerking is voltooid voordat u omkadert of brandt."
     },
     "galvo_config_import": {
       "button": "EZCad- / SeaCAD-configuratie importeren",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Rotatie {rotation}°, schaal {scale}%",
         "galvo_live_frame_hint": "Live kaderen — verplaats, schaal of roteer op het werkvlak om bij te stellen.",
         "lens_slot_label": "Lens",
-        "lens_slot_custom": "Aangepaste lens"
+        "lens_slot_custom": "Aangepaste lens",
+        "frame_crosshair": "Draadkruis",
+        "stop_crosshair": "Draadkruis stoppen",
+        "frame_crosshair_job_hint": "Omkader een middendraadkruis (+) in het midden van de actieve afbeelding",
+        "frame_crosshair_field_hint": "Omkader een middendraadkruis (+) in het midden van het galvoveld (0, 0)"
       },
       "panel": {
         "positioning": "Positionering",

@@ -50,6 +50,8 @@ import type { ConsoleEntry } from '../types/console';
 import type { SavedPosition } from '../types/commands';
 import type { CameraAlignment, CameraFrameHandle } from '../types/camera';
 
+export type GalvoCrosshairTarget = 'field_center' | 'job_center';
+
 export interface LaserFireStartResult {
   token: string;
   power_percent: number;
@@ -383,6 +385,16 @@ export const machineService = {
       sizeMm,
       offsetMm,
       scalePct,
+    });
+  },
+
+  async galvoFrameCenterCrosshair(
+    target: GalvoCrosshairTarget = 'field_center',
+    armLengthMm?: number | null,
+  ) {
+    return invoke<JobProgress | null>('galvo_frame_center_crosshair', {
+      armLengthMm: armLengthMm ?? null,
+      target,
     });
   },
 

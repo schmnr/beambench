@@ -1,7 +1,8 @@
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { Flame, Scan, Square } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import {
   galvoFieldCalService,
@@ -11,6 +12,9 @@ import {
   type FieldCalSheetPlan,
   type FieldCalSolveResult,
 } from '../../services/galvoFieldCalService';
+import { machineService } from '../../services/machineService';
+import { useMachineStore } from '../../stores/machineStore';
+import type { GalvoProfileSettings } from '../../types/machine';
 import {
   DIALOG_TONE,
   DialogButton,
@@ -20,14 +24,18 @@ import {
 } from '../shared/DialogPrimitives';
 import { MovableResizableDialogFrame } from '../shared/MovableResizableDialogFrame';
 import { NumberInput } from '../shared/NumberInput';
-import { Select } from '../shared/Select';
+import { Select, type SelectOption } from '../shared/Select';
 import { Toggle } from '../shared/Toggle';
 
+type GalvoSource = GalvoProfileSettings['sources'][number];
+
 const INITIAL_WIDTH = 680;
-const INITIAL_HEIGHT = 640;
+const INITIAL_HEIGHT = 680;
 const MIN_WIDTH = 520;
 const MIN_HEIGHT = 420;
 const TAB_ID_PREFIX = 'galvo-field-cal';
+const MIN_GRID_SIZE_MM = 20;
+const MAX_GRID_FIELD_FRACTION = 0.95;
 
 const STEP_SHEET = 'sheet' as const;
 const STEP_MEASURE = 'measure' as const;
@@ -58,6 +66,37 @@ function formatErr(error: unknown): string {
   return localizeBackendMessage(backendErrorMessage(error));
 }
 
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function safeDefaultsForSource(source: GalvoSource | undefined): {
+  speedMmS: number;
+  powerPct: number;
+  frequencyKhz: number;
+  pulseWidthNs: number | null;
+} {
+  if (!source) {
+    return { speedMmS: 1000, powerPct: 20, frequencyKhz: 40, pulseWidthNs: null };
+  }
+  const maxPower = Math.min(100, source.max_power_percent ?? 100);
+  const baseSpeed =
+    source.kind === 'co2' || source.kind === 'diode' ? 500 : source.kind === 'uv' ? 800 : 1000;
+  const basePower = source.kind === 'co2' ? 15 : source.kind === 'uv' ? 25 : 20;
+  const freqMin = source.frequency_khz_min ?? 20;
+  const freqMax = source.frequency_khz_max ?? 100;
+  const defaultFreq = Math.min(freqMax, Math.max(freqMin, source.default_frequency_khz ?? 40));
+  const supportsPw =
+    Boolean(source.adjustable_pulse_width) || (source.pulse_widths_ns?.length ?? 0) > 0;
+  const defaultPw = supportsPw ? (source.pulse_widths_ns?.[0] ?? 60) : null;
+  return {
+    speedMmS: baseSpeed,
+    powerPct: Math.min(maxPower, basePower),
+    frequencyKhz: defaultFreq,
+    pulseWidthNs: defaultPw,
+  };
+}
+
 export function GalvoFieldCalibrationDialog({
   onClose,
   initialFieldWidthMm = 110,
@@ -69,6 +108,27 @@ export function GalvoFieldCalibrationDialog({
   onBslLensMapSaved,
 }: GalvoFieldCalibrationDialogProps) {
   const { t } = useTranslation();
+  const sessionState = useMachineStore((s) => s.sessionState);
+  const machineStatus = useMachineStore((s) => s.machineStatus);
+  const profiles = useMachineStore((s) => s.profiles);
+  const activeProfileId = useMachineStore((s) => s.activeProfileId);
+  const jobProgress = useMachineStore((s) => s.jobProgress);
+  const runtimeControllerModel = useMachineStore((s) => s.runtimeControllerModel);
+  const finishFraming = useMachineStore((s) => s.finishFraming);
+  const emergencyStop = useMachineStore((s) => s.emergencyStop);
+
+  const activeProfile = useMemo(
+    () => (activeProfileId ? (profiles ?? []).find((p) => p.id === activeProfileId) ?? null : null),
+    [activeProfileId, profiles],
+  );
+  const activeGalvo = activeProfile?.galvo ?? null;
+  const isBslSession =
+    runtimeControllerModel === 'bsl' ||
+    activeProfile?.firmware_type?.toLowerCase() === 'bsl';
+  const isJczSession =
+    !isBslSession &&
+    (runtimeControllerModel === 'jcz_lmc' || Boolean(activeGalvo));
+
   const [step, setStep] = useState<WizardStep>(STEP_SHEET);
   const [paper, setPaper] = useState<FieldCalPaper>(PAPER_A4);
   const [fieldWidthMm, setFieldWidthMm] = useState<number>(
@@ -96,6 +156,111 @@ export function GalvoFieldCalibrationDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+
+  // Direct Frame & Burn Test Grid state
+  const maxGridSizeMm = useMemo(() => {
+    const activeW = activeGalvo?.field_width_mm ?? fieldWidthMm;
+    const activeH = activeGalvo?.field_height_mm ?? fieldHeightMm;
+    const effectiveMin = Math.min(fieldWidthMm, fieldHeightMm, activeW, activeH);
+    const limit = Math.floor(effectiveMin * MAX_GRID_FIELD_FRACTION * 10) / 10;
+    return Math.max(MIN_GRID_SIZE_MM, limit);
+  }, [activeGalvo?.field_height_mm, activeGalvo?.field_width_mm, fieldHeightMm, fieldWidthMm]);
+
+  const initialSource = activeGalvo?.sources[0];
+  const initialBurnDefaults = useMemo(() => safeDefaultsForSource(initialSource), [initialSource]);
+
+  const [gridSizeMm, setGridSizeMm] = useState<number>(() =>
+    Math.min(maxGridSizeMm, Math.max(MIN_GRID_SIZE_MM, round1(Math.min(fieldWidthMm, fieldHeightMm) * 0.9))),
+  );
+  const [sourceId, setSourceId] = useState<string>(() => initialSource?.id ?? '');
+  const [speedMmS, setSpeedMmS] = useState<number>(() => initialBurnDefaults.speedMmS);
+  const [powerPct, setPowerPct] = useState<number>(() => initialBurnDefaults.powerPct);
+  const [frequencyKhz, setFrequencyKhz] = useState<number>(() => initialBurnDefaults.frequencyKhz);
+  const [pulseWidthNs, setPulseWidthNs] = useState<number | null>(
+    () => initialBurnDefaults.pulseWidthNs,
+  );
+  const [framing, setFraming] = useState(false);
+  const [framingBusy, setFramingBusy] = useState(false);
+  const [burning, setBurning] = useState(false);
+
+  const framingActiveRef = useRef(false);
+  const activeFrameIdRef = useRef<string | null>(null);
+
+  const selectedSource = useMemo(
+    () => activeGalvo?.sources.find((src) => src.id === sourceId) ?? activeGalvo?.sources[0],
+    [activeGalvo?.sources, sourceId],
+  );
+  const supportsPulseWidth = Boolean(
+    selectedSource &&
+      (selectedSource.adjustable_pulse_width || (selectedSource.pulse_widths_ns?.length ?? 0) > 0),
+  );
+  const sourceOptions: SelectOption[] = useMemo(
+    () =>
+      (activeGalvo?.sources ?? []).map((src) => ({
+        value: src.id,
+        label: src.name ?? src.id,
+      })),
+    [activeGalvo?.sources],
+  );
+
+  const isConnected =
+    (sessionState === 'ready' || sessionState === 'running' || sessionState === 'paused') &&
+    Boolean(activeGalvo);
+  const isJobActive =
+    jobProgress?.state === 'preparing' ||
+    jobProgress?.state === 'ready_to_run' ||
+    jobProgress?.state === 'running' ||
+    jobProgress?.state === 'paused';
+  const isIdle =
+    sessionState === 'ready' &&
+    (!machineStatus || machineStatus.run_state === 'idle' || machineStatus.run_state === 'unknown') &&
+    !isJobActive;
+  const rotaryBlocked = activeProfile?.rotary_enabled === true;
+  const canDirectOperate = isConnected && !rotaryBlocked && isIdle && !busy && !burning;
+
+  const stopFramingCleanly = useCallback(async () => {
+    if (!framingActiveRef.current) return;
+    framingActiveRef.current = false;
+    const frameId = activeFrameIdRef.current;
+    activeFrameIdRef.current = null;
+    setFraming(false);
+    try {
+      if (isJczSession && !isBslSession) {
+        if (frameId) {
+          await finishFraming(frameId);
+        }
+        await machineService.cancelJob();
+      } else {
+        await emergencyStop(t('panels.machine.laser.framing_stopped'));
+      }
+    } catch {
+      if (isJczSession && !isBslSession) {
+        try {
+          await emergencyStop(t('panels.machine.laser.framing_stopped'));
+        } catch {
+          // Ignore if already disconnected or idle.
+        }
+      }
+    }
+  }, [emergencyStop, finishFraming, isBslSession, isJczSession, t]);
+
+  // Always stop active framing cleanly if the dialog unmounts abruptly.
+  useEffect(() => {
+    return () => {
+      if (framingActiveRef.current) {
+        void stopFramingCleanly();
+      }
+    };
+  }, [stopFramingCleanly]);
+
+  // Sync gridSizeMm when plan updates so it matches the dialog's target size.
+  useEffect(() => {
+    if (!plan) return;
+    const nominal = Math.min(plan.expectedTopMm, plan.expectedLeftMm);
+    if (!Number.isFinite(nominal) || nominal <= 0) return;
+    const clamped = Math.min(maxGridSizeMm, Math.max(MIN_GRID_SIZE_MM, round1(nominal)));
+    setGridSizeMm(clamped);
+  }, [plan, maxGridSizeMm]);
 
   const invalidateSolved = () => {
     setSolved(null);
@@ -156,6 +321,77 @@ export function GalvoFieldCalibrationDialog({
   const updateRuler = (patch: Partial<FieldCalRulerLengths>) => {
     setRuler((cur) => ({ ...cur, ...patch }));
     invalidateSolved();
+  };
+
+  const handleSourceChange = (nextId: string) => {
+    setSourceId(nextId);
+    const nextSource = activeGalvo?.sources.find((src) => src.id === nextId);
+    const defaults = safeDefaultsForSource(nextSource);
+    setSpeedMmS(defaults.speedMmS);
+    setPowerPct(defaults.powerPct);
+    setFrequencyKhz(defaults.frequencyKhz);
+    setPulseWidthNs(defaults.pulseWidthNs);
+  };
+
+  const handleToggleFrameGrid = async () => {
+    if (framingBusy) return;
+    setError('');
+    setStatusMessage('');
+    if (framing) {
+      setFramingBusy(true);
+      try {
+        await stopFramingCleanly();
+      } finally {
+        setFramingBusy(false);
+      }
+      return;
+    }
+    if (!canDirectOperate) return;
+    setFramingBusy(true);
+    try {
+      const progress = await galvoFieldCalService.frameFieldCalPattern(gridSizeMm);
+      framingActiveRef.current = true;
+      activeFrameIdRef.current = progress?.continuous_frame?.id ?? null;
+      setFraming(true);
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setFramingBusy(false);
+    }
+  };
+
+  const handleBurnGrid = async () => {
+    if (burning || framing || !canDirectOperate) return;
+    setError('');
+    setStatusMessage('');
+    setBurning(true);
+    try {
+      await galvoFieldCalService.burnFieldCalPattern({
+        sizeMm: gridSizeMm,
+        speedMmS,
+        powerPct,
+        frequencyKhz,
+        pulseWidthNs: supportsPulseWidth ? pulseWidthNs : null,
+        sourceId: selectedSource?.id ?? null,
+      });
+      setStatusMessage(t('dialog.galvo_field_cal.burn_started'));
+    } catch (err) {
+      setError(formatErr(err));
+    } finally {
+      setBurning(false);
+    }
+  };
+
+  const handleRequestClose = async () => {
+    await stopFramingCleanly();
+    onClose();
+  };
+
+  const handleTabChange = (nextStep: WizardStep) => {
+    if (nextStep !== STEP_SHEET && framingActiveRef.current) {
+      void stopFramingCleanly();
+    }
+    setStep(nextStep);
   };
 
   useEffect(() => {
@@ -395,6 +631,14 @@ export function GalvoFieldCalibrationDialog({
 
   const totalDots = plan ? plan.layout.n * plan.layout.n : 0;
 
+  const directBurnBlocker = !isConnected
+    ? t('dialog.galvo_field_cal.connect_required')
+    : rotaryBlocked
+      ? t('dialog.galvo_field_cal.rotary_blocked')
+      : !isIdle && !framing
+        ? t('dialog.galvo_field_cal.busy_required')
+        : null;
+
   return createPortal(
     <MovableResizableDialogFrame
       title={t('dialog.galvo_field_cal.title')}
@@ -404,7 +648,7 @@ export function GalvoFieldCalibrationDialog({
       initialHeight={INITIAL_HEIGHT}
       minWidth={MIN_WIDTH}
       minHeight={MIN_HEIGHT}
-      onRequestClose={onClose}
+      onRequestClose={() => void handleRequestClose()}
       closeOnBackdropClick
       closeOnEscape
     >
@@ -413,7 +657,7 @@ export function GalvoFieldCalibrationDialog({
           idPrefix={TAB_ID_PREFIX}
           activeTab={step}
           tabs={tabs}
-          onChange={(id) => setStep(id as WizardStep)}
+          onChange={(id) => handleTabChange(id as WizardStep)}
         />
 
         {error && (
@@ -428,70 +672,208 @@ export function GalvoFieldCalibrationDialog({
         )}
 
         {step === STEP_SHEET && (
-          <DialogSection title={t('dialog.galvo_field_cal.step_sheet')}>
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <Select
-                  label={t('dialog.galvo_field_cal.paper_size')}
-                  value={paper}
-                  options={[
-                    { value: PAPER_A4, label: t('dialog.galvo_field_cal.paper_a4') },
-                    { value: PAPER_LETTER, label: t('dialog.galvo_field_cal.paper_letter') },
-                    { value: PAPER_A3, label: t('dialog.galvo_field_cal.paper_a3') },
-                    { value: PAPER_TABLOID, label: t('dialog.galvo_field_cal.paper_tabloid') },
-                  ]}
-                  onChange={(value) => handlePaperChange(value as FieldCalPaper)}
-                  testId="galvo-field-cal-paper"
-                />
-                <NumberInput
-                  label={t('dialog.galvo_field_cal.field_width')}
-                  value={fieldWidthMm}
-                  min={20}
-                  max={600}
-                  step={5}
-                  onChange={handleFieldWidthChange}
-                  testId="galvo-field-cal-width"
-                />
-                <NumberInput
-                  label={t('dialog.galvo_field_cal.field_height')}
-                  value={fieldHeightMm}
-                  min={20}
-                  max={600}
-                  step={5}
-                  onChange={handleFieldHeightChange}
-                  testId="galvo-field-cal-height"
-                />
+          <>
+            <DialogSection title={t('dialog.galvo_field_cal.step_sheet')}>
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <Select
+                    label={t('dialog.galvo_field_cal.paper_size')}
+                    value={paper}
+                    options={[
+                      { value: PAPER_A4, label: t('dialog.galvo_field_cal.paper_a4') },
+                      { value: PAPER_LETTER, label: t('dialog.galvo_field_cal.paper_letter') },
+                      { value: PAPER_A3, label: t('dialog.galvo_field_cal.paper_a3') },
+                      { value: PAPER_TABLOID, label: t('dialog.galvo_field_cal.paper_tabloid') },
+                    ]}
+                    onChange={(value) => handlePaperChange(value as FieldCalPaper)}
+                    testId="galvo-field-cal-paper"
+                  />
+                  <NumberInput
+                    label={t('dialog.galvo_field_cal.field_width')}
+                    value={fieldWidthMm}
+                    min={20}
+                    max={600}
+                    step={5}
+                    onChange={handleFieldWidthChange}
+                    testId="galvo-field-cal-width"
+                  />
+                  <NumberInput
+                    label={t('dialog.galvo_field_cal.field_height')}
+                    value={fieldHeightMm}
+                    min={20}
+                    max={600}
+                    step={5}
+                    onChange={handleFieldHeightChange}
+                    testId="galvo-field-cal-height"
+                  />
+                </div>
+
+                {plan && (
+                  <p className="text-hint text-bb-text-muted" data-testid="galvo-field-cal-summary">
+                    {t('dialog.galvo_field_cal.grid_summary', {
+                      n: plan.layout.n,
+                      top: plan.expectedTopMm.toFixed(1),
+                      diag: plan.expectedDiagonalMm.toFixed(1),
+                    })}
+                  </p>
+                )}
+
+                {plan?.shortOfField && (
+                  <DialogNotice tone={DIALOG_TONE.warning}>
+                    {t('dialog.galvo_field_cal.short_of_field')}
+                  </DialogNotice>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <DialogButton disabled={busy} onClick={() => void handleSaveSheetPdf()}>
+                    {t('dialog.galvo_field_cal.save_pdf')}
+                  </DialogButton>
+                  <DialogButton disabled={busy} onClick={() => void handleSaveSheetPng()}>
+                    {t('dialog.galvo_field_cal.save_png')}
+                  </DialogButton>
+                  <DialogButton disabled={busy} onClick={() => void handleSaveBurnSvg()}>
+                    {t('dialog.galvo_field_cal.save_burn_svg')}
+                  </DialogButton>
+                </div>
               </div>
+            </DialogSection>
 
-              {plan && (
-                <p className="text-hint text-bb-text-muted" data-testid="galvo-field-cal-summary">
-                  {t('dialog.galvo_field_cal.grid_summary', {
-                    n: plan.layout.n,
-                    top: plan.expectedTopMm.toFixed(1),
-                    diag: plan.expectedDiagonalMm.toFixed(1),
-                  })}
-                </p>
-              )}
-
-              {plan?.shortOfField && (
-                <DialogNotice tone={DIALOG_TONE.warning}>
-                  {t('dialog.galvo_field_cal.short_of_field')}
+            <DialogSection title={t('dialog.galvo_field_cal.direct_burn_section')}>
+              <div className="space-y-3" data-testid="galvo-field-cal-direct-burn">
+                <DialogNotice tone={DIALOG_TONE.warning} testId="galvo-field-cal-safety-notice">
+                  {t('dialog.galvo_field_cal.safety_eyewear')}
                 </DialogNotice>
-              )}
 
-              <div className="flex flex-wrap gap-2">
-                <DialogButton disabled={busy} onClick={() => void handleSaveSheetPdf()}>
-                  {t('dialog.galvo_field_cal.save_pdf')}
-                </DialogButton>
-                <DialogButton disabled={busy} onClick={() => void handleSaveSheetPng()}>
-                  {t('dialog.galvo_field_cal.save_png')}
-                </DialogButton>
-                <DialogButton disabled={busy} onClick={() => void handleSaveBurnSvg()}>
-                  {t('dialog.galvo_field_cal.save_burn_svg')}
-                </DialogButton>
+                {directBurnBlocker && (
+                  <p
+                    role="status"
+                    className="text-hint text-bb-text-muted"
+                    data-testid="galvo-field-cal-machine-status"
+                  >
+                    {directBurnBlocker}
+                  </p>
+                )}
+
+                {framing && (
+                  <DialogNotice tone={DIALOG_TONE.info} testId="galvo-field-cal-framing-status">
+                    {t('dialog.galvo_field_cal.framing_active')}
+                  </DialogNotice>
+                )}
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <NumberInput
+                    label={t('dialog.galvo_field_cal.grid_size_mm')}
+                    value={gridSizeMm}
+                    min={MIN_GRID_SIZE_MM}
+                    max={maxGridSizeMm}
+                    step={1}
+                    commit="blur"
+                    disabled={framing || burning}
+                    onChange={(value) => {
+                      const clamped = Math.min(maxGridSizeMm, Math.max(MIN_GRID_SIZE_MM, value));
+                      setGridSizeMm(round1(clamped));
+                    }}
+                    testId="galvo-field-cal-grid-size"
+                  />
+                  {sourceOptions.length > 1 && (
+                    <Select
+                      label={t('dialog.galvo_field_cal.laser_source')}
+                      value={selectedSource?.id ?? ''}
+                      options={sourceOptions}
+                      disabled={framing || burning}
+                      onChange={handleSourceChange}
+                      testId="galvo-field-cal-source"
+                    />
+                  )}
+                  <NumberInput
+                    label={t('dialog.galvo_field_cal.test_speed_mm_s')}
+                    value={speedMmS}
+                    min={1}
+                    max={10000}
+                    step={50}
+                    commit="blur"
+                    disabled={framing || burning}
+                    onChange={(value) => setSpeedMmS(Math.min(10000, Math.max(1, value)))}
+                    testId="galvo-field-cal-speed"
+                  />
+                  <NumberInput
+                    label={t('dialog.galvo_field_cal.test_power_pct')}
+                    value={powerPct}
+                    min={1}
+                    max={Math.min(100, selectedSource?.max_power_percent ?? 100)}
+                    step={1}
+                    commit="blur"
+                    disabled={framing || burning}
+                    onChange={(value) =>
+                      setPowerPct(
+                        Math.min(
+                          Math.min(100, selectedSource?.max_power_percent ?? 100),
+                          Math.max(1, value),
+                        ),
+                      )
+                    }
+                    testId="galvo-field-cal-power"
+                  />
+                  <NumberInput
+                    label={t('dialog.galvo_field_cal.test_frequency_khz')}
+                    value={frequencyKhz}
+                    min={selectedSource?.frequency_khz_min ?? 1}
+                    max={selectedSource?.frequency_khz_max ?? 4000}
+                    step={1}
+                    commit="blur"
+                    disabled={framing || burning}
+                    onChange={(value) => {
+                      const minF = selectedSource?.frequency_khz_min ?? 1;
+                      const maxF = selectedSource?.frequency_khz_max ?? 4000;
+                      setFrequencyKhz(Math.min(maxF, Math.max(minF, value)));
+                    }}
+                    testId="galvo-field-cal-frequency"
+                  />
+                  {supportsPulseWidth && (
+                    <NumberInput
+                      label={t('dialog.galvo_field_cal.test_pulse_width_ns')}
+                      value={pulseWidthNs ?? 60}
+                      min={1}
+                      max={10000}
+                      step={10}
+                      commit="blur"
+                      disabled={framing || burning}
+                      onChange={(value) => setPulseWidthNs(Math.max(1, Math.round(value)))}
+                      testId="galvo-field-cal-pulse-width"
+                    />
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <DialogButton
+                    disabled={framingBusy || (!framing && !canDirectOperate)}
+                    onClick={() => void handleToggleFrameGrid()}
+                    data-testid="galvo-field-cal-frame-button"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      {framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
+                      {framing
+                        ? t('dialog.galvo_field_cal.stop_framing')
+                        : t('dialog.galvo_field_cal.frame_grid')}
+                    </span>
+                  </DialogButton>
+                  <DialogButton
+                    tone={DIALOG_TONE.primary}
+                    disabled={framing || framingBusy || !canDirectOperate}
+                    onClick={() => void handleBurnGrid()}
+                    data-testid="galvo-field-cal-burn-button"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Flame size={14} aria-hidden />
+                      {burning
+                        ? t('dialog.galvo_field_cal.burning')
+                        : t('dialog.galvo_field_cal.burn_grid')}
+                    </span>
+                  </DialogButton>
+                </div>
               </div>
-            </div>
-          </DialogSection>
+            </DialogSection>
+          </>
         )}
 
         {step === STEP_MEASURE && (

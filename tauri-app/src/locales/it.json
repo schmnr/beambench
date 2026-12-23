@@ -2629,7 +2629,24 @@
       "scale_error": "Scala misurata: X {sx}% · Y {sy}%",
       "export_jcz": "Esporta JCZ .cor",
       "export_bsl": "Esporta mappa lente BSL",
-      "solve_first": "Completa prima una misurazione tramite foto, scansione o righello al passaggio 2."
+      "solve_first": "Completa prima una misurazione tramite foto, scansione o righello al passaggio 2.",
+      "direct_burn_section": "Inquadra e incidi griglia di test",
+      "safety_eyewear": "Indossa occhiali protettivi laser certificati prima di inquadrare o incidere la griglia di calibrazione.",
+      "grid_size_mm": "Dimensione griglia (mm)",
+      "laser_source": "Sorgente laser",
+      "test_speed_mm_s": "Velocità (mm/s)",
+      "test_power_pct": "Potenza (%)",
+      "test_frequency_khz": "Frequenza (kHz)",
+      "test_pulse_width_ns": "Durata impulso (ns)",
+      "frame_grid": "Inquadra griglia",
+      "stop_framing": "Ferma inquadratura",
+      "burn_grid": "Incidi griglia",
+      "burning": "Incisione…",
+      "framing_active": "Inquadratura a punto rosso attiva — allinea la scheda di test nel fascio, poi ferma l'inquadratura prima di incidere.",
+      "burn_started": "Incisione della griglia di calibrazione avviata.",
+      "connect_required": "Collega un laser galvo BSL o JCZ per inquadrare o incidere direttamente la griglia di test.",
+      "rotary_blocked": "Disattiva la modalità rotativa prima di inquadrare o incidere una griglia di calibrazione su campo piano.",
+      "busy_required": "Attendi il completamento del lavoro o dell'operazione corrente prima di inquadrare o incidere."
     },
     "galvo_config_import": {
       "button": "Importa configurazione EZCad / SeaCAD",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Rotazione {rotation}°, scala {scale}%",
         "galvo_live_frame_hint": "Inquadratura in diretta — sposta, ridimensiona o ruota sul piano per regolare.",
         "lens_slot_label": "Lente",
-        "lens_slot_custom": "Lente personalizzata"
+        "lens_slot_custom": "Lente personalizzata",
+        "frame_crosshair": "Mirino",
+        "stop_crosshair": "Ferma mirino",
+        "frame_crosshair_job_hint": "Inquadra un mirino centrale (+) al centro della grafica attiva",
+        "frame_crosshair_field_hint": "Inquadra un mirino centrale (+) al centro del campo galvo (0, 0)"
       },
       "panel": {
         "positioning": "Posizionamento",

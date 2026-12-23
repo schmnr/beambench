@@ -493,6 +493,32 @@ pub(crate) fn start_or_update_bsl_red_dot_frame(
     crate::bsl_runtime::start_live_red_dot_frame(ctx, generation, batch, live)
 }
 
+/// Start a non-blocking continuous laser-off BSL preview loop tracing `batch`
+/// for static alignment geometry (field-calibration square or center crosshair).
+/// Fails closed if the board is busy, disconnected, or missing lens settings.
+pub(crate) fn start_bsl_static_frame(
+    ctx: &crate::ServiceContext,
+    profile: &beambench_core::MachineProfile,
+    batch: MirrorList,
+    generation: u64,
+) -> ServiceResult<()> {
+    let area = super::bsl_artwork::artwork_area(None, profile)?;
+    let grids = read_source_grids(&area)?;
+    let _ = grids.framing()?;
+    let outline =
+        beambench_galvo::bsl::sdk::LiveOutline::new(&batch).map_err(ServiceError::invalid_input)?;
+    let live = std::sync::Arc::new(LiveFrame {
+        id: uuid::Uuid::new_v4(),
+        project_id: uuid::Uuid::nil(),
+        generation,
+        profile: profile.clone(),
+        grids,
+        red_dot_alignment: false,
+        outline,
+    });
+    crate::bsl_runtime::start_live_red_dot_frame(ctx, generation, batch, live)
+}
+
 fn prepare_frame(
     mut project: Project,
     grids: Option<&SourceGrids>,

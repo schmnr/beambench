@@ -2629,7 +2629,24 @@
       "scale_error": "実測スケール: X {sx}% · Y {sy}%",
       "export_jcz": "JCZ .cor をエクスポート",
       "export_bsl": "BSL レンズマップをエクスポート",
-      "solve_first": "まずステップ2で写真、スキャン、または定規による計測を完了してください。"
+      "solve_first": "まずステップ2で写真、スキャン、または定規による計測を完了してください。",
+      "direct_burn_section": "テストグリッドのフレームと刻印",
+      "safety_eyewear": "キャリブレーショングリッドのフレーム表示や刻印を行う前に、認証済みのレーザー保護メガネを着用してください。",
+      "grid_size_mm": "グリッドサイズ (mm)",
+      "laser_source": "レーザー光源",
+      "test_speed_mm_s": "速度 (mm/s)",
+      "test_power_pct": "出力 (%)",
+      "test_frequency_khz": "周波数 (kHz)",
+      "test_pulse_width_ns": "パルス幅 (ns)",
+      "frame_grid": "グリッドをフレーム",
+      "stop_framing": "フレーム停止",
+      "burn_grid": "グリッドを刻印",
+      "burning": "刻印中…",
+      "framing_active": "赤点フレーム表示中 — テストカードをビーム内に合わせてから、刻印前にフレームを停止してください。",
+      "burn_started": "キャリブレーショングリッドの刻印を開始しました。",
+      "connect_required": "テストグリッドを直接フレームまたは刻印するには、BSL または JCZ ガルボレーザーを接続してください。",
+      "rotary_blocked": "平面フィールドのキャリブレーショングリッドをフレームまたは刻印する前に、ロータリーモードをオフにしてください。",
+      "busy_required": "フレームまたは刻印を行う前に、現在のジョブや操作が完了するまでお待ちください。"
     },
     "galvo_config_import": {
       "button": "EZCad / SeaCAD 設定をインポート",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "回転 {rotation}°・拡大率 {scale}%",
         "galvo_live_frame_hint": "ライブフレーム中 — キャンバス上で移動・拡大縮小・回転して調整できます。",
         "lens_slot_label": "レンズ",
-        "lens_slot_custom": "カスタムレンズ"
+        "lens_slot_custom": "カスタムレンズ",
+        "frame_crosshair": "クロスヘア",
+        "stop_crosshair": "クロスヘア停止",
+        "frame_crosshair_job_hint": "現在のアートワーク中心にクロスヘア (+) をフレーム表示",
+        "frame_crosshair_field_hint": "ガルボフィールド中心 (0, 0) にクロスヘア (+) をフレーム表示"
       },
       "panel": {
         "positioning": "位置決め",

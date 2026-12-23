@@ -2629,7 +2629,24 @@
       "scale_error": "Escala medida: X {sx}% · Y {sy}%",
       "export_jcz": "Exportar JCZ .cor",
       "export_bsl": "Exportar mapa de lente BSL",
-      "solve_first": "Conclua primeiro uma medição por foto, scanner ou régua na etapa 2."
+      "solve_first": "Conclua primeiro uma medição por foto, scanner ou régua na etapa 2.",
+      "direct_burn_section": "Enquadrar e gravar grade de teste",
+      "safety_eyewear": "Coloque óculos de proteção laser certificados antes de enquadrar ou gravar a grade de calibração.",
+      "grid_size_mm": "Tamanho da grade (mm)",
+      "laser_source": "Fonte laser",
+      "test_speed_mm_s": "Velocidade (mm/s)",
+      "test_power_pct": "Potência (%)",
+      "test_frequency_khz": "Frequência (kHz)",
+      "test_pulse_width_ns": "Largura de pulso (ns)",
+      "frame_grid": "Enquadrar grade",
+      "stop_framing": "Parar enquadramento",
+      "burn_grid": "Gravar grade",
+      "burning": "Gravando…",
+      "framing_active": "Enquadramento de ponto vermelho ativo — alinhe o cartão de teste dentro do feixe e pare o enquadramento antes de gravar.",
+      "burn_started": "Gravação da grade de calibração iniciada.",
+      "connect_required": "Conecte um laser galvo BSL ou JCZ para enquadrar ou gravar a grade de teste diretamente.",
+      "rotary_blocked": "Desative o modo rotativo antes de enquadrar ou gravar uma grade de calibração de campo plano.",
+      "busy_required": "Aguarde o término do trabalho ou operação atual antes de enquadrar ou gravar."
     },
     "galvo_config_import": {
       "button": "Importar configuração EZCad / SeaCAD",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Rotação {rotation}°, escala {scale}%",
         "galvo_live_frame_hint": "Enquadramento ao vivo — mova, redimensione ou gire na tela para ajustar.",
         "lens_slot_label": "Lente",
-        "lens_slot_custom": "Lente personalizada"
+        "lens_slot_custom": "Lente personalizada",
+        "frame_crosshair": "Mira",
+        "stop_crosshair": "Parar mira",
+        "frame_crosshair_job_hint": "Enquadrar uma mira central (+) no centro da arte ativa",
+        "frame_crosshair_field_hint": "Enquadrar uma mira central (+) no centro do campo galvo (0, 0)"
       },
       "panel": {
         "positioning": "Posicionamento",

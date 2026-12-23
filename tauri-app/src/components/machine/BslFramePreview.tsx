@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Scan, Square } from '../../icons';
+import { Crosshair, Scan, Square } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
+import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
 import type { FrameMode } from '../../types/machine';
 import { Button } from '../shared/Button';
@@ -20,36 +21,106 @@ const SHAPES: ReadonlyArray<{ value: FrameMode; word: string; title: string }> =
 interface BslFramePreviewProps {
   projectId: string;
   ready: boolean;
+  hasArtwork?: boolean;
   // A method signature: an arrow type before the return type reads as
   // untranslated text to the translation guard.
   stop(sentMessage?: string): Promise<void>;
 }
 
-export function BslFramePreview({ projectId, ready, stop }: BslFramePreviewProps) {
+export function BslFramePreview({
+  projectId,
+  ready,
+  hasArtwork = false,
+  stop,
+}: BslFramePreviewProps) {
   const { t } = useTranslation();
   // The frame and its shape live in the store: the frame keeps running, and
   // keeps following the artwork, while this panel is closed.
   const framing = useMachineStore((s) => s.bslFrame !== null);
+  const stopCount = useMachineStore((s) => s.emergencyStopGeneration);
   const mode = useMachineStore((s) => s.frameMode);
   const setMode = useMachineStore((s) => s.setFrameMode);
   const startFrame = useMachineStore((s) => s.startBslFrame);
   const notice = useMachineStore((s) => s.frameNotice);
   const selectedOnly = useMachineStore((s) => s.frameSelectedOnly);
   const setSelectedOnly = useMachineStore((s) => s.setFrameSelectedOnly);
+  const [crosshairFraming, setCrosshairFraming] = useState(false);
+  const [crosshairBusy, setCrosshairBusy] = useState(false);
   const [error, setError] = useState('');
   const fail = (e: unknown) => setError(localizeBackendMessage(backendErrorMessage(e)));
   const startError = useMachineStore((s) => s.bslFrameError);
+
+  useEffect(() => {
+    setCrosshairFraming(false);
+  }, [stopCount]);
+
   function preview() {
-    if (framing || !ready) return;
+    if (framing || crosshairFraming || !ready) return;
     setError('');
     void startFrame(projectId);
   }
+
+  async function toggleCrosshair() {
+    if (crosshairBusy) return;
+    setError('');
+    if (crosshairFraming) {
+      setCrosshairBusy(true);
+      try {
+        await stop(t('panels.machine.laser.framing_stopped'));
+        setCrosshairFraming(false);
+      } catch (e) {
+        fail(e);
+      } finally {
+        setCrosshairBusy(false);
+      }
+      return;
+    }
+    if (framing || !ready) return;
+    setCrosshairBusy(true);
+    try {
+      await machineService.galvoFrameCenterCrosshair(hasArtwork ? 'job_center' : 'field_center');
+      setCrosshairFraming(true);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setCrosshairBusy(false);
+    }
+  }
+
+  const anyFraming = framing || crosshairFraming;
+  const crosshairHint = hasArtwork
+    ? t('panels.machine.laser.frame_crosshair_job_hint')
+    : t('panels.machine.laser.frame_crosshair_field_hint');
+
   return <>
-    <Button wrap disabled={!ready && !framing}
-      icon={framing ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
-      onClick={() => { if (framing) void stop(t('panels.machine.laser.framing_stopped')).catch(fail); else preview(); }}>
-      {framing ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}
+    <Button wrap disabled={!ready && !anyFraming}
+      icon={anyFraming ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
+      onClick={() => {
+        if (anyFraming) {
+          setCrosshairFraming(false);
+          void stop(t('panels.machine.laser.framing_stopped')).catch(fail);
+        } else {
+          preview();
+        }
+      }}>
+      {anyFraming ? t('panels.machine.laser.finish_framing') : t('panels.machine.laser.frame')}
     </Button>
+    <Tooltip label={crosshairHint}>
+      <div>
+        <Button
+          size="compact"
+          tone={crosshairFraming ? 'tint' : 'default'}
+          data-testid="galvo-crosshair-frame-button"
+          icon={crosshairFraming ? <Square size={14} aria-hidden /> : <Crosshair size={14} aria-hidden />}
+          disabled={crosshairBusy || (!crosshairFraming && (!ready || framing))}
+          onClick={() => void toggleCrosshair()}
+        >
+          {crosshairFraming
+            ? t('panels.machine.laser.stop_crosshair')
+            : t('panels.machine.laser.frame_crosshair')}
+        </Button>
+      </div>
+    </Tooltip>
     <div data-testid="bsl-frame-mode-toggle" className="shrink-0">
       <SegmentedControl label={t('panels.machine.laser.frame_mode')} value={mode} onChange={setMode}
         options={SHAPES.map(({ value, word, title }) => ({

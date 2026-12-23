@@ -45,6 +45,7 @@ vi.mock('../../../services/machineService', () => ({
     disconnect: vi.fn().mockResolvedValue(undefined),
     sendGcodeLine: vi.fn().mockResolvedValue(undefined),
     frameJob: vi.fn().mockResolvedValue(undefined),
+    galvoFrameCenterCrosshair: vi.fn().mockResolvedValue(null),
     startJob: vi.fn().mockResolvedValue(undefined),
     pauseJob: vi.fn().mockResolvedValue(undefined),
     resumeJob: vi.fn().mockResolvedValue(undefined),
@@ -1949,6 +1950,96 @@ describe('Galvo live-framing non-modal canvas hint', () => {
     expect(screen.getByTestId('galvo-live-frame-hint').textContent).toBe(
       'Framing live — move, scale, or rotate on the canvas to adjust.',
     );
+  });
+
+  it('shows Crosshair quick-frame button strictly for galvo profiles and toggles framing cleanly', async () => {
+    // Non-galvo (GRBL): Crosshair button must not appear.
+    setConnectedWithProject();
+    render(<LaserPanel />);
+    expect(screen.queryByTestId('galvo-crosshair-frame-button')).toBeNull();
+    cleanup();
+
+    // Connected JCZ galvo without artwork -> targets field_center.
+    setConnectedWithProject();
+    const jczProfile = makeMachineProfile({
+      id: 'jcz-crosshair',
+      firmware_type: 'jcz',
+      frame_continuously: true,
+      galvo: {
+        field_width_mm: 110,
+        field_height_mm: 110,
+        swap_xy: false,
+        flip_x: false,
+        flip_y: false,
+        sources: [],
+      },
+    });
+    const jczCrossProgress = makeJobProgress({
+      state: 'running',
+      continuous_frame: { id: 'cross-jcz-1', finishing: false },
+    });
+    vi.mocked(machineService.galvoFrameCenterCrosshair).mockResolvedValueOnce(jczCrossProgress);
+    useMachineStore.setState({
+      profiles: [jczProfile],
+      activeProfileId: jczProfile.id,
+      runtimeControllerModel: 'jcz_lmc',
+      sessionState: 'ready',
+      capabilities: { ...grblCapabilities, can_frame: true },
+    });
+
+    render(<LaserPanel />);
+    const crossBtn = screen.getByTestId('galvo-crosshair-frame-button');
+    fireEvent.click(crossBtn);
+    await waitFor(() => {
+      expect(machineService.galvoFrameCenterCrosshair).toHaveBeenCalledWith('field_center');
+    });
+
+    // Finish Framing stops it cleanly.
+    const finishBtn = screen.getByTestId('frame-button');
+    fireEvent.click(finishBtn);
+    await waitFor(() => {
+      expect(machineService.finishFraming).toHaveBeenCalledWith('cross-jcz-1');
+    });
+    cleanup();
+
+    // Connected BSL galvo with artwork -> targets job_center and stops via emergencyStop.
+    setConnectedWithProject();
+    useProjectStore.setState({
+      project: makeProject({
+        layers: [{ id: 'l1', name: 'Cut', enabled: true, is_tool_layer: false, order_index: 0, visible: true, color_tag: '#000', fill_opacity: 1, entries: [], global_passes: 1, focus_step_mm: 0 } as never],
+        objects: [
+          {
+            id: 'o1',
+            name: 'Square',
+            layer_id: 'l1',
+            visible: true,
+            locked: false,
+            bounds: { min: { x: 20, y: 20 }, max: { x: 40, y: 40 } },
+            data: { type: 'shape', kind: 'rectangle', width: 20, height: 20, corner_radius: 0 },
+          } as never,
+        ],
+      }),
+    });
+    useMachineStore.setState({
+      runtimeControllerModel: 'bsl',
+      capabilities: { ...grblCapabilities, can_frame: false, can_run_job: true },
+      jobProgress: null,
+    });
+    useBslProfile();
+    vi.mocked(machineService.galvoFrameCenterCrosshair).mockResolvedValueOnce(null);
+
+    render(<LaserPanel />);
+    const bslCrossBtn = screen.getByTestId('galvo-crosshair-frame-button');
+    fireEvent.click(bslCrossBtn);
+    await waitFor(() => {
+      expect(machineService.galvoFrameCenterCrosshair).toHaveBeenCalledWith('job_center');
+    });
+
+    // Clicking again toggles off via Stop.
+    fireEvent.click(bslCrossBtn);
+    await waitFor(() => {
+      expect(machineService.emergencyStop).toHaveBeenCalled();
+    });
   });
 });
 

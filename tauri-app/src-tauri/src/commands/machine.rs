@@ -20,7 +20,8 @@ use beambench_service::ops::job_recovery::continue_job::{
 };
 use beambench_service::ops::planning::SessionJobOptions;
 use beambench_service::ops::{
-    bsl_setup, discovery, galvo_io, galvo_lens_slots, galvo_red_dot, machine, profiles,
+    bsl_setup, discovery, galvo_field_cal_ops, galvo_io, galvo_lens_slots, galvo_red_dot, machine,
+    profiles,
 };
 use beambench_service::persist;
 use beambench_service::{ServiceContext, ServiceError};
@@ -621,6 +622,68 @@ pub async fn galvo_frame_red_dot_test_square(
     })
     .await
     .map_err(|e| format!("Galvo red-dot test square framing failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn galvo_burn_field_cal_pattern(
+    svc: State<'_, Arc<ServiceContext>>,
+    size_mm: f64,
+    speed_mm_s: f64,
+    power_pct: f64,
+    frequency_khz: Option<f64>,
+    pulse_width_ns: Option<u32>,
+    source_id: Option<String>,
+) -> Result<JobProgress, String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_field_cal_ops::galvo_burn_field_cal_pattern(
+            &svc,
+            size_mm,
+            speed_mm_s,
+            power_pct,
+            frequency_khz,
+            pulse_width_ns,
+            source_id,
+        )
+    })
+    .await
+    .map_err(|e| format!("Galvo field calibration grid burn failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn galvo_frame_field_cal_pattern(
+    svc: State<'_, Arc<ServiceContext>>,
+    size_mm: f64,
+) -> Result<Option<JobProgress>, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_field_cal_ops::galvo_frame_field_cal_pattern(&svc, size_mm, generation)
+    })
+    .await
+    .map_err(|e| format!("Galvo field calibration grid framing failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn galvo_frame_center_crosshair(
+    svc: State<'_, Arc<ServiceContext>>,
+    arm_length_mm: Option<f64>,
+    target: galvo_field_cal_ops::CrosshairTarget,
+) -> Result<Option<JobProgress>, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_field_cal_ops::galvo_frame_center_crosshair(&svc, arm_length_mm, target, generation)
+    })
+    .await
+    .map_err(|e| format!("Galvo center crosshair framing failed: {e}"))?
     .map_err(String::from)
 }
 

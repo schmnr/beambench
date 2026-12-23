@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Added **Direct Frame & Burn** inside the **Galvo Field Calibration** dialog
+  and **Center Crosshair (`+`) Framing** for connected, idle, flat BSL and JCZ
+  galvo controllers:
+  - Added fail-closed `galvo_frame_field_cal_pattern` and
+    `galvo_burn_field_cal_pattern` commands (`20 mm` to `95%` of the active
+    galvo field) plus an inline **Frame & Burn Test Grid** section in
+    `GalvoFieldCalibrationDialog` with safety notice, synced grid size,
+    speed/power/frequency/pulse-width/source controls, Frame/Stop Framing and
+    Burn Grid actions, and automatic framing cleanup on close or unmount.
+  - Added fail-closed `galvo_frame_center_crosshair` (`field_center` or
+    `job_center`, default `20 mm` arms clamped within active field bounds) and
+    a compact **Crosshair** quick-frame toggle in the Laser panel for BSL and
+    JCZ galvo profiles that stops cleanly via Stop Frame / Finish Framing.
 - Added **Multi-Lens Slots** per BSL and JCZ galvo machine profile so operators
   can store multiple F-Theta lenses (such as 70 mm, 110 mm, 175 mm, 200 mm, and
   300 mm) inside one profile and switch field size, mirror orientation, lens

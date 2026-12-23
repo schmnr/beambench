@@ -2629,7 +2629,24 @@
       "scale_error": "Izmerjeno merilo: X {sx} % · Y {sy} %",
       "export_jcz": "Izvozi JCZ .cor",
       "export_bsl": "Izvozi karto leče BSL",
-      "solve_first": "Najprej v 2. koraku opravite meritev s fotografijo, skenom ali ravnilom."
+      "solve_first": "Najprej v 2. koraku opravite meritev s fotografijo, skenom ali ravnilom.",
+      "direct_burn_section": "Uokvirjanje in žganje testne mreže",
+      "safety_eyewear": "Pred uokvirjanjem ali žganjem kalibracijske mreže si nadenite certificirana zaščitna laserska očala.",
+      "grid_size_mm": "Velikost mreže (mm)",
+      "laser_source": "Laserski vir",
+      "test_speed_mm_s": "Hitrost (mm/s)",
+      "test_power_pct": "Moč (%)",
+      "test_frequency_khz": "Frekvenca (kHz)",
+      "test_pulse_width_ns": "Širina impulza (ns)",
+      "frame_grid": "Uokviri mrežo",
+      "stop_framing": "Ustavi uokvirjanje",
+      "burn_grid": "Zažgi mrežo",
+      "burning": "Žganje…",
+      "framing_active": "Uokvirjanje z rdečo piko je aktivno — poravnajte testno kartico v žarek in pred žganjem ustavite uokvirjanje.",
+      "burn_started": "Žganje kalibracijske mreže se je začelo.",
+      "connect_required": "Povežite galvo laser BSL ali JCZ za neposredno uokvirjanje ali žganje testne mreže.",
+      "rotary_blocked": "Pred uokvirjanjem ali žganjem ravninske kalibracijske mreže izklopite rotacijski način.",
+      "busy_required": "Pred uokvirjanjem ali žganjem počakajte, da se trenutna naloga ali operacija zaključi."
     },
     "galvo_config_import": {
       "button": "Uvozi konfiguracijo EZCad / SeaCAD",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Zasuk {rotation}°, merilo {scale}%",
         "galvo_live_frame_hint": "Okvirjanje v živo — za prilagoditev premaknite, spremenite velikost ali zavrtite na platnu.",
         "lens_slot_label": "Leča",
-        "lens_slot_custom": "Leča po meri"
+        "lens_slot_custom": "Leča po meri",
+        "frame_crosshair": "Križec",
+        "stop_crosshair": "Ustavi križec",
+        "frame_crosshair_job_hint": "Uokviri središčni križec (+) v središču aktivne grafike",
+        "frame_crosshair_field_hint": "Uokviri središčni križec (+) v središču polja galva (0, 0)"
       },
       "panel": {
         "positioning": "Pozicioniranje",

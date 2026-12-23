@@ -2629,7 +2629,24 @@
       "scale_error": "实测比例：X {sx}% · Y {sy}%",
       "export_jcz": "导出 JCZ .cor",
       "export_bsl": "导出 BSL 镜头映射",
-      "solve_first": "请先在第 2 步完成照片、扫描或尺量测量。"
+      "solve_first": "请先在第 2 步完成照片、扫描或尺量测量。",
+      "direct_burn_section": "直接红光预览与标刻测试网格",
+      "safety_eyewear": "在红光预览或标刻校准网格前，请佩戴经认证的激光防护眼镜。",
+      "grid_size_mm": "网格尺寸 (mm)",
+      "laser_source": "激光源",
+      "test_speed_mm_s": "速度 (mm/s)",
+      "test_power_pct": "功率 (%)",
+      "test_frequency_khz": "频率 (kHz)",
+      "test_pulse_width_ns": "脉宽 (ns)",
+      "frame_grid": "红光预览网格",
+      "stop_framing": "停止预览",
+      "burn_grid": "标刻网格",
+      "burning": "标刻中…",
+      "framing_active": "红光预览运行中 — 将测试卡对齐光束范围后，请先停止预览再开始标刻。",
+      "burn_started": "已开始标刻校准网格。",
+      "connect_required": "请连接 BSL 或 JCZ 振镜激光器以直接预览或标刻测试网格。",
+      "rotary_blocked": "在预览或标刻平面校准网格前，请关闭旋转轴模式。",
+      "busy_required": "请等待当前任务或操作完成后再进行预览或标刻。"
     },
     "galvo_config_import": {
       "button": "导入 EZCad / SeaCAD 配置",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "旋转 {rotation}°，缩放 {scale}%",
         "galvo_live_frame_hint": "实时边框预览中 — 在画布上移动、缩放或旋转即可实时调整。",
         "lens_slot_label": "场镜",
-        "lens_slot_custom": "自定义场镜"
+        "lens_slot_custom": "自定义场镜",
+        "frame_crosshair": "十字线",
+        "stop_crosshair": "停止十字线",
+        "frame_crosshair_job_hint": "在当前图形中心以红光预览中心十字线 (+)",
+        "frame_crosshair_field_hint": "在振镜幅面中心 (0, 0) 以红光预览中心十字线 (+)"
       },
       "panel": {
         "positioning": "定位",

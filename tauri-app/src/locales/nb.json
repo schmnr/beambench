@@ -2629,7 +2629,24 @@
       "scale_error": "Målt skala: X {sx} % · Y {sy} %",
       "export_jcz": "Eksporter JCZ .cor",
       "export_bsl": "Eksporter BSL-linsekart",
-      "solve_first": "Fullfør først en foto-, skannings- eller linjalmåling i trinn 2."
+      "solve_first": "Fullfør først en foto-, skannings- eller linjalmåling i trinn 2.",
+      "direct_burn_section": "Ram inn og brenn testrutenett",
+      "safety_eyewear": "Ta på sertifiserte laservernebriller før du rammer inn eller brenner kalibreringsrutenettet.",
+      "grid_size_mm": "Rutenettstørrelse (mm)",
+      "laser_source": "Laserkilde",
+      "test_speed_mm_s": "Hastighet (mm/s)",
+      "test_power_pct": "Effekt (%)",
+      "test_frequency_khz": "Frekvens (kHz)",
+      "test_pulse_width_ns": "Pulsbredde (ns)",
+      "frame_grid": "Ram inn rutenett",
+      "stop_framing": "Stopp innramming",
+      "burn_grid": "Brenn rutenett",
+      "burning": "Brenner…",
+      "framing_active": "Rødpunkt-innramming er aktiv — juster testkortet i strålen, og stopp innrammingen før du brenner.",
+      "burn_started": "Brenning av kalibreringsrutenettet startet.",
+      "connect_required": "Koble til en BSL- eller JCZ-galvolaser for å ramme inn eller brenne testrutenettet direkte.",
+      "rotary_blocked": "Slå av rotasjonsmodus før du rammer inn eller brenner et flatt kalibreringsrutenett.",
+      "busy_required": "Vent til gjeldende jobb eller operasjon er ferdig før du rammer inn eller brenner."
     },
     "galvo_config_import": {
       "button": "Importer EZCad / SeaCAD-konfigurasjon",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Rotasjon {rotation}°, skala {scale}%",
         "galvo_live_frame_hint": "Direkte innramming — flytt, skaler eller roter på lerretet for å justere.",
         "lens_slot_label": "Linse",
-        "lens_slot_custom": "Tilpasset linse"
+        "lens_slot_custom": "Tilpasset linse",
+        "frame_crosshair": "Trådkors",
+        "stop_crosshair": "Stopp trådkors",
+        "frame_crosshair_job_hint": "Ram inn et senter-trådkors (+) ved midten av aktiv grafikk",
+        "frame_crosshair_field_hint": "Ram inn et senter-trådkors (+) ved galvofeltets sentrum (0, 0)"
       },
       "panel": {
         "positioning": "Posisjonering",

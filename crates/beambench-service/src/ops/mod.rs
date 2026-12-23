@@ -10,6 +10,7 @@ pub mod export;
 pub mod feedback;
 pub mod galvo_config_import;
 pub mod galvo_field_cal;
+pub mod galvo_field_cal_ops;
 pub mod galvo_first_use;
 pub mod galvo_io;
 pub mod galvo_lens_slots;

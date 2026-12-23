@@ -8,6 +8,13 @@ import {
   type FieldCalSheetPlan,
   type FieldCalSolveResult,
 } from '../../../services/galvoFieldCalService';
+import { machineService } from '../../../services/machineService';
+import { useMachineStore } from '../../../stores/machineStore';
+import {
+  makeJobProgress,
+  makeMachineProfile,
+  makeMachineStatus,
+} from '../../../test-utils/projectFixtures';
 import { GalvoFieldCalibrationDialog } from '../GalvoFieldCalibrationDialog';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({
@@ -115,20 +122,76 @@ function expectExportDisabled() {
   expect((screen.getByTestId('galvo-field-cal-export-bsl') as HTMLButtonElement).disabled).toBe(true);
 }
 
+const initialMachineState = useMachineStore.getState();
+
+function makeGalvoProfile(overrides: Record<string, unknown> = {}) {
+  return makeMachineProfile({
+    id: 'jcz-field-cal',
+    firmware_type: 'jcz',
+    rotary_enabled: false,
+    galvo: {
+      field_width_mm: 110,
+      field_height_mm: 110,
+      swap_xy: false,
+      flip_x: false,
+      flip_y: false,
+      sources: [
+        {
+          id: 'fiber-1',
+          name: 'Fiber 1064nm',
+          kind: 'fiber',
+          max_power_percent: 100,
+          frequency_khz_min: 20,
+          frequency_khz_max: 200,
+          default_frequency_khz: 40,
+          adjustable_pulse_width: true,
+          pulse_widths_ns: [20, 60, 200],
+        },
+        {
+          id: 'uv-1',
+          name: 'UV 355nm',
+          kind: 'uv',
+          max_power_percent: 80,
+          frequency_khz_min: 20,
+          frequency_khz_max: 150,
+          default_frequency_khz: 50,
+          adjustable_pulse_width: false,
+          pulse_widths_ns: [],
+        },
+      ],
+    },
+    ...overrides,
+  });
+}
+
 describe('GalvoFieldCalibrationDialog', () => {
   beforeEach(() => {
+    useMachineStore.setState(initialMachineState, true);
     vi.spyOn(galvoFieldCalService, 'planSheet').mockImplementation(async (paper, w, h) =>
       makePlan(paper, w, h),
     );
     vi.spyOn(galvoFieldCalService, 'solveFromRuler').mockResolvedValue(sampleSolve);
     vi.spyOn(galvoFieldCalService, 'solveFromPhoto').mockResolvedValue(sampleSolve);
     vi.spyOn(galvoFieldCalService, 'analyzePhoto').mockResolvedValue(samplePhotoAnalysis);
+    vi.spyOn(galvoFieldCalService, 'frameFieldCalPattern').mockResolvedValue(
+      makeJobProgress({
+        state: 'running',
+        continuous_frame: { id: 'fc-frame-1', finishing: false },
+      }),
+    );
+    vi.spyOn(galvoFieldCalService, 'burnFieldCalPattern').mockResolvedValue(
+      makeJobProgress({ state: 'running' }),
+    );
+    vi.spyOn(machineService, 'finishFraming').mockResolvedValue(undefined);
+    vi.spyOn(machineService, 'cancelJob').mockResolvedValue(undefined);
+    vi.spyOn(machineService, 'emergencyStop').mockResolvedValue(undefined);
     vi.mocked(open).mockReset();
   });
 
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    useMachineStore.setState(initialMachineState, true);
   });
 
   it('disables export before solving and enables export after solving from ruler measurements', async () => {
@@ -257,5 +320,91 @@ describe('GalvoFieldCalibrationDialog', () => {
 
     clickTab(/3\. Export/i);
     expectExportDisabled();
+  });
+
+  it('disables direct Frame & Burn buttons when disconnected, rotary-active, or busy', async () => {
+    render(<GalvoFieldCalibrationDialog onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('galvo-field-cal-direct-burn')).toBeTruthy());
+
+    expect(screen.getByTestId('galvo-field-cal-safety-notice')).toBeTruthy();
+    expect((screen.getByTestId('galvo-field-cal-frame-button') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('galvo-field-cal-burn-button') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('galvo-field-cal-machine-status').textContent).toMatch(/Connect a BSL or JCZ/i);
+
+    cleanup();
+    const rotaryProfile = makeGalvoProfile({ rotary_enabled: true });
+    useMachineStore.setState({
+      sessionState: 'ready',
+      machineStatus: makeMachineStatus({ run_state: 'idle' }),
+      runtimeControllerModel: 'jcz_lmc',
+      activeProfileId: rotaryProfile.id,
+      profiles: [rotaryProfile],
+    });
+    render(<GalvoFieldCalibrationDialog onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('galvo-field-cal-direct-burn')).toBeTruthy());
+    expect((screen.getByTestId('galvo-field-cal-frame-button') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('galvo-field-cal-burn-button') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('galvo-field-cal-machine-status').textContent).toMatch(/rotary mode/i);
+  });
+
+  it('frames, stops framing, burns directly when connected, and stops active framing on unmount', async () => {
+    const profile = makeGalvoProfile();
+    const finishFramingSpy = vi.fn().mockResolvedValue(undefined);
+    useMachineStore.setState({
+      sessionState: 'ready',
+      machineStatus: makeMachineStatus({ run_state: 'idle' }),
+      runtimeControllerModel: 'jcz_lmc',
+      activeProfileId: profile.id,
+      profiles: [profile],
+      finishFraming: finishFramingSpy,
+    });
+
+    const { unmount } = render(<GalvoFieldCalibrationDialog onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('galvo-field-cal-summary')).toBeTruthy());
+
+    // Multi-source picker renders because profile has 2 sources.
+    expect(screen.getByTestId('galvo-field-cal-source')).toBeTruthy();
+
+    const frameBtn = screen.getByTestId('galvo-field-cal-frame-button') as HTMLButtonElement;
+    const burnBtn = screen.getByTestId('galvo-field-cal-burn-button') as HTMLButtonElement;
+    expect(frameBtn.disabled).toBe(false);
+    expect(burnBtn.disabled).toBe(false);
+
+    // Start framing -> button toggles to Stop Framing, Burn disabled while framing.
+    fireEvent.click(frameBtn);
+    await waitFor(() => {
+      expect(galvoFieldCalService.frameFieldCalPattern).toHaveBeenCalledWith(88);
+      expect(screen.getByTestId('galvo-field-cal-framing-status')).toBeTruthy();
+    });
+    expect(burnBtn.disabled).toBe(true);
+
+    // Stop framing -> finishFraming + cancelJob invoked cleanly.
+    fireEvent.click(frameBtn);
+    await waitFor(() => {
+      expect(finishFramingSpy).toHaveBeenCalledWith('fc-frame-1');
+      expect(machineService.cancelJob).toHaveBeenCalled();
+      expect(screen.queryByTestId('galvo-field-cal-framing-status')).toBeNull();
+    });
+
+    // Burn grid directly.
+    fireEvent.click(burnBtn);
+    await waitFor(() => {
+      expect(galvoFieldCalService.burnFieldCalPattern).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sizeMm: 88,
+          sourceId: 'fiber-1',
+        }),
+      );
+      expect(screen.getByTestId('galvo-field-cal-status').textContent).toMatch(/burn started/i);
+    });
+
+    // Start framing again and unmount -> must automatically stop framing cleanly.
+    finishFramingSpy.mockClear();
+    fireEvent.click(frameBtn);
+    await waitFor(() => expect(screen.getByTestId('galvo-field-cal-framing-status')).toBeTruthy());
+    unmount();
+    await waitFor(() => {
+      expect(finishFramingSpy).toHaveBeenCalledWith('fc-frame-1');
+    });
   });
 });

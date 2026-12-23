@@ -2629,7 +2629,24 @@
       "scale_error": "Gemessene Skalierung: X {sx} % · Y {sy} %",
       "export_jcz": "JCZ-.cor exportieren",
       "export_bsl": "BSL-Objektivkarte exportieren",
-      "solve_first": "Führen Sie zuerst in Schritt 2 eine Foto-, Scan- oder Linealmessung durch."
+      "solve_first": "Führen Sie zuerst in Schritt 2 eine Foto-, Scan- oder Linealmessung durch.",
+      "direct_burn_section": "Testgitter umrahmen & brennen",
+      "safety_eyewear": "Setzen Sie zertifizierte Laserschutzbrillen auf, bevor Sie das Kalibriergitter umrahmen oder brennen.",
+      "grid_size_mm": "Gittergröße (mm)",
+      "laser_source": "Laserquelle",
+      "test_speed_mm_s": "Geschwindigkeit (mm/s)",
+      "test_power_pct": "Leistung (%)",
+      "test_frequency_khz": "Frequenz (kHz)",
+      "test_pulse_width_ns": "Pulsbreite (ns)",
+      "frame_grid": "Gitter umrahmen",
+      "stop_framing": "Umrahmen stoppen",
+      "burn_grid": "Gitter brennen",
+      "burning": "Brenne…",
+      "framing_active": "Rotpunkt-Umrahmung aktiv — richten Sie die Testkarte im Strahl aus und stoppen Sie die Umrahmung vor dem Brennen.",
+      "burn_started": "Brennen des Kalibriergitters gestartet.",
+      "connect_required": "Verbinden Sie einen BSL- oder JCZ-Galvolaser, um das Testgitter direkt zu umrahmen oder zu brennen.",
+      "rotary_blocked": "Schalten Sie den Rotationsmodus aus, bevor Sie ein flaches Feldkalibriergitter umrahmen oder brennen.",
+      "busy_required": "Warten Sie, bis der aktuelle Auftrag oder Vorgang abgeschlossen ist, bevor Sie umrahmen oder brennen."
     },
     "galvo_config_import": {
       "button": "EZCad- / SeaCAD-Konfiguration importieren",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Drehung {rotation}°, Skalierung {scale}%",
         "galvo_live_frame_hint": "Live-Rahmenfahrt aktiv — zum Anpassen auf der Arbeitsfläche verschieben, skalieren oder drehen.",
         "lens_slot_label": "Objektiv",
-        "lens_slot_custom": "Benutzerdefiniertes Objektiv"
+        "lens_slot_custom": "Benutzerdefiniertes Objektiv",
+        "frame_crosshair": "Fadenkreuz",
+        "stop_crosshair": "Fadenkreuz stoppen",
+        "frame_crosshair_job_hint": "Mittel-Fadenkreuz (+) in der Mitte der aktiven Grafik umrahmen",
+        "frame_crosshair_field_hint": "Mittel-Fadenkreuz (+) in der Galvo-Feldmitte (0, 0) umrahmen"
       },
       "panel": {
         "positioning": "Positionierung",

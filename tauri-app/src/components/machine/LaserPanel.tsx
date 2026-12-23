@@ -6,6 +6,7 @@ import { MarkingSummary } from './MarkingSummary';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import {
   ArrowUpRight,
+  Crosshair,
   FileCode,
   FrameTrace,
   Pause,
@@ -18,6 +19,7 @@ import {
   Square,
   TriangleAlert,
 } from '../../icons';
+import { machineService } from '../../services/machineService';
 import { Button, type ButtonTone } from '../shared/Button';
 import { Section } from '../shared/Panel';
 import { SegmentedControl } from '../shared/SegmentedControl';
@@ -336,6 +338,8 @@ function LocalLaserPanel() {
   const [showSendDialog, setShowSendDialog] = useState(false);
   const [ruidaFilesRefreshKey, setRuidaFilesRefreshKey] = useState(0);
   const [lensSwitchBusy, setLensSwitchBusy] = useState(false);
+  const [crosshairFraming, setCrosshairFraming] = useState(false);
+  const [crosshairBusy, setCrosshairBusy] = useState(false);
 
   // Reset frameConfirm after 3 seconds
   useEffect(() => {
@@ -506,6 +510,59 @@ function LocalLaserPanel() {
       .finally(() => {
         setLensSwitchBusy(false);
       });
+  };
+
+  const hasArtwork = (() => {
+    if (!project || project.objects.length === 0) return false;
+    const activeLayerIds = new Set(
+      project.layers
+        .filter((layer) => layer.enabled && !layer.is_tool_layer)
+        .map((layer) => layer.id),
+    );
+    if (activeLayerIds.size === 0) {
+      return project.layers.length === 0 && project.objects.some((obj) => obj.visible !== false);
+    }
+    return project.objects.some((obj) => obj.visible !== false && activeLayerIds.has(obj.layer_id));
+  })();
+
+  useEffect(() => {
+    if (!isConnected || (!continuousFrame && !bslSession)) {
+      setCrosshairFraming(false);
+    }
+  }, [isConnected, continuousFrame, bslSession, stopCount]);
+
+  const handleToggleCrosshairFrame = async () => {
+    if (crosshairBusy) return;
+    useAutoStartStore.getState().stop(true);
+    if (crosshairFraming) {
+      setCrosshairBusy(true);
+      try {
+        if (continuousFrame) {
+          await finishFraming(continuousFrame.id);
+        } else {
+          await emergencyStop(t('panels.machine.laser.framing_stopped'));
+        }
+        setCrosshairFraming(false);
+      } catch (e) {
+        useNotificationStore.getState().push(wrapBackendError(String(e)), 'error');
+      } finally {
+        setCrosshairBusy(false);
+      }
+      return;
+    }
+    setCrosshairBusy(true);
+    try {
+      const target = hasArtwork ? 'job_center' : 'field_center';
+      const progress = await machineService.galvoFrameCenterCrosshair(target);
+      if (progress) {
+        useMachineStore.setState({ jobProgress: progress });
+      }
+      setCrosshairFraming(true);
+    } catch (e) {
+      useNotificationStore.getState().push(wrapBackendError(String(e)), 'error');
+    } finally {
+      setCrosshairBusy(false);
+    }
   };
 
   const handleFrame = async (laserOnOverride: boolean) => {
@@ -1086,7 +1143,7 @@ function LocalLaserPanel() {
                 fieldHeightMm={bslProfile.galvo.field_height_mm}
                 mirrorDistanceMm={bslProfile.galvo.mirror_distance_mm}>
                 {bslControls && <BslFramePreview projectId={project.metadata.project_id}
-                  ready={effectiveSessionState === 'ready'} stop={emergencyStop} />}
+                  ready={effectiveSessionState === 'ready'} hasArtwork={hasArtwork} stop={emergencyStop} />}
               </BslLensField>
             )}
             <GalvoCard on title={t('panels.machine.laser.section_light_door')}>
@@ -1202,6 +1259,18 @@ function LocalLaserPanel() {
                 ? t('panels.machine.laser.finishing_frame')
                 : t('panels.machine.laser.finish_framing')}
             </Button>
+            {isGalvo && !bslSession && crosshairFraming && (
+              <Button
+                size="compact"
+                tone="tint"
+                data-testid="galvo-crosshair-frame-button"
+                icon={<Square size={14} aria-hidden />}
+                disabled={crosshairBusy || continuousFrame.finishing || jobProgress?.state === 'paused'}
+                onClick={() => void handleToggleCrosshairFrame()}
+              >
+                {t('panels.machine.laser.stop_crosshair')}
+              </Button>
+            )}
             {/* A galvo frame follows the artwork and the shape chosen here. */}
             {liveFrame && frameModeControl(continuousFrame.finishing)}
             {liveFrame && <div className="basis-full">{frameSelectionToggle(continuousFrame.finishing)}</div>}
@@ -1246,6 +1315,27 @@ function LocalLaserPanel() {
                     : t('panels.machine.laser.frame')}
               </Button>
               {frameModeControl(!canFrame)}
+              {isGalvo && !bslSession && !activeProfile?.rotary_enabled && (
+                <Tooltip
+                  label={
+                    hasArtwork
+                      ? t('panels.machine.laser.frame_crosshair_job_hint')
+                      : t('panels.machine.laser.frame_crosshair_field_hint')
+                  }
+                >
+                  <div>
+                    <Button
+                      size="compact"
+                      data-testid="galvo-crosshair-frame-button"
+                      icon={<Crosshair size={14} aria-hidden />}
+                      disabled={!canConfigureFrame || loading || crosshairBusy}
+                      onClick={() => void handleToggleCrosshairFrame()}
+                    >
+                      {t('panels.machine.laser.frame_crosshair')}
+                    </Button>
+                  </div>
+                </Tooltip>
+              )}
             </div>
             <NumberInput
               wrapLabel

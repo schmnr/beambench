@@ -2629,7 +2629,24 @@
       "scale_error": "Målt skala: X {sx} % · Y {sy} %",
       "export_jcz": "Eksportér JCZ .cor",
       "export_bsl": "Eksportér BSL-linsekort",
-      "solve_first": "Fuldfør først en foto-, scannings- eller linealmåling i trin 2."
+      "solve_first": "Fuldfør først en foto-, scannings- eller linealmåling i trin 2.",
+      "direct_burn_section": "Ram ind og brænd testgitter",
+      "safety_eyewear": "Tag certificerede lasersikkerhedsbriller på før indramning eller brænding af kalibreringsgitteret.",
+      "grid_size_mm": "Gitterstørrelse (mm)",
+      "laser_source": "Laserkilde",
+      "test_speed_mm_s": "Hastighed (mm/s)",
+      "test_power_pct": "Effekt (%)",
+      "test_frequency_khz": "Frekvens (kHz)",
+      "test_pulse_width_ns": "Pulsbredde (ns)",
+      "frame_grid": "Ram gitter ind",
+      "stop_framing": "Stop indramning",
+      "burn_grid": "Brænd gitter",
+      "burning": "Brænder…",
+      "framing_active": "Rødpunktsindramning er aktiv — juster testkortet i strålen, og stop derefter indramningen før brænding.",
+      "burn_started": "Brænding af kalibreringsgitteret er startet.",
+      "connect_required": "Tilslut en BSL- eller JCZ-galvolaser for at ramme testgitteret ind eller brænde det direkte.",
+      "rotary_blocked": "Slå rotationstilstand fra før indramning eller brænding af et fladt kalibreringsgitter.",
+      "busy_required": "Vent på, at den aktuelle opgave eller handling er færdig før indramning eller brænding."
     },
     "galvo_config_import": {
       "button": "Importer EZCad / SeaCAD-konfiguration",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Rotation {rotation}°, skala {scale}%",
         "galvo_live_frame_hint": "Live indramning — flyt, skalér eller rotér på lærredet for at justere.",
         "lens_slot_label": "Linse",
-        "lens_slot_custom": "Tilpasset linse"
+        "lens_slot_custom": "Tilpasset linse",
+        "frame_crosshair": "Sigtekors",
+        "stop_crosshair": "Stop sigtekors",
+        "frame_crosshair_job_hint": "Ram et midtersigtekors (+) ind ved den aktive grafiks centrum",
+        "frame_crosshair_field_hint": "Ram et midtersigtekors (+) ind ved galvofeltets centrum (0, 0)"
       },
       "panel": {
         "positioning": "Positionering",

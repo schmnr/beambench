@@ -2629,7 +2629,24 @@
       "scale_error": "Mitattu skaala: X {sx} % · Y {sy} %",
       "export_jcz": "Vie JCZ .cor",
       "export_bsl": "Vie BSL-linssikartta",
-      "solve_first": "Tee ensin valokuva-, skannaus- tai viivainmittaus vaiheessa 2."
+      "solve_first": "Tee ensin valokuva-, skannaus- tai viivainmittaus vaiheessa 2.",
+      "direct_burn_section": "Kehystä ja polta testiruudukko",
+      "safety_eyewear": "Pue sertifioidut lasersuojalasit ennen kalibrointiruudukon kehystämistä tai polttamista.",
+      "grid_size_mm": "Ruudukon koko (mm)",
+      "laser_source": "Laserlähde",
+      "test_speed_mm_s": "Nopeus (mm/s)",
+      "test_power_pct": "Teho (%)",
+      "test_frequency_khz": "Taajuus (kHz)",
+      "test_pulse_width_ns": "Pulssinleveys (ns)",
+      "frame_grid": "Kehystä ruudukko",
+      "stop_framing": "Lopeta kehystys",
+      "burn_grid": "Polta ruudukko",
+      "burning": "Poltetaan…",
+      "framing_active": "Punapistekehystys aktiivinen — kohdista testikortti säteen sisään ja lopeta kehystys ennen polttamista.",
+      "burn_started": "Kalibrointiruudukon poltto aloitettu.",
+      "connect_required": "Yhdistä BSL- tai JCZ-galvolaser kehystääksesi tai polttaaksesi testiruudukon suoraan.",
+      "rotary_blocked": "Poista pyöritystila käytöstä ennen tasokentän kalibrointiruudukon kehystämistä tai polttamista.",
+      "busy_required": "Odota nykyisen työn tai toiminnon päättymistä ennen kehystämistä tai polttamista."
     },
     "galvo_config_import": {
       "button": "Tuo EZCad- / SeaCAD-asetukset",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Kierto {rotation}°, skaala {scale}%",
         "galvo_live_frame_hint": "Reaaliaikainen rajaus — säädä siirtämällä, skaalaamalla tai kiertämällä työalueella.",
         "lens_slot_label": "Linssi",
-        "lens_slot_custom": "Mukautettu linssi"
+        "lens_slot_custom": "Mukautettu linssi",
+        "frame_crosshair": "Ristikko",
+        "stop_crosshair": "Lopeta ristikko",
+        "frame_crosshair_job_hint": "Kehystä keskiristikko (+) aktiivisen grafiikan keskelle",
+        "frame_crosshair_field_hint": "Kehystä keskiristikko (+) galvokentän keskelle (0, 0)"
       },
       "panel": {
         "positioning": "Paikannus",

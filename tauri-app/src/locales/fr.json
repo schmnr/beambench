@@ -2629,7 +2629,24 @@
       "scale_error": "Échelle mesurée : X {sx}% · Y {sy}%",
       "export_jcz": "Exporter JCZ .cor",
       "export_bsl": "Exporter la carte BSL",
-      "solve_first": "Effectuez d'abord une mesure par photo, scan ou règle à l'étape 2."
+      "solve_first": "Effectuez d'abord une mesure par photo, scan ou règle à l'étape 2.",
+      "direct_burn_section": "Cadrer et graver la grille de test",
+      "safety_eyewear": "Portez des lunettes de protection laser certifiées avant de cadrer ou de graver la grille de calibration.",
+      "grid_size_mm": "Taille de la grille (mm)",
+      "laser_source": "Source laser",
+      "test_speed_mm_s": "Vitesse (mm/s)",
+      "test_power_pct": "Puissance (%)",
+      "test_frequency_khz": "Fréquence (kHz)",
+      "test_pulse_width_ns": "Largeur d'impulsion (ns)",
+      "frame_grid": "Cadrer la grille",
+      "stop_framing": "Arrêter le cadrage",
+      "burn_grid": "Graver la grille",
+      "burning": "Gravure…",
+      "framing_active": "Cadrage point rouge actif — alignez votre carte de test dans le faisceau, puis arrêtez le cadrage avant de graver.",
+      "burn_started": "Gravure de la grille de calibration lancée.",
+      "connect_required": "Connectez un laser galvo BSL ou JCZ pour cadrer ou graver directement la grille de test.",
+      "rotary_blocked": "Désactivez le mode rotatif avant de cadrer ou de graver une grille de calibration de champ plat.",
+      "busy_required": "Attendez la fin de la tâche ou de l'opération en cours avant de cadrer ou de graver."
     },
     "galvo_config_import": {
       "button": "Importer une configuration EZCad / SeaCAD",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Rotation {rotation}°, échelle {scale}%",
         "galvo_live_frame_hint": "Cadrage en direct — déplacez, redimensionnez ou faites pivoter sur le canevas pour ajuster.",
         "lens_slot_label": "Lentille",
-        "lens_slot_custom": "Lentille personnalisée"
+        "lens_slot_custom": "Lentille personnalisée",
+        "frame_crosshair": "Réticule",
+        "stop_crosshair": "Arrêter le réticule",
+        "frame_crosshair_job_hint": "Cadrer un réticule central (+) au centre du motif actif",
+        "frame_crosshair_field_hint": "Cadrer un réticule central (+) au centre du champ galvo (0, 0)"
       },
       "panel": {
         "positioning": "Positionnement",

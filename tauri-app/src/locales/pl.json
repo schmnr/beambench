@@ -2629,7 +2629,24 @@
       "scale_error": "Zmierzona skala: X {sx}% · Y {sy}%",
       "export_jcz": "Eksportuj JCZ .cor",
       "export_bsl": "Eksportuj mapę soczewki BSL",
-      "solve_first": "Najpierw wykonaj pomiar ze zdjęcia, skanu lub linijki w kroku 2."
+      "solve_first": "Najpierw wykonaj pomiar ze zdjęcia, skanu lub linijki w kroku 2.",
+      "direct_burn_section": "Obramuj i wypal siatkę testową",
+      "safety_eyewear": "Załóż certyfikowane okulary ochronne do lasera przed obramowaniem lub wypaleniem siatki kalibracyjnej.",
+      "grid_size_mm": "Rozmiar siatki (mm)",
+      "laser_source": "Źródło lasera",
+      "test_speed_mm_s": "Prędkość (mm/s)",
+      "test_power_pct": "Moc (%)",
+      "test_frequency_khz": "Częstotliwość (kHz)",
+      "test_pulse_width_ns": "Szerokość impulsu (ns)",
+      "frame_grid": "Obramuj siatkę",
+      "stop_framing": "Zatrzymaj obramowanie",
+      "burn_grid": "Wypal siatkę",
+      "burning": "Wypalanie…",
+      "framing_active": "Obramowanie czerwoną plamką jest aktywne — ustaw kartę testową w wiązce, a następnie zatrzymaj obramowanie przed wypalaniem.",
+      "burn_started": "Rozpoczęto wypalanie siatki kalibracyjnej.",
+      "connect_required": "Podłącz laser galvo BSL lub JCZ, aby bezpośrednio obramować lub wypalić siatkę testową.",
+      "rotary_blocked": "Wyłącz tryb obrotowy przed obramowaniem lub wypaleniem płaskiej siatki kalibracyjnej.",
+      "busy_required": "Poczekaj na zakończenie bieżącego zadania lub operacji przed obramowaniem lub wypaleniem."
     },
     "galvo_config_import": {
       "button": "Importuj konfigurację EZCad / SeaCAD",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Obrót {rotation}°, skala {scale}%",
         "galvo_live_frame_hint": "Podgląd na żywo — przesuń, przeskaluj lub obróć na płótnie, aby dostosować.",
         "lens_slot_label": "Soczewka",
-        "lens_slot_custom": "Własna soczewka"
+        "lens_slot_custom": "Własna soczewka",
+        "frame_crosshair": "Krzyżyk",
+        "stop_crosshair": "Zatrzymaj krzyżyk",
+        "frame_crosshair_job_hint": "Obramuj krzyżyk środkowy (+) w środku aktywnej grafiki",
+        "frame_crosshair_field_hint": "Obramuj krzyżyk środkowy (+) w środku pola galvo (0, 0)"
       },
       "panel": {
         "positioning": "Pozycjonowanie",

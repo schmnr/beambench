@@ -2629,7 +2629,24 @@
       "scale_error": "Mért lépték: X {sx}% · Y {sy}%",
       "export_jcz": "JCZ .cor exportálása",
       "export_bsl": "BSL lencsetérkép exportálása",
-      "solve_first": "Először végezzen fotós, szkennelt vagy vonalzós mérést a 2. lépésben."
+      "solve_first": "Először végezzen fotós, szkennelt vagy vonalzós mérést a 2. lépésben.",
+      "direct_burn_section": "Tesztelőrács keretezése és égetése",
+      "safety_eyewear": "Vegyen fel tanúsított lézeres védőszemüveget a kalibrációs rács keretezése vagy égetése előtt.",
+      "grid_size_mm": "Rács mérete (mm)",
+      "laser_source": "Lézerforrás",
+      "test_speed_mm_s": "Sebesség (mm/s)",
+      "test_power_pct": "Teljesítmény (%)",
+      "test_frequency_khz": "Frekvencia (kHz)",
+      "test_pulse_width_ns": "Impulzusszélesség (ns)",
+      "frame_grid": "Rács keretezése",
+      "stop_framing": "Keretezés leállítása",
+      "burn_grid": "Rács égetése",
+      "burning": "Égetés…",
+      "framing_active": "Piros pontos keretezés aktív — igazítsa a tesztkártyát a sugárba, majd égetés előtt állítsa le a keretezést.",
+      "burn_started": "A kalibrációs rács égetése elindult.",
+      "connect_required": "Csatlakoztasson BSL vagy JCZ galvo lézert a tesztrács közvetlen keretezéséhez vagy égetéséhez.",
+      "rotary_blocked": "Kapcsolja ki a forgató módot a sík mező kalibrációs rácsának keretezése vagy égetése előtt.",
+      "busy_required": "Várja meg az aktuális munka vagy művelet befejezését a keretezés vagy égetés előtt."
     },
     "galvo_config_import": {
       "button": "EZCad / SeaCAD konfiguráció importálása",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Forgatás {rotation}°, skála {scale}%",
         "galvo_live_frame_hint": "Élő keretezés — a finomításhoz mozgassa, méretezze vagy forgassa a vásznon.",
         "lens_slot_label": "Lencse",
-        "lens_slot_custom": "Egyéni lencse"
+        "lens_slot_custom": "Egyéni lencse",
+        "frame_crosshair": "Szálkereszt",
+        "stop_crosshair": "Szálkereszt leállítása",
+        "frame_crosshair_job_hint": "Középső szálkereszt (+) keretezése az aktív grafika közepén",
+        "frame_crosshair_field_hint": "Középső szálkereszt (+) keretezése a galvo mező közepén (0, 0)"
       },
       "panel": {
         "positioning": "Elhelyezés",

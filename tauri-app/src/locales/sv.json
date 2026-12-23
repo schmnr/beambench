@@ -2629,7 +2629,24 @@
       "scale_error": "Uppmätt skala: X {sx} % · Y {sy} %",
       "export_jcz": "Exportera JCZ .cor",
       "export_bsl": "Exportera BSL-linskarta",
-      "solve_first": "Slutför först en foto-, skannings- eller linjalmätning i steg 2."
+      "solve_first": "Slutför först en foto-, skannings- eller linjalmätning i steg 2.",
+      "direct_burn_section": "Rama in och bränn testrutnät",
+      "safety_eyewear": "Ta på certifierade laserskyddsglasögon innan du ramar in eller bränner kalibreringsrutnätet.",
+      "grid_size_mm": "Rutnätsstorlek (mm)",
+      "laser_source": "Laserkälla",
+      "test_speed_mm_s": "Hastighet (mm/s)",
+      "test_power_pct": "Effekt (%)",
+      "test_frequency_khz": "Frekvens (kHz)",
+      "test_pulse_width_ns": "Pulsbredd (ns)",
+      "frame_grid": "Rama in rutnät",
+      "stop_framing": "Stoppa inramning",
+      "burn_grid": "Bränn rutnät",
+      "burning": "Bränner…",
+      "framing_active": "Rödpunktsinramning aktiv — rikta in testkortet i strålen och stoppa inramningen innan du bränner.",
+      "burn_started": "Bränning av kalibreringsrutnätet har startat.",
+      "connect_required": "Anslut en BSL- eller JCZ-galvolaser för att rama in eller bränna testrutnätet direkt.",
+      "rotary_blocked": "Stäng av rotationsläget innan du ramar in eller bränner ett plant kalibreringsrutnät.",
+      "busy_required": "Vänta tills det aktuella jobbet eller åtgärden är klar innan du ramar in eller bränner."
     },
     "galvo_config_import": {
       "button": "Importera EZCad- / SeaCAD-konfiguration",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "Rotation {rotation}°, skala {scale}%",
         "galvo_live_frame_hint": "Liveinramning — flytta, skala eller rotera på arbetsytan för att justera.",
         "lens_slot_label": "Lins",
-        "lens_slot_custom": "Anpassad lins"
+        "lens_slot_custom": "Anpassad lins",
+        "frame_crosshair": "Hårkors",
+        "stop_crosshair": "Stoppa hårkors",
+        "frame_crosshair_job_hint": "Rama in ett mitthårkors (+) i mitten av aktiv grafik",
+        "frame_crosshair_field_hint": "Rama in ett mitthårkors (+) i galvofältets mitt (0, 0)"
       },
       "panel": {
         "positioning": "Positionering",

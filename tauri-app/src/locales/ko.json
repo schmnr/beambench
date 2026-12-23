@@ -2629,7 +2629,24 @@
       "scale_error": "측정 배율: X {sx}% · Y {sy}%",
       "export_jcz": "JCZ .cor 내보내기",
       "export_bsl": "BSL 렌즈 맵 내보내기",
-      "solve_first": "먼저 2단계에서 사진, 스캔 또는 자 측정을 완료하세요."
+      "solve_first": "먼저 2단계에서 사진, 스캔 또는 자 측정을 완료하세요.",
+      "direct_burn_section": "테스트 그리드 프레임 및 마킹",
+      "safety_eyewear": "보정 그리드를 프레임하거나 마킹하기 전에 인증된 레이저 보안경을 착용하세요.",
+      "grid_size_mm": "그리드 크기 (mm)",
+      "laser_source": "레이저 소스",
+      "test_speed_mm_s": "속도 (mm/s)",
+      "test_power_pct": "출력 (%)",
+      "test_frequency_khz": "주파수 (kHz)",
+      "test_pulse_width_ns": "펄스 폭 (ns)",
+      "frame_grid": "그리드 프레임",
+      "stop_framing": "프레임 중지",
+      "burn_grid": "그리드 마킹",
+      "burning": "마킹 중…",
+      "framing_active": "레드닷 프레임 활성 중 — 테스트 카드를 빔 안에 정렬한 뒤 마킹 전에 프레임을 중지하세요.",
+      "burn_started": "보정 그리드 마킹이 시작되었습니다.",
+      "connect_required": "테스트 그리드를 직접 프레임하거나 마킹하려면 BSL 또는 JCZ 갈보 레이저를 연결하세요.",
+      "rotary_blocked": "평면 필드 보정 그리드를 프레임하거나 마킹하기 전에 로터리 모드를 끄세요.",
+      "busy_required": "프레임하거나 마킹하기 전에 현재 작업 또는 동작이 끝날 때까지 기다리세요."
     },
     "galvo_config_import": {
       "button": "EZCad / SeaCAD 설정 가져오기",
@@ -3777,7 +3794,11 @@
         "print_and_cut_summary": "회전 {rotation}°, 배율 {scale}%",
         "galvo_live_frame_hint": "실시간 프레이밍 중 — 캔버스에서 이동, 크기 조절 또는 회전하여 조정하세요.",
         "lens_slot_label": "렌즈",
-        "lens_slot_custom": "사용자 지정 렌즈"
+        "lens_slot_custom": "사용자 지정 렌즈",
+        "frame_crosshair": "십자선",
+        "stop_crosshair": "십자선 중지",
+        "frame_crosshair_job_hint": "활성 아트워크 중심에 중앙 십자선 (+) 프레임",
+        "frame_crosshair_field_hint": "갈보 필드 중심 (0, 0)에 중앙 십자선 (+) 프레임"
       },
       "panel": {
         "positioning": "포지셔닝",

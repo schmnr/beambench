@@ -1,3 +1,4 @@
+import type { JobProgress } from '../types/machine';
 import { invoke } from './invoke';
 
 export type FieldCalPaper = 'a4' | 'letter' | 'a3' | 'tabloid';
@@ -218,5 +219,27 @@ export const galvoFieldCalService = {
         fieldMm,
       },
       path,
+    }),
+
+  burnFieldCalPattern: (params: {
+    sizeMm: number;
+    speedMmS: number;
+    powerPct: number;
+    frequencyKhz?: number | null;
+    pulseWidthNs?: number | null;
+    sourceId?: string | null;
+  }) =>
+    invoke<JobProgress>('galvo_burn_field_cal_pattern', {
+      sizeMm: params.sizeMm,
+      speedMmS: params.speedMmS,
+      powerPct: params.powerPct,
+      frequencyKhz: params.frequencyKhz ?? null,
+      pulseWidthNs: params.pulseWidthNs ?? null,
+      sourceId: params.sourceId ?? null,
+    }),
+
+  frameFieldCalPattern: (sizeMm: number) =>
+    invoke<JobProgress | null>('galvo_frame_field_cal_pattern', {
+      sizeMm,
     }),
 };

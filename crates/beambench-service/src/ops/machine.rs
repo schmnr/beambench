@@ -10631,6 +10631,54 @@ pub(super) fn start_or_update_jcz_red_dot_frame(
     Ok(progress)
 }
 
+/// Start a continuous laser-off JCZ static frame (field-calibration boundary
+/// square or center crosshair). Fails closed if any job or framing loop is
+/// already active or the controller is not connected and idle.
+pub(super) fn start_jcz_static_frame(
+    ctx: &ServiceContext,
+    built: crate::jcz_runtime::JczBuiltJob,
+    bounds: Bounds,
+    estop_generation: u64,
+) -> ServiceResult<JobProgress> {
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    let sleep = crate::power::SleepGuard::acquire();
+    let job_lock = lock_job_unless_macro(ctx)?;
+    if ctx.shutting_down.load(Ordering::Acquire) {
+        return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
+    }
+    if job_lock.is_some() {
+        return Err(ServiceError::conflict(
+            "A job or framing loop is already active. Stop it before starting a new frame.",
+        ));
+    }
+    let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    let Some(MachineSessionHandle::Jcz(session)) = session_lock.as_ref() else {
+        return Err(ServiceError::invalid_state(
+            "Galvo framing requires a connected BSL or JCZ galvo laser.",
+        ));
+    };
+    if session.session_state() != SessionState::Ready {
+        return Err(ServiceError::invalid_state(
+            "The laser must be idle before starting framing.",
+        ));
+    }
+    let prepared = PreparedFrame::Jcz(Box::new(built));
+    finish_frame_start(
+        ctx,
+        prepared,
+        session_lock,
+        job_lock,
+        sleep,
+        estop_generation,
+        FrameStartOptions {
+            repeat: true,
+            relative_fingerprint: None,
+            bounds,
+        },
+    )
+}
+
 pub fn move_laser_to_project_point(
     ctx: &ServiceContext,
     input: MoveLaserInput,
