@@ -20,11 +20,17 @@ use crate::{
     protocol::{
         ACK, DEFAULT_MAGIC, ERR, MAX_CONTROLLER_FILENAME_BYTES, MAX_CONTROLLER_FILES,
         MAX_UDP_DATAGRAM_SIZE, MAX_UDP_PAYLOAD_SIZE, MEMORY_CARD_ID, MEMORY_FILE_COUNT,
-        MEMORY_MACHINE_STATUS, MEMORY_MAINBOARD_VERSION, NAK, RUIDA_UDP_PORT, RuidaCodec,
-        RuidaProtocolError, controller_file_transfer_command, decode_i32, decode_u35,
-        delete_document_command, document_name_command, enquiry_command, file_transfer_command,
-        memory_read_command, normalize_controller_filename, normalize_upload_filename,
-        parse_document_name_reply, parse_memory_reply, parse_memory_text_reply,
+        MEMORY_MACHINE_STATUS, MEMORY_MAINBOARD_VERSION, MEMORY_POSITION_U, MEMORY_POSITION_X,
+        MEMORY_POSITION_Y, MEMORY_POSITION_Z, NAK, RUIDA_UDP_PORT, RuidaCodec,
+        RuidaPositionMicrometres, RuidaProtocolError, controller_file_transfer_command, decode_i32,
+        decode_u35, delete_document_command, document_name_command, enquiry_command,
+        file_transfer_command, memory_read_command, memory_write_command,
+        normalize_controller_filename, normalize_upload_filename, parse_document_name_reply,
+        parse_memory_reply, parse_memory_text_reply,
+    },
+    settings::{
+        RUIDA_SETTING_ALLOWLIST, RuidaSettingValue, RuidaSettingsError,
+        validate_ruida_setting_write,
     },
     target::{
         RUIDA_TRANSPORT_ETHERNET_UDP, RUIDA_TRANSPORT_USB_SERIAL, RuidaCompatibilityTarget,
@@ -1335,6 +1341,16 @@ impl fmt::Display for RuidaIdentityProbe {
 pub enum RuidaTransferError {
     #[error(transparent)]
     Protocol(#[from] RuidaProtocolError),
+    #[error(transparent)]
+    Settings(#[from] RuidaSettingsError),
+    #[error(
+        "Ruida setting write to {address:#06x} did not match readback (expected {expected}, read {actual})"
+    )]
+    SettingWriteNotConfirmed {
+        address: u16,
+        expected: u64,
+        actual: u64,
+    },
     #[error("Ruida transport I/O failed: {0}")]
     Io(#[from] io::Error),
     #[error("Ruida controller did not acknowledge the datagram after {attempts} attempts")]
@@ -1896,6 +1912,60 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
     pub(crate) fn read_machine_status(&mut self) -> Result<u64, RuidaTransferError> {
         self.ensure_connected()?;
         self.read_memory_unverified(MEMORY_MACHINE_STATUS)
+    }
+
+    /// Read live axis coordinates (signed 32-bit micrometres) via read-only
+    /// `0xDA 0x00` queries (`0x0421` X, `0x0431` Y, `0x0441` Z, `0x0451` U).
+    /// Controllers without Z/U axes may return a controller error on `0x0441`
+    /// or `0x0451`, which is degraded to `0` while keeping X/Y required.
+    pub fn read_position_micrometres(
+        &mut self,
+    ) -> Result<RuidaPositionMicrometres, RuidaTransferError> {
+        self.ensure_connected()?;
+        let x = self.read_memory_unverified(MEMORY_POSITION_X)? as u32 as i32;
+        let y = self.read_memory_unverified(MEMORY_POSITION_Y)? as u32 as i32;
+        let z = match self.read_memory_unverified(MEMORY_POSITION_Z) {
+            Ok(raw) => raw as u32 as i32,
+            Err(RuidaTransferError::ControllerError | RuidaTransferError::UnexpectedReply(_)) => 0,
+            Err(error) => return Err(error),
+        };
+        let u = match self.read_memory_unverified(MEMORY_POSITION_U) {
+            Ok(raw) => raw as u32 as i32,
+            Err(RuidaTransferError::ControllerError | RuidaTransferError::UnexpectedReply(_)) => 0,
+            Err(error) => return Err(error),
+        };
+        Ok(RuidaPositionMicrometres { x, y, z, u })
+    }
+
+    /// Read all curated, allowlisted Ruida EEPROM settings via `0xDA 0x00`.
+    pub fn read_settings(&mut self) -> Result<Vec<RuidaSettingValue>, RuidaTransferError> {
+        self.ensure_connected()?;
+        let mut values = Vec::with_capacity(RUIDA_SETTING_ALLOWLIST.len());
+        for spec in RUIDA_SETTING_ALLOWLIST {
+            let raw = self.read_memory_unverified(spec.address)?;
+            values.push(RuidaSettingValue::from_spec(spec, raw));
+        }
+        Ok(values)
+    }
+
+    /// Write one strictly allowlisted Ruida EEPROM register via `0xDA 0x01`
+    /// (`<param_2> <int35_5> <copy_int35_5>`) and confirm by readback via
+    /// `0xDA 0x00`. Rejects unknown/unallowlisted addresses and out-of-bounds
+    /// values fail-closed before transmitting anything.
+    pub fn write_setting(&mut self, address: u16, raw: u64) -> Result<u64, RuidaTransferError> {
+        validate_ruida_setting_write(address, raw)?;
+        self.ensure_connected()?;
+        let command = memory_write_command(address, raw)?;
+        self.exchange(&command, RuidaReplyExpectation::None)?;
+        let actual = self.read_memory_unverified(address)?;
+        if actual != raw {
+            return Err(RuidaTransferError::SettingWriteNotConfirmed {
+                address,
+                expected: raw,
+                actual,
+            });
+        }
+        Ok(actual)
     }
 
     pub(crate) fn send_acknowledged_command(

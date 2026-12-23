@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub const RUIDA_UDP_PORT: u16 = 50_200;
@@ -15,6 +16,14 @@ pub const MEMORY_CARD_ID: u16 = 0x057E;
 pub const MEMORY_MAINBOARD_VERSION: u16 = 0x057F;
 pub const MEMORY_MACHINE_STATUS: u16 = 0x0400;
 pub const MEMORY_FILE_COUNT: u16 = 0x0405;
+/// Live axis position registers (32-bit signed micrometres in 5-byte Ruida
+/// `int35` encoding). Verified against MIT PiLight@1aed62f (`MEM_X = 0x0421`,
+/// `MEM_Y = 0x0431`) and the EduTechWiki Ruida memory map (`+0x10` stride for
+/// Z `0x0441` and U `0x0451`).
+pub const MEMORY_POSITION_X: u16 = 0x0421;
+pub const MEMORY_POSITION_Y: u16 = 0x0431;
+pub const MEMORY_POSITION_Z: u16 = 0x0441;
+pub const MEMORY_POSITION_U: u16 = 0x0451;
 pub const RDC6442S_CARD_ID: u64 = 0x6510_6510;
 pub const MAX_CONTROLLER_FILES: u16 = 99;
 pub const MAX_CONTROLLER_FILENAME_BYTES: usize = 8;
@@ -25,7 +34,11 @@ pub const KNOWN_MACHINE_STATUS_BITS: u64 =
     MACHINE_STATUS_MOVING | MACHINE_STATUS_PART_END | MACHINE_STATUS_JOB_RUNNING;
 
 const GET_SETTING: [u8; 2] = [0xDA, 0x00];
+/// Bidirectional `0xDA 0x01`: 9-byte controller-to-host reply, or 14-byte
+/// host-to-controller EEPROM write carrying `<param_2> <int35_5> <copy_int35_5>`
+/// (EduTechWiki Ruida protocol table; PiLight@1aed62f `session/ruida.rs`).
 const SETTING_REPLY: [u8; 2] = [0xDA, 0x01];
+const SET_SETTING: [u8; 2] = [0xDA, 0x01];
 const DELETE_DOCUMENT: [u8; 2] = [0xE8, 0x00];
 const DOCUMENT_NAME: [u8; 2] = [0xE8, 0x01];
 const FILE_TRANSFER: [u8; 2] = [0xE8, 0x02];
@@ -35,6 +48,7 @@ const PROCESS_CONTROL: u8 = 0xD8;
 const HOME_XY: [u8; 2] = [0xD8, 0x2A];
 const JOG_SPEED: [u8; 2] = [0xC9, 0x02];
 const RAPID_MOVE: u8 = 0xD9;
+const RAPID_OPTION_NO_OUTPUT_ABSOLUTE: u8 = 0x00;
 const RAPID_OPTION_NO_OUTPUT_RELATIVE: u8 = 0x02;
 const U14_MAX: u16 = 0x3FFF;
 const U35_MAX: u64 = 0x07_FFFF_FFFF;
@@ -67,6 +81,8 @@ pub enum RuidaProtocolError {
     },
     #[error("Ruida memory reply has an invalid command header")]
     InvalidMemoryReply,
+    #[error("Ruida memory-write command is malformed or duplicate value bytes do not match")]
+    InvalidMemoryWriteCommand,
     #[error("Ruida text-memory reply has an invalid header, address, or terminator")]
     InvalidMemoryTextReply,
     #[error("Ruida text-memory reply is not printable ASCII or is too long")]
@@ -109,6 +125,15 @@ pub enum RuidaJogAxis {
     U,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RuidaPositionMicrometres {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub u: i32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuidaManualMotionCommand {
     HomeXy,
@@ -116,6 +141,10 @@ pub enum RuidaManualMotionCommand {
         micrometres_per_second: u64,
     },
     MoveRelative {
+        axis: RuidaJogAxis,
+        micrometres: i32,
+    },
+    MoveAbsolute {
         axis: RuidaJogAxis,
         micrometres: i32,
     },
@@ -310,9 +339,12 @@ pub fn decode_u35(bytes: &[u8]) -> Result<u64, RuidaProtocolError> {
         | u64::from(bytes[4] & 0x7F))
 }
 
+pub fn encode_i32_as_u35(value: i32) -> u64 {
+    (i64::from(value) & U35_MAX as i64) as u64
+}
+
 pub fn encode_i32(value: i32) -> [u8; 5] {
-    let encoded = (i64::from(value) & U35_MAX as i64) as u64;
-    encode_u35(encoded).expect("masked signed coordinate always fits in 35 bits")
+    encode_u35(encode_i32_as_u35(value)).expect("masked signed coordinate always fits in 35 bits")
 }
 
 pub fn decode_i32(bytes: &[u8]) -> Result<i32, RuidaProtocolError> {
@@ -352,6 +384,38 @@ pub const fn memory_read_command(address: u16) -> [u8; 4] {
         (address >> 8) as u8,
         address as u8,
     ]
+}
+
+/// Encode a 14-byte Ruida EEPROM write command:
+/// `[0xDA, 0x01, addr_hi, addr_lo, val[0..5], val[0..5]]`.
+pub fn memory_write_command(address: u16, value: u64) -> Result<[u8; 14], RuidaProtocolError> {
+    let encoded = encode_u35(value)?;
+    Ok([
+        SET_SETTING[0],
+        SET_SETTING[1],
+        (address >> 8) as u8,
+        address as u8,
+        encoded[0],
+        encoded[1],
+        encoded[2],
+        encoded[3],
+        encoded[4],
+        encoded[0],
+        encoded[1],
+        encoded[2],
+        encoded[3],
+        encoded[4],
+    ])
+}
+
+pub fn parse_memory_write_command(bytes: &[u8]) -> Result<RuidaMemoryReply, RuidaProtocolError> {
+    if bytes.len() != 14 || bytes[..2] != SET_SETTING || bytes[4..9] != bytes[9..14] {
+        return Err(RuidaProtocolError::InvalidMemoryWriteCommand);
+    }
+    Ok(RuidaMemoryReply {
+        address: u16::from_be_bytes([bytes[2], bytes[3]]),
+        value: decode_u35(&bytes[4..9])?,
+    })
 }
 
 pub fn memory_reply(address: u16, value: u64) -> Result<[u8; 9], RuidaProtocolError> {
@@ -661,6 +725,38 @@ pub fn relative_jog_command(
     ])
 }
 
+pub fn absolute_move_command(
+    axis: RuidaJogAxis,
+    position_mm: f64,
+) -> Result<[u8; 8], RuidaProtocolError> {
+    let micrometres = position_mm * 1_000.0;
+    let rounded_micrometres = micrometres.round();
+    if !position_mm.is_finite()
+        || rounded_micrometres < f64::from(i32::MIN)
+        || rounded_micrometres > f64::from(i32::MAX)
+    {
+        return Err(RuidaProtocolError::InvalidNumericValue {
+            kind: "absolute move position",
+        });
+    }
+    let coordinate = encode_i32(rounded_micrometres as i32);
+    Ok([
+        RAPID_MOVE,
+        match axis {
+            RuidaJogAxis::X => 0x00,
+            RuidaJogAxis::Y => 0x01,
+            RuidaJogAxis::Z => 0x02,
+            RuidaJogAxis::U => 0x03,
+        },
+        RAPID_OPTION_NO_OUTPUT_ABSOLUTE,
+        coordinate[0],
+        coordinate[1],
+        coordinate[2],
+        coordinate[3],
+        coordinate[4],
+    ])
+}
+
 pub fn parse_manual_motion_command(
     bytes: &[u8],
 ) -> Result<RuidaManualMotionCommand, RuidaProtocolError> {
@@ -672,7 +768,13 @@ pub fn parse_manual_motion_command(
             micrometres_per_second: decode_u35(&bytes[2..])?,
         });
     }
-    if bytes.len() == 8 && bytes[0] == RAPID_MOVE && bytes[2] == RAPID_OPTION_NO_OUTPUT_RELATIVE {
+    if bytes.len() == 8
+        && bytes[0] == RAPID_MOVE
+        && matches!(
+            bytes[2],
+            RAPID_OPTION_NO_OUTPUT_RELATIVE | RAPID_OPTION_NO_OUTPUT_ABSOLUTE
+        )
+    {
         let axis = match bytes[1] {
             0x00 => RuidaJogAxis::X,
             0x01 => RuidaJogAxis::Y,
@@ -680,10 +782,12 @@ pub fn parse_manual_motion_command(
             0x03 => RuidaJogAxis::U,
             _ => return Err(RuidaProtocolError::InvalidManualMotionCommand),
         };
-        return Ok(RuidaManualMotionCommand::MoveRelative {
-            axis,
-            micrometres: decode_i32(&bytes[3..])?,
-        });
+        let micrometres = decode_i32(&bytes[3..])?;
+        return if bytes[2] == RAPID_OPTION_NO_OUTPUT_ABSOLUTE {
+            Ok(RuidaManualMotionCommand::MoveAbsolute { axis, micrometres })
+        } else {
+            Ok(RuidaManualMotionCommand::MoveRelative { axis, micrometres })
+        };
     }
     Err(RuidaProtocolError::InvalidManualMotionCommand)
 }

@@ -1883,6 +1883,21 @@ pub fn get_grbl_settings(
     }
 }
 
+#[tauri::command]
+pub fn read_ruida_settings(
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<beambench_service::ops::ruida_settings::RuidaSettingValue>, String> {
+    beambench_service::ops::ruida_settings::read_ruida_settings(&svc).map_err(Into::into)
+}
+
+#[tauri::command]
+pub fn write_ruida_settings(
+    svc: State<'_, Arc<ServiceContext>>,
+    writes: Vec<beambench_service::ops::ruida_settings::RuidaSettingWriteItem>,
+) -> Result<beambench_service::ops::ruida_settings::RuidaSettingsWriteResult, String> {
+    beambench_service::ops::ruida_settings::write_ruida_settings(&svc, writes).map_err(Into::into)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

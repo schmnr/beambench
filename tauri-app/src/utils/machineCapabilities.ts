@@ -48,6 +48,7 @@ export function machineCapabilities(
     ['grbl', 'fluid_nc', 'fluidnc', 'grbl_hal', 'grblhal', 'laser_pecker'].includes(driver));
   const acknowledgedGcode = !galvo && ['marlin', 'snapmaker', 'smoothieware'].includes(driver ?? '');
   const lihuiyu = !galvo && (driver === 'lihuiyu' || driver === 'lihuiyu_m2_nano' || firmware === 'lihuiyu');
+  const ruida = !galvo && (driver === 'ruida' || firmware === 'ruida');
   const rotaryAxisA = !galvo && [driver, firmware].some((value) =>
     ['grbl_hal', 'grblhal', 'fluid_nc', 'fluidnc', 'marlin', 'smoothieware'].includes(value ?? ''),
   );
@@ -69,7 +70,7 @@ export function machineCapabilities(
   );
   const genericGalvoZ = genericGalvoZProfile && !!profile?.galvo?.z_axis?.enabled && !profile?.rotary_enabled;
   return {
-    driver, galvo, bsl, jcz, xtoolV2, galvoRotary, grbl, lihuiyu, rotaryAxisA, source,
+    driver, galvo, bsl, jcz, xtoolV2, galvoRotary, grbl, lihuiyu, ruida, rotaryAxisA, source,
     genericGalvoZProfile,
     genericGalvoZ,
     hardwareSetPower: lihuiyu,

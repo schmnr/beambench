@@ -791,6 +791,8 @@ fn main() {
             commands::machine::laser_fire_stop,
             commands::machine::get_grbl_settings,
             commands::machine::set_grbl_setting,
+            commands::machine::read_ruida_settings,
+            commands::machine::write_ruida_settings,
             commands::machine::get_saved_positions,
             commands::machine::save_position,
             commands::machine::delete_saved_position,

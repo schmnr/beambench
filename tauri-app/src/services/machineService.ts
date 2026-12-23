@@ -36,6 +36,9 @@ import type {
   RuidaSendJobResult,
   RuidaDeleteFilesResult,
   RuidaUploadRdResult,
+  RuidaSettingValue,
+  RuidaSettingWriteItem,
+  RuidaSettingsWriteResult,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
 import type { ConsoleEntry } from '../types/console';
@@ -856,5 +859,13 @@ export const machineService = {
       name,
       overwrite,
     });
+  },
+
+  async readRuidaSettings(): Promise<RuidaSettingValue[]> {
+    return invoke<RuidaSettingValue[]>('read_ruida_settings');
+  },
+
+  async writeRuidaSettings(writes: RuidaSettingWriteItem[]): Promise<RuidaSettingsWriteResult> {
+    return invoke<RuidaSettingsWriteResult>('write_ruida_settings', { writes });
   },
 };

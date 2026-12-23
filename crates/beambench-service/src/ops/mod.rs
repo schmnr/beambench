@@ -30,6 +30,7 @@ pub mod project;
 pub mod protocol_capture;
 pub mod quality_test;
 pub mod ruida_files;
+pub mod ruida_settings;
 mod system_diagnostics;
 pub mod usb_access;
 mod usb_identity_diagnostics;

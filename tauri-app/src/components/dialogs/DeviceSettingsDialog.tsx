@@ -41,6 +41,7 @@ import { Tooltip } from '../shared/Tooltip';
 import { LaserOffsetFields } from '../machine/LaserOffsetFields';
 import { SerialAdvancedFields } from '../machine/SerialAdvancedFields';
 import { GrblMachineSettingsEditor } from './GrblMachineSettingsEditor';
+import { RuidaMachineSettingsEditor } from './RuidaMachineSettingsEditor';
 import { ZAxisFields } from '../machine/ZAxisFields';
 import { Select } from '../shared/Select';
 import { NumberStepper } from '../shared/NumberStepper';
@@ -131,7 +132,7 @@ interface DeviceSettingsDialogProps {
 }
 const START_END_GCODE_HELP_ID = 'device-settings-start-end-gcode-help';
 
-type TabId = 'connection' | 'machine' | 'grbl' | 'controller' | 'discovery' | 'profiles';
+type TabId = 'connection' | 'machine' | 'grbl' | 'ruida_settings' | 'controller' | 'discovery' | 'profiles';
 const ROTARY_TYPE_ROLLER = 'roller' as const;
 const ROTARY_TYPE_CHUCK = 'chuck' as const;
 const ROTARY_AXIS_X = 'x' as const;
@@ -181,6 +182,7 @@ export function DeviceSettingsDialog({
 }: DeviceSettingsDialogProps) {
   const { t } = useTranslation();
   const showGrbl = useMachineStore(s => activeCapabilities(s).grbl);
+  const showRuidaSettings = useMachineStore(s => activeCapabilities(s).ruida);
   const loadProfiles = useMachineStore((s) => s.loadProfiles);
   useEffect(() => {
     void loadProfiles();
@@ -197,7 +199,10 @@ export function DeviceSettingsDialog({
     setActiveTab(setupTab(target));
   };
   const openOnboarding = () => onboarding.open(connect);
-  const activeTab = !showGrbl && selectedTab === 'grbl' ? 'machine' : selectedTab;
+  const activeTab =
+    (!showGrbl && selectedTab === 'grbl') || (!showRuidaSettings && selectedTab === 'ruida_settings')
+      ? 'machine'
+      : selectedTab;
   const tabIdPrefix = `device-settings-${useId().replace(/:/g, '')}`;
   const [machineCloseGuard, setMachineCloseGuard] = useState<CloseGuard | null>(null);
   const [closePromptVisible, setClosePromptVisible] = useState(false);
@@ -246,6 +251,11 @@ export function DeviceSettingsDialog({
     {
       id: 'grbl',
       label: t('dialog.device_settings.tab_grbl'),
+      icon: <SlidersHorizontal size={14} />,
+    },
+    {
+      id: 'ruida_settings',
+      label: t('dialog.device_settings.tab_ruida_settings'),
       icon: <SlidersHorizontal size={14} />,
     },
     {
@@ -308,7 +318,9 @@ export function DeviceSettingsDialog({
           </div>
         )}
         <DialogTabs
-          tabs={tabs.filter(tab => showGrbl || tab.id !== 'grbl')}
+          tabs={tabs.filter(
+            tab => (showGrbl || tab.id !== 'grbl') && (showRuidaSettings || tab.id !== 'ruida_settings'),
+          )}
           activeTab={activeTab}
           onChange={setActiveTab}
           idPrefix={tabIdPrefix}
@@ -330,6 +342,7 @@ export function DeviceSettingsDialog({
                 onCloseGuardChange={setMachineCloseGuard}
               />
               {activeTab === 'grbl' && <GrblTab />}
+              {activeTab === 'ruida_settings' && <RuidaMachineSettingsEditor />}
               {activeTab === 'controller' && <ControllerTab />}
               {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onBslAdded={connect} onSetup={connect} />}
               {activeTab === 'profiles' && <ProfilesTab preset={setup.target?.kind === 'preset' ? setup.target : undefined} onConnect={connect} onOnboard={onboarding.open}

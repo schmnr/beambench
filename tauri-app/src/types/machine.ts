@@ -1286,3 +1286,35 @@ export interface DeviceFileImportReport {
   devices: ImportedDeviceReview[];
   warnings: string[];
 }
+
+export type RuidaSettingGroup = 'user' | 'vendor';
+export type RuidaSettingValueKind = 'number' | 'return_position' | 'axis_control_bitmask';
+export type RuidaCalibrationAxis = 'X' | 'Y';
+
+export interface RuidaSettingValue {
+  address: number;
+  id: string;
+  key: string;
+  group: RuidaSettingGroup;
+  value_kind: RuidaSettingValueKind;
+  raw_value: number;
+  display_value: number;
+  scale: number;
+  unit?: string | null;
+  min_display: number;
+  max_display: number;
+  raw_min: number;
+  raw_max: number;
+  calibratable_axis?: RuidaCalibrationAxis | null;
+  source: string;
+}
+
+export interface RuidaSettingWriteItem {
+  address: number;
+  raw_value: number;
+}
+
+export interface RuidaSettingsWriteResult {
+  written: RuidaSettingValue[];
+  total_written: number;
+}

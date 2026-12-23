@@ -5949,13 +5949,7 @@ pub fn home(ctx: &ServiceContext) -> ServiceResult<()> {
         }
         MachineSessionHandle::Ruida(session) => {
             session.home().map_err(ServiceError::machine)?;
-            // The Ruida status contract used by this adapter confirms that the
-            // controller returned to idle, but does not report an absolute XY
-            // position. Keep absolute machine coordinates invalid even after a
-            // successful home command rather than inventing a position that the
-            // controller has not reported.
-            ctx.machine_coordinates_valid
-                .store(false, Ordering::Release);
+            ctx.machine_coordinates_valid.store(true, Ordering::Release);
             true
         }
         MachineSessionHandle::Lihuiyu(session) => {
@@ -10564,10 +10558,29 @@ pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResu
         | MachineSessionHandle::AliencellWifi(_) => {
             return Err(invalid_capability("Go", ControllerFamily::Gcode));
         }
-        MachineSessionHandle::Ruida(_) => {
-            return Err(ServiceError::invalid_state(
-                "Absolute Go moves are not yet available for Ruida; use finite X/Y jog steps",
-            ));
+        MachineSessionHandle::Ruida(session) => {
+            let bounded_feed = input.feed_rate.min(profile.max_speed_mm_min.max(1.0));
+            let z_target = match input.z {
+                Some(z_mm) => {
+                    let axis = match profile.ruida_table_axis {
+                        RuidaTableAxis::Z => RuidaJogAxis::Z,
+                        RuidaTableAxis::U => RuidaJogAxis::U,
+                        RuidaTableAxis::Disabled => RuidaJogAxis::Z,
+                    };
+                    Some((axis, z_mm))
+                }
+                None => None,
+            };
+            session
+                .move_to(
+                    input.x,
+                    input.y,
+                    z_target,
+                    bounded_feed,
+                    profile.bed_width_mm,
+                    profile.bed_height_mm,
+                )
+                .map_err(ServiceError::machine)?;
         }
         MachineSessionHandle::Lihuiyu(_) => {
             return Err(ServiceError::invalid_state(
@@ -10682,6 +10695,29 @@ pub fn return_to_homed_xy(ctx: &ServiceContext, feed_rate: f64) -> ServiceResult
                 z: 0.0,
             }
         }
+        MachineSessionHandle::Ruida(ruida) => {
+            if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
+                return Err(ServiceError::invalid_state(
+                    "[machine_zero_requires_home] Home the machine again to establish a verified return position",
+                ));
+            }
+            ensure_no_emergency_stop_since(ctx, generation)?;
+            ruida
+                .move_to(
+                    0.0,
+                    0.0,
+                    None,
+                    feed_rate,
+                    profile.bed_width_mm,
+                    profile.bed_height_mm,
+                )
+                .map_err(ServiceError::machine)?;
+            beambench_common::machine::MachinePosition {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            }
+        }
         _ => {
             return Err(ServiceError::invalid_state(
                 "Return to homed XY is only supported on GCode controllers",
@@ -10733,19 +10769,47 @@ pub fn move_laser_to_machine(ctx: &ServiceContext, input: MoveLaserInput) -> Ser
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     require_idle_ready_for_motion(session, "Absolute machine move")?;
-    let MachineSessionHandle::Grbl(session) = session else {
-        return Err(ServiceError::invalid_state(
-            "Absolute machine-coordinate moves are only supported on GCode/GRBL controllers",
-        ));
-    };
-    session
-        .send_command(&grbl_commands::move_to_machine(
-            input.x,
-            input.y,
-            input.z,
-            input.feed_rate,
-        ))
-        .map_err(|e| ServiceError::machine(e.to_string()))?;
+    match session {
+        MachineSessionHandle::Grbl(session) => {
+            session
+                .send_command(&grbl_commands::move_to_machine(
+                    input.x,
+                    input.y,
+                    input.z,
+                    input.feed_rate,
+                ))
+                .map_err(|e| ServiceError::machine(e.to_string()))?;
+        }
+        MachineSessionHandle::Ruida(session) => {
+            let bounded_feed = input.feed_rate.min(profile.max_speed_mm_min.max(1.0));
+            let z_target = match input.z {
+                Some(z_mm) => {
+                    let axis = match profile.ruida_table_axis {
+                        RuidaTableAxis::Z => RuidaJogAxis::Z,
+                        RuidaTableAxis::U => RuidaJogAxis::U,
+                        RuidaTableAxis::Disabled => RuidaJogAxis::Z,
+                    };
+                    Some((axis, z_mm))
+                }
+                None => None,
+            };
+            session
+                .move_to(
+                    input.x,
+                    input.y,
+                    z_target,
+                    bounded_feed,
+                    profile.bed_width_mm,
+                    profile.bed_height_mm,
+                )
+                .map_err(ServiceError::machine)?;
+        }
+        _ => {
+            return Err(ServiceError::invalid_state(
+                "Absolute machine-coordinate moves are only supported on GCode/GRBL and Ruida controllers",
+            ));
+        }
+    }
     ctx.emit_event(
         "machine.move.started",
         json!({
@@ -15265,7 +15329,7 @@ pub(crate) mod tests {
         .unwrap();
 
         home(&ctx).unwrap();
-        assert!(!ctx.machine_coordinates_valid.load(Ordering::Acquire));
+        assert!(ctx.machine_coordinates_valid.load(Ordering::Acquire));
         assert!(fixture.controller.lock().unwrap().settle_manual_motion());
         assert_eq!(session_state(&ctx).unwrap(), SessionState::Ready);
         jog(
@@ -15285,6 +15349,45 @@ pub(crate) mod tests {
         );
         assert!(fixture.controller.lock().unwrap().settle_manual_motion());
         assert_eq!(session_state(&ctx).unwrap(), SessionState::Ready);
+        let status = machine_status(&ctx).unwrap();
+        assert!((status.machine_position.x - 2.5).abs() < 1e-6);
+        assert!((status.machine_position.y - (-1.25)).abs() < 1e-6);
+        assert!((status.work_position.x - 2.5).abs() < 1e-6);
+        assert!((status.work_position.y - (-1.25)).abs() < 1e-6);
+
+        // Absolute Go within bed dimensions moves controller and updates readback;
+        // out-of-bounds target fails closed.
+        assert!(
+            move_laser_to(
+                &ctx,
+                MoveLaserInput {
+                    x: 505.0,
+                    y: 20.0,
+                    z: None,
+                    feed_rate: 3_000.0,
+                }
+            )
+            .is_err()
+        );
+        move_laser_to(
+            &ctx,
+            MoveLaserInput {
+                x: 42.5,
+                y: 18.25,
+                z: None,
+                feed_rate: 3_000.0,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            fixture.controller.lock().unwrap().position_micrometres(),
+            (42_500, 18_250)
+        );
+        assert!(fixture.controller.lock().unwrap().settle_manual_motion());
+        assert_eq!(session_state(&ctx).unwrap(), SessionState::Ready);
+        let status_after_go = machine_status(&ctx).unwrap();
+        assert!((status_after_go.machine_position.x - 42.5).abs() < 1e-6);
+        assert!((status_after_go.machine_position.y - 18.25).abs() < 1e-6);
 
         let mut project = Project::new("Ruida zero-output frame");
         let layer_id = project.ensure_default_layer();

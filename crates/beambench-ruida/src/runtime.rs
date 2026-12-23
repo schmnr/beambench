@@ -11,9 +11,10 @@ use thiserror::Error;
 
 use crate::{
     MACHINE_STATUS_JOB_RUNNING, MACHINE_STATUS_MOVING, MACHINE_STATUS_PART_END,
-    RuidaCompatibilityTarget, RuidaCompiledJob, RuidaJogAxis, RuidaProcessAction,
-    RuidaStorageClient, RuidaStoredFile, RuidaTransferConfig, RuidaTransferError, RuidaTransport,
-    RuidaUploadProgress, RuidaUploadReceipt, home_xy_command, jog_speed_command,
+    RuidaCompatibilityTarget, RuidaCompiledJob, RuidaJogAxis, RuidaPositionMicrometres,
+    RuidaProcessAction, RuidaSettingValue, RuidaStorageClient, RuidaStoredFile,
+    RuidaTransferConfig, RuidaTransferError, RuidaTransport, RuidaUploadProgress,
+    RuidaUploadReceipt, absolute_move_command, home_xy_command, jog_speed_command,
     process_control_command, relative_jog_command, select_document_command,
     transport::{RuidaUploadCursor, RuidaUploadStep},
 };
@@ -85,6 +86,7 @@ pub struct RuidaRuntimeSnapshot {
     pub phase: RuidaRuntimePhase,
     pub controller_card_id: Option<u64>,
     pub raw_machine_status: Option<u64>,
+    pub position_micrometres: Option<RuidaPositionMicrometres>,
     pub file: Option<RuidaStoredFile>,
     /// True while controller-native state says an owned job may still emit.
     /// This deliberately does not claim the tube is firing at this instant and
@@ -120,6 +122,17 @@ pub enum RuidaRuntimeError {
     FileNotFound { index: u16 },
     #[error("Ruida jog requires a finite non-zero motion distance")]
     InvalidJogVector,
+    #[error("Ruida absolute move requires finite positive bed dimensions")]
+    InvalidBedDimensions,
+    #[error(
+        "Ruida absolute move target ({x_mm:.2} mm, {y_mm:.2} mm) is outside the bed bounds (0..={bed_width_mm:.2} mm, 0..={bed_height_mm:.2} mm)"
+    )]
+    PositionOutOfBounds {
+        x_mm: f64,
+        y_mm: f64,
+        bed_width_mm: f64,
+        bed_height_mm: f64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,6 +150,7 @@ pub struct RuidaRuntime<I> {
     config: RuidaRuntimeConfig,
     phase: RuidaRuntimePhase,
     raw_machine_status: Option<u64>,
+    position_micrometres: Option<RuidaPositionMicrometres>,
     ownership: Option<RuidaJobOwnership>,
     observed_active: bool,
     observed_part_end: bool,
@@ -170,6 +184,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             config: runtime_config,
             phase: RuidaRuntimePhase::Disconnected,
             raw_machine_status: None,
+            position_micrometres: None,
             ownership: None,
             observed_active: false,
             observed_part_end: false,
@@ -243,6 +258,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             phase: self.phase,
             controller_card_id: self.storage.verified_card_id(),
             raw_machine_status: self.raw_machine_status,
+            position_micrometres: self.position_micrometres,
             file,
             output_may_be_active,
             completion_confirmed: self.phase == RuidaRuntimePhase::Completed,
@@ -261,6 +277,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         } else {
             RuidaRuntimePhase::Ready
         };
+        self.refresh_position_nonfatal()?;
         Ok(self.snapshot())
     }
 
@@ -676,9 +693,123 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         Ok(self.snapshot())
     }
 
+    /// Perform a fail-closed, laser-off absolute rapid move (`0xD9 <axis> 0x00`)
+    /// bounded strictly within `[0, bed_width_mm] x [0, bed_height_mm]`.
+    pub fn move_to(
+        &mut self,
+        x_mm: f64,
+        y_mm: f64,
+        z_axis: Option<(RuidaJogAxis, f64)>,
+        speed_mm_min: f64,
+        bed_width_mm: f64,
+        bed_height_mm: f64,
+    ) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
+        self.require_phase("move", &[RuidaRuntimePhase::Ready])?;
+        if !bed_width_mm.is_finite()
+            || !bed_height_mm.is_finite()
+            || bed_width_mm <= 0.0
+            || bed_height_mm <= 0.0
+        {
+            return Err(RuidaRuntimeError::InvalidBedDimensions);
+        }
+        if !x_mm.is_finite()
+            || !y_mm.is_finite()
+            || x_mm < 0.0
+            || y_mm < 0.0
+            || x_mm > bed_width_mm
+            || y_mm > bed_height_mm
+        {
+            return Err(RuidaRuntimeError::PositionOutOfBounds {
+                x_mm,
+                y_mm,
+                bed_width_mm,
+                bed_height_mm,
+            });
+        }
+        let speed = jog_speed_command(speed_mm_min).map_err(RuidaTransferError::from)?;
+        let x_cmd =
+            absolute_move_command(RuidaJogAxis::X, x_mm).map_err(RuidaTransferError::from)?;
+        let y_cmd =
+            absolute_move_command(RuidaJogAxis::Y, y_mm).map_err(RuidaTransferError::from)?;
+        let z_cmd = match z_axis {
+            Some((axis, pos_mm)) => {
+                let cmd = absolute_move_command(axis, pos_mm).map_err(RuidaTransferError::from)?;
+                Some((axis, cmd))
+            }
+            None => None,
+        };
+
+        self.send_manual_command(&speed, "set move speed")?;
+        self.phase = RuidaRuntimePhase::ManualMotion;
+        self.send_manual_command(&x_cmd, "move X")?;
+        self.send_manual_command(&y_cmd, "move Y")?;
+        if let Some((axis, cmd)) = z_cmd {
+            let label = match axis {
+                RuidaJogAxis::X => "move X",
+                RuidaJogAxis::Y => "move Y",
+                RuidaJogAxis::Z => "move Z",
+                RuidaJogAxis::U => "move U",
+            };
+            self.send_manual_command(&cmd, label)?;
+        }
+        Ok(self.snapshot())
+    }
+
+    pub fn read_position(&mut self) -> Result<RuidaPositionMicrometres, RuidaRuntimeError> {
+        self.require_phase(
+            "read position",
+            &[
+                RuidaRuntimePhase::Ready,
+                RuidaRuntimePhase::BusyUnowned,
+                RuidaRuntimePhase::Uploaded,
+                RuidaRuntimePhase::Queued,
+                RuidaRuntimePhase::Starting,
+                RuidaRuntimePhase::Running,
+                RuidaRuntimePhase::Pausing,
+                RuidaRuntimePhase::Paused,
+                RuidaRuntimePhase::Resuming,
+                RuidaRuntimePhase::CompletionVerifying,
+                RuidaRuntimePhase::Completed,
+                RuidaRuntimePhase::ManualMotion,
+                RuidaRuntimePhase::Stopping,
+                RuidaRuntimePhase::Stopped,
+            ],
+        )?;
+        let position = self.storage.read_position_micrometres()?;
+        self.position_micrometres = Some(position);
+        Ok(position)
+    }
+
+    pub fn read_settings(&mut self) -> Result<Vec<RuidaSettingValue>, RuidaRuntimeError> {
+        self.require_phase(
+            "read settings",
+            &[
+                RuidaRuntimePhase::Ready,
+                RuidaRuntimePhase::Uploaded,
+                RuidaRuntimePhase::Queued,
+                RuidaRuntimePhase::Completed,
+                RuidaRuntimePhase::Stopped,
+            ],
+        )?;
+        Ok(self.storage.read_settings()?)
+    }
+
+    pub fn write_setting(&mut self, address: u16, raw: u64) -> Result<u64, RuidaRuntimeError> {
+        self.require_phase("write setting", &[RuidaRuntimePhase::Ready])?;
+        Ok(self.storage.write_setting(address, raw)?)
+    }
+
     pub fn poll(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         let raw = self.read_status()?;
         self.apply_status(raw)?;
+        if !matches!(
+            self.phase,
+            RuidaRuntimePhase::Disconnected
+                | RuidaRuntimePhase::Uploading
+                | RuidaRuntimePhase::RecoveryRequired
+        ) {
+            self.refresh_position_nonfatal()?;
+        }
         Ok(self.snapshot())
     }
 
@@ -708,6 +839,26 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         self.owned_output_unresolved = false;
         self.phase = RuidaRuntimePhase::Ready;
         Ok(self.snapshot())
+    }
+
+    fn refresh_position_nonfatal(&mut self) -> Result<(), RuidaRuntimeError> {
+        match self.storage.read_position_micrometres() {
+            Ok(position) => {
+                self.position_micrometres = Some(position);
+                Ok(())
+            }
+            Err(RuidaTransferError::Io(io_err))
+                if io_err.kind() == io::ErrorKind::Interrupted
+                    && self
+                        .storage
+                        .io()
+                        .stop_flag()
+                        .is_some_and(|flag| flag.load(Ordering::Acquire)) =>
+            {
+                Err(RuidaTransferError::Io(io_err).into())
+            }
+            Err(_) => Ok(()),
+        }
     }
 
     fn read_status(&mut self) -> Result<u64, RuidaRuntimeError> {
@@ -1584,6 +1735,190 @@ mod tests {
             Err(RuidaRuntimeError::Transfer(
                 RuidaTransferError::InvalidRdFile { .. }
             ))
+        ));
+    }
+
+    #[test]
+    fn live_position_readback_and_bounded_absolute_move_work_over_udp_and_usb() {
+        let mut rt = runtime();
+        rt.io_mut()
+            .controller_mut()
+            .set_position_micrometres(12_500, -4_250);
+        rt.io_mut()
+            .controller_mut()
+            .set_table_position_micrometres(3_000, -1_500);
+
+        let connected = rt.connect().unwrap();
+        assert_eq!(
+            connected.position_micrometres,
+            Some(RuidaPositionMicrometres {
+                x: 12_500,
+                y: -4_250,
+                z: 3_000,
+                u: -1_500,
+            })
+        );
+
+        // Out-of-bounds absolute moves must fail closed before sending anything.
+        assert!(matches!(
+            rt.move_to(-0.1, 10.0, None, 6_000.0, 500.0, 300.0),
+            Err(RuidaRuntimeError::PositionOutOfBounds { .. })
+        ));
+        assert!(matches!(
+            rt.move_to(500.1, 10.0, None, 6_000.0, 500.0, 300.0),
+            Err(RuidaRuntimeError::PositionOutOfBounds { .. })
+        ));
+        assert!(matches!(
+            rt.move_to(10.0, 300.1, None, 6_000.0, 500.0, 300.0),
+            Err(RuidaRuntimeError::PositionOutOfBounds { .. })
+        ));
+        assert!(matches!(
+            rt.move_to(10.0, 10.0, None, 6_000.0, 0.0, 300.0),
+            Err(RuidaRuntimeError::InvalidBedDimensions)
+        ));
+        assert_eq!(rt.phase(), RuidaRuntimePhase::Ready);
+        assert_eq!(
+            rt.io().controller().position_micrometres(),
+            (12_500, -4_250)
+        );
+
+        // Valid bounded absolute move updates controller coordinates with laser off.
+        let moved = rt
+            .move_to(
+                125.5,
+                80.25,
+                Some((RuidaJogAxis::Z, 5.0)),
+                6_000.0,
+                500.0,
+                300.0,
+            )
+            .unwrap();
+        assert_eq!(moved.phase, RuidaRuntimePhase::ManualMotion);
+        assert!(!moved.output_may_be_active);
+        assert!(!rt.io().controller().output_active());
+        assert_eq!(
+            rt.io().controller().position_micrometres(),
+            (125_500, 80_250)
+        );
+        assert_eq!(
+            rt.io().controller().table_position_micrometres(),
+            (5_000, -1_500)
+        );
+        assert!(rt.io_mut().controller_mut().settle_manual_motion());
+        let polled = rt.poll().unwrap();
+        assert_eq!(polled.phase, RuidaRuntimePhase::Ready);
+        assert_eq!(
+            polled.position_micrometres,
+            Some(RuidaPositionMicrometres {
+                x: 125_500,
+                y: 80_250,
+                z: 5_000,
+                u: -1_500,
+            })
+        );
+
+        // Verify the same live position & absolute Go path over USB VCP.
+        let mut port = crate::RuidaVirtualUsbPort::rdc6442s();
+        port.set_max_read_chunk(1);
+        let mut usb_rt = RuidaRuntime::new(
+            crate::RuidaUsbTransport::new(port),
+            RuidaTransferConfig {
+                acknowledgement_timeout: Duration::from_millis(20),
+                reply_timeout: Duration::from_millis(20),
+                max_attempts: 2,
+                storage_verification_attempts: 2,
+                storage_verification_delay: Duration::ZERO,
+            },
+            RuidaRuntimeConfig {
+                status_confirmation_attempts: 2,
+                status_confirmation_delay: Duration::ZERO,
+            },
+        )
+        .unwrap();
+        usb_rt.connect().unwrap();
+        usb_rt
+            .move_to(40.0, 22.5, None, 3_000.0, 500.0, 300.0)
+            .unwrap();
+        assert!(
+            usb_rt
+                .io_mut()
+                .port_mut()
+                .controller_mut()
+                .settle_manual_motion()
+        );
+        let usb_polled = usb_rt.poll().unwrap();
+        assert_eq!(
+            usb_polled.position_micrometres,
+            Some(RuidaPositionMicrometres {
+                x: 40_000,
+                y: 22_500,
+                z: 0,
+                u: 0,
+            })
+        );
+    }
+
+    #[test]
+    fn settings_read_and_allowlisted_write_enforce_bounds_and_idle_phase() {
+        use crate::{
+            MEMORY_IDLE_SPEED, MEMORY_X_STEP_LENGTH, RUIDA_SETTING_ALLOWLIST, RuidaSettingsError,
+            memory_write_command, parse_memory_write_command,
+        };
+
+        // Wire codec verifies duplicate-copy integrity on 0xDA 0x01 writes.
+        let mut cmd = memory_write_command(MEMORY_IDLE_SPEED, 250_000).unwrap();
+        assert_eq!(cmd.len(), 14);
+        assert_eq!(&cmd[..2], &[0xDA, 0x01]);
+        assert_eq!(parse_memory_write_command(&cmd).unwrap().value, 250_000);
+        cmd[13] ^= 0x01;
+        assert!(parse_memory_write_command(&cmd).is_err());
+
+        let mut rt = runtime();
+        rt.connect().unwrap();
+
+        let initial = rt.read_settings().unwrap();
+        assert_eq!(initial.len(), RUIDA_SETTING_ALLOWLIST.len());
+        let idle = initial
+            .iter()
+            .find(|s| s.address == MEMORY_IDLE_SPEED)
+            .unwrap();
+        assert_eq!(idle.raw_value, 200_000);
+
+        // Allowlisted write persists and passes readback verification.
+        let confirmed = rt.write_setting(MEMORY_IDLE_SPEED, 320_000).unwrap();
+        assert_eq!(confirmed, 320_000);
+        assert_eq!(
+            rt.io().controller().setting_raw(MEMORY_IDLE_SPEED),
+            Some(320_000)
+        );
+        let confirmed_step = rt.write_setting(MEMORY_X_STEP_LENGTH, 6_250).unwrap();
+        assert_eq!(confirmed_step, 6_250);
+
+        // Unallowlisted or out-of-bounds writes fail closed before transmission.
+        assert!(matches!(
+            rt.write_setting(0x057E, 0x1234),
+            Err(RuidaRuntimeError::Transfer(RuidaTransferError::Settings(
+                RuidaSettingsError::AddressNotAllowlisted { address: 0x057E }
+            )))
+        ));
+        assert!(matches!(
+            rt.write_setting(MEMORY_X_STEP_LENGTH, 10),
+            Err(RuidaRuntimeError::Transfer(RuidaTransferError::Settings(
+                RuidaSettingsError::ValueOutOfBounds { .. }
+            )))
+        ));
+
+        // Writes are refused while a job is running.
+        let sentinel = compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+        rt.upload_job(&sentinel).unwrap();
+        rt.queue_uploaded().unwrap();
+        rt.start().unwrap();
+        assert!(matches!(
+            rt.write_setting(MEMORY_IDLE_SPEED, 200_000),
+            Err(RuidaRuntimeError::InvalidPhase {
+                action: "write setting",
+                phase: RuidaRuntimePhase::Running,
+            })
         ));
     }
 }

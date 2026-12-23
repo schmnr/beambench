@@ -13,8 +13,8 @@ use beambench_common::{
 use beambench_ruida::{
     RuidaCompatibilityTarget, RuidaCompiledJob, RuidaEthernetAdapter, RuidaJogAxis, RuidaRuntime,
     RuidaRuntimeConfig, RuidaRuntimeError, RuidaRuntimePhase, RuidaRuntimeSnapshot,
-    RuidaStoredFile, RuidaTransferConfig, RuidaTransport, RuidaUdpIo, RuidaUploadReceipt,
-    RuidaUsbAdapter, RuidaUsbPort, RuidaUsbTransport,
+    RuidaSettingValue, RuidaStoredFile, RuidaTransferConfig, RuidaTransport, RuidaUdpIo,
+    RuidaUploadReceipt, RuidaUsbAdapter, RuidaUsbPort, RuidaUsbTransport,
 };
 
 pub struct RuidaRuntimeSession {
@@ -232,6 +232,42 @@ impl RuidaRuntimeSession {
             .map_err(|error| error.to_string())?;
         self.machine_status = machine_status_from_snapshot(&snapshot);
         Ok(())
+    }
+
+    pub fn move_to(
+        &mut self,
+        x_mm: f64,
+        y_mm: f64,
+        z_axis: Option<(RuidaJogAxis, f64)>,
+        speed_mm_min: f64,
+        bed_width_mm: f64,
+        bed_height_mm: f64,
+    ) -> Result<(), String> {
+        let snapshot = self
+            .runtime
+            .move_to(
+                x_mm,
+                y_mm,
+                z_axis,
+                speed_mm_min,
+                bed_width_mm,
+                bed_height_mm,
+            )
+            .map_err(|error| error.to_string())?;
+        self.machine_status = machine_status_from_snapshot(&snapshot);
+        Ok(())
+    }
+
+    pub fn read_settings(&mut self) -> Result<Vec<RuidaSettingValue>, String> {
+        self.runtime
+            .read_settings()
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn write_setting(&mut self, address: u16, raw: u64) -> Result<u64, String> {
+        self.runtime
+            .write_setting(address, raw)
+            .map_err(|error| error.to_string())
     }
 
     /// Stage the job for a tick-driven upload. Nothing is transferred here:
@@ -662,10 +698,18 @@ fn machine_status_from_snapshot(snapshot: &RuidaRuntimeSnapshot) -> MachineStatu
         | RuidaRuntimePhase::CompletionVerifying
         | RuidaRuntimePhase::Stopping => MachineRunState::Run,
     };
+    let position = snapshot
+        .position_micrometres
+        .map(|pos| MachinePosition {
+            x: f64::from(pos.x) / 1_000.0,
+            y: f64::from(pos.y) / 1_000.0,
+            z: f64::from(pos.z) / 1_000.0,
+        })
+        .unwrap_or_default();
     MachineStatus {
         run_state,
-        machine_position: MachinePosition::default(),
-        work_position: MachinePosition::default(),
+        machine_position: position,
+        work_position: position,
         feed_rate: 0.0,
         spindle_speed: if snapshot.output_may_be_active {
             1.0

@@ -27,7 +27,7 @@ fn ruida_capabilities() -> DeviceCapabilities {
         can_set_origin: false,
         can_frame: true,
         can_run_job: true,
-        reports_absolute_position: false,
+        reports_absolute_position: true,
         can_manual_fire: false,
         can_adjust_overrides: false,
         can_send_to_controller: true,
@@ -122,6 +122,7 @@ mod tests {
         assert!(descriptor.capabilities.can_jog);
         assert!(descriptor.capabilities.can_send_to_controller);
         assert!(descriptor.capabilities.has_controller_storage);
+        assert!(descriptor.capabilities.reports_absolute_position);
         assert!(!descriptor.capabilities.can_set_origin);
         assert!(!descriptor.capabilities.can_unlock);
     }

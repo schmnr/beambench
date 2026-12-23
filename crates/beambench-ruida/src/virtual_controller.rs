@@ -1,11 +1,15 @@
+use std::collections::BTreeMap;
+
 use crate::protocol::{
     ACK, ENQ, ERR, MACHINE_STATUS_JOB_RUNNING, MACHINE_STATUS_MOVING, MACHINE_STATUS_PART_END,
     MAX_CONTROLLER_FILES, MEMORY_CARD_ID, MEMORY_FILE_COUNT, MEMORY_MACHINE_STATUS,
-    MEMORY_MAINBOARD_VERSION, NAK, RuidaCodec, RuidaJogAxis, RuidaManualMotionCommand,
-    RuidaProcessAction, RuidaProtocolError, document_name_reply, memory_reply, memory_text_reply,
+    MEMORY_MAINBOARD_VERSION, MEMORY_POSITION_U, MEMORY_POSITION_X, MEMORY_POSITION_Y,
+    MEMORY_POSITION_Z, NAK, RuidaCodec, RuidaJogAxis, RuidaManualMotionCommand, RuidaProcessAction,
+    RuidaProtocolError, document_name_reply, encode_i32_as_u35, memory_reply, memory_text_reply,
     parse_delete_document_command, parse_file_transfer_command, parse_manual_motion_command,
-    parse_process_control_command, parse_select_document_command,
+    parse_memory_write_command, parse_process_control_command, parse_select_document_command,
 };
+use crate::settings::{default_virtual_settings, validate_ruida_setting_write};
 use crate::target::{RDC6442S_ETHERNET_TARGET, RuidaCompatibilityTarget};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +56,7 @@ pub struct RuidaVirtualController {
     position_micrometres: (i32, i32),
     table_position_micrometres: (i32, i32),
     jog_speed_micrometres_per_second: Option<u64>,
+    settings: BTreeMap<u16, u64>,
 }
 
 impl Default for RuidaVirtualController {
@@ -81,6 +86,7 @@ impl RuidaVirtualController {
             position_micrometres: (0, 0),
             table_position_micrometres: (0, 0),
             jog_speed_micrometres_per_second: None,
+            settings: default_virtual_settings(),
         }
     }
 
@@ -138,9 +144,25 @@ impl RuidaVirtualController {
         self.position_micrometres
     }
 
+    pub fn set_position_micrometres(&mut self, x: i32, y: i32) {
+        self.position_micrometres = (x, y);
+    }
+
     /// Simulated (Z, U) positions used to verify lift-table commands.
     pub const fn table_position_micrometres(&self) -> (i32, i32) {
         self.table_position_micrometres
+    }
+
+    pub fn set_table_position_micrometres(&mut self, z: i32, u: i32) {
+        self.table_position_micrometres = (z, u);
+    }
+
+    pub fn setting_raw(&self, address: u16) -> Option<u64> {
+        self.settings.get(&address).copied()
+    }
+
+    pub fn set_setting_raw(&mut self, address: u16, value: u64) {
+        self.settings.insert(address, value);
     }
 
     pub const fn jog_speed_micrometres_per_second(&self) -> Option<u64> {
@@ -258,6 +280,40 @@ impl RuidaVirtualController {
             }
             [0xDA, 0x00, 0x04, 0x05] => {
                 replies.push(self.reply_memory(MEMORY_FILE_COUNT, self.files.len() as u64))
+            }
+            [0xDA, 0x00, 0x04, 0x21] => replies.push(self.reply_memory(
+                MEMORY_POSITION_X,
+                encode_i32_as_u35(self.position_micrometres.0),
+            )),
+            [0xDA, 0x00, 0x04, 0x31] => replies.push(self.reply_memory(
+                MEMORY_POSITION_Y,
+                encode_i32_as_u35(self.position_micrometres.1),
+            )),
+            [0xDA, 0x00, 0x04, 0x41] => replies.push(self.reply_memory(
+                MEMORY_POSITION_Z,
+                encode_i32_as_u35(self.table_position_micrometres.0),
+            )),
+            [0xDA, 0x00, 0x04, 0x51] => replies.push(self.reply_memory(
+                MEMORY_POSITION_U,
+                encode_i32_as_u35(self.table_position_micrometres.1),
+            )),
+            [0xDA, 0x00, hi, lo] => {
+                let address = u16::from_be_bytes([*hi, *lo]);
+                let Some(&value) = self.settings.get(&address) else {
+                    return self.error_response();
+                };
+                replies.push(self.reply_memory(address, value));
+            }
+            _ if clear.starts_with(&[0xDA, 0x01]) => {
+                let Ok(write) = parse_memory_write_command(&clear) else {
+                    return self.error_response();
+                };
+                if self.execution_state != RuidaVirtualExecutionState::Idle
+                    || validate_ruida_setting_write(write.address, write.value).is_err()
+                {
+                    return self.error_response();
+                }
+                self.settings.insert(write.address, write.value);
             }
             _ => {
                 if let Ok(filename) = parse_file_transfer_command(&clear) {
@@ -417,6 +473,22 @@ impl RuidaVirtualController {
                 self.machine_status = MACHINE_STATUS_MOVING;
                 true
             }
+            RuidaManualMotionCommand::MoveAbsolute { axis, micrometres }
+                if matches!(
+                    self.execution_state,
+                    RuidaVirtualExecutionState::Idle | RuidaVirtualExecutionState::ManualMotion
+                ) && self.jog_speed_micrometres_per_second.is_some() =>
+            {
+                match axis {
+                    RuidaJogAxis::X => self.position_micrometres.0 = micrometres,
+                    RuidaJogAxis::Y => self.position_micrometres.1 = micrometres,
+                    RuidaJogAxis::Z => self.table_position_micrometres.0 = micrometres,
+                    RuidaJogAxis::U => self.table_position_micrometres.1 = micrometres,
+                }
+                self.execution_state = RuidaVirtualExecutionState::ManualMotion;
+                self.machine_status = MACHINE_STATUS_MOVING;
+                true
+            }
             RuidaManualMotionCommand::MoveRelative { axis, micrometres }
                 if matches!(
                     self.execution_state,
@@ -437,6 +509,22 @@ impl RuidaVirtualController {
                     RuidaJogAxis::Y => self.position_micrometres.1 = coordinate,
                     RuidaJogAxis::Z => self.table_position_micrometres.0 = coordinate,
                     RuidaJogAxis::U => self.table_position_micrometres.1 = coordinate,
+                }
+                self.execution_state = RuidaVirtualExecutionState::ManualMotion;
+                self.machine_status = MACHINE_STATUS_MOVING;
+                true
+            }
+            RuidaManualMotionCommand::MoveAbsolute { axis, micrometres }
+                if matches!(
+                    self.execution_state,
+                    RuidaVirtualExecutionState::Idle | RuidaVirtualExecutionState::ManualMotion
+                ) && self.jog_speed_micrometres_per_second.is_some() =>
+            {
+                match axis {
+                    RuidaJogAxis::X => self.position_micrometres.0 = micrometres,
+                    RuidaJogAxis::Y => self.position_micrometres.1 = micrometres,
+                    RuidaJogAxis::Z => self.table_position_micrometres.0 = micrometres,
+                    RuidaJogAxis::U => self.table_position_micrometres.1 = micrometres,
                 }
                 self.execution_state = RuidaVirtualExecutionState::ManualMotion;
                 self.machine_status = MACHINE_STATUS_MOVING;

@@ -10,6 +10,16 @@
   or all files bottom-up to avoid directory index shifting, and upload
   validated `.rd` files from disk, all strictly isolated from ephemeral `BB*`
   run/frame slots and gated by controller capabilities.
+- Added Ruida live axis position readback (`0x0421` X, `0x0431` Y, `0x0441` Z,
+  `0x0451` U) and fail-closed bed-bounded absolute rapid moves (`0xD9 <axis>
+  0x00`), enabling `reports_absolute_position` on Ruida adapters to unlock Get
+  Position, Go, Saved Positions, and Move to Selection in the Move panel.
+- Added a curated, allowlisted Ruida Machine Settings (`0xDA 0x00` read /
+  `0xDA 0x01` confirmed write) editor in Device Settings for Ruida profiles,
+  featuring User Settings and collapsed Vendor Settings behind a caution banner,
+  staged diff review with explicit Write/Revert, automatic rolling pre-write
+  JSON backups, JSON/`.lbset` import and JSON export, and an inline Calibrate
+  Axis helper for X/Y step length (µm).
 
 - Rotary: artwork that wraps exactly once around the object is no longer refused
   as too large when you Frame or Start.
