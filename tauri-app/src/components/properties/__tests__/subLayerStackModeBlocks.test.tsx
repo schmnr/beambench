@@ -266,10 +266,19 @@ describe('Raster Mode on an image layer', () => {
     expect(update).toHaveBeenCalledWith(layer().id, ENTRY, { raster_settings: { ...makeRasterSettings(), mode: 'depth_map' } });
   });
 
-  it('a JCZ galvo shows a saved Grayscale disabled with the unsupported suffix; it stays the shown value', async () => {
-    const update = await show(withEntry(imageLayer, (e) => {
+  it('a JCZ galvo enables Grayscale mode', async () => {
+    await show(withEntry(imageLayer, (e) => {
       e.raster_settings = makeRasterSettings({ mode: 'grayscale' });
       useMachineStore.setState({ profiles: [makeMachineProfile({ id: 'jcz', firmware_type: 'jcz', galvo: { field_width_mm: 110, field_height_mm: 110, swap_xy: false, flip_x: false, flip_y: false, sources: [] } } as Partial<MachineProfile>)], activeProfileId: 'jcz' });
+    }));
+    const found = options(raster(), 'Mode');
+    expect(found[0]).toEqual({ value: 'grayscale', text: 'Grayscale', disabled: false });
+  });
+
+  it('a galvo without grayscale support shows a saved Grayscale disabled with the unsupported suffix; it stays the shown value', async () => {
+    const update = await show(withEntry(imageLayer, (e) => {
+      e.raster_settings = makeRasterSettings({ mode: 'grayscale' });
+      useMachineStore.setState({ profiles: [makeMachineProfile({ id: 'xtool-galvo', firmware_type: 'xtool_v2', galvo: { field_width_mm: 115, field_height_mm: 115, swap_xy: false, flip_x: false, flip_y: false, sources: [] } } as Partial<MachineProfile>)], activeProfileId: 'xtool-galvo' });
     }));
     const found = options(raster(), 'Mode');
     expect(found[0]).toEqual({ value: 'grayscale', text: 'Grayscale · Unsupported on this machine', disabled: true });

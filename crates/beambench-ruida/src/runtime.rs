@@ -1743,8 +1743,8 @@ mod tests {
 
         // 2. Send persistent files without starting them.
         let r1 = runtime.send_job(&sentinel, "sign1", false).unwrap();
-        let r2 = runtime.send_job(&sentinel, "sign2", false).unwrap();
-        let r3 = runtime.send_job(&sentinel, "sign3", false).unwrap();
+        let _r2 = runtime.send_job(&sentinel, "sign2", false).unwrap();
+        let _r3 = runtime.send_job(&sentinel, "sign3", false).unwrap();
         let r4 = runtime.send_job(&sentinel, "sign4", false).unwrap();
         assert_eq!(r1.file().name, "SIGN1");
         assert_eq!(r4.file().index, 4);
