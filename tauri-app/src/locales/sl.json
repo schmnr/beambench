@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Frekvenca pripravljenosti (kHz)",
       "jcz_standby_pulse_width": "Širina impulza pripravljenosti (µs)",
       "jcz_first_pulse_killer": "Dušenje prvega impulza (µs)",
-      "jcz_hardware_save": "Shrani parametre JCZ"
+      "jcz_hardware_save": "Shrani parametre JCZ",
+      "galvo_io_title": "Zunanji V/I in nožni pedal",
+      "galvo_io_hint": "Dodelite digitalne pine za nožni pedal, strojno zaustavitev, zaporo vrat in izhod ob koncu dela.",
+      "galvo_io_pin_none": "Brez",
+      "galvo_io_input_pin": "Vhod {n} (bit {bit})",
+      "galvo_io_output_pin": "Izhod {n} (bit {bit})",
+      "galvo_io_active_low": "Aktivno nizko",
+      "galvo_io_active_high": "Aktivno visoko",
+      "galvo_io_start_pin": "Nožni pedal / Vhod za zagon",
+      "galvo_io_start_polarity": "Polarnost vhoda za zagon",
+      "galvo_io_require_full_pulse": "Zahtevaj celoten impulz (pritisk in spust)",
+      "galvo_io_stop_pin": "Vhod za strojno zaustavitev",
+      "galvo_io_stop_polarity": "Polarnost vhoda za zaustavitev",
+      "galvo_io_door_pin": "Vhod zapore vrat",
+      "galvo_io_door_polarity": "Polarnost alarma vrat",
+      "galvo_io_bsl_cover_managed": "Zapora vrat je že nastavljena na vhodu {n} v nastavitvah tega stroja.",
+      "galvo_io_done_pin": "Izhod ob koncu dela",
+      "galvo_io_done_polarity": "Polarnost izhoda ob koncu",
+      "galvo_io_done_pulse_ms": "Trajanje impulza ob koncu (ms)",
+      "galvo_io_detect_pin": "Zaznaj pin",
+      "galvo_io_detecting": "Poslušanje…",
+      "galvo_io_detect_listening": "Čakanje na spremembo pina — zdaj pritisnite pedal ali stikalo.",
+      "galvo_io_detected": "Zaznan vhod {n} ({polarity}). Shranite za uveljavitev.",
+      "galvo_io_connect_to_detect": "Povežite se z galvo laserjem v mirovanju za zaznavanje pinov v živo.",
+      "galvo_io_save": "Shrani nastavitve V/I",
+      "galvo_io_saved": "Nastavitve V/I so shranjene."
     },
     "machine_profile": {
       "title": "Strojni profili",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Za uporabo nastavite »{field}«.",
         "auto_start_warning": "Laser se sproži brez pritiska na gumb. Med odštevanjem se ne zadržujte v delovnem območju.",
         "auto_start_countdown": "Kos {number} od {wanted} se začne čez {seconds} s",
-        "auto_start_cancel": "Prekliči samodejni zagon"
+        "auto_start_cancel": "Prekliči samodejni zagon",
+        "arm_foot_pedal": "Omogoči nožni pedal",
+        "foot_pedal_armed_edge": "Nožni pedal je pripravljen na vhodu {n}. Pritisnite pedal za zagon naslednjega kosa.",
+        "foot_pedal_armed_full_pulse": "Nožni pedal je pripravljen na vhodu {n}. Pritisnite in spustite pedal za zagon naslednjega kosa."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Kos {number} je končan",
     "part_done_of": "Kos {number} od {wanted} je končan",
     "all_parts_done": "Vsi kosi so končani: {wanted}",
-    "auto_start_stopped": "Samodejni zagon je izklopljen. Za naslednji kos pritisnite »{start}«."
+    "auto_start_stopped": "Samodejni zagon je izklopljen. Za naslednji kos pritisnite »{start}«.",
+    "galvo_foot_pedal_disarmed": "Nožni pedal je bil onemogočen. Ponovno ga omogočite pred naslednjim pritiskom.",
+    "galvo_foot_pedal_target_reached": "Vsi zahtevani kosi so končani. Nožni pedal je bil onemogočen.",
+    "galvo_io_stop_triggered": "Sprožen je bil vhod za strojno zaustavitev. Poslana je bila zaustavitev v sili in nožni pedal je bil onemogočen."
   },
   "status": {
     "busy_opening": "Odpiranje datoteke {name}…",

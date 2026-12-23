@@ -806,7 +806,7 @@ fn run_lihuiyu_preflight(
 }
 
 fn run_jcz_preflight(
-    session: &JczRuntimeSession,
+    session: &mut JczRuntimeSession,
     plan: &ExecutionPlan,
     project: &Project,
     profile: &MachineProfile,
@@ -820,6 +820,15 @@ fn run_jcz_preflight(
     // Mirrors have no run-up, so overscan travel is dropped and never leaves
     // the field. The gantry check for it does not apply.
     checks.retain(|check| check.category != "raster_motion");
+    if let Err(error) = super::galvo_io::check_jcz_start_interlocks(session, profile) {
+        checks.push(PreflightCheck {
+            category: "safety".to_string(),
+            description: "Galvo safety inputs are clear".to_string(),
+            passed: false,
+            message: error,
+            detail: None,
+        });
+    }
     let absolute = require_absolute_coordinates_for_galvo(project);
     let inputs = session.job_inputs();
     let compilation = absolute
@@ -5658,6 +5667,7 @@ pub fn connect_machine_with_record_id(
 pub fn disconnect_machine(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
+    super::galvo_io::disarm_foot_pedal(ctx);
     interrupt_d1_serial(ctx);
     interrupt_xtool_v2(ctx);
     let _connection_gate = ctx
@@ -6922,9 +6932,9 @@ fn run_preflight_for_snapshot(
     (plan, project_for_controller, profile): JobSnapshot,
 ) -> ServiceResult<(PreflightReport, Option<PreflightPlan>)> {
     let tool_layer_check = check_tool_layers(&project_for_controller);
-    let session_guard = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    let mut session_guard = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let session = session_guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
     if let MachineSessionHandle::XToolD1(d1) = session {
         validate_d1_scope(&project_for_controller, &profile, d1)?;
@@ -7951,10 +7961,16 @@ fn launch_preflighted_job(
             .start_staged_job(stages, false)
             .map(ActiveJobHandle::Lihuiyu)
             .map_err(|error| ServiceError::machine(format!("Lihuiyu job start failed: {error}"))),
-        (MachineSessionHandle::Jcz(session), BuiltJob::Jcz(built)) => session
-            .start_job(*built)
-            .map(ActiveJobHandle::Jcz)
-            .map_err(ServiceError::invalid_state),
+        (MachineSessionHandle::Jcz(session), BuiltJob::Jcz(built)) => {
+            if let Err(error) = super::galvo_io::check_jcz_start_interlocks(session, &profile) {
+                Err(ServiceError::invalid_state(error))
+            } else {
+                session
+                    .start_job(*built)
+                    .map(ActiveJobHandle::Jcz)
+                    .map_err(ServiceError::invalid_state)
+            }
+        }
         (MachineSessionHandle::XToolD1(session), BuiltJob::XToolD1(compiled)) => {
             // No bed-relative position is reported. Spend this frame proof
             // once, even when the ensuing upload or job is cancelled.
@@ -8519,7 +8535,27 @@ fn tick_job_step(
     let mut job_lock = job_lock;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
 
+    let is_frame_job = ctx
+        .job_resources
+        .lock()
+        .ok()
+        .is_some_and(|resources| resources.is_frame);
+    let mut jcz_interlock_event: Option<&'static str> = None;
     let mut progress = match (&mut *job_lock, &mut *session_lock) {
+        (Some(ActiveJobHandle::Jcz(job)), Some(MachineSessionHandle::Jcz(jcz))) => {
+            if let Some((event_type, message)) =
+                super::galvo_io::check_jcz_running_interlocks(jcz, !is_frame_job)
+            {
+                let _ = jcz.emergency_stop();
+                jcz_interlock_event = Some(event_type);
+                let mut stopped = job.progress();
+                stopped.state = JobState::Failed;
+                stopped.error_message = Some(message);
+                Some(stopped)
+            } else {
+                Some(job.tick(jcz))
+            }
+        }
         (Some(job), Some(session)) => match job.tick(Some(session)) {
             Ok(progress) => Some(progress),
             Err(err) => {
@@ -8709,6 +8745,15 @@ fn tick_job_step(
         }
     }
 
+    let completed_galvo_mark_job = progress
+        .as_ref()
+        .is_some_and(|p| p.state == beambench_common::machine::JobState::Completed)
+        && !is_frame_job
+        && matches!(
+            session_lock.as_ref(),
+            Some(MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_))
+        );
+
     let terminal_event = progress.as_ref().and_then(|progress| match progress.state {
         beambench_common::machine::JobState::Completed => Some("job.completed"),
         beambench_common::machine::JobState::Failed => Some("job.failed"),
@@ -8741,6 +8786,18 @@ fn tick_job_step(
     }
     if let (Some(event_type), Some(progress)) = (terminal_event, progress.as_ref()) {
         ctx.emit_event(event_type, events::job_summary(progress));
+    }
+    if let Some(event_type) = jcz_interlock_event {
+        super::galvo_io::disarm_foot_pedal(ctx);
+        ctx.emit_event(
+            event_type,
+            json!({
+                "message": progress.as_ref().and_then(|p| p.error_message.clone()),
+            }),
+        );
+    }
+    if completed_galvo_mark_job {
+        super::galvo_io::begin_done_pulse_if_configured(ctx, true);
     }
     if let Some((message, warning)) = failed_disconnect {
         report_failed_active_job(ctx, message, warning);
@@ -8829,6 +8886,7 @@ pub fn spawn_job_tick_loop(ctx: Arc<ServiceContext>) {
             std::thread::sleep(job_tick_interval(&ctx));
         }
 
+        super::galvo_io::spawn_done_pulse_clear_if_pending(&ctx);
         finish_job_tick_loop(ctx);
     });
 }
@@ -11354,6 +11412,7 @@ fn stop_session_output(session: &mut MachineSessionHandle) -> Result<(), String>
 pub fn prepare_shutdown(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
+    super::galvo_io::disarm_foot_pedal(ctx);
     interrupt_d1_serial(ctx);
     interrupt_xtool_v2(ctx);
     ctx.shutting_down.store(true, Ordering::Release);
@@ -11440,6 +11499,7 @@ fn interrupt_xtool_v2(ctx: &ServiceContext) -> bool {
 pub fn emergency_stop(ctx: &ServiceContext) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
+    super::galvo_io::disarm_foot_pedal(ctx);
     // Signal cancellation before any helper can wait for a controller lock.
     let request = ctx
         .emergency_stop_generation

@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Frecuencia en espera (kHz)",
       "jcz_standby_pulse_width": "Ancho de pulso en espera (µs)",
       "jcz_first_pulse_killer": "Supresor del primer pulso (µs)",
-      "jcz_hardware_save": "Guardar parámetros JCZ"
+      "jcz_hardware_save": "Guardar parámetros JCZ",
+      "galvo_io_title": "E/S externas y pedal",
+      "galvo_io_hint": "Asigne pines digitales para el pedal, la parada por hardware, el enclavamiento de puerta y la salida de fin de trabajo.",
+      "galvo_io_pin_none": "Ninguno",
+      "galvo_io_input_pin": "Entrada {n} (bit {bit})",
+      "galvo_io_output_pin": "Salida {n} (bit {bit})",
+      "galvo_io_active_low": "Activo en bajo",
+      "galvo_io_active_high": "Activo en alto",
+      "galvo_io_start_pin": "Pedal / Entrada de inicio",
+      "galvo_io_start_polarity": "Polaridad de la entrada de inicio",
+      "galvo_io_require_full_pulse": "Requerir pulso completo (pulsar y soltar)",
+      "galvo_io_stop_pin": "Entrada de parada por hardware",
+      "galvo_io_stop_polarity": "Polaridad de la entrada de parada",
+      "galvo_io_door_pin": "Entrada de enclavamiento de puerta",
+      "galvo_io_door_polarity": "Polaridad de la alarma de puerta",
+      "galvo_io_bsl_cover_managed": "El enclavamiento de puerta ya está configurado en la entrada {n} por la configuración de esta máquina.",
+      "galvo_io_done_pin": "Salida de trabajo terminado",
+      "galvo_io_done_polarity": "Polaridad de la salida de fin",
+      "galvo_io_done_pulse_ms": "Duración del pulso de fin (ms)",
+      "galvo_io_detect_pin": "Detectar pin",
+      "galvo_io_detecting": "Escuchando…",
+      "galvo_io_detect_listening": "Esperando un cambio de pin — accione ahora el pedal o el interruptor.",
+      "galvo_io_detected": "Entrada {n} detectada ({polarity}). Guarde para aplicar.",
+      "galvo_io_connect_to_detect": "Conéctese al láser galvo en reposo para detectar pines en directo.",
+      "galvo_io_save": "Guardar ajustes de E/S",
+      "galvo_io_saved": "Ajustes de E/S guardados."
     },
     "machine_profile": {
       "title": "Perfiles de máquina",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Define «{field}» para usarlo.",
         "auto_start_warning": "El láser dispara sin pulsar ningún botón. Mantente alejado de la zona de trabajo durante la cuenta atrás.",
         "auto_start_countdown": "La pieza {number} de {wanted} empieza en {seconds} s",
-        "auto_start_cancel": "Cancelar inicio automático"
+        "auto_start_cancel": "Cancelar inicio automático",
+        "arm_foot_pedal": "Armar pedal",
+        "foot_pedal_armed_edge": "Pedal armado en la entrada {n}. Pulse el pedal para iniciar la siguiente pieza.",
+        "foot_pedal_armed_full_pulse": "Pedal armado en la entrada {n}. Pulse y suelte el pedal para iniciar la siguiente pieza."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Pieza {number} terminada",
     "part_done_of": "Pieza {number} de {wanted} terminada",
     "all_parts_done": "Las {wanted} piezas están terminadas",
-    "auto_start_stopped": "El inicio automático está desactivado. Pulsa «{start}» para la siguiente pieza."
+    "auto_start_stopped": "El inicio automático está desactivado. Pulsa «{start}» para la siguiente pieza.",
+    "galvo_foot_pedal_disarmed": "El pedal se ha desarmado. Vuelva a armarlo antes de pulsarlo de nuevo.",
+    "galvo_foot_pedal_target_reached": "Se han completado todas las piezas solicitadas. El pedal se ha desarmado.",
+    "galvo_io_stop_triggered": "Se activó la entrada de parada por hardware. Se envió la parada de emergencia y se desarmó el pedal."
   },
   "status": {
     "busy_opening": "Abriendo {name}…",

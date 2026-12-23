@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Standby-Frequenz (kHz)",
       "jcz_standby_pulse_width": "Standby-Pulsbreite (µs)",
       "jcz_first_pulse_killer": "Erstimpulsunterdrückung (µs)",
-      "jcz_hardware_save": "JCZ-Parameter speichern"
+      "jcz_hardware_save": "JCZ-Parameter speichern",
+      "galvo_io_title": "Externe Ein-/Ausgänge & Fußpedal",
+      "galvo_io_hint": "Weisen Sie digitale Pins für Fußpedal, Hardware-Stopp, Türverriegelung und Fertig-Ausgang zu.",
+      "galvo_io_pin_none": "Keiner",
+      "galvo_io_input_pin": "Eingang {n} (Bit {bit})",
+      "galvo_io_output_pin": "Ausgang {n} (Bit {bit})",
+      "galvo_io_active_low": "Aktiv niedrig",
+      "galvo_io_active_high": "Aktiv hoch",
+      "galvo_io_start_pin": "Fußpedal / Start-Eingang",
+      "galvo_io_start_polarity": "Polarität des Start-Eingangs",
+      "galvo_io_require_full_pulse": "Vollen Impuls verlangen (drücken und loslassen)",
+      "galvo_io_stop_pin": "Hardware-Stopp-Eingang",
+      "galvo_io_stop_polarity": "Polarität des Stopp-Eingangs",
+      "galvo_io_door_pin": "Türverriegelungs-Eingang",
+      "galvo_io_door_polarity": "Polarität des Türalarms",
+      "galvo_io_bsl_cover_managed": "Die Türverriegelung ist bereits durch die Einrichtung dieser Maschine auf Eingang {n} konfiguriert.",
+      "galvo_io_done_pin": "Auftrag-fertig-Ausgang",
+      "galvo_io_done_polarity": "Polarität des Fertig-Ausgangs",
+      "galvo_io_done_pulse_ms": "Dauer des Fertig-Impulses (ms)",
+      "galvo_io_detect_pin": "Pin erkennen",
+      "galvo_io_detecting": "Warte…",
+      "galvo_io_detect_listening": "Warte auf Signalwechsel — betätigen Sie jetzt das Pedal oder den Schalter.",
+      "galvo_io_detected": "Eingang {n} erkannt ({polarity}). Zum Übernehmen speichern.",
+      "galvo_io_connect_to_detect": "Verbinden Sie sich im Leerlauf mit dem Galvo-Laser, um Pins live zu erkennen.",
+      "galvo_io_save": "IO-Einstellungen speichern",
+      "galvo_io_saved": "IO-Einstellungen gespeichert."
     },
     "machine_profile": {
       "title": "Maschinenprofile",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Lege dafür „{field}“ fest.",
         "auto_start_warning": "Der Laser feuert ohne Tastendruck. Halte dich während des Countdowns vom Arbeitsbereich fern.",
         "auto_start_countdown": "Teil {number} von {wanted} startet in {seconds} s",
-        "auto_start_cancel": "Automatischen Start abbrechen"
+        "auto_start_cancel": "Automatischen Start abbrechen",
+        "arm_foot_pedal": "Fußpedal scharfschalten",
+        "foot_pedal_armed_edge": "Fußpedal auf Eingang {n} scharfgeschaltet. Pedal drücken, um das nächste Teil zu starten.",
+        "foot_pedal_armed_full_pulse": "Fußpedal auf Eingang {n} scharfgeschaltet. Pedal drücken und loslassen, um das nächste Teil zu starten."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Teil {number} fertig",
     "part_done_of": "Teil {number} von {wanted} fertig",
     "all_parts_done": "Alle {wanted} Teile fertig",
-    "auto_start_stopped": "Der automatische Start ist aus. Drücke „{start}“ für das nächste Teil."
+    "auto_start_stopped": "Der automatische Start ist aus. Drücke „{start}“ für das nächste Teil.",
+    "galvo_foot_pedal_disarmed": "Das Fußpedal wurde deaktiviert. Schalten Sie es erneut scharf, bevor Sie es wieder betätigen.",
+    "galvo_foot_pedal_target_reached": "Alle gewünschten Teile sind fertig. Das Fußpedal wurde deaktiviert.",
+    "galvo_io_stop_triggered": "Hardware-Stopp-Eingang ausgelöst. Not-Aus wurde gesendet und das Fußpedal deaktiviert."
   },
   "status": {
     "busy_opening": "{name} wird geöffnet…",

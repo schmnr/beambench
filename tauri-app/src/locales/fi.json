@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Valmiustaajuus (kHz)",
       "jcz_standby_pulse_width": "Valmiuspulssin leveys (µs)",
       "jcz_first_pulse_killer": "Ensimmäisen pulssin vaimennus (µs)",
-      "jcz_hardware_save": "Tallenna JCZ-parametrit"
+      "jcz_hardware_save": "Tallenna JCZ-parametrit",
+      "galvo_io_title": "Ulkoiset I/O-liitännät ja jalkapoljin",
+      "galvo_io_hint": "Määritä digitaaliset nastat jalkapolkimelle, laitteistopysäytykselle, ovilukitukselle ja valmis-lähdölle.",
+      "galvo_io_pin_none": "Ei mitään",
+      "galvo_io_input_pin": "Tulo {n} (bitti {bit})",
+      "galvo_io_output_pin": "Lähtö {n} (bitti {bit})",
+      "galvo_io_active_low": "Aktiivinen matala",
+      "galvo_io_active_high": "Aktiivinen korkea",
+      "galvo_io_start_pin": "Jalkapoljin / Käynnistystulo",
+      "galvo_io_start_polarity": "Käynnistystulon napaisuus",
+      "galvo_io_require_full_pulse": "Vaadi täysi pulssi (painallus ja vapautus)",
+      "galvo_io_stop_pin": "Laitteistopysäytyksen tulo",
+      "galvo_io_stop_polarity": "Pysäytystulon napaisuus",
+      "galvo_io_door_pin": "Ovilukituksen tulo",
+      "galvo_io_door_polarity": "Ovihälytyksen napaisuus",
+      "galvo_io_bsl_cover_managed": "Ovilukitus on jo määritetty tuloon {n} tämän koneen asetuksissa.",
+      "galvo_io_done_pin": "Työ valmis -lähtö",
+      "galvo_io_done_polarity": "Valmis-lähdön napaisuus",
+      "galvo_io_done_pulse_ms": "Valmis-pulssin kesto (ms)",
+      "galvo_io_detect_pin": "Tunnista nasta",
+      "galvo_io_detecting": "Kuunnellaan…",
+      "galvo_io_detect_listening": "Odotetaan nastan tilamuutosta — paina poljinta tai kytkintä nyt.",
+      "galvo_io_detected": "Tunnistettu tulo {n} ({polarity}). Tallenna ottaaksesi käyttöön.",
+      "galvo_io_connect_to_detect": "Yhdistä galvolaseriin valmiustilassa tunnistaaksesi nastat reaaliajassa.",
+      "galvo_io_save": "Tallenna I/O-asetukset",
+      "galvo_io_saved": "I/O-asetukset tallennettu."
     },
     "machine_profile": {
       "title": "Koneen profiilit",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Aseta ”{field}”, jotta voit käyttää tätä.",
         "auto_start_warning": "Laser laukeaa ilman painikkeen painallusta. Pysy poissa työalueelta lähtölaskennan aikana.",
         "auto_start_countdown": "Kappale {number}/{wanted} alkaa {seconds} s kuluttua",
-        "auto_start_cancel": "Peruuta automaattinen aloitus"
+        "auto_start_cancel": "Peruuta automaattinen aloitus",
+        "arm_foot_pedal": "Viritä jalkapoljin",
+        "foot_pedal_armed_edge": "Jalkapoljin viritetty tuloon {n}. Aloita seuraava kappale painamalla poljinta.",
+        "foot_pedal_armed_full_pulse": "Jalkapoljin viritetty tuloon {n}. Aloita seuraava kappale painamalla ja vapauttamalla poljin."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Kappale {number} valmis",
     "part_done_of": "Kappale {number}/{wanted} valmis",
     "all_parts_done": "Kaikki {wanted} kappaletta valmiina",
-    "auto_start_stopped": "Automaattinen aloitus on pois päältä. Paina ”{start}” seuraavaa kappaletta varten."
+    "auto_start_stopped": "Automaattinen aloitus on pois päältä. Paina ”{start}” seuraavaa kappaletta varten.",
+    "galvo_foot_pedal_disarmed": "Jalkapoljin poistettiin käytöstä. Viritä se uudelleen ennen seuraavaa painallusta.",
+    "galvo_foot_pedal_target_reached": "Kaikki halutut kappaleet ovat valmiit. Jalkapoljin poistettiin käytöstä.",
+    "galvo_io_stop_triggered": "Laitteistopysäytyksen tulo aktivoitui. Hätäpysäytys lähetettiin ja jalkapoljin poistettiin käytöstä."
   },
   "status": {
     "busy_opening": "Avataan {name}…",

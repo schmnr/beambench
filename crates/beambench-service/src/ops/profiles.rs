@@ -5933,6 +5933,7 @@ pub fn set_bsl_door_check(
 ) -> ServiceResult<MachineProfile> {
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let is_active = settings.active_profile_id == Some(profile_id);
     let profile = settings
         .machine_profiles
         .iter_mut()
@@ -5944,9 +5945,94 @@ pub fn set_bsl_door_check(
         ));
     };
     galvo.cover_check_disabled = !enabled;
+    let io_snapshot = galvo.io;
+    let door_disabled = galvo.cover_check_disabled;
     let result = profile.clone();
     drop(settings);
     drop(settings_edit);
+    if is_active {
+        if let Ok(mut session) = ctx.session.lock()
+            && let Some(crate::runtime::MachineSessionHandle::Jcz(jcz)) = session.as_mut()
+        {
+            jcz.update_io_settings(io_snapshot, door_disabled);
+        }
+        super::galvo_io::sync_io_config(ctx, io_snapshot, door_disabled);
+    }
+    persist_settings_to_disk(ctx);
+    ctx.emit_event(
+        "profile.saved",
+        json!({
+            "profile": events::profile_summary(&result),
+        }),
+    );
+    Ok(result)
+}
+
+/// Save external digital IO pin settings (`GalvoIoConfig`) on a galvo profile.
+/// Allowed while connected as long as no job is running; updates the active
+/// session and IO state machine immediately.
+pub fn set_galvo_io_config(
+    ctx: &ServiceContext,
+    profile_id: MachineProfileId,
+    io: beambench_core::galvo::GalvoIoConfig,
+) -> ServiceResult<MachineProfile> {
+    if ctx.job.try_lock().map(|job| job.is_some()).unwrap_or(true) {
+        return Err(ServiceError::invalid_state(
+            "Wait for the active job to finish before changing galvo IO settings.",
+        ));
+    }
+    io.validate()
+        .map_err(|error| ServiceError::invalid_input(error.to_string()))?;
+
+    let settings_edit = ctx.lock_settings_edits();
+    let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let is_active = settings.active_profile_id == Some(profile_id);
+    let profile = settings
+        .machine_profiles
+        .iter_mut()
+        .find(|profile| profile.id == profile_id)
+        .ok_or_else(|| ServiceError::not_found("Profile not found"))?;
+    let is_bsl = profile.firmware_type.eq_ignore_ascii_case("bsl");
+    if !is_bsl {
+        for bit in [
+            io.start_input_bit,
+            io.stop_input_bit,
+            io.door_input_bit,
+            io.done_output_bit,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if bit >= 16 {
+                return Err(ServiceError::invalid_input(
+                    "JCZ LMC IO pin indices must be between 0 and 15.",
+                ));
+            }
+        }
+        if io.done_output_bit == Some(beambench_galvo::jcz::protocol::PORT_BIT_MARKING) {
+            return Err(ServiceError::invalid_input(
+                "JCZ output bit 0 is reserved for the laser marking gate. Choose bit 1 through 15.",
+            ));
+        }
+    }
+    let Some(galvo) = profile.galvo.as_mut() else {
+        return Err(ServiceError::invalid_state(
+            "This machine profile has no galvo settings yet.",
+        ));
+    };
+    galvo.io = io;
+    let door_disabled = galvo.cover_check_disabled;
+    let result = profile.clone();
+    drop(settings);
+    drop(settings_edit);
+    if is_active {
+        if let Ok(mut session) = ctx.session.lock()
+            && let Some(crate::runtime::MachineSessionHandle::Jcz(jcz)) = session.as_mut()
+        {
+            jcz.update_io_settings(io, door_disabled);
+        }
+        super::galvo_io::sync_io_config(ctx, io, door_disabled);
+    }
     persist_settings_to_disk(ctx);
     ctx.emit_event(
         "profile.saved",

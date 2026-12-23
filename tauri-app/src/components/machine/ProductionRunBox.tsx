@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { openSerialSetup } from '../../commands/appCommands';
 import { variableTextService } from '../../services/variableTextService';
 import { AUTO_START_MAX_SECS, AUTO_START_MIN_SECS, useAutoStartStore } from '../../stores/autoStartStore';
+import { useFootPedalStore } from '../../stores/footPedalStore';
 import { useMachineStore } from '../../stores/machineStore';
 import { useProjectStore } from '../../stores/projectStore';
 import type { ObjectData } from '../../types/project';
@@ -149,6 +150,57 @@ function AutoStartControls({ wanted }: { wanted: number }) {
 }
 
 /**
+ * Arms the galvo foot pedal so pressing the pedal triggers the next part
+ * through the Laser panel's guarded Start path. Shown only on galvo profiles
+ * when a `start_input_bit` is configured.
+ */
+function FootPedalControls({ disabled }: { disabled: boolean }) {
+  const { t } = useTranslation();
+  const activeProfile = useMachineStore((s) => (
+    s.activeProfileId ? s.profiles.find((p) => p.id === s.activeProfileId) ?? null : null
+  ));
+  const sessionState = useMachineStore((s) => s.sessionState);
+  const armed = useFootPedalStore((s) => s.armed);
+  const busy = useFootPedalStore((s) => s.busy);
+  const setArmed = useFootPedalStore((s) => s.setArmed);
+
+  const startBit = activeProfile?.galvo?.io?.start_input_bit;
+  if (!activeProfile?.galvo || startBit == null) return null;
+
+  const canArm = sessionState === 'ready' && !disabled;
+  const requireFullPulse = activeProfile.galvo.io?.require_full_pulse === true;
+
+  return (
+    <div className="flex flex-col gap-1" data-testid="foot-pedal-controls">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-label text-bb-text">
+          {t('panels.machine.production.arm_foot_pedal')}
+        </span>
+        <ToggleSwitch
+          role="switch"
+          testId="arm-foot-pedal-switch"
+          aria-label={t('panels.machine.production.arm_foot_pedal')}
+          active={armed}
+          // Disarming is always allowed, even while a job is running.
+          disabled={busy || (!armed && !canArm)}
+          onClick={() => void setArmed(!armed)}
+        />
+      </div>
+      {armed && (
+        <p className="text-hint text-bb-warning-fg" role="status" data-testid="foot-pedal-armed-status">
+          {t(
+            requireFullPulse
+              ? 'panels.machine.production.foot_pedal_armed_full_pulse'
+              : 'panels.machine.production.foot_pedal_armed_edge',
+            { n: startBit + 1 },
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
  * Parts counting for production work: a switch, the parts finished so far, the
  * number wanted and a reset. A part is one job that ran to its end. With the
  * switch off the project is saved exactly as before.
@@ -219,6 +271,7 @@ export function ProductionRunBox({ disabled = false }: { disabled?: boolean }) {
           <AutoStartControls wanted={wanted} />
         </>
       )}
+      <FootPedalControls disabled={disabled} />
       {nextSerial && (
         <Button
           tone="quiet"

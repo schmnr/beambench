@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Częstotliwość czuwania (kHz)",
       "jcz_standby_pulse_width": "Szerokość impulsu czuwania (µs)",
       "jcz_first_pulse_killer": "Tłumienie pierwszego impulsu (µs)",
-      "jcz_hardware_save": "Zapisz parametry JCZ"
+      "jcz_hardware_save": "Zapisz parametry JCZ",
+      "galvo_io_title": "Zewnętrzne wejścia/wyjścia i pedał nożny",
+      "galvo_io_hint": "Przypisz piny cyfrowe dla pedału nożnego, sprzętowego stopu, blokady drzwi i wyjścia zakończenia pracy.",
+      "galvo_io_pin_none": "Brak",
+      "galvo_io_input_pin": "Wejście {n} (bit {bit})",
+      "galvo_io_output_pin": "Wyjście {n} (bit {bit})",
+      "galvo_io_active_low": "Aktywny niski",
+      "galvo_io_active_high": "Aktywny wysoki",
+      "galvo_io_start_pin": "Pedał nożny / Wejście startu",
+      "galvo_io_start_polarity": "Polaryzacja wejścia startu",
+      "galvo_io_require_full_pulse": "Wymagaj pełnego impulsu (naciśnięcie i zwolnienie)",
+      "galvo_io_stop_pin": "Wejście sprzętowego stopu",
+      "galvo_io_stop_polarity": "Polaryzacja wejścia stopu",
+      "galvo_io_door_pin": "Wejście blokady drzwi",
+      "galvo_io_door_polarity": "Polaryzacja alarmu drzwi",
+      "galvo_io_bsl_cover_managed": "Blokada drzwi jest już skonfigurowana na wejściu {n} w ustawieniach tej maszyny.",
+      "galvo_io_done_pin": "Wyjście zakończenia zadania",
+      "galvo_io_done_polarity": "Polaryzacja wyjścia zakończenia",
+      "galvo_io_done_pulse_ms": "Czas impulsu zakończenia (ms)",
+      "galvo_io_detect_pin": "Wykryj pin",
+      "galvo_io_detecting": "Nasłuchiwanie…",
+      "galvo_io_detect_listening": "Oczekiwanie na zmianę pinu — naciśnij teraz pedał lub przełącznik.",
+      "galvo_io_detected": "Wykryto wejście {n} ({polarity}). Zapisz, aby zastosować.",
+      "galvo_io_connect_to_detect": "Połącz się z laserem galvo w stanie spoczynku, aby wykrywać piny na żywo.",
+      "galvo_io_save": "Zapisz ustawienia WE/WY",
+      "galvo_io_saved": "Ustawienia WE/WY zapisane."
     },
     "machine_profile": {
       "title": "Profile maszyn",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Ustaw „{field}”, aby z tego korzystać.",
         "auto_start_warning": "Laser strzela bez naciśnięcia przycisku. Podczas odliczania trzymaj się z dala od obszaru roboczego.",
         "auto_start_countdown": "Część {number} z {wanted} rozpocznie się za {seconds} s",
-        "auto_start_cancel": "Anuluj automatyczny start"
+        "auto_start_cancel": "Anuluj automatyczny start",
+        "arm_foot_pedal": "Uzbrój pedał nożny",
+        "foot_pedal_armed_edge": "Pedał nożny uzbrojony na wejściu {n}. Naciśnij pedał, aby rozpocząć kolejną sztukę.",
+        "foot_pedal_armed_full_pulse": "Pedał nożny uzbrojony na wejściu {n}. Naciśnij i zwolnij pedał, aby rozpocząć kolejną sztukę."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Sztuka {number} gotowa",
     "part_done_of": "Sztuka {number} z {wanted} gotowa",
     "all_parts_done": "Wszystkie sztuki gotowe: {wanted}",
-    "auto_start_stopped": "Automatyczny start jest wyłączony. Naciśnij „{start}”, aby wykonać następną część."
+    "auto_start_stopped": "Automatyczny start jest wyłączony. Naciśnij „{start}”, aby wykonać następną część.",
+    "galvo_foot_pedal_disarmed": "Pedał nożny został rozbrojony. Uzbrój go ponownie przed kolejnym użyciem.",
+    "galvo_foot_pedal_target_reached": "Wszystkie zaplanowane sztuki są gotowe. Pedał nożny został rozbrojony.",
+    "galvo_io_stop_triggered": "Wyzwolono wejście sprzętowego stopu. Wysłano zatrzymanie awaryjne i rozbrojono pedał nożny."
   },
   "status": {
     "busy_opening": "Otwieranie pliku {name}…",

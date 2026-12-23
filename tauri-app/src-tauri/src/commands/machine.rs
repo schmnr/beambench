@@ -19,7 +19,7 @@ use beambench_service::ops::job_recovery::continue_job::{
     self, JobContinuePlan, JobRecoverySummary,
 };
 use beambench_service::ops::planning::SessionJobOptions;
-use beambench_service::ops::{bsl_setup, discovery, machine, profiles};
+use beambench_service::ops::{bsl_setup, discovery, galvo_io, machine, profiles};
 use beambench_service::persist;
 use beambench_service::{ServiceContext, ServiceError};
 use tauri::State;
@@ -140,14 +140,16 @@ pub fn connect_machine_candidate(
     record_id: Option<String>,
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<SessionState, String> {
-    machine::connect_machine_with_record_id(
+    let state = machine::connect_machine_with_record_id(
         &svc,
         machine::ConnectMachineInput {
             target: MachineConnectionTarget::DiscoveryCandidate { candidate_id },
         },
         record_id.as_deref(),
     )
-    .map_err(Into::into)
+    .map_err(String::from)?;
+    galvo_io::ensure_monitor_if_stop_configured(svc.inner());
+    Ok(state)
 }
 
 /// Connect at exactly the chosen port and speed, with no detection. Offered
@@ -678,7 +680,7 @@ pub async fn begin_usb_controller_connection(
 ) -> Result<ControllerConnectionResult, String> {
     let svc = svc.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        machine::begin_usb_controller_connection(
+        let result = machine::begin_usb_controller_connection(
             &svc,
             machine::BeginUsbControllerConnectionInput {
                 bus_id,
@@ -688,7 +690,11 @@ pub async fn begin_usb_controller_connection(
                 galvo,
             },
         )
-        .map_err(String::from)
+        .map_err(String::from)?;
+        if matches!(result, ControllerConnectionResult::Connected { .. }) {
+            galvo_io::ensure_monitor_if_stop_configured(&svc);
+        }
+        Ok(result)
     })
     .await
     .map_err(|error| format!("USB controller connection task failed: {error}"))?
@@ -1205,6 +1211,51 @@ pub async fn set_bsl_door_check(
     })
     .await
     .map_err(|error| format!("Saving the door check setting failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn set_galvo_io_config(
+    profile_id: MachineProfileId,
+    io: beambench_core::galvo::GalvoIoConfig,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<MachineProfile, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = profiles::set_galvo_io_config(&svc, profile_id, io)?;
+        if io.stop_input_bit.is_some() {
+            galvo_io::ensure_galvo_io_monitor(&svc);
+        }
+        Ok::<_, ServiceError>(profile)
+    })
+    .await
+    .map_err(|error| format!("Saving galvo IO settings failed: {error}"))?
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn detect_galvo_input_pin(
+    timeout_ms: Option<u64>,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<galvo_io::DetectedGalvoPin, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_io::detect_galvo_input_pin(&svc, timeout_ms).map_err(Into::into)
+    })
+    .await
+    .map_err(|error| format!("Detecting galvo input pin failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn set_galvo_foot_pedal_armed(
+    armed: bool,
+    svc: State<'_, Arc<ServiceContext>>,
+) -> Result<bool, String> {
+    let svc = svc.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_io::set_galvo_foot_pedal_armed(&svc, armed).map_err(Into::into)
+    })
+    .await
+    .map_err(|error| format!("Updating foot pedal arm state failed: {error}"))?
 }
 
 /// Runs off the main thread: it waits for the settings and session locks.

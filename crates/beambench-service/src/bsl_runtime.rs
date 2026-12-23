@@ -652,6 +652,30 @@ impl BslStatusSession {
         })
     }
 
+    /// Read live inputs for external IO monitoring (foot pedal / stop / pin
+    /// detection) while the controller is idle, without disturbing any active
+    /// cover-comparison trial state. Returns `Ok(None)` while busy.
+    pub(crate) fn poll_io_inputs(&mut self) -> Result<Option<u32>, String> {
+        self.reap_wait();
+        if self.wait.is_some() || self.marking_started || self.state().0 != SessionState::Ready {
+            return Ok(None);
+        }
+        let levels = sdk::read_idle_ports_at(&self.port_path)?;
+        self.board = Some(levels.board_after_read);
+        self.last_read = Instant::now();
+        Ok(Some(levels.input_mask))
+    }
+
+    /// Set or clear a single general-purpose output bit while idle (used for
+    /// `done_output_bit` completion pulses).
+    pub(crate) fn write_output_bit(&mut self, bit: u8, high: bool) -> Result<(), String> {
+        self.reap_wait();
+        if self.wait.is_some() || self.marking_started || self.state().0 != SessionState::Ready {
+            return Err("The laser must be idle to write an output pin.".into());
+        }
+        sdk::write_idle_output_bit_at(&self.port_path, bit, high)
+    }
+
     pub(crate) fn poll(&mut self) -> Result<(), String> {
         self.reap_wait();
         if self.wait.is_some() {

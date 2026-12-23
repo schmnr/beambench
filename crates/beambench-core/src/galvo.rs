@@ -284,6 +284,108 @@ pub struct BslFocusDistance {
     pub table_sha256: String,
 }
 
+/// Allowed range for the completion output pulse duration, in milliseconds.
+pub const GALVO_IO_DONE_PULSE_MS_RANGE: std::ops::RangeInclusive<u32> = 50..=10_000;
+
+/// External digital IO pin configuration for galvo controllers (JCZ LMC and BSL).
+///
+/// Bit indices are zero-based (0..=15 on JCZ LMC, 0..=31 on BSL).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GalvoIoConfig {
+    /// Input bit wired to a foot pedal or external start button.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_input_bit: Option<u8>,
+    /// True when `start_input_bit` asserts at logic high (1); false for active-low (0).
+    pub start_active_high: bool,
+    /// Require a full press-and-release pulse on `start_input_bit` before triggering.
+    pub require_full_pulse: bool,
+    /// Input bit wired to a hardware emergency stop switch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop_input_bit: Option<u8>,
+    /// True when `stop_input_bit` asserts at logic high (1); false for active-low (0).
+    pub stop_active_high: bool,
+    /// Input bit wired to a safety door interlock (JCZ; BSL G3 keeps `cover_input_bit`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub door_input_bit: Option<u8>,
+    /// True when `door_input_bit` alarm asserts at logic high (1); false for active-low (0).
+    pub door_active_high: bool,
+    /// Output bit pulsed when a marking job finishes cleanly.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done_output_bit: Option<u8>,
+    /// True when `done_output_bit` pulses logic high (1); false for active-low (0).
+    pub done_active_high: bool,
+    /// Duration of the completion output pulse in milliseconds (50..=10000).
+    pub done_pulse_ms: u32,
+}
+
+impl Default for GalvoIoConfig {
+    fn default() -> Self {
+        Self {
+            start_input_bit: None,
+            start_active_high: false,
+            require_full_pulse: false,
+            stop_input_bit: None,
+            stop_active_high: false,
+            door_input_bit: None,
+            door_active_high: false,
+            done_output_bit: None,
+            done_active_high: true,
+            done_pulse_ms: 500,
+        }
+    }
+}
+
+impl GalvoIoConfig {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn has_any_pin(&self) -> bool {
+        self.start_input_bit.is_some()
+            || self.stop_input_bit.is_some()
+            || self.door_input_bit.is_some()
+            || self.done_output_bit.is_some()
+    }
+
+    pub fn validate(&self) -> Result<(), GalvoSettingsError> {
+        for bit in [
+            self.start_input_bit,
+            self.stop_input_bit,
+            self.door_input_bit,
+            self.done_output_bit,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if bit >= 32 {
+                return Err(GalvoSettingsError::InvalidIo {
+                    reason: "IO pin bit indices must be between 0 and 31",
+                });
+            }
+        }
+        if !GALVO_IO_DONE_PULSE_MS_RANGE.contains(&self.done_pulse_ms) {
+            return Err(GalvoSettingsError::InvalidIo {
+                reason: "done output pulse duration must be between 50 and 10000 ms",
+            });
+        }
+        let inputs = [
+            self.start_input_bit,
+            self.stop_input_bit,
+            self.door_input_bit,
+        ];
+        for (i, a) in inputs.iter().enumerate() {
+            let Some(a) = a else { continue };
+            if inputs[i + 1..].iter().flatten().any(|b| b == a) {
+                return Err(GalvoSettingsError::InvalidIo {
+                    reason: "start, stop, and door inputs must use distinct pins",
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Galvo part of a machine profile.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -368,6 +470,9 @@ pub struct GalvoProfileSettings {
     /// used by cylinder correction. `None` uses an estimate from the field.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mirror_distance_mm: Option<f64>,
+    /// External digital IO trigger and interlock configuration.
+    #[serde(default, skip_serializing_if = "GalvoIoConfig::is_default")]
+    pub io: GalvoIoConfig,
 }
 
 /// A starting value for the mirror distance of a lens with this field, kept
@@ -487,6 +592,7 @@ impl Default for GalvoProfileSettings {
             g3_import: None,
             other_bsl_machine: false,
             mirror_distance_mm: None,
+            io: GalvoIoConfig::default(),
         }
     }
 }
@@ -647,6 +753,7 @@ impl GalvoProfileSettings {
             });
         }
         self.timing.validate()?;
+        self.io.validate()?;
         for (index, source) in self.sources.iter().enumerate() {
             let invalid = |reason: &'static str| GalvoSettingsError::InvalidSource {
                 id: source.id.clone(),
@@ -838,6 +945,8 @@ pub enum GalvoSettingsError {
     InvalidWait { field: &'static str },
     #[error("galvo source `{id}` is not valid: {reason}")]
     InvalidSource { id: String, reason: &'static str },
+    #[error("galvo IO configuration is not valid: {reason}")]
+    InvalidIo { reason: &'static str },
 }
 
 /// Starting power for a layer added while a galvo board is connected. Low on
@@ -1494,5 +1603,60 @@ mod tests {
         assert!(!profile.numeric_mopa_width(&profile.sources[0]));
         profile.sources[0].adjustable_pulse_width = true;
         assert!(profile.numeric_mopa_width(&profile.sources[0]));
+    }
+
+    #[test]
+    fn galvo_io_config_defaults_round_trip_and_validates() {
+        // Older profiles without an `io` field deserialize with default IO config
+        // and omit `io` on re-serialization when nothing is configured.
+        let old: GalvoProfileSettings =
+            serde_json::from_str(r#"{"field_width_mm":110.0,"field_height_mm":110.0}"#).unwrap();
+        assert_eq!(old.io, GalvoIoConfig::default());
+        assert!(old.io.is_default());
+        assert!(!serde_json::to_string(&old).unwrap().contains("\"io\""));
+
+        // Non-default IO config round-trips cleanly.
+        let configured = GalvoProfileSettings {
+            io: GalvoIoConfig {
+                start_input_bit: Some(1),
+                start_active_high: true,
+                require_full_pulse: true,
+                stop_input_bit: Some(2),
+                stop_active_high: false,
+                door_input_bit: Some(3),
+                door_active_high: false,
+                done_output_bit: Some(4),
+                done_active_high: true,
+                done_pulse_ms: 250,
+            },
+            ..old.clone()
+        };
+        assert!(configured.validate().is_ok());
+        let json = serde_json::to_string(&configured).unwrap();
+        assert!(json.contains("\"io\""));
+        let decoded: GalvoProfileSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.io, configured.io);
+
+        // Out-of-range pins, pulse duration, and duplicate input pins fail validation.
+        let mut bad_bit = configured.clone();
+        bad_bit.io.start_input_bit = Some(32);
+        assert!(matches!(
+            bad_bit.validate(),
+            Err(GalvoSettingsError::InvalidIo { .. })
+        ));
+
+        let mut bad_pulse = configured.clone();
+        bad_pulse.io.done_pulse_ms = 10;
+        assert!(matches!(
+            bad_pulse.validate(),
+            Err(GalvoSettingsError::InvalidIo { .. })
+        ));
+
+        let mut dup_input = configured.clone();
+        dup_input.io.stop_input_bit = dup_input.io.start_input_bit;
+        assert!(matches!(
+            dup_input.validate(),
+            Err(GalvoSettingsError::InvalidIo { .. })
+        ));
     }
 }

@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "대기 주파수 (kHz)",
       "jcz_standby_pulse_width": "대기 펄스 폭 (µs)",
       "jcz_first_pulse_killer": "첫 펄스 억제 (µs)",
-      "jcz_hardware_save": "JCZ 매개변수 저장"
+      "jcz_hardware_save": "JCZ 매개변수 저장",
+      "galvo_io_title": "외부 IO 및 풋 페달",
+      "galvo_io_hint": "풋 페달, 하드웨어 정지, 도어 인터록 및 작업 완료 출력용 디지털 핀을 지정합니다.",
+      "galvo_io_pin_none": "없음",
+      "galvo_io_input_pin": "입력 {n} (비트 {bit})",
+      "galvo_io_output_pin": "출력 {n} (비트 {bit})",
+      "galvo_io_active_low": "액티브 로우",
+      "galvo_io_active_high": "액티브 하이",
+      "galvo_io_start_pin": "풋 페달 / 시작 입력",
+      "galvo_io_start_polarity": "시작 입력 극성",
+      "galvo_io_require_full_pulse": "전체 펄스 필요(누른 후 떼기)",
+      "galvo_io_stop_pin": "하드웨어 정지 입력",
+      "galvo_io_stop_polarity": "정지 입력 극성",
+      "galvo_io_door_pin": "도어 인터록 입력",
+      "galvo_io_door_polarity": "도어 경보 극성",
+      "galvo_io_bsl_cover_managed": "도어 인터록은 이 장비 설정에서 이미 입력 {n}에 구성되어 있습니다.",
+      "galvo_io_done_pin": "작업 완료 출력",
+      "galvo_io_done_polarity": "완료 출력 극성",
+      "galvo_io_done_pulse_ms": "완료 펄스 시간 (ms)",
+      "galvo_io_detect_pin": "핀 감지",
+      "galvo_io_detecting": "감지 중…",
+      "galvo_io_detect_listening": "핀 신호 변화를 기다리는 중 — 지금 페달이나 스위치를 누르세요.",
+      "galvo_io_detected": "입력 {n} 감지됨 ({polarity}). 저장하여 적용하세요.",
+      "galvo_io_connect_to_detect": "실시간으로 핀을 감지하려면 대기 상태의 갈보 레이저에 연결하세요.",
+      "galvo_io_save": "IO 설정 저장",
+      "galvo_io_saved": "IO 설정이 저장되었습니다."
     },
     "machine_profile": {
       "title": "기계 프로필",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "사용하려면 “{field}”을(를) 설정하세요.",
         "auto_start_warning": "버튼을 누르지 않아도 레이저가 발사됩니다. 카운트다운 중에는 작업 영역에서 떨어져 있으세요.",
         "auto_start_countdown": "{wanted}개 중 {number}번째 부품이 {seconds}초 후 시작됩니다",
-        "auto_start_cancel": "자동 시작 취소"
+        "auto_start_cancel": "자동 시작 취소",
+        "arm_foot_pedal": "풋 페달 대기 활성화",
+        "foot_pedal_armed_edge": "입력 {n}에서 풋 페달이 대기 중입니다. 페달을 누르면 다음 작업을 시작합니다.",
+        "foot_pedal_armed_full_pulse": "입력 {n}에서 풋 페달이 대기 중입니다. 페달을 눌렀다 떼면 다음 작업을 시작합니다."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "부품 {number} 완료",
     "part_done_of": "부품 {number}/{wanted} 완료",
     "all_parts_done": "부품 {wanted}개 모두 완료",
-    "auto_start_stopped": "자동 시작이 꺼졌습니다. 다음 부품은 “{start}”을(를) 누르세요."
+    "auto_start_stopped": "자동 시작이 꺼졌습니다. 다음 부품은 “{start}”을(를) 누르세요.",
+    "galvo_foot_pedal_disarmed": "풋 페달 대기가 해제되었습니다. 다시 누르기 전에 대기를 활성화하세요.",
+    "galvo_foot_pedal_target_reached": "목표 수량이 모두 완료되어 풋 페달 대기가 해제되었습니다.",
+    "galvo_io_stop_triggered": "하드웨어 정지 입력이 작동했습니다. 비상 정지를 전송하고 풋 페달 대기를 해제했습니다."
   },
   "status": {
     "busy_opening": "{name} 여는 중…",

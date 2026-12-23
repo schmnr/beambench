@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Fréquence de veille (kHz)",
       "jcz_standby_pulse_width": "Largeur d’impulsion de veille (µs)",
       "jcz_first_pulse_killer": "Suppression de première impulsion (µs)",
-      "jcz_hardware_save": "Enregistrer les paramètres JCZ"
+      "jcz_hardware_save": "Enregistrer les paramètres JCZ",
+      "galvo_io_title": "Entrées/sorties externes et pédale",
+      "galvo_io_hint": "Attribuez les broches numériques pour la pédale, l’arrêt matériel, la sécurité de porte et la sortie de fin de tâche.",
+      "galvo_io_pin_none": "Aucune",
+      "galvo_io_input_pin": "Entrée {n} (bit {bit})",
+      "galvo_io_output_pin": "Sortie {n} (bit {bit})",
+      "galvo_io_active_low": "Actif à l’état bas",
+      "galvo_io_active_high": "Actif à l’état haut",
+      "galvo_io_start_pin": "Pédale / Entrée de démarrage",
+      "galvo_io_start_polarity": "Polarité de l’entrée de démarrage",
+      "galvo_io_require_full_pulse": "Exiger une impulsion complète (appui puis relâchement)",
+      "galvo_io_stop_pin": "Entrée d’arrêt matériel",
+      "galvo_io_stop_polarity": "Polarité de l’entrée d’arrêt",
+      "galvo_io_door_pin": "Entrée de sécurité de porte",
+      "galvo_io_door_polarity": "Polarité de l’alarme de porte",
+      "galvo_io_bsl_cover_managed": "La sécurité de porte est déjà configurée sur l’entrée {n} par la configuration de cette machine.",
+      "galvo_io_done_pin": "Sortie de fin de tâche",
+      "galvo_io_done_polarity": "Polarité de la sortie de fin",
+      "galvo_io_done_pulse_ms": "Durée de l’impulsion de fin (ms)",
+      "galvo_io_detect_pin": "Détecter la broche",
+      "galvo_io_detecting": "Écoute…",
+      "galvo_io_detect_listening": "En attente d’un changement de broche — actionnez la pédale ou l’interrupteur maintenant.",
+      "galvo_io_detected": "Entrée {n} détectée ({polarity}). Enregistrez pour appliquer.",
+      "galvo_io_connect_to_detect": "Connectez-vous au laser galvo au repos pour détecter les broches en direct.",
+      "galvo_io_save": "Enregistrer les réglages E/S",
+      "galvo_io_saved": "Réglages E/S enregistrés."
     },
     "machine_profile": {
       "title": "Profils de machines",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Définissez « {field} » pour l’utiliser.",
         "auto_start_warning": "Le laser tire sans appui sur un bouton. Restez à l’écart de la zone de travail pendant le compte à rebours.",
         "auto_start_countdown": "La pièce {number} sur {wanted} démarre dans {seconds} s",
-        "auto_start_cancel": "Annuler le démarrage automatique"
+        "auto_start_cancel": "Annuler le démarrage automatique",
+        "arm_foot_pedal": "Armer la pédale",
+        "foot_pedal_armed_edge": "Pédale armée sur l’entrée {n}. Appuyez sur la pédale pour lancer la pièce suivante.",
+        "foot_pedal_armed_full_pulse": "Pédale armée sur l’entrée {n}. Appuyez puis relâchez la pédale pour lancer la pièce suivante."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Pièce {number} terminée",
     "part_done_of": "Pièce {number} sur {wanted} terminée",
     "all_parts_done": "Les {wanted} pièces sont terminées",
-    "auto_start_stopped": "Le démarrage automatique est désactivé. Appuyez sur « {start} » pour la pièce suivante."
+    "auto_start_stopped": "Le démarrage automatique est désactivé. Appuyez sur « {start} » pour la pièce suivante.",
+    "galvo_foot_pedal_disarmed": "La pédale a été désarmée. Réarmez-la avant d’appuyer à nouveau.",
+    "galvo_foot_pedal_target_reached": "Toutes les pièces demandées sont terminées. La pédale a été désarmée.",
+    "galvo_io_stop_triggered": "Entrée d’arrêt matériel déclenchée. L’arrêt d’urgence a été envoyé et la pédale a été désarmée."
   },
   "status": {
     "busy_opening": "Ouverture de {name}…",

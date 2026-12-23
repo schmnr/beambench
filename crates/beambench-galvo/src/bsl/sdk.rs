@@ -167,6 +167,10 @@ pub fn read_idle_ports_at(port_path: &str) -> Result<PortLevels, String> {
     super::native::read_session_ports(port_path)
 }
 
+pub fn write_idle_output_bit_at(port_path: &str, bit: u8, high: bool) -> Result<(), String> {
+    super::native::write_session_output_bit(port_path, bit, high)
+}
+
 /// Read both indexed counters between idle board samples. The configured Z
 /// index labels a counter for display and never selects or commands a motor.
 pub fn read_axis_counters(

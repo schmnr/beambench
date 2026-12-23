@@ -210,6 +210,23 @@ export const machineService = {
     return invoke<MachineProfile>('set_bsl_door_check', { profileId, enabled });
   },
 
+  async setGalvoIoConfig(
+    profileId: string,
+    io: import('../types/machine').GalvoIoConfig,
+  ): Promise<MachineProfile> {
+    return invoke<MachineProfile>('set_galvo_io_config', { profileId, io });
+  },
+
+  async detectGalvoInputPin(timeoutMs?: number): Promise<import('../types/machine').DetectedGalvoPin> {
+    return invoke<import('../types/machine').DetectedGalvoPin>('detect_galvo_input_pin', {
+      timeoutMs,
+    });
+  },
+
+  async setGalvoFootPedalArmed(armed: boolean): Promise<boolean> {
+    return invoke<boolean>('set_galvo_foot_pedal_armed', { armed });
+  },
+
   /** Look for a galvo laser's saved settings on this computer. */
   async discoverBslSetup(): Promise<BslSetupCandidates> {
     return invoke<BslSetupCandidates>('discover_bsl_setup');

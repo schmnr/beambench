@@ -60,6 +60,7 @@ pub enum SingleCommand {
     StopList = 0x0020,
     WritePort = 0x0021,
     WriteAnalogPort1 = 0x0022,
+    ReadPort = 0x0025,
     SetAxisMotionParam = 0x0026,
     SetAxisOriginParam = 0x0027,
     MoveAxisTo = 0x0029,
@@ -105,6 +106,7 @@ impl SingleCommand {
             StopList,
             WritePort,
             WriteAnalogPort1,
+            ReadPort,
             SetAxisMotionParam,
             SetAxisOriginParam,
             MoveAxisTo,
@@ -238,6 +240,11 @@ impl JczReply {
     /// The extra axis (rotary motor) is moving.
     pub const fn is_axis_moving(self) -> bool {
         self.status() & STATUS_AXIS != 0
+    }
+
+    /// 16-bit input port mask carried in word 1 of a [`SingleCommand::ReadPort`] reply.
+    pub const fn port_mask(self) -> u16 {
+        self.0[1]
     }
 }
 
@@ -421,6 +428,12 @@ mod tests {
             SingleCommand::from_opcode(0x0033),
             Some(SingleCommand::FiberSetMo)
         );
+        assert_eq!(
+            SingleCommand::from_opcode(0x0025),
+            Some(SingleCommand::ReadPort)
+        );
+        assert!(SingleCommand::ReadPort.has_reply());
+        assert_eq!(JczReply([0, 0x00A5, 0, STATUS_READY]).port_mask(), 0x00A5);
         assert_eq!(ListCommand::from_opcode(0x8005), Some(ListCommand::MarkTo));
         assert_eq!(SingleCommand::from_opcode(0x7FFF), None);
         assert!(!SingleCommand::WriteCorLine.has_reply());

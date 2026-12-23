@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "スタンバイ周波数 (kHz)",
       "jcz_standby_pulse_width": "スタンバイパルス幅 (µs)",
       "jcz_first_pulse_killer": "ファーストパルスキラー (µs)",
-      "jcz_hardware_save": "JCZ パラメーターを保存"
+      "jcz_hardware_save": "JCZ パラメーターを保存",
+      "galvo_io_title": "外部IOとフットペダル",
+      "galvo_io_hint": "フットペダル、ハードウェア停止、ドアインターロック、完了出力のデジタルピンを割り当てます。",
+      "galvo_io_pin_none": "なし",
+      "galvo_io_input_pin": "入力 {n} (ビット {bit})",
+      "galvo_io_output_pin": "出力 {n} (ビット {bit})",
+      "galvo_io_active_low": "アクティブロー",
+      "galvo_io_active_high": "アクティブハイ",
+      "galvo_io_start_pin": "フットペダル / 開始入力",
+      "galvo_io_start_polarity": "開始入力の極性",
+      "galvo_io_require_full_pulse": "完全パルスを要求（押して離す）",
+      "galvo_io_stop_pin": "ハードウェア停止入力",
+      "galvo_io_stop_polarity": "停止入力の極性",
+      "galvo_io_door_pin": "ドアインターロック入力",
+      "galvo_io_door_polarity": "ドア警報の極性",
+      "galvo_io_bsl_cover_managed": "ドアインターロックはこの機械の設定で入力 {n} に構成済みです。",
+      "galvo_io_done_pin": "加工完了出力",
+      "galvo_io_done_polarity": "完了出力の極性",
+      "galvo_io_done_pulse_ms": "完了パルス時間 (ms)",
+      "galvo_io_detect_pin": "ピンを検出",
+      "galvo_io_detecting": "待機中…",
+      "galvo_io_detect_listening": "ピンの変化を待機中 — いまペダルまたはスイッチを押してください。",
+      "galvo_io_detected": "入力 {n} を検出しました ({polarity})。保存して適用してください。",
+      "galvo_io_connect_to_detect": "ピンをライブ検出するには待機中のガルボレーザーに接続してください。",
+      "galvo_io_save": "IO設定を保存",
+      "galvo_io_saved": "IO設定を保存しました。"
     },
     "machine_profile": {
       "title": "マシンプロファイル",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "使用するには「{field}」を設定してください。",
         "auto_start_warning": "ボタンを押さなくてもレーザーが照射されます。カウントダウン中は作業エリアに近づかないでください。",
         "auto_start_countdown": "{wanted} 個中 {number} 個目を {seconds} 秒後に開始します",
-        "auto_start_cancel": "自動開始をキャンセル"
+        "auto_start_cancel": "自動開始をキャンセル",
+        "arm_foot_pedal": "フットペダルを待機状態にする",
+        "foot_pedal_armed_edge": "入力 {n} でフットペダル待機中。ペダルを押すと次の加工を開始します。",
+        "foot_pedal_armed_full_pulse": "入力 {n} でフットペダル待機中。ペダルを押して離すと次の加工を開始します。"
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "{number} 個目が完了しました",
     "part_done_of": "{wanted} 個中 {number} 個目が完了しました",
     "all_parts_done": "{wanted} 個すべて完了しました",
-    "auto_start_stopped": "自動開始はオフになりました。次の部品は「{start}」を押してください。"
+    "auto_start_stopped": "自動開始はオフになりました。次の部品は「{start}」を押してください。",
+    "galvo_foot_pedal_disarmed": "フットペダルの待機を解除しました。再度押す前に待機状態にしてください。",
+    "galvo_foot_pedal_target_reached": "目標の個数をすべて完了しました。フットペダルの待機を解除しました。",
+    "galvo_io_stop_triggered": "ハードウェア停止入力が作動しました。緊急停止を送信し、フットペダルの待機を解除しました。"
   },
   "status": {
     "busy_opening": "{name} を開いています…",

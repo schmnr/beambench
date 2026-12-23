@@ -42,6 +42,8 @@ const localMachineCommands = new Set([
   'set_work_origin',
   'check_bsl_stop',
   'read_bsl_inputs',
+  'detect_galvo_input_pin',
+  'set_galvo_foot_pedal_armed',
   'backup_bsl_board',
   'observe_bsl_cover',
   'read_bsl_axes',

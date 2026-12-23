@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Standby-frekvens (kHz)",
       "jcz_standby_pulse_width": "Standby-pulsbredd (µs)",
       "jcz_first_pulse_killer": "Förstapulsdämpning (µs)",
-      "jcz_hardware_save": "Spara JCZ-parametrar"
+      "jcz_hardware_save": "Spara JCZ-parametrar",
+      "galvo_io_title": "Externa I/O och fotpedal",
+      "galvo_io_hint": "Tilldela digitala stift för fotpedal, hårdvarustopp, dörrspärr och klar-utgång.",
+      "galvo_io_pin_none": "Ingen",
+      "galvo_io_input_pin": "Ingång {n} (bit {bit})",
+      "galvo_io_output_pin": "Utgång {n} (bit {bit})",
+      "galvo_io_active_low": "Aktiv låg",
+      "galvo_io_active_high": "Aktiv hög",
+      "galvo_io_start_pin": "Fotpedal / Start-ingång",
+      "galvo_io_start_polarity": "Polaritet för start-ingång",
+      "galvo_io_require_full_pulse": "Kräv full puls (tryck och släpp)",
+      "galvo_io_stop_pin": "Hårdvarustopp-ingång",
+      "galvo_io_stop_polarity": "Polaritet för stopp-ingång",
+      "galvo_io_door_pin": "Dörrspärr-ingång",
+      "galvo_io_door_polarity": "Polaritet för dörrlarm",
+      "galvo_io_bsl_cover_managed": "Dörrspärren är redan konfigurerad på ingång {n} i denna maskins inställning.",
+      "galvo_io_done_pin": "Jobb klart-utgång",
+      "galvo_io_done_polarity": "Polaritet för klar-utgång",
+      "galvo_io_done_pulse_ms": "Längd på klar-puls (ms)",
+      "galvo_io_detect_pin": "Identifiera stift",
+      "galvo_io_detecting": "Lyssnar…",
+      "galvo_io_detect_listening": "Lyssnar efter en stiftändring — tryck på pedalen eller brytaren nu.",
+      "galvo_io_detected": "Identifierade ingång {n} ({polarity}). Spara för att tillämpa.",
+      "galvo_io_connect_to_detect": "Anslut till galvolasern i viloläge för att identifiera stift live.",
+      "galvo_io_save": "Spara I/O-inställningar",
+      "galvo_io_saved": "I/O-inställningar sparade."
     },
     "machine_profile": {
       "title": "Maskinprofiler",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Ange ”{field}” för att använda detta.",
         "auto_start_warning": "Lasern avfyras utan knapptryckning. Håll dig borta från arbetsområdet under nedräkningen.",
         "auto_start_countdown": "Del {number} av {wanted} startar om {seconds} s",
-        "auto_start_cancel": "Avbryt automatisk start"
+        "auto_start_cancel": "Avbryt automatisk start",
+        "arm_foot_pedal": "Aktivera fotpedal",
+        "foot_pedal_armed_edge": "Fotpedal aktiverad på ingång {n}. Tryck på pedalen för att starta nästa detalj.",
+        "foot_pedal_armed_full_pulse": "Fotpedal aktiverad på ingång {n}. Tryck och släpp pedalen för att starta nästa detalj."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Del {number} klar",
     "part_done_of": "Del {number} av {wanted} klar",
     "all_parts_done": "Alla {wanted} delar klara",
-    "auto_start_stopped": "Automatisk start är avstängd. Tryck på ”{start}” för nästa del."
+    "auto_start_stopped": "Automatisk start är avstängd. Tryck på ”{start}” för nästa del.",
+    "galvo_foot_pedal_disarmed": "Fotpedalen avaktiverades. Aktivera den igen innan du trycker på den.",
+    "galvo_foot_pedal_target_reached": "Alla önskade detaljer är klara. Fotpedalen avaktiverades.",
+    "galvo_io_stop_triggered": "Hårdvarustopp-ingången utlöstes. Nödstopp skickades och fotpedalen avaktiverades."
   },
   "status": {
     "busy_opening": "Öppnar {name}…",

@@ -45,6 +45,7 @@ import { useUndoStore } from './stores/undoStore';
 import { useUnsavedGuardStore } from './stores/unsavedGuardStore';
 import i18n, { ensureLocaleLoaded } from './i18n';
 import { useMachineStore } from './stores/machineStore';
+import { useFootPedalStore } from './stores/footPedalStore';
 import { useJobRecoveryStore } from './stores/jobRecoveryStore';
 import { reportedPosition } from './utils/workspaceCoordinates';
 import { bumpJobLifecycleGeneration, consumeSuppressedProfileEvent } from './stores/machineStore';
@@ -1517,6 +1518,23 @@ function App() {
     if (event.type === 'machine.homed') {
       useMachineStore.setState({ machineCoordinatesValid: true });
       useJobRecoveryStore.getState().notifyHomed();
+    }
+    if (event.type === 'galvo.io.foot_pedal_armed') {
+      const p = event.payload as { armed?: boolean } | undefined;
+      if (typeof p?.armed === 'boolean') {
+        useFootPedalStore.getState().applyBackendArmed(p.armed);
+      }
+    }
+    if (event.type === 'galvo.io.foot_pedal_triggered') {
+      useFootPedalStore.getState().notifyTrigger();
+    }
+    if (event.type === 'galvo.io.stop_triggered') {
+      useFootPedalStore.getState().applyBackendArmed(false);
+      useNotificationStore
+        .getState()
+        .push(i18n.t('notifications.galvo_io_stop_triggered'), 'warning', {
+          autoDismissMs: null,
+        });
     }
     // Surface import feedback as toast
     if (event.type === 'project.import.auto_routed') {

@@ -31,6 +31,13 @@
   preserving existing discrete preset lists.
 - Enabled quantized power-bucketed grayscale raster marking on JCZ galvo
   profiles (`Fiber`, `CO2`, and `UV`).
+- Added Foot Pedal & External IO Triggers for JCZ LMC and BSL galvo controllers:
+  JCZ `ReadPort` (`0x0025`) input polling and `WritePort` output control,
+  unified `GalvoIoConfig` settings (`start_input_bit`, `require_full_pulse`,
+  `stop_input_bit`, JCZ `door_input_bit` interlock, and `done_output_bit`
+  completion pulse) with 1-click live input pin detection in Device Settings,
+  and an `"Arm foot pedal"` switch in the Laser panel's Production Run box that
+  triggers the next part through the guarded Start and serial-advance path.
 - Material presets now keep existing images’ processing mode, halftone,
   newsprint, negative and 3D Sliced settings. Pass-through images keep their
   size and resolution. Adjust Image also keeps the depth focus step and

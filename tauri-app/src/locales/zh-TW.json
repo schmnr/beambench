@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "待機頻率 (kHz)",
       "jcz_standby_pulse_width": "待機脈寬 (µs)",
       "jcz_first_pulse_killer": "首脈衝抑制 (µs)",
-      "jcz_hardware_save": "儲存 JCZ 參數"
+      "jcz_hardware_save": "儲存 JCZ 參數",
+      "galvo_io_title": "外部 IO 與腳踏開關",
+      "galvo_io_hint": "為腳踏開關、硬體停止、安全門連鎖與加工完成輸出指派數位腳位。",
+      "galvo_io_pin_none": "無",
+      "galvo_io_input_pin": "輸入 {n}（位元 {bit}）",
+      "galvo_io_output_pin": "輸出 {n}（位元 {bit}）",
+      "galvo_io_active_low": "低電位有效",
+      "galvo_io_active_high": "高電位有效",
+      "galvo_io_start_pin": "腳踏開關 / 啟動輸入",
+      "galvo_io_start_polarity": "啟動輸入極性",
+      "galvo_io_require_full_pulse": "需要完整脈衝（按下並放開）",
+      "galvo_io_stop_pin": "硬體停止輸入",
+      "galvo_io_stop_polarity": "停止輸入極性",
+      "galvo_io_door_pin": "安全門連鎖輸入",
+      "galvo_io_door_polarity": "門警報極性",
+      "galvo_io_bsl_cover_managed": "此機台的設定已將安全門連鎖配置在輸入 {n}。",
+      "galvo_io_done_pin": "作業完成輸出",
+      "galvo_io_done_polarity": "完成輸出極性",
+      "galvo_io_done_pulse_ms": "完成脈衝長度（毫秒）",
+      "galvo_io_detect_pin": "偵測腳位",
+      "galvo_io_detecting": "監聽中…",
+      "galvo_io_detect_listening": "正在監聽腳位變化 — 請現在踩下腳踏或觸發開關。",
+      "galvo_io_detected": "已偵測到輸入 {n}（{polarity}）。請儲存以套用。",
+      "galvo_io_connect_to_detect": "請在振鏡雷射連線且閒置時即時偵測腳位。",
+      "galvo_io_save": "儲存 IO 設定",
+      "galvo_io_saved": "已儲存 IO 設定。"
     },
     "machine_profile": {
       "title": "機器簡介",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "請先設定「{field}」。",
         "auto_start_warning": "雷射會在沒有按下按鈕的情況下出光。倒數期間請遠離工作區域。",
         "auto_start_countdown": "第 {number} 件（共 {wanted} 件）將在 {seconds} 秒後開始",
-        "auto_start_cancel": "取消自動開始"
+        "auto_start_cancel": "取消自動開始",
+        "arm_foot_pedal": "啟用腳踏觸發",
+        "foot_pedal_armed_edge": "腳踏已在輸入 {n} 待命。踩下腳踏即可開始下一件。",
+        "foot_pedal_armed_full_pulse": "腳踏已在輸入 {n} 待命。踩下並放開腳踏即可開始下一件。"
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "第 {number} 件已完成",
     "part_done_of": "第 {number} 件已完成，共 {wanted} 件",
     "all_parts_done": "{wanted} 件已全部完成",
-    "auto_start_stopped": "自動開始已關閉。請按「{start}」加工下一件。"
+    "auto_start_stopped": "自動開始已關閉。請按「{start}」加工下一件。",
+    "galvo_foot_pedal_disarmed": "腳踏觸發已解除。再次踩下前請重新啟用。",
+    "galvo_foot_pedal_target_reached": "所有目標工件已完成，已解除腳踏觸發。",
+    "galvo_io_stop_triggered": "已觸發硬體停止輸入。已送出緊急停止並解除腳踏觸發。"
   },
   "status": {
     "busy_opening": "正在開啟 {name}…",

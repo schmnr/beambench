@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Bekleme frekansı (kHz)",
       "jcz_standby_pulse_width": "Bekleme darbe genişliği (µs)",
       "jcz_first_pulse_killer": "İlk darbe bastırma (µs)",
-      "jcz_hardware_save": "JCZ parametrelerini kaydet"
+      "jcz_hardware_save": "JCZ parametrelerini kaydet",
+      "galvo_io_title": "Harici G/Ç ve ayak pedalı",
+      "galvo_io_hint": "Ayak pedalı, donanım durdurma, kapak kilidi ve iş tamamlandı çıkışı için dijital pinleri atayın.",
+      "galvo_io_pin_none": "Yok",
+      "galvo_io_input_pin": "Giriş {n} (bit {bit})",
+      "galvo_io_output_pin": "Çıkış {n} (bit {bit})",
+      "galvo_io_active_low": "Aktif düşük",
+      "galvo_io_active_high": "Aktif yüksek",
+      "galvo_io_start_pin": "Ayak pedalı / Başlatma girişi",
+      "galvo_io_start_polarity": "Başlatma girişi polaritesi",
+      "galvo_io_require_full_pulse": "Tam darbe gerektir (bas ve bırak)",
+      "galvo_io_stop_pin": "Donanım durdurma girişi",
+      "galvo_io_stop_polarity": "Durdurma girişi polaritesi",
+      "galvo_io_door_pin": "Kapak kilidi girişi",
+      "galvo_io_door_polarity": "Kapak alarmı polaritesi",
+      "galvo_io_bsl_cover_managed": "Kapak kilidi bu makinenin kurulumunda Giriş {n} üzerinde zaten yapılandırılmış.",
+      "galvo_io_done_pin": "İş tamamlandı çıkışı",
+      "galvo_io_done_polarity": "Tamamlandı çıkışı polaritesi",
+      "galvo_io_done_pulse_ms": "Tamamlandı darbe süresi (ms)",
+      "galvo_io_detect_pin": "Pini algıla",
+      "galvo_io_detecting": "Dinleniyor…",
+      "galvo_io_detect_listening": "Pin değişikliği bekleniyor — şimdi pedala veya anahtara basın.",
+      "galvo_io_detected": "Giriş {n} algılandı ({polarity}). Uygulamak için kaydedin.",
+      "galvo_io_connect_to_detect": "Pinleri canlı algılamak için boştayken galvo lazere bağlanın.",
+      "galvo_io_save": "G/Ç ayarlarını kaydet",
+      "galvo_io_saved": "G/Ç ayarları kaydedildi."
     },
     "machine_profile": {
       "title": "Makine Profilleri",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Bunu kullanmak için “{field}” değerini ayarlayın.",
         "auto_start_warning": "Lazer düğmeye basılmadan ateşlenir. Geri sayım sırasında çalışma alanından uzak durun.",
         "auto_start_countdown": "Parça {number}/{wanted}, {seconds} s sonra başlıyor",
-        "auto_start_cancel": "Otomatik başlatmayı iptal et"
+        "auto_start_cancel": "Otomatik başlatmayı iptal et",
+        "arm_foot_pedal": "Ayak pedalını etkinleştir",
+        "foot_pedal_armed_edge": "Ayak pedalı Giriş {n} üzerinde hazır. Sonraki parçayı başlatmak için pedala basın.",
+        "foot_pedal_armed_full_pulse": "Ayak pedalı Giriş {n} üzerinde hazır. Sonraki parçayı başlatmak için pedala basıp bırakın."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Parça {number} tamamlandı",
     "part_done_of": "Parça {number}/{wanted} tamamlandı",
     "all_parts_done": "{wanted} parçanın tümü tamamlandı",
-    "auto_start_stopped": "Otomatik başlatma kapalı. Sonraki parça için “{start}” düğmesine basın."
+    "auto_start_stopped": "Otomatik başlatma kapalı. Sonraki parça için “{start}” düğmesine basın.",
+    "galvo_foot_pedal_disarmed": "Ayak pedalı devre dışı bırakıldı. Tekrar basmadan önce yeniden etkinleştirin.",
+    "galvo_foot_pedal_target_reached": "İstenen tüm parçalar tamamlandı. Ayak pedalı devre dışı bırakıldı.",
+    "galvo_io_stop_triggered": "Donanım durdurma girişi tetiklendi. Acil Durdurma gönderildi ve ayak pedalı devre dışı bırakıldı."
   },
   "status": {
     "busy_opening": "{name} açılıyor…",

@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Készenléti frekvencia (kHz)",
       "jcz_standby_pulse_width": "Készenléti impulzusszélesség (µs)",
       "jcz_first_pulse_killer": "Első impulzus elnyomása (µs)",
-      "jcz_hardware_save": "JCZ paraméterek mentése"
+      "jcz_hardware_save": "JCZ paraméterek mentése",
+      "galvo_io_title": "Külső I/O és lábpedál",
+      "galvo_io_hint": "Rendeljen digitális lábakat a lábpedálhoz, a hardveres leállításhoz, az ajtóreteszhez és a kész kimenethez.",
+      "galvo_io_pin_none": "Nincs",
+      "galvo_io_input_pin": "Bemenet {n} (bit {bit})",
+      "galvo_io_output_pin": "Kimenet {n} (bit {bit})",
+      "galvo_io_active_low": "Aktív alacsony",
+      "galvo_io_active_high": "Aktív magas",
+      "galvo_io_start_pin": "Lábpedál / Indítási bemenet",
+      "galvo_io_start_polarity": "Indítási bemenet polaritása",
+      "galvo_io_require_full_pulse": "Teljes impulzus szükséges (lenyomás és felengedés)",
+      "galvo_io_stop_pin": "Hardveres leállítás bemenet",
+      "galvo_io_stop_polarity": "Leállítási bemenet polaritása",
+      "galvo_io_door_pin": "Ajtóretesz bemenet",
+      "galvo_io_door_polarity": "Ajtóriasztás polaritása",
+      "galvo_io_bsl_cover_managed": "Az ajtóretesz már be van állítva a(z) {n}. bemeneten a gép beállításaiban.",
+      "galvo_io_done_pin": "Munka kész kimenet",
+      "galvo_io_done_polarity": "Kész kimenet polaritása",
+      "galvo_io_done_pulse_ms": "Kész impulzus hossza (ms)",
+      "galvo_io_detect_pin": "Láb felismerése",
+      "galvo_io_detecting": "Figyelés…",
+      "galvo_io_detect_listening": "Jelváltozás figyelése — nyomja meg most a pedált vagy a kapcsolót.",
+      "galvo_io_detected": "Felismert bemenet: {n} ({polarity}). Mentse az alkalmazáshoz.",
+      "galvo_io_connect_to_detect": "Csatlakozzon az üresjáratban lévő galvo lézerhez az élő lábfelismeréshez.",
+      "galvo_io_save": "I/O beállítások mentése",
+      "galvo_io_saved": "I/O beállítások mentve."
     },
     "machine_profile": {
       "title": "Gépprofilok",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Ehhez állítsa be ezt: „{field}”.",
         "auto_start_warning": "A lézer gombnyomás nélkül tüzel. A visszaszámlálás alatt maradjon távol a munkaterülettől.",
         "auto_start_countdown": "A(z) {number}. darab ({wanted} darabból) {seconds} s múlva indul",
-        "auto_start_cancel": "Automatikus indítás megszakítása"
+        "auto_start_cancel": "Automatikus indítás megszakítása",
+        "arm_foot_pedal": "Lábpedál élesítése",
+        "foot_pedal_armed_edge": "Lábpedál élesítve a(z) {n}. bemeneten. Nyomja meg a pedált a következő darab indításához.",
+        "foot_pedal_armed_full_pulse": "Lábpedál élesítve a(z) {n}. bemeneten. Nyomja le és engedje fel a pedált a következő darab indításához."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "A(z) {number}. darab kész",
     "part_done_of": "A(z) {number}. darab kész a(z) {wanted} darabból",
     "all_parts_done": "Mind a(z) {wanted} darab kész",
-    "auto_start_stopped": "Az automatikus indítás ki van kapcsolva. A következő darabhoz nyomja meg ezt: „{start}”."
+    "auto_start_stopped": "Az automatikus indítás ki van kapcsolva. A következő darabhoz nyomja meg ezt: „{start}”.",
+    "galvo_foot_pedal_disarmed": "A lábpedál hatástalanítva lett. Élesítse újra, mielőtt ismét lenyomja.",
+    "galvo_foot_pedal_target_reached": "Minden kért darab elkészült. A lábpedál hatástalanítva lett.",
+    "galvo_io_stop_triggered": "A hardveres leállítási bemenet aktiválódott. Vészleállítás elküldve és a lábpedál hatástalanítva."
   },
   "status": {
     "busy_opening": "{name} megnyitása…",

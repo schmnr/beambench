@@ -1074,7 +1074,7 @@ pub use usb::{
     preview_live_outline_session, preview_outline_session, read_axes, read_board_files,
     read_focus_files, read_port_levels, read_session_cover, read_session_ports, read_status,
     run_job_session, run_pause_check_once, run_wait_once, run_wait_session, set_focus_pilot,
-    set_work_light, step_lift_session, stop_session, turn_rotary_session,
+    set_work_light, step_lift_session, stop_session, turn_rotary_session, write_session_output_bit,
 };
 
 mod usb {
@@ -1703,6 +1703,21 @@ mod usb {
 
     pub fn read_session_ports(port: &str) -> Result<PortLevels, String> {
         in_session(port, idle_ports_with)?.ok_or_else(|| BUSY.into())
+    }
+
+    /// Set or clear a single general-purpose output bit (`0..32`) while the
+    /// controller is idle. Never touches any other output bit.
+    pub fn write_session_output_bit(port: &str, bit: u8, high: bool) -> Result<(), String> {
+        if bit >= 32 {
+            return Err("Output bit index must be between 0 and 31.".into());
+        }
+        let mask = 1u32 << bit;
+        let value = if high { mask } else { 0 };
+        in_session(port, |pipe| {
+            let _ = idle_ports_with(pipe)?;
+            write_outputs_with(pipe, value, mask)
+        })?
+        .ok_or_else(|| BUSY.into())
     }
 
     /// The connection as one controller that takes one request at a time.

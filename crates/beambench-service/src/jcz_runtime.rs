@@ -151,6 +151,7 @@ impl JczIdentifiedBoard {
             board_key: self.board_key,
             board_key_source: self.board_key_source,
             active: None,
+            output_port_mask: 0,
             correction_loaded: correction.is_some(),
             connected: true,
         })
@@ -357,6 +358,8 @@ pub struct JczRuntimeSession {
     board_key_source: JczBoardKeySource,
     /// The kind of job this session started and has not seen end.
     active: Option<JczJobKind>,
+    /// Last output port bitmask written while idle (e.g. `done_output_bit`).
+    output_port_mask: u16,
     correction_loaded: bool,
     connected: bool,
 }
@@ -393,6 +396,56 @@ impl JczRuntimeSession {
 
     pub fn settings(&self) -> &GalvoProfileSettings {
         &self.settings
+    }
+
+    /// Keep the live session's IO configuration and door-check toggle in sync
+    /// with profile edits saved while connected.
+    pub fn update_io_settings(
+        &mut self,
+        io: beambench_core::galvo::GalvoIoConfig,
+        cover_check_disabled: bool,
+    ) {
+        self.settings.io = io;
+        self.settings.cover_check_disabled = cover_check_disabled;
+    }
+
+    /// Read the board's 16-bit digital input port mask (`ReadPort` `0x0025`).
+    pub fn read_ports(&mut self) -> Result<u16, String> {
+        if !self.connected {
+            return Err("Not connected".into());
+        }
+        self.session.read_ports().map_err(|error| error.to_string())
+    }
+
+    /// Write the full 16-bit digital output port mask (`WritePort` `0x0021`)
+    /// while the session is idle.
+    pub fn write_port(&mut self, mask: u16) -> Result<(), String> {
+        if !self.connected {
+            return Err("Not connected".into());
+        }
+        self.session
+            .write_port(mask)
+            .map_err(|error| error.to_string())?;
+        self.output_port_mask = mask;
+        Ok(())
+    }
+
+    /// Set or clear a single general-purpose output bit (`0..16`) while idle,
+    /// preserving any other output bits. Bit 0 is reserved for the marking gate.
+    pub fn set_output_bit(&mut self, bit: u8, high: bool) -> Result<(), String> {
+        if bit >= 16 {
+            return Err("JCZ output port bits must be between 0 and 15.".into());
+        }
+        if bit == beambench_galvo::jcz::protocol::PORT_BIT_MARKING {
+            return Err("JCZ output bit 0 is reserved for the laser marking gate.".into());
+        }
+        let bit_mask = 1u16 << bit;
+        let next = if high {
+            self.output_port_mask | bit_mask
+        } else {
+            self.output_port_mask & !bit_mask
+        };
+        self.write_port(next)
     }
 
     pub fn detected_identity(&self) -> PositiveControllerIdentity {
@@ -582,6 +635,7 @@ impl JczRuntimeSession {
     fn stop_outputs(&mut self) -> Result<(), String> {
         let outcome = self.session.stop();
         self.active = None;
+        self.output_port_mask = 0;
         match outcome {
             JczStopOutcome::Stopped | JczStopOutcome::NothingToStop => Ok(()),
             JczStopOutcome::OutputMayBeActive => Err(format!(

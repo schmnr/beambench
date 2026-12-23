@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Standby-frekvens (kHz)",
       "jcz_standby_pulse_width": "Standby-pulsbredde (µs)",
       "jcz_first_pulse_killer": "Førstepulsdemping (µs)",
-      "jcz_hardware_save": "Lagre JCZ-parametere"
+      "jcz_hardware_save": "Lagre JCZ-parametere",
+      "galvo_io_title": "Eksterne I/O og fotpedal",
+      "galvo_io_hint": "Tildel digitale pinner for fotpedal, maskinvarestopp, dørsperre og ferdig-utgang.",
+      "galvo_io_pin_none": "Ingen",
+      "galvo_io_input_pin": "Inngang {n} (bit {bit})",
+      "galvo_io_output_pin": "Utgang {n} (bit {bit})",
+      "galvo_io_active_low": "Aktiv lav",
+      "galvo_io_active_high": "Aktiv høy",
+      "galvo_io_start_pin": "Fotpedal / Start-inngang",
+      "galvo_io_start_polarity": "Polaritet for start-inngang",
+      "galvo_io_require_full_pulse": "Krev full puls (trykk og slipp)",
+      "galvo_io_stop_pin": "Maskinvarestopp-inngang",
+      "galvo_io_stop_polarity": "Polaritet for stopp-inngang",
+      "galvo_io_door_pin": "Dørsperre-inngang",
+      "galvo_io_door_polarity": "Polaritet for døralarm",
+      "galvo_io_bsl_cover_managed": "Dørsperren er allerede konfigurert på inngang {n} i oppsettet for denne maskinen.",
+      "galvo_io_done_pin": "Jobb ferdig-utgang",
+      "galvo_io_done_polarity": "Polaritet for ferdig-utgang",
+      "galvo_io_done_pulse_ms": "Varighet for ferdig-puls (ms)",
+      "galvo_io_detect_pin": "Oppdag pinne",
+      "galvo_io_detecting": "Lytter…",
+      "galvo_io_detect_listening": "Lytter etter en pinneendring — trykk på pedalen eller bryteren nå.",
+      "galvo_io_detected": "Oppdaget inngang {n} ({polarity}). Lagre for å ta i bruk.",
+      "galvo_io_connect_to_detect": "Koble til galvolaseren i hvilemodus for å oppdage pinner direkte.",
+      "galvo_io_save": "Lagre I/O-innstillinger",
+      "galvo_io_saved": "I/O-innstillinger lagret."
     },
     "machine_profile": {
       "title": "Maskinprofiler",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Angi «{field}» for å bruke dette.",
         "auto_start_warning": "Laseren avfyres uten at en knapp trykkes. Hold avstand til arbeidsområdet under nedtellingen.",
         "auto_start_countdown": "Del {number} av {wanted} starter om {seconds} s",
-        "auto_start_cancel": "Avbryt automatisk start"
+        "auto_start_cancel": "Avbryt automatisk start",
+        "arm_foot_pedal": "Aktiver fotpedal",
+        "foot_pedal_armed_edge": "Fotpedal aktivert på inngang {n}. Trykk på pedalen for å starte neste del.",
+        "foot_pedal_armed_full_pulse": "Fotpedal aktivert på inngang {n}. Trykk og slipp pedalen for å starte neste del."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Del {number} er ferdig",
     "part_done_of": "Del {number} av {wanted} er ferdig",
     "all_parts_done": "Alle {wanted} deler er ferdige",
-    "auto_start_stopped": "Automatisk start er slått av. Trykk «{start}» for neste del."
+    "auto_start_stopped": "Automatisk start er slått av. Trykk «{start}» for neste del.",
+    "galvo_foot_pedal_disarmed": "Fotpedalen ble deaktivert. Aktiver den igjen før du trykker på den på nytt.",
+    "galvo_foot_pedal_target_reached": "Alle ønskede deler er ferdige. Fotpedalen ble deaktivert.",
+    "galvo_io_stop_triggered": "Maskinvarestopp-inngangen ble utløst. Nødstopp ble sendt og fotpedalen ble deaktivert."
   },
   "status": {
     "busy_opening": "Åpner {name}…",

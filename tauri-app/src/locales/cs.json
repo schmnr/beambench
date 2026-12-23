@@ -1556,7 +1556,32 @@
       "jcz_standby_frequency": "Pohotovostní frekvence (kHz)",
       "jcz_standby_pulse_width": "Šířka pohotovostního pulzu (µs)",
       "jcz_first_pulse_killer": "Potlačení prvního pulzu (µs)",
-      "jcz_hardware_save": "Uložit parametry JCZ"
+      "jcz_hardware_save": "Uložit parametry JCZ",
+      "galvo_io_title": "Externí vstupy/výstupy a nožní pedál",
+      "galvo_io_hint": "Přiřaďte digitální piny pro nožní pedál, hardwarové zastavení, blokování dveří a výstup dokončení úlohy.",
+      "galvo_io_pin_none": "Žádný",
+      "galvo_io_input_pin": "Vstup {n} (bit {bit})",
+      "galvo_io_output_pin": "Výstup {n} (bit {bit})",
+      "galvo_io_active_low": "Aktivní v nízké úrovni",
+      "galvo_io_active_high": "Aktivní ve vysoké úrovni",
+      "galvo_io_start_pin": "Nožní pedál / Vstup spuštění",
+      "galvo_io_start_polarity": "Polarita vstupu spuštění",
+      "galvo_io_require_full_pulse": "Vyžadovat celý pulz (stisk a uvolnění)",
+      "galvo_io_stop_pin": "Vstup hardwarového zastavení",
+      "galvo_io_stop_polarity": "Polarita vstupu zastavení",
+      "galvo_io_door_pin": "Vstup blokování dveří",
+      "galvo_io_door_polarity": "Polarita alarmu dveří",
+      "galvo_io_bsl_cover_managed": "Blokování dveří je již nakonfigurováno na vstupu {n} v nastavení tohoto stroje.",
+      "galvo_io_done_pin": "Výstup dokončení úlohy",
+      "galvo_io_done_polarity": "Polarita výstupu dokončení",
+      "galvo_io_done_pulse_ms": "Délka pulzu dokončení (ms)",
+      "galvo_io_detect_pin": "Zjistit pin",
+      "galvo_io_detecting": "Naslouchání…",
+      "galvo_io_detect_listening": "Čekání na změnu pinu — stiskněte nyní pedál nebo spínač.",
+      "galvo_io_detected": "Zjištěn vstup {n} ({polarity}). Uložte pro použití.",
+      "galvo_io_connect_to_detect": "Připojte se ke galvo laseru v klidu pro živou detekci pinů.",
+      "galvo_io_save": "Uložit nastavení V/V",
+      "galvo_io_saved": "Nastavení V/V uloženo."
     },
     "machine_profile": {
       "title": "Profily strojů",
@@ -4520,7 +4545,10 @@
         "auto_start_needs_target": "Pro použití nastavte „{field}“.",
         "auto_start_warning": "Laser vystřelí bez stisknutí tlačítka. Během odpočtu se držte mimo pracovní prostor.",
         "auto_start_countdown": "Díl {number} z {wanted} začne za {seconds} s",
-        "auto_start_cancel": "Zrušit automatický start"
+        "auto_start_cancel": "Zrušit automatický start",
+        "arm_foot_pedal": "Aktivovat nožní pedál",
+        "foot_pedal_armed_edge": "Nožní pedál připraven na vstupu {n}. Stisknutím pedálu spustíte další kus.",
+        "foot_pedal_armed_full_pulse": "Nožní pedál připraven na vstupu {n}. Stisknutím a uvolněním pedálu spustíte další kus."
       }
     },
     "diagnostics": {
@@ -4864,7 +4892,10 @@
     "part_done": "Kus {number} je hotový",
     "part_done_of": "Kus {number} z {wanted} je hotový",
     "all_parts_done": "Všech {wanted} kusů je hotových",
-    "auto_start_stopped": "Automatický start je vypnutý. Pro další díl stiskněte „{start}“."
+    "auto_start_stopped": "Automatický start je vypnutý. Pro další díl stiskněte „{start}“.",
+    "galvo_foot_pedal_disarmed": "Nožní pedál byl deaktivován. Před dalším stisknutím jej znovu aktivujte.",
+    "galvo_foot_pedal_target_reached": "Všechny požadované kusy jsou hotové. Nožní pedál byl deaktivován.",
+    "galvo_io_stop_triggered": "Aktivován vstup hardwarového zastavení. Bylo odesláno nouzové zastavení a nožní pedál byl deaktivován."
   },
   "status": {
     "busy_opening": "Otevírání souboru {name}…",

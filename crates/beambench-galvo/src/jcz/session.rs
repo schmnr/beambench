@@ -624,6 +624,48 @@ impl<Io: JczUsbIo> JczSession<Io> {
         }
     }
 
+    /// Read the board's 16-bit digital input port mask via `ReadPort` (`0x0025`).
+    /// Allowed while initialized (`Ready`, `Running`, or `Paused`) so external
+    /// interlocks and triggers can be sampled both when idle and during a job.
+    pub fn read_ports(&mut self) -> Result<u16, JczError> {
+        if !matches!(
+            self.phase,
+            JczPhase::Ready | JczPhase::Running | JczPhase::Paused
+        ) {
+            return Err(JczError::InvalidPhase {
+                action: "read input ports",
+                phase: self.phase,
+            });
+        }
+        match self.single(SingleCommand::ReadPort, &[]) {
+            Ok(Some(reply)) => Ok(reply.port_mask()),
+            Ok(None) => unreachable!("ReadPort has a reply"),
+            Err(error) => {
+                self.fail_safe(error.recovery_reason());
+                Err(error)
+            }
+        }
+    }
+
+    /// Write the 16-bit digital output port mask via `WritePort` (`0x0021`).
+    /// Allowed only while idle (`Ready`) so it never interferes with an active
+    /// marking or framing list.
+    pub fn write_port(&mut self, mask: u16) -> Result<(), JczError> {
+        if self.phase != JczPhase::Ready {
+            return Err(JczError::InvalidPhase {
+                action: "write output port",
+                phase: self.phase,
+            });
+        }
+        match self.single(SingleCommand::WritePort, &[mask]) {
+            Ok(_) => Ok(()),
+            Err(error) => {
+                self.fail_safe(error.recovery_reason());
+                Err(error)
+            }
+        }
+    }
+
     /// Hold the list where it is. The source stays as it was unless
     /// `mo_only_when_running` is configured for a fiber marking job.
     pub fn pause(&mut self) -> Result<(), JczError> {
@@ -968,6 +1010,7 @@ fn command_name(command: SingleCommand) -> &'static str {
         SingleCommand::StopExecute => "the stop command",
         SingleCommand::FiberSetMo => "the source gate command",
         SingleCommand::WritePort => "the output port command",
+        SingleCommand::ReadPort => "the input port query",
         SingleCommand::ExecuteList => "the execute command",
         SingleCommand::StopList => "the pause command",
         SingleCommand::RestartList => "the resume command",
@@ -2058,5 +2101,59 @@ mod tests {
         session.resume().unwrap();
         assert!(!session.io().mo_open());
         assert_eq!(session.stop(), JczStopOutcome::Stopped);
+    }
+
+    #[test]
+    fn read_ports_and_write_port_enforce_phase_and_reflect_board_io() {
+        let mut uninitialized = JczSession::connect(
+            VirtualLmcBoard::new(),
+            JczSessionConfig::new(JczSourceMode::Fiber),
+        )
+        .unwrap();
+        assert!(matches!(
+            uninitialized.read_ports(),
+            Err(JczError::InvalidPhase {
+                phase: JczPhase::Identified,
+                ..
+            })
+        ));
+        assert!(matches!(
+            uninitialized.write_port(0x0002),
+            Err(JczError::InvalidPhase {
+                phase: JczPhase::Identified,
+                ..
+            })
+        ));
+
+        let mut session = ready_session(JczSourceMode::Fiber);
+        session.io_mut().set_input_port_bits(0x0014);
+        assert_eq!(session.read_ports().unwrap(), 0x0014);
+        session.write_port(0x0008).unwrap();
+        assert_eq!(session.io().port_bits(), 0x0008);
+        session.write_port(0).unwrap();
+        assert_eq!(session.io().port_bits(), 0);
+
+        // During a running job, read_ports is allowed (for door/stop monitoring)
+        // while write_port is refused so output bits cannot disturb marking.
+        session.io_mut().set_commands_per_poll(2);
+        session.start(mark_job(4, JczSourceMode::Fiber)).unwrap();
+        session.io_mut().set_input_bit(5, true);
+        assert_eq!(session.read_ports().unwrap(), 0x0034);
+        assert!(matches!(
+            session.write_port(0x0002),
+            Err(JczError::InvalidPhase {
+                phase: JczPhase::Running,
+                ..
+            })
+        ));
+        assert_eq!(session.stop(), JczStopOutcome::Stopped);
+
+        // Lost reply during read_ports enters fail-safe Recovery.
+        session.io_mut().lose_reply_after(0);
+        assert!(session.read_ports().is_err());
+        assert_eq!(
+            session.phase(),
+            JczPhase::Recovery(JczRecoveryReason::ReplyLost)
+        );
     }
 }

@@ -998,3 +998,205 @@ fn jcz_galvo_rotary_turn_command_moves_extra_axis_when_idle() {
     assert_eq!(param, Some((300, 1422)));
     assert_eq!(accel, Some(100));
 }
+
+#[test]
+fn jcz_foot_pedal_full_pulse_and_hardware_stop_via_virtual_board() {
+    use beambench_core::galvo::GalvoIoConfig;
+    use std::sync::Arc;
+
+    let _guard = PersistTestGuard::new();
+    let ctx = Arc::new(ServiceContext::with_settings(settings_with_galvo_profile()));
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+
+    let profile_id = active_profile(&ctx).unwrap().id;
+    let io_cfg = GalvoIoConfig {
+        start_input_bit: Some(1),
+        start_active_high: false, // active-low foot pedal
+        require_full_pulse: true,
+        stop_input_bit: Some(2),
+        stop_active_high: true,
+        door_input_bit: None,
+        door_active_high: false,
+        done_output_bit: None,
+        done_active_high: true,
+        done_pulse_ms: 200,
+    };
+    crate::ops::profiles::set_galvo_io_config(&ctx, profile_id, io_cfg).unwrap();
+
+    let mut events = ctx.events.subscribe();
+    // Mark armed without spawning the background thread so polls are 100% deterministic.
+    ctx.galvo_io.lock().unwrap().armed = true;
+
+    // Script: baseline released (bit 1 high), pressed (bit 1 low), released (bit 1 high) -> triggers!
+    board.with(|b| b.queue_input_port_changes([1 << 1, 0, 1 << 1]));
+    let t0 = crate::ops::galvo_io::poll_galvo_io_once(&ctx)
+        .unwrap()
+        .unwrap();
+    assert!(!t0.start_triggered);
+    let t1 = crate::ops::galvo_io::poll_galvo_io_once(&ctx)
+        .unwrap()
+        .unwrap();
+    assert!(!t1.start_triggered, "full pulse must wait for release");
+    let t2 = crate::ops::galvo_io::poll_galvo_io_once(&ctx)
+        .unwrap()
+        .unwrap();
+    assert!(t2.start_triggered, "release must trigger foot pedal event");
+
+    let mut saw_pedal_event = false;
+    while let Ok(raw) = events.try_recv() {
+        if raw.contains("\"galvo.io.foot_pedal_triggered\"") {
+            saw_pedal_event = true;
+        }
+    }
+    assert!(
+        saw_pedal_event,
+        "expected galvo.io.foot_pedal_triggered event"
+    );
+
+    // Hardware stop input triggers emergency stop and disarms the foot pedal.
+    let estop_before = ctx.emergency_stop_generation.load(Ordering::Acquire);
+    board.with(|b| b.set_input_port_bits((1 << 1) | (1 << 2)));
+    let t_stop = crate::ops::galvo_io::poll_galvo_io_once(&ctx)
+        .unwrap()
+        .unwrap();
+    assert!(t_stop.stop_triggered);
+    assert!(
+        ctx.emergency_stop_generation.load(Ordering::Acquire) > estop_before,
+        "hardware stop must invoke emergency_stop"
+    );
+    assert!(!ctx.galvo_io.lock().unwrap().armed);
+}
+
+#[test]
+fn jcz_door_interlock_blocks_preflight_start_and_halts_mid_job() {
+    use beambench_core::galvo::GalvoIoConfig;
+
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+
+    let profile_id = active_profile(&ctx).unwrap().id;
+    let io_cfg = GalvoIoConfig {
+        door_input_bit: Some(3),
+        door_active_high: false, // active-low alarm: 0 = door open, 1 = door closed
+        ..GalvoIoConfig::default()
+    };
+    crate::ops::profiles::set_galvo_io_config(&ctx, profile_id, io_cfg).unwrap();
+
+    // Door open (bit 3 = 0): preflight fails and start_job refuses.
+    board.with(|b| b.set_input_port_bits(0));
+    let report = run_preflight_check(&ctx).unwrap();
+    assert_eq!(report.outcome, PreflightOutcome::Fail);
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|c| !c.passed && c.message.contains("[galvo_io_door_open]")),
+        "{:?}",
+        report.checks
+    );
+    let err = start_job(&ctx).unwrap_err();
+    assert!(
+        err.message.contains("Preflight failed") || err.message.contains("[galvo_io_door_open]"),
+        "{}",
+        err.message
+    );
+
+    // Door closed (bit 3 = 1): preflight passes and job starts.
+    board.with(|b| {
+        b.set_input_port_bits(1 << 3);
+        b.set_commands_per_poll(2);
+    });
+    assert_eq!(
+        run_preflight_check(&ctx).unwrap().outcome,
+        PreflightOutcome::Pass
+    );
+    assert_eq!(start_job(&ctx).unwrap().state, JobState::Running);
+    // Advance two steps safely while closed.
+    let _ = tick_job(&ctx).unwrap();
+    let _ = tick_job(&ctx).unwrap();
+
+    // Door opens mid-job -> immediate emergency stop and failed job on next tick!
+    board.with(|b| b.set_input_port_bits(0));
+    let progress = tick_job(&ctx).unwrap().unwrap();
+    assert_eq!(progress.state, JobState::Failed);
+    assert!(
+        progress
+            .error_message
+            .as_deref()
+            .unwrap_or("")
+            .contains("[galvo_io_door_open]")
+    );
+    assert!(
+        board.with(|b| b.is_dark()),
+        "board must be dark after door trip"
+    );
+
+    // Disabling the door check lets the job run even with bit 3 low.
+    crate::ops::profiles::set_bsl_door_check(&ctx, profile_id, false).unwrap();
+    board.with(|b| b.set_commands_per_poll(usize::MAX));
+    assert_eq!(
+        run_preflight_check(&ctx).unwrap().outcome,
+        PreflightOutcome::Pass
+    );
+    assert_eq!(start_job(&ctx).unwrap().state, JobState::Running);
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+}
+
+#[test]
+fn jcz_done_output_pulses_on_mark_completion_and_not_on_frame() {
+    use beambench_core::galvo::GalvoIoConfig;
+
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    load_rectangle_project(&ctx);
+
+    let profile_id = active_profile(&ctx).unwrap().id;
+    let io_cfg = GalvoIoConfig {
+        done_output_bit: Some(4),
+        done_active_high: true,
+        done_pulse_ms: 50,
+        ..GalvoIoConfig::default()
+    };
+    crate::ops::profiles::set_galvo_io_config(&ctx, profile_id, io_cfg).unwrap();
+
+    // Frame completion must NOT pulse done_output_bit.
+    frame(&ctx);
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    assert_eq!(board.with(|b| b.port_bits()), 0);
+
+    // Mark completion asserts done_output_bit (bit 4).
+    assert_eq!(start_job(&ctx).unwrap().state, JobState::Running);
+    assert_eq!(run_to_end(&ctx), JobState::Completed);
+    assert_eq!(board.with(|b| b.port_bits()), 1 << 4);
+
+    // Wait for pulse duration and clear via clear_done_pulse_if_due.
+    std::thread::sleep(Duration::from_millis(60));
+    assert!(crate::ops::galvo_io::clear_done_pulse_if_due(&ctx));
+    assert_eq!(board.with(|b| b.port_bits()), 0);
+}
+
+#[test]
+fn jcz_detect_input_pin_identifies_live_toggled_bit_and_polarity() {
+    let _guard = PersistTestGuard::new();
+    let ctx = ServiceContext::with_settings(settings_with_galvo_profile());
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+
+    // Active-high: bit 6 transitions 0 -> 1.
+    board.with(|b| b.queue_input_port_changes([0x0000, 0x0000, 1 << 6]));
+    let detected = crate::ops::galvo_io::detect_galvo_input_pin(&ctx, Some(2_000)).unwrap();
+    assert_eq!(detected.bit, 6);
+    assert!(detected.active_high);
+
+    // Active-low: bit 9 transitions 1 -> 0.
+    board.with(|b| b.queue_input_port_changes([0xFFFF, 0xFFFF, 0xFFFF ^ (1 << 9)]));
+    let detected = crate::ops::galvo_io::detect_galvo_input_pin(&ctx, Some(2_000)).unwrap();
+    assert_eq!(detected.bit, 9);
+    assert!(!detected.active_high);
+}

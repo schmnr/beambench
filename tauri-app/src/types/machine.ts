@@ -372,6 +372,41 @@ export interface JczHardwareParamsInput {
   mo_only_when_running: boolean;
 }
 
+/** External digital IO trigger and interlock configuration for galvo controllers. */
+export interface GalvoIoConfig {
+  start_input_bit?: number | null;
+  start_active_high: boolean;
+  require_full_pulse: boolean;
+  stop_input_bit?: number | null;
+  stop_active_high: boolean;
+  door_input_bit?: number | null;
+  door_active_high: boolean;
+  done_output_bit?: number | null;
+  done_active_high: boolean;
+  done_pulse_ms: number;
+}
+
+export const DEFAULT_GALVO_IO_CONFIG: GalvoIoConfig = {
+  start_input_bit: null,
+  start_active_high: false,
+  require_full_pulse: false,
+  stop_input_bit: null,
+  stop_active_high: false,
+  door_input_bit: null,
+  door_active_high: false,
+  done_output_bit: null,
+  done_active_high: true,
+  done_pulse_ms: 500,
+};
+
+/** Live pin transition returned by one-click galvo input detection. */
+export interface DetectedGalvoPin {
+  bit: number;
+  active_high: boolean;
+  baseline_mask: number;
+  triggered_mask: number;
+}
+
 /** Galvo settings remembered on a machine profile. */
 export interface GalvoProfileSettings {
   pointer_offset_x_mm?: number;
@@ -415,6 +450,8 @@ export interface GalvoProfileSettings {
   other_bsl_machine?: boolean;
   /** Mirrors to the surface in focus, for cylinder correction. Absent uses an estimate. */
   mirror_distance_mm?: number | null;
+  /** External digital IO pin configuration (foot pedal, hardware stop, door, done output). */
+  io?: GalvoIoConfig | null;
 }
 
 export const MIRROR_DISTANCE_MIN_MM = 50;

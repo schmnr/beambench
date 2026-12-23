@@ -1712,7 +1712,32 @@
       "jcz_standby_frequency": "Standby frequency (kHz)",
       "jcz_standby_pulse_width": "Standby pulse width (µs)",
       "jcz_first_pulse_killer": "First pulse killer (µs)",
-      "jcz_hardware_save": "Save JCZ parameters"
+      "jcz_hardware_save": "Save JCZ parameters",
+      "galvo_io_title": "External IO & foot pedal",
+      "galvo_io_hint": "Assign digital pins for a foot pedal, hardware stop, door interlock, and job-done output.",
+      "galvo_io_pin_none": "None",
+      "galvo_io_input_pin": "Input {n} (bit {bit})",
+      "galvo_io_output_pin": "Output {n} (bit {bit})",
+      "galvo_io_active_low": "Active low",
+      "galvo_io_active_high": "Active high",
+      "galvo_io_start_pin": "Foot pedal / Start input",
+      "galvo_io_start_polarity": "Start input polarity",
+      "galvo_io_require_full_pulse": "Require full pulse (press and release)",
+      "galvo_io_stop_pin": "Hardware stop input",
+      "galvo_io_stop_polarity": "Stop input polarity",
+      "galvo_io_door_pin": "Door interlock input",
+      "galvo_io_door_polarity": "Door alarm polarity",
+      "galvo_io_bsl_cover_managed": "Door interlock is already configured on Input {n} by this machine's setup.",
+      "galvo_io_done_pin": "Job done output",
+      "galvo_io_done_polarity": "Done output polarity",
+      "galvo_io_done_pulse_ms": "Done pulse duration (ms)",
+      "galvo_io_detect_pin": "Detect pin",
+      "galvo_io_detecting": "Listening…",
+      "galvo_io_detect_listening": "Listening for a pin change — press the pedal or switch now.",
+      "galvo_io_detected": "Detected Input {n} ({polarity}). Save to apply.",
+      "galvo_io_connect_to_detect": "Connect to the galvo laser while idle to detect pins live.",
+      "galvo_io_save": "Save IO settings",
+      "galvo_io_saved": "IO settings saved."
     },
     "machine_profile": {
       "title": "Machine Profiles",
@@ -4766,7 +4791,10 @@
         "auto_start_needs_target": "Set \"{field}\" to use this.",
         "auto_start_warning": "The laser fires without a button press. Stay clear of the work area during the countdown.",
         "auto_start_countdown": "Part {number} of {wanted} starts in {seconds} s",
-        "auto_start_cancel": "Cancel auto-start"
+        "auto_start_cancel": "Cancel auto-start",
+        "arm_foot_pedal": "Arm foot pedal",
+        "foot_pedal_armed_edge": "Foot pedal armed on Input {n}. Press the pedal to start the next part.",
+        "foot_pedal_armed_full_pulse": "Foot pedal armed on Input {n}. Press and release the pedal to start the next part."
       }
     },
     "camera": {
@@ -4933,7 +4961,10 @@
     "part_done": "Part {number} done",
     "part_done_of": "Part {number} of {wanted} done",
     "all_parts_done": "All {wanted} parts done",
-    "auto_start_stopped": "Auto-start is off. Press \"{start}\" for the next part."
+    "auto_start_stopped": "Auto-start is off. Press \"{start}\" for the next part.",
+    "galvo_foot_pedal_disarmed": "Foot pedal was disarmed. Re-arm it before pressing the pedal again.",
+    "galvo_foot_pedal_target_reached": "All wanted parts are done. Foot pedal was disarmed.",
+    "galvo_io_stop_triggered": "Hardware stop input triggered. Emergency Stop was sent and the foot pedal was disarmed."
   },
   "status": {
     "busy_opening": "Opening {name}…",

@@ -302,6 +302,10 @@ pub struct ServiceContext {
     /// Recent galvo setup/handshake records indexed by `record_id` (bounded) so
     /// a report always attaches the exact board read the user clicked Send on.
     pub galvo_setup_history: Mutex<Vec<beambench_common::onboarding::GalvoSetupRecord>>,
+    /// Runtime state for galvo external IO triggers and pin detection.
+    pub galvo_io: Mutex<crate::ops::galvo_io::GalvoIoRuntime>,
+    /// True while the background galvo IO monitor thread is running.
+    pub galvo_io_monitor_running: AtomicBool,
 }
 
 impl ServiceContext {
@@ -395,6 +399,8 @@ impl ServiceContext {
             onboarding_session: Mutex::new(None),
             last_galvo_setup: Mutex::new(None),
             galvo_setup_history: Mutex::new(Vec::new()),
+            galvo_io: Mutex::new(crate::ops::galvo_io::GalvoIoRuntime::default()),
+            galvo_io_monitor_running: AtomicBool::new(false),
         }
     }
 
@@ -478,6 +484,8 @@ impl ServiceContext {
             onboarding_session: Mutex::new(None),
             last_galvo_setup: Mutex::new(None),
             galvo_setup_history: Mutex::new(Vec::new()),
+            galvo_io: Mutex::new(crate::ops::galvo_io::GalvoIoRuntime::default()),
+            galvo_io_monitor_running: AtomicBool::new(false),
         }
     }
 

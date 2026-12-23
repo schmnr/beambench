@@ -51,6 +51,7 @@ import { useProjectStore } from '../../stores/projectStore';
 import { startPartText } from '../../utils/partText';
 import { ProductionRunBox } from './ProductionRunBox';
 import { useAutoStart } from './useAutoStart';
+import { useFootPedal } from './useFootPedal';
 import { useAutoStartStore } from '../../stores/autoStartStore';
 import { frameSelection, isJczSession, useMachineStore } from '../../stores/machineStore';
 import { useJobRecoveryStore } from '../../stores/jobRecoveryStore';
@@ -572,6 +573,7 @@ function LocalLaserPanel() {
   // The next part of a counted run can start by itself after a countdown.
   // The hook lives here so that it goes through this same Start.
   const autoStartSeconds = useAutoStart(canStart && !frameConfirm, handleStart);
+  useFootPedal(canStart && !frameConfirm, handleStart);
 
   const checkBslJob = async () => {
     setPreflightOnly(true);

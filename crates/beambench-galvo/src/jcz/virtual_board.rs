@@ -60,6 +60,8 @@ pub struct VirtualLmcBoard {
     laser_enabled: bool,
     mo_open: bool,
     port_bits: u16,
+    input_port_bits: u16,
+    input_port_script: VecDeque<u16>,
     correction_enabled: Option<bool>,
     correction_lines: usize,
     list: VecDeque<(u16, [u16; 5])>,
@@ -106,6 +108,8 @@ impl VirtualLmcBoard {
             laser_enabled: false,
             mo_open: false,
             port_bits: 0,
+            input_port_bits: 0,
+            input_port_script: VecDeque::new(),
             correction_enabled: None,
             correction_lines: 0,
             list: VecDeque::new(),
@@ -166,6 +170,32 @@ impl VirtualLmcBoard {
 
     pub fn port_bits(&self) -> u16 {
         self.port_bits
+    }
+
+    pub fn input_port_bits(&self) -> u16 {
+        self.input_port_bits
+    }
+
+    /// Set the simulated 16-bit digital input port mask returned by `ReadPort` (`0x0025`).
+    pub fn set_input_port_bits(&mut self, bits: u16) {
+        self.input_port_bits = bits;
+    }
+
+    /// Set or clear a single simulated digital input bit (`0..16`).
+    pub fn set_input_bit(&mut self, bit: u8, high: bool) {
+        if bit < 16 {
+            let mask = 1u16 << bit;
+            if high {
+                self.input_port_bits |= mask;
+            } else {
+                self.input_port_bits &= !mask;
+            }
+        }
+    }
+
+    /// Queue a sequence of simulated input port masks, popped one per `ReadPort` (`0x0025`) query.
+    pub fn queue_input_port_changes(&mut self, masks: impl IntoIterator<Item = u16>) {
+        self.input_port_script.extend(masks);
     }
 
     pub fn mo_open(&self) -> bool {
@@ -419,6 +449,12 @@ impl VirtualLmcBoard {
             SingleCommand::StopList => self.paused = true,
             SingleCommand::RestartList => self.paused = false,
             SingleCommand::WritePort => self.port_bits = arguments[0],
+            SingleCommand::ReadPort => {
+                if let Some(next) = self.input_port_script.pop_front() {
+                    self.input_port_bits = next;
+                }
+                reply[1] = self.input_port_bits;
+            }
             SingleCommand::FiberSetMo => self.mo_open = arguments[0] != 0,
             SingleCommand::WriteCorTable => {
                 self.correction_enabled = Some(arguments[0] != 0);
@@ -762,5 +798,52 @@ mod tests {
         assert_eq!(mark.mark_frequency, Some(333));
         assert_eq!(mark.co2_fpk, Some([67, 67]));
         assert_eq!(mark.power_ratio, Some(0x0190));
+    }
+
+    #[test]
+    fn read_port_returns_static_and_scripted_input_masks() {
+        let mut board = VirtualLmcBoard::new();
+        assert_eq!(
+            single(&mut board, SingleCommand::ReadPort, &[]).port_mask(),
+            0
+        );
+        board.set_input_bit(3, true);
+        board.set_input_bit(12, true);
+        assert_eq!(board.input_port_bits(), (1 << 3) | (1 << 12));
+        assert_eq!(
+            single(&mut board, SingleCommand::ReadPort, &[]).port_mask(),
+            (1 << 3) | (1 << 12)
+        );
+        board.set_input_bit(3, false);
+        assert_eq!(
+            single(&mut board, SingleCommand::ReadPort, &[]).port_mask(),
+            1 << 12
+        );
+
+        board.queue_input_port_changes([0x0001, 0x0003, 0x0000]);
+        assert_eq!(
+            single(&mut board, SingleCommand::ReadPort, &[]).port_mask(),
+            0x0001
+        );
+        assert_eq!(
+            single(&mut board, SingleCommand::ReadPort, &[]).port_mask(),
+            0x0003
+        );
+        assert_eq!(
+            single(&mut board, SingleCommand::ReadPort, &[]).port_mask(),
+            0x0000
+        );
+        // Once the queue is drained, ReadPort keeps returning the last mask.
+        assert_eq!(
+            single(&mut board, SingleCommand::ReadPort, &[]).port_mask(),
+            0x0000
+        );
+        // Reset clears outputs but does not erase external physical input pin states.
+        board.set_input_port_bits(0x0040);
+        single(&mut board, SingleCommand::Reset, &[]);
+        assert_eq!(
+            single(&mut board, SingleCommand::ReadPort, &[]).port_mask(),
+            0x0040
+        );
     }
 }
