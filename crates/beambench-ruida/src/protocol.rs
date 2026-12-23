@@ -77,6 +77,10 @@ pub enum RuidaProtocolError {
         "Ruida upload filename must contain 3-8 ASCII letters, digits, underscores, or hyphens and start with BB"
     )]
     InvalidUploadFilename,
+    #[error(
+        "Ruida controller filename must contain 1-8 ASCII letters, digits, underscores, or hyphens"
+    )]
+    InvalidControllerFilename,
     #[error("Ruida document-name reply has an invalid command header or terminator")]
     InvalidDocumentNameReply,
     #[error("Ruida document-name reply contains invalid text")]
@@ -442,8 +446,40 @@ pub fn normalize_upload_filename(filename: &str) -> Result<String, RuidaProtocol
     Ok(normalized)
 }
 
+/// Normalize a persistent user-chosen controller filename (1–8 ASCII
+/// alphanumeric, underscore, or hyphen characters, uppercased).
+pub fn normalize_controller_filename(filename: &str) -> Result<String, RuidaProtocolError> {
+    let normalized = filename.trim().to_ascii_uppercase();
+    if normalized.is_empty()
+        || normalized.len() > MAX_CONTROLLER_FILENAME_BYTES
+        || !normalized
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    {
+        return Err(RuidaProtocolError::InvalidControllerFilename);
+    }
+    Ok(normalized)
+}
+
+/// Returns true when `filename` matches Beam Bench's ephemeral `BB*` run/frame
+/// slot namespace.
+pub fn is_ephemeral_upload_filename(filename: &str) -> bool {
+    normalize_upload_filename(filename).is_ok()
+}
+
 pub fn file_transfer_command(filename: &str) -> Result<Vec<u8>, RuidaProtocolError> {
     let filename = normalize_upload_filename(filename)?;
+    build_file_transfer_command(&filename)
+}
+
+/// Build an `E8 02 E7 01 <name> 00` upload header for a persistent user-sent
+/// controller file (1–8 ASCII alphanumeric, `_`, or `-` characters).
+pub fn controller_file_transfer_command(filename: &str) -> Result<Vec<u8>, RuidaProtocolError> {
+    let filename = normalize_controller_filename(filename)?;
+    build_file_transfer_command(&filename)
+}
+
+fn build_file_transfer_command(filename: &str) -> Result<Vec<u8>, RuidaProtocolError> {
     let mut command = Vec::with_capacity(SET_FILENAME.len() + filename.len() + 3);
     command.extend_from_slice(&FILE_TRANSFER);
     command.extend_from_slice(&SET_FILENAME);
@@ -453,7 +489,7 @@ pub fn file_transfer_command(filename: &str) -> Result<Vec<u8>, RuidaProtocolErr
 }
 
 pub fn parse_file_transfer_command(bytes: &[u8]) -> Result<String, RuidaProtocolError> {
-    if bytes.len() < 8
+    if bytes.len() < 6
         || bytes[..2] != FILE_TRANSFER
         || bytes[2..4] != SET_FILENAME
         || bytes.last() != Some(&0)
@@ -461,10 +497,10 @@ pub fn parse_file_transfer_command(bytes: &[u8]) -> Result<String, RuidaProtocol
         return Err(RuidaProtocolError::InvalidStorageCommand);
     }
     let name = std::str::from_utf8(&bytes[4..bytes.len() - 1])
-        .map_err(|_| RuidaProtocolError::InvalidUploadFilename)?;
-    let normalized = normalize_upload_filename(name)?;
+        .map_err(|_| RuidaProtocolError::InvalidControllerFilename)?;
+    let normalized = normalize_controller_filename(name)?;
     if normalized.as_bytes() != name.as_bytes() {
-        return Err(RuidaProtocolError::InvalidUploadFilename);
+        return Err(RuidaProtocolError::InvalidControllerFilename);
     }
     Ok(normalized)
 }

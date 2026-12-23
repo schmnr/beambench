@@ -709,9 +709,42 @@ export interface DeviceCapabilities {
   can_manual_fire: boolean;
   /** Realtime feed/spindle/rapid overrides during a job. */
   can_adjust_overrides: boolean;
+  /** Controller supports sending a named job to onboard memory without auto-starting. */
+  can_send_to_controller?: boolean;
+  /** Controller exposes onboard persistent file storage (list, run, delete, upload). */
+  has_controller_storage?: boolean;
   supports_rotary: boolean;
   supports_cylinder: boolean;
   supports_camera_alignment: boolean;
+}
+
+export interface RuidaStoredFileInfo {
+  index: number;
+  name: string;
+}
+
+export interface RuidaFileListResult {
+  files: RuidaStoredFileInfo[];
+  count: number;
+  max_files: number;
+}
+
+export interface RuidaSendJobResult {
+  file: RuidaStoredFileInfo;
+  clear_byte_len: number;
+  layers: number;
+}
+
+export interface RuidaDeleteFilesResult {
+  deleted_indices: number[];
+  files: RuidaStoredFileInfo[];
+  count: number;
+  max_files: number;
+}
+
+export interface RuidaUploadRdResult {
+  file: RuidaStoredFileInfo;
+  clear_byte_len: number;
 }
 
 export interface MachineRuntimeState {

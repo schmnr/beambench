@@ -11,6 +11,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Send,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
@@ -41,6 +42,8 @@ import { CylinderCorrectionCard } from './CylinderCorrectionCard';
 import { GalvoRotaryQuickControl } from './GalvoRotaryQuickControl';
 import { GalvoZAxisCard } from './GalvoZAxisCard';
 import { RotaryQuickControl } from './RotaryQuickControl';
+import { RuidaControllerFilesPanel } from './RuidaControllerFilesPanel';
+import { RuidaSendJobDialog } from './RuidaSendJobDialog';
 import { BslWorkLight } from './BslWorkLight';
 import { BSL_CARD, BSL_CARD_TITLE } from './bslUi';
 import { BslFramePreview } from './BslFramePreview';
@@ -82,6 +85,7 @@ import { OverrideControls } from './OverrideControls';
 import { PreflightDialog } from './PreflightDialog';
 import { DeviceSettingsDialog } from '../dialogs/DeviceSettingsDialog';
 import type { ControllerModel } from '../../types/machine';
+import { sessionJobOptions } from '../../types/jobOptions';
 import type {
   StartFromMode,
   AnchorPoint,
@@ -109,6 +113,7 @@ const FRAME_MODE_RUBBER_BAND: FrameMode = 'rubber_band';
 const FRAME_MODE_CONTOUR: FrameMode = 'contour';
 const XTOOL_V2_CAMERA_X1_LID = 'x1_lid';
 const XTOOL_V2_CAMERA_X1_HEAD = 'x1_head';
+const SESSION_RUNNING = 'running' as const;
 const XTOOL_V2_MODEL: ControllerModel = 'xtool_v2';
 
 /** Align both placement selects, allowing room for the profile settings button. */
@@ -324,6 +329,8 @@ function LocalLaserPanel() {
   const [startInFlight, setStartInFlight] = useState(false);
   const [preflightActionBusy, setPreflightActionBusy] = useState(false);
   const [preflightOnly, setPreflightOnly] = useState(false);
+  const [showSendDialog, setShowSendDialog] = useState(false);
+  const [ruidaFilesRefreshKey, setRuidaFilesRefreshKey] = useState(0);
 
   // Reset frameConfirm after 3 seconds
   useEffect(() => {
@@ -438,6 +445,8 @@ function LocalLaserPanel() {
     !startInFlight &&
     !isJobActive &&
     positioningReady;
+  const canSendToController = isConnected && capabilities?.can_send_to_controller === true;
+  const hasControllerStorage = isConnected && capabilities?.has_controller_storage === true;
   const canConfigureFrame = capabilities?.can_frame === true && canUseMotionControls;
   const showFrameControls =
     isConnected && !isJobActive && !(isGalvo && activeProfile?.rotary_enabled) && ((!bslSession && !xtoolV2Session) || capabilities?.can_frame === true);
@@ -895,6 +904,18 @@ function LocalLaserPanel() {
                     })
                     : t('panels.machine.laser.start')}
                 </Button>
+                {canSendToController && (
+                  <Button
+                    data-testid="send-to-laser-button"
+                    wrap
+                    className="min-h-[38px]"
+                    icon={<Send size={16} aria-hidden />}
+                    disabled={!canStart || !project}
+                    onClick={() => setShowSendDialog(true)}
+                  >
+                    {t('panels.machine.laser.send_to_laser')}
+                  </Button>
+                )}
               </div>
             )}
             <div className="flex flex-wrap gap-1.5" data-testid="job-buttons">
@@ -1243,6 +1264,16 @@ function LocalLaserPanel() {
           />
         )}
           </PlainSection>
+        )}
+
+        {hasControllerStorage && (
+          <RuidaControllerFilesPanel
+            disabled={isJobActive || startInFlight || loading || !isIdleState}
+            refreshSignal={ruidaFilesRefreshKey}
+            onJobStarted={(progress) => {
+              useMachineStore.setState({ jobProgress: progress, sessionState: SESSION_RUNNING });
+            }}
+          />
         )}
       </section>
   );
@@ -1745,6 +1776,16 @@ function LocalLaserPanel() {
           onReduceSpeed={handleApplyRecommendedSpeed}
           onContinue={preflightOnly ? undefined : () => void handleContinueAfterAdvisories()}
           startFrom={startFrom}
+        />
+      )}
+
+      {/* Ruida Send to Laser dialog */}
+      {showSendDialog && canSendToController && (
+        <RuidaSendJobDialog
+          defaultProjectName={project?.metadata?.project_name}
+          jobOptions={sessionJobOptions(jobOptions, [])}
+          onClose={() => setShowSendDialog(false)}
+          onSent={() => setRuidaFilesRefreshKey((value) => value + 1)}
         />
       )}
 

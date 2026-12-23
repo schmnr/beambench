@@ -1243,7 +1243,10 @@ pub(crate) fn restore_active_profile_from_connected_grbl(ctx: &ServiceContext) {
     }
 }
 
-fn remember_job_progress(ctx: &ServiceContext, progress: Option<JobProgress>) -> ServiceResult<()> {
+pub(crate) fn remember_job_progress(
+    ctx: &ServiceContext,
+    progress: Option<JobProgress>,
+) -> ServiceResult<()> {
     let mut guard = ctx
         .last_job_progress
         .lock()
@@ -1252,7 +1255,7 @@ fn remember_job_progress(ctx: &ServiceContext, progress: Option<JobProgress>) ->
     Ok(())
 }
 
-fn clear_retained_terminal_job(ctx: &ServiceContext) -> ServiceResult<()> {
+pub(crate) fn clear_retained_terminal_job(ctx: &ServiceContext) -> ServiceResult<()> {
     let mut guard = ctx
         .last_terminal_job
         .lock()
@@ -7521,10 +7524,10 @@ pub fn start_job_with_options_confirming_advisories(
 /// The job lock and sleep protection of a job that is about to take over
 /// the machine.
 pub(crate) struct JobLaunchGate<'a> {
-    sleep: Result<crate::power::SleepGuard, String>,
-    job_lock: JobLock<'a>,
+    pub(crate) sleep: Result<crate::power::SleepGuard, String>,
+    pub(crate) job_lock: JobLock<'a>,
     /// The Emergency Stop count the launch was checked against.
-    estop_generation: u64,
+    pub(crate) estop_generation: u64,
 }
 
 /// The checks every job start passes before anything is prepared or sent,
@@ -9266,7 +9269,10 @@ fn frame_power_percent(laser_on_override: bool, profile: &MachineProfile) -> f64
     }
 }
 
-fn ensure_no_emergency_stop_since(ctx: &ServiceContext, generation: u64) -> ServiceResult<()> {
+pub(crate) fn ensure_no_emergency_stop_since(
+    ctx: &ServiceContext,
+    generation: u64,
+) -> ServiceResult<()> {
     if ctx.emergency_stop_generation.load(Ordering::Acquire) != generation {
         return Err(ServiceError::invalid_state(
             "[job_preparation_stopped] Emergency stop was pressed while the job was being prepared. Nothing was sent.",
@@ -9277,7 +9283,7 @@ fn ensure_no_emergency_stop_since(ctx: &ServiceContext, generation: u64) -> Serv
 
 /// Call only while holding `job`. Reports a sleep-protection failure only for
 /// a job that actually started.
-fn install_job_resources(
+pub(crate) fn install_job_resources(
     ctx: &ServiceContext,
     sleep: Result<crate::power::SleepGuard, String>,
     repeat: Option<PreparedFrame>,
@@ -9310,7 +9316,7 @@ fn install_job_resources(
     Ok(continuous_frame)
 }
 
-fn clear_job_resources(ctx: &ServiceContext) {
+pub(crate) fn clear_job_resources(ctx: &ServiceContext) {
     // Call only while holding `job`, so cleanup cannot release a new job's guard.
     if let Ok(mut resources) = ctx.job_resources.lock() {
         *resources = Default::default();

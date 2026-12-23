@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Added Ruida **Send to Laser** and **Controller Files** (File List) support:
+  send compiled jobs to controller flash under a 1–8 character filename with
+  fail-closed duplicate detection and explicit overwrite confirmation (without
+  auto-starting), inspect storage capacity (`N / 99` with an amber warning at
+  80+ files), run stored files without deleting them afterward, delete selected
+  or all files bottom-up to avoid directory index shifting, and upload
+  validated `.rd` files from disk, all strictly isolated from ephemeral `BB*`
+  run/frame slots and gated by controller capabilities.
+
 - Rotary: artwork that wraps exactly once around the object is no longer refused
   as too large when you Frame or Start.
 

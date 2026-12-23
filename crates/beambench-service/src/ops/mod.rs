@@ -29,6 +29,7 @@ pub mod profiles;
 pub mod project;
 pub mod protocol_capture;
 pub mod quality_test;
+pub mod ruida_files;
 mod system_diagnostics;
 pub mod usb_access;
 mod usb_identity_diagnostics;

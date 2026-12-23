@@ -114,8 +114,21 @@ pub enum RuidaRuntimeError {
     UnexpectedControllerActivity,
     #[error("Ruida controller did not confirm {action} within the bounded status window")]
     ConfirmationTimeout { action: &'static str },
+    #[error("Ruida controller already contains a file named {0}")]
+    DuplicateFile(String),
+    #[error("Ruida controller file at index {index} was not found")]
+    FileNotFound { index: u16 },
     #[error("Ruida jog requires a finite non-zero motion distance")]
     InvalidJogVector,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RuidaJobOwnership {
+    /// Ephemeral `BB*` slot uploaded for immediate Start/Frame; auto-deleted on
+    /// terminal completion/cancel.
+    Ephemeral(RuidaUploadReceipt),
+    /// Persistent file stored on controller flash; NEVER auto-deleted.
+    StoredFile(RuidaStoredFile),
 }
 
 #[derive(Debug)]
@@ -124,7 +137,7 @@ pub struct RuidaRuntime<I> {
     config: RuidaRuntimeConfig,
     phase: RuidaRuntimePhase,
     raw_machine_status: Option<u64>,
-    receipt: Option<RuidaUploadReceipt>,
+    ownership: Option<RuidaJobOwnership>,
     observed_active: bool,
     observed_part_end: bool,
     owned_output_unresolved: bool,
@@ -157,7 +170,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             config: runtime_config,
             phase: RuidaRuntimePhase::Disconnected,
             raw_machine_status: None,
-            receipt: None,
+            ownership: None,
             observed_active: false,
             observed_part_end: false,
             owned_output_unresolved: false,
@@ -203,7 +216,17 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
     }
 
     pub fn receipt(&self) -> Option<&RuidaUploadReceipt> {
-        self.receipt.as_ref()
+        match &self.ownership {
+            Some(RuidaJobOwnership::Ephemeral(receipt)) => Some(receipt),
+            _ => None,
+        }
+    }
+
+    /// True when the active or terminal job is an ephemeral `BB*` upload that
+    /// should be auto-deleted on completion or cancel. False for persistent
+    /// controller files started via [`Self::run_stored_file`].
+    pub const fn is_active_job_ephemeral(&self) -> bool {
+        matches!(self.ownership, Some(RuidaJobOwnership::Ephemeral(_)))
     }
 
     pub fn snapshot(&self) -> RuidaRuntimeSnapshot {
@@ -211,11 +234,16 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             || self
                 .raw_machine_status
                 .is_some_and(|status| status & MACHINE_STATUS_JOB_RUNNING != 0);
+        let file = match &self.ownership {
+            Some(RuidaJobOwnership::Ephemeral(receipt)) => Some(receipt.file().clone()),
+            Some(RuidaJobOwnership::StoredFile(file)) => Some(file.clone()),
+            None => None,
+        };
         RuidaRuntimeSnapshot {
             phase: self.phase,
             controller_card_id: self.storage.verified_card_id(),
             raw_machine_status: self.raw_machine_status,
-            file: self.receipt.as_ref().map(|receipt| receipt.file().clone()),
+            file,
             output_may_be_active,
             completion_confirmed: self.phase == RuidaRuntimePhase::Completed,
             stop_confirmed: self.phase == RuidaRuntimePhase::Stopped,
@@ -251,7 +279,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         self.require_phase("upload", &[RuidaRuntimePhase::Ready])?;
         match self.storage.upload_job_with_progress(job, progress) {
             Ok(receipt) => {
-                self.receipt = Some(receipt.clone());
+                self.ownership = Some(RuidaJobOwnership::Ephemeral(receipt.clone()));
                 self.phase = RuidaRuntimePhase::Uploaded;
                 Ok(receipt)
             }
@@ -309,7 +337,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             Ok(RuidaUploadStep::Pending) => Ok(self.snapshot()),
             Ok(RuidaUploadStep::Complete(receipt)) => {
                 self.active_upload = None;
-                self.receipt = Some(receipt);
+                self.ownership = Some(RuidaJobOwnership::Ephemeral(receipt));
                 self.phase = RuidaRuntimePhase::Uploaded;
                 Ok(self.snapshot())
             }
@@ -358,11 +386,12 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
 
     pub fn queue_uploaded(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
         self.require_phase("queue", &[RuidaRuntimePhase::Uploaded])?;
-        let receipt = self
-            .receipt
-            .as_ref()
-            .expect("uploaded phase owns a receipt")
-            .clone();
+        let Some(RuidaJobOwnership::Ephemeral(receipt)) = self.ownership.clone() else {
+            return Err(RuidaRuntimeError::InvalidPhase {
+                action: "queue",
+                phase: self.phase,
+            });
+        };
         let file = self.storage.inspect_receipt(&receipt)?;
         let command = select_document_command(file.index).map_err(RuidaTransferError::from)?;
         if let Err(error) = self.storage.send_acknowledged_command(&command) {
@@ -382,6 +411,159 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         }
         self.phase = RuidaRuntimePhase::Queued;
         Ok(self.snapshot())
+    }
+
+    /// List all files stored in Ruida controller flash memory.
+    pub fn list_files(&mut self) -> Result<Vec<RuidaStoredFile>, RuidaRuntimeError> {
+        self.require_phase("list controller files", &[RuidaRuntimePhase::Ready])?;
+        self.storage.list_files().map_err(Into::into)
+    }
+
+    /// Send a compiled job to Ruida controller flash memory under a persistent
+    /// 1–8 character filename without auto-starting it.
+    ///
+    /// Fails closed with [`RuidaRuntimeError::DuplicateFile`] when a file of
+    /// the same name already exists and `overwrite` is `false`.
+    pub fn send_job(
+        &mut self,
+        job: &RuidaCompiledJob,
+        name: &str,
+        overwrite: bool,
+    ) -> Result<RuidaUploadReceipt, RuidaRuntimeError> {
+        self.require_phase("send job to controller", &[RuidaRuntimePhase::Ready])?;
+        match self.storage.upload_named_job(job, name, overwrite) {
+            Ok(receipt) => Ok(receipt),
+            Err(RuidaTransferError::DuplicateFilename(existing)) => {
+                Err(RuidaRuntimeError::DuplicateFile(existing))
+            }
+            Err(error) => {
+                if self.storage.recovery_required() {
+                    self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand {
+                        action: "send job",
+                    });
+                }
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Validate a swizzled `.rd` file (header, EOF, checksum, bounds) and
+    /// upload it to controller flash memory under a persistent 1–8 character
+    /// filename without auto-starting it.
+    pub fn upload_rd_file(
+        &mut self,
+        rd_bytes: &[u8],
+        name: &str,
+        overwrite: bool,
+        bed_bounds_mm: Option<(f64, f64)>,
+    ) -> Result<RuidaUploadReceipt, RuidaRuntimeError> {
+        self.require_phase("upload .rd file", &[RuidaRuntimePhase::Ready])?;
+        match self
+            .storage
+            .upload_rd_file(rd_bytes, name, overwrite, bed_bounds_mm)
+        {
+            Ok(receipt) => Ok(receipt),
+            Err(RuidaTransferError::DuplicateFilename(existing)) => {
+                Err(RuidaRuntimeError::DuplicateFile(existing))
+            }
+            Err(error) => {
+                if self.storage.recovery_required() {
+                    self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand {
+                        action: "upload .rd file",
+                    });
+                }
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Select and start an existing persistent controller file by 1-based
+    /// index. The runtime tracks its execution until completion or stop without
+    /// deleting the file afterwards.
+    pub fn run_stored_file(
+        &mut self,
+        index: u16,
+    ) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
+        self.require_phase("run stored file", &[RuidaRuntimePhase::Ready])?;
+        let files = self.storage.list_files()?;
+        let Some(file) = files.into_iter().find(|entry| entry.index == index) else {
+            return Err(RuidaRuntimeError::FileNotFound { index });
+        };
+        let command = select_document_command(file.index).map_err(RuidaTransferError::from)?;
+        if let Err(error) = self.storage.send_acknowledged_command(&command) {
+            self.mark_recovery(RuidaRecoveryReason::AmbiguousCommand {
+                action: "select stored file",
+            });
+            return Err(error.into());
+        }
+        // Selection must not itself start motion or output.
+        if let Err(error) = self.poll() {
+            if self.phase != RuidaRuntimePhase::RecoveryRequired {
+                self.mark_recovery(RuidaRecoveryReason::StatusUnavailable);
+            }
+            return Err(error);
+        }
+        if self.phase != RuidaRuntimePhase::Ready {
+            self.mark_recovery(RuidaRecoveryReason::UnexpectedControllerActivity);
+            return Err(RuidaRuntimeError::UnexpectedControllerActivity);
+        }
+        self.ownership = Some(RuidaJobOwnership::StoredFile(file));
+        self.phase = RuidaRuntimePhase::Queued;
+        self.start()
+    }
+
+    /// Return to `Ready` after a persistent stored-file run completes or stops,
+    /// leaving the stored file intact in controller flash memory.
+    pub fn finish_stored_file_run(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
+        self.require_phase(
+            "finish stored file run",
+            &[
+                RuidaRuntimePhase::Queued,
+                RuidaRuntimePhase::Completed,
+                RuidaRuntimePhase::Stopped,
+            ],
+        )?;
+        if !matches!(self.ownership, Some(RuidaJobOwnership::StoredFile(_))) {
+            return Err(RuidaRuntimeError::InvalidPhase {
+                action: "finish stored file run",
+                phase: self.phase,
+            });
+        }
+        self.ownership = None;
+        self.raw_machine_status = Some(0);
+        self.observed_active = false;
+        self.observed_part_end = false;
+        self.owned_output_unresolved = false;
+        self.phase = RuidaRuntimePhase::Ready;
+        Ok(self.snapshot())
+    }
+
+    /// Delete one stored controller file by 1-based index.
+    pub fn delete_stored_file(&mut self, index: u16) -> Result<(), RuidaRuntimeError> {
+        self.require_phase("delete stored file", &[RuidaRuntimePhase::Ready])?;
+        match self.storage.delete_file(index) {
+            Ok(()) => Ok(()),
+            Err(RuidaTransferError::FileNotFound { index }) => {
+                Err(RuidaRuntimeError::FileNotFound { index })
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Delete multiple stored controller files in descending index order so
+    /// controller directory compaction cannot shift remaining target indices.
+    pub fn delete_stored_files_bottom_up(
+        &mut self,
+        indices: &[u16],
+    ) -> Result<Vec<u16>, RuidaRuntimeError> {
+        self.require_phase("delete stored files", &[RuidaRuntimePhase::Ready])?;
+        match self.storage.delete_files_bottom_up(indices) {
+            Ok(deleted) => Ok(deleted),
+            Err(RuidaTransferError::FileNotFound { index }) => {
+                Err(RuidaRuntimeError::FileNotFound { index })
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub fn start(&mut self) -> Result<RuidaRuntimeSnapshot, RuidaRuntimeError> {
@@ -510,13 +692,16 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
                 RuidaRuntimePhase::Stopped,
             ],
         )?;
-        let receipt = self
-            .receipt
-            .as_ref()
-            .expect("a deletable phase owns a receipt")
-            .clone();
+        // Ephemeral cleanup may ONLY delete an ephemeral BB* upload receipt,
+        // never a persistent stored controller file.
+        let Some(RuidaJobOwnership::Ephemeral(receipt)) = self.ownership.clone() else {
+            return Err(RuidaRuntimeError::InvalidPhase {
+                action: "delete uploaded job",
+                phase: self.phase,
+            });
+        };
         self.storage.delete_receipt(&receipt)?;
-        self.receipt = None;
+        self.ownership = None;
         self.raw_machine_status = Some(0);
         self.observed_active = false;
         self.observed_part_end = false;
@@ -1247,5 +1432,158 @@ mod tests {
             recovery.recovery_reason,
             Some(RuidaRecoveryReason::StatusUnavailable)
         );
+    }
+
+    #[test]
+    fn persistent_send_run_overwrite_and_bottom_up_delete_are_isolated_from_ephemeral_bb_runs() {
+        let mut runtime = runtime();
+        runtime.connect().unwrap();
+        let sentinel = compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+
+        // 1. Filename normalization accepts 1-8 ASCII alphanumeric/_/- chars.
+        assert_eq!(crate::normalize_controller_filename(" a ").unwrap(), "A");
+        assert_eq!(
+            crate::normalize_controller_filename("job_01-x").unwrap(),
+            "JOB_01-X"
+        );
+        assert!(crate::normalize_controller_filename("").is_err());
+        assert!(crate::normalize_controller_filename("TOOLONG99").is_err());
+        assert!(crate::normalize_controller_filename("BAD NAME").is_err());
+        assert!(crate::normalize_upload_filename("SIGN1").is_err());
+
+        // 2. Send persistent files without starting them.
+        let r1 = runtime.send_job(&sentinel, "sign1", false).unwrap();
+        let r2 = runtime.send_job(&sentinel, "sign2", false).unwrap();
+        let r3 = runtime.send_job(&sentinel, "sign3", false).unwrap();
+        let r4 = runtime.send_job(&sentinel, "sign4", false).unwrap();
+        assert_eq!(r1.file().name, "SIGN1");
+        assert_eq!(r4.file().index, 4);
+        assert_eq!(runtime.phase(), RuidaRuntimePhase::Ready);
+        assert_eq!(
+            runtime.io().controller().execution_state(),
+            RuidaVirtualExecutionState::Idle
+        );
+
+        // 3. Duplicate name fails closed unless overwrite == true.
+        assert!(matches!(
+            runtime.send_job(&sentinel, "SIGN2", false),
+            Err(RuidaRuntimeError::DuplicateFile(ref name)) if name == "SIGN2"
+        ));
+        let overwritten = runtime.send_job(&sentinel, "sign2", true).unwrap();
+        assert_eq!(overwritten.file().name, "SIGN2");
+        assert_eq!(runtime.list_files().unwrap().len(), 4);
+
+        // 4. Running a stored file tracks completion and NEVER deletes it.
+        let running = runtime.run_stored_file(1).unwrap();
+        assert_eq!(running.phase, RuidaRuntimePhase::Running);
+        assert!(!runtime.is_active_job_ephemeral());
+        assert!(runtime.io_mut().controller_mut().complete_execution());
+        assert_eq!(
+            runtime.poll().unwrap().phase,
+            RuidaRuntimePhase::CompletionVerifying
+        );
+        assert!(runtime.io_mut().controller_mut().settle_completion());
+        assert_eq!(runtime.poll().unwrap().phase, RuidaRuntimePhase::Completed);
+
+        // Ephemeral delete_uploaded MUST refuse to delete a persistent stored file!
+        assert!(matches!(
+            runtime.delete_uploaded(),
+            Err(RuidaRuntimeError::InvalidPhase { .. })
+        ));
+        assert_eq!(
+            runtime.finish_stored_file_run().unwrap().phase,
+            RuidaRuntimePhase::Ready
+        );
+        assert_eq!(runtime.list_files().unwrap().len(), 4);
+
+        // 5. An ephemeral BB* upload + run + delete_uploaded cleans ONLY the BB* slot.
+        let bb = runtime.upload_job(&sentinel).unwrap();
+        assert!(crate::is_ephemeral_upload_filename(&bb.file().name));
+        assert!(runtime.is_active_job_ephemeral());
+        runtime.queue_uploaded().unwrap();
+        runtime.start().unwrap();
+        runtime.stop().unwrap();
+        runtime.delete_uploaded().unwrap();
+        assert_eq!(runtime.phase(), RuidaRuntimePhase::Ready);
+        let names_after_ephemeral: Vec<String> = runtime
+            .list_files()
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert_eq!(
+            names_after_ephemeral,
+            vec!["SIGN1", "SIGN3", "SIGN4", "SIGN2"]
+        );
+
+        // 6. Bottom-up multi-delete sorts descending so indices do not shift.
+        let deleted = runtime.delete_stored_files_bottom_up(&[1, 3, 1]).unwrap();
+        assert_eq!(deleted, vec![3, 1]);
+        let remaining: Vec<String> = runtime
+            .list_files()
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert_eq!(remaining, vec!["SIGN3", "SIGN2"]);
+
+        // 7. Single delete_stored_file removes remaining file by index.
+        runtime.delete_stored_file(2).unwrap();
+        let remaining: Vec<String> = runtime
+            .list_files()
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert_eq!(remaining, vec!["SIGN3"]);
+    }
+
+    #[test]
+    fn upload_rd_file_validates_swizzled_header_checksum_and_bounds() {
+        let mut runtime = runtime();
+        runtime.connect().unwrap();
+        let sentinel = compile_ruida_storage_sentinel(&RuidaCompilationConfig::default()).unwrap();
+
+        // Valid swizzled .rd uploads cleanly within 100x100 bed.
+        let receipt = runtime
+            .upload_rd_file(
+                &sentinel.rd_file_bytes,
+                "RD_OK",
+                false,
+                Some((100.0, 100.0)),
+            )
+            .unwrap();
+        assert_eq!(receipt.file().name, "RD_OK");
+        assert_eq!(runtime.phase(), RuidaRuntimePhase::Ready);
+        assert_eq!(
+            runtime.io().controller().execution_state(),
+            RuidaVirtualExecutionState::Idle
+        );
+
+        // Out-of-bounds .rd (sentinel is 1..2mm, bed is 1x1mm) is rejected fail-closed.
+        assert!(matches!(
+            runtime.upload_rd_file(&sentinel.rd_file_bytes, "RD_BIG", false, Some((1.0, 1.0))),
+            Err(RuidaRuntimeError::Transfer(
+                RuidaTransferError::InvalidRdFile { .. }
+            ))
+        ));
+
+        // Plaintext / unswizzled payload is rejected fail-closed.
+        assert!(matches!(
+            runtime.upload_rd_file(&sentinel.clear_bytes, "UNSWIZ", false, Some((100.0, 100.0))),
+            Err(RuidaRuntimeError::Transfer(
+                RuidaTransferError::InvalidRdFile { .. }
+            ))
+        ));
+
+        // Corrupted checksum in swizzled .rd is rejected fail-closed.
+        let mut bad_sum = sentinel.rd_file_bytes.clone();
+        bad_sum[10] ^= 0x10;
+        assert!(matches!(
+            runtime.upload_rd_file(&bad_sum, "BADSUM", false, Some((100.0, 100.0))),
+            Err(RuidaRuntimeError::Transfer(
+                RuidaTransferError::InvalidRdFile { .. }
+            ))
+        ));
     }
 }

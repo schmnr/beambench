@@ -32,6 +32,10 @@ import type {
   GalvoConfigImportReport,
   ImportedGalvoConfig,
   XToolV2MeasureResult,
+  RuidaFileListResult,
+  RuidaSendJobResult,
+  RuidaDeleteFilesResult,
+  RuidaUploadRdResult,
 } from '../types/machine';
 import type { SessionJobOptions } from '../types/jobOptions';
 import type { ConsoleEntry } from '../types/console';
@@ -801,5 +805,56 @@ export const machineService = {
   async setGrblSetting(key: number, value: number): Promise<void> {
     validateGrblSettingWrite(key, value);
     return invoke<void>('set_grbl_setting', { key, value });
+  },
+
+  async ruidaListFiles(): Promise<RuidaFileListResult> {
+    return invoke<RuidaFileListResult>('ruida_list_files');
+  },
+
+  async ruidaSendJob(
+    name: string,
+    overwrite: boolean,
+    jobOptions?: SessionJobOptions,
+  ): Promise<RuidaSendJobResult> {
+    return invoke<RuidaSendJobResult>('ruida_send_job', {
+      name,
+      overwrite,
+      jobOptions,
+    });
+  },
+
+  async ruidaRunFile(index: number): Promise<JobProgress> {
+    return invoke<JobProgress>('ruida_run_file', { index });
+  },
+
+  async ruidaDeleteFiles(indices: number[]): Promise<RuidaDeleteFilesResult> {
+    return invoke<RuidaDeleteFilesResult>('ruida_delete_files', { indices });
+  },
+
+  async pickRuidaRdFilePath(): Promise<string | null> {
+    const selected = await open({
+      title: i18n.t('panels.machine.ruida_files.upload_rd_dialog_title'),
+      multiple: false,
+      directory: false,
+      filters: [
+        {
+          name: i18n.t('file_dialogs.filter_ruida_rd'),
+          extensions: ['rd'],
+        },
+      ],
+    });
+    return typeof selected === 'string' ? selected : null;
+  },
+
+  async ruidaUploadRdFile(
+    path: string,
+    name: string,
+    overwrite: boolean,
+  ): Promise<RuidaUploadRdResult> {
+    return invoke<RuidaUploadRdResult>('ruida_upload_rd_file', {
+      path,
+      name,
+      overwrite,
+    });
   },
 };

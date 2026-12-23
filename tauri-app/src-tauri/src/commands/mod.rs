@@ -17,6 +17,7 @@ pub mod planner;
 pub mod preview;
 pub mod project;
 pub mod quality_test;
+pub mod ruida_files;
 pub mod variable_text;
 pub mod vector;
 

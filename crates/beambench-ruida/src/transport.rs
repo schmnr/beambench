@@ -10,18 +10,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 use uuid::Uuid;
 
 use crate::{
-    RuidaCompiledJob, RuidaVirtualController,
+    RuidaCompiledJob, RuidaReferencePoint, RuidaVirtualController,
     protocol::{
         ACK, DEFAULT_MAGIC, ERR, MAX_CONTROLLER_FILENAME_BYTES, MAX_CONTROLLER_FILES,
         MAX_UDP_DATAGRAM_SIZE, MAX_UDP_PAYLOAD_SIZE, MEMORY_CARD_ID, MEMORY_FILE_COUNT,
         MEMORY_MACHINE_STATUS, MEMORY_MAINBOARD_VERSION, NAK, RUIDA_UDP_PORT, RuidaCodec,
-        RuidaProtocolError, decode_u35, delete_document_command, document_name_command,
-        enquiry_command, file_transfer_command, memory_read_command, normalize_upload_filename,
+        RuidaProtocolError, controller_file_transfer_command, decode_i32, decode_u35,
+        delete_document_command, document_name_command, enquiry_command, file_transfer_command,
+        memory_read_command, normalize_controller_filename, normalize_upload_filename,
         parse_document_name_reply, parse_memory_reply, parse_memory_text_reply,
     },
     target::{
@@ -1168,11 +1170,23 @@ impl Default for RuidaTransferConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuidaStoredFile {
     pub index: u16,
     pub name: String,
 }
+
+/// Validated metadata extracted from a swizzled `.rd` file before upload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedRdFile {
+    pub clear_bytes: Vec<u8>,
+    pub bounds_micrometres: [i32; 4],
+    pub reference_point: RuidaReferencePoint,
+}
+
+/// Upper size bound for external `.rd` files uploaded to controller flash.
+const MAX_RD_FILE_BYTES: usize = 64 * 1024 * 1024;
+const MIN_RD_FILE_BYTES: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuidaUploadPhase {
@@ -1355,6 +1369,10 @@ pub enum RuidaTransferError {
     StorageFull,
     #[error("Ruida controller already contains a file named {0}")]
     DuplicateFilename(String),
+    #[error("Ruida controller file at index {index} was not found")]
+    FileNotFound { index: u16 },
+    #[error("Ruida .rd file is invalid: {reason}")]
+    InvalidRdFile { reason: String },
     #[error(
         "Ruida upload was acknowledged but its filename was not present exactly once afterward"
     )]
@@ -1502,6 +1520,148 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
     pub fn list_files(&mut self) -> Result<Vec<RuidaStoredFile>, RuidaTransferError> {
         self.ensure_connected()?;
         self.list_files_verified()
+    }
+
+    /// Upload a compiled job as a persistent user-named file (1–8 ASCII
+    /// alphanumeric/`_`/`-` chars) without selecting or starting it.
+    ///
+    /// Fails closed with [`RuidaTransferError::DuplicateFilename`] if a file
+    /// with the same name already exists unless `overwrite` is `true`.
+    pub fn upload_named_job(
+        &mut self,
+        job: &RuidaCompiledJob,
+        name: &str,
+        overwrite: bool,
+    ) -> Result<RuidaUploadReceipt, RuidaTransferError> {
+        validate_compiled_job(job, &self.codec)?;
+        self.upload_clear_bytes_as_controller_file(&job.clear_bytes, name, overwrite)
+    }
+
+    /// Validate a swizzled `.rd` byte payload (header, EOF terminator, optional
+    /// file-sum trailer, and bounding box against optional bed dimensions) and
+    /// upload it as a persistent controller file without starting it.
+    pub fn upload_rd_file(
+        &mut self,
+        rd_bytes: &[u8],
+        name: &str,
+        overwrite: bool,
+        bed_bounds_mm: Option<(f64, f64)>,
+    ) -> Result<RuidaUploadReceipt, RuidaTransferError> {
+        self.ensure_connected()?;
+        let validated = validate_swizzled_rd_file(rd_bytes, self.codec, bed_bounds_mm)?;
+        self.upload_clear_bytes_as_controller_file(&validated.clear_bytes, name, overwrite)
+    }
+
+    /// Delete one stored controller file by 1-based directory index and confirm
+    /// its removal from controller storage.
+    pub fn delete_file(&mut self, index: u16) -> Result<(), RuidaTransferError> {
+        self.ensure_connected()?;
+        let command = delete_document_command(index)?;
+        let before = self.list_files_verified()?;
+        let Some(target) = before.iter().find(|file| file.index == index).cloned() else {
+            return Err(RuidaTransferError::FileNotFound { index });
+        };
+        let target_is_unique = before
+            .iter()
+            .filter(|file| file.name.eq_ignore_ascii_case(&target.name))
+            .count()
+            == 1;
+        self.exchange(&command, RuidaReplyExpectation::None)?;
+        for attempt in 1..=self.config.storage_verification_attempts {
+            let after = self.list_files_verified()?;
+            let count_dropped = after.len() < before.len();
+            let name_removed = !target_is_unique
+                || !after
+                    .iter()
+                    .any(|listed| listed.name.eq_ignore_ascii_case(&target.name));
+            if count_dropped && name_removed {
+                return Ok(());
+            }
+            if attempt < self.config.storage_verification_attempts {
+                std::thread::sleep(self.config.storage_verification_delay);
+            }
+        }
+        Err(RuidaTransferError::DeleteNotConfirmed)
+    }
+
+    /// Delete multiple stored controller files in strictly descending index
+    /// order so Ruida directory compaction never shifts the indices of files
+    /// still waiting to be deleted.
+    pub fn delete_files_bottom_up(
+        &mut self,
+        indices: &[u16],
+    ) -> Result<Vec<u16>, RuidaTransferError> {
+        self.ensure_connected()?;
+        let mut sorted: Vec<u16> = indices.to_vec();
+        sorted.sort_unstable_by(|a, b| b.cmp(a));
+        sorted.dedup();
+        if sorted.is_empty() {
+            return Ok(Vec::new());
+        }
+        for &index in &sorted {
+            delete_document_command(index)?;
+        }
+        let existing = self.list_files_verified()?;
+        for &index in &sorted {
+            if !existing.iter().any(|file| file.index == index) {
+                return Err(RuidaTransferError::FileNotFound { index });
+            }
+        }
+        for &index in &sorted {
+            self.delete_file(index)?;
+        }
+        Ok(sorted)
+    }
+
+    fn upload_clear_bytes_as_controller_file(
+        &mut self,
+        clear_bytes: &[u8],
+        name: &str,
+        overwrite: bool,
+    ) -> Result<RuidaUploadReceipt, RuidaTransferError> {
+        let filename = normalize_controller_filename(name)?;
+        self.ensure_connected()?;
+        let existing_files = self.list_files_verified()?;
+        let matching_indices: Vec<u16> = existing_files
+            .iter()
+            .filter(|file| file.name.eq_ignore_ascii_case(&filename))
+            .map(|file| file.index)
+            .collect();
+        if !matching_indices.is_empty() {
+            if !overwrite {
+                return Err(RuidaTransferError::DuplicateFilename(filename));
+            }
+            self.delete_files_bottom_up(&matching_indices)?;
+        } else if existing_files.len() >= usize::from(MAX_CONTROLLER_FILES) {
+            return Err(RuidaTransferError::StorageFull);
+        }
+
+        let attempts_before = self.send_attempts;
+        let header_cmd = controller_file_transfer_command(&filename)?;
+        if let Err(error) = self.exchange(&header_cmd, RuidaReplyExpectation::None) {
+            self.recovery_required = true;
+            return Err(error);
+        }
+        let total_packets = clear_bytes.len().div_ceil(MAX_UDP_PAYLOAD_SIZE);
+        for chunk in clear_bytes.chunks(MAX_UDP_PAYLOAD_SIZE) {
+            if let Err(error) = self.exchange(chunk, RuidaReplyExpectation::None) {
+                self.recovery_required = true;
+                return Err(error);
+            }
+        }
+        let file = self
+            .find_unique_file_with_retry(&filename)?
+            .ok_or(RuidaTransferError::UploadNotConfirmed)?;
+        Ok(RuidaUploadReceipt {
+            controller_card_id: self
+                .verified_card_id()
+                .expect("upload requires an exact verified controller identity"),
+            file,
+            clear_byte_len: clear_bytes.len(),
+            clear_sha256: sha256_hex(clear_bytes),
+            packets_acknowledged: total_packets,
+            send_attempts: self.send_attempts - attempts_before,
+        })
     }
 
     pub fn upload_job(
@@ -1884,6 +2044,189 @@ fn validate_compiled_job(
         return Err(RuidaTransferError::InvalidCompiledJob);
     }
     Ok(())
+}
+
+/// Validate a swizzled `.rd` file before uploading it to a Ruida controller.
+///
+/// Verifies file size, swizzle header, single trailing `0xD7` end-of-file
+/// marker, optional `0xE5 0x05` checksum trailer, and header bounding-box
+/// records (optionally checked against machine bed dimensions).
+pub fn validate_swizzled_rd_file(
+    rd_bytes: &[u8],
+    codec: RuidaCodec,
+    bed_bounds_mm: Option<(f64, f64)>,
+) -> Result<ValidatedRdFile, RuidaTransferError> {
+    if rd_bytes.len() < MIN_RD_FILE_BYTES {
+        return Err(RuidaTransferError::InvalidRdFile {
+            reason: "file is too small to be a valid Ruida .rd job".to_string(),
+        });
+    }
+    if rd_bytes.len() > MAX_RD_FILE_BYTES {
+        return Err(RuidaTransferError::InvalidRdFile {
+            reason: format!("file exceeds maximum supported .rd size ({MAX_RD_FILE_BYTES} bytes)"),
+        });
+    }
+    let clear = codec.unswizzle(rd_bytes);
+    if clear.last() != Some(&0xD7) {
+        return Err(RuidaTransferError::InvalidRdFile {
+            reason: "missing Ruida end-of-file marker (0xD7); verify the file is a swizzled .rd job matching this controller"
+                .to_string(),
+        });
+    }
+    if clear[..clear.len() - 1].contains(&0xD7) {
+        return Err(RuidaTransferError::InvalidRdFile {
+            reason: "contains an embedded end-of-file marker (0xD7) before the end of the file"
+                .to_string(),
+        });
+    }
+    let valid_header = matches!(
+        (clear.first().copied(), clear.get(1).copied()),
+        (Some(0xD8), Some(0x10 | 0x11 | 0x12 | 0x00))
+            | (Some(0xE6), Some(0x01))
+            | (Some(0xF0), _)
+            | (Some(0xF1), Some(_))
+            | (Some(0xE7), Some(_))
+    );
+    if !valid_header {
+        return Err(RuidaTransferError::InvalidRdFile {
+            reason: "unrecognized Ruida .rd header; expected a swizzled Ruida job file".to_string(),
+        });
+    }
+
+    // If a file-sum trailer (`E5 05 <5-byte u35> D7`) is present, verify its sum.
+    if clear.len() >= 8 {
+        let trailer_start = clear.len() - 8;
+        let trailer = &clear[trailer_start..];
+        if trailer[..2] == [0xE5, 0x05] {
+            if !trailer[2..7].iter().all(|byte| *byte < 0x80) {
+                return Err(RuidaTransferError::InvalidRdFile {
+                    reason: "corrupted file-sum trailer bytes".to_string(),
+                });
+            }
+            let encoded_sum =
+                decode_u35(&trailer[2..7]).map_err(|_| RuidaTransferError::InvalidRdFile {
+                    reason: "corrupted file-sum trailer encoding".to_string(),
+                })?;
+            let calculated_sum = clear[..trailer_start]
+                .iter()
+                .try_fold(0_u64, |sum, byte| sum.checked_add(u64::from(*byte)))
+                .and_then(|sum| sum.checked_add(0xD7))
+                .ok_or_else(|| RuidaTransferError::InvalidRdFile {
+                    reason: "file-sum overflow".to_string(),
+                })?;
+            if encoded_sum != calculated_sum {
+                return Err(RuidaTransferError::InvalidRdFile {
+                    reason: format!(
+                        "file checksum mismatch (header {encoded_sum}, computed {calculated_sum})"
+                    ),
+                });
+            }
+        }
+    }
+
+    let reference_point = parse_rd_reference_point(&clear);
+    let bounds_micrometres =
+        parse_rd_bounds_micrometres(&clear).ok_or_else(|| RuidaTransferError::InvalidRdFile {
+            reason: "missing valid document bounding-box header in .rd file".to_string(),
+        })?;
+    let [min_x, min_y, max_x, max_y] = bounds_micrometres;
+    if max_x < min_x || max_y < min_y {
+        return Err(RuidaTransferError::InvalidRdFile {
+            reason: "document bounding box is inverted".to_string(),
+        });
+    }
+
+    if let Some((bed_width_mm, bed_height_mm)) = bed_bounds_mm
+        && bed_width_mm.is_finite()
+        && bed_height_mm.is_finite()
+        && bed_width_mm > 0.0
+        && bed_height_mm > 0.0
+    {
+        let bed_width_um = (bed_width_mm * 1_000.0).round() as i64;
+        let bed_height_um = (bed_height_mm * 1_000.0).round() as i64;
+        let width_um = i64::from(max_x) - i64::from(min_x);
+        let height_um = i64::from(max_y) - i64::from(min_y);
+        let fits_dimensions = width_um <= bed_width_um && height_um <= bed_height_um;
+        let fits_absolute = reference_point != RuidaReferencePoint::MachineZero
+            || (min_x >= 0
+                && min_y >= 0
+                && i64::from(max_x) <= bed_width_um
+                && i64::from(max_y) <= bed_height_um);
+        if !fits_dimensions || !fits_absolute {
+            return Err(RuidaTransferError::InvalidRdFile {
+                reason: format!(
+                    "job bounds ({:.1}×{:.1} mm) exceed the configured machine bed ({bed_width_mm:.1}×{bed_height_mm:.1} mm)",
+                    width_um as f64 / 1_000.0,
+                    height_um as f64 / 1_000.0,
+                ),
+            });
+        }
+    }
+
+    Ok(ValidatedRdFile {
+        clear_bytes: clear,
+        bounds_micrometres,
+        reference_point,
+    })
+}
+
+fn parse_rd_reference_point(clear: &[u8]) -> RuidaReferencePoint {
+    // Only inspect header bytes before motion commands.
+    for window in clear.windows(2).take(64) {
+        match window {
+            [0xD8, 0x10] => return RuidaReferencePoint::MachineZero,
+            [0xD8, 0x11] => return RuidaReferencePoint::UserOrigin,
+            [0xD8, 0x12] => return RuidaReferencePoint::CurrentPosition,
+            _ => {}
+        }
+    }
+    RuidaReferencePoint::MachineZero
+}
+
+fn parse_rd_bounds_micrometres(clear: &[u8]) -> Option<[i32; 4]> {
+    let mut process_a: Option<(i32, i32)> = None;
+    let mut process_b: Option<(i32, i32)> = None;
+    let mut doc_a: Option<(i32, i32)> = None;
+    let mut doc_b: Option<(i32, i32)> = None;
+    let mut array_a: Option<(i32, i32)> = None;
+    let mut array_b: Option<(i32, i32)> = None;
+
+    let mut i = 0;
+    while i + 12 <= clear.len() {
+        if clear[i] == 0xE7 {
+            let sub = clear[i + 1];
+            let payload = &clear[i + 2..i + 12];
+            if matches!(sub, 0x03 | 0x07 | 0x50 | 0x51 | 0x13 | 0x17)
+                && payload.iter().all(|byte| *byte < 0x80)
+                && let (Ok(x), Ok(y)) = (decode_i32(&payload[..5]), decode_i32(&payload[5..10]))
+            {
+                match sub {
+                    0x03 if process_a.is_none() => process_a = Some((x, y)),
+                    0x07 if process_b.is_none() => process_b = Some((x, y)),
+                    0x50 if doc_a.is_none() => doc_a = Some((x, y)),
+                    0x51 if doc_b.is_none() => doc_b = Some((x, y)),
+                    0x13 if array_a.is_none() => array_a = Some((x, y)),
+                    0x17 if array_b.is_none() => array_b = Some((x, y)),
+                    _ => {}
+                }
+                i += 12;
+                continue;
+            }
+        }
+        i += 1;
+    }
+
+    let pair = match (doc_a, doc_b) {
+        (Some(a), Some(b)) => Some((a, b)),
+        _ => match (process_a, process_b) {
+            (Some(a), Some(b)) => Some((a, b)),
+            _ => match (array_a, array_b) {
+                (Some(a), Some(b)) => Some((a, b)),
+                _ => None,
+            },
+        },
+    };
+    pair.map(|((ax, ay), (bx, by))| [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)])
 }
 
 fn is_timeout(error: &io::Error) -> bool {

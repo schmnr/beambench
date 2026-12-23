@@ -12,8 +12,9 @@ use beambench_common::{
 };
 use beambench_ruida::{
     RuidaCompatibilityTarget, RuidaCompiledJob, RuidaEthernetAdapter, RuidaJogAxis, RuidaRuntime,
-    RuidaRuntimeConfig, RuidaRuntimePhase, RuidaRuntimeSnapshot, RuidaTransferConfig,
-    RuidaTransport, RuidaUdpIo, RuidaUsbAdapter, RuidaUsbPort, RuidaUsbTransport,
+    RuidaRuntimeConfig, RuidaRuntimeError, RuidaRuntimePhase, RuidaRuntimeSnapshot,
+    RuidaStoredFile, RuidaTransferConfig, RuidaTransport, RuidaUdpIo, RuidaUploadReceipt,
+    RuidaUsbAdapter, RuidaUsbPort, RuidaUsbTransport,
 };
 
 pub struct RuidaRuntimeSession {
@@ -258,8 +259,74 @@ impl RuidaRuntimeSession {
             upload_progress: self.runtime.upload_progress(),
             error_message: None,
             frame,
+            ephemeral: true,
             stop_requested: self.stop_requested.clone(),
         })
+    }
+
+    pub fn list_files(&mut self) -> Result<Vec<RuidaStoredFile>, RuidaRuntimeError> {
+        self.runtime.list_files()
+    }
+
+    /// Send a compiled job to controller flash memory under a persistent 1–8
+    /// character filename without auto-starting it.
+    pub fn send_job(
+        &mut self,
+        compiled: &RuidaCompiledJob,
+        name: &str,
+        overwrite: bool,
+    ) -> Result<RuidaUploadReceipt, RuidaRuntimeError> {
+        let receipt = self.runtime.send_job(compiled, name, overwrite)?;
+        let snapshot = self.runtime.snapshot();
+        self.machine_status = machine_status_from_snapshot(&snapshot);
+        Ok(receipt)
+    }
+
+    /// Validate a swizzled `.rd` file and upload it to controller flash memory
+    /// under a persistent 1–8 character filename without auto-starting it.
+    pub fn upload_rd_file(
+        &mut self,
+        rd_bytes: &[u8],
+        name: &str,
+        overwrite: bool,
+        bed_bounds_mm: Option<(f64, f64)>,
+    ) -> Result<RuidaUploadReceipt, RuidaRuntimeError> {
+        let receipt = self
+            .runtime
+            .upload_rd_file(rd_bytes, name, overwrite, bed_bounds_mm)?;
+        let snapshot = self.runtime.snapshot();
+        self.machine_status = machine_status_from_snapshot(&snapshot);
+        Ok(receipt)
+    }
+
+    /// Select and start an existing persistent controller file by 1-based
+    /// index. Tracks completion or cancellation without deleting the file.
+    pub fn run_stored_file(&mut self, index: u16) -> Result<RuidaRuntimeJob, RuidaRuntimeError> {
+        let snapshot = self.runtime.run_stored_file(index)?;
+        self.machine_status = machine_status_from_snapshot(&snapshot);
+        Ok(RuidaRuntimeJob {
+            state: JobState::Running,
+            started_at: Instant::now(),
+            paused_at: None,
+            paused_duration: Duration::ZERO,
+            acknowledged_phases: 3,
+            upload_progress: None,
+            error_message: None,
+            frame: false,
+            ephemeral: false,
+            stop_requested: self.stop_requested.clone(),
+        })
+    }
+
+    pub fn delete_stored_file(&mut self, index: u16) -> Result<(), RuidaRuntimeError> {
+        self.runtime.delete_stored_file(index)
+    }
+
+    pub fn delete_stored_files_bottom_up(
+        &mut self,
+        indices: &[u16],
+    ) -> Result<Vec<u16>, RuidaRuntimeError> {
+        self.runtime.delete_stored_files_bottom_up(indices)
     }
 
     pub fn is_uploading(&self) -> bool {
@@ -335,7 +402,13 @@ impl RuidaRuntimeSession {
             RuidaRuntimePhase::Uploaded
             | RuidaRuntimePhase::Queued
             | RuidaRuntimePhase::Completed
-            | RuidaRuntimePhase::Stopped => self.delete_terminal_job(),
+            | RuidaRuntimePhase::Stopped => {
+                if self.runtime.is_active_job_ephemeral() {
+                    self.delete_terminal_job()
+                } else {
+                    self.finish_stored_file_run()
+                }
+            }
             RuidaRuntimePhase::Ready | RuidaRuntimePhase::Disconnected => Ok(()),
             RuidaRuntimePhase::ManualMotion => Err(
                 "Ruida manual motion has no verified software abort command; use the machine's physical stop"
@@ -360,6 +433,15 @@ impl RuidaRuntimeSession {
         Ok(())
     }
 
+    fn finish_stored_file_run(&mut self) -> Result<(), String> {
+        let snapshot = self
+            .runtime
+            .finish_stored_file_run()
+            .map_err(|error| error.to_string())?;
+        self.machine_status = machine_status_from_snapshot(&snapshot);
+        Ok(())
+    }
+
     pub fn disconnect(&mut self) -> Result<(), String> {
         self.emergency_stop()?;
         self.connected = false;
@@ -377,6 +459,7 @@ pub struct RuidaRuntimeJob {
     upload_progress: Option<(usize, usize)>,
     error_message: Option<String>,
     frame: bool,
+    ephemeral: bool,
     stop_requested: Option<Arc<AtomicBool>>,
 }
 
@@ -427,7 +510,12 @@ impl RuidaRuntimeJob {
                 RuidaRuntimePhase::Completed => {
                     self.state = JobState::Completed;
                     self.acknowledged_phases = Self::TOTAL_PHASES;
-                    if let Err(error) = session.delete_terminal_job() {
+                    let cleanup = if self.ephemeral {
+                        session.delete_terminal_job()
+                    } else {
+                        session.finish_stored_file_run()
+                    };
+                    if let Err(error) = cleanup {
                         self.error_message = Some(format!(
                             "Job completed but controller-file cleanup failed: {error}"
                         ));
@@ -495,10 +583,18 @@ impl RuidaRuntimeJob {
         self.upload_progress = None;
         // A mid-upload abort already deleted the truncated file and returned
         // the runtime to Ready; a second delete would be an invalid phase.
-        if !was_uploading && let Err(error) = session.delete_terminal_job() {
-            self.error_message = Some(format!(
-                "Job stopped but controller-file cleanup failed: {error}"
-            ));
+        // Persistent stored-file runs must never delete the user's file.
+        if !was_uploading {
+            let cleanup = if self.ephemeral {
+                session.delete_terminal_job()
+            } else {
+                session.finish_stored_file_run()
+            };
+            if let Err(error) = cleanup {
+                self.error_message = Some(format!(
+                    "Job stopped but controller-file cleanup failed: {error}"
+                ));
+            }
         }
         Ok(self.progress())
     }

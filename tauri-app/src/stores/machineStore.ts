@@ -91,6 +91,8 @@ const PREVIEW_CAPABILITIES: DeviceCapabilities = {
   reports_absolute_position: true,
   can_manual_fire: true,
   can_adjust_overrides: true,
+  can_send_to_controller: false,
+  has_controller_storage: false,
   supports_rotary: false,
   supports_cylinder: false,
   supports_camera_alignment: false,

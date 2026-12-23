@@ -52,6 +52,8 @@ pub const LIHUIYU_M2_NANO_TARGET: LihuiyuCompatibilityTarget = LihuiyuCompatibil
         reports_absolute_position: false,
         can_manual_fire: false,
         can_adjust_overrides: false,
+        can_send_to_controller: false,
+        has_controller_storage: false,
         supports_rotary: false,
         supports_cylinder: false,
         supports_camera_alignment: false,

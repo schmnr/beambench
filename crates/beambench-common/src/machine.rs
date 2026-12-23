@@ -128,6 +128,12 @@ pub struct DeviceCapabilities {
     /// Realtime feed/spindle/rapid override commands during a job.
     #[serde(default)]
     pub can_adjust_overrides: bool,
+    /// Controller supports sending a named job to onboard memory without auto-starting.
+    #[serde(default)]
+    pub can_send_to_controller: bool,
+    /// Controller exposes onboard persistent file storage (list, run, delete, upload).
+    #[serde(default)]
+    pub has_controller_storage: bool,
     pub supports_rotary: bool,
     pub supports_cylinder: bool,
     pub supports_camera_alignment: bool,
@@ -148,6 +154,8 @@ impl DeviceCapabilities {
             reports_absolute_position: false,
             can_manual_fire: false,
             can_adjust_overrides: false,
+            can_send_to_controller: false,
+            has_controller_storage: false,
             supports_rotary: false,
             supports_cylinder: false,
             supports_camera_alignment: false,
@@ -171,6 +179,8 @@ impl DeviceCapabilities {
             reports_absolute_position: true,
             can_manual_fire: true,
             can_adjust_overrides: true,
+            can_send_to_controller: false,
+            has_controller_storage: false,
             supports_rotary: true,
             supports_cylinder: false,
             supports_camera_alignment: false,
@@ -210,6 +220,8 @@ impl DeviceCapabilities {
             reports_absolute_position: false,
             can_manual_fire: false,
             can_adjust_overrides: false,
+            can_send_to_controller: false,
+            has_controller_storage: false,
             supports_rotary: false,
             supports_cylinder: false,
             supports_camera_alignment: false,
@@ -234,6 +246,8 @@ impl DeviceCapabilities {
             reports_absolute_position: true,
             can_manual_fire: true,
             can_adjust_overrides: false,
+            can_send_to_controller: false,
+            has_controller_storage: false,
             supports_rotary: true,
             supports_cylinder: false,
             supports_camera_alignment: false,
@@ -258,6 +272,8 @@ impl DeviceCapabilities {
             reports_absolute_position: true,
             can_manual_fire: false,
             can_adjust_overrides: false,
+            can_send_to_controller: false,
+            has_controller_storage: false,
             supports_rotary: false,
             supports_cylinder: false,
             supports_camera_alignment: false,
@@ -754,6 +770,8 @@ mod tests {
         assert!(!capabilities.can_set_origin);
         assert!(!capabilities.can_frame);
         assert!(!capabilities.can_run_job);
+        assert!(!capabilities.can_send_to_controller);
+        assert!(!capabilities.has_controller_storage);
         assert!(!capabilities.supports_rotary);
         assert!(!capabilities.supports_cylinder);
         assert!(!capabilities.supports_camera_alignment);
@@ -836,11 +854,32 @@ mod tests {
                 "reports_absolute_position": true,
                 "can_manual_fire": true,
                 "can_adjust_overrides": true,
+                "can_send_to_controller": false,
+                "has_controller_storage": false,
                 "supports_rotary": true,
                 "supports_cylinder": false,
                 "supports_camera_alignment": false
             })
         );
+    }
+
+    #[test]
+    fn device_capabilities_deserializes_legacy_json_without_controller_storage_fields() {
+        let caps: DeviceCapabilities = serde_json::from_value(serde_json::json!({
+            "can_home": true,
+            "can_jog": true,
+            "can_unlock": false,
+            "can_pause_resume": true,
+            "can_set_origin": false,
+            "can_frame": true,
+            "can_run_job": true,
+            "supports_rotary": false,
+            "supports_cylinder": false,
+            "supports_camera_alignment": false
+        }))
+        .unwrap();
+        assert!(!caps.can_send_to_controller);
+        assert!(!caps.has_controller_storage);
     }
 
     #[test]
