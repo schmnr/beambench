@@ -56,6 +56,8 @@ pub fn generate_marlin_gcode(
     let prefix = std::mem::take(&mut base.gcode_prefix);
     let suffix = std::mem::take(&mut base.gcode_suffix);
 
+    // The adapter owns power commands. GRBL layer modes would bypass it.
+    base.power_mode_cut_entry_ids.clear();
     base.dwell_milliseconds = true;
     base.s_value_max = laser.power_scale().maximum();
     base.use_constant_power = !matches!(config.laser_mode, MarlinLaserMode::DynamicInline);
@@ -462,7 +464,13 @@ mod tests {
             ..MarlinGcodeConfig::default()
         };
 
+        let mut config = config;
+        config
+            .gcode
+            .power_mode_cut_entry_ids
+            .push(("vector".into(), beambench_core::LayerPowerMode::DynamicM4));
         let lines = generate_marlin_gcode(&plan(segments), &config).unwrap();
+        assert!(!lines.iter().any(|line| line.starts_with("M4 ")));
         assert_eq!(lines[0..4], ["G90", "G21", "M107", "M400"]);
         assert!(lines.iter().any(|line| line == "M106 S128"));
         assert!(lines.iter().any(|line| line == "M106 S64"));

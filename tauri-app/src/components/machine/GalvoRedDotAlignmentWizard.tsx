@@ -1,3 +1,4 @@
+import { useCalibrationFrame } from '../../hooks/useCalibrationFrame';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +16,7 @@ import {
 } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
-import { useMachineStore } from '../../stores/machineStore';
+import { galvoFrameGuard, useMachineStore } from '../../stores/machineStore';
 import type { GalvoProfileSettings, MachineProfile } from '../../types/machine';
 
 type GalvoSource = GalvoProfileSettings['sources'][number];
@@ -96,8 +97,6 @@ export interface GalvoRedDotAlignmentWizardProps {
  */
 export function GalvoRedDotAlignmentWizard({
   profile,
-  bsl,
-  jcz,
   onClose,
   onSaved,
 }: GalvoRedDotAlignmentWizardProps) {
@@ -107,8 +106,6 @@ export function GalvoRedDotAlignmentWizard({
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const jobProgress = useMachineStore((s) => s.jobProgress);
   const loadProfiles = useMachineStore((s) => s.loadProfiles);
-  const finishFraming = useMachineStore((s) => s.finishFraming);
-  const emergencyStop = useMachineStore((s) => s.emergencyStop);
 
   const galvo = profile.galvo;
   const maxSquareMm = useMemo(() => {
@@ -137,14 +134,13 @@ export function GalvoRedDotAlignmentWizard({
 
   const [burning, setBurning] = useState(false);
   const [burned, setBurned] = useState(false);
-  const [framing, setFraming] = useState(false);
+  const { frame, framing, start: startFrame, stop: stopFrame } = useCalibrationFrame();
   const [saving, setSaving] = useState(false);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState('');
 
-  const framingActiveRef = useRef(false);
-  const activeFrameIdRef = useRef<string | null>(null);
   const pendingFrameCandidateRef = useRef<{
+    valid: () => boolean;
     sizeMm: number;
     offset: [number, number];
     scale: [number, number];
@@ -177,40 +173,10 @@ export function GalvoRedDotAlignmentWizard({
 
   const stopFramingCleanly = useCallback(async () => {
     pendingFrameCandidateRef.current = null;
-    if (!framingActiveRef.current) return;
-    framingActiveRef.current = false;
-    const frameId = activeFrameIdRef.current;
-    activeFrameIdRef.current = null;
-    setFraming(false);
-    try {
-      if (jcz && !bsl) {
-        if (frameId) {
-          await finishFraming(frameId);
-        }
-        await machineService.cancelJob();
-      } else {
-        await emergencyStop(t('panels.machine.laser.framing_stopped'));
-      }
-    } catch {
-      // Fallback to emergency stop if the fast stop path reported already-idle.
-      if (jcz && !bsl) {
-        try {
-          await emergencyStop(t('panels.machine.laser.framing_stopped'));
-        } catch {
-          // Ignore if already disconnected or idle.
-        }
-      }
-    }
-  }, [bsl, emergencyStop, finishFraming, jcz, t]);
+    await stopFrame();
+  }, [stopFrame]);
 
-  // Always stop active framing if the wizard unmounts abruptly.
-  useEffect(() => {
-    return () => {
-      if (framingActiveRef.current) {
-        void stopFramingCleanly();
-      }
-    };
-  }, [stopFramingCleanly]);
+  useEffect(() => () => { pendingFrameCandidateRef.current = null; }, []);
 
   const flushFrameUpdates = useCallback(async () => {
     if (framePushInFlightRef.current) return;
@@ -219,15 +185,13 @@ export function GalvoRedDotAlignmentWizard({
       while (pendingFrameCandidateRef.current) {
         const next = pendingFrameCandidateRef.current;
         pendingFrameCandidateRef.current = null;
+        if (!next.valid()) continue;
         try {
-          const progress = await machineService.galvoFrameRedDotTestSquare(
+          await startFrame(() => machineService.galvoFrameRedDotTestSquare(
             next.sizeMm,
             next.offset,
             next.scale,
-          );
-          framingActiveRef.current = true;
-          activeFrameIdRef.current = progress?.continuous_frame?.id ?? activeFrameIdRef.current;
-          setFraming(true);
+          ));
           setError('');
         } catch (err) {
           setError(localizeBackendMessage(backendErrorMessage(err)));
@@ -236,11 +200,12 @@ export function GalvoRedDotAlignmentWizard({
     } finally {
       framePushInFlightRef.current = false;
     }
-  }, []);
+  }, [startFrame]);
 
   const pushFrameCandidate = useCallback(
     (nextSizeMm: number, nextOffset: [number, number], nextScale: [number, number]) => {
       pendingFrameCandidateRef.current = {
+        valid: galvoFrameGuard(),
         sizeMm: nextSizeMm,
         offset: nextOffset,
         scale: nextScale,
@@ -250,12 +215,13 @@ export function GalvoRedDotAlignmentWizard({
     [flushFrameUpdates],
   );
 
-  // Automatically start continuous red-dot framing when entering Step 3.
-  useEffect(() => {
-    if (step !== 3) return;
-    if (!canOperateLaser || framingActiveRef.current) return;
-    pushFrameCandidate(sizeMm, [offsetX, offsetY], [scaleX, scaleY]);
-  }, [step, canOperateLaser, sizeMm, offsetX, offsetY, scaleX, scaleY, pushFrameCandidate]);
+  // Only entering alignment or choosing Start may begin a frame. Reconnects
+  // and edits after a stop must never automatically restart the pointer.
+  const enterAlignment = () => {
+    setError('');
+    setStep(3);
+    if (canStartAction) pushFrameCandidate(sizeMm, [offsetX, offsetY], [scaleX, scaleY]);
+  };
 
   if (!galvo) return null;
 
@@ -304,7 +270,7 @@ export function GalvoRedDotAlignmentWizard({
     setOffsetY(cy);
     setScaleX(sx);
     setScaleY(sy);
-    if (canOperateLaser) {
+    if (canOperateLaser && frame.current && !frame.current.stopping) {
       pushFrameCandidate(sizeMm, [cx, cy], [sx, sy]);
     }
   };
@@ -325,7 +291,7 @@ export function GalvoRedDotAlignmentWizard({
 
   const handleCancelOrClose = async () => {
     if (closing || saving) return;
-    if (!framingActiveRef.current) {
+    if (!frame.current) {
       pendingFrameCandidateRef.current = null;
       onClose();
       return;
@@ -434,10 +400,7 @@ export function GalvoRedDotAlignmentWizard({
               tone="primary"
               data-testid="red-dot-wizard-next"
               disabled={burning || !burned}
-              onClick={() => {
-                setError('');
-                setStep(3);
-              }}
+              onClick={enterAlignment}
             >
               {t('dialog.galvo_red_dot_wizard.next')}
             </DialogButton>
@@ -622,10 +585,7 @@ export function GalvoRedDotAlignmentWizard({
               <DialogButton
                 data-testid="red-dot-skip-burn-button"
                 disabled={burning}
-                onClick={() => {
-                  setError('');
-                  setStep(3);
-                }}
+                onClick={enterAlignment}
               >
                 {t('dialog.galvo_red_dot_wizard.skip_already_burned')}
               </DialogButton>
@@ -651,7 +611,7 @@ export function GalvoRedDotAlignmentWizard({
                 {!framing && (
                   <DialogButton
                     data-testid="red-dot-restart-frame-button"
-                    disabled={!canOperateLaser}
+                    disabled={!canStartAction || closing || saving}
                     onClick={() => pushFrameCandidate(sizeMm, [offsetX, offsetY], [scaleX, scaleY])}
                   >
                     <span className="inline-flex items-center gap-1">

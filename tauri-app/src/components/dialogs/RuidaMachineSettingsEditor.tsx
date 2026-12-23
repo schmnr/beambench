@@ -96,31 +96,34 @@ export function RuidaMachineSettingsEditor() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const fetchSettings = useCallback(() => {
-    let cancelled = false;
+  const connectedPort = useMachineStore((s) => s.connectedPort);
+  const readGeneration = useRef<symbol | null>(null);
+  const fetchSettings = useCallback((writeError: string | null = null) => {
+    const generation = Symbol();
+    readGeneration.current = generation;
     setLoading(true);
     setLoadError(null);
     machineService
       .readRuidaSettings()
       .then((loaded) => {
-        if (cancelled) return;
+        if (generation !== readGeneration.current) return;
         setSettings(Array.isArray(loaded) ? loaded : []);
         setStagedInputs({});
-        setSaveError(null);
+        setSaveError(writeError);
         setLoading(false);
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (generation !== readGeneration.current) return;
         setSettings([]);
         setLoadError(formatErrorMessage(err));
         setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
-  useEffect(() => fetchSettings(), [fetchSettings]);
+  useEffect(() => {
+    fetchSettings();
+    return () => { readGeneration.current = null; };
+  }, [fetchSettings, activeProfileId, connectedPort]);
 
   const activeProfile = activeProfileId
     ? profiles.find((profile) => profile.id === activeProfileId) ?? null
@@ -184,8 +187,7 @@ export function RuidaMachineSettingsEditor() {
     [settings, stagedInputs],
   );
   const writeBlocked =
-    sessionState !== 'ready' ||
-    writing;
+    sessionState !== 'ready' || loading || writing;
 
   const labelForSetting = useCallback(
     (setting: RuidaSettingValue): string => {
@@ -218,7 +220,7 @@ export function RuidaMachineSettingsEditor() {
   };
 
   const handleWriteStaged = async () => {
-    if (diffs.length === 0 || writing || sessionState !== 'ready') return;
+    if (diffs.length === 0 || writeBlocked) return;
     const invalidDiff = diffs.find((diff) => diff.newRaw === null);
     if (invalidDiff) {
       const msg = t('dialog.device_settings.ruida_editor.invalid_value_bounds', {
@@ -249,6 +251,7 @@ export function RuidaMachineSettingsEditor() {
       return;
     }
 
+    const generation = readGeneration.current;
     try {
       const result = await machineService.writeRuidaSettings(
         diffs.map((diff) => ({
@@ -256,6 +259,7 @@ export function RuidaMachineSettingsEditor() {
           raw_value: diff.newRaw!,
         })),
       );
+      if (generation !== readGeneration.current) return;
       const writtenMap = new Map(result.written.map((item) => [item.address, item]));
       setSettings((prev) => prev.map((item) => writtenMap.get(item.address) ?? item));
       setStagedInputs({});
@@ -267,8 +271,13 @@ export function RuidaMachineSettingsEditor() {
       useNotificationStore.getState().push(msg, 'success');
     } catch (err) {
       const msg = formatErrorMessage(err);
-      setSaveError(msg);
       useNotificationStore.getState().push(msg, 'error');
+      if (generation === readGeneration.current) {
+        // A batch can fail after an earlier register was already written.
+        setStagedInputs({});
+        setCalibratingAddress(null);
+        fetchSettings(msg);
+      }
     } finally {
       setWriting(false);
     }

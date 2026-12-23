@@ -136,6 +136,10 @@ pub enum RuidaRuntimeError {
         bed_width_mm: f64,
         bed_height_mm: f64,
     },
+    #[error(
+        "The absolute table move requires a Z or U target within the controller's known travel range"
+    )]
+    InvalidTableTarget,
     #[error("Ruida rotary settings invalid: {reason}")]
     InvalidRotarySettings { reason: &'static str },
 }
@@ -564,18 +568,6 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
         Ok(self.snapshot())
     }
 
-    /// Delete one stored controller file by 1-based index.
-    pub fn delete_stored_file(&mut self, index: u16) -> Result<(), RuidaRuntimeError> {
-        self.require_phase("delete stored file", &[RuidaRuntimePhase::Ready])?;
-        match self.storage.delete_file(index) {
-            Ok(()) => Ok(()),
-            Err(RuidaTransferError::FileNotFound { index }) => {
-                Err(RuidaRuntimeError::FileNotFound { index })
-            }
-            Err(error) => Err(error.into()),
-        }
-    }
-
     /// Delete multiple stored controller files in descending index order so
     /// controller directory compaction cannot shift remaining target indices.
     pub fn delete_stored_files_bottom_up(
@@ -743,6 +735,20 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             absolute_move_command(RuidaJogAxis::Y, y_mm).map_err(RuidaTransferError::from)?;
         let z_cmd = match z_axis {
             Some((axis, pos_mm)) => {
+                let register = match axis {
+                    RuidaJogAxis::Z => crate::protocol::MEMORY_Z_MAX_TRAVEL,
+                    RuidaJogAxis::U => crate::protocol::MEMORY_U_MAX_TRAVEL,
+                    _ => return Err(RuidaRuntimeError::InvalidTableTarget),
+                };
+                let travel = self.storage.read_memory_register(register)?;
+                if !pos_mm.is_finite()
+                    || pos_mm < 0.0
+                    || travel == 0
+                    || travel > i32::MAX as u64
+                    || pos_mm * 1000.0 > travel as f64
+                {
+                    return Err(RuidaRuntimeError::InvalidTableTarget);
+                }
                 let cmd = absolute_move_command(axis, pos_mm).map_err(RuidaTransferError::from)?;
                 Some((axis, cmd))
             }
@@ -871,8 +877,7 @@ impl<I: RuidaTransport> RuidaRuntime<I> {
             });
         }
 
-        // Read-modify-write System Settings (0x0200) so unrelated bits (such as
-        // Return Position 0x4000/0x8000) are preserved intact.
+        // Change only the rotary enable flag in System Settings (0x0200).
         let current_system_settings = self.storage.read_memory_register(MEMORY_SYSTEM_SETTINGS)?;
         let current_u = self.storage.read_memory_register(MEMORY_U_AXIS_CONTROL)?;
         let updated_u = match settings.axis {
@@ -1840,8 +1845,16 @@ mod tests {
             .collect();
         assert_eq!(remaining, vec!["SIGN3", "SIGN2"]);
 
-        // 7. Single delete_stored_file removes remaining file by index.
-        runtime.delete_stored_file(2).unwrap();
+        // A single deletion needs the current listing just like a batch.
+        assert!(
+            runtime
+                .delete_stored_files_bottom_up(&directory, &[2])
+                .is_err()
+        );
+        let current = runtime.list_files().unwrap();
+        runtime
+            .delete_stored_files_bottom_up(&current, &[2])
+            .unwrap();
         let remaining: Vec<String> = runtime
             .list_files()
             .unwrap()
@@ -1958,6 +1971,21 @@ mod tests {
             (12_500, -4_250)
         );
 
+        for table in [
+            (RuidaJogAxis::Z, 50.001),
+            (RuidaJogAxis::U, -0.1),
+            (RuidaJogAxis::U, 101.),
+            (RuidaJogAxis::X, 1.),
+        ] {
+            assert!(matches!(
+                rt.move_to(1., 1., Some(table), 600., 500., 300.),
+                Err(RuidaRuntimeError::InvalidTableTarget)
+            ));
+        }
+        assert_eq!(
+            rt.io().controller().position_micrometres(),
+            (12_500, -4_250)
+        );
         // Valid bounded absolute move updates controller coordinates with laser off.
         let moved = rt
             .move_to(
@@ -2186,6 +2214,34 @@ mod tests {
         let mut rt = runtime();
         rt.connect().unwrap();
 
+        use crate::{
+            MEMORY_LASER1_MAX_POWER, MEMORY_LASER1_MIN_POWER, MEMORY_SYSTEM_CONTROL_MODE,
+            MEMORY_SYSTEM_SETTINGS, MEMORY_X_AXIS_CONTROL,
+        };
+        rt.io_mut()
+            .controller_mut()
+            .set_eeprom_register(MEMORY_SYSTEM_SETTINGS, 2);
+        rt.io_mut()
+            .controller_mut()
+            .set_eeprom_register(MEMORY_SYSTEM_CONTROL_MODE, 0x123);
+        assert_eq!(
+            rt.write_setting(MEMORY_SYSTEM_CONTROL_MODE, 0x8000)
+                .unwrap(),
+            0x8123
+        );
+        assert_eq!(
+            rt.io().controller().eeprom_register(MEMORY_SYSTEM_SETTINGS),
+            Some(2)
+        );
+        rt.io_mut()
+            .controller_mut()
+            .set_setting_raw(MEMORY_X_AXIS_CONTROL, 0x4080);
+        assert_eq!(
+            rt.write_setting(MEMORY_X_AXIS_CONTROL, 0x08 | 1).unwrap(),
+            0x4001
+        );
+        rt.write_setting(MEMORY_LASER1_MIN_POWER, 40).unwrap();
+        assert!(rt.write_setting(MEMORY_LASER1_MAX_POWER, 39).is_err());
         let initial = rt.read_settings().unwrap();
         assert_eq!(initial.len(), RUIDA_SETTING_ALLOWLIST.len());
         let idle = initial

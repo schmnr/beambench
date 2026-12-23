@@ -489,6 +489,7 @@ impl SmoothiewareRuntimeSession {
     }
 
     pub fn set_user_origin(&mut self) -> Result<MachinePosition, String> {
+        self.refresh_position_with_timeout(Duration::from_secs(1))?;
         let prev_machine = self.machine_status.machine_position;
         self.session
             .set_user_origin()
@@ -941,6 +942,7 @@ impl MarlinRuntimeSession {
     }
 
     pub fn set_user_origin(&mut self) -> Result<MachinePosition, String> {
+        self.refresh_position_with_timeout(Duration::from_secs(1))?;
         let prev_machine = self.machine_status.machine_position;
         self.session
             .set_user_origin()

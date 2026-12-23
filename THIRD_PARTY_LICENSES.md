@@ -1000,7 +1000,6 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | convert-source-map | 2.0.0 | MIT |
 | npm | cross-spawn | 7.1.2 | MIT |
 | npm | css.escape | 1.5.1 | MIT |
-| npm | cssesc | 3.0.0 | MIT |
 | npm | cssstyle | 4.6.0 | MIT |
 | npm | csstype | 3.2.3 | MIT |
 | npm | data-urls | 5.0.0 | MIT |
@@ -1137,7 +1136,7 @@ copyrights. Regenerate it with `node scripts/generate-license-report.mjs`.
 | npm | postcss-js | 4.1.0 | MIT |
 | npm | postcss-load-config | 6.0.1 | MIT |
 | npm | postcss-nested | 6.2.0 | MIT |
-| npm | postcss-selector-parser | 7.1.6 | MIT |
+| npm | postcss-selector-parser | 7.2.1 | MIT |
 | npm | postcss-value-parser | 4.2.0 | MIT |
 | npm | postcss | 8.5.23 | MIT |
 | npm | prelude-ls | 1.2.1 | MIT |
@@ -12649,7 +12648,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### 71878c02c23e
 
-Packages: npm:postcss-selector-parser@7.1.6
+Packages: npm:postcss-selector-parser@7.2.1
 
 ```text
 Copyright (c) Ben Briggs <beneb.info@gmail.com> (http://beneb.info)
@@ -31971,7 +31970,7 @@ THE SOFTWARE.
 
 ### e7f14c40a4fc
 
-Packages: npm:css.escape@1.5.1, npm:cssesc@3.0.0, npm:is-potential-custom-element-name@1.0.1, npm:jsesc@3.1.0, npm:punycode@2.3.1
+Packages: npm:css.escape@1.5.1, npm:is-potential-custom-element-name@1.0.1, npm:jsesc@3.1.0, npm:punycode@2.3.1
 
 ```text
 Copyright Mathias Bynens <https://mathiasbynens.be/>

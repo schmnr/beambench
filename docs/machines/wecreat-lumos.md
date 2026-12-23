@@ -4,9 +4,9 @@
   has never run these presets on a physical machine.
 - Sources checked: December 10, 2026.
 - Scope: the original Lumos (10 W blue diode and 3 W infrared) over USB
-  serial, 116 × 116 mm field, no accessories, with one preset for each laser
-  source. The Lumos Ultra, Flex and fiber models are not covered.
-- Read [Known limits](#known-limits) before using either preset. This
+  serial, 116 × 116 mm field, no accessories, with dual-source and single-source
+  presets. The Lumos Ultra, Flex and fiber models are not covered.
+- Read [Known limits](#known-limits) before using any preset. This
   controller departs from standard GRBL in ways that matter.
 
 ## Models and defaults
@@ -17,7 +17,7 @@
 | Lumos, 455 nm blue (legacy) | `wecreat_lumos_455nm` | 116 × 116 mm | 1000000 | S1000 | `M18S1` |
 | Lumos, 1064 nm infrared (legacy) | `wecreat_lumos_1064nm` | 116 × 116 mm | 1000000 | S1000 | `M18S0` |
 
-Both use the existing GRBL adapter, rear-left/top-left origin, no homing, no
+All three use the existing GRBL adapter, rear-left/top-left origin, no homing, no
 air commands and no footer. Jobs are sent one line at a time, each line
 waiting for its acknowledgement. The profile speed is the manufacturer's rated
 maximum, 240000 mm/min (4000 mm/s). It is an upper limit, not a material
@@ -74,10 +74,10 @@ checked on an original Lumos.
   is not known.
 - `M8` is rejected, so the presets send no air commands.
 - The laser selection is forgotten after a controller reset. The presets send
-  it again at the start of every job and before framing.
+  it again for each job and frame. The unified preset selects per layer.
 - `M1S1` and `M1S0` ("svg" and "BMP") are not sent. What they change, and
   which one is active after power-on, is not documented.
-- No cover interlock is documented. Treat the machine as open: both presets
+- No cover interlock is documented. Treat the machine as open: all presets
   tell the user to wear eye protection rated for 455 nm and 1064 nm, and the
   infrared preset says the beam is invisible.
 

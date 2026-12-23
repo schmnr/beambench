@@ -11,7 +11,7 @@ import { TextInput } from '../shared/TextInput';
 import { Toggle } from '../shared/Toggle';
 import { SerialAdvancedFields } from './SerialAdvancedFields';
 import { CustomGcodeDialectEditor } from './CustomGcodeDialectEditor';
-import { ProfileLaserFramingAndFireFields } from './ProfileMotionAndSafetyFields';
+import { ProfileLaserFramingAndFireFields, shouldShowFramingAndFire } from './ProfileMotionAndSafetyFields';
 
 type Capabilities = ReturnType<typeof machineCapabilities>;
 
@@ -20,7 +20,7 @@ type Capabilities = ReturnType<typeof machineCapabilities>;
  * never to galvo, Ruida DSP, or Lihuiyu direct-USB controllers.
  */
 export function shouldShowOutputPolicy(features: Capabilities): boolean {
-  return !features.galvo && !features.ruida && !features.lihuiyu;
+  return shouldShowFramingAndFire(features);
 }
 
 interface ProfileOutputPolicyFieldsProps {
@@ -163,6 +163,7 @@ export function ProfileOutputPolicyFields({
         onChangeGrblJogMode={(mode) => updateField('grbl_jog_mode', mode)}
       />
       <CustomGcodeDialectEditor
+        key={profile.id}
         profile={profile}
         features={features}
         updateField={updateField}

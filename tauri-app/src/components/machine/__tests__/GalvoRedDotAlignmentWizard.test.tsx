@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '../../../i18n';
 import { GalvoRedDotAlignmentWizard } from '../GalvoRedDotAlignmentWizard';
 import { useMachineStore } from '../../../stores/machineStore';
@@ -113,7 +113,7 @@ function setConnectedIdle(profileId: string) {
 describe('GalvoRedDotAlignmentWizard', () => {
   it('walks through all 4 steps, burns square, nudges live frame, stops framing, and saves pointer', async () => {
     const profile = makeJczProfile();
-    const { finishFraming, loadProfiles } = setConnectedIdle(profile.id);
+    const { loadProfiles } = setConnectedIdle(profile.id);
     const burnSpy = vi
       .spyOn(machineService, 'galvoBurnRedDotTestSquare')
       .mockResolvedValue(makeJobProgress({ state: 'completed' }));
@@ -203,8 +203,7 @@ describe('GalvoRedDotAlignmentWizard', () => {
 
     fireEvent.click(screen.getByTestId('red-dot-wizard-save'));
 
-    await waitFor(() => expect(finishFraming).toHaveBeenCalledWith('frame-jcz-42'));
-    await waitFor(() => expect(cancelSpy).toHaveBeenCalled());
+    await waitFor(() => expect(cancelSpy).toHaveBeenCalledExactlyOnceWith('frame-jcz-42'));
     await waitFor(() =>
       expect(saveSpy).toHaveBeenCalledWith(profile.id, [1.1, -1.5], [100.2, 99]),
     );
@@ -250,6 +249,49 @@ describe('GalvoRedDotAlignmentWizard', () => {
     await waitFor(() => expect(emergencyStop).toHaveBeenCalled());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(saveSpy).not.toHaveBeenCalled();
+  });
+
+  it('stops a BSL square whose start resolves after cancel', async () => {
+    const profile = makeBslProfile();
+    const { emergencyStop } = setConnectedIdle(profile.id);
+    let confirm!: (value: null) => void;
+    const frame = vi.spyOn(machineService, 'galvoFrameRedDotTestSquare')
+      .mockImplementation(() => new Promise((resolve) => { confirm = resolve; }));
+    const onClose = vi.fn();
+    render(<GalvoRedDotAlignmentWizard profile={profile} bsl jcz={false} onClose={onClose} />);
+    fireEvent.click(screen.getByTestId('red-dot-wizard-next'));
+    fireEvent.click(screen.getByTestId('red-dot-skip-burn-button'));
+    await waitFor(() => expect(frame).toHaveBeenCalled());
+    fireEvent.click(screen.getByTestId('red-dot-wizard-cancel'));
+    confirm(null);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(emergencyStop).toHaveBeenCalledOnce();
+  });
+
+  it('drops queued nudges on stop and waits for an explicit restart after reconnect', async () => {
+    const profile = makeBslProfile();
+    const { emergencyStop } = setConnectedIdle(profile.id);
+    let confirm!: (value: null) => void;
+    const frame = vi.spyOn(machineService, 'galvoFrameRedDotTestSquare')
+      .mockResolvedValue(null)
+      .mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve; }));
+    render(<GalvoRedDotAlignmentWizard profile={profile} bsl jcz={false} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('red-dot-wizard-next'));
+    fireEvent.click(screen.getByTestId('red-dot-skip-burn-button'));
+    fireEvent.click(screen.getByTestId('nudge-offset-x-plus'));
+    await act(async () => {
+      useMachineStore.setState((s) => ({ emergencyStopGeneration: s.emergencyStopGeneration + 1 }));
+      confirm(null);
+    });
+    act(() => { useMachineStore.setState({ sessionState: 'disconnected' }); });
+    act(() => { useMachineStore.setState({ sessionState: 'ready' }); });
+    fireEvent.click(screen.getByTestId('nudge-offset-x-plus'));
+    expect(emergencyStop).not.toHaveBeenCalled();
+    expect(frame).toHaveBeenCalledOnce();
+    await act(async () => { fireEvent.click(screen.getByTestId('red-dot-restart-frame-button')); });
+    expect(frame).toHaveBeenCalledTimes(2);
+    expect(frame).toHaveBeenLastCalledWith(25, [0.2, 0], [100, 100]);
+    expect(screen.queryByTestId('red-dot-restart-frame-button')).toBeNull();
   });
 
   it('clamps nudges to ±25 mm offset and 50–150% scale bounds', async () => {

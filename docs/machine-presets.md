@@ -220,12 +220,12 @@ These four groups are documentation-based and await physical testing.
   (160 x 140 mm, one preset per laser source) remains Experimental because its
   IR laser selection is inferred. Physical testing pending.
 - [Creality Falcon T1C, preset version 1](machines/creality-falcon-t1c.md):
-  Documentation-based USB presets (Beta), 120 x 120 mm, one per laser
-  source (450 nm blue and 1030 nm infrared). Each job starts by selecting its
-  laser. Physical testing pending.
+  Documentation-based USB presets (Beta), 120 x 120 mm, with per-layer
+  selection of 450 nm blue or 1030 nm infrared and legacy single-source
+  presets. Physical testing pending.
 - [WeCreat Lumos, preset version 1](machines/wecreat-lumos.md): Experimental
-  documentation-based USB presets at 1000000 baud, 116 x 116 mm, one per laser
-  source (455 nm blue and 1064 nm infrared). Jobs are sent one line at a time.
+  documentation-based USB presets at 1000000 baud, 116 x 116 mm, with per-layer
+  selection of 455 nm blue or 1064 nm infrared and legacy single-source presets. Jobs are sent one line at a time.
   Records the known departures from standard GRBL. Physical testing pending.
 - [xTool F1 and F1 Ultra, preset version 1](machines/xtool-f1.md):
   Experimental documentation-based presets, one per laser source, for machines
@@ -241,10 +241,10 @@ These four groups are documentation-based and await physical testing.
   Kraft Dual Laser (laser chosen with the button on the machine), Hurricane
   and Glacier. Includes exact baud, travel and air-command differences.
   Documentation-based, physical testing pending.
-- [xTool D1/D1 Pro](machines/xtool-d1.md): eight Beta stock-module
-  presets at version 1, four USB and four Wi-Fi. Physical testing pending.
+- [xTool D1/D1 Pro](machines/xtool-d1.md): ten Beta stock-module
+  presets, five USB and five Wi-Fi, including the D1 Pro 1064 nm IR module. Physical testing pending.
   USB uses 230400 baud and physical-button start/resume.
-- [xTool S1](machines/xtool-s1.md): three Experimental USB presets (10W, 20W, 40W) at version 1, 498 × 319 mm, synchronous one-line-at-a-time streaming. Documentation-based, physical testing pending.
+- [xTool S1](machines/xtool-s1.md): four Experimental USB presets (10W, 20W and 40W blue at 498 × 319 mm, 2W IR at 470 × 305 mm), synchronous one-line-at-a-time streaming. Documentation-based, physical testing pending.
 
 Existing S30 Pro Max, ACMER S2, xTool M1, and LaserPecker entries predate this
 record format. Their current scope remains in the controller compatibility

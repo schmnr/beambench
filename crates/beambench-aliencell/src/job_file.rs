@@ -388,6 +388,10 @@ pub fn work_gcode(instructions: &[AlInstruction], bounds: &AlBounds) -> String {
             AlInstruction::Move(mv) => mv,
             AlInstruction::Dwell { millis } => {
                 if *millis > 0 {
+                    if power > 0.0 {
+                        out.push("M4S0".into());
+                        power = 0.0;
+                    }
                     out.push(format!("G4P{millis}"));
                 }
                 continue;
@@ -832,6 +836,15 @@ mod tests {
             g.contains("\nG1X20S500F1200\nG1Y20\nG1X-20S0F600\nG4P300\n"),
             "{g}"
         );
+    }
+
+    #[test]
+    fn work_dwell_explicitly_disables_and_restores_modal_power() {
+        let mut job = square();
+        job.insert(2, AlInstruction::Dwell { millis: 271 });
+        let lines = work_gcode(&job, &job_bounds(&job).unwrap());
+        let (_, following) = lines.split_once("\nM4S0\nG4P271\n").unwrap();
+        assert!(following.lines().next().unwrap().contains("S273"));
     }
 
     #[test]

@@ -419,8 +419,6 @@ pub fn preview_bsl_rotary_centerline(
     if let Some(galvo) = &profile.galvo {
         crate::ops::profiles::validate_bsl_inputs(&galvo.io)?;
     }
-    let area = super::bsl_artwork::artwork_area(None, profile)?;
-    let grids = read_source_grids(&area)?;
     let outline: Vec<Point2D> = workspace_points
         .iter()
         .map(|&p| {
@@ -435,7 +433,7 @@ pub fn preview_bsl_rotary_centerline(
     let batch =
         MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
             .map_err(ServiceError::invalid_input)?;
-    crate::bsl_runtime::preview_frame(ctx, generation, &batch, grids.framing()?, None, None)
+    start_bsl_static_frame(ctx, profile, batch, generation)
 }
 
 /// Start (or live-update) a continuous BSL red-dot alignment square preview

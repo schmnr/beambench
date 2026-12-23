@@ -70,11 +70,18 @@ pub fn compile_aliencell_job(
     profile: &MachineProfile,
     laser_model: &str,
 ) -> Result<AliencellCompiledJob, String> {
-    if plan.segments.iter().any(|seg| {
-        matches!(seg, beambench_planner::PlanSegment::Dot { .. })
-            || seg.wait().start_pause_ms > 0
-            || seg.wait().end_pause_ms > 0
-    }) {
+    if !plan.failed_entries.is_empty() {
+        return Err("Cannot prepare an Aliencell job with failed operations.".into());
+    }
+    if plan.requires_z_or_depth_passes() {
+        return Err("Aliencell archives cannot represent Z stepping or 3D Sliced.".into());
+    }
+    if plan.has_pierce_pauses()
+        || plan
+            .segments
+            .iter()
+            .any(|seg| matches!(seg, beambench_planner::PlanSegment::Dot { .. }))
+    {
         return Err(
             "Aliencell archives cannot represent Dot Mode or powered pierce pauses.".into(),
         );
@@ -387,9 +394,12 @@ impl AliencellRuntimeSession {
     }
 
     pub fn disconnect(&mut self) -> Result<(), String> {
+        // A device waiting for the start button can still fire after the
+        // socket closes. Disarm it or surface physical-stop guidance.
+        let stopped = self.emergency_stop();
         self.session.disconnect();
         self.refresh_machine_status();
-        Ok(())
+        stopped
     }
 
     fn refresh_machine_status(&mut self) {
@@ -698,6 +708,29 @@ mod tests {
             .emergency_stop()
             .expect_err("emergency_stop MUST fail closed while running");
         assert!(estop_err.contains(ALIENCELL_PHYSICAL_STOP_REQUIRED_TAG));
+    }
+
+    #[test]
+    fn disconnect_cancels_armed_job_and_reports_unconfirmed_physical_stop() {
+        for running in [true, false] {
+            let mock = VirtualAliencell::start().unwrap();
+            let mut session =
+                AliencellRuntimeSession::connect_with_config(mock.host(), mock.config()).unwrap();
+            let compiled = compile_test_al_job(session.laser_model());
+            let _job = AliencellRuntimeJob::start_job(&compiled, &mut session, None).unwrap();
+            if running {
+                mock.set_raw_state(6);
+                assert!(
+                    session
+                        .disconnect()
+                        .unwrap_err()
+                        .contains(ALIENCELL_PHYSICAL_STOP_REQUIRED_TAG)
+                );
+            } else {
+                session.disconnect().unwrap();
+                assert_eq!(mock.state().lock().unwrap().raw_state, 2);
+            }
+        }
     }
 
     #[test]

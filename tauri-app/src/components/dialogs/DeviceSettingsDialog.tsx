@@ -198,36 +198,55 @@ export function DeviceSettingsDialog({
       : selectedTab;
   const tabIdPrefix = `device-settings-${useId().replace(/:/g, '')}`;
   const [machineCloseGuard, setMachineCloseGuard] = useState<CloseGuard | null>(null);
+  const [profileCloseGuard, setProfileCloseGuard] = useState<CloseGuard | null>(null);
+  const [pendingTab, setPendingTab] = useState<TabId | null>(null);
   const [closePromptVisible, setClosePromptVisible] = useState(false);
+  const closeGuard = profileCloseGuard ?? machineCloseGuard;
+
+  const changeTab = (tab: TabId) => {
+    if (tab !== activeTab && profileCloseGuard) {
+      setPendingTab(tab);
+      setClosePromptVisible(true);
+      return;
+    }
+    setClosePromptVisible(false);
+    setActiveTab(tab);
+  };
 
   const handleRequestClose = useCallback(() => {
-    if (machineCloseGuard) {
+    if (closeGuard) {
+      setPendingTab(null);
       setClosePromptVisible(true);
       return;
     }
     onClose();
-  }, [machineCloseGuard, onClose]);
+  }, [closeGuard, onClose]);
 
   const openDiagnostics = () => {
     useUiStore.getState().showPanel('connection_diagnostics');
     handleRequestClose();
   };
 
-  const handleSaveAndClose = async () => {
-    const guard = machineCloseGuard;
-    if (!guard) {
-      onClose();
+  const finishNavigation = () => {
+    if (pendingTab) {
+      setActiveTab(pendingTab);
+      setPendingTab(null);
+    } else if (profileCloseGuard && machineCloseGuard) {
+      // The Machine tab can retain a separate draft while Profiles is open.
       return;
-    }
-    if (await guard.save()) {
+    } else {
       onClose();
     }
+    setClosePromptVisible(false);
+  };
+
+  const handleSaveAndClose = async () => {
+    if (closeGuard && await closeGuard.save()) finishNavigation();
   };
 
   const handleDiscardAndClose = () => {
-    machineCloseGuard?.discard();
-    setClosePromptVisible(false);
-    onClose();
+    closeGuard?.discard();
+    finishNavigation();
   };
 
   const tabs: { id: TabId; label: string; icon: ReactNode }[] = [
@@ -281,7 +300,7 @@ export function DeviceSettingsDialog({
       closeOnBackdropClick
     >
       <div className="flex min-h-0 flex-1 flex-col bg-bb-bg/20">
-        {closePromptVisible && machineCloseGuard && (
+        {closePromptVisible && closeGuard && (
           <div className="px-4 pt-3">
             <DialogNotice
               tone={DIALOG_TONE.warning}
@@ -301,12 +320,12 @@ export function DeviceSettingsDialog({
                     tone={DIALOG_TONE.primary}
                     onClick={() => void handleSaveAndClose()}
                   >
-                    {t('dialog.device_settings.save_and_close')}
+                    {pendingTab ? t('common.save') : t('dialog.device_settings.save_and_close')}
                   </DialogButton>
                 </>
               }
             >
-              {t('dialog.device_settings.save_before_closing')}
+              {pendingTab ? t('dialog.device_settings.discard_unsaved') : t('dialog.device_settings.save_before_closing')}
             </DialogNotice>
           </div>
         )}
@@ -315,7 +334,7 @@ export function DeviceSettingsDialog({
             tab => (showGrbl || tab.id !== 'grbl') && (showRuidaSettings || tab.id !== 'ruida_settings'),
           )}
           activeTab={activeTab}
-          onChange={setActiveTab}
+          onChange={changeTab}
           idPrefix={tabIdPrefix}
         />
 
@@ -338,7 +357,7 @@ export function DeviceSettingsDialog({
               {activeTab === 'ruida_settings' && <RuidaMachineSettingsEditor />}
               {activeTab === 'controller' && <ControllerTab />}
               {activeTab === 'discovery' && <DiscoveryTab onOnboard={openOnboarding} onBslAdded={connect} onSetup={connect} />}
-              {activeTab === 'profiles' && <ProfilesTab preset={setup.target?.kind === 'preset' ? setup.target : undefined} onConnect={connect} onOnboard={onboarding.open}
+              {activeTab === 'profiles' && <ProfilesTab onCloseGuardChange={setProfileCloseGuard} preset={setup.target?.kind === 'preset' ? setup.target : undefined} onConnect={connect} onOnboard={onboarding.open}
                 bslSetupRequest={bslSetupRequest} onBslSetupShown={setBslSetupShown} />}
             </div>
           </div>
@@ -445,6 +464,8 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
   }, [xtoolD1Selected, ruidaSelected, transportKind]);
   const previousNetworkController = useRef<NetworkControllerKind>('gcode');
   const isConnected = ACTIVE_CONNECTION_STATES.includes(sessionState);
+  const canMeasureXtoolV2 = isConnected && runtimeControllerModel === 'xtool_v2' &&
+    machineCapabilities(activeProfile, runtimeControllerModel).xtoolV2Measure;
   const restoredProfileKey = useRef<string | null>(null);
 
   useEffect(() => {
@@ -1053,13 +1074,13 @@ function ConnectionTab({ active, onOnboard, initialSetup, onSetup, onDiagnostics
         </DialogButton>
       </div>
 
-      {((isConnected && runtimeControllerModel === 'xtool_v2') ||
+      {(canMeasureXtoolV2 ||
         (!isConnected &&
           transportKind === NETWORK_TRANSPORT &&
           xtoolV2Selected &&
           Boolean(error?.includes(XTOOL_V2_PAIRING_REQUIRED)))) && (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {isConnected && runtimeControllerModel === 'xtool_v2' && (
+          {canMeasureXtoolV2 && (
             <DialogButton
               tone={DIALOG_TONE.secondary}
               onClick={() => void xtoolV2Measure()}
@@ -1140,6 +1161,7 @@ function MachineTab({
       string,
       {
         draft: MachineProfile;
+        initial: MachineProfile;
         dirty: boolean;
       }
     >
@@ -1147,19 +1169,19 @@ function MachineTab({
 
   useEffect(() => {
     setDraftsByProfileId((current) => {
-      const next: Record<string, { draft: MachineProfile; dirty: boolean }> = {};
+      const next: typeof current = {};
       let changed = Object.keys(current).length !== profiles.length;
 
       for (const profile of profiles) {
         const existing = current[profile.id];
         if (!existing) {
-          next[profile.id] = { draft: profileToDraft(profile), dirty: false };
+          next[profile.id] = { draft: profileToDraft(profile), initial: profile, dirty: false };
           changed = true;
           continue;
         }
 
         if (!existing.dirty && !sameProfileSnapshot(existing.draft, profile)) {
-          next[profile.id] = { draft: profileToDraft(profile), dirty: false };
+          next[profile.id] = { draft: profileToDraft(profile), initial: profile, dirty: false };
           changed = true;
           continue;
         }
@@ -1176,24 +1198,26 @@ function MachineTab({
   const speedTimeUnit = useSpeedTimeUnit(editProfile);
 
   const updateField = <K extends keyof MachineProfile>(field: K, value: MachineProfile[K]) => {
-    if (!activeProfileId || !editProfile) return;
+    if (!activeProfileId || !editProfile || !activeProfile) return;
     const draft = updateProfileDraftField(editProfile, field, value);
     setDraftsByProfileId((current) => ({
       ...current,
       [activeProfileId]: {
         draft,
+        initial: current[activeProfileId]?.initial ?? activeProfile,
         dirty: isProfileDraftDirty(draft, activeProfile),
       },
     }));
   };
 
   const updateFields = (patch: Partial<MachineProfile>) => {
-    if (!activeProfileId || !editProfile) return;
+    if (!activeProfileId || !editProfile || !activeProfile) return;
     const draft = patchProfileDraft(editProfile, patch);
     setDraftsByProfileId((current) => ({
       ...current,
       [activeProfileId]: {
         draft,
+        initial: current[activeProfileId]?.initial ?? activeProfile,
         dirty: isProfileDraftDirty(draft, activeProfile),
       },
     }));
@@ -1202,12 +1226,14 @@ function MachineTab({
   const handleSave = useCallback(async (): CloseGuardResult => {
     if (!editProfile) return true;
     try {
-      const payload = draftToProfileInput(editProfile);
+      const latest = useMachineStore.getState().profiles.find((p) => p.id === editProfile.id);
+      const payload = draftToProfileInput(editProfile, currentDraft?.initial, latest);
       await saveProfile(payload);
       setDraftsByProfileId((current) => ({
         ...current,
         [editProfile.id]: {
           draft: profileToDraft(payload),
+          initial: payload,
           dirty: false,
         },
       }));
@@ -1216,7 +1242,7 @@ function MachineTab({
       // Store already surfaced the error; preserve the current edits.
       return false;
     }
-  }, [editProfile, saveProfile]);
+  }, [editProfile, currentDraft?.initial, saveProfile]);
 
   const handleDiscard = useCallback(() => {
     if (!activeProfileId || !activeProfile) return;
@@ -1224,6 +1250,7 @@ function MachineTab({
       ...current,
       [activeProfileId]: {
         draft: profileToDraft(activeProfile),
+        initial: activeProfile,
         dirty: false,
       },
     }));
@@ -1777,7 +1804,8 @@ function DiscoveryTab({ bslProfile = false, onBslAdded, onSetup, onOnboard }: {
   );
 }
 
-function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, preset }: {
+function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, preset, onCloseGuardChange }: {
+  onCloseGuardChange: (guard: CloseGuard | null) => void;
   preset?: Extract<ControllerSetup, { kind: 'preset' }>;
   onConnect: (target: ControllerSetup) => void;
   /** Set by a hand-over of a galvo laser, which opens galvo setup. */
@@ -1798,6 +1826,10 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
   const speedTimeUnit = useSpeedTimeUnit(editingProfile);
   const profileFeatures = machineCapabilities(editingProfile);
   const [isDirty, setIsDirty] = useState(false);
+  const initialProfile = useRef<MachineProfile | null>(null);
+  useEffect(() => {
+    if (!isDirty) initialProfile.current = editingProfile;
+  }, [editingProfile, isDirty]);
   const [bslSetupOpen, setBslSetupOpen] = useState(false);
   // The machine chosen from the presets that setup was opened for, if any.
   const [galvoPresetName, setGalvoPresetName] = useState<string | undefined>();
@@ -1999,10 +2031,11 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
     if (action) runDiscardAction(action);
   };
 
-  const handleSave = async (): Promise<boolean> => {
+  const handleSave = useCallback(async (): Promise<boolean> => {
     if (!editingProfile) return true;
     try {
-      const payload = draftToProfileInput(editingProfile);
+      const latest = useMachineStore.getState().profiles.find((p) => p.id === editingProfile.id);
+      const payload = draftToProfileInput(editingProfile, initialProfile.current, latest);
       await saveProfile(payload);
       setEditingProfile(profileToDraft(payload));
       setIsDirty(false);
@@ -2011,7 +2044,20 @@ function ProfilesTab({ onConnect, onOnboard, bslSetupRequest, onBslSetupShown, p
       // Store already surfaced the error; preserve the current edits.
       return false;
     }
-  };
+  }, [editingProfile, saveProfile]);
+
+  useEffect(() => {
+    if (!isDirty || !editingProfile) return;
+    onCloseGuardChange({
+      save: handleSave,
+      discard: () => {
+        const latest = useMachineStore.getState().profiles.find((p) => p.id === editingProfile.id);
+        setEditingProfile(latest ? profileToDraft(latest) : null);
+        setIsDirty(false);
+      },
+    });
+    return () => onCloseGuardChange(null);
+  }, [editingProfile, handleSave, isDirty, onCloseGuardChange]);
 
   const handleDelete = async () => {
     if (!editingProfile) return;

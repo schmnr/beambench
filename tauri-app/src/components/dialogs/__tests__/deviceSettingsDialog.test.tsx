@@ -944,6 +944,26 @@ describe('DeviceSettingsDialog', () => {
     });
   });
 
+  it('guards tab changes and closing when Profiles has an unsaved draft', async () => {
+    const profile = makeProfile({ name: 'Draft Guard' });
+    const saveProfile = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    useMachineStore.setState({
+      profiles: [profile], activeProfileId: null, saveProfile, loadProfiles: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<DeviceSettingsDialog initialTab="profiles" onClose={onClose} />);
+    fireEvent.click(screen.getByText(profile.name));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'New name' } });
+    fireEvent.click(screen.getByTestId('tab-connection'));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep Editing' }));
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('New name');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Close' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(saveProfile).toHaveBeenCalledWith(expect.objectContaining({ name: 'New name' }));
+  });
+
   it('guards switching profiles in the Profiles tab when edits are dirty', async () => {
     const profiles = [
       makeProfile({ id: 'prof-1', name: 'Profile One' }),
@@ -1975,6 +1995,19 @@ describe('DeviceSettingsDialog', () => {
     expect(connectNetwork).toHaveBeenCalledWith(expectedHost, 8080);
   });
 
+  it.each(['p2', 'p2s', 'x1'])('checks xTool V2 Measure support on %s', async (model) => {
+    const profile = makeProfile({ firmware_type: 'xtool_v2', xtool_v2_model: model });
+    useMachineStore.setState({
+      sessionState: 'ready', runtimeControllerModel: 'xtool_v2',
+      profiles: [profile], activeProfileId: profile.id,
+      refreshPorts: vi.fn().mockResolvedValue(undefined),
+      loadProfiles: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<DeviceSettingsDialog onClose={vi.fn()} />);
+    await screen.findByText('Disconnect');
+    expect(Boolean(screen.queryByTestId('device-settings-xtool-v2-measure'))).toBe(model === 'x1');
+  });
+
   it('uses xTool V2 endpoint defaults and offers button pairing when pairing is required', async () => {
     const connectNetwork = vi.fn();
     const pairXToolV2 = vi.fn();
@@ -2123,6 +2156,7 @@ describe('DeviceSettingsDialog', () => {
   });
 
   it('saves an extended GRBL setting ID without truncating the command payload', async () => {
+    useMachineStore.setState({ sessionState: 'ready' });
     mockInvoke.mockImplementation((cmd: string) => {
       if (cmd === 'get_grbl_settings') {
         return Promise.resolve({ $65535: '1' });
@@ -2148,6 +2182,7 @@ describe('DeviceSettingsDialog', () => {
   });
 
   it('does not coerce a partially numeric GRBL setting value', async () => {
+    useMachineStore.setState({ sessionState: 'ready' });
     mockInvoke.mockImplementation((cmd: string) => {
       if (cmd === 'get_grbl_settings') {
         return Promise.resolve({ $376: '1' });
@@ -2169,6 +2204,7 @@ describe('DeviceSettingsDialog', () => {
   });
 
   it('keeps the GRBL row editable and notifies when saving fails', async () => {
+    useMachineStore.setState({ sessionState: 'ready' });
     const push = vi.fn();
     useNotificationStore.setState({ push });
     mockInvoke.mockImplementation((cmd: string) => {

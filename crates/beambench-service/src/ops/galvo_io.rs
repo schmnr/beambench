@@ -191,6 +191,8 @@ pub struct PendingDonePulse {
 #[derive(Debug, Default)]
 pub struct GalvoIoRuntime {
     pub armed: bool,
+    // Invalidates an outstanding arming request even if not armed yet.
+    arm_generation: u64,
     pub detecting_pin: bool,
     pub state_machine: GalvoIoStateMachine,
     pub pending_done_pulse: Option<PendingDonePulse>,
@@ -344,6 +346,7 @@ pub fn sync_io_config(ctx: &ServiceContext, io: GalvoIoConfig, door_check_disabl
             return;
         };
         let was_armed = rt.armed;
+        rt.arm_generation = rt.arm_generation.wrapping_add(1);
         if io.start_input_bit.is_none() {
             rt.armed = false;
         }
@@ -357,16 +360,22 @@ pub fn sync_io_config(ctx: &ServiceContext, io: GalvoIoConfig, door_check_disabl
 
 /// Disarm the foot pedal (e.g. on Emergency Stop or disconnect).
 pub fn disarm_foot_pedal(ctx: &ServiceContext) {
+    disarm(ctx, true);
+}
+
+fn disarm(ctx: &ServiceContext, end_pulse: bool) {
     let was_armed = {
         let Ok(mut rt) = ctx.galvo_io.lock() else {
             return;
         };
         let prev = rt.armed;
+        rt.arm_generation = rt.arm_generation.wrapping_add(1);
         rt.armed = false;
-        if let Some(pending) = rt.pending_done_pulse.as_mut() {
+        if end_pulse && let Some(pending) = rt.pending_done_pulse.as_mut() {
             pending.ends_at = Instant::now();
         }
-        rt.state_machine.reset();
+        // A latching stop is one edge until the switch is released.
+        rt.state_machine.clear_start_latch();
         prev
     };
     if was_armed {
@@ -374,54 +383,94 @@ pub fn disarm_foot_pedal(ctx: &ServiceContext) {
     }
 }
 
-/// Arm or disarm foot-pedal triggering for the active galvo session.
-pub fn set_galvo_foot_pedal_armed(ctx: &Arc<ServiceContext>, armed: bool) -> ServiceResult<bool> {
-    let profile = super::machine::active_profile(ctx)?;
-    let Some(galvo) = profile.galvo.as_ref() else {
-        if armed {
+/// Capture before queueing an IPC task. A later disarm, stop, reconnect or
+/// configuration change invalidates the pending request.
+pub struct PedalRequest {
+    armed: bool,
+    generation: u64,
+    epoch: u64,
+}
+
+impl PedalRequest {
+    pub fn capture(ctx: &ServiceContext, armed: bool) -> ServiceResult<Self> {
+        let epoch = ctx.session_epoch.load(Ordering::Acquire);
+        let generation = ctx
+            .galvo_io
+            .lock()
+            .map_err(|_| ServiceError::internal("Galvo IO unavailable."))?
+            .arm_generation;
+        Ok(Self {
+            armed,
+            generation,
+            epoch,
+        })
+    }
+
+    pub fn apply(self, ctx: &Arc<ServiceContext>) -> ServiceResult<bool> {
+        let Self {
+            armed,
+            generation,
+            epoch,
+        } = self;
+        if !armed {
+            disarm(ctx, false);
+            // Keep the safety monitor running independently of pedal arming.
+            ensure_monitor_if_stop_configured(ctx);
+            return Ok(false);
+        }
+        let profile = super::machine::active_profile(ctx)?;
+        let Some(galvo) = profile.galvo.as_ref() else {
             return Err(ServiceError::invalid_state(
                 "Foot pedal arming requires a galvo machine profile.",
             ));
-        }
-        disarm_foot_pedal(ctx);
-        return Ok(false);
-    };
-    if armed {
+        };
         if galvo.io.start_input_bit.is_none() {
             return Err(ServiceError::invalid_state(
                 "Configure a foot pedal start input pin in Device Settings before arming.",
             ));
         }
-        let session = ctx
-            .session
-            .lock()
-            .map_err(|e| ServiceError::internal(format!("Failed to lock session: {e}")))?;
-        if matches!(session.as_ref(), Some(MachineSessionHandle::Bsl(_))) {
-            super::profiles::validate_bsl_inputs(&galvo.io)?;
+        {
+            let session = ctx
+                .session
+                .lock()
+                .map_err(|e| ServiceError::internal(format!("Failed to lock session: {e}")))?;
+            let Some(board @ (MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_))) =
+                session.as_ref()
+            else {
+                return Err(ServiceError::invalid_state(
+                    "Connect to a galvo laser before arming the foot pedal.",
+                ));
+            };
+            if matches!(board, MachineSessionHandle::Bsl(_)) {
+                super::profiles::validate_bsl_inputs(&galvo.io)?;
+            }
+            if board.session_state() != SessionState::Ready
+                || ctx.shutting_down.load(Ordering::Acquire)
+            {
+                return Err(ServiceError::invalid_state(
+                    "The galvo laser must be idle before arming the foot pedal.",
+                ));
+            }
+            let mut rt = ctx
+                .galvo_io
+                .lock()
+                .map_err(|_| ServiceError::internal("Galvo IO unavailable."))?;
+            if generation != rt.arm_generation || epoch != ctx.session_epoch.load(Ordering::Acquire)
+            {
+                return Ok(false);
+            }
+            rt.armed = true;
+            rt.state_machine = GalvoIoStateMachine::new(galvo.io, galvo.cover_check_disabled);
+            ctx.emit_event("galvo.io.foot_pedal_armed", json!({ "armed": true }));
         }
-        let is_galvo = matches!(
-            session.as_ref(),
-            Some(MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_))
-        );
-        if !is_galvo {
-            return Err(ServiceError::invalid_state(
-                "Connect to a galvo laser before arming the foot pedal.",
-            ));
-        }
-    }
-    {
-        let mut rt = ctx
-            .galvo_io
-            .lock()
-            .map_err(|e| ServiceError::internal(format!("Failed to lock galvo_io: {e}")))?;
-        rt.armed = armed;
-        rt.state_machine = GalvoIoStateMachine::new(galvo.io, galvo.cover_check_disabled);
-    }
-    ctx.emit_event("galvo.io.foot_pedal_armed", json!({ "armed": armed }));
-    if armed || galvo.io.stop_input_bit.is_some() {
         ensure_galvo_io_monitor(ctx);
+        Ok(ctx.galvo_io.lock().is_ok_and(|rt| rt.armed))
     }
-    Ok(armed)
+}
+
+/// Arm or disarm foot-pedal triggering for the active galvo session.
+pub fn set_galvo_foot_pedal_armed(ctx: &Arc<ServiceContext>, armed: bool) -> ServiceResult<bool> {
+    PedalRequest::capture(ctx, armed)?.apply(ctx)
 }
 
 /// Check JCZ hardware stop and door interlock inputs before starting a job.
@@ -517,6 +566,12 @@ pub fn check_jcz_running_interlocks(
 /// Used by the background monitor loop and directly by deterministic tests.
 pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoTransitions>> {
     clear_done_pulse_if_due(ctx);
+    let epoch = ctx.session_epoch.load(Ordering::Acquire);
+    let arm_generation = ctx
+        .galvo_io
+        .lock()
+        .map_err(|_| ServiceError::internal("Galvo IO unavailable."))?
+        .arm_generation;
     let profile = super::machine::active_profile(ctx)?;
     let Some(galvo) = profile.galvo.as_ref() else {
         return Ok(None);
@@ -531,6 +586,12 @@ pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoT
             .galvo_io
             .lock()
             .map_err(|e| ServiceError::internal(format!("Failed to lock galvo_io: {e}")))?;
+        // A concurrent IO edit may already have installed new safety inputs.
+        // Never overwrite them with a snapshot from before the edit.
+        if rt.arm_generation != arm_generation || ctx.session_epoch.load(Ordering::Acquire) != epoch
+        {
+            return Ok(None);
+        }
         if rt.state_machine.config() != io
             || rt.state_machine.door_check_disabled() != door_disabled
         {
@@ -555,6 +616,17 @@ pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoT
         let Ok(mut session_guard) = ctx.session.try_lock() else {
             return Ok(None);
         };
+        if let Some(board) = session_guard.as_ref()
+            && matches!(
+                board.session_state(),
+                SessionState::Alarm | SessionState::Error
+            )
+        {
+            if armed {
+                disarm_foot_pedal(ctx);
+            }
+            return Ok(None);
+        }
         match session_guard.as_mut() {
             Some(MachineSessionHandle::Jcz(jcz)) => {
                 let state = jcz.session_state();
@@ -583,10 +655,31 @@ pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoT
             .galvo_io
             .lock()
             .map_err(|e| ServiceError::internal(format!("Failed to lock galvo_io: {e}")))?;
-        let t = rt.state_machine.update(input_mask, can_accept_start);
+        if ctx.session_epoch.load(Ordering::Acquire) != epoch
+            || io != rt.state_machine.config()
+            || door_disabled != rt.state_machine.door_check_disabled()
+        {
+            return Ok(None);
+        }
+        let armed = can_accept_start && rt.armed && arm_generation == rt.arm_generation;
+        let t = rt.state_machine.update(input_mask, armed);
         if t.stop_triggered {
             rt.armed = false;
         }
+        // Publish while still holding the IO lock so a disarm event cannot
+        // overtake an earlier trigger.
+        if t.start_triggered
+            && let Some(bit) = io.start_input_bit
+        {
+            ctx.emit_event(
+                "galvo.io.foot_pedal_triggered",
+                json!({
+                    "input_bit": bit,
+                    "session_epoch": epoch,
+                }),
+            );
+        }
+
         t
     };
 
@@ -599,7 +692,8 @@ pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoT
         }
         ctx.emit_event("galvo.io.foot_pedal_armed", json!({ "armed": false }));
         let _ = super::machine::emergency_stop(ctx);
-        return Ok(Some(transitions));
+        // This sample has already advanced the door latch. Publish both
+        // changes when the door and hardware stop switch together.
     }
 
     if transitions.door_alarm_changed
@@ -614,37 +708,46 @@ pub fn poll_galvo_io_once(ctx: &ServiceContext) -> ServiceResult<Option<GalvoIoT
         );
     }
 
-    if transitions.start_triggered
-        && let Some(bit) = io.start_input_bit
-    {
-        let epoch = ctx.session_epoch.load(Ordering::Acquire);
-        ctx.emit_event(
-            "galvo.io.foot_pedal_triggered",
-            json!({
-                "input_bit": bit,
-                "session_epoch": epoch,
-            }),
-        );
-    }
-
     Ok(Some(transitions))
 }
 
-/// Start the background IO monitor when the active galvo profile has a
-/// hardware stop input configured so external E-stop is watched immediately
-/// after connecting or saving IO settings.
+/// Seed the state machine before starting a monitor on a fresh connection.
+/// The worker checks the configured inputs before its very first poll.
 pub fn ensure_monitor_if_stop_configured(ctx: &Arc<ServiceContext>) {
-    if super::machine::active_profile(ctx)
-        .ok()
-        .and_then(|profile| profile.galvo)
-        .is_some_and(|galvo| galvo.io.stop_input_bit.is_some() || galvo.io.door_input_bit.is_some())
+    let _edit = ctx.lock_settings_edits();
+    if let Ok(profile) = super::machine::active_profile(ctx)
+        && let Some(galvo) = profile.galvo
+        && (galvo.io.stop_input_bit.is_some() || galvo.io.door_input_bit.is_some())
     {
+        if ctx.galvo_io.lock().is_ok_and(|rt| {
+            rt.state_machine.config() != galvo.io
+                || rt.state_machine.door_check_disabled() != galvo.cover_check_disabled
+        }) {
+            sync_io_config(ctx, galvo.io, galvo.cover_check_disabled);
+        }
         ensure_galvo_io_monitor(ctx);
     }
 }
 
-/// Start the lightweight background IO monitor if a galvo session needs it
-/// (either foot pedal is armed or `stop_input_bit` is configured).
+/// Retire while holding both locks in session -> IO order. An arming, config
+/// or connection change cannot observe a retiring worker as still running.
+fn monitor_needed(ctx: &ServiceContext) -> bool {
+    let session = ctx.session.lock().unwrap_or_else(|e| e.into_inner());
+    let rt = ctx.galvo_io.lock().unwrap_or_else(|e| e.into_inner());
+    let io = rt.state_machine.config();
+    if !ctx.shutting_down.load(Ordering::Acquire)
+        && matches!(
+            session.as_ref(),
+            Some(MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_))
+        )
+        && (rt.armed || io.stop_input_bit.is_some() || io.door_input_bit.is_some())
+    {
+        return true;
+    }
+    ctx.galvo_io_monitor_running.store(false, Ordering::Release);
+    false
+}
+
 pub fn ensure_galvo_io_monitor(ctx: &Arc<ServiceContext>) {
     if ctx
         .galvo_io_monitor_running
@@ -653,51 +756,26 @@ pub fn ensure_galvo_io_monitor(ctx: &Arc<ServiceContext>) {
     {
         return;
     }
-    let worker_ctx = Arc::clone(ctx);
+    let weak = Arc::downgrade(ctx);
     let spawned = std::thread::Builder::new()
         .name("galvo-io-monitor".into())
         .spawn(move || {
-            loop {
-                if worker_ctx.shutting_down.load(Ordering::Acquire) {
+            while let Some(ctx) = weak.upgrade() {
+                if !monitor_needed(&ctx) {
                     break;
                 }
-                let should_keep_running = {
-                    let has_galvo_session = worker_ctx
-                        .session
-                        .try_lock()
-                        .map(|guard| {
-                            matches!(
-                                guard.as_ref(),
-                                Some(MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_))
-                            )
-                        })
-                        .unwrap_or(true);
-                    let needs_poll = worker_ctx
-                        .galvo_io
-                        .lock()
-                        .map(|rt| {
-                            let config = rt.state_machine.config();
-                            rt.armed
-                                || config.stop_input_bit.is_some()
-                                || config.door_input_bit.is_some()
-                        })
-                        .unwrap_or(false);
-                    has_galvo_session && needs_poll
-                };
-                if !should_keep_running {
-                    break;
+                if let Err(err) = poll_galvo_io_once(&ctx) {
+                    tracing::warn!(error = %err, "Galvo IO poll failed");
+                    disarm_foot_pedal(&ctx);
                 }
-                if let Err(err) = poll_galvo_io_once(&worker_ctx) {
-                    tracing::debug!(error = %err, "Galvo IO poll skipped");
-                }
+                drop(ctx);
                 std::thread::sleep(MONITOR_POLL_INTERVAL);
             }
-            worker_ctx
-                .galvo_io_monitor_running
-                .store(false, Ordering::Release);
         });
-    if spawned.is_err() {
+    if let Err(err) = spawned {
         ctx.galvo_io_monitor_running.store(false, Ordering::Release);
+        disarm_foot_pedal(ctx);
+        tracing::error!(error = %err, "Could not start galvo IO monitor");
     }
 }
 

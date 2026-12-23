@@ -32,7 +32,7 @@ pub const MAX_SIGNED_DELAY_US: i32 = 50_000;
 pub const MAX_JUMP_DISTANCE_MM: f64 = 1_000.0;
 pub const MIN_FREQUENCY_KHZ: f64 = 0.1;
 pub const MAX_FREQUENCY_KHZ: f64 = 5_000.0;
-pub const MAX_POINTER_OFFSET_MM: f64 = 50.0;
+pub const MAX_POINTER_OFFSET_MM: f64 = crate::galvo::POINTER_OFFSET_MAX_MM;
 
 /// Standard discrete MOPA pulse widths (ns) populated when an imported config
 /// indicates MOPA pulse-width capability and the profile has no widths yet.
@@ -1491,7 +1491,7 @@ COR_FILE=D:/SeaCAD/Cal/uv175.cor\n";
 
         // Pointer offset out of bounds
         assert!(
-            parse_galvo_config_bytes(b"FIELDSIZE=110\nREDLIGHTOFFSETX=100\n", Some("markcfg7"))
+            parse_galvo_config_bytes(b"FIELDSIZE=110\nREDLIGHTOFFSETX=25.1\n", Some("markcfg7"))
                 .is_err()
         );
 

@@ -169,6 +169,13 @@ impl SmoothiewareModalState {
             "M221" => {
                 self.mode_command = uncommented.to_string();
             }
+            word if word
+                .strip_prefix('F')
+                .and_then(|f| f.parse::<f64>().ok())
+                .is_some_and(|f| f.is_finite() && f > 0.) =>
+            {
+                self.last_feed_word = Some(cmd);
+            }
             "G0" | "G1" | "G2" | "G3" => {
                 for token in tokens.iter().skip(1) {
                     if token.len() > 1 && token.as_bytes()[0].eq_ignore_ascii_case(&b'F') {
@@ -1101,23 +1108,21 @@ fn validate_job_completion_contract(commands: &[String]) -> Result<(), Smoothiew
 
     for line in commands {
         let uncommented = line.split(';').next().unwrap_or_default().trim();
-        if uncommented.is_empty() || uncommented.starts_with('(') {
-            continue;
+        let mut motion = false;
+        let mut power = false;
+        for (word, value) in beambench_gcode::numeric_words(line) {
+            motion |= word == b'G' && matches!(value, 1. | 2. | 3.);
+            power |= word == b'S' && value.is_finite() && value >= 0.;
         }
-        let mut tokens = uncommented.split_ascii_whitespace();
-        let command = tokens.next().unwrap_or_default();
-        if matches!(command.to_ascii_uppercase().as_str(), "G1" | "G2" | "G3")
-            && !tokens.any(|token| token.to_ascii_uppercase().starts_with('S'))
-        {
+        if motion && !power {
             return Err(SmoothiewareSessionError::UnsafeJobBoundary {
                 reason: "every G1, G2, and G3 move must carry an explicit S value",
             });
         }
-        let is_wrapped_fire = command.eq_ignore_ascii_case("M1000")
-            && tokens
-                .next()
-                .is_some_and(|token| token.eq_ignore_ascii_case("fire"));
-        if command.eq_ignore_ascii_case("fire") || is_wrapped_fire {
+        if uncommented
+            .split_ascii_whitespace()
+            .any(|word| word.eq_ignore_ascii_case("fire"))
+        {
             return Err(SmoothiewareSessionError::UnsafeJobBoundary {
                 reason: "manual fire commands are not allowed inside streamed jobs",
             });
@@ -1139,6 +1144,17 @@ fn format_fire_percent(power_percent: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn standalone_feed_is_restored_after_perforation_pause() {
+        let mut state = SmoothiewareModalState::default();
+        state.observe_sent_line("G1 X2 S1 F100");
+        state.observe_sent_line("F1200");
+        assert!(
+            state
+                .resume_commands(Some("G1 X3 S2"))
+                .contains(&"G1 F1200 S0".to_string())
+        );
+    }
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
 
@@ -1405,6 +1421,19 @@ mod tests {
             Some(SmoothiewareJobOutcome::CancelCommandSentRecoveryRequired)
         );
         assert_eq!(state.lock().unwrap().tx.last().unwrap(), "M112");
+    }
+
+    #[test]
+    fn packed_motion_must_have_an_executable_power_word() {
+        for line in [
+            "G01 X5",
+            "G90g02X10 (S0)",
+            "(comment) G03 X5 ; S0",
+            "G1 X2 S",
+        ] {
+            assert!(validate_job_completion_contract(&[line.into(), "M400".into()]).is_err());
+        }
+        assert!(validate_job_completion_contract(&["G90G01X5S0".into(), "M400".into()]).is_ok());
     }
 
     #[test]

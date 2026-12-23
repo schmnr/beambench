@@ -7,6 +7,41 @@ use beambench_core::{
 use beambench_grbl::{GcodeConfig, RotaryGcodeConfig};
 use beambench_planner::{ExecutionPlan, PlanSegment, PlannerCalibration, ScanAxis};
 
+/// Some file formats cannot encode a cut entry's Z settings. Check only
+/// entries that actually contributed marks, including staged exports.
+pub(crate) fn require_planar_output(
+    plan: &ExecutionPlan,
+    layers: &[beambench_core::Layer],
+    controller: &str,
+) -> Result<(), String> {
+    let unsupported: std::collections::HashSet<_> = layers
+        .iter()
+        .flat_map(|layer| {
+            let steps_focus = layer.global_passes > 1 && layer.focus_step_mm != 0.0;
+            layer.entries.iter().filter(move |entry| {
+                steps_focus
+                    || entry.z_offset_mm != 0.0
+                    || (entry.passes_for_operation() > 1 && entry.z_step_per_pass_mm != 0.0)
+            })
+        })
+        .map(|entry| entry.id.to_string())
+        .collect();
+    if !unsupported.is_empty()
+        && plan.segments.iter().any(|segment| match segment {
+            PlanSegment::Vector { cut_entry_id, .. }
+            | PlanSegment::Dot { cut_entry_id, .. }
+            | PlanSegment::Raster { cut_entry_id, .. }
+            | PlanSegment::GalvoPath { cut_entry_id, .. } => unsupported.contains(cut_entry_id),
+            _ => false,
+        })
+    {
+        return Err(format!(
+            "{controller} output cannot represent Z offsets or focus changes between passes or rounds."
+        ));
+    }
+    Ok(())
+}
+
 /// Build a `GcodeConfig` from the persisted project optimization and the
 /// active machine profile. This is the single source of truth for
 /// constructing G-code emitter configuration.
@@ -943,6 +978,95 @@ mod tests {
             ));
         }
         project
+    }
+
+    #[test]
+    fn planar_compilers_refuse_missing_operations_pauses_and_focus_changes() {
+        use crate::ops::machine::{
+            compile_lihuiyu_execution_plan_stages, compile_ruida_execution_plan,
+        };
+        use crate::xtool_v2_runtime::compile_v2_job_for_profile;
+        use beambench_xtool::XToolV2Model;
+        let mut project = build_regression_project();
+        project.start_from = StartFromMode::AbsoluteCoords;
+        let profile = MachineProfile::default();
+        project.workspace.bed_width_mm = profile.bed_width_mm;
+        project.workspace.bed_height_mm = profile.bed_height_mm;
+        let plan = beambench_planner::build_plan(&project).unwrap();
+        let check = |plan: &ExecutionPlan, project: &Project| {
+            [
+                compile_ruida_execution_plan(plan, project, &profile).is_ok(),
+                compile_lihuiyu_execution_plan_stages(plan, project, &profile, true).is_ok(),
+                compile_v2_job_for_profile(
+                    plan,
+                    &profile,
+                    XToolV2Model::P3,
+                    1.,
+                    Some(&project.layers),
+                )
+                .is_ok(),
+                // Aliencell checks project-level focus settings before building the archive.
+                require_planar_output(plan, &project.layers, "Aliencell").is_ok()
+                    && crate::aliencell_runtime::compile_aliencell_job(
+                        plan,
+                        &GcodeConfig::default(),
+                        &profile,
+                        "X1",
+                    )
+                    .is_ok(),
+            ]
+        };
+        assert_eq!(check(&plan, &project), [true; 4]);
+        let mut incomplete = plan.clone();
+        incomplete
+            .failed_entries
+            .push(beambench_planner::PlanEntryFailure {
+                layer_id: "failed".into(),
+                cut_entry_id: None,
+                operation: beambench_core::OperationType::Image,
+                reason: beambench_planner::PlanEntryFailureReason::DepthMapUnsupported,
+            });
+        assert_eq!(check(&incomplete, &project), [false; 4]);
+        let mut unsupported = plan.clone();
+        fn wait(plan: &mut ExecutionPlan) -> &mut beambench_planner::PlanWait {
+            plan.segments
+                .iter_mut()
+                .find_map(PlanSegment::wait_mut)
+                .unwrap()
+        }
+        wait(&mut unsupported).start_pause_ms = 20;
+        assert_eq!(check(&unsupported, &project), [true, false, false, false]);
+        wait(&mut unsupported).start_pause_ms = 0;
+        wait(&mut unsupported).pass = 1;
+        assert_eq!(check(&unsupported, &project), [false; 4]);
+        wait(&mut unsupported).pass = 0;
+        wait(&mut unsupported).vector_depth_pass = Some(beambench_planner::DepthPassTag {
+            stack: 0,
+            pass: 1,
+            total: 2,
+            round: None,
+            cleanup: false,
+        });
+        assert_eq!(check(&unsupported, &project), [false; 4]);
+
+        let mut focused = project.clone();
+        focused.layers[0].focus_step_mm = 0.5;
+        assert_eq!(check(&plan, &focused), [true; 4]);
+        focused.layers[0].global_passes = 2;
+        assert_eq!(check(&plan, &focused), [false; 4]);
+        let mut unused = beambench_core::Layer::new("Unused", beambench_core::OperationType::Line);
+        unused.global_passes = 2;
+        unused.focus_step_mm = 0.5;
+        project.layers.push(unused);
+        assert_eq!(check(&plan, &project), [true; 4]);
+
+        project.layers[0].primary_entry_mut().z_offset_mm = -1.;
+        assert_eq!(check(&plan, &project), [false; 4]);
+        let entry = project.layers[0].primary_entry_mut();
+        entry.z_offset_mm = 0.;
+        entry.z_step_per_pass_mm = -0.5;
+        entry.vector_settings.as_mut().unwrap().passes = 2;
+        assert_eq!(check(&plan, &project), [false; 4]);
     }
 
     #[test]

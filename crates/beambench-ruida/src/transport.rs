@@ -28,10 +28,7 @@ use crate::{
         memory_write_command, normalize_controller_filename, normalize_upload_filename,
         parse_document_name_reply, parse_memory_reply, parse_memory_text_reply,
     },
-    settings::{
-        RUIDA_SETTING_ALLOWLIST, RuidaSettingValue, RuidaSettingsError,
-        validate_ruida_setting_write,
-    },
+    settings::{RUIDA_SETTING_ALLOWLIST, RuidaSettingValue, RuidaSettingsError},
     target::{
         RUIDA_TRANSPORT_ETHERNET_UDP, RUIDA_TRANSPORT_USB_SERIAL, RuidaCompatibilityTarget,
         target_for_card_id, target_for_probe, target_for_usb_probe,
@@ -1604,21 +1601,14 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
         self.upload_clear_bytes_as_controller_file(&validated.clear_bytes, name, overwrite)
     }
 
-    /// Delete one stored controller file by 1-based directory index and confirm
-    /// its removal from controller storage.
-    pub fn delete_file(&mut self, index: u16) -> Result<(), RuidaTransferError> {
-        self.ensure_connected()?;
-        self.delete_file_checked(index, None)
-    }
-
     fn delete_file_checked(
         &mut self,
         index: u16,
-        expected: Option<&[RuidaStoredFile]>,
+        expected: &[RuidaStoredFile],
     ) -> Result<(), RuidaTransferError> {
         let command = delete_document_command(index)?;
         let before = self.list_files_verified()?;
-        if expected.is_some_and(|files| files != before) {
+        if expected != before {
             return Err(RuidaTransferError::DirectoryChanged);
         }
         let Some(target) = before.iter().find(|file| file.index == index).cloned() else {
@@ -1675,7 +1665,7 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
             }
         }
         for &index in &sorted {
-            self.delete_file_checked(index, Some(&existing))?;
+            self.delete_file_checked(index, &existing)?;
             existing.retain(|item| item.index != index);
             for item in &mut existing {
                 if item.index > index {
@@ -2010,8 +2000,36 @@ impl<I: RuidaTransport> RuidaStorageClient<I> {
     /// `0xDA 0x00`. Rejects unknown/unallowlisted addresses and out-of-bounds
     /// values fail-closed before transmitting anything.
     pub fn write_setting(&mut self, address: u16, raw: u64) -> Result<u64, RuidaTransferError> {
-        validate_ruida_setting_write(address, raw)?;
+        use crate::settings::*;
+        let spec = validate_ruida_setting_write(address, raw)?;
         self.ensure_connected()?;
+        // The editor may have read an older register image. Only replace
+        // the bits this setting owns in the live value.
+        let mask = match spec.value_kind {
+            RuidaSettingValueKind::ReturnPosition => RETURN_POSITION_MASK,
+            RuidaSettingValueKind::AxisControlBitmask => {
+                AXIS_CONTROL_DIR_POLARITY
+                    | AXIS_CONTROL_LIMIT_POLARITY
+                    | AXIS_CONTROL_KEYPAD_POLARITY
+                    | AXIS_CONTROL_AUTO_HOME
+            }
+            RuidaSettingValueKind::Number => u64::MAX,
+        };
+        let raw = if mask == u64::MAX {
+            raw
+        } else {
+            (self.read_memory_unverified(address)? & !mask) | (raw & mask)
+        };
+        if address == MEMORY_LASER1_MIN_POWER || address == MEMORY_LASER1_MAX_POWER {
+            let (min, max) = if address == MEMORY_LASER1_MIN_POWER {
+                (raw, self.read_memory_unverified(MEMORY_LASER1_MAX_POWER)?)
+            } else {
+                (self.read_memory_unverified(MEMORY_LASER1_MIN_POWER)?, raw)
+            };
+            if min > max || max > 100 {
+                return Err(RuidaSettingsError::InvalidPowerRange.into());
+            }
+        }
         let command = memory_write_command(address, raw)?;
         self.exchange(&command, RuidaReplyExpectation::None)?;
         let actual = self.read_memory_unverified(address)?;

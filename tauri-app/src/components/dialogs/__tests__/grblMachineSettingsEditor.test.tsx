@@ -171,7 +171,7 @@ describe('GrblMachineSettingsEditor', () => {
     $376: '1',
   };
 
-  function setupEditor(profileOverrides: Partial<MachineProfile> = {}, sessionState: 'ready' | 'running' = 'ready') {
+  function setupEditor(profileOverrides: Partial<MachineProfile> = {}, sessionState: 'ready' | 'running' | 'disconnected' | 'error' = 'ready') {
     const profile = makeProfile(profileOverrides);
     const saveProfile = vi.fn().mockResolvedValue(undefined);
     useMachineStore.setState({
@@ -272,8 +272,8 @@ describe('GrblMachineSettingsEditor', () => {
     expect(savedBackups[0].settings.$110).toBe('6000');
   });
 
-  it('refuses EEPROM writes while the machine is running', async () => {
-    setupEditor({}, 'running');
+  it.each(['running', 'disconnected', 'error'] as const)('refuses EEPROM writes in %s', async (state) => {
+    setupEditor({}, state);
     render(<GrblMachineSettingsEditor />);
 
     await screen.findByTestId('grbl-group-laser_spindle');

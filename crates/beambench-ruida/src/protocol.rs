@@ -40,9 +40,12 @@ pub const MEMORY_POSITION_U: u16 = 0x0451;
 /// Encoded address 0x0050, decoded memory address 0x0050 (Axis Control Para 4 / U-axis).
 /// Source: EduTechWiki Ruida parameter table (`https://edutechwiki.unige.ch/en/Ruida`).
 pub const MEMORY_U_AXIS_CONTROL: u16 = 0x0050;
+/// Axis ranges 3 and 4 in micrometres (read-only travel limits).
+pub const MEMORY_Z_MAX_TRAVEL: u16 = 0x0046;
+pub const MEMORY_U_MAX_TRAVEL: u16 = 0x0056;
 /// Encoded address 0x0200, decoded memory address 0x0100 (System Settings bitfield).
 /// Source: EduTechWiki Ruida parameter table (`https://edutechwiki.unige.ch/en/Ruida`).
-/// Read-modify-write MUST preserve unrelated bits (such as Return Position `0x4000`/`0x8000`).
+/// Preserve unrelated bits. Return position belongs to System Control Mode (0x0010).
 pub const MEMORY_SYSTEM_SETTINGS: u16 = 0x0200;
 /// Encoded address 0x021F, decoded memory address 0x011F (Rotate Pulse — steps per 360° revolution).
 /// Source: EduTechWiki Ruida parameter table (`https://edutechwiki.unige.ch/en/Ruida`).

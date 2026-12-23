@@ -189,6 +189,13 @@ impl MarlinModalState {
                     self.active_laser_command = (!zero).then(|| uncommented.to_string());
                 }
             }
+            word if word
+                .strip_prefix('F')
+                .and_then(|f| f.parse::<f64>().ok())
+                .is_some_and(|f| f.is_finite() && f > 0.) =>
+            {
+                self.last_feed_word = Some(cmd);
+            }
             "G0" | "G1" | "G2" | "G3" => {
                 for token in tokens.iter().skip(1) {
                     if token.len() > 1 && token.as_bytes()[0].eq_ignore_ascii_case(&b'F') {
@@ -1150,16 +1157,23 @@ fn validate_job_completion_contract(commands: &[String]) -> Result<(), MarlinSes
 }
 
 fn is_laser_activation(line: &str) -> bool {
-    let command = line.split_ascii_whitespace().next().unwrap_or_default();
-    command.eq_ignore_ascii_case("M3")
-        || command.eq_ignore_ascii_case("M4")
-        || command.eq_ignore_ascii_case("M3I")
-        || command.eq_ignore_ascii_case("M4I")
-        || command.eq_ignore_ascii_case("M106")
+    beambench_gcode::numeric_words(line)
+        .any(|(word, n)| word == b'M' && matches!(n, 3. | 4. | 106.))
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn standalone_feed_is_restored_after_perforation_pause() {
+        let mut state = MarlinModalState::default();
+        state.observe_sent_line("G1 X2 S1 F100");
+        state.observe_sent_line("F1200");
+        assert!(
+            state
+                .resume_commands(Some("G1 X3 S2"))
+                .contains(&"G0 F1200".to_string())
+        );
+    }
     use std::collections::VecDeque;
     use std::sync::{Arc, Mutex};
 
@@ -1479,6 +1493,16 @@ mod tests {
         assert_eq!(handle.sent_lines(), ["M115", "M5", "M112"]);
     }
 
+    #[test]
+    fn final_off_cannot_be_followed_by_packed_or_padded_power_commands() {
+        for line in ["M03 S1", "G90 m04S100", "(header) N12 M0106S20"] {
+            assert!(
+                validate_job_completion_contract(&["M5".into(), line.into(), "M400".into()])
+                    .is_err()
+            );
+        }
+        assert!(!is_laser_activation("G0 X1 (M3) ; M04"));
+    }
     #[test]
     fn jobs_without_a_terminal_off_and_completion_barrier_are_rejected() {
         let (mut session, _) = session(&standard_identity(true), true);

@@ -83,6 +83,7 @@ export function RuidaSendJobDialog({
       minWidth={360}
       minHeight={280}
       onRequestClose={busy ? () => {} : onClose}
+      closeDisabled={busy}
       closeOnBackdropClick={!busy}
       footer={
         <DialogFooter>

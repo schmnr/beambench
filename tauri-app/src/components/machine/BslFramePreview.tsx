@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Crosshair, Scan, Square } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
-import { useMachineStore } from '../../stores/machineStore';
+import { startPointerFrame, useMachineStore } from '../../stores/machineStore';
 import type { FrameMode } from '../../types/machine';
 import { Button } from '../shared/Button';
 import { SegmentedControl } from '../shared/SegmentedControl';
@@ -37,22 +37,18 @@ export function BslFramePreview({
   // The frame and its shape live in the store: the frame keeps running, and
   // keeps following the artwork, while this panel is closed.
   const framing = useMachineStore((s) => s.bslFrame !== null);
-  const stopCount = useMachineStore((s) => s.emergencyStopGeneration);
+  const crosshairFraming = useMachineStore((s) => s.bslFrame?.pointer === 'crosshair');
+  const artworkFrame = useMachineStore((s) => s.bslFrame && !s.bslFrame.pointer);
   const mode = useMachineStore((s) => s.frameMode);
   const setMode = useMachineStore((s) => s.setFrameMode);
   const startFrame = useMachineStore((s) => s.startBslFrame);
   const notice = useMachineStore((s) => s.frameNotice);
   const selectedOnly = useMachineStore((s) => s.frameSelectedOnly);
   const setSelectedOnly = useMachineStore((s) => s.setFrameSelectedOnly);
-  const [crosshairFraming, setCrosshairFraming] = useState(false);
   const [crosshairBusy, setCrosshairBusy] = useState(false);
   const [error, setError] = useState('');
   const fail = (e: unknown) => setError(localizeBackendMessage(backendErrorMessage(e)));
   const startError = useMachineStore((s) => s.bslFrameError);
-
-  useEffect(() => {
-    setCrosshairFraming(false);
-  }, [stopCount]);
 
   function preview() {
     if (framing || crosshairFraming || !ready) return;
@@ -67,7 +63,6 @@ export function BslFramePreview({
       setCrosshairBusy(true);
       try {
         await stop(t('panels.machine.laser.framing_stopped'));
-        setCrosshairFraming(false);
       } catch (e) {
         fail(e);
       } finally {
@@ -78,8 +73,9 @@ export function BslFramePreview({
     if (framing || !ready) return;
     setCrosshairBusy(true);
     try {
-      await machineService.galvoFrameCenterCrosshair(hasArtwork ? 'job_center' : 'field_center');
-      setCrosshairFraming(true);
+      await startPointerFrame('crosshair', () =>
+        machineService.galvoFrameCenterCrosshair(hasArtwork ? 'job_center' : 'field_center'),
+      );
     } catch (e) {
       fail(e);
     } finally {
@@ -97,7 +93,6 @@ export function BslFramePreview({
       icon={anyFraming ? <Square size={14} aria-hidden /> : <Scan size={14} aria-hidden />}
       onClick={() => {
         if (anyFraming) {
-          setCrosshairFraming(false);
           void stop(t('panels.machine.laser.framing_stopped')).catch(fail);
         } else {
           preview();
@@ -136,7 +131,7 @@ export function BslFramePreview({
         </div>
       </Tooltip>
     </div>
-    {framing && (
+    {artworkFrame && (
       <p
         role="status"
         data-testid="galvo-live-frame-hint"

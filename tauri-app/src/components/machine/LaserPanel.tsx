@@ -61,7 +61,7 @@ import { ProductionRunBox } from './ProductionRunBox';
 import { useAutoStart } from './useAutoStart';
 import { useFootPedal } from './useFootPedal';
 import { useAutoStartStore } from '../../stores/autoStartStore';
-import { frameSelection, isJczSession, useMachineStore } from '../../stores/machineStore';
+import { frameSelection, isJczSession, startPointerFrame, useMachineStore } from '../../stores/machineStore';
 import { useJobRecoveryStore } from '../../stores/jobRecoveryStore';
 import { useUiStore } from '../../stores/uiStore';
 import { usePreviewStore } from '../../stores/previewStore';
@@ -456,6 +456,7 @@ function LocalLaserPanel() {
     !loading &&
     previewState !== 'generating' &&
     !startInFlight &&
+    !bslFrame?.pointer && !crosshairBusy &&
     !isJobActive &&
     positioningReady;
   const canSendToController = isConnected && capabilities?.can_send_to_controller === true;
@@ -552,11 +553,8 @@ function LocalLaserPanel() {
     setCrosshairBusy(true);
     try {
       const target = hasArtwork ? 'job_center' : 'field_center';
-      const progress = await machineService.galvoFrameCenterCrosshair(target);
-      if (progress) {
-        useMachineStore.setState({ jobProgress: progress });
-      }
-      setCrosshairFraming(true);
+      const progress = await startPointerFrame('crosshair', () => machineService.galvoFrameCenterCrosshair(target));
+      if (progress) setCrosshairFraming(true);
     } catch (e) {
       useNotificationStore.getState().push(wrapBackendError(String(e)), 'error');
     } finally {
@@ -888,15 +886,10 @@ function LocalLaserPanel() {
             displayUnit={displayUnit}
             connected={isConnected && (bslSession || jczSession)}
             ready={effectiveSessionState === 'ready' && !isJobActive && !startInFlight && !loading}
-            framing={bslSession ? useMachineStore.getState().bslFrame !== null : continuousFrame !== undefined}
+            framing={bslSession ? bslFrame !== null : continuousFrame !== undefined}
             disabled={placementLocked || loading}
             onSaveProfile={(updated) => {
               void saveProfile(updated);
-            }}
-            onFrameStarted={(progress) => {
-              if (progress) {
-                useMachineStore.setState({ jobProgress: progress });
-              }
             }}
             onStopFrame={async () => {
               if (continuousFrame) {
@@ -1055,14 +1048,16 @@ function LocalLaserPanel() {
         {xtoolV2Session && isConnected && (
           <div className="flex flex-col gap-1.5" data-testid="xtool-v2-controls">
             <div className="flex flex-wrap gap-1.5">
-              <Button
-                data-testid="xtool-v2-measure-button"
-                fill
-                disabled={isJobActive || startInFlight || loading}
-                onClick={() => void xtoolV2Measure()}
-              >
-                {t('panels.machine.laser.xtool_v2_measure')}
-              </Button>
+              {activeFeatures.xtoolV2Measure && (
+                <Button
+                  data-testid="xtool-v2-measure-button"
+                  fill
+                  disabled={isJobActive || startInFlight || loading}
+                  onClick={() => void xtoolV2Measure()}
+                >
+                  {t('panels.machine.laser.xtool_v2_measure')}
+                </Button>
+              )}
               {xtoolV2IsX1 ? (
                 <>
                   <Button
@@ -1812,7 +1807,8 @@ function LocalLaserPanel() {
                   label: `${slot.name} (${slot.field_width_mm} × ${slot.field_height_mm} mm)`,
                 })),
               ]}
-              disabled={placementLocked || loading || bslFrame !== null || continuousFrame !== undefined || lensSwitchBusy}
+              disabled={placementLocked || loading || bslFrame !== null || continuousFrame !== undefined ||
+                lensSwitchBusy || crosshairBusy || crosshairFraming || (jczSession && sessionState !== 'disconnected')}
               onChange={handleSelectLensSlot}
               selectClassName="min-w-0 max-w-[180px] flex-1 overflow-hidden"
             />

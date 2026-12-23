@@ -587,7 +587,7 @@ mod tests {
     use super::*;
     use crate::jcz_runtime::test_support::{SharedBoard, virtual_device};
     use crate::ops::machine::{
-        GalvoConnectionOptions, cancel_job, finish_framing, job_progress, tick_job,
+        GalvoConnectionOptions, cancel_job_if_frame, job_progress, tick_job,
     };
     use crate::ops::profiles::set_galvo_pointer;
     use crate::test_support::PersistTestGuard;
@@ -840,7 +840,17 @@ mod tests {
                 .expect("live update returns active progress");
         assert_eq!(updated.continuous_frame.as_ref().unwrap().id, frame_id);
 
-        // While framing, saving pointer is rejected fail-closed.
+        // A stale dialog cannot cancel this frame or unlock calibration.
+        cancel_job_if_frame(&ctx, uuid::Uuid::new_v4()).unwrap();
+        assert_eq!(
+            job_progress(&ctx)
+                .unwrap()
+                .unwrap()
+                .continuous_frame
+                .unwrap()
+                .id,
+            frame_id
+        );
         assert!(set_galvo_pointer(&ctx, profile_id, [1.5, -2.0], Some([102.0, 98.5])).is_err());
 
         // Step a few ticks, verify laser stayed off during framing, then stop cleanly.
@@ -853,8 +863,7 @@ mod tests {
             marks_before,
             "red-dot framing must never emit marks"
         );
-        finish_framing(&ctx, frame_id).unwrap();
-        cancel_job(&ctx).unwrap();
+        cancel_job_if_frame(&ctx, frame_id).unwrap();
 
         // Step 4: Save pointer calibration while connected and idle -> succeeds & syncs live JCZ session.
         let saved = set_galvo_pointer(&ctx, profile_id, [1.5, -2.0], Some([102.0, 98.5])).unwrap();

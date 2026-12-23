@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PinPointPositioningDialog } from '../PinPointPositioningDialog';
 import { pinPointService } from '../../../services/pinPointService';
 import { useAppStore } from '../../../stores/appStore';
@@ -57,6 +57,23 @@ describe('PinPointPositioningDialog', () => {
     useAppStore.setState({
       settings: { display_unit: 'mm' } as ReturnType<typeof useAppStore.getState>['settings'],
     });
+  });
+
+  it.each(['project', 'profile', 'bed'])('drops stale Pin-Point data after a %s change', async (change) => {
+    vi.mocked(pinPointService.capturePosition).mockResolvedValueOnce({ x_mm: 5, y_mm: 8, source: 'manual' });
+    render(<PinPointPositioningDialog onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('pin-point-add-manual'));
+    await screen.findByTestId('pin-point-row-0');
+    act(() => {
+      if (change === 'profile') useMachineStore.setState({ activeProfileId: 'prof-2' });
+      else {
+        const project = makeTestProject();
+        if (change === 'project') project.metadata.project_id = 'new';
+        else project.workspace.bed_width_mm = 200;
+        useProjectStore.setState({ project });
+      }
+    });
+    expect(screen.queryByTestId('pin-point-row-0')).toBeNull();
   });
 
   it('captures 2 rectangle corners, shows bbox preview, and places locked outline', async () => {

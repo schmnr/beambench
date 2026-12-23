@@ -1,5 +1,6 @@
+import { useCalibrationFrame } from '../../hooks/useCalibrationFrame';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Flame, Scan, Square } from '../../icons';
@@ -12,7 +13,6 @@ import {
   type FieldCalSheetPlan,
   type FieldCalSolveResult,
 } from '../../services/galvoFieldCalService';
-import { machineService } from '../../services/machineService';
 import { useMachineStore } from '../../stores/machineStore';
 import type { GalvoProfileSettings } from '../../types/machine';
 import {
@@ -113,22 +113,12 @@ export function GalvoFieldCalibrationDialog({
   const profiles = useMachineStore((s) => s.profiles);
   const activeProfileId = useMachineStore((s) => s.activeProfileId);
   const jobProgress = useMachineStore((s) => s.jobProgress);
-  const runtimeControllerModel = useMachineStore((s) => s.runtimeControllerModel);
-  const finishFraming = useMachineStore((s) => s.finishFraming);
-  const emergencyStop = useMachineStore((s) => s.emergencyStop);
 
   const activeProfile = useMemo(
     () => (activeProfileId ? (profiles ?? []).find((p) => p.id === activeProfileId) ?? null : null),
     [activeProfileId, profiles],
   );
   const activeGalvo = activeProfile?.galvo ?? null;
-  const isBslSession =
-    runtimeControllerModel === 'bsl' ||
-    activeProfile?.firmware_type?.toLowerCase() === 'bsl';
-  const isJczSession =
-    !isBslSession &&
-    (runtimeControllerModel === 'jcz_lmc' || Boolean(activeGalvo));
-
   const [step, setStep] = useState<WizardStep>(STEP_SHEET);
   const [paper, setPaper] = useState<FieldCalPaper>(PAPER_A4);
   const [fieldWidthMm, setFieldWidthMm] = useState<number>(
@@ -179,12 +169,10 @@ export function GalvoFieldCalibrationDialog({
   const [pulseWidthNs, setPulseWidthNs] = useState<number | null>(
     () => initialBurnDefaults.pulseWidthNs,
   );
-  const [framing, setFraming] = useState(false);
+  const { framing, start: startFrame, stop: stopFramingCleanly } = useCalibrationFrame();
   const [framingBusy, setFramingBusy] = useState(false);
   const [burning, setBurning] = useState(false);
 
-  const framingActiveRef = useRef(false);
-  const activeFrameIdRef = useRef<string | null>(null);
 
   const selectedSource = useMemo(
     () => activeGalvo?.sources.find((src) => src.id === sourceId) ?? activeGalvo?.sources[0],
@@ -217,41 +205,6 @@ export function GalvoFieldCalibrationDialog({
     !isJobActive;
   const rotaryBlocked = activeProfile?.rotary_enabled === true;
   const canDirectOperate = isConnected && !rotaryBlocked && isIdle && !busy && !burning;
-
-  const stopFramingCleanly = useCallback(async () => {
-    if (!framingActiveRef.current) return;
-    framingActiveRef.current = false;
-    const frameId = activeFrameIdRef.current;
-    activeFrameIdRef.current = null;
-    setFraming(false);
-    try {
-      if (isJczSession && !isBslSession) {
-        if (frameId) {
-          await finishFraming(frameId);
-        }
-        await machineService.cancelJob();
-      } else {
-        await emergencyStop(t('panels.machine.laser.framing_stopped'));
-      }
-    } catch {
-      if (isJczSession && !isBslSession) {
-        try {
-          await emergencyStop(t('panels.machine.laser.framing_stopped'));
-        } catch {
-          // Ignore if already disconnected or idle.
-        }
-      }
-    }
-  }, [emergencyStop, finishFraming, isBslSession, isJczSession, t]);
-
-  // Always stop active framing cleanly if the dialog unmounts abruptly.
-  useEffect(() => {
-    return () => {
-      if (framingActiveRef.current) {
-        void stopFramingCleanly();
-      }
-    };
-  }, [stopFramingCleanly]);
 
   // Sync gridSizeMm when plan updates so it matches the dialog's target size.
   useEffect(() => {
@@ -349,10 +302,7 @@ export function GalvoFieldCalibrationDialog({
     if (!canDirectOperate) return;
     setFramingBusy(true);
     try {
-      const progress = await galvoFieldCalService.frameFieldCalPattern(gridSizeMm);
-      framingActiveRef.current = true;
-      activeFrameIdRef.current = progress?.continuous_frame?.id ?? null;
-      setFraming(true);
+      await startFrame(() => galvoFieldCalService.frameFieldCalPattern(gridSizeMm));
     } catch (err) {
       setError(formatErr(err));
     } finally {
@@ -388,7 +338,7 @@ export function GalvoFieldCalibrationDialog({
   };
 
   const handleTabChange = (nextStep: WizardStep) => {
-    if (nextStep !== STEP_SHEET && framingActiveRef.current) {
+    if (nextStep !== STEP_SHEET) {
       void stopFramingCleanly();
     }
     setStep(nextStep);

@@ -67,7 +67,18 @@ function computePolygonAreaMm2(points: PinPointCoord[]): number {
   return 0.5 * Math.abs(sum);
 }
 
-export function PinPointPositioningDialog({ onClose }: PinPointPositioningDialogProps) {
+export function PinPointPositioningDialog(props: PinPointPositioningDialogProps) {
+  const profileId = useMachineStore((s) => s.activeProfileId);
+  const project = useProjectStore((s) => s.project);
+  const bed = project?.workspace;
+  const key = JSON.stringify([
+    project?.metadata.project_id, profileId, bed?.bed_width_mm, bed?.bed_height_mm, bed?.origin,
+  ]);
+  // Discard both captured points and pending captures in the old coordinate frame.
+  return <PinPointEditor key={key} {...props} />;
+}
+
+function PinPointEditor({ onClose }: PinPointPositioningDialogProps) {
   const { t } = useTranslation();
   const project = useProjectStore((s) => s.project);
   const loadProject = useProjectStore((s) => s.loadProject);

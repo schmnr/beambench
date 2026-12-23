@@ -1,6 +1,6 @@
 # xTool D1 and D1 Pro support
 
-- Status: Beta native USB and Wi-Fi adapters with eight stock-module presets. Physical validation is pending.
+- Status: Beta native USB and Wi-Fi adapters with ten stock-module presets. Physical validation is pending.
 - Sources checked: October 20, 2026.
 - First scope: stock blue-diode modules, flat work, native Wi-Fi. USB is deferred.
 - Physical testing: not run. No D1-family machine was connected.
@@ -13,9 +13,12 @@ machine's LAN address and port **8080**, and allow status port **8081**.
 An inserted SD card and both services are required. Set up the machine's Wi-Fi
 with xTool's own software first, then close other controller applications.
 
-Apply the stock Wi-Fi preset for D1 5W/10W or D1 Pro 5W/10W, 20W or 40W.
-Use **Start From: Current Position**, a top-left workspace, and the **laser
-spot**, not the crosshair, as the positioning reference. Presets do not change
+Select the Wi-Fi preset for your D1 or D1 Pro module. The D1 Pro 1064 nm IR
+preset uses a 430 × 400 mm workspace with pointer offsets disabled by default.
+Use **Start From → Current Position** and a top-left workspace. Choose the
+laser spot or the calibrated crosshair under **Pointer Alignment**. With a
+crosshair, framing uses the pointer position and the burn applies the offset.
+Presets do not change
 a saved project's Start From mode. Manually position while idle, then run a
 laser-off **Frame**. After **Ready to run**, press the machine's physical
 button and wait for the frame to complete. Start then uploads the actual job
@@ -24,8 +27,8 @@ profile or artwork changes. Keep the computer awake and supervise the machine.
 
 The [native protocol evidence and limits](xtool-d1-network-protocol.md) document
 identity, verified file readback, status events, stop recovery, coordinates and
-tests. Physical validation is pending. IR, extension frames, rotary,
-crosshair offsets, manual jog/home/fire, automatic air and custom G-code are
+tests. Physical validation is pending. Extension frames, rotary,
+manual jog/home/fire, automatic air and custom G-code are
 outside this first adapter.
 
 ## Native USB setup
@@ -36,7 +39,7 @@ validation is pending.
 
 Choose the matching **USB** machine preset, then select **Serial**, the
 machine's COM/serial port, **230400 baud**, and **xTool D1 / D1 Pro USB / Wi-Fi**. Close other controller applications. Use **Current
-Position**, a top-left workspace and the actual laser spot as described above.
+Position**, a top-left workspace and the alignment setting described above.
 Complete a laser-off Frame before Start. Both operations wait for the machine's
 physical button before streaming. After Pause, click Resume in Beam Bench and
 press the machine's button to continue. Keep the computer awake and connected
@@ -48,8 +51,8 @@ reset, jog, realtime polling or compatibility fallback. The
 communication definitions, corroborating serial observations, stricter
 acknowledgement gates, tests and the remaining hardware checks.
 
-The first USB adapter shares Wi-Fi's flat-work limits: no IR, rotary,
-extensions, crosshair offsets, manual jog/home/fire, automatic air or custom
+USB has the same flat-work limits as Wi-Fi. It lacks rotary,
+extensions, manual jog/home/fire, automatic air or custom
 G-code. A lost connection never resumes or retries work automatically. If Stop
 cannot confirm idle, use the physical stop and reconnect before further work.
 
@@ -110,12 +113,9 @@ scale or probing with settings writes.
 xTool's [positioning-offset reference](https://support.xtool.com/article/190)
 distinguishes the crosshair from the working laser spot. It specifies X -16 mm
 for 5W/10W/20W modules, but Y -21 mm for the Pro 40W module. The generic Pro
-download's X offset must not be applied to the 40W module. Native processing
-and framing need a shared, tested coordinate conversion so an offset is applied
-once, with the correct sign, at the correct operation.
+download's X offset must not be applied to the 40W module. Changing the pointer offset requires a new frame.
 
-Leave rotary, extensions and infrared modules outside the first flat-work
-implementation:
+### Accessory limits
 
 - The [rotary setup article](https://support.xtool.com/article/588) describes
   firmware changes in July 2022 and specifies Z for D1 and Y for D1 Pro. The

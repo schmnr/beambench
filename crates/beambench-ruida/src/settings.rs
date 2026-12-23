@@ -148,6 +148,8 @@ impl RuidaSettingValue {
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum RuidaSettingsError {
+    #[error("Laser 1 requires a minimum power no greater than the maximum, both within 0–100%.")]
+    InvalidPowerRange,
     #[error("Ruida EEPROM address {address:#06x} is not in the curated safety allowlist")]
     AddressNotAllowlisted { address: u16 },
     #[error(
@@ -288,7 +290,7 @@ pub const RUIDA_SETTING_ALLOWLIST: &[RuidaSettingSpec] = &[
         raw_max: 5_000_000,
         default_raw: 500_000,
         calibratable_axis: None,
-        source: "MIT PiLight@1aed62f MEM_BED_X (0x0026) + EduTechWiki Axis Range 1 (um)",
+        source: "Ruida bed travel (0x0026) + EduTechWiki Axis Range 1 (um)",
     },
     RuidaSettingSpec {
         address: MEMORY_Y_MAX_TRAVEL,
@@ -302,7 +304,7 @@ pub const RUIDA_SETTING_ALLOWLIST: &[RuidaSettingSpec] = &[
         raw_max: 5_000_000,
         default_raw: 300_000,
         calibratable_axis: None,
-        source: "MIT PiLight@1aed62f MEM_BED_Y (0x0036) + EduTechWiki Axis Range 2 (um)",
+        source: "Ruida bed travel (0x0036) + EduTechWiki Axis Range 2 (um)",
     },
     RuidaSettingSpec {
         address: MEMORY_X_AXIS_CONTROL,

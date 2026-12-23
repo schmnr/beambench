@@ -890,6 +890,11 @@ impl CutEntry {
     }
 
     pub fn apply_patch(&mut self, patch: &CutEntryPatch) -> bool {
+        if patch.z_step_per_pass_mm.is_some_and(|v| !v.is_finite())
+            || patch.z_offset_mm.is_some_and(|v| !v.is_finite())
+        {
+            return false;
+        }
         let mut next = self.clone();
         let operation_changed = patch.operation.is_some();
 
@@ -1745,6 +1750,12 @@ mod tests {
     #[test]
     fn cut_entry_z_step_and_power_mode_roundtrip_and_patch() {
         let mut entry = CutEntry::defaults_for(OperationType::Line);
+        for invalid in [f64::NAN, f64::INFINITY] {
+            assert!(!entry.apply_patch(&CutEntryPatch {
+                z_step_per_pass_mm: Some(invalid),
+                ..Default::default()
+            }));
+        }
         assert_eq!(entry.z_step_per_pass_mm, 0.0);
         assert_eq!(entry.power_mode, None);
 

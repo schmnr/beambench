@@ -196,6 +196,9 @@ pub struct PlanWait {
     /// gantry `z_step_per_pass_mm` focus stepping between passes.
     #[serde(default, skip_serializing_if = "is_first_round")]
     pub pass: u32,
+    /// Slice identity when a raster run becomes a gantry vector.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vector_depth_pass: Option<DepthPassTag>,
     /// Cut-through start pierce dwell before vector motion starts, in ms.
     #[serde(default, skip_serializing_if = "is_first_round")]
     pub start_pause_ms: u32,
@@ -214,6 +217,7 @@ impl PlanWait {
             && self.after_s == 0.0
             && self.round == 0
             && self.pass == 0
+            && self.vector_depth_pass.is_none()
             && self.start_pause_ms == 0
             && self.end_pause_ms == 0
     }
@@ -315,6 +319,26 @@ pub fn raster_local_to_world(
 }
 
 impl PlanSegment {
+    pub fn depth_pass(&self) -> Option<&DepthPassTag> {
+        match self {
+            Self::Raster { depth_pass, .. } | Self::GalvoPath { depth_pass, .. } => {
+                depth_pass.as_ref()
+            }
+            Self::Vector { wait, .. } => wait.vector_depth_pass.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn depth_pass_mut(&mut self) -> Option<&mut DepthPassTag> {
+        match self {
+            Self::Raster { depth_pass, .. } | Self::GalvoPath { depth_pass, .. } => {
+                depth_pass.as_mut()
+            }
+            Self::Vector { wait, .. } => wait.vector_depth_pass.as_mut(),
+            _ => None,
+        }
+    }
+
     /// The galvo wait this segment carries. None for segments that mark nothing.
     pub fn wait(&self) -> PlanWait {
         match self {
@@ -548,17 +572,23 @@ fn default_power_max() -> f64 {
 
 impl ExecutionPlan {
     pub fn has_depth_passes(&self) -> bool {
+        self.segments
+            .iter()
+            .any(|segment| segment.depth_pass().is_some())
+    }
+
+    /// Capabilities shared by the planar controller formats that cannot
+    /// encode focus changes or a stack of depth slices.
+    pub fn requires_z_or_depth_passes(&self) -> bool {
+        self.segments
+            .iter()
+            .any(|segment| segment.wait().pass != 0 || segment.depth_pass().is_some())
+    }
+
+    pub fn has_pierce_pauses(&self) -> bool {
         self.segments.iter().any(|segment| {
-            matches!(
-                segment,
-                PlanSegment::Raster {
-                    depth_pass: Some(_),
-                    ..
-                } | PlanSegment::GalvoPath {
-                    depth_pass: Some(_),
-                    ..
-                }
-            )
+            let wait = segment.wait();
+            wait.start_pause_ms != 0 || wait.end_pause_ms != 0
         })
     }
 

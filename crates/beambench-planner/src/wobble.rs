@@ -391,7 +391,7 @@ impl PathCache {
                 layer_id: std::mem::take(layer_id),
                 cut_entry_id: std::mem::take(cut_entry_id),
                 source_object_id: source_object_id.take(),
-                depth_pass: None,
+                depth_pass: wait.vector_depth_pass.take(),
                 wait: *wait,
             };
         }
@@ -409,6 +409,7 @@ impl PathCache {
     pub fn compact_raster_segments(
         &mut self,
         segments: Vec<PlanSegment>,
+        calibration: &crate::PlannerCalibration,
         wobble: &GalvoWobble,
         galvo_mode: bool,
         used: &mut usize,
@@ -422,7 +423,7 @@ impl PathCache {
         }
 
         let mut expanded = Vec::with_capacity(segments.len());
-        for segment in segments {
+        for mut segment in segments {
             let is_wobble_target = matches!(
                 &segment,
                 PlanSegment::Raster {
@@ -436,6 +437,12 @@ impl PathCache {
                 continue;
             }
 
+            // The final calibration pass only sees surviving rasters. Trim runs
+            // here before replacing this raster with paths or vectors.
+            crate::builder::apply_dot_width_correction(
+                std::slice::from_mut(&mut segment),
+                calibration,
+            );
             let PlanSegment::Raster {
                 scanlines,
                 speed_mm_min,
@@ -455,17 +462,16 @@ impl PathCache {
 
             let mut world_runs: Vec<(Point2D, Point2D)> = Vec::new();
             for scanline in &scanlines {
-                if !scanline.y_mm.is_finite() {
-                    continue;
+                if !scanline.y_mm.is_finite() || !scanline.runs.coordinates_are_finite() {
+                    return Err(PlannerError::InvalidSettings(
+                        "Non-finite wobble scanline.".into(),
+                    ));
                 }
                 let forwards = matches!(scanline.direction, ScanDirection::LeftToRight);
                 let mut runs: Vec<(f64, f64)> = scanline
                     .runs
                     .iter()
                     .filter_map(|run| {
-                        if !(run.start_x_mm.is_finite() && run.end_x_mm.is_finite()) {
-                            return None;
-                        }
                         let min = run.start_x_mm.min(run.end_x_mm);
                         let max = run.start_x_mm.max(run.end_x_mm);
                         (max - min > f64::EPSILON).then_some((min, max))
@@ -493,22 +499,16 @@ impl PathCache {
                 }
             }
 
-            let total_runs = world_runs.len();
+            let first_output = expanded.len();
             for (idx, (start, end)) in world_runs.into_iter().enumerate() {
                 if idx % 256 == 0 && cancel.should_cancel() {
                     return Err(PlannerError::Cancelled);
                 }
                 let run_wait = PlanWait {
-                    before_s: if idx == 0 { wait.before_s } else { 0.0 },
-                    after_s: if idx + 1 == total_runs {
-                        wait.after_s
-                    } else {
-                        0.0
-                    },
                     round: wait.round,
                     pass: wait.pass,
-                    start_pause_ms: 0,
-                    end_pause_ms: 0,
+                    vector_depth_pass: if galvo_mode { None } else { depth_pass },
+                    ..Default::default()
                 };
                 if galvo_mode {
                     let Some(path) = self.intern(vec![start, end], false, Some(wobble), cancel)?
@@ -551,6 +551,16 @@ impl PathCache {
                         source_subpath_index: None,
                         wait: run_wait,
                     });
+                }
+            }
+            // An empty or collapsed run emits nothing. Anchor waits to real marks.
+            if let Some(first) = expanded
+                .get_mut(first_output)
+                .and_then(PlanSegment::wait_mut)
+            {
+                first.before_s = wait.before_s;
+                if let Some(last) = expanded.last_mut().and_then(PlanSegment::wait_mut) {
+                    last.after_s = wait.after_s;
                 }
             }
         }

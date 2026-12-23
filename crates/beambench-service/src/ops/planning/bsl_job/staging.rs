@@ -68,9 +68,28 @@ fn mixed_jobs_have_no_single_planned_source() {
 }
 
 impl PreparedBslRun {
+    /// The first list and all subsequent strips or Z stretches, in execution order.
+    pub(super) fn jobs(&self) -> impl Iterator<Item = &BslJobPlan<ListCall>> {
+        std::iter::once(&self.job)
+            .chain(
+                self.rotary
+                    .iter()
+                    .flat_map(|meta| meta.rest.iter().map(|strip| &strip.job)),
+            )
+            .chain(
+                self.z_stepped
+                    .iter()
+                    .flat_map(|meta| meta.rest.iter().map(|stretch| &stretch.job)),
+            )
+    }
+
+    pub(super) fn groups(&self) -> impl Iterator<Item = &BslJobGroup<ListCall>> {
+        self.jobs().flat_map(|job| &job.groups)
+    }
+
     /// A source can be shown throughout the run only if all groups agree.
     pub(crate) fn planned_source(&self) -> Option<beambench_common::machine::PlannedLaserSource> {
-        single_source(self.job.groups.iter().map(|group| group.source_kind))
+        single_source(self.groups().map(|group| group.source_kind))
     }
 
     pub fn from_execution_plan(
@@ -104,7 +123,13 @@ impl PreparedBslRun {
             let mut estimated_secs =
                 beambench_galvo::estimated_turn_secs(&strips, rotary_cfg.steps_per_rotation);
             let mut prepared_strips = Vec::with_capacity(strips.len());
+            let mut pending_turn = 0_i64;
             for strip in strips {
+                // Turns are relative to the previous planned strip, including
+                // strips that become empty after filtering non-marking paths.
+                pending_turn = pending_turn.checked_add(strip.turn).ok_or_else(|| {
+                    ServiceError::invalid_input("Rotary travel exceeds the controller range.")
+                })?;
                 let paths = super::super::bsl_artwork::paths_from_program(
                     strip.program,
                     &plan.warnings,
@@ -130,7 +155,7 @@ impl PreparedBslRun {
                     .sum();
                 prepared_strips.push(PreparedBslRotaryStripPlan {
                     job: strip_job,
-                    turn_steps: strip.turn,
+                    turn_steps: std::mem::take(&mut pending_turn),
                     instructions,
                 });
             }
@@ -189,7 +214,9 @@ impl PreparedBslRun {
                 );
                 let mut estimated_secs = 0.0;
                 let mut prepared_stretches = Vec::with_capacity(planned.len());
+                let mut pending_drop = 0.;
                 for (stretch_idx, stretch) in planned.iter().enumerate() {
+                    pending_drop += stretch.delta_down_mm;
                     let is_last = stretch_idx + 1 == planned.len();
                     let mut strokes = program.strokes[stretch.start..stretch.end].to_vec();
                     for stroke in &mut strokes {
@@ -244,12 +271,12 @@ impl PreparedBslRun {
                     )?;
                     let stretch_job = job_from_paths(paths, profile)?;
                     estimated_secs += stretch_job.estimated_secs();
-                    if stretch.delta_down_mm > 1e-9 {
-                        estimated_secs += beambench_galvo::bsl::z_axis::STEP_ESTIMATE_SECS;
-                    }
                     let stretch_job = stretch_job.into_sdk_calls()?;
                     if stretch_job.groups.is_empty() {
                         continue;
+                    }
+                    if pending_drop > 1e-9 {
+                        estimated_secs += beambench_galvo::bsl::z_axis::STEP_ESTIMATE_SECS;
                     }
                     let instructions = stretch_job
                         .groups
@@ -259,7 +286,7 @@ impl PreparedBslRun {
                         .sum();
                     prepared_stretches.push(PreparedBslZStretchPlan {
                         job: stretch_job,
-                        delta_down_mm: stretch.delta_down_mm,
+                        delta_down_mm: std::mem::take(&mut pending_drop),
                         instructions,
                     });
                 }
@@ -330,12 +357,22 @@ impl PreparedBslRun {
 
     /// Whether the job moves the focus lift.
     pub(crate) fn moves_lift(&self) -> bool {
-        self.job.groups.iter().any(|group| group.lift_pulses != 0)
+        self.groups().any(|group| group.lift_pulses != 0)
     }
 
     pub(crate) fn fiber_start_us(&self) -> Option<u16> {
+        self.job.fiber_start_us()
+    }
+
+    pub(crate) fn mopa_oscillator_blocker(&self) -> Option<String> {
+        self.jobs().find_map(BslJobPlan::mopa_oscillator_blocker)
+    }
+}
+
+impl BslJobPlan<ListCall> {
+    pub(super) fn fiber_start_us(&self) -> Option<u16> {
         use super::OscillatorCommand::{NDisableLaser, NEnableLaser};
-        let plan = self.job.fiber_oscillator.as_ref()?;
+        let plan = self.fiber_oscillator.as_ref()?;
         match (&plan.job_ready, &plan.job_exit, &plan.stopped_job_cleanup) {
             (
                 NEnableLaser { delay_us },
@@ -348,15 +385,14 @@ impl PreparedBslRun {
 
     /// If this job includes a MOPA fiber group without a valid oscillator
     /// startup plan, explain why in plain language for preflight checks.
-    pub(crate) fn mopa_oscillator_blocker(&self) -> Option<String> {
+    fn mopa_oscillator_blocker(&self) -> Option<String> {
         if self.fiber_start_us().is_some() {
             return None;
         }
-        let mopa = self.job.groups.iter().find(|group| {
+        let mopa = self.groups.iter().find(|group| {
             group.source_kind == GalvoSourceKind::Fiber && group.g3_laser_mode == Some(3)
         })?;
         if self
-            .job
             .groups
             .iter()
             .any(|group| group.source_id != mopa.source_id)
@@ -367,7 +403,6 @@ impl PreparedBslRun {
             );
         }
         if self
-            .job
             .groups
             .windows(2)
             .any(|pair| pair[0].lift_pulses == pair[1].lift_pulses)
@@ -404,7 +439,9 @@ impl PreparedBslRun {
             )),
         }
     }
+}
 
+impl PreparedBslRun {
     pub(crate) fn instruction_count(&self) -> usize {
         if let Some(rotary) = &self.rotary {
             return rotary.first_instructions
@@ -414,9 +451,7 @@ impl PreparedBslRun {
             return z_stepped.first_instructions
                 + z_stepped.rest.iter().map(|s| s.instructions).sum::<usize>();
         }
-        self.job
-            .groups
-            .iter()
+        self.groups()
             .flat_map(|g| &g.operations)
             .map(ListCall::instruction_count)
             .sum()
@@ -440,20 +475,10 @@ impl PreparedBslRun {
                 instructions: rotary.first_instructions,
             });
             for strip in &rotary.rest {
-                let lists: Vec<CalibratedList<'_>> = strip
-                    .job
-                    .groups
-                    .iter()
-                    .map(|group| {
-                        group.staging_with_grid(super::super::bsl_artwork::source_grid(
-                            &self.grids,
-                            group.source_kind,
-                            &group.source_id,
-                        )?)
-                    })
-                    .collect::<ServiceResult<_>>()?;
-                let encoded = beambench_galvo::bsl::native::prepare_job(&lists, startup)
-                    .map_err(ServiceError::invalid_state)?;
+                let lists = self.lists_for(&strip.job)?;
+                let encoded =
+                    beambench_galvo::bsl::native::prepare_job(&lists, strip.job.fiber_start_us())
+                        .map_err(ServiceError::invalid_state)?;
                 encoded_strips.push(crate::bsl_runtime::PreparedBslRotaryStrip {
                     encoded,
                     turn_steps: strip.turn_steps,
@@ -476,20 +501,10 @@ impl PreparedBslRun {
                 instructions: z_stepped.first_instructions,
             });
             for stretch in &z_stepped.rest {
-                let lists: Vec<CalibratedList<'_>> = stretch
-                    .job
-                    .groups
-                    .iter()
-                    .map(|group| {
-                        group.staging_with_grid(super::super::bsl_artwork::source_grid(
-                            &self.grids,
-                            group.source_kind,
-                            &group.source_id,
-                        )?)
-                    })
-                    .collect::<ServiceResult<_>>()?;
-                let encoded = beambench_galvo::bsl::native::prepare_job(&lists, startup)
-                    .map_err(ServiceError::invalid_state)?;
+                let lists = self.lists_for(&stretch.job)?;
+                let encoded =
+                    beambench_galvo::bsl::native::prepare_job(&lists, stretch.job.fiber_start_us())
+                        .map_err(ServiceError::invalid_state)?;
                 encoded_stretches.push(crate::bsl_runtime::PreparedBslZStretch {
                     encoded,
                     delta_down_mm: stretch.delta_down_mm,
@@ -509,9 +524,7 @@ impl PreparedBslRun {
 
     /// Each depth pass and the cumulative instruction count through its marker.
     pub(crate) fn pass_markers(&self) -> Vec<(beambench_common::DepthPassProgress, usize)> {
-        self.job
-            .groups
-            .iter()
+        self.groups()
             .flat_map(|group| &group.operations)
             .scan(0, |index, call| {
                 *index += call.instruction_count();
@@ -529,30 +542,32 @@ impl PreparedBslRun {
 
     pub(super) fn fixed_focus(&self) -> ServiceResult<String> {
         check_focus_offsets(
-            self.job
-                .groups
-                .iter()
+            self.groups()
                 .map(|group| group.focus.unwrap_or_default().z_offset_mm),
         )
     }
 
-    pub(super) fn calibrated_lists(
-        &self,
-    ) -> impl Iterator<Item = ServiceResult<CalibratedList<'_>>> {
-        self.job.groups.iter().map(|group| {
-            group.staging_with_grid(super::super::bsl_artwork::source_grid(
-                &self.grids,
-                group.source_kind,
-                &group.source_id,
-            )?)
-        })
+    pub(super) fn lists_for<'a>(
+        &'a self,
+        job: &'a BslJobPlan<ListCall>,
+    ) -> ServiceResult<Vec<CalibratedList<'a>>> {
+        job.groups
+            .iter()
+            .map(|group| {
+                group.staging_with_grid(super::super::bsl_artwork::source_grid(
+                    &self.grids,
+                    group.source_kind,
+                    &group.source_id,
+                )?)
+            })
+            .collect()
     }
 
     /// Validate every group before the first handoff, keeping the execution
     /// plan's order and retaining its calibration bytes throughout the job.
     pub fn sequence(&self) -> ServiceResult<Vec<CalibratedList<'_>>> {
         self.fixed_focus()?;
-        self.calibrated_lists().collect()
+        self.lists_for(&self.job)
     }
 }
 
@@ -655,4 +670,38 @@ fn staging_group(
     };
     prepared.staging()?;
     Ok(prepared)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::staged_with_empty_middle;
+
+    #[test]
+    fn z_stretches_preserve_markers_and_travel_across_an_empty_pass() {
+        let mut run = staged_with_empty_middle(false);
+        let markers = run.pass_markers();
+        assert_eq!(
+            markers.iter().map(|(tag, _)| tag.pass).collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+        let z = run.z_stepped.as_ref().unwrap();
+        assert_eq!(z.rest.len(), 1);
+        assert!((z.rest[0].delta_down_mm - 0.2).abs() < 1e-9);
+        assert!(markers[1].1 > z.first_instructions);
+        assert!(markers[1].1 < run.instruction_count());
+        assert!(run.mopa_oscillator_blocker().is_none());
+        run.z_stepped.as_mut().unwrap().rest[0].job.fiber_oscillator = None;
+        assert!(run.mopa_oscillator_blocker().is_some());
+    }
+
+    #[test]
+    fn an_empty_middle_strip_retains_its_turn_and_each_strip_needs_oscillator_timing() {
+        let mut run = staged_with_empty_middle(true);
+        let rotary = run.rotary.as_ref().unwrap();
+        assert_eq!(rotary.rest.len(), 1);
+        assert_eq!(rotary.rest[0].turn_steps, -640);
+        assert!(run.mopa_oscillator_blocker().is_none());
+        run.rotary.as_mut().unwrap().rest[0].job.fiber_oscillator = None;
+        assert!(run.mopa_oscillator_blocker().is_some());
+    }
 }

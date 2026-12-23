@@ -164,6 +164,18 @@ impl<'a> IntoIterator for &'a ScanRuns {
 }
 
 impl ScanRuns {
+    pub(crate) fn coordinates_are_finite(&self) -> bool {
+        // A NaN in an explicit run can disappear in an ordinary min/max fold.
+        match &self.0 {
+            Storage::Explicit(runs) => runs
+                .iter()
+                .all(|run| run.start_x_mm.is_finite() && run.end_x_mm.is_finite()),
+            Storage::Pixels { origin, extent, .. } => {
+                origin.is_finite() && extent.is_none_or(|(lo, hi)| lo.is_finite() && hi.is_finite())
+            }
+        }
+    }
+
     pub(crate) fn from_pixels(raster: Arc<ProcessedRaster>, row: u32, origin: f64) -> Self {
         let width = raster.width_px as usize;
         let stride = match raster.format {

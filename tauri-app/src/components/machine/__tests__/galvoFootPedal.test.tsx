@@ -162,6 +162,32 @@ describe('Foot pedal arming in ProductionRunBox', () => {
     expect(armSpy).toHaveBeenCalledWith(false);
   });
 
+  it('disarms on failure or alarm, including a pending arm and late backend events', async () => {
+    const profile = galvoProfileWithIo({ start_input_bit: 2 });
+    useMachineStore.setState({ profiles: [profile], activeProfileId: profile.id, sessionState: 'ready' });
+    useProjectStore.setState({ project: makeProject({ layers: [], objects: [], assets: [] }) });
+    let confirm!: (value: boolean) => void;
+    const arm = vi.spyOn(machineService, 'setGalvoFootPedalArmed')
+      .mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve; }))
+      .mockImplementation(async (armed) => armed);
+    const start = vi.fn(async () => true);
+    render(<FootPedalHarness canStart onStart={start} />);
+    fireEvent.click(screen.getByTestId('arm-foot-pedal-switch'));
+    act(() => { useMachineStore.setState({ sessionState: 'alarm' }); });
+    expect(arm).toHaveBeenLastCalledWith(false);
+    await act(async () => { confirm(true); });
+    expect(arm).toHaveBeenCalledTimes(3);
+    expect(arm).toHaveBeenLastCalledWith(false);
+    act(() => { useFootPedalStore.getState().applyBackendArmed(true); });
+    expect(useFootPedalStore.getState().armed).toBe(false);
+    act(() => { useMachineStore.setState({ sessionState: 'ready' }); });
+    await act(async () => { await useFootPedalStore.getState().setArmed(true); });
+    expect(useFootPedalStore.getState().armed).toBe(true);
+    act(() => { useMachineStore.setState({ sessionState: 'error' }); });
+    expect(useFootPedalStore.getState().armed).toBe(false);
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it('disarms and refuses start when serial range is exhausted', async () => {
     const profile = galvoProfileWithIo({ start_input_bit: 1 });
     vi.spyOn(machineService, 'setGalvoFootPedalArmed').mockImplementation(async (armed) => armed);

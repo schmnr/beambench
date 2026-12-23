@@ -248,44 +248,72 @@ pub fn apply_cut_quality_to_contour(
     }
     let area_sign = area.signum();
 
-    // If lead-in is enabled, pick the seam: prefer ring[0], or if a sharp
-    // convex corner (typically on an inner hole) pushes the lead-in onto the
-    // part side, shift the seam cleanly to the midpoint of the first edge.
-    let (working_ring, lead_in_points) = if config.has_active_lead_in() {
-        build_best_lead_in(&ring, area_sign, is_hole, config, warnings, object_label)
-    } else {
-        (ring, Vec::new())
-    };
-
-    // Build explicit closed traversal [v0, v1, ..., v_{n-1}, v0]
-    let mut contour = Vec::with_capacity(working_ring.len() + 1);
-    contour.extend_from_slice(&working_ring);
-    contour.push(working_ring[0]);
-
-    // Apply overcut on the final pass: continue forward along the loop perimeter past v0.
-    let effective_overcut = if is_final_pass && config.overcut_mm > EPS {
+    // Both leads depend on the seam. Evaluate the actual overcut endpoint
+    // before accepting it, even when only a lead-out is requested.
+    let overcut = if is_final_pass {
         config.overcut_mm
     } else {
         0.0
     };
-    if effective_overcut > EPS {
-        append_overcut(&working_ring, effective_overcut, &mut contour);
-    }
-
-    // Apply lead-out from the final point of the cut (either seam or overcut end).
-    let lead_out_points = if config.has_active_lead_out() {
-        build_lead_out(
-            &working_ring,
-            &contour,
-            area_sign,
-            is_hole,
-            config,
-            warnings,
-            object_label,
-        )
-    } else {
-        Vec::new()
+    let candidate = |working_ring: &[Point2D]| {
+        let mut contour = working_ring.to_vec();
+        contour.push(working_ring[0]);
+        if overcut > EPS {
+            append_overcut(working_ring, overcut, &mut contour);
+        }
+        let lead_in = if config.has_active_lead_in() {
+            unit_vector(working_ring[0], working_ring[1])
+                .map(|tangent| {
+                    generate_lead_in_geometry(
+                        working_ring[0],
+                        tangent,
+                        scrap_normal(tangent, area_sign, is_hole),
+                        config.lead_in_length_mm,
+                        config.lead_in_angle_deg,
+                        config.lead_in_arc,
+                    )
+                })
+                .filter(|points| {
+                    lead_is_cleanly_on_scrap_side(points, working_ring[0], true, &ring, is_hole)
+                })
+        } else {
+            Some(Vec::new())
+        };
+        let lead_out = if config.has_active_lead_out() {
+            build_lead_out(&ring, &contour, area_sign, is_hole, config)
+        } else {
+            Some(Vec::new())
+        };
+        (contour, lead_in, lead_out)
     };
+    let mut best = candidate(&ring);
+    if best.1.is_none() || best.2.is_none() {
+        let n = ring.len();
+        let mut edges: Vec<usize> = (0..n).collect();
+        let length = |i: usize| ring[i].distance_to(&ring[(i + 1) % n]);
+        edges.sort_by(|&a, &b| length(b).total_cmp(&length(a)));
+        for edge in edges {
+            let next = candidate(&ring_starting_at_edge_midpoint(&ring, edge));
+            if next.1.is_some() && next.2.is_some() {
+                best = next;
+                break;
+            }
+            if best.1.is_none() && (next.1.is_some() || best.2.is_none() && next.2.is_some()) {
+                best = next;
+            }
+        }
+    }
+    let (contour, lead_in, lead_out) = best;
+    let mut checked_lead = |name: &str, lead: Option<Vec<Point2D>>| {
+        lead.unwrap_or_else(|| {
+            warnings.push(PlanWarning {
+                message: format!("{name} for '{object_label}' was skipped because it could not stay on the scrap side. Reduce the lead length or overcut."),
+            });
+            Vec::new()
+        })
+    };
+    let lead_in_points = checked_lead("Lead-in", lead_in);
+    let lead_out_points = checked_lead("Lead-out", lead_out);
 
     // Check if generated lead-in / lead-out extends past workspace bounds.
     if let Some((bed_w, bed_h)) = warn_outside_bed {
@@ -527,107 +555,19 @@ fn ring_starting_at_edge_midpoint(ring: &[Point2D], edge_idx: usize) -> Vec<Poin
     out
 }
 
-fn build_best_lead_in(
-    ring: &[Point2D],
-    area_sign: f64,
-    is_hole: bool,
-    config: &CutQualityConfig,
-    warnings: &mut Vec<PlanWarning>,
-    object_label: &str,
-) -> (Vec<Point2D>, Vec<Point2D>) {
-    // Attempt 1: attach at the existing seam ring[0].
-    if let Some(tangent) = unit_vector(ring[0], ring[1]) {
-        let normal = scrap_normal(tangent, area_sign, is_hole);
-        let candidate = generate_lead_in_geometry(
-            ring[0],
-            tangent,
-            normal,
-            config.lead_in_length_mm,
-            config.lead_in_angle_deg,
-            config.lead_in_arc,
-        );
-        if lead_is_cleanly_on_scrap_side(&candidate, ring[0], true, ring, is_hole) {
-            return (ring.to_vec(), candidate);
-        }
-    }
-
-    // Attempt 2: try the midpoint of the longest / first viable edge so convex
-    // corners (especially on inner holes) never push the pierce into the part.
-    let n = ring.len();
-    let mut edge_indices: Vec<usize> = (0..n).collect();
-    edge_indices.sort_by(|&a, &b| {
-        let la = ring[a].distance_to(&ring[(a + 1) % n]);
-        let lb = ring[b].distance_to(&ring[(b + 1) % n]);
-        lb.total_cmp(&la)
-    });
-
-    for &edge_idx in &edge_indices {
-        let rotated = ring_starting_at_edge_midpoint(ring, edge_idx);
-        let Some(tangent) = unit_vector(rotated[0], rotated[1]) else {
-            continue;
-        };
-        let normal = scrap_normal(tangent, area_sign, is_hole);
-        let candidate = generate_lead_in_geometry(
-            rotated[0],
-            tangent,
-            normal,
-            config.lead_in_length_mm,
-            config.lead_in_angle_deg,
-            config.lead_in_arc,
-        );
-        if lead_is_cleanly_on_scrap_side(&candidate, rotated[0], true, ring, is_hole) {
-            return (rotated, candidate);
-        }
-    }
-
-    // Fallback: emit lead-in at the original seam (or longest-edge midpoint) and
-    // warn the operator that the contour is too tight for the configured length.
-    let fallback_ring = ring.to_vec();
-    let fallback = unit_vector(fallback_ring[0], fallback_ring[1])
-        .map(|tangent| {
-            let normal = scrap_normal(tangent, area_sign, is_hole);
-            generate_lead_in_geometry(
-                fallback_ring[0],
-                tangent,
-                normal,
-                config.lead_in_length_mm,
-                config.lead_in_angle_deg,
-                config.lead_in_arc,
-            )
-        })
-        .unwrap_or_default();
-
-    warnings.push(PlanWarning {
-        message: format!(
-            "Lead-in ({:.2} mm) for '{object_label}' could not stay completely on the scrap side; consider reducing lead-in length.",
-            config.lead_in_length_mm
-        ),
-    });
-
-    (fallback_ring, fallback)
-}
-
 fn build_lead_out(
     working_ring: &[Point2D],
     contour: &[Point2D],
     area_sign: f64,
     is_hole: bool,
     config: &CutQualityConfig,
-    warnings: &mut Vec<PlanWarning>,
-    object_label: &str,
-) -> Vec<Point2D> {
-    if contour.len() < 2 {
-        return Vec::new();
-    }
-    let end_pt = *contour.last().unwrap();
-    let Some(tangent) = contour
+) -> Option<Vec<Point2D>> {
+    let end_pt = *contour.last()?;
+    let tangent = contour
         .iter()
         .rev()
         .skip(1)
-        .find_map(|&prev| unit_vector(prev, end_pt))
-    else {
-        return Vec::new();
-    };
+        .find_map(|&prev| unit_vector(prev, end_pt))?;
     let normal = scrap_normal(tangent, area_sign, is_hole);
     let candidate = generate_lead_out_geometry(
         end_pt,
@@ -637,15 +577,8 @@ fn build_lead_out(
         config.lead_out_angle_deg,
         config.lead_in_arc,
     );
-    if !lead_is_cleanly_on_scrap_side(&candidate, end_pt, false, working_ring, is_hole) {
-        warnings.push(PlanWarning {
-            message: format!(
-                "Lead-out ({:.2} mm) for '{object_label}' could not stay completely on the scrap side; consider reducing lead-out length.",
-                config.lead_out_length_mm
-            ),
-        });
-    }
-    candidate
+    lead_is_cleanly_on_scrap_side(&candidate, end_pt, false, working_ring, is_hole)
+        .then_some(candidate)
 }
 
 /// Walk forward along `working_ring`'s closed perimeter from `working_ring[0]`
@@ -857,6 +790,48 @@ mod tests {
                 "hole lead-out must be inside hole (cw={cw}): {:?}",
                 hole_cut.last()
             );
+        }
+    }
+
+    #[test]
+    fn hole_lead_out_without_lead_in_avoids_corners_and_unsafe_overcut() {
+        for cw in [false, true] {
+            let hole = square(10., 10., 20., cw);
+            let mut cfg = CutQualityConfig::from_vector_settings(&VectorSettings::default());
+            cfg.lead_out_enabled = true;
+            cfg.lead_out_length_mm = 4.;
+            cfg.lead_out_angle_deg = 45.;
+            for overcut in [0., 10., 19.] {
+                cfg.overcut_mm = overcut;
+                let mut warnings = Vec::new();
+                let path = apply_cut_quality_to_contour(
+                    &hole.points,
+                    true,
+                    &cfg,
+                    true,
+                    None,
+                    &mut warnings,
+                    "hole",
+                )
+                .unwrap();
+                assert!(warnings.is_empty(), "{warnings:?}");
+                assert!(point_in_ring(*path.last().unwrap(), &hole.points));
+                assert!((path_len(&path) - (84. + overcut)).abs() < 1e-6);
+            }
+            cfg.lead_out_length_mm = 100.;
+            let mut warnings = Vec::new();
+            let path = apply_cut_quality_to_contour(
+                &hole.points,
+                true,
+                &cfg,
+                true,
+                None,
+                &mut warnings,
+                "hole",
+            )
+            .unwrap();
+            assert!(warnings.iter().any(|w| w.message.contains("skipped")));
+            assert!((path_len(&path) - 99.).abs() < 1e-6);
         }
     }
 

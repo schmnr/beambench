@@ -2822,21 +2822,11 @@ struct TurningRounds {
 impl TurningRounds {
     fn tag_round(segments: &mut [PlanSegment], round: u32, rounds: u32) {
         for segment in segments {
-            match segment {
-                PlanSegment::Raster {
-                    depth_pass: Some(tag),
-                    ..
-                }
-                | PlanSegment::GalvoPath {
-                    depth_pass: Some(tag),
-                    ..
-                } => {
-                    tag.round = Some(beambench_common::DepthRound {
-                        round: round + 1,
-                        of: rounds,
-                    });
-                }
-                _ => {}
+            if let Some(tag) = segment.depth_pass_mut() {
+                tag.round = Some(beambench_common::DepthRound {
+                    round: round + 1,
+                    of: rounds,
+                });
             }
         }
     }
@@ -2998,21 +2988,11 @@ fn repeat_layer_rounds(
     // A sliced depth pass says which round it belongs to, so a running job
     // can report it. The first `round_len` segments are round 1.
     for (index, segment) in segments[segment_start..].iter_mut().enumerate() {
-        match segment {
-            PlanSegment::Raster {
-                depth_pass: Some(tag),
-                ..
-            }
-            | PlanSegment::GalvoPath {
-                depth_pass: Some(tag),
-                ..
-            } => {
-                tag.round = Some(beambench_common::DepthRound {
-                    round: (index / round_len) as u32 + 1,
-                    of: rounds,
-                });
-            }
-            _ => {}
+        if let Some(tag) = segment.depth_pass_mut() {
+            tag.round = Some(beambench_common::DepthRound {
+                round: (index / round_len) as u32 + 1,
+                of: rounds,
+            });
         }
     }
     Ok(())
@@ -3255,6 +3235,11 @@ fn build_plan_inner(
     cache: Option<&beambench_raster::cache::RasterCache>,
     scaled_cache: Option<&beambench_raster::cache::ScaledImageCache>,
 ) -> Result<ExecutionPlan, PlannerError> {
+    if input.print_and_cut.is_some() && project.start_from != StartFromMode::AbsoluteCoords {
+        return Err(PlannerError::InvalidSettings(
+            "Print and Cut requires Absolute Coordinates.".into(),
+        ));
+    }
     let effective = effective_optimization(input);
     let optimization = &effective;
     let calibration = &input.calibration;
@@ -3434,6 +3419,11 @@ fn build_plan_inner(
             let entry = &layer.entries[entry_index];
             if !entry.output_enabled {
                 continue;
+            }
+            if !entry.z_step_per_pass_mm.is_finite() || !entry.z_offset_mm.is_finite() {
+                return Err(PlannerError::InvalidSettings(
+                    "Z offset and step per pass must be finite.".into(),
+                ));
             }
             if let Some(turning) = &mut turning_rounds {
                 turning.close(
@@ -3959,6 +3949,7 @@ fn build_plan_inner(
                             all_segments.drain(pass_segment_start..).collect();
                         let wobbled = path_cache.compact_raster_segments(
                             pass_segments,
+                            calibration,
                             wobble,
                             input.depth_map_output == crate::DepthMapOutput::Galvo,
                             &mut wobble_points_used,
@@ -4567,6 +4558,7 @@ fn build_plan_inner(
                                         all_segments.drain(fill_pass_start..).collect();
                                     let wobbled = path_cache.compact_raster_segments(
                                         pass_segments,
+                                        calibration,
                                         wobble,
                                         input.depth_map_output == crate::DepthMapOutput::Galvo,
                                         &mut wobble_points_used,
@@ -5237,7 +5229,10 @@ fn reorder_travel_within_runs(
     result
 }
 
-fn apply_dot_width_correction(segments: &mut [PlanSegment], calibration: &PlannerCalibration) {
+pub(crate) fn apply_dot_width_correction(
+    segments: &mut [PlanSegment],
+    calibration: &PlannerCalibration,
+) {
     // Machine-level DWC applies uniformly to every raster segment; layer DWC
     // is per-segment and composes additively. This is the single composition
     // point — the G-code emitter and preview distiller must not apply DWC
@@ -10100,6 +10095,53 @@ mod tests {
     }
 
     #[test]
+    fn wobble_keeps_waits_when_first_and_last_runs_collapse_in_world_coordinates() {
+        let mut segment = dwc_test_segment(0.);
+        if let PlanSegment::Raster {
+            scanlines,
+            scan_angle_deg,
+            scan_origin,
+            wait,
+            ..
+        } = &mut segment
+        {
+            *scan_angle_deg = 45.;
+            *scan_origin = Point2D::new(1.0e9, 1.0e9);
+            wait.before_s = 2.;
+            wait.after_s = 3.;
+            let run = |start_x_mm, end_x_mm| ScanRun {
+                start_x_mm,
+                end_x_mm,
+                power_values: vec![],
+            };
+            scanlines[0].runs = vec![
+                run(0., 1.0e-10),
+                run(1., 2.),
+                run(3., 4.),
+                run(5., 5. + 1.0e-10),
+            ]
+            .into();
+        }
+        for galvo in [false, true] {
+            let runs = crate::wobble::PathCache::default()
+                .compact_raster_segments(
+                    vec![segment.clone()],
+                    &PlannerCalibration::default(),
+                    &wobble_on(0.2, 0.1).unwrap(),
+                    galvo,
+                    &mut 0,
+                    &Default::default(),
+                )
+                .unwrap();
+            assert_eq!(runs.len(), 2);
+            assert_eq!(runs[0].wait().before_s, 2.);
+            assert_eq!(runs[0].wait().after_s, 0.);
+            assert_eq!(runs[1].wait().before_s, 0.);
+            assert_eq!(runs[1].wait().after_s, 3.);
+        }
+    }
+
+    #[test]
     fn dot_width_correction_machine_only_matches_legacy() {
         // Layer DWC = 0, machine DWC = 0.2 → trim 0.1 each side
         let mut segments = vec![dwc_test_segment(0.0)];
@@ -12953,6 +12995,35 @@ mod tests {
     }
 
     #[test]
+    fn direct_planning_rejects_relative_registration_and_nonfinite_focus_steps() {
+        use beambench_core::{PrintAndCutAlignment, PrintAndCutMode};
+        let mut project = waits_project(1);
+        let origin = Point2D::zero();
+        let far = Point2D::new(100., 0.);
+        let alignment =
+            PrintAndCutAlignment::solve(origin, far, origin, far, PrintAndCutMode::AlignNoScale)
+                .unwrap();
+        let input = default_plan_input().with_print_and_cut(alignment);
+        for mode in [StartFromMode::CurrentPosition, StartFromMode::UserOrigin] {
+            project.start_from = mode;
+            assert!(
+                build_plan_with_input(&project, &input)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("Absolute Coordinates")
+            );
+        }
+        project.start_from = StartFromMode::AbsoluteCoords;
+        project.layers[0].primary_entry_mut().z_step_per_pass_mm = f64::NAN;
+        assert!(
+            build_plan(&project)
+                .unwrap_err()
+                .to_string()
+                .contains("finite")
+        );
+    }
+
+    #[test]
     fn waits_go_on_what_is_first_and_last_after_reordering_and_trimming() {
         let wait = crate::PlanWait {
             before_s: 2.0,
@@ -13323,6 +13394,11 @@ mod tests {
                 .all(|p| p.per_loop() > 0 && p.radius() > 0.19)
         );
         assert!(galvo_plan.bounds.max.x > plain_plan.bounds.max.x + 0.15);
+        let mut corrected = galvo_input.clone();
+        corrected.calibration.enable_dot_width = true;
+        corrected.calibration.dot_width_mm = 1.0;
+        let corrected_plan = build_plan_with_input(&enabled_project, &corrected).unwrap();
+        assert!((galvo_plan.bounds.width() - corrected_plan.bounds.width() - 1.0).abs() < 0.01);
 
         let mut profile = beambench_core::galvo::GalvoProfileSettings::default();
         profile
@@ -13428,6 +13504,14 @@ mod tests {
 
         let gantry_input = default_plan_input().with_depth_map_output(crate::DepthMapOutput::Grbl);
         let gantry_plan = build_plan_with_input(&project, &gantry_input).unwrap();
+        assert!(gantry_plan.has_depth_passes());
+        let tags = gantry_plan
+            .segments
+            .iter()
+            .filter_map(PlanSegment::depth_pass)
+            .map(|tag| tag.pass)
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(tags, [1, 2].into_iter().collect());
         let vec_count = gantry_plan
             .segments
             .iter()

@@ -34,6 +34,19 @@ describe('machine capabilities', () => {
     expect(machineCapabilities(makeMachineProfile({ firmware_type: ' ' })).driver).toBeUndefined();
   });
 
+  it('binds G-code dwell, layer power and A-axis controls to the current driver', () => {
+    const profile = makeMachineProfile({ firmware_type: 'marlin', use_constant_power: false });
+    expect(machineCapabilities(profile, 'grbl')).toMatchObject({
+      gcodeFlavor: 'grbl', layerPowerMode: true, rotaryAxisA: false,
+    });
+    for (const model of ['marlin', 'snapmaker', 'smoothieware'] as const) {
+      expect(machineCapabilities(profile, model)).toMatchObject({
+        gcodeFlavor: model === 'smoothieware' ? 'smoothieware' : 'marlin',
+        layerPowerMode: false, rotaryAxisA: model !== 'snapmaker',
+      });
+    }
+  });
+
   it('uses the imported MOPA range and checks the encoded nanosecond period', () => {
     const source = { ...galvo.galvo!.sources[0], frequency_khz_max: 4000, g3_laser_mode: 3,
       pulse_widths_ns: [5, 249, 250, 251], g3_pen_pulses: { pulse_width_us: 1, mopa_width_ns: 5 } };

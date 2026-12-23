@@ -279,6 +279,19 @@ impl XToolV2CompileConfig {
         self.default_layer.clone()
     }
 
+    /// Validate actual motor destinations, including each rapid and raster run-up.
+    pub(crate) fn check_output_point(&self, x: f64, y: f64) -> Result<(), XToolV2CompileError> {
+        if !(0.0..=self.bed_width_mm).contains(&x) || !(0.0..=self.bed_height_mm).contains(&y) {
+            return Err(XToolV2CompileError::OutOfBounds {
+                x,
+                y,
+                bed_w: self.bed_width_mm,
+                bed_h: self.bed_height_mm,
+            });
+        }
+        Ok(())
+    }
+
     /// Apply gantry position offset and percentage scale correction (matching PiLight `Machine::corrected`).
     pub(crate) fn corrected(&self, x: f64, y: f64) -> (f64, f64) {
         let sx = 1.0 + self.scale_pct.0 / 100.0;
@@ -342,6 +355,19 @@ pub fn compile_v2_job(
     validate_common_config(config)?;
     let lowered = lower_plan(plan, config)?;
     let bounds_mm = lowered.bounds_mm.ok_or(XToolV2CompileError::EmptyPlan)?;
+    if !config.model.is_galvo() {
+        for section in &lowered.sections {
+            if section.settings.z_depth_mm != 0. {
+                return Err(XToolV2CompileError::UnsupportedFeature(
+                    "per-layer Z motion".into(),
+                ));
+            }
+            for mv in &section.moves {
+                let (x, y) = config.corrected(mv.x, mv.y);
+                config.check_output_point(x, y)?;
+            }
+        }
+    }
 
     match config.model.job_format() {
         XToolV2JobFormat::XfTar => v2_galvo_xf::compile_galvo_xf(&lowered, config, bounds_mm),
@@ -909,6 +935,21 @@ pub(crate) fn lower_plan(
     plan: &ExecutionPlan,
     config: &XToolV2CompileConfig,
 ) -> Result<LoweredJob, XToolV2CompileError> {
+    if !plan.failed_entries.is_empty() {
+        return Err(XToolV2CompileError::UnsupportedFeature(
+            "one or more operations failed planning".into(),
+        ));
+    }
+    if plan.requires_z_or_depth_passes() {
+        return Err(XToolV2CompileError::UnsupportedFeature(
+            "Z stepping or 3D Sliced".into(),
+        ));
+    }
+    if plan.has_pierce_pauses() {
+        return Err(XToolV2CompileError::UnsupportedFeature(
+            "powered pierce pauses".into(),
+        ));
+    }
     let rapid_feed = if config.model.is_galvo() {
         180_000.0
     } else {
@@ -919,9 +960,12 @@ pub(crate) fn lower_plan(
 
     for segment in &plan.segments {
         match segment {
-            PlanSegment::Travel { .. }
-            | PlanSegment::Frame { .. }
-            | PlanSegment::OffsetFill { .. } => {}
+            PlanSegment::Travel { .. } | PlanSegment::Frame { .. } => {}
+            PlanSegment::OffsetFill { .. } => {
+                return Err(XToolV2CompileError::UnsupportedFeature(
+                    "unresolved Offset Fill".into(),
+                ));
+            }
             PlanSegment::Vector {
                 polyline,
                 closed,
@@ -1224,6 +1268,78 @@ mod tests {
                 compile_v2_job(&plan, &cfg_allow),
                 Err(XToolV2CompileError::RotaryUnsupported)
             ));
+        }
+    }
+
+    #[test]
+    fn refuses_unsupported_segments_and_compensated_out_of_bed_motion() {
+        let plan = square_plan(1., 5., 10., 20.);
+        for model in [
+            XToolV2Model::P2,
+            XToolV2Model::P2S,
+            XToolV2Model::P3,
+            XToolV2Model::X1,
+        ] {
+            let mut cfg = XToolV2CompileConfig::for_model(model);
+            cfg.position_offset_mm = (-2., 0.);
+            assert!(matches!(
+                compile_v2_job(&plan, &cfg),
+                Err(XToolV2CompileError::OutOfBounds { .. })
+            ));
+            cfg.position_offset_mm = (0., 0.);
+            cfg.scale_pct = (0., f64::NAN);
+            assert!(matches!(
+                compile_v2_job(&plan, &cfg),
+                Err(XToolV2CompileError::OutOfBounds { .. })
+            ));
+        }
+        let cfg = XToolV2CompileConfig::for_model(XToolV2Model::F1);
+        let mut unsupported = plan.clone();
+        unsupported.segments.push(PlanSegment::OffsetFill {
+            layer_id: "fill".into(),
+            object_id: "hole".into(),
+            offset_mm: 1.,
+            angle_deg: 0.,
+        });
+        assert!(matches!(
+            compile_v2_job(&unsupported, &cfg),
+            Err(XToolV2CompileError::UnsupportedFeature(_))
+        ));
+        for wait in [
+            beambench_planner::PlanWait {
+                pass: 1,
+                ..Default::default()
+            },
+            beambench_planner::PlanWait {
+                end_pause_ms: 50,
+                ..Default::default()
+            },
+        ] {
+            let mut unsupported = plan.clone();
+            *unsupported.segments[0].wait_mut().unwrap() = wait;
+            assert!(matches!(
+                compile_v2_job(&unsupported, &cfg),
+                Err(XToolV2CompileError::UnsupportedFeature(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn x1_frame_rejects_nonfinite_head_coordinates_before_clamping() {
+        let plan = square_plan(1., 5., 10., 20.);
+        let mut cfg = XToolV2CompileConfig::for_model(XToolV2Model::X1);
+        assert!(compile_v2_frame(&plan, &cfg).is_ok());
+        for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            cfg.scale_pct = (0., invalid);
+            assert!(compile_v2_frame(&plan, &cfg).is_err());
+            cfg.scale_pct = (0., 0.);
+            cfg.position_offset_mm = (invalid, 0.);
+            assert!(compile_v2_frame(&plan, &cfg).is_err());
+            cfg.position_offset_mm = (0., 0.);
+            cfg.x1_dot_offset_mm = (0., invalid);
+            assert!(compile_v2_frame(&plan, &cfg).is_err());
+            assert!(compile_v2_job(&plan, &cfg).is_err());
+            cfg.x1_dot_offset_mm = (0., 0.);
         }
     }
 

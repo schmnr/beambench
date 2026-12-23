@@ -45,6 +45,7 @@ vi.mock('../../../services/machineService', () => ({
     disconnect: vi.fn().mockResolvedValue(undefined),
     sendGcodeLine: vi.fn().mockResolvedValue(undefined),
     frameJob: vi.fn().mockResolvedValue(undefined),
+    frameGalvoRotaryCenterline: vi.fn().mockResolvedValue(null),
     galvoFrameCenterCrosshair: vi.fn().mockResolvedValue(null),
     startJob: vi.fn().mockResolvedValue(undefined),
     pauseJob: vi.fn().mockResolvedValue(undefined),
@@ -1857,6 +1858,7 @@ describe('xTool V2 controls in LaserPanel', () => {
     });
 
     render(<LaserPanel />);
+    expect(screen.getByTestId('xtool-v2-measure-button')).toBeTruthy();
     expect(screen.getByTestId('xtool-v2-thickness-prompt')).toBeTruthy();
     fireEvent.click(screen.getByTestId('xtool-v2-camera-button'));
     expect(captureXToolV2Camera).toHaveBeenCalledWith('x1_lid');
@@ -1864,9 +1866,9 @@ describe('xTool V2 controls in LaserPanel', () => {
     expect(captureXToolV2Camera).toHaveBeenCalledWith('x1_head');
   });
 
-  it('hides Frame controls on xTool V2 when can_frame is false (P2/P2S)', () => {
+  it.each(['p2', 'p2s'])('hides Frame and Measure on xTool V2 %s', (model) => {
     setConnectedWithProject();
-    const p2sProfile = makeMachineProfile({ firmware_type: 'xtool_v2', xtool_v2_model: 'p2s' });
+    const p2sProfile = makeMachineProfile({ firmware_type: 'xtool_v2', xtool_v2_model: model });
     useMachineStore.setState({
       profiles: [p2sProfile],
       activeProfileId: p2sProfile.id,
@@ -1879,6 +1881,7 @@ describe('xTool V2 controls in LaserPanel', () => {
 
     render(<LaserPanel />);
     expect(screen.queryByTestId('frame-button')).toBeNull();
+    expect(screen.queryByTestId('xtool-v2-measure-button')).toBeNull();
   });
 });
 
@@ -2035,8 +2038,11 @@ describe('Galvo live-framing non-modal canvas hint', () => {
       expect(machineService.galvoFrameCenterCrosshair).toHaveBeenCalledWith('job_center');
     });
 
-    // Clicking again toggles off via Stop.
-    fireEvent.click(bslCrossBtn);
+    // The frame outlives a collapsed panel.
+    cleanup();
+    render(<LaserPanel />);
+    expect(useMachineStore.getState().bslFrame?.pointer).toBe('crosshair');
+    fireEvent.click(screen.getByTestId('galvo-crosshair-frame-button'));
     await waitFor(() => {
       expect(machineService.emergencyStop).toHaveBeenCalled();
     });
@@ -2086,7 +2092,40 @@ describe('Galvo multi-lens quick selector in LaserPanel', () => {
     },
   });
 
-  it('switches lens slots in 1 click on galvo profiles and hides on non-galvo profiles', async () => {
+  it('keeps the BSL rotary centerline stoppable after its null response', async () => {
+    setConnectedWithProject();
+    useBslProfile();
+    useMachineStore.setState({
+      runtimeControllerModel: 'bsl',
+      profiles: useMachineStore.getState().profiles.map((p) => ({ ...p, rotary_enabled: true })),
+    });
+    render(<LaserPanel />);
+    fireEvent.click(screen.getByTestId('galvo-rotary-frame-centerline'));
+    await waitFor(() => expect(machineService.frameGalvoRotaryCenterline).toHaveBeenCalled());
+    expect(useMachineStore.getState().bslFrame?.pointer).toBe('rotary');
+    fireEvent.click(screen.getByTestId('galvo-rotary-frame-centerline'));
+    await waitFor(() => expect(machineService.emergencyStop).toHaveBeenCalled());
+    expect(useMachineStore.getState().bslFrame).toBeNull();
+  });
+
+  it('ignores a delayed JCZ crosshair reply after emergency stop', async () => {
+    setConnectedWithProject();
+    useMachineStore.setState({
+      runtimeControllerModel: 'jcz_lmc', profiles: [jczWithLenses], activeProfileId: jczWithLenses.id,
+    });
+    let confirm!: (value: ReturnType<typeof makeJobProgress>) => void;
+    vi.mocked(machineService.galvoFrameCenterCrosshair)
+      .mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve; }));
+    render(<LaserPanel />);
+    fireEvent.click(screen.getByTestId('galvo-crosshair-frame-button'));
+    await act(async () => { await useMachineStore.getState().emergencyStop(); });
+    await act(async () => {
+      confirm(makeJobProgress({ state: 'running', continuous_frame: { id: 'late', finishing: false } }));
+    });
+    expect(useMachineStore.getState().jobProgress).toBeNull();
+  });
+
+  it('requires disconnect for JCZ lens changes and hides on non-galvo profiles', async () => {
     setConnectedWithProject();
     const loadProfiles = vi.fn().mockResolvedValue(undefined);
     useMachineStore.setState({
@@ -2099,6 +2138,8 @@ describe('Galvo multi-lens quick selector in LaserPanel', () => {
 
     const { rerender } = render(<LaserPanel />);
     expect(screen.getByTestId('galvo-lens-quick-selector')).toBeTruthy();
+    expect((screen.getByRole('combobox', { name: 'Lens' }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => { useMachineStore.setState({ sessionState: 'disconnected', runtimeControllerModel: null }); });
 
     await act(async () => {
       await chooseOptionByValue('Lens', 'slot-300');

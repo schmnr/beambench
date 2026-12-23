@@ -62,6 +62,27 @@ fn centering_grids(
     crate::ops::bsl_calibration::read_source_grids(std::path::Path::new(area))
 }
 
+fn check_frame_start(ctx: &ServiceContext, generation: u64) -> ServiceResult<()> {
+    if ctx.shutting_down.load(Ordering::Acquire)
+        || ctx.emergency_stop_generation.load(Ordering::Acquire) != generation
+    {
+        return Err(crate::ops::machine::frame_not_running());
+    }
+    // A mark may have completed since the frame was prepared.
+    if ctx
+        .galvo_io
+        .lock()
+        .map_err(|_| ServiceError::busy("Galvo IO unavailable."))?
+        .pending_done_pulse
+        .is_some()
+    {
+        return Err(ServiceError::busy(
+            "Wait for the completion output to return inactive.",
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn preview_frame(
     ctx: &ServiceContext,
     generation: u64,
@@ -78,18 +99,7 @@ pub(crate) fn preview_frame(
             .session
             .try_lock()
             .map_err(|_| ServiceError::busy("The laser is busy."))?;
-        // A mark may have completed since the frame was prepared.
-        if ctx
-            .galvo_io
-            .lock()
-            .map_err(|_| ServiceError::busy("Galvo IO unavailable."))?
-            .pending_done_pulse
-            .is_some()
-        {
-            return Err(ServiceError::busy(
-                "Wait for the completion output to return inactive.",
-            ));
-        }
+        check_frame_start(ctx, generation)?;
         let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
             return Err(ServiceError::invalid_state(
                 "Connect the laser before framing.",
@@ -155,18 +165,7 @@ pub(crate) fn start_live_red_dot_frame(
             .session
             .try_lock()
             .map_err(|_| ServiceError::busy("The laser is busy."))?;
-        // A mark may have completed since the frame was prepared.
-        if ctx
-            .galvo_io
-            .lock()
-            .map_err(|_| ServiceError::busy("Galvo IO unavailable."))?
-            .pending_done_pulse
-            .is_some()
-        {
-            return Err(ServiceError::busy(
-                "Wait for the completion output to return inactive.",
-            ));
-        }
+        check_frame_start(ctx, generation)?;
         let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
             return Err(ServiceError::invalid_state(
                 "Connect the laser before framing.",
@@ -206,11 +205,20 @@ pub(crate) fn start_live_red_dot_frame(
                     || shutdown.load(Ordering::Acquire)
                     || estop.load(Ordering::Acquire) != generation
             };
-            if let Ok(grid) = live.framing_grid()
-                && let Ok(idle) =
-                    sdk::preview_live_outline_at(&port, &list, grid, &cancelled, &live.outline)
-            {
-                let _ = confirmed.send(idle);
+            match live.framing_grid() {
+                Ok(grid) => match sdk::preview_live_outline_at(
+                    &port,
+                    &list,
+                    grid,
+                    &cancelled,
+                    &live.outline,
+                ) {
+                    Ok(idle) => {
+                        let _ = confirmed.send(idle);
+                    }
+                    Err(error) => tracing::warn!(%error, "BSL red-dot preview failed"),
+                },
+                Err(error) => tracing::warn!(%error, "BSL preview grid unavailable"),
             }
             drop(release);
         })
@@ -944,6 +952,17 @@ impl BslStatusSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delayed_frame_start_refuses_a_stop_or_shutdown() {
+        let ctx = ServiceContext::new();
+        let generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
+        assert!(check_frame_start(&ctx, generation).is_ok());
+        ctx.emergency_stop_generation.fetch_add(1, Ordering::AcqRel);
+        assert!(check_frame_start(&ctx, generation).is_err());
+        ctx.shutting_down.store(true, Ordering::Release);
+        assert!(check_frame_start(&ctx, generation + 1).is_err());
+    }
 
     #[test]
     fn manual_lift_distance_uses_the_profile_scale_and_direction() {

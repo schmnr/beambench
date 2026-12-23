@@ -88,6 +88,40 @@ pub fn write_ruida_settings(
         ));
     }
 
+    use beambench_ruida::{MEMORY_LASER1_MAX_POWER as MAX, MEMORY_LASER1_MIN_POWER as MIN};
+    let mut addresses = std::collections::HashSet::new();
+    if writes.iter().any(|w| !addresses.insert(w.address)) {
+        return Err(ServiceError::invalid_input(
+            "Duplicate Ruida register in settings batch",
+        ));
+    }
+    if addresses.contains(&MIN) || addresses.contains(&MAX) {
+        let current = ruida.read_settings().map_err(ServiceError::machine)?;
+        let read = |address| {
+            current
+                .iter()
+                .find(|s| s.address == address)
+                .map(|s| s.raw_value)
+                .ok_or_else(|| ServiceError::invalid_state("Missing laser power limit"))
+        };
+        let target = |address, old| {
+            writes
+                .iter()
+                .find(|w| w.address == address)
+                .map_or(old, |w| w.raw_value)
+        };
+        let old_max = read(MAX)?;
+        let min = target(MIN, read(MIN)?);
+        let max = target(MAX, old_max);
+        if min > max || max > 100 {
+            return Err(ServiceError::invalid_input(
+                "Laser 1 minimum power must not exceed maximum power (0–100%).",
+            ));
+        }
+        // Widen the range first, so even an interrupted batch stays valid.
+        let last = if min > old_max { MIN } else { MAX };
+        validated_specs.sort_by_key(|(spec, _)| spec.address == last);
+    }
     let mut written = Vec::with_capacity(validated_specs.len());
     for (spec, raw_value) in validated_specs {
         let confirmed = ruida
@@ -201,6 +235,37 @@ mod tests {
                 .raw_value,
             100
         );
+    }
+
+    #[test]
+    fn power_limits_are_prevalidated_and_ordered_before_writing() {
+        let ctx = ctx_with_usb_ruida();
+        let item = |address, raw_value| RuidaSettingWriteItem { address, raw_value };
+        let min = beambench_ruida::MEMORY_LASER1_MIN_POWER;
+        let max = MEMORY_LASER1_MAX_POWER;
+        assert!(
+            write_ruida_settings(
+                &ctx,
+                vec![
+                    item(MEMORY_IDLE_SPEED, 123000),
+                    item(min, 45),
+                    item(max, 44)
+                ]
+            )
+            .is_err()
+        );
+        assert_eq!(
+            read_ruida_settings(&ctx)
+                .unwrap()
+                .iter()
+                .find(|s| s.address == MEMORY_IDLE_SPEED)
+                .unwrap()
+                .raw_value,
+            200000
+        );
+        write_ruida_settings(&ctx, vec![item(max, 30), item(min, 20)]).unwrap();
+        write_ruida_settings(&ctx, vec![item(min, 60), item(max, 80)]).unwrap();
+        assert!(write_ruida_settings(&ctx, vec![item(max, 10)]).is_err());
     }
 
     #[test]

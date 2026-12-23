@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import {
   CustomGcodeDialectEditor,
+  buildLocalCustomGcodePreview,
+  presetCustomGcodeDialect,
   shouldShowCustomGcodeDialect,
 } from '../CustomGcodeDialectEditor';
 import type { MachineProfile } from '../../../types/machine';
@@ -123,6 +125,25 @@ describe('CustomGcodeDialectEditor', () => {
     }
   });
 
+  it.each([';M5', '(M5)', '123 ;M107', '(test; M5) ;M5', '(a)\n;M5'])(
+    'rejects a laser_off template without a command outside comments (%s)', (laser_off) => {
+      const preset = presetCustomGcodeDialect('grbl');
+      expect(buildLocalCustomGcodePreview({ ...preset, laser_off }).valid).toBe(false);
+      expect(buildLocalCustomGcodePreview({ ...preset, laser_off: laser_off + '\n(note;)M5' }).valid).toBe(true);
+    },
+  );
+
+  it('drops a stale controller preview as soon as its template changes', async () => {
+    mockInvoke.mockResolvedValueOnce({ valid: true, errors: [], lines: ['OLD PREVIEW'] });
+    render(<Harness initial={makeProfile()} />);
+    fireEvent.click(screen.getByTestId('custom-gcode-dialect-toggle'));
+    fireEvent.click(screen.getByTestId('custom-gcode-enabled-toggle'));
+    await screen.findByText('OLD PREVIEW');
+    mockInvoke.mockImplementationOnce(() => new Promise(() => {}));
+    fireEvent.change(screen.getByTestId('custom-gcode-laser-off-input'), { target: { value: 'M107' } });
+    expect(screen.getByTestId('custom-gcode-preview')).not.toHaveTextContent('OLD PREVIEW');
+  });
+
   it('defaults to Export-Only, loads base-flavor presets, validates mandatory laser_off, and renders live preview', async () => {
     let latest = makeProfile({ firmware_type: 'GRBL', s_value_max: 1000 });
     render(
@@ -188,9 +209,15 @@ describe('CustomGcodeDialectEditor', () => {
       expect(screen.getByTestId('custom-gcode-preview')).toHaveTextContent('M107'),
     );
 
-    // Opting in to live streaming updates badge and profile flag.
-    fireEvent.click(screen.getByTestId('custom-gcode-allow-live-toggle'));
+    // A GRBL session cannot opt into Marlin dwell units.
+    expect(screen.getByTestId('custom-gcode-allow-live-toggle')).toBeDisabled();
+    await chooseOptionByValue('Base flavor', 'grbl');
+    fireEvent.click(screen.getByTestId('custom-gcode-load-preset-btn'));
+    await act(async () => { fireEvent.click(screen.getByTestId('custom-gcode-allow-live-toggle')); });
     expect(latest.custom_gcode_dialect?.allow_live_streaming).toBe(true);
     expect(screen.getByTestId('custom-gcode-mode-badge')).toHaveTextContent('Live (Sync)');
+    await act(async () => { await chooseOptionByValue('Base flavor', 'smoothieware'); });
+    expect(latest.custom_gcode_dialect?.allow_live_streaming).toBe(false);
+    expect(screen.getByTestId('custom-gcode-allow-live-toggle')).toBeDisabled();
   });
 });

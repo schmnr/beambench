@@ -197,13 +197,27 @@ function renderTemplateLocally(
     .filter(Boolean);
 }
 
+// Mirror the controller validator. Comments alone cannot turn off a laser.
+function hasLaserOffCommand(value: string) {
+  return value.split('\n').some((line) => {
+    let comment = false;
+    for (const ch of line) {
+      if (ch === '(') comment = true;
+      else if (ch === ')') comment = false;
+      else if (!comment && ch === ';') break;
+      else if (!comment && /[a-zA-Z]/.test(ch)) return true;
+    }
+    return false;
+  });
+}
+
 /** Immediate local validation + sample preview used before the async backend preview resolves. */
 export function buildLocalCustomGcodePreview(
   dialect: CustomGcodeDialect,
   sValueMax = 1000,
 ): CustomGcodePreview {
   const errors: string[] = [];
-  if (!dialect.laser_off.trim()) {
+  if (!hasLaserOffCommand(dialect.laser_off)) {
     errors.push('laser_off template is mandatory and cannot be empty');
   }
   if (!dialect.rapid_move.trim()) {
@@ -318,11 +332,15 @@ export function CustomGcodeDialectEditor({
   const dialect = profile.custom_gcode_dialect ?? null;
   const enabled = dialect?.enabled === true;
   const [expanded, setExpanded] = useState<boolean>(enabled);
-  const [remotePreview, setRemotePreview] = useState<CustomGcodePreview | null>(null);
+  const [remotePreview, setRemotePreview] = useState<{
+    dialect: CustomGcodeDialect;
+    max: number;
+    result: CustomGcodePreview;
+  } | null>(null);
 
   const effectiveDialect = useMemo<CustomGcodeDialect>(
-    () => dialect ?? presetCustomGcodeDialect('grbl', false),
-    [dialect],
+    () => dialect ?? presetCustomGcodeDialect(features.gcodeFlavor ?? 'grbl', false),
+    [dialect, features.gcodeFlavor],
   );
   const sValueMax = profile.s_value_max ?? 1000;
 
@@ -347,7 +365,7 @@ export function CustomGcodeDialectEditor({
           Array.isArray(result.lines) &&
           Array.isArray(result.errors)
         ) {
-          setRemotePreview(result);
+          setRemotePreview({ dialect: effectiveDialect, max: sValueMax, result });
         }
       })
       .catch(() => {
@@ -364,8 +382,11 @@ export function CustomGcodeDialectEditor({
     return null;
   }
 
-  const preview = remotePreview ?? localPreview;
-  const laserOffEmpty = enabled && !effectiveDialect.laser_off.trim();
+  const preview = localPreview.valid && remotePreview?.dialect === effectiveDialect && remotePreview.max === sValueMax
+    ? remotePreview.result : localPreview;
+  const laserOffEmpty = enabled && !hasLaserOffCommand(effectiveDialect.laser_off);
+  const compatible = effectiveDialect.base_flavor === features.gcodeFlavor;
+  const live = compatible && preview.valid && effectiveDialect.allow_live_streaming;
 
   const patchDialect = (patch: Partial<CustomGcodeDialect>) => {
     updateField('custom_gcode_dialect', {
@@ -378,7 +399,7 @@ export function CustomGcodeDialectEditor({
     if (nextEnabled) {
       setExpanded(true);
       if (!dialect) {
-        updateField('custom_gcode_dialect', presetCustomGcodeDialect('grbl', true));
+        updateField('custom_gcode_dialect', presetCustomGcodeDialect(features.gcodeFlavor ?? 'grbl'));
         return;
       }
     }
@@ -419,13 +440,13 @@ export function CustomGcodeDialectEditor({
         {enabled && (
           <span
             className={`rounded-bb-control px-1.5 py-0.5 text-hint font-medium ${
-              effectiveDialect.allow_live_streaming
+              live
                 ? 'bg-bb-warning-bg text-bb-warning-fg'
                 : 'bg-bb-accent/15 text-bb-accent'
             }`}
             data-testid="custom-gcode-mode-badge"
           >
-            {effectiveDialect.allow_live_streaming
+            {live
               ? t('dialog.device_settings.custom_gcode.badge_live_sync')
               : t('dialog.device_settings.custom_gcode.badge_export_only')}
           </span>
@@ -457,7 +478,7 @@ export function CustomGcodeDialectEditor({
                     value={effectiveDialect.base_flavor}
                     options={flavorOptions}
                     onChange={(value) =>
-                      patchDialect({ base_flavor: value as CustomGcodeBaseFlavor })
+                      patchDialect({ base_flavor: value as CustomGcodeBaseFlavor, allow_live_streaming: false })
                     }
                   />
                 </div>
@@ -592,11 +613,13 @@ export function CustomGcodeDialectEditor({
                 <Toggle
                   label={t('dialog.device_settings.custom_gcode.allow_live_streaming')}
                   checked={effectiveDialect.allow_live_streaming}
+                  disabled={!effectiveDialect.allow_live_streaming && (!compatible || !preview.valid)}
                   testId="custom-gcode-allow-live-toggle"
                   onChange={(checked) => patchDialect({ allow_live_streaming: checked })}
                 />
                 <p className="mt-1 text-hint text-bb-text-muted">
-                  {effectiveDialect.allow_live_streaming
+                  {!compatible && <>{t('common.machine_unsupported')} · </>}
+                  {live
                     ? t('dialog.device_settings.custom_gcode.live_streaming_help')
                     : t('dialog.device_settings.custom_gcode.export_only_help')}
                 </p>

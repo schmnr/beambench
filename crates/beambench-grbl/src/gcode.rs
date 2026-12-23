@@ -1542,6 +1542,9 @@ fn generate_segment(
                     lines.push(dwell_command(start_pause_ms, config.dwell_milliseconds));
                     if use_constant_power {
                         laser_on = true;
+                    } else {
+                        // The path may contain no nonzero segment to switch to M4.
+                        lines.push("M5".to_string());
                     }
                 }
                 // Track remaining phase distance across segment boundaries
@@ -6200,6 +6203,15 @@ mod tests {
             *perforation_on_ms = 200.;
             *perforation_off_ms = 1000.;
         }
+        let mut zero = perforated.clone();
+        if let PlanSegment::Vector { polyline, wait, .. } = &mut zero {
+            polyline[1] = polyline[0];
+            wait.end_pause_ms = 0;
+        }
+        let degenerate =
+            generate_gcode(&make_plan(vec![zero, base_seg]), &GcodeConfig::default()).unwrap();
+        let dwell = degenerate.iter().position(|l| l == "G4 P0.250").unwrap();
+        assert_eq!(degenerate[dwell + 1], "M5");
         let lines = generate_gcode(&make_plan(vec![perforated]), &GcodeConfig::default()).unwrap();
         let end = lines.iter().position(|l| l == "G4 P0.100").unwrap();
         assert_eq!(&lines[end - 2..end], ["G1 F600 S0", "M3 S800"]);

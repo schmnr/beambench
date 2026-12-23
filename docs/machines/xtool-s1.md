@@ -3,8 +3,8 @@
 - Evidence level: Documentation-based — physical testing pending. The project
   has not yet run these presets on a physical xTool S1.
 - Sources checked: December 22, 2026.
-- Scope: stock xTool S1 enclosed gantry with 10 W, 20 W, or 40 W blue-diode
-  laser modules over USB serial, flat work only, 498 × 319 mm working area.
+- Flat work over USB serial with 10 W, 20 W and 40 W blue-diode modules
+  (498 × 319 mm) or the 2 W infrared module (470 × 305 mm).
 - Physical testing: not run. No xTool S1 machine was connected.
 
 ## Models and defaults
@@ -26,8 +26,8 @@ an upper limit only, not a material recommendation.
 ### Optional opt-in startup header
 
 If a specific S1 firmware revision requires explicit job-mode startup commands
-over USB, you can optionally test the documented startup header (sourced from
-MIT-licensed `PiLight@1aed62f`, `crates/core/src/plugin.rs:194-196`) in
+over USB, you can test the sequence from the
+[interoperability reference](../../THIRD_PARTY_NOTICES.md) in
 **Custom G-code Header**:
 
 ```gcode
@@ -80,10 +80,7 @@ or any other controller software before connecting.
 - **Native S1 hardware controls**: Auto-focus / pin-point positioning, lid and
   flame interlocks, physical start/resume button workflows, and firmware-specific
   framing shortcuts are untested and not configured.
-- **Accessories and alternate modules**: The 1064 nm infrared module (which has
-  a smaller working area and different beam characteristics), rotary attachment
-  (RA2 Pro), automatic conveyor feeder, and automatic air-assist pump are out
-  of scope and untested.
+- The RA2 Pro rotary attachment, automatic conveyor feeder and automatic air-assist pump remain untested and outside the presets.
 
 ## Physical validation still needed
 

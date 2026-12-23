@@ -1086,3 +1086,67 @@ fn dump_debug_svg_if_requested(file_name: &str, polylines: &[Polyline]) {
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(path, svg);
 }
+
+#[test]
+fn preview_caps_wobbled_galvo_depth_slices_and_counts_their_full_distance() {
+    use beambench_core::galvo::{GalvoEntrySettings, GalvoWobble};
+    use beambench_planner::{DepthMapOutput, DepthPassTag, PlannerInput, build_plan_with_input};
+    let mut project = Project::new("Galvo depth preview");
+    let layer_id = project.ensure_default_layer();
+    let entry = project
+        .find_layer_mut(layer_id)
+        .unwrap()
+        .primary_entry_mut();
+    entry.galvo = Some(GalvoEntrySettings {
+        wobble: Some(GalvoWobble {
+            enabled: true,
+            diameter_mm: 0.2,
+            step_mm: 0.1,
+        }),
+        ..Default::default()
+    });
+    project.add_object(ProjectObject::new(
+        "box",
+        layer_id,
+        Bounds::new(Point2D::new(5., 5.), Point2D::new(15., 15.)),
+        ObjectData::Shape {
+            kind: ShapeKind::Rectangle,
+            width: 10.,
+            height: 10.,
+            corner_radius: 0.,
+        },
+    ));
+    let mut plan = build_plan_with_input(
+        &project,
+        &PlannerInput::with_defaults().with_depth_map_output(DepthMapOutput::Galvo),
+    )
+    .unwrap();
+    let mark = plan
+        .segments
+        .iter()
+        .find(|s| matches!(s, PlanSegment::GalvoPath { .. }))
+        .unwrap()
+        .clone();
+    plan.segments = (1..=100)
+        .map(|pass| {
+            let mut segment = mark.clone();
+            if let PlanSegment::GalvoPath { depth_pass, .. } = &mut segment {
+                *depth_pass = Some(DepthPassTag {
+                    stack: 0,
+                    pass,
+                    total: 100,
+                    cleanup: false,
+                    round: None,
+                });
+            }
+            segment
+        })
+        .collect();
+    let preview = distill_preview(&plan);
+    let path = &preview.layers[0].vector_paths[0];
+    assert_eq!(path.repeats.len() + 1, 24);
+    assert!(
+        (preview.stats.burn_distance_mm - 100.0 * path.wobble.as_ref().unwrap().distance).abs()
+            < 1e-6
+    );
+}

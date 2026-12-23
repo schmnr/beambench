@@ -406,6 +406,9 @@ pub fn compile_v2_job_for_profile(
     material_thickness_mm: f64,
     layers: Option<&[Layer]>,
 ) -> Result<(XToolV2CompiledJob, bool), String> {
+    if let Some(layers) = layers {
+        crate::ops::output::require_planar_output(plan, layers, "xTool V2")?;
+    }
     let config = build_v2_compile_config(profile, model, material_thickness_mm, layers)?;
     let compiled = compile_v2_job(plan, &config)
         .map_err(|error| format!("xTool V2 job compile failed: {error}"))?;
@@ -765,7 +768,7 @@ impl XToolV2RuntimeSession {
             V2WorkMode::Idle | V2WorkMode::WorkDone | V2WorkMode::WorkReady => SessionState::Ready,
             V2WorkMode::WorkPlay => SessionState::Running,
             V2WorkMode::WorkPause => SessionState::Paused,
-            V2WorkMode::Unknown => SessionState::Ready,
+            V2WorkMode::Unknown => SessionState::Error,
         }
     }
 
@@ -818,6 +821,7 @@ impl XToolV2RuntimeSession {
         compiled: &XToolV2CompiledJob,
         is_engraving: bool,
     ) -> Result<V2DeviceState, String> {
+        self.require_known_mode()?;
         let task_id = generate_task_id(self.model.default_watts());
         let target = match self.model {
             XToolV2Model::X1 => V2UploadTarget::X1Zip {
@@ -870,6 +874,7 @@ impl XToolV2RuntimeSession {
 
     /// Upload and arm/start a frame trace on the xTool V2 controller.
     pub fn upload_frame(&mut self, frame: &XToolV2CompiledFrame) -> Result<V2DeviceState, String> {
+        self.require_known_mode()?;
         if !v2_model_can_frame(self.model) {
             return Err(XTOOL_V2_P2_NO_FRAME_MESSAGE.to_string());
         }
@@ -915,6 +920,7 @@ impl XToolV2RuntimeSession {
         x_mm: Option<f64>,
         y_mm: Option<f64>,
     ) -> Result<V2MeasureResult, String> {
+        self.require_known_mode()?;
         let cx = x_mm
             .filter(|v| v.is_finite())
             .unwrap_or(profile.bed_width_mm * 0.5);
@@ -922,6 +928,9 @@ impl XToolV2RuntimeSession {
             .filter(|v| v.is_finite())
             .unwrap_or(profile.bed_height_mm * 0.5);
         let request = match self.model {
+            XToolV2Model::P2 | XToolV2Model::P2S => {
+                return Err("Distance measurement is unavailable on xTool P2 / P2S.".into());
+            }
             XToolV2Model::P3 => V2MeasureRequest::P3BedLift {
                 x_mm: cx,
                 y_mm: cy,
@@ -938,9 +947,7 @@ impl XToolV2RuntimeSession {
             XToolV2Model::F1
             | XToolV2Model::F1Ultra
             | XToolV2Model::F2Ultra
-            | XToolV2Model::F2UltraUv
-            | XToolV2Model::P2
-            | XToolV2Model::P2S => V2MeasureRequest::GsCenterAutofocus {
+            | XToolV2Model::F2UltraUv => V2MeasureRequest::GsCenterAutofocus {
                 bed_z_mm: profile
                     .xtool_v2_focus_v_mm
                     .unwrap_or_else(|| default_gs_bed_z_mm(self.model)),
@@ -1162,6 +1169,15 @@ impl XToolV2RuntimeSession {
         result
     }
 
+    fn require_known_mode(&self) -> Result<(), String> {
+        if self.disconnected || self.state.mode == V2WorkMode::Unknown {
+            return Err(
+                "Cannot confirm xTool V2 controller state. Refresh status or reconnect.".into(),
+            );
+        }
+        Ok(())
+    }
+
     fn refresh_machine_status(&mut self) {
         self.machine_status.run_state = if self.disconnected {
             MachineRunState::Idle
@@ -1171,10 +1187,10 @@ impl XToolV2RuntimeSession {
             match self.state.mode {
                 V2WorkMode::WorkPlay => MachineRunState::Run,
                 V2WorkMode::WorkPause => MachineRunState::Hold,
-                V2WorkMode::Idle
-                | V2WorkMode::WorkDone
-                | V2WorkMode::WorkReady
-                | V2WorkMode::Unknown => MachineRunState::Idle,
+                V2WorkMode::Idle | V2WorkMode::WorkDone | V2WorkMode::WorkReady => {
+                    MachineRunState::Idle
+                }
+                V2WorkMode::Unknown => MachineRunState::Unknown,
             }
         };
     }
@@ -1389,5 +1405,37 @@ impl XToolV2RuntimeJob {
         session.emergency_stop()?;
         self.state = JobState::Cancelled;
         Ok(self.progress())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use beambench_xtool::v2::{VirtualXToolV2, VirtualXToolV2Config, VirtualXToolV2Model};
+
+    #[test]
+    fn unknown_mode_blocks_measurement_until_status_is_confirmed() {
+        let server =
+            VirtualXToolV2::start(VirtualXToolV2Config::for_model(VirtualXToolV2Model::P3))
+                .unwrap();
+        let creds = V2PairedCredentials {
+            token: "test-pair-token".into(),
+            ..Default::default()
+        };
+        let mut session =
+            XToolV2RuntimeSession::connect(server.host(), server.port(), Some("p3"), Some(&creds))
+                .unwrap();
+        session.state = V2DeviceState::from_gs_cur_mode("unrecognized", "", "");
+        session.refresh_machine_status();
+        assert_eq!(session.session_state(), SessionState::Error);
+        assert_eq!(session.machine_status().run_state, MachineRunState::Unknown);
+        assert!(
+            session
+                .measure(&MachineProfile::default(), None, None)
+                .is_err()
+        );
+        session.query_status().unwrap();
+        assert_eq!(session.session_state(), SessionState::Ready);
+        assert_eq!(session.machine_status().run_state, MachineRunState::Idle);
     }
 }

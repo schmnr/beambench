@@ -600,7 +600,8 @@ export const machineService = {
     return invoke<void>('resume_job');
   },
 
-  async cancelJob(): Promise<void> {
+  async cancelJob(expectedFrameId?: string): Promise<void> {
+    if (expectedFrameId !== undefined) return invoke<void>('cancel_job', { expectedFrameId });
     return invoke<void>('cancel_job');
   },
 

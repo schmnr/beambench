@@ -319,7 +319,7 @@ interface MachineStoreState {
   /** The frame shape chosen in the laser panel. */
   frameMode: FrameMode;
   /** The frame the BSL driver is tracing for the laser panel, until it stops. */
-  bslFrame: { id: string; projectId: string } | null;
+  bslFrame: { id: string; projectId: string; pointer?: 'crosshair' | 'rotary' } | null;
   /** What the running frame was last asked to trace. */
   framed: FramedInputs | null;
   /** Why the running frame could not follow the last change to the artwork. */
@@ -1729,7 +1729,9 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
       showPreflightDialog: false,
     });
     try {
+      const frame = get().bslFrame;
       await machineService.emergencyStop();
+      if (!remote && frame?.pointer && get().bslFrame === frame) set({ bslFrame: null });
       if (remote) {
         notifySuccess(sent);
         if (stoppedPass) notifyDepthPassStopped(stoppedPass);
@@ -1852,6 +1854,44 @@ export const useMachineStore = create<MachineStoreState>((set, get) => ({
   closePreflightDialog: () => set({ showPreflightDialog: false }),
 }));
 
+/** Reject late pointer replies after a stop, disconnect or terminal job event. */
+export function galvoFrameGuard() {
+  const connection = connectionGeneration;
+  const { emergencyStopGeneration, jobLifecycleGeneration } = useMachineStore.getState();
+  return () => {
+    const current = useMachineStore.getState();
+    return isCurrentConnection(connection) &&
+      current.emergencyStopGeneration === emergencyStopGeneration &&
+      current.jobLifecycleGeneration === jobLifecycleGeneration;
+  };
+}
+
+/** Static BSL frames continue after the IPC resolves, without a job ID. */
+export async function startPointerFrame(
+  pointer: 'crosshair' | 'rotary',
+  start: () => Promise<JobProgress | null>,
+) {
+  useAutoStartStore.getState().stop(true);
+  const state = useMachineStore.getState();
+  if (state.bslFrame) return;
+  const valid = galvoFrameGuard();
+  const frame = state.runtimeControllerModel === 'bsl'
+    ? { id: crypto.randomUUID(), projectId: useProjectStore.getState().project?.metadata.project_id ?? '', pointer }
+    : null;
+  if (frame) useMachineStore.setState({ bslFrame: frame, framed: null, bslFrameError: null });
+  try {
+    const progress = await start();
+    if (!valid()) return;
+    if (progress) useMachineStore.setState({ jobProgress: progress, activeJobPurpose: 'frame' });
+    return progress;
+  } catch (err) {
+    if (frame && useMachineStore.getState().bslFrame === frame) {
+      useMachineStore.setState({ bslFrame: null });
+    }
+    throw err;
+  }
+}
+
 export function bumpJobLifecycleGeneration(): number {
   const next = useMachineStore.getState().jobLifecycleGeneration + 1;
   useMachineStore.setState({ jobLifecycleGeneration: next });
@@ -1864,6 +1904,7 @@ useMachineStore.subscribe((state, previous) => {
     || state.connectionPreview !== previous.connectionPreview
     || state.connectedPort !== previous.connectedPort) {
     beginConnectionChange();
+    if (state.bslFrame?.pointer) useMachineStore.setState({ bslFrame: null });
     if (state.bslLiftStepMm !== 10) useMachineStore.setState({ bslLiftStepMm: 10 });
   }
 });

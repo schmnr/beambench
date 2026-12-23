@@ -49,18 +49,13 @@ fn depth_ranges(
     index: &GcodeIndex,
 ) -> Vec<(std::ops::Range<usize>, DepthPassProgress)> {
     let mut ranges: Vec<(std::ops::Range<usize>, DepthPassProgress)> = Vec::new();
-    let mut stack = None;
+    let mut stack: Option<&beambench_planner::DepthPassTag> = None;
     for (i, segment) in plan.segments.iter().enumerate() {
-        let tag = match segment {
-            PlanSegment::Raster {
-                depth_pass: Some(tag),
-                ..
-            } => tag,
-            PlanSegment::Travel { .. } => continue,
-            _ => {
+        let Some(tag) = segment.depth_pass() else {
+            if !matches!(segment, PlanSegment::Travel { .. }) {
                 stack = None;
-                continue;
             }
+            continue;
         };
         let start = index.segment_first_line[i];
         let end = index
@@ -74,9 +69,14 @@ fn depth_ranges(
         // Acknowledged travel and air transitions still belong to the last
         // pass, but only between slices of the same image. Never count
         // intervening artwork, a move to a new stack or the return home.
-        if stack == Some(tag.stack)
+        if let Some(previous) = stack
+            && previous.stack == tag.stack
             && let Some((range, _)) = ranges.last_mut()
         {
+            if previous == tag {
+                range.end = end;
+                continue;
+            }
             range.end = start;
         }
         ranges.push((
@@ -87,7 +87,7 @@ fn depth_ranges(
                 round: tag.round,
             },
         ));
-        stack = Some(tag.stack);
+        stack = Some(tag);
     }
     ranges
 }
@@ -458,6 +458,28 @@ mod tests {
             lines.push(line);
         }
         lines
+    }
+
+    #[test]
+    fn vectorized_raster_runs_keep_one_progress_range_per_slice() {
+        let mut plan = plan();
+        for (index, segment) in plan.segments.iter_mut().enumerate() {
+            if let Some(wait) = segment.wait_mut() {
+                wait.vector_depth_pass = Some(beambench_planner::DepthPassTag {
+                    stack: 0,
+                    pass: if index < 20 { 1 } else { 2 },
+                    total: 2,
+                    cleanup: false,
+                    round: None,
+                });
+            }
+        }
+        let spool = GcodeSpool::generate(&plan, &GcodeConfig::default()).unwrap();
+        assert_eq!(spool.depth_passes.len(), 2);
+        for (range, tag) in &spool.depth_passes {
+            assert_eq!(spool.depth_pass_at(range.start).unwrap().pass, tag.pass);
+            assert_eq!(spool.depth_pass_at(range.end - 1).unwrap().pass, tag.pass);
+        }
     }
 
     #[test]

@@ -164,8 +164,7 @@ export function GrblMachineSettingsEditor() {
   );
 
   const diffs = useMemo(() => computeStagedDiffs(settings, staged), [settings, staged]);
-  const writeBlocked =
-    sessionState === 'running' || sessionState === 'paused' || sessionState === 'alarm';
+  const writeBlocked = sessionState !== 'ready';
 
   const grblNumber = useCallback(
     (key: string): number | null => {

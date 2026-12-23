@@ -4,18 +4,19 @@
   presets on a physical machine.
 - Sources checked: December 10, 2026.
 - Scope: stock Falcon T1C over USB serial, base 120 × 120 mm field, no
-  accessories, with one preset for each laser source.
+  accessories, with dual-source and single-source presets.
 - The laser selection has not been confirmed on a machine. See
-  [Laser selection](#laser-selection) before using either preset.
+  [Laser selection](#laser-selection) before using any preset.
 
 ## Models and defaults
 
-| Model | Preset ID, version 1 | Workspace X × Y | Baud | Power | Job header |
+| Model | Preset ID, version 1 | Workspace X × Y | Baud | Power | Source selection |
 | --- | --- | --- | --- | --- | --- |
+| Falcon T1C, dual-source | `creality_falcon_t1c` | 120 × 120 mm | 115200 | S1000 | Per layer, visible blue for framing by default |
 | Falcon T1C, 450 nm blue | `creality_falcon_t1c_450nm` | 120 × 120 mm | 115200 | S1000 | `M500 D12` |
 | Falcon T1C, 1030 nm infrared | `creality_falcon_t1c_1030nm` | 120 × 120 mm | 115200 | S1000 | `M500 D11` |
 
-Both use the existing GRBL adapter, front-left/bottom-left origin, buffered
+All three use the existing GRBL adapter, front-left/bottom-left origin, buffered
 transfer, no homing, no air commands and no footer. A valid connected
 controller `$30` takes precedence over the preset power scale. The profile
 speed is the manufacturer's rated maximum, 390000 mm/min (6500 mm/s). It is an
@@ -60,12 +61,10 @@ The two commands and their labels come from the manufacturer. What has not
 been confirmed on a machine is that sending one at the start of a job is
 enough, and that the selection holds for the whole job. Because of that:
 
-- each preset sends its own selection at the start of every job, after the
-  standard `G90`, `G21`, `M5` preamble and before any laser output, so a job
-  never relies on what was selected before. Framing sends the same line;
-- both presets tell the user to wear eye protection rated for 450 nm and
-  1030 nm;
-- the infrared preset says the beam is invisible.
+- The dual-source preset turns output off before each source switch. Use
+  `M500 D12` for blue and `M500 D11` for infrared. Framing defaults to blue.
+- Single-source presets select their laser at the start of each job and frame.
+- The infrared beam is invisible. Use protection rated for both wavelengths.
 
 ## Not covered
 

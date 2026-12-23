@@ -588,10 +588,11 @@ pub fn sync_current_position(ctx: &ServiceContext) -> ServiceResult<()> {
     } else {
         let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
         let trusted = match session_lock.as_ref() {
-            Some(session @ MachineSessionHandle::Grbl(_)) => {
-                ctx.machine_coordinates_valid.load(Ordering::Acquire)
-                    && session.work_to_machine_offset().is_some()
-            }
+            Some(
+                session @ (MachineSessionHandle::Grbl(_)
+                | MachineSessionHandle::Marlin(_)
+                | MachineSessionHandle::Smoothieware(_)),
+            ) => super::machine::trusted_gcode_work_offset(ctx, session).is_some(),
             Some(MachineSessionHandle::XToolD1(_) | MachineSessionHandle::Ruida(_)) => false,
             None if is_ruida_profile(&profile) => false,
             Some(_) => true,
@@ -761,7 +762,7 @@ pub fn generate_preview_with_options(
 ) -> ServiceResult<PreviewData> {
     let plan = ensure_shared_plan_with_options(ctx, options)?;
     let project = current_project(ctx)?;
-    let offset = trusted_grbl_work_to_machine_offset(ctx)?;
+    let offset = trusted_gcode_work_to_machine_offset(ctx)?;
     let display_plan = plan_in_machine_coordinates(&plan, &project, offset);
     let profile = active_profile(ctx)?;
     if profile
@@ -1171,7 +1172,7 @@ pub fn prepare_gcode_export(
     }
     // Check the entire path, including finish travel, in the physical bed
     // frame. Keep the original work coordinates for relative G-code output.
-    let offset = trusted_grbl_work_to_machine_offset(ctx)?;
+    let offset = trusted_gcode_work_to_machine_offset(ctx)?;
     let machine_plan = plan_in_machine_coordinates(&plan, &project, offset);
     let raster_bounds = beambench_streamer::check_raster_motion_bounds(&machine_plan, &profile);
     if let Some(check) = raster_bounds
@@ -1209,6 +1210,7 @@ pub fn prepare_gcode_export(
                 "Rotary G-code export requires a connected GRBL machine and a current position",
             ));
         };
+        super::machine::require_rotary_axis_support(&profile, session.controller_model())?;
         let status = session.last_status();
         output::apply_rotary_runtime(&mut gcode_config, &project, &profile, status)
             .map_err(ServiceError::invalid_state)?;
@@ -1232,14 +1234,30 @@ pub fn prepare_gcode_export(
         ControllerDriverId::Marlin | ControllerDriverId::Snapmaker
     );
     gcode_config.dwell_milliseconds = marlin;
-    // Reuse the live adapter for stationary power, including fan PWM and
-    // Snapmaker's 255-unit scale. Keep large ordinary jobs streamed to disk.
-    let gcode_lines = if marlin && pulses {
+    // File output must use the same controller-specific power and motion commands as live output.
+    let gcode_lines = if marlin {
         let commands = super::machine::acknowledged_gcode_commands_for_profile(
             driver,
             &output_plan,
             gcode_config,
             &profile,
+        )
+        .map_err(ServiceError::invalid_state)?;
+        GcodeSpool::from_file_commands(commands)
+    } else if driver == ControllerDriverId::Smoothieware {
+        let scale = match ctx
+            .session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .as_ref()
+        {
+            Some(MachineSessionHandle::Smoothieware(session)) => session.laser_maximum_s_value(),
+            _ => Some(beambench_smoothieware::SmoothiewarePowerScale::default().maximum_s_value),
+        };
+        let commands = super::machine::smoothieware_gcode_commands_for_scale(
+            scale,
+            &output_plan,
+            gcode_config,
         )
         .map_err(ServiceError::invalid_state)?;
         GcodeSpool::from_file_commands(commands)
@@ -1250,15 +1268,11 @@ pub fn prepare_gcode_export(
     Ok((plan, gcode_lines))
 }
 
-fn trusted_grbl_work_to_machine_offset(ctx: &ServiceContext) -> ServiceResult<Option<(f64, f64)>> {
-    if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
-        return Ok(None);
-    }
+fn trusted_gcode_work_to_machine_offset(ctx: &ServiceContext) -> ServiceResult<Option<(f64, f64)>> {
     let session = ctx.session.lock().map_err(|e| lock_err("session", e))?;
-    Ok(match session.as_ref() {
-        Some(session @ MachineSessionHandle::Grbl(_)) => session.work_to_machine_offset(),
-        _ => None,
-    })
+    Ok(session
+        .as_ref()
+        .and_then(|handle| super::machine::trusted_gcode_work_offset(ctx, handle)))
 }
 
 fn translated_plan(plan: &ExecutionPlan, dx: f64, dy: f64) -> ExecutionPlan {
@@ -1546,6 +1560,31 @@ mod tests {
             output.contains("M106 S") && output.contains("G4 P250\n"),
             "{output}"
         );
+    }
+
+    #[test]
+    fn ordinary_exports_use_the_selected_power_adapter() {
+        for (firmware, expected) in [
+            ("marlin", "M106 S"),
+            ("snapmaker", "M400"),
+            ("smoothieware", "M221"),
+        ] {
+            let ctx = create_test_ctx_with_project();
+            {
+                let mut settings = ctx.settings.lock().unwrap();
+                let profile = &mut settings.machine_profiles[0];
+                profile.firmware_type = firmware.into();
+                profile.marlin_laser_command_mode = beambench_core::MarlinLaserCommandMode::FanPwm;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("adapter.gcode");
+            export_gcode_to_path(&ctx, &path).unwrap();
+            let output = std::fs::read_to_string(path).unwrap();
+            assert!(
+                output.contains(expected) && output.trim_end().ends_with("M400"),
+                "{firmware}: {output}"
+            );
+        }
     }
 
     #[test]

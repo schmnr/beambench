@@ -751,8 +751,8 @@ impl GrblSession {
             GrblJogStrategy::G91Fallback => {
                 let [move_cmd, restore_cmd] = commands::jog_g91_fallback(x, y, z, feed);
                 self.send_command(&move_cmd)?;
-                self.send_command(&restore_cmd)?;
                 self.last_status.run_state = MachineRunState::Run;
+                self.send_command(&restore_cmd)?;
             }
         }
         Ok(())

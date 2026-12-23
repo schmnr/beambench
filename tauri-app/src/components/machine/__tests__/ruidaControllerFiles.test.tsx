@@ -171,6 +171,7 @@ describe('RuidaSendJobDialog', () => {
 
     // First send without overwrite hits duplicate fail-closed warning.
     fireEvent.click(screen.getByTestId('ruida-send-confirm-button'));
+    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
     await screen.findByTestId('ruida-send-duplicate-warning');
     expect(machineService.ruidaSendJob).toHaveBeenCalledWith('SIGN1', false, undefined);
     expect(onClose).not.toHaveBeenCalled();

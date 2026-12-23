@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { open } from '@tauri-apps/plugin-dialog';
 import {
@@ -347,16 +347,50 @@ describe('GalvoFieldCalibrationDialog', () => {
     expect(screen.getByTestId('galvo-field-cal-machine-status').textContent).toMatch(/rotary mode/i);
   });
 
+  it('stops a JCZ frame that resolves after unmount', async () => {
+    const profile = makeGalvoProfile();
+    useMachineStore.setState({
+      sessionState: 'ready', machineStatus: makeMachineStatus({ run_state: 'idle' }),
+      runtimeControllerModel: 'jcz_lmc', activeProfileId: profile.id, profiles: [profile],
+    });
+    let confirm!: (value: ReturnType<typeof makeJobProgress>) => void;
+    vi.mocked(galvoFieldCalService.frameFieldCalPattern)
+      .mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve; }));
+    const { unmount } = render(<GalvoFieldCalibrationDialog onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByTestId('galvo-field-cal-frame-button'));
+    unmount();
+    confirm(makeJobProgress({ state: 'running', continuous_frame: { id: 'late', finishing: false } }));
+    await waitFor(() => expect(machineService.cancelJob).toHaveBeenCalledExactlyOnceWith('late'));
+  });
+
+  it('clears the framing indicator and unlocks grid controls after a hardware stop', async () => {
+    const profile = makeGalvoProfile();
+    useMachineStore.setState({
+      sessionState: 'ready', machineStatus: makeMachineStatus({ run_state: 'idle' }),
+      runtimeControllerModel: 'jcz_lmc', activeProfileId: profile.id, profiles: [profile],
+    });
+    render(<GalvoFieldCalibrationDialog onClose={vi.fn()} />);
+    const button = await screen.findByTestId('galvo-field-cal-frame-button');
+    fireEvent.click(button);
+    await screen.findByTestId('galvo-field-cal-framing-status');
+    act(() => {
+      useMachineStore.setState((s) => ({ jobLifecycleGeneration: s.jobLifecycleGeneration + 1 }));
+    });
+    expect(screen.queryByTestId('galvo-field-cal-framing-status')).toBeNull();
+    expect((screen.getByTestId('galvo-field-cal-burn-button') as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+    await screen.findByTestId('galvo-field-cal-framing-status');
+    expect(galvoFieldCalService.frameFieldCalPattern).toHaveBeenCalledTimes(2);
+  });
+
   it('frames, stops framing, burns directly when connected, and stops active framing on unmount', async () => {
     const profile = makeGalvoProfile();
-    const finishFramingSpy = vi.fn().mockResolvedValue(undefined);
     useMachineStore.setState({
       sessionState: 'ready',
       machineStatus: makeMachineStatus({ run_state: 'idle' }),
       runtimeControllerModel: 'jcz_lmc',
       activeProfileId: profile.id,
       profiles: [profile],
-      finishFraming: finishFramingSpy,
     });
 
     const { unmount } = render(<GalvoFieldCalibrationDialog onClose={vi.fn()} />);
@@ -378,11 +412,10 @@ describe('GalvoFieldCalibrationDialog', () => {
     });
     expect(burnBtn.disabled).toBe(true);
 
-    // Stop framing -> finishFraming + cancelJob invoked cleanly.
+    // Only cancel the frame this dialog started.
     fireEvent.click(frameBtn);
     await waitFor(() => {
-      expect(finishFramingSpy).toHaveBeenCalledWith('fc-frame-1');
-      expect(machineService.cancelJob).toHaveBeenCalled();
+      expect(machineService.cancelJob).toHaveBeenCalledExactlyOnceWith('fc-frame-1');
       expect(screen.queryByTestId('galvo-field-cal-framing-status')).toBeNull();
     });
 
@@ -399,12 +432,12 @@ describe('GalvoFieldCalibrationDialog', () => {
     });
 
     // Start framing again and unmount -> must automatically stop framing cleanly.
-    finishFramingSpy.mockClear();
+    vi.mocked(machineService.cancelJob).mockClear();
     fireEvent.click(frameBtn);
     await waitFor(() => expect(screen.getByTestId('galvo-field-cal-framing-status')).toBeTruthy());
     unmount();
     await waitFor(() => {
-      expect(finishFramingSpy).toHaveBeenCalledWith('fc-frame-1');
+      expect(machineService.cancelJob).toHaveBeenCalledExactlyOnceWith('fc-frame-1');
     });
   });
 });

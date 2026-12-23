@@ -905,6 +905,37 @@ impl JczRuntimeSession {
         Ok(true)
     }
 
+    // Manual moves own the session lock through completion. The background
+    // monitor cannot read a latched stop or catch a new press in that time.
+    fn check_manual_axis_stop(&mut self, moving: bool) -> Result<(), String> {
+        let io = self.settings.io;
+        let Some(bit) = io.stop_input_bit else {
+            return Ok(());
+        };
+        let error = match self.read_ports() {
+            Ok(mask)
+                if !crate::ops::galvo_io::is_bit_active(
+                    u32::from(mask),
+                    bit,
+                    io.stop_active_high,
+                ) =>
+            {
+                return Ok(());
+            }
+            Ok(_) => format!(
+                "[galvo_io_stop_active] Hardware stop input is active on IN{}.",
+                bit + 1
+            ),
+            Err(error) => {
+                format!("[galvo_io_read_failed] Cannot check the hardware stop input: {error}")
+            }
+        };
+        if moving {
+            self.stop_outputs()?;
+        }
+        Err(error)
+    }
+
     /// Manually jog the JCZ motorized Z-axis by `delta_mm` millimetres
     /// (`+` = up/away from material, `-` = down/closer) while idle, with a
     /// fail-closed `max_travel_mm` clamp. Interruptible by `cancelled`.
@@ -937,8 +968,9 @@ impl JczRuntimeSession {
                 z_axis.max_travel_mm
             ));
         }
+        self.check_manual_axis_stop(false)?;
         if cancelled() {
-            return Ok(self.z_offset_mm);
+            return Err("Z-axis move was interrupted by Stop.".into());
         }
         let sign = if z_axis.reverse { -1.0 } else { 1.0 };
         let steps = (delta_mm * z_axis.steps_per_mm * sign).round() as i64;
@@ -950,6 +982,7 @@ impl JczRuntimeSession {
                 self.stop_outputs()?;
                 return Err("Z-axis move was interrupted by Stop.".into());
             }
+            self.check_manual_axis_stop(true)?;
             if self.advance_z_step()? {
                 return Ok(self.z_offset_mm);
             }
@@ -972,6 +1005,7 @@ impl JczRuntimeSession {
         if self.active.is_some() || self.session.phase() != JczPhase::Ready {
             return Err("The JCZ board must be idle before turning the rotary.".into());
         }
+        self.check_manual_axis_stop(false)?;
         if cancelled() {
             return Ok(false);
         }
@@ -987,6 +1021,7 @@ impl JczRuntimeSession {
                 self.stop_outputs()?;
                 return Ok(false);
             }
+            self.check_manual_axis_stop(true)?;
             if self
                 .session
                 .advance_rotary_turn()
@@ -2248,6 +2283,49 @@ mod tests {
                 GalvoSourceKind::Diode => unreachable!(),
             }
         }
+    }
+
+    #[test]
+    fn manual_axes_check_held_and_new_stops_while_the_monitor_cannot_poll() {
+        let board = SharedBoard::new();
+        let mut s = settings();
+        s.z_axis.enabled = true;
+        s.io.stop_input_bit = Some(2);
+        s.io.stop_active_high = true;
+        let mut session = JczIdentifiedBoard::identify(board.clone(), virtual_device(), s)
+            .unwrap()
+            .into_session(true, None)
+            .unwrap();
+        board.with(|b| b.set_input_port_bits(4));
+        assert!(
+            session
+                .turn_rotary(100, 3200., &|| false)
+                .unwrap_err()
+                .contains("galvo_io_stop_active")
+        );
+        assert!(
+            session
+                .move_z_axis(1., &|| false)
+                .unwrap_err()
+                .contains("galvo_io_stop_active")
+        );
+        assert!(board.with(|b| b.axis_moves().is_empty()));
+        board.with(|b| b.queue_input_port_changes([0, 4]));
+        assert!(
+            session
+                .turn_rotary(100, 3200., &|| false)
+                .unwrap_err()
+                .contains("galvo_io_stop_active")
+        );
+        board.with(|b| b.queue_input_port_changes([0, 4]));
+        assert!(
+            session
+                .move_z_axis(1., &|| false)
+                .unwrap_err()
+                .contains("galvo_io_stop_active")
+        );
+        assert!(session.require_known_z().is_err());
+        assert!(board.with(|b| b.is_dark()));
     }
 
     #[test]

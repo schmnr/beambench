@@ -281,8 +281,10 @@ fn a_confirmed_emergency_stop_does_not_clear_a_reconnect_requirement() {
     tick_job(&ctx).unwrap();
 
     // A reply goes missing mid-job: the job fails and asks for a reconnect.
+    ctx.galvo_io.lock().unwrap().armed = true;
     board.with(|board| board.lose_reply_after(0));
     assert_eq!(run_to_end(&ctx), JobState::Failed);
+    assert!(!ctx.galvo_io.lock().unwrap().armed);
     assert_eq!(session_state(&ctx).unwrap(), SessionState::Error);
 
     // The board answers again, so the stop itself is confirmed.
@@ -291,6 +293,11 @@ fn a_confirmed_emergency_stop_does_not_clear_a_reconnect_requirement() {
     assert!(board.with(|board| board.is_dark()));
     assert_eq!(session_state(&ctx).unwrap(), SessionState::Error);
     assert!(frame_job(&ctx, "rectangular", &[], false, None).is_err());
+    enable_galvo_rotary(&ctx, 10.);
+    assert!(
+        frame_galvo_rotary_centerline(&ctx, ctx.emergency_stop_generation.load(Ordering::Acquire))
+            .is_err()
+    );
 }
 
 #[test]
@@ -1066,6 +1073,117 @@ fn jcz_foot_pedal_full_pulse_and_hardware_stop_via_virtual_board() {
         "hardware stop must invoke emergency_stop"
     );
     assert!(!ctx.galvo_io.lock().unwrap().armed);
+    // Holding a latched stop across disarm must not issue a stop every poll.
+    let held = crate::ops::galvo_io::poll_galvo_io_once(&ctx)
+        .unwrap()
+        .unwrap();
+    assert!(held.stop_active && !held.stop_triggered);
+    assert_eq!(
+        ctx.emergency_stop_generation.load(Ordering::Acquire),
+        estop_before + 1
+    );
+    board.with(|b| b.set_input_port_bits(0));
+    crate::ops::galvo_io::poll_galvo_io_once(&ctx).unwrap();
+    board.with(|b| b.set_input_port_bits(1 << 2));
+    assert!(
+        crate::ops::galvo_io::poll_galvo_io_once(&ctx)
+            .unwrap()
+            .unwrap()
+            .stop_triggered
+    );
+}
+
+#[test]
+fn jcz_simultaneous_stop_and_door_open_publish_both_events() {
+    let _guard = PersistTestGuard::new();
+    let mut settings = settings_with_galvo_profile();
+    let galvo = settings.machine_profiles[0].galvo.get_or_insert_default();
+    galvo.io.stop_input_bit = Some(2);
+    galvo.io.stop_active_high = true;
+    galvo.io.door_input_bit = Some(3);
+    galvo.io.door_active_high = true;
+    let ctx = ServiceContext::with_settings(settings);
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    let mut events = ctx.events.subscribe();
+    board.with(|b| b.set_input_port_bits((1 << 2) | (1 << 3)));
+    let transitions = crate::ops::galvo_io::poll_galvo_io_once(&ctx)
+        .unwrap()
+        .unwrap();
+    assert!(transitions.stop_triggered && transitions.door_alarm_changed);
+    let mut stop = false;
+    let mut door = false;
+    while let Ok(raw) = events.try_recv() {
+        let event: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        stop |= event["type"] == "galvo.io.stop_triggered";
+        door |= event["type"] == "galvo.io.door_state" && event["payload"]["alarm_active"] == true;
+    }
+    assert!(stop && door, "stop={stop}, door={door}");
+}
+
+#[test]
+fn jcz_connect_starts_door_only_monitor_and_disarming_keeps_it_alive() {
+    use crate::ops::galvo_io::*;
+    let _guard = PersistTestGuard::new();
+    let mut settings = settings_with_galvo_profile();
+    let galvo = settings.machine_profiles[0].galvo.get_or_insert_default();
+    galvo.io.start_input_bit = Some(1);
+    galvo.io.door_input_bit = Some(3);
+    galvo.io.door_active_high = true;
+    let ctx = std::sync::Arc::new(ServiceContext::with_settings(settings));
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    board.with(|b| b.set_input_port_bits(1 << 3));
+    let mut events = ctx.events.subscribe();
+    ensure_monitor_if_stop_configured(&ctx);
+    let mut expect_door = |alarm| {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            while let Ok(raw) = events.try_recv() {
+                let event: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                if event["type"] == "galvo.io.door_state" {
+                    assert_eq!(event["payload"]["alarm_active"], alarm);
+                    return;
+                }
+            }
+            assert!(Instant::now() < deadline, "door monitor did not poll");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    expect_door(true);
+    let delayed_arm = PedalRequest::capture(&ctx, true).unwrap();
+    assert!(!set_galvo_foot_pedal_armed(&ctx, false).unwrap());
+    assert!(!delayed_arm.apply(&ctx).unwrap());
+    assert!(!ctx.galvo_io.lock().unwrap().armed);
+    board.with(|b| b.set_input_port_bits(0));
+    expect_door(false);
+    disconnect_machine(&ctx).unwrap();
+}
+
+#[test]
+fn jcz_pedal_only_monitor_can_retire_and_restart_after_disarm() {
+    use crate::ops::galvo_io::set_galvo_foot_pedal_armed;
+    let _guard = PersistTestGuard::new();
+    let mut settings = settings_with_galvo_profile();
+    settings.machine_profiles[0]
+        .galvo
+        .get_or_insert_default()
+        .io
+        .start_input_bit = Some(1);
+    let ctx = std::sync::Arc::new(ServiceContext::with_settings(settings));
+    let board = SharedBoard::new();
+    connect(&ctx, &board, true).unwrap();
+    for _ in 0..2 {
+        assert!(set_galvo_foot_pedal_armed(&ctx, true).unwrap());
+        assert!(ctx.galvo_io_monitor_running.load(Ordering::Acquire));
+        assert!(!set_galvo_foot_pedal_armed(&ctx, false).unwrap());
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while ctx.galvo_io_monitor_running.load(Ordering::Acquire) {
+            assert!(Instant::now() < deadline, "disarmed monitor did not retire");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    disconnect_machine(&ctx).unwrap();
 }
 
 #[test]
@@ -1302,6 +1420,18 @@ fn jcz_rotary_centerline_frame_traces_dark_and_requires_rotary_enabled() {
 
     // Enabled -> starts continuous dark frame tracing the centerline/strip window.
     enable_galvo_rotary(&ctx, 10.0);
+    ctx.galvo_io.lock().unwrap().pending_done_pulse =
+        Some(crate::ops::galvo_io::PendingDonePulse {
+            bit: 4,
+            active_high: true,
+            ends_at: Instant::now() + Duration::from_secs(10),
+            session_epoch: ctx.session_epoch.load(Ordering::Acquire),
+            estop_gen: generation,
+        });
+    let err = frame_galvo_rotary_centerline(&ctx, generation).unwrap_err();
+    assert!(err.message.contains("job-complete"));
+    assert_eq!(board.with(|b| b.jumps()), 0);
+    ctx.galvo_io.lock().unwrap().pending_done_pulse = None;
     let progress = frame_galvo_rotary_centerline(&ctx, generation)
         .unwrap()
         .expect("JCZ returns JobProgress for centerline frame");

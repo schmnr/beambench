@@ -80,12 +80,9 @@ fn raster_travel_mm(
 fn depth_first_passes(plan: &ExecutionPlan) -> BTreeMap<(u32, bool), u32> {
     let mut first_passes: BTreeMap<(u32, bool), u32> = BTreeMap::new();
     for segment in &plan.segments {
-        if let PlanSegment::Raster {
-            depth_pass: Some(tag),
-            scanlines,
-            ..
-        } = segment
-            && scanlines.iter().any(|line| !line.runs.is_empty())
+        if let Some(tag) = segment.depth_pass()
+            && !matches!(segment, PlanSegment::Raster { scanlines, .. }
+                if scanlines.iter().all(|line| line.runs.is_empty()))
         {
             first_passes
                 .entry((tag.stack, tag.cleanup))
@@ -118,18 +115,16 @@ fn depth_pass_is_skipped(
 /// Whether the preview draws an item for `segment`. Frames and Offset Fill
 /// placeholders are never drawn, nor is a raster with nothing to burn.
 fn segment_is_drawn(segment: &PlanSegment, first_passes: &BTreeMap<(u32, bool), u32>) -> bool {
+    if depth_pass_is_skipped(segment.depth_pass(), first_passes) {
+        return false;
+    }
     match segment {
         PlanSegment::Travel { .. } | PlanSegment::GalvoPath { .. } | PlanSegment::Vector { .. } => {
             true
         }
         PlanSegment::Dot { points, .. } => !points.is_empty(),
-        PlanSegment::Raster {
-            scanlines,
-            depth_pass,
-            ..
-        } => {
-            !depth_pass_is_skipped(depth_pass.as_ref(), first_passes)
-                && scanlines.iter().any(|scanline| !scanline.runs.is_empty())
+        PlanSegment::Raster { scanlines, .. } => {
+            scanlines.iter().any(|scanline| !scanline.runs.is_empty())
         }
         PlanSegment::Frame { .. } | PlanSegment::OffsetFill { .. } => false,
     }
@@ -1346,6 +1341,43 @@ mod tests {
         );
         assert!(preview.warnings.iter().any(|w| w.contains("cleanup")));
         assert_eq!(preview.stats.raster_line_count, 22);
+    }
+
+    #[test]
+    fn preview_samples_vectorized_depth_passes_but_counts_all_motion() {
+        let plan = make_plan(
+            (1..=100)
+                .map(|pass| PlanSegment::Vector {
+                    wait: beambench_planner::PlanWait {
+                        vector_depth_pass: Some(DepthPassTag {
+                            stack: 0,
+                            pass,
+                            total: 100,
+                            cleanup: false,
+                            round: None,
+                        }),
+                        ..Default::default()
+                    },
+                    polyline: vec![Point2D::zero(), Point2D::new(10., 0.)],
+                    closed: false,
+                    power_percent: 50.,
+                    speed_mm_min: 600.,
+                    layer_id: "layer1".into(),
+                    cut_entry_id: "entry".into(),
+                    perforation_enabled: false,
+                    perforation_on_ms: 0.,
+                    perforation_off_ms: 0.,
+                    source_object_id: None,
+                    source_subpath_index: None,
+                })
+                .collect(),
+        );
+        let preview = distill_preview(&plan);
+        assert_eq!(
+            preview.layers[0].vector_paths.len(),
+            MAX_DEPTH_PREVIEW_PASSES
+        );
+        assert_eq!(preview.stats.burn_distance_mm, 1000.);
     }
 
     #[test]

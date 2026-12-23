@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { RotateCw, Scan, Square, TriangleAlert } from '../../icons';
 import { backendErrorMessage, localizeBackendMessage } from '../../i18n/errors';
 import { machineService } from '../../services/machineService';
+import { startPointerFrame } from '../../stores/machineStore';
 import type { MachineProfile } from '../../types/machine';
 import {
   type DisplayUnit,
@@ -110,8 +111,8 @@ export function GalvoRotaryQuickControl({
     if (!ready) return;
     setBusy('frame');
     try {
-      const progress = await machineService.frameGalvoRotaryCenterline();
-      onFrameStarted?.(progress);
+      const progress = await startPointerFrame('rotary', () => machineService.frameGalvoRotaryCenterline());
+      if (progress !== undefined) onFrameStarted?.(progress);
     } catch (e) {
       setError(localizeBackendMessage(backendErrorMessage(e)));
     } finally {

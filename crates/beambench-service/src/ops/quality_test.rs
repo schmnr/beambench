@@ -2521,6 +2521,8 @@ fn stream_job(
                     })?,
                 )
             } else {
+                output::require_planar_output(&plan, &project.layers, "Aliencell")
+                    .map_err(ServiceError::invalid_state)?;
                 let gcode_config =
                     super::output::build_gcode_config(&project.optimization, profile);
                 let compiled =

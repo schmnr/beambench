@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import { useRemoteHostStore } from '../stores/remoteHostStore';
 import { invocationFailureContext, invoke } from './invoke';
+import { machineService } from './machineService';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
@@ -53,6 +54,13 @@ describe('failed invocation diagnostics', () => {
 describe('machine destination guard', () => {
   beforeEach(() => { vi.mocked(tauriInvoke).mockReset().mockResolvedValue(undefined); });
   afterEach(() => { useRemoteHostStore.setState({ enabled: false }); vi.clearAllMocks(); });
+  it('passes a calibration frame ID through IPC and never retries an unscoped cancel', async () => {
+    await machineService.cancelJob('square');
+    expect(tauriInvoke).toHaveBeenCalledExactlyOnceWith('cancel_job', { expectedFrameId: 'square' });
+    useRemoteHostStore.setState({ enabled: true });
+    await expect(machineService.cancelJob('square')).rejects.toThrow('[remote_mode_local_control]');
+    expect(tauriInvoke).toHaveBeenCalledTimes(1);
+  });
   it('routes global emergency stop to the selected host without waiting for pending work', async () => {
     useRemoteHostStore.setState({ enabled: true, busy: true });
     await invoke('emergency_stop');
@@ -72,6 +80,21 @@ describe('machine destination guard', () => {
 describe('remote mode', () => {
   afterEach(() => {
     useRemoteHostStore.setState({ enabled: false });
+  });
+
+  it('blocks local controller files, settings, positioning and camera operations', async () => {
+    vi.mocked(tauriInvoke).mockReset();
+    useRemoteHostStore.setState({ enabled: true });
+    for (const command of [
+      'ruida_list_files', 'ruida_send_job', 'ruida_run_file', 'ruida_delete_files',
+      'ruida_upload_rd_file', 'read_ruida_settings', 'write_ruida_settings',
+      'ruida_apply_rotary_settings', 'ruida_rotary_test_turn', 'capture_print_and_cut_machine_position',
+      'capture_pin_point_position', 'capture_aliencell_camera', 'capture_xtool_v2_camera',
+      'pair_xtool_v2', 'xtool_v2_measure', 'cancel_job', 'finish_framing',
+    ]) {
+      await expect(invoke(command)).rejects.toThrow('[remote_mode_local_control]');
+    }
+    expect(tauriInvoke).not.toHaveBeenCalled();
   });
 
   it('keeps focus controls local', async () => {

@@ -220,6 +220,11 @@ pub fn validate_transformed_canvas_bounds(
                     *scan_angle_deg,
                     *scan_origin,
                 );
+                if !world.x.is_finite() || !world.y.is_finite() {
+                    return Err(PlannerError::InvalidSettings(
+                        "Transformed raster coordinates must be finite.".into(),
+                    ));
+                }
                 if world.x < -FP_TOLERANCE_MM {
                     return Err(PlannerError::BoundsExceeded(BoundsViolation::new(
                         BoundsAxis::X,
@@ -699,6 +704,8 @@ mod tests {
 
     #[test]
     fn validates_rotated_raster_bounds_fail_closed() {
+        let invalid = sample_raster(ScanAxis::Horizontal, 45.0, Point2D::new(f64::NAN, 0.0));
+        assert!(validate_transformed_canvas_bounds(&[invalid], 200., 200.).is_err());
         let align = alignment_for(15.0, 1.0, Point2D::new(380.0, 20.0));
         let mut segments = vec![sample_raster(ScanAxis::Horizontal, 0.0, Point2D::zero())];
         apply_transform_to_segments(&mut segments, &align, RasterRotationPolicy::RotateScanAngle)

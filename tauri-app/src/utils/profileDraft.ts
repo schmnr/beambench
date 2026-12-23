@@ -54,8 +54,26 @@ export function profileToDraft(profile: MachineProfile): MachineProfile {
 }
 
 /** Normalize an editable draft into a clean `MachineProfile` payload for saving. */
-export function draftToProfileInput(draft: MachineProfile): MachineProfile {
+export function draftToProfileInput(
+  draft: MachineProfile,
+  initial?: MachineProfile | null,
+  latest?: MachineProfile,
+): MachineProfile {
   const normalized = cloneProfile(draft);
+  // Calibration dialogs persist independently while this form stays open.
+  // Keep a new calibration, including when a clear targeted an older one.
+  if (initial?.id === draft.id && latest?.id === draft.id) {
+    if (JSON.stringify(initial.camera_calibration) !== JSON.stringify(latest.camera_calibration)) {
+      normalized.camera_calibration = latest.camera_calibration;
+    }
+    if (JSON.stringify(initial.camera_alignment) !== JSON.stringify(latest.camera_alignment)) {
+      normalized.camera_alignment = latest.camera_alignment;
+    }
+    if (initial.selected_camera_id === draft.selected_camera_id) {
+      normalized.selected_camera_id = latest.selected_camera_id;
+      normalized.selected_camera_name = latest.selected_camera_name;
+    }
+  }
   if (normalized.selected_camera_id !== null) {
     const trimmed = normalized.selected_camera_id.trim();
     normalized.selected_camera_id = trimmed ? trimmed : null;

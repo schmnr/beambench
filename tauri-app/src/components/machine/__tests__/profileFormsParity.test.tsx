@@ -198,6 +198,38 @@ describe('profileDraft canonical helpers', () => {
 describe('Machine profile form parity across MachineTab, ProfilesTab, and MachineProfileDialog', () => {
   const surfaces: EditorSurface[] = ['machine', 'profiles', 'standalone'];
 
+  it.each(surfaces)('retains a concurrent camera calibration when saving %s', async (surface) => {
+    const profile = makeProfile();
+    const { save, saveProfile } = await openEditor(surface, profile);
+    fireEvent.change(screen.getByLabelText(surface === 'machine' ? 'Bed Width (mm)' : 'Width (mm)'), {
+      target: { value: '451' },
+    });
+    const transform = { scale: 1, rotation_deg: 0, translation_x: 0, translation_y: 0 };
+    const solution = { transform, quality_score: 1, solved_at: '2026-01-01' };
+    const refreshed = {
+      ...profile,
+      selected_camera_id: 'camera-2',
+      camera_calibration: { ...solution, image_width_px: 800, image_height_px: 600, rmse_px: 0 },
+      camera_alignment: { ...solution, rmse_mm: 0 },
+    };
+    act(() => { useMachineStore.setState({ profiles: [refreshed] }); });
+    save();
+    await waitFor(() => expect(saveProfile).toHaveBeenCalledWith(expect.objectContaining({
+      bed_width_mm: 451,
+      selected_camera_id: 'camera-2',
+      camera_calibration: refreshed.camera_calibration,
+      camera_alignment: refreshed.camera_alignment,
+    })));
+  });
+
+  it.each(['xtool_v2', 'aliencell_wifi'])('hides G-code and laser fire options on %s', async (firmware_type) => {
+    await openEditor('machine', makeProfile({ firmware_type }));
+    expect(screen.queryByLabelText('S-value Max')).toBeNull();
+    expect(screen.queryByTestId('serial-advanced-toggle')).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /laser on when framing/i })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /fire button/i })).toBeNull();
+  });
+
   it.each(surfaces)(
     'exposes TopRight origin, SerialAdvanced (DTR + GRBL jog), Laser Offset, and Z-Axis in %s for GRBL profiles',
     async (surface) => {

@@ -32,7 +32,11 @@ export function useFootPedal(
   canStart: boolean,
   start: (valid: () => boolean) => Promise<boolean>,
 ): void {
-  const armed = useFootPedalStore((s) => s.armed);
+  const armed = useFootPedalStore((s) => s.armed || s.armRequested);
+  const unsafe = useMachineStore((s) =>
+    s.sessionState === 'error' || s.sessionState === 'alarm' ||
+    s.machineStatus?.run_state === 'alarm' || s.jobProgress?.state === 'failed',
+  );
   const triggerNonce = useFootPedalStore((s) => s.triggerNonce);
   const stopCount = useMachineStore((s) => s.emergencyStopGeneration);
   const profileId = useMachineStore((s) => s.activeProfileId);
@@ -64,17 +68,15 @@ export function useFootPedal(
 
   // Disarm if disconnected or start_input_bit is removed.
   useEffect(() => {
-    if (armed && (sessionState === 'disconnected' || !hasStartPin)) {
+    if (armed && (unsafe || sessionState === 'disconnected' || !hasStartPin)) {
       useFootPedalStore.getState().disarm();
     }
-  }, [armed, sessionState, hasStartPin]);
+  }, [armed, sessionState, hasStartPin, unsafe]);
 
   // Disarm if the Laser panel unmounts while armed.
   useEffect(() => {
     return () => {
-      if (useFootPedalStore.getState().armed) {
-        useFootPedalStore.getState().disarm(true);
-      }
+      useFootPedalStore.getState().disarm(true);
     };
   }, []);
 

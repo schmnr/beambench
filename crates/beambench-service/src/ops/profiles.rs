@@ -5010,6 +5010,18 @@ fn catalog_galvo(
     })
 }
 
+fn preset_uses_galvo(preset: &MachineProfilePreset) -> bool {
+    match preset.firmware_type.as_ref() {
+        "jcz" | "bsl" => true,
+        "xtool_v2" => preset
+            .id
+            .strip_prefix("xtool_v2_")
+            .and_then(crate::xtool_v2_runtime::parse_v2_model)
+            .is_some_and(|model| model.is_galvo()),
+        _ => false,
+    }
+}
+
 fn diff_for_profile(
     profile: &MachineProfile,
     preset: &MachineProfilePreset,
@@ -5023,6 +5035,14 @@ fn diff_for_profile(
             &Some(&galvo.sources),
         );
         push_diff(&mut diff, "swap_xy", &profile.swap_xy, &galvo.swap_xy);
+    } else if profile.galvo.is_some() && !preset_uses_galvo(preset) {
+        push_diff(
+            &mut diff,
+            "galvo_sources",
+            &profile.galvo.as_ref().map(|g| &g.sources),
+            &None,
+        );
+        push_diff(&mut diff, "swap_xy", &profile.swap_xy, &false);
     }
     push_diff(
         &mut diff,
@@ -5198,6 +5218,8 @@ fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePres
     {
         profile.swap_xy = galvo.swap_xy;
         profile.galvo = Some(galvo);
+    } else if !preset_uses_galvo(preset) && profile.galvo.take().is_some() {
+        profile.swap_xy = false;
     }
     if resets_accessories(preset) {
         profile.enable_laser_offset = false;
@@ -5247,15 +5269,10 @@ fn apply_preset_fields(profile: &mut MachineProfile, preset: &MachineProfilePres
             .as_deref()
             .and_then(crate::xtool_v2_runtime::parse_v2_model)
             .and_then(crate::xtool_v2_runtime::default_v2_galvo_profile);
-        match default_galvo {
-            Some(galvo) => {
-                if model_changed || profile.galvo.is_none() {
-                    profile.galvo = Some(galvo);
-                }
-            }
-            None => {
-                profile.galvo = None;
-            }
+        if let Some(galvo) = default_galvo
+            && (model_changed || profile.galvo.is_none())
+        {
+            profile.galvo = Some(galvo);
         }
     } else {
         profile.xtool_v2_model = None;
@@ -5359,14 +5376,42 @@ fn apply_profile_preset_with(
     let preset = preset_for_profile_with(ctx, profile_id, preset_id, presets)?;
     let settings_edit = ctx.lock_settings_edits();
     let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let editing_active = settings.active_profile_id == Some(profile_id);
     let profile = settings
         .machine_profiles
         .iter_mut()
         .find(|p| p.id == profile_id)
         .ok_or_else(|| ServiceError::not_found("Profile not found"))?;
     check_galvo_preset(profile, &preset)?;
+    let _connection = if editing_active
+        && profile.galvo.is_some()
+        && profile.firmware_type != preset.firmware_type
+    {
+        let gate = ctx
+            .controller_connection_gate
+            .try_lock()
+            .map_err(|_| ServiceError::busy("Wait for the connection change to finish."))?;
+        if matches!(
+            ctx.session
+                .try_lock()
+                .map_err(|_| ServiceError::busy("Wait for the controller to become idle."))?
+                .as_ref(),
+            Some(
+                crate::runtime::MachineSessionHandle::Jcz(_)
+                    | crate::runtime::MachineSessionHandle::Bsl(_)
+            )
+        ) {
+            return Err(ServiceError::invalid_state(
+                "Disconnect before replacing the connected galvo profile.",
+            ));
+        }
+        Some(gate)
+    } else {
+        None
+    };
     let diff = diff_for_profile(profile, &preset);
     apply_preset_fields(profile, &preset);
+    drop(_connection);
     let result = profile.clone();
     let should_invalidate = settings.active_profile_id == Some(result.id);
     drop(settings);
@@ -5795,7 +5840,10 @@ pub fn save_profile(
             && existing.galvo.is_some()
             && (profile.bed_width_mm != existing.bed_width_mm
                 || profile.bed_height_mm != existing.bed_height_mm
-                || profile.swap_xy != existing.swap_xy)
+                || profile.swap_xy != existing.swap_xy
+                || input
+                    .galvo_z_axis
+                    .is_some_and(|axis| existing.galvo.as_ref().is_some_and(|g| axis != g.z_axis)))
         {
             _connection =
                 Some(ctx.controller_connection_gate.try_lock().map_err(|_| {
@@ -5809,7 +5857,7 @@ pub fn save_profile(
                 Some(crate::runtime::MachineSessionHandle::Jcz(_))
             ) {
                 return Err(ServiceError::invalid_state(
-                    "Disconnect before changing JCZ field dimensions or orientation.",
+                    "Disconnect before changing JCZ field dimensions, orientation or Z axis settings.",
                 ));
             }
         }
@@ -6268,6 +6316,17 @@ pub fn set_jcz_hardware_params(
         if firmware_type.eq_ignore_ascii_case("bsl") {
             return Err(ServiceError::invalid_state(
                 "JCZ hardware parameters apply to JCZ galvo profiles only.",
+            ));
+        }
+        if galvo.io.done_output_bit
+            == Some(
+                params
+                    .pointer_port_bit
+                    .unwrap_or(beambench_galvo::jcz::protocol::DEFAULT_POINTER_PORT_BIT),
+            )
+        {
+            return Err(ServiceError::invalid_input(
+                "The JCZ pointer and completion output must use separate pins.",
             ));
         }
         galvo.pointer_port_bit = params.pointer_port_bit;
@@ -8155,6 +8214,56 @@ mod tests {
     }
 
     #[test]
+    fn connected_jcz_rejects_z_calibration_changes_but_accepts_unchanged_axis() {
+        use crate::jcz_runtime::{
+            JczIdentifiedBoard,
+            test_support::{SharedBoard, virtual_device},
+        };
+        let _guard = PersistTestGuard::new();
+        let mut input = sample_input();
+        input.firmware_type = "jcz".into();
+        let galvo = beambench_core::galvo::GalvoProfileSettings {
+            field_width_mm: input.bed_width_mm,
+            field_height_mm: input.bed_height_mm,
+            sources: vec![fiber_source()],
+            ..Default::default()
+        };
+        let session =
+            JczIdentifiedBoard::identify(SharedBoard::new(), virtual_device(), galvo.clone())
+                .unwrap()
+                .into_session(true, None)
+                .unwrap();
+        let profile = MachineProfile {
+            firmware_type: "jcz".into(),
+            bed_width_mm: input.bed_width_mm,
+            bed_height_mm: input.bed_height_mm,
+            galvo: Some(galvo.clone()),
+            ..Default::default()
+        };
+        input.profile_id = Some(profile.id);
+        let ctx = ServiceContext::with_settings(AppSettings {
+            active_profile_id: Some(profile.id),
+            machine_profiles: vec![profile],
+            ..Default::default()
+        });
+        *ctx.session.lock().unwrap() = Some(crate::runtime::MachineSessionHandle::Jcz(session));
+        input.galvo_z_axis = Some(beambench_core::galvo::GalvoZAxisConfig {
+            enabled: true,
+            ..galvo.z_axis
+        });
+        let err = save_profile(&ctx, input.clone()).unwrap_err();
+        assert!(err.message.contains("Disconnect"), "{}", err.message);
+        let err = apply_profile_preset(&ctx, input.profile_id.unwrap(), "carverall_k15_pro_5w")
+            .unwrap_err();
+        assert!(err.message.contains("Disconnect"), "{}", err.message);
+        input.galvo_z_axis = Some(galvo.z_axis);
+        assert_eq!(
+            save_profile(&ctx, input).unwrap().galvo.unwrap().z_axis,
+            galvo.z_axis
+        );
+    }
+
+    #[test]
     fn saving_a_profile_keeps_its_galvo_settings() {
         let ctx = ServiceContext::with_settings(AppSettings::default());
         let created = save_profile(&ctx, sample_input()).unwrap();
@@ -8430,6 +8539,34 @@ mod tests {
         assert_eq!(g.standby_pulse_width_us, Some(2.0));
         assert_eq!(g.first_pulse_killer_us, Some(180));
         assert!(g.mo_only_when_running);
+
+        let io = beambench_core::galvo::GalvoIoConfig {
+            done_output_bit: Some(4),
+            ..Default::default()
+        };
+        set_galvo_io_config(&ctx, jcz.id, io).unwrap();
+        let conflict = set_jcz_hardware_params(
+            &ctx,
+            jcz.id,
+            JczHardwareParamsInput {
+                pointer_port_bit: Some(4),
+                open_mo_delay_us: None,
+                standby_frequency_khz: None,
+                standby_pulse_width_us: None,
+                first_pulse_killer_us: None,
+                mo_only_when_running: false,
+            },
+        )
+        .unwrap_err();
+        assert!(conflict.message.contains("separate pins"));
+        assert_eq!(
+            get_profile(&ctx, ProfileLookup::Id(jcz.id))
+                .unwrap()
+                .galvo
+                .unwrap()
+                .pointer_port_bit,
+            Some(10)
+        );
 
         // Reject invalid pointer port bit 0 on JCZ.
         assert!(
@@ -11401,9 +11538,13 @@ mod tests {
         .unwrap();
         assert!(empty_diff.is_empty());
 
-        let applied_galvo =
-            apply_profile_preset_with(&ctx, created.id, "catalog_example_galvo_60w", presets)
-                .unwrap();
+        let applied_galvo = apply_profile_preset_with(
+            &ctx,
+            created.id,
+            "catalog_example_galvo_60w",
+            presets.clone(),
+        )
+        .unwrap();
         assert_eq!(applied_galvo.profile.firmware_type, "bsl");
         assert_eq!(applied_galvo.profile.bed_width_mm, 150.0);
         let reloaded = get_profile(&ctx, ProfileLookup::Id(created.id)).unwrap();
@@ -11414,6 +11555,31 @@ mod tests {
         assert_eq!(applied_galvo.profile.origin, WorkspaceOrigin::TopLeft);
         // Zero baud / S-value normalized so MachineProfile validation passes cleanly.
         validate_profile(&applied_galvo.profile).unwrap();
+        let gantry =
+            apply_profile_preset_with(&ctx, created.id, "catalog_example_diode_20w", presets)
+                .unwrap();
+        assert!(gantry.profile.galvo.is_none());
+        assert!(gantry.diff.iter().any(|d| d.field == "galvo_sources"));
+    }
+
+    #[test]
+    fn xtool_v2_gantry_presets_clear_galvo_settings_and_show_the_change() {
+        let presets = profile_presets();
+        for id in ["xtool_v2_p2", "xtool_v2_p2s", "xtool_v2_p3", "xtool_v2_x1"] {
+            let preset = presets.iter().find(|preset| preset.id == id).unwrap();
+            let mut profile = MachineProfile {
+                firmware_type: "jcz".into(),
+                galvo: Some(Default::default()),
+                swap_xy: true,
+                ..Default::default()
+            };
+            let diff = diff_for_profile(&profile, preset);
+            assert!(diff.iter().any(|d| d.field == "galvo_sources"));
+            assert!(diff.iter().any(|d| d.field == "swap_xy"));
+            apply_preset_fields(&mut profile, preset);
+            assert!(profile.galvo.is_none(), "{id}");
+            assert!(!profile.swap_xy);
+        }
     }
 
     #[test]

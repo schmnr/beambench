@@ -12,6 +12,7 @@ interface FootPedalState {
   armed: boolean;
   /** Pending toggle call in flight. */
   busy: boolean;
+  armRequested: boolean;
   /** Monotonic counter bumped when `galvo.io.foot_pedal_triggered` arrives while armed. */
   triggerNonce: number;
   setArmed: (armed: boolean) => Promise<void>;
@@ -26,27 +27,38 @@ interface FootPedalState {
 export const useFootPedalStore = create<FootPedalState>((set, get) => ({
   armed: false,
   busy: false,
+  armRequested: false,
   triggerNonce: 0,
 
   setArmed: async (armed) => {
-    set({ busy: true });
+    if (get().busy) {
+      if (!armed) get().disarm();
+      return;
+    }
+    set({ busy: true, armRequested: armed, armed: false });
     try {
       const confirmed = await machineService.setGalvoFootPedalArmed(armed);
-      set({ armed: confirmed });
+      // A stop or unmount can overtake the IPC request. Send a final
+      // disarm after the late confirmation, even if an earlier one ran.
+      if (confirmed && !get().armRequested) {
+        await machineService.setGalvoFootPedalArmed(false);
+      } else {
+        set({ armed: confirmed && armed });
+      }
     } catch (error) {
       set({ armed: false });
       useNotificationStore
         .getState()
         .push(error instanceof Error ? error.message : String(error), 'warning');
     } finally {
-      set({ busy: false });
+      set({ busy: false, armRequested: false });
     }
   },
 
   applyBackendArmed: (armed) => {
-    if (get().armed !== armed) {
-      set({ armed });
-    }
+    // Only the local arm request can grant permission to start. Delayed
+    // backend notifications must never re-arm after a disarm.
+    if (!armed) set({ armed: false, armRequested: false });
   },
 
   notifyTrigger: () => {
@@ -55,9 +67,8 @@ export const useFootPedalStore = create<FootPedalState>((set, get) => ({
   },
 
   disarm: (notify = false) => {
-    const wasArmed = get().armed;
-    if (!wasArmed) return;
-    set({ armed: false });
+    if (!get().armed && !get().armRequested) return;
+    set({ armed: false, armRequested: false });
     void machineService.setGalvoFootPedalArmed(false).catch(() => undefined);
     if (notify) {
       useNotificationStore

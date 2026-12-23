@@ -398,6 +398,11 @@ pub fn compile_ruida_job(
     if !plan.failed_entries.is_empty() {
         return Err(RuidaCompilationError::IncompletePlan);
     }
+    if plan.requires_z_or_depth_passes() {
+        return Err(RuidaCompilationError::UnsupportedSegment {
+            segment: "Z stepping or 3D Sliced",
+        });
+    }
     validate_transform(&config.coordinate_transform)?;
     let air_assist: HashSet<&str> = config
         .air_assist_cut_entry_ids

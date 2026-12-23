@@ -1,4 +1,4 @@
-import type { JobProgress, ControllerModel, DeviceCapabilities, MachineProfile } from '../types/machine';
+import type { JobProgress, ControllerModel, CustomGcodeBaseFlavor, DeviceCapabilities, MachineProfile } from '../types/machine';
 import type { GalvoEntrySettings } from '../types/project';
 import type { useMachineStore } from '../stores/machineStore';
 import { acceptsPulseWidth, jobSource, maxPulseWidthNs } from './galvoSource';
@@ -47,15 +47,15 @@ export function machineCapabilities(
   const grbl = !galvo && (driver == null ||
     ['grbl', 'fluid_nc', 'fluidnc', 'grbl_hal', 'grblhal', 'laser_pecker'].includes(driver));
   const acknowledgedGcode = !galvo && ['marlin', 'snapmaker', 'smoothieware'].includes(driver ?? '');
+  const gcodeFlavor: CustomGcodeBaseFlavor | undefined = grbl ? 'grbl'
+    : acknowledgedGcode ? (driver === 'smoothieware' ? 'smoothieware' : 'marlin') : undefined;
   const stationaryPower = driver !== 'smoothieware' &&
-    (!profile?.custom_gcode_dialect?.enabled || profile.custom_gcode_dialect.base_flavor === 'marlin');
+    (!profile?.custom_gcode_dialect?.enabled ||
+      (gcodeFlavor === 'marlin' && profile.custom_gcode_dialect.base_flavor === 'marlin'));
   const lihuiyu = !galvo && (driver === 'lihuiyu' || driver === 'lihuiyu_m2_nano' || firmware === 'lihuiyu');
   const ruida = !galvo && (driver === 'ruida' || firmware === 'ruida');
-  const rotaryAxisA = !galvo && [driver, firmware].some((value) =>
-    ['grbl_hal', 'grblhal', 'fluid_nc', 'fluidnc', 'marlin', 'smoothieware'].includes(value ?? ''),
-  );
-  const supportsDynamicPower = !galvo && !lihuiyu &&
-    (grbl || ['marlin', 'snapmaker'].includes(driver ?? ''));
+  const rotaryAxisA = !galvo &&
+    ['grbl_hal', 'grblhal', 'fluid_nc', 'fluidnc', 'marlin', 'smoothieware'].includes(driver ?? '');
   const source = (settings?: GalvoEntrySettings | null) => {
     const sources = profile?.galvo?.sources;
     return jobSource(settings?.source_id
@@ -73,10 +73,12 @@ export function machineCapabilities(
   const genericGalvoZ = genericGalvoZProfile && !!profile?.galvo?.z_axis?.enabled && !profile?.rotary_enabled;
   return {
     driver, galvo, bsl, jcz, xtoolV2, galvoRotary, grbl, lihuiyu, ruida, rotaryAxisA, source,
+    xtoolV2Measure: xtoolV2 && !/(?:^|_)p2s?$/i.test((profile?.xtool_v2_model || profile?.preset_id || '').trim()),
     genericGalvoZProfile,
     genericGalvoZ,
     hardwareSetPower: lihuiyu,
-    layerPowerMode: supportsDynamicPower && !profile?.use_constant_power,
+    gcodeFlavor,
+    layerPowerMode: grbl && !profile?.use_constant_power,
     galvoTiming: !xtoolV2,
     cylinderCorrection: !!profile?.galvo && !xtoolV2,
     // Only a calibrated G3 lift or an explicitly enabled generic galvo Z-axis can step focus during a job.

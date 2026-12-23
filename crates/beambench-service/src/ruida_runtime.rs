@@ -428,11 +428,6 @@ impl RuidaRuntimeSession {
         })
     }
 
-    pub fn delete_stored_file(&mut self, index: u16) -> Result<(), RuidaRuntimeError> {
-        self.directory = None;
-        self.runtime.delete_stored_file(index)
-    }
-
     pub fn delete_stored_files_bottom_up(
         &mut self,
         indices: &[u16],

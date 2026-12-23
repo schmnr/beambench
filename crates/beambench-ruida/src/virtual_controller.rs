@@ -58,7 +58,6 @@ pub struct RuidaVirtualController {
     position_micrometres: (i32, i32),
     table_position_micrometres: (i32, i32),
     jog_speed_micrometres_per_second: Option<u64>,
-    settings: BTreeMap<u16, u64>,
     eeprom_registers: BTreeMap<u16, u64>,
     corrupt_next_eeprom_write: bool,
     recorded_manual_moves: Vec<(RuidaJogAxis, i32)>,
@@ -91,13 +90,17 @@ impl RuidaVirtualController {
             position_micrometres: (0, 0),
             table_position_micrometres: (0, 0),
             jog_speed_micrometres_per_second: None,
-            settings: default_virtual_settings(),
-            eeprom_registers: BTreeMap::from([
-                (MEMORY_SYSTEM_SETTINGS, 0x0000),
-                (MEMORY_ROTATE_PULSE, 10_000),
-                (MEMORY_ROTATE_DIAMETER, 50_000),
-                (MEMORY_U_AXIS_CONTROL, 0x0000),
-            ]),
+            eeprom_registers: default_virtual_settings()
+                .into_iter()
+                .chain([
+                    (MEMORY_SYSTEM_SETTINGS, 0x0000),
+                    (MEMORY_ROTATE_PULSE, 10_000),
+                    (MEMORY_ROTATE_DIAMETER, 50_000),
+                    (MEMORY_U_AXIS_CONTROL, 0x0000),
+                    (crate::protocol::MEMORY_Z_MAX_TRAVEL, 50_000),
+                    (crate::protocol::MEMORY_U_MAX_TRAVEL, 100_000),
+                ])
+                .collect(),
             corrupt_next_eeprom_write: false,
             recorded_manual_moves: Vec::new(),
         }
@@ -189,11 +192,11 @@ impl RuidaVirtualController {
     }
 
     pub fn setting_raw(&self, address: u16) -> Option<u64> {
-        self.settings.get(&address).copied()
+        self.eeprom_registers.get(&address).copied()
     }
 
     pub fn set_setting_raw(&mut self, address: u16, value: u64) {
-        self.settings.insert(address, value);
+        self.eeprom_registers.insert(address, value);
     }
 
     pub const fn jog_speed_micrometres_per_second(&self) -> Option<u64> {
@@ -330,12 +333,7 @@ impl RuidaVirtualController {
             )),
             [0xDA, 0x00, hi, lo] => {
                 let address = u16::from_be_bytes([*hi, *lo]);
-                let Some(value) = self
-                    .settings
-                    .get(&address)
-                    .or_else(|| self.eeprom_registers.get(&address))
-                    .copied()
-                else {
+                let Some(value) = self.eeprom_registers.get(&address).copied() else {
                     return self.error_response();
                 };
                 replies.push(self.reply_memory(address, value));
@@ -354,7 +352,7 @@ impl RuidaVirtualController {
                         self.eeprom_registers.insert(write.address, write.value);
                     }
                 } else if validate_ruida_setting_write(write.address, write.value).is_ok() {
-                    self.settings.insert(write.address, write.value);
+                    self.eeprom_registers.insert(write.address, write.value);
                 } else {
                     return self.error_response();
                 }
@@ -555,22 +553,6 @@ impl RuidaVirtualController {
                     RuidaJogAxis::U => self.table_position_micrometres.1 = coordinate,
                 }
                 self.recorded_manual_moves.push((axis, micrometres));
-                self.execution_state = RuidaVirtualExecutionState::ManualMotion;
-                self.machine_status = MACHINE_STATUS_MOVING;
-                true
-            }
-            RuidaManualMotionCommand::MoveAbsolute { axis, micrometres }
-                if matches!(
-                    self.execution_state,
-                    RuidaVirtualExecutionState::Idle | RuidaVirtualExecutionState::ManualMotion
-                ) && self.jog_speed_micrometres_per_second.is_some() =>
-            {
-                match axis {
-                    RuidaJogAxis::X => self.position_micrometres.0 = micrometres,
-                    RuidaJogAxis::Y => self.position_micrometres.1 = micrometres,
-                    RuidaJogAxis::Z => self.table_position_micrometres.0 = micrometres,
-                    RuidaJogAxis::U => self.table_position_micrometres.1 = micrometres,
-                }
                 self.execution_state = RuidaVirtualExecutionState::ManualMotion;
                 self.machine_status = MACHINE_STATUS_MOVING;
                 true

@@ -2,6 +2,55 @@
 
 ## Unreleased
 
+- Live G-code uses the connected controller's dwell units. A mismatched
+  custom dialect blocks live output. Laser power turns off after a pierce
+  even when a perforated path has no length.
+- Marlin, Snapmaker and Smoothieware files now follow the selected driver.
+  GRBL layer power overrides no longer change Marlin or Snapmaker commands.
+  Marlin and Smoothieware restore standalone feed rates on resume, read the
+  current position before setting an origin and account for it in registered
+  jobs and Move to Selection.
+- Custom templates require an executable laser-off command. Custom Z moves
+  use zero power. Unsafe inline raster starts are rejected before overscan.
+- Go and rotary test turns check pending GRBL alarms and resets. Test turns
+  require an idle controller with manual fire off. Multi-source manual fire
+  requires an acknowledged visible-source selection. A reset or alarm during
+  selection invalidates the machine position. A-axis jobs, frames and
+  exports require a compatible controller.
+- Ruida vector jobs use the cutting power when no positive minimum is set.
+  Settings writes preserve unrelated flags, check paired power limits and
+  refresh the editor after a partial write. GRBL settings require a ready
+  connection. The Ruida send dialog stays open during a transfer.
+- Ruida Go checks the active table axis, travel limits and machine position.
+  File deletion checks for a changed controller directory.
+- Calibration dialogs stop pending frames on close. BSL crosshair and rotary
+  previews remain stoppable after reopening the panel. A stop supersedes
+  late frame replies and clears calibration controls. Alarms and failed jobs
+  disarm the foot pedal.
+- JCZ starts monitoring configured door and stop inputs on connection. A held
+  stop triggers once. A simultaneous door change still reaches the panel.
+  Manual Z and rotary moves check the stop switch before and during motion.
+  Rotary centerline framing waits for the controller to be ready and the
+  completion signal to clear.
+- JCZ requires a disconnect for Z calibration changes and separate pointer
+  and completion pins. Imported pointer offsets use the same 25 mm limit as
+  the editor. BSL multi-stage jobs preserve travel, progress and source checks
+  across all strips and focus steps.
+- Unsupported pauses, focus steps and incomplete operations now block
+  controller output. Aliencell disconnect attempts to stop local work.
+  xTool V2 checks corrected motion limits and blocks operations when the
+  machine state is unknown. X1 rejects invalid red-dot frame coordinates.
+  P2 and P2S no longer offer unsupported autofocus.
+- Lead-outs stay on the scrap side or are omitted with a warning. Wobbled
+  fills preserve dot width correction and waits. Wobbled 3D Sliced jobs retain
+  pass progress and preview limits. Registration requires absolute coordinates.
+  Invalid coordinates, barcode dimensions and focus steps are rejected.
+- Protected unsaved profile edits and concurrent camera calibrations.
+  Switching to a gantry preset clears galvo settings. Registration dialogs
+  clear obsolete points and custom G-code previews follow the current draft.
+- Remote mode blocks local controller operations. Machine controls now follow
+  xTool V2 and Aliencell capabilities. Updated the controller and preset guides.
+
 - Limited acknowledgement waits during Marlin, Snapmaker and Smoothieware
   test fire. A late keepalive can no longer renew an expired hold.
   A delayed acknowledgement after a Marlin command error can no longer
@@ -34,68 +83,21 @@
   presets. Updated controller guidance and aligned positioning, lens and
   custom G-code controls with the rest of the interface.
 
-- Updated the embedded laser catalog (`serial: 4`): corrected `ComMarker Omni X`
-  UV frequency range to `20–200 kHz` with swapped-mirror (`galvo 2 on X`) and
-  honest BSL UV pulse-width guidance, and added `ComMarker Omni XE UV (250 mm
-  lens)`.
-- Added Phase 3 Cut Tools bundle:
-  - **Auto-Place Tabs**: automatically distributes tab anchors along closed
-    contours by fixed count (`1–64` per subpath) or even spacing
-    (`2–500 mm`), skips open paths and contours shorter than twice the tab
-    width, optionally avoids sharp corners (`> 30°`, `2 mm` margin), supports
-    multi-object undoable placement and clearing, and exposes inline **Auto-Place
-    Tabs** controls in the Tabs properties section.
-  - **Fill Grouping on Standard Fill**: added backward-compatible
-    `fill_grouping_mode` (`Fill all shapes at once`, `Fill groups together`,
-    `Fill shapes individually`) to `RasterSettings`, honored during Fill
-    planning with nearest-neighbor batch ordering for grouped/individual fills,
-    and exposed the **Grouping** radio controls in `SubLayerStack`.
-  - **Inline Pass-Through Toggle**: added a **Pass-Through** toggle directly in
-    the Image sub-layer raster block, disabling re-dither mode, line interval,
-    and DPI overrides and hiding ramp length while Pass-Through is active.
-  - **Wobble on Fill & 3D Sliced**: enabled wobble circle expansion on Fill and
-    3D Sliced scan paths across galvo (`GalvoPath` with depth-pass progress and
-    focus-step preservation) and gantry (`Vector`) plans, and exposed Wobble
-    controls in `SubLayerStack` for Fill and 3D Sliced sub-layers alongside
-    Line.
-- Added **Custom G-Code Dialect (Safe Template Mode)** for G-code machine
-  profiles, allowing owners of uncommon G-code controllers to customize output
-  templates (`job_header`, `job_footer`, `laser_on`, mandatory `laser_off`,
-  `rapid_move`, `linear_move`, `dwell`, `air_on`, `air_off`) with starter
-  presets for GRBL, Marlin, and Smoothieware, fail-closed placeholder and
-  control-character validation, guaranteed `laser_off` boundaries before rapids,
-  at layer switches, and during shutdown, a live ~10-line sample G-code preview,
-  Export-Only protection by default, and explicit opt-in synchronous
-  acknowledged-line live streaming.
-- Added **Pin-Point Positioning** (**Laser Tools → Pin-Point Positioning...**,
-  available on all gantry and galvo profiles): capture 2 opposite corners
-  (Rectangle) or 3–24 vertices (Polygon) from the connected laser's live head
-  position (mapped through the active `WorkspaceOrigin`) or manual X/Y entry,
-  preview the outline and bounding box inside the bed schematic, and place a
-  locked, non-burning material guide outline on a dedicated Tool layer with
-  full undo support and fail-closed bed-bounds/geometry validation.
-- Added **Direct Frame & Burn** inside the **Galvo Field Calibration** dialog
-  and **Center Crosshair (`+`) Framing** for connected, idle, flat BSL and JCZ
-  galvo controllers:
-  - Added fail-closed `galvo_frame_field_cal_pattern` and
-    `galvo_burn_field_cal_pattern` commands (`20 mm` to `95%` of the active
-    galvo field) plus an inline **Frame & Burn Test Grid** section in
-    `GalvoFieldCalibrationDialog` with safety notice, synced grid size,
-    speed/power/frequency/pulse-width/source controls, Frame/Stop Framing and
-    Burn Grid actions, and automatic framing cleanup on close or unmount.
-  - Added fail-closed `galvo_frame_center_crosshair` (`field_center` or
-    `job_center`, default `20 mm` arms clamped within active field bounds) and
-    a compact **Crosshair** quick-frame toggle in the Laser panel for BSL and
-    JCZ galvo profiles that stops cleanly via Stop Frame / Finish Framing.
-- Added **Multi-Lens Slots** per BSL and JCZ galvo machine profile so operators
-  can store multiple F-Theta lenses (such as 70 mm, 110 mm, 175 mm, 200 mm, and
-  300 mm) inside one profile and switch field size, mirror orientation, lens
-  correction / BSL area profile path, mirror distance, and red-dot pointer
-  calibration in 1 click from **Device Settings → Machine → Multi-lens slots**
-  or the compact **Lens** selector in the Laser panel. Switching automatically
-  snapshots live calibration back into the outgoing slot, syncs bed dimensions
-  and connected idle runtime state, invalidates the plan cache, and fails
-  closed while any job or framing loop is active.
+- Added **Auto-Place Tabs** for closed contours. Choose a count or spacing,
+  skip sharp corners and undo placement across multiple objects.
+- Standard Fill can scan all shapes together, by group or individually.
+  Image sub-layers now have a **Pass-Through** switch. Fill and 3D Sliced
+  sub-layers support wobble on gantry and galvo machines.
+- Added **Custom G-Code Dialect** with GRBL, Marlin and Smoothieware
+  templates, a preview and an explicit opt-in for live streaming.
+- **Pin-Point Positioning** creates a locked, non-burning material guide
+  from two corners or a polygon. Enter points or capture the head position.
+- Added **Frame & Burn Test Grid** to Galvo Field Calibration and a **Crosshair**
+  control to the Laser panel for flat BSL and JCZ jobs.
+- Store multiple lenses in one galvo profile. Switching slots saves the
+  outgoing calibration and loads the selected field size, orientation,
+  correction and pointer calibration. Disconnect JCZ boards before switching
+  and reconnect to load the new correction. Finish jobs and framing first.
 - Adding an image to an empty, single-pass **Line** layer now converts that
   layer to **Image** in place. Layers with vector artwork keep their own settings.
 - The **Layers** color picker now shows colors already in use when you select
@@ -104,89 +106,30 @@
   the picker still changes the whole layer’s color.
 - **Paste** and **Paste in Place** keep the copied image's inversion when
   pasting onto a different layer, including when the layer already has photos.
-- Updated the xTool D1 pointer preset buttons to match other device settings.
-- Added **Dot Mode** to the Line/Vector Cut Quality Pack (`0.1–5000 ms` pulse
-  duration, `0.05–50 mm` arc-length dot spacing, mutually exclusive with
-  Perforation and capped at 250,000 dots per job): resamples open and closed
-  paths after kerf compensation, emits stationary `G0` + `M3 S<power>` +
-  `G4 P<secs>` + `M5` pulses (restoring dynamic `M4` afterward) on GRBL,
-  compiles to `LASER_ON_DELAY` (`0xC6 0x12`) with native `0x88`/`0xA8` dot
-  pulses on Ruida within bed bounds, previews dot positions and dwell timing,
-  supports Print & Cut transforms, and fails closed on unsupported controllers
-  and offline exporters.
-- Added a 4-step **Guided Galvo Red-Dot Alignment Wizard** for connected, idle
-  BSL and JCZ galvo controllers (opened from **Device Settings → Machine →
-  Galvo Hardware Tuning**): burns a centered 10–80 mm reference square
-  (strictly within 90% of the active scanner field) with optional skip if
-  already burned, runs a live-updating laser-off red-dot framing loop with
-  fine/coarse X/Y offset (`±0.1 / ±1.0 mm`, clamped `±25 mm`) and scale
-  (`±0.2 / ±1.0%`, clamped `50–150%`) nudge pads, stops framing cleanly on
-  save or cancel at any step, and saves calibration directly via
-  `set_galvo_pointer` without disconnecting. Also defaulted newly created galvo
-  profiles to `frame_continuously = true` and added a subtle non-modal canvas
-  live-framing hint during active galvo framing.
-- Added xTool D1 / D1 Pro crosshair pointer offset support, 1064 nm IR presets,
-  xTool S1 2W IR polish, and a unified WeCreat Lumos dual-source profile:
-  - Wired `profile.active_laser_offset_mm()` cleanly through xTool D1 / D1 Pro
-    Burn and Frame preparation (framing at the crosshair origin, shifting burn
-    coordinates by the active pointer offset with fail-closed D1 bed-bounds
-    enforcement and frame-proof invalidation on offset change), and added
-    1-click **Pointer Alignment** quick-preset chips (**Laser Spot (0, 0)**,
-    **Crosshair 5W / 10W / 20W (-16 mm X)**, **Crosshair Pro 40W (-21 mm Y)**)
-    for xTool D1 / D1 Pro profiles in Device Settings.
-  - Added **xTool D1 Pro 1064nm IR (Wi-Fi)** (`xtool_d1_pro_ir_wifi`) and
-    **xTool D1 Pro 1064nm IR (USB)** (`xtool_d1_pro_ir_usb`) presets (430 × 400
-    mm, offsets disabled, Constant Power M3 default).
-  - Added **xTool S1 (2W 1064nm IR, USB)** (`xtool_s1_2w_ir`, 470 × 305 mm,
-    synchronous 115200 baud, Constant Power M3, Experimental) and a documented
-    opt-in S1 startup header helper (`$L`, `M109 S1`, `M96 S0`, `M110 X1Y1Z1`,
-    `M7 S1`) while keeping all `xtool_s1_*` presets Experimental pending
-    physical hardware capture.
-  - Added a unified **WeCreat Lumos (455 nm Blue + 1064 nm IR)** (`wecreat_lumos`)
-    dual-source preset (Experimental) exposing both `455 nm` (`M18S1`, default
-    visible framing source) and `1064 nm` (`M18S0`) sources alongside the
-    manufacturer's common start sequence while preserving legacy single-source
-    preset IDs.
-- Consolidated machine profile settings forms across Device Settings (`Machine`
-  and `Profiles` tabs) and the Machine Profiles dialog into shared
-  capability-gated components backed by `profileDraft.ts`, keeping workspace
-  origin (including Top Right), serial DTR / GRBL jog mode, laser pointer
-  offset, Z-axis, Ruida lift-table axis and protocol key, camera metadata, and
-  calibration fields in sync without exposing controller-irrelevant options on
-  galvo, Ruida, or Lihuiyu profiles.
+- **Dot Mode** places timed pulses along a line instead of cutting it
+  continuously. Preview shows dot positions and dwell time. Controllers that
+  cannot produce stationary pulses reject those jobs before output.
+- Use the guided galvo red-dot alignment wizard to compare a pointer
+  outline with a test mark and save the offset and scale.
+- Added xTool D1 and D1 Pro crosshair offsets, plus D1 Pro 1064 nm IR
+  presets for USB and Wi-Fi. Changing the pointer offset requires a new frame.
+- Added the Experimental xTool S1 2W infrared USB preset and optional startup
+  commands. The Experimental WeCreat Lumos preset can now switch between
+  blue and infrared sources by layer.
+- Device Settings and Machine Profiles now share the same controls for
+  workspace origin, connection settings, laser pointer, Z motion and calibration.
 - On layers with multiple images, **Invert** can now override **Negative Image**
   for one image. Adjust Image warns when the two cancel. Moving or deleting
   another image keeps that choice intact.
-- Clarified galvo input and Ruida file errors, aligned controller fields with
-  other settings, and removed a duplicate Close button from Print & Cut.
-- Added Ruida **Send to Laser** and **Controller Files** (File List) support:
-  send compiled jobs to controller flash under a 1–8 character filename with
-  fail-closed duplicate detection and explicit overwrite confirmation (without
-  auto-starting), inspect storage capacity (`N / 99` with an amber warning at
-  80+ files), run stored files without deleting them afterward, delete selected
-  or all files bottom-up to avoid directory index shifting, and upload
-  validated `.rd` files from disk, all strictly isolated from ephemeral `BB*`
-  run/frame slots and gated by controller capabilities.
-- Added Ruida live axis position readback (`0x0421` X, `0x0431` Y, `0x0441` Z,
-  `0x0451` U) and fail-closed bed-bounded absolute rapid moves (`0xD9 <axis>
-  0x00`), enabling `reports_absolute_position` on Ruida adapters to unlock Get
-  Position, Go, Saved Positions, and Move to Selection in the Move panel.
-- Added a curated, allowlisted Ruida Machine Settings (`0xDA 0x00` read /
-  `0xDA 0x01` confirmed write) editor in Device Settings for Ruida profiles,
-  featuring User Settings and collapsed Vendor Settings behind a caution banner,
-  staged diff review with explicit Write/Revert, automatic rolling pre-write
-  JSON backups, JSON/`.lbset` import and JSON export, and an inline Calibrate
-  Axis helper for X/Y step length (µm).
-- Added Ruida protocol magic key selection (`0x88`, `0x11`, and the other 14
-  documented Ruida swizzle keys) on machine profiles, threaded through
-  Ethernet/UDP, USB serial (without auto-probing), and `.rd` export, with an
-  expandable **Protocol key** selector in Ruida connection settings.
-- Added Ruida DSP Rotary Setup supporting both `Y`-axis and dedicated `U`-axis
-  rotary attachments: EEPROM read/write with readback verification
-  (`ruida_apply_rotary_settings`), laser-off **Test 360°** jog and return
-  (`ruida_rotary_test_turn`), automatic `Current Position` locking during
-  active rotary mode, and a Ruida Rotary panel in Device Settings with a
-  power-cycle and `Esc`-homing checklist.
+- **Send to Laser** saves Ruida jobs without running them. **Controller Files**
+  shows storage use, uploads validated `.rd` files and runs or deletes selected jobs.
+- Ruida supports live position readings and bounded absolute moves.
+  Z and U moves require an enabled table axis and readable travel limits.
+- Review and verify Ruida settings writes, calibrate X/Y step length and
+  import or back up machine settings. Protocol key selection applies to
+  Ethernet, USB and file export.
+- Configure Ruida Y- or U-axis rotary attachments in Device Settings, verify
+  the settings and test a full turn with the laser off.
 - Added the controller-agnostic **Cut Quality Pack** for Line/Vector sub-layers:
   **Overcut** (`0–10 mm`) extending closed loops past the start seam on the
   final pass, **Lead-In / Lead-Out** (`0–50 mm`, `5–180°`, straight line or
@@ -236,13 +179,9 @@
   preserving existing discrete preset lists.
 - Enabled quantized power-bucketed grayscale raster marking on JCZ galvo
   profiles (`Fiber`, `CO2`, and `UV`).
-- Added Foot Pedal & External IO Triggers for JCZ LMC and BSL galvo controllers:
-  JCZ `ReadPort` (`0x0025`) input polling and `WritePort` output control,
-  unified `GalvoIoConfig` settings (`start_input_bit`, `require_full_pulse`,
-  `stop_input_bit`, JCZ `door_input_bit` interlock, and `done_output_bit`
-  completion pulse) with 1-click live input pin detection in Device Settings,
-  and an `"Arm foot pedal"` switch in the Laser panel's Production Run box that
-  triggers the next part through the guarded Start and serial-advance path.
+- Arm a foot pedal for production runs and configure a completion pulse on
+  JCZ and BSL boards. JCZ also monitors configured stop and door inputs
+  when connected. Holding a stop switch triggers one stop per press.
 - Enhanced galvo rotary workflows with symmetric strip overlap
   (`galvo_rotary_overlap_mm`, `0.0–2.0 mm`) for seam-free marking on coated
   tumblers, a Run Whole Shapes mode (`galvo_rotary_run_whole_shapes` +
@@ -352,10 +291,10 @@
   the Aliencell wire codec and virtual controller. Aliencell Wi-Fi remains
   Experimental because the controller lacks software Stop while a job is
   running or paused.
-- Populated the embedded signed laser catalog (`schema: 1`, serial `4`) with
-  208 documentation-based declarative machine profiles across GRBL, rear-left
-  Ruida CO2 (Thunder Laser and generic), JCZ LMC galvo, and BSL galvo machines,
-  including laser source capabilities and pulse frequency ranges.
+- The embedded catalog (serial 4) now includes 208 documented presets for
+  GRBL, Ruida, JCZ and BSL machines. The ComMarker Omni X UV preset uses
+  20–200 kHz and the corrected mirror orientation. Added an Omni XE UV
+  preset for the 250 mm lens.
 - Added rear-right (`TopRight`) workspace origin support end-to-end across the
   planner (vector, horizontal/vertical/angled raster, framing, and Start From
   anchors), GRBL and Ruida emitters, `.lbdev` device import (importing
@@ -373,9 +312,7 @@
 - Exposed per-layer Ramp Length (`ramp_length_mm`) in Image layer cut settings
   for Threshold mode on controllers whose raster emitters support ramped power
   output.
-- Fixed signed laser catalog declarative profiles to allow `aliencell_wifi`
-  with zero serial baud/S-value defaults and to preserve `source_capabilities`
-  when converting catalog profiles into presets.
+
 - Unblocked Start From User Origin (`0xD8 0x11`) and Current Position (`0xD8 0x12`)
   for Ruida controllers, using controller-local relative coordinates with
   frame-before-start safety confirmation and honest status guidance.
@@ -406,7 +343,7 @@
   per-board safety notice), Smoothieware (Serial and K40 presets), Standard
   Marlin, Snapmaker 2.0, Original xTool M1, xTool D1 / D1 Pro (Wi-Fi and USB),
   Longer Nano 6W / Nano Pro 12W, and Creality Falcon T1C. Non-G3 BSL galvo
-  boards, Aliencell Wi-Fi, HPGL export, and
+  boards, Aliencell Wi-Fi, Aliencell X1 Lite and E1 USB presets, HPGL export, and
   presets with unconfirmed protocol assumptions (Longer Nano Duo, WeCreat
   Lumos, xTool S1 USB, and legacy port 8780 xTool F1/F1 Ultra) remain labelled
   Experimental.

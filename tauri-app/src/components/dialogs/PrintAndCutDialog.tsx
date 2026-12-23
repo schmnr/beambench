@@ -100,7 +100,14 @@ export function PrintAndCutDialog({ onClose }: PrintAndCutDialogProps) {
   };
 
   useEffect(() => {
-    if (!state) return;
+    if (!state?.design_target_1 && !state?.design_target_2 &&
+      !state?.machine_position_1 && !state?.machine_position_2) {
+      setTargetDrafts({ 1: { x: 0, y: 0 }, 2: { x: 0, y: 0 } });
+      setMachineDrafts({ 1: { x: 0, y: 0 }, 2: { x: 0, y: 0 } });
+      setStep(1);
+      setSelectedMode(MODE_NO_SCALE);
+      return;
+    }
     setSelectedMode(state.mode);
     setTargetDrafts((prev) => ({
       1: state.design_target_1 ? toDisplay(state.design_target_1) : prev[1],

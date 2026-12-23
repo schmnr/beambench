@@ -174,7 +174,6 @@ impl V2DeviceState {
         } else if mode.eq_ignore_ascii_case("Idle")
             || mode.eq_ignore_ascii_case("P_IDLE")
             || mode.eq_ignore_ascii_case("Standby")
-            || mode.is_empty()
         {
             V2WorkMode::Idle
         } else if mode.eq_ignore_ascii_case("P_WORK_DONE") {
@@ -200,7 +199,7 @@ impl V2DeviceState {
             "WorkPlay" => V2WorkMode::WorkPlay,
             "WorkReady" => V2WorkMode::WorkReady,
             "WorkPause" => V2WorkMode::WorkPause,
-            "Idle" | "Standby" | "" => V2WorkMode::Idle,
+            "Idle" | "Standby" => V2WorkMode::Idle,
             _ => V2WorkMode::Unknown,
         };
         let busy = matches!(work_mode, V2WorkMode::WorkPlay | V2WorkMode::WorkPause);
@@ -744,6 +743,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn missing_or_unknown_modes_are_never_idle() {
+        for raw in ["", "UnsupportedMode"] {
+            for state in [
+                V2DeviceState::from_gs_cur_mode(raw, "", ""),
+                V2DeviceState::from_x1_mode(raw, false),
+            ] {
+                assert_eq!(state.mode, V2WorkMode::Unknown);
+                assert!(!state.is_idle());
+            }
+        }
+    }
 
     #[test]
     fn parse_p2s_grid_reads_valid_and_rejects_short() {

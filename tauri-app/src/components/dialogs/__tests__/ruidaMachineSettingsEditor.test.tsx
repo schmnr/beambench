@@ -355,6 +355,20 @@ describe('RuidaMachineSettingsEditor', () => {
     expect(stored[0].profile_name).toBe('CO2 Ruida');
   });
 
+  it('rereads the controller after a partial EEPROM write and retains the error', async () => {
+    setupEditor();
+    render(<RuidaMachineSettingsEditor />);
+    const input = await screen.findByTestId('ruida-input-0x0005');
+    fireEvent.change(input, { target: { value: '275' } });
+    const sample = makeSampleSettings();
+    const after = sample.map((s) => s.address === 5 ? { ...s, raw_value: 255000, display_value: 255 } : s);
+    mockInvoke.mockRejectedValueOnce(new Error('partial write')).mockResolvedValueOnce(after);
+    fireEvent.click(screen.getByTestId('ruida-write-btn'));
+    expect(await screen.findByTestId('ruida-save-error')).toHaveTextContent('partial write');
+    expect(screen.getByTestId('ruida-input-0x0005')).toHaveValue(255);
+    expect(screen.queryByTestId('ruida-staged-diff')).toBeNull();
+  });
+
   it('blocks EEPROM writes when controller is running', async () => {
     setupEditor('running');
     render(<RuidaMachineSettingsEditor />);

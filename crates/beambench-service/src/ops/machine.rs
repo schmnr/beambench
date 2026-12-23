@@ -368,6 +368,46 @@ fn snapmaker_gcode_config(gcode: beambench_grbl::GcodeConfig) -> SnapmakerGcodeC
     SnapmakerGcodeConfig { gcode, laser_mode }
 }
 
+fn bind_live_gcode(
+    config: &mut beambench_grbl::GcodeConfig,
+    profile: &MachineProfile,
+    session: &MachineSessionHandle,
+) -> ServiceResult<()> {
+    use beambench_core::CustomGcodeBaseFlavor;
+    let flavor = match session {
+        MachineSessionHandle::Grbl(_) => CustomGcodeBaseFlavor::Grbl,
+        MachineSessionHandle::Marlin(_) => CustomGcodeBaseFlavor::Marlin,
+        MachineSessionHandle::Smoothieware(_) => CustomGcodeBaseFlavor::Smoothieware,
+        _ => return Ok(()),
+    };
+    config.dwell_milliseconds = flavor == CustomGcodeBaseFlavor::Marlin;
+    if config
+        .custom_dialect
+        .as_ref()
+        .is_some_and(|d| d.enabled && d.base_flavor != flavor)
+    {
+        return Err(ServiceError::invalid_state(
+            "Custom G-code dialect does not match the connected controller family.",
+        ));
+    }
+    require_rotary_axis_support(profile, session.controller_model())
+}
+
+pub(super) fn require_rotary_axis_support(
+    profile: &MachineProfile,
+    model: ControllerModel,
+) -> ServiceResult<()> {
+    if profile.rotary_enabled
+        && profile.rotary_axis == beambench_core::RotaryAxis::A
+        && !controller_supports_rotary_axis_a(model)
+    {
+        return Err(ServiceError::invalid_state(
+            "4th-axis A rotary requires grblHAL, FluidNC, Marlin, or Smoothieware",
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn enforce_custom_gcode_dialect_live_policy(
     profile: &MachineProfile,
 ) -> ServiceResult<()> {
@@ -506,6 +546,7 @@ pub(crate) fn compile_ruida_execution_plan(
             "Cannot compile Ruida output because one or more operations failed planning.".into(),
         );
     }
+    super::output::require_planar_output(plan, &project.layers, "Ruida")?;
     let magic = profile.effective_ruida_magic_key();
     if !is_valid_ruida_magic_key(magic) {
         return Err(format!(
@@ -525,10 +566,13 @@ pub(crate) fn compile_ruida_execution_plan(
         if entry.air_assist {
             air_assist_cut_entry_ids.push(cut_entry_id.clone());
         }
-        min_power_overrides.push(RuidaPowerOverride {
-            cut_entry_id,
-            min_power_percent: entry.power_min_percent,
-        });
+        // Zero is the project default. Leave the segment's own minimum intact.
+        if entry.power_min_percent.is_finite() && entry.power_min_percent > 0.0 {
+            min_power_overrides.push(RuidaPowerOverride {
+                cut_entry_id,
+                min_power_percent: entry.power_min_percent,
+            });
+        }
     }
     let config = RuidaCompilationConfig {
         magic,
@@ -594,6 +638,7 @@ pub(crate) fn compile_lihuiyu_execution_plan(
     project: &Project,
     profile: &MachineProfile,
 ) -> Result<LihuiyuCompiledJob, String> {
+    super::output::require_planar_output(plan, &project.layers, "Lihuiyu")?;
     if project.start_from == StartFromMode::CurrentPosition {
         return Err(
             "Lihuiyu M2/M3 Nano does not report an absolute current position; choose Absolute Coordinates or User Origin before running the job"
@@ -629,6 +674,7 @@ pub(crate) fn compile_lihuiyu_execution_plan_stages(
     profile: &MachineProfile,
     pause_between_layers: bool,
 ) -> Result<Vec<LihuiyuCompiledJob>, String> {
+    super::output::require_planar_output(plan, &project.layers, "Lihuiyu")?;
     if !pause_between_layers {
         return Ok(vec![compile_lihuiyu_execution_plan(
             plan, project, profile,
@@ -3981,6 +4027,15 @@ fn register_machine_session(
         error: None,
     });
     ctx.session_epoch.fetch_add(1, Ordering::AcqRel);
+    if matches!(
+        session,
+        MachineSessionHandle::Jcz(_) | MachineSessionHandle::Bsl(_)
+    ) {
+        // Re-sample safety inputs even when reconnecting to the same profile.
+        let mut io = ctx.galvo_io.lock().map_err(|e| lock_err("galvo_io", e))?;
+        io.state_machine.reset();
+        io.armed = false;
+    }
     if let Ok(mut endpoint) = ctx.xtool_stop_endpoint.lock() {
         *endpoint = match &session {
             MachineSessionHandle::XToolM1(xtool) => {
@@ -6873,13 +6928,18 @@ fn raster_runs_over(plan: &ExecutionPlan, limit: usize) -> Option<usize> {
     None
 }
 
-/// GRBL work-to-machine offset, used only while machine coordinates are trusted.
-fn trusted_grbl_work_offset(
+/// Work-to-machine offset for controllers that execute absolute moves in work coordinates.
+pub(super) fn trusted_gcode_work_offset(
     ctx: &ServiceContext,
     session: &MachineSessionHandle,
 ) -> Option<(f64, f64)> {
     if ctx.machine_coordinates_valid.load(Ordering::Acquire)
-        && matches!(session, MachineSessionHandle::Grbl(_))
+        && matches!(
+            session,
+            MachineSessionHandle::Grbl(_)
+                | MachineSessionHandle::Marlin(_)
+                | MachineSessionHandle::Smoothieware(_)
+        )
     {
         session.work_to_machine_offset()
     } else {
@@ -6893,7 +6953,7 @@ fn controller_output_plan(
     project: &Project,
     session: &MachineSessionHandle,
 ) -> ExecutionPlan {
-    let offset = trusted_grbl_work_offset(ctx, session);
+    let offset = trusted_gcode_work_offset(ctx, session);
     planning::plan_in_grbl_coordinates(plan, project, offset).into_owned()
 }
 
@@ -7859,21 +7919,14 @@ fn launch_preflighted_job(
         let session = session_lock
             .as_ref()
             .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+        bind_live_gcode(&mut gcode_config, &profile, session)?;
         let output_plan = controller_output_plan(ctx, &plan, &project_for_gcode, session);
-        let work_offset = trusted_grbl_work_offset(ctx, session);
+        let work_offset = trusted_gcode_work_offset(ctx, session);
         let inputs = match session {
             MachineSessionHandle::Grbl(session) => {
                 if profile.rotary_enabled && !session.capabilities().supports_rotary {
                     return Err(ServiceError::invalid_state(
                         "The connected controller does not support Beam Bench's generic rotary workflow",
-                    ));
-                }
-                if profile.rotary_enabled
-                    && profile.rotary_axis == beambench_core::RotaryAxis::A
-                    && !controller_supports_rotary_axis_a(session.controller_model())
-                {
-                    return Err(ServiceError::invalid_state(
-                        "4th-axis A rotary requires grblHAL, FluidNC, Marlin, or Smoothieware",
                     ));
                 }
                 super::output::apply_rotary_runtime(
@@ -8044,10 +8097,18 @@ fn launch_preflighted_job(
             .map_err(ServiceError::machine)?;
             BuiltJob::XToolV2(Box::new(compiled), is_engraving)
         }
-        JobSessionInputs::AliencellWifi(laser_model) => BuiltJob::AliencellWifi(
-            compile_aliencell_job(&output_plan, &gcode_config, &profile, &laser_model)
-                .map_err(ServiceError::machine)?,
-        ),
+        JobSessionInputs::AliencellWifi(laser_model) => {
+            super::output::require_planar_output(
+                &output_plan,
+                &project_for_gcode.layers,
+                "Aliencell",
+            )
+            .map_err(ServiceError::invalid_state)?;
+            BuiltJob::AliencellWifi(
+                compile_aliencell_job(&output_plan, &gcode_config, &profile, &laser_model)
+                    .map_err(ServiceError::machine)?,
+            )
+        }
         JobSessionInputs::Dsp => BuiltJob::Dsp,
         JobSessionInputs::Galvo => BuiltJob::Galvo,
     };
@@ -8355,6 +8416,7 @@ fn stop_stale_session_locked(
     {
         stop_error.get_or_insert(error);
     }
+    super::galvo_io::disarm_foot_pedal(ctx);
     super::galvo_io::finish_done_tracking(ctx, false);
     *session_lock = None;
     if let Ok(mut stop) = ctx.xtool_v2_stop_flag.lock() {
@@ -8925,6 +8987,9 @@ fn tick_job_step(
         _ => None,
     });
 
+    if terminal_event == Some("job.failed") {
+        super::galvo_io::disarm_foot_pedal(ctx);
+    }
     if completed_galvo_mark_job {
         super::galvo_io::begin_done_pulse(ctx, &mut session_lock, generation);
     }
@@ -8955,7 +9020,6 @@ fn tick_job_step(
         ctx.emit_event(event_type, events::job_summary(progress));
     }
     if let Some(event_type) = jcz_interlock_event {
-        super::galvo_io::disarm_foot_pedal(ctx);
         ctx.emit_event(
             event_type,
             json!({
@@ -9108,15 +9172,36 @@ pub fn resume_job(ctx: &ServiceContext) -> ServiceResult<()> {
 }
 
 pub fn cancel_job(ctx: &ServiceContext) -> ServiceResult<()> {
+    cancel_job_inner(ctx, None)
+}
+
+/// A calibration dialog may finish closing after another job has started.
+/// Cancel its frame immediately, without interrupting the replacement job.
+pub fn cancel_job_if_frame(ctx: &ServiceContext, frame_id: uuid::Uuid) -> ServiceResult<()> {
+    cancel_job_inner(ctx, Some(frame_id))
+}
+
+fn cancel_job_inner(
+    ctx: &ServiceContext,
+    expected_frame_id: Option<uuid::Uuid>,
+) -> ServiceResult<()> {
     // A crash elsewhere must not leave the machine unstoppable.
     ctx.recover_machine_locks();
     let estop_generation = ctx.emergency_stop_generation.load(Ordering::Acquire);
-    let interrupted_xtool_v2 = interrupt_xtool_v2(ctx);
+    let interrupted_xtool_v2 = expected_frame_id.is_none() && interrupt_xtool_v2(ctx);
     let mut job_lock = lock_job_unless_macro(ctx)?;
-    ctx.job_resources
-        .lock()
-        .map_err(|e| lock_err("job_resources", e))?
-        .repeat = None;
+    {
+        let mut resources = ctx
+            .job_resources
+            .lock()
+            .map_err(|e| lock_err("job_resources", e))?;
+        if expected_frame_id.is_some()
+            && (job_lock.is_none() || resources.continuous_frame_id != expected_frame_id)
+        {
+            return Ok(());
+        }
+        resources.repeat = None;
+    }
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let Some(job) = job_lock.as_mut() else {
         // An upload that ended badly can leave a job on the machine that Beam
@@ -10309,6 +10394,7 @@ fn start_frame_with_policy(
     }
     super::output::validate_rotary_feed_limit(&frame_plan, &profile)
         .map_err(ServiceError::invalid_state)?;
+    bind_live_gcode(&mut frame_gcode_config, &profile, session)?;
     let output_plan = controller_output_plan(ctx, &frame_plan, &project, session);
     let prepared = match session {
         MachineSessionHandle::Grbl(grbl) => {
@@ -10578,11 +10664,12 @@ fn start_grbl_frame_in_work_coordinates_inner(
     }
     // The saved job was checked without this lock: check the laser again.
     crate::ops::job_recovery::continue_job::recheck_at_launch(ctx, session_lock.as_ref())?;
-    let Some(MachineSessionHandle::Grbl(grbl)) = session_lock.as_ref() else {
+    let Some(session @ MachineSessionHandle::Grbl(grbl)) = session_lock.as_ref() else {
         return Err(ServiceError::invalid_state(
             "Only a GRBL-family machine can continue a stopped job.",
         ));
     };
+    bind_live_gcode(&mut config, &profile, session)?;
     let prepared = PreparedFrame::Grbl {
         plan: frame_plan.clone(),
         config: Box::new(config),
@@ -10849,17 +10936,55 @@ pub fn move_laser_to_project_point(
         return move_laser_to(ctx, mapped);
     }
 
-    let grbl = ctx
-        .session
-        .lock()
-        .map_err(|e| lock_err("session", e))?
-        .as_ref()
-        .is_some_and(|session| matches!(session, MachineSessionHandle::Grbl(_)));
-    if grbl {
+    let machine_coordinates = matches!(
+        ctx.session
+            .lock()
+            .map_err(|e| lock_err("session", e))?
+            .as_ref(),
+        Some(
+            MachineSessionHandle::Grbl(_)
+                | MachineSessionHandle::Marlin(_)
+                | MachineSessionHandle::Smoothieware(_)
+        )
+    );
+    if machine_coordinates {
         move_laser_to_machine(ctx, mapped)
     } else {
         move_laser_to(ctx, mapped)
     }
+}
+
+fn move_ruida_absolute(
+    ctx: &ServiceContext,
+    session: &mut RuidaRuntimeSession,
+    profile: &MachineProfile,
+    input: &MoveLaserInput,
+) -> ServiceResult<()> {
+    if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
+        return Err(ServiceError::invalid_state(
+            "Absolute Ruida motion requires a known machine position.",
+        ));
+    }
+    let table = match (input.z, profile.ruida_table_axis) {
+        (None, _) => None,
+        (Some(z), RuidaTableAxis::Z) => Some((RuidaJogAxis::Z, z)),
+        (Some(z), RuidaTableAxis::U) => Some((RuidaJogAxis::U, z)),
+        (Some(_), RuidaTableAxis::Disabled) => {
+            return Err(ServiceError::invalid_state(
+                "Select a Ruida table axis before moving the table.",
+            ));
+        }
+    };
+    session
+        .move_to(
+            input.x,
+            input.y,
+            table,
+            input.feed_rate.min(profile.max_speed_mm_min.max(1.0)),
+            profile.bed_width_mm,
+            profile.bed_height_mm,
+        )
+        .map_err(ServiceError::machine)
 }
 
 pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResult<()> {
@@ -10878,6 +11003,7 @@ pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResu
     let session = session_lock
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    check_pending_grbl_replies(ctx, session)?;
     require_idle_ready_for_motion(session, "Go")?;
     match session {
         MachineSessionHandle::Grbl(session) => {
@@ -10909,28 +11035,7 @@ pub fn move_laser_to(ctx: &ServiceContext, input: MoveLaserInput) -> ServiceResu
             return Err(invalid_capability("Go", ControllerFamily::Gcode));
         }
         MachineSessionHandle::Ruida(session) => {
-            let bounded_feed = input.feed_rate.min(profile.max_speed_mm_min.max(1.0));
-            let z_target = match input.z {
-                Some(z_mm) => {
-                    let axis = match profile.ruida_table_axis {
-                        RuidaTableAxis::Z => RuidaJogAxis::Z,
-                        RuidaTableAxis::U => RuidaJogAxis::U,
-                        RuidaTableAxis::Disabled => RuidaJogAxis::Z,
-                    };
-                    Some((axis, z_mm))
-                }
-                None => None,
-            };
-            session
-                .move_to(
-                    input.x,
-                    input.y,
-                    z_target,
-                    bounded_feed,
-                    profile.bed_width_mm,
-                    profile.bed_height_mm,
-                )
-                .map_err(ServiceError::machine)?;
+            move_ruida_absolute(ctx, session, &profile, &input)?
         }
         MachineSessionHandle::Lihuiyu(_) => {
             return Err(ServiceError::invalid_state(
@@ -11118,7 +11223,25 @@ pub fn move_laser_to_machine(ctx: &ServiceContext, input: MoveLaserInput) -> Ser
     let session = session_lock
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    check_pending_grbl_replies(ctx, session)?;
+    if !ctx.machine_coordinates_valid.load(Ordering::Acquire) {
+        return Err(ServiceError::invalid_state(
+            "Machine position is no longer trusted. Home the machine again.",
+        ));
+    }
     require_idle_ready_for_motion(session, "Absolute machine move")?;
+    // Marlin and Smoothieware accept absolute moves in the G92 work frame.
+    // Resolve and apply the offset while the same session is locked.
+    let offset = trusted_gcode_work_offset(ctx, session);
+    let work_target = || -> ServiceResult<(f64, f64)> {
+        let (dx, dy) = offset.ok_or_else(|| {
+            ServiceError::invalid_state(
+                "Cannot confirm the current work offset. Home the machine again.",
+            )
+        })?;
+        Ok((input.x - dx, input.y - dy))
+    };
+    let bounded_feed = input.feed_rate.min(profile.max_speed_mm_min.max(1.0));
     match session {
         MachineSessionHandle::Grbl(session) => {
             session
@@ -11130,33 +11253,24 @@ pub fn move_laser_to_machine(ctx: &ServiceContext, input: MoveLaserInput) -> Ser
                 ))
                 .map_err(|e| ServiceError::machine(e.to_string()))?;
         }
-        MachineSessionHandle::Ruida(session) => {
-            let bounded_feed = input.feed_rate.min(profile.max_speed_mm_min.max(1.0));
-            let z_target = match input.z {
-                Some(z_mm) => {
-                    let axis = match profile.ruida_table_axis {
-                        RuidaTableAxis::Z => RuidaJogAxis::Z,
-                        RuidaTableAxis::U => RuidaJogAxis::U,
-                        RuidaTableAxis::Disabled => RuidaJogAxis::Z,
-                    };
-                    Some((axis, z_mm))
-                }
-                None => None,
-            };
-            session
-                .move_to(
-                    input.x,
-                    input.y,
-                    z_target,
-                    bounded_feed,
-                    profile.bed_width_mm,
-                    profile.bed_height_mm,
-                )
+        MachineSessionHandle::Marlin(marlin) => {
+            let (x, y) = work_target()?;
+            marlin
+                .move_to(x, y, input.z, bounded_feed)
                 .map_err(ServiceError::machine)?;
+        }
+        MachineSessionHandle::Smoothieware(smooth) => {
+            let (x, y) = work_target()?;
+            smooth
+                .move_to(x, y, input.z, bounded_feed)
+                .map_err(ServiceError::machine)?;
+        }
+        MachineSessionHandle::Ruida(session) => {
+            move_ruida_absolute(ctx, session, &profile, &input)?
         }
         _ => {
             return Err(ServiceError::invalid_state(
-                "Absolute machine-coordinate moves are only supported on GCode/GRBL and Ruida controllers",
+                "This controller does not support machine-coordinate moves.",
             ));
         }
     }
@@ -11292,6 +11406,66 @@ pub fn laser_fire_start(
     laser_fire_start_if_current(ctx, power_percent, generation)
 }
 
+/// Confirm laser-off and the known visible selector before starting the hold.
+fn select_manual_fire_source(
+    session: &mut GrblSession,
+    profile: &MachineProfile,
+    percent: f64,
+    expired: impl Fn() -> bool,
+) -> ServiceResult<u32> {
+    let source = profile
+        .visible_framing_gcode_source()
+        .filter(|source| source.kind == beambench_core::GcodeSourceKind::Diode)
+        .ok_or_else(|| {
+            ServiceError::invalid_state("Manual fire requires a visible diode source.")
+        })?;
+    let selector = source.select_gcode.trim();
+    // Never run a job header or arbitrary imported G-code during a manual hold.
+    if !matches!(selector, "M500 D12" | "M3010" | "M18S1") {
+        return Err(ServiceError::invalid_state(
+            "Manual fire is unavailable for this source selector.",
+        ));
+    }
+    let scale = source.power_scale_max.unwrap_or(profile.s_value_max);
+    if scale == 0 {
+        return Err(ServiceError::invalid_state("Invalid source power scale."));
+    }
+    let check_deadline = || {
+        if expired() {
+            Err(ServiceError::invalid_state(
+                "Visible laser source selection expired.",
+            ))
+        } else {
+            Ok(())
+        }
+    };
+    for command in ["M5", selector] {
+        check_deadline()?;
+        session
+            .send_command(command)
+            .map_err(|e| ServiceError::machine(e.to_string()))?;
+        loop {
+            check_deadline()?;
+            match session
+                .poll_response()
+                .map_err(|e| ServiceError::machine(e.to_string()))?
+            {
+                Some(GrblResponse::Ok) => break,
+                Some(
+                    GrblResponse::Message(_) | GrblResponse::Feedback(_) | GrblResponse::Status(_),
+                ) if session.last_status().run_state == MachineRunState::Idle => {}
+                None => std::thread::sleep(Duration::from_millis(2)),
+                _ => {
+                    return Err(ServiceError::invalid_state(
+                        "Could not confirm the visible laser source.",
+                    ));
+                }
+            }
+        }
+    }
+    Ok(((scale as f64 * percent / 100.).round() as u32).clamp(1, scale))
+}
+
 /// Capture the stop generation before queueing work on a blocking worker.
 pub fn laser_fire_start_if_current(
     ctx: Arc<ServiceContext>,
@@ -11344,7 +11518,17 @@ pub fn laser_fire_start_if_current(
                 session.controller_family(),
             ));
         }
+        check_pending_grbl_replies(&ctx, session)?;
         require_idle_ready_for_motion(session, "Manual fire")?;
+        if profile.is_multi_source_gcode()
+            && let MachineSessionHandle::Grbl(grbl) = session
+        {
+            let selected = select_manual_fire_source(grbl, &profile, effective_percent, || {
+                cancelled() || now.elapsed() >= Duration::from_millis(150)
+            });
+            distrust_position_after_grbl_alarm(&ctx, grbl);
+            s_value = selected?;
+        }
         if cancelled() || now.elapsed() >= FIRE_KEEPALIVE_GRACE {
             return Err(ServiceError::invalid_state(
                 "Manual fire request expired before dispatch.",
@@ -12716,6 +12900,7 @@ pub fn frame_galvo_rotary_centerline(
             "A job is already active. Cancel or wait for it to finish.",
         ));
     }
+    super::galvo_io::require_done_inactive(ctx)?;
     let bounds = points
         .iter()
         .map(|&p| Bounds::new(p, p))
@@ -12750,6 +12935,11 @@ pub fn frame_galvo_rotary_centerline(
             "Rotary centerline framing requires a connected BSL or JCZ galvo laser.",
         ));
     };
+    if jcz.session_state() != SessionState::Ready {
+        return Err(ServiceError::invalid_state(
+            "The laser must be idle to frame the rotary centerline.",
+        ));
+    }
     let prepared = PreparedFrame::Jcz(Box::new(
         build_jcz_frame_job(&jcz.job_inputs(), &frame_plan, None)
             .map_err(ServiceError::invalid_state)?,
@@ -12804,12 +12994,12 @@ pub fn gcode_rotary_test_turn(
             "Cannot run rotary test turn while a job is active.",
         ));
     }
-    drop(job_lock);
-
+    let _fire_guard = refuse_motion_during_test_fire(ctx)?;
     let mut session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
     let session = session_lock
         .as_mut()
         .ok_or_else(|| ServiceError::invalid_state("Not connected"))?;
+    check_pending_grbl_replies(ctx, session)?;
     let MachineSessionHandle::Grbl(grbl) = session else {
         return Err(ServiceError::invalid_state(
             "G-code rotary test turn requires a connected GRBL-family G-code controller.",
@@ -12821,10 +13011,7 @@ pub fn gcode_rotary_test_turn(
         ));
     }
     if grbl.session_state() != SessionState::Ready
-        || !matches!(
-            grbl.last_status().run_state,
-            MachineRunState::Idle | MachineRunState::Unknown
-        )
+        || grbl.last_status().run_state != MachineRunState::Idle
     {
         return Err(ServiceError::busy(
             "The laser must be idle before running a rotary test turn.",
@@ -16047,6 +16234,39 @@ pub(crate) mod tests {
         );
         assert_eq!(info.get("Support tier").map(String::as_str), Some("Beta"));
 
+        let target = MoveLaserInput {
+            x: 10.,
+            y: 10.,
+            z: None,
+            feed_rate: 600.,
+        };
+        ctx.machine_coordinates_valid
+            .store(false, Ordering::Release);
+        assert!(
+            move_laser_to(&ctx, target.clone())
+                .unwrap_err()
+                .message
+                .contains("known machine position")
+        );
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
+        {
+            let mut settings = ctx.settings.lock().unwrap();
+            let profile = &mut settings.machine_profiles[0];
+            profile.supports_z_moves = true;
+            profile.ruida_table_axis = RuidaTableAxis::Disabled;
+        }
+        for go in [move_laser_to, move_laser_to_machine] {
+            let err = go(
+                &ctx,
+                MoveLaserInput {
+                    z: Some(1.),
+                    ..target.clone()
+                },
+            )
+            .unwrap_err();
+            assert!(err.message.contains("Select a Ruida table axis"), "{err:?}");
+        }
+
         let mut project = Project::new("Ruida USB job");
         let layer_id = project.ensure_default_layer();
         project.add_object(ProjectObject::new(
@@ -16613,6 +16833,45 @@ pub(crate) mod tests {
         transport_handle.enqueue_response("ok");
         assert_eq!(job.tick(session).state, JobState::Completed);
         assert_eq!(session.session_state(), SessionState::Ready);
+        for line in [
+            "X:10.00 Y:20.00 Z:0.00",
+            "ok",
+            "ok",
+            "X:0.00 Y:0.00 Z:0.00",
+            "ok",
+        ] {
+            transport_handle.enqueue_response(line);
+        }
+        session.set_user_origin().unwrap();
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
+        let connected = session_guard.as_ref().unwrap();
+        assert_eq!(trusted_gcode_work_offset(&ctx, connected), Some((10., 20.)));
+        let mut project = Project::new("registered");
+        project.start_from = StartFromMode::AbsoluteCoords;
+        let translated = controller_output_plan(&ctx, &dummy_plan(), &project, connected);
+        assert_eq!(translated.bounds.min, Point2D::new(-10., -20.));
+        drop(session_guard);
+        project.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
+        *ctx.project.lock().unwrap() = Some(project);
+        for line in ["ok", "ok", "ok", "X:15.00 Y:20.00 Z:0.00", "ok"] {
+            transport_handle.enqueue_response(line);
+        }
+        move_laser_to_project_point(
+            &ctx,
+            MoveLaserInput {
+                x: 25.,
+                y: 40.,
+                z: None,
+                feed_rate: 600.,
+            },
+        )
+        .unwrap();
+        let sent = transport_handle.sent_lines();
+        assert!(
+            sent.iter()
+                .any(|line| line.starts_with("G0 X15.000 Y20.000 ")),
+            "{sent:?}"
+        );
     }
 
     #[test]
@@ -16831,6 +17090,45 @@ pub(crate) mod tests {
         transport_handle.enqueue_response("ok");
         assert_eq!(job.tick(session).state, JobState::Completed);
         assert_eq!(session.session_state(), SessionState::Ready);
+        for line in [
+            "X:10.00 Y:20.00 Z:0.00",
+            "ok",
+            "ok",
+            "X:0.00 Y:0.00 Z:0.00",
+            "ok",
+        ] {
+            transport_handle.enqueue_response(line);
+        }
+        session.set_user_origin().unwrap();
+        ctx.machine_coordinates_valid.store(true, Ordering::Release);
+        let connected = session_guard.as_ref().unwrap();
+        assert_eq!(trusted_gcode_work_offset(&ctx, connected), Some((10., 20.)));
+        let mut project = Project::new("registered");
+        project.start_from = StartFromMode::AbsoluteCoords;
+        let translated = controller_output_plan(&ctx, &dummy_plan(), &project, connected);
+        assert_eq!(translated.bounds.min, Point2D::new(-10., -20.));
+        drop(session_guard);
+        project.workspace.origin = beambench_core::WorkspaceOrigin::TopLeft;
+        *ctx.project.lock().unwrap() = Some(project);
+        for line in ["ok", "ok", "ok", "X:15.00 Y:20.00 Z:0.00", "ok"] {
+            transport_handle.enqueue_response(line);
+        }
+        move_laser_to_project_point(
+            &ctx,
+            MoveLaserInput {
+                x: 25.,
+                y: 40.,
+                z: None,
+                feed_rate: 600.,
+            },
+        )
+        .unwrap();
+        let sent = transport_handle.sent_lines();
+        assert!(
+            sent.iter()
+                .any(|line| line.starts_with("G0 X15.000 Y20.000 ")),
+            "{sent:?}"
+        );
     }
 
     #[derive(Default)]
@@ -16955,6 +17253,7 @@ pub(crate) mod tests {
         pub(crate) lines: Vec<String>,
         pub(crate) bytes: Vec<Vec<u8>>,
         motion_write_gate: Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>,
+        source_replies: VecDeque<String>,
         fail_m5_writes: usize,
         fail_line_writes: usize,
         fail_line_after: Option<usize>,
@@ -17055,6 +17354,11 @@ pub(crate) mod tests {
             if state.fail_line_writes > 0 {
                 state.fail_line_writes -= 1;
                 return Err(SerialError::WriteFailed("injected OS write failure".into()));
+            }
+            if matches!(line, "M5" | "M3010")
+                && let Some(reply) = state.source_replies.pop_front()
+            {
+                state.rx.push_back(reply);
             }
             if line == "M5" && state.fail_m5_writes > 0 {
                 state.fail_m5_writes -= 1;
@@ -17183,9 +17487,35 @@ pub(crate) mod tests {
             (StartFromMode::CurrentPosition, [0xD8, 0x12]),
         ] {
             let mut project = Project::new("Ruida reference point placement");
+            let layer = beambench_core::layer::Layer::new(
+                "cut",
+                beambench_core::layer::OperationType::Line,
+            );
+            if let beambench_planner::PlanSegment::Vector { cut_entry_id, .. } =
+                &mut plan.segments[0]
+            {
+                *cut_entry_id = layer.entries[0].id.to_string();
+            }
+            project.layers.push(layer);
             project.start_from = mode;
             let compiled = compile_ruida_execution_plan(&plan, &project, &profile).unwrap();
             assert_eq!(&compiled.clear_bytes[..2], &expected_opcode);
+            for minimum in [0.0, 15.0] {
+                project.layers.last_mut().unwrap().entries[0].power_min_percent = minimum;
+                let compiled = compile_ruida_execution_plan(&plan, &project, &profile).unwrap();
+                let [hi, lo] = beambench_ruida::encode_power_percent(if minimum == 0.0 {
+                    40.0
+                } else {
+                    minimum
+                })
+                .unwrap();
+                assert!(
+                    compiled
+                        .clear_bytes
+                        .windows(4)
+                        .any(|w| w == [0xc6, 0x01, hi, lo])
+                );
+            }
         }
     }
 
@@ -19590,6 +19920,40 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_failed_jog_restore_cannot_leave_the_session_idle() {
+        let (ctx, wire) = ready_grbl_context(MachineProfile::default());
+        let mut guard = ctx.session.lock().unwrap();
+        let Some(MachineSessionHandle::Grbl(grbl)) = guard.as_mut() else {
+            panic!()
+        };
+        grbl.set_jog_strategy(beambench_grbl::session::GrblJogStrategy::G91Fallback);
+        wire.lock().unwrap().fail_line_after = Some(1);
+        assert!(grbl.jog(1., 0., None, 600.).is_err());
+        assert_eq!(grbl.last_status().run_state, MachineRunState::Run);
+    }
+    #[test]
+    fn pending_alarm_prevents_go_machine_go_and_rotary_turn() {
+        for action in 0..3 {
+            let (ctx, wire) = ready_grbl_context(MachineProfile::default());
+            complete_recorded_homing(&ctx, &wire);
+            wire.lock().unwrap().rx.push_back("ALARM:1".into());
+            let movement = MoveLaserInput {
+                x: 1.,
+                y: 2.,
+                z: None,
+                feed_rate: 600.,
+            };
+            let result = match action {
+                0 => move_laser_to(&ctx, movement),
+                1 => move_laser_to_machine(&ctx, movement),
+                _ => gcode_rotary_test_turn(&ctx, 1, None, Some(30.), None),
+            };
+            assert!(result.is_err());
+            assert_eq!(sent_lines(&wire), vec!["$H"]);
+        }
+    }
+
+    #[test]
     fn return_to_homed_xy_applies_pending_alarm_or_reset_before_dispatch() {
         for response in [
             "ALARM:2",
@@ -21753,6 +22117,47 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn manual_fire_requires_visible_source_acknowledgement_before_power() {
+        let source = beambench_core::GcodeLaserSource {
+            id: "blue".into(),
+            name: "blue".into(),
+            wavelength_nm: 450,
+            kind: beambench_core::GcodeSourceKind::Diode,
+            select_gcode: "M3010".into(),
+            visible_for_framing: true,
+            power_scale_max: Some(255),
+        };
+        let other = beambench_core::GcodeLaserSource {
+            id: "ir".into(),
+            visible_for_framing: false,
+            select_gcode: "M3011".into(),
+            ..source.clone()
+        };
+        let profile = MachineProfile {
+            enable_laser_fire_button: true,
+            gcode_sources: vec![other, source],
+            ..Default::default()
+        };
+        for interruption in ["ALARM:1", "Grbl 1.1h ['$' for help]"] {
+            let (ctx, wire) = ready_grbl_context(profile.clone());
+            ctx.machine_coordinates_valid.store(true, Ordering::Release);
+            wire.lock().unwrap().source_replies = ["ok".into(), interruption.into()].into();
+            assert!(laser_fire_start(ctx.clone(), Some(2.)).is_err());
+            assert_eq!(sent_lines(&wire), vec!["M5", "M3010"]);
+            assert!(
+                !ctx.machine_coordinates_valid.load(Ordering::Acquire),
+                "{interruption}"
+            );
+        }
+        let (ctx, wire) = ready_grbl_context(profile);
+        assert!(laser_fire_start(ctx.clone(), Some(2.)).is_err());
+        assert_eq!(sent_lines(&wire), vec!["M5"]);
+        wire.lock().unwrap().source_replies = ["ok".into(), "ok".into()].into();
+        let fire = laser_fire_start(ctx.clone(), Some(2.)).unwrap();
+        assert_eq!(sent_lines(&wire), vec!["M5", "M5", "M3010", "M3 S5"]);
+        laser_fire_stop(&ctx, &fire.token).unwrap();
+    }
+    #[test]
     fn laser_fire_scales_percent_and_stops_on_frontend_release() {
         let profile = MachineProfile {
             enable_laser_fire_button: true,
@@ -21770,6 +22175,7 @@ pub(crate) mod tests {
             Some("M3 S10")
         );
 
+        assert!(gcode_rotary_test_turn(&ctx, 1, None, Some(50.), None).is_err());
         laser_fire_keepalive(&ctx, &result.token).unwrap();
         laser_fire_stop(&ctx, &result.token).unwrap();
 
@@ -24596,6 +25002,19 @@ mod rotary_and_lihuiyu_ergonomics_tests {
         enforce_custom_gcode_dialect_live_policy(&profile).expect("opt-in live streaming allowed");
         let cfg = crate::ops::output::build_gcode_config(&Default::default(), &profile);
         assert_eq!(cfg.transfer_mode, TransferMode::Synchronous);
+        let mut cfg = cfg;
+        cfg.dwell_milliseconds = true;
+        let guard = ctx.session.lock().unwrap();
+        let connected = guard.as_ref().unwrap();
+        bind_live_gcode(&mut cfg, &profile, connected).unwrap();
+        assert!(!cfg.dwell_milliseconds);
+        cfg.custom_dialect.as_mut().unwrap().base_flavor = CustomGcodeBaseFlavor::Marlin;
+        assert!(bind_live_gcode(&mut cfg, &profile, connected).is_err());
+        let mut rotary = profile;
+        rotary.rotary_enabled = true;
+        rotary.rotary_axis = RotaryAxis::A;
+        assert!(require_rotary_axis_support(&rotary, connected.controller_model()).is_err());
+        assert!(require_rotary_axis_support(&rotary, ControllerModel::Marlin).is_ok());
     }
 }
 

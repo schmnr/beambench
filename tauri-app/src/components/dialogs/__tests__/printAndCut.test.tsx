@@ -131,6 +131,20 @@ describe('PrintAndCutDialog & PrintAndCutBanner', () => {
     });
   });
 
+  it.each(['reset', 'auto-clear'])('clears registration inputs on %s', async (action) => {
+    vi.mocked(printAndCutService.getState).mockResolvedValue(makeReadySnapshot(false));
+    vi.mocked(printAndCutService.clear).mockResolvedValue(makeEmptySnapshot());
+    render(<PrintAndCutDialog onClose={vi.fn()} />);
+    const inputs = () => screen.getAllByRole('spinbutton').map((input) => Number((input as HTMLInputElement).value));
+    await waitFor(() => expect(inputs()).toEqual([20, 20, 30, 25]));
+    if (action === 'reset') {
+      fireEvent.click(screen.getByTestId('print-and-cut-reset-button'));
+    } else {
+      act(() => { usePrintAndCutStore.getState().applyState(makeEmptySnapshot()); });
+    }
+    await waitFor(() => expect(inputs()).toEqual([0, 0, 0, 0]));
+  });
+
   it('captures selected object center in Step 1 and navigates through wizard to activate', async () => {
     const empty = makeEmptySnapshot();
     const afterTarget1 = { ...empty, design_target_1: { x: 20, y: 20 } };

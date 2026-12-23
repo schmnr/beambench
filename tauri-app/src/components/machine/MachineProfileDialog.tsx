@@ -10,7 +10,7 @@ import {
 } from '../../utils/profileDraft';
 import { useSpeedTimeUnit } from '../../hooks/useSpeedTimeUnit';
 import { machineCapabilities } from '../../utils/machineCapabilities';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useMachineStore } from '../../stores/machineStore';
@@ -66,6 +66,10 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
   const [editingProfile, setEditingProfile] = useState<MachineProfile | null>(null);
   const speedTimeUnit = useSpeedTimeUnit(editingProfile);
   const [isDirty, setIsDirty] = useState(false);
+  const initialProfile = useRef<MachineProfile | null>(null);
+  useEffect(() => {
+    if (!isDirty) initialProfile.current = editingProfile;
+  }, [editingProfile, isDirty]);
   const [pendingDiscardAction, setPendingDiscardAction] = useState<PendingProfileAction | null>(null);
   const [closePromptVisible, setClosePromptVisible] = useState(false);
   const [deviceFileReview, setDeviceFileReview] = useState<DeviceFileImportReport | null>(null);
@@ -230,7 +234,8 @@ export function MachineProfileDialog({ onClose, onConnect }: MachineProfileDialo
   const handleSave = useCallback(async (): Promise<boolean> => {
     if (!editingProfile) return true;
     try {
-      const payload = draftToProfileInput(editingProfile);
+      const latest = useMachineStore.getState().profiles.find((p) => p.id === editingProfile.id);
+      const payload = draftToProfileInput(editingProfile, initialProfile.current, latest);
       await saveProfile(payload);
       setEditingProfile(profileToDraft(payload));
       setIsDirty(false);

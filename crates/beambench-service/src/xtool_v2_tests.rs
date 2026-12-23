@@ -1045,6 +1045,10 @@ fn xtool_v2_p2_and_p2s_disable_and_refuse_framing_while_other_models_allow_it() 
             !session.capabilities().can_frame,
             "P2S capabilities must report can_frame=false"
         );
+        let err = session
+            .measure(&beambench_core::MachineProfile::default(), None, None)
+            .unwrap_err();
+        assert!(err.contains("P2 / P2S"));
         // Even a direct upload_frame call must refuse fail-closed on P2S.
         let dummy_frame = XToolV2CompiledFrame {
             target: V2FrameTarget::P3Gcode,

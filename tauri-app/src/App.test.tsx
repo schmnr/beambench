@@ -31,6 +31,7 @@ import * as jobSound from './utils/jobSound';
 import { QualityTestShell } from './components/dialogs/QualityTestShell';
 import { qualityTestService } from './services/qualityTestService';
 import { useAutoStartStore } from './stores/autoStartStore';
+import { useFootPedalStore } from './stores/footPedalStore';
 import type { AppSettings } from './types/commands';
 import i18n from './i18n';
 import type { AppEvent } from './types/events';
@@ -2071,6 +2072,7 @@ describe('Keyboard shortcuts', () => {
   it('counts down to the next part only after a part started with Start, and any other ending switches it off', async () => {
     const { useAutoStartStore } = await import('./stores/autoStartStore');
     const initialAutoStart = useAutoStartStore.getState();
+    const initialPedal = useFootPedalStore.getState();
     try {
       await renderApp();
       const listener = getAppEventListener();
@@ -2089,12 +2091,15 @@ describe('Keyboard shortcuts', () => {
       for (const type of ['job.failed', 'job.cancelled', 'machine.emergency_stop', 'machine.disconnected']) {
         useAutoStartStore.setState({ enabled: true, countdown: { endsAt: Date.now() + 60_000, number: 3, wanted: 5 } });
         await act(async () => {
+          useFootPedalStore.setState({ armed: true });
           await listener({ payload: makeAppEvent(type, makeJobProgress({ state: 'failed' })) });
         });
+        expect(useFootPedalStore.getState().armed, type).toBe(false);
         expect(useAutoStartStore.getState(), type).toMatchObject({ enabled: false, countdown: null });
       }
     } finally {
       useAutoStartStore.setState(initialAutoStart, true);
+      useFootPedalStore.setState(initialPedal, true);
     }
   });
 

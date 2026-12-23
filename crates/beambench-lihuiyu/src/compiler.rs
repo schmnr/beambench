@@ -112,6 +112,8 @@ pub struct LihuiyuCompiledJob {
 pub enum LihuiyuCompilationError {
     #[error(transparent)]
     Protocol(#[from] LihuiyuProtocolError),
+    #[error("Lihuiyu job refused because one or more operations failed planning")]
+    IncompletePlan,
     #[error("Lihuiyu job contains no supported geometry")]
     EmptyJob,
     #[error("Lihuiyu compiler does not accept {segment} segments")]
@@ -187,6 +189,19 @@ pub fn compile_lihuiyu_job(
     plan: &ExecutionPlan,
     config: &LihuiyuCompilationConfig,
 ) -> Result<LihuiyuCompiledJob, LihuiyuCompilationError> {
+    if !plan.failed_entries.is_empty() {
+        return Err(LihuiyuCompilationError::IncompletePlan);
+    }
+    if plan.requires_z_or_depth_passes() {
+        return Err(LihuiyuCompilationError::UnsupportedSegment {
+            segment: "Z stepping or 3D Sliced",
+        });
+    }
+    if plan.has_pierce_pauses() {
+        return Err(LihuiyuCompilationError::UnsupportedSegment {
+            segment: "powered pierce pause",
+        });
+    }
     validate_config(config)?;
     let initial =
         quantize_initial_position(config.initial_position_mm, &config.coordinate_transform)?;

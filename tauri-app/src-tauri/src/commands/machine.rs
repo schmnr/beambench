@@ -598,6 +598,7 @@ pub async fn galvo_burn_red_dot_test_square(
             pulse_width_ns,
             source_id,
         )
+        .inspect(|_| machine::spawn_job_tick_loop(Arc::clone(&svc)))
     })
     .await
     .map_err(|e| format!("Galvo red-dot test square burn failed: {e}"))?
@@ -619,6 +620,11 @@ pub async fn galvo_frame_red_dot_test_square(
         galvo_red_dot::galvo_frame_red_dot_test_square(
             &svc, size_mm, offset_mm, scale_pct, generation,
         )
+        .inspect(|progress| {
+            if progress.is_some() {
+                machine::spawn_job_tick_loop(Arc::clone(&svc));
+            }
+        })
     })
     .await
     .map_err(|e| format!("Galvo red-dot test square framing failed: {e}"))?
@@ -646,6 +652,7 @@ pub async fn galvo_burn_field_cal_pattern(
             pulse_width_ns,
             source_id,
         )
+        .inspect(|_| machine::spawn_job_tick_loop(Arc::clone(&svc)))
     })
     .await
     .map_err(|e| format!("Galvo field calibration grid burn failed: {e}"))?
@@ -662,7 +669,13 @@ pub async fn galvo_frame_field_cal_pattern(
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || {
-        galvo_field_cal_ops::galvo_frame_field_cal_pattern(&svc, size_mm, generation)
+        galvo_field_cal_ops::galvo_frame_field_cal_pattern(&svc, size_mm, generation).inspect(
+            |progress| {
+                if progress.is_some() {
+                    machine::spawn_job_tick_loop(Arc::clone(&svc));
+                }
+            },
+        )
     })
     .await
     .map_err(|e| format!("Galvo field calibration grid framing failed: {e}"))?
@@ -681,6 +694,11 @@ pub async fn galvo_frame_center_crosshair(
         .load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || {
         galvo_field_cal_ops::galvo_frame_center_crosshair(&svc, arm_length_mm, target, generation)
+            .inspect(|progress| {
+                if progress.is_some() {
+                    machine::spawn_job_tick_loop(Arc::clone(&svc));
+                }
+            })
     })
     .await
     .map_err(|e| format!("Galvo center crosshair framing failed: {e}"))?
@@ -696,7 +714,11 @@ pub async fn frame_galvo_rotary_centerline(
         .emergency_stop_generation
         .load(std::sync::atomic::Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || {
-        machine::frame_galvo_rotary_centerline(&svc, generation)
+        machine::frame_galvo_rotary_centerline(&svc, generation).inspect(|progress| {
+            if progress.is_some() {
+                machine::spawn_job_tick_loop(Arc::clone(&svc));
+            }
+        })
     })
     .await
     .map_err(|e| format!("Galvo rotary centerline framing failed: {e}"))?
@@ -886,7 +908,7 @@ pub async fn continue_controller_connection(
 ) -> Result<ControllerConnectionResult, String> {
     let svc = svc.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        machine::continue_controller_connection(
+        let result = machine::continue_controller_connection(
             &svc,
             machine::ContinueControllerConnectionInput {
                 attempt_id,
@@ -894,7 +916,11 @@ pub async fn continue_controller_connection(
                 decision,
             },
         )
-        .map_err(String::from)
+        .map_err(String::from)?;
+        if matches!(result, ControllerConnectionResult::Connected { .. }) {
+            galvo_io::ensure_monitor_if_stop_configured(&svc);
+        }
+        Ok(result)
     })
     .await
     .map_err(|error| format!("Controller connection task failed: {error}"))?
@@ -1027,8 +1053,15 @@ pub fn resume_job(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn cancel_job(svc: State<'_, Arc<ServiceContext>>) -> Result<(), String> {
-    machine::cancel_job(&svc).map_err(Into::into)
+pub fn cancel_job(
+    svc: State<'_, Arc<ServiceContext>>,
+    expected_frame_id: Option<Uuid>,
+) -> Result<(), String> {
+    match expected_frame_id {
+        Some(id) => machine::cancel_job_if_frame(&svc, id),
+        None => machine::cancel_job(&svc),
+    }
+    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -1415,7 +1448,7 @@ pub async fn set_galvo_io_config(
     let svc = svc.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let profile = profiles::set_galvo_io_config(&svc, profile_id, io)?;
-        if io.stop_input_bit.is_some() {
+        if io.stop_input_bit.is_some() || io.door_input_bit.is_some() {
             galvo_io::ensure_galvo_io_monitor(&svc);
         }
         Ok::<_, ServiceError>(profile)
@@ -1444,11 +1477,10 @@ pub async fn set_galvo_foot_pedal_armed(
     svc: State<'_, Arc<ServiceContext>>,
 ) -> Result<bool, String> {
     let svc = svc.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        galvo_io::set_galvo_foot_pedal_armed(&svc, armed).map_err(Into::into)
-    })
-    .await
-    .map_err(|error| format!("Updating foot pedal arm state failed: {error}"))?
+    let request = galvo_io::PedalRequest::capture(&svc, armed).map_err(String::from)?;
+    tauri::async_runtime::spawn_blocking(move || request.apply(&svc).map_err(String::from))
+        .await
+        .map_err(|error| format!("Updating foot pedal arm state failed: {error}"))?
 }
 
 /// Runs off the main thread: it waits for the settings and session locks.

@@ -101,7 +101,7 @@ fn generate_code(
     if data.is_empty() {
         return Err("Barcode data cannot be empty".to_string());
     }
-    if width <= 0.0 || height <= 0.0 {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
         return Err("Barcode dimensions must be positive".to_string());
     }
 
@@ -350,6 +350,24 @@ mod tests {
             bounds.height(),
             height
         );
+    }
+
+    #[test]
+    fn rejects_nonfinite_dimensions() {
+        for invalid in [f64::NAN, f64::INFINITY] {
+            for size in [(invalid, 5.), (5., invalid)] {
+                assert!(
+                    generate_barcode_with_options(
+                        BarcodeType::Code128,
+                        "abc",
+                        size.0,
+                        size.1,
+                        &BarcodeOptions::default()
+                    )
+                    .is_err()
+                );
+            }
+        }
     }
 
     #[test]

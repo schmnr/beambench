@@ -163,7 +163,7 @@ fn write_raster_block(
     kind: u8,
     layer_max: f64,
     air: i64,
-) {
+) -> Result<(), XToolV2CompileError> {
     let speed = s.speed_mm_s.max(1.0);
     let backlash = if s.bidir { x1_backlash(speed) } else { 0.0 };
     let mode = if kind == 2 || s.is_grayscale {
@@ -201,6 +201,7 @@ fn write_raster_block(
         let leftward = prev.is_some_and(|(px, py)| (py - y).abs() < 1e-6 && x < px - 1e-6);
         prev = Some((x, y));
         let x = if leftward { x - backlash } else { x };
+        config.check_output_point(x, y)?;
         let sv = (mv.power * XTOOL_V2_S_MAX).round().clamp(0.0, 1000.0) as i64;
         let mut line = String::from("G1");
         if (x - cx).abs() >= 5e-4 || cx.is_nan() {
@@ -223,6 +224,7 @@ fn write_raster_block(
         (cx, cy, cs, cf) = (x, y, sv, mv.feed);
     }
     let _ = write!(g, "# {watt_label} BITMAP TAIL\nG1 S0\n# motion_end\n");
+    Ok(())
 }
 
 pub(crate) fn x1_motor_gcode(
@@ -358,7 +360,7 @@ pub(crate) fn x1_motor_gcode(
                 V2RasterKind::Fill => 2,
                 V2RasterKind::Image => 3,
             };
-            write_raster_block(&mut g, s, config, &watt_label, p_code, layer_max, air);
+            write_raster_block(&mut g, s, config, &watt_label, p_code, layer_max, air)?;
             continue;
         }
 
@@ -470,16 +472,22 @@ pub fn x1_frame_gcode(
 
     let head = |px: f64, py: f64| {
         let (x, y) = config.corrected(px, py);
-        (
-            (x + dot_offset.0).clamp(0.0, config.bed_width_mm),
-            (y + dot_offset.1).clamp(0.0, config.bed_height_mm),
-        )
+        let (hx, hy) = (x + dot_offset.0, y + dot_offset.1);
+        if !hx.is_finite() || !hy.is_finite() {
+            return Err(XToolV2CompileError::UnsupportedFeature(
+                "frame outline contains a non-finite coordinate".into(),
+            ));
+        }
+        Ok((
+            hx.clamp(0.0, config.bed_width_mm),
+            hy.clamp(0.0, config.bed_height_mm),
+        ))
     };
-    let (x0, y0) = head(path[0].0, path[0].1);
+    let (x0, y0) = head(path[0].0, path[0].1)?;
     let _ = writeln!(g, "G0X{}Y{}", num(x0), num(y0));
     let frame_f = num(config.frame_speed_mm_min);
     for (i, &(px, py)) in path.iter().enumerate().skip(1) {
-        let (x, y) = head(px, py);
+        let (x, y) = head(px, py)?;
         if i == 1 {
             let _ = writeln!(g, "G1X{}Y{}S0F{}", num(x), num(y), frame_f);
         } else {
@@ -747,6 +755,12 @@ mod tests {
             wait: Default::default(),
         }]);
         assert_eq!(x1_job_kind(&plan), "BITMAP_ENGRAVING");
+        // Raw run-up fits. The right-to-left return would pass x=0 after backlash.
+        let mut shifted = XToolV2CompileConfig::for_model(XToolV2Model::X1);
+        shifted.position_offset_mm = (-59.9, 0.);
+        assert!(
+            matches!(compile_v2_job(&plan, &shifted), Err(XToolV2CompileError::OutOfBounds {x, ..}) if x < 0. && x > -0.33)
+        );
 
         let cfg = XToolV2CompileConfig::for_model(XToolV2Model::X1);
         let compiled = compile_v2_job(&plan, &cfg).unwrap();

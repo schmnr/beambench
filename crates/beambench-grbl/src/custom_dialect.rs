@@ -240,10 +240,12 @@ fn z_values_equal(a: f64, b: f64) -> bool {
     (a - b).abs() <= 0.000_5
 }
 
-fn push_raw_lines(sink: &mut DialectSink<'_>, block: &str) {
+fn push_z_lines(sink: &mut DialectSink<'_>, block: &str) {
     for line in block.lines() {
         let trimmed = line.trim();
-        if !trimmed.is_empty() {
+        if trimmed.starts_with("G1 ") {
+            sink.push(format!("{trimmed} S0"));
+        } else if !trimmed.is_empty() {
             sink.push(trimmed.to_string());
         }
     }
@@ -288,7 +290,7 @@ fn emit_z_if_needed<'a>(
                     .is_some_and(|current| !z_values_equal(current, config.z_base_mm))
                 {
                     sink.emit_laser_off(dialect, config.s_value_max, *current_z, false);
-                    push_raw_lines(
+                    push_z_lines(
                         sink,
                         &z_offset_command(
                             config.z_base_mm,
@@ -303,7 +305,7 @@ fn emit_z_if_needed<'a>(
             FocusTestZMode::RelativeTemporary => {
                 if !z_values_equal(*current_relative_z_offset, 0.0) {
                     sink.emit_laser_off(dialect, config.s_value_max, *current_z, false);
-                    push_raw_lines(
+                    push_z_lines(
                         sink,
                         &z_offset_command(
                             -*current_relative_z_offset,
@@ -327,7 +329,7 @@ fn emit_z_if_needed<'a>(
             let target_z = config.z_base_mm + target_offset;
             if current_absolute_z.is_none_or(|current| !z_values_equal(current, target_z)) {
                 sink.emit_laser_off(dialect, config.s_value_max, *current_z, false);
-                push_raw_lines(
+                push_z_lines(
                     sink,
                     &z_offset_command(
                         target_z,
@@ -343,7 +345,7 @@ fn emit_z_if_needed<'a>(
             let delta = target_offset - *current_relative_z_offset;
             if !z_values_equal(delta, 0.0) {
                 sink.emit_laser_off(dialect, config.s_value_max, *current_z, false);
-                push_raw_lines(
+                push_z_lines(
                     sink,
                     &z_offset_command(
                         delta,
@@ -375,7 +377,7 @@ fn emit_final_z_return(
             if current_absolute_z.is_some_and(|current| !z_values_equal(current, config.z_base_mm))
             {
                 sink.emit_laser_off(dialect, config.s_value_max, *current_z, false);
-                push_raw_lines(
+                push_z_lines(
                     sink,
                     &z_offset_command(
                         config.z_base_mm,
@@ -389,7 +391,7 @@ fn emit_final_z_return(
         FocusTestZMode::RelativeTemporary => {
             if !z_values_equal(current_relative_z_offset, 0.0) {
                 sink.emit_laser_off(dialect, config.s_value_max, *current_z, false);
-                push_raw_lines(
+                push_z_lines(
                     sink,
                     &z_offset_command(
                         -current_relative_z_offset,
@@ -1208,6 +1210,22 @@ pub fn generate_custom_dialect_indexed_to(
     write: &mut dyn FnMut(String) -> Result<(), GrblError>,
 ) -> Result<GcodeIndex, GrblError> {
     validate_custom_mapping(config, false)?;
+    if dialect.linear_move.contains("{s}")
+        && plan
+            .segments
+            .iter()
+            .any(|s| matches!(s, PlanSegment::Raster { .. }))
+        && !matches!(
+            dialect.laser_on.trim(),
+            "M3 S{s}" | "M4 S{s}" | "M3 I S{s}" | "M4 I S{s}" | "M3 S0" | "M4 S0" | ""
+        )
+        && !(dialect.base_flavor == beambench_core::CustomGcodeBaseFlavor::Smoothieware
+            && dialect.laser_on.trim() == "M3")
+    {
+        return Err(GrblError::GcodeError(
+            "Inline raster power requires a zero-power start before overscan.".into(),
+        ));
+    }
     if crate::gcode::has_stationary_pulses(plan) {
         // A Marlin flavor label alone does not rule out inline power.
         let stationary = match (dialect.laser_on.trim(), dialect.laser_off.trim()) {
@@ -1215,7 +1233,8 @@ pub fn generate_custom_dialect_indexed_to(
             ("M106 S{s}", "M107") => config.s_value_max <= 255,
             _ => false,
         };
-        if dialect.base_flavor != beambench_core::CustomGcodeBaseFlavor::Marlin
+        if !config.dwell_milliseconds
+            || dialect.base_flavor != beambench_core::CustomGcodeBaseFlavor::Marlin
             || !stationary
             || dialect.dwell.trim() != "G4 P{p_ms}"
         {
@@ -1648,6 +1667,7 @@ mod tests {
             s_value_max: 255,
             air_assist_cut_entry_ids: vec!["e1".to_string()],
             z_moves_enabled: true,
+            dwell_milliseconds: true,
             z_mode: FocusTestZMode::AbsoluteWorkCoord,
             z_move_feed_mm_min: 300.0,
             z_offset_cut_entry_ids: vec![("e2".to_string(), -2.0)],
@@ -1663,7 +1683,7 @@ mod tests {
         assert!(lines.contains(&"M42 P5 S0".to_string()));
         assert!(lines.contains(&"G4 P250".to_string()));
         assert!(lines.contains(&"G4 P100".to_string()));
-        assert!(lines.contains(&"G1 Z-2.000 F300".to_string()));
+        assert!(lines.contains(&"G1 Z-2.000 F300 S0".to_string()));
         assert_eq!(lines.last().map(String::as_str), Some("M107"));
 
         // Verify laser is never left active across any rapid move.
@@ -1733,10 +1753,12 @@ mod tests {
         };
 
         assert!(generate_gcode(&plan, &config).is_err());
-        let marlin = GcodeConfig {
+        let mut marlin = GcodeConfig {
             custom_dialect: Some(enabled_dialect(CustomGcodeBaseFlavor::Marlin)),
             ..config.clone()
         };
+        assert!(generate_gcode(&plan, &marlin).is_err());
+        marlin.dwell_milliseconds = true;
         assert!(
             generate_gcode(&plan, &marlin)
                 .unwrap()
@@ -1750,6 +1772,9 @@ mod tests {
         }
         assert!(generate_gcode(&plan, &marlin).is_err());
         plan.segments.remove(0);
+        let mut unsafe_raster = config.clone();
+        unsafe_raster.custom_dialect.as_mut().unwrap().laser_on = "M3 S500".into();
+        assert!(generate_gcode(&plan, &unsafe_raster).is_err());
         let lines = generate_gcode(&plan, &config).unwrap();
         assert!(lines.contains(&"G0 X4.000 Y10.000".to_string()));
         assert!(

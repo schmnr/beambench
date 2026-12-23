@@ -1050,7 +1050,7 @@ impl V2Client {
                 let _ = self.keep_file_socket();
             }
 
-            let initial_state = self.query_status().unwrap_or_default();
+            let initial_state = self.query_status()?;
             return Ok(V2MachineInfo {
                 host: self.host.clone(),
                 port: self.port,
@@ -1138,7 +1138,7 @@ impl V2Client {
                     let desc = cur.get("desc").and_then(Value::as_str).unwrap_or("");
                     V2DeviceState::from_gs_cur_mode(mode, sub_mode, desc)
                 } else {
-                    V2DeviceState::default()
+                    V2DeviceState::from_gs_cur_mode("", "", "")
                 };
                 if let Some(lid_closed) = v.pointer("/data/lidClosed").and_then(Value::as_bool) {
                     state.lid_open = Some(!lid_closed);

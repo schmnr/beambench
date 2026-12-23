@@ -520,7 +520,9 @@ pub(in crate::ops) struct BslJobPreflight {
     pub marking_sources: ServiceResult<String>,
 }
 
-fn planned_sources<Op>(groups: &[BslJobGroup<Op>]) -> ServiceResult<String> {
+fn planned_sources<'a, Op: 'a>(
+    groups: impl Iterator<Item = &'a BslJobGroup<Op>>,
+) -> ServiceResult<String> {
     let mut seen = std::collections::HashSet::new();
     let mut sources = Vec::new();
     for group in groups {
@@ -582,15 +584,15 @@ pub(in crate::ops) fn check_bsl_job_instructions(
     }
     let prepared = PreparedBslRun::from_execution_plan(plan, project, profile, area)?;
     let job = &prepared.job;
-    let groups = job.groups.len();
+    let groups = prepared.groups().count();
     let instructions = prepared.instruction_count();
     let noun = if groups == 1 { "group" } else { "groups" };
     let mut message =
         format!("Prepared {instructions} list instructions offline for {groups} galvo job {noun}.");
-    if job.fiber_oscillator.is_some() {
+    if prepared.jobs().any(|job| job.fiber_oscillator.is_some()) {
         message.push_str(" The fiber plan includes oscillator startup and a separate shutdown command after completion or cancellation.");
     }
-    if job.groups.iter().any(|group| group.focus.is_some()) {
+    if prepared.groups().any(|group| group.focus.is_some()) {
         message
             .push_str(" This job specifies focus settings. Automatic Z movement is unavailable.");
     }
@@ -600,29 +602,32 @@ pub(in crate::ops) fn check_bsl_job_instructions(
         let drop = f64::from(first.lift_pulses) / per_mm;
         message.push_str(&format!(" Before the first mark the lift will move {drop:.3} mm from its current focus reference. Verify the original starting height and clearance, especially after an interrupted job."));
     }
-    let source_selection = planned_sources(&job.groups);
+    let source_selection = planned_sources(prepared.groups());
     let calibrated_staging = source_selection.is_ok().then(|| {
-        prepared.calibrated_lists().try_for_each(|group| group.map(|_| ()))?;
-        let mut order = job.groups.iter().take(8).map(|g| g.source_id.as_str()).collect::<Vec<_>>().join(" → ");
+        prepared.jobs().try_for_each(|job| prepared.lists_for(job).map(|_| ()))?;
+        let mut order = prepared.groups().take(8).map(|g| g.source_id.as_str()).collect::<Vec<_>>().join(" → ");
         if groups > 8 {
             order.push_str(&format!(" → … ({} more groups)", groups - 8));
         }
         Ok(format!("Checked the scanner correction, delay mode and list bounds for {groups} galvo job {noun} offline. Planned source order is {order}."))
     });
-    let marking_sources = prepared.sequence().and_then(|groups| {
+    let marking_sources = prepared.fixed_focus().and_then(|_| {
         if let Some(reason) = prepared.mopa_oscillator_blocker() {
             return Err(ServiceError::invalid_input(reason));
         }
-        let startup = prepared.fiber_start_us();
-        beambench_galvo::bsl::staging::validate_marking_job(&groups, startup)
-            .map_err(ServiceError::invalid_input)?;
-        let standard_fiber = job.groups.iter().any(|group| {
+        for job in prepared.jobs() {
+            let lists = prepared.lists_for(job)?;
+            beambench_galvo::bsl::staging::validate_marking_job(&lists, job.fiber_start_us())
+                .map_err(ServiceError::invalid_input)?;
+        }
+        let startup = prepared.jobs().find_map(|job| job.fiber_start_us());
+        let standard_fiber = prepared.groups().any(|group| {
             group
                 .source_setup()
                 .is_ok_and(|source| source.is_standard_fiber())
         });
-        Ok(if startup.is_some() && groups.len() > 1 {
-            "MOPA fiber lists with a focus lift move between them. Start and Stop require a controller acknowledgement for oscillator shutdown after every list."
+        Ok(if startup.is_some() && groups > 1 {
+            "Multiple MOPA fiber lists. Start and Stop require a controller acknowledgement for oscillator shutdown after every list."
         } else if startup.is_some() {
             "Single MOPA fiber group. Start and Stop require a controller acknowledgement for oscillator shutdown."
         } else if standard_fiber {
@@ -631,19 +636,20 @@ pub(in crate::ops) fn check_bsl_job_instructions(
             "All selected marking groups use the blue PWM diode."
         }.to_owned())
     });
+    let power_notice = prepared
+        .jobs()
+        .flat_map(|job| &job.warnings)
+        .find(|w| {
+            matches!(
+                w.message.as_str(),
+                super::bsl_artwork::POWER_NOTICE | super::bsl_artwork::HIGHLIGHT_NOTICE
+            )
+        })
+        .map(|w| w.message.clone());
     Ok((
         BslJobPreflight {
             instructions: message,
-            power_notice: job
-                .warnings
-                .iter()
-                .find(|w| {
-                    matches!(
-                        w.message.as_str(),
-                        super::bsl_artwork::POWER_NOTICE | super::bsl_artwork::HIGHLIGHT_NOTICE
-                    )
-                })
-                .map(|w| w.message.clone()),
+            power_notice,
             fixed_focus: prepared.fixed_focus().map(|original| {
                 if let Some(step) = project.g3_focus_test_step_mm {
                     format!("Seven focus rows, {step:.1} mm apart in Z, centered on the current lift position.")
@@ -1931,6 +1937,64 @@ mod tests {
         let (project, plan) = depth_plan(layer, segments);
         let run = PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area))?;
         Ok((run, profile))
+    }
+
+    pub(super) fn staged_with_empty_middle(rotary: bool) -> PreparedBslRun {
+        let mut layer = depth_layer();
+        let settings = layer.entries[0].raster_settings.as_mut().unwrap();
+        settings.mode = beambench_common::RasterMode::DepthMap;
+        settings.depth_layers = 3;
+        settings.depth_focus_step_mm = 0.1;
+        let mut middle = hatch(&layer, Some((2, 3, false)));
+        // The scanner rounds this entire pass to a single field unit.
+        if let beambench_planner::PlanSegment::Raster { scanlines, .. } = &mut middle {
+            for row in scanlines {
+                row.runs = vec![beambench_planner::ScanRun {
+                    start_x_mm: 40.,
+                    end_x_mm: 40.000001,
+                    power_values: vec![],
+                }]
+                .into();
+            }
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let (mut profile, area) = fiber_bsl(temp.path());
+        profile.firmware_type = "bsl".into();
+        let galvo = profile.galvo.as_mut().unwrap();
+        galvo.z_axis.enabled = true;
+        galvo.sources[0].g3_mo_timing = Some(BslMasterOscillatorTiming {
+            open_us: 8000,
+            close_us: 0,
+            leak_type: Some(0),
+        });
+        let mut segments = vec![
+            hatch(&layer, Some((1, 3, false))),
+            middle,
+            hatch(&layer, Some((3, 3, false))),
+        ];
+        if rotary {
+            galvo.z_axis.enabled = false;
+            profile.rotary_enabled = true;
+            profile.rotary_type = beambench_core::RotaryType::Chuck;
+            profile.rotary_object_diameter_mm = 100.0 / std::f64::consts::PI;
+            profile.galvo_rotary_steps_per_rotation = Some(3200.);
+            profile.galvo_rotary_strip_width_mm = Some(10.);
+            for (index, segment) in segments.iter_mut().enumerate() {
+                if let beambench_planner::PlanSegment::Raster {
+                    scanlines,
+                    depth_pass,
+                    ..
+                } = segment
+                {
+                    *depth_pass = None;
+                    for row in scanlines {
+                        row.y_mm += 11. * index as f64;
+                    }
+                }
+            }
+        }
+        let (project, plan) = depth_plan(&layer, segments);
+        PreparedBslRun::from_execution_plan(&plan, &project, &profile, Some(area)).unwrap()
     }
 
     #[test]

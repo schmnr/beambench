@@ -1461,6 +1461,7 @@ function App() {
       || event.type === 'machine.disconnected'
     ) {
       // Anything but a clean finish hands the next part back to the operator.
+      useFootPedalStore.getState().disarm();
       useAutoStartStore.getState().stop(true);
     }
     if (
@@ -1475,6 +1476,7 @@ function App() {
     }
     if (event.type === 'machine.emergency_stop') {
       useMachineStore.setState({
+        bslFrame: null,
         jobProgress: null,
         activeJobPurpose: null,
         machineCoordinatesValid: false,
@@ -1488,6 +1490,7 @@ function App() {
       }
     }
     if (event.type === 'job.tick_failed') {
+      useFootPedalStore.getState().disarm();
       notifyJobFailedCue();
       const p = event.payload as { message?: unknown } | undefined;
       const message = typeof p?.message === 'string' && p.message.trim().length > 0

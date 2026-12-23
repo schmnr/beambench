@@ -62,7 +62,7 @@ pub fn validate_job_bounds(
             segments.len() - 1,
             "finish position",
             None,
-        );
+        )?;
         if let Some(violation) = violation {
             return Err(PlannerError::BoundsExceeded(violation));
         }
@@ -80,6 +80,11 @@ pub fn validate_bounds(
     bed_width_mm: f64,
     bed_height_mm: f64,
 ) -> Result<(), PlannerError> {
+    if !bed_width_mm.is_finite() || !bed_height_mm.is_finite() {
+        return Err(PlannerError::InvalidSettings(
+            "Bed dimensions must be finite.".into(),
+        ));
+    }
     // Compute the maximum distance any raster travel endpoint might extend
     // past the bed boundary. This includes:
     // 1. The overscan (acceleration zone) itself
@@ -132,7 +137,7 @@ pub fn validate_bounds(
                     idx,
                     "travel start",
                     None,
-                );
+                )?;
                 record_point_violations(
                     &mut worst_violation,
                     end,
@@ -142,7 +147,7 @@ pub fn validate_bounds(
                     idx,
                     "travel end",
                     None,
-                );
+                )?;
             }
             PlanSegment::GalvoPath {
                 path,
@@ -160,7 +165,7 @@ pub fn validate_bounds(
                         idx,
                         "galvo path",
                         source_object_id.as_deref(),
-                    );
+                    )?;
                 }
             }
             PlanSegment::Vector {
@@ -178,7 +183,7 @@ pub fn validate_bounds(
                         idx,
                         &format!("vector point {}", pt_idx),
                         source_object_id.as_deref(),
-                    );
+                    )?;
                 }
             }
             PlanSegment::Dot {
@@ -196,7 +201,7 @@ pub fn validate_bounds(
                         idx,
                         &format!("dot point {}", pt_idx),
                         source_object_id.as_deref(),
-                    );
+                    )?;
                 }
             }
             PlanSegment::Frame { path, .. } => {
@@ -210,15 +215,29 @@ pub fn validate_bounds(
                         idx,
                         &format!("frame point {}", pt_idx),
                         None,
-                    );
+                    )?;
                 }
             }
             PlanSegment::Raster {
                 scanlines,
                 scan_angle_deg,
                 scan_axis,
+                scan_origin,
+                overscan_mm,
                 ..
             } => {
+                if !scan_angle_deg.is_finite()
+                    || !scan_origin.x.is_finite()
+                    || !scan_origin.y.is_finite()
+                    || !overscan_mm.is_finite()
+                    || scanlines
+                        .iter()
+                        .any(|row| !row.y_mm.is_finite() || !row.runs.coordinates_are_finite())
+                {
+                    return Err(PlannerError::InvalidSettings(format!(
+                        "Raster segment {idx} has non-finite coordinates."
+                    )));
+                }
                 // Skip bounds checking for rotated raster segments — their
                 // scanlines are in local space (centred at scan_origin) and
                 // will be transformed to world coordinates by the G-code
@@ -365,7 +384,12 @@ fn record_point_violations(
     segment_idx: usize,
     label: &str,
     source_object_id: Option<&str>,
-) {
+) -> Result<(), PlannerError> {
+    if !point.x.is_finite() || !point.y.is_finite() {
+        return Err(PlannerError::InvalidSettings(format!(
+            "Segment {segment_idx} has a non-finite {label}."
+        )));
+    }
     if point.x < -tolerance {
         record_violation(
             worst,
@@ -422,6 +446,7 @@ fn record_point_violations(
             ),
         );
     }
+    Ok(())
 }
 
 fn record_violation(worst: &mut Option<BoundsViolation>, candidate: BoundsViolation) {
@@ -471,6 +496,22 @@ mod tests {
             ramp_length_mm: 0.0,
             x_pixel_mm: 0.1,
             depth_pass: None,
+        }
+    }
+
+    #[test]
+    fn rejects_nonfinite_motion_before_bounds_comparisons() {
+        for invalid in [f64::NAN, f64::INFINITY] {
+            for seg in [
+                PlanSegment::Travel {
+                    start: Point2D::new(invalid, 0.),
+                    end: Point2D::zero(),
+                },
+                horizontal_raster_segment(invalid, 1., 2.),
+                horizontal_raster_segment(1., 2., invalid),
+            ] {
+                assert!(validate_bounds(&[seg], 100., 100.).is_err());
+            }
         }
     }
 

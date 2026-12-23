@@ -50,6 +50,8 @@ pub fn generate_snapmaker_gcode(
     let prefix = std::mem::take(&mut base.gcode_prefix);
     let suffix = std::mem::take(&mut base.gcode_suffix);
 
+    // The adapter owns power commands. GRBL layer modes would bypass it.
+    base.power_mode_cut_entry_ids.clear();
     base.dwell_milliseconds = true;
     base.s_value_max = 255;
     base.use_constant_power = config.laser_mode == SnapmakerLaserMode::Constant;
@@ -189,9 +191,13 @@ mod tests {
             source_subpath_index: None,
         };
 
-        let lines =
-            generate_snapmaker_gcode(&plan(vec![segment]), &SnapmakerGcodeConfig::default())
-                .unwrap();
+        let mut config = SnapmakerGcodeConfig::default();
+        config
+            .gcode
+            .power_mode_cut_entry_ids
+            .push(("entry".into(), beambench_core::LayerPowerMode::DynamicM4));
+        let lines = generate_snapmaker_gcode(&plan(vec![segment]), &config).unwrap();
+        assert!(!lines.iter().any(|line| line.starts_with("M4 ")));
 
         assert!(lines.iter().any(|line| line == "M3 S128"));
         assert!(!lines.iter().any(|line| line.contains(" I")));

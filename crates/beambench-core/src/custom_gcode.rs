@@ -141,7 +141,19 @@ impl CustomGcodeDialect {
     pub fn validation_errors(&self) -> Vec<String> {
         let mut errors = Vec::new();
 
-        if self.laser_off.trim().is_empty() {
+        if !self.laser_off.lines().any(|line| {
+            let mut comment = false;
+            for ch in line.chars() {
+                match ch {
+                    '(' => comment = true,
+                    ')' => comment = false,
+                    ';' if !comment => break,
+                    _ if !comment && ch.is_ascii_alphabetic() => return true,
+                    _ => {}
+                }
+            }
+            false
+        }) {
             errors.push("laser_off template is mandatory and cannot be empty".to_string());
         }
         if self.rapid_move.trim().is_empty() {
@@ -293,6 +305,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn comments_cannot_turn_off_the_laser() {
+        for off in [";M5", "(M5) ; off", "(first)\n;M107"] {
+            let dialect = CustomGcodeDialect {
+                laser_off: off.into(),
+                ..Default::default()
+            };
+            assert!(dialect.validate().is_err());
+        }
+    }
     #[test]
     fn rejects_empty_mandatory_templates() {
         let mut dialect = CustomGcodeDialect::preset_for_flavor(CustomGcodeBaseFlavor::Grbl);
