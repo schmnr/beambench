@@ -55,6 +55,8 @@ const localMachineCommands = new Set([
   'quality_test_bsl_frame',
   'step_bsl_lift',
   'galvo_rotary_turn',
+  'galvo_burn_red_dot_test_square',
+  'galvo_frame_red_dot_test_square',
   'frame_galvo_rotary_centerline',
   'move_galvo_z_axis',
   'gcode_rotary_test_turn',

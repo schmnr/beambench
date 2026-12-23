@@ -5979,7 +5979,8 @@ pub fn set_bsl_timing(
 }
 
 /// Update framing pointer offset (±25 mm per axis) and optional scale (50–150%)
-/// for any JCZ or BSL galvo profile.
+/// for any JCZ or BSL galvo profile. Allowed while connected as long as no job
+/// or framing preview is active, and synced immediately to a live JCZ session.
 pub fn set_galvo_pointer(
     ctx: &ServiceContext,
     profile_id: MachineProfileId,
@@ -5987,31 +5988,83 @@ pub fn set_galvo_pointer(
     scale_pct: Option<[f64; 2]>,
 ) -> ServiceResult<MachineProfile> {
     use beambench_core::galvo::{POINTER_OFFSET_MAX_MM, POINTER_SCALE_PCT_RANGE};
-    edit_galvo_profile(ctx, profile_id, |_, galvo| {
-        if !offset
+    if !offset
+        .iter()
+        .all(|n| n.is_finite() && (-POINTER_OFFSET_MAX_MM..=POINTER_OFFSET_MAX_MM).contains(n))
+    {
+        return Err(ServiceError::invalid_input(
+            "The framing pointer offset must be within ±25 mm on each axis.",
+        ));
+    }
+    if let Some(scale) = scale_pct
+        && !scale
             .iter()
-            .all(|n| n.is_finite() && (-POINTER_OFFSET_MAX_MM..=POINTER_OFFSET_MAX_MM).contains(n))
+            .all(|n| n.is_finite() && POINTER_SCALE_PCT_RANGE.contains(n))
+    {
+        return Err(ServiceError::invalid_input(
+            "The framing pointer scale must be between 50% and 150%.",
+        ));
+    }
+    if ctx.job.try_lock().map(|job| job.is_some()).unwrap_or(true) {
+        return Err(ServiceError::invalid_state(
+            "Stop framing or wait for the active job to finish before saving pointer calibration.",
+        ));
+    }
+    {
+        let mut session = ctx.session.try_lock().map_err(|_| {
+            ServiceError::busy("The laser is busy. Stop framing before saving pointer calibration.")
+        })?;
+        if let Some(crate::runtime::MachineSessionHandle::Bsl(board)) = session.as_mut()
+            && board.has_active_operation()
         {
-            return Err(ServiceError::invalid_input(
-                "The framing pointer offset must be within ±25 mm on each axis.",
+            return Err(ServiceError::invalid_state(
+                "Stop framing or wait for the active job to finish before saving pointer calibration.",
             ));
         }
-        if let Some(scale) = scale_pct {
-            if !scale
-                .iter()
-                .all(|n| n.is_finite() && POINTER_SCALE_PCT_RANGE.contains(n))
-            {
-                return Err(ServiceError::invalid_input(
-                    "The framing pointer scale must be between 50% and 150%.",
-                ));
-            }
-            galvo.pointer_scale_x_pct = scale[0];
-            galvo.pointer_scale_y_pct = scale[1];
-        }
-        galvo.pointer_offset_x_mm = offset[0];
-        galvo.pointer_offset_y_mm = offset[1];
-        Ok(())
-    })
+    }
+
+    let edit = ctx.lock_settings_edits();
+    let mut settings = ctx.settings.lock().map_err(|e| lock_err("settings", e))?;
+    let mut next = settings.clone();
+    let is_active = next.active_profile_id == Some(profile_id);
+    let profile = next
+        .machine_profiles
+        .iter_mut()
+        .find(|p| p.id == profile_id)
+        .ok_or_else(|| ServiceError::not_found("Profile not found"))?;
+    if profile.firmware_type.eq_ignore_ascii_case("xtool_v2") {
+        return Err(ServiceError::invalid_state(
+            "Galvo scanner parameters apply to JCZ and BSL profiles only.",
+        ));
+    }
+    let galvo = profile
+        .galvo
+        .as_mut()
+        .ok_or_else(|| ServiceError::invalid_state("Choose a galvo laser profile."))?;
+    if let Some(scale) = scale_pct {
+        galvo.pointer_scale_x_pct = scale[0];
+        galvo.pointer_scale_y_pct = scale[1];
+    }
+    galvo.pointer_offset_x_mm = offset[0];
+    galvo.pointer_offset_y_mm = offset[1];
+    let result = profile.clone();
+    crate::persist::save_settings(&next)
+        .map_err(|e| ServiceError::persistence(format!("Saving machine parameters failed: {e}")))?;
+    *settings = next;
+    drop(settings);
+    drop(edit);
+    if is_active
+        && let Ok(mut session) = ctx.session.lock()
+        && let Some(crate::runtime::MachineSessionHandle::Jcz(jcz)) = session.as_mut()
+    {
+        jcz.update_pointer_settings(offset, scale_pct);
+    }
+    super::planning::invalidate_plan_cache(ctx)?;
+    ctx.emit_event(
+        "profile.saved",
+        json!({"profile": events::profile_summary(&result)}),
+    );
+    Ok(result)
 }
 
 /// Backward-compatible alias for [`set_galvo_pointer`] (preserves existing scale).

@@ -415,7 +415,13 @@ pub fn bootstrap_profile(
             enable_laser_offset: false,
             swap_xy: false,
             job_checklist: false,
-            frame_continuously: false,
+            frame_continuously: matches!(
+                candidate.controller_model,
+                ControllerModel::Bsl
+                    | ControllerModel::JczLmc
+                    | ControllerModel::Ezcad2
+                    | ControllerModel::Ezcad2Lite
+            ),
             laser_on_when_framing: false,
             tab_pulse_width_ms: 0.0,
             cnc_machine: false,

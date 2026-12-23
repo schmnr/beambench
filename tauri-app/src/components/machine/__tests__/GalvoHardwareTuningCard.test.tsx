@@ -171,6 +171,20 @@ describe('GalvoHardwareTuningCard', () => {
     expect(await screen.findByText('Source preset applied.')).toBeTruthy();
   });
 
+  it('opens the Guided Alignment Wizard for both JCZ and BSL galvo profiles', async () => {
+    const { rerender } = render(
+      <GalvoHardwareTuningCard profile={jczProfile('fiber')} bsl={false} jcz={true} />,
+    );
+    fireEvent.click(screen.getByTestId('galvo-red-dot-wizard-button'));
+    expect(screen.getByTestId('galvo-red-dot-wizard')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('red-dot-wizard-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('galvo-red-dot-wizard')).toBeNull());
+
+    rerender(<GalvoHardwareTuningCard profile={bslProfile()} bsl={true} jcz={false} />);
+    fireEvent.click(screen.getByTestId('galvo-red-dot-wizard-button'));
+    expect(screen.getByTestId('galvo-red-dot-wizard')).toBeTruthy();
+  });
+
   it('renders nothing for non-galvo or non-JCZ/BSL profiles', () => {
     const { container } = render(
       <GalvoHardwareTuningCard profile={makeMachineProfile()} bsl={false} jcz={false} />,

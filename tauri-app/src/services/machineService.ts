@@ -343,6 +343,36 @@ export const machineService = {
     return invoke<boolean>('galvo_rotary_turn', { steps, stepsPerRotation });
   },
 
+  async galvoBurnRedDotTestSquare(params: {
+    sizeMm: number;
+    speedMmS: number;
+    powerPct: number;
+    frequencyKhz?: number | null;
+    pulseWidthNs?: number | null;
+    sourceId?: string | null;
+  }) {
+    return invoke<JobProgress>('galvo_burn_red_dot_test_square', {
+      sizeMm: params.sizeMm,
+      speedMmS: params.speedMmS,
+      powerPct: params.powerPct,
+      frequencyKhz: params.frequencyKhz ?? null,
+      pulseWidthNs: params.pulseWidthNs ?? null,
+      sourceId: params.sourceId ?? null,
+    });
+  },
+
+  async galvoFrameRedDotTestSquare(
+    sizeMm: number,
+    offsetMm: [number, number],
+    scalePct: [number, number],
+  ) {
+    return invoke<JobProgress | null>('galvo_frame_red_dot_test_square', {
+      sizeMm,
+      offsetMm,
+      scalePct,
+    });
+  },
+
   async frameGalvoRotaryCenterline() {
     return invoke<JobProgress | null>('frame_galvo_rotary_centerline');
   },

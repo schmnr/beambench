@@ -1180,6 +1180,10 @@ fn install(
         }
         None => (galvo.field_width_mm, galvo.field_height_mm),
     };
+    let mut defaults = previous.cloned().unwrap_or_default();
+    if previous.is_none() {
+        defaults.frame_continuously = true;
+    }
     let profile = MachineProfile {
         id,
         name,
@@ -1189,7 +1193,7 @@ fn install(
         firmware_type: "bsl".to_owned(),
         notes: previous.map_or_else(|| notes.to_owned(), |p| p.notes.clone()),
         galvo: Some(galvo),
-        ..previous.cloned().unwrap_or_default()
+        ..defaults
     };
 
     let published = (|| {

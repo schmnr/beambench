@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Added a 4-step **Guided Galvo Red-Dot Alignment Wizard** for connected, idle
+  BSL and JCZ galvo controllers (opened from **Device Settings → Machine →
+  Galvo Hardware Tuning**): burns a centered 10–80 mm reference square
+  (strictly within 90% of the active scanner field) with optional skip if
+  already burned, runs a live-updating laser-off red-dot framing loop with
+  fine/coarse X/Y offset (`±0.1 / ±1.0 mm`, clamped `±25 mm`) and scale
+  (`±0.2 / ±1.0%`, clamped `50–150%`) nudge pads, stops framing cleanly on
+  save or cancel at any step, and saves calibration directly via
+  `set_galvo_pointer` without disconnecting. Also defaulted newly created galvo
+  profiles to `frame_continuously = true` and added a subtle non-modal canvas
+  live-framing hint during active galvo framing.
 - Added xTool D1 / D1 Pro crosshair pointer offset support, 1064 nm IR presets,
   xTool S1 2W IR polish, and a unified WeCreat Lumos dual-source profile:
   - Wired `profile.active_laser_offset_mm()` cleanly through xTool D1 / D1 Pro

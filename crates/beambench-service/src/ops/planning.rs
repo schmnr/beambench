@@ -11,7 +11,10 @@ pub use bsl_frame::{
     BslFramePlanner, BslFrameRehearsal, FrameShape, preview_bsl_frame,
     preview_bsl_rotary_centerline, rehearse_bsl_frame, update_bsl_frame,
 };
-pub(crate) use bsl_frame::{LiveFrame, bed_field_point, outline_preview, preview_bsl_frame_of};
+pub(crate) use bsl_frame::{
+    LiveFrame, aim_pointer, bed_field_point, outline_preview, preview_bsl_frame_of,
+    start_or_update_bsl_red_dot_frame,
+};
 pub use bsl_job::{
     BslStagingSummary, PreparedBslGroup, PreparedBslRun, prepare_bsl_job,
     prepare_bsl_job_for_profile, prepare_bsl_staging_group, summarize_active_bsl_job,

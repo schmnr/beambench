@@ -665,6 +665,8 @@ fn main() {
             commands::machine::read_bsl_axes,
             commands::machine::step_bsl_lift,
             commands::machine::galvo_rotary_turn,
+            commands::machine::galvo_burn_red_dot_test_square,
+            commands::machine::galvo_frame_red_dot_test_square,
             commands::machine::frame_galvo_rotary_centerline,
             commands::machine::move_galvo_z_axis,
             commands::machine::gcode_rotary_test_turn,

@@ -1905,3 +1905,48 @@ describe('Aliencell Wi-Fi camera snapshot button', () => {
     expect(captureAliencellCamera).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Galvo live-framing non-modal canvas hint', () => {
+  it('shows the live-framing canvas hint during active JCZ continuous framing', () => {
+    setConnectedWithProject();
+    const jczProfile = makeMachineProfile({
+      id: 'jcz-live-hint',
+      firmware_type: 'jcz',
+      frame_continuously: true,
+      galvo: {
+        field_width_mm: 110,
+        field_height_mm: 110,
+        swap_xy: false,
+        flip_x: false,
+        flip_y: false,
+        sources: [
+          {
+            id: 'fiber',
+            name: 'Fiber',
+            kind: 'fiber',
+            max_power_percent: 100,
+            frequency_khz_min: 20,
+            frequency_khz_max: 100,
+            default_frequency_khz: 30,
+            pulse_widths_ns: [],
+          },
+        ],
+      },
+    });
+    useMachineStore.setState({
+      profiles: [jczProfile],
+      activeProfileId: jczProfile.id,
+      runtimeControllerModel: 'jcz_lmc',
+      sessionState: 'running',
+      jobProgress: makeJobProgress({
+        state: 'running',
+        continuous_frame: { id: 'live-jcz-1', finishing: false },
+      }),
+    });
+
+    render(<LaserPanel />);
+    expect(screen.getByTestId('galvo-live-frame-hint').textContent).toBe(
+      'Framing live — move, scale, or rotate on the canvas to adjust.',
+    );
+  });
+});

@@ -19,7 +19,7 @@ use beambench_service::ops::job_recovery::continue_job::{
     self, JobContinuePlan, JobRecoverySummary,
 };
 use beambench_service::ops::planning::SessionJobOptions;
-use beambench_service::ops::{bsl_setup, discovery, galvo_io, machine, profiles};
+use beambench_service::ops::{bsl_setup, discovery, galvo_io, galvo_red_dot, machine, profiles};
 use beambench_service::persist;
 use beambench_service::{ServiceContext, ServiceError};
 use tauri::State;
@@ -571,6 +571,54 @@ pub async fn galvo_rotary_turn(
     })
     .await
     .map_err(|e| format!("Galvo rotary turn failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn galvo_burn_red_dot_test_square(
+    svc: State<'_, Arc<ServiceContext>>,
+    size_mm: f64,
+    speed_mm_s: f64,
+    power_pct: f64,
+    frequency_khz: Option<f64>,
+    pulse_width_ns: Option<u32>,
+    source_id: Option<String>,
+) -> Result<JobProgress, String> {
+    let svc = Arc::clone(svc.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_red_dot::galvo_burn_red_dot_test_square(
+            &svc,
+            size_mm,
+            speed_mm_s,
+            power_pct,
+            frequency_khz,
+            pulse_width_ns,
+            source_id,
+        )
+    })
+    .await
+    .map_err(|e| format!("Galvo red-dot test square burn failed: {e}"))?
+    .map_err(String::from)
+}
+
+#[tauri::command]
+pub async fn galvo_frame_red_dot_test_square(
+    svc: State<'_, Arc<ServiceContext>>,
+    size_mm: f64,
+    offset_mm: [f64; 2],
+    scale_pct: [f64; 2],
+) -> Result<Option<JobProgress>, String> {
+    let svc = Arc::clone(svc.inner());
+    let generation = svc
+        .emergency_stop_generation
+        .load(std::sync::atomic::Ordering::Acquire);
+    tauri::async_runtime::spawn_blocking(move || {
+        galvo_red_dot::galvo_frame_red_dot_test_square(
+            &svc, size_mm, offset_mm, scale_pct, generation,
+        )
+    })
+    .await
+    .map_err(|e| format!("Galvo red-dot test square framing failed: {e}"))?
     .map_err(String::from)
 }
 

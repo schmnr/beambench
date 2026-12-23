@@ -1286,6 +1286,9 @@ pub fn apply_imported_galvo_config_to_profile(
 
     galvo.validate().map_err(|e| e.to_string())?;
 
+    if profile.galvo.is_none() {
+        profile.frame_continuously = true;
+    }
     profile.bed_width_mm = config.field_width_mm;
     profile.bed_height_mm = config.field_height_mm;
     profile.galvo = Some(galvo);

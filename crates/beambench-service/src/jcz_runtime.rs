@@ -592,6 +592,17 @@ impl JczRuntimeSession {
         self.settings.cover_check_disabled = cover_check_disabled;
     }
 
+    /// Keep the live session's framing pointer offset and scale in sync with
+    /// pointer calibration saved while connected and idle.
+    pub fn update_pointer_settings(&mut self, offset: [f64; 2], scale_pct: Option<[f64; 2]>) {
+        self.settings.pointer_offset_x_mm = offset[0];
+        self.settings.pointer_offset_y_mm = offset[1];
+        if let Some(scale) = scale_pct {
+            self.settings.pointer_scale_x_pct = scale[0];
+            self.settings.pointer_scale_y_pct = scale[1];
+        }
+    }
+
     /// Read the board's 16-bit digital input port mask (`ReadPort` `0x0025`).
     pub fn read_ports(&mut self) -> Result<u16, String> {
         if !self.connected {

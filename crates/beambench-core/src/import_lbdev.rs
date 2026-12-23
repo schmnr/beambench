@@ -713,6 +713,7 @@ fn convert_device_object(
         firmware_type: mapping.firmware_type.to_string(),
         connection_preference: None,
         home_on_connect: false,
+        frame_continuously: is_galvo,
         ..MachineProfile::default()
     };
 

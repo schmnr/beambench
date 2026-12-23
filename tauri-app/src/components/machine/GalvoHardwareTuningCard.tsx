@@ -16,6 +16,7 @@ import { Select } from '../shared/Select';
 import type { SelectOption } from '../shared/Select';
 import { Toggle } from '../shared/Toggle';
 import { DeviceSection } from './DeviceSection';
+import { GalvoRedDotAlignmentWizard } from './GalvoRedDotAlignmentWizard';
 
 const SPEED_TIME_UNIT = 'seconds' as const;
 
@@ -186,6 +187,7 @@ export function GalvoHardwareTuningCard({
   const [pointerBusy, setPointerBusy] = useState(false);
   const [pointerStatus, setPointerStatus] = useState('');
   const [pointerError, setPointerError] = useState('');
+  const [showRedDotWizard, setShowRedDotWizard] = useState(false);
 
   const [timingDraft, setTimingDraft] = useState<Partial<GalvoTiming> | null>(null);
   const [timingBusy, setTimingBusy] = useState(false);
@@ -403,8 +405,20 @@ export function GalvoHardwareTuningCard({
       )}
 
       <div className="space-y-1 border-b border-bb-border pb-3" data-testid="galvo-pointer-section">
-        <div className="text-label font-medium text-bb-text">
-          {t('dialog.device_settings.galvo_pointer_title')}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-label font-medium text-bb-text">
+            {t('dialog.device_settings.galvo_pointer_title')}
+          </div>
+          <DialogButton
+            data-testid="galvo-red-dot-wizard-button"
+            onClick={() => {
+              setPointerStatus('');
+              setPointerError('');
+              setShowRedDotWizard(true);
+            }}
+          >
+            {t('dialog.device_settings.galvo_pointer_guided_wizard')}
+          </DialogButton>
         </div>
         <p className="text-hint text-bb-text-muted">
           {t('dialog.device_settings.galvo_pointer_hint')}
@@ -655,6 +669,16 @@ export function GalvoHardwareTuningCard({
             </p>
           )}
         </div>
+      )}
+
+      {showRedDotWizard && (
+        <GalvoRedDotAlignmentWizard
+          profile={profile}
+          bsl={bsl}
+          jcz={jcz}
+          onClose={() => setShowRedDotWizard(false)}
+          onSaved={() => setPointerStatus(t('dialog.device_settings.saved'))}
+        />
       )}
     </DeviceSection>
   );

@@ -2675,6 +2675,17 @@ fn remember_galvo_setup(ctx: &ServiceContext, galvo: &GalvoProfileSettings) -> S
     Ok(())
 }
 
+#[cfg(test)]
+pub(super) fn connect_jcz_for_test(
+    ctx: &ServiceContext,
+    io: impl JczUsbIo + Send + 'static,
+    device: JczUsbDeviceInfo,
+    galvo: GalvoProfileSettings,
+    options: &GalvoConnectionOptions,
+) -> ServiceResult<ControllerConnectionResult> {
+    finish_jcz_usb_connection(ctx, io, device, galvo, options)
+}
+
 fn finish_jcz_usb_connection(
     ctx: &ServiceContext,
     io: impl JczUsbIo + Send + 'static,
@@ -9376,6 +9387,7 @@ pub(crate) fn install_job_resources(
         repeat,
         estop_generation,
         is_frame,
+        red_dot_alignment: false,
         run: None,
     };
     let continuous_frame = resources.continuous_frame();
@@ -10536,6 +10548,86 @@ pub(super) fn start_jcz_frame_of_bounds(
             bounds: frame_plan.bounds,
         },
     )
+}
+
+/// Start (or live-update) a continuous laser-off JCZ red-dot alignment square
+/// frame. If a red-dot alignment frame is already running, atomically swaps the
+/// next lap's compiled frame job without stopping or flickering the pointer.
+pub(super) fn start_or_update_jcz_red_dot_frame(
+    ctx: &ServiceContext,
+    built: crate::jcz_runtime::JczBuiltJob,
+    bounds: Bounds,
+    estop_generation: u64,
+) -> ServiceResult<JobProgress> {
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    // Fast path: if a red-dot alignment frame is already looping on this JCZ
+    // session, swap the next lap's compiled frame job in place.
+    {
+        let mut resources = ctx
+            .job_resources
+            .lock()
+            .map_err(|e| lock_err("job_resources", e))?;
+        if resources.red_dot_alignment
+            && matches!(resources.repeat, Some(PreparedFrame::Jcz(_)))
+            && !ctx.shutting_down.load(Ordering::Acquire)
+            && ctx.emergency_stop_generation.load(Ordering::Acquire) == resources.estop_generation
+        {
+            resources.repeat = Some(PreparedFrame::Jcz(Box::new(built)));
+            let continuous_frame = resources.continuous_frame();
+            drop(resources);
+            if let Ok(job_lock) = ctx.job.lock()
+                && let Some(active) = job_lock.as_ref()
+            {
+                let mut progress = active.progress();
+                progress.continuous_frame = continuous_frame;
+                return Ok(progress);
+            }
+            return Err(frame_not_running());
+        }
+    }
+
+    let sleep = crate::power::SleepGuard::acquire();
+    let job_lock = lock_job_unless_macro(ctx)?;
+    if ctx.shutting_down.load(Ordering::Acquire) {
+        return Err(ServiceError::invalid_state("Beam Bench is shutting down"));
+    }
+    if job_lock.is_some() {
+        return Err(ServiceError::conflict(
+            "A job is already active. Cancel or wait for it to finish.",
+        ));
+    }
+    let session_lock = ctx.session.lock().map_err(|e| lock_err("session", e))?;
+    ensure_no_emergency_stop_since(ctx, estop_generation)?;
+    let Some(MachineSessionHandle::Jcz(session)) = session_lock.as_ref() else {
+        return Err(ServiceError::invalid_state(
+            "Red-dot alignment framing requires a connected BSL or JCZ galvo laser.",
+        ));
+    };
+    if session.session_state() != SessionState::Ready {
+        return Err(ServiceError::invalid_state(
+            "The laser must be idle before starting red-dot alignment framing.",
+        ));
+    }
+    let prepared = PreparedFrame::Jcz(Box::new(built));
+    let progress = finish_frame_start(
+        ctx,
+        prepared,
+        session_lock,
+        job_lock,
+        sleep,
+        estop_generation,
+        FrameStartOptions {
+            repeat: true,
+            relative_fingerprint: None,
+            bounds,
+        },
+    )?;
+    if let Ok(mut resources) = ctx.job_resources.lock()
+        && resources.continuous_frame_id == progress.continuous_frame.as_ref().map(|c| c.id)
+    {
+        resources.red_dot_alignment = true;
+    }
+    Ok(progress)
 }
 
 pub fn move_laser_to_project_point(

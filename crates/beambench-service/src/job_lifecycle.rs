@@ -12,6 +12,9 @@ pub(crate) struct JobResources {
     pub(crate) repeat: Option<PreparedFrame>,
     pub(crate) continuous_frame_id: Option<Uuid>,
     pub(crate) is_frame: bool,
+    /// True when the active continuous frame belongs to the Guided Red-Dot
+    /// Alignment Wizard and accepts live pointer offset/scale updates.
+    pub(crate) red_dot_alignment: bool,
     /// Emergency-stop generation when the job started. A repeated frame never
     /// restarts after a later emergency stop.
     pub(crate) estop_generation: u64,

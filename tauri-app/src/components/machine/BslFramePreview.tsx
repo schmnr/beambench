@@ -65,6 +65,15 @@ export function BslFramePreview({ projectId, ready, stop }: BslFramePreviewProps
         </div>
       </Tooltip>
     </div>
+    {framing && (
+      <p
+        role="status"
+        data-testid="galvo-live-frame-hint"
+        className="m-0 basis-full text-hint text-bb-text-muted"
+      >
+        {t('panels.machine.laser.galvo_live_frame_hint')}
+      </p>
+    )}
     {(error || startError || notice) && (
       <p role="alert" className="order-last basis-full text-bb-warning-fg">{error || startError || notice}</p>
     )}

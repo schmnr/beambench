@@ -126,6 +126,74 @@ pub(crate) fn preview_frame(
     result.map_err(ServiceError::machine)
 }
 
+/// Start a non-blocking BSL red-dot alignment preview loop that stays alive on
+/// a background worker thread so subsequent nudge calls can swap `live.outline`
+/// in real time and Stop / Emergency Stop cancels it cleanly.
+pub(crate) fn start_live_red_dot_frame(
+    ctx: &ServiceContext,
+    generation: u64,
+    list: beambench_galvo::bsl::mirror::MirrorList,
+    live: Arc<crate::ops::planning::LiveFrame>,
+) -> ServiceResult<()> {
+    let (cancel, requests) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    let (confirmed, frame_idle) = mpsc::channel();
+    let port = {
+        let mut session = ctx
+            .session
+            .try_lock()
+            .map_err(|_| ServiceError::busy("The laser is busy."))?;
+        let Some(MachineSessionHandle::Bsl(board)) = session.as_mut() else {
+            return Err(ServiceError::invalid_state(
+                "Connect the laser before framing.",
+            ));
+        };
+        board.reap_wait();
+        if board.state().0 != SessionState::Ready || board.marking_started || board.wait.is_some() {
+            return Err(ServiceError::invalid_state(
+                "The laser must be idle to frame artwork.",
+            ));
+        }
+        board.wait = Some(WaitOwner {
+            cancel,
+            released,
+            frame_idle: Some(frame_idle),
+            busy: Arc::new(AtomicBool::new(true)),
+            paused: Arc::default(),
+            returning_lift: Arc::default(),
+            leave_lift: Arc::default(),
+        });
+        board.cover_trial = None;
+        board.previous_inputs = None;
+        board.live_frame = Some(Arc::clone(&live));
+        board.port_path.clone()
+    };
+    let shutdown = Arc::clone(&ctx.shutting_down);
+    let estop = Arc::clone(&ctx.emergency_stop_generation);
+    std::thread::Builder::new()
+        .name("bsl-red-dot-frame".into())
+        .spawn(move || {
+            let stopped = std::cell::Cell::new(false);
+            let cancelled = || {
+                if !matches!(requests.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                    stopped.set(true);
+                }
+                stopped.get()
+                    || shutdown.load(Ordering::Acquire)
+                    || estop.load(Ordering::Acquire) != generation
+            };
+            if let Ok(grid) = live.framing_grid()
+                && let Ok(idle) =
+                    sdk::preview_live_outline_at(&port, &list, grid, &cancelled, &live.outline)
+            {
+                let _ = confirmed.send(idle);
+            }
+            drop(release);
+        })
+        .map_err(|e| ServiceError::internal(format!("Failed to start BSL red-dot preview: {e}")))?;
+    Ok(())
+}
+
 /// Serialize a connected diagnostic read with this session's background poll.
 pub fn read_board_status(ctx: &ServiceContext) -> ServiceResult<BoardStatus> {
     let handle = ctx
@@ -690,7 +758,12 @@ impl BslStatusSession {
         })
     }
 
-    fn reap_wait(&mut self) {
+    pub(crate) fn has_active_operation(&mut self) -> bool {
+        self.reap_wait();
+        self.wait.is_some() || self.marking_started
+    }
+
+    pub(crate) fn reap_wait(&mut self) {
         if self
             .wait
             .as_ref()

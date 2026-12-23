@@ -1179,6 +1179,15 @@ function LocalLaserPanel() {
             {/* A galvo frame follows the artwork and the shape chosen here. */}
             {liveFrame && frameModeControl(continuousFrame.finishing)}
             {liveFrame && <div className="basis-full">{frameSelectionToggle(continuousFrame.finishing)}</div>}
+            {liveFrame && !continuousFrame.finishing && (
+              <p
+                role="status"
+                data-testid="galvo-live-frame-hint"
+                className="m-0 basis-full text-center text-hint text-bb-text-muted"
+              >
+                {t('panels.machine.laser.galvo_live_frame_hint')}
+              </p>
+            )}
             {liveFrame && frameNotice && (
               <p role="alert" className="basis-full text-bb-warning-fg">{frameNotice}</p>
             )}

@@ -155,7 +155,14 @@ pub(crate) struct LiveFrame {
     generation: u64,
     profile: beambench_core::MachineProfile,
     grids: SourceGrids,
+    red_dot_alignment: bool,
     pub(crate) outline: beambench_galvo::bsl::sdk::LiveOutline,
+}
+
+impl LiveFrame {
+    pub(crate) fn framing_grid(&self) -> ServiceResult<&GridCorrection> {
+        self.grids.framing()
+    }
 }
 
 /// Frame the active project with the guide used by factory Preview:
@@ -258,6 +265,7 @@ pub(crate) fn preview_bsl_frame_of(
             .map_err(ServiceError::invalid_input)?,
         profile: profile.clone(),
         grids,
+        red_dot_alignment: false,
     });
     crate::bsl_runtime::preview_frame(
         ctx,
@@ -353,7 +361,7 @@ pub(crate) fn bed_field_point(
 /// Scale around the field center and subtract the offset specified in drawing
 /// axes. The frame points are already in scanner axes, so apply the swapped
 /// scale when X and Y are swapped and orient the offset exactly as the artwork was.
-fn aim_pointer(settings: &GalvoProfileSettings, point: Point2D) -> Point2D {
+pub(crate) fn aim_pointer(settings: &GalvoProfileSettings, point: Point2D) -> Point2D {
     let (scale_x, scale_y) = if settings.swap_xy {
         (settings.pointer_scale_y_pct, settings.pointer_scale_x_pct)
     } else {
@@ -420,6 +428,69 @@ pub fn preview_bsl_rotary_centerline(
         MirrorList::preview_outline(settings.field_width_mm, settings.field_height_mm, &outline)
             .map_err(ServiceError::invalid_input)?;
     crate::bsl_runtime::preview_frame(ctx, generation, &batch, grids.framing()?, None, None)
+}
+
+/// Start (or live-update) a continuous BSL red-dot alignment square preview
+/// tracing `batch` with the candidate pointer offset/scale already applied.
+pub(crate) fn start_or_update_bsl_red_dot_frame(
+    ctx: &crate::ServiceContext,
+    profile: &beambench_core::MachineProfile,
+    batch: MirrorList,
+    generation: u64,
+) -> ServiceResult<()> {
+    let active_red_dot = {
+        let mut session = ctx
+            .session
+            .try_lock()
+            .map_err(|_| ServiceError::busy("The laser is busy."))?;
+        let Some(crate::runtime::MachineSessionHandle::Bsl(board)) = session.as_mut() else {
+            return Err(ServiceError::invalid_state(
+                "Connect a BSL or JCZ galvo laser before framing.",
+            ));
+        };
+        board.reap_wait();
+        board
+            .live_frame
+            .clone()
+            .filter(|live| live.red_dot_alignment && live.generation == generation)
+    };
+
+    if let Some(live) = active_red_dot {
+        if ctx.shutting_down.load(std::sync::atomic::Ordering::Acquire)
+            || ctx
+                .emergency_stop_generation
+                .load(std::sync::atomic::Ordering::Acquire)
+                != live.generation
+        {
+            return Err(machine::frame_not_running());
+        }
+        let map = live
+            .grids
+            .framing()?
+            .lens_map()
+            .ok_or_else(|| ServiceError::invalid_state("This laser has no lens settings."))?;
+        live.outline
+            .replace(&batch, map)
+            .map_err(ServiceError::invalid_input)?;
+        return Ok(());
+    }
+
+    let area = super::bsl_artwork::artwork_area(None, profile)?;
+    let grids = read_source_grids(&area)?;
+    // Verify framing grid exists before spawning the preview worker.
+    let _ = grids.framing()?;
+    let outline =
+        beambench_galvo::bsl::sdk::LiveOutline::new(&batch).map_err(ServiceError::invalid_input)?;
+    let live = std::sync::Arc::new(LiveFrame {
+        id: uuid::Uuid::new_v4(),
+        project_id: uuid::Uuid::nil(),
+        generation,
+        profile: profile.clone(),
+        grids,
+        red_dot_alignment: true,
+        outline,
+    });
+    crate::bsl_runtime::start_live_red_dot_frame(ctx, generation, batch, live)
 }
 
 fn prepare_frame(
