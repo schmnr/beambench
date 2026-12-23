@@ -100,7 +100,6 @@ import type {
 import { DEFAULT_PROJECT_OPTIMIZATION } from '../../types/project';
 import { usePanelHost } from '../../panels';
 import { appService } from '../../services/appService';
-import { machineService } from '../../services/machineService';
 
 /** Layout of the continue-job and last-failure blocks; colours come from the banner tones. */
 const NOTICE_BLOCK = 'flex items-start gap-2 rounded-[8px] px-2.5 py-2 text-label';

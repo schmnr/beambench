@@ -286,6 +286,7 @@ fn warped_wobble_preserves_turns_and_duration_across_sub_layers() {
             wait,
             power_percent,
             speed_mm_min,
+            ..
         } = segment
         {
             *segment = PlanSegment::Vector {
